@@ -264,8 +264,14 @@ Prints the changed input and rerender advice when stale; prints nothing otherwis
   const stale = staleVideo(root, video);
   if (args.includes("--json")) {
     const render = filmVideo(root, video);
+    const mix = render?.mixed ? readRenderEvidence(resolve(root, video)) : null;
     console.log(
-      JSON.stringify({ render, stale, cuts: render ? drawnCuts(root, video, stale) : null }),
+      JSON.stringify({
+        render,
+        stale,
+        cuts: render ? drawnCuts(root, video, stale) : null,
+        hasMixEvidence: Boolean(mix?.pictureInput && Array.isArray(mix.audioInputs)),
+      }),
     );
   } else if (stale) console.log(stale.message);
 }

@@ -1,5 +1,6 @@
 """Technical upload checks for an encoded file. Uses this project's delivery profile and YouTube's recommendations.
-Decodes the selected picture and audio streams and checks MP4 structure, timing and loudness. Use sheet/earshot for the content, timing and creative intent.
+Decodes the selected picture and audio streams and checks MP4 structure, timing and loudness. A current final from the
+film mixer also runs the pre-master audio review (advisory, up to five minutes). Use sheet/earshot for creative intent.
   bun run deliver                  renders/final.mp4, the file to upload (bun run mix renders/final_video.mp4 makes it)
   bun run deliver <video>          any other video
   bun run deliver --youtube        approximate LOCAL compression preview: renders/youtube_*/preview.mp4 (AV1 at
@@ -401,6 +402,23 @@ def youtube(video, span, root, pic, snd, picture, whole, cut_info, sequential, f
     return 0, ranges
 
 
+def review_final_mix(root):
+    print("Film audio review before mastering (advisory, up to five minutes):", flush=True)
+    listen = Path(__file__).resolve().parents[1] / "sound" / "listen.py"
+    try:
+        result = subprocess.run([sys.executable, "-u", str(listen), "--final"], cwd=root, timeout=300,
+                                env={**os.environ, "LIVE_PROJECT": str(root), "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired:
+        print("ADVICE film audio review timed out after five minutes; run bun run listen --final separately")
+    except OSError as e:
+        print(f"ADVICE could not start film audio review: {e}")
+    else:
+        if result.returncode:
+            print("ADVICE film audio review did not finish; run bun run listen --final for details")
+        else:
+            print("Film audio findings: renders/listen.json. Inspect flagged times in the encoded final.")
+
+
 def main(args):
     sys.stdout.reconfigure(encoding="utf8")
     sys.stderr.reconfigure(encoding="utf8")
@@ -494,7 +512,15 @@ def main(args):
         print(f"{fixes} to fix before upload")
     else:
         print("passes configured technical upload checks" + (" (review the ADVICE lines)" if found else ""))
-    print("For picture, audio content and precise A/V timing, inspect the encoded file with sheet and earshot.")
+        if whole and context["render"]["final"] and context["render"]["mixed"] and context["render"]["start"] == 0:
+            if context.get("hasMixEvidence"):
+                review_final_mix(root)
+            else:
+                print("ADVICE no matching mixer evidence for this final; inspect its encoded soundtrack directly")
+    if snd:
+        print(f'Use sheet for picture and earshot timeline "{video.as_posix()}" for sound choice and precise timing.')
+    else:
+        print("For picture content and timing, inspect the encoded file with sheet.")
     bands = []
     if preview and pic:
         sequential = info["format"].get("format_name") in DECODE_BEFORE_TRIM or len(formats) > 1

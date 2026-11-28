@@ -9,6 +9,7 @@ ffmpeg's ebur128 measures the result. -14 LUFS is what YouTube plays at.
   bun run mix renders/final_video.mp4  the same for bun run render final -> renders/final.mp4, the file to upload
   bun run mix renders/span_40-44.mp4 -> a separate MP4 under renders/mixed_*/, with sound from film second 40
   bun run mix other.mp4 --start 40  the same with an explicit film offset (default 0 for external files)
+  bun run mix match-ref plan.json  rank local SFX for confirmed reference cues and suggest placement and gain (--help)
 Mux outputs carry the video tracks and new AAC. Other tracks remain in the source file.
 Use bun run listen for pre-master measurements, then inspect the encoded audio with earshot."""
 import json
@@ -116,6 +117,9 @@ _VIDEO_ARG = None
 
 if _IS_MAIN:
     _argv = sys.argv[1:]
+    if _argv[:1] == ["match-ref"]:
+        from match_ref import launch
+        raise SystemExit(launch(_argv[1:]))
     if _argv[:1] == ["help"] or "-h" in _argv or "--help" in _argv:
         print(__doc__.strip())
         raise SystemExit(0)

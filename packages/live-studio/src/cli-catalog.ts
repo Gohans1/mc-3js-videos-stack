@@ -2165,6 +2165,25 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       helpMode: "flag",
       outputsHint: "Writes sound/mix.wav and canonical draft/final, or renders/mixed_*/preview.mp4",
     },
+    subcommands: [
+      {
+        id: "match-ref",
+        label: "match-ref",
+        summary: "Shortlist and measure vault sounds for confirmed reference cues using local Earshot.",
+        args: [{ key: "plan", label: "Reference Cue Plan (JSON)", type: "string", required: true }],
+        flags: [
+          {
+            key: "--seconds",
+            flag: "--seconds",
+            label: "Time Limit in Seconds",
+            type: "number",
+            placeholder: "300",
+            tier: "common",
+          },
+        ],
+        meta: { speed: "long", outputsHint: "Writes cue checkpoints and matches.json in renders/match-ref-*/" },
+      },
+    ],
   },
   {
     id: "listen",
@@ -2175,6 +2194,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     target: "listen",
     cwdModes: ["film"],
     flags: [
+      {
+        key: "--final",
+        flag: "--final",
+        label: "Use Final Mix Timing",
+        type: "boolean",
+        tier: "common",
+        hint: "Use the current renders/final.mp4 for cut timing and encoded audio follow-up",
+      },
       {
         key: "--at",
         flag: "--at",
@@ -4847,7 +4874,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "deliver",
     category: "render",
     summary:
-      "Check a file against the project upload profile; optionally measure local AV1 preview banding.",
+      "Check the upload profile and review audio balance for a current film final. Optionally check local AV1 banding.",
     runner: "bun-script",
     target: "deliver",
     cwdModes: ["film"],
@@ -4875,13 +4902,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       },
     ],
     meta: {
-      effect: "read",
+      effect: "write",
       cost: "free",
-      speed: "short",
+      speed: "long",
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "Exit 0 technical checks pass, 1 FIX issues; --youtube retains a fresh renders/youtube_*/ run",
+        "Exit 0 technical checks pass, 1 FIX issues. A current film final writes renders/listen.json. --youtube retains a fresh renders/youtube_*/ run.",
     },
   },
   {

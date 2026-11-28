@@ -15,9 +15,11 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 import { mediaFixture } from "./media-fixture.mjs";
 
 const DELIVER = resolve(dirname(fileURLToPath(import.meta.url)), "../review/deliver.py");
+const MIX = resolve(dirname(DELIVER), "../sound/mix.py");
 const media = mediaFixture();
 
 const make = (
@@ -63,9 +65,117 @@ test("a video made the way YouTube asks is ready, and the answer says what goes 
   assert.match(r.stdout, /2560x1440 30 fps H\.264 High/);
   assert.match(r.stdout, /passes configured technical upload checks/);
   assert.doesNotMatch(r.stdout, /FIX/);
+  assert.doesNotMatch(r.stdout, /Film audio review before mastering/);
   assert.ok(r.stdout.includes(`next: bun run deliver ${file} --youtube`), r.stdout);
   assert.match(r.stdout, /about 10 s here/);
 });
+
+test(
+  "delivery reviews masking against the current final's cuts after the encoded checks pass",
+  { timeout: 90_000 },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "deliver-mix-review-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    for (const folder of ["src/timeline", "sound/sfx", "renders"])
+      mkdirSync(join(dir, folder), { recursive: true });
+    writeFileSync(join(dir, "src/scene.ts"), "");
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        "live-studio": { soundTimeline: "src/timeline/audio.json" },
+      }),
+    );
+    writeFileSync(
+      join(dir, "src/edit.json"),
+      JSON.stringify({ end: 4, voice: { lines: [], warp: [] } }),
+    );
+    const timeline = join(dir, "src/timeline/audio.json");
+    const audio = {
+      narration: "narration",
+      beds: [{ name: "music", from: 0, to: 3, gain: 0, fadeIn: 0, fadeOut: 0 }],
+      sfx: [{ name: "narration", at: 0, length: 3, gain: 0 }],
+    };
+    writeFileSync(timeline, JSON.stringify(audio));
+    for (const [name, frequency, gain] of [
+      ["narration", 440, 0.04],
+      ["music", 880, 0.2],
+    ]) {
+      const tone = `${gain}*sin(2*PI*${frequency}*t)`;
+      media(join(dir, `sound/sfx/${name}.wav`), [
+        "-f",
+        "lavfi",
+        "-i",
+        `aevalsrc=${tone}|${tone}:s=48000:d=3`,
+      ]);
+    }
+    const picture = join(dir, "renders/final_video.mp4");
+    media(picture, [
+      "-f",
+      "lavfi",
+      "-i",
+      "color=black:s=1920x1080:r=30:d=3",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-g",
+      "30",
+      "-movflags",
+      "+faststart",
+    ]);
+    writeRenderEvidence(picture, { cuts: [1.5] });
+    const mix = spawnSync("python", [MIX, picture], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    assert.equal(mix.status, 0, mix.stdout + mix.stderr);
+
+    const result = spawnSync("python", [DELIVER], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /LOST 0\.00-3\.00: voice/);
+    assert.match(result.stdout, /earshot timeline "?renders\/final\.mp4/);
+    assert.match(
+      result.stdout,
+      /bun run mix renders\/final_video\.mp4, then bun run listen --final --at/,
+    );
+    const reportPath = join(dir, "renders/listen.json");
+    const report = readFileSync(reportPath, "utf8");
+    assert.equal(JSON.parse(report).cutsChecked, true, report);
+    assert.equal(JSON.parse(report).duration, 3, report);
+    assert.equal(JSON.parse(report).video, "renders/final.mp4", report);
+    const curvePath = join(dir, "renders/listen_curve.json");
+    const curve = readFileSync(curvePath, "utf8");
+
+    const race = spawnSync(
+      "python",
+      [
+        "-c",
+        `
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import listen
+analyse = listen.analyse
+def edit_after_analysis(*args, **kwargs):
+    result = analyse(*args, **kwargs)
+    timeline = Path('src/timeline/audio.json')
+    audio = json.loads(timeline.read_text())
+    audio['beds'][0]['gain'] = -20
+    timeline.write_text(json.dumps(audio))
+    return result
+listen.analyse = edit_after_analysis
+sys.exit(listen.main(['--final', '--at', '1.5']))`,
+        dirname(MIX),
+      ],
+      { cwd: dir, encoding: "utf8", timeout: 60_000 },
+    );
+    assert.equal(race.status, 1, race.stdout + race.stderr);
+    assert.match(race.stderr, /inputs changed during audio review/);
+    assert.equal(readFileSync(reportPath, "utf8"), report);
+    assert.equal(readFileSync(curvePath, "utf8"), curve);
+  },
+);
 
 test("each way a file can fail the upload spec is named with the command or setting that fixes it", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "deliver-"));

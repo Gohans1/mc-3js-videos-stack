@@ -6,7 +6,8 @@ bed and sound effect without it. Run inside the film.
                                every fault also lands in renders/listen.json; the first run renders the stems (about a
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
   bun run listen --fresh       force a new render of the stems
-  bun run listen --sheet       spectrogram and events of the pre-master stems, with frames from a current draft if available.
+  bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
+  bun run listen --sheet       spectrogram and events of the pre-master stems, with frames from the selected picture if available.
                                Writes renders/listen_sheet.png; add --at to limit the sheet to the same window.
   bun run listen --at 35.2     the 2 s either side of one heard second using rolling 400 ms LUFS readings: the voice, the rest, what
                                plays, and the rest's level at the last listen, so a gain change shows what it did there
@@ -36,9 +37,9 @@ FLOOR = -120.0
 
 def momentary(wav, duration=None):
     """400 ms momentary LUFS, timed at the end of each 100 ms reporting block."""
-    pad = f"apad=whole_dur={math.ceil(duration * 10 - 1e-9) / 10:g}," if duration is not None else ""
+    window = f"atrim=duration={duration:.9f},apad=whole_dur={math.ceil(duration * 10 - 1e-9) / 10:g}," if duration is not None else ""
     r = subprocess.run(["ffmpeg", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
-                        pad + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
+                        window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
                        capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg ebur128 failed on {wav}: {r.stderr.strip()[-300:] or f'exit {r.returncode}'}")
@@ -63,9 +64,10 @@ def power_mean(values):
 YOUTUBE = -14.0
 
 
-def loudness(media, audio="0:a:0"):
+def loudness(media, audio="0:a:0", *, duration=None):
     """Integrated loudness (LUFS), loudness range (LU) and true peak (dBTP, 4x oversampled) of a file's sound: ffmpeg ebur128"""
-    r = subprocess.run(["ffmpeg", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", "ebur128=peak=true", "-f", "null", "-"],
+    window = f"atrim=duration={duration:.9f}," if duration is not None else ""
+    r = subprocess.run(["ffmpeg", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
                        capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         details = r.stderr.rsplit("Summary:", 1)[0].strip()[-500:]
@@ -534,23 +536,30 @@ def louder(x):
             f"(lower the rest here; the voice is not the problem)")
 
 
-def draft_for_listening():
-    draft = Path("renders/draft.mp4")
-    if not draft.is_file():
-        return None, "no mixed draft; bun run mix renders/draft_video.mp4 makes it"
-    context = render_context(draft)
+def encoded_audio_duration(video, context=None):
+    if not video.is_file():
+        return None, f"no mixed {video.stem}; bun run mix renders/{video.stem}_video.mp4 makes it"
+    context = render_context(video) if context is None else context
     if context.get("error") or not context["render"] or context["stale"]:
-        return None, context.get("error") or (context["stale"] or {}).get("message") or "draft is outside the film render paths"
+        return None, context.get("error") or (context["stale"] or {}).get("message") or f"{video.as_posix()} is outside the film render paths"
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
-                        "-show_entries", "stream=duration", "-of", "json", str(draft)],
+                        "-show_entries", "stream=duration", "-of", "json", str(video)],
                        capture_output=True, text=True, timeout=30)
     try:
         duration = float(json.loads(r.stdout)["streams"][0]["duration"])
         if r.returncode or not math.isfinite(duration) or duration <= 0:
             raise ValueError("invalid audio duration")
     except (ValueError, KeyError, IndexError):
-        return None, f"{draft.as_posix()} has no usable audio track; check it with media ffmpeg probe"
+        return None, f"{video.as_posix()} has no usable audio track; check it with media ffmpeg probe"
     return duration, None
+
+
+def verify_final_mix(video, identity):
+    context = render_context(video)
+    now = video.stat()
+    if (context.get("error") or context.get("stale") or not context.get("hasMixEvidence")
+            or (now.st_size, now.st_mtime_ns) != identity):
+        raise RuntimeError("final or its inputs changed during audio review; mix and review the current final again")
 
 
 def short_window_line(window):
@@ -561,7 +570,8 @@ def short_window_line(window):
             f"measured peaks: voice {peak('voicePeakDbtp')}, rest {peak('restPeakDbtp')}")
 
 
-def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, cache=None):
+def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, cache=None, *,
+          video=Path("renders/draft.mp4"), encoded_duration=None):
     """listen --at: one heard second up close."""
     row_cache = {} if cache is None else cache
     end = got.get("length")
@@ -607,19 +617,21 @@ def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, 
             print(f"  cut at {c:.2f}")
     if sheet:
         print(f"sheet: {sheet} (pre-master stems; open it to inspect the window)")
-    print(f"next: change a row there (bun run at {at:g} names each file and row), then bun run listen --at {at:g} shows it next to this run")
+    again = (f"bun run mix renders/final_video.mp4, then bun run listen --final --at {at:g}"
+             if encoded_duration is not None else f"bun run listen --at {at:g}")
+    print(f"next: change a row there (bun run at {at:g} names each file and row), then {again} shows it next to this run")
     if not shutil.which("earshot"):
         print("      earshot is not on PATH: INSTALL.md sets it up, earshot doctor checks it")
     else:
-        duration, reason = draft_for_listening()
+        duration, reason = (encoded_duration, None) if encoded_duration is not None else encoded_audio_duration(video)
         a, b = max(0, at - 2), min(duration or 0, at + 2)
         if reason:
             print(f"      Rendered audio follow-up unavailable: {reason}")
         elif at > duration or b <= a:
-            print(f"      renders/draft.mp4 audio ends at {duration:g} s; mix the current cut and retry")
+            print(f"      {video.as_posix()} audio ends at {duration:g} s; mix the current cut and retry")
         else:
             cue_arg = " --cues " + ",".join(f"{c:g}" for c in cuts if a < c < b) if any(a < c < b for c in cuts) else ""
-            print(f"      Encoded draft in this window: earshot timeline renders/draft.mp4{cue_arg} --from {a:g} --to {b:g} --detail low")
+            print(f"      Encoded {video.stem} in this window: earshot timeline {video.as_posix()}{cue_arg} --from {a:g} --to {b:g} --detail low")
     return 0
 
 
@@ -637,10 +649,10 @@ def main(args):
                 print(f"--at takes a heard second (35.2, 0:35.2 or 00:35.200; the clock bun run at reads), got {value or 'nothing'}{meant(value)}", file=sys.stderr)
                 return 2
             i += 2 if a == "--at" else 1
-        elif a in ("--sheet", "--fresh"):
+        elif a in ("--sheet", "--fresh", "--final"):
             i += 1
         else:
-            print(f"unknown {'option' if a.startswith('-') else 'word'} {a}: bun run listen [--sheet] [--at <second>] [--fresh] (--help for more)", file=sys.stderr)
+            print(f"unknown {'option' if a.startswith('-') else 'word'} {a}: bun run listen [--sheet] [--at <second>] [--fresh] [--final] (--help for more)", file=sys.stderr)
             return 2
     root = Path(os.environ.get("LIVE_PROJECT") or Path.cwd()).resolve()
     if not (root / "src/scene.ts").exists():
@@ -669,6 +681,19 @@ def main(args):
         return 1
     ended = None
     try:
+        final = "--final" in args
+        video = Path("renders/final.mp4" if final else "renders/draft.mp4")
+        picture = video if final else Path("renders/draft_video.mp4")
+        final_context, encoded_duration, identity = None, None, None
+        if final:
+            if video.is_file():
+                original = video.stat()
+                identity = (original.st_size, original.st_mtime_ns)
+            final_context = render_context(video) if identity else {}
+            encoded_duration, reason = encoded_audio_duration(video, final_context)
+            if reason or not final_context.get("hasMixEvidence") or final_context["render"]["start"] != 0:
+                print(reason or "no matching mixer evidence for renders/final.mp4; bun run mix renders/final_video.mp4 records it", file=sys.stderr)
+                return 1
         with tempfile.TemporaryDirectory(prefix="listen-") as tmp:
             sound_dir = str(Path(__file__).resolve().parent)
             if sound_dir not in sys.path:
@@ -677,8 +702,9 @@ def main(args):
             if why := mix.unfit():
                 print(why, file=sys.stderr)
                 return 1
-            if at is not None and not 0 <= at <= mix.END:
-                print(f"--at {at:g} is outside the film: it is {mix.END:.2f} s long (heard)", file=sys.stderr)
+            duration = encoded_duration if final else mix.END
+            if at is not None and not 0 <= at <= duration:
+                print(f"--at {at:g} is outside the {'final' if final else 'film'}: it is {duration:.2f} s long (heard)", file=sys.stderr)
                 return 2
             ended = job(root, "listen", f"Listening to the mix{f' at {at:g} s' if at is not None else ''}", **({"at": at} if at is not None else {}))
             print("the narration and the rest as two stems (the film's own mix graph, about a second per film second the first "
@@ -686,63 +712,74 @@ def main(args):
             voice, rest, hits, kept = kept_stems(root, fresh="--fresh" in args)
             if kept:
                 print("  unchanged since the last listen: the kept stems (--fresh forces a fresh render)", file=sys.stderr)
-            cut_context = render_context(Path("renders/draft_video.mp4"))
+            cut_context = final_context if final else render_context(picture)
             cut_basis = cut_context["render"] and not cut_context["stale"]
             cut_info = cut_context["cuts"] or {}
             cuts, has_cuts = cut_info.get("times", []), "times" in cut_info
             if cut_info.get("reason"):
                 print(cut_info["reason"], file=sys.stderr)
-            got = analyse(voice, rest, cuts, hits, duration=mix.END)
-            if mix.END < 0.4:
-                voice_peak, rest_peak = loudness(voice)[2], loudness(rest)[2]
-                got["shortWindow"] = {"from": 0, "to": mix.END,
+            got = analyse(voice, rest, cuts, hits, duration=duration)
+            if duration < 0.4:
+                voice_peak, rest_peak = loudness(voice, duration=duration)[2], loudness(rest, duration=duration)[2]
+                got["shortWindow"] = {"from": 0, "to": duration,
                                       "voicePeakDbtp": voice_peak if math.isfinite(voice_peak) else None,
                                       "restPeakDbtp": rest_peak if math.isfinite(rest_peak) else None}
-            folded = mono(voice, rest, duration=mix.END) if at is None and not got.get("shortWindow") else {"stretches": []}
-            sheet = None
+            folded = mono(voice, rest, duration=duration) if at is None and not got.get("shortWindow") else {"stretches": []}
+            sheet_data = None
             if "--sheet" in args:
                 earshot = shutil.which("earshot")
                 if not earshot:
                     print("no earshot on PATH for the sheet: INSTALL.md sets it up, earshot doctor checks it; the numbers below stand on their own", file=sys.stderr)
                 else:
                     full = Path(tmp) / "full.wav"
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex", "amix=inputs=2:normalize=0", str(full)], check=True, timeout=300)
-                    video = root / "renders/draft_video.mp4" if cut_basis else None
-                    sheet = root / "renders/listen_sheet.png"
-                    (root / "renders").mkdir(exist_ok=True)
+                    limit = ["-t", f"{encoded_duration:.9f}"] if final else []
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
+                                    "amix=inputs=2:normalize=0", *limit, str(full)], check=True, timeout=300)
+                    sheet_video = root / picture if cut_basis else None
+                    sheet = Path(tmp) / "listen_sheet.png"
                     window = ["--from", f"{max(0, at - 2):g}", "--to", f"{min(got['length'], at + 2):g}"] if at is not None else []
                     cmd = [earshot, "sheet", str(full), "-o", str(sheet), *window,
-                           *(["--video", str(video)] if video else []),
+                           *(["--video", str(sheet_video)] if sheet_video else []),
                            *(["--cues", ",".join(f"{c:.2f}" for c in cuts)] if cuts else [])]
                     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
                     if r.returncode:
                         print(f"earshot sheet failed: {r.stderr.strip()[-300:]}", file=sys.stderr)
-                        sheet = None
+                    else:
+                        sheet_data = sheet.read_bytes()
         curve_file = root / "renders/listen_curve.json"
         last = _load_curve(curve_file, root)
         curve_file.parent.mkdir(exist_ok=True)
-        curve_file.write_text(json.dumps({"sampleTime": "block-end", "samples": got["curve"]}), encoding="utf8")
-        sheet_rel = sheet.relative_to(root).as_posix() if sheet else None
         row_cache = {}
+        lines = got["lines"]
+        if at is None:
+            report = {
+                "basis": "current-film-pre-master-stems", "clock": "film", "duration": got["length"],
+                **({"video": video.as_posix()} if final else {}),
+                "cutsChecked": has_cuts and "shortWindow" not in got,
+                **({"shortWindow": got["shortWindow"]} if got.get("shortWindow") else {}),
+                "voice": [{**x, "playing": at_rows((x["from"] + x["to"]) / 2, row_cache)} for x in lines if x["verdict"] != "clear"],
+                "louder": [{**x, "playing": _over_rows(x, row_cache)} for x in got["over"]],
+                "buried": [{**b, "playing": at_rows(b["at"] + 0.05, row_cache)} for b in got["buried"]],
+                "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": got["abrupt_end"],
+                "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]]}
+        if final:
+            verify_final_mix(video, identity)
+        curve_file.write_text(json.dumps({"sampleTime": "block-end", "samples": got["curve"]}), encoding="utf8")
+        sheet_rel = "renders/listen_sheet.png" if sheet_data is not None else None
+        if sheet_rel:
+            (root / sheet_rel).write_bytes(sheet_data)
         if at is not None:
-            code = focus(got, at, last, cuts, sound_rel=sound_rel, sheet=sheet_rel, cache=row_cache)
+            code = focus(got, at, last, cuts, sound_rel=sound_rel, sheet=sheet_rel, cache=row_cache,
+                         video=video, encoded_duration=encoded_duration)
             ended(f"Listened at {at:g} s")
             return code
-        lines = got["lines"]
         every = root / "renders/listen.json"
-        every.write_text(json.dumps({
-            "basis": "current-film-pre-master-stems", "clock": "film", "duration": got["length"],
-            "cutsChecked": has_cuts and "shortWindow" not in got,
-            **({"shortWindow": got["shortWindow"]} if got.get("shortWindow") else {}),
-            "voice": [{**x, "playing": at_rows((x["from"] + x["to"]) / 2, row_cache)} for x in lines if x["verdict"] != "clear"],
-            "louder": [{**x, "playing": _over_rows(x, row_cache)} for x in got["over"]],
-            "buried": [{**b, "playing": at_rows(b["at"] + 0.05, row_cache)} for b in got["buried"]],
-            "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": got["abrupt_end"],
-            "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]]}, indent=1), encoding="utf8")
+        every.write_text(json.dumps(report, indent=1), encoding="utf8")
         more = "more (every one, with what plays: renders/listen.json)"
         if short := got.get("shortWindow"):
             print(short_window_line(short))
-            print("next: check the encoded audio with earshot measure FILE or bun run listen --at for timeline rows")
+            print("next: earshot measure renders/final.mp4 for encoded peaks, or bun run listen --final --at <second> for timeline rows" if final else
+                  "next: check the encoded audio with earshot measure FILE or bun run listen --at for timeline rows")
             ended("Listened to the short pre-master window")
             return 0
         print(f"mix {got['loudness']} LUFS before the master ({sound_rel} sets the target), narration {got['voice']} LUFS, {got['length']} s")
@@ -775,7 +812,8 @@ def main(args):
             rest_msg = f" and {len(jumps) - 6} {more}" if len(jumps) > 6 else ""
             print(f"level jumps at {len(jumps)} cut(s), more than 6 LU, fine when the story calls for it: {shown}{rest_msg}")
         if not has_cuts:
-            print("cuts: no renders/cuts.json usable for a current render; level jumps at cuts were skipped (bun run render clip)")
+            print("cuts: no cut metadata bound to renders/final.mp4; level jumps at cuts were skipped" if final else
+                  "cuts: no renders/cuts.json usable for a current render; level jumps at cuts were skipped (bun run render clip)")
         for d in got["dead"]:
             print(f"near silence {d['from']:.2f}-{d['to']:.2f} (30 LU under the mix): dead air, unless meant")
         if got["abrupt_end"]:
@@ -803,8 +841,10 @@ def main(args):
                  + [{"at": d["from"], "to": d["to"], "say": "near silence"} for d in got["dead"]])
         ended(f"Measured the mix: {len(marks)} stretch{'es' if len(marks) != 1 else ''} to look at{' (the worst 20 lit)' if len(marks) > 20 else ''}"
               if marks else "Pre-master measurements found no flagged mix stretches", level="warn" if marks else "ok", marks=marks)
+        again = ("bun run mix renders/final_video.mp4, then bun run listen --final --at <second>"
+                 if final else "bun run listen --at <second>")
         print("next: a buried or loud stretch: bun run at <second> names its rows; lower a bed's or a sound's gain in "
-              f"{sound_rel} (a buried hit: raise its gain, or duck the bed under it), then bun run listen --at <second> shows what it did there")
+              f"{sound_rel} (a buried hit: raise its gain, or duck the bed under it), then {again} shows what it did there")
         return 0
     except SystemExit as e:
         if e.code in (0, None):

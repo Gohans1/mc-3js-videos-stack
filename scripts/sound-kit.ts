@@ -737,7 +737,7 @@ export async function runSoundKitCli(
     return decisions
       .map(
         (d) =>
-          `[${d.category}] winner=${d.winner}${d.rejected.length ? ` vs ${d.rejected.join(",")}` : ""}${d.reason ? ` — ${d.reason}` : ""}`,
+          `[${d.category}] winner=${d.winner}${d.rejected.length ? ` vs ${d.rejected.join(",")}` : ""}${d.reason ? ` — ${d.reason}` : ""}${d.context ? ` [context: ${d.context}]` : ""}`,
       )
       .join("\n");
   }

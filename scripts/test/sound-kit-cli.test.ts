@@ -182,6 +182,8 @@ test("sound:kit ab, decisions, recommend, and similar --stage work end to end", 
         "--ban-losers",
         "--reason",
         "sword sounds weird",
+        "--context",
+        "quick kitchen whip pan",
       ],
       { kitFile, library: SAMPLE_LIBRARY },
     );
@@ -191,6 +193,7 @@ test("sound:kit ab, decisions, recommend, and similar --stage work end to end", 
 
     const outDecisions = await runSoundKitCli(["decisions"], { kitFile, library: SAMPLE_LIBRARY });
     expect(outDecisions).toContain("sword sounds weird");
+    expect(outDecisions).toContain("quick kitchen whip pan");
 
     const recJson = await runSoundKitCli(
       ["recommend", "--category", "whoosh", "--top", "3", "--json"],

@@ -35,9 +35,30 @@ find discovers assets; earshot find locates a region in a selected file. asset e
 | Preserve source tracks | Mix creates a video from the picture tracks and new AAC audio. It reports subtitle, data, and other tracks and leaves them in the source file. |
 | Measure a short window | Below 400 ms, check true peak (dBTP) and onset. Mix and deliver report LUFS as unavailable when the signal does not pass the EBU gate. |
 | Recheck a changed span | Run bun run listen --at 12.4 to measure stems and get an Earshot command when the draft audio is current. Use earshot timeline on the exported file for a delivery or preview. |
+| Review the final | bun run deliver runs pre-master balance checks for a current final made by mix, up to five minutes. When it reports Film audio findings, read renders/listen.json and inspect flagged seconds in the encoded final. Use bun run listen --final --at 12.4 to focus on that file. |
 | Check an excerpt | Mix reads the start time from standard chunk and span filenames. Pass --start 40 for other files. Use file seconds when inspecting renders/mixed_*/preview.mp4. |
 
 find and asset also run at the root; asset needs --film films/<name> for film actions. bun run help <command> names the working directory; the command's --help gives syntax.
+
+Keep a cue list for important actions, sustained sounds, and intentional silence. Derive times from the scene or reference and check those moments in the mixed video. A missing cue cannot be detected by measuring the clips already placed. For changed narration, use voice:cues to check the take, timings and gaps. For reported playback issues, audition the actual Studio preview and the encoded mix separately.
+
+## Match reference cues
+
+Use `reference study` to locate likely events. `media separate` can help remove narration from the reference, but the backing can still contain music and leaked speech. Confirm each short effect against the picture before using it as a match target. Choose music for the scene mood and audition it under narration. Use asset names to shortlist only, then check the sound itself.
+
+Run `bun run mix match-ref <plan.json> --seconds 300` inside the film. Use source seconds for `from` and `to`, and the corresponding film second for `at` (defaults to `from`). Paths are relative to the film or absolute.
+
+```json
+{
+  "reference": "renders/ref-backing.wav",
+  "pools": { "whoosh": ["sound/sfx/short-whip.wav", "sound/sfx/soft-swish.wav"] },
+  "cues": [{ "id": "camera-whip", "pool": "whoosh", "from": 12.2, "to": 12.9, "at": 13 }]
+}
+```
+
+The local Earshot model ranks up to five candidates per cue. `suggested` gives a film `at`, source trim `start`, playback `length` and `gain` in dB measured from the proposed trim. Audition the trim with the scene, smooth edges if needed, check its license, then place the chosen ID with `asset use`. After mixing, check that the effect is audible and stays clear of dialogue. Peak matching can inherit background from the reference and cannot predict the balance of the final mix.
+
+Each completed cue is saved in `renders/match-ref-*/`; a complete run writes `matches.json`. Run the same plan again after a timeout. The matcher reuses its completed cues and Earshot's local audio cache. Use `EARSHOT_PYTHON` if Earshot is installed in a different environment from the documented venv.
 
 ## Search by the scene
 
@@ -61,9 +82,9 @@ sound-kit/core.json stores the creator's shared go-to sounds across 8 recurring 
 | Expand around a sound the creator likes | bun run sound:kit similar <id> --limit 10 --stage (acoustic vector neighbors staged to inbox) |
 | Load A/B options for human audition | bun run sound:kit ab set <id1> <id2> [id3 id4]; creator auditions in Studio Audio -> Core Kit (or Clip Inspector Quick-Swap) and picks a winner |
 | Seed starter inbox on a fresh repo | bun run sound:kit seed --per-category 8 (stages diverse inbox candidates only; leaves core and ban untouched) |
-| Inspect kit coverage and past taste calls | bun run sound:kit stats; bun run sound:kit list --status core; bun run sound:kit decisions --limit 20 |
+| Inspect kit coverage and past taste calls | bun run sound:kit stats; bun run sound:kit list --status core; bun run sound:kit decisions --limit 20 shows reasons and context |
 
-When placing common beds or accents, query `sound:kit recommend` first and present top options (or attach them to `try` on a clip) so the creator can audition live in video. Only the creator promotes sounds to `core` or marks `pass`/`ban`; AI stages into `inbox` with `--skip-existing`.
+When placing common beds or accents, query `sound:kit recommend` first and read relevant decisions. Attach options to `try` on a clip to audition them in the picture. Save an explicit reusable choice with `sound:kit ab pick <winner> --reason "<feedback>" --context "<scene or role>"` when the creator requests it. Keep scene-specific feedback local. Only the creator promotes sounds to `core` or marks `pass`/`ban`; AI stages into `inbox` with `--skip-existing`.
 
 ## Clocks and editable data
 
@@ -127,7 +148,7 @@ Base audio judgments on measured results and relevant numbers; similarity scores
 
 mix limits drive then applies linear gain toward lufs, default -14 LUFS, with a pre-encode ceiling of -1.5 dBTP. If the target is unreachable, read the drive advice; above +12 warns because limiting can flatten hits.
 
-Aim for 15 LU of separation. Below 8 LU, check for masking. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
+If the reference has a clear balance that fits the scene, compare the same phrase or action in the export. Without usable reference evidence, start with the voice about 15 LU above the combined music and effects. Below 8 LU, check for masking. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
 
 ## Sources and licenses
 

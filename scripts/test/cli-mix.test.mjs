@@ -127,6 +127,49 @@ const setupFilm = (t, prefix, files = {}) => {
 const runMix = (cwd, args = [], input) =>
   spawnSync("python", [MIX, ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
 
+test("match-ref rejects a reversed cue window before loading an audio model or writing reports", (t) => {
+  const dir = setupFilm(t, "match-ref-invalid-");
+  makeWav(join(dir, "sound/sfx/ref.wav"));
+  makeWav(join(dir, "sound/sfx/candidate.wav"));
+  writeFileSync(
+    join(dir, "match.json"),
+    JSON.stringify({
+      reference: "sound/sfx/ref.wav",
+      pools: { clicks: ["sound/sfx/candidate.wav"] },
+      cues: [{ id: "click", pool: "clicks", from: 0.4, to: 0.2, at: 1 }],
+    }),
+  );
+  const result = runMix(dir, ["match-ref", "match.json"]);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /click.*from.*before.*to/i);
+  assert.equal(existsSync(join(dir, "renders")), false);
+});
+
+test("match-ref keeps an aligned candidate inside the cue even when the source is longer", () => {
+  const result = spawnSync(
+    "python",
+    [
+      "-c",
+      `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from match_ref import proposal
+cue = {'from': 12.2, 'to': 12.9, 'at': 14}
+ref = {'peak_at': 0.4, 'true_peak_dbtp': -18}
+long = {'duration': 2.5, 'peak_at': 1.8, 'true_peak_dbtp': -10}
+quick = {**long, 'peak_at': 0.2}
+print(json.dumps([proposal(cue, ref, long), proposal(cue, ref, quick)]))`,
+      dirname(MIX),
+    ],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    { at: 14, start: 1.4, length: 0.7 },
+    { at: 14.2, start: 0, length: 0.5 },
+  ]);
+});
+
 const runMixAsync = (cwd, args = []) =>
   new Promise((resolveDone, rejectDone) => {
     const child = spawn("python", [MIX, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });

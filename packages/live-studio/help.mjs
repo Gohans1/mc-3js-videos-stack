@@ -57,9 +57,9 @@ const GROUPS = [
       "sound:kit":
         "curate the 8 popular SFX/BGM categories, run A/B picks, find similar sounds, or get Top-N core recommendations (--help)",
       "sfx:get": "fetch the CC0 Freesound sounds the film pins, or search Freesound (find)",
-      mix: "film soundtrack; mix <video> writes draft/final for whole-film renders, a separate preview for excerpts",
+      mix: "mix <video> adds sound to picture; mix match-ref <plan.json> shortlists local SFX for confirmed reference cues",
       listen:
-        "current mix before mastering: masking, loud SFX, level jumps, mono and near silence; --at for one window",
+        "mix before mastering: masking, loud SFX, level jumps, mono and near silence; --at for one window, --final for final timing",
     },
   ],
   [
@@ -82,7 +82,7 @@ const GROUPS = [
         "add a reference; timecode, sidebyside and frames make review media; inspect frames and captions, study timing, compare timing and per-shot look, or solve a shot's camera; advisory (--help)",
       pace: "current whole-film render: shot lengths and picture holds with planned narration",
       deliver:
-        "technical upload profile (renders/final.mp4); --youtube adds a local compression and banding preview",
+        "technical upload checks and audio review for the current final; --youtube adds a local compression and banding preview",
     },
   ],
   [
