@@ -9,6 +9,23 @@ export interface CapturedFrame {
   height: number;
 }
 
+let previewCanvas: HTMLCanvasElement | null = null;
+let pixelCanvas: HTMLCanvasElement | null = null;
+
+const getPooledCanvas = (w: number, h: number, withPixels: boolean): HTMLCanvasElement => {
+  let c = withPixels ? pixelCanvas : previewCanvas;
+  if (!c) {
+    c = document.createElement("canvas");
+    if (withPixels) pixelCanvas = c;
+    else previewCanvas = c;
+  }
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  return c;
+};
+
 async function captureAt(
   at: number,
   longSide: number,
@@ -16,9 +33,7 @@ async function captureAt(
 ): Promise<CapturedFrame | null> {
   if (!S.render || !S.el?.canvas || !S.el.canvas.width || !S.el.canvas.height) return null;
   const [w, h] = frameSize(longSide);
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
+  const c = getPooledCanvas(w, h, withPixels);
   const ctx = c.getContext("2d", withPixels ? { willReadFrequently: true } : undefined);
   if (!ctx) return null;
 

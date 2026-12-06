@@ -70,15 +70,16 @@ import { openVoicePlaygroundWith, useVoicePlaygroundSelector } from "./voice-pla
 import { filterSavedCastingVoices, type UnifiedPlaygroundEntry } from "./voice-playground-view";
 import { VoicePlaygroundSavedVoices } from "./VoicePlaygroundSavedVoices";
 
-const VOICE_ESTIMATED_CARD_PX = 64;
+const VOICE_ESTIMATED_CARD_PX = 84;
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 const VOICE_GRID_CLS: Record<number, string> = {
-  1: "grid grid-cols-1 items-stretch gap-2",
-  2: "grid grid-cols-2 items-stretch gap-2",
-  3: "grid grid-cols-3 items-stretch gap-2",
-  4: "grid grid-cols-4 items-stretch gap-2",
-  5: "grid grid-cols-5 items-stretch gap-2",
-  6: "grid grid-cols-6 items-stretch gap-2",
+  1: "grid h-[84px] grid-cols-1 items-stretch gap-2",
+  2: "grid h-[84px] grid-cols-2 items-stretch gap-2",
+  3: "grid h-[84px] grid-cols-3 items-stretch gap-2",
+  4: "grid h-[84px] grid-cols-4 items-stretch gap-2",
+  5: "grid h-[84px] grid-cols-5 items-stretch gap-2",
+  6: "grid h-[84px] grid-cols-6 items-stretch gap-2",
 };
 
 export const VoiceCard = memo(function VoiceCard({
@@ -104,6 +105,7 @@ export const VoiceCard = memo(function VoiceCard({
   const displayName = voiceDisplayName(voice.name);
   const detail = voiceDetailLine(voice);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [infoMounted, setInfoMounted] = useState(false);
   const popoverBodyRef = useRef<HTMLDivElement>(null);
 
   const detailsTrigger = (
@@ -129,7 +131,7 @@ export const VoiceCard = memo(function VoiceCard({
     <div
       data-voice-id={voice.id}
       className={cn(
-        "group flex min-w-0 flex-col rounded-lg border px-2.5 py-2 transition-colors duration-150 select-none motion-reduce:transition-none",
+        "group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border px-2.5 py-2 transition-colors duration-150 select-none motion-reduce:transition-none",
         isPlaying
           ? "border-primary/75 bg-raised-3"
           : isTarget
@@ -166,135 +168,130 @@ export const VoiceCard = memo(function VoiceCard({
             >
               {displayName}
             </span>
-            {isFav ? (
-              <span className="inline-flex flex-none">
-                <FavoriteStar kind="effects" id={voiceStarId(voice.id)} name={displayName} onCard />
-              </span>
-            ) : (
-              <>
-                <span className="hidden flex-none pointer-coarse:inline-flex">
-                  <FavoriteStar
-                    kind="effects"
-                    id={voiceStarId(voice.id)}
-                    name={displayName}
-                    onCard
-                  />
-                </span>
-                <span
-                  className={cn(
-                    "from-raised-3 pointer-events-none absolute end-7 top-0 flex h-6 items-center bg-linear-to-l from-75% to-transparent ps-4 opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 motion-reduce:transition-none pointer-coarse:hidden",
-                    infoOpen && "pointer-events-auto opacity-100",
-                  )}
-                >
-                  <FavoriteStar
-                    kind="effects"
-                    id={voiceStarId(voice.id)}
-                    name={displayName}
-                    onCard
-                  />
-                </span>
-              </>
-            )}
+            <span
+              className={
+                isFav
+                  ? "inline-flex flex-none"
+                  : cn(
+                      "from-raised-3 pointer-events-none absolute end-7 top-0 flex h-6 items-center bg-linear-to-l from-75% to-transparent ps-4 opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 motion-reduce:transition-none pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:inline-flex pointer-coarse:h-auto pointer-coarse:flex-none pointer-coarse:bg-none pointer-coarse:ps-0 pointer-coarse:opacity-100",
+                      infoOpen && "pointer-events-auto opacity-100",
+                    )
+              }
+            >
+              <FavoriteStar kind="effects" id={voiceStarId(voice.id)} name={displayName} onCard />
+            </span>
 
-            <Popover open={infoOpen} onOpenChange={setInfoOpen}>
+            <Popover
+              open={infoOpen}
+              onOpenChange={(next) => {
+                if (next) setInfoMounted(true);
+                setInfoOpen(next);
+              }}
+            >
               <Tooltip open={infoOpen ? false : undefined}>
                 <TooltipTrigger render={detailsTrigger} />
                 <TooltipContent>Voice details & stats</TooltipContent>
               </Tooltip>
-              <PopoverContent
-                align="end"
-                variant="flush"
-                initialFocus={popoverBodyRef}
-                className="w-[min(18.5rem,calc(100vw-1.5rem))] max-w-(--available-width)"
-              >
-                <div
-                  ref={popoverBodyRef}
-                  tabIndex={-1}
-                  className="bg-backdrop flex flex-col gap-2.5 rounded-lg p-2.5 shadow-(--shadow-float) outline-none"
+              {infoMounted && (
+                <PopoverContent
+                  align="end"
+                  variant="flush"
+                  initialFocus={popoverBodyRef}
+                  className="w-[min(18.5rem,calc(100vw-1.5rem))] max-w-(--available-width)"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-ui text-foreground leading-snug font-medium">
-                        {displayName}
-                      </p>
-                      {detail && (
-                        <p className="text-tag text-foreground/70 mt-0.5 leading-snug">{detail}</p>
-                      )}
-                    </div>
-                    {showV4Badge && voice.v4 && (
-                      <Badge variant="synth" className="flex-none">
-                        v4
-                      </Badge>
-                    )}
-                  </div>
-                  {voice.description && (
-                    <p className="text-tag text-foreground/90 leading-relaxed select-text">
-                      {voice.description}
-                    </p>
-                  )}
-                  <div className="text-tag text-foreground/75 flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
-                    {[
-                      voiceTitle(voice.category),
-                      `${formatCompactCount(voice.usage1y)} chars/yr`,
-                      voice.likes > 0 ? `${formatCompactCount(voice.likes)} likes` : "",
-                      voice.free ? "Free tier" : "Paid tier",
-                    ]
-                      .filter(Boolean)
-                      .map((stat, statIdx) => (
-                        <span key={stat} className="inline-flex items-center gap-1.5">
-                          {statIdx > 0 && <span aria-hidden>·</span>}
-                          <span>{stat}</span>
-                        </span>
-                      ))}
-                  </div>
-                  <div className="border-border/50 flex flex-wrap items-center justify-between gap-1.5 border-t pt-2">
-                    <button
-                      type="button"
-                      onClick={() => onCopyId?.(voice)}
-                      aria-label={`Copy voice ID ${voice.id}`}
-                      className="bg-backdrop hover:bg-raised-3 text-tag text-foreground/85 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 items-center gap-1.5 rounded px-2 font-mono transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9"
+                  {infoOpen && (
+                    <div
+                      ref={popoverBodyRef}
+                      tabIndex={-1}
+                      className="bg-backdrop flex flex-col gap-2.5 rounded-lg p-2.5 shadow-(--shadow-float) outline-none"
                     >
-                      <span className="truncate">{voice.id}</span>
-                      {isCopied ? (
-                        <Check className="text-primary-text size-3 flex-none" />
-                      ) : (
-                        <Copy className="size-3 flex-none" />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-ui text-foreground leading-snug font-medium">
+                            {displayName}
+                          </p>
+                          {detail && (
+                            <p className="text-tag text-foreground/70 mt-0.5 leading-snug">
+                              {detail}
+                            </p>
+                          )}
+                        </div>
+                        {showV4Badge && voice.v4 && (
+                          <Badge variant="synth" className="flex-none">
+                            v4
+                          </Badge>
+                        )}
+                      </div>
+                      {voice.description && (
+                        <p className="text-tag text-foreground/90 leading-relaxed select-text">
+                          {voice.description}
+                        </p>
                       )}
-                    </button>
-                    <div className="flex flex-none items-center gap-1">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="h-6 flex-none pointer-coarse:min-h-9"
-                        onClick={() => {
-                          setInfoOpen(false);
-                          openVoicePlaygroundWith({
-                            mode: "tts",
-                            voiceId: voice.id,
-                            voiceName: displayName,
-                          });
-                        }}
-                      >
-                        <Sparkles className="size-3" />
-                        <span>Playground</span>
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="h-6 flex-none pointer-coarse:min-h-9"
-                        onClick={(e) => {
-                          const origin = originOf(e.currentTarget);
-                          setInfoOpen(false);
-                          openVoiceNote(displayName, voice.id, origin);
-                        }}
-                      >
-                        <MessageSquarePlus className="size-3" />
-                        <span>Use in note</span>
-                      </Button>
+                      <div className="text-tag text-foreground/75 flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
+                        {[
+                          voiceTitle(voice.category),
+                          `${formatCompactCount(voice.usage1y)} chars/yr`,
+                          voice.likes > 0 ? `${formatCompactCount(voice.likes)} likes` : "",
+                          voice.free ? "Free tier" : "Paid tier",
+                        ]
+                          .filter(Boolean)
+                          .map((stat, statIdx) => (
+                            <span key={stat} className="inline-flex items-center gap-1.5">
+                              {statIdx > 0 && <span aria-hidden>·</span>}
+                              <span>{stat}</span>
+                            </span>
+                          ))}
+                      </div>
+                      <div className="border-border/50 flex flex-wrap items-center justify-between gap-1.5 border-t pt-2">
+                        <button
+                          type="button"
+                          onClick={() => onCopyId?.(voice)}
+                          aria-label={`Copy voice ID ${voice.id}`}
+                          className="bg-backdrop hover:bg-raised-3 text-tag text-foreground/85 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 items-center gap-1.5 rounded px-2 font-mono transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9"
+                        >
+                          <span className="truncate">{voice.id}</span>
+                          {isCopied ? (
+                            <Check className="text-primary-text size-3 flex-none" />
+                          ) : (
+                            <Copy className="size-3 flex-none" />
+                          )}
+                        </button>
+                        <div className="flex flex-none items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="h-6 flex-none pointer-coarse:min-h-9"
+                            onClick={() => {
+                              setInfoOpen(false);
+                              openVoicePlaygroundWith({
+                                mode: "tts",
+                                voiceId: voice.id,
+                                voiceName: displayName,
+                              });
+                            }}
+                          >
+                            <Sparkles className="size-3" />
+                            <span>Playground</span>
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="h-6 flex-none pointer-coarse:min-h-9"
+                            onClick={(e) => {
+                              const origin = originOf(e.currentTarget);
+                              setInfoOpen(false);
+                              openVoiceNote(displayName, voice.id, origin);
+                            }}
+                          >
+                            <MessageSquarePlus className="size-3" />
+                            <span>Use in note</span>
+                          </Button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              </PopoverContent>
+                  )}
+                </PopoverContent>
+              )}
             </Popover>
           </div>
 
@@ -365,7 +362,10 @@ export function VoiceLibraryPane({
   const effectFavs = useStudio((s) => s.favorites.effects);
   const pgReady = useVoicePlaygroundSelector((state) => state.status?.configured, false);
   const pgFavorites = useVoicePlaygroundSelector((state) => state.favoriteVoices, false);
-  const displayedCatalogIds = useMemo(() => new Set(voices.map((voice) => voice.id)), [voices]);
+  const displayedCatalogIds = useMemo(
+    () => (leaf === "fav" ? new Set(voices.map((voice) => voice.id)) : EMPTY_STRING_SET),
+    [leaf, voices],
+  );
   const hasSavedCasting =
     leaf === "fav" &&
     (filterSavedCastingVoices(pgFavorites, query, filters, displayedCatalogIds).length > 0 ||
@@ -789,7 +789,8 @@ export function VoiceLibraryPane({
           getKey={voiceRowKey}
           estimateSize={VOICE_ESTIMATED_CARD_PX}
           gap={VOICE_GRID_GAP_PX}
-          overscan={8}
+          overscan={4}
+          measure={false}
           className={
             side
               ? hasTopBanner

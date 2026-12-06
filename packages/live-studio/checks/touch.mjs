@@ -67,6 +67,9 @@ export function summarize(name, frames) {
     lines.push(
       `  ${unseen} more off screen the whole time (not listed: the audience never sees them)`,
     );
-  if (!worst.length) lines.push("  never sinks into anything on screen, never hovers just off it");
+  if (!worst.length)
+    lines.push(
+      `  No on-screen SINK or HOVER faults. SINK starts at ${SINK * 100} cm inside; HOVER requires ${LONG} s.`,
+    );
   return { lines, worst: worst.sort((a, b) => a.t - b.t) };
 }

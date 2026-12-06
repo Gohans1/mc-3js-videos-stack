@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
@@ -18,6 +18,8 @@ take is kept as it finishes, so a stopped run picks up where it was. Run inside 
   bun run voice:align          every take with no or stale word timings
   bun run voice:align 03 07    these takes, again even if they are already aligned
 The python is WHISPERX_PYTHON, a python with whisperX installed (INSTALL.md says how).
+For audition audio outside voice/takes, run scripts/voice/words.py with that interpreter from the repo root:
+  <whisperx-python> scripts/voice/words.py --lang en <candidate.wav> [<candidate.wav> ...]
 Next: bun run voice:assemble.`;
 
 const fail = (msg: string, code = 1): never => {
@@ -67,7 +69,7 @@ const wordsStatus = (
   const wfMs = statSync(wf).mtimeMs;
   const audioMs = statSync(audioPath).mtimeMs;
   try {
-    const info = JSON.parse(readFileSync(wf, "utf8")) as { words?: unknown };
+    const info = jsonFile(wf, takesDir) as { words?: unknown };
     const valid = Array.isArray(info?.words) && info.words.some(isAlignedWord);
     return { valid, fresh: valid && wfMs >= audioMs, mtimeNs };
   } catch {

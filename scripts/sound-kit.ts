@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 
+import { openFavorites } from "../packages/live-studio/src/favorites.mjs";
 import {
   type ClassifiableSound,
   classifyPopularSound,
@@ -8,11 +9,16 @@ import {
   recommendCoreSounds,
 } from "../packages/live-studio/src/sound-kit-similar.mjs";
 import {
+  collectAllKitTags,
+  isSafeCustomViewId,
   isSafeSoundId,
   KIT_CATEGORIES,
   KIT_CATEGORY_IDS,
   KIT_STATUSES,
   type KitCategoryId,
+  type KitCustomViewScope,
+  type KitGroupMode,
+  type KitSortBy,
   type KitStatus,
   openSoundKit,
   SOUND_KIT_FILE,
@@ -25,13 +31,21 @@ import { ROOT } from "./vault.mjs";
 const HELP = `Manage the shared Core Sound Kit (sound-kit/core.json) for both Human curation and AI sound selection.
 Categories: ${KIT_CATEGORY_IDS.join(", ")}
 Statuses:   inbox (staged for human triage), core (approved go-to kit), pass (skipped during triage; pushed to bottom, still searchable by AI), ban (excluded from AI search)
+Shared Favorites boost recommendations among approved sounds. Use find --star or --unstar to change a favorite when the creator asks.
 
 Usage:
   bun run sound:kit stats [--json]
-  bun run sound:kit list [--category <cat>] [--status inbox|core|pass|ban] [--json]
-  bun run sound:kit recommend [--category <cat>] [--q "<words>"] [--top 5] [--dur min-max] [--ref <id>] [--recent a,b] [--json]
-  bun run sound:kit add <id...> [--category <cat>] [--status inbox|core|pass|ban] [--tags a,b] [--note "..."] [--tier 0|1] [--by ai|human] [--skip-existing] [--json]
-  bun run sound:kit set <id> [--status inbox|core|pass|ban] [--category <cat>] [--tags a,b] [--note "..."] [--tier 0|1] [--by ai|human] [--json]
+  bun run sound:kit list [--category <cat>] [--status inbox|core|pass|ban] [--min-rating 0-5] [--json]
+  bun run sound:kit recommend [--category <cat>] [--q "<words>"] [--top 5] [--dur min-max] [--min-rating 0-5] [--ref <id>] [--recent a,b] [--json]
+  bun run sound:kit add <id...> [--category <cat>] [--status inbox|core|pass|ban] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--skip-existing] [--json]
+  bun run sound:kit keep <id...> [--category <cat>] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--json]
+  bun run sound:kit set <id> [--status inbox|core|pass|ban] [--category <cat>] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--json]
+  bun run sound:kit tag <id> [tag...] [--tags a,b] [--name "..."] [--note "..."] [--category <cat>] [--json]
+  bun run sound:kit rename <id> [name] [--category <cat>] [--json]
+  bun run sound:kit tags [--json]
+  bun run sound:kit views [list] [--json]
+  bun run sound:kit views save <name> [--id <id>] [--icon <emoji>] [--scope core|popular|all] [--tags a,b] [--categories a,b] [--sources a,b] [--min-rating 0-5] [--group-mode none|selected-vs-other|by-tag|by-category] [--sort-by stars-desc|stars-asc|name-asc|recent|used|elo] [--json]
+  bun run sound:kit views delete <id> [--json]
   bun run sound:kit remove <id...> [--json]
   bun run sound:kit ab show [--json]
   bun run sound:kit ab clear [--json]
@@ -42,8 +56,8 @@ Usage:
   bun run sound:kit seed [--per-category 8] [--dry-run] [--json]
 
 Examples:
-  bun run sound:kit recommend --category whoosh --q "short whip" --top 5
-  bun run sound:kit list --category bgm --status core
+  bun run sound:kit recommend --category whoosh --q "short whip" --min-rating 4 --top 5
+  bun run sound:kit list --category bgm --status core --min-rating 3
   bun run sound:kit add mixkit-275 of-sfx-rising-cork-pops-570fa4 --category pop-ui --status inbox
   bun run sound:kit ab set bgm-convergence bgm-code-switch
   bun run sound:kit ab pick bgm-convergence --category bgm --reason "tighter tense pulse"
@@ -77,9 +91,11 @@ const BOOL_FLAGS = new Set([
 const VALUE_FLAGS = new Set([
   "--category",
   "--status",
+  "--rating",
+  "--min-rating",
+  "--name",
   "--tags",
   "--note",
-  "--tier",
   "--by",
   "--reason",
   "--context",
@@ -90,23 +106,75 @@ const VALUE_FLAGS = new Set([
   "--dur",
   "--ref",
   "--recent",
+  "--id",
+  "--icon",
+  "--scope",
+  "--categories",
+  "--sources",
+  "--group-mode",
+  "--sort-by",
 ]);
 
 const ALLOWED_FLAGS: Record<string, Set<string>> = {
   stats: new Set(["--json"]),
-  list: new Set(["--category", "--status", "--json"]),
-  recommend: new Set(["--category", "--q", "--top", "--dur", "--ref", "--recent", "--json"]),
+  list: new Set(["--category", "--status", "--min-rating", "--json"]),
+  recommend: new Set([
+    "--category",
+    "--q",
+    "--top",
+    "--dur",
+    "--min-rating",
+    "--ref",
+    "--recent",
+    "--json",
+  ]),
   add: new Set([
     "--category",
     "--status",
+    "--rating",
+    "--name",
     "--tags",
     "--note",
-    "--tier",
     "--by",
     "--skip-existing",
     "--json",
   ]),
-  set: new Set(["--category", "--status", "--tags", "--note", "--tier", "--by", "--json"]),
+  keep: new Set([
+    "--category",
+    "--rating",
+    "--name",
+    "--tags",
+    "--note",
+    "--by",
+    "--json",
+  ]),
+  set: new Set([
+    "--category",
+    "--status",
+    "--rating",
+    "--name",
+    "--tags",
+    "--note",
+    "--by",
+    "--json",
+  ]),
+  tag: new Set(["--category", "--tags", "--name", "--note", "--by", "--json"]),
+  rename: new Set(["--category", "--name", "--json"]),
+  tags: new Set(["--json"]),
+  "views:list": new Set(["--json"]),
+  "views:save": new Set([
+    "--id",
+    "--icon",
+    "--scope",
+    "--tags",
+    "--categories",
+    "--sources",
+    "--min-rating",
+    "--group-mode",
+    "--sort-by",
+    "--json",
+  ]),
+  "views:delete": new Set(["--json"]),
   remove: new Set(["--json"]),
   "ab:show": new Set(["--json"]),
   "ab:clear": new Set(["--json"]),
@@ -117,7 +185,7 @@ const ALLOWED_FLAGS: Record<string, Set<string>> = {
   seed: new Set(["--per-category", "--dry-run", "--json"]),
 };
 
-const FREE_TEXT_FLAGS = new Set(["--note", "--reason", "--context", "--q"]);
+const FREE_TEXT_FLAGS = new Set(["--note", "--name", "--icon", "--reason", "--context", "--q"]);
 const isOptionToken = (token: string) => /^--?[a-z]/i.test(token);
 const isKnownFlagToken = (token: string) => {
   const eq = token.indexOf("=");
@@ -186,13 +254,6 @@ const parsePosInt = (raw: string | undefined, name: string, fallback: number, ma
   return n;
 };
 
-const parseTier = (raw: string | undefined): 0 | 1 | undefined => {
-  if (raw === undefined) return undefined;
-  if (raw === "0") return 0;
-  if (raw === "1") return 1;
-  throw new SoundKitCliError(`--tier must be 0 or 1, got "${raw}"`);
-};
-
 const parseActor = (raw: string | undefined, fallback: "ai" | "human"): "ai" | "human" => {
   if (raw === undefined) return fallback;
   const v = raw.toLowerCase();
@@ -216,6 +277,15 @@ const parseOptStatus = (flags: Map<string, string>): KitStatus | undefined => {
     throw new SoundKitCliError(`Unknown status "${v}". Valid: ${KIT_STATUSES.join(", ")}`);
   }
   return v;
+};
+
+const parseOptRating = (flags: Map<string, string>, flag = "--rating"): number | undefined => {
+  if (!flags.has(flag)) return undefined;
+  const raw = (flags.get(flag) ?? "").trim();
+  if (!/^[0-5]$/.test(raw)) {
+    throw new SoundKitCliError(`${flag} must be an integer from 0 to 5, got "${raw}"`);
+  }
+  return Number(raw);
 };
 
 const parseDurationSpan = (raw: string | undefined): { durMin?: number; durMax?: number } => {
@@ -439,6 +509,7 @@ const pickSeedCandidates = (
 
 export interface SoundKitCliOptions {
   kitFile?: string;
+  favoritesFile?: string;
   library?: readonly ClassifiableSound[];
   semanticDb?: string;
 }
@@ -453,6 +524,11 @@ export async function runSoundKitCli(
   const { positionals, flags } = parseArgs(argv);
   const cmd = (positionals[0] ?? "stats").toLowerCase();
   const kit = openSoundKit(opts.kitFile ?? SOUND_KIT_FILE);
+  const favoritesFile =
+    opts.favoritesFile ??
+    (opts.kitFile ? join(dirname(opts.kitFile), "favorites.json") : undefined);
+  const favorites = openFavorites(favoritesFile, kit.file);
+  const favoriteIds = new Set(favorites.shown().sounds);
   let cachedLib: readonly ClassifiableSound[] | null = null;
   let cachedByName: Map<string, ClassifiableSound> | null = null;
   const getLibrary = () => (cachedLib ??= opts.library ?? loadDefaultLibrary());
@@ -464,10 +540,23 @@ export async function runSoundKitCli(
     if (positionals.length > 1) throw new SoundKitCliError("stats takes no positional arguments");
     const state = kit.read();
     const summary = summarizeSoundKit(state);
-    if (asJson) return JSON.stringify({ file: kit.file, summary, abSlots: state.abSlots }, null, 2);
+    const allTags = collectAllKitTags(state);
+    const customViews = state.customViews ?? [];
+    if (asJson)
+      return JSON.stringify(
+        {
+          file: kit.file,
+          summary,
+          abSlots: state.abSlots,
+          customViews,
+          allTags,
+        },
+        null,
+        2,
+      );
     return [
       `Core Sound Kit (${relative(ROOT, kit.file).replaceAll("\\", "/") || kit.file})`,
-      `total: ${summary.totals.total} (core: ${summary.totals.core}, inbox: ${summary.totals.inbox}, pass: ${summary.totals.pass}, ban: ${summary.totals.ban}) | A/B tray: ${summary.abCount}/4 | decisions: ${summary.decisionCount}`,
+      `total: ${summary.totals.total} (core: ${summary.totals.core}, inbox: ${summary.totals.inbox}, pass: ${summary.totals.pass}, ban: ${summary.totals.ban}) | A/B tray: ${summary.abCount}/4 | decisions: ${summary.decisionCount} | views: ${customViews.length} | tags: ${allTags.length}`,
       "",
       ...KIT_CATEGORIES.map((c) => {
         const b = summary.byCategory[c.id];
@@ -482,24 +571,40 @@ export async function runSoundKitCli(
     const state = kit.read();
     const catFlag = parseOptCategory(flags);
     const statusFlag = parseOptStatus(flags);
+    const minRating = parseOptRating(flags, "--min-rating");
     const items = Object.values(state.items)
       .filter(
         (item) =>
-          (!catFlag || item.category === catFlag) && (!statusFlag || item.status === statusFlag),
+          (!catFlag || item.category === catFlag) &&
+          (!statusFlag || item.status === statusFlag) &&
+          (minRating === undefined || (item.rating ?? 0) >= minRating),
       )
       .sort(
         (a, b) =>
           a.category.localeCompare(b.category) ||
           a.status.localeCompare(b.status) ||
+          (b.rating ?? 0) - (a.rating ?? 0) ||
           b.elo - a.elo ||
           a.id.localeCompare(b.id),
       );
-    if (asJson) return JSON.stringify({ items, abSlots: state.abSlots }, null, 2);
+    if (asJson) {
+      return JSON.stringify(
+        {
+          items: items.map(({ tier: _legacyTier, ...item }) => ({
+            ...item,
+            favorite: favoriteIds.has(item.id),
+          })),
+          abSlots: state.abSlots,
+        },
+        null,
+        2,
+      );
+    }
     if (!items.length) return "No sound kit items match that filter.";
     return items
       .map(
         (x) =>
-          `${x.category.padEnd(14)} ${x.status.padEnd(6)} ${x.tier ? "★ " : "  "}${x.id}  (elo ${Math.round(x.elo)}, ${x.picks}x)${x.tags.length ? `  [${x.tags.join(", ")}]` : ""}${x.note ? `  — ${x.note}` : ""}`,
+          `${x.category.padEnd(14)} ${x.status.padEnd(6)} ${favoriteIds.has(x.id) ? "★ " : "  "}${x.id}${x.displayName ? ` "${x.displayName}"` : ""}${(x.rating ?? 0) > 0 ? `  [${x.rating}/5★]` : ""}  (elo ${Math.round(x.elo)}, ${x.picks}x)${x.tags.length ? `  [${x.tags.join(", ")}]` : ""}${x.note ? `  — note: ${x.note}` : ""}`,
       )
       .join("\n");
   }
@@ -511,6 +616,7 @@ export async function runSoundKitCli(
     const catFlag = parseOptCategory(flags);
     const topN = parsePosInt(flags.get("--top"), "--top", 5, 25);
     const { durMin, durMax } = parseDurationSpan(flags.get("--dur"));
+    const minRating = parseOptRating(flags, "--min-rating");
     const refSound = flags.get("--ref");
     if (flags.has("--ref") && (!refSound || !isSafeSoundId(refSound))) {
       throw new SoundKitCliError(`Invalid --ref sound id "${refSound ?? ""}"`);
@@ -523,11 +629,13 @@ export async function runSoundKitCli(
           .filter(Boolean)
       : [];
     const res = recommendCoreSounds(kit.read(), getLibrary(), {
+      favoriteIds,
       category: catFlag ?? null,
       query,
       topN,
       durMin,
       durMax,
+      ...(minRating !== undefined ? { minRating } : {}),
       ...(refSound ? { refSound } : {}),
       recentIds,
       ...(opts.semanticDb ? { semanticDb: opts.semanticDb } : {}),
@@ -535,30 +643,31 @@ export async function runSoundKitCli(
     if (asJson) return JSON.stringify(res, null, 2);
     if (!res.picks.length) {
       if (res.totalCore > 0) {
-        return `No core sounds matched those filters (${res.totalCore} approved core sounds in pool${catFlag ? ` for ${catFlag}` : ""}). Try widening --dur or query.`;
+        return `No core sounds matched those filters (${res.totalCore} approved core sounds in pool${catFlag ? ` for ${catFlag}` : ""}). Try widening --dur, --min-rating or query.`;
       }
       return `No approved core sounds available${catFlag ? ` in ${catFlag}` : ""}. Curate candidates in Studio's Audio Kit tab first.`;
     }
     return [
-      `Top ${res.picks.length} from human-curated Core Kit (${res.mode}, pool: ${res.totalCore}${catFlag ? `, category: ${catFlag}` : ""}${query ? `, query: "${query}"` : ""}):`,
+      `Top ${res.picks.length} from human-curated Core Kit (${res.mode}, pool: ${res.totalCore}${catFlag ? `, category: ${catFlag}` : ""}${minRating !== undefined ? `, min-rating: ${minRating}★` : ""}${query ? `, query: "${query}"` : ""}):`,
       ...res.picks.map(
         (p, idx) =>
-          `  ${idx + 1}. ${p.id}  (${p.category} · ${p.seconds.toFixed(2)}s · score ${p.score.toFixed(3)} · elo ${Math.round(p.elo)})${p.why.length ? `  [${p.why.join("; ")}]` : ""}${p.note ? `  — ${p.note}` : ""}`,
+          `  ${idx + 1}. ${p.id}  (${p.category}${p.rating > 0 ? ` · ${p.rating}/5★` : ""} · ${p.seconds.toFixed(2)}s · score ${p.score.toFixed(3)} · elo ${Math.round(p.elo)})${p.why.length ? `  [${p.why.join("; ")}]` : ""}${p.note ? `  — note: ${p.note}` : ""}`,
       ),
     ].join("\n");
   }
 
-  if (cmd === "add") {
-    validateFlags("add", flags);
+  if (cmd === "add" || cmd === "keep") {
+    validateFlags(cmd, flags);
     const ids = positionals.slice(1);
-    if (!ids.length) throw new SoundKitCliError("add requires at least one sound id");
+    if (!ids.length) throw new SoundKitCliError(`${cmd} requires at least one sound id`);
     for (const id of ids) {
       if (!isSafeSoundId(id)) throw new SoundKitCliError(`Invalid sound id "${id}"`);
     }
     const catFlag = parseOptCategory(flags);
-    const statusFlag = parseOptStatus(flags);
+    const statusFlag = cmd === "keep" ? "core" : parseOptStatus(flags);
+    const ratingFlag = parseOptRating(flags);
     const actor = flags.has("--by") ? parseActor(flags.get("--by"), "ai") : undefined;
-    const tier = parseTier(flags.get("--tier"));
+    const displayName = flags.has("--name") ? (flags.get("--name") ?? "") : undefined;
     const tags = flags.has("--tags")
       ? flags
           .get("--tags")!
@@ -581,29 +690,33 @@ export async function runSoundKitCli(
         id,
         category: inferred,
         ...(statusFlag !== undefined ? { status: statusFlag } : {}),
+        ...(ratingFlag !== undefined ? { rating: ratingFlag } : {}),
+        ...(displayName !== undefined ? { displayName } : {}),
         ...(tags !== undefined ? { tags } : {}),
         ...(note !== undefined ? { note } : {}),
-        ...(tier !== undefined ? { tier } : {}),
         ...(actor !== undefined ? { addedBy: actor } : {}),
       };
     });
-    const res = kit.batchSet(batch, { skipExisting: flags.has("--skip-existing") });
+    const res = kit.batchSet(batch, {
+      skipExisting: cmd === "add" && flags.has("--skip-existing"),
+    });
     if (asJson) return JSON.stringify(res, null, 2);
     return `Updated sound kit: added ${res.added}, updated ${res.updated}, skipped ${res.skipped} (${batch.map((b) => `${b.id}:${res.state.items[b.id]?.category ?? b.category}/${res.state.items[b.id]?.status ?? "inbox"}`).join(", ")})`;
   }
 
-  if (cmd === "set") {
-    validateFlags("set", flags);
-    if (positionals.length < 2) throw new SoundKitCliError("set requires a sound id");
-    if (positionals.length > 2) {
+  if (cmd === "set" || cmd === "tag") {
+    validateFlags(cmd, flags);
+    if (positionals.length < 2) throw new SoundKitCliError(`${cmd} requires a sound id`);
+    if (cmd === "set" && positionals.length > 2) {
       throw new SoundKitCliError(`set takes one sound id at a time; use add for multiple ids`);
     }
     const id = positionals[1]!;
     if (!isSafeSoundId(id)) throw new SoundKitCliError(`Invalid sound id "${id}"`);
     const state = kit.read();
     const existing = Object.hasOwn(state.items, id) ? state.items[id] : undefined;
-    const explicitStatus = parseOptStatus(flags);
-    if (!explicitStatus && !existing) {
+    const explicitStatus = cmd === "set" ? parseOptStatus(flags) : undefined;
+    const ratingFlag = cmd === "set" ? parseOptRating(flags) : undefined;
+    if (cmd === "set" && !explicitStatus && !existing) {
       throw new SoundKitCliError(`set requires --status <${KIT_STATUSES.join("|")}>`);
     }
     const category =
@@ -613,28 +726,186 @@ export async function runSoundKitCli(
     if (!category) {
       throw new SoundKitCliError(`Pass --category <${KIT_CATEGORY_IDS.join("|")}> for "${id}"`);
     }
-    const tags = flags.has("--tags")
+    const extraPositionalTags =
+      cmd === "tag"
+        ? positionals
+            .slice(2)
+            .flatMap((raw) => raw.split(","))
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
+    const flagTags = flags.has("--tags")
       ? flags
           .get("--tags")!
           .split(",")
           .map((t) => t.trim())
           .filter(Boolean)
       : undefined;
+    const tags =
+      cmd === "tag"
+        ? flagTags !== undefined
+          ? [...flagTags, ...extraPositionalTags]
+          : extraPositionalTags.length > 0
+            ? extraPositionalTags
+            : undefined
+        : flagTags;
+    const displayName = flags.has("--name") ? (flags.get("--name") ?? "") : undefined;
     const note = flags.get("--note");
-    const tier = parseTier(flags.get("--tier"));
     const actor = flags.has("--by") ? parseActor(flags.get("--by"), "human") : undefined;
     const next = kit.setItem({
       id,
       category,
       ...(explicitStatus !== undefined ? { status: explicitStatus } : {}),
+      ...(ratingFlag !== undefined ? { rating: ratingFlag } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
       ...(tags !== undefined ? { tags } : {}),
       ...(note !== undefined ? { note } : {}),
-      ...(tier !== undefined ? { tier } : {}),
       ...(actor !== undefined ? { addedBy: actor } : {}),
     });
     const saved = next.items[id]!;
     if (asJson) return JSON.stringify(saved, null, 2);
-    return `Set ${id} -> ${saved.category} (${saved.status})`;
+    return `Set ${id}${saved.displayName ? ` "${saved.displayName}"` : ""} -> ${saved.category} (${saved.status}${saved.rating > 0 ? `, ${saved.rating}/5★` : ""})${saved.tags.length ? ` [${saved.tags.join(", ")}]` : ""}`;
+  }
+
+  if (cmd === "rename") {
+    validateFlags("rename", flags);
+    if (positionals.length < 2) throw new SoundKitCliError("rename requires a sound id");
+    const id = positionals[1]!;
+    if (!isSafeSoundId(id)) throw new SoundKitCliError(`Invalid sound id "${id}"`);
+    const nextName = flags.has("--name")
+      ? (flags.get("--name") ?? "").trim()
+      : positionals.slice(2).join(" ").trim();
+    const state = kit.read();
+    const existing = Object.hasOwn(state.items, id) ? state.items[id] : undefined;
+    const category =
+      parseOptCategory(flags) ??
+      existing?.category ??
+      classifyPopularSound(getByName().get(id) ?? { name: id });
+    if (!category) {
+      throw new SoundKitCliError(`Pass --category <${KIT_CATEGORY_IDS.join("|")}> for "${id}"`);
+    }
+    const next = kit.setItem({
+      id,
+      category,
+      displayName: nextName,
+    });
+    const saved = next.items[id]!;
+    if (asJson) return JSON.stringify(saved, null, 2);
+    return saved.displayName
+      ? `Renamed ${id} -> "${saved.displayName}"`
+      : `Cleared display name for ${id} (reverted to original title)`;
+  }
+
+  if (cmd === "tags") {
+    validateFlags("tags", flags);
+    if (positionals.length > 1) throw new SoundKitCliError("tags takes no positional arguments");
+    const state = kit.read();
+    const tags = collectAllKitTags(state);
+    const counts: Record<string, number> = {};
+    for (const tag of tags) counts[tag] = 0;
+    for (const item of Object.values(state.items)) {
+      for (const tag of item.tags) {
+        const clean = tag.trim().toLowerCase();
+        if (clean) counts[clean] = (counts[clean] ?? 0) + 1;
+      }
+    }
+    if (asJson) return JSON.stringify({ tags, counts }, null, 2);
+    if (!tags.length) return "No custom tags used yet.";
+    return tags.map((tag) => `${tag} (${counts[tag] ?? 0})`).join("\n");
+  }
+
+  if (cmd === "views") {
+    const sub = (positionals[1] ?? "list").toLowerCase();
+    if (sub === "list") {
+      validateFlags("views:list", flags);
+      if (positionals.length > 2) throw new SoundKitCliError("views list takes no extra arguments");
+      const views = kit.read().customViews ?? [];
+      if (asJson) return JSON.stringify({ customViews: views }, null, 2);
+      if (!views.length) return "No custom views saved yet.";
+      return views
+        .map(
+          (v) =>
+            `${v.id.padEnd(20)} ${v.icon} ${v.name}  (scope: ${v.scope}, sort: ${v.sortBy}, group: ${v.groupMode}${v.minRating > 0 ? `, min: ${v.minRating}★` : ""}${v.tags.length ? `, tags: ${v.tags.join(",")}` : ""}${v.categories.length ? `, cats: ${v.categories.join(",")}` : ""})`,
+        )
+        .join("\n");
+    }
+    if (sub === "save") {
+      validateFlags("views:save", flags);
+      const name = positionals.slice(2).join(" ").trim();
+      if (!name) throw new SoundKitCliError("views save requires a view name");
+      const idFlag = flags.get("--id");
+      if (flags.has("--id") && (!idFlag || !isSafeCustomViewId(idFlag))) {
+        throw new SoundKitCliError(`Invalid --id "${idFlag ?? ""}"`);
+      }
+      const scopeRaw = flags.get("--scope")?.toLowerCase();
+      if (scopeRaw && scopeRaw !== "core" && scopeRaw !== "popular" && scopeRaw !== "all") {
+        throw new SoundKitCliError(`--scope must be core, popular, or all, got "${scopeRaw}"`);
+      }
+      const groupRaw = flags.get("--group-mode")?.toLowerCase();
+      if (
+        groupRaw &&
+        groupRaw !== "none" &&
+        groupRaw !== "selected-vs-other" &&
+        groupRaw !== "by-tag" &&
+        groupRaw !== "by-category"
+      ) {
+        throw new SoundKitCliError(`Invalid --group-mode "${groupRaw}"`);
+      }
+      const sortRaw = flags.get("--sort-by")?.toLowerCase();
+      if (
+        sortRaw &&
+        sortRaw !== "stars-desc" &&
+        sortRaw !== "stars-asc" &&
+        sortRaw !== "name-asc" &&
+        sortRaw !== "recent" &&
+        sortRaw !== "used" &&
+        sortRaw !== "elo"
+      ) {
+        throw new SoundKitCliError(`Invalid --sort-by "${sortRaw}"`);
+      }
+      const minRating = parseOptRating(flags, "--min-rating");
+      const parseCsv = (key: string) =>
+        flags.has(key)
+          ? flags
+              .get(key)!
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : undefined;
+      const tags = parseCsv("--tags");
+      const categories = parseCsv("--categories");
+      const sources = parseCsv("--sources");
+      const icon = flags.get("--icon");
+      const next = kit.saveCustomView({
+        ...(idFlag ? { id: idFlag } : {}),
+        name,
+        ...(icon !== undefined ? { icon } : {}),
+        ...(scopeRaw ? { scope: scopeRaw as KitCustomViewScope } : {}),
+        ...(tags !== undefined ? { tags } : {}),
+        ...(categories !== undefined ? { categories } : {}),
+        ...(sources !== undefined ? { sources } : {}),
+        ...(minRating !== undefined ? { minRating } : {}),
+        ...(groupRaw ? { groupMode: groupRaw as KitGroupMode } : {}),
+        ...(sortRaw ? { sortBy: sortRaw as KitSortBy } : {}),
+      });
+      const nextViews = next.customViews ?? [];
+      const saved = idFlag ? nextViews.find((v) => v.id === idFlag) : nextViews.at(-1);
+      if (asJson) return JSON.stringify({ view: saved, customViews: nextViews }, null, 2);
+      return `Saved view ${saved?.id ?? name}: ${saved?.icon ?? "✨"} ${saved?.name ?? name}`;
+    }
+    if (sub === "delete") {
+      validateFlags("views:delete", flags);
+      const id = positionals[2];
+      if (!id || positionals.length > 3) {
+        throw new SoundKitCliError("views delete requires a single view id");
+      }
+      if (!isSafeCustomViewId(id)) throw new SoundKitCliError(`Invalid view id "${id}"`);
+      const next = kit.deleteCustomView(id);
+      if (asJson)
+        return JSON.stringify({ deleted: id, customViews: next.customViews ?? [] }, null, 2);
+      return `Deleted view ${id}.`;
+    }
+    throw new SoundKitCliError(`Unknown views subcommand "${sub}". Use list, save, or delete.`);
   }
 
   if (cmd === "remove") {
@@ -644,6 +915,7 @@ export async function runSoundKitCli(
     for (const id of ids) {
       if (!isSafeSoundId(id)) throw new SoundKitCliError(`Invalid sound id "${id}"`);
     }
+    favorites.importKitStars(kit.read());
     const next = kit.removeItems(ids);
     if (asJson)
       return JSON.stringify({ removed: ids, remaining: Object.keys(next.items).length }, null, 2);

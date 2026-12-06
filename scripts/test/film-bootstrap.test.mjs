@@ -26,10 +26,7 @@ const fixture = () => {
     "scripts/link.ts",
     "scripts/vault.mjs",
     "packages/live-studio/init.mjs",
-    "packages/live-studio/src/cli.mjs",
-    "packages/live-studio/src/compact-json.mjs",
-    "packages/live-studio/src/edit-protection.mjs",
-    "packages/live-studio/src/merge-edits.mjs",
+    "packages/live-studio/render/target.ts",
     "packages/mc-assets/pick.mjs",
     "packages/mc-assets/src/catalog.ts",
     "packages/mc-assets/src/picks-manifest.ts",
@@ -37,9 +34,15 @@ const fixture = () => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     cpSync(join(REPO, file), join(root, file));
   }
+  cpSync(join(REPO, "packages/live-studio/src"), join(root, "packages/live-studio/src"), { recursive: true });
   cpSync(join(REPO, "packages/live-studio/demo"), join(root, "packages/live-studio/demo"), { recursive: true });
   put(root, "package.json", { name: "fixture-root", private: true, workspaces: ["packages/*", "films/*"] });
   put(root, "packages/live-studio/package.json", { name: "live-studio", type: "module" });
+  symlinkSync(
+    join(REPO, "packages/live-studio/node_modules"),
+    join(root, "packages/live-studio/node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
   symlinkSync(
     join(REPO, "packages/mc-assets/node_modules"),
     join(root, "packages/mc-assets/node_modules"),
@@ -136,6 +139,13 @@ mkdirSync("vault/packs", { recursive: true });`,
     const s = run(root, "scripts/setup.mjs", ["--vault-zip", "D:/core.zip", "--vault-zip", "D:/heavy.zip"]);
     expect(s.status, s.stderr).toBe(0);
     expect(json(join(root, "vault/received-args.json"))).toEqual(["--vault-zip", "D:/core.zip", "--vault-zip", "D:/heavy.zip"]);
+
+    const chkBad = spawnSync(process.execPath, ["run", "check"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
+    expect(chkBad.status).toBe(2);
+    expect(chkBad.stderr).toContain("cd films/<name>");
+    const chkHelp = spawnSync(process.execPath, ["run", "check", "--help"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
+    expect(chkHelp.status).toBe(0);
+    expect(chkHelp.stdout).toContain("cd films/<name>");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

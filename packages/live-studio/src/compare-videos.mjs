@@ -3,8 +3,10 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 
+import { parseFileJson } from "./file-json.ts";
 import { defaultCompareLayout, inferCompareLayout } from "./compare-video-meta.ts";
 import { ratioOf } from "./frame.ts";
+import { staleVideo } from "./stale.mjs";
 import { filmVideo, readRenderEvidence } from "./video.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -37,7 +39,7 @@ const isTempVideoName = (name) =>
 const readFilmRatio = (projectDir) => {
   try {
     const pkgFile = join(projectDir, "package.json");
-    if (existsSync(pkgFile)) return ratioOf(JSON.parse(readFileSync(pkgFile, "utf8")));
+    if (existsSync(pkgFile)) return ratioOf(parseFileJson(readFileSync(pkgFile, "utf8")));
   } catch {}
   return "16:9";
 };
@@ -142,6 +144,17 @@ export const isValidCompareVideoPath = (rawPath) => {
   return validateCompareSegments(rawPath.split("/")).ok;
 };
 
+export const isCompareChunkInputPath = (path) =>
+  typeof path === "string" && /^renders\/(?:final_)?chunks\/c\d+\.mp4$/i.test(path);
+
+export const isCompareInputPath = (path) =>
+  typeof path === "string" &&
+  path === path.trim() &&
+  !path.includes("\\") &&
+  !path.includes(":") &&
+  !hasControlChar(path) &&
+  path.split("/").every((segment) => segment && !segment.startsWith("."));
+
 const scanDir = (projectDir, rootCanon, dir, depth, maxDepth, isRenders, out) => {
   if (!existsSync(dir)) return;
   let entries;
@@ -171,7 +184,14 @@ const scanDir = (projectDir, rootCanon, dir, depth, maxDepth, isRenders, out) =>
       const st = statSync(full);
       if (!st.isFile() || st.size <= 0) continue;
       const rel = relative(projectDir, full).replaceAll("\\", "/");
-      out.push({ full, rel, name, size: st.size, mtimeMs: Math.round(st.mtimeMs) });
+      out.push({
+        full,
+        rel,
+        name,
+        size: st.size,
+        mtimeMs: Math.round(st.mtimeMs),
+        identityMtimeMs: Math.trunc(st.mtimeMs),
+      });
     } catch {}
   }
 };
@@ -189,21 +209,157 @@ const newestValidated = (videos, candidates) => {
   return best;
 };
 
+const comparisonStaleness = (root, rootCanon, raw) => {
+  const pathKey = (path) => (process.platform === "win32" ? path.toLowerCase() : path);
+  const byPath = new Map(raw.map((item) => [pathKey(item.rel), item]));
+  const checked = new Map();
+
+  const sourceAt = (path) => {
+    const key = pathKey(path);
+    if (byPath.has(key)) return byPath.get(key);
+    let result = null;
+    try {
+      const full = resolve(root, path);
+      if (isInsideCanonical(rootCanon, canonical(full))) {
+        const info = statSync(full);
+        if (info.isFile() && info.size > 0) {
+          result = {
+            rel: key,
+            size: info.size,
+            mtimeMs: Math.round(info.mtimeMs),
+            identityMtimeMs: Math.trunc(info.mtimeMs),
+          };
+        }
+      }
+    } catch {}
+    byPath.set(key, result);
+    return result;
+  };
+
+  const sourceStatus = (saved, legacyPath, comparison) => {
+    const path = saved === null ? null : (saved?.path ?? legacyPath);
+    if (!isCompareInputPath(path)) return { source: null, reason: null };
+    const source = sourceAt(path);
+    let reason = null;
+    if (!source && saved) reason = `Comparison source ${path} is unavailable.`;
+    else if (
+      source &&
+      saved &&
+      (saved.size !== source.size || saved.mtimeMs !== source.identityMtimeMs)
+    )
+      reason = `Comparison uses a different version of ${source.rel}.`;
+    else if (source && !saved && source.mtimeMs > comparison.mtimeMs)
+      reason = `A newer version of ${source.rel} is available.`;
+    return { source, reason };
+  };
+
+  return (item, evidence) => {
+    const { reason: refReason } = sourceStatus(
+      evidence?.compareReferenceInput,
+      evidence?.compareReference,
+      item,
+    );
+    if (refReason) return refReason;
+    const legacy = /_vs_((?:draft|final)(?:_video)?)(?:_[\d.]+-[\d.]+)?\.mp4$/i.exec(item.name);
+    const { source, reason } = sourceStatus(
+      evidence?.compareOurs,
+      legacy ? `renders/${legacy[1].toLowerCase()}.mp4` : null,
+      item,
+    );
+    if (reason || !source) return reason;
+    if (!checked.has(source.rel)) {
+      let stale = null;
+      try {
+        stale = staleVideo(root, source.rel, { resolveAudioSources: false });
+      } catch {}
+      checked.set(source.rel, stale?.message ?? null);
+    }
+    return checked.get(source.rel);
+  };
+};
+
+const listCache = new Map();
+const LIST_CACHE_MAX = 16;
+
+const dirTreeStamp = (dir, depth, maxDepth, isRenders) => {
+  const st = statSync(dir, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) return "missing";
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return "unreadable";
+  }
+  const parts = [`${st.mtimeMs}:${st.ctimeMs}`];
+  for (const entry of entries) {
+    const name = entry.name;
+    if (name.startsWith(".")) continue;
+    const full = join(dir, name);
+    if (entry.isDirectory()) {
+      if (depth >= maxDepth) continue;
+      if (isRenders && depth === 0 && isSkippedRenderDir(name)) continue;
+      parts.push(`d:${name}:${dirTreeStamp(full, depth + 1, maxDepth, isRenders)}`);
+    } else if (entry.isFile()) {
+      if (isTempVideoName(name)) continue;
+      const fst = statSync(full, { throwIfNoEntry: false });
+      if (fst) {
+        parts.push(`f:${name}:${fst.size}:${fst.mtimeMs}`);
+        if (COMPARE_VIDEO_EXTS.has(extname(name).toLowerCase())) {
+          const ev = statSync(`${full}.review.json`, { throwIfNoEntry: false });
+          if (ev) parts.push(`e:${name}:${ev.size}:${ev.mtimeMs}`);
+        }
+      }
+    }
+  }
+  return parts.join("|");
+};
+
+const fileQuickStamp = (file) => {
+  const st = statSync(file, { throwIfNoEntry: false });
+  return st?.isFile() ? `${st.size}:${st.mtimeMs}` : "missing";
+};
+
 export const listCompareVideos = (projectDir) => {
   const root = resolve(projectDir);
   if (!existsSync(root))
     return { videos: [], defaultPath: null, canBuild: { ref: null, ours: null } };
+  const baseStamp = [
+    fileQuickStamp(join(root, "package.json")),
+    dirTreeStamp(join(root, "renders"), 0, 1, true),
+    dirTreeStamp(join(root, "references"), 0, 0, false),
+  ].join(";");
+  const cached = listCache.get(root);
+  if (cached && cached.baseStamp === baseStamp) {
+    const extraStamp = cached.hasCompare
+      ? `${dirTreeStamp(join(root, "src"), 0, 4, false)}|${cached.watchedFiles.map((f) => fileQuickStamp(join(root, f))).join("|")}`
+      : "";
+    if (extraStamp === cached.extraStamp) {
+      return cached.result;
+    }
+  }
   const rootCanon = canonical(root);
   const filmRatio = readFilmRatio(root);
   const raw = [];
   scanDir(root, rootCanon, join(root, "renders"), 0, 1, true, raw);
   scanDir(root, rootCanon, join(root, "references"), 0, 0, false, raw);
 
+  const staleOf = comparisonStaleness(root, rootCanon, raw);
+  const watchedSet = new Set();
+  let hasCompare = false;
   const videos = raw
     .map((item) => {
       const evidence = readRenderEvidence(item.full);
       const layout = exactCompareLayout(evidence);
       const category = layout ? "compare" : classifyCompareVideo(item.rel);
+      const staleReason = category === "compare" ? staleOf(item, evidence) : null;
+      if (category === "compare") {
+        hasCompare = true;
+        if (evidence?.compareReferenceInput?.path) watchedSet.add(evidence.compareReferenceInput.path);
+        else if (evidence?.compareReference) watchedSet.add(evidence.compareReference);
+        if (evidence?.compareOurs?.path) watchedSet.add(evidence.compareOurs.path);
+        const legacy = /_vs_((?:draft|final)(?:_video)?)(?:_[\d.]+-[\d.]+)?\.mp4$/i.exec(item.name);
+        if (legacy) watchedSet.add(`renders/${legacy[1].toLowerCase()}.mp4`);
+      }
       const referencePath = evidence?.compareReference;
       const studioStartSec = evidence?.compareStudioStart;
       const embeddedAudio = evidence?.compareAudio;
@@ -216,6 +372,7 @@ export const listCompareVideos = (projectDir) => {
         startSec: inferStartSec(root, item.full, item.rel, evidence),
         layout: layout ?? defaultCompareLayout(category, filmRatio),
         ...(layout ? { layoutExact: true } : {}),
+        ...(staleReason ? { staleReason } : {}),
         ...(layout && referencePath !== undefined
           ? { referencePath: isValidCompareVideoPath(referencePath) ? referencePath : null }
           : {}),
@@ -241,18 +398,27 @@ export const listCompareVideos = (projectDir) => {
     newestValidated(videos, ["renders/final.mp4", "renders/draft.mp4"]) ??
     newestValidated(videos, ["renders/final_video.mp4", "renders/draft_video.mp4"]);
 
-  return {
+  const result = {
     videos,
-    defaultPath: videos[0]?.path ?? null,
+    defaultPath: (videos.find((v) => !v.staleReason) ?? videos[0])?.path ?? null,
     canBuild: { ref: preferredRef, ours: preferredOurs },
   };
+  const watchedFiles = [...watchedSet].toSorted((a, b) => a.localeCompare(b));
+  const extraStamp = hasCompare
+    ? `${dirTreeStamp(join(root, "src"), 0, 4, false)}|${watchedFiles.map((f) => fileQuickStamp(join(root, f))).join("|")}`
+    : "";
+  if (listCache.size >= LIST_CACHE_MAX && !listCache.has(root)) {
+    listCache.delete(listCache.keys().next().value);
+  }
+  listCache.set(root, { baseStamp, extraStamp, hasCompare, watchedFiles, result });
+  return result;
 };
 
 export const compareVideosFingerprint = (projectDir) =>
   listCompareVideos(projectDir)
     .videos.map(
       (v) =>
-        `${v.path}:${v.size}:${v.mtimeMs}:${v.startSec}:${v.layout}:${!!v.layoutExact}:${v.referencePath}:${v.studioStartSec}:${v.embeddedAudio}`,
+        `${v.path}:${v.size}:${v.mtimeMs}:${v.startSec}:${v.layout}:${!!v.layoutExact}:${v.referencePath}:${v.studioStartSec}:${v.embeddedAudio}:${v.staleReason}`,
     )
     .join("|");
 

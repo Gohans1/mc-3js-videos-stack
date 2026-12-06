@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative } from "node:path";
 
 import { compactJson } from "./compact-json.mjs";
-import { CamTimeline, problems, ShotsTimeline } from "./contract.ts";
+import { CamTimeline, problems, ShotsTimeline, SoundTimeline } from "./contract.ts";
 import { openEditProtection } from "./edit-protection.mjs";
+import { parseFileJson } from "./file-json.ts";
 import { equalJson, mergeEdits } from "./merge-edits.mjs";
+import {
+  atomicWriteSync,
+  backupBeforeSchemaUpgrade,
+  checkSchemaVersion,
+  withFileLockSync,
+} from "./safe-fs.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
 
 export { compactJson };
@@ -96,6 +103,7 @@ const identifyRows = (rows, previous, alignRetimes) => {
 export const openTimelineFile = (project, rel, schema) => {
   const FILE = assertInsideDir(project, rel, "Timeline file");
   const orderedRows = schema === CamTimeline || schema === ShotsTimeline;
+  const mergeMode = schema === SoundTimeline ? "sound" : orderedRows;
   const identify = (data, previous, alignRetimes = false) =>
     orderedRows && needsIds(data) && !problems(schema, data, rel).length
       ? identifyRows(data, previous, alignRetimes)
@@ -104,52 +112,77 @@ export const openTimelineFile = (project, rel, schema) => {
     identify(data, [previous], alignRetimes).data;
   const protection = openEditProtection(project, relative(project, FILE).replaceAll("\\", "/"), {
     orderedRows,
+    mergeMode,
     normalize,
   });
   const version = (buf = readFileSync(FILE)) => createHash("md5").update(buf).digest("base64url");
+  const fileStamp = () => {
+    const st = statSync(FILE, { throwIfNoEntry: false });
+    return st?.isFile() ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+  };
   let written = null,
-    writer;
+    writer,
+    cachedRead = null;
   const read = () => {
-    protection.reload();
-    const protectedFile = protection.report().protected.length > 0;
-    if (!existsSync(FILE) && !protectedFile) return null;
-    let buf = existsSync(FILE) ? readFileSync(FILE) : Buffer.from("null");
-    let incoming;
-    try {
-      incoming = JSON.parse(buf.toString("utf8"));
-    } catch (error) {
-      if (!protectedFile) throw error;
-      incoming = buf.toString("utf8");
+    const fStamp = fileStamp();
+    const pStamp = protection.stamp?.() ?? "";
+    if (cachedRead && cachedRead.fStamp === fStamp && cachedRead.pStamp === pStamp) {
+      return cachedRead.got;
     }
-    protection.upgradeRows();
-    const snapshots = orderedRows && needsIds(incoming) ? protection.rowSnapshots() : [];
-    const identified = identify(incoming, snapshots);
-    const missedProtection =
-      identified.data !== incoming &&
-      protectedFile &&
-      protection.hasUnmatchedRow(new Set(identified.data.map((row) => row.id)));
-    let data;
-    if ((identified.ambiguous || missedProtection) && snapshots[0]) {
-      data = snapshots[0];
-      protection.notify(incoming, protection.report().protected, [
-        "Camera timeline IDs are ambiguous. Read the canonical file and keep its IDs when applying this edit.",
-      ]);
-    } else {
-      data = protection.reconcile(identified.data, (value) => problems(schema, value, rel));
-    }
-    if (!equalJson(data, incoming)) {
-      const bad = problems(schema, data, rel);
-      if (bad.length) throw new Error(`Cannot preserve edits: ${bad.join("; ")}`);
-      buf = Buffer.from(compactJson(data) + "\n");
-      writeFileSync(`${FILE}.new`, buf);
-      renameSync(`${FILE}.new`, FILE);
-    }
-    const got = { version: version(buf), data };
-    if (!orderedRows || !problems(schema, data, rel).length) protection.remember(got.version, data);
-    return got;
+    return withFileLockSync(FILE, () => {
+      protection.reload();
+      const protectedFile = protection.report().protected.length > 0;
+      if (!existsSync(FILE) && !protectedFile) {
+        cachedRead = { fStamp: fileStamp(), pStamp: protection.stamp?.() ?? pStamp, got: null };
+        return null;
+      }
+      let buf = existsSync(FILE) ? readFileSync(FILE) : Buffer.from("null");
+      let incoming;
+      try {
+        incoming = parseFileJson(buf.toString("utf8"));
+      } catch (error) {
+        if (!protectedFile) throw error;
+        incoming = buf.toString("utf8");
+      }
+      checkSchemaVersion(incoming, { filePath: rel });
+      protection.upgradeRows();
+      const snapshots = orderedRows && needsIds(incoming) ? protection.rowSnapshots() : [];
+      const identified = identify(incoming, snapshots);
+      const missedProtection =
+        identified.data !== incoming &&
+        protectedFile &&
+        protection.hasUnmatchedRow(new Set(identified.data.map((row) => row.id)));
+      let data;
+      if ((identified.ambiguous || missedProtection) && snapshots[0]) {
+        data = snapshots[0];
+        protection.notify(incoming, protection.report().protected, [
+          "Camera timeline IDs are ambiguous. Read the canonical file and keep its IDs when applying this edit.",
+        ]);
+      } else {
+        data = protection.reconcile(identified.data, (value) => problems(schema, value, rel));
+      }
+      if (!equalJson(data, incoming)) {
+        const bad = problems(schema, data, rel);
+        if (bad.length) throw new Error(`Cannot preserve edits: ${bad.join("; ")}`);
+        buf = Buffer.from(compactJson(data) + "\n");
+        atomicWriteSync(FILE, buf);
+      }
+      const got = { version: version(buf), data };
+      if (!orderedRows || !problems(schema, data, rel).length)
+        protection.remember(got.version, data);
+      cachedRead = { fStamp: fileStamp(), pStamp: protection.stamp?.() ?? "", got };
+      return got;
+    });
   };
   const prepare = (base, data, { actor = "person" } = {}) => {
+    const incomingSchema = checkSchemaVersion(data, { filePath: rel });
     const current = read();
+    const currentSchema = current ? checkSchemaVersion(current.data, { filePath: rel }) : null;
+    const upgradeFrom =
+      currentSchema?.status === "upgrade" ||
+      (currentSchema?.status === "unversioned" && incomingSchema.status === "current")
+        ? (currentSchema.version ?? 0)
+        : null;
     const ancestor = protection.base(base);
     const before = ancestor ? ancestor.data : current?.data;
     if (current && current.version !== base && (!ancestor || actor === "agent"))
@@ -161,7 +194,7 @@ export const openTimelineFile = (project, rel, schema) => {
     }
     const result =
       current && current.version !== base
-        ? mergeEdits(before, data, current.data, orderedRows)
+        ? mergeEdits(before, data, current.data, mergeMode)
         : { data, retained: [] };
     const bad = problems(schema, result.data, rel);
     return bad.length
@@ -172,35 +205,60 @@ export const openTimelineFile = (project, rel, schema) => {
           edited: data,
           incoming: current?.data,
           actor,
+          upgradeFrom,
         };
   };
-  const check = (base, data) => {
-    const result = prepare(base, data);
+  const check = (base, data, options) => {
+    const result = prepare(base, data, options);
     return result.conflict || result.problems ? result : null;
   };
-  const write = (base, data, options) => {
+  const prepareWrite = (base, data, options) => {
     const result = prepare(base, data, options);
     if (result.conflict || result.problems) return result;
+    return {
+      ok: true,
+      result,
+      text: compactJson(result.data) + "\n",
+      file: FILE,
+      upgradeFrom: result.upgradeFrom,
+    };
+  };
+  const commitPrepared = (prepared) => {
+    const { result, text } = prepared;
     protection.protect(result.before, result.edited, result.actor);
     if (result.retained.length) protection.notify(result.incoming, result.retained);
-    const text = compactJson(result.data) + "\n",
-      fresh = `${FILE}.new`;
-    writeFileSync(fresh, text);
-    renameSync(fresh, FILE);
     writer = result.actor;
     written = version(Buffer.from(text));
     protection.remember(written, result.data);
+    cachedRead = {
+      fStamp: fileStamp(),
+      pStamp: protection.stamp?.() ?? "",
+      got: { version: written, data: result.data },
+    };
     return { version: written, data: result.data, retained: result.retained };
   };
+  const write = (base, data, options) =>
+    withFileLockSync(FILE, () => {
+      const prepared = prepareWrite(base, data, options);
+      if (prepared.conflict || prepared.problems) return prepared;
+      if (prepared.upgradeFrom !== null) backupBeforeSchemaUpgrade(FILE, prepared.upgradeFrom);
+      atomicWriteSync(FILE, prepared.text);
+      return commitPrepared(prepared);
+    });
   const ownWrite = () => existsSync(FILE) && version() === written;
   return {
     FILE,
     read,
     check,
+    prepareWrite,
+    commitPrepared,
     write,
     ownWrite,
     personWrite: () => ownWrite() && writer === "person",
     collaboration: protection.report,
-    reloadProtection: protection.reload,
+    reloadProtection: () => {
+      cachedRead = null;
+      protection.reload();
+    },
   };
 };

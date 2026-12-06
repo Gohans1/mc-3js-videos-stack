@@ -1,32 +1,35 @@
+import { MAX_FILM_SECONDS } from "../../src/contract-keys";
+import { equalJson } from "../../src/merge-edits.mjs";
 import { narrationLines } from "../../src/narration.ts";
 import type { KitCategoryId } from "../../src/sound-kit-classify.d.mts";
 import { mapVoice } from "../../src/timing-data.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { lightEdit } from "../activity/activity";
 import { changedRows, itemKey } from "../activity/timeline-activity";
+import { bootData } from "../core/boot";
 import { DURATION, SHOTS_OUT as SHOTS } from "../core/filmMeta";
-import { getFile } from "../core/net";
-import { scheduleIdleBatch } from "../core/search";
+import { getFile, postJson } from "../core/net";
 import { transitionSelection } from "../core/selection";
 import { S } from "../core/state";
 import { get, say, set } from "../core/store";
-import { FPS, r3, stamp } from "../core/time";
+import { AUDIO_TIME_DIGITS, AUDIO_TIME_STEP, FPS, r3, roundAudioTime, stamp } from "../core/time";
 import { createTimedDoc } from "../core/timed-doc";
 import { lanePick } from "../options/options";
 import { filmFeatures } from "../picture/frame";
-import { marks, refreshVoiceTimes } from "../timeline/timeline";
+import { pauseForAudition } from "../playback/transport";
+import { marks, refreshVoiceTimes, scheduleTimelineDraw } from "../timeline/timeline";
 import { createAuditionController } from "./audition-controller";
 import { type BeatMarkers, beatMarks } from "./beat-marks";
 import { type GainClip } from "./gain";
 import type { Role } from "./hit";
 import type { ReverbSpec, ShotSpace } from "./ir";
 import { computeJCutStart, computeLCutEnd, DEFAULT_JL_CUT_SEC } from "./jlcut";
-import { compareVariants, warmSearchTokens } from "./library-view";
+import { compareVariants } from "./library-view";
 import { measureFinal } from "./meter";
 import { forgetSounds, rememberFailedAudioRead, replan, setLive } from "./mixer";
 import { type AudioProcessing, retime, retimedLength, sourceRoom, trimSource } from "./retime";
 import { prepareSceneTargets, sceneCameraPoseAt, sceneTargetAt } from "./scene-spatial";
-import { type ClipRef } from "./slice";
+import { type ClipRef, type SoundRevealRequest } from "./slice";
 import type { SpatialSpec } from "./spatial";
 import {
   addRoleTrack,
@@ -36,6 +39,7 @@ import {
   inferClipTrackRole,
   inferTrackRole,
   missingSoundNames,
+  moveTrack,
   normalize,
   organizeTracks,
   placeShift,
@@ -43,11 +47,13 @@ import {
   same,
   tidy,
   type Track,
+  trackGapBefore,
   trackOf,
   type TrackRole,
 } from "./tracks";
 
 export interface Bed extends GainClip, AudioProcessing, BeatMarkers {
+  id?: string;
   name: string;
   from: number;
   to: number;
@@ -64,6 +70,7 @@ export interface Bed extends GainClip, AudioProcessing, BeatMarkers {
   [k: string]: unknown;
 }
 export interface OneShot extends GainClip, AudioProcessing, BeatMarkers {
+  id?: string;
   at: number;
   name: string;
   start?: number;
@@ -102,6 +109,8 @@ export interface LibraryItem {
   origin?: "real" | "synth" | "unknown";
   category?: string;
   source?: string;
+  audioAssetKind?: "voice" | "sfx" | "bgm";
+  importedAt?: number;
   family?: string;
   variant?: number;
   contentId?: boolean;
@@ -114,44 +123,55 @@ export interface Peaks {
 export let lanes: Lanes | null = null;
 export let library: LibraryItem[] = [];
 let libraryByName = new Map<string, LibraryItem>();
-let libraryByFamily = new Map<string, LibraryItem[]>();
-let libraryDurations: Record<string, number> = {};
+let libraryByFamily: Map<string, LibraryItem[]> | null = null;
+const sortedFamilies = new Set<string>();
 let clipUseCounts = new Map<string, number>();
+const libraryDurationsProxy: Record<string, number> = new Proxy(
+  {},
+  {
+    get: (_target, prop) =>
+      typeof prop === "string" ? libraryByName.get(prop)?.seconds : undefined,
+    has: (_target, prop) => typeof prop === "string" && libraryByName.has(prop),
+  },
+);
 
 type FullLibraryState =
-  | { status: "partial"; seq: number }
-  | { status: "loading"; seq: number; promise: Promise<void> }
-  | { status: "ready"; seq: number };
+  | { status: "partial" }
+  | { status: "loading"; request: number; promise: Promise<void> }
+  | { status: "ready"; request: number };
 
-let cancelTokenWarm: (() => void) | null = null;
-let fullLibraryState: FullLibraryState = { status: "partial", seq: 0 };
+let fullLibraryState: FullLibraryState = { status: "partial" };
+let soundReadSequence = 0;
+let latestLaneRead = 0;
+let latestUsedLibraryRead = 0;
 const getFullLibraryState = (): FullLibraryState => fullLibraryState;
-let wantTokenWarm = false;
-
-const scheduleSearchTokenWarm = (items: readonly LibraryItem[]) => {
-  cancelTokenWarm?.();
-  cancelTokenWarm = scheduleIdleBatch(
-    items.length,
-    (idx, batch) => warmSearchTokens(items, idx, batch),
-    () => library === items,
-  );
-};
 
 const rebuildLibraryIndex = () => {
-  libraryByName = new Map(library.map((x) => [x.name, x]));
-  const durs: Record<string, number> = {};
-  const fam = new Map<string, LibraryItem[]>();
-  for (const x of library) {
-    durs[x.name] = x.seconds;
-    if (!x.family) continue;
-    const list = fam.get(x.family);
-    if (list) list.push(x);
-    else fam.set(x.family, [x]);
+  const byName = new Map<string, LibraryItem>();
+  for (let i = 0; i < library.length; i++) {
+    const x = library[i]!;
+    byName.set(x.name, x);
   }
-  for (const list of fam.values()) list.sort(compareVariants);
+  libraryByName = byName;
+  libraryByFamily = null;
+  sortedFamilies.clear();
+};
+
+const ensureFamilyIndex = (): Map<string, LibraryItem[]> => {
+  if (libraryByFamily) return libraryByFamily;
+  const fam = new Map<string, LibraryItem[]>();
+  for (let i = 0; i < library.length; i++) {
+    const x = library[i]!;
+    if (!x.family) continue;
+    let list = fam.get(x.family);
+    if (list) list.push(x);
+    else {
+      list = [x];
+      fam.set(x.family, list);
+    }
+  }
   libraryByFamily = fam;
-  libraryDurations = durs;
-  if (wantTokenWarm) scheduleSearchTokenWarm(library);
+  return fam;
 };
 
 const rebuildClipUseCounts = () => {
@@ -166,28 +186,118 @@ const rebuildClipUseCounts = () => {
 export const itemOf = (name: string): LibraryItem | undefined =>
   libraryByName.get(name) ?? library.find((x) => x.name === name);
 
+export const registerAudioItems = (items: readonly LibraryItem[]) => {
+  if (!items.length) return;
+  const incoming = new Map<string, LibraryItem>();
+  for (const item of items) incoming.set(item.name, item);
+  let changed = false;
+  const next = library.map((cur) => {
+    const upd = incoming.get(cur.name);
+    if (!upd) return cur;
+    incoming.delete(cur.name);
+    if (
+      cur.source !== upd.source ||
+      cur.title !== upd.title ||
+      cur.category !== upd.category ||
+      cur.audioAssetKind !== upd.audioAssetKind ||
+      cur.seconds !== upd.seconds
+    ) {
+      changed = true;
+      return upd;
+    }
+    return cur;
+  });
+  if (incoming.size) {
+    changed = true;
+    next.push(...incoming.values());
+  }
+  if (!changed) return;
+  library = next;
+  rebuildLibraryIndex();
+  set({ soundRev: get().soundRev + 1 });
+};
+
+export const refreshAudioAssetLibrary = async () => {
+  try {
+    const r = await getFile("/api/audio-assets", "interactive");
+    if (r.ok) registerAudioItems(((await r.json()) as { library: LibraryItem[] }).library);
+  } catch (error) {
+    console.warn("Couldn't refresh imported audio:", error);
+  }
+};
+
 export const familyItemsOf = (name: string): readonly LibraryItem[] => {
   const it = itemOf(name);
   if (!it) return [];
   if (!it.family) return [it];
-  return libraryByFamily.get(it.family) ?? [it];
+  const fam = ensureFamilyIndex();
+  const list = fam.get(it.family);
+  if (!list) return [it];
+  if (list.length > 1 && !sortedFamilies.has(it.family)) {
+    list.sort(compareVariants);
+    sortedFamilies.add(it.family);
+  }
+  return list;
 };
 
-const changed = () => {
+let lastNarrationSig: string | null = null;
+let previewDepth = 0;
+
+const narrationSignature = (src: Lanes | null): string => {
+  const nar = src?.narration;
+  if (!nar || !src) return "";
+  let sig = `${nar}|${seconds(nar)}|${S.timesRev}|${S.voiceBase.length}`;
+  for (let i = 0; i < src.sfx.length; i++) {
+    const c = src.sfx[i];
+    if (c.name !== nar) continue;
+    sig += `;${c.at},${c.start ?? ""},${c.length ?? ""},${c.rate ?? ""},${c.reverse ? 1 : 0},${c.track ?? ""},${c.muted ? 1 : 0}`;
+  }
+  return sig;
+};
+
+const changed = (_previous?: unknown, isPreview = false) => {
+  const previous = lanes;
   lanes = doc.data;
   rebuildClipUseCounts();
+  const selected = get().clips;
+  const clips = selected.flatMap((ref) => {
+    const list = lanes?.[ref.list];
+    if (!list) return [];
+    const id = previous?.[ref.list][ref.i]?.id;
+    if (list[ref.i] && (!id || list[ref.i].id === id)) return [ref];
+    const i = id ? list.findIndex((item) => item.id === id) : -1;
+    return i < 0 ? [] : [{ ...ref, i }];
+  });
+  const clip = clips.length === 1 ? clips[0] : null;
   const ids = new Set(lanes?.tracks?.map((t) => t.id)),
     solo = get().solo.filter((t) => ids.has(t));
   set({
     soundRev: get().soundRev + 1,
     voiceClips: !!lanes?.narration,
+    ...(clip !== get().clip || clips.length !== selected.length || clips.some((ref, i) => ref !== selected[i])
+      ? { clips, clip }
+      : {}),
     ...(solo.length !== get().solo.length && { solo }),
   });
-  S.dirty = true;
-  refreshVoiceTimes();
+  const nextNarrationSig = narrationSignature(doc.source);
+  if (nextNarrationSig !== lastNarrationSig) {
+    lastNarrationSig = nextNarrationSig;
+    const previousVoice = S.voiceOut;
+    refreshVoiceTimes(false);
+    if (!equalJson(previousVoice, S.voiceOut)) {
+      marks.voiceLoaded();
+      S.overlayDirty = true;
+      S.timelineDirty = true;
+      scheduleTimelineDraw(["lanes", "detail"]);
+    } else {
+      S.voiceOut = previousVoice;
+      scheduleTimelineDraw(["lanes"]);
+    }
+  } else {
+    scheduleTimelineDraw(["lanes"]);
+  }
   replan();
-  measureFinal();
-  if (get().clips.some((c) => !clipOf(c))) setClips([]);
+  if (!isPreview && previewDepth === 0) measureFinal();
 };
 const roleForEntry = (l: Lanes, ref: ClipRef): TrackRole => {
   const c = l[ref.list][ref.i];
@@ -197,8 +307,8 @@ const roleForEntry = (l: Lanes, ref: ClipRef): TrackRole => {
   return inferClipTrackRole(c, ref.list, itemOf(c.name), l.narration, dur);
 };
 
-export const clipTrackRole = (ref: ClipRef): TrackRole =>
-  lanes ? roleForEntry(lanes, ref) : "custom";
+export const clipTrackRole = (ref: ClipRef, l = lanes): TrackRole =>
+  l ? roleForEntry(l, ref) : "custom";
 
 export const trackRoleOf = (t: Track): TrackRole =>
   lanes ? inferTrackRole(lanes, t, (r) => roleForEntry(lanes!, r)) : (t.role ?? "custom");
@@ -206,15 +316,17 @@ export const trackRoleOf = (t: Track): TrackRole =>
 export const customTrackSplitIndex = (): number =>
   lanes ? firstCustomTrackIndex(lanes, (r) => roleForEntry(lanes!, r)) : -1;
 
+const projectId = bootData()?.projectId;
 const doc = createTimedDoc<Lanes>(
   "sound",
   {
     label: "audio",
+    recoveryKey: projectId ? `studio:audio-draft:${projectId}` : "studio.draft:sound",
     changed,
     tidy: (l) => {
-      lanes = l;
-      normalize(l, span, (r) => roleForEntry(l, r));
-      tidy(l);
+      const roleOf = (r: ClipRef) => roleForEntry(l, r);
+      normalize(l, (r) => spanIn(l, r), roleOf);
+      tidy(l, true, roleOf);
     },
     received: (before, after) => {
       if (!get().aiActivity) return;
@@ -252,25 +364,39 @@ const doc = createTimedDoc<Lanes>(
         setClips([]);
     },
   },
-  () => libraryDurations,
+  () => libraryDurationsProxy,
 );
-export const clockOf = (c: Bed | OneShot) =>
+export const clockOf = (c: { name: string; from?: number }) =>
   clockForTimeline(
     c.name === lanes?.narration ? "voice" : typeof c.from === "number" ? "audio" : "sfx",
   );
+const audioSaveEnd = (c: { name: string; from?: number }) =>
+  Math.floor(clockOf(c).outputAt(MAX_FILM_SECONDS, "before") * 1000) / 1000;
 export const seconds = (name: string) => itemOf(name)?.seconds ?? 1;
 const LONG = 10;
 export const kindOf = (x: LibraryItem): "bgm" | "sfx" | "mc" =>
   x.name === lanes?.narration ? "sfx" : (x.kind ?? (x.seconds >= LONG ? "bgm" : "sfx"));
 
-export const span = (c: ClipRef): [number, number] => {
-  if (!lanes) return [0, 0];
+export const spanIn = (l: Lanes, c: ClipRef): [number, number] => {
   if (c.list === "beds") {
-    const b = lanes.beds[c.i];
+    const b = l.beds[c.i];
     return [b.from, b.to];
   }
-  const s = lanes.sfx[c.i];
+  const s = l.sfx[c.i];
   return [s.at, s.at + clipLength(s)];
+};
+export const span = (c: ClipRef): [number, number] =>
+  lanes?.[c.list][c.i] ? spanIn(lanes, c) : [0, 0];
+export const clipMoveLimits = (l: Lanes, clips: readonly ClipRef[]): [number, number] => {
+  let lo = -Infinity,
+    hi = Infinity;
+  for (const ref of clips) {
+    const [from, to] = spanIn(l, ref);
+    const last = audioSaveEnd(l[ref.list][ref.i]);
+    lo = Math.max(lo, -from);
+    hi = Math.min(hi, Math.max(0, last - (ref.list === "beds" ? to : from)));
+  }
+  return [lo, hi];
 };
 export const clipLength = (
   c:
@@ -280,6 +406,18 @@ export const clipLength = (
   "from" in c
     ? c.to - c.from
     : (c.length ?? Math.max(0.05, (seconds(c.name) - (c.start ?? 0)) / (c.rate ?? 1)));
+let endRevision = -1;
+let audioEnd = 0;
+export const studioPlaybackEnd = () => {
+  const revision = get().soundRev;
+  if (revision !== endRevision) {
+    endRevision = revision;
+    audioEnd = 0;
+    for (const bed of lanes?.beds ?? []) audioEnd = Math.max(audioEnd, bed.to);
+    for (const clip of lanes?.sfx ?? []) audioEnd = Math.max(audioEnd, clip.at + clipLength(clip));
+  }
+  return Math.max(DURATION, audioEnd);
+};
 export const maxClipLength = (c: Bed | OneShot): number =>
   typeof c.from === "number"
     ? Infinity
@@ -287,9 +425,23 @@ export const maxClipLength = (c: Bed | OneShot): number =>
       (c as OneShot).at;
 export const clipOf = (c: ClipRef | null) =>
   c && lanes ? ((c.list === "beds" ? lanes.beds[c.i] : lanes.sfx[c.i]) ?? null) : null;
+export const audioName = (name: string) => {
+  const item = itemOf(name);
+  return (item?.audioAssetKind && item.title) || name;
+};
+export const isVoiceAssetName = (name: string) =>
+  name === lanes?.narration || itemOf(name)?.audioAssetKind === "voice";
+export const isVoiceClip = (ref: ClipRef) => {
+  const clip = clipOf(ref);
+  if (!lanes || !clip) return false;
+  const track = trackOf(lanes, ref);
+  return (
+    !!clip.dialogue || isVoiceAssetName(clip.name) || (!!track && trackRoleOf(track) === "voice")
+  );
+};
 export const clipTitle = (c: ClipRef) => {
   const x = clipOf(c)!;
-  return `${x.name} ${stamp(span(c)[0])}`;
+  return `${audioName(x.name)} ${stamp(span(c)[0])}`;
 };
 
 const anyItemChanged = (prev: readonly LibraryItem[], next: readonly LibraryItem[]) => {
@@ -305,6 +457,7 @@ const anyItemChanged = (prev: readonly LibraryItem[], next: readonly LibraryItem
       a.source !== b.source ||
       a.origin !== b.origin ||
       a.category !== b.category ||
+      a.audioAssetKind !== b.audioAssetKind ||
       a.family !== b.family ||
       a.variant !== b.variant ||
       a.contentId !== b.contentId
@@ -312,40 +465,70 @@ const anyItemChanged = (prev: readonly LibraryItem[], next: readonly LibraryItem
   });
 };
 
+const acceptSoundLibrary = (items: LibraryItem[] | undefined, full: boolean, request: number) => {
+  if (!Array.isArray(items)) return false;
+  if (full) {
+    if (fullLibraryState.status === "ready" && request < fullLibraryState.request) return false;
+    fullLibraryState = { status: "ready", request };
+  } else {
+    if (fullLibraryState.status === "ready" || request < latestUsedLibraryRead) return false;
+    latestUsedLibraryRead = request;
+  }
+  if (library.length && anyItemChanged(library, items)) forgetSounds();
+  library = items;
+  rebuildLibraryIndex();
+  return true;
+};
+
+const collectUsedDurations = (): Map<string, number | undefined> => {
+  const used = new Map<string, number | undefined>();
+  const record = (name?: string) => {
+    if (name && !used.has(name)) used.set(name, libraryByName.get(name)?.seconds);
+  };
+  for (const source of [lanes, doc.source]) {
+    if (!source) continue;
+    record(source.narration);
+    for (const b of source.beds) record(b.name);
+    for (const s of source.sfx) record(s.name);
+  }
+  return used;
+};
+
 export const ensureSoundLibrary = (): Promise<void> => {
-  wantTokenWarm = true;
   if (fullLibraryState.status === "ready") {
-    scheduleSearchTokenWarm(library);
     return Promise.resolve();
   }
   if (fullLibraryState.status === "loading") {
     return fullLibraryState.promise;
   }
-  const seq = fullLibraryState.seq + 1;
+  const request = ++soundReadSequence;
   let resolve!: () => void;
   const promise = new Promise<void>((r) => {
     resolve = r;
   });
-  fullLibraryState = { status: "loading", seq, promise };
+  fullLibraryState = { status: "loading", request, promise };
   void (async () => {
     try {
       const r = await getFile("/api/sound?library=1");
       if (!r.ok) return;
       const got: { library?: LibraryItem[] } = await r.json();
-      if (!Array.isArray(got.library)) return;
-      if (getFullLibraryState().seq !== seq) return;
-      if (library.length && anyItemChanged(library, got.library)) forgetSounds();
-      library = got.library;
-      fullLibraryState = { status: "ready", seq };
-      rebuildLibraryIndex();
-      doc.refresh();
-      set({ soundRev: get().soundRev + 1 });
+      const prevUsedDurations = collectUsedDurations();
+      if (!acceptSoundLibrary(got.library, true, request)) return;
+      let usedDurationChanged = false;
+      for (const [name, oldSec] of prevUsedDurations) {
+        if (libraryByName.get(name)?.seconds !== oldSec) {
+          usedDurationChanged = true;
+          break;
+        }
+      }
+      if (usedDurationChanged && doc.source) doc.refresh();
+      else set({ soundRev: get().soundRev + 1 });
     } catch (e: unknown) {
       say(e instanceof Error ? e.message : String(e));
     } finally {
       const current = getFullLibraryState();
-      if (current.status === "loading" && current.seq === seq) {
-        fullLibraryState = { status: "partial", seq };
+      if (current.status === "loading" && current.request === request) {
+        fullLibraryState = { status: "partial" };
       }
       resolve();
     }
@@ -373,41 +556,51 @@ export const loadSound = async (opts?: {
       : opts?.usedOnly && fullLibraryState.status !== "ready"
         ? "?used=1"
         : "";
-  let got: { data?: Lanes; library?: LibraryItem[]; live?: boolean } = {};
-  const acceptLibrary = (
-    raw: { data?: Lanes; library?: LibraryItem[]; live?: boolean },
-    full: boolean,
-  ) => {
-    if (Array.isArray(raw.library) && (fullLibraryState.status !== "ready" || full)) {
-      if (library.length && anyItemChanged(library, raw.library)) forgetSounds();
-      library = raw.library;
-      if (full) fullLibraryState = { status: "ready", seq: fullLibraryState.seq + 1 };
-      rebuildLibraryIndex();
-    }
-  };
-  const r = await doc.load(query, (raw) => {
-    got = raw as { data?: Lanes; library?: LibraryItem[]; live?: boolean };
-    acceptLibrary(got, query === "");
-  });
-  if (!r) {
-    set({ sound: false });
-    return;
-  }
-  const latestLanes = got.data ?? lanes;
+  type SoundPayload = { data?: Lanes; library?: LibraryItem[]; live?: boolean };
+  let got: { request: number; payload: SoundPayload | null } | undefined;
+  let libraryChanged = false;
+  const read = (query: string) =>
+    doc.load(query, () => {
+      const request = ++soundReadSequence;
+      return (raw, freshness) => {
+        if (freshness === "missing") {
+          got = { request, payload: null };
+          latestLaneRead = request;
+          return;
+        }
+        const payload = raw as SoundPayload;
+        if (freshness === "current") {
+          got = { request, payload };
+          latestLaneRead = request;
+        }
+        if (acceptSoundLibrary(payload.library, query === "", request)) libraryChanged = true;
+      };
+    });
+  await read(query);
+  const latestLanes = got?.payload?.data ?? lanes;
   if (
+    got?.payload &&
+    got.request === latestLaneRead &&
     query === "?lanes=1" &&
     fullLibraryState.status !== "ready" &&
     missingSoundNames(latestLanes, (name) => libraryByName.has(name)).length > 0
   ) {
-    await doc.load("?used=1", (raw) => {
-      got = raw as { data?: Lanes; library?: LibraryItem[]; live?: boolean };
-      acceptLibrary(got, false);
-    });
+    await read("?used=1");
   }
-  set({ sound: true, liveLanes: !!got.live });
-  setLive(!!got.live, {
+  if (got?.request !== latestLaneRead) {
+    if (libraryChanged) doc.refresh();
+    return;
+  }
+  if (!got.payload) {
+    set({ sound: false });
+    return;
+  }
+  const live = Boolean(got.payload.live);
+  set({ sound: true, liveLanes: live });
+  setLive(live, {
     lanes: () => lanes,
     library: () => library,
+    durationOf: (name) => itemOf(name)?.seconds,
     span,
     voice: () =>
       mapVoice(
@@ -424,32 +617,69 @@ export const loadSound = async (opts?: {
 export const edit = doc.edit,
   editSource = doc.editSource,
   sourceLanes = () => doc.source,
-  preview = doc.preview,
-  snapshot = doc.snapshot,
-  restore = doc.restore;
+  snapshot = doc.snapshot;
+
+export const preview: typeof doc.preview = (change, inputClock) => {
+  previewDepth++;
+  try {
+    doc.preview(change, inputClock);
+  } finally {
+    previewDepth--;
+  }
+};
+
+export const previewFrom: typeof doc.previewFrom = (snap, change) => {
+  previewDepth++;
+  try {
+    doc.previewFrom(snap, change);
+  } finally {
+    previewDepth--;
+  }
+};
+
+export const restore: typeof doc.restore = (snap) => {
+  previewDepth++;
+  try {
+    doc.restore(snap);
+  } finally {
+    previewDepth--;
+  }
+};
 
 export const setClips = (cs: ClipRef[]) => {
-  set(transitionSelection({ kind: "clips", clips: cs }, get().side));
-  S.dirty = true;
+  const prev = get();
+  const clearedOther =
+    cs.length > 0 &&
+    (prev.camKey !== null ||
+      prev.camPicks.length > 0 ||
+      prev.shotPick !== null ||
+      prev.shotPicks.length > 0 ||
+      prev.freezePick !== null ||
+      prev.layerPicks.length > 0 ||
+      prev.keyPicks.length > 0 ||
+      prev.textPicks.length > 0);
+  const clearedText = cs.length > 0 && prev.textPicks.length > 0;
+  set(transitionSelection({ kind: "clips", clips: cs }, prev.side));
+  if (clearedText) S.overlayDirty = true;
+  scheduleTimelineDraw(clearedOther ? "all" : ["lanes"]);
 };
 export const setClip = (c: ClipRef | null) => setClips(c ? [c] : []);
 export const setSolo = (id: string, on: boolean) => {
   const solo = get().solo.filter((t) => t !== id);
   set({ solo: on ? [...solo, id] : solo });
-  S.dirty = true;
+  scheduleTimelineDraw(["lanes"]);
   replan();
 };
 export const picked = (c: ClipRef) => get().clips.some((p) => same(p, c));
 export const locked = (c: ClipRef) => !!(lanes && trackOf(lanes, c)?.lock);
-export const allClips = (): ClipRef[] => (lanes ? refs(lanes) : []);
+export const allClips = (l = lanes): ClipRef[] => (l ? refs(l) : []);
 export const audibleName = (c: Bed | OneShot) => {
   const picked = c.try?.length ? lanePick(c.name)?.set : null;
   return picked === "off" ? null : picked && [c.name, ...c.try!].includes(picked) ? picked : c.name;
 };
 export const clipBeats = (ref: ClipRef) => {
-  const c = clipOf(ref),
-    [from, to] = span(ref);
-  return c && (c.beatSource ?? c.name) === audibleName(c) ? beatMarks(c, to - from) : [];
+  const c = clipOf(ref);
+  return c && (c.beatSource ?? c.name) === audibleName(c) ? beatMarks(c, clipLength(c)) : [];
 };
 export const beatTimes = (skip: ClipRef[] = []) =>
   allClips().flatMap((r) =>
@@ -478,7 +708,7 @@ export const lightSounds = (names: readonly string[] | null) => {
   )
     return;
   set({ soundLit: next });
-  S.dirty = true;
+  scheduleTimelineDraw(["lanes"]);
 };
 export const lightSound = (name: string | null) => lightSounds(name ? [name] : null);
 export const pickNamesUses = (names: readonly string[], label = names[0] ?? "") => {
@@ -513,62 +743,103 @@ export const pickAt = (t: number) => {
     here.length ? here[(k + 1) % here.length] : all.reduce((p, q) => (dist(q) < dist(p) ? q : p)),
   );
 };
-const onto = (
-  l: Lanes,
-  kind: "beds" | "sfx",
-  s: number,
-  e: number,
-  role: TrackRole,
-  want?: string,
-) => {
+const onto = (l: Lanes, s: number, e: number, role: TrackRole, want?: string) => {
   const roleOf = (r: ClipRef) => roleForEntry(l, r);
-  if (want === "new") return addRoleTrack(l, role, l.tracks.length, roleOf).id;
-  if (want && l.tracks.some((t) => t.id === want && !t.lock) && fits(l, want, [s, e], span))
-    return want;
-  if (!want) {
+  const spanOf = (r: ClipRef) => spanIn(l, r);
+  const target = l.tracks.find((t) => t.id === want);
+  if (want === "new") return addDraftAudioTrack(l, role, l.tracks.length).id;
+  if (target && !target.lock && fits(l, target.id, [s, e], spanOf)) return target.id;
+  if (!target) {
     const match = l.tracks.find(
-      (t) => inferTrackRole(l, t, roleOf) === role && !t.lock && fits(l, t.id, [s, e], span),
+      (t) => inferTrackRole(l, t, roleOf) === role && !t.lock && fits(l, t.id, [s, e], spanOf),
     );
     if (match) return match.id;
-    return addRoleTrack(l, role, undefined, roleOf).id;
+    return addDraftAudioTrack(l, role).id;
   }
-  const row = l.tracks.findIndex((t) => t.id === want);
-  const targetRole = row >= 0 ? inferTrackRole(l, l.tracks[row], roleOf) : role;
-  return addRoleTrack(l, targetRole, row < 0 ? undefined : row + 1, roleOf).id;
+  const targetRole = role === "voice" ? role : inferTrackRole(l, target, roleOf);
+  return addDraftAudioTrack(l, targetRole, l.tracks.indexOf(target) + 1).id;
 };
-export const addClip = (name: string, at: number, list?: "beds" | "sfx", track?: string) => {
-  const item = itemOf(name),
-    len = seconds(name),
-    kind = list ?? (item && kindOf(item) === "bgm" ? "beds" : "sfx");
-  let ref: ClipRef = { list: kind, i: 0 };
+
+export const newAudioClipId = () => crypto.getRandomValues(new Uint32Array(3)).join("-");
+export const newAudioTrackId = () => `track-${newAudioClipId()}`;
+export const addDraftAudioTrack = (
+  l: Lanes,
+  role: TrackRole,
+  at?: number,
+  id = newAudioTrackId(),
+) => addRoleTrack(l, role, at, (r) => roleForEntry(l, r), id);
+
+type AudioItemOptions = {
+  kind?: NonNullable<LibraryItem["audioAssetKind"]>;
+  track?: string;
+};
+
+const insertAudioItems = (
+  items: readonly LibraryItem[],
+  at: number,
+  { kind, track }: AudioItemOptions,
+  legacyList?: ClipRef["list"],
+) => {
+  if (!lanes || !items.length) return;
+  const ids = new Set<string>();
   edit((l) => {
-    const clipDur = kind === "beds" ? Math.min(len, 30) : len;
-    const role = inferClipTrackRole({ name }, kind, item, l.narration, clipDur);
-    if (kind === "beds") {
-      l.beds.push({
-        name,
-        from: r3(at),
-        to: r3(at + clipDur),
-        gain: 0,
-        fadeIn: 0.5,
-        fadeOut: 0.5,
-        track: onto(l, kind, at, at + clipDur, role, track),
-      });
-      ref = { list: "beds", i: l.beds.length - 1 };
-    } else {
-      const i = l.sfx.findIndex((s) => s.at > at);
-      const at3 = r3(at);
-      l.sfx.splice(i < 0 ? l.sfx.length : i, 0, {
-        at: at3,
-        name,
-        gain: 0,
-        track: onto(l, kind, at3, at3 + len, role, track),
-      });
-      ref = { list: "sfx", i: i < 0 ? l.sfx.length - 1 : i };
+    let position = roundAudioTime(Math.max(0, at));
+    let target = track;
+    for (const item of items) {
+      const { name, seconds: duration } = item;
+      const category = item.audioAssetKind ?? kind;
+      const list = legacyList ?? ((category ?? kindOf(item)) === "bgm" ? "beds" : "sfx");
+      const length = r3(legacyList === "beds" ? Math.min(duration, 30) : duration);
+      if (!Number.isFinite(length) || length <= 0) continue;
+      const end = roundAudioTime(position + length);
+      const last = audioSaveEnd(list === "beds" ? { name, from: position } : { name });
+      if ((list === "beds" ? end : position) > last) continue;
+      const role =
+        category === "voice"
+          ? "voice"
+          : inferClipTrackRole({ name }, list, item, l.narration, length);
+      const id = newAudioClipId();
+      const preferred = l.tracks.find((row) => row.id === target);
+      const onVoiceTrack =
+        preferred && inferTrackRole(l, preferred, (r) => roleForEntry(l, r)) === "voice";
+      const trackId = onto(
+        l,
+        position,
+        end,
+        role,
+        role === "voice" && preferred && !onVoiceTrack ? undefined : target,
+      );
+      const entry = { id, name, gain: 0, track: trackId };
+      if (list === "beds") {
+        const fade = legacyList ? 0.5 : Math.min(0.5, length / 2);
+        l.beds.push({ ...entry, from: position, to: end, fadeIn: fade, fadeOut: fade });
+      } else {
+        const i = l.sfx.findIndex((s) => s.at > position);
+        l.sfx.splice(i < 0 ? l.sfx.length : i, 0, { ...entry, at: position });
+      }
+      ids.add(id);
+      target = trackId;
+      position = end;
     }
   });
-  setClip(ref);
-  say(`${name} added at ${stamp(at)}`);
+  if (!lanes || !ids.size) return;
+  setClips(refs(lanes).filter((ref) => ids.has(lanes![ref.list][ref.i].id ?? "")));
+  say(`${ids.size > 1 ? `${ids.size} clips` : audioName(items[0].name)} added at ${stamp(at)}`);
+};
+
+export const addAudioItems = (
+  items: readonly LibraryItem[],
+  at: number,
+  options: AudioItemOptions = {},
+) => {
+  registerAudioItems(items);
+  insertAudioItems(items, at, options);
+};
+
+export const addClip = (name: string, at: number, list?: "beds" | "sfx", track?: string) => {
+  const item = itemOf(name);
+  const kind = list ?? (item && kindOf(item) === "bgm" ? "beds" : "sfx");
+  insertAudioItems([item ?? { name, seconds: seconds(name) }], at, { track }, kind);
 };
 export interface NewShot {
   name: string;
@@ -593,7 +864,7 @@ export const addShots = (shots: NewShot[]) => {
         ...(x.fadeOut && { fadeOut: x.fadeOut }),
       };
       const role = inferClipTrackRole(o, "sfx", itemOf(x.name), l.narration, len);
-      o.track = onto(l, "sfx", at, at + len, role);
+      o.track = onto(l, at, at + len, role);
       const i = l.sfx.findIndex((s) => s.at > at);
       l.sfx.splice(i < 0 ? l.sfx.length : i, 0, o);
       made.push(o);
@@ -605,25 +876,55 @@ export const addShots = (shots: NewShot[]) => {
 };
 export type CopiedClip = { list: ClipRef["list"]; x: Bed | OneShot };
 export const pasteClips = (items: CopiedClip[], d: number) => {
+  if (!lanes || !items.length) return;
+  const outside = items.some(({ x, list }) => {
+    if (list !== "beds") return roundAudioTime(Math.max(0, (x as OneShot).at + d)) > audioSaveEnd(x);
+    const bed = x as Bed;
+    const from = roundAudioTime(Math.max(0, bed.from + d));
+    return from + (bed.to - bed.from) > audioSaveEnd(bed);
+  });
+  if (outside) {
+    say("Move the playhead earlier to paste these clips within the audio timeline's save limit");
+    return;
+  }
   const made: { list: ClipRef["list"]; x: Bed | OneShot }[] = [];
   edit((l) => {
     const roleOf = (r: ClipRef) => roleForEntry(l, r);
     for (const { list, x } of items) {
       const c = structuredClone(x);
+      c.id = newAudioClipId();
       if (list === "beds") {
         const b = c as Bed,
           len = b.to - b.from;
-        b.from = r3(Math.max(0, b.from + d));
-        b.to = r3(b.from + len);
+        b.from = roundAudioTime(Math.max(0, b.from + d));
+        b.to = b.from + len;
         const role = inferClipTrackRole(b, list, itemOf(b.name), l.narration, len);
-        b.track = freeTrack(l, list, [b.from, b.to], span, b.track ?? "", role, roleOf);
+        b.track = freeTrack(
+          l,
+          list,
+          [b.from, b.to],
+          (r) => spanIn(l, r),
+          b.track ?? "",
+          role,
+          roleOf,
+          newAudioTrackId(),
+        );
         l.beds.push(b);
       } else {
         const o = c as OneShot,
           len = clipLength(o);
-        o.at = r3(Math.max(0, o.at + d));
+        o.at = roundAudioTime(Math.max(0, o.at + d));
         const role = inferClipTrackRole(o, list, itemOf(o.name), l.narration, len);
-        o.track = freeTrack(l, list, [o.at, o.at + len], span, o.track ?? "", role, roleOf);
+        o.track = freeTrack(
+          l,
+          list,
+          [o.at, o.at + len],
+          (r) => spanIn(l, r),
+          o.track ?? "",
+          role,
+          roleOf,
+          newAudioTrackId(),
+        );
         const i = l.sfx.findIndex((s) => s.at > o.at);
         l.sfx.splice(i < 0 ? l.sfx.length : i, 0, o);
       }
@@ -634,7 +935,7 @@ export const pasteClips = (items: CopiedClip[], d: number) => {
     made
       .map(({ list, x }) => ({
         list,
-        i: (list === "beds" ? lanes!.beds : lanes!.sfx).indexOf(x as never),
+        i: lanes![list].findIndex((clip) => clip.id === x.id),
       }))
       .filter((r) => r.i >= 0),
   );
@@ -682,14 +983,15 @@ export const toggleMuteClips = (cs: readonly ClipRef[]) => {
 let revealSeq = 0;
 export const revealSoundInAudio = (
   cs: readonly ClipRef[],
-  target: "auto" | "all" | "kit" = "auto",
+  target: SoundRevealRequest["target"] = "auto",
 ) => {
   const names: string[] = [];
   const seen = new Set<string>();
   for (const c of cs) {
     const row = clipOf(c);
-    const name = row ? (audibleName(row) ?? row.name) : undefined;
-    if (!name || seen.has(name)) continue;
+    if (!row) continue;
+    const name = target === "voice" ? row.name : (audibleName(row) ?? row.name);
+    if (seen.has(name)) continue;
     seen.add(name);
     names.push(name);
   }
@@ -724,9 +1026,7 @@ export const moveToTrack = (c: ClipRef, id: string) => {
   }
   edit((l) => {
     l[c.list][c.i].track =
-      id === "new"
-        ? addRoleTrack(l, roleForEntry(l, c), l.tracks.length, (r) => roleForEntry(l, r)).id
-        : id;
+      id === "new" ? addDraftAudioTrack(l, roleForEntry(l, c), l.tracks.length).id : id;
   });
 };
 export const setTrack = (id: string, change: Partial<Track>) =>
@@ -734,6 +1034,27 @@ export const setTrack = (id: string, change: Partial<Track>) =>
     const t = l.tracks.find((t) => t.id === id);
     if (t) Object.assign(t, change);
   });
+export const addVoiceTrack = () => edit((l) => addDraftAudioTrack(l, "voice"));
+export const moveAudioTrack = (id: string, direction: -1 | 1) =>
+  edit((l) => moveTrack(l, id, direction));
+export const removableAudioTracks = (roles?: ReadonlyMap<string, TrackRole>) => {
+  const tracks = lanes?.tracks ?? [];
+  const occupied = new Set(lanes?.beds.map((clip) => clip.track));
+  for (const clip of lanes?.sfx ?? []) occupied.add(clip.track);
+  const voiceTracks = new Set(
+    tracks.filter((t) => (roles?.get(t.id) ?? trackRoleOf(t)) === "voice").map((t) => t.id),
+  );
+  const removable = tracks.filter(
+    (t) =>
+      !t.lock &&
+      !occupied.has(t.id) &&
+      (voiceTracks.has(t.id) ? voiceTracks.size > 1 : t.keepEmpty === true),
+  );
+  return new Set(removable.map((t) => t.id));
+};
+export const removeAudioTrack = (id: string) => {
+  if (removableAudioTracks().has(id)) edit((l) => (l.tracks = l.tracks.filter((t) => t.id !== id)));
+};
 export const organizeAudioTracks = () => {
   if (!lanes) return;
   let changedAny = false;
@@ -749,23 +1070,24 @@ export const organizeAudioTracks = () => {
 export const moveTo = (c: ClipRef, at: number) => {
   if (!lanes || locked(c)) return;
   const [from] = span(c),
-    shift = placeShift(lanes, [c], span, at - from, [-from, DURATION - 0.05 - from]);
+    shift = placeShift(lanes, [c], span, at - from, clipMoveLimits(lanes, [c]));
   if (shift === null) return;
   edit((l) => {
     if (c.list === "beds") {
       const b = l.beds[c.i];
-      b.from = r3(b.from + shift);
-      b.to = r3(b.to + shift);
-    } else l.sfx[c.i].at = r3(l.sfx[c.i].at + shift);
+      b.from += shift;
+      b.to += shift;
+    } else l.sfx[c.i].at += shift;
   });
 };
 
-const MIN = 0.05;
+export const audioClipCrosses = (c: ClipRef, t: number) => {
+  const [from, to] = span(c);
+  const min = AUDIO_TIME_STEP - 1e-9;
+  return !locked(c) && t - from >= min && to - t >= min;
+};
 const crossing = (cs: ClipRef[], t: number, what: string) => {
-  const hit = cs.filter((c) => {
-    const [a, b] = span(c);
-    return !locked(c) && a + MIN < t && t < b - MIN;
-  });
+  const hit = cs.filter((c) => audioClipCrosses(c, t));
   if (!hit.length)
     say(
       cs.length
@@ -774,28 +1096,32 @@ const crossing = (cs: ClipRef[], t: number, what: string) => {
     );
   return hit;
 };
+const checkAudioEditTime = (clips: ClipRef[], t: number) => {
+  if (clips.every((c) => t <= audioSaveEnd(clipOf(c)!))) return true;
+  say("Move the playhead earlier to edit within the audio timeline's save limit");
+  return false;
+};
 export const cutBefore = (x: Bed | OneShot, list: ClipRef["list"], t: number) => {
+  if (t > audioSaveEnd(x)) return;
   const from = list === "beds" ? (x as Bed).from : (x as OneShot).at,
     length = clipLength(x),
     file = seconds(x.name);
-  const left = Math.max(
-    list === "beds" ? -Infinity : sourceRoom(x, length, file, from, clockOf(x))[0] - from,
-    t - from,
-  );
-  trimSource(x, left, length, length, file, list === "beds");
-  if (list === "beds") (x as Bed).from = r3(from + left);
+  const start = list === "beds" ? t : Math.max(t, sourceRoom(x, length, file, from, clockOf(x))[0]);
+  trimSource(x, start - from, length, length, file, list === "beds");
+  if (list === "beds") (x as Bed).from = start;
   else {
-    (x as OneShot).at = r3(from + left);
-    (x as OneShot).length = r3(length - left);
+    (x as OneShot).at = start;
+    (x as OneShot).length = from + length - start;
   }
 };
 export const cutAfter = (x: Bed | OneShot, list: ClipRef["list"], t: number) => {
+  if (list === "beds" && t > audioSaveEnd(x)) return;
   const from = list === "beds" ? (x as Bed).from : (x as OneShot).at,
     length = clipLength(x),
-    next = Math.min(maxClipLength(x), t - from);
-  trimSource(x, 0, next, length, seconds(x.name), list === "beds");
-  if (list === "beds") (x as Bed).to = r3(from + next);
-  else (x as OneShot).length = r3(next);
+    end = Math.min(from + maxClipLength(x), t);
+  trimSource(x, 0, end - from, length, seconds(x.name), list === "beds");
+  if (list === "beds") (x as Bed).to = end;
+  else (x as OneShot).length = end - from;
 };
 
 export const setRate = (c: ClipRef, rate: number) => {
@@ -817,13 +1143,14 @@ export const setRate = (c: ClipRef, rate: number) => {
 
 export const splitClips = (cs: ClipRef[], t = S.t) => {
   const hit = crossing(cs, t, "split");
-  if (!hit.length) return;
+  if (!hit.length || !checkAudioEditTime(hit, t)) return;
   const right: ClipRef[] = [];
   edit((l) => {
     for (const c of hit) {
       const list = c.list === "beds" ? l.beds : l.sfx,
         a = list[c.i],
         b = structuredClone(a);
+      b.id = newAudioClipId();
       cutAfter(a, c.list, t);
       a.fadeOut = 0;
       cutBefore(b, c.list, t);
@@ -836,12 +1163,16 @@ export const splitClips = (cs: ClipRef[], t = S.t) => {
   });
   setClips(right);
   say(
-    `${hit.length > 1 ? `${hit.length} clips` : clipOf(right[0])!.name} split at ${stamp(t)}. Ctrl+Z to undo`,
+    `${hit.length > 1 ? `${hit.length} clips` : clipOf(right[0])!.name} split at ${stamp(t, AUDIO_TIME_DIGITS)}. Ctrl+Z to undo`,
   );
 };
 export const trimClips = (cs: ClipRef[], side: "left" | "right", t = S.t) => {
   const hit = crossing(cs, t, side === "left" ? "delete left of" : "delete right of");
-  if (!hit.length) return;
+  if (
+    !hit.length ||
+    !checkAudioEditTime(side === "left" ? hit : hit.filter((c) => c.list === "beds"), t)
+  )
+    return;
   edit((l) => {
     for (const c of hit) {
       const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
@@ -850,8 +1181,29 @@ export const trimClips = (cs: ClipRef[], side: "left" | "right", t = S.t) => {
     }
   });
   say(
-    `${side === "left" ? "Start" : "End"} of ${hit.length > 1 ? `${hit.length} clips` : clipOf(hit[0])!.name} trimmed to ${stamp(t)}. Ctrl+Z to undo`,
+    `${side === "left" ? "Start" : "End"} of ${hit.length > 1 ? `${hit.length} clips` : clipOf(hit[0])!.name} trimmed to ${stamp(t, AUDIO_TIME_DIGITS)}. Ctrl+Z to undo`,
   );
+};
+
+export const gapBeforeClip = (c: ClipRef) => {
+  const gap = lanes ? trackGapBefore(lanes, c, span) : 0;
+  return gap < AUDIO_TIME_STEP / 2 ? 0 : gap;
+};
+
+export const closeGapBeforeClip = (c: ClipRef) => {
+  const gap = gapBeforeClip(c);
+  if (gap <= 0) return;
+  edit((l) => {
+    const [from] = spanIn(l, c);
+    const track = l[c.list][c.i].track;
+    for (const b of l.beds) {
+      if (b.track !== track || b.from < from) continue;
+      b.from -= gap;
+      b.to -= gap;
+    }
+    for (const s of l.sfx) if (s.track === track && s.at >= from) s.at -= gap;
+  });
+  say(`Closed ${gap.toFixed(gap < 0.01 ? AUDIO_TIME_DIGITS : 2)} s gap. Ctrl+Z to undo`);
 };
 
 export const clipCutBounds = (c: ClipRef, deltaSec = DEFAULT_JL_CUT_SEC) => {
@@ -1028,52 +1380,214 @@ export const pasteClipAttrs = (from: Bed | OneShot, to: ClipRef[], what: ClipAtt
   });
   return ok.length;
 };
-export const swapSound = (c: ClipRef, name: string) =>
+const applyClipNameSwap = (c: ClipRef, x: Bed | OneShot, name: string) => {
+  const prevName = x.name;
+  x.name = name;
+  if (x.try?.length) {
+    const nextTry = x.try.filter((id) => id !== name);
+    if (x.try.includes(name) && prevName && prevName !== name && !nextTry.includes(prevName)) {
+      nextTry.unshift(prevName);
+    }
+    if (nextTry.length) x.try = nextTry;
+    else delete x.try;
+  }
+  delete x.beats;
+  delete x.beatMode;
+  delete x.bpm;
+  delete x.beatSource;
+  if (c.list === "sfx") {
+    delete (x as OneShot).start;
+    delete (x as OneShot).length;
+    if (name !== lanes?.narration) delete (x as OneShot).dialogue;
+  }
+};
+
+export const swapSounds = (cs: readonly ClipRef[], name: string): number => {
+  const ok = cs.filter((c) => clipOf(c) && !locked(c));
+  if (!ok.length) return 0;
+  edit((l) => {
+    for (const c of ok) {
+      const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
+      if (!x) continue;
+      applyClipNameSwap(c, x, name);
+    }
+  });
+  return ok.length;
+};
+
+export const varyFamilyTakes = (cs: readonly ClipRef[], variants: readonly string[]): number => {
+  if (variants.length < 2) return 0;
+  const ok = cs
+    .filter((c) => clipOf(c) && !locked(c))
+    .sort((a, b) => span(a)[0] - span(b)[0]);
+  if (!ok.length) return 0;
+  const firstCurrent = clipOf(ok[0]!)?.name;
+  const startOffset = firstCurrent === variants[0] ? 1 : 0;
+  edit((l) => {
+    ok.forEach((c, idx) => {
+      const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
+      if (!x) return;
+      const target = variants[(idx + startOffset) % variants.length]!;
+      if (x.name !== target) applyClipNameSwap(c, x, target);
+    });
+  });
+  return ok.length;
+};
+
+export const swapSound = (c: ClipRef, name: string) => {
+  swapSounds([c], name);
+};
+
+export const switchClipAlternative = (c: ClipRef, nextName: string, keepAlts = true) =>
   edit((l) => {
     const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
-    x.name = name;
+    if (!x) return;
+    const pool = [...new Set([x.name, ...(x.try ?? [])].filter(Boolean))];
+    x.name = nextName;
+    if (keepAlts) {
+      const remaining = pool.filter((id) => id !== nextName);
+      if (remaining.length) x.try = remaining;
+      else delete x.try;
+    } else {
+      delete x.try;
+    }
     delete x.beats;
     delete x.beatMode;
     delete x.bpm;
     delete x.beatSource;
+    delete x.start;
     if (c.list === "sfx") {
-      delete (x as OneShot).start;
-      if (name !== lanes?.narration) delete (x as OneShot).dialogue;
+      delete (x as OneShot).length;
+      if (nextName !== lanes?.narration) delete (x as OneShot).dialogue;
     }
   });
 
-const peaks = new Map<string, { value: Peaks | null }>();
+export const removeClipAlternative = (c: ClipRef, altName: string) =>
+  edit((l) => {
+    const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
+    if (!x?.try?.length) return;
+    const nextTry = x.try.filter((id) => id !== altName);
+    if (nextTry.length) x.try = nextTry;
+    else delete x.try;
+  });
+
+export const clearClipAlternatives = (c: ClipRef) =>
+  edit((l) => {
+    const x = c.list === "beds" ? l.beds[c.i] : l.sfx[c.i];
+    if (!x) return;
+    delete x.try;
+  });
+
+const peaks = new Map<string, { value: Peaks | null; pending: Promise<Peaks | null> }>();
+type PeakRequest = {
+  name: string;
+  pending: Promise<Peaks | null>;
+  resolve: (value: Peaks | null) => void;
+};
+let peakQueue: PeakRequest[] = [];
+let peakFlushQueued = false;
+
+const fetchSinglePeak = (req: PeakRequest, draw: boolean): Promise<boolean> =>
+  getFile(`/api/sfx/${encodeURIComponent(req.name)}/peaks`, "interactive")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((p: Peaks | null) => {
+      const current = peaks.get(req.name);
+      if (p && current?.pending === req.pending) {
+        current.value = p;
+        if (draw) scheduleTimelineDraw(["lanes"]);
+        req.resolve(p);
+        return true;
+      }
+      req.resolve(p);
+      return false;
+    })
+    .catch((error: unknown) => {
+      rememberFailedAudioRead(error, () => {
+        if (peaks.get(req.name)?.pending === req.pending) peaks.delete(req.name);
+      });
+      req.resolve(null);
+      return false;
+    });
+
+const MAX_PEAKS_BATCH = 512;
+
+const flushPeakChunk = (chunk: PeakRequest[]) => {
+  void postJson("/api/sfx/peaks", { names: chunk.map((req) => req.name) })
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = (await r.json()) as { peaks?: Record<string, Peaks | null> };
+      if (!body || typeof body.peaks !== "object" || body.peaks === null) {
+        throw new Error("Invalid batch peaks response");
+      }
+      const peakMap = body.peaks;
+      let anyLoaded = false;
+      for (const req of chunk) {
+        const p = Object.hasOwn(peakMap, req.name) ? (peakMap[req.name] ?? null) : null;
+        const current = peaks.get(req.name);
+        if (p && current?.pending === req.pending) {
+          current.value = p;
+          anyLoaded = true;
+        }
+        req.resolve(p);
+      }
+      if (anyLoaded) scheduleTimelineDraw(["lanes"]);
+    })
+    .catch(() => {
+      void Promise.all(chunk.map((req) => fetchSinglePeak(req, false))).then((loaded) => {
+        if (loaded.some(Boolean)) scheduleTimelineDraw(["lanes"]);
+      });
+    });
+};
+
+const flushPeakQueue = () => {
+  peakFlushQueued = false;
+  const batch = peakQueue;
+  peakQueue = [];
+  const active: PeakRequest[] = [];
+  for (const req of batch) {
+    if (peaks.get(req.name)?.pending === req.pending) active.push(req);
+    else req.resolve(null);
+  }
+  if (!active.length) return;
+  for (let i = 0; i < active.length; i += MAX_PEAKS_BATCH) {
+    flushPeakChunk(active.slice(i, i + MAX_PEAKS_BATCH));
+  }
+};
+
 export const invalidateSoundCaches = () => {
   forgetSounds();
   peaks.clear();
-  S.dirty = true;
+  S.timelineDirty = true;
+  S.tracksDirty = true;
+  scheduleTimelineDraw(["lanes"]);
   replan();
 };
-export const peaksOf = (name: string) => {
-  if (!peaks.has(name)) {
-    const entry = { value: null as Peaks | null };
+
+const peakEntry = (name: string) => {
+  let entry = peaks.get(name);
+  if (!entry) {
+    let resolve!: (value: Peaks | null) => void;
+    const pending = new Promise<Peaks | null>((r) => {
+      resolve = r;
+    });
+    entry = { value: null, pending };
     peaks.set(name, entry);
-    getFile(`/api/sfx/${encodeURIComponent(name)}/peaks`, "interactive")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((p) => {
-        if (p && peaks.get(name) === entry) {
-          entry.value = p;
-          S.dirty = true;
-        }
-      })
-      .catch((error: unknown) =>
-        rememberFailedAudioRead(error, () => {
-          if (peaks.get(name) === entry) peaks.delete(name);
-        }),
-      );
+    peakQueue.push({ name, pending, resolve });
+    if (!peakFlushQueued) {
+      peakFlushQueued = true;
+      queueMicrotask(flushPeakQueue);
+    }
   }
-  return peaks.get(name)?.value ?? null;
+  return entry;
 };
+export const peaksOf = (name: string) => peakEntry(name).value;
+export const loadPeaks = (name: string) => peakEntry(name).pending;
 
 const auditionCtrl = createAuditionController({
   audio: new Audio(),
   onSoundBump: () => set({ soundRev: get().soundRev + 1 }),
   onPlayError: (msg) => say(msg),
+  beforePlay: () => pauseForAudition(),
 });
 export const listenUrl = auditionCtrl.listenUrl;
 export const listen = auditionCtrl.listen;

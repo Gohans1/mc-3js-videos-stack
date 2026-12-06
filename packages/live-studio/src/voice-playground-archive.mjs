@@ -2,6 +2,14 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+export function readArchiveCollection(dir, name) {
+  const file = join(dir, "archive.sqlite");
+  if (!existsSync(file)) return undefined;
+  using db = new Database(file, { readonly: true });
+  const row = db.query("SELECT data FROM collections WHERE name = ?").get(name);
+  return JSON.parse(row?.data ?? "[]");
+}
+
 export function openSharedArchive(
   dir,
   { migrateItems = false, fileName = "archive.sqlite", initialCollections = {} } = {},

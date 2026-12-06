@@ -25,9 +25,11 @@ import {
   lazy,
   memo,
   type ReactNode,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,6 +69,7 @@ import {
 } from "@/components/virtual-utils";
 import { cn } from "@/lib/utils";
 
+import { noteState } from "../../src/note-state.mjs";
 import { useLit, useLitAny } from "../activity/activity";
 import { type SaveState, SaveStatus } from "../components/inspector";
 import { prefersReduced } from "../components/Motion";
@@ -74,18 +77,24 @@ import { SearchBox } from "../components/SearchBox";
 import { Tip } from "../components/Tip";
 import { PHONE, useUpright } from "../core/device";
 import { S } from "../core/state";
-import { set, setPref, useStudio } from "../core/store";
+import { get, set, setPref, useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { reloadNow } from "../playback/transport";
 import { Compose } from "./Compose";
 import { useExitedNotes, useNoteMotion } from "./note-action-motion";
 import { noteActionTarget, noteShotTitle } from "./note-card-meta";
 import {
+  metadataFilterCount,
+  type NoteMetadataFilter,
+  notePurpose,
+  noteVideoOptions,
+} from "./note-filter";
+import {
   ActiveFilterChips,
   CheckActions,
+  CheckResponseForm,
   Empty,
   ExpandableNoteText,
-  InlineFeedbackBox,
   NoteCardHeader,
   NoteDoneActions,
   NoteExitSlot,
@@ -109,6 +118,8 @@ import {
   type NoteView,
   PRIMARY_NOTE_VIEWS,
 } from "./note-views-model";
+import { NoteFilterFields } from "./NoteFilterFields";
+import { focusNoteCard } from "./stage-review";
 const loadNoteViews = () => import("./LazyNoteViews");
 const NoteBoardView = lazy(() => loadNoteViews().then((m) => ({ default: m.NoteBoardView })));
 const NoteGalleryView = lazy(() => loadNoteViews().then((m) => ({ default: m.NoteGalleryView })));
@@ -125,7 +136,9 @@ const NoteTimelineView = lazy(() =>
 import {
   clearNoteFilters,
   editOldNote,
+  getNearNote,
   noteNum,
+  onNearNote,
   openNote,
   originOf,
   type Placed,
@@ -138,6 +151,12 @@ import { type NoteFacet, type NoteScope, type NoteSort, type NoteStatusFilter } 
 
 const HOLD_LIST = 4000;
 const EMPTY_FACETS: NoteFacet[] = [];
+const EMPTY_VIDEOS: ReturnType<typeof noteVideoOptions> = [];
+const EMPTY_SHOT_OPTIONS: ReturnType<typeof buildShotFilterOptions> = [];
+const THREAD_FACETS = NOTE_FACETS.filter((f) => f.group === "thread");
+const MEDIA_FACETS = NOTE_FACETS.filter((f) => f.group === "media");
+const metadataFilterKey = (f: NoteMetadataFilter) =>
+  `${f.purpose ?? ""}\x1f${f.topics?.join(",") ?? ""}\x1f${f.rating ?? ""}\x1f${f.aiRating ?? ""}\x1f${f.reviewRating ?? ""}\x1f${f.refTemplate ?? ""}\x1f${f.refDirection ?? ""}\x1f${f.keyAction === undefined ? "" : f.keyAction ? 1 : 0}\x1f${f.video ?? ""}\x1f${f.near ?? ""}\x1f${f.within ?? ""}\x1f${f.from ?? ""}\x1f${f.to ?? ""}\x1f${f.createdFrom ?? ""}\x1f${f.createdTo ?? ""}\x1f${f.order ?? ""}`;
 const rowKey = (row: Row) => row.key;
 
 const NOTE_VIEW_META: Record<NoteView, { label: string; icon: LucideIcon; tip: string }> = {
@@ -199,31 +218,31 @@ function DenseNoteBody({
 
 const NoteCard = memo(function NoteCard({
   p: { n, t },
-  near,
   editing,
 }: {
   p: Placed;
-  near: boolean;
   editing: boolean;
 }) {
   const shotTitle = noteShotTitle(n.shot, n.shotName);
   const timeText = stamp(t);
   const target = noteActionTarget(noteNum(n.id), timeText);
   const lit = useLit(`note:${n.id}`);
-  const needsWork = isCreatorNeedsWork(n, "open");
-  const { ref: cardRef, noteAttr } = useNoteMotion<HTMLElement>(n.id, "open");
+  const state = noteState(n) === "fixing" ? "fixing" : "open";
+  const needsWork = isCreatorNeedsWork(n, state);
+  const { ref: cardRef, noteAttr } = useNoteMotion<HTMLElement>(n.id, state);
   return (
     <article
       ref={cardRef}
       data-note={noteAttr}
-      data-tone="open"
+      data-near={noteAttr && getNearNote() === n.id ? "" : undefined}
+      data-tone={state}
       data-ai-lit={lit || undefined}
-      className={noteSurfaceClass("open", { near, editing, dense: PHONE })}
+      className={noteSurfaceClass(state, { editing, dense: PHONE })}
     >
       <NoteCardHeader
         note={n}
         t={t}
-        state="open"
+        state={state}
         needsWork={needsWork}
         shotPrimary={shotTitle.primary}
         shotSecondary={shotTitle.secondary}
@@ -267,7 +286,7 @@ const NoteCard = memo(function NoteCard({
               </>
             }
           />
-          <NoteFollowups note={n} state="open" compact />
+          <NoteFollowups note={n} state={state} compact />
         </>
       ) : (
         <>
@@ -283,7 +302,7 @@ const NoteCard = memo(function NoteCard({
             </div>
             <NoteThumb note={n} t={t} shotFull={shotTitle.full} />
           </div>
-          <NoteFollowups note={n} state="open" />
+          <NoteFollowups note={n} state={state} />
           <NoteOpenActions note={n} t={t} />
         </>
       )}
@@ -431,6 +450,7 @@ const CheckCard = memo(function CheckCard({ p: { n, t } }: { p: Placed }) {
         </div>
       )}
       <NoteFollowups note={n} state="check" compact={PHONE} />
+      {!fix?.ask && <CheckResponseForm note={n} inline onDone={() => setReplying(false)} />}
       <CheckActions
         note={n}
         ask={!!fix?.ask}
@@ -438,14 +458,10 @@ const CheckCard = memo(function CheckCard({ p: { n, t } }: { p: Placed }) {
         onToggleReply={() => setReplying((r) => !r)}
         dense={PHONE}
         showEdit
+        inlineRating
       />
-      {replying && (
-        <InlineFeedbackBox
-          note={n}
-          ask={!!fix?.ask}
-          showQuestion={PHONE}
-          onDone={() => setReplying(false)}
-        />
+      {fix?.ask && replying && (
+        <CheckResponseForm note={n} showQuestion={PHONE} onDone={() => setReplying(false)} />
       )}
     </article>
   );
@@ -458,31 +474,38 @@ const SORTS: { value: NoteSort; title: string }[] = [
   { value: "oldest", title: "Oldest created" },
 ];
 
-function FilterMenu({
+const FilterMenu = memo(function FilterMenu({
   allItems,
 }: {
-  allItems: readonly {
-    n: Placed["n"];
-    t: number;
-    span: Placed["span"];
-    words: string;
-    state: "check" | "open" | "done";
-  }[];
+  allItems: Parameters<typeof countNoteFacets>[0];
 }) {
   const scope = useStudio((s) => s.noteScope),
     shot = useStudio((s) => s.noteShot),
-    facets = useStudio((s) => s.noteFacets);
-  const facetCounts = useMemo(() => countNoteFacets(allItems), [allItems]);
-  const shotOptions = useMemo(() => buildShotFilterOptions(allItems), [allItems]);
-  const activeCount = (scope !== "all" ? 1 : 0) + (shot !== null ? 1 : 0) + facets.length;
-  const threadFacets = NOTE_FACETS.filter((f) => f.group === "thread");
-  const mediaFacets = NOTE_FACETS.filter((f) => f.group === "media");
+    facets = useStudio((s) => s.noteFacets),
+    metadata = useStudio((s) => s.noteMetadataFilter);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const facetCounts = useMemo(
+    () => (menuOpen ? countNoteFacets(allItems) : null),
+    [menuOpen, allItems],
+  );
+  const videos = useMemo(
+    () => (menuOpen ? noteVideoOptions(allItems.map(({ n }) => n)) : EMPTY_VIDEOS),
+    [menuOpen, allItems],
+  );
+  const shotOptions = useMemo(
+    () => (menuOpen ? buildShotFilterOptions(allItems) : EMPTY_SHOT_OPTIONS),
+    [menuOpen, allItems],
+  );
+  const activeCount =
+    (scope !== "all" ? 1 : 0) +
+    (shot !== null ? 1 : 0) +
+    facets.length +
+    metadataFilterCount(metadata);
   const toggleFacet = (id: NoteFacet) => {
     set({
       noteFacets: facets.includes(id) ? facets.filter((f) => f !== id) : [...facets, id],
     });
   };
-  const [menuOpen, setMenuOpen] = useState(false);
   const label = activeCount > 0 ? `Filter notes (${activeCount} active)` : "Filter notes";
 
   return (
@@ -510,108 +533,129 @@ function FilterMenu({
         font="md"
         className="w-auto min-w-56"
       >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Scope</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={scope}
-            onValueChange={(v) => set({ noteScope: v as NoteScope })}
-          >
-            <DropdownMenuRadioItem value="all">All film</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="shot">In current shot (playhead)</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        {shotOptions.length > 1 && (
+        {menuOpen && facetCounts && (
           <>
-            <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <span>
-                    {shot !== null
-                      ? `Shot: ${shotOptions.find((s) => s.shot === shot)?.label ?? `Shot ${shot}`}`
-                      : "Filter by shot"}
-                  </span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent
-                  motion="none"
-                  font="md"
-                  className="max-h-72 overflow-y-auto overscroll-contain"
-                >
-                  <DropdownMenuRadioGroup
-                    value={shot === null ? "all" : String(shot)}
-                    onValueChange={(v) => set({ noteShot: v === "all" ? null : Number(v) })}
-                  >
-                    <DropdownMenuRadioItem value="all">
-                      <span className="tabular-nums">All shots ({allItems.length})</span>
-                    </DropdownMenuRadioItem>
-                    {shotOptions.map((opt) => (
-                      <DropdownMenuRadioItem key={opt.shot} value={String(opt.shot)}>
-                        <span className="flex flex-1 items-center justify-between gap-3">
-                          <span className="truncate">{opt.label}</span>
-                          <span className="text-label font-mono text-xs tabular-nums">
-                            {opt.count}
-                          </span>
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+              <NoteFilterFields
+                filter={metadata}
+                videos={videos}
+                onChange={(noteMetadataFilter) => set({ noteMetadataFilter })}
+              />
             </DropdownMenuGroup>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Attention & thread</DropdownMenuLabel>
-          {threadFacets.map((f) => (
-            <DropdownMenuCheckboxItem
-              key={f.id}
-              checked={facets.includes(f.id)}
-              onCheckedChange={() => toggleFacet(f.id)}
-            >
-              <span className="flex flex-1 items-center justify-between gap-3">
-                <span>{f.label}</span>
-                <span className="text-label font-mono text-xs tabular-nums">
-                  {facetCounts[f.id]}
-                </span>
-              </span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Context & attachments</DropdownMenuLabel>
-          {mediaFacets.map((f) => (
-            <DropdownMenuCheckboxItem
-              key={f.id}
-              checked={facets.includes(f.id)}
-              onCheckedChange={() => toggleFacet(f.id)}
-            >
-              <span className="flex flex-1 items-center justify-between gap-3">
-                <span>{f.label}</span>
-                <span className="text-label font-mono text-xs tabular-nums">
-                  {facetCounts[f.id]}
-                </span>
-              </span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuGroup>
-        {activeCount > 0 && (
-          <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem
-                onClick={() => set({ noteScope: "all", noteShot: null, noteFacets: [] })}
+              <DropdownMenuLabel>Scope</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={scope}
+                onValueChange={(v) => set({ noteScope: v as NoteScope })}
               >
-                Reset filters
-              </DropdownMenuItem>
+                <DropdownMenuRadioItem value="all">All film</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="shot">
+                  In current shot (playhead)
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
+            {shotOptions.length > 1 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <span>
+                        {shot !== null
+                          ? `Shot: ${shotOptions.find((s) => s.shot === shot)?.label ?? `Shot ${shot}`}`
+                          : "Filter by shot"}
+                      </span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent
+                      motion="none"
+                      font="md"
+                      className="max-h-72 overflow-y-auto overscroll-contain"
+                    >
+                      <DropdownMenuRadioGroup
+                        value={shot === null ? "all" : String(shot)}
+                        onValueChange={(v) => set({ noteShot: v === "all" ? null : Number(v) })}
+                      >
+                        <DropdownMenuRadioItem value="all">
+                          <span className="tabular-nums">All shots ({allItems.length})</span>
+                        </DropdownMenuRadioItem>
+                        {shotOptions.map((opt) => (
+                          <DropdownMenuRadioItem key={opt.shot} value={String(opt.shot)}>
+                            <span className="flex flex-1 items-center justify-between gap-3">
+                              <span className="truncate">{opt.label}</span>
+                              <span className="text-label font-mono text-xs tabular-nums">
+                                {opt.count}
+                              </span>
+                            </span>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                </DropdownMenuGroup>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Attention & thread</DropdownMenuLabel>
+              {THREAD_FACETS.map((f) => (
+                <DropdownMenuCheckboxItem
+                  key={f.id}
+                  checked={facets.includes(f.id)}
+                  onCheckedChange={() => toggleFacet(f.id)}
+                >
+                  <span className="flex flex-1 items-center justify-between gap-3">
+                    <span>{f.label}</span>
+                    <span className="text-label font-mono text-xs tabular-nums">
+                      {facetCounts[f.id]}
+                    </span>
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Context & attachments</DropdownMenuLabel>
+              {MEDIA_FACETS.map((f) => (
+                <DropdownMenuCheckboxItem
+                  key={f.id}
+                  checked={facets.includes(f.id)}
+                  onCheckedChange={() => toggleFacet(f.id)}
+                >
+                  <span className="flex flex-1 items-center justify-between gap-3">
+                    <span>{f.label}</span>
+                    <span className="text-label font-mono text-xs tabular-nums">
+                      {facetCounts[f.id]}
+                    </span>
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+            {activeCount > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      set({
+                        noteScope: "all",
+                        noteShot: null,
+                        noteFacets: [],
+                        noteMetadataFilter: {},
+                      })
+                    }
+                  >
+                    Reset filters
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </>
+            )}
           </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});
 
 const SORT_FIXED_REASON: Partial<Record<NoteView, string>> = {
   table: "Table sorts by clicking any column header",
@@ -621,7 +665,7 @@ const SORT_FIXED_REASON: Partial<Record<NoteView, string>> = {
   chart: "Chart orders buckets by count",
 };
 
-function SortMenu({ fixedReason }: { fixedReason?: string }) {
+const SortMenu = memo(function SortMenu({ fixedReason }: { fixedReason?: string }) {
   const sort = useStudio((s) => s.noteSort);
   const [menuOpen, setMenuOpen] = useState(false);
   const active = SORTS.find((x) => x.value === sort) ?? SORTS[0];
@@ -667,13 +711,21 @@ function SortMenu({ fixedReason }: { fixedReason?: string }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});
 
 type Row =
   | { key: string; kind: "open" | "check" | "asking" | "done"; p: Placed }
   | {
       key: string;
-      kind: "askHead" | "checkHead" | "openHead" | "none" | "fold" | "noneDone";
+      kind:
+        | "askHead"
+        | "checkHead"
+        | "fixingHead"
+        | "refHead"
+        | "openHead"
+        | "none"
+        | "fold"
+        | "noneDone";
     };
 
 const PHONE_ROW_HEIGHT: Partial<Record<Row["kind"], number>> = {
@@ -683,6 +735,8 @@ const PHONE_ROW_HEIGHT: Partial<Record<Row["kind"], number>> = {
   fold: 30,
   askHead: 22,
   checkHead: 22,
+  fixingHead: 22,
+  refHead: 22,
   openHead: 22,
 };
 
@@ -692,6 +746,8 @@ const DESKTOP_ROW_HEIGHT: Partial<Record<Row["kind"], number>> = {
   asking: 168,
   askHead: 28,
   checkHead: 28,
+  fixingHead: 28,
+  refHead: 28,
   openHead: 28,
 };
 
@@ -699,17 +755,19 @@ const STATUS_FILTERS: { id: NoteStatusFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "check", label: "To check" },
   { id: "asking", label: "AI asks" },
+  { id: "fixing", label: "Fixing" },
   { id: "open", label: "To fix" },
   { id: "done", label: "Done" },
 ];
 
 const STATUS_TOGGLE_VARIANT: Record<
   NoteStatusFilter,
-  "status-all" | "status-check" | "status-asking" | "status-open" | "status-done"
+  "status-all" | "status-check" | "status-asking" | "status-fixing" | "status-open" | "status-done"
 > = {
   all: "status-all",
   check: "status-check",
   asking: "status-asking",
+  fixing: "status-fixing",
   open: "status-open",
   done: "status-done",
 };
@@ -733,9 +791,23 @@ const GROUP_HEAD = {
     state: "open" as const,
     asking: false,
   },
+  fixingHead: {
+    label: "Fixing",
+    tone: "text-note-fixing",
+    state: "fixing" as const,
+    asking: false,
+  },
+  refHead: {
+    label: "Reference focus",
+    tone: "text-ai-text",
+    state: "open" as const,
+    asking: false,
+  },
 };
 
-export function NoteViewBar({
+const NOTE_VIEW_BAR_COMPACT_PX = 344;
+
+export const NoteViewBar = memo(function NoteViewBar({
   view,
   onChange,
 }: {
@@ -743,12 +815,32 @@ export function NoteViewBar({
   onChange: (next: NoteView) => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
   const upright = useUpright();
   const overflowActive = isOverflowNoteView(view, upright);
   const choices = [...PRIMARY_NOTE_VIEWS, ...EXTRA_NOTE_VIEWS];
+
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const sync = (width: number) => {
+      if (width <= 0) return;
+      const next = width < NOTE_VIEW_BAR_COMPACT_PX;
+      setCompact((prev) => (prev === next ? prev : next));
+    };
+    sync(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      sync(entries[0]?.contentRect.width ?? el.clientWidth);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="@container/note-views w-full">
-      <div className="@[344px]/note-views:hidden">
+    <div ref={barRef} className="@container/note-views w-full">
+      {compact ? (
         <Select
           value={view}
           items={choices.map((id) => ({ value: id, label: NOTE_VIEW_META[id].label }))}
@@ -773,129 +865,146 @@ export function NoteViewBar({
             </SelectGroup>
           </SelectContent>
         </Select>
-      </div>
-      <div className="bg-backdrop/90 border-hairline hidden w-fit max-w-full items-center gap-0.5 rounded-lg border p-0.5 @[344px]/note-views:flex">
-        <div className="scroll-fade-x min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overscroll-x-contain">
-          <ToggleGroup
-            value={overflowActive ? [] : [view]}
-            onValueChange={(v) => {
-              const next = PRIMARY_NOTE_VIEWS.find((id) => id === v[0]);
-              if (next) onChange(next);
-            }}
-            aria-label="Notes layout view"
-            variant="pick"
-            spacing={0.5}
-            className="min-w-fit"
-          >
-            {PRIMARY_NOTE_VIEWS.map((id) => {
-              const { label, icon: Icon, tip } = NOTE_VIEW_META[id];
-              return (
-                <Tip key={id} label={tip} side="bottom">
-                  <ToggleGroupItem
-                    value={id}
-                    data-note-view-tab={id}
-                    className={id === "gallery" ? "upright:hidden" : undefined}
-                  >
-                    <Icon aria-hidden className="hidden size-3.5 @md:block" />
-                    <span>{label}</span>
-                  </ToggleGroupItem>
-                </Tip>
-              );
-            })}
-          </ToggleGroup>
-        </div>
-        <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
-          <Tip label="More note views" side="bottom" open={moreOpen ? false : undefined}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="tab"
-                  size="tab"
-                  aria-label={
-                    overflowActive
-                      ? `${NOTE_VIEW_META[view].label} — more note views`
-                      : "More note views"
-                  }
-                  aria-pressed={overflowActive}
-                  className="w-28 shrink-0 justify-between"
-                />
-              }
+      ) : (
+        <div className="bg-backdrop/90 border-hairline flex w-fit max-w-full items-center gap-0.5 rounded-lg border p-0.5">
+          <div className="scroll-fade-x min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overscroll-x-contain">
+            <ToggleGroup
+              value={overflowActive ? [] : [view]}
+              onValueChange={(v) => {
+                const next = PRIMARY_NOTE_VIEWS.find((id) => id === v[0]);
+                if (next) onChange(next);
+              }}
+              aria-label="Notes layout view"
+              variant="pick"
+              spacing={0.5}
+              className="min-w-fit"
             >
-              {overflowActive ? (
-                <>
-                  {(() => {
-                    const ActiveIcon = NOTE_VIEW_META[view].icon;
-                    return (
-                      <ActiveIcon
-                        aria-hidden
-                        data-icon="inline-start"
-                        className="text-primary-text"
-                      />
-                    );
-                  })()}
-                  <span>{NOTE_VIEW_META[view].label}</span>
-                </>
-              ) : (
-                <span>More</span>
-              )}
-              <ChevronDown aria-hidden data-icon="inline-end" className="text-muted-foreground" />
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent
-            motion="none"
-            align="end"
-            finalFocus={(closedBy) => closedBy === "keyboard"}
-            font="md"
-            className="w-auto min-w-44"
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>More views</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={view} onValueChange={(v) => onChange(v as NoteView)}>
-                {EXTRA_NOTE_VIEWS.map((id) => {
-                  const { label, icon: Icon, tip } = NOTE_VIEW_META[id];
-                  return (
-                    <DropdownMenuRadioItem key={id} value={id} title={tip} closeOnClick>
-                      <span className="flex items-center gap-2">
-                        <Icon aria-hidden className="text-label" />
-                        <span>{label}</span>
-                      </span>
-                    </DropdownMenuRadioItem>
-                  );
-                })}
-                <DropdownMenuSeparator className="upright:block hidden" />
-                {(() => {
-                  const { label, icon: Icon, tip } = NOTE_VIEW_META.gallery;
-                  return (
-                    <DropdownMenuRadioItem
-                      key="gallery"
-                      value="gallery"
-                      title={tip}
-                      closeOnClick
-                      className="upright:flex hidden"
+              {PRIMARY_NOTE_VIEWS.map((id) => {
+                const { label, icon: Icon, tip } = NOTE_VIEW_META[id];
+                return (
+                  <Tip key={id} label={tip} side="bottom">
+                    <ToggleGroupItem
+                      value={id}
+                      data-note-view-tab={id}
+                      className={id === "gallery" ? "upright:hidden" : undefined}
                     >
-                      <span className="flex items-center gap-2">
-                        <Icon aria-hidden className="text-label" />
-                        <span>{label}</span>
-                      </span>
-                    </DropdownMenuRadioItem>
-                  );
-                })()}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+                      <Icon aria-hidden className="hidden size-3.5 @md:block" />
+                      <span>{label}</span>
+                    </ToggleGroupItem>
+                  </Tip>
+                );
+              })}
+            </ToggleGroup>
+          </div>
+          <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+            <Tip label="More note views" side="bottom" open={moreOpen ? false : undefined}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="tab"
+                    size="tab"
+                    aria-label={
+                      overflowActive
+                        ? `${NOTE_VIEW_META[view].label} — more note views`
+                        : "More note views"
+                    }
+                    aria-pressed={overflowActive}
+                    className="w-28 shrink-0 justify-between"
+                  />
+                }
+              >
+                {overflowActive ? (
+                  <>
+                    {(() => {
+                      const ActiveIcon = NOTE_VIEW_META[view].icon;
+                      return (
+                        <ActiveIcon
+                          aria-hidden
+                          data-icon="inline-start"
+                          className="text-primary-text"
+                        />
+                      );
+                    })()}
+                    <span>{NOTE_VIEW_META[view].label}</span>
+                  </>
+                ) : (
+                  <span>More</span>
+                )}
+                <ChevronDown
+                  aria-hidden
+                  data-icon="inline-end"
+                  className="text-muted-foreground"
+                />
+              </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent
+              motion="none"
+              align="end"
+              finalFocus={(closedBy) => closedBy === "keyboard"}
+              font="md"
+              className="w-auto min-w-44"
+            >
+              {moreOpen && (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>More views</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={view}
+                    onValueChange={(v) => onChange(v as NoteView)}
+                  >
+                    {EXTRA_NOTE_VIEWS.map((id) => {
+                      const { label, icon: Icon, tip } = NOTE_VIEW_META[id];
+                      return (
+                        <DropdownMenuRadioItem key={id} value={id} title={tip} closeOnClick>
+                          <span className="flex items-center gap-2">
+                            <Icon aria-hidden className="text-label" />
+                            <span>{label}</span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      );
+                    })}
+                    <DropdownMenuSeparator className="upright:block hidden" />
+                    {(() => {
+                      const { label, icon: Icon, tip } = NOTE_VIEW_META.gallery;
+                      return (
+                        <DropdownMenuRadioItem
+                          key="gallery"
+                          value="gallery"
+                          title={tip}
+                          closeOnClick
+                          className="upright:flex hidden"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Icon aria-hidden className="text-label" />
+                            <span>{label}</span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      );
+                    })()}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
     </div>
   );
-}
+});
 
-export function NoteStatusStrip({
+export const NoteStatusStrip = memo(function NoteStatusStrip({
   status,
   counts,
   onChange,
 }: {
   status: NoteStatusFilter;
-  counts: { all: number; check: number; open: number; done: number; asking?: number };
+  counts: {
+    all: number;
+    check: number;
+    open: number;
+    fixing: number;
+    done: number;
+    asking?: number;
+  };
   onChange: (next: NoteStatusFilter) => void;
 }) {
   return (
@@ -929,9 +1038,11 @@ export function NoteStatusStrip({
                     ? "bg-warn"
                     : sf.id === "asking"
                       ? "bg-ai"
-                      : sf.id === "open"
-                        ? "bg-primary"
-                        : "bg-ok",
+                      : sf.id === "fixing"
+                        ? "bg-note-fixing"
+                        : sf.id === "open"
+                          ? "bg-primary"
+                          : "bg-ok",
                   !active && nCount === 0 && "opacity-45",
                 )}
               />
@@ -946,11 +1057,13 @@ export function NoteStatusStrip({
                     ? "text-warn-text font-semibold"
                     : sf.id === "asking" && nCount > 0
                       ? "text-ai-text font-semibold"
-                      : sf.id === "open" && nCount > 0
-                        ? "text-primary-text font-semibold"
-                        : sf.id === "done" && nCount > 0
-                          ? "text-ok-text/85 font-medium"
-                          : "text-label",
+                      : sf.id === "fixing" && nCount > 0
+                        ? "text-note-fixing font-semibold"
+                        : sf.id === "open" && nCount > 0
+                          ? "text-primary-text font-semibold"
+                          : sf.id === "done" && nCount > 0
+                            ? "text-ok-text/85 font-medium"
+                            : "text-label",
               )}
             >
               {nCount}
@@ -960,7 +1073,7 @@ export function NoteStatusStrip({
       })}
     </ToggleGroup>
   );
-}
+});
 
 function PhoneHeaderStatus({ saved, idleText }: { saved: SaveState; idleText: string }) {
   const newBuild = useStudio((s) => s.newBuild);
@@ -1005,14 +1118,17 @@ function PhoneHeaderStatus({ saved, idleText }: { saved: SaveState; idleText: st
       idleTone="ok"
       idleText={idleText}
       failText="Not sent. Retrying…"
-      className={saved === "fail" ? "whitespace-normal" : "whitespace-nowrap"}
+      pendingText="Not sent. Kept locally."
+      className={
+        saved === "fail" || saved === "pending" ? "whitespace-normal" : "whitespace-nowrap"
+      }
     />
   );
 
   return (
     <div className="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5 text-end">
       {reloadPill}
-      {saved === "busy" || saved === "fail" ? (
+      {saved === "busy" || saved === "fail" || saved === "pending" ? (
         <>
           {liveNotice}
           {saveNotice}
@@ -1024,10 +1140,15 @@ function PhoneHeaderStatus({ saved, idleText }: { saved: SaveState; idleText: st
   );
 }
 
-export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
+export const NoteList = memo(function NoteList({
+  composeDock = false,
+  active = true,
+}: {
+  composeDock?: boolean;
+  active?: boolean;
+}) {
   const notes = useStudio((s) => s.notes),
     saved = useStudio((s) => s.saved),
-    nearNote = useStudio((s) => s.nearNote),
     rawView = useStudio((s) => s.noteView);
   const editing = useStudio((s) =>
       s.composeState.status === "edit-editing" || s.composeState.status === "edit-saving"
@@ -1043,6 +1164,8 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
     rawScope = useStudio((s) => s.noteScope),
     rawShot = useStudio((s) => s.noteShot),
     rawFacets = useStudio((s) => s.noteFacets),
+    metadata = useStudio((s) => s.noteMetadataFilter),
+    stagePick = useStudio((s) => s.notePanelTarget),
     rawSort = useStudio((s) => s.noteSort);
   const view: NoteView = PHONE ? "cards" : rawView,
     q = PHONE ? "" : rawQ,
@@ -1064,18 +1187,38 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
     focused = useRef<string | null>(null);
   const filtered = shownNotes(),
     ix = filtered.ix,
-    open = PHONE ? ix.open : filtered.open,
+    allOpen = PHONE ? ix.open : filtered.open,
+    fixing = PHONE ? ix.fixing : filtered.fixing,
     check = PHONE ? ix.check : filtered.check,
     done = PHONE ? ix.done : filtered.done,
-    narrowed = !!q.trim() || scope !== "all" || shot !== null || facets.length > 0,
+    narrowed =
+      !!q.trim() ||
+      scope !== "all" ||
+      shot !== null ||
+      facets.length > 0 ||
+      metadataFilterCount(metadata) > 0,
     anyFiltered = narrowed || status !== "all";
-  const allRawItems = useMemo(
-    () => combineFilteredNotes({ check: ix.check, open: ix.open, done: ix.done }),
-    [ix],
+  const allRawItems = useMemo(() => combineFilteredNotes(ix), [ix]);
+  const open = useMemo(() => allOpen.filter(({ n }) => notePurpose(n) !== "reference"), [allOpen]);
+  const references = useMemo(
+    () => allOpen.filter(({ n }) => notePurpose(n) === "reference"),
+    [allOpen],
+  );
+  const ixOpen = useMemo(
+    () => ix.open.filter(({ n }) => notePurpose(n) !== "reference"),
+    [ix.open],
+  );
+  const ixReferences = useMemo(
+    () => ix.open.filter(({ n }) => notePurpose(n) === "reference"),
+    [ix.open],
   );
   const allItems = useMemo(
-    () => combineFilteredNotes({ check, open, done }, status),
-    [check, open, done, status],
+    () =>
+      combineFilteredNotes(
+        { check, fixing, open: status === "open" ? open : allOpen, done },
+        status,
+      ),
+    [check, fixing, open, allOpen, done, status],
   );
   const doneLitKeys = useMemo(() => ix.done.map((p) => `note:${p.n.id}`), [ix.done]);
   const doneLit = useLitAny(doneLitKeys);
@@ -1083,7 +1226,10 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
     () => ix.done.filter((p) => Boolean(p.n.learned?.what)).length,
     [ix.done],
   );
-  const shotOptions = useMemo(() => buildShotFilterOptions(allRawItems), [allRawItems]);
+  const shotOptions = useMemo(
+    () => (shot !== null ? buildShotFilterOptions(allRawItems) : EMPTY_SHOT_OPTIONS),
+    [shot, allRawItems],
+  );
   const readyCheck = useMemo(() => check.filter((p) => !isNoteAsking(p.n, "check")), [check]);
   const askNotes = useMemo(() => check.filter((p) => isNoteAsking(p.n, "check")), [check]);
   const ixReadyCheck = useMemo(
@@ -1103,9 +1249,10 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
         ? (askNotes.map((p): Row => ({ key: p.n.id, kind: "asking", p })) as Row[])
         : ([{ key: "none", kind: "none" }] as Row[]);
     }
-    if (status === "open") {
-      return open.length
-        ? (open.map((p): Row => ({ key: p.n.id, kind: "open", p })) as Row[])
+    if (status === "open" || status === "fixing") {
+      const pending = status === "fixing" ? fixing : open;
+      return pending.length
+        ? (pending.map((p): Row => ({ key: p.n.id, kind: "open", p })) as Row[])
         : ([{ key: "none", kind: "none" }] as Row[]);
     }
     if (status === "done") {
@@ -1126,12 +1273,24 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
         ...askNotes.map((p): Row => ({ key: p.n.id, kind: "asking", p })),
       );
     }
+    if (fixing.length) {
+      r.push(
+        { key: "fixingHead", kind: "fixingHead" },
+        ...fixing.map((p): Row => ({ key: p.n.id, kind: "open", p })),
+      );
+    }
+    if (references.length) {
+      r.push(
+        { key: "refHead", kind: "refHead" },
+        ...references.map((p): Row => ({ key: p.n.id, kind: "open", p })),
+      );
+    }
     if (open.length) {
       r.push(
         { key: "openHead", kind: "openHead" },
         ...open.map((p): Row => ({ key: p.n.id, kind: "open", p })),
       );
-    } else if (!readyCheck.length && !askNotes.length) {
+    } else if (!readyCheck.length && !askNotes.length && !fixing.length && !references.length) {
       r.push({ key: "none", kind: "none" });
     }
     if (notes.length && (!narrowed || done.length > 0)) {
@@ -1144,11 +1303,23 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
         );
     }
     return r;
-  }, [status, open, readyCheck, askNotes, done, doneOpen, narrowed, notes.length]);
+  }, [
+    status,
+    open,
+    fixing,
+    readyCheck,
+    askNotes,
+    references,
+    done,
+    doneOpen,
+    narrowed,
+    notes.length,
+  ]);
+  const metadataKey = useMemo(() => metadataFilterKey(metadata), [metadata]);
   const displayRows = useExitedNotes(
     rows,
     rowKey,
-    `${view}|${status}|${scope}|${shot ?? ""}|${facets.join(",")}|${sort}|${q}|${doneOpen ? 1 : 0}`,
+    `${view}|${status}|${scope}|${shot ?? ""}|${facets.join(",")}|${sort}|${q}|${metadataKey}|${doneOpen ? 1 : 0}`,
     true,
   );
   const rowOf = useMemo(
@@ -1173,7 +1344,7 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
     getItemKey,
     rangeExtractor,
     gap: PHONE ? 5 : 8,
-    overscan: 6,
+    overscan: 3,
     initialRect: INITIAL_VIRTUAL_RECT,
     observeElementRect: observeVirtualRect,
     measureElement: measureVirtualElement,
@@ -1185,75 +1356,122 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
   });
 
   const didMount = useRef(false);
+
+  useEffect(() => {
+    if (!active || !stagePick || view !== "cards" || !list.current) return;
+    const row = rowOf.get(stagePick.id);
+    if (row === undefined) return;
+    touched.current = performance.now();
+    v.scrollToIndex(row, { align: "center" });
+    focusNoteCard(stagePick.id);
+    set({ notePanelTarget: null });
+  }, [active, stagePick, view, rowOf, v]);
   const lastNear = useRef<string | null>(null);
   const lastNearRow = useRef<number | null>(null);
   const lastTime = useRef(0);
 
-  useEffect(() => {
-    const curT = S.t;
-    const i = rowOf.get(nearNote ?? "");
-    if (!didMount.current) {
-      didMount.current = true;
-      lastNear.current = nearNote ?? null;
-      lastNearRow.current = i ?? null;
+  const syncNearScroll = useCallback(
+    (near: string | null) => {
+      const curT = S.t;
+      const i = rowOf.get(near ?? "");
+      if (!didMount.current) {
+        didMount.current = true;
+        lastNear.current = near;
+        lastNearRow.current = i ?? null;
+        lastTime.current = curT;
+        return;
+      }
+      const timeMoved = Math.abs(curT - lastTime.current) > 0.01;
       lastTime.current = curT;
-      return;
-    }
-    const timeMoved = Math.abs(curT - lastTime.current) > 0.01;
-    lastTime.current = curT;
-    const prevNear = lastNear.current;
-    const prevRow = lastNearRow.current;
-    lastNear.current = nearNote ?? null;
-    lastNearRow.current = i ?? null;
-    const box = list.current;
-    if (
-      (prevNear === (nearNote ?? null) && prevRow === (i ?? null)) ||
-      !box ||
-      i === undefined ||
-      (!timeMoved && prevNear === null) ||
-      (!timeMoved && prevRow === (i ?? null) && i > 2) ||
-      sort !== "film" ||
-      editing ||
-      performance.now() - touched.current < HOLD_LIST
-    )
-      return;
-    const targetIdx = i <= 2 ? 0 : i;
-    if (targetIdx === 0) {
-      box.scrollTop = 0;
-      return;
-    }
-    const align = "auto";
-    const to = v.getOffsetForIndex(targetIdx, align)?.[0] ?? box.scrollTop;
-    v.scrollToIndex(targetIdx, {
-      align,
-      behavior: prefersReduced() || Math.abs(to - box.scrollTop) > 500 ? "auto" : "smooth",
-    });
-  }, [nearNote, editing, sort, rowOf, v]);
+      const prevNear = lastNear.current;
+      const prevRow = lastNearRow.current;
+      lastNear.current = near;
+      lastNearRow.current = i ?? null;
+      const box = list.current;
+      const st = get();
+      const activeSort: NoteSort = PHONE ? "film" : st.noteSort;
+      const isEditing =
+        st.composeState.status === "edit-editing" || st.composeState.status === "edit-saving";
+      if (
+        (prevNear === near && prevRow === (i ?? null)) ||
+        !box ||
+        i === undefined ||
+        (!timeMoved && prevNear === null) ||
+        (!timeMoved && prevRow === (i ?? null) && i > 2) ||
+        activeSort !== "film" ||
+        isEditing ||
+        performance.now() - touched.current < HOLD_LIST
+      )
+        return;
+      const targetIdx = i <= 2 ? 0 : i;
+      if (targetIdx === 0) {
+        box.scrollTop = 0;
+        return;
+      }
+      const align = "auto";
+      const to = v.getOffsetForIndex(targetIdx, align)?.[0] ?? box.scrollTop;
+      v.scrollToIndex(targetIdx, {
+        align,
+        behavior: prefersReduced() || Math.abs(to - box.scrollTop) > 500 ? "auto" : "smooth",
+      });
+    },
+    [rowOf, v],
+  );
+
+  useEffect(() => {
+    if (!active) return;
+    const paintNear = (near: string | null) => {
+      const box = list.current;
+      if (box) {
+        for (const el of box.querySelectorAll<HTMLElement>("[data-note][data-near]")) {
+          if (el.dataset.note !== near) el.removeAttribute("data-near");
+        }
+        if (near) {
+          box
+            .querySelector<HTMLElement>(`[data-note="${CSS.escape(near)}"]`)
+            ?.setAttribute("data-near", "");
+        }
+      }
+      syncNearScroll(near);
+    };
+    paintNear(getNearNote());
+    return onNearNote(paintNear);
+  }, [active, editing, sort, syncNearScroll]);
 
   const count = (shownHere: Placed[], all: Placed[]) =>
     narrowed ? `${shownHere.length} of ${all.length}` : all.length;
-  const totalShown = check.length + open.length + done.length;
+  const totalShown = check.length + fixing.length + allOpen.length + done.length;
   const statusCounts: Record<NoteStatusFilter, number> & { asking: number } = {
     all: totalShown,
     check: readyCheck.length,
     asking: askNotes.length,
+    fixing: fixing.length,
     open: open.length,
     done: done.length,
   };
 
   const row = (r: Row): ReactNode => {
-    if (r.kind === "open")
-      return <NoteCard p={r.p} near={r.p.n.id === nearNote} editing={r.p.n.id === editing} />;
+    if (r.kind === "open") return <NoteCard p={r.p} editing={r.p.n.id === editing} />;
     if (r.kind === "done") return <DoneCard p={r.p} />;
     if (r.kind === "check" || r.kind === "asking") return <CheckCard p={r.p} />;
-    if (r.kind === "askHead" || r.kind === "checkHead" || r.kind === "openHead") {
+    if (
+      r.kind === "askHead" ||
+      r.kind === "checkHead" ||
+      r.kind === "fixingHead" ||
+      r.kind === "openHead" ||
+      r.kind === "refHead"
+    ) {
       const h = GROUP_HEAD[r.kind];
       const nCount =
         r.kind === "askHead"
           ? count(askNotes, ixAskNotes)
           : r.kind === "checkHead"
             ? count(readyCheck, ixReadyCheck)
-            : count(open, ix.open);
+            : r.kind === "fixingHead"
+              ? count(fixing, ix.fixing)
+              : r.kind === "refHead"
+                ? count(references, ixReferences)
+                : count(open, ixOpen);
       return (
         <h3
           className={cn(
@@ -1321,13 +1539,13 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
         <Empty>
           {anyFiltered && ix.done.length ? (
             <>
-              No approved notes match.{" "}
+              No completed notes match.{" "}
               <Button variant="link" size="inline" onClick={clearNoteFilters}>
                 Reset filters
               </Button>
             </>
           ) : (
-            "Notes you approve land here."
+            "Fixes rated 9 or 10 land here."
           )}
         </Empty>
       );
@@ -1427,7 +1645,7 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
                 </Button>
               </Tip>
             )}
-            {!PHONE && ix.check.length + ix.open.length + ix.done.length > 0 && (
+            {!PHONE && ix.notes.length > 0 && (
               <Tip label="Review notes (N)">
                 <Button
                   variant={check.length > 0 ? "approve" : "subtle"}
@@ -1463,9 +1681,12 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
                 idleTone="ok"
                 idleText={notes.length ? "Saved" : ""}
                 failText="Not sent. Retrying…"
+                pendingText="Not sent. Kept locally."
                 className={cn(
                   "ms-auto text-end",
-                  saved === "fail" ? "whitespace-normal" : "whitespace-nowrap",
+                  saved === "fail" || saved === "pending"
+                    ? "whitespace-normal"
+                    : "whitespace-nowrap",
                 )}
               />
             )}
@@ -1473,7 +1694,10 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
 
           {notes.length > 0 && !PHONE && (
             <div className="upright:gap-1 upright:px-2.5 upright:pb-1 flex flex-none flex-col gap-1.5 px-3 pb-1.5">
-              <NoteViewBar view={view} onChange={(v) => setPref("noteView", v)} />
+              <NoteViewBar
+                view={view}
+                onChange={(v) => startTransition(() => setPref("noteView", v))}
+              />
               <NoteStatusStrip
                 status={status}
                 counts={statusCounts}
@@ -1484,6 +1708,7 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
                 <SearchBox
                   name="note-search"
                   value={q}
+                  debounceMs={220}
                   onChange={(x) => set({ noteSearch: x })}
                   label="Search notes"
                   placeholder="Search notes or #12"
@@ -1533,7 +1758,7 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
                       key={it.key}
                       data-index={it.index}
                       ref={v.measureElement}
-                      className="absolute inset-x-0 top-0 translate-y-(--start)"
+                      className="absolute inset-x-0 top-0 translate-y-(--start) [contain:layout_style]"
                       style={{ "--start": `${it.start}px` }}
                       onFocus={() => {
                         focused.current = entry.key;
@@ -1617,4 +1842,4 @@ export function NoteList({ composeDock = false }: { composeDock?: boolean }) {
       )}
     </section>
   );
-}
+});

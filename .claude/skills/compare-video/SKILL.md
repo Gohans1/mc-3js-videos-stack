@@ -11,12 +11,12 @@ Use timecoded image batches for every AI-assisted visual comparison, from scene 
 
 Run external AI review when delegated. Review each scene as soon as its render is ready.
 
-In `mc-films`, `bun run reference compare <ref> <draft>` adds local `Look per shot` estimates after `bun run media setup camera`. Use them to locate frames for verification. Use `bun run render stills --check pops:<from>,<to>` to inspect scene movement. `bun run render final` checks the whole scene for pops and foot slides before encoding.
+In `mc-films`, `bun run reference compare <ref> <draft>` adds local `Look per shot` estimates after `bun run media setup camera`. Use them to locate frames for verification. Use `bun run render stills --check pops:<from>,<to>` to inspect scene movement. Use `bun run render final --check-pops` to opt in to a whole-film scan before encoding.
 
 | Step | Action | Evidence |
 | --- | --- | --- |
 | 1. Render | Use physical motion blur when whips or fast moves matter. In `mc-films`, use `--samples 8` or `--samples 16`. | Versioned scene or film render |
-| 2. Package | Run `bun run reference frames <ref> <render>` from the film directory. Use `--start` for a standalone scene or `--range` for a shared film-time window. Span and chunk exports auto-align. | Synced REF/OURS JPEGs with burned film clock, sampled at 15 fps and capped at 450 per list |
+| 2. Package | Run `bun run reference frames <ref> <render> --batch-size 150` from the film directory. Use `--start` for a standalone scene or `--range` for a shared film-time window. Span and chunk exports auto-align. | Synced REF/OURS JPEGs with burned film clock, sampled at 15 fps |
 | 3. Review | Follow the [AI Studio recipe](references/stills-field-audit.md#recipe). Upload one list per fresh chat through `--batch --files-from` with `gemini-4-hydrogen`, `--thinking High`, `--media High`, and `--tool search=off`. State the layout and use [one scope per prompt](references/stills-field-audit.md#prompt-template) for detailed audits. Use the overview prompt for a quick scan. | Timestamped visual findings with evidence from both panels |
 | 4. Check coverage | Save each report beside its list. Recover partial answers from the same chat or retry smaller windows using the same model. For a whole-film review, process all lists and merge verified findings by film time. Mark missing or failed windows and requested fields pending. | Coverage of all requested windows and fields |
 | 5. Verify & triage | Check reported defects on the reviewed source frames with `sheet` or engine stills. Use a short `--fps native` export for a cut or pop. Apply creator notes and intentional style choices, then classify each finding as a verified defect, intentional adaptation, intentional override, or false positive. | Prioritized ledger of verified defects |

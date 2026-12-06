@@ -1,0 +1,26 @@
+{
+  "temperature": 0.7,
+  "voices": ["Zeno", "Zeno"],
+  "blocks": [
+    {
+      "speaker": 1,
+      "style": "brisk, curious, dry conversational hook, punchy",
+      "text": "Replace with Beat 1 (Hook, ~15-20 words). Use natural spoken rhythm, one CAPITALIZED key word for stress, and dashes -- or ellipses ... where a human narrator pauses."
+    },
+    {
+      "speaker": 2,
+      "style": "fast, sharp burst of urgency and surprise",
+      "text": "Replace with Beat 2 (Action/Escalation, ~18-24 words). Capitalize the impact verb or reveal word so delivery spikes naturally without splitting into a second API request."
+    },
+    {
+      "speaker": 1,
+      "style": "fascinated, tight storytelling pace, crisp emphasis",
+      "text": "Replace with Beat 3 (Mechanism/Explanation, ~35-45 words). Anchor causal pivots with See, Wait --, or Turns out, and mix short and medium sentences."
+    },
+    {
+      "speaker": 2,
+      "style": "slower, quiet eerie twist, firm low drop on the last words",
+      "text": "Replace with Beat 4 (Payoff/Twist, ~20-28 words). Slow slightly and land on one CAPITALIZED twist word before a clean low drop."
+    }
+  ]
+}

@@ -11,7 +11,16 @@ import {
   Terminal,
   Type,
 } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Tabs } from "@/components/Tabs";
 import { Separator } from "@/components/ui/separator";
@@ -19,9 +28,7 @@ import { cn } from "@/lib/utils";
 
 import { noteState } from "../../src/note-state.mjs";
 import { useActivity } from "../activity/activity";
-import { CamPanel } from "../camera/CamPanel";
-import { CliPanel } from "../cli/CliPanel";
-import { stopCliHotkeyPropagation, stopCliTabHotkeyPropagation } from "../cli/model";
+import { stopCliHotkeyPropagation, stopCliTabHotkeyPropagation } from "../cli/hotkeys";
 import { Segmented } from "../components/inspector";
 import { TabStage } from "../components/Motion";
 import { set, studio, type StudioState, useStudio } from "../core/store";
@@ -38,6 +45,8 @@ const LightPanel = lazy(() =>
   import("../lighting/LightPanel").then((m) => ({ default: m.LightPanel })),
 );
 const AnimPanel = lazy(() => import("../camera/AnimPanel").then((m) => ({ default: m.AnimPanel })));
+const CamPanel = lazy(() => import("../camera/CamPanel").then((m) => ({ default: m.CamPanel })));
+const CliPanel = lazy(() => import("../cli/CliPanel").then((m) => ({ default: m.CliPanel })));
 const TransitionLibrary = lazy(() =>
   import("../camera/TransitionLibrary").then((m) => ({ default: m.TransitionLibrary })),
 );
@@ -55,8 +64,31 @@ const OwnPanel = lazy(() => import("../own/OwnPanel").then((m) => ({ default: m.
 const PortsPanel = lazy(() =>
   import("../ports/PortsPanel").then((m) => ({ default: m.PortsPanel })),
 );
+export const preloadSoundPanel = () => import("../sound/SoundPanel");
+const TAB_PRELOADERS: Partial<Record<SideTab, () => Promise<unknown>>> = {
+  lessons: () => import("../lessons/LessonsPanel"),
+  sound: preloadSoundPanel,
+  ports: () => import("../ports/PortsPanel"),
+  cli: () => import("../cli/CliPanel"),
+  film: () => import("../own/OwnPanel"),
+  text: () => import("../text/TextLibrary"),
+  openfilm: () => import("../openfilm/Library"),
+  objects: () => import("../objects/ObjectsPanel"),
+  keys: () => import("../keys/KeyPanel"),
+  transition: () => import("../camera/TransitionPanel"),
+  cam: () => import("../camera/CamPanel"),
+  adjust: () => import("../camera/AdjustPanel"),
+};
+const preloadSideTab = (id: SideTab) => {
+  void TAB_PRELOADERS[id]?.();
+};
+export const preloadCoreTabs = () =>
+  Promise.allSettled([
+    TAB_PRELOADERS.cli?.(),
+    TAB_PRELOADERS.film?.(),
+  ]);
 const SoundPanel = lazy(() =>
-  import("../sound/SoundPanel").then((m) => ({ default: m.SoundPanel })),
+  preloadSoundPanel().then((m) => ({ default: m.SoundPanel })),
 );
 const TextLibrary = lazy(() =>
   import("../text/TextLibrary").then((m) => ({ default: m.TextLibrary })),
@@ -118,35 +150,45 @@ studio.subscribe((s, was) => {
   }
 });
 
-const useParts = () => {
-  const notes = useStudio((s) => s.notes);
+const noteCountsCache = new WeakMap<
+  StudioState["notes"],
+  { open: number; check: number; asking: number }
+>();
+
+const countNotes = (notes: StudioState["notes"]) => {
+  const hit = noteCountsCache.get(notes);
+  if (hit) return hit;
   let open = 0,
     check = 0,
     asking = 0;
   for (const n of notes) {
     const st = noteState(n);
-    if (st === "open") open++;
+    if (st === "open" && n.purpose !== "reference") open++;
     else if (st === "check") {
       if (n.fixes?.at(-1)?.ask) asking++;
       else check++;
     }
   }
-  return {
-    sound: useStudio((s) => s.sound),
-    text: useStudio((s) => s.text),
-    cam: useStudio((s) => s.cam),
-    lights: useStudio((s) => s.lights),
-    keys: useStudio((s) => !!s.keyFiles?.length),
-    placed: useStudio((s) => s.placed),
-    open,
-    check,
-    asking,
-  };
+  const counts = { open, check, asking };
+  noteCountsCache.set(notes, counts);
+  return counts;
 };
-export const useEditable = () => {
-  const p = useParts();
-  return p.sound || p.text || p.cam || p.lights || p.keys || p.placed;
-};
+
+const useNoteCounts = () => countNotes(useStudio((s) => s.notes));
+
+const useEditableParts = () => ({
+  sound: useStudio((s) => s.sound),
+  text: useStudio((s) => s.text),
+  cam: useStudio((s) => s.cam),
+  lights: useStudio((s) => s.lights),
+  keys: useStudio((s) => !!s.keyFiles?.length),
+  placed: useStudio((s) => s.placed),
+});
+
+export const useEditable = () =>
+  useStudio(
+    (s) => s.sound || s.text || s.cam || s.lights || !!s.keyFiles?.length || s.placed,
+  );
 
 function NotesCount({ open, check, asking }: { open: number; check: number; asking: number }) {
   if (open <= 0 && check <= 0 && asking <= 0) return null;
@@ -242,14 +284,29 @@ const tool =
   "relative flex min-w-14 flex-col items-center gap-0.5 rounded-md px-2 pt-1.5 pb-1 text-xs text-muted-foreground outline-none transition-colors duration-150 not-data-active:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:text-primary-text motion-safe:active:scale-[0.96] [&>svg]:size-5";
 const coreTool =
   "data-active:bg-tint data-active:text-foreground data-active:[&_svg]:text-primary-text";
-export function Library({ lessonsWidthPx }: { lessonsWidthPx: number }) {
-  const { sound, text, cam, open, check, asking } = useParts(),
+export const Library = memo(function Library({ lessonsWidthPx }: { lessonsWidthPx: number }) {
+  const { sound, text, cam } = useEditableParts(),
+    { open, check, asking } = useNoteCounts(),
     lib = useStudio((s) => s.lib),
     aiTab = useAiTabs();
   const notesTone = check > 0 ? "check" : asking > 0 ? "ai" : "open";
   const available = (id: Lib) =>
     isCore(id) || id === "objects" || (id === "sound" ? sound : id === "text" ? text : cam);
   const value = available(lib) ? lib : "notes";
+  const showNotes = value === "notes";
+  const showSound = value === "sound" && sound;
+  const [visited, setVisited] = useState<{ notes: boolean; sound: boolean }>(() => ({
+    notes: showNotes,
+    sound: showSound,
+  }));
+  if ((showNotes && !visited.notes) || (showSound && !visited.sound)) {
+    setVisited({
+      notes: visited.notes || showNotes,
+      sound: visited.sound || showSound,
+    });
+  }
+  const mountNotes = value !== "lessons" && (showNotes || visited.notes);
+  const mountSound = value !== "lessons" && (showSound || (sound && visited.sound));
   const shown = LIBS;
   return (
     <aside
@@ -279,6 +336,8 @@ export function Library({ lessonsWidthPx }: { lessonsWidthPx: number }) {
                   disabled={!available(l.id)}
                   data-cli-tab={l.id === "cli" || undefined}
                   data-tone={l.id === "notes" ? notesTone : undefined}
+                  onPointerEnter={available(l.id) ? () => preloadSideTab(l.id) : undefined}
+                  onFocus={available(l.id) ? () => preloadSideTab(l.id) : undefined}
                   {...aiTab(l.id, value)}
                   className={cn(tool, "flex-none", isCore(l.id) && coreTool)}
                 >
@@ -309,43 +368,69 @@ export function Library({ lessonsWidthPx }: { lessonsWidthPx: number }) {
             order={shown.map((l) => l.id)}
             className="relative flex min-h-0 flex-1 flex-col"
           >
-            {value === "notes" ? (
-              <NoteList composeDock />
-            ) : value === "sound" && sound ? (
-              <SoundPanel part="library" />
-            ) : value === "text" && text ? (
-              <div className={panel}>
-                <TextLibrary />
+            {mountNotes && (
+              <div
+                inert={!showNotes || undefined}
+                aria-hidden={!showNotes || undefined}
+                className={cn(
+                  "flex min-h-0 flex-1 flex-col",
+                  !showNotes && "studio-pane-hidden",
+                )}
+              >
+                <NoteList composeDock active={showNotes} />
               </div>
-            ) : value === "objects" ? (
-              <div className={panel}>
-                <ObjectsPanel part="library" />
+            )}
+            {mountSound && (
+              <div
+                inert={!showSound || undefined}
+                aria-hidden={!showSound || undefined}
+                className={cn(
+                  "flex min-h-0 flex-1 flex-col",
+                  !showSound && "studio-pane-hidden",
+                )}
+              >
+                <Suspense fallback={null}>
+                  <SoundPanel part="library" active={showSound} />
+                </Suspense>
               </div>
-            ) : value === "transition" && cam ? (
-              <div className={panel}>
-                <TransitionLibrary />
-              </div>
-            ) : value === "adjust" && cam ? (
-              <div className={panel}>
-                <AdjustLibrary />
-              </div>
-            ) : value === "film" ? (
-              <OwnPanel />
-            ) : value === "openfilm" ? (
-              <OpenFilmLibrary />
-            ) : value === "cli" ? (
-              <CliPanel />
-            ) : value === "ports" ? (
-              <PortsPanel />
-            ) : (
-              <LessonsPanel desktop paneWidthPx={lessonsWidthPx} />
+            )}
+            {showNotes || showSound ? null : (
+              <Suspense fallback={null}>
+                {value === "text" && text ? (
+                  <div className={panel}>
+                    <TextLibrary />
+                  </div>
+                ) : value === "objects" ? (
+                  <div className={panel}>
+                    <ObjectsPanel part="library" />
+                  </div>
+                ) : value === "transition" && cam ? (
+                  <div className={panel}>
+                    <TransitionLibrary />
+                  </div>
+                ) : value === "adjust" && cam ? (
+                  <div className={panel}>
+                    <AdjustLibrary />
+                  </div>
+                ) : value === "film" ? (
+                  <OwnPanel />
+                ) : value === "openfilm" ? (
+                  <OpenFilmLibrary />
+                ) : value === "cli" ? (
+                  <CliPanel />
+                ) : value === "ports" ? (
+                  <PortsPanel />
+                ) : (
+                  <LessonsPanel desktop paneWidthPx={lessonsWidthPx} />
+                )}
+              </Suspense>
             )}
           </TabStage>
         </Tabs.Panel>
       </Tabs.Root>
     </aside>
   );
-}
+});
 
 type Group =
   "adjustment" | "sound" | "text" | "objects" | "keys" | "cam" | "transition" | "openfilm";
@@ -388,8 +473,8 @@ const groupOf = (s: StudioState): Group =>
               : s.side === "transition"
                 ? "transition"
                 : "cam";
-function Details() {
-  const { sound, text, cam, lights, keys, placed } = useParts(),
+const Details = memo(function Details() {
+  const { sound, text, cam, lights, keys, placed } = useEditableParts(),
     side = useStudio((s) => s.side);
   const aiTab = useAiTabs();
   const has: Record<Group, boolean> = {
@@ -408,6 +493,20 @@ function Details() {
   const list = group === "cam" ? camTabs : GROUPS[group],
     defaultTab = group === "cam" && !cam && lights ? "light" : list[0].id,
     value = list.some((x) => x.id === side) ? side : defaultTab;
+  const showCam =
+    value !== "openfilm" &&
+    value !== "sound" &&
+    value !== "voiceChanger" &&
+    value !== "audioSpeed" &&
+    value !== "text" &&
+    value !== "textAnim" &&
+    value !== "objects" &&
+    value !== "keys" &&
+    value !== "transition" &&
+    value !== "adjust" &&
+    value !== "light" &&
+    value !== "anim" &&
+    value !== "speed";
   return (
     <aside
       aria-label="Details"
@@ -430,44 +529,52 @@ function Details() {
           <TabStage
             activeKey={value}
             order={list.map((x) => x.id)}
-            className="flex min-h-0 flex-1 flex-col"
+            className="relative flex min-h-0 flex-1 flex-col"
           >
-            <Suspense fallback={null}>
-              {value === "openfilm" ? (
-                <OpenFilmDetails />
-              ) : value === "sound" || value === "voiceChanger" || value === "audioSpeed" ? (
-                <SoundPanel
-                  part="clip"
-                  tab={
-                    value === "voiceChanger" ? "voice" : value === "audioSpeed" ? "speed" : "basic"
-                  }
-                />
-              ) : value === "text" || value === "textAnim" ? (
-                <TextPanel part={value} />
-              ) : value === "objects" ? (
-                <ObjectsPanel part="object" />
-              ) : value === "keys" ? (
-                <KeyPanel />
-              ) : value === "transition" ? (
-                <TransitionPanel />
-              ) : value === "adjust" ? (
-                <AdjustPanel />
-              ) : value === "light" ? (
-                <LightPanel />
-              ) : value === "anim" ? (
-                <AnimPanel />
-              ) : value === "speed" ? (
-                <SpeedPanel />
-              ) : (
+            {showCam ? (
+              <Suspense fallback={null}>
                 <CamPanel />
-              )}
-            </Suspense>
+              </Suspense>
+            ) : (
+              <Suspense fallback={null}>
+                {value === "openfilm" ? (
+                  <OpenFilmDetails />
+                ) : value === "sound" || value === "voiceChanger" || value === "audioSpeed" ? (
+                  <SoundPanel
+                    part="clip"
+                    tab={
+                      value === "voiceChanger"
+                        ? "voice"
+                        : value === "audioSpeed"
+                          ? "speed"
+                          : "basic"
+                    }
+                  />
+                ) : value === "text" || value === "textAnim" ? (
+                  <TextPanel part={value} />
+                ) : value === "objects" ? (
+                  <ObjectsPanel part="object" />
+                ) : value === "keys" ? (
+                  <KeyPanel />
+                ) : value === "transition" ? (
+                  <TransitionPanel />
+                ) : value === "adjust" ? (
+                  <AdjustPanel />
+                ) : value === "light" ? (
+                  <LightPanel />
+                ) : value === "anim" ? (
+                  <AnimPanel />
+                ) : (
+                  <SpeedPanel />
+                )}
+              </Suspense>
+            )}
           </TabStage>
         </Tabs.Panel>
       </Tabs.Root>
     </aside>
   );
-}
+});
 
 function AudioTab() {
   const side = useStudio((s) => s.side),
@@ -527,7 +634,8 @@ function TextTab() {
 }
 
 function CameraTab() {
-  const { cam, lights } = useParts();
+  const cam = useStudio((s) => s.cam),
+    lights = useStudio((s) => s.lights);
   const camTabs = cam ? GROUPS.cam : GROUPS.cam.filter((x) => x.id === "light");
   const layer = useStudio((s) => s.layerPicks.length > 0);
   const side = useStudio((s) => s.side),
@@ -574,7 +682,7 @@ function CameraTab() {
   );
 }
 
-export function Side({
+export const Side = memo(function Side({
   wide,
   desktop = true,
   lessonsLockW = null,
@@ -583,7 +691,8 @@ export function Side({
   desktop?: boolean;
   lessonsLockW?: number | null;
 }) {
-  const { sound, text, cam, lights, keys, placed, open, check, asking } = useParts(),
+  const { sound, text, cam, lights, keys, placed } = useEditableParts(),
+    { open, check, asking } = useNoteCounts(),
     side = useStudio((s) => s.side);
   const notesTone = check > 0 ? "check" : asking > 0 ? "ai" : "open";
   const layer = useStudio((s) => s.layerPicks.length > 0),
@@ -680,7 +789,14 @@ export function Side({
               <BookOpenText aria-hidden />
               Lessons
             </Tabs.Tab>
-            <Tabs.Tab value="sound" {...aiTab("sound", value)} disabled={!sound} className={tab}>
+            <Tabs.Tab
+              value="sound"
+              {...aiTab("sound", value)}
+              disabled={!sound}
+              onPointerEnter={sound ? () => preloadSideTab("sound") : undefined}
+              onFocus={sound ? () => preloadSideTab("sound") : undefined}
+              className={tab}
+            >
               Audio
             </Tabs.Tab>
             <Tabs.Tab value="ports" className={cn(tab, coreTab)}>
@@ -766,7 +882,9 @@ export function Side({
             ) : value === "openfilm" ? (
               <OpenFilmLibrary />
             ) : value === "cli" ? (
-              <CliPanel />
+              <Suspense fallback={null}>
+                <CliPanel />
+              </Suspense>
             ) : value === "ports" ? (
               <PortsPanel />
             ) : (
@@ -777,4 +895,4 @@ export function Side({
       </Tabs.Root>
     </aside>
   );
-}
+});

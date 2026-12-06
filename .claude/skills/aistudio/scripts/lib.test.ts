@@ -18,8 +18,49 @@ import {
   verifyDeliveredVideoTokens,
   verifyVideoChipTokens,
 } from "./lib";
-import { URLS } from "./page-map";
+import { MAP, URLS } from "./page-map";
 import { shouldMigrateChromeDesktop } from "./win32";
+
+test("the Run/Stop accessible button name tolerates keyboard badges and spacing", () => {
+  const [candidate] = MAP.runButton.candidates;
+  if (
+    !candidate ||
+    !("role" in candidate) ||
+    candidate.role !== "button" ||
+    typeof candidate.name !== "object"
+  )
+    throw new Error("Expected the first Run/Stop locator to use the button's accessible name");
+  const matches = new RegExp(candidate.name.re, candidate.name.flags);
+  const shortcuts: Record<string, string[]> = {
+    Run: [
+      "Ctrl + Enter",
+      "⌘ + Return",
+      "Cmd + Return",
+      "Meta Enter",
+      "Alt + Enter",
+      "Shift + Enter",
+      "Enter",
+      "Return",
+      "keyboard_return",
+    ],
+    Stop: ["Esc", "Ctrl + Enter", "⌘ + Return", "Cmd + Return", "Meta Enter", "keyboard_return"],
+  };
+  for (const [state, labels] of Object.entries(shortcuts)) {
+    expect(state).toMatch(matches);
+    for (const sp of [" ", "  ", "\u00a0"]) {
+      for (const label of labels) expect(`${state}${sp}${label}`).toMatch(matches);
+    }
+  }
+  for (const other of [
+    "Run settings",
+    "Run again",
+    "Stop recording",
+    "Rerun",
+    "Stop sharing",
+    "Ask AI",
+  ])
+    expect(other).not.toMatch(matches);
+});
 
 test("toSeconds parses AI Studio clip durations and rejects invalid strings", () => {
   expect(toSeconds("2s")).toBe(2);

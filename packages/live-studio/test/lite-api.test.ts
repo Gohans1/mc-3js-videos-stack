@@ -30,9 +30,13 @@ const makeTempDir = (prefix = "studio-lite-api-") => {
 
 const TINY_JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString("base64")}`;
 
-const makeVideoFile = (outPath: string, { size = "320x180", withAudio = true } = {}) => {
-  const args = ["-y", "-f", "lavfi", "-i", `color=c=0x2244aa:s=${size}:r=24:d=1`];
-  if (withAudio) args.push("-f", "lavfi", "-i", "sine=frequency=440:duration=1");
+const makeVideoFile = (
+  outPath: string,
+  { size = "320x180", withAudio = true, moving = false, duration = 1 } = {},
+) => {
+  const source = moving ? "testsrc2=" : "color=c=0x2244aa:";
+  const args = ["-y", "-f", "lavfi", "-i", `${source}s=${size}:r=24:d=${duration}`];
+  if (withAudio) args.push("-f", "lavfi", "-i", `sine=frequency=440:duration=${duration}`);
   args.push(
     "-c:v",
     "libx264",
@@ -42,7 +46,7 @@ const makeVideoFile = (outPath: string, { size = "320x180", withAudio = true } =
     "-movflags",
     "+faststart",
     "-t",
-    "1",
+    String(duration),
     outPath,
   );
   const res = spawnSync("ffmpeg", args, { encoding: "utf8" });
@@ -321,6 +325,84 @@ describe("createLiteApi routes", () => {
     ).toBe(403);
   }, 60000);
 
+  test("serves an immutable, low-bandwidth Lite preview while keeping the original seekable", async () => {
+    const dir = makeFilmFixture();
+    const path = "renders/reference/ref_vs_draft.mp4";
+    const original = join(dir, path);
+    makeVideoFile(original, { size: "1440x1440", moving: true, duration: 3 });
+    const originalBytes = readFileSync(original);
+    const api = createLiteApi({
+      projectDir: dir,
+      page: { dir, html: () => null, error: () => null },
+    });
+    const catalog = await (await api.request("/api/compare-videos")).json();
+    const item = catalog.videos[0];
+    const query = `path=${item.path}&v=${item.size}-${item.mtimeMs}`;
+
+    const prepared = await api.request(`/api/compare-videos/preview?${query}`);
+    expect(prepared.status).toBe(200);
+    const data = await prepared.json();
+    expect(data.preview).toBe(true);
+    const fileUrl = `/api/compare-videos/file?${query}`;
+    const previewUrl = `${fileUrl}&preview=${data.previewVersion ?? "1"}`;
+    const preview = await api.request(previewUrl);
+    expect(preview.headers.get("content-type")).toBe("video/mp4");
+    const bytes = Buffer.from(await preview.arrayBuffer());
+    expect((bytes.length * 8) / 3).toBeLessThan(1_200_000);
+    expect(data.previewVersion).toBeTruthy();
+    expect(preview.headers.get("cache-control")).toContain("immutable");
+    const moov = bytes.indexOf("moov");
+    expect(moov).toBeGreaterThan(0);
+    expect(bytes.indexOf("mdat")).toBeGreaterThan(moov);
+    const tail = await api.request(previewUrl, { headers: { range: "bytes=-64" } });
+    expect(tail.status).toBe(206);
+    expect(tail.headers.get("content-range")).toBe(
+      `bytes ${bytes.length - 64}-${bytes.length - 1}/${bytes.length}`,
+    );
+    expect(Buffer.from(await tail.arrayBuffer())).toEqual(bytes.subarray(-64));
+
+    const download = await api.request(`${fileUrl}&download=1`);
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(originalBytes);
+
+    utimesSync(original, 1_700_000_100, 1_700_000_100);
+    expect((await api.request(previewUrl)).status).toBe(409);
+    const staleRange = await api.request(fileUrl, { headers: { range: "bytes=-64" } });
+    expect(staleRange.status).toBe(409);
+    expect(staleRange.headers.get("content-range")).toBeNull();
+  }, 60000);
+
+  test("reads existing reference notes in video time without rewriting their stored context", async () => {
+    const dir = makeFilmFixture();
+    mkdirSync(join(dir, "notes"));
+    const file = join(dir, "notes/notes.jsonl");
+    const stored = JSON.stringify({
+      id: "refcue1",
+      t: 47.926,
+      time: "00:47.926",
+      shot: 4,
+      shotName: "The answer",
+      scene: 18.201,
+      text: "Reference cue",
+      compareVideo: { category: "reference", path: "references/ref.mp4", layout: "single" },
+      context: { rate: 1, shot: { from: 14.201, to: 18.201, into: 33.725 } },
+    }) + "\n";
+    writeFileSync(file, stored);
+    const api = createLiteApi({ projectDir: dir, page: { dir, html: () => "", error: () => null } });
+    const [note] = await (await api.request("/api/notes")).json();
+    expect(note).toMatchObject({ t: 47.926, shot: null, context: { rate: 1 } });
+    expect(note).not.toHaveProperty("shotName");
+    expect(note.context).not.toHaveProperty("shot");
+    const cli = spawnSync("bun", [join(STUDIO, "notes.mjs"), "refcue1", "--no-lessons"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(cli.status, cli.stderr).toBe(0);
+    expect(cli.stdout).toContain("references/ref.mp4");
+    expect(cli.stdout).not.toContain("in shot:");
+    expect(cli.stdout).not.toContain("shot null");
+    expect(readFileSync(file, "utf8")).toBe(stored);
+  });
+
   test("supports full notes CRUD, images, workflow transitions, external disk updates, and bun run notes CLI compatibility", async () => {
     const dir = makeFilmFixture();
     const api = createLiteApi({
@@ -414,9 +496,20 @@ describe("createLiteApi routes", () => {
       ).status,
     ).toBe(200);
 
-    createNotes(dir).change("litenote1", {
-      fix: { what: "Lowered head rig", noAfterReason: "test fix" },
-    });
+    const beforeClaim = await api.request("/api/notes");
+    const headers = { "if-none-match": beforeClaim.headers.get("etag") ?? "" };
+    expect(headers["if-none-match"]).not.toBe("");
+    expect((await api.request("/api/notes", { headers })).status).toBe(304);
+    const externalNotes = createNotes(dir);
+    expect(externalNotes.change("litenote1", { claim: true }).ok).toBe(true);
+    const claimed = await api.request("/api/notes", { headers });
+    expect(claimed.status).toBe(200);
+    expect((await claimed.json())[0].state).toBe("fixing");
+    expect(
+      externalNotes.change("litenote1", {
+        fix: { what: "Lowered head rig", rating: 7, noAfterReason: "test fix" },
+      }).ok,
+    ).toBe(true);
     const afterExternalFix = await (await api.request("/api/notes")).json();
     expect(afterExternalFix[0].state).toBe("check");
 
@@ -430,9 +523,12 @@ describe("createLiteApi routes", () => {
       ).status,
     ).toBe(200);
 
-    createNotes(dir).change("litenote1", {
-      fix: { what: "Lowered 5px more", noAfterReason: "test fix 2" },
-    });
+    expect(externalNotes.change("litenote1", { claim: true }).ok).toBe(true);
+    expect(
+      externalNotes.change("litenote1", {
+        fix: { what: "Lowered 5px more", rating: 8, noAfterReason: "test fix 2" },
+      }).ok,
+    ).toBe(true);
     expect(
       (
         await api.request("/api/notes/litenote1", {

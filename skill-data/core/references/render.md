@@ -20,14 +20,16 @@ Inside a film:
 bun run render stills --at 12,30               # renders/still_<s>s.jpg
 bun run render clip                          # renders/draft_video.mp4 and renders/cuts.json
 bun run mix renders/draft_video.mp4          # renders/draft.mp4, the draft with its sound
-bun run render final                         # runs the whole-film pops check before encoding renders/final_video.mp4; only when the creator asks
+bun run render final                         # encodes renders/final_video.mp4 when the creator asks
 bun run render poster --at 12                  # renders/poster_12s.png: one frame at the upload's size, lossless (thumbnail, detail)
 bun run mix renders/final_video.mp4          # renders/final.mp4, the file to upload
 bun run deliver                              # project upload profile; exit 0 means its technical checks passed
 bun run deliver --youtube 9-15               # file seconds; retains renders/youtube_*/preview.mp4 and CAMBI images
 ```
 
-Final checks the whole final scene at 30 fps before encoding, including when `--chunks` selects part of the output. Read `renders/pops.json` for findings. A pop, slide, or 10-minute check timeout stops final. Lab pages run through `render stills --entry`; final uses the film scene.
+Use `render final --check-pops` to scan the whole final scene at 30 fps before encoding, including when `--chunks` selects part of the output. Read `renders/pops.json` for findings. A pop, slide, or 10-minute check timeout stops the render. `--accept-pops` runs the same scan and encodes with findings the creator has watched and approved (listed as `ACCEPTED pops`). Lab pages run through `render stills --entry`. Final uses the film scene.
+
+Use `bun run render clip --span 12,28 --minutes 8` to bound the headless check, rendering and retry phase. Build and post-processing have separate lifetimes. For scripts, add `--json` to read `{path, span}` from stdout after a successful span render. Use the returned path because the boundaries snap to whole frames. A deadline exits nonzero and keeps finished files and chunks for retry. `render stills --at 12,14 --check pops:12,14` still produces both stills and other requested checks when a completed check reports findings, with exit 1.
 
 Use `bun run render stills --check pops:20,45` to debug a range, or `--check pops` to scan the full film. `bun run check` validates saved film data offline. See `bun run skills get core --ref review` for contact and reference checks.
 

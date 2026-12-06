@@ -37,6 +37,7 @@ export const SOUND_KIT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), ".
 export const SOUND_KIT_FILE = join(SOUND_KIT_DIR, "core.json");
 
 const SafeSoundIdSchema = z.string().refine(isSafeSoundId, "Invalid sound id");
+const LegacyKitTierSchema = z.union([z.literal(0), z.literal(1)]).optional();
 
 export const KitCategorySchema = z.enum([
   "bgm",
@@ -50,11 +51,35 @@ export const KitCategorySchema = z.enum([
 ]);
 export const KitStatusSchema = z.enum(["inbox", "core", "pass", "ban"]);
 export const KitActorSchema = z.enum(["human", "ai"]);
+export const KitSortBySchema = z.enum([
+  "stars-desc",
+  "stars-asc",
+  "name-asc",
+  "recent",
+  "used",
+  "elo",
+]);
+export const KitGroupModeSchema = z.enum([
+  "none",
+  "selected-vs-other",
+  "by-tag",
+  "by-category",
+]);
+export const KitCustomViewScopeSchema = z.enum(["core", "popular", "all"]);
 
 const DEFAULT_ELO = 1500;
 const ELO_K = 32;
 const MAX_DECISIONS = 200;
+const MAX_CUSTOM_VIEWS = 40;
+const MAX_TAGS = 24;
+const CUSTOM_VIEW_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const RESERVED_VIEW_IDS = new Set(["__proto__", "constructor", "prototype"]);
 const RETRY_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+export const isSafeCustomViewId = (value) =>
+  typeof value === "string" && CUSTOM_VIEW_ID_RE.test(value) && !RESERVED_VIEW_IDS.has(value);
+
+const SafeCustomViewIdSchema = z.string().refine(isSafeCustomViewId, "Invalid custom view id");
 
 export class SoundKitCorruptError extends Error {
   constructor(message) {
@@ -67,10 +92,12 @@ export const KitItemSchema = z.object({
   id: SafeSoundIdSchema,
   category: KitCategorySchema,
   status: KitStatusSchema,
-  tags: z.array(z.string().trim().min(1).max(40)).max(16).default([]),
+  rating: z.number().int().min(0).max(5).default(0),
+  displayName: z.string().trim().max(120).default(""),
+  tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).default([]),
   note: z.string().trim().max(240).default(""),
   addedBy: KitActorSchema.default("human"),
-  tier: z.union([z.literal(0), z.literal(1)]).default(0),
+  tier: LegacyKitTierSchema,
   elo: z.number().finite().min(400).max(3000).default(DEFAULT_ELO),
   wins: z.number().int().nonnegative().default(0),
   losses: z.number().int().nonnegative().default(0),
@@ -83,10 +110,40 @@ export const KitItemInputSchema = z.object({
   id: SafeSoundIdSchema,
   category: KitCategorySchema,
   status: KitStatusSchema.optional(),
-  tags: z.array(z.string().trim().min(1).max(40)).max(16).optional(),
+  rating: z.number().int().min(0).max(5).optional(),
+  displayName: z.string().trim().max(120).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).optional(),
   note: z.string().trim().max(240).optional(),
-  tier: z.union([z.literal(0), z.literal(1)]).optional(),
+  tier: z.never().optional(),
   addedBy: KitActorSchema.optional(),
+});
+
+export const KitCustomViewSchema = z.object({
+  id: SafeCustomViewIdSchema,
+  name: z.string().trim().min(1).max(60),
+  icon: z.string().trim().max(16).default("✨"),
+  scope: KitCustomViewScopeSchema.default("core"),
+  tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).default([]),
+  categories: z.array(z.string().trim().min(1).max(40)).max(16).default([]),
+  sources: z.array(z.string().trim().min(1).max(80)).max(16).default([]),
+  minRating: z.number().int().min(0).max(5).default(0),
+  groupMode: KitGroupModeSchema.default("none"),
+  sortBy: KitSortBySchema.default("stars-desc"),
+  createdAt: z.string().default(() => new Date().toISOString()),
+  updatedAt: z.string().default(() => new Date().toISOString()),
+});
+
+export const KitCustomViewInputSchema = z.object({
+  id: SafeCustomViewIdSchema.optional(),
+  name: z.string().trim().min(1).max(60),
+  icon: z.string().trim().max(16).default("✨"),
+  scope: KitCustomViewScopeSchema.default("core"),
+  tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).default([]),
+  categories: z.array(z.string().trim().min(1).max(40)).max(16).default([]),
+  sources: z.array(z.string().trim().min(1).max(80)).max(16).default([]),
+  minRating: z.number().int().min(0).max(5).default(0),
+  groupMode: KitGroupModeSchema.default("none"),
+  sortBy: KitSortBySchema.default("stars-desc"),
 });
 
 export const KitBatchInputSchema = z.object({
@@ -133,6 +190,7 @@ export const KitRestoreInputSchema = z
     items: z.record(z.string(), KitItemSchema.nullable()).default({}),
     abSlots: z.array(SafeSoundIdSchema).max(4).optional(),
     decisions: z.array(KitDecisionSchema).max(MAX_DECISIONS).optional(),
+    customViews: z.array(KitCustomViewSchema).max(MAX_CUSTOM_VIEWS).optional(),
   })
   .superRefine((val, ctx) => {
     for (const [key, item] of Object.entries(val.items)) {
@@ -152,6 +210,7 @@ const SoundKitStateSchema = z
     items: z.record(z.string(), KitItemSchema).default({}),
     abSlots: z.array(SafeSoundIdSchema).max(4).default([]),
     decisions: z.array(KitDecisionSchema).max(MAX_DECISIONS).default([]),
+    customViews: z.array(KitCustomViewSchema).max(MAX_CUSTOM_VIEWS).default([]),
   })
   .superRefine((val, ctx) => {
     for (const [key, item] of Object.entries(val.items)) {
@@ -170,14 +229,60 @@ const emptyState = () => ({
   items: {},
   abSlots: [],
   decisions: [],
+  customViews: [],
 });
 
 const getOwnItem = (items, id) => (Object.hasOwn(items, id) ? items[id] : undefined);
 
 const dedupeTags = (tags) =>
-  [...new Set((tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))].slice(0, 16);
+  [...new Set((tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))].slice(0, MAX_TAGS);
+
+const dedupeStrings = (values, max, lower = false) =>
+  [
+    ...new Set(
+      (values ?? [])
+        .map((v) => (lower ? v.trim().toLowerCase() : v.trim()))
+        .filter(Boolean),
+    ),
+  ].slice(0, max);
 
 const dedupeSlots = (slots) => [...new Set(slots.filter(isSafeSoundId))].slice(0, 4);
+
+const slugifyCustomViewId = (name, existingIds) => {
+  const raw = String(name ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐÐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[^a-z0-9]+|[-_]+$/g, "")
+    .slice(0, 56);
+  const base = raw && isSafeCustomViewId(raw) ? raw : "view";
+  if (!existingIds.has(base)) return base;
+  for (let i = 2; ; i += 1) {
+    const suffix = `-${i}`;
+    const candidate = `${base.slice(0, 64 - suffix.length)}${suffix}`;
+    if (!existingIds.has(candidate) && isSafeCustomViewId(candidate)) return candidate;
+  }
+};
+
+export const collectAllKitTags = (state) => {
+  const tags = new Set();
+  for (const item of Object.values(state?.items ?? {})) {
+    for (const tag of item?.tags ?? []) {
+      const clean = String(tag).trim().toLowerCase();
+      if (clean) tags.add(clean);
+    }
+  }
+  for (const view of state?.customViews ?? []) {
+    for (const tag of view?.tags ?? []) {
+      const clean = String(tag).trim().toLowerCase();
+      if (clean) tags.add(clean);
+    }
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b));
+};
 
 const sleepSync = (ms) => {
   if (typeof Bun !== "undefined" && typeof Bun.sleepSync === "function") {
@@ -203,7 +308,7 @@ const readJsonWithRetry = (file) => {
   }
 };
 
-const withFileLock = (file, fn) => {
+export const withFileLock = (file, fn) => {
   mkdirSync(dirname(file), { recursive: true });
   const lock = `${file}.lock`;
   const deadline = Date.now() + 5_000;
@@ -305,10 +410,11 @@ const ensureItem = (items, id, category, status, now, actor = "human") => {
     id,
     category,
     status,
+    rating: 0,
+    displayName: "",
     tags: [],
     note: "",
     addedBy: actor,
-    tier: 0,
     elo: DEFAULT_ELO,
     wins: 0,
     losses: 0,
@@ -343,6 +449,7 @@ export const summarizeSoundKit = (state) => {
 
 export const openSoundKit = (file = SOUND_KIT_FILE) => {
   let selfStamp = "";
+  let cachedShown = null;
 
   const fileStamp = () => {
     try {
@@ -351,6 +458,11 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
     } catch {
       return "";
     }
+  };
+
+  const cacheStamp = () => {
+    const st = statSync(file, { throwIfNoEntry: false });
+    return st?.isFile() ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
   };
 
   const read = () => {
@@ -376,20 +488,29 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
       items: cleanItems,
       abSlots: dedupeSlots(checked.data.abSlots),
       decisions: checked.data.decisions.slice(-MAX_DECISIONS),
+      customViews: checked.data.customViews.slice(0, MAX_CUSTOM_VIEWS),
     };
   };
 
   const shownWithWarning = () => {
+    const stamp = cacheStamp();
+    if (cachedShown && cachedShown.stamp === stamp) {
+      return { state: cachedShown.state, warning: cachedShown.warning };
+    }
     try {
-      return { state: read(), warning: null };
+      const state = read();
+      cachedShown = { stamp, state, warning: null };
+      return { state, warning: null };
     } catch (e) {
       console.warn(
         `sound-kit: ${file} doesn't parse (${e.message}); showing empty kit until fixed`,
       );
-      return {
+      const res = {
         state: emptyState(),
         warning: `sound-kit: ${basename(file)} doesn't parse (${e.message}); showing empty kit until fixed`,
       };
+      cachedShown = { stamp, ...res };
+      return res;
     }
   };
 
@@ -404,6 +525,7 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
       if (result === NO_WRITE) return state;
       writeAtomic(file, state);
       selfStamp = fileStamp();
+      cachedShown = null;
       return result;
     });
 
@@ -469,10 +591,13 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
         id: parsed.id,
         category: parsed.category,
         status: nextStatus,
+        rating: parsed.rating !== undefined ? parsed.rating : (prev?.rating ?? 0),
+        displayName:
+          parsed.displayName !== undefined ? parsed.displayName : (prev?.displayName ?? ""),
         tags: parsed.tags !== undefined ? dedupeTags(parsed.tags) : (prev?.tags ?? []),
         note: parsed.note !== undefined ? parsed.note : (prev?.note ?? ""),
         addedBy: parsed.addedBy ?? prev?.addedBy ?? "human",
-        tier: parsed.tier !== undefined ? parsed.tier : (prev?.tier ?? 0),
+        ...(prev?.tier !== undefined ? { tier: prev.tier } : {}),
         elo: prev?.elo ?? DEFAULT_ELO,
         wins: prev?.wins ?? 0,
         losses: prev?.losses ?? 0,
@@ -508,10 +633,13 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
           id: entry.id,
           category: entry.category,
           status: nextStatus,
+          rating: entry.rating !== undefined ? entry.rating : (prev?.rating ?? 0),
+          displayName:
+            entry.displayName !== undefined ? entry.displayName : (prev?.displayName ?? ""),
           tags: entry.tags !== undefined ? dedupeTags(entry.tags) : (prev?.tags ?? []),
           note: entry.note !== undefined ? entry.note : (prev?.note ?? ""),
           addedBy: entry.addedBy ?? prev?.addedBy ?? "ai",
-          tier: entry.tier !== undefined ? entry.tier : (prev?.tier ?? 0),
+          ...(prev?.tier !== undefined ? { tier: prev.tier } : {}),
           elo: prev?.elo ?? DEFAULT_ELO,
           wins: prev?.wins ?? 0,
           losses: prev?.losses ?? 0,
@@ -629,7 +757,12 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
     return mutate((state) => {
       for (const [id, item] of Object.entries(parsed.items)) {
         if (item === null) delete state.items[id];
-        else state.items[id] = { ...item, tags: dedupeTags(item.tags) };
+        else
+          state.items[id] = {
+            ...item,
+            displayName: item.displayName ?? "",
+            tags: dedupeTags(item.tags),
+          };
       }
       if (parsed.abSlots !== undefined) {
         state.abSlots = dedupeSlots(parsed.abSlots);
@@ -638,6 +771,54 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
       if (parsed.decisions !== undefined) {
         state.decisions = parsed.decisions.slice(-MAX_DECISIONS);
       }
+      if (parsed.customViews !== undefined) {
+        state.customViews = parsed.customViews.slice(0, MAX_CUSTOM_VIEWS);
+      }
+      return state;
+    });
+  };
+
+  const saveCustomView = (input) => {
+    const parsed = KitCustomViewInputSchema.parse(input);
+    return mutate((state) => {
+      const now = new Date().toISOString();
+      const views = Array.isArray(state.customViews) ? [...state.customViews] : [];
+      const existingIdx = parsed.id ? views.findIndex((v) => v.id === parsed.id) : -1;
+      const existing = existingIdx >= 0 ? views[existingIdx] : null;
+      if (!existing && views.length >= MAX_CUSTOM_VIEWS) {
+        throw new Error(`Invalid custom view: maximum of ${MAX_CUSTOM_VIEWS} views reached`);
+      }
+      const existingIds = new Set(views.map((v) => v.id));
+      const id = parsed.id ?? slugifyCustomViewId(parsed.name, existingIds);
+      const nextView = {
+        id,
+        name: parsed.name,
+        icon: parsed.icon || "✨",
+        scope: parsed.scope,
+        tags: dedupeTags(parsed.tags),
+        categories: dedupeStrings(parsed.categories, 16, true),
+        sources: dedupeStrings(parsed.sources, 16, false),
+        minRating: parsed.minRating,
+        groupMode: parsed.groupMode,
+        sortBy: parsed.sortBy,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      if (existingIdx >= 0) views[existingIdx] = nextView;
+      else views.push(nextView);
+      state.customViews = views;
+      return state;
+    });
+  };
+
+  const deleteCustomView = (id) => {
+    if (!isSafeCustomViewId(id)) throw new Error(`Invalid custom view id "${id}"`);
+    if (!existsSync(file)) return emptyState();
+    return mutate((state) => {
+      const prev = Array.isArray(state.customViews) ? state.customViews : [];
+      const next = prev.filter((v) => v.id !== id);
+      if (next.length === prev.length) return NO_WRITE;
+      state.customViews = next;
       return state;
     });
   };
@@ -721,6 +902,7 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
 
   return {
     file,
+    stamp: cacheStamp,
     read,
     shown,
     shownWithWarning,
@@ -733,6 +915,8 @@ export const openSoundKit = (file = SOUND_KIT_FILE) => {
     updateAb,
     recordUse,
     restoreSnapshot,
+    saveCustomView,
+    deleteCustomView,
     watch,
   };
 };

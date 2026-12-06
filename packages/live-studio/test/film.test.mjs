@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createApi } from "../src/api.mjs";
 import { createActivity } from "../src/activity.mjs";
+import { createApi } from "../src/api.mjs";
 import { openFilm, STUDIO } from "../src/film.mjs";
 
 const fixture = (t, config = {}) => {
@@ -17,7 +17,9 @@ const fixture = (t, config = {}) => {
   writeFileSync(audio, '{"gain": 1}\n');
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ "live-studio": { sound: ["sound.py", "src/timeline/audio.json"], ...config } }),
+    JSON.stringify({
+      "live-studio": { sound: ["sound.py", "src/timeline/audio.json"], ...config },
+    }),
   );
   writeFileSync(
     join(dir, "sound.py"),
@@ -58,11 +60,103 @@ test("a change to a file package.json lists under live-studio.sound remixes, wit
   assert.equal(heard.filter((e) => e === "sound").length, 2);
 });
 
+test(
+  "saving the audio timeline in detached Studio remixes without showing a Windows console",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const { dir, audio } = fixture(t, {
+      soundTimeline: "src/timeline/audio.json",
+      sfx: "sound/sfx",
+    });
+    writeFileSync(audio, '{"gain":1,"beds":[],"sfx":[]}\n');
+    writeFileSync(
+      join(dir, "sound.py"),
+      `
+import ctypes, pathlib, sys
+console = ctypes.windll.kernel32.GetConsoleWindow
+console.restype = ctypes.c_void_p
+window = console()
+visible = bool(window and ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(window)))
+pathlib.Path(sys.argv[1]).write_text(str(visible))
+`,
+    );
+    const program = `
+    import assert from "node:assert/strict";
+    import { EventEmitter, once } from "node:events";
+    import { readFileSync } from "node:fs";
+    import { createApi } from ${JSON.stringify(import.meta.resolve("../src/api.mjs"))};
+    import { openFilm } from ${JSON.stringify(import.meta.resolve("../src/film.mjs"))};
+
+    const events = new EventEmitter();
+    const send = (event, data) => events.emit(event, data);
+    const film = openFilm(${JSON.stringify(dir)}, { send });
+    const mixed = () => once(events, "sound", { signal: AbortSignal.timeout(8000) });
+    try {
+      const boot = mixed();
+      film.start();
+      await boot;
+      const app = createApi(film, { send, page: {}, events: new Set() });
+      const current = await (await app.request("/api/sound?lanes=1")).json();
+      const saved = mixed();
+      const response = await app.request("/api/sound", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ base: current.version, data: { ...current.data, gain: 2 } }),
+      });
+      assert.equal(response.status, 200);
+      await saved;
+      assert.equal(readFileSync(film.MIX, "utf8"), "False");
+    } finally {
+      film.stop();
+    }
+  `;
+    const studio = Bun.spawn([process.execPath, "--eval", program], {
+      detached: true,
+      windowsHide: true,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    });
+    const [code, stdout, stderr] = await Promise.all([
+      studio.exited,
+      new Response(studio.stdout).text(),
+      new Response(studio.stderr).text(),
+    ]);
+    assert.equal(code, 0, stdout + stderr);
+  },
+);
+
 test("a listed file deleted remixes too, and the studio keeps running", async (t) => {
   const { film, audio, heard, mixed } = fixture(t);
   await mixed(() => film.start());
   await mixed(() => rmSync(audio));
   assert.equal(heard.filter((e) => e === "sound").length, 2);
+});
+
+test("managed audio imports leave the live dry mix alone, while watched sounds still remix", async (t) => {
+  const { film, dir, audio, heard, mixed } = fixture(t, {
+    sound: ["sound.py", "sound/sfx"],
+    sfx: "sound/sfx",
+    soundTimeline: "src/timeline/audio.json",
+    soundSources: { custom: "sound/sfx/bgm/imported/explicit.wav" },
+    liveLanes: true,
+  });
+  writeFileSync(audio, '{"beds":[],"sfx":[]}\n');
+  const explicit = join(dir, "sound/sfx/bgm/imported/explicit.wav");
+  mkdirSync(join(dir, "sound/sfx/bgm/imported"), { recursive: true });
+  writeFileSync(explicit, "source");
+  await mixed(() => film.start());
+  heard.length = 0;
+
+  const staged = join(dir, "sound/sfx/voice/imported/.import-staging");
+  mkdirSync(staged, { recursive: true });
+  writeFileSync(join(staged, "take.wav"), "import");
+  renameSync(staged, join(dir, "sound/sfx/voice/imported/take"));
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.equal(heard.includes("sound-start"), false);
+
+  await mixed(() => writeFileSync(join(dir, "sound/sfx/voice/ordinary.wav"), "ordinary"));
+  await mixed(() => writeFileSync(explicit, "updated source"));
 });
 
 test("fresh and atomically replaced timelines announce the surface, including agent API saves", async (t) => {
@@ -72,7 +166,10 @@ test("fresh and atomically replaced timelines announce the surface, including ag
   await mixed(() => film.start());
   const app = createApi(film, { send, activity, page: {}, events: new Set() });
   const path = join(dir, "src/timeline/text.json");
-  const data = (text) => ({ items: [{ kind: "text", from: 1, to: 2, text }] });
+  const data = (text) => ({
+    preset: "zack-d-films",
+    items: [{ kind: "text", from: 1, to: 2, text }],
+  });
   const textEvent = () => once(events, "text", { signal: AbortSignal.timeout(6000) });
   const first = textEvent();
   writeFileSync(path + ".new", JSON.stringify(data("First")));
@@ -104,7 +201,13 @@ test("fresh and atomically replaced timelines announce the surface, including ag
     await next;
   };
   await save("/api/collaboration/text", "Agent edit");
-  assert.deepEqual(activity.state().lines.map((line) => line.surface), ["text", "text"]);
+  assert.deepEqual(
+    activity.state().lines.map((line) => line.surface),
+    ["text", "text"],
+  );
   await save("/api/text", "Studio edit");
-  assert.deepEqual(activity.state().lines.map((line) => line.surface), ["text", "text"]);
+  assert.deepEqual(
+    activity.state().lines.map((line) => line.surface),
+    ["text", "text"],
+  );
 });

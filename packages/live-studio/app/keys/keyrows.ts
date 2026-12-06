@@ -3,14 +3,16 @@ import { SHOTS_OUT as SHOTS } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get, noSnap, say } from "../core/store";
 import { makeSnapper, snappedTo, stamp } from "../core/time";
-import { seek, setPlaying } from "../playback/transport";
+import { seek } from "../playback/transport";
 import { beatTimes } from "../sound/sound";
 import { type Along, alongWith, inBox, pickAcross, picked } from "../timeline/across";
 import { keyReach, REACH, sized, tone, UI_FONT } from "../timeline/canvas";
 import { boxEnd, boxMove, boxStart } from "../timeline/rowbox";
 import { snapLine } from "../timeline/snapline";
 import {
-  holdView,
+  beginPlayheadScrub,
+  beginTimelineBlockDrag,
+  type PlayheadScrub,
   marks,
   onPlayhead,
   playheadDragHit,
@@ -31,7 +33,7 @@ import {
   litRow,
   nameOf,
   pickKeys,
-  preview,
+  previewFrom,
   restore,
   room,
   ROW_H,
@@ -43,6 +45,54 @@ import {
 import { type KeyRef } from "./slice";
 
 const R = 4.5;
+
+const DRAG_STATUS_INTERVAL_MS = 100;
+let lastDragStatus = "";
+let lastDragStatusAt = 0;
+let pendingDragStatus: string | null = null;
+let dragStatusTimer = 0;
+const sayDragStatus = (text: string) => {
+  if (text === lastDragStatus && pendingDragStatus === null) return;
+  const now = performance.now();
+  const elapsed = now - lastDragStatusAt;
+  if (elapsed >= DRAG_STATUS_INTERVAL_MS) {
+    if (dragStatusTimer) {
+      clearTimeout(dragStatusTimer);
+      dragStatusTimer = 0;
+    }
+    pendingDragStatus = null;
+    lastDragStatus = text;
+    lastDragStatusAt = now;
+    say(text, 1500);
+    return;
+  }
+  pendingDragStatus = text;
+  if (!dragStatusTimer) {
+    dragStatusTimer = window.setTimeout(() => {
+      dragStatusTimer = 0;
+      const next = pendingDragStatus;
+      pendingDragStatus = null;
+      if (next !== null && next !== lastDragStatus) {
+        lastDragStatus = next;
+        lastDragStatusAt = performance.now();
+        say(next, 1500);
+      }
+    }, DRAG_STATUS_INTERVAL_MS - elapsed);
+  }
+};
+const flushDragStatus = (commit: boolean) => {
+  if (dragStatusTimer) {
+    clearTimeout(dragStatusTimer);
+    dragStatusTimer = 0;
+  }
+  const next = pendingDragStatus;
+  pendingDragStatus = null;
+  if (commit && next !== null && next !== lastDragStatus) {
+    say(next, 1500);
+  }
+  lastDragStatus = "";
+  lastDragStatusAt = 0;
+};
 
 type Spot = { refs: KeyRef[]; x: number; y: number; height: number };
 let spots: Spot[] = [];
@@ -110,8 +160,16 @@ export const drawKeyRows = () => {
         x1 = X(ks[i].t);
       if (x1 < 0 || x0 > w || x1 - x0 < 1) continue;
       if (same(ks[i - 1], ks[i])) {
-        g.fillStyle = tone("key-hold");
-        for (let x = Math.max(0, x0); x < Math.min(w, x1); x += 4) g.fillRect(x, y, 2, 1);
+        const sx0 = Math.max(0, x0),
+          sx1 = Math.min(w, x1);
+        g.strokeStyle = tone("key-hold");
+        g.lineWidth = 1;
+        g.setLineDash([2, 2]);
+        g.beginPath();
+        g.moveTo(sx0, y + 0.5);
+        g.lineTo(sx1, y + 0.5);
+        g.stroke();
+        g.setLineDash([]);
       } else {
         g.fillStyle = tone("muted-foreground");
         g.fillRect(Math.max(0, x0), y, Math.min(w, x1) - Math.max(0, x0), 1);
@@ -195,22 +253,33 @@ export const attachKeyRows = () => {
   };
   type KeyRowsGesture =
     | { kind: "idle" }
-    | { kind: "scrub"; resume: boolean }
+    | PlayheadScrub
     | { kind: "box"; add: boolean }
     | {
         kind: "drag";
         ref: KeyRef;
         column: KeyRef[];
         group: KeyRef[];
+        bounds: [number, number];
         along: Along | null;
         x: number;
         t: number;
         snap: string[];
+        pts: number[];
+        lastD: number | null;
+        scroll: ReturnType<typeof beginTimelineBlockDrag>;
         moved: boolean;
         alone: boolean;
         magnet: ReturnType<typeof makeSnapper>;
       };
   let gesture: KeyRowsGesture = { kind: "idle" };
+  let dragFrame = 0;
+  let pendingDragEvent: PointerEvent | null = null;
+  const cancelDragFrame = () => {
+    if (dragFrame) cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    pendingDragEvent = null;
+  };
 
   c.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -219,7 +288,7 @@ export const attachKeyRows = () => {
       add = e.shiftKey || e.ctrlKey || e.metaKey;
     const s = spotAt(x, y, touch);
     if (get().blade) {
-      say("Split mode cuts sound clips and shots, not keyframes. Press A to select again");
+      say("Use Split on sound clips and shots. Press V to select keyframes again");
       return;
     }
     c.setPointerCapture(e.pointerId);
@@ -230,9 +299,7 @@ export const attachKeyRows = () => {
           pickKeys([]);
           if (w) seek(timeAt(x, w));
         }
-        gesture = { kind: "scrub", resume: S.playing };
-        holdView(true);
-        if (S.playing) setPlaying(false);
+        gesture = beginPlayheadScrub();
       } else {
         gesture = { kind: "box", add };
         boxStart(e, add);
@@ -249,26 +316,35 @@ export const attachKeyRows = () => {
       ref = s.refs[0];
     if (!was) pickKeys(s.refs);
     const along = was ? alongWith("keys") : null;
+    const group = get().keyPicks;
     gesture = {
       kind: "drag",
       ref,
       column: s.refs,
-      group: get().keyPicks,
+      group,
+      bounds: room(group),
       along,
       x,
       t: keyOf(ref).t,
       snap: snapshot(),
+      pts: snapPoints(),
+      lastD: null,
+      scroll: beginTimelineBlockDrag(x, w, (pointer) => {
+        const next = pendingDragEvent ?? pointer;
+        cancelDragFrame();
+        move(next);
+      }),
       moved: false,
-      alone: was && (get().keyPicks.length > s.refs.length || !!along),
+      alone: was && (group.length > s.refs.length || !!along),
       magnet: makeSnapper(),
     };
   });
-  c.addEventListener("pointermove", (e) => {
+  const move = (e: PointerEvent) => {
     const { x, y, w } = local(e),
       { v } = view(),
       perPx = v / w;
     if (gesture.kind === "scrub") {
-      seek(timeAt(x, w));
+      gesture.move(x, w);
       return;
     }
     if (gesture.kind === "box") {
@@ -288,30 +364,48 @@ export const attachKeyRows = () => {
     if (!drag.moved) hold(true);
     drag.moved = true;
     c.style.cursor = "default";
-    restore(drag.snap);
     const { along } = drag,
-      [lo, hi] = room(drag.group),
-      snap = drag.magnet(drag.t + (x - drag.x) * perPx, [0], snapPoints(), perPx, noSnap(e), true),
+      [lo, hi] = drag.bounds,
+      snap = drag.magnet(drag.t + drag.scroll.move(e, x, w), [0], drag.pts, perPx, noSnap(e), true),
       want = snap.time - drag.t;
     const d = Math.max(lo, along?.room[0] ?? lo, Math.min(hi, along?.room[1] ?? hi, want));
-    preview(drag.group, (r, ks) => {
-      ks[r.i].t = Math.round((ks[r.i].t + d) * 1000) / 1000;
-    });
-    along?.preview(d);
+    if (drag.lastD !== d) {
+      drag.lastD = d;
+      previewFrom(drag.snap, drag.group, (r, ks) => {
+        ks[r.i].t = Math.round((ks[r.i].t + d) * 1000) / 1000;
+      });
+      along?.preview(d);
+    }
     snapLine(snap.target === null ? null : snappedTo([drag.t + d], [snap.target]));
     const others = drag.group.length - 1 + (along?.count ?? 0),
       many = others ? ` + ${others} more` : "";
-    say(
+    sayDragStatus(
       `${drag.ref.path.join(".")}${many}: ${stamp(drag.t)} → ${stamp(drag.t + d)}${d !== want ? " (stopped by its neighbour)" : noSnap(e) ? "" : " (Shift: no snapping)"}`,
-      1500,
     );
+  };
+  const queueDrag = (e: PointerEvent) => {
+    if (gesture.kind !== "drag") return;
+    pendingDragEvent = e;
+    if (dragFrame) return;
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = 0;
+      const next = pendingDragEvent;
+      pendingDragEvent = null;
+      if (next && gesture.kind === "drag") move(next);
+    });
+  };
+  c.addEventListener("pointermove", (e) => {
+    if (gesture.kind === "drag") queueDrag(e);
+    else move(e);
   });
   const up = (e: PointerEvent) => {
+    const hadPending = dragFrame !== 0;
+    cancelDragFrame();
+    if (gesture.kind === "drag" && e.type === "pointerup" && (hadPending || gesture.moved)) move(e);
     const active = gesture;
     gesture = { kind: "idle" };
     if (active.kind === "scrub") {
-      holdView(false);
-      if (active.resume) setPlaying(true);
+      active.end();
       return;
     }
     if (active.kind === "box") {
@@ -319,6 +413,8 @@ export const attachKeyRows = () => {
       return;
     }
     if (active.kind !== "drag") return;
+    flushDragStatus(e.type === "pointerup" && active.moved);
+    active.scroll.end();
     snapLine(null);
     const { snap, moved, alone, ref, column, group, along, t: was } = active;
     c.style.cursor = "";

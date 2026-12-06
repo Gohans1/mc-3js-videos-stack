@@ -119,6 +119,11 @@ const presets = {
     mouth: { shape: "cat", width: 0.39, x: 0.24, y: -0.06 },
     extras: { "puffed-cheeks": 0.95 },
   },
+  tasting: {
+    from: "chewing",
+    mouth: { shape: "mouth", width: 0.42, curve: -0.25, x: 0 },
+    extras: { "puffed-cheeks": 0.5 },
+  },
 
   fond: {
     eye: { open: 0, closed: 0.6 },
@@ -236,6 +241,12 @@ const presets = {
     eye: { open: 1.25, look: [0, 0.2] },
     mouth: { open: 0.75, round: 0.5, width: 0.75, curve: -0.8, teeth: 0.3, tongue: 0.3 },
     extras: { sweat: 1, pale: 1, panic: 0.8 },
+  },
+  horrified: {
+    brow: { y: -0.26, tilt: 22, x: -0.2, curve: 0.35, thick: 1.2 },
+    eye: { open: 1.55, pupil: 0.85, size: 1.05 },
+    mouth: { open: 1.2, round: 0.15, width: 1.05, curve: -3.6, teeth: 0.35, lower: 0.15, y: 0.1 },
+    extras: { sweat: 1 },
   },
   nervous: {
     brow: { y: 0.15, tilt: 12 },
@@ -409,6 +420,12 @@ const presets = {
     brow: { y: -0.12, tilt: -28 },
     eye: { open: 0.5, look: [0.55, 0] },
     mouth: { curve: -0.7, width: 0.42, skew: 0.15, y: -0.08 },
+  },
+  scowl: {
+    from: "annoyed",
+    brow: { y: -0.18, tilt: -35 },
+    eye: { open: 0.55, low: 0.25, look: [0, 0] },
+    mouth: { skew: 0 },
   },
   angry: {
     brow: { y: -0.22, tilt: -37, curve: 0.6 },
@@ -660,6 +677,18 @@ const presets = {
     mouth: { open: 0.4, round: 0.6, width: 0.5, tongue: 0.8, curve: -0.3 },
     extras: { stars: 1 },
   },
+  unconscious: {
+    eye: { open: 0, closed: 0.05 },
+    brow: { tilt: 4 },
+    mouth: { width: 0.3, open: 0.12, round: 0.5, curve: 0 },
+    extras: { pale: 0.35 },
+  },
+  dazed: {
+    from: "tired",
+    brow: { y: 0.08, tilt: 16 },
+    L: { eye: { open: 0.22 } },
+    mouth: { curve: -0.45, skew: 0.2, open: 0.12 },
+  },
   freezing: {
     brow: { y: 0.15, tilt: 16 },
     eye: { open: 0.6, look: [0, -0.2] },
@@ -733,18 +762,19 @@ export const EXPRESSION_GROUPS = {
     "singing",
     "yummy",
     "chewing",
+    "tasting",
   ],
   affection: ["fond", "love", "smitten", "kiss", "admiring", "dreamy"],
   surprise: ["oh", "surprised", "happy-surprise", "shocked", "startled", "stunned", "awe", "idea", "disbelief", "speechless", "impressed"],
-  fear: ["worried", "scared", "terrified", "nervous", "nervous-laugh", "awkward", "panicked", "scream", "uh-oh", "frozen-with-fear"],
+  fear: ["worried", "scared", "terrified", "horrified", "nervous", "nervous-laugh", "awkward", "panicked", "scream", "uh-oh", "frozen-with-fear"],
   sadness: ["pensive", "sad", "crying", "sobbing", "teary", "pleading", "disappointed", "sorry", "heartbroken", "gloomy", "angry-grief"],
   disgust: ["icky", "disgusted", "grossed-out", "bored", "unimpressed", "contempt", "deadpan", "skeptical", "suspicious", "eye-roll"],
-  anger: ["annoyed", "angry", "furious", "pouty", "huffy", "frustrated", "tantrum", "jealous"],
+  anger: ["annoyed", "scowl", "angry", "furious", "pouty", "huffy", "frustrated", "tantrum", "jealous"],
   mischief: ["sly", "smug", "mischievous", "evil-laugh", "wink", "snicker"],
   anticipation: ["curious", "eager", "excited", "determined", "protective-resolve", "focused", "hungry", "greedy"],
   embarrassment: ["shy", "embarrassed", "flustered", "guilty", "cringe", "forced-smile"],
   tiredness: ["tired", "sleepy", "asleep", "waking", "yawn", "exhausted"],
-  pain: ["ouch", "wince", "hurt", "straining", "breathless", "holding-breath", "sick", "dizzy", "knocked-out", "freezing", "overheated"],
+  pain: ["ouch", "wince", "hurt", "straining", "breathless", "holding-breath", "sick", "dizzy", "knocked-out", "unconscious", "dazed", "freezing", "overheated"],
   confusion: ["puzzled", "confused", "baffled", "thinking", "clueless"],
 } satisfies Record<string, ExpressionName[]>;
 export type ExpressionGroup = keyof typeof EXPRESSION_GROUPS;

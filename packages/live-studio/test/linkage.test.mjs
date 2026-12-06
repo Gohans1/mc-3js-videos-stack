@@ -89,6 +89,7 @@ test("reordering scenes moves linked text, adjustments, SFX and captions while k
   setTiming(timing, 12);
 
   const textSource = {
+    preset: "zack-d-films",
     items: [
       { kind: "text", text: "On B", from: 4, to: 10, in: { fx: "fade", len: 1 } },
       { kind: "text", text: "On C", from: 10, to: 12 },

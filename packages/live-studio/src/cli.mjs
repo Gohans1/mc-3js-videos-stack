@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { warnProtectedEdits } from "./edit-protection.mjs";
+import { parseFileJson } from "./file-json.ts";
 
 export const jsonFile = (file, root = process.cwd()) => {
   const text = readFileSync(file, "utf8");
   try {
-    return JSON.parse(text);
+    return parseFileJson(text);
   } catch (e) {
     throw new Error(
       `${relative(root, file).replaceAll("\\", "/")} is not valid JSON (${e.message}): fix it, bun run check says where`,

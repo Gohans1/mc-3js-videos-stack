@@ -6,6 +6,7 @@
   bun run media ocr image.png --language vi --config config.yaml
   bun run media ocr reference.mp4 --from 0 --to 60 --frames 120 --crop 0,0.7,1,0.2
   bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --minutes 15
+  bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --resume <previous-run-dir> --minutes 15
   bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --snap-fps 30 --text-out src/timeline/text.json --preset zack-d-films
 
 --at, --from and --to use input-file seconds, without film offsets or speed changes.
@@ -23,12 +24,15 @@ Omit --to to scan to the exact probed duration. Studio draft MP4s carry a bottom
 caption's own line (a label on a prop or a watermark is left out). Similar reads join and change times are estimated.
 --snap-fps <fps> snaps caption from/to boundaries to the nearest frame grid (e.g. 30) and drops zero-length spans.
 --close-gap <sec> closes accidental 1-2 frame blank gaps between consecutive captions (default 0.07 with --snap-fps/--text-out; 0 to disable).
---text-out <path> writes a ready-to-use film text.json ({ preset, items }) directly from --captions (--preset defaults to zack-d-films; pass "" to omit).
+--text-out <path> writes a ready-to-use film text.json ({ preset, items }) directly from --captions (--preset defaults to zack-d-films; only built-in subtitle presets are allowed).
 For frame-accurate cues, verify the boundary on source frames with bun run sheet <video> frames <A-B/N>.
 captions.json lists {from, to, text, score} in input-file seconds, rewritten after every
 read ("complete": false and "readUntil" until the frames are read); a caption shown under 0.25 s can fall between
 reads. About 2 s a read, some 13 minutes for a minute of video: pass --minutes 15 for each minute.
 --dry-run validates and prints the plan without loading OCR or writing files.
+--resume <run-dir> reuses saved sample and change-boundary reads with the same source, sampling and OCR settings.
+Repeat the original input options and use the run folder printed by media ocr. The new run keeps its own evidence.
+An older checkpoint without sampling metadata can resume an image or a caption scan with the default OCR config.
 """
 import argparse
 import difflib
@@ -37,6 +41,7 @@ import importlib.metadata
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -310,17 +315,68 @@ def close_caption_gaps(captions, max_gap):
     return closed
 
 
-def write_text_timeline(path, captions, preset):
-    doc = {}
-    if preset:
-        doc["preset"] = preset
-        doc["items"] = [{"from": c["from"], "to": c["to"], "text": c["text"]} for c in captions]
-    else:
-        doc["items"] = [{"kind": "text", "from": c["from"], "to": c["to"], "text": c["text"]} for c in captions]
+VALID_TEXT_PRESETS = ("zack-d-films",)
+
+
+def write_text_timeline(path, captions, preset="zack-d-films"):
+    if preset not in VALID_TEXT_PRESETS:
+        raise ValueError(f"unsupported subtitle preset {preset!r}; allowed: {', '.join(VALID_TEXT_PRESETS)}")
+    doc = {
+        "preset": preset,
+        "items": [{"from": c["from"], "to": c["to"], "text": c["text"]} for c in captions],
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     pending.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     pending.replace(path)
+
+
+def sha256_file(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def resume_reads(prior, plan, source_hash, backend):
+    saved = json.loads((prior / "result.json").read_text(encoding="utf-8"))
+    previous_plan = saved.get("plan", {})
+    fields = ("source", "times", "language", "config", "configSha256", "scoreThreshold", "crop")
+    previous_sampling = previous_plan.get("sampling")
+    if previous_sampling is None:
+        mode = plan["sampling"]["mode"]
+        same_sampling = (mode == "image" and previous_plan.get("times") == [None]
+                         or mode == "span" and previous_plan.get("closeGap") is not None)
+    else:
+        same_sampling = previous_sampling == plan["sampling"]
+    if (saved.get("schemaVersion") != 1 or saved.get("sourceSha256") != source_hash
+            or not same_sampling
+            or any(previous_plan.get(field) != plan.get(field) for field in fields)
+            or any(saved.get("backend", {}).get(key) != value for key, value in backend.items())):
+        raise ValueError("--resume needs the same source bytes, sampling and OCR settings as the previous run")
+    cached = {}
+    frame_dir = (prior / "frames").resolve()
+    times = plan["times"]
+    with (prior / "frames.jsonl").open("rb") as journal:
+        for entry in journal:
+            if not entry.endswith(b"\n"):
+                break
+            row = json.loads(entry)
+            path = row.get("frame", "")
+            name = re.fullmatch(r"frames/frame-(\d+)\.(?:png|jpe?g|webp|bmp|tiff?)", path)
+            if name is None or not isinstance(row.get("text"), list):
+                raise ValueError("invalid frame entry in the prior OCR journal")
+            file = (prior / path).resolve()
+            if file.parent != frame_dir:
+                raise ValueError("a frame in the prior OCR journal leaves its frames folder")
+            index = int(name[1])
+            at = row.get("sourceSecond")
+            refinement = index >= len(times)
+            if refinement and (not isinstance(at, (int, float)) or not math.isfinite(at) or at < 0):
+                raise ValueError("invalid change-boundary time in the prior OCR journal")
+            if not refinement and at != times[index]:
+                raise ValueError("a frame in the prior OCR journal does not match its sample time")
+            if file.is_file():
+                cached[refinement, at] = (file, row)
+    return cached
 
 
 def main():
@@ -335,12 +391,13 @@ def main():
     parser.add_argument("--snap-fps", type=float)
     parser.add_argument("--close-gap", type=float)
     parser.add_argument("--text-out", type=Path)
-    parser.add_argument("--preset", default="zack-d-films")
+    parser.add_argument("--preset", default="zack-d-films", choices=VALID_TEXT_PRESETS)
     parser.add_argument("--score", type=float)
     parser.add_argument("--language")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--crop", type=crop_band)
     parser.add_argument("--out", type=Path, default=os.environ.get("MC_MEDIA_RUN_DIR"))
+    parser.add_argument("--resume", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     source = args.source.resolve()
@@ -360,6 +417,7 @@ def main():
             parser.error("--close-gap must be a non-negative finite number")
     if args.text_out is not None and not args.captions:
         parser.error("--text-out requires --captions")
+    text_out = args.text_out.resolve() if args.text_out else None
     args.frames_given = args.frames
     if args.frames is None:
         args.frames = 12
@@ -369,6 +427,11 @@ def main():
         parser.error("--score must be between 0 and 1")
     if args.config and not args.config.is_file():
         parser.error("--config must be a local RapidOCR YAML file")
+    prior = args.resume.resolve() if args.resume else None
+    if prior and not all((prior / name).is_file() for name in ("result.json", "frames.jsonl")):
+        parser.error("--resume needs an OCR run folder with result.json and frames.jsonl")
+    if prior and text_out and text_out.is_relative_to(prior):
+        parser.error("--text-out must be outside the previous OCR run")
     image = source.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
     try:
         pins = [second(value) for value in args.at.split(",")] if args.at else []
@@ -376,6 +439,7 @@ def main():
             if pins or args.start or args.end is not None or args.captions:
                 parser.error("images do not take video times")
             times = [None]
+            sampling = {"mode": "image"}
         else:
             probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                     "-of", "json", str(source)], capture_output=True, text=True, check=True, timeout=15)
@@ -386,26 +450,32 @@ def main():
             if args.captions and args.frames_given is None:
                 args.frames = max(1, math.ceil((end - args.start) * 4))
             times = [round(t, 3) for t in frame_times(args.start, args.end, args.frames, pins, duration)]
+            sampling = {"mode": "pins"} if pins else {"mode": "span", "range": [args.start, end]}
     except (argparse.ArgumentTypeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.error(str(error))
     eff_close_gap = (
         args.close_gap
         if args.close_gap is not None
-        else (0.07 if (args.snap_fps is not None or args.text_out is not None) else 0.0)
+        else (0.07 if (args.snap_fps is not None or text_out is not None) else 0.0)
     )
     plan = {"source": str(source), "clock": "input-file seconds; images have null time", "times": times,
+            "sampling": sampling,
             "language": args.language, "config": str(args.config.resolve()) if args.config else None,
+             "configSha256": sha256_file(args.config) if args.config else None,
             "scoreThreshold": args.score, "crop": args.crop,
             "snapFps": args.snap_fps,
             "closeGap": eff_close_gap if args.captions else None,
-            "textOut": str(args.text_out.resolve()) if args.text_out else None,
-            "preset": (args.preset or None) if args.text_out else None}
+            "textOut": str(text_out) if text_out else None,
+            "preset": (args.preset or None) if text_out else None}
     if args.dry_run:
-        print(json.dumps(plan, ensure_ascii=False))
+        print(json.dumps({**plan, **({"resume": str(prior)} if prior else {})}, ensure_ascii=False))
         return 0
     if args.out is None:
         parser.error("--out is required outside bun run media")
     out = args.out.resolve()
+    if prior and (out.is_relative_to(prior)
+                  or any((out / name).exists() for name in ("result.json", "frames.jsonl", "frames"))):
+        parser.error("--resume writes to a fresh evidence folder outside the previous run")
     out.mkdir(parents=True, exist_ok=True)
     frames = out / "frames"
     frames.mkdir(exist_ok=True)
@@ -428,11 +498,15 @@ def main():
             params["Global.model_root_dir"] = os.environ["MC_MEDIA_MODELS_DIR"]
         if args.language:
             params["Rec.lang_type"] = args.language
+        backend = {"name": "RapidOCR", "version": importlib.metadata.version("rapidocr"),
+                   "onnxruntime": importlib.metadata.version("onnxruntime"), "params": params}
+        source_hash = sha256_file(source)
+        cached = resume_reads(prior, plan, source_hash, backend) if prior else {}
         engine = RapidOCR(config_path=str(args.config) if args.config else None, params=params)
-        result["backend"] = {"name": "RapidOCR", "version": importlib.metadata.version("rapidocr"),
-                             "onnxruntime": importlib.metadata.version("onnxruntime"), "params": params}
-        with source.open("rb") as stream:
-            result["sourceSha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+        result["backend"] = backend
+        result["sourceSha256"] = source_hash
+        if prior:
+            result.update(resumedFrom=str(prior), reusedReads=0)
         save()
         changes = band_changes(source, args.crop, args.start, end) if args.captions else None
 
@@ -451,15 +525,15 @@ def main():
                                            "complete": complete, "readUntil": until, "captions": captions},
                                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             pending.replace(out / "captions.json")
-            if complete and args.text_out is not None:
-                write_text_timeline(args.text_out.resolve(), captions, args.preset)
+            if complete and text_out:
+                write_text_timeline(text_out, captions, args.preset)
             return captions
 
         origin = None
         band = (["-vf", "crop=w=trunc(iw*{2}):h=trunc(ih*{3}):x=trunc(iw*{0}):y=trunc(ih*{1})".format(*args.crop)]
                 if args.crop else [])
         pre_extracted = {}
-        if not image and not pins and len(times) > 1:
+        if not image and not pins and len(times) > 1 and any((False, at) not in cached for at in times):
             try:
                 pre_extracted = extract_span_frames(source, frames, args.start, end, times, args.crop)
             except subprocess.SubprocessError:
@@ -469,8 +543,21 @@ def main():
         evidence = (out / "frames.jsonl").open("a", encoding="utf-8")
 
         def read_frame(index, at, seek):
-            nonlocal origin
             file = frames / f"frame-{index:04d}{source.suffix.lower() if image else '.png'}"
+            previous = cached.get((index >= len(times), at))
+            if previous:
+                source_file, row = previous
+                shutil.copyfile(source_file, file)
+                row = {**row, "frame": file.relative_to(out).as_posix()}
+                result["reusedReads"] += 1
+            else:
+                row = infer_frame(index, at, seek, file)
+            evidence.write(json.dumps(row, ensure_ascii=False) + "\n")
+            evidence.flush()
+            return row
+
+        def infer_frame(index, at, seek, file):
+            nonlocal origin
             if index in pre_extracted and pre_extracted[index].is_file():
                 file = pre_extracted[index]
             elif image and not band:
@@ -485,11 +572,8 @@ def main():
             dx, dy = origin or (0, 0)
             text = [{"text": txt, "score": float(score), "box": [[x + dx, y + dy] for x, y in box.tolist()]}
                     for txt, score, box in zip(read.txts or (), read.scores or (), read.boxes if read.boxes is not None else ())]
-            row = {"sourceSecond": at, "frame": file.relative_to(out).as_posix(), "text": text,
-                   "secondsElapsed": round(time.monotonic() - started, 4)}
-            evidence.write(json.dumps(row, ensure_ascii=False) + "\n")
-            evidence.flush()
-            return row
+            return {"sourceSecond": at, "frame": file.relative_to(out).as_posix(), "text": text,
+                    "secondsElapsed": round(time.monotonic() - started, 4)}
 
         with evidence:
             for index, at in enumerate(times):
@@ -513,8 +597,8 @@ def main():
             for c in captions:
                 print(f'{c["from"]:.3f}-{c["to"]:.3f} {c["text"]}')
             print(out / "captions.json")
-            if args.text_out is not None:
-                print(args.text_out.resolve())
+            if text_out:
+                print(text_out)
         result["status"] = "completed"
         model_root = Path(engine.cfg.Global.model_root_dir)
         result["backend"]["cachedModelSha256"] = {}
@@ -525,6 +609,8 @@ def main():
         result.update(status="interrupted" if isinstance(error, KeyboardInterrupt) else "failed", error=str(error))
         print(str(error), file=sys.stderr)
     save()
+    if "reusedReads" in result:
+        print(f"reused {result['reusedReads']} OCR reads from {prior}")
     print(out / "result.json")
     return 0 if result["status"] == "completed" else 1
 

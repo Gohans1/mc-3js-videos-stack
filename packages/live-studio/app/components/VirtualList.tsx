@@ -42,6 +42,7 @@ export interface VirtualListProps<T> {
   scrollOwner?: RefObject<HTMLDivElement | null>;
   scrollMargin?: number;
   footer?: ReactNode;
+  measure?: boolean;
 }
 
 function useKeyedVirtualizer<T>({
@@ -53,6 +54,7 @@ function useKeyedVirtualizer<T>({
   gap,
   stickyKeys,
   scrollMargin = 0,
+  measure = true,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>;
   items: readonly T[];
@@ -62,6 +64,7 @@ function useKeyedVirtualizer<T>({
   gap?: number;
   stickyKeys?: readonly (string | number)[];
   scrollMargin?: number;
+  measure?: boolean;
 }) {
   const focusedKey = useRef<string | number | null>(null);
 
@@ -106,7 +109,7 @@ function useKeyedVirtualizer<T>({
     scrollMargin,
     initialRect: INITIAL_VIRTUAL_RECT,
     observeElementRect: observeVirtualRect,
-    measureElement: measureVirtualElement,
+    measureElement: measure ? measureVirtualElement : undefined,
     scrollToFn: scrollVirtualElement,
     useFlushSync: false,
     rangeExtractor,
@@ -152,6 +155,7 @@ export function VirtualList<T>({
   scrollOwner,
   scrollMargin = 0,
   footer,
+  measure = true,
 }: VirtualListProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = scrollOwner ?? listRef;
@@ -164,6 +168,7 @@ export function VirtualList<T>({
     gap,
     stickyKeys,
     scrollMargin,
+    measure,
   });
   const prevScrollIdx = useRef<number | null>(null);
 
@@ -217,8 +222,11 @@ export function VirtualList<T>({
             <ItemTag
               key={it.key}
               data-index={it.index}
-              ref={virtualizer.measureElement}
-              className={cn("absolute inset-x-0 top-0 translate-y-(--start)", itemClassName)}
+              ref={measure ? virtualizer.measureElement : undefined}
+              className={cn(
+                "absolute inset-x-0 top-0 translate-y-(--start) [contain:content]",
+                itemClassName,
+              )}
               style={{ "--start": `${it.start - scrollMargin}px` }}
               {...itemFocusProps(k)}
             >

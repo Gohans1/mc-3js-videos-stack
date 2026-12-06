@@ -1,3 +1,5 @@
+export const MAX_FILM_SECONDS = 3600;
+
 export const SOUND_KEYS = {
   audio: [
     "beds",
@@ -104,6 +106,7 @@ export const CAM_KEYS = [
 ];
 export const SHOT_KEYS = [
   "id",
+  "stageId",
   "t",
   "cameraClock",
   "camera",

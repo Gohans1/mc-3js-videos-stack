@@ -1,5 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import {
+  matchesDubbingChunk,
+  matchesDubbingSourceFile,
+} from "../../src/voice-playground-dubbing-contract";
 import type {
   CloudDubbingTask,
   DubbingJob,
@@ -10,8 +14,10 @@ export type DubbingScope = "project" | "global";
 type Transport = typeof fetch;
 const terminal = new Set<DubbingJob["phase"]>([
   "completed",
+  "archive_removed",
   "failed",
   "uncertain",
+  "superseded",
   "unavailable",
   "download_interrupted",
   "upload_interrupted",
@@ -98,26 +104,22 @@ export async function stageDubbingUpload(
         },
         fetchImpl,
       );
-  if (
-    source.filename !== file.name ||
-    source.bytes !== file.size ||
-    source.lastModified !== file.lastModified
-  )
+  if (!matchesDubbingSourceFile(source, file))
     throw Error("Choose the same original file to resume, or start a new upload.");
   onProgress?.(source);
-  if (source.phase === "prepared") return source;
   for (let index = 0; index < Math.ceil(file.size / source.chunkSize); index++) {
     signal?.throwIfAborted();
-    if (source.uploaded.includes(index)) continue;
+    const bytes = file.slice(
+      index * source.chunkSize,
+      Math.min(file.size, (index + 1) * source.chunkSize),
+    );
+    if (await matchesDubbingChunk(bytes, source.chunkHashes?.[index])) continue;
     ({ source } = await dubbingRequest<{ source: DubbingSource }>(
       `sources/${encodeURIComponent(source.id)}/chunks/${index}`,
       scope,
       {
         method: "PUT",
-        body: file.slice(
-          index * source.chunkSize,
-          Math.min(file.size, (index + 1) * source.chunkSize),
-        ),
+        body: bytes,
         signal,
       },
       fetchImpl,
@@ -125,6 +127,7 @@ export async function stageDubbingUpload(
     onProgress?.(source);
   }
   signal?.throwIfAborted();
+  if (source.phase === "prepared") return source;
   ({ source } = await dubbingRequest<{ source: DubbingSource }>(
     `sources/${encodeURIComponent(source.id)}/complete`,
     scope,
@@ -170,13 +173,17 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export function acceptDubbingJob(job: DubbingJob, notify = true) {
-  const old = loadState.jobs.find((row) => row.id === job.id);
-  if (old && old.updatedAt > job.updatedAt) return;
-  const jobs = [...loadState.jobs.filter((row) => row.id !== job.id), job].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-  setLoadState({ ...loadState, jobs });
+const compareJobVersion = (old: DubbingJob, incoming: DubbingJob) =>
+  old.stateRevision !== undefined && incoming.stateRevision !== undefined
+    ? old.stateRevision - incoming.stateRevision
+    : old.updatedAt === incoming.updatedAt
+      ? 0
+      : old.updatedAt > incoming.updatedAt
+        ? 1
+        : -1;
+const newestFirst = (a: DubbingJob, b: DubbingJob) => b.createdAt.localeCompare(a.createdAt);
+
+function noticeTransition(job: DubbingJob, old: DubbingJob | undefined, notify: boolean) {
   if (!notify) {
     if (terminal.has(job.phase)) notified.add(`${job.id}:${job.phase}`);
     return;
@@ -184,6 +191,7 @@ export function acceptDubbingJob(job: DubbingJob, notify = true) {
   if (
     old &&
     !terminal.has(old.phase) &&
+    (job.phase !== "completed" || job.itemId) &&
     ["completed", "failed", "uncertain", "download_interrupted"].includes(job.phase) &&
     !notified.has(`${job.id}:${job.phase}`)
   ) {
@@ -196,16 +204,39 @@ export function acceptDubbingJob(job: DubbingJob, notify = true) {
   }
 }
 
+export function acceptDubbingJob(job: DubbingJob, notify = true) {
+  const old = loadState.jobs.find((row) => row.id === job.id);
+  if (old && compareJobVersion(old, job) > 0) return;
+  const jobs = [...loadState.jobs.filter((row) => row.id !== job.id), job].sort(newestFirst);
+  setLoadState({ ...loadState, jobs });
+  noticeTransition(job, old, notify);
+}
+
 export function loadDubbingJobs() {
   if (loadState.status === "loading") return loadState.promise;
+  const jobsAtStart = loadState.jobs;
   const promise = dubbingRequest<{ jobs: DubbingJob[] }>("?includeGlobal=1")
     .then(({ jobs }) => {
-      for (const job of jobs ?? [])
-        acceptDubbingJob(
-          job,
-          loadState.jobs.some((old) => old.id === job.id),
-        );
-      setLoadState({ status: "idle", jobs: loadState.jobs });
+      const merged = new Map(loadState.jobs.map((job) => [job.id, job]));
+      const liveUpdates = new Set<DubbingJob>();
+      if (jobsAtStart !== loadState.jobs) {
+        const startedWith = new Map(jobsAtStart.map((job) => [job.id, job]));
+        for (const current of loadState.jobs)
+          if (startedWith.get(current.id) !== current) liveUpdates.add(current);
+      }
+      const updates = [];
+      for (const job of jobs ?? []) {
+        const old = merged.get(job.id);
+        if (old) {
+          const order = compareJobVersion(old, job);
+          if (order > 0 || (order === 0 && liveUpdates.has(old))) continue;
+        }
+        merged.delete(job.id);
+        merged.set(job.id, job);
+        updates.push({ old, job });
+      }
+      setLoadState({ status: "idle", jobs: [...merged.values()].sort(newestFirst) });
+      for (const { old, job } of updates) noticeTransition(job, old, old !== undefined);
     })
     .catch((error) =>
       setLoadState({
@@ -224,12 +255,13 @@ export function useDubbingJobs(enabled = true) {
     if (enabled) void loadDubbingJobs();
   }, [enabled]);
   useEffect(() => {
+    const cutoff = Date.now() - 30 * 60_000;
     if (
       !enabled ||
       !snapshot.jobs.some(
         (job) =>
           !terminal.has(job.phase) &&
-          Date.now() - Date.parse(job.submittedAt || job.createdAt) < 30 * 60_000,
+          Date.parse(job.updatedAt || job.submittedAt || job.createdAt) > cutoff,
       )
     )
       return;
@@ -239,8 +271,94 @@ export function useDubbingJobs(enabled = true) {
   return snapshot;
 }
 
-export const loadCloudDubbing = (scope: DubbingScope, page = 0) =>
+export const loadCloudDubbing = (scope: DubbingScope, page = 0, signal?: AbortSignal) =>
   dubbingRequest<{ tasks: CloudDubbingTask[]; hasMore: boolean }>(
     `cloud?page=${page}&pageSize=30`,
     scope,
+    { signal },
   );
+
+export type CloudHistory = {
+  tasks: CloudDubbingTask[];
+  page: number;
+  pageTaskIds: string[];
+  hasMore: boolean;
+  verified: boolean;
+};
+export type CloudHistoryRequest =
+  { kind: "refresh"; through: number } | { kind: "append"; previous: CloudHistory };
+
+async function readCloudHistory(
+  scope: DubbingScope,
+  through: number,
+  signal: AbortSignal,
+): Promise<CloudHistory> {
+  const tasks = new Map<string, CloudDubbingTask>();
+  for (let page = 0; ; page++) {
+    const data = await loadCloudDubbing(scope, page, signal);
+    for (const task of data.tasks) if (!tasks.has(task.id)) tasks.set(task.id, task);
+    if (!data.hasMore || page === through)
+      return {
+        tasks: [...tasks.values()],
+        page,
+        pageTaskIds: data.tasks.map((task) => task.id),
+        hasMore: data.hasMore,
+        verified: true,
+      };
+  }
+}
+
+async function appendCloudHistory(
+  scope: DubbingScope,
+  previous: CloudHistory,
+  signal: AbortSignal,
+) {
+  const page = previous.page + 1;
+  const [data, anchor] = await Promise.all([
+    loadCloudDubbing(scope, page, signal),
+    loadCloudDubbing(scope, previous.page, signal).catch(() => null),
+  ]);
+  const tasks = new Map(previous.tasks.map((task) => [task.id, task]));
+  const pageTaskIds = data.tasks.map((task) => task.id);
+  const shifted =
+    anchor !== null &&
+    (anchor.tasks.length !== previous.pageTaskIds.length ||
+      anchor.tasks.some((task, index) => task.id !== previous.pageTaskIds[index]));
+  const reload = async () => ({
+    history: await readCloudHistory(scope, page, signal),
+    refreshed: true,
+  });
+  if (shifted || pageTaskIds.some((id) => tasks.has(id))) return reload();
+  if (!anchor) {
+    try {
+      return await reload();
+    } catch (cause) {
+      signal.throwIfAborted();
+      if (!data.tasks.length) throw cause;
+    }
+  }
+  for (const task of data.tasks) tasks.set(task.id, task);
+  return {
+    history: {
+      tasks: [...tasks.values()],
+      page,
+      pageTaskIds,
+      hasMore: data.hasMore,
+      verified: previous.verified && Boolean(anchor),
+    },
+    refreshed: false,
+  };
+}
+
+export function loadCloudDubbingHistory(
+  scope: DubbingScope,
+  request: CloudHistoryRequest,
+  signal: AbortSignal,
+) {
+  return request.kind === "append"
+    ? appendCloudHistory(scope, request.previous, signal)
+    : readCloudHistory(scope, request.through, signal).then((history) => ({
+        history,
+        refreshed: true,
+      }));
+}

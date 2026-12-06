@@ -4,24 +4,20 @@ import { dirname, extname, join } from "node:path";
 
 import * as z from "zod";
 
-import { safePath } from "../../../scripts/openfilm/catalog.mjs";
 import { expandTemplate, makeCube, nativeCatalog } from "../../../scripts/openfilm/native.mjs";
 import { LOCAL } from "../../../scripts/vault.mjs";
 import { resolveOpenFilmRecipe } from "../../film-stage/src/openfilm-recipes.ts";
-import {
-  AdjustmentTimeline,
-  OpenFilmLayerShape,
-  OpenFilmTimeline,
-  SoundTimeline,
-} from "./contract.ts";
+import { OpenFilmLayerShape, OpenFilmTimeline } from "./contract.ts";
 import { openGrades } from "./grades.mjs";
-import { openTimelineFile } from "./timeline_file.mjs";
+import { openTimelineClientSync, TimelineClientError } from "./timeline-client.mjs";
 export { OpenFilmTimeline } from "./contract.ts";
 import { placeTransition } from "./asset-timelines.mjs";
 import { projectClock } from "./project-clock.mjs";
 import { mapTimeline } from "./timing-data.mjs";
 
-export const OPENFILM_FILE = "src/timeline/openfilm.json";
+import { OPENFILM_FILE, openFilmAssetFile } from "./openfilm-assets.mjs";
+export { OPENFILM_FILE, openFilmAssetFile };
+
 export const OpenFilmUse = OpenFilmLayerShape.omit({ id: true })
   .partial({ from: true, to: true })
   .extend({ shot: z.int().positive().optional() });
@@ -66,16 +62,12 @@ export function openFilmLut(project, id) {
 }
 
 export function openOpenFilm(project, conf = {}, options = {}) {
+  const actor = options.actor ?? "agent";
   const clockFor = (kind, fallback = 0) => projectClock(project, conf, kind, fallback, options);
-  const timeline = openTimelineFile(
-    project,
-    conf.openfilmTimeline ?? OPENFILM_FILE,
-    OpenFilmTimeline,
-  );
+  const client = openTimelineClientSync(project, { actor, conf });
+  const timeline = client.openFile(client.resolveDoc("openfilm"));
   const read = () => timeline.read() ?? structuredClone(empty);
-  const check = (base, data) => {
-    const problem = timeline.check(base, data);
-    if (problem) return problem;
+  const checkAssets = (data) => {
     const known = new Set(
       openFilmCatalog()
         .flatMap((r) => [r, ...(r.children ?? [])])
@@ -90,12 +82,26 @@ export function openOpenFilm(project, conf = {}, options = {}) {
       );
     return unknown.length ? { problems: unknown } : null;
   };
-  const write = (base, data, options) => {
-    const problem = check(base, data);
+  const check = (base, data, checkOpts) => {
+    const resolvedOpts = { actor, ...checkOpts };
+    const problem = timeline.check(base, data, resolvedOpts);
+    if (problem) return problem;
+    return checkAssets(data);
+  };
+  const prepareWrite = (base, data, writeOpts) => {
+    const resolvedOpts = { actor, ...writeOpts };
+    const problem = check(base, data, resolvedOpts);
+    if (problem) return problem;
+    const parsed = OpenFilmTimeline.parse(data);
+    return timeline.prepareWrite(base, parsed, resolvedOpts);
+  };
+  const write = (base, data, writeOpts) => {
+    const resolvedOpts = { actor, ...writeOpts };
+    const problem = check(base, data, resolvedOpts);
     if (problem) return problem;
     const parsed = OpenFilmTimeline.parse(data);
     mkdirSync(dirname(timeline.FILE), { recursive: true });
-    return timeline.write(base, parsed, options);
+    return timeline.write(base, parsed, resolvedOpts);
   };
   const view = () => {
     const current = read();
@@ -109,17 +115,30 @@ export function openOpenFilm(project, conf = {}, options = {}) {
     if (!data.items.some((it) => it.id === id)) throw new Error(`No overlay layer: ${id}`);
     data.items = data.items.map((it) => (it.id === id ? { ...it, ...props, id } : it));
     const source = mapTimeline("openfilm", data, clock, true, current.data);
-    const saved = write(current.version, source);
+    const saved = write(current.version, source, { actor });
     if (saved.conflict || saved.problems) throw new Error(JSON.stringify(saved));
     return { ...saved, data: view().data };
   };
-  const append = (file, schema, value) => {
+  const appendNative = (docName, configKey, value) => {
+    const file = conf[configKey];
     if (!file) throw new Error("This film has no corresponding native timeline configured");
-    const lane = openTimelineFile(project, file, schema),
-      current = lane.read();
-    const data = current?.data ?? { items: [] };
-    const result = lane.write(current?.version ?? "", { ...data, items: [...data.items, value] });
-    if (result.conflict || result.problems) throw new Error(JSON.stringify(result));
+    const current = client.read(docName);
+    const data = current.exists ? current.data : { items: [] };
+    try {
+      client.write(
+        docName,
+        current.exists ? current.version : null,
+        { ...data, items: [...data.items, value] },
+        { reason: `openfilm:${docName}` },
+      );
+    } catch (error) {
+      if (error instanceof TimelineClientError) {
+        if (error.conflict) throw new Error(JSON.stringify({ conflict: true }), { cause: error });
+        if (error.problems)
+          throw new Error(JSON.stringify({ problems: error.problems }), { cause: error });
+      }
+      throw error;
+    }
     return { file, value };
   };
   const use = (input) => {
@@ -150,7 +169,7 @@ export function openOpenFilm(project, conf = {}, options = {}) {
     if (recipe.render === "look") {
       const { basis: timebase } = clockFor("adjustment", to);
       const lut = openFilmLut(project, recipe.id);
-      return append(conf.adjustmentTimeline, AdjustmentTimeline, {
+      return appendNative("adjustment", "adjustmentTimeline", {
         id: randomUUID(),
         name: recipe.title,
         from,
@@ -166,14 +185,12 @@ export function openOpenFilm(project, conf = {}, options = {}) {
       const plan = expandTemplate(recipe, from, to);
       const applied = plan.items.map((it) => ({ ...it, id: randomUUID(), timebase: basis }));
       const data = { items: [...current.data.items, ...applied] };
-      const check = timeline.check(current.version, data);
-      if (check) throw new Error(JSON.stringify(check));
-      let sound, audio, soundData;
+      const problem = check(current.version, data, { actor });
+      if (problem) throw new Error(JSON.stringify(problem));
       if (plan.music) {
         if (!conf.soundTimeline)
           throw new Error("This template includes music; configure soundTimeline first");
-        sound = openTimelineFile(project, conf.soundTimeline, SoundTimeline);
-        audio = sound.read();
+        const audio = client.read("sound");
         const name = `of-bgm-${plan.music
           .split("/")
           .pop()
@@ -185,19 +202,38 @@ export function openOpenFilm(project, conf = {}, options = {}) {
           clock,
           true,
         ).beds[0];
-        soundData = {
-          ...(audio?.data ?? { beds: [], sfx: [] }),
-          beds: [...(audio?.data.beds ?? []), bed],
+        const soundData = {
+          ...(audio.exists ? audio.data : { beds: [], sfx: [] }),
+          beds: [...(audio.data?.beds ?? []), bed],
         };
-        const bad = sound.check(audio?.version ?? "", soundData);
-        if (bad) throw new Error(JSON.stringify(bad));
-      }
-      const result = write(current.version, data);
-      if (result.conflict || result.problems) throw new Error(JSON.stringify(result));
-      if (sound) {
-        mkdirSync(dirname(sound.FILE), { recursive: true });
-        const saved = sound.write(audio?.version ?? "", soundData);
-        if (saved.conflict || saved.problems) throw new Error(JSON.stringify(saved));
+        try {
+          client.writeMany(
+            [
+              {
+                doc: "openfilm",
+                base: current.version === "missing" ? null : current.version,
+                data: OpenFilmTimeline.parse(data),
+              },
+              {
+                doc: "sound",
+                base: audio.exists ? audio.version : null,
+                data: soundData,
+              },
+            ],
+            { reason: `openfilm:template:${recipe.id}` },
+          );
+        } catch (error) {
+          if (error instanceof TimelineClientError) {
+            if (error.conflict)
+              throw new Error(JSON.stringify({ conflict: true }), { cause: error });
+            if (error.problems)
+              throw new Error(JSON.stringify({ problems: error.problems }), { cause: error });
+          }
+          throw error;
+        }
+      } else {
+        const result = write(current.version, data, { actor });
+        if (result.conflict || result.problems) throw new Error(JSON.stringify(result));
       }
       return {
         file: conf.openfilmTimeline ?? OPENFILM_FILE,
@@ -209,21 +245,22 @@ export function openOpenFilm(project, conf = {}, options = {}) {
     }
     const next = { id: randomUUID(), ...request, from, to, timebase: basis };
     delete next.shot;
-    const result = write(current.version, { items: [...current.data.items, next] });
+    const result = write(current.version, { items: [...current.data.items, next] }, { actor });
     if (result.conflict || result.problems) throw new Error(JSON.stringify(result));
     return { file: conf.openfilmTimeline ?? OPENFILM_FILE, item: next };
   };
-  return { ...timeline, read, check, write, use, view, edit };
+  return {
+    ...timeline,
+    read,
+    check,
+    prepareWrite,
+    commitPrepared: timeline.commitPrepared,
+    write,
+    use,
+    view,
+    edit,
+  };
 }
-
-const libraryPrefix = "/_openfilm/library/";
-export const openFilmAssetFile = (path) =>
-  path.startsWith(libraryPrefix)
-    ? safePath(
-        join(LOCAL, "openfilm/library"),
-        decodeURIComponent(path.slice(libraryPrefix.length)),
-      )
-    : null;
 
 export function openFilmResource(req, observeAsset) {
   const url = new URL(req.url);

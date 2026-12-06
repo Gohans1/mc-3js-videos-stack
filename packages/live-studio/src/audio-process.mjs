@@ -67,12 +67,11 @@ export const analyzeBeats = (source, settings, python) =>
 
 const KEEP_BYTES = 1024 ** 3;
 const OPUS = ["-c:a", "libopus", "-b:a", "96k"];
-const keptPath = async (kept, source, settings, small) => {
-  const [src, dsp] = await Promise.all([stat(source), stat(script)]);
+const keptPath = async (kept, source, settings, small, bits = 32, scriptPath = script) => {
+  const [src, dsp] = await Promise.all([stat(source), stat(scriptPath)]);
+  const fmt = small ? OPUS : bits === 16 ? "s16" : "f32";
   const id = createHash("sha1")
-    .update(
-      JSON.stringify([source, src.size, src.mtimeMs, dsp.mtimeMs, settings, small ? OPUS : "f32"]),
-    )
+    .update(JSON.stringify([source, src.size, src.mtimeMs, dsp.mtimeMs, settings, fmt]))
     .digest("hex");
   return join(kept, `${id}.${small ? "webm" : "wav"}`);
 };
@@ -89,56 +88,72 @@ const prune = async (kept) => {
   for (const f of files.toSorted((a, b) => b.mtimeMs - a.mtimeMs))
     if ((total += f.size) > KEEP_BYTES) await rm(join(kept, f.n), { force: true });
 };
-export const renderAudio = (source, settings, python, { small = false, kept = null } = {}) => {
-  const key = JSON.stringify([source, settings, small]);
+export const renderAudio = (
+  source,
+  settings,
+  python,
+  { small = false, bits = 32, kept = null, scriptPath = script } = {},
+) => {
+  const normBits = !small && bits === 16 ? 16 : 32;
+  const key = JSON.stringify([source, settings, small, normBits, scriptPath]);
   if (pending.has(key)) return pending.get(key);
-  const job = withSlot(async () => {
-    const keep = kept ? await keptPath(kept, source, settings, small) : null;
-    if (keep && existsSync(keep))
+  const job = (async () => {
+    const keep = kept ? await keptPath(kept, source, settings, small, normBits, scriptPath) : null;
+    if (keep && existsSync(keep)) {
       try {
         return await readFile(keep);
       } catch {}
-    const dir = await mkdtemp(join(tmpdir(), "studio-processed-")),
-      out = join(dir, "clip.wav");
-    try {
-      await new Promise((done, fail) => {
-        const child = execFile(
-          python,
-          [script, source, out],
-          { windowsHide: true, timeout: 120_000, maxBuffer: 1024 * 1024 },
-          (error, _, stderr) =>
-            error ? fail(new Error(sanitizeProcessError(stderr, error.message))) : done(),
-        );
-        child.stdin.on("error", () => {});
-        child.stdin.end(JSON.stringify(settings));
-      });
-      const st = await stat(out);
-      if (st.size > MAX_OUTPUT_BYTES) {
-        throw new Error("Processed audio exceeds maximum buffer size");
+    }
+    return withSlot(async () => {
+      if (keep && existsSync(keep)) {
+        try {
+          return await readFile(keep);
+        } catch {}
       }
-      const opus = join(dir, "clip.webm");
-      if (small)
-        await new Promise((done, fail) =>
-          execFile(
-            "ffmpeg",
-            ["-v", "error", "-y", "-i", out, ...OPUS, opus],
-            { windowsHide: true, timeout: 120_000 },
+      const dir = await mkdtemp(join(tmpdir(), "studio-processed-")),
+        out = join(dir, "clip.wav");
+      try {
+        await new Promise((done, fail) => {
+          const args =
+            normBits === 16 ? [scriptPath, source, out, "--bits", "16"] : [scriptPath, source, out];
+          const child = execFile(
+            python,
+            args,
+            { windowsHide: true, timeout: 120_000, maxBuffer: 1024 * 1024 },
             (error, _, stderr) =>
               error ? fail(new Error(sanitizeProcessError(stderr, error.message))) : done(),
-          ),
-        );
-      const bytes = await readFile(small ? opus : out);
-      if (keep) {
-        await mkdir(kept, { recursive: true });
-        await writeFile(`${keep}.new`, bytes);
-        await rename(`${keep}.new`, keep);
-        await prune(kept).catch(() => {});
+          );
+          child.stdin.on("error", () => {});
+          child.stdin.end(JSON.stringify(settings));
+        });
+        const st = await stat(out);
+        if (st.size > MAX_OUTPUT_BYTES) {
+          throw new Error("Processed audio exceeds maximum buffer size");
+        }
+        const opus = join(dir, "clip.webm");
+        if (small)
+          await new Promise((done, fail) =>
+            execFile(
+              "ffmpeg",
+              ["-v", "error", "-y", "-i", out, ...OPUS, opus],
+              { windowsHide: true, timeout: 120_000 },
+              (error, _, stderr) =>
+                error ? fail(new Error(sanitizeProcessError(stderr, error.message))) : done(),
+            ),
+          );
+        const bytes = await readFile(small ? opus : out);
+        if (keep) {
+          await mkdir(kept, { recursive: true });
+          await writeFile(`${keep}.new`, bytes);
+          await rename(`${keep}.new`, keep);
+          await prune(kept).catch(() => {});
+        }
+        return bytes;
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
-      return bytes;
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  }).finally(() => pending.delete(key));
+    });
+  })().finally(() => pending.delete(key));
   pending.set(key, job);
   return job;
 };

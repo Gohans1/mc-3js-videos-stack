@@ -1,6 +1,7 @@
 import { nativeMediaSubcommands } from "./media-cli.ts";
 import { referenceMediaSubcommands } from "./media-reference-cli.ts";
 import { sdkMediaSubcommands } from "./media-sdk-cli.ts";
+import { NOTE_TYPES, REF_TEMPLATE_LABELS } from "./note-feedback.ts";
 import { KIT_CATEGORY_IDS } from "./sound-kit-classify.mjs";
 import { SOUND_KIT_CLI_COMMAND } from "./sound-kit-cli-catalog.ts";
 import { PLAYGROUND_CLI_COMMAND } from "./voice-playground-cli-catalog";
@@ -408,6 +409,27 @@ const assetSelectionFlags: readonly CliFlagDef[] = [
 export const CLI_COMMANDS: readonly CliCommand[] = [
   PLAYGROUND_CLI_COMMAND,
   {
+    id: "voice:mobile",
+    label: "voice:mobile",
+    summary: "Serve the GenVoice TTS page and save takes to the Global archive.",
+    category: "voice",
+    runner: "bun-script",
+    target: "voice:mobile",
+    cwdModes: ["root"],
+    flags: [
+      { key: "--host", flag: "--host", label: "Bind IPv4 address", type: "string" },
+      { key: "--port", flag: "--port", label: "Port", type: "number" },
+    ],
+    meta: {
+      effect: "daemon",
+      cost: "optional-paid",
+      speed: "instant",
+      cancellable: true,
+      helpMode: "flag",
+      guard: { disabled: true, reason: "Starts a long-lived web server; run in terminal." },
+    },
+  },
+  {
     id: "help",
     label: "help",
     category: "daily",
@@ -482,15 +504,305 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     meta: { effect: "write", cost: "free", speed: "short", cancellable: false, helpMode: "flag" },
   },
   {
+    id: "film",
+    label: "film",
+    category: "daily",
+    summary:
+      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts.",
+    runner: "bun-file",
+    target: "packages/live-studio/film.mjs",
+    cwdModes: ["root", "film"],
+    subcommandRequired: true,
+    flags: [
+      { key: "--film", flag: "--film", label: "Film path", type: "string", tier: "common" },
+      {
+        key: "--input",
+        flag: "--input",
+        label: "Base JSON params file or '-'",
+        type: "string",
+        tier: "advanced",
+      },
+      {
+        key: "--dry-run",
+        flag: "--dry-run",
+        label: "Validate and preview without writing",
+        type: "boolean",
+        tier: "common",
+      },
+      {
+        key: "--diff",
+        flag: "--diff",
+        label: "Include structural diffs",
+        type: "boolean",
+        tier: "common",
+      },
+      {
+        key: "--atomic",
+        flag: "--atomic",
+        label: "Stage batch writes and commit atomically",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--keep-going",
+        flag: "--keep-going",
+        label: "Continue batch execution on line error",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--expected-revision",
+        flag: "--expected-revision",
+        label: "Expected project revision (CAS SHA-256)",
+        type: "string",
+        tier: "advanced",
+        hint: "Reject stale writes with REVISION_CONFLICT when the timeline revision changed",
+      },
+      {
+        key: "--no-wait",
+        flag: "--no-wait",
+        label: "Skip waiting on async background work",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--offline",
+        flag: "--offline",
+        label: "Bypass Studio HTTP bridge and use locked files",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--allow-offline",
+        flag: "--allow-offline",
+        label: "Permit missing media in inspect.health",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--compact",
+        flag: "--compact",
+        label: "Single-line compact JSON output",
+        type: "boolean",
+        tier: "advanced",
+      },
+      { key: "--json", flag: "--json", label: "JSON output", type: "boolean", tier: "common" },
+    ],
+    subcommands: [
+      {
+        id: "commands",
+        inheritFlags: true,
+        label: "commands",
+        summary: "List all registered engine commands (optional prefix/substring filter).",
+        args: [{ key: "filter", label: "Filter", type: "string" }],
+        meta: { effect: "read" },
+      },
+      {
+        id: "describe",
+        inheritFlags: true,
+        label: "describe",
+        summary: "Inspect a command's schema and live enabled status.",
+        args: [{ key: "id", label: "Command ID", type: "string", required: true }],
+        meta: { effect: "read" },
+      },
+      {
+        id: "exec",
+        inheritFlags: true,
+        label: "exec",
+        summary: "Execute a single engine command by ID with JSON or key=value params.",
+        args: [
+          { key: "id", label: "Command ID", type: "string", required: true },
+          {
+            key: "params",
+            label: "Params (JSON or key=value)",
+            type: "string",
+            multi: true,
+            passthrough: true,
+          },
+        ],
+      },
+      {
+        id: "run",
+        inheritFlags: true,
+        label: "run",
+        summary: "Execute a JSONL batch script from a file or stdin ('-').",
+        args: [
+          {
+            key: "script",
+            label: "JSONL path or '-'",
+            type: "string",
+            required: true,
+            placeholder: "- or batch.jsonl",
+          },
+        ],
+      },
+      {
+        id: "inspect",
+        inheritFlags: true,
+        label: "inspect",
+        summary:
+          "Inspect summary, all, <doc>, clocks, locks, health, gaps, overlaps, flashFrames, schema, or revision.",
+        args: [
+          {
+            key: "target",
+            label:
+              "Target (summary|all|<doc>|clocks|locks|health|gaps|overlaps|flashFrames|schema|revision)",
+            type: "string",
+          },
+          {
+            key: "params",
+            label: "Filters",
+            type: "string",
+            multi: true,
+            passthrough: true,
+          },
+        ],
+        meta: { effect: "read" },
+      },
+      {
+        id: "diff",
+        inheritFlags: true,
+        label: "diff",
+        summary: "Compare a document against a base version, ancestor, or recovery snapshot.",
+        args: [{ key: "doc", label: "Document", type: "string" }],
+        flags: [{ key: "--base", flag: "--base", label: "Base ID", type: "string" }],
+        meta: { effect: "read" },
+      },
+      {
+        id: "events",
+        inheritFlags: true,
+        label: "events",
+        summary: "List or clear collaboration and engine events.",
+        args: [
+          {
+            key: "action",
+            label: "Action",
+            type: "enum",
+            options: ["list", "clear"],
+            default: "list",
+          },
+        ],
+        flags: [
+          {
+            key: "--since",
+            flag: "--since",
+            label: "Since sequence number",
+            type: "number",
+            visibleWhen: { field: "action", unsetOrIn: ["list"] },
+          },
+        ],
+        meta: { effect: "read" },
+      },
+      {
+        id: "recover",
+        inheritFlags: true,
+        label: "recover",
+        summary: "List, snapshot, restore, undo, or prune .studio/recovery snapshots.",
+        args: [
+          {
+            key: "action",
+            label: "Action",
+            type: "enum",
+            options: ["list", "restore", "prune", "snapshot", "undo"],
+            default: "list",
+          },
+          {
+            key: "id",
+            label: "Snapshot ID",
+            type: "string",
+            visibleWhen: { field: "action", in: ["restore"] },
+          },
+          {
+            key: "params",
+            label: "Params (key=value)",
+            type: "string",
+            multi: true,
+            passthrough: true,
+            visibleWhen: { field: "action", in: ["snapshot", "prune"] },
+          },
+        ],
+      },
+      {
+        id: "scopes",
+        inheritFlags: true,
+        label: "scopes",
+        summary:
+          "Measure headless waveform (luma/yc), parade (rgb/yuv), histogram, vectorscope (YUV/HLS), tonal zones, clipping grid, or multi-frame consistency (standalone outside a film dir).",
+        args: [{ key: "path", label: "Image, video path, or 'consistency'", type: "string", required: true }],
+        flags: [
+          { key: "--at", flag: "--at", label: "Video timestamp (s)", type: "number" },
+          { key: "--crop", flag: "--crop", label: "Crop x,y,w,h", type: "string" },
+          { key: "--cols", flag: "--cols", label: "Column buckets", type: "number" },
+          { key: "--compare", flag: "--compare", label: "Reference path", type: "string" },
+          { key: "--ref-at", flag: "--ref-at", label: "Reference timestamp (s)", type: "number" },
+        ],
+        meta: { effect: "read" },
+      },
+      ...[
+        "cam",
+        "shots",
+        "timing",
+        "edit",
+        "clip",
+        "timeline",
+        "trim",
+        "sequence",
+        "audio",
+        "voice",
+        "script",
+        "text",
+        "lights",
+        "adjust",
+        "keys",
+        "markers",
+        "openfilm",
+        "presets",
+        "project",
+        "metadata",
+        "colors",
+        "perf",
+        "jobs",
+        "export",
+      ].map(
+        (domain): CliSubcommand => ({
+          id: domain,
+          inheritFlags: true,
+          label: domain,
+          summary: `Run ${domain}.* domain actions (use bun run film commands ${domain} for actions).`,
+          args: [
+            { key: "action", label: "Action", type: "string", required: true },
+            {
+              key: "params",
+              label: "Params (JSON or key=value)",
+              type: "string",
+              multi: true,
+              passthrough: true,
+            },
+          ],
+        }),
+      ),
+    ],
+    meta: { effect: "write", cost: "free", speed: "instant", cancellable: false, helpMode: "flag" },
+  },
+  {
     id: "collab",
     label: "collab",
     category: "daily",
-    summary: "Read protected Studio edits and save intentional AI revisions with an explicit base.",
+    summary:
+      "Read/write protected Studio documents (--offline, --dry-run, --diff), bridge status, and event journal.",
     runner: "bun-file",
     target: "packages/live-studio/collab.mjs",
     cwdModes: ["root", "film"],
     subcommandRequired: true,
-    flags: [{ key: "--film", flag: "--film", label: "Film path", type: "string" }],
+    flags: [
+      { key: "--film", flag: "--film", label: "Film path", type: "string" },
+      {
+        key: "--offline",
+        flag: "--offline",
+        label: "Bypass Studio HTTP bridge and use locked files",
+        type: "boolean",
+      },
+    ],
     subcommands: [
       {
         id: "read",
@@ -503,7 +815,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Document",
             type: "string",
             required: true,
-            placeholder: "cam, lights, or keyFile edit name (e.g. cast)",
+            placeholder: "cam, lights, markers, or keyFile edit name (e.g. cast)",
           },
         ],
         flags: [
@@ -527,7 +839,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Document",
             type: "string",
             required: true,
-            placeholder: "cam, lights, or keyFile edit name (e.g. cast)",
+            placeholder: "cam, lights, markers, or keyFile edit name (e.g. cast)",
           },
           {
             key: "input",
@@ -544,13 +856,26 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Compact JSON output",
             type: "boolean",
           },
+          {
+            key: "--dry-run",
+            flag: "--dry-run",
+            label: "Validate and preview without writing",
+            type: "boolean",
+          },
+          {
+            key: "--diff",
+            flag: "--diff",
+            label: "Include structural diff in output",
+            type: "boolean",
+          },
         ],
       },
       {
         id: "write-many",
         inheritFlags: true,
         label: "write-many",
-        summary: "Atomically save multiple documents via /api/together with strict base checks.",
+        summary:
+          "Atomically save multiple documents via /api/together or transactional offline commit.",
         args: [
           {
             key: "input",
@@ -567,7 +892,52 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Compact JSON output",
             type: "boolean",
           },
+          {
+            key: "--dry-run",
+            flag: "--dry-run",
+            label: "Validate and preview without writing",
+            type: "boolean",
+          },
+          {
+            key: "--diff",
+            flag: "--diff",
+            label: "Include structural diffs in output",
+            type: "boolean",
+          },
         ],
+      },
+      {
+        id: "status",
+        inheritFlags: true,
+        label: "status",
+        summary:
+          "Show Studio bridge health, active human drafts, per-doc versions/guards/notices, and event count.",
+        meta: { effect: "read" },
+      },
+      {
+        id: "events",
+        inheritFlags: true,
+        label: "events",
+        summary: "List or clear the deduplicated collaboration event journal.",
+        args: [
+          {
+            key: "action",
+            label: "Action (optional)",
+            type: "enum",
+            options: ["list", "clear"],
+            default: "list",
+          },
+        ],
+        flags: [
+          {
+            key: "--since",
+            flag: "--since",
+            label: "Return events after sequence number",
+            type: "number",
+            visibleWhen: { field: "action", unsetOrIn: ["list"] },
+          },
+        ],
+        meta: { effect: "read" },
       },
     ],
     meta: { effect: "write", cost: "free", speed: "instant", cancellable: false, helpMode: "flag" },
@@ -657,7 +1027,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "find",
     category: "daily",
     summary:
-      "Find native and imported assets, toon faces, 3D objects, and code helpers. Inspect recipes, previews, and placement commands.",
+      "Find native and imported assets, toon faces, vanilla particles, biomes and recipes, and 3D objects. Inspect previews and scene or placement commands.",
     runner: "bun-script",
     target: "find",
     cwdModes: ["film", "root"],
@@ -681,7 +1051,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ...bareListCopy("kinds & groups"),
         choiceSource: "findKinds",
         tier: "common",
-        hint: "Examples include face, face/ramp, face/mark, sound, mocap, object (3D), transition, text, filter, and effect. Omit value to list groups.",
+        hint: "Examples include face, face/ramp, particle, particle/event, biome, recipe, recipe/smelting, sound, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
       },
       {
         key: "--source",
@@ -1432,7 +1802,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "notes",
     category: "daily",
     summary:
-      "Read creator notes (list open notes, inspect full note detail + Jev lesson picks, or filter by shot).",
+      "Read creator notes oldest first with full text, filters and pagination. Open IDs for full context and Jev lesson picks.",
     runner: "bun-script",
     target: "notes",
     cwdModes: ["film"],
@@ -1461,23 +1831,168 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--sort",
         label: "Sort",
         type: "enum",
-        options: ["written", "back", "film", "newest"],
+        options: ["written", "newest", "film", "film-reverse", "back"],
+        tier: "common",
+      },
+      {
+        key: "--type",
+        flag: "--type",
+        label: "Note Topics",
+        type: "enum",
+        options: NOTE_TYPES,
+        multi: true,
+        multiStyle: "repeat",
+        hint: "Match every selected topic. Normal matches notes without a topic.",
+        tier: "common",
+      },
+      {
+        key: "--rating",
+        flag: "--rating",
+        label: "Original Rating",
+        type: "number",
+        placeholder: "8",
+        hint: "Exact rating from 1 to 10",
+        tier: "common",
+      },
+      {
+        key: "--review-rating",
+        flag: "--review-rating",
+        label: "Latest Fix Review Rating",
+        type: "number",
+        placeholder: "9",
+        hint: "Exact rating from 1 to 10",
+        tier: "common",
+      },
+      {
+        key: "--ai-rating",
+        flag: "--ai-rating",
+        label: "AI Self-rating",
+        type: "number",
+        placeholder: "9",
+        hint: "Exact AI self-score from 0 to 10",
+        tier: "common",
+      },
+      {
+        key: "--purpose",
+        flag: "--purpose",
+        label: "Purpose",
+        type: "enum",
+        options: ["feedback", "reference"],
+        tier: "common",
+      },
+      {
+        key: "--ref-template",
+        flag: "--ref-template",
+        label: "Reference Template",
+        type: "enum",
+        options: Object.keys(REF_TEMPLATE_LABELS),
+        tier: "common",
+      },
+      {
+        key: "--video",
+        flag: "--video",
+        label: "Recorded Video Path",
+        type: "string",
+        placeholder: "references/original.mp4",
+        tier: "advanced",
+      },
+      {
+        key: "--ref-direction",
+        flag: "--ref-direction",
+        label: "Reference Direction",
+        type: "enum",
+        options: ["more", "less", "none"],
+        tier: "common",
+      },
+      {
+        key: "--key-action",
+        flag: "--key-action",
+        label: "Key Action",
+        type: "enum",
+        options: ["yes", "no"],
+        tier: "common",
+      },
+      {
+        key: "--state",
+        flag: "--state",
+        label: "Note State",
+        type: "enum",
+        options: ["open", "fixing", "check", "done"],
+        tier: "common",
+        hint: "To fix, fixing, waiting for the creator, or approved",
+      },
+      {
+        key: "--from",
+        flag: "--from",
+        label: "From Recorded Time",
+        type: "string",
+        placeholder: "0:10",
+        tier: "common",
+      },
+      {
+        key: "--to",
+        flag: "--to",
+        label: "To Recorded Time",
+        type: "string",
+        placeholder: "0:20",
+        tier: "common",
+      },
+      {
+        key: "--near",
+        flag: "--near",
+        label: "Near Recorded Time",
+        type: "string",
+        placeholder: "0:15",
+        tier: "common",
+      },
+      {
+        key: "--within",
+        flag: "--within",
+        label: "Within Seconds",
+        type: "number",
+        placeholder: "2",
+        tier: "common",
+        hint: "Use with --near",
+      },
+      {
+        key: "--since",
+        flag: "--since",
+        label: "Written Since",
+        type: "string",
+        placeholder: "YYYY-MM-DD",
+        tier: "common",
+      },
+      {
+        key: "--until",
+        flag: "--until",
+        label: "Written Until",
+        type: "string",
+        placeholder: "YYYY-MM-DD",
+        tier: "common",
+      },
+      {
+        key: "--page",
+        flag: "--page",
+        label: "Page",
+        type: "number",
+        placeholder: "1",
         tier: "common",
       },
       {
         key: "--limit",
         flag: "--limit",
-        label: "Limit",
+        label: "Notes Per Page",
         type: "number",
-        placeholder: "25",
+        placeholder: "15",
+        hint: "1–50 notes per page",
         tier: "common",
       },
       {
         key: "--done",
         flag: "--done",
-        label: "Include Fixed/Done",
+        label: "All States (Compatibility)",
         type: "boolean",
-        tier: "common",
+        tier: "advanced",
       },
       {
         key: "--deleted",
@@ -1524,7 +2039,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     id: "note",
     label: "note",
     category: "daily",
-    summary: "Respond to a creator note or restore a deleted one.",
+    summary: "Claim, release, answer, or restore a creator note.",
     runner: "bun-script",
     target: "note",
     cwdModes: ["film"],
@@ -1539,10 +2054,37 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
     subcommands: [
       {
+        id: "claim",
+        label: "claim",
+        summary: "Start work on an open repair note and start its timer.",
+        args: [
+          {
+            key: "id",
+            label: "Note ID / #N",
+            type: "choice",
+            required: true,
+            choiceSource: "notes",
+          },
+        ],
+      },
+      {
+        id: "release",
+        label: "release",
+        summary: "Return a fixing note to the open queue.",
+        args: [
+          {
+            key: "id",
+            label: "Note ID / #N",
+            type: "choice",
+            required: true,
+            choiceSource: "notes",
+          },
+        ],
+      },
+      {
         id: "done",
         label: "done",
-        summary:
-          "Mark note fixed and queue it for creator check (requires --after image or --no-after reason).",
+        summary: "Submit a claimed fix with its self-score and proof for creator review.",
         args: [
           {
             key: "id",
@@ -1553,13 +2095,21 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
           {
             key: "text",
-            label: "What Changed",
+            label: "What Changed (optional)",
             type: "string",
-            required: true,
             placeholder: "Adjusted cam timing",
           },
         ],
         flags: [
+          {
+            key: "--rating",
+            flag: "--rating",
+            label: "AI Self-score",
+            type: "number",
+            required: true,
+            placeholder: "9",
+            hint: "Informational whole number from 0 to 10. Creator review decides approval.",
+          },
           {
             key: "--after",
             flag: "--after",
@@ -1891,7 +2441,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "voice:cues",
     category: "voice",
     summary:
-      "Print exact heard seconds, WPM pace, and breathing gaps for every assembled narration line/word.",
+      "Print heard narration times and gaps, or turn aligned words from a voice mix into editable caption items.",
     runner: "bun-script",
     target: "voice:cues",
     cwdModes: ["film"],
@@ -1902,6 +2452,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "JSON Output (with words)",
         type: "boolean",
         tier: "common",
+      },
+      {
+        key: "--text-from-heard",
+        flag: "--text-from-heard",
+        label: "Aligned Words from Heard Mix",
+        type: "string",
+        hint: "Path to .wav.words.json aligned from a voice-only mix starting at film second 0. Prints caption items as JSON.",
       },
     ],
     meta: {
@@ -2169,7 +2726,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "match-ref",
         label: "match-ref",
-        summary: "Shortlist and measure vault sounds for confirmed reference cues using local Earshot.",
+        summary:
+          "Shortlist and measure vault sounds for confirmed reference cues using local Earshot.",
         args: [{ key: "plan", label: "Reference Cue Plan (JSON)", type: "string", required: true }],
         flags: [
           {
@@ -2181,7 +2739,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             tier: "common",
           },
         ],
-        meta: { speed: "long", outputsHint: "Writes cue checkpoints and matches.json in renders/match-ref-*/" },
+        meta: {
+          speed: "long",
+          outputsHint: "Writes cue checkpoints and matches.json in renders/match-ref-*/",
+        },
       },
     ],
   },
@@ -3964,6 +4525,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "operation", in: ["sidebyside"] },
       },
       {
+        key: "--allow-no-blur",
+        flag: "--allow-no-blur",
+        label: "Allow Remake Without Motion Blur",
+        type: "boolean",
+        visibleWhen: { field: "operation", in: ["sidebyside"] },
+        hint: "Otherwise a remake rendered under --samples 8 is refused with the blurred render command.",
+      },
+      {
         key: "--layout",
         flag: "--layout",
         label: "Side-by-Side Layout",
@@ -4124,7 +4693,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs at up to 15 fps and lists of up to 450 images in a fresh run-* folder for --batch --files-from. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. After bun run media setup camera, compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
+        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs (15 fps by default) and upload lists. From the CLI, reference frames --relist <list.txt> splits a saved list without decoding video. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. After bun run media setup camera, compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
     },
   },
   {
@@ -4132,7 +4701,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "render",
     category: "render",
     summary:
-      "Render drafts, captions, posters or final video. Final checks for pops and foot slides before encoding. Run --check for scene diagnostics on demand.",
+      "Render drafts, captions, posters or final video. Use --check-pops with final for an optional pre-encode scan, or --check with stills for scene diagnostics.",
     runner: "bun-script",
     target: "render",
     cwdModes: ["film"],
@@ -4203,7 +4772,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "poster"] },
         placeholder: "references/ref.mp4",
-        hint: "Place each still/poster beside the reference frame (renders/vs_*.jpg) with luma, saturation, and sharpness ratio. Incompatible with --inspect, --views, --crop, --entry, and --list.",
+        hint: "Place each still/poster beside the reference frame (renders/vs_*.jpg) with luma, saturation, and sharpness ratio. Supports --inspect and --views. Incompatible with --crop, --entry and --list.",
       },
       {
         key: "--ref-region",
@@ -4244,6 +4813,34 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "target", in: ["stills", "clip", "poster", "all", "final"] },
         tier: "advanced",
         hint: "Bypass renders/.chrome-cache/ and launch headless Chrome with an ephemeral temp profile.",
+      },
+      {
+        key: "--minutes",
+        flag: "--minutes",
+        label: "Headless Deadline (minutes)",
+        type: "number",
+        visibleWhen: { field: "target", in: ["stills", "clip", "poster", "all", "final"] },
+        tier: "advanced",
+        placeholder: "8",
+        hint: "Limit the headless render, checks, and retries. Completed files are kept. Build and post-processing are separate.",
+      },
+      {
+        key: "--accept-pops",
+        flag: "--accept-pops",
+        label: "Keep approved pops",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["final"] },
+        tier: "advanced",
+        hint: "Run and report the pops check, then encode. Use when the creator has watched and approved the findings.",
+      },
+      {
+        key: "--check-pops",
+        flag: "--check-pops",
+        label: "Check pops before encoding",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["final"] },
+        tier: "advanced",
+        hint: "Scan the final scene for pops and foot slides before encoding. Findings stop the render.",
       },
       {
         key: "--samples",
@@ -4322,10 +4919,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         mode: "when-flagged",
         whenArgIn: { key: "target", values: ["final"] },
         message:
-          "Final checks the whole film for pops and foot slides (up to 10 minutes), then runs a full-quality GPU encode if the check passes.",
+          "Final encodes at full quality. The optional --check-pops scan can take up to 10 minutes. Use --accept-pops to scan and encode with approved findings.",
       },
       outputsHint:
-        "Writes into renders/ inside the film. The final pops check writes pops.json before encoding final_video.mp4. An explicit --check pops also writes pops.json.",
+        "Writes into renders/ inside the film. Final writes final_video.mp4. Optional pop checks write pops.json.",
     },
   },
   {
@@ -7443,12 +8040,32 @@ export function buildCliInvocation(
     );
   }
   if (mode === "execute") {
-    if (
-      command.id === "notes" &&
-      isActiveValue(args.ids) &&
-      (isActiveValue(flags["--shot"]) || isActiveValue(flags["--limit"]))
-    ) {
-      validationErrors.push("Give Note ID(s) or --shot / --limit, not both.");
+    if (command.id === "notes") {
+      const listFlag = [
+        "--shot",
+        "--type",
+        "--rating",
+        "--review-rating",
+        "--ai-rating",
+        "--purpose",
+        "--ref-template",
+        "--video",
+        "--ref-direction",
+        "--key-action",
+        "--state",
+        "--from",
+        "--to",
+        "--near",
+        "--within",
+        "--since",
+        "--until",
+        "--page",
+        "--limit",
+      ].find((flag) => isActiveValue(flags[flag]));
+      if (isActiveValue(args.ids) && listFlag)
+        validationErrors.push(`Give Note ID(s) or ${listFlag}, not both.`);
+      if (isActiveValue(flags["--within"]) && !isActiveValue(flags["--near"]))
+        validationErrors.push("--within requires --near.");
     }
     if (command.id === "gap") {
       if (isActiveValue(args.need) && !isActiveValue(flags["--did"])) {

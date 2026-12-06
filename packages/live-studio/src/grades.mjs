@@ -1,5 +1,5 @@
 ﻿import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, extname, join } from "node:path";
 
@@ -7,8 +7,9 @@ import { readLUT } from "film-stage/lut";
 import * as z from "zod";
 
 import { Grade } from "./contract.ts";
+import { atomicWriteSync } from "./safe-fs.mjs";
 
-const PRESETS = join(
+export const DEFAULT_PRESETS_FILE = join(
   process.env.APPDATA ?? process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
   "live-studio",
   "adjust-presets.json",
@@ -29,13 +30,10 @@ const Preset = PresetUpload.extend({ id: z.uuid(), source: LutUpload.optional() 
 const read = (path, schema) =>
   existsSync(path) ? schema.parse(JSON.parse(readFileSync(path, "utf8"))) : [];
 const write = (path, value) => {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(value, null, 1) + "\n");
-  renameSync(tmp, path);
+  atomicWriteSync(path, JSON.stringify(value, null, 1) + "\n");
 };
 
-export const openGrades = (publicDir, presetsFile = PRESETS) => {
+export const openGrades = (publicDir, presetsFile = DEFAULT_PRESETS_FILE) => {
   const index = join(publicDir, "studio-luts", "index.json");
   const luts = () => read(index, z.array(Lut)),
     presets = () => read(presetsFile, z.array(Preset));
@@ -51,10 +49,25 @@ export const openGrades = (publicDir, presetsFile = PRESETS) => {
       old = all.find((x) => x.url === url);
     if (old) return old;
     const lut = { name: title, url };
+    const dest = join(publicDir, url);
     mkdirSync(dirname(index), { recursive: true });
-    writeFileSync(join(publicDir, url), source, { flag: "wx" });
+    if (!existsSync(dest)) writeFileSync(dest, source, { flag: "wx" });
     write(index, [...all, lut]);
     return lut;
+  };
+  const removeLut = (urlOrName) => {
+    const key = String(urlOrName ?? "").trim();
+    if (!key) throw new Error("Specify LUT url or name to remove");
+    const all = luts();
+    const idx = all.findIndex((x) => x.url === key || x.name === key);
+    if (idx < 0) throw new Error(`LUT "${key}" not found`);
+    const target = Lut.parse(all[idx]);
+    const next = all.filter((_, i) => i !== idx);
+    write(index, next);
+    if (!next.some((x) => x.url === target.url)) {
+      rmSync(join(publicDir, target.url), { force: true });
+    }
+    return { removed: true, lut: target };
   };
   const savePreset = (name, grade) => {
     const next = PresetUpload.parse({ name, grade }),
@@ -70,6 +83,18 @@ export const openGrades = (publicDir, presetsFile = PRESETS) => {
     write(presetsFile, [...all, preset]);
     return { id: preset.id, name: preset.name };
   };
+  const deletePreset = (idOrName) => {
+    const key = String(idOrName ?? "").trim();
+    if (!key) throw new Error("Specify preset id or name to delete");
+    const all = presets();
+    let idx = all.findIndex((p) => p.id === key);
+    if (idx < 0) idx = all.findIndex((p) => p.name === key);
+    if (idx < 0) throw new Error(`Preset "${key}" not found`);
+    const target = all[idx];
+    const next = all.filter((_, i) => i !== idx);
+    write(presetsFile, next);
+    return { deleted: true, id: target.id, name: target.name };
+  };
   const applyPreset = (id) => {
     const preset = presets().find((p) => p.id === id);
     if (!preset) throw new Error("This preset no longer exists");
@@ -79,7 +104,9 @@ export const openGrades = (publicDir, presetsFile = PRESETS) => {
   };
   return {
     addLut,
+    removeLut,
     savePreset,
+    deletePreset,
     applyPreset,
     list: () => ({ luts: luts(), presets: presets().map(({ id, name }) => ({ id, name })) }),
   };

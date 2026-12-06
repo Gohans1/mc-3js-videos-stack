@@ -10,7 +10,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useDeferredValue, useMemo } from "react";
 
 import { SearchBox } from "@/components/SearchBox";
 import { Tip } from "@/components/Tip";
@@ -46,7 +46,7 @@ import {
   resolveFieldTextSearch,
 } from "./model";
 
-export function CliBrowse({
+export const CliBrowse = memo(function CliBrowse({
   catalog,
   panelControls,
   templates,
@@ -97,17 +97,20 @@ export function CliBrowse({
   onRestoreTemplate: (template: CliTemplate) => Promise<boolean>;
   onStopRun: (runId: string) => void;
 }) {
+  const deferredQuery = useDeferredValue(searchQuery);
+  const hasSearch = deferredQuery.trim().length > 0;
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>();
+    if (!hasSearch) return map;
     for (const cmd of catalog.commands) {
       map.set(cmd.id, resolveFieldTextSearch(cmd));
     }
     return map;
-  }, [catalog.commands]);
+  }, [catalog.commands, hasSearch]);
 
   const filteredBySearch = useMemo(
-    () => filterCommands(catalog.commands, searchQuery, "all", searchIndex),
-    [catalog.commands, searchQuery, searchIndex],
+    () => (hasSearch ? filterCommands(catalog.commands, deferredQuery, "all", searchIndex) : catalog.commands),
+    [catalog.commands, deferredQuery, hasSearch, searchIndex],
   );
 
   const categoryCounts = useMemo(() => {
@@ -124,9 +127,9 @@ export function CliBrowse({
         templates.filter((template) =>
           ["active", "root", "", catalog.context.activeFilm].includes(template.targetFilm),
         ),
-        searchQuery,
+        deferredQuery,
       ),
-    [templates, searchQuery, catalog.context.activeFilm],
+    [templates, deferredQuery, catalog.context.activeFilm],
   );
 
   const filteredCommands = useMemo(
@@ -504,7 +507,7 @@ export function CliBrowse({
               <section
                 key={category.id}
                 aria-label={category.label}
-                className="flex min-w-0 flex-col gap-1.5"
+                className="flex min-w-0 flex-col gap-1.5 [contain-intrinsic-size:auto_220px] [content-visibility:auto]"
               >
                 <div className="flex flex-col gap-0.5 px-1">
                   <div className="flex items-center justify-between gap-2">
@@ -560,4 +563,4 @@ export function CliBrowse({
       </div>
     </div>
   );
-}
+});

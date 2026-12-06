@@ -4,6 +4,8 @@ import * as THREE from "three";
 import {
   animatedTexture,
   blockParticleTexture,
+  type BlockProperties,
+  blockStateKey,
   loadBmr,
   type ModelRendererApi,
   texture,
@@ -94,7 +96,7 @@ export function placeOnCamera(group: THREE.Object3D, camera: THREE.PerspectiveCa
 }
 
 export interface ScreenEffectState {
-  inBlock?: string;
+  inBlock?: string | { id: string; properties: BlockProperties };
   underwater?: boolean | { light?: number; yaw?: number; pitch?: number };
   inLava?: boolean;
   onFire?: boolean;
@@ -108,7 +110,7 @@ export interface ScreenEffectsOptions {
 
 export interface ScreenEffects {
   group: THREE.Group;
-  ready: (block: string, properties?: Record<string, string>) => Promise<void>;
+  ready: (block: string, properties?: BlockProperties) => Promise<void>;
   update: (t: number, camera: THREE.PerspectiveCamera, state: ScreenEffectState) => void;
   dispose: () => void;
 }
@@ -214,7 +216,7 @@ export async function createScreenEffects(
     THREE.SRGBColorSpace,
   );
   setQuad(inside.geometry, [1, 1, 0, 0], [shade.r, shade.g, shade.b, 1]);
-  const blockTextures = new Map<string, THREE.Texture>();
+  const blockTextures = new Map<string, Map<string, THREE.Texture>>();
   const fireMaterial = overlayMaterial(fire.frames[0]!);
   const flames = fireQuads().map((q, i) => {
     const mesh = add(`fire-${i}`, quadGeometry(q), fireMaterial, 1 + i);
@@ -226,19 +228,40 @@ export async function createScreenEffects(
   return {
     group,
     async ready(block, properties = {}) {
-      if (blockTextures.has(block)) return;
+      const base = blockStateKey(block);
+      const key = blockStateKey(block, properties);
+      let variants = blockTextures.get(base);
+      if (!variants) {
+        variants = new Map();
+        blockTextures.set(base, variants);
+      }
+      if (variants.has(key)) return;
       const name = await blockParticleTexture(sources, block, properties, { renderer: bmr });
-      blockTextures.set(block, pixelTexture(await texture(sources, name, { renderer: bmr })));
+      const map = pixelTexture(await texture(sources, name, { renderer: bmr }));
+      if (variants.has(key)) map.dispose();
+      else variants.set(key, map);
     },
     update(t, camera, state) {
       const inFluid = Boolean(state.underwater) || state.inLava === true;
       placeOnCamera(group, camera, hudFov(inFluid));
-      inside.visible = state.inBlock !== undefined;
-      if (state.inBlock !== undefined) {
-        const map = blockTextures.get(state.inBlock);
+      const { inBlock } = state;
+      inside.visible = inBlock !== undefined;
+      if (inBlock !== undefined) {
+        const stateful = typeof inBlock !== "string";
+        const id = stateful ? inBlock.id : inBlock;
+        const key = blockStateKey(id, stateful ? inBlock.properties : undefined);
+        const variants = blockTextures.get(blockStateKey(id));
+        let map = variants?.get(key);
+        if (!map && !stateful && variants) {
+          if (variants.size > 1)
+            throw new Error(
+              `createScreenEffects(): "${id}" has multiple states; pass inBlock: { id, properties } or await ready(id) for the default`,
+            );
+          map = variants.values().next().value;
+        }
         if (!map)
           throw new Error(
-            `createScreenEffects(): block "${state.inBlock}" is not loaded; await ready("${state.inBlock}")`,
+            `createScreenEffects(): block state ${key} is not loaded; await ready(id, properties)`,
           );
         insideMaterial.map = map;
       }
@@ -264,7 +287,8 @@ export async function createScreenEffects(
       for (const m of group.children as THREE.Mesh[]) m.geometry.dispose();
       (water.material as THREE.Material).dispose();
       insideMaterial.dispose();
-      for (const map of blockTextures.values()) map.dispose();
+      for (const variants of blockTextures.values())
+        for (const map of variants.values()) map.dispose();
       fireMaterial.dispose();
       underwater.dispose();
       fire.dispose();

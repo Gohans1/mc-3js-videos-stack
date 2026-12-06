@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
+import { favoriteLists, openFavorites } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { type Entry, run as findRun } from "../find";
 import { runSoundKitCli } from "../sound-kit";
@@ -48,8 +48,14 @@ test("sound:kit CRUD, preserve core/ban defaults, --skip-existing, and atomic va
     expect(items["whoosh-sword-foil"]?.status).toBe("ban");
     expect(items["pop-crisp-ui"]?.status).toBe("inbox");
 
-    await runSoundKitCli(["set", "whoosh-fast-air", "--status", "core", "--tier", "1", "--tags", ""], { kitFile, library: SAMPLE_LIBRARY });
+    await runSoundKitCli(["set", "whoosh-fast-air", "--status", "core", "--tags", ""], { kitFile, library: SAMPLE_LIBRARY });
     expect(kit.read().items["whoosh-fast-air"]?.tags).toEqual([]);
+    const favoritesFile = join(dir, "favorites.json");
+    openFavorites(favoritesFile).set({ kind: "sounds", id: "whoosh-fast-air", on: true });
+    expect(await runSoundKitCli(["list", "--category", "impact", "--status", "core"], { kitFile, library: SAMPLE_LIBRARY, favoritesFile })).toContain("★ whoosh-fast-air");
+    const listJson = JSON.parse(await runSoundKitCli(["list", "--json"], { kitFile, library: SAMPLE_LIBRARY, favoritesFile }));
+    expect(listJson.items.find((item: { id: string }) => item.id === "whoosh-fast-air")).toMatchObject({ favorite: true });
+    await assert.rejects(runSoundKitCli(["set", "whoosh-fast-air", "--tier", "1"], { kitFile, favoritesFile }), /Unknown option "--tier"/);
 
     const skipRes = JSON.parse(await runSoundKitCli(["add", "whoosh-fast-air", "bgm-tense-pulse", "--skip-existing", "--json"], { kitFile, library: SAMPLE_LIBRARY }));
     expect(skipRes).toMatchObject({ skipped: 1, added: 1 });

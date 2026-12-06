@@ -246,17 +246,15 @@ test("makeTitles caches text measurement, invalidates on visual edits/fonts, loa
   }
 });
 
-test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, and supports custom shapes", () => {
+test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, rejects custom presets, and supports custom shapes", () => {
   const events: {
     shadows: Array<Record<string, unknown>>;
     strokeCalls: number;
     customCalls: number;
-    strokes: number;
   } = {
     shadows: [],
     strokeCalls: 0,
     customCalls: 0,
-    strokes: 0,
   };
   const doc = installCanvasDoc({
     onFillText: (ctx) =>
@@ -267,15 +265,25 @@ test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, and
         y: ctx.shadowOffsetY,
       }),
     onStrokeText: () => events.strokeCalls++,
-    onStroke: () => events.strokes++,
   });
   try {
+    const titlesDoc = {
+      preset: "zack-d-films",
+      items: [{ from: 0, to: 2, text: "it was strange" }],
+    };
     const draw = makeTitles({ autoClear: true, render() {} }, 720, 1280, {
-      doc: { preset: "zack-d-films", items: [{ from: 0, to: 2, text: "it was strange" }] },
+      doc: titlesDoc,
       shapes: { customCallout: { draw: () => events.customCalls++ } },
     });
     expect(doc.canvas.width).toBe(1080);
     expect(doc.canvas.height).toBe(1920);
+    expect(draw.presets.map((p: { id: string }) => p.id)).toEqual(["zack-d-films"]);
+    expect(() =>
+      makeTitles({ autoClear: true, render() {} }, 720, 1280, {
+        doc: titlesDoc,
+        presets: [{ id: "custom-sub", title: "Custom", tip: "No", style: {} }],
+      }),
+    ).toThrow(/custom presets are not allowed/);
 
     const noStroke = {
       kind: "text",
@@ -305,9 +313,12 @@ test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, and
   }
 });
 
-test("titles-catalog resolves presets, fontsFor, seamlessGap, and bridgeSeamlessGaps", async () => {
-  const { FONTS, fontsFor, resolveTextItem, resolveTextItems } =
+test("titles-catalog resolves zack-d-films only, preset:null opt-out, fontsFor, and bridgeSeamlessGaps", async () => {
+  const { FONTS, fontsFor, resolveTextItem, resolveTextItems, TEXT_PRESET_IDS, textPresetOf } =
     await import("../src/titles-catalog");
+  expect(TEXT_PRESET_IDS).toEqual(["zack-d-films"]);
+  expect(textPresetOf("clean-caption")).toBeNull();
+  expect(textPresetOf("doc-lower-third")).toBeNull();
   expect(fontsFor([{ font: "serif" }, { text: "a" }, { font: "serif" }]).map((f) => f.id)).toEqual([
     "sans",
     "serif",
@@ -339,6 +350,18 @@ test("titles-catalog resolves presets, fontsFor, seamlessGap, and bridgeSeamless
     ).in,
   ).toBeUndefined();
 
+  const detached = resolveTextItem(
+    { preset: null, from: 0, to: 1, text: "Dr. Chen", font: "mono", align: "left" },
+    { preset: "zack-d-films", defaults: { y: 0.76 }, items: [] },
+  );
+  expect(detached).toMatchObject({ kind: "text", font: "mono", align: "left" });
+  expect([detached.y, detached.stroke, detached.bold, detached.safeArea]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+
   const bridged = resolveTextItems({
     preset: "zack-d-films",
     items: [
@@ -349,9 +372,7 @@ test("titles-catalog resolves presets, fontsFor, seamlessGap, and bridgeSeamless
       { from: 1.234, to: 2.0, text: "and survived" },
     ],
   });
-  expect(bridged[0].to).toBe(0.567);
-  expect(bridged[1].to).toBe(2.0);
-  expect(bridged[2].to).toBe(1.234);
+  expect([bridged[0].to, bridged[1].to, bridged[2].to]).toEqual([0.567, 2.0, 1.234]);
 
   const drawn: string[] = [];
   const canvasDoc = installCanvasDoc({ onFillText: (_ctx, s) => drawn.push(s) });

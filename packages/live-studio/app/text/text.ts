@@ -1,5 +1,5 @@
 import { EDIT } from "film/edit";
-import { resolveTextItem, TEXT_PRESETS, type TextStylePreset } from "film-stage/titles-catalog";
+import { resolveTextItem, TEXT_PRESETS } from "film-stage/titles-catalog";
 
 import { lightItems } from "../activity/timeline-activity";
 import { DURATION } from "../core/filmMeta";
@@ -15,7 +15,7 @@ export type Fx = TitleFxData;
 export interface TextItem {
   timebase?: import("../../src/timing.mjs").LayerHistory & { sourceDuration: number };
   kind?: Kind;
-  preset?: string;
+  preset?: string | null;
   from: number;
   to: number;
   track?: number;
@@ -73,6 +73,7 @@ const changed = () => {
 };
 const doc = createTimedDoc<TextFile>("text", {
   label: "text",
+  recoveryKey: "studio.draft:text",
   changed,
   received: (before, after) =>
     lightItems(
@@ -107,7 +108,6 @@ export const resolveItem = (it: TextItem): TextItem =>
   resolveTextItem(
     it as Record<string, unknown>,
     doc.data as Record<string, unknown> | null,
-    S.tools?.titles?.presets as readonly TextStylePreset[] | undefined,
   ) as TextItem;
 export const isShape = (it: TextItem) => {
   const k = resolveItem(it).kind ?? "text";
@@ -205,6 +205,7 @@ export const PRESETS: Preset[] = [
     len: 3,
     item: {
       kind: "text",
+      preset: null,
       text: "Default text",
       font: "sans",
       size: 64,
@@ -220,6 +221,7 @@ export const PRESETS: Preset[] = [
     len: 3,
     item: {
       kind: "text",
+      preset: null,
       text: "Every frame\ncarries weight",
       font: "sans",
       bold: true,
@@ -239,6 +241,7 @@ export const PRESETS: Preset[] = [
     len: 3,
     item: {
       kind: "text",
+      preset: null,
       text: "BUILT IN 3D",
       font: "sans",
       bold: true,
@@ -258,6 +261,7 @@ export const PRESETS: Preset[] = [
     len: 3.5,
     item: {
       kind: "text",
+      preset: null,
       text: "SEALED ROOM\n3:12 AM",
       font: "mono",
       size: 40,
@@ -277,6 +281,7 @@ export const PRESETS: Preset[] = [
     len: 3,
     item: {
       kind: "text",
+      preset: null,
       text: "SECTOR 04 · LOCKED",
       font: "mono",
       size: 44,
@@ -295,6 +300,7 @@ export const PRESETS: Preset[] = [
     len: 3,
     item: {
       kind: "text",
+      preset: null,
       text: "Chapter one",
       font: "serif",
       size: 96,
@@ -312,6 +318,7 @@ export const PRESETS: Preset[] = [
     len: 2.5,
     item: {
       kind: "text",
+      preset: null,
       text: "1998",
       font: "sans",
       bold: true,

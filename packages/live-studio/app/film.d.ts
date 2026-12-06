@@ -50,7 +50,7 @@ declare module "film/scene" {
     look: THREE.Vector3;
     free: FreeCam;
     home?: { p: [number, number, number]; l: [number, number, number]; fov?: number };
-    objects?: [THREE.Object3D, string][];
+    objects?: (THREE.Object3D | [THREE.Object3D, string])[];
     targets?: import("./objects/targets").SceneTarget[];
     toonFaces?: Record<string, readonly string[]>;
     renderer?: THREE.WebGLRenderer;

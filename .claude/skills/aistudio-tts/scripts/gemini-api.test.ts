@@ -7,6 +7,10 @@ import {
   batchGeminiApi,
   buildInteractionsPayload,
   decodeInteractionsAudio,
+  executeAutoBatch,
+  executeAutoSpeak,
+  GeminiApiFallbackableError,
+  isIdenticalPayloadQpsError,
   listGeminiApiVoices,
   parseInteractionsRetryAfterMs,
   speakGeminiApi,
@@ -468,7 +472,264 @@ test("listGeminiApiVoices normalizes entries, guards NaN pageSize, and rejects i
   });
 });
 
-test("cli.ts enforces --backend api rules and bans flash-lite-tts on every backend", async () => {
+test("isIdenticalPayloadQpsError, 503 capacity caps, and identical-payload QPS backoff keep key cooldowns clean", async () => {
+  expect(
+    isIdenticalPayloadQpsError(
+      "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+    ),
+  ).toBe(true);
+  expect(
+    isIdenticalPayloadQpsError(
+      "Rate limit exceeded for model gemini-3.8-flash-tts (limit: 3 requests per minute on Free Tier).",
+    ),
+  ).toBe(false);
+
+  const qpsRes = () =>
+    errRes(429, {
+      error: {
+        code: "too_many_requests",
+        message:
+          "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+      },
+    });
+  const busyRes = (msg = "Backend busy") =>
+    errRes(503, { error: { code: "service_unavailable", message: msg } });
+  const wav = makeValidWav(480);
+  const dirs: string[] = [];
+  const mkOut = (tag: string) => {
+    const d = mkdtempSync(join(tmpdir(), `aistudio-tts-${tag}-`));
+    dirs.push(d);
+    return d;
+  };
+  const mkKeys = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ label: `k${i + 1}`, value: `AIza-k${i + 1}` }));
+
+  try {
+    const pBackoff = makeTempPool(mkKeys(4));
+    dirs.push(pBackoff);
+    const sBackoff: number[] = [];
+    let cBackoff = 0;
+    const rBackoff = await speakGeminiApi(
+      validateScene({ voices: ["Achird"], blocks: [{ text: "Same script." }] }),
+      {
+        out: join(mkOut("qps"), "qps.wav"),
+        keyPoolDir: pBackoff,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => void sBackoff.push(ms),
+        fetchImpl: async () => (++cBackoff <= 2 ? qpsRes() : makeAudioResponse(wav)),
+      },
+    );
+    expect([cBackoff, rBackoff.keyLabel, sBackoff]).toEqual([3, "k3", [2_500, 5_000]]);
+    const stBackoff = JSON.parse(readFileSync(join(pBackoff, "state.json"), "utf8"));
+    expect([
+      stBackoff.until,
+      stBackoff.dead,
+      stBackoff.stats.k1,
+      stBackoff.stats.k2,
+      stBackoff.stats.k3.ok,
+    ]).toEqual([{}, {}, undefined, undefined, 1]);
+
+    const runCap = async (keyCount: number, tag: string, handler: (call: number) => Response) => {
+      const pDir = makeTempPool(mkKeys(keyCount));
+      dirs.push(pDir);
+      const sleeps: number[] = [];
+      let calls = 0;
+      let caught: unknown;
+      try {
+        await speakGeminiApi(hiScene(), {
+          out: join(mkOut(tag), `${tag}.wav`),
+          keyPoolDir: pDir,
+          rounds: 2,
+          jitterRatio: 0,
+          sleepImpl: async (ms) => void sleeps.push(ms),
+          fetchImpl: async () => handler(++calls),
+        });
+      } catch (e) {
+        caught = e;
+      }
+      return { pDir, caught: caught as GeminiApiFallbackableError, calls, sleeps };
+    };
+
+    const cap503 = await runCap(10, "503", () => busyRes());
+    expect([
+      cap503.caught instanceof GeminiApiFallbackableError,
+      cap503.caught.reason,
+      cap503.calls,
+      cap503.sleeps,
+    ]).toEqual([true, "capacity", 5, [2_000, 4_000, 8_000, 16_000]]);
+
+    const capQps = await runCap(8, "qpscap", () => qpsRes());
+    expect([
+      capQps.caught instanceof GeminiApiFallbackableError,
+      capQps.caught.reason,
+      capQps.calls,
+      capQps.sleeps,
+      existsSync(join(capQps.pDir, "state.json")),
+    ]).toEqual([true, "payload_qps", 5, [2_500, 5_000, 10_000, 20_000], false]);
+    expect(capQps.caught.message).toMatch(/identical-payload QPS/i);
+
+    const cascade = await runCap(6, "casc", (n) => (n === 1 ? busyRes("Transient 503") : qpsRes()));
+    expect([
+      cascade.caught instanceof GeminiApiFallbackableError,
+      cascade.caught.reason,
+      cascade.calls,
+      cascade.sleeps,
+    ]).toEqual([true, "payload_qps", 5, [2_000, 5_000, 10_000, 20_000]]);
+    const stCascade = JSON.parse(readFileSync(join(cascade.pDir, "state.json"), "utf8"));
+    expect([stCascade.until, stCascade.dead]).toEqual([{}, {}]);
+
+    const pOne = makeTempPool(mkKeys(1));
+    dirs.push(pOne);
+    const sOne: number[] = [];
+    const sSingle: number[] = [];
+    let [cOne, cSingle] = [0, 0];
+    const rOne = await speakGeminiApi(hiScene(), {
+      out: join(mkOut("one"), "pool1.wav"),
+      keyPoolDir: pOne,
+      rounds: 2,
+      jitterRatio: 0,
+      sleepImpl: async (ms) => void sOne.push(ms),
+      fetchImpl: async () => (++cOne === 1 ? qpsRes() : makeAudioResponse(wav)),
+    });
+    const rSingle = await speakGeminiApi(hiScene(), {
+      out: join(mkOut("single"), "single.wav"),
+      apiKey: "AIza-single",
+      rounds: 2,
+      roundWaitCapMs: 5_000,
+      jitterRatio: 0,
+      sleepImpl: async (ms) => void sSingle.push(ms),
+      fetchImpl: async () => (++cSingle === 1 ? qpsRes() : makeAudioResponse(wav)),
+    });
+    expect([cOne, sOne, rOne.keyLabel, cSingle, sSingle, rSingle.keyLabel]).toEqual([
+      2,
+      [2_500],
+      "k1",
+      2,
+      [2_500],
+      null,
+    ]);
+  } finally {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("executeAutoSpeak and executeAutoBatch fall back to web on capacity/QPS errors and fail closed on 400 or empty pool", async () => {
+  const poolDir = makeTempPool([
+    { label: "k1", value: "AIza-k1" },
+    { label: "k2", value: "AIza-k2" },
+  ]);
+  const emptyPoolDir = mkdtempSync(join(tmpdir(), "aistudio-tts-auto-empty-"));
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-auto-"));
+  const scene = validateScene({ voices: ["Zeno"], blocks: [{ text: "Fallback test." }] });
+  const wav = makeValidWav(480);
+  let webCalls = 0;
+  const fallbackWeb = async () => {
+    webCalls++;
+    return { path: join(outDir, "fallback.wav"), bytes: 1000, duration: 1.5 };
+  };
+  try {
+    const res = await executeAutoSpeak(
+      scene,
+      {
+        out: join(outDir, "fallback.wav"),
+        keyPoolDir: poolDir,
+        rounds: 1,
+        maxSharedRetries: 0,
+        jitterRatio: 0,
+        sleepImpl: async () => {},
+        fetchImpl: async () =>
+          errRes(429, {
+            error: {
+              code: "too_many_requests",
+              message:
+                "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+            },
+          }),
+      },
+      fallbackWeb,
+    );
+    expect([webCalls, res.backend, res.duration]).toEqual([1, "web", 1.5]);
+
+    await expect(
+      executeAutoSpeak(
+        scene,
+        {
+          out: join(outDir, "bad-voice.wav"),
+          keyPoolDir: poolDir,
+          fetchImpl: async () =>
+            errRes(400, {
+              error: { message: "No matching speaker voice found", code: "invalid_request" },
+            }),
+        },
+        fallbackWeb,
+      ),
+    ).rejects.toThrow(/No matching speaker voice/);
+    await expect(
+      executeAutoSpeak(
+        scene,
+        { out: join(outDir, "empty-pool.wav"), keyPoolDir: emptyPoolDir },
+        fallbackWeb,
+      ),
+    ).rejects.toThrow(/--key-pool-dir/i);
+    expect(webCalls).toBe(1);
+
+    const [out1, out2, out3] = [1, 2, 3].map((n) => join(outDir, `0${n}.wav`)) as [
+      string,
+      string,
+      string,
+    ];
+    const manifest = validateBatchManifest({
+      temperature: 0.65,
+      voices: ["Zeno"],
+      takes: [
+        { out: out1, text: "Take one." },
+        { out: out2, text: "Take two." },
+        { out: out3, text: "Take three." },
+      ],
+    });
+    let apiCalls = 0;
+    let webBatchOuts: string[] = [];
+    const batchRes = await executeAutoBatch(
+      manifest,
+      {
+        keyPoolDir: poolDir,
+        rounds: 1,
+        maxSharedRetries: 0,
+        switchDelayMs: 0,
+        jitterRatio: 0,
+        sleepImpl: async () => {},
+        fetchImpl: async () =>
+          ++apiCalls <= 2
+            ? makeAudioResponse(wav)
+            : errRes(503, { error: { code: "service_unavailable", message: "Overloaded" } }),
+      },
+      async (remaining) => {
+        webBatchOuts = remaining.takes.map((t) => t.out);
+        return remaining.takes.map((t, i) => ({
+          index: i + 1,
+          path: t.out,
+          bytes: 512,
+          duration: 2.0,
+        }));
+      },
+    );
+    expect(webBatchOuts).toEqual([out3]);
+    expect(
+      batchRes.takes.map((t) => ({ index: t.index, path: t.path, backend: t.backend })),
+    ).toEqual([
+      { index: 1, path: out1, backend: "api" },
+      { index: 2, path: out2, backend: "api" },
+      { index: 3, path: out3, backend: "web" },
+    ]);
+    expect([existsSync(out1), existsSync(out2)]).toEqual([true, true]);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(emptyPoolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("cli.ts enforces --backend api/auto rules and bans flash-lite-tts on every backend", async () => {
   const cli = resolve(import.meta.dir, "cli.ts");
   const cases: Array<[string[], RegExp | string]> = [
     [["--model", "gemini-3.8-flash-lite-tts", "open"], /flash-lite/i],
@@ -476,6 +737,28 @@ test("cli.ts enforces --backend api rules and bans flash-lite-tts on every backe
     [["--backend", "api", "--account", "1", "voices"], "--account"],
     [["--key-pool-dir", "pool", "tabs"], "--backend api"],
     [["--backend", "api", "--rounds", "11", "voices"], "1 and 10"],
+    [["--backend", "auto", "voices"], "speak and batch"],
+    [
+      ["--backend", "auto", "--tab", "tts-bad_tab", "speak", "scene.json", "--out", "a.wav"],
+      "no underscores",
+    ],
+    [
+      ["--backend", "auto", "--account", "bad", "speak", "scene.json", "--out", "a.wav"],
+      "--account",
+    ],
+    [
+      [
+        "--backend",
+        "auto",
+        "--model",
+        "gemini-3.8-flash-lite-tts",
+        "speak",
+        "scene.json",
+        "--out",
+        "a.wav",
+      ],
+      /flash-lite/i,
+    ],
   ];
   const results = await Promise.all(
     cases.map(async ([args, needle]) => {

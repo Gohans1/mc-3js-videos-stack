@@ -16,11 +16,11 @@ import { hasGradeEffect } from "../packages/film-stage/src/grade";
 import { TRANSITIONS } from "../packages/film-stage/src/transitions";
 import { noteScene, noteSecond } from "../packages/live-studio/app/notes/note-card-meta.ts";
 import { cliArgs, jsonFile, needFilm, secondArg } from "../packages/live-studio/src/cli.mjs";
+import { isValidCompareVideoPath } from "../packages/live-studio/src/compare-videos.mjs";
 import { checkFiles } from "../packages/live-studio/src/contract.ts";
 import { contractFiles } from "../packages/live-studio/src/film.mjs";
 import { ratioOf, sizeOf } from "../packages/live-studio/src/frame.ts";
 import { overlayTime } from "../packages/live-studio/src/layer-timing.mjs";
-import { noteNudge } from "../packages/live-studio/src/note-cli.mjs";
 import { noteState, wholeNote } from "../packages/live-studio/src/note-state.mjs";
 import { deletedSaid, findNote, noteNumbers } from "../packages/live-studio/src/notes.mjs";
 import { openSound, pickSoundClip, probeAudio } from "../packages/live-studio/src/sound.mjs";
@@ -181,6 +181,27 @@ export const noteMoment = (dir: string, ref: string) => {
     ? notes.find((x) => numbers.get(x.id)?.n === +ref.slice(1))
     : notes.find((x) => x.id === ref);
   if (!n) return null;
+  const written = n.t as number;
+  const base = {
+    id: n.id,
+    n: numbers.get(n.id)!.n,
+    state: noteState(n) as string,
+    text: String(n.text ?? ""),
+    written,
+  };
+  const source = n.compareVideo;
+  if (source?.category === "reference") {
+    const start = Number.isFinite(source.startSec) ? source.startSec : 0;
+    return {
+      ...base,
+      heard: written,
+      how: "its recorded reference video time",
+      reference: {
+        path: isValidCompareVideoPath(source.path) ? source.path : null,
+        at: +Math.max(0, written - start).toFixed(6),
+      },
+    };
+  }
   const film = filmOf(dir);
   const scene = noteScene(n, film.shots);
   const now = scene ? film.shots.filter((s) => s.t <= scene.at).length - 1 : -1;
@@ -189,11 +210,7 @@ export const noteMoment = (dir: string, ref: string) => {
       ? `; past its end now: shot ${now} starts at ${film.shots[now]!.t.toFixed(2)}, so the moment is in shot ${now}`
       : "";
   return {
-    id: n.id,
-    n: numbers.get(n.id)!.n,
-    state: noteState(n) as string,
-    text: String(n.text ?? ""),
-    written: n.t as number,
+    ...base,
     heard: heardNow(n, film),
     how: !scene
       ? n.srcT != null
@@ -631,7 +648,7 @@ export const whatsAt = (dir: string, t: number) => {
 
   const notes = readNotes(dir).flatMap((n) => {
     const state = noteState(n) as string;
-    if (state === "done") return [];
+    if (state === "done" || n.compareVideo?.category === "reference") return [];
     const heard = heardNow(n, film);
     return Number.isFinite(heard) && heard >= 0 && Math.abs(heard - t) <= 3
       ? [{ id: n.id as string, state, text: String(n.text ?? ""), heard }]
@@ -798,6 +815,19 @@ if (isMain) {
     }
     t = +n.heard.toFixed(6);
     note = n;
+  }
+  if (note && "reference" in note) {
+    if (pixelAt) {
+      console.error("--pixel and --plane require a film frame. Use a film second.");
+      process.exit(2);
+    }
+    if (process.argv.includes("--json")) console.log(JSON.stringify({ note }, null, 2));
+    else {
+      console.log(
+        `${noteSays()} is on ${note.reference.path ?? "its reference video"} at ${mmss(note.reference.at)} video time.\nnext: bun run notes ${note.id} shows the full note and its saved media.`,
+      );
+    }
+    process.exit(0);
   }
   const tellPath = fileURLToPath(new URL("../packages/live-studio/src/tell.mjs", import.meta.url));
   if (existsSync(tellPath)) {
@@ -1103,7 +1133,5 @@ if (isMain) {
   out.push(
     `next: look at it with the film's own list over it (bun run render stills --at ${t} --list), change the rows named, then bun run check`,
   );
-  const notesWaiting = noteNudge(film);
-  if (notesWaiting) out.push(notesWaiting);
   console.log(out.join("\n"));
 }

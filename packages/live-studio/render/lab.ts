@@ -5,8 +5,10 @@ export const post = async (url, body) => {
   return response;
 };
 let said = Promise.resolve();
-export const log = (m) =>
-  (said = said.then(() => post("/log", String(m))).catch((error) => console.error(m, error)));
+const logTo = (url, m) =>
+  (said = said.then(() => post(url, String(m))).catch((error) => console.error(m, error)));
+export const log = (m) => logTo("/log", m);
+export const checkLog = (m) => logTo("/check-log", m);
 window.onerror = (m, s, l, c, e) => {
   log("ERROR " + String(e?.stack ?? (typeof m === "string" ? m : "script error")));
 };

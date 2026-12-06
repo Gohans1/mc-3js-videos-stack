@@ -81,7 +81,7 @@ export function assetRecipe(entry) {
     ...base,
     kind: "text",
     render: "text",
-    item: { kind: "text", [side]: { fx: entry.id, len: data.len } },
+    item: { kind: "text", preset: null, [side]: { fx: entry.id, len: data.len } },
     preset: data,
   };
 }
@@ -98,7 +98,7 @@ export function assetInfo(entry) {
             size: recipe.item.kind === "text" ? 56 : 160,
           }
         : recipe.render === "audio"
-          ? { gain: -12 }
+          ? { gain: 0 }
           : recipe.kind === "text"
             ? {
                 text: Object.fromEntries(

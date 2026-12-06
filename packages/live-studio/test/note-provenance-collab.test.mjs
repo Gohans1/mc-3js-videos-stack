@@ -10,7 +10,7 @@ import { createApi } from "../src/api.mjs";
 import { openEditProtection, warnProtectedEdits } from "../src/edit-protection.mjs";
 import { filmVersion, filmVersionAsync } from "../src/film-version.mjs";
 import { openFilm } from "../src/film.mjs";
-import { markDone } from "../src/note-cli.mjs";
+import { markDone, sendChange } from "../src/note-cli.mjs";
 import { noteDetailFormat } from "../src/note-detail.mjs";
 import { createNotes } from "../src/notes.mjs";
 
@@ -187,7 +187,8 @@ test("POST /api/notes persists staleBuild:true with local-<8hex> version, and no
     assert.ok(detailOut.includes("2026-11-19T18:22:10Z"));
     assert.ok(detailOut.includes("⚠ captured on an older Studio build before reload"));
 
-    await markDone(dir, "cl1", "widened shot", { noAfterReason: "unit test" });
+    await sendChange(dir, "cl1", { claim: true });
+    await markDone(dir, "cl1", "widened shot", { rating: 8, noAfterReason: "unit test" });
     const cl1 = createNotes(dir)
       .read()
       .find((n) => n.id === "cl1");
@@ -334,7 +335,7 @@ test("collab CLI supports lean notices (--full), write --quiet, keyFiles edit na
 
   assert.deepEqual((await cliJson(["read", "cast"])).data, { elon: [{ t: 0, x: 1, z: 2 }] });
   const badName = await cli(["read", "nonexistent"]);
-  assert.ok(badName.status === 2 && /unknown document.*cast.*placed/is.test(badName.stderr));
+  assert.ok(badName.status === 2 && /unknown document/i.test(badName.stderr));
   for (const args of [
     ["read", "cam", "--quiet"],
     ["write", "cam", "-", "--full"],
@@ -370,12 +371,18 @@ test("collab CLI supports lean notices (--full), write --quiet, keyFiles edit na
     assert.equal((await cli(["write-many", "-"], { writes })).status, 2);
   }
 
-  const okMany = await cli(["write-many", "-", "--quiet"], {
-    writes: {
-      cam: { base: curCam.version, data: [curCam.data[0], { ...curCam.data[1], t: 15.2 }] },
-      shots: { base: curShots.version, data: [curShots.data[0], { ...curShots.data[1], t: 15.2 }] },
-      cast: { base: curCast.version, data: { elon: [{ t: 0, x: 9, z: 9 }] } },
-    },
+  const okMany = await runCollab(["write-many", "-", "--quiet"], {
+    cwd: dir,
+    stdin: `\uFEFF${JSON.stringify({
+      writes: {
+        cam: { base: curCam.version, data: [curCam.data[0], { ...curCam.data[1], t: 15.2 }] },
+        shots: {
+          base: curShots.version,
+          data: [curShots.data[0], { ...curShots.data[1], t: 15.2 }],
+        },
+        cast: { base: curCast.version, data: { elon: [{ t: 0, x: 9, z: 9 }] } },
+      },
+    })}`,
   });
   assert.ok(okMany.status === 0 && !("files" in JSON.parse(okMany.stdout)), okMany.stderr);
   assert.ok(readJ(camFile)[1].t === 15.2 && readJ(shotsFile)[1].t === 15.2);

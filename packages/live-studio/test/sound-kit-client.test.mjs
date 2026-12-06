@@ -148,7 +148,11 @@ describe("createSoundKitController live video preview and restore safety", () =>
       pv = (id, t) => c.previewSoundInVideo(id, t);
     expect(await pv("bgm-a", { list: "beds", i: 0 })).toBe(true);
     expect(b0().name === "bgm-a" && b0().try === undefined && h.getPlaying()).toBe(true);
-    expect(vp()).toMatchObject({ active: true, originalClipName: "bgm-orig" });
+    expect(vp()).toMatchObject({
+      active: true,
+      originalClipName: "bgm-orig",
+      originalClipTry: ["alt-1"],
+    });
 
     c.handleDocMutated("notes");
     expect(h.restores.length).toBe(0);

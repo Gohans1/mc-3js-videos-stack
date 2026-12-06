@@ -5,9 +5,12 @@ import {
   type CompareVideoItem,
   type CompareVideoLayout,
   defaultCompareLayout,
+  filmNoteTime,
   type NoteCompareSource,
   pickDefaultLiteVideo,
 } from "../../src/compare-video-meta.ts";
+import type { NoteFeedback } from "../../src/note-feedback.ts";
+import { applyNoteReview } from "../../src/note-review.ts";
 import { FPS, SAME, stamp } from "../core/time.ts";
 import { compareLayoutBadge } from "../picture/compare-video-model.ts";
 import type {
@@ -65,14 +68,15 @@ export const folderHint = (path: string): string => {
   return parts.length > 1 ? `${parts.slice(0, -1).join("/")}/` : "";
 };
 
-export const STATES: readonly NoteState[] = ["open", "check", "done"];
+export const STATES: readonly NoteState[] = ["open", "fixing", "check", "done"];
 
 export const noteState = (n: Pick<Note, "state" | "done">): NoteState =>
   n.state && STATES.includes(n.state) ? n.state : n.done ? "done" : "open";
 
 const setNoteState = (n: Note, state: NoteState) => {
   n.state = state;
-  n.done = state !== "open";
+  n.done = state === "check" || state === "done";
+  if (state !== "fixing") delete n.claimedAt;
 };
 
 export const applyNoteChange = (
@@ -82,6 +86,17 @@ export const applyNoteChange = (
 ): { ok: true } | { ok: false; why: string } => {
   const keys = Object.keys(change);
   if (keys.length !== 1) return { ok: false, why: `expected 1 change key, got ${keys.join(", ")}` };
+
+  if ("review" in change) {
+    const why = applyNoteReview(n, change.review, at);
+    return why ? { ok: false, why } : { ok: true };
+  }
+
+  if ("release" in change) {
+    if (noteState(n) !== "fixing") return { ok: false, why: "This note is not being fixed" };
+    setNoteState(n, "open");
+    return { ok: true };
+  }
 
   if ("done" in change) {
     if (!change.done) {
@@ -145,82 +160,9 @@ export const applyNoteChange = (
 export const isNoteAsking = (n: Pick<Note, "fixes">, state: NoteState): boolean =>
   state === "check" && Boolean(n.fixes?.at(-1)?.ask);
 
-export interface NotePriorEntry {
-  by: "creator" | "ai";
-  text: string;
-  at: string;
-  ask?: boolean;
-  checkpoint?: string;
-  reworded?: boolean;
-}
-
-export interface NoteThreadSummary {
-  activeFix: Fix | null;
-  activeAsk: { text: string; at?: string } | null;
-  prior: NotePriorEntry[];
-}
-
-export const summarizeNoteThread = (
-  note: Pick<Note, "fixes" | "asks" | "edits">,
-  state: NoteState,
-): NoteThreadSummary => {
-  const fixes = note.fixes ?? [];
-  const asks = note.asks ?? [];
-  const edits = note.edits ?? [];
-  const lastFix = fixes.at(-1) ?? null;
-  const lastAsk = asks.at(-1) ?? null;
-
-  let activeAsk: { text: string; at?: string } | null = null;
-  let activeFix: Fix | null = null;
-
-  if (state === "open") {
-    if (lastAsk && (!lastFix || (lastAsk.at ?? "") >= (lastFix.at ?? ""))) {
-      activeAsk = lastAsk;
-    } else if (lastFix) {
-      activeFix = lastFix;
-    }
-  } else {
-    activeFix = lastFix;
-  }
-
-  const prior: NotePriorEntry[] = [
-    ...fixes
-      .filter((f) => f !== activeFix)
-      .map(
-        (f): NotePriorEntry => ({
-          by: "ai",
-          text: f.what,
-          at: f.at ?? "",
-          ask: !!f.ask,
-          checkpoint: f.checkpoint,
-        }),
-      ),
-    ...asks
-      .filter((a) => a !== activeAsk)
-      .map(
-        (a): NotePriorEntry => ({
-          by: "creator",
-          text: a.text,
-          at: a.at ?? "",
-        }),
-      ),
-    ...edits.map(
-      (e): NotePriorEntry => ({
-        by: "creator",
-        text: e.was,
-        at: e.at ?? "",
-        reworded: true,
-      }),
-    ),
-  ].toSorted((a, b) => (a.at > b.at ? 1 : a.at < b.at ? -1 : 0));
-
-  return { activeFix, activeAsk, prior };
-};
-
-export const isCreatorNeedsWork = (
-  note: Pick<Note, "fixes" | "asks" | "edits">,
-  state: NoteState,
-): boolean => state === "open" && summarizeNoteThread(note, state).activeAsk !== null;
+export { isCreatorNeedsWork, summarizeNoteThread } from "../../src/note-thread";
+export type { NotePriorEntry } from "../../src/note-thread";
+export type NoteThreadSummary = import("../../src/note-thread").NoteThreadSummary<Fix>;
 
 export const isComposeDirty = (
   compose: Compose | null,
@@ -408,6 +350,7 @@ export interface BuildNoteInput {
   shots: readonly LiteShot[];
   duration: number;
   text: string;
+  feedback?: NoteFeedback;
   pin: Pin | null;
   compareVideo: NoteCompareSource | null;
   marks: readonly Mark[];
@@ -420,9 +363,16 @@ export interface BuildNoteInput {
   phone?: boolean;
 }
 
+export const noteShotAtTime = (
+  shots: readonly LiteShot[],
+  duration: number,
+  t: number,
+  video?: NoteCompareSource | null,
+) => filmNoteTime(t, duration, video) ? shotAtTime(shots, duration, t) : null;
+
 export const buildNotePayload = (input: BuildNoteInput): Note => {
   const t = +Math.max(0, input.t).toFixed(3);
-  const shot = shotAtTime(input.shots, input.duration, t);
+  const shot = noteShotAtTime(input.shots, input.duration, input.t, input.compareVideo);
   const marks: Mark[] = input.marks.map((m) => ({
     ...m,
     pts: m.pts.slice(),
@@ -440,8 +390,8 @@ export const buildNotePayload = (input: BuildNoteInput): Note => {
     t,
     time: stamp(t),
     frame: Math.round(t * FPS),
-    shot: shot.index,
-    shotName: shot.name,
+    shot: shot?.index ?? null,
+    ...(shot ? { shotName: shot.name } : {}),
     pin: input.pin,
     ...(input.compareVideo ? { compareVideo: input.compareVideo } : {}),
     context: {
@@ -449,7 +399,7 @@ export const buildNotePayload = (input: BuildNoteInput): Note => {
       rate: input.rate,
       ...(input.muted ? { muted: true } : {}),
       ...(input.volume !== 1 ? { volume: input.volume } : {}),
-      shot: { from: shot.from, to: shot.to, into: shot.into },
+      ...(shot ? { shot: { from: shot.from, to: shot.to, into: shot.into } } : {}),
       voice: {},
       beats: [],
       view: {
@@ -459,6 +409,7 @@ export const buildNotePayload = (input: BuildNoteInput): Note => {
       },
     },
     text: input.text.trim(),
+    ...input.feedback,
     done: false,
     ...(marks.length ? { marks } : {}),
     ...(range ? { range } : {}),
@@ -470,15 +421,17 @@ const lastFixAt = (n: Note) => n.fixes?.at(-1)?.at ?? n.at ?? "";
 export interface GroupedNotes {
   check: Note[];
   asking: Note[];
+  fixing: Note[];
   open: Note[];
   done: Note[];
-  counts: { all: number; check: number; asking: number; open: number; done: number };
+  counts: Record<NoteState | "all" | "asking", number>;
   marks: ScrubberMark[];
 }
 
 export const filterAndGroupNotes = (notes: readonly Note[]): GroupedNotes => {
   const check: Note[] = [];
   const asking: Note[] = [];
+  const fixing: Note[] = [];
   const open: Note[] = [];
   const done: Note[] = [];
 
@@ -488,6 +441,8 @@ export const filterAndGroupNotes = (notes: readonly Note[]): GroupedNotes => {
     else if (st === "check") {
       if (isNoteAsking(n, st)) asking.push(n);
       else check.push(n);
+    } else if (st === "fixing") {
+      fixing.push(n);
     } else {
       open.push(n);
     }
@@ -495,6 +450,7 @@ export const filterAndGroupNotes = (notes: readonly Note[]): GroupedNotes => {
 
   check.sort((a, b) => a.t - b.t);
   asking.sort((a, b) => a.t - b.t);
+  fixing.sort((a, b) => a.t - b.t);
   open.sort((a, b) => a.t - b.t);
   done.sort((a, b) => (lastFixAt(a) < lastFixAt(b) ? 1 : -1));
 
@@ -515,12 +471,14 @@ export const filterAndGroupNotes = (notes: readonly Note[]): GroupedNotes => {
   return {
     check,
     asking,
+    fixing,
     open,
     done,
     counts: {
       all: notes.length,
       check: check.length,
       asking: asking.length,
+      fixing: fixing.length,
       open: open.length,
       done: done.length,
     },
@@ -566,9 +524,7 @@ export const resolveNoteMedia = (
       ? `/api/note-img/${note.id}_crop.jpg`
       : (queued?.crop ?? null);
   const refs = Array.isArray(note.refs)
-    ? note.refs
-        .map((r) => noteImgUrl(r))
-        .filter((u): u is string => u !== null)
+    ? note.refs.map((r) => noteImgUrl(r)).filter((u): u is string => u !== null)
     : (queued?.refs ?? []);
   const fix = latestEvidenceFix(note.fixes);
   const after = fix ? noteImgUrl(fix.after) : null;
@@ -617,10 +573,10 @@ export const pinShortLabel = (what: string | undefined | null): string | null =>
 };
 
 export const noteShotTitle = (
-  shot: number,
+  shot: number | null,
   shotName?: string,
 ): { primary: string; secondary: string | null; full: string } => {
-  const primary = `Shot ${shot}`;
+  const primary = shot == null ? "No film shot" : `Shot ${shot}`;
   const secondary = shotName?.trim() || null;
   return {
     primary,

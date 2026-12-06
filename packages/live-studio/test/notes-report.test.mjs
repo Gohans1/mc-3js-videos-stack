@@ -8,7 +8,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { feedbackForSave, hasFeedback, withFeedbackShortcut } from "../app/notes/feedback.ts";
 import { lessonsFor } from "../src/lessons.mjs";
+import { NoteIn } from "../src/note-input.mjs";
 
 const REPORT = join(dirname(fileURLToPath(import.meta.url)), "../notes.mjs");
 const note = (id, t, at, extra = {}) => ({
@@ -174,15 +176,75 @@ test("--limit, --sort, and invalid flags validate before touching film files", (
   const ids = (txt) => [...txt.matchAll(/^#\d+ (\w+) /gm)].map((m) => m[1]);
   assert.deepEqual(ids(report(dir, "--sort", "back")), ["c", "a", "b"]);
   assert.deepEqual(ids(report(dir, "--sort", "film")), ["b", "c", "a"]);
-  assert.match(
-    report(dir, "--limit", "1"),
-    /\(showing 1; 1 back to you\).*\.\.\. 2 more open notes hidden/s,
-  );
+  assert.match(report(dir, "--limit", "1"), /Page 1\/3.*bun run notes --limit 1 --page 2/s);
 
-  for (const args of [["--sort", "priority"], ["--limit", "-1"], ["a", "--shot", "1"], ["-1"]]) {
+  for (const args of [
+    ["--sort", "priority"],
+    ["--limit", "-1"],
+    ["--limit", "0"],
+    ["--page", "0"],
+    ["--type", "bad"],
+    ["--rating", "11"],
+    ["--within", "1"],
+    ["--from", "4", "--to", "3"],
+    ["a", "--shot", "1"],
+    ["-1"],
+  ]) {
     const r = spawnSync("bun", [REPORT, ...args], { cwd: tmpdir(), encoding: "utf8" });
     assert.equal(r.status, 2, args.join(" "));
   }
+});
+
+test("fixing work timers, --near boundaries, feedback filters, review history, and NoteIn intake work end-to-end", () => {
+  const claimedAt = new Date(Date.now() - 65_000).toISOString();
+  const dir = film([
+    note("a", 0.3, "2026-11-01", { state: "fixing", claimedAt }),
+    note("b", 0.5, "2026-11-02", {
+      state: "done",
+      types: ["transition"],
+      rating: 8,
+      refDirection: "more",
+      keyAction: true,
+      fixes: [
+        {
+          what: "first",
+          rating: 5,
+          work: { startedAt: "2026-11-06T10:00:00Z", elapsedMs: 93_000 },
+          review: { rating: 9, text: "Smooth", at: "2026-11-05" },
+          at: "2026-11-04",
+        },
+      ],
+    }),
+    note("c", 0.299, "2026-11-03", { type: "sfx", state: "check" }),
+  ]);
+  const fixing = report(dir, "--state", "fixing");
+  assert.match(fixing, /^#1 a .*\[fixing · \d+:\d\d\]/m);
+  assert.match(report(dir, "a"), /^work in progress: \d+:\d\d/m);
+  assert.match(report(dir, "b"), /^work: 1:33/m);
+  assert.deepEqual(
+    JSON.parse(report(dir, "--near", "0.4", "--within", "0.1", "--json")).notes.map((n) => n.id),
+    ["a", "b"],
+  );
+  const rev = report(dir, "--type", "transition", "--rating", "8", "--review-rating", "9");
+  assert.match(rev, /^#2 b .*\[Transition, 8\/10, .*Last review 9\/10, .*done\]/m);
+  assert.equal(
+    JSON.parse(report(dir, "--type", "sfx", "--state", "check", "--json")).notes[0].id,
+    "c",
+  );
+
+  assert.equal(hasFeedback({}), false);
+  assert.deepEqual(feedbackForSave({ rating: 10 }, "reference"), {
+    rating: 10,
+    purpose: "reference",
+  });
+  assert.equal(hasFeedback(withFeedbackShortcut({}, { kind: "rating", rating: 10 })), true);
+  assert.equal(NoteIn.safeParse({ note: { id: "x", t: 3, text: "   " } }).success, false);
+  assert.equal(
+    NoteIn.parse({
+      note: { id: "x", t: 3, text: " ", purpose: "reference", refTemplate: "match-transition" },
+    }).note.text,
+    "Reference focus · Match the transition",
+  );
 });
 
 test("notes CLI surfaces project, global, and nested subfolder lessons with activity reporting", async () => {

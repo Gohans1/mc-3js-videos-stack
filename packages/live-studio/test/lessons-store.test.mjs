@@ -353,6 +353,58 @@ test("deleteLesson deletes file with base tag, ignores stale in-flight GET, and 
   assert.equal(lessons.getState().open, "all:walk.md");
 });
 
+test("undo restores the latest text typed while deleting a lesson", async () => {
+  const key = "all:walk.md";
+  lessons.setState((s) => ({
+    ...s,
+    files: [{ key, scope: "all", path: "walk.md", tag: "t1", text: "# Walk\n" }],
+    edits: {},
+    seen: { [key]: { tag: "t1", text: "# Walk\n" } },
+    open: key,
+  }));
+  const deleting = Promise.withResolvers();
+  deleteHandler = () => deleting.promise;
+  const removing = deleteLesson(key);
+  typeLesson(key, "# Last edit before removal\n");
+  deleting.resolve(Response.json({ removed: true }));
+  const result = await removing;
+  assert.equal(result.kind, "removed");
+  postHandler = async () => Response.json({ tag: "restored" });
+  assert.equal(await result.restore(), true);
+  assert.equal(posted.at(-1).text, "# Last edit before removal\n");
+});
+
+test("undo restores the saved lesson and retains an oversized draft separately", async () => {
+  const key = "all:walk.md";
+  const saved = "# Walk\n";
+  lessons.setState({
+    files: [{ key, scope: "all", path: "walk.md", tag: "t1", text: saved }],
+    edits: {},
+    open: key,
+  });
+  const deletion = Promise.withResolvers();
+  deleteHandler = () => deletion.promise;
+  const removing = deleteLesson(key);
+  const oversized = "x".repeat(LESSON_TEXT_MAX + 1);
+  typeLesson(key, oversized);
+  deletion.resolve(Response.json({ removed: true }));
+  const result = await removing;
+  assert.equal(result.kind, "removed");
+  assert.equal(lessons.getState().edits[key]?.text.length, oversized.length);
+  newLesson("Walk", "all");
+  assert.equal(lessons.getState().open, key);
+  assert.equal(lessons.getState().edits[key]?.text.length, oversized.length);
+  assert.equal(posted.length, 0);
+  postHandler = async ({ text }) =>
+    text.length > LESSON_TEXT_MAX
+      ? Response.json({ error: "too long" }, { status: 400 })
+      : Response.json({ tag: "restored" });
+  assert.equal(await result.restore(), true);
+  assert.equal(posted.at(-1).text, saved);
+  assert.equal(lessons.getState().edits[key]?.base, "restored");
+  assert.equal(JSON.parse(localStorage.getItem("lessonDrafts"))[key].text, oversized);
+});
+
 test("deleteLesson surfaces 409 conflict without losing newer AI changes", async () => {
   lessons.setState((s) => ({
     ...s,

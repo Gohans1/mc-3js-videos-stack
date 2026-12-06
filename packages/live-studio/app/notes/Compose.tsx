@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 
 import { EASE_OUT } from "../components/Motion";
 import { PHONE } from "../core/device";
-import { get, noteFocus, useStudio } from "../core/store";
+import { noteFocus, useStudio } from "../core/store";
 import { rangeText, stamp } from "../core/time";
 import { inOutAt } from "../timeline/inout";
 import {
@@ -48,17 +48,17 @@ import {
   resolveHeightRange,
   shouldAnimateEnter,
 } from "./compose-motion";
-import { INK_KEYS, setInk, toolsOpen } from "./ink";
+import { feedbackShortcut, feedbackText, hasFeedback, withFeedbackShortcut } from "./feedback";
+import { FeedbackFields } from "./FeedbackFields";
 import { modKeyLabel, noteShotTitle, pinShortLabel } from "./note-card-meta";
 import { AskCallout } from "./note-parts";
-import { cancelNote, saveNote, setDraft } from "./notes";
-import { PinDrawToolbar } from "./PinTools";
+import { cancelNote, saveNote, setDraft, setNoteFeedback } from "./notes";
 import { addRefs, REFS_MAX, removeRef } from "./refs";
 import {
   type Compose as ComposeSpec,
-  isComposeDirty,
   noteComposeOf,
   noteDraftOf,
+  noteFeedbackOf,
   noteRefsOf,
   noteSavingOf,
   type StageAnchor,
@@ -72,9 +72,7 @@ interface ExitState extends ComposeExitSnapshot {
 }
 
 type ComposePresence =
-  | { kind: "idle" }
-  | { kind: "open"; compose: ComposeSpec }
-  | { kind: "exiting"; exit: ExitState };
+  { kind: "idle" } | { kind: "open"; compose: ComposeSpec } | { kind: "exiting"; exit: ExitState };
 
 export function Compose({
   inline = false,
@@ -102,6 +100,7 @@ export function Compose({
   const rawCompose = useStudio(noteComposeOf),
     noteSaving = useStudio(noteSavingOf),
     draft = useStudio(noteDraftOf),
+    feedback = useStudio(noteFeedbackOf),
     drawn = useStudio((s) => s.inkSaid),
     refs = useStudio(noteRefsOf),
     notes = useStudio((s) => s.notes);
@@ -411,10 +410,7 @@ export function Compose({
     if (!shownCompose && !compose) onIdle?.();
   }, [shownCompose, compose, onIdle]);
 
-  const [clickedFor, setClickedFor] = useState<unknown>(null),
-    pin = shownCompose?.pin;
-  const drawKeys =
-    !PHONE && shownCompose?.kind === "create" && !!pin && clickedFor !== shownCompose;
+  const [clickedFor, setClickedFor] = useState<ComposeSpec | null>(null);
   // A phone keyboard doesn't report which key it pressed: its Enter only shows up as a line break arriving. Listened to on the
   // element itself: React's onBeforeInput is its own event, built from keypress and textInput, and never says insertLineBreak
   useEffect(() => {
@@ -438,7 +434,6 @@ export function Compose({
   const isEdit = shownCompose.kind === "edit",
     editNote = isEdit ? notes.find((x) => x.id === shownCompose.id) : undefined,
     editAsk = editNote?.asks?.at(-1),
-    coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
     shownRefs = exitState ? exitState.refs : refs,
     shownDraft = exitState ? exitState.draft : draft,
     shownDrawn = exitState ? exitState.drawn : drawn,
@@ -453,6 +448,19 @@ export function Compose({
   const where = isEdit
     ? `Editing note · ${shownCompose.time} · ${shotText}`
     : `${stamp(shownCompose.t)} · ${shotText}${compareVideoName ? ` · ${compareVideoName}` : ""}${shownCompose.pin ? ` · ${shownCompose.pin.what}` : ""}`;
+  const editFeedback = editNote ? feedbackText(editNote) : "";
+  const sourceCategory =
+    shownCompose.kind === "create" ? shownCompose.compareVideo?.category : undefined;
+  const dirty = Boolean(shownDraft.trim() || hasFeedback(feedback));
+  const applyFeedbackKey = (e: React.KeyboardEvent) => {
+    if (isEdit || noteSaving || !open || e.defaultPrevented) return false;
+    const shortcut = feedbackShortcut(e.nativeEvent);
+    if (!shortcut) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) setNoteFeedback(withFeedbackShortcut(feedback, shortcut, sourceCategory));
+    return true;
+  };
   const locationHeader = stage ? (
     <div
       onPointerDown={draggableHeader ? onDragHeaderPointerDown : undefined}
@@ -555,6 +563,7 @@ export function Compose({
       <div
         ref={cardRef}
         onKeyDown={(e) => {
+          if (applyFeedbackKey(e)) return;
           if (
             e.key !== "Escape" ||
             e.defaultPrevented ||
@@ -595,7 +604,6 @@ export function Compose({
         )}
       >
         {!scrollLocation && locationHeader}
-        {stage && <PinDrawToolbar hasPin={shownCompose.kind === "create" && !!shownCompose.pin} />}
         <div
           className={cn(
             "min-h-0 flex-1 overflow-y-auto overscroll-contain",
@@ -603,6 +611,15 @@ export function Compose({
           )}
         >
           {scrollLocation && locationHeader}
+          {!isEdit && (
+            <FeedbackFields
+              feedback={feedback}
+              onChange={setNoteFeedback}
+              disabled={noteSaving || !!exiting}
+              sourceCategory={sourceCategory}
+            />
+          )}
+          {editFeedback && <p className="text-muted-foreground mb-1.5 text-xs">{editFeedback}</p>}
           {shownDrawn &&
             (stage ? (
               <Badge variant="ink" className="mb-2">
@@ -663,12 +680,13 @@ export function Compose({
             name="note"
             aria-label="Note"
             aria-describedby={hintId}
+            aria-required={!isEdit && !hasFeedback(feedback)}
             placeholder={
-              drawKeys
-                ? "Type… or press 1–4 to draw"
-                : isEdit || PHONE || coarse
-                  ? "Type…"
-                  : `Type… or paste a picture (${modKeyLabel()}V)`
+              isEdit
+                ? "Type…"
+                : hasFeedback(feedback)
+                  ? "Add details (optional)"
+                  : "Write a note or select a field"
             }
             enterKeyHint="done"
             autoComplete="off"
@@ -677,6 +695,8 @@ export function Compose({
             onFocus={(e) => {
               if (scrollLocation)
                 e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              if (e.relatedTarget && cardRef.current?.contains(e.relatedTarget))
+                setClickedFor(shownCompose);
             }}
             onChange={(e) => setDraft(e.target.value)}
             onPaste={(e) => {
@@ -689,18 +709,12 @@ export function Compose({
             onKeyDown={(e) => {
               e.stopPropagation();
               if (
-                drawKeys &&
+                shownCompose.pin &&
                 !shownDraft &&
-                /^[1-4]$/.test(e.key) &&
-                !e.ctrlKey &&
-                !e.metaKey &&
-                !e.altKey &&
-                toolsOpen(get())
-              ) {
-                e.preventDefault();
-                setInk(INK_KEYS[+e.key - 1]);
+                clickedFor !== shownCompose &&
+                applyFeedbackKey(e)
+              )
                 return;
-              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 saveNote();
@@ -824,14 +838,7 @@ export function Compose({
                 <Button
                   size="md"
                   className="min-w-24"
-                  disabled={
-                    noteSaving ||
-                    !isComposeDirty(
-                      shownCompose,
-                      shownDraft,
-                      Boolean(shownDrawn) || shownRefs.length > 0,
-                    )
-                  }
+                  disabled={noteSaving || !dirty}
                   onClick={saveNote}
                 >
                   {noteSaving ? "Saving…" : isEdit ? "Save" : "Add note"}
@@ -843,14 +850,7 @@ export function Compose({
               <Button
                 size={PHONE ? "phone-cta" : "md"}
                 className="upright:flex-1 sm:min-w-24"
-                disabled={
-                  noteSaving ||
-                  !isComposeDirty(
-                    shownCompose,
-                    shownDraft,
-                    Boolean(shownDrawn) || shownRefs.length > 0,
-                  )
-                }
+                disabled={noteSaving || !dirty}
                 onClick={saveNote}
               >
                 {noteSaving ? "Saving…" : isEdit ? "Save" : "Add note"}
@@ -923,11 +923,12 @@ export function StageNoteComposer() {
   const [anchor, setAnchor] = useState<StageAnchor>({ x: 0.5, y: 0.85 });
   const [originKey, setOriginKey] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ dx: 0, dy: 0 });
-  const [dims, setDims] = useState({
-    viewSize: { width: 800, height: 500 },
-    stageRect: { left: 0, top: 0, width: 800, height: 500 },
-    cardSize: { width: 416, height: 220 },
-  });
+  const [dims, setDims] = useState<{
+    viewSize: { width: number; height: number };
+    stageRect: { left: number; top: number; width: number; height: number };
+    cardSize: { width: number; height: number };
+  } | null>(null);
+  const hasDims = dims !== null;
 
   const liveAnchor =
     active && rawCompose?.kind === "create"
@@ -957,6 +958,7 @@ export function StageNoteComposer() {
   }
 
   useLayoutEffect(() => {
+    if (!renderChild) return;
     const host = hostRef.current;
     const viewEl = host?.parentElement;
     const stageEl = viewEl?.firstElementChild as HTMLElement | null;
@@ -985,6 +987,7 @@ export function StageNoteComposer() {
       };
       setDims((prev) => {
         if (
+          prev &&
           prev.viewSize.width === viewSize.width &&
           prev.viewSize.height === viewSize.height &&
           prev.stageRect.left === stageRect.left &&
@@ -1007,17 +1010,18 @@ export function StageNoteComposer() {
     if (stageEl) ro.observe(stageEl);
     if (boxRef.current) ro.observe(boxRef.current);
     return () => ro.disconnect();
-  }, [renderChild, originKey]);
+  }, [renderChild, hasDims, originKey]);
 
-  const placement = renderChild
-    ? computeStageComposerPos({
-        anchor: liveAnchor ?? anchor,
-        stageRect: dims.stageRect,
-        viewSize: dims.viewSize,
-        cardSize: dims.cardSize,
-        offset: dragOffset,
-      })
-    : null;
+  const placement =
+    renderChild && dims
+      ? computeStageComposerPos({
+          anchor: liveAnchor ?? anchor,
+          stageRect: dims.stageRect,
+          viewSize: dims.viewSize,
+          cardSize: dims.cardSize,
+          offset: dragOffset,
+        })
+      : null;
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
@@ -1059,6 +1063,7 @@ export function StageNoteComposer() {
 
   const onIdle = useCallback(() => {
     setRenderChild(false);
+    setDims(null);
   }, []);
 
   return (

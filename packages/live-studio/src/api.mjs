@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
-import { brotliCompress, constants as zlibConsts, gzip } from "node:zlib";
+import { brotliCompress, constants as zlibConsts } from "node:zlib";
 
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
@@ -14,15 +14,23 @@ import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import * as z from "zod";
 
+import { parseFileJson } from "./file-json.ts";
 import { LOCAL as PROP_VAULT } from "../../../scripts/vault.mjs";
 import { JevRunError } from "../../clip-catalog/jev.ts";
 import { Activity, createActivity } from "./activity.mjs";
+import { AUDIO_IMPORT_PATH, mountAudioAssets } from "./audio-assets.mjs";
 import { CLI_CATEGORIES, CLI_COMMANDS } from "./cli-catalog.ts";
 import { CliRunHttpError, createCliRunner, scanCliContext } from "./cli-runner.ts";
 import { CliTemplateUpsertSchema, openCliTemplates } from "./cli-templates.ts";
-import { mountCollaboration } from "./collaboration-api.mjs";
+import { createDraftTracker, mountCollaboration } from "./collaboration-api.mjs";
+import { openEventJournal } from "./edit-protection.mjs";
 import {
-  isValidCompareVideoPath,
+  atomicWriteManySync,
+  backupBeforeSchemaUpgrade,
+  SchemaVersionTooNewError,
+  withFileLockSync,
+} from "./safe-fs.mjs";
+import {
   listCompareVideos,
   probeCompareVideo,
   resolveCompareVideoFile,
@@ -43,12 +51,19 @@ import {
 } from "./lesson-inspector.mjs";
 import { writeLessonJson } from "./lesson-settings.mjs";
 import { LESSON_PATH_MAX, LESSON_TEXT_MAX } from "./lesson-template.ts";
-import { noteNumbers } from "./notes.mjs";
+import { NoteChange, NoteIn } from "./note-input.mjs";
+import { NOTE_OPERATION_HEADER, parseNoteOperationId } from "./note-operation.ts";
+import { createNoteImageHandler } from "./note-thumb.mjs";
+import { createNotesGetHandler } from "./notes-query.mjs";
+import { noteForRead } from "./notes.mjs";
+import { createBrotliJsonSlot, pickEncoding } from "./json-slot.mjs";
 import { openFilmLut, openFilmResource, openOpenFilm } from "./openfilm.mjs";
 import { createPortsService } from "./ports.mjs";
 import { openPropLibrary } from "./prop-library.ts";
+import { mountSoundJev } from "./sound-jev-api.mjs";
 import { mountSoundKit } from "./sound-kit-api.mjs";
 import { openSoundKit } from "./sound-kit.mjs";
+import { planWavSlice, readWavSlice } from "./sound.mjs";
 import { openVoiceLibrary } from "./voice-library.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
 import {
@@ -93,30 +108,6 @@ const MIME = {
   ".srt": "text/plain; charset=utf-8",
   ".jar": "application/java-archive",
 };
-const jpeg = z.string().startsWith("data:image/jpeg;base64,/9j/").nullish();
-const NoteCompareVideo = z.object({
-  path: z.string().min(1).max(300).refine(isValidCompareVideoPath, "Invalid compare video path"),
-  category: z.enum(["compare", "render", "reference"]),
-  layout: z.enum(["hstack", "vstack", "single"]),
-  startSec: z.number().finite().nonnegative().optional(),
-});
-const NoteIn = z.object({
-  note: z.looseObject({
-    id: z.string().regex(/^[a-z0-9]+$/),
-    t: z.number().refine(Number.isFinite),
-    text: z.string(),
-    staleBuild: z.boolean().optional(),
-    compareVideo: NoteCompareVideo.optional(),
-  }),
-  img: jpeg,
-  crop: jpeg,
-  strip: jpeg,
-  frames: z
-    .array(z.object({ t: z.number().refine(Number.isFinite), img: jpeg }))
-    .max(8)
-    .optional(),
-  refs: z.array(z.string().startsWith("data:image/jpeg;base64,/9j/")).max(6).optional(),
-});
 const LessonScope = z.enum(["film", "all"]).default("all");
 const LessonSave = z.object({
   scope: LessonScope,
@@ -129,27 +120,6 @@ const LessonDelete = z.object({
   path: z.string().max(LESSON_PATH_MAX),
   base: z.string().nullable(),
 });
-const NoteChange = z.object({
-  text: z.string().optional(),
-  remove: z.boolean().optional(),
-  restore: z.boolean().optional(),
-  done: z.boolean().optional(),
-  fix: z
-    .looseObject({
-      what: z.string(),
-      ask: z.boolean().optional(),
-      after: z.string().optional(),
-      afterData: z.string().optional(),
-      noAfterReason: z.string().optional(),
-      t: z.number().finite().nonnegative().optional(),
-      cam: z.looseObject({}).optional(),
-    })
-    .optional(),
-  approve: z.literal(true).optional(),
-  again: z.string().optional(),
-  remember: z.enum(["film", "all"]).nullable().optional(),
-  learned: z.object({ what: z.string() }).optional(),
-});
 const Choose = z.object({ group: z.string().min(1), set: z.string(), gain: z.number().optional() });
 const FilmChange = z.object({ ratio: z.enum(RATIOS) });
 const PageProblems = z.object({ problems: z.array(z.string()) });
@@ -158,6 +128,9 @@ const SoundMeasure = z.object({
   list: z.enum(["beds", "sfx"]),
   i: z.number().int().nonnegative(),
   data: SoundTimeline,
+});
+const SfxPeaksBatch = z.object({
+  names: z.array(z.string().min(1).max(256)).max(512),
 });
 const CamSave = z.object({ base: z.string(), data: z.array(z.looseObject({})) });
 const ShotsSave = CamSave;
@@ -182,8 +155,115 @@ const VoiceUseTry = z.object({
   takeId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
   tryFile: z.string().regex(/^[A-Za-z0-9_-]{1,120}\.(mp3|wav)$/),
 });
-const PACKED = /\.(png|jpe?g|webp|avif|gif|webm|mp3|mp4|m4a|ogg|opus|flac|woff2|ktx2)$/i;
+export const PACKED =
+  /\.(png|jpe?g|webp|avif|gif|webm|mp3|mp4|m4a|ogg|opus|flac|wav|woff2|ktx2|zip|jar|glb|wasm)$/i;
 const PACK_MAX = 16 * 1024 * 1024;
+export const PACKED_MAX_ENTRIES = 400;
+export const PACKED_MAX_BYTES = 24 * 1024 * 1024;
+export const PACKED_ENTRY_MAX_BYTES = 8 * 1024 * 1024;
+
+export const createPackedCache = ({
+  maxEntries = PACKED_MAX_ENTRIES,
+  maxBytes = PACKED_MAX_BYTES,
+  maxEntryBytes = PACKED_ENTRY_MAX_BYTES,
+} = {}) => {
+  const entries = new Map();
+  const inFlight = new Map();
+  let packedBytes = 0;
+
+  const removeEntry = (key) => {
+    const prev = entries.get(key);
+    if (!prev) return false;
+    entries.delete(key);
+    packedBytes -= prev.bytes;
+    return true;
+  };
+
+  const set = (key, value) => {
+    const bytes = value ? value.byteLength : 0;
+    if (bytes > maxEntryBytes || bytes > maxBytes) {
+      removeEntry(key);
+      return false;
+    }
+    removeEntry(key);
+    while (entries.size > 0 && (entries.size >= maxEntries || packedBytes + bytes > maxBytes)) {
+      const oldestKey = entries.keys().next().value;
+      removeEntry(oldestKey);
+    }
+    if (maxEntries <= 0 || packedBytes + bytes > maxBytes) return false;
+    entries.set(key, { value, bytes });
+    packedBytes += bytes;
+    return true;
+  };
+
+  const get = (key) => {
+    const entry = entries.get(key);
+    if (entry !== undefined) {
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.value;
+    }
+    return inFlight.get(key);
+  };
+
+  const has = (key) => entries.has(key) || inFlight.has(key);
+
+  const del = (key) => {
+    const hadPending = inFlight.delete(key);
+    const hadEntry = removeEntry(key);
+    return hadPending || hadEntry;
+  };
+
+  const getOrLoad = (key, load) => {
+    if (entries.has(key)) {
+      const entry = entries.get(key);
+      entries.delete(key);
+      entries.set(key, entry);
+      return Promise.resolve(entry.value);
+    }
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    let promise;
+    promise = Promise.resolve()
+      .then(load)
+      .then(
+        (value) => {
+          if (inFlight.get(key) === promise) {
+            inFlight.delete(key);
+            set(key, value);
+          }
+          return value;
+        },
+        (err) => {
+          if (inFlight.get(key) === promise) inFlight.delete(key);
+          throw err;
+        },
+      );
+    inFlight.set(key, promise);
+    return promise;
+  };
+
+  const clear = () => {
+    inFlight.clear();
+    entries.clear();
+    packedBytes = 0;
+  };
+
+  return {
+    get,
+    has,
+    set,
+    delete: del,
+    getOrLoad,
+    clear,
+    get size() {
+      return entries.size;
+    },
+    get bytes() {
+      return packedBytes;
+    },
+  };
+};
 
 export const createApi = (
   film,
@@ -219,56 +299,33 @@ export const createApi = (
     cliTemplates,
     cliContextOpts,
     propVault = PROP_VAULT,
+    writeManyFiles = atomicWriteManySync,
+    packedCache = createPackedCache(),
   },
 ) => {
+  const drafts = createDraftTracker();
+  const journal = film?.PROJECT ? openEventJournal(film.PROJECT) : null;
   const portsService = ports ?? createPortsService({ repoRoot: film?.PROJECT, selfPort: port });
   const runner = cliRunner ?? createCliRunner(film, cliContextOpts);
   const templates = cliTemplates ?? openCliTemplates();
-  const packed = new Map(),
-    toBr = promisify(brotliCompress),
-    toGzip = promisify(gzip);
+  const packed = packedCache,
+    toBr = promisify(brotliCompress);
   let voiceCache = null;
-  const pickEncoding = (raw) => {
-    let hasGzip = false;
-    for (const part of String(raw ?? "")
-      .toLowerCase()
-      .split(",")) {
-      const [nameRaw, ...params] = part.trim().split(";");
-      const name = nameRaw?.trim();
-      if (name !== "br" && name !== "gzip") continue;
-      if (params.some((p) => /^q\s*=\s*0+(?:\.0*)?$/.test(p.trim()))) continue;
-      if (name === "br") return "br";
-      hasGzip = true;
-    }
-    return hasGzip ? "gzip" : "";
-  };
   const squeeze = async (c, buf, tag, memoize = true) => {
     const how = pickEncoding(c.req.header("accept-encoding"));
     c.header("vary", "accept-encoding");
     if (!how) return buf;
     const brQuality = memoize ? (buf.length > 262_144 ? 5 : 9) : 4;
-    const compress = () =>
-      (how === "br"
-        ? toBr(buf, { params: { [zlibConsts.BROTLI_PARAM_QUALITY]: brQuality } })
-        : toGzip(buf)
-      ).then((small) => (small.length < buf.length * 0.9 ? small : null));
-    let small;
-    if (memoize) {
-      const key = how + tag;
-      if (!packed.has(key)) {
-        if (packed.size >= 400) packed.delete(packed.keys().next().value);
-        packed.set(
-          key,
-          compress().catch((err) => {
-            packed.delete(key);
-            throw err;
-          }),
-        );
+    const compress = () => {
+      if (how === "gzip") {
+        const small = Bun.gzipSync(buf, { level: 1 });
+        return Promise.resolve(small.length < buf.length * 0.9 ? small : null);
       }
-      small = await packed.get(key);
-    } else {
-      small = await compress();
-    }
+      return toBr(buf, { params: { [zlibConsts.BROTLI_PARAM_QUALITY]: brQuality } }).then(
+        (small) => (small.length < buf.length * 0.9 ? small : null),
+      );
+    };
+    const small = memoize ? await packed.getOrLoad(how + tag, compress) : await compress();
     if (!small) return buf;
     c.header("content-encoding", how);
     return small;
@@ -392,6 +449,34 @@ export const createApi = (
     c.header("cache-control", "no-store");
     return c.json(data);
   };
+  const jsonSlots = new Map();
+  const freshJson = (c, key, data, opts) => {
+    let slot = jsonSlots.get(key);
+    if (!slot) {
+      slot = createBrotliJsonSlot(opts);
+      jsonSlots.set(key, slot);
+    }
+    const rawStr = JSON.stringify(data);
+    return slot(
+      c,
+      (entry) => entry.rawStr === rawStr,
+      () => Buffer.from(rawStr),
+      { rawStr },
+    );
+  };
+  const refJson = (c, key, ref, opts) => {
+    let slot = jsonSlots.get(key);
+    if (!slot) {
+      slot = createBrotliJsonSlot(opts);
+      jsonSlots.set(key, slot);
+    }
+    return slot(
+      c,
+      (entry) => entry.ref === ref && entry.version === ref.version,
+      () => Buffer.from(JSON.stringify(ref)),
+      { ref, version: ref.version },
+    );
+  };
   const safeErr = (e, fallback = "Audio processing failed") =>
     String(e?.message || fallback)
       .replace(
@@ -456,7 +541,7 @@ export const createApi = (
         }
       }
       if (!head && pack && !range && size <= PACK_MAX)
-        return c.body(await squeeze(c, readFileSync(file), tag));
+        return c.body(await squeeze(c, readFileSync(file), `${file}\0${tag}`));
     }
     const m = /^bytes=(\d*)-(\d*)$/.exec((range ?? "").trim());
     if (m && (m[1] || m[2])) {
@@ -495,13 +580,15 @@ export const createApi = (
           film.PROJECT,
           film.pkg?.["live-studio"] ??
             (existsSync(openfilmPackage)
-              ? JSON.parse(readFileSync(openfilmPackage, "utf8"))["live-studio"]
+              ? parseFileJson(readFileSync(openfilmPackage, "utf8"))["live-studio"]
               : {}) ??
             {},
         )
       : null);
   app.get("/_openfilm/*", (c) => openFilmResource(c.req.raw) ?? c.notFound());
-  app.get("/api/openfilm", (c) => (openfilm ? c.json(openfilm.read()) : noSound(c)));
+  app.get("/api/openfilm", (c) =>
+    openfilm ? freshJson(c, "openfilm", openfilm.read()) : noSound(c),
+  );
   app.post(
     "/api/openfilm",
     bodyLimit({ maxSize: 20 * 1024 * 1024 }),
@@ -509,7 +596,7 @@ export const createApi = (
     (c) => {
       try {
         const { base, data } = c.req.valid("json"),
-          result = openfilm.write(base, data);
+          result = openfilm.write(base, data, { actor: "person" });
         return result.conflict
           ? c.json(result, 409)
           : result.problems
@@ -560,6 +647,7 @@ export const createApi = (
       );
     const tags = currentTags();
     const bootJson = JSON.stringify({
+      projectId: film.PROJECT ? voiceProjectId(film.PROJECT) : undefined,
       film: filmMeta(),
       contract: film.contract?.() ?? { files: [] },
       hasPageProblems: film.hasPageProblems?.() ?? false,
@@ -606,6 +694,7 @@ export const createApi = (
   app.get("/api/events", (c) =>
     streamSSE(c, async (stream) => {
       // Hono tells only the listeners it already has when a page leaves, so listen before the first write can wait on it
+      const clientId = c.req.query("clientId")?.trim() || null;
       const gone = new Promise((done) => {
         stream.onAbort(done);
         if (stream.aborted) done();
@@ -616,6 +705,8 @@ export const createApi = (
       await gone;
       clearInterval(alive);
       events.delete(stream);
+      if (clientId) drafts.clear(clientId);
+      if (events.size === 0) drafts.clearAll();
     }),
   );
   const jsonBodyLimit = (maxSize, label) =>
@@ -636,6 +727,7 @@ export const createApi = (
   const notesPostBodyLimit = jsonBodyLimit(24 * 1024 * 1024, "24 MB");
   app.on("POST", ["/api/*", "/notes/*"], (c, next) => {
     if (
+      c.req.path === AUDIO_IMPORT_PATH ||
       c.req.path === "/api/voice/playground/voice-changer" ||
       c.req.path === "/api/voice/playground/clones" ||
       c.req.path === "/api/voice/playground/stt" ||
@@ -648,15 +740,19 @@ export const createApi = (
       return notesPostBodyLimit(c, next);
     return defaultPostBodyLimit(c, next);
   });
+  mountAudioAssets(app, { film, playground: voicePlayground, vault: propVault, send });
 
-  app.get("/api/notes", (c) => {
-    const dir = film.dir ?? film.PROJECT;
-    if (dir) {
-      const nums = {};
-      for (const [id, v] of noteNumbers(dir)) if (!v.gone) nums[id] = v.n;
-      c.header("x-note-numbers", JSON.stringify(nums));
-    }
-    return fresh(c, film.notes.read());
+  const handleNotesGet = createNotesGetHandler({
+    getDir: () => film.dir ?? film.PROJECT,
+    readNotes: () => film.notes?.read?.() ?? [],
+    getStamp: typeof film.notes?.stamp === "function" ? () => film.notes.stamp() : null,
+  });
+  app.get("/api/notes", handleNotesGet);
+  app.get("/api/notes/:id{[a-z0-9]+}", (c) => {
+    const id = c.req.param("id");
+    const hit = film.notes?.read?.().find((n) => n?.id === id);
+    if (!hit) return c.body(null, 404);
+    return fresh(c, noteForRead(hit));
   });
   app.post("/api/notes", zValidator("json", NoteIn), async (c) => {
     film.notes.add(c.req.valid("json"), await film.stamp());
@@ -669,27 +765,23 @@ export const createApi = (
     ["/api/notes/:id{[a-z0-9]+}", "/notes/:id{[a-z0-9]+}"],
     zValidator("json", NoteChange),
     (c) => {
-      const r = film.notes.change(c.req.param("id"), c.req.valid("json"));
-      if (!r.ok) return c.text(r.why, 409);
+      const key = c.req.header(NOTE_OPERATION_HEADER);
+      const operationId = parseNoteOperationId(key);
+      if (key !== undefined && !operationId) return c.text("Invalid note operation ID", 400);
+      const r = film.notes.change(c.req.param("id"), c.req.valid("json"), operationId);
+      if (!r.ok) return c.text(r.why, r.status ?? 409);
       film.syncNotes?.();
       send("notes");
       return c.text("ok");
     },
   );
+  const handleNoteImage = createNoteImageHandler({
+    baseDir: film.dir ?? film.PROJECT,
+    getPicture: (name) => film.notes?.picture?.(name) ?? null,
+  });
   app.get(
     "/api/note-img/:name{[a-z0-9]+(_crop|_strip|_f\\d+|_r\\d+|_fix\\d+)?\\.(jpg|jpeg|png|webp)}",
-    (c) => {
-      const name = c.req.param("name");
-      const pic = film.notes.picture(name);
-      if (!pic) return c.body(null, 404);
-      const ext = name.split(".").pop();
-      c.header(
-        "content-type",
-        ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg",
-      );
-      c.header("cache-control", "max-age=31536000, immutable");
-      return c.body(pic);
-    },
+    handleNoteImage,
   );
 
   app.get("/api/activity", (c) => fresh(c, activity.state()));
@@ -749,7 +841,7 @@ export const createApi = (
     return fresh(c, { cleared: true });
   });
   app.get("/api/lessons", (c) =>
-    fresh(c, {
+    freshJson(c, "lessons", {
       dir: lessonAll.dir.replaceAll("\\", "/"),
       ...(lessonFilm ? { projectDir: lessonFilm.dir.replaceAll("\\", "/") } : {}),
       files: [
@@ -777,7 +869,7 @@ export const createApi = (
   app.get("/api/voice_map.json", (c) => fileOrMissing(c, film.VOICE_MAP));
   app.get("/api/voice", (c) =>
     film.voice
-      ? fresh(c, voicePlayground.filmVoiceSnapshot?.() ?? film.voice.read())
+      ? freshJson(c, "voice", voicePlayground.filmVoiceSnapshot?.() ?? film.voice.read())
       : c.body(null, 404),
   );
   app.get("/api/voice/audio/:kind/:file", (c) => {
@@ -794,10 +886,51 @@ export const createApi = (
   app.get("/api/voice/library", async (c) => {
     const metaOnly = c.req.query("meta") === "1";
     if (!metaOnly) voiceLibrary.ensureWarm();
-    const st = voiceLibrary.state();
-    if (metaOnly) return fresh(c, st);
-    const json = voiceLibrary.payloadJson();
+    if (metaOnly) return fresh(c, voiceLibrary.state());
+    const hasKeyedBuffer =
+      typeof voiceLibrary.payloadKey === "function" &&
+      typeof voiceLibrary.payloadBuffer === "function";
+    const info = hasKeyedBuffer
+      ? voiceLibrary.payloadKey()
+      : { state: voiceLibrary.state(), key: null };
+    const st = info.state;
     if (st.status === "ready") {
+      if (hasKeyedBuffer) {
+        const how = pickEncoding(c.req.header("accept-encoding"));
+        if (voiceCache?.key !== info.key) {
+          if (voiceCache) {
+            packed.delete(`br${voiceCache.tag}`);
+            packed.delete(`gzip${voiceCache.tag}`);
+          }
+          const buf = voiceLibrary.payloadBuffer();
+          const tag = `"${createHash("md5").update(buf).digest("base64url")}"`;
+          voiceCache = { key: info.key, tag, buf: how ? null : buf };
+          return text(c, buf, "application/json", tag);
+        }
+        if (c.req.query("v") === voiceCache.tag.slice(1, -1)) {
+          c.header("cache-control", "public, max-age=31536000, immutable");
+        } else {
+          c.header("etag", voiceCache.tag);
+          c.header("cache-control", "no-cache");
+          if (c.req.header("if-none-match") === voiceCache.tag) return c.body(null, 304);
+        }
+        if (how) {
+          const packedHit = packed.get(how + voiceCache.tag);
+          if (packedHit) {
+            c.header("vary", "accept-encoding");
+            c.header("content-type", "application/json");
+            const small = await packedHit;
+            if (small) {
+              c.header("content-encoding", how);
+              return c.body(small);
+            }
+          }
+        }
+        const buf = voiceCache.buf ?? voiceLibrary.payloadBuffer();
+        if (!how) voiceCache.buf = buf;
+        return text(c, buf, "application/json", voiceCache.tag);
+      }
+      const json = voiceLibrary.payloadJson();
       if (!voiceCache || voiceCache.json !== json) {
         if (voiceCache) {
           packed.delete(`br${voiceCache.tag}`);
@@ -809,9 +942,12 @@ export const createApi = (
       }
       return text(c, voiceCache.buf, "application/json", voiceCache.tag);
     }
+    const buf = hasKeyedBuffer
+      ? voiceLibrary.payloadBuffer()
+      : Buffer.from(voiceLibrary.payloadJson());
     c.header("cache-control", "no-store");
     c.header("content-type", "application/json; charset=utf-8");
-    return c.body(await squeeze(c, Buffer.from(json), null, false));
+    return c.body(await squeeze(c, buf, null, false));
   });
   app.post("/api/voice/library/sync", (c) => {
     if (!voiceLibrary.hasKey()) {
@@ -1177,17 +1313,17 @@ export const createApi = (
     });
   });
 
-  app.get("/api/shots.json", (c) => text(c, Buffer.from(JSON.stringify(film.shotComments()))));
+  app.get("/api/shots.json", (c) => freshJson(c, "shotsJson", film.shotComments()));
   app.get("/api/trials.json", (c) => {
     const t = film.trials();
-    return t ? text(c, Buffer.from(JSON.stringify(t))) : c.body(null, 404);
+    return t ? freshJson(c, "trialsJson", t) : c.body(null, 404);
   });
-  app.get("/api/choices.json", (c) => text(c, Buffer.from(JSON.stringify(film.readChoices()))));
+  app.get("/api/choices.json", (c) => freshJson(c, "choicesJson", film.readChoices()));
   app.post("/api/choose", zValidator("json", Choose), (c) =>
     film.choose(c.req.valid("json")) ? c.text("ok") : c.body(null, 400),
   );
-  app.get("/api/contract.json", (c) => fresh(c, film.contract()));
-  app.get("/api/film.json", (c) => fresh(c, filmMeta()));
+  app.get("/api/contract.json", (c) => freshJson(c, "contract", film.contract()));
+  app.get("/api/film.json", (c) => freshJson(c, "filmMeta", filmMeta(), { noStore: true }));
   app.get("/api/ports", async (c) => {
     const refresh = c.req.query("refresh");
     const forceRefresh = refresh === "1" || refresh === "true";
@@ -1207,7 +1343,7 @@ export const createApi = (
     return c.text("ok");
   });
 
-  app.get("/api/favorites", (c) => fresh(c, favorites.shown()));
+  app.get("/api/favorites", (c) => freshJson(c, "favorites", favorites.shown()));
   app.post("/api/favorites", zValidator("json", FavoriteChange), async (c) => {
     const change = c.req.valid("json");
     const all = favorites.set(change);
@@ -1223,7 +1359,8 @@ export const createApi = (
     return c.json(all);
   });
 
-  mountSoundKit(app, { film, soundKit, soundKitSemanticDb, send, fresh, safeErr });
+  mountSoundKit(app, { film, soundKit, soundKitSemanticDb, favorites, send, fresh, text, safeErr });
+  mountSoundJev(app, { film, soundKit, favorites, send, fresh, safeErr });
 
   const grades = openGrades(film.PUBLIC);
   const gradeResult = (c, fn) => {
@@ -1277,9 +1414,9 @@ export const createApi = (
   });
 
   const noSound = (c) => c.body(null, 404);
-  let soundCache = null;
-  let soundUsedCache = null;
-  let soundLibCache = null;
+  const soundCache = createBrotliJsonSlot();
+  const soundUsedSlot = createBrotliJsonSlot();
+  const soundLibCache = createBrotliJsonSlot();
   const usedSoundLibrary = (data, lib) => {
     const names = new Set();
     if (data?.narration) names.add(data.narration);
@@ -1304,59 +1441,82 @@ export const createApi = (
         Boolean(item.role),
     );
   };
-  app.get("/api/sound", (c) => {
+  app.get("/api/sound", async (c) => {
     const s = film.sound?.read();
     if (!s) return noSound(c);
     const live = film.liveLanes();
     if (c.req.query("lanes") === "1") {
       return text(c, Buffer.from(JSON.stringify({ ...s, live })));
     }
+    if (c.req.query("used") === "1") {
+      if (typeof film.sound.usedLibrary === "function") {
+        const used = film.sound.usedLibrary(s.data);
+        return soundUsedSlot(
+          c,
+          (entry) => entry.version === s.version && entry.live === live && entry.library === used,
+          () => Buffer.from(JSON.stringify({ ...s, library: used, live })),
+          { version: s.version, live, library: used },
+        );
+      }
+      const library = film.sound.library();
+      return soundUsedSlot(
+        c,
+        (entry) => entry.version === s.version && entry.live === live && entry.library === library,
+        () => Buffer.from(JSON.stringify({ ...s, library: usedSoundLibrary(s.data, library), live })),
+        { version: s.version, live, library },
+      );
+    }
     const library = film.sound.library();
     if (c.req.query("library") === "1") {
-      if (soundLibCache?.library !== library) {
-        const buf = Buffer.from(JSON.stringify({ library }));
-        soundLibCache = {
-          library,
-          buf,
-          etag: `"${createHash("md5").update(buf).digest("base64url")}"`,
-        };
-      }
-      return text(c, soundLibCache.buf, "application/json", soundLibCache.etag);
-    }
-    if (c.req.query("used") === "1") {
-      if (
-        soundUsedCache?.version !== s.version ||
-        soundUsedCache.live !== live ||
-        soundUsedCache.library !== library
-      ) {
-        const buf = Buffer.from(
-          JSON.stringify({ ...s, library: usedSoundLibrary(s.data, library), live }),
+      const q = c.req.query("q")?.trim().toLowerCase() ?? "";
+      const category = c.req.query("category")?.trim() ?? "";
+      const source = c.req.query("source")?.trim() ?? "";
+      const rawLimit = c.req.query("limit");
+      const rawOffset = c.req.query("offset");
+      if (q || category || source || rawLimit !== undefined || rawOffset !== undefined) {
+        const offset =
+          rawOffset !== undefined ? Math.max(0, Number.parseInt(rawOffset, 10) || 0) : 0;
+        const parsedLimit = rawLimit !== undefined ? Number.parseInt(rawLimit, 10) : NaN;
+        const limit =
+          Number.isFinite(parsedLimit) && parsedLimit >= 0 ? parsedLimit : library.length;
+        let matched = library;
+        if (q || category || source) {
+          matched = library.filter((item) => {
+            if (category && item.category !== category) return false;
+            if (source && item.source !== source) return false;
+            if (q) {
+              const hay =
+                `${item.name} ${item.label ?? ""} ${item.tags?.join(" ") ?? ""}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+        }
+        const slice = matched.slice(offset, offset + limit);
+        c.header("content-type", "application/json");
+        c.header("cache-control", "no-store");
+        return c.body(
+          await squeeze(
+            c,
+            Buffer.from(JSON.stringify({ library: slice, total: matched.length })),
+            "",
+            false,
+          ),
         );
-        soundUsedCache = {
-          version: s.version,
-          live,
-          library,
-          buf,
-          etag: `"${createHash("md5").update(buf).digest("base64url")}"`,
-        };
       }
-      return text(c, soundUsedCache.buf, "application/json", soundUsedCache.etag);
+      return soundLibCache(
+        c,
+        (entry) => entry.library === library,
+        () => Buffer.from(JSON.stringify({ library })),
+        { library },
+      );
     }
-    if (
-      soundCache?.version !== s.version ||
-      soundCache.live !== live ||
-      soundCache.library !== library
-    ) {
-      const buf = Buffer.from(JSON.stringify({ ...s, library, live }));
-      soundCache = {
-        version: s.version,
-        live,
-        library,
-        buf,
-        etag: `"${createHash("md5").update(buf).digest("base64url")}"`,
-      };
-    }
-    return text(c, soundCache.buf, "application/json", soundCache.etag);
+    return soundCache(
+      c,
+      (entry) => entry.version === s.version && entry.live === live && entry.library === library,
+      () => Buffer.from(JSON.stringify({ ...s, library, live })),
+      { version: s.version, live, library },
+    );
   });
   app.post("/api/sound", zValidator("json", SoundSave), (c) => {
     if (!film.sound) return noSound(c);
@@ -1383,7 +1543,8 @@ export const createApi = (
       return c.json({ error: "This sound file is unavailable" }, 404);
     try {
       const small = c.req.query("small") === "1";
-      const body = await film.processSound(settings.name, settings, small);
+      const bits = !small && c.req.query("bits") === "16" ? 16 : 32;
+      const body = await film.processSound(settings.name, settings, small, bits);
       c.header("Content-Type", small ? "audio/webm" : "audio/wav");
       return c.body(body);
     } catch (e) {
@@ -1402,7 +1563,7 @@ export const createApi = (
   });
   app.get("/api/cam", (c) => {
     const s = film.cam?.read();
-    return s ? fresh(c, s) : noSound(c);
+    return s ? refJson(c, "cam", s) : noSound(c);
   });
   app.post("/api/cam", zValidator("json", CamSave), (c) => {
     if (!film.cam) return noSound(c);
@@ -1412,7 +1573,7 @@ export const createApi = (
   });
   app.get("/api/shots", (c) => {
     const s = film.shots?.read();
-    return s ? fresh(c, s) : noSound(c);
+    return s ? refJson(c, "shots", s) : noSound(c);
   });
   app.post("/api/shots", zValidator("json", ShotsSave), (c) => {
     if (!film.shots) return noSound(c);
@@ -1422,7 +1583,7 @@ export const createApi = (
   });
   app.get("/api/text", (c) => {
     const s = film.text?.read();
-    return s ? fresh(c, s) : noSound(c);
+    return s ? refJson(c, "text", s) : noSound(c);
   });
   app.post("/api/text", zValidator("json", TextSave), (c) => {
     if (!film.text) return noSound(c);
@@ -1432,7 +1593,7 @@ export const createApi = (
   });
   app.get("/api/adjustment", (c) => {
     const data = film.adjustment?.read();
-    return data ? fresh(c, data) : noSound(c);
+    return data ? refJson(c, "adjustment", data) : noSound(c);
   });
   app.post("/api/adjustment", zValidator("json", SoundSave), (c) => {
     if (!film.adjustment) return noSound(c);
@@ -1442,7 +1603,7 @@ export const createApi = (
   });
   app.get("/api/lights", (c) => {
     const data = film.lights?.read();
-    return data ? fresh(c, data) : noSound(c);
+    return data ? refJson(c, "lights", data) : noSound(c);
   });
   app.post("/api/lights", zValidator("json", KeySave), (c) => {
     if (!film.lights) return noSound(c);
@@ -1452,7 +1613,7 @@ export const createApi = (
   });
   app.get("/api/timing", (c) => {
     const data = film.timing?.read();
-    return data ? fresh(c, data) : noSound(c);
+    return data ? refJson(c, "timing", data) : noSound(c);
   });
   app.post("/api/timing", zValidator("json", SoundSave), (c) => {
     if (!film.timing) return noSound(c);
@@ -1461,14 +1622,16 @@ export const createApi = (
     return r.conflict ? c.body(null, 409) : r.problems ? c.json(r, 400) : c.json(r);
   });
   app.get("/api/keys", (c) =>
-    fresh(
+    freshJson(
       c,
+      "keys",
       film.keyFiles.map((k) => ({ file: k.rel, edit: k.edit, requiredRows: k.requiredRows ?? [] })),
     ),
   );
   app.get("/api/keys/:i{[0-9]+}", (c) => {
-    const s = film.keyFiles[+c.req.param("i")]?.read();
-    return s ? fresh(c, s) : noSound(c);
+    const i = c.req.param("i");
+    const s = film.keyFiles[+i]?.read();
+    return s ? refJson(c, `key:${i}`, s) : noSound(c);
   });
   app.post("/api/keys/:i{[0-9]+}", zValidator("json", KeySave), (c) => {
     const k = film.keyFiles[+c.req.param("i")];
@@ -1489,14 +1652,46 @@ export const createApi = (
       ["adjustment", film.adjustment],
       ["openfilm", openfilm],
       ["timing", film.timing],
+      ["markers", film.markers],
       ...keyFiles.map((k, i) => [`keys/${i}`, k]),
     ]);
     if (byName.has(name)) return byName.get(name);
     const matches = keyFiles.filter((k) => k?.edit && k.edit === name);
     return matches.length === 1 ? matches[0] : undefined;
   };
-  mountCollaboration(app, named);
+  const bridgeDocList = () => {
+    const keyFiles = film.keyFiles ?? [];
+    return [
+      "sound",
+      "cam",
+      "lights",
+      "shots",
+      "text",
+      "adjustment",
+      "openfilm",
+      "timing",
+      "markers",
+      ...keyFiles.map((k, i) => ({ name: `keys/${i}`, edit: k?.edit })),
+    ];
+  };
+  mountCollaboration(app, named, {
+    project: film?.PROJECT ?? null,
+    port,
+    listDocs: bridgeDocList,
+    drafts,
+    journal,
+  });
   mountHistory(app, film);
+  const withSortedLocksSync = (paths, fn) => {
+    const unique = [...new Set(paths.map((p) => resolve(p)))].sort((a, b) =>
+      (process.platform === "win32" ? a.toLowerCase() : a).localeCompare(
+        process.platform === "win32" ? b.toLowerCase() : b,
+      ),
+    );
+    const step = (idx) =>
+      idx >= unique.length ? fn() : withFileLockSync(unique[idx], () => step(idx + 1));
+    return step(0);
+  };
   app.post("/api/together", zValidator("json", TogetherSave), (c) => {
     const { files: rawFiles, actor } = c.req.valid("json");
     const files = rawFiles.map((f) => ({ ...f, file: named(f.name) }));
@@ -1513,14 +1708,107 @@ export const createApi = (
       seenFiles.add(fileId);
     }
     const isAgent = actor === "agent";
-    const writeOpts = isAgent ? { actor: "agent" } : undefined;
-    const nos = files.map((f) => {
-      if (isAgent) {
-        const current = f.file.read();
-        if (current && current.version !== f.base) return { conflict: true };
+    const writeOpts = { actor: isAgent ? "agent" : "person" };
+    const transactional = files.every(
+      (f) =>
+        typeof f.file.FILE === "string" &&
+        typeof f.file.prepareWrite === "function" &&
+        typeof f.file.commitPrepared === "function",
+    );
+    if (transactional) {
+      return withSortedLocksSync(
+        files.map((f) => f.file.FILE),
+        () => {
+          let prepared;
+          try {
+            prepared = files.map((f) => {
+              if (isAgent) {
+                const current = f.file.read();
+                const missing = !current || current.version === "missing";
+                if (!missing && current.version !== f.base) return { conflict: true };
+              }
+              return f.file.prepareWrite(f.base, f.data, writeOpts);
+            });
+          } catch (error) {
+            if (error instanceof SchemaVersionTooNewError) {
+              return c.json(
+                {
+                  error: error.message,
+                  code: error.code,
+                  found: error.found,
+                  supported: error.supported,
+                },
+                422,
+              );
+            }
+            throw error;
+          }
+          if (prepared.some((p) => p?.conflict))
+            return isAgent ? c.json({ conflict: true }, 409) : c.body(null, 409);
+          if (prepared.some((p) => p?.problems))
+            return c.json({ problems: prepared.flatMap((p) => p?.problems ?? []) }, 400);
+          for (let i = 0; i < files.length; i++) {
+            if (prepared[i].upgradeFrom !== null && prepared[i].upgradeFrom !== undefined) {
+              backupBeforeSchemaUpgrade(files[i].file.FILE, prepared[i].upgradeFrom);
+            }
+          }
+          try {
+            writeManyFiles(
+              files.map((f, i) => ({ path: f.file.FILE, content: prepared[i].text })),
+            );
+          } catch (error) {
+            return c.json(
+              {
+                error: error.message,
+                rolledBack: Boolean(error.rolledBack),
+              },
+              500,
+            );
+          }
+          const saved = files.map((f, i) => ({
+            name: f.name,
+            ...f.file.commitPrepared(prepared[i]),
+          }));
+          if (journal) {
+            journal.append({
+              type: "write-many",
+              doc: files.map((f) => f.name).join(","),
+              actor: isAgent ? "agent" : "person",
+              summary: `Updated ${files.length} timelines`,
+            });
+          }
+          return c.json({
+            versions: Object.fromEntries(saved.map((f) => [f.name, f.version])),
+            files: Object.fromEntries(saved.map((f) => [f.name, f.data])),
+            retained: saved.flatMap((f) => f.retained ?? []),
+          });
+        },
+      );
+    }
+    let nos;
+    try {
+      nos = files.map((f) => {
+        if (isAgent) {
+          const current = f.file.read();
+          const missing = !current || current.version === "missing";
+          if (!missing && current.version !== f.base) return { conflict: true };
+        }
+        return f.file.check(f.base, f.data, writeOpts);
+      });
+    } catch (error) {
+      if (error instanceof SchemaVersionTooNewError) {
+        return c.json(
+          {
+            error: error.message,
+            code: error.code,
+            found: error.found,
+            supported: error.supported,
+          },
+          422,
+        );
       }
-      return f.file.check(f.base, f.data);
-    });
+      throw error;
+    }
     if (nos.some((no) => no?.conflict))
       return isAgent ? c.json({ conflict: true }, 409) : c.body(null, 409);
     if (nos.some(Boolean))
@@ -1531,6 +1819,25 @@ export const createApi = (
       files: Object.fromEntries(saved.map((f) => [f.name, f.data])),
       retained: saved.flatMap((f) => f.retained ?? []),
     });
+  });
+  app.post("/api/sfx/peaks", jsonValidator(SfxPeaksBatch), async (c) => {
+    const { names } = c.req.valid("json");
+    const unique = [...new Set(names)];
+    let peaks;
+    if (film.sound?.peaksBatchAsync) {
+      peaks = await film.sound.peaksBatchAsync(unique);
+    } else {
+      peaks = Object.create(null);
+      for (const name of unique) {
+        const p = film.sound?.peaksAsync
+          ? await film.sound.peaksAsync(name)
+          : (film.sound?.peaks?.(name) ?? null);
+        peaks[name] = p ?? null;
+      }
+    }
+    c.header("content-type", "application/json");
+    c.header("cache-control", "no-store");
+    return c.body(await squeeze(c, Buffer.from(JSON.stringify({ peaks })), "", false));
   });
   app.get("/api/sfx/:name{[A-Za-z0-9_.-]+}/peaks", async (c) => {
     const name = c.req.param("name");
@@ -1546,10 +1853,45 @@ export const createApi = (
         })
       : noSound(c);
   });
-  app.get("/api/sfx/:name{[A-Za-z0-9_.-]+[.]wav}", (c) => {
+  app.get("/api/sfx/:name{[A-Za-z0-9_.-]+[.]wav}", async (c) => {
     const name = c.req.param("name").slice(0, -4);
     const f = film.sound?.fileOf(name);
-    return f ? sendFile(c, f, { onSound: true, sfxName: name }) : noSound(c);
+    if (!f) return noSound(c);
+    const startRaw = c.req.query("start");
+    const durRaw = c.req.query("dur");
+    if (startRaw !== undefined && durRaw !== undefined) {
+      const startSec = Number(startRaw);
+      const durSec = Number(durRaw);
+      const plan = planWavSlice(f, startSec, durSec);
+      if (plan) {
+        const rawTag = `${plan.size}-${Math.round(plan.mtimeMs)}-${plan.startFrame}-${plan.endFrame}`;
+        const tag = `"${rawTag}"`;
+        const setSliceHeaders = () => {
+          c.header("content-type", "audio/wav");
+          c.header("x-audio-slice-start", String(plan.startSec));
+          c.header("x-audio-full-duration", String(plan.totalSec));
+          c.header("etag", tag);
+          c.header("cache-control", "no-cache");
+        };
+        if (c.req.header("if-none-match") === tag) {
+          setSliceHeaders();
+          return c.body(null, 304);
+        }
+        if (c.req.method === "HEAD") {
+          setSliceHeaders();
+          c.header("content-length", String(44 + plan.sliceBytes));
+          return c.body(null);
+        }
+        const readSlice = film.sound?.readWavSlice ?? readWavSlice;
+        const sliced = await readSlice(f, plan);
+        if (sliced) {
+          setSliceHeaders();
+          c.header("content-length", String(sliced.body.length));
+          return c.body(sliced.body);
+        }
+      }
+    }
+    return sendFile(c, f, { onSound: true, sfxName: name });
   });
   app.get("/api/sfx/:name{[A-Za-z0-9_.-]+[.]ogg}", (c) => {
     const name = c.req.param("name").slice(0, -4);
@@ -1631,11 +1973,13 @@ export const createApi = (
     return sendFile(c, target);
   });
   app.get("/api/compare-videos", (c) =>
-    fresh(
+    freshJson(
       c,
+      "compare-videos",
       film?.PROJECT
         ? listCompareVideos(film.PROJECT)
         : { videos: [], defaultPath: null, canBuild: { ref: null, ours: null } },
+      { noStore: true },
     ),
   );
   app.get("/api/compare-videos/probe", async (c) => {
@@ -1662,11 +2006,57 @@ export const createApi = (
     }
   });
 
+  const cliSummaryCommands = CLI_COMMANDS.map((cmd) => ({
+    id: cmd.id,
+    label: cmd.label,
+    category: cmd.category,
+    summary: cmd.summary,
+    runner: cmd.runner,
+    ...(cmd.cwdModes ? { cwdModes: cmd.cwdModes } : {}),
+    ...(cmd.subcommandRequired ? { subcommandRequired: cmd.subcommandRequired } : {}),
+    ...(cmd.subcommands?.length ? { hasSubcommands: true, subcommandCount: cmd.subcommands.length } : {}),
+    ...(cmd.flags?.length ? { hasFlags: true } : {}),
+    ...(cmd.args?.length ? { hasArgs: true } : {}),
+  }));
+  const cliCommandById = new Map(CLI_COMMANDS.map((cmd) => [cmd.id, cmd]));
+  const cliSummaryPrefix = `{"categories":${JSON.stringify(CLI_CATEGORIES)},"commands":${JSON.stringify(cliSummaryCommands)},"context":`;
+  const cliCatalogPrefix = `{"categories":${JSON.stringify(CLI_CATEGORIES)},"commands":${JSON.stringify(CLI_COMMANDS)},"context":`;
+  const cliCatalogSlot = createBrotliJsonSlot();
+  const cliSummarySlot = createBrotliJsonSlot();
+  const cliContextSlot = createBrotliJsonSlot();
   app.get("/api/cli/catalog", async (c) => {
+    const cmdId = c.req.query("id");
+    if (cmdId) {
+      const command = cliCommandById.get(cmdId);
+      return command
+        ? freshJson(c, `cliCmd:${cmdId}`, { command })
+        : c.json({ error: "Command not found", code: "UNKNOWN_COMMAND" }, 404);
+    }
     const requestedFilm = c.req.query("film") || undefined;
     try {
       const context = await scanCliContext(film, { ...cliContextOpts, requestedFilm });
-      return fresh(c, { categories: CLI_CATEGORIES, commands: CLI_COMMANDS, context });
+      if (c.req.query("contextOnly") === "1") {
+        return cliContextSlot(
+          c,
+          (entry) => entry.context === context,
+          () => Buffer.from(JSON.stringify(context)),
+          { context },
+        );
+      }
+      if (c.req.query("summary") === "1") {
+        return cliSummarySlot(
+          c,
+          (entry) => entry.context === context,
+          () => Buffer.from(`${cliSummaryPrefix}${JSON.stringify(context)}}`),
+          { context },
+        );
+      }
+      return cliCatalogSlot(
+        c,
+        (entry) => entry.context === context,
+        () => Buffer.from(`${cliCatalogPrefix}${JSON.stringify(context)}}`),
+        { context },
+      );
     } catch (error) {
       if (error instanceof CliRunHttpError)
         return c.json({ error: error.message, code: error.code }, error.status);

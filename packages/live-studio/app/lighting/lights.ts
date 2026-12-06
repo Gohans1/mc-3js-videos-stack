@@ -58,6 +58,7 @@ const changed = () => {
 
 export const lightsDoc = createTimedDoc<LightsFile>("lights", {
   label: "lighting",
+  recoveryKey: "studio.draft:lights",
   changed,
   received: () => lightEdit("light"),
   saved: (lightsSaved) => set({ lightsSaved }),

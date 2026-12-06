@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { listCompareVideos, probeCompareVideo } from "../../packages/live-studio/src/compare-videos.mjs";
+import { readRenderEvidence, renderIdentity } from "../../packages/live-studio/src/video.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const REFERENCE = join(ROOT, "scripts/review/reference.mjs");
@@ -69,6 +70,7 @@ test("reference CLI help and invalid arguments exit 2 without writing", () => {
     ]) {
       expect(run(dir, args).status).toBe(2);
     }
+    expect(run(dir, ["timecode", "--help"]).stdout).not.toContain("--allow-no-blur");
     expect(existsSync(join(dir, "renders"))).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -105,6 +107,19 @@ test("reference frames exports timecoded batches, strips draft bars, validates s
     const badRange = run(dir, ["frames", span, "--range", "0,1", "--fps", "5", "--out", out]);
     expect(badRange.status).toBe(2);
     expect(badRange.stderr).toContain("outside the video window");
+
+    const relistImgs = ["f000021.jpg", "f000022.jpg", "f000023.jpg"].map((name) => join(dir, name));
+    for (const img of relistImgs) writeFileSync(img, "existing frame");
+    const relistSrc = join(dir, "list-002.txt");
+    writeFileSync(relistSrc, relistImgs.join("\r\n") + "\r\n");
+    const relisted = run(dir, ["frames", "--relist", relistSrc, "--batch-size", "2"]);
+    expect(relisted.status, relisted.stdout + relisted.stderr).toBe(0);
+    expect(
+      relisted.stdout
+        .split(/\r?\n/)
+        .filter((line) => /list-\d+\.txt$/.test(line))
+        .map((file) => readFileSync(file, "utf8").trim().split("\n")),
+    ).toEqual([relistImgs.slice(0, 2), relistImgs.slice(2)]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -204,12 +219,23 @@ test("reference sidebyside tiles portrait/landscape, preserves prior output on t
     expect(sbs.stdout).toMatch(/hstack REF \| OURS/);
     const outPath = "renders/reference/ref_vs_draft.mp4";
     const outAbs = join(dir, outPath);
+    expect(readRenderEvidence(outAbs).compareOurs).toEqual({ path: "renders/draft.mp4", ...renderIdentity(draft) });
+    expect(readRenderEvidence(outAbs).compareReferenceInput).toEqual({ path: "references/ref.mp4", ...renderIdentity(ref) });
     expect(audioHash(outAbs)).toBe(audioHash(draft));
     expect(listCompareVideos(dir).videos.find((v) => v.path === outPath)).toMatchObject({
       layout: "hstack",
       referencePath: "references/ref.mp4",
     });
     expect(await probeCompareVideo(dir, outPath)).toMatchObject({ ok: true, layout: "hstack" });
+
+    const chunk = "renders/chunks/c0.mp4";
+    mkdirSync(join(dir, "renders/chunks"));
+    writeFileSync(join(dir, chunk), readFileSync(draft));
+    expect(run(dir, ["sidebyside", "references/ref.mp4", chunk, "--short-edge", "144"]).status).toBe(0);
+    expect(listCompareVideos(dir).videos.find((v) => v.path === "renders/reference/ref_vs_c0.mp4")?.staleReason).toBeUndefined();
+    expect(listCompareVideos(dir).videos.find((v) => v.path === chunk)).toBeUndefined();
+    writeFileSync(join(dir, chunk), readFileSync(outAbs));
+    expect(listCompareVideos(dir).videos.find((v) => v.path === "renders/reference/ref_vs_c0.mp4")?.staleReason).toContain(chunk);
 
     const prevBytes = readFileSync(outAbs);
     const sidecar = `${outAbs}.review.json`;
@@ -234,6 +260,22 @@ test("reference sidebyside tiles portrait/landscape, preserves prior output on t
     expect(timedOut.status).toBe(1);
     expect(readFileSync(keepOut, "utf8")).toBe("prior-bytes");
     expect(readdirSync(isolatedTmp)).toEqual([]);
+
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "sbs-test", "live-studio": { ratio: "16:9" } }));
+    const span = join(dir, "renders/span_2-3.mp4");
+    makeVideo(span, "color=c=#2040cc:s=320x180:r=15:d=1", 880);
+    const spanRef = join(dir, "references/land_ref.mp4");
+    makeVideo(spanRef, "color=c=#cc2020:s=320x180:r=15:d=4", 440);
+    const stSpan = statSync(span);
+    writeFileSync(`${span}.review.json`, JSON.stringify({ size: stSpan.size, mtimeMs: Math.trunc(stSpan.mtimeMs), samples: 1, start: 2 }));
+    const autoOut = join(dir, "renders/reference/auto_sbs.mp4");
+    const blocked = run(dir, ["sidebyside", spanRef, span, "--audio", "ref", "--out", autoOut]);
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain("render clip --span 2,3 --samples 8");
+    expect(existsSync(autoOut)).toBe(false);
+    const allowed = run(dir, ["sidebyside", spanRef, span, "--audio", "ref", "--out", autoOut, "--allow-no-blur"]);
+    expect(allowed.status, allowed.stdout + allowed.stderr).toBe(0);
+    expect(listCompareVideos(dir).videos.find((v) => v.path === "renders/reference/auto_sbs.mp4")).toMatchObject({ startSec: 2, layout: "vstack" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -69,6 +69,7 @@ export interface PracticalState {
   angle?: number;
   penumbra?: number;
   flicker?: PracticalFlicker;
+  castShadow?: boolean;
 }
 
 export interface GodraysState {
@@ -1603,6 +1604,7 @@ function interpolatePractical(
     ...(pa.penumbra !== undefined || pb.penumbra !== undefined
       ? { penumbra: clamp(lerp(pa.penumbra ?? 0.3, pb.penumbra ?? 0.3, u), 0, 1) }
       : {}),
+    ...(chosen.castShadow !== undefined ? { castShadow: chosen.castShadow } : {}),
     ...(chosen.flicker !== undefined
       ? {
           flicker:

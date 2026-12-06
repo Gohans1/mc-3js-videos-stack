@@ -58,7 +58,7 @@ const layout = (words, chars) => {
 export const cues = (
   lines,
   heard = (s) => s,
-  { chars = 42, min = 5 / 6, max = 7, gap = 2 / 30 } = {},
+  { chars = 42, min = 5 / 6, max = 7, gap = 2 / 30, maxWords = Infinity, maxPause = Infinity } = {},
 ) => {
   const out = [];
   let cur = [];
@@ -74,17 +74,22 @@ export const cues = (
         e: heard(x.e),
         until: l.until === undefined ? Infinity : heard(l.until),
       };
+      const last = cur.at(-1);
       if (
-        cur.length &&
-        (layout(
-          [...cur, w].map((y) => y.w),
-          chars,
-        ) === null ||
+        last &&
+        w.s !== last.s &&
+        (SENTENCE_END.test(last.w) ||
+          cur.length >= maxWords ||
+          w.s - last.e >= maxPause ||
+          layout(
+            [...cur, w].map((y) => y.w),
+            chars,
+          ) === null ||
           w.e - cur[0].s > max)
       )
         flush();
       cur.push(w);
-      if (i === l.words.length - 1 || SENTENCE_END.test(x.w)) flush();
+      if (i === l.words.length - 1) flush();
     });
   }
   return out.map((ws, i) => {
@@ -93,7 +98,7 @@ export const cues = (
     return {
       s,
       e: Math.min(
-        Math.max(ws.at(-1).e, s + min),
+        ws.reduce((end, word) => Math.max(end, word.e), s + min),
         ws.at(-1).until,
         next ? next[0].s - gap : Infinity,
       ),

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "./file-json.ts";
 import { assertInsideDir, planVoicePlacements, takeAudios, writeAtomicSync } from "./voice-map.mjs";
 
 export const MOUTH_MAP = "src/timeline/mouth.json";
@@ -41,7 +42,7 @@ const isCueList = (cues) =>
 
 const readJson = (file) => {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return parseFileJson(readFileSync(file, "utf8"));
   } catch {
     return null;
   }

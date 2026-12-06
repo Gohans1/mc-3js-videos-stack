@@ -16,6 +16,7 @@
     "./feet": "./src/feet.ts",
     "./carry": "./src/carry.ts",
     "./mob": "./src/mob.ts",
+    "./equipment": "./src/equipment.ts",
     "./checks": "./src/checks.ts"
   },
   "scripts": {

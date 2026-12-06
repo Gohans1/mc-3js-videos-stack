@@ -1,7 +1,9 @@
+import { getCollabClientId } from "./doc";
+
 const listeners = new Map<(e: Event) => void, string>();
 let source: EventSource;
 const open = () => {
-  source = new EventSource("/api/events");
+  source = new EventSource(`/api/events?clientId=${encodeURIComponent(getCollabClientId())}`);
   for (const [listener, event] of listeners) source.addEventListener(event, listener);
   source.addEventListener("error", () => {
     if (source.readyState === EventSource.CLOSED) setTimeout(open, 3000);

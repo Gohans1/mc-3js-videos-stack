@@ -9,7 +9,8 @@ Choose steps for the current change; reuse available sounds instead of searching
 | Pick from human-curated Core Sound Kit | bun run sound:kit recommend --category <cat> --q "<words>" --top 5; bun run find --kit [cat] restricts search to approved Core Kit sounds |
 | Find sounds and inspect sources | bun run find (excludes banned kit items unless --include-banned); --kind sfx, bgm, mc or sound; --show <id> includes file, license and recipe |
 | Find/download missing CC0 Freesound audio | bun run sfx:get in a film; find searches online, then pin selected IDs in sound/sfx_list.json and download |
-| Place, read, edit or remove cues | bun run asset; use find IDs to place, and the returned target to edit that cue |
+| Place, read, edit or remove cues | bun run asset (or bun run film audio.* for direct clip/track/mix/DSP edits); use find IDs to place, and the returned target to edit that cue |
+| Programmatic audio, ducking & sync | bun run film audio inspect\|track.*\|clip.*\|gainKeys.*\|peak\|gain\|mix.normalize\|essential.*\|duck\|autoMatch\|beats.snap\|remix\|sync (plus bun run film voice inspect\|search\|removePauses\|removeFillers\|cut\|lift\|speaker.rename); edits audio/timing cleanly via TimelineClient |
 | Judge candidates, clean regions or differences | earshot is a separate CLI; read earshot <command> -h |
 | Build soundtrack or mux video | bun run mix in a film; outputs sound/mix.wav and a video with sound |
 | Measure masking, gain, mono and silence | bun run listen in a film; level measurements do not identify a sound |
@@ -26,8 +27,8 @@ find discovers assets; earshot find locates a region in a selected file. asset e
 | Find candidates | bun run find rain --kind sfx; --kind sound also includes music and Minecraft sounds; --kit [cat] scopes to approved Core Kit |
 | Inspect a candidate | bun run find --show <id>; read file, license, placement ID and exampleProps |
 | Choose/trim the source | earshot rank "rain on a metal roof" <file1> <file2> --top 3; earshot find <file> "a clean rain texture" --top 3 for a specific region |
-| Place | bun run asset use <id> --from 12 --to 15 --props-file controls.json; JSON identifies the written file, data and cue target |
-| Read/revise | bun run asset timeline --lane audio; bun run asset edit <target> --props-file changes.json; bun run asset remove <target> removes the cue and keeps its source file |
+| Place | bun run asset use <id> --from 12 --to 15 [--try alt1,alt2,...] [--props-file controls.json]; `--try` (optional, unlimited count) attaches AI-curated alternatives on that clip for instant audition/switching in Studio; JSON identifies the written file, data and cue target |
+| Read/revise | bun run asset timeline --lane audio; bun run asset edit <target> [--try alt1,alt2,...] [--props-file changes.json] (`--try ""` clears alternatives); bun run asset remove <target> removes the cue and keeps its source file |
 | Check data | bun run check validates names/schema; it does not prove the sound fits |
 | Time to a reference's voice | Copy it under sound/sfx and give its row "guide": true (it may be the narration). Drafts and the studio play it, bun run check warns (also of a row without it whose file is a references/ file byte for byte), and bun run mix refuses a final until the film's own sound replaces it |
 | Make a draft with sound | bun run mix renders/draft_video.mp4; open renders/draft.mp4, since draft_video.mp4 has no soundtrack |
@@ -72,19 +73,22 @@ Ordinary --json uses schemaVersion 2: keyword.results holds full records; semant
 
 ## Core Sound Kit (human-curated go-to pool)
 
-sound-kit/core.json stores the creator's shared go-to sounds across 8 recurring categories (`bgm`, `whoosh`, `pop-ui`, `impact`, `riser`, `ambience`, `foley-core`, `comedy-glitch`) with statuses `inbox` (staged for human triage), `core` (approved go-to kit), `pass` (skipped during triage; pushed to the bottom in Studio while remaining searchable by AI `find`), and `ban` (excluded from default `find` sound searches).
+sound-kit/core.json stores the creator's shared go-to sounds across 8 recurring categories (`bgm`, `whoosh`, `pop-ui`, `impact`, `riser`, `ambience`, `foley-core`, `comedy-glitch`) with statuses `inbox` (staged for human triage), `core` (approved go-to kit, with optional 0–5 star creator `rating` so higher-rated picks sort first and boost recommendations), `pass` (skipped during triage; pushed to the bottom in Studio while remaining searchable by AI `find`), and `ban` (excluded from default `find` sound searches). It also stores unified creator/AI overlay metadata: `displayName` (overlay rename that leaves original vault IDs immutable; empty string resets), freeform multi-`tags` (up to 24 per sound), taste `note`, and saved `customViews`. `find`, Studio BM25F local search, and JEV all read `displayName`, `tags`, and `note` alongside vault metadata.
+
+All Library and Core Kit share the same Favorites. Favorites boost recommendations among approved sounds. Use `find --star` or `--unstar` when the creator asks, and Keep in Studio to approve a sound.
 
 | Goal | Command or Studio surface |
 | --- | --- |
-| Get Top-N approved picks for a cue | bun run sound:kit recommend --category <cat> --q "<words>" --top 5 [--dur min-max] [--ref <id>] [--recent a,b] [--json] |
-| Search approved Core Kit only | bun run find "<words>" --kit [cat]; for non-kit searches add --include-banned only when explicitly auditing banned sounds |
-| Stage candidates for human review | bun run sound:kit add <id...> --category <cat> --status inbox --by ai --skip-existing; never self-approve to core or overwrite human ban |
+| Get Top-N approved picks for a cue | bun run sound:kit recommend --category <cat> --q "<words>" --top 5 [--min-rating 0-5] [--dur min-max] [--ref <id>] [--recent a,b] [--json] |
+| Search approved Core Kit or filter by stars | bun run find "<words>" --kit [cat] [--min-rating 0-5]; creator display names, tags, star ratings (0–5★), and notes are indexed and printed on sound rows and `--show`; add --include-banned only when auditing banned sounds |
+| Stage candidates for human review | bun run sound:kit add <id...> --category <cat> --status inbox --by ai --skip-existing [--name "<alias>"] [--tags a,b]; never self-approve to core or overwrite human ban |
+| Rename, tag, or manage custom views | bun run sound:kit rename <id> [name] (empty resets); bun run sound:kit tags; bun run sound:kit views list\|save\|delete |
 | Expand around a sound the creator likes | bun run sound:kit similar <id> --limit 10 --stage (acoustic vector neighbors staged to inbox) |
-| Load A/B options for human audition | bun run sound:kit ab set <id1> <id2> [id3 id4]; creator auditions in Studio Audio -> Core Kit (or Clip Inspector Quick-Swap) and picks a winner |
+| Load A/B options for human audition | bun run sound:kit ab set <id1> <id2> [id3 id4]; creator auditions in Studio Audio -> Core Kit sidebar section or Library Vote mode (or Clip Inspector Quick-Swap) and picks a winner |
 | Seed starter inbox on a fresh repo | bun run sound:kit seed --per-category 8 (stages diverse inbox candidates only; leaves core and ban untouched) |
-| Inspect kit coverage and past taste calls | bun run sound:kit stats; bun run sound:kit list --status core; bun run sound:kit decisions --limit 20 shows reasons and context |
+| Inspect kit coverage, ratings and creator notes | bun run sound:kit stats; bun run sound:kit list --status core [--min-rating 0-5] (always prints display names, tags, star ratings, and creator notes); bun run sound:kit decisions --limit 20 shows reasons and context |
 
-When placing common beds or accents, query `sound:kit recommend` first and read relevant decisions. Attach options to `try` on a clip to audition them in the picture. Save an explicit reusable choice with `sound:kit ab pick <winner> --reason "<feedback>" --context "<scene or role>"` when the creator requests it. Keep scene-specific feedback local. Only the creator promotes sounds to `core` or marks `pass`/`ban`; AI stages into `inbox` with `--skip-existing`.
+When placing common beds or accents, query `sound:kit recommend` (or `sound:kit list --category <cat> --status core --min-rating 4` / `find --kit <cat> --min-rating 4`) first and read both creator star ratings (`0–5★`) and creator notes. To give the creator multiple curated options at a specific cue (e.g. "add whoosh at every transition with 5 highest-starred options each"), pass `--try <alt1,alt2,...>` on `bun run asset use` / `asset edit` (or set `try: [...]` in `audio.json`; optional, any number of valid library IDs). Studio displays `Clip Options` at the top of the Clip Inspector (with `+N` on the timeline block) so the creator can audition each option standalone or live in the video and switch without losing the rest of the list. Save an explicit reusable choice with `sound:kit ab pick <winner> --reason "<feedback>" --context "<scene or role>"` when the creator requests it. Keep scene-specific feedback local. Only the creator promotes sounds to `core` or marks `pass`/`ban`; AI stages into `inbox` with `--skip-existing`.
 
 ## Clocks and editable data
 
@@ -92,7 +96,7 @@ When placing common beds or accents, query `sound:kit recommend` first and read 
 | --- | --- |
 | asset --from, --to and edit times | Heard seconds after Speed/Freeze; --to is exclusive |
 | Hand-edited audio.json | Scene seconds before Speed/Freeze; use the configured soundTimeline file |
-| gain | dB; find --show exampleProps are a starting point, not a universal level |
+| gain | dB; find --show exampleProps start at 0 dB; set the level by listen and the export |
 | Music and ambience | Music uses beds; bed: true in controls.json places ambience in beds |
 | Acoustic spaces and reverb | audio.json supports a film default `reverb`, source-time `spaces` ranges, and per-clip `reverb` overrides; built-in room presets synthesize deterministic IRs, and custom IR WAVs load from the film or vault |
 | 3D spatial anchors | `spatial.target` tracks a placed object or named scene anchor; `spatial.at` sets world XYZ (or serves as fallback), and `spatial.offset` adds a world-space offset |
@@ -106,9 +110,44 @@ When placing common beds or accents, query `sound:kit recommend` first and read 
 | Duration defined in code | Read asset --help about --duration when edit.end is absent and clock conversion is needed |
 | Film-local pinned sounds | sound/sfx_list.json selects Freesound IDs; sound/sfx holds files/SOURCES.json. Run find inside the film to include them |
 
+In Studio, Audio → Yours → Voiceover lists film takes, saved Playground recordings, and imported voice files. Drop files on the library to import only, or on the audio timeline to place them. To comp several readings, stack the takes on Voice lanes, solo each lane, then split, trim, and move the chosen phrases. Use the clip menu to close a gap or reveal the original recording in Voiceover.
+
+Audio lanes sit directly below Camera. Left and Right nudge selected editable items by one frame. The Studio playhead can audition audio past the last picture frame.
+
+Use Ctrl+scroll over the timeline to zoom around the playhead. The ruler switches to 0.1 ms playhead placement when the zoom leaves room between picture frames. Audio Blade cuts between frames at any zoom. Hold Shift with Blade to bypass snapping to actual edit points. Press Shift+Z to fit the timeline again.
+
+Hold a dragged clip, timeline block, or the playhead near either edge to scroll in that direction. Settings → AI & Save → Auto-save audio commits standalone audio edits while other timelines stay in manual confirmation. Audio edits already made in the current tab recover as a draft after reload and can be confirmed or reverted.
+
+Standalone previews pause timeline playback. Starting playback or grabbing the playhead stops the preview. Studio warns before leaving with pending or in-flight saves. The Camera track starts locked in Studio. Use the padlock to enable edits for the current page session.
+
+Audio category counts are visible before searching and update with the search and applicable filters. Sound variant families count as one card.
+
+Studio imports persist as project assets, with the original file kept alongside the playback WAV. Film files lists the newest imports first. The folder button shows the actual Project and Global locations. Timeline edits remain private in manual-confirm mode. Copy downloads the pending timeline edits, and Settings → AI & Save → Timeline draft restores the copy as a preview against current film files. The copy references media by name; it does not embed audio.
+
 Cue --to is playback end, separate from source trim. Linked holds may have no exact source-time equivalent; asset rejects such edits before writing, while --ref contract explains independent audio clocks or output-time mixing.
 
 Custom JSON edits and other mixers/mastering/mux tools remain valid; connect their output to preview and verify parts the built-ins cannot inspect. Gain/bed/SFX changes can reuse pictures; narration, lip sync or pacing changes that affect pictures need rerendering.
+
+## Film CLI audio commands (`bun run film audio`)
+
+All `audio.*` commands validate against `SoundTimeline`, preserve `looseObject` custom fields, support `--dry-run`/`--diff`, and run inside JSONL `--atomic` batches.
+
+| Command | Action |
+| --- | --- |
+| `bun run film audio inspect` | Inspect tracks, beds, sfx, mix settings, and spaces (`track=`, `list=`, `id=`, `from=`, `to=`, `search=`) |
+| `bun run film audio track.{add,edit,remove}` | Manage named `tracks[]` (`role`, `gain`, `mute`, `solo`, `pan`, `filters`, `color`, `lock`, `reassignTo=`) |
+| `bun run film audio clip.{add,edit,move,trim,split,remove}` | Add, edit, move across time/tracks, trim (updating `start` and `gainKeys`), split, or remove `beds`/`sfx` clips |
+| `bun run film audio gainKeys.{set,thin,clear}` | Upsert volume keyframes, thin collinear points (`minTimeS=`, `minDelta=`), or clear automation |
+| `bun run film audio duck` | Auto-generate thinned, clip-clamped ducking `gainKeys` under `against=` (`voice_map.json`, WAV RMS VAD, or clip id) or explicit `intervals=` (`reduceDb=`, `fadeS=`) |
+| `bun run film audio autoMatch` | Measure BS.1770 integrated LUFS (`ffmpeg ebur128` or pure-JS fallback) and adjust clip gain toward `targetLufs=` / `role=` under `ceiling=` |
+| `bun run film audio peak` | Read-only peak dBFS, true-peak dBTP, integrated/short-term LUFS, and LRA per clip, track, or span |
+| `bun run film audio gain` | Set, adjust, or peak-normalize clip gains (`mode=set\|adjust\|normalizeMax\|normalizeAll`; `normalizeMax` preserves relative mix ratios) |
+| `bun run film audio mix.normalize` | Sample pre-limiter mix peak and converge `audio.json` `lufs` and `drive` within true-peak ceiling |
+| `bun run film audio essential.{presets,apply,save,delete}` | Manage and apply Essential Sound filter recipes (`dialogue.podcast`, `sfx.punch`, `bgm.warm-bed`, etc.) strictly matching `mix.py` `ALLOWED_AUDIO_FILTER` |
+| `bun run film voice` & `script` | Inspect/search `voice_map.json`, remove pauses/fillers or cut/lift words (`voice.*`), and align narration coverage/cues/shots (`script.coverage\|cues\|toShots`) |
+| `bun run film audio beats.snap` | Snap `sound`, `cam`, or `markers` timestamps (`doc=`) to nearest detected beat within `maxShiftMs=` |
+| `bun run film audio remix` | Beat-aware music retiming to target `duration=`/`seconds=` with equal-power crossfades (`mode=clips\|plan`) |
+| `bun run film audio sync` | Align a clip via GCC-PHAT correlation against `ref=`/`refPath=` or align to a spoken word (`toWord=`, `occurrence=`, `anchor=start\|attack\|peak\|end`) in `voice_map.json` |
 
 ## Load earshot when needed
 
@@ -142,13 +181,14 @@ Base audio judgments on measured results and relevant numbers; similarity scores
 | Voice LOST or THIN | Lower masking beds/SFX or duck the bed; listen and at identify cues |
 | LOUDER or LOUD with no voice | Inspect the remaining mix levels instead of automatically raising narration |
 | BURIED | Raise the hit or lower its surrounding bed, then inspect the mix |
+| QUIET | The hit peaks more than 14 LU under the narration's usual level; raise the clip or its track gain unless it is meant to be faint |
 | MONO | Check widening, phase and oversized stems |
 | near silence or abrupt end | Check the intended silence/fade; retain deliberate choices |
 | Small A/B difference | mix normalizes the whole film to lufs; compare the same region and hit-to-bed relationship |
 
 mix limits drive then applies linear gain toward lufs, default -14 LUFS, with a pre-encode ceiling of -1.5 dBTP. If the target is unreachable, read the drive advice; above +12 warns because limiting can flatten hits.
 
-If the reference has a clear balance that fits the scene, compare the same phrase or action in the export. Without usable reference evidence, start with the voice about 15 LU above the combined music and effects. Below 8 LU, check for masking. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
+If the reference has a clear balance that fits the scene, compare the same phrase or action in the export. Without usable reference evidence, start with the voice about 15 LU above the combined music and effects. Below 8 LU, check for masking. Action sounds tied to the picture (steps, blocks, doors) are short hits, not beds: keep them about 10 LU under the voice, and listen flags QUIET past 14. Listen treats clips on tracks with role "voice" as narration. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
 
 ## Sources and licenses
 

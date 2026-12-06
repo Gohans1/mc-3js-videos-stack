@@ -19,10 +19,12 @@ import { sized, tone, UI_FONT } from "../timeline/canvas";
 import { boxEnd, boxMove, boxStart } from "../timeline/rowbox";
 import { snapLine } from "../timeline/snapline";
 import {
-  holdView,
+  beginPlayheadScrub,
+  beginTimelineBlockDrag,
   isSelectionModifier,
   marks,
   playheadDragHit,
+  type PlayheadScrub,
   timeAt,
   timelineWheel,
   view,
@@ -45,13 +47,15 @@ const ROW = 28,
 const trackCount = () => Math.max(1, ...layerItems().map((it) => it.track + 1));
 type Box = { id: string; x0: number; x1: number; y0: number; y1: number };
 type Gesture =
-  | { kind: "idle" | "box" | "scrub" }
+  | { kind: "idle" | "box" }
+  | PlayheadScrub
   | {
       kind: "drag";
       mode: "move" | "left" | "right";
       id: string;
       ids: string[];
       before: string;
+      scroll: ReturnType<typeof beginTimelineBlockDrag>;
       x: number;
       y: number;
       from: number;
@@ -135,8 +139,7 @@ function attach(canvas: HTMLCanvasElement) {
       (!box || (x > box.x0 + 6 && x < box.x1 - 6)) &&
       playheadDragHit(x, w, e.pointerType === "touch", adding)
     ) {
-      gesture = { kind: "scrub" };
-      holdView(true);
+      gesture = beginPlayheadScrub();
       return;
     }
     if (!box) {
@@ -174,6 +177,7 @@ function attach(canvas: HTMLCanvasElement) {
       id: it.id,
       ids,
       before: layersDoc.snapshot(),
+      scroll: beginTimelineBlockDrag(x, w, move),
       x,
       y,
       from: it.from,
@@ -191,7 +195,6 @@ function attach(canvas: HTMLCanvasElement) {
       snap: makeSnapper(),
     };
     S.dragging = { resume: false };
-    holdView(true);
   };
   const move = (e: PointerEvent) => {
     const { x, y, w } = xy(e),
@@ -207,7 +210,7 @@ function attach(canvas: HTMLCanvasElement) {
       return;
     }
     if (d.kind === "scrub") {
-      seek(timeAt(x, w));
+      d.move(x, w);
       return;
     }
     if (d.kind !== "drag") return;
@@ -216,7 +219,7 @@ function attach(canvas: HTMLCanvasElement) {
     layersDoc.restore(d.before);
     d.along?.restore();
     const perPx = view().v / w,
-      raw = (x - d.x) * perPx;
+      raw = d.scroll.move(e, x, w);
     const pts = [
       0,
       DURATION,
@@ -286,9 +289,14 @@ function attach(canvas: HTMLCanvasElement) {
     d.along?.preview(d.delta);
     snapLine(Math.abs(edge + d.delta - snapped.time) < 0.001 ? snapped.target : null);
   };
-  const end = (e: PointerEvent | KeyboardEvent, cancel = false) => {
+  const end = (e?: PointerEvent | KeyboardEvent, cancel = false) => {
     const d = gesture;
+    if (d.kind === "idle") return;
     gesture = { kind: "idle" };
+    if (d.kind === "scrub") {
+      d.end();
+      return;
+    }
     if (d.kind === "box") boxEnd(e instanceof PointerEvent ? e : undefined);
     if (d.kind === "drag") {
       const next = structuredClone(layersDoc.data!);
@@ -305,9 +313,9 @@ function attach(canvas: HTMLCanvasElement) {
         const { x, w } = xy(e);
         if (w) seek(Math.max(0, Math.min(DURATION, timeAt(x, w))));
       }
+      d.scroll.end();
     }
     S.dragging = null;
-    holdView(false);
     snapLine(null);
   };
   const up = (e: PointerEvent) => end(e),
@@ -336,11 +344,13 @@ function attach(canvas: HTMLCanvasElement) {
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", cancel);
+  canvas.addEventListener("lostpointercapture", cancel);
   canvas.addEventListener("wheel", wheel, { passive: false });
   window.addEventListener("keydown", key);
   const stopResize = onShownResize(canvas, draw);
   const stopActivity = onClipActivity("adjust", draw);
   return () => {
+    end(undefined, true);
     stopActivity();
     stopResize();
     marks.layers = () => {};
@@ -349,6 +359,7 @@ function attach(canvas: HTMLCanvasElement) {
     canvas.removeEventListener("pointermove", move);
     canvas.removeEventListener("pointerup", up);
     canvas.removeEventListener("pointercancel", cancel);
+    canvas.removeEventListener("lostpointercapture", cancel);
     canvas.removeEventListener("wheel", wheel);
     window.removeEventListener("keydown", key);
   };

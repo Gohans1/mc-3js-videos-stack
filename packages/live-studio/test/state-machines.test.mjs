@@ -2,16 +2,19 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { evalSum, IDLE_FIELD_MODE, stepNumberField } from "../app/components/NumberField.tsx";
+import { readPrefs } from "../app/core/prefs.ts";
 import {
   CLEAR_PICKS,
   hasAnySelection,
   pruneFreezeSelection,
   pruneShotSelection,
+  toggleShotPick,
   transitionSelection,
 } from "../app/core/selection.ts";
 import { IDLE_INK_GESTURE, stepInk } from "../app/notes/ink-gesture.ts";
 import { isComposeDirty, normalizeStoredCompose } from "../app/notes/slice.ts";
 import { IDLE_VIEWPORT_GESTURE, stepViewport } from "../app/picture/gesture.ts";
+import { resolvePreviewScale } from "../app/picture/preview-model.ts";
 import { freezesOf } from "../src/timing.mjs";
 
 const DIRTY = {
@@ -78,6 +81,43 @@ describe("transitionSelection", () => {
     assert.equal(multiAcross.clip, null);
     assert.equal(multiAcross.camKey, null);
     assert.deepEqual(multiAcross.camPicks, [3, 4]);
+  });
+
+  test("toggleShotPick, camKeys multi-shot side preservation, prefs defaults, and resolvePreviewScale modes", () => {
+    assert.deepEqual(toggleShotPick([2, 0], 1), [0, 1, 2]);
+    assert.deepEqual(toggleShotPick([0, 1, 2], 1), [0, 2]);
+    assert.deepEqual(toggleShotPick([2, 2], 2), []);
+    for (const side of ["speed", "anim", "adjust", "light"]) {
+      assert.deepEqual(
+        applyPick({ ...DIRTY, side }, { kind: "camKeys", indices: [], shots: [0, 1, 2] }),
+        { ...CLEAR_PICKS, shotPicks: [0, 1, 2], side },
+      );
+    }
+    const prefs = readPrefs();
+    assert.deepEqual(
+      [prefs.linkage, prefs.mainMagnet, prefs.previewResolution, prefs.livePreviewMode],
+      [false, false, "half", "draft"],
+    );
+    const base = {
+      resolution: "half",
+      reducedOnPlay: true,
+      playing: false,
+      scrubbing: false,
+      playbackScale: 0.5,
+      scrubScale: 0.5,
+      phone: false,
+    };
+    assert.equal(resolvePreviewScale(base), 0.5);
+    assert.equal(
+      resolvePreviewScale({ ...base, mode: "draft", playing: true, playbackScale: 0.35 }),
+      0.35,
+    );
+    assert.equal(
+      resolvePreviewScale({ ...base, mode: "full", playing: true, playbackScale: 0.35 }),
+      1,
+    );
+    assert.equal(resolvePreviewScale({ ...base, resolution: "quarter", playing: true }), 0.25);
+    assert.equal(resolvePreviewScale({ ...base, resolution: "quarter", phone: true }), 1);
   });
 
   test("empty selection actions never force side outside transition and hasAnySelection tracks all fields", () => {

@@ -1,8 +1,11 @@
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   Ban,
   Check,
   Columns2,
+  Globe,
+  Loader2,
   MoreHorizontal,
   Pause,
   Play,
@@ -10,10 +13,11 @@ import {
   RotateCcw,
   Sparkles,
   Star,
+  StickyNote,
   Tag,
   Trash2,
 } from "lucide-react";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, type PointerEvent as ReactPointerEvent } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,130 +29,21 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-import type { KitStatus } from "../../src/sound-kit-classify.mjs";
+import type { KitCategoryId, KitStatus } from "../../src/sound-kit-classify.mjs";
 import { Tip } from "../components/Tip";
+import { toggleFavorite } from "../core/favorites";
+import { useStudio } from "../core/store";
+import { startCarry } from "./lanes";
+import { originOf, originTitle } from "./library-view";
 import { lightSounds, pickNamesUses, useCountOfNames } from "./sound";
-import {
-  type KitRow,
-  type KitViewTab,
-  notePlaceholderForCategory,
-  suggestedTagsForCategory,
-} from "./sound-kit-view";
+import { isKitRowDragStartTarget, type KitRow, type KitViewTab } from "./sound-kit-view";
+import { SoundMetaPopoverContent } from "./SoundMetaPopover";
+import { StarRatingPicker } from "./StarRatingPicker";
 
-const returnFocusToRow = (el: HTMLElement) => {
-  const rowFocus = el.closest("[data-kit-row]")?.querySelector<HTMLElement>("[data-kit-row-focus]");
-  if (rowFocus) rowFocus.focus({ preventScroll: true });
-  else el.blur();
-};
-
-function TasteNoteInput({
-  note,
-  category,
-  title,
-  onSaveNote,
-}: {
-  note: string;
-  category: KitRow["category"];
-  title: string;
-  onSaveNote: (note: string) => void;
-}) {
-  const [noteDraft, setNoteDraft] = useState(note);
-  const skipNextBlurRef = useRef(false);
-
-  const commitNote = () => {
-    const trimmed = noteDraft.trim();
-    if (trimmed !== note) onSaveNote(trimmed);
-  };
-
-  return (
-    <Input
-      type="text"
-      size="xs"
-      value={noteDraft}
-      maxLength={240}
-      placeholder={notePlaceholderForCategory(category)}
-      aria-label={`Taste note for ${title}`}
-      onChange={(e) => setNoteDraft(e.target.value)}
-      onBlur={() => {
-        if (skipNextBlurRef.current) {
-          skipNextBlurRef.current = false;
-          return;
-        }
-        commitNote();
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        e.nativeEvent.stopPropagation();
-        if (e.key === "Enter") {
-          e.preventDefault();
-          skipNextBlurRef.current = true;
-          commitNote();
-          returnFocusToRow(e.currentTarget);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          skipNextBlurRef.current = true;
-          setNoteDraft(note);
-          returnFocusToRow(e.currentTarget);
-        }
-      }}
-      className="min-w-36 @min-[560px]:flex-1"
-    />
-  );
-}
-
-function FocusedRowMetaEditor({
-  row,
-  onSaveTags,
-  onSaveNote,
-}: {
-  row: KitRow;
-  onSaveTags: (tags: string[]) => void;
-  onSaveNote: (note: string) => void;
-}) {
-  const suggested = suggestedTagsForCategory(row.category);
-  const tagSet = useMemo(() => new Set(row.tags), [row.tags]);
-
-  const toggleTag = (tag: string) => {
-    const next = tagSet.has(tag) ? row.tags.filter((t) => t !== tag) : [...row.tags, tag];
-    onSaveTags(next);
-  };
-
-  return (
-    <div className="border-border/50 mt-2 flex flex-col gap-1.5 border-t pt-2 @min-[560px]:flex-row @min-[560px]:flex-wrap @min-[560px]:items-center">
-      <div className="flex flex-wrap items-center gap-1">
-        {suggested.map((tag) => {
-          const active = tagSet.has(tag);
-          return (
-            <button
-              key={tag}
-              type="button"
-              aria-pressed={active}
-              onClick={() => toggleTag(tag)}
-              className={cn(
-                "studio-press focus-visible:ring-ring text-tag h-6 rounded-full border px-2 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none",
-                active
-                  ? "border-primary/50 bg-tint text-primary-text font-medium"
-                  : "border-border/60 text-muted-foreground hover:text-foreground bg-transparent",
-              )}
-            >
-              {tag}
-            </button>
-          );
-        })}
-      </div>
-      <TasteNoteInput
-        key={`${row.id}:${row.note}`}
-        note={row.note}
-        category={row.category}
-        title={row.title}
-        onSaveNote={onSaveNote}
-      />
-    </div>
-  );
-}
+export { StarRatingPicker };
 
 export const KitRowCard = memo(function KitRowCard({
   row,
@@ -158,18 +53,27 @@ export const KitRowCard = memo(function KitRowCard({
   isTimelineSelected = false,
   isRevealed = false,
   hasSelectedClip,
+  selectedClipCount = 0,
   similarOpen,
   metaOpen,
+  showStatusBadges,
+  availableTags = [],
   onFocus,
+  onStartCarry,
   onTogglePlay,
   onToggleMeta,
   onTriage,
+  onRate,
   onRestorePass,
-  onToggleStar,
   onToggleAb,
   onToggleSimilar,
   onApply,
+  onBatchSwitch,
+  promotingGlobal = false,
+  onPromoteGlobal,
   onRemove,
+  onSaveDisplayName,
+  onSaveCategory,
   onSaveTags,
   onSaveNote,
 }: {
@@ -180,38 +84,82 @@ export const KitRowCard = memo(function KitRowCard({
   isTimelineSelected?: boolean;
   isRevealed?: boolean;
   hasSelectedClip: boolean;
+  selectedClipCount?: number;
   similarOpen: boolean;
   metaOpen: boolean;
+  showStatusBadges?: boolean;
+  availableTags?: readonly string[];
   onFocus: () => void;
+  onStartCarry?: () => void;
   onTogglePlay: () => void;
   onToggleMeta: () => void;
   onTriage: (status: KitStatus) => void;
+  onRate?: (rating: number) => void;
   onRestorePass: () => void;
-  onToggleStar: () => void;
   onToggleAb: () => void;
   onToggleSimilar: () => void;
   onApply: () => void;
+  onBatchSwitch?: () => void;
+  promotingGlobal?: boolean;
+  onPromoteGlobal?: () => void;
   onRemove: () => void;
+  onSaveDisplayName?: (displayName: string) => void;
+  onSaveCategory?: (category: KitCategoryId) => void;
   onSaveTags: (tags: string[]) => void;
   onSaveNote: (note: string) => void;
 }) {
   const slotLetter = row.abIndex >= 0 ? String.fromCharCode(65 + row.abIndex) : null;
   const isPassed = row.status === "pass";
+  const isBanned = row.status === "ban";
+  const isCore = row.status === "core";
   const canPass = row.status === null || row.status === "inbox";
+  const canDrag = !row.missingFromLibrary && !isBanned;
+  const showBadges = showStatusBadges ?? tab === "popular";
   const uses = useCountOfNames(row.variantIds);
-  const alwaysShowMeta =
-    row.status === "core" || row.status === "inbox" || row.tags.length > 0 || row.note.length > 0;
-  const showMeta = isFocused && (metaOpen || alwaysShowMeta);
+  const hasMeta = row.tags.length > 0 || row.note.length > 0 || row.displayName.length > 0;
+  const isFavorite = useStudio((s) => s.favorites.sounds.includes(row.favoriteId));
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canDrag || e.button !== 0 || !isKitRowDragStartTarget(e.target)) return;
+    e.preventDefault();
+    getSelection()?.removeAllRanges();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const focusEl = e.currentTarget.querySelector<HTMLElement>("[data-kit-row-focus]");
+    let carried = false;
+    const stop = (ev: PointerEvent) => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", stop);
+      removeEventListener("pointercancel", stop);
+      if (ev.type === "pointerup" && !carried) {
+        onFocus();
+        focusEl?.focus({ preventScroll: true });
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      carried = true;
+      stop(ev);
+      onStartCarry?.();
+      startCarry(row.id, ev);
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", stop);
+    addEventListener("pointercancel", stop);
+  };
 
   return (
     <div
       data-kit-row={row.id}
       data-kit-status={row.status ?? "unreviewed"}
       data-timeline-selected={isTimelineSelected || undefined}
+      onPointerDown={canDrag ? handlePointerDown : undefined}
+      onDragStart={(e) => e.preventDefault()}
       onPointerEnter={() => lightSounds(row.variantIds)}
       onPointerLeave={() => lightSounds(null)}
       className={cn(
-        "group flex flex-col rounded-lg border px-2.5 py-2 transition-colors duration-150 motion-reduce:transition-none",
+        "group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border px-2.5 py-2 transition-colors duration-150 motion-reduce:transition-none",
+        canDrag && "cursor-grab touch-none active:cursor-grabbing",
         isRevealed
           ? "border-primary bg-tint/45 ring-primary/50 ring-2"
           : isTimelineSelected
@@ -220,12 +168,12 @@ export const KitRowCard = memo(function KitRowCard({
               ? "border-primary/75 bg-raised-3"
               : isFocused
                 ? "border-primary/45 bg-raised-3/70"
-                : isPassed
+                : isPassed || isBanned
                   ? "border-border/55 bg-card/45 hover:bg-raised-3/45 border-dashed"
                   : "border-border bg-card/85 hover:border-raised-4/50 hover:bg-raised-3",
       )}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex min-h-11 flex-1 items-start gap-2">
         <Tip label={isPlaying ? "Pause preview" : "Preview audio"}>
           <Button
             variant="cover"
@@ -253,8 +201,8 @@ export const KitRowCard = memo(function KitRowCard({
           </Button>
         </Tip>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-h-6 items-start gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 self-stretch">
+          <div className="flex min-h-6 items-start gap-1">
             <button
               type="button"
               data-kit-row-focus
@@ -262,53 +210,145 @@ export const KitRowCard = memo(function KitRowCard({
               onFocus={(e) => {
                 if (e.currentTarget.matches(":focus-visible")) onFocus();
               }}
-              title={row.title}
-              className="focus-visible:ring-ring flex min-w-0 flex-1 items-start rounded py-0.5 text-start outline-none focus-visible:ring-2"
+              title={
+                [
+                  row.title,
+                  row.displayName && row.originalTitle !== row.title
+                    ? `Original: ${row.originalTitle}`
+                    : "",
+                  row.note ? `Note: ${row.note}` : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n")
+              }
+              className="focus-visible:ring-ring flex min-w-0 flex-1 flex-col items-start rounded py-0.5 text-start outline-none focus-visible:ring-2"
             >
               <span
                 className={cn(
-                  "text-ui min-w-0 flex-1 leading-snug font-medium wrap-anywhere",
-                  isPassed ? "text-foreground/80" : "text-foreground",
+                  "text-ui min-w-0 w-full leading-snug font-medium wrap-anywhere",
+                  row.note ? "line-clamp-1" : "line-clamp-2",
+                  isPassed || isBanned ? "text-foreground/80" : "text-foreground",
                 )}
               >
                 {row.title}
               </span>
+              {row.note && (
+                <span className="text-primary-text/85 text-tag flex w-full min-w-0 items-center gap-1 leading-tight">
+                  <StickyNote aria-hidden className="size-3 flex-none opacity-80" />
+                  <span className="min-w-0 truncate">{row.note}</span>
+                </span>
+              )}
             </button>
 
             <div className="ms-auto flex flex-none items-center gap-1">
-              {row.status === "core" && (
-                <Tip label={row.tier === 1 ? "Unmark signature (T)" : "Mark signature go-to (T)"}>
-                  <Button
-                    variant="favorite"
-                    size="icon-sm"
-                    aria-pressed={row.tier === 1}
-                    aria-label={
-                      row.tier === 1
-                        ? `Unmark ${row.title} as signature`
-                        : `Mark ${row.title} as signature`
+              <Popover open={metaOpen} onOpenChange={(open) => { if (open !== metaOpen) onToggleMeta(); }}>
+                <Tip
+                  label={
+                    row.note
+                      ? `Note: ${row.note}`
+                      : hasMeta
+                        ? "Edit name, tags & note"
+                        : "Rename, tag & note"
+                  }
+                >
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="card-action"
+                        size="icon-sm"
+                        aria-pressed={hasMeta || metaOpen}
+                        aria-label={`Name, tags and note for ${row.title}`}
+                      />
                     }
-                    onClick={onToggleStar}
                   >
-                    <Star className={cn(row.tier === 1 && "fill-current")} />
+                    <StickyNote className={cn(hasMeta && "text-primary-text")} />
+                  </PopoverTrigger>
+                </Tip>
+                <PopoverContent align="end" className="w-80">
+                  <SoundMetaPopoverContent
+                    id={row.id}
+                    originalTitle={row.originalTitle}
+                    displayName={row.displayName}
+                    category={row.category}
+                    tags={row.tags}
+                    note={row.note}
+                    availableTags={availableTags}
+                    meta={{
+                      vaultCategory: row.libraryItem?.category,
+                      sourceLabel: row.sourceLabel,
+                      originLabel: row.libraryItem ? originTitle(originOf(row.libraryItem)) : undefined,
+                      license: row.libraryItem?.license,
+                      durationLabel: row.durationLabel,
+                      variantCount: row.variantCount,
+                      kind: row.kind,
+                    }}
+                    onSaveDisplayName={(next) => onSaveDisplayName?.(next)}
+                    onSaveCategory={onSaveCategory}
+                    onSaveTags={onSaveTags}
+                    onSaveNote={onSaveNote}
+                  />
+                </PopoverContent>
+              </Popover>
+
+              {row.missingFromLibrary && onPromoteGlobal && (
+                <Tip label="Add this sound to Global library so every film can play and use it">
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={promotingGlobal}
+                    aria-busy={promotingGlobal}
+                    aria-label={`Add ${row.title} to Global library`}
+                    onClick={onPromoteGlobal}
+                  >
+                    {promotingGlobal ? (
+                      <Loader2 data-icon="inline-start" className="motion-safe:animate-spin" />
+                    ) : (
+                      <Globe data-icon="inline-start" />
+                    )}
+                    Global
                   </Button>
                 </Tip>
               )}
 
-              {!row.missingFromLibrary && row.status !== "ban" && (
-                <Tip label={hasSelectedClip ? "Swap onto selected clip" : "Add to track"}>
-                  <Button
-                    variant="card-action"
-                    size="icon-sm"
-                    aria-label={
-                      hasSelectedClip
-                        ? `Swap selected clip to ${row.title}`
-                        : `Add ${row.title} at playhead`
+              {!row.missingFromLibrary && !isBanned && (
+                selectedClipCount >= 1 && onBatchSwitch ? (
+                  <Tip
+                    label={
+                      selectedClipCount > 1
+                        ? `Switch all ${selectedClipCount} selected clips on timeline to ${row.title}`
+                        : `Switch selected clip on timeline to ${row.title}`
                     }
-                    onClick={onApply}
                   >
-                    <Plus />
-                  </Button>
-                </Tip>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      aria-label={
+                        selectedClipCount > 1
+                          ? `Switch ${selectedClipCount} selected clips to ${row.title}`
+                          : `Switch selected clip to ${row.title}`
+                      }
+                      onClick={onBatchSwitch}
+                    >
+                      <ArrowLeftRight data-icon="inline-start" />
+                      {selectedClipCount > 1 ? `Switch ${selectedClipCount}` : "Switch"}
+                    </Button>
+                  </Tip>
+                ) : (
+                  <Tip label={hasSelectedClip ? "Swap onto selected clip" : "Add to track"}>
+                    <Button
+                      variant="card-action"
+                      size="icon-sm"
+                      aria-label={
+                        hasSelectedClip
+                          ? `Swap selected clip to ${row.title}`
+                          : `Add ${row.title} at playhead`
+                      }
+                      onClick={onApply}
+                    >
+                      <Plus />
+                    </Button>
+                  </Tip>
+                )
               )}
 
               <DropdownMenu>
@@ -324,7 +364,7 @@ export const KitRowCard = memo(function KitRowCard({
                   <MoreHorizontal />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
-                  {row.status !== "ban" && (
+                  {!isBanned && (
                     <DropdownMenuItem onClick={onToggleAb}>
                       <Columns2 />
                       <span>
@@ -338,23 +378,22 @@ export const KitRowCard = memo(function KitRowCard({
                     <span>{similarOpen ? "Hide similar sounds" : "Find similar sounds"}</span>
                     <DropdownMenuShortcut>S</DropdownMenuShortcut>
                   </DropdownMenuItem>
-                  {row.status !== "ban" && (
-                    <DropdownMenuItem onClick={onToggleStar}>
-                      <Star className={cn(row.tier === 1 && "fill-current")} />
-                      <span>{row.tier === 1 ? "Unmark signature" : "Mark as signature"}</span>
-                      <DropdownMenuShortcut>T</DropdownMenuShortcut>
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuItem onClick={onToggleMeta}>
                     <Tag />
-                    <span>{showMeta ? "Hide tags & note" : "Tags & taste note"}</span>
+                    <span>{metaOpen ? "Hide name, tags & note" : "Name, tags & note"}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => toggleFavorite("sounds", row.favoriteId, row.title)}
+                  >
+                    <Star className={cn(isFavorite && "text-favorite fill-current")} />
+                    <span>{isFavorite ? "Remove from Favorites" : "Add to Favorites"}</span>
                   </DropdownMenuItem>
                   {uses > 0 && (
                     <DropdownMenuItem onClick={() => pickNamesUses(row.variantIds, row.title)}>
                       <span>Select {uses > 1 ? `${uses} clips` : "clip"} on timeline</span>
                     </DropdownMenuItem>
                   )}
-                  {row.status === "core" && (
+                  {isCore && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => onTriage("ban")} variant="destructive">
@@ -364,6 +403,15 @@ export const KitRowCard = memo(function KitRowCard({
                       </DropdownMenuItem>
                     </>
                   )}
+                  {(row.missingFromLibrary ||
+                    Boolean(row.libraryItem?.audioAssetKind) ||
+                    row.libraryItem?.source === "film") &&
+                    onPromoteGlobal && (
+                      <DropdownMenuItem disabled={promotingGlobal} onClick={onPromoteGlobal}>
+                        <Globe />
+                        <span>Add to Global library</span>
+                      </DropdownMenuItem>
+                    )}
                   {row.status !== null && tab !== "popular" && (
                     <>
                       <DropdownMenuSeparator />
@@ -378,50 +426,39 @@ export const KitRowCard = memo(function KitRowCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug tabular-nums">
+          <div className="mt-auto flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-1.5">
+            <span className="text-muted-foreground flex min-w-0 flex-1 items-center gap-x-1.5 overflow-hidden text-xs leading-snug tabular-nums">
               {isTimelineSelected && <Badge variant="audio">Selected</Badge>}
-              {row.tier === 1 && (
-                <Badge variant="audio">
-                  <Star aria-hidden data-icon="inline-start" className="fill-current" />
-                  Signature
-                </Badge>
-              )}
-              {tab === "popular" && row.status === "core" && <Badge variant="done">Core</Badge>}
-              {tab === "popular" && row.status === "inbox" && <Badge variant="tag">Inbox</Badge>}
+              {showBadges && isCore && <Badge variant="done">Core</Badge>}
               {isPassed && <Badge variant="tag">Passed</Badge>}
+              {showBadges && isBanned && <Badge variant="claim">Banned</Badge>}
               {slotLetter && <Badge variant="tag-mono">A/B {slotLetter}</Badge>}
-              <span>{row.category}</span>
-              <span aria-hidden>·</span>
-              <span className="truncate">{row.sourceLabel}</span>
-              <span aria-hidden>·</span>
-              <span>{row.durationLabel}</span>
+              {row.tags.slice(0, 2).map((tag) => (
+                <Badge key={tag} variant="tag">
+                  #{tag}
+                </Badge>
+              ))}
+              {row.tags.length > 2 && <Badge variant="tag">+{row.tags.length - 2}</Badge>}
+              <span className="min-w-0 truncate">
+                {row.category} · {row.sourceLabel}
+              </span>
+              <span className="flex-none">{row.durationLabel}</span>
               {row.variantCount > 1 && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>{row.variantCount} takes</span>
-                </>
+                <span className="flex-none">{row.variantCount}t</span>
               )}
               {(row.wins > 0 || row.losses > 0) && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>
-                    Elo {Math.round(row.elo)} ({row.wins}W/{row.losses}L)
-                  </span>
-                </>
-              )}
-              {row.tags.length > 0 && (
-                <span
-                  title={row.tags.map((t) => `#${t}`).join(" ")}
-                  className="text-tag text-primary-text truncate"
-                >
-                  {row.tags.map((t) => `#${t}`).join(" ")}
+                <span className="hidden flex-none @min-[700px]:inline">
+                  Elo {Math.round(row.elo)}
                 </span>
               )}
             </span>
 
             <div className="ms-auto flex flex-none items-center gap-1">
-              {row.status !== "core" && (
+              {isCore && onRate && (
+                <StarRatingPicker rating={row.rating} title={row.title} onChange={onRate} />
+              )}
+
+              {!isCore && (
                 <Tip label="Approve into Core Kit (K)">
                   <Button
                     variant="secondary"
@@ -463,19 +500,19 @@ export const KitRowCard = memo(function KitRowCard({
                 </Tip>
               )}
 
-              {row.status === "ban" ? (
-                <Tip label="Restore to Inbox">
+              {isBanned ? (
+                <Tip label="Restore to Popular Pool">
                   <Button
                     variant="secondary"
                     size="xs"
-                    aria-label={`Unban — restore ${row.title} to Inbox`}
+                    aria-label={`Unban — restore ${row.title} to Popular Pool`}
                     onClick={() => onTriage("inbox")}
                   >
                     <RotateCcw data-icon="inline-start" />
                     Unban
                   </Button>
                 </Tip>
-              ) : row.status !== "core" ? (
+              ) : !isCore ? (
                 <Tip label="Ban permanently from AI search (X)">
                   <Button
                     variant="remove"
@@ -515,10 +552,6 @@ export const KitRowCard = memo(function KitRowCard({
           </div>
         </div>
       </div>
-
-      {showMeta && (
-        <FocusedRowMetaEditor row={row} onSaveTags={onSaveTags} onSaveNote={onSaveNote} />
-      )}
     </div>
   );
 });

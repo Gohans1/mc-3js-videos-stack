@@ -6,12 +6,62 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STUDIO } from "../src/film.mjs";
+import { Edit } from "../src/contract.ts";
+import { heardLength, STUDIO } from "../src/film.mjs";
 import { readFaults, sizeFaults } from "../src/readable.mjs";
+import { openTimelineFile } from "../src/timeline_file.mjs";
 
 const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
-
 const MIX = fileURLToPath(new URL("../../../scripts/sound/mix.py", import.meta.url));
+
+test("a Windows UTF-8 BOM does not hide the film clock or invalidate timeline JSON", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-check-bom-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  const edit = join(dir, "src/edit.json");
+  const contents = `\uFEFF${JSON.stringify({ ...JSON.parse(readFileSync(edit, "utf8")), end: 30 })}`;
+  writeFileSync(edit, contents);
+  writeFileSync(join(dir, "package.json"), '\uFEFF{"live-studio":{}}');
+  writeFileSync(join(dir, "src/extra.json"), '\uFEFF{"camera":"sảnh"}');
+
+  const result = spawnSync("bun", [CHECK, "--json"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const saved = openTimelineFile(dir, "src/edit.json", Edit).read().data;
+  assert.equal(saved.end, 30);
+  assert.equal(heardLength(dir, {}).film, 30);
+  assert.equal(readFileSync(edit, "utf8"), contents);
+});
+
+test("a new film can start with an empty face track for a different cast", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-check-template-face-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  const template = JSON.parse(
+    readFileSync(join(STUDIO, "../../templates/film/package.json"), "utf8"),
+  );
+  const conf = template["live-studio"];
+  mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  writeFileSync(join(dir, "src/timeline/face.json"), '{"hero":[]}');
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({
+      "live-studio": {
+        keyFiles: { "src/timeline/face.json": conf.keyFiles["src/timeline/face.json"] },
+        requiredKeyRows: conf.requiredKeyRows,
+      },
+    }),
+  );
+  const result = spawnSync("bun", [CHECK, "--json"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
 
 function writeWav(filePath, seconds = 1, fill = 0) {
   const dataBytes = Math.max(0, Math.round(8000 * seconds)) * 2;
@@ -397,7 +447,10 @@ test("check handles tail cuts and custom timelines in mix.py, per-clip sfx clock
       end: 10,
       files: {
         [T("timing")]: { freezes: [{ at: 2, duration: 2 }], cuts: [{ from: 8, to: 10 }] },
-        [T("text")]: { items: [{ kind: "text", text: "CUT WHOLE", size: 56, from: 8.5, to: 9.5 }] },
+        [T("text")]: {
+          preset: "zack-d-films",
+          items: [{ kind: "text", text: "CUT WHOLE", size: 56, from: 8.5, to: 9.5 }],
+        },
         [T("custom_audio")]: {
           voice: false,
           beds: [
@@ -595,38 +648,67 @@ test("check redirects render sub-checks, validates text presets/defaults/fonts, 
   assert.match(redir.stderr, /bun run render stills --check pops/);
 
   const wt = (b) => writeJson("src/timeline/text.json", b);
+  const probsText = () =>
+    (JSON.parse(runCheck("--json").stdout).problems ?? []).map((p) => p.issue).join("\n");
   const warnText = () => (JSON.parse(runCheck("--json").stdout).warnings ?? []).join("\n");
   wt({
     preset: "zack-d-films",
-    defaults: { color: "#FFFFFF" },
     items: [
       { from: 0, to: 1.5, text: "it was strange" },
+      { from: 1.4, to: 3.0, y: 0.784, text: "under the bed", preset: "no-such-preset" },
+    ],
+  });
+  assert.match(probsText(), /zack-d-films/);
+
+  wt({
+    preset: "zack-d-films",
+    defaults: { color: "#FFFFFF" },
+    items: [{ from: 0, to: 1.5, text: "it was strange", font: "manrope" }],
+  });
+  const overrideProbs = probsText();
+  assert.match(overrideProbs, /cannot override "color"/);
+  assert.match(overrideProbs, /cannot override "font"/);
+
+  wt({ items: [{ kind: "text", from: 0, to: 1.5, text: "raw subtitle without preset" }] });
+  assert.match(probsText(), /screen-space text must use a built-in preset/);
+
+  wt({
+    preset: "zack-d-films",
+    items: [
+      { from: 0, to: 1.5, text: "it was strange" },
+      { from: 1.4, to: 3.0, y: 0.784, text: "under the bed" },
       {
-        from: 1.4,
-        to: 3.0,
-        y: 0.784,
-        text: "under the bed",
+        kind: "text",
+        preset: null,
+        from: 3.2,
+        to: 4.5,
+        y: 0.2,
+        text: "LABEL",
         font: "missing-font",
-        preset: "no-such-preset",
       },
     ],
   });
-  const badPreset = runCheck("--json");
-  assert.equal(badPreset.status, 1);
-  const report = JSON.parse(badPreset.stdout);
-  assert.match(
-    (report.problems ?? []).map((p) => p.issue).join("\n"),
-    /no text preset has that name/,
-  );
-  assert.match((report.warnings ?? []).join("\n"), /overlap by 0\.100 s/);
-  assert.match((report.warnings ?? []).join("\n"), /unknown built-in font/);
+  const okPreset = runCheck("--json");
+  assert.equal(okPreset.status, 0, okPreset.stdout + okPreset.stderr);
+  const okWarns = (JSON.parse(okPreset.stdout).warnings ?? []).join("\n");
+  assert.match(okWarns, /overlap by 0\.100 s/);
+  assert.match(okWarns, /unknown built-in font/);
 
   const baseItems = [
     { from: 0, to: 0.534, text: "She jumped" },
     { from: 0.2, to: 2.0, y: 0.2, text: "30,000 FT" },
     { from: 0.567, to: 1.5, text: "from a plane" },
   ];
-  wt({ items: baseItems.map((it) => ({ kind: "text", x: 0.5, y: 0.784, size: 75, ...it })) });
+  wt({
+    items: baseItems.map((it) => ({
+      kind: "text",
+      preset: null,
+      x: 0.5,
+      y: 0.784,
+      size: 75,
+      ...it,
+    })),
+  });
   assert.match(warnText(), /0\.033 s blank gap/);
   wt({ preset: "zack-d-films", items: baseItems });
   assert.doesNotMatch(warnText(), /blank gap/);

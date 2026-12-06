@@ -45,9 +45,7 @@ export interface AiNotice {
 }
 export type LessonLoadState = "loading" | "ready" | "failed" | "refresh-failed";
 export type LessonEditSync =
-  | { status: "dirty" }
-  | { status: "saving" }
-  | { status: "failed"; error: string };
+  { status: "dirty" } | { status: "saving" } | { status: "failed"; error: string };
 interface Edit {
   text: string;
   base: string | null;
@@ -163,12 +161,23 @@ const setSeen = (seen: LessonsState["seen"]) => {
   stored.set(SEEN, JSON.stringify(seen));
 };
 const fileOf = (key: string) => get().files.find((f) => f.key === key);
+export const lessonFilesWithDrafts = (files: LessonFile[], edits: LessonsState["edits"]) => {
+  const saved = new Set(files.map((file) => file.key));
+  const drafts = Object.entries(edits).flatMap(([key, edit]) =>
+    saved.has(key) ? [] : [{ ...parseLessonKey(key), key, tag: "", text: edit.text }],
+  );
+  return [...files, ...drafts];
+};
 export const findExistingLesson = (scope: LessonScope, name: string) => {
   const lower = lessonPath(name).toLowerCase();
-  return get().files.find((f) => f.scope === scope && f.path.toLowerCase() === lower);
+  const { files, edits } = get();
+  return lessonFilesWithDrafts(files, edits).find(
+    (f) => f.scope === scope && f.path.toLowerCase() === lower,
+  );
 };
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const deleting = new Set<string>();
 let loadSeq = 0;
 let saveSeq = 0;
 let noticeSeq = 0;
@@ -254,7 +263,7 @@ export const loadLessons = async () => {
   const incoming = got.files.map(normalizeFile);
 
   const mergedFiles = incoming.flatMap((f) => {
-    if ((savedAtSeq.get(f.key) ?? 0) > startSaveSeq) {
+    if (deleting.has(f.key) || (savedAtSeq.get(f.key) ?? 0) > startSaveSeq) {
       const local = fileOf(f.key);
       return local ? [local] : [];
     }
@@ -262,7 +271,7 @@ export const loadLessons = async () => {
   });
   for (const local of get().files) {
     if (
-      (savedAtSeq.get(local.key) ?? 0) > startSaveSeq &&
+      (deleting.has(local.key) || (savedAtSeq.get(local.key) ?? 0) > startSaveSeq) &&
       !mergedFiles.some((f) => f.key === local.key)
     ) {
       mergedFiles.push(local);
@@ -286,7 +295,7 @@ export const loadLessons = async () => {
   let editsChanged = false;
   const replacedDrafts: RecoverableLessonDraft[] = [];
   for (const [key, e] of Object.entries(edits)) {
-    if ((savedAtSeq.get(key) ?? 0) > startSaveSeq) continue;
+    if (deleting.has(key) || (savedAtSeq.get(key) ?? 0) > startSaveSeq) continue;
     const f = sorted.find((x) => x.key === key);
     if (e.sync.status === "saving" || (f?.tag ?? null) === e.base) continue;
     clearTimer(key);
@@ -318,6 +327,19 @@ export const loadLessons = async () => {
     if (e.sync.status === "dirty" && !timers.has(key)) void saveLesson(key);
 };
 
+const queueLessonSave = (key: string) => {
+  clearTimer(key);
+  const edit = get().edits[key];
+  if (!edit || deleting.has(key) || edit.text.length > LESSON_TEXT_MAX) return;
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key);
+      void saveLesson(key);
+    }, SAVE_AFTER_MS),
+  );
+};
+
 export const typeLesson = (key: string, text: string) => {
   const e = get().edits[key],
     f = fileOf(key);
@@ -329,18 +351,11 @@ export const typeLesson = (key: string, text: string) => {
       sync: e?.sync.status === "saving" ? e.sync : { status: "dirty" },
     },
   });
-  clearTimer(key);
-  if (text.length > LESSON_TEXT_MAX) return;
-  timers.set(
-    key,
-    setTimeout(() => {
-      timers.delete(key);
-      void saveLesson(key);
-    }, SAVE_AFTER_MS),
-  );
+  queueLessonSave(key);
 };
 
 export const saveLesson = async (key: string): Promise<void> => {
+  if (deleting.has(key)) return;
   clearTimer(key);
   const e = get().edits[key];
   if (!e || e.sync.status === "saving" || e.text.length > LESSON_TEXT_MAX) return;
@@ -473,8 +488,6 @@ export type DeleteLessonResult =
   | { kind: "missing" }
   | { kind: "error"; error: string };
 
-const deleting = new Set<string>();
-
 export const deleteLesson = async (
   key: string,
   onBeforeRemove?: () => void,
@@ -486,7 +499,6 @@ export const deleteLesson = async (
     const f = fileOf(key);
     const { scope, path } = f ?? parseLessonKey(key);
     const edit = get().edits[key];
-    const snapshot = edit?.text ?? f?.text ?? null;
     const base = edit ? edit.base : (f?.tag ?? null);
     let r: Response | null = null;
     try {
@@ -519,7 +531,12 @@ export const deleteLesson = async (
       adoptExternalVersion(key, null, null);
       return { kind: "missing" };
     }
+    const draft = get().edits[key];
+    const savedText = fileOf(key)?.text ?? f?.text ?? null;
+    const oversized = draft && draft.text.length > LESSON_TEXT_MAX;
+    const snapshot = oversized ? savedText : (draft?.text ?? savedText);
     const nextEdits = omitKey(get().edits, key);
+    if (oversized) nextEdits[key] = { text: draft.text, base: null, sync: { status: "dirty" } };
     set((s) => {
       const nextFiles = s.files.filter((x) => x.key !== key);
       const nextOpen = s.open === key ? null : s.open;
@@ -554,6 +571,11 @@ export const deleteLesson = async (
       saveSeq += 1;
       savedAtSeq.set(key, saveSeq);
       set({ files: upsertFile(get().files, { key, scope, path, tag, text: snapshot }) });
+      const pending = get().edits[key];
+      if (pending?.base === null) {
+        setEdits({ ...get().edits, [key]: { ...pending, base: tag } });
+        if (pending.sync.status === "dirty") queueLessonSave(key);
+      }
       setSeen({ ...get().seen, [key]: { tag, text: snapshot } });
       openLesson(key);
       return true;
@@ -561,6 +583,7 @@ export const deleteLesson = async (
     return { kind: "removed", path, restore };
   } finally {
     deleting.delete(key);
+    if (get().edits[key]?.sync.status === "dirty") queueLessonSave(key);
   }
 };
 

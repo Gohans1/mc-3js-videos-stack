@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { markDone, resolveNote, sendChange } from "../src/note-cli.mjs";
 import { createNotes } from "../src/notes.mjs";
 
 const note = (id, text, extra = {}) => ({ id, t: 10, time: "0:10.000", shot: 2, text, ...extra });
+const fixing = { state: "fixing", claimedAt: new Date().toISOString() };
 const film = (notes) => {
   const dir = mkdtempSync(join(tmpdir(), "film-"));
   mkdirSync(join(dir, "notes"));
@@ -36,9 +37,9 @@ const writePng = (dir, name = "after.png") => {
 };
 
 test("done with no studio running writes the fix into the notes itself, waiting for the creator's check", async () => {
-  const dir = film([note("a", "x"), note("b", "y")]);
+  const dir = film([note("a", "x", fixing), note("b", "y")]);
   const pic = writePng(dir);
-  await markDone(dir, "a", "moved the chair", { after: pic });
+  await markDone(dir, "a", "moved the chair", { rating: 8, after: pic });
   const [a, b] = readNotes(dir);
   assert.equal(a.state, "check");
   assert.equal(a.fixes[0].what, "moved the chair");
@@ -83,7 +84,7 @@ test("a note the creator deleted keeps its number, so the numbers read before it
 });
 
 test("a studio too busy to answer in time is no stopped one: nothing goes into the file behind its back", async () => {
-  const dir = film([note("a", "x")]);
+  const dir = film([note("a", "x", fixing)]);
   const server = createServer(() => {});
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   writeFileSync(
@@ -92,18 +93,18 @@ test("a studio too busy to answer in time is no stopped one: nothing goes into t
   );
   try {
     await assert.rejects(
-      markDone(dir, "a", "fixed", { noAfterReason: "Non-visual tweak" }),
+      markDone(dir, "a", "fixed", { rating: 8, noAfterReason: "Non-visual tweak" }),
       /studio did not answer in 3 s/,
     );
   } finally {
     server.closeAllConnections();
     server.close();
   }
-  assert.equal(readNotes(dir)[0].state, undefined);
+  assert.deepEqual(readNotes(dir)[0], note("a", "x", fixing));
 });
 
 test("done goes through the running studio, and leaves the file to it", async () => {
-  const dir = film([note("a", "x")]);
+  const dir = film([note("a", "x", fixing)]);
   const got = [];
   const server = createServer((req, res) => {
     let body = "";
@@ -122,6 +123,7 @@ test("done goes through the running studio, and leaves the file to it", async ()
   );
   try {
     await markDone(dir, "a", "moved the chair", {
+      rating: 8,
       noAfterReason: "Verified framing numerically",
     });
   } finally {
@@ -130,13 +132,14 @@ test("done goes through the running studio, and leaves the file to it", async ()
   assert.equal(got.length, 1);
   assert.equal(got[0].url, "/api/notes/a");
   assert.equal(got[0].body.fix.what, "moved the chair");
+  assert.equal(got[0].body.fix.claimedAt, fixing.claimedAt);
   assert.ok(!readNotes(dir)[0].done);
 });
 
 test("a studio that has stopped since is passed over for the file", async () => {
-  const dir = film([note("a", "x")]);
+  const dir = film([note("a", "x", fixing)]);
   writeFileSync(join(dir, "renders/live/studio.json"), JSON.stringify({ port: 1 }));
-  await markDone(dir, "a", "fixed", { noAfterReason: "Verified headless timing" });
+  await markDone(dir, "a", "fixed", { rating: 8, noAfterReason: "Verified headless timing" });
   assert.equal(readNotes(dir)[0].state, "check");
 });
 
@@ -151,7 +154,18 @@ test("JSON exposes filtered notes in order with stable numbers and recorded coor
     note("d", "other shot", { shot: 2 }),
   ]);
   writeFileSync(join(dir, "notes/lessons-config.json"), "{");
-  const selected = list(dir, "--json", "--shot", "1", "--sort", "newest", "--limit", "1");
+  const selected = list(
+    dir,
+    "--json",
+    "--shot",
+    "1",
+    "--state",
+    "open",
+    "--sort",
+    "newest",
+    "--limit",
+    "1",
+  );
   assert.equal(selected.status, 0, selected.stderr);
   const { notes, total } = JSON.parse(selected.stdout);
   assert.equal(total, 2);
@@ -170,7 +184,15 @@ test("JSON exposes filtered notes in order with stable numbers and recorded coor
   assert.equal(exact.status, 0, exact.stderr);
   assert.equal(JSON.parse(exact.stdout).notes[0].state, "check");
   const empty = list(dir, "--json", "--shot", "99");
-  assert.deepEqual(JSON.parse(empty.stdout), { notes: [], total: 0 });
+  assert.deepEqual(JSON.parse(empty.stdout), {
+    notes: [],
+    total: 0,
+    page: 1,
+    limit: 15,
+    pages: 1,
+    nextPage: null,
+    previousPage: null,
+  });
   const unknown = list(dir, "#99", "--json");
   assert.equal(unknown.status, 2);
   assert.equal(unknown.stdout, "");
@@ -331,35 +353,33 @@ test("a restore sends the existing Studio operation when the server owns the not
 
 test("done enforces --after <image> or --no-after <reason>, stores custom cam/t, and rejects missing or conflicting proof", async () => {
   const dir = film([
-    note("a", "moved bench", { at: "2026-11-01" }),
-    note("b", "louder step", { at: "2026-11-02" }),
+    note("a", "moved bench", { ...fixing, at: "2026-11-01" }),
+    note("b", "louder step", { ...fixing, at: "2026-11-02" }),
   ]);
   const pic = writePng(dir, "moved.png");
 
-  assert.equal(answer(dir, "done", "1", "moved bench right").status, 2);
-  assert.match(answer(dir, "done", "1", "moved bench right").stderr, /--after.*--no-after/);
+  assert.equal(answer(dir, "done", "1", "--rating", "8").status, 2);
+  assert.match(answer(dir, "done", "1", "--rating", "8").stderr, /--after.*--no-after/);
   assert.match(
-    answer(dir, "done", "1", "moved bench right", "--after", pic, "--no-after", "not needed")
-      .stderr,
+    answer(dir, "done", "1", "--rating", "8", "--after", pic, "--no-after", "not needed").stderr,
     /not both/,
   );
   assert.equal(
-    answer(dir, "done", "1", "moved bench right", "--after", pic, "--no-after", "not needed")
-      .status,
+    answer(dir, "done", "1", "--rating", "8", "--after", pic, "--no-after", "not needed").status,
     2,
   );
   assert.match(
-    answer(dir, "done", "1", "moved bench right", "--after", "missing.png").stderr,
+    answer(dir, "done", "1", "--rating", "8", "--after", "missing.png").stderr,
     /not found/,
   );
   writeFileSync(join(dir, "not-img.txt"), "hello");
   assert.match(
-    answer(dir, "done", "1", "moved bench right", "--after", "not-img.txt").stderr,
+    answer(dir, "done", "1", "--rating", "8", "--after", "not-img.txt").stderr,
     /PNG, JPEG, or WebP/,
   );
   for (const args of [
-    ["done", "2", "boosted", "--no-after", "   "],
-    ["done", "1", "fixed", "--after", pic, "--cam", "1,2,3,4,5,6,50,"],
+    ["done", "2", "--rating", "8", "--no-after", "   "],
+    ["done", "1", "--rating", "8", "--after", pic, "--cam", "1,2,3,4,5,6,50,"],
     ["ask", "1", "hold longer?", "--no-after", "unused"],
   ]) {
     assert.equal(answer(dir, ...args).status, 2);
@@ -369,7 +389,8 @@ test("done enforces --after <image> or --no-after <reason>, stores custom cam/t,
     dir,
     "done",
     "1",
-    "moved bench right",
+    "--rating",
+    "8",
     "--after",
     pic,
     "--cam",
@@ -391,7 +412,8 @@ test("done enforces --after <image> or --no-after <reason>, stores custom cam/t,
     dir,
     "done",
     "2",
-    "boosted foley",
+    "--rating",
+    "8",
     "--no-after",
     "Audio-only gain change",
   );
@@ -402,77 +424,50 @@ test("done enforces --after <image> or --no-after <reason>, stores custom cam/t,
   assert.match(list(dir, "b", "--done").stdout, /no after picture reason: Audio-only gain change/);
 });
 
-test("done and ask report newly created notes since reading that note, sorted closest in film time first, and stay silent when none arrived", () => {
-  const mkNote = (id, t, text, at) => ({
-    id,
-    t,
-    time: `00:${String(t).padStart(2, "0")}.000`,
-    frame: Math.round(t * 24),
-    shot: t >= 20 ? 1 : 0,
-    shotName: t >= 20 ? "second" : "first",
-    text,
-    at,
-    done: false,
-  });
-
-  const silentDir = film([mkNote("a", 10, "base note", "2026-11-01T10:00:00Z")]);
-  const readSilent = list(silentDir, "a");
-  assert.equal(readSilent.status, 0, readSilent.stderr);
-  const doneSilent = answer(silentDir, "done", "a", "fixed cleanly", "--no-after", "Audio tweak");
-  assert.equal(doneSilent.status, 0, doneSilent.stderr);
-  assert.equal(doneSilent.stdout.includes("new note"), false);
-
-  const dir = film([
-    mkNote("a", 10, "fix hero glow", "2026-11-01T10:00:00Z"),
-    mkNote("b", 30, "tune pan speed", "2026-11-01T10:01:00Z"),
+test("claim/release timing, rating guards, reference refusal, and done/ask focus work", () => {
+  const cDir = film([
+    note("a", "tighten cut", { rating: 4 }),
+    note("ref", "match", { purpose: "reference" }),
   ]);
-  const readBoth = list(dir, "a", "b");
-  assert.equal(readBoth.status, 0, readBoth.stderr);
+  assert.equal(answer(cDir, "done", "a", "--rating", "5", "--no-after", "Timing").status, 2);
+  assert.equal(answer(cDir, "claim", "#1").status, 0);
+  assert.equal(answer(cDir, "claim", "a").status, 2);
+  assert.equal(answer(cDir, "claim", "ref").status, 2);
+  assert.equal(answer(cDir, "release", "a").status, 0);
+  assert.equal(readNotes(cDir)[0].claimedAt, undefined);
+  assert.equal(answer(cDir, "claim", "a").status, 0);
+  const pic = writePng(cDir);
+  assert.equal(answer(cDir, "done", "a", "No score", "--after", pic).status, 2);
+  assert.equal(existsSync(join(cDir, "notes/img/a_fix0.png")), false);
+  const zero = answer(cDir, "done", "a", "--rating", "0", "--after", pic);
+  assert.equal(zero.status, 0, zero.stderr);
+  assert.equal(readNotes(cDir)[0].fixes[0].rating, 0);
+  assert.equal(readNotes(cDir)[0].fixes[0].what, "");
+  assert.equal(answer(cDir, "done", "a", "--rating", "8", "--no-after", "Dup").status, 2);
+  assert.equal(answer(cDir, "done", "ref", "--rating", "9", "--after", pic).status, 2);
 
-  const file = join(dir, "notes/notes.jsonl");
-  const extra = [
-    mkNote("far45", 45, "far end note", "2026-11-01T10:02:00Z"),
-    mkNote("near105", 10.5, "follow-up right after a", "2026-11-01T10:03:00Z"),
-    mkNote("near98", 9.8, "tight frame note before a", "2026-11-01T10:04:00Z"),
-  ];
-  writeFileSync(
-    file,
-    `${readFileSync(file, "utf8")}${extra.map((n) => JSON.stringify(n)).join("\n")}\n`,
+  const fDir = film([note("a", "fix glow", fixing), note("b", "tune pan"), note("c", "other")]);
+  const oldReads = JSON.stringify({ lastList: { at: 1, knownIds: ["a", "b"] } });
+  writeFileSync(join(fDir, "notes/note-reads.json"), oldReads);
+  const doneA = answer(fDir, "done", "a", "--rating", "8", "--no-after", "Verified");
+  const askB = answer(fDir, "ask", "b", "should pan hold?");
+  assert.doesNotMatch(
+    doneA.stdout + askB.stdout,
+    /new notes? added while|other|next: bun run notes/,
   );
-
-  const doneA = answer(dir, "done", "a", "fixed glow", "--no-after", "Shader parameter tweak");
-  assert.equal(doneA.status, 0, doneA.stderr);
-  assert.match(
-    doneA.stdout,
-    /new notes added while you worked on #1 \(closest to 00:10\.000 first/,
-  );
-  const idx98 = doneA.stdout.indexOf("near98");
-  const idx105 = doneA.stdout.indexOf("near105");
-  const idx45 = doneA.stdout.indexOf("far45");
-  assert.ok(idx98 > 0 && idx98 < idx105 && idx105 < idx45, doneA.stdout);
-
-  const askB = answer(dir, "ask", "b", "should pan hold longer?");
-  assert.equal(askB.status, 0, askB.stderr);
-  assert.match(askB.stdout, /new notes added while you worked on #2/);
-  const bIdx45 = askB.stdout.indexOf("far45");
-  const bIdx105 = askB.stdout.indexOf("near105");
-  const bIdx98 = askB.stdout.indexOf("near98");
-  assert.ok(bIdx45 > 0 && bIdx45 < bIdx105 && bIdx105 < bIdx98, askB.stdout);
-
-  const repeatAskB = answer(dir, "ask", "b", "follow-up check?");
-  assert.equal(repeatAskB.status, 0, repeatAskB.stderr);
-  assert.equal(repeatAskB.stdout.includes("new note"), false, repeatAskB.stdout);
+  assert.equal(readFileSync(join(fDir, "notes/note-reads.json"), "utf8"), oldReads);
 });
 
 test("done --cam accepts 135mm prime fov (8.6) and +/-pi roll while rejecting out-of-range fov/roll", () => {
-  const dir = film([note("a", "x")]);
+  const dir = film([note("a", "x", fixing)]);
   const pic = writePng(dir);
 
   const prime = answer(
     dir,
     "done",
     "1",
-    "tight 135mm shot",
+    "--rating",
+    "8",
     "--after",
     pic,
     "--cam",
@@ -486,7 +481,7 @@ test("done --cam accepts 135mm prime fov (8.6) and +/-pi roll while rejecting ou
     roll: 1.5,
   });
   for (const cam of ["1,2,3,4,5,6,0.05,0", "1,2,3,4,5,6,180,0", "1,2,3,4,5,6,50,3.2"]) {
-    assert.equal(answer(dir, "done", "1", "bad", "--after", pic, "--cam", cam).status, 2);
+    assert.equal(answer(dir, "done", "1", "--rating", "8", "--after", pic, "--cam", cam).status, 2);
   }
 });
 

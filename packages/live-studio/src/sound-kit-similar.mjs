@@ -292,7 +292,11 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
   const queryTokens = tokenizeText(query);
   const durMin = parseOptNum(options.durMin);
   const durMax = parseOptNum(options.durMax);
+  const rawMinRating = parseOptNum(options.minRating);
+  const minRating =
+    rawMinRating !== null ? Math.max(0, Math.min(5, Math.floor(rawMinRating))) : null;
   const recentIds = new Set(options.recentIds ?? []);
+  const favoriteIds = options.favoriteIds ?? new Set();
   const byName = new Map(library.map((item) => [item.name, item]));
   const dbPath = options.semanticDb ?? defaultSemanticDb();
   const vectors = loadVectorMap(dbPath);
@@ -333,7 +337,14 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
       if (!v) continue;
       if (entry.status === "core") {
         allCoreVecs.push(v);
-        if (entry.tier === 1 || entry.wins > 0 || entry.picks > 0) starPosVecs.push(v);
+        if (
+          favoriteIds.has(entry.id) ||
+          (entry.rating ?? 0) >= 4 ||
+          entry.wins > 0 ||
+          entry.picks > 0
+        ) {
+          starPosVecs.push(v);
+        }
       } else if (entry.status === "ban") {
         negVecs.push(v);
       }
@@ -358,6 +369,8 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
 
   const candidates = [];
   for (const entry of coreEntries) {
+    const entryRating = Number.isFinite(entry.rating) ? Math.max(0, Math.min(5, entry.rating)) : 0;
+    if (minRating !== null && entryRating < minRating) continue;
     const lib = byName.get(entry.id);
     const hasDur = Number.isFinite(lib?.seconds) && lib.seconds > 0;
     const secs = hasDur ? Number(lib.seconds) : 0;
@@ -394,8 +407,11 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
 
     const eloNorm = 1 / (1 + Math.exp(-(entry.elo - 1500) / 120));
     const picksNorm = Math.min(1, Math.log1p(entry.picks) / Math.log1p(8));
-    const tierBonus = entry.tier === 1 ? 0.18 : 0;
-    if (entry.tier === 1) why.push("signature");
+    const rating = Number.isFinite(entry.rating) ? Math.max(0, Math.min(5, entry.rating)) : 0;
+    const ratingNorm = rating / 5;
+    const favorite = favoriteIds.has(entry.id);
+    if (rating > 0) why.push(`rated ${rating}/5★`);
+    if (favorite) why.push("favorite");
     if (entry.wins > 0 || entry.losses > 0) {
       why.push(`elo ${Math.round(entry.elo)} (${entry.wins}W/${entry.losses}L)`);
     }
@@ -424,10 +440,11 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
     const hasQuery = queryTokens.size > 0;
     const relevance =
       (hasQuery ? queryScore * 0.45 : 0) +
+      ratingNorm * 0.28 +
       eloNorm * (hasQuery ? 0.25 : 0.45) +
       picksNorm * 0.15 +
       vecScore * (refVec ? 0.35 : 0.15) +
-      tierBonus -
+      (favorite ? 0.18 : 0) -
       cooldownPenalty;
 
     candidates.push({
@@ -439,7 +456,8 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
       family: lib?.family ?? entry.id,
       tags: entry.tags,
       note: entry.note,
-      tier: entry.tier,
+      rating,
+      favorite,
       elo: entry.elo,
       wins: entry.wins,
       losses: entry.losses,
@@ -495,7 +513,8 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
       source: winner.source,
       tags: winner.tags,
       note: winner.note,
-      tier: winner.tier,
+      rating: winner.rating,
+      favorite: winner.favorite,
       elo: winner.elo,
       wins: winner.wins,
       losses: winner.losses,

@@ -1,0 +1,4 @@
+.fixture/
+runs/
+*.tmp
+.chrome-profile-*

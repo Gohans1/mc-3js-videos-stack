@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { Tip } from "../components/Tip";
 import { useSmall } from "../core/device";
@@ -8,7 +8,15 @@ import { get, say, useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { sized, tone, UI_FONT } from "../timeline/canvas";
 import { hasSounding, onAudioReady } from "./clock";
-import { measureFinal, readMeter, resetLoudness, startMeter, stopMeter } from "./meter";
+import {
+  getLoudnessStatus,
+  measureFinal,
+  readMeter,
+  resetLoudness,
+  startMeter,
+  stopMeter,
+  subscribeLoudnessStatus,
+} from "./meter";
 import { hasPreviewSounding } from "./mixer";
 
 const FLOOR = -60,
@@ -24,6 +32,9 @@ const HOLD = 1.5,
   FALL = 20 / 1.7;
 const YELLOW = -12,
   RED = -1;
+const ACTIVE_STEP_MS = 38;
+const IDLE_STEP_MS = 50;
+const LOUD_STEP_MS = 120;
 const fixed = (v: number) =>
   Number.isFinite(v) ? (v > -0.05 && v < 0.05 ? "0.0" : v.toFixed(1)) : "−∞";
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`;
@@ -34,6 +45,11 @@ export function AudioMeter() {
     ready = useStudio((s) => s.ready),
     live = useStudio((s) => s.liveLanes),
     loudness = useStudio((s) => s.loudness);
+  const loudnessStatus = useSyncExternalStore(
+    subscribeLoudnessStatus,
+    getLoudnessStatus,
+    getLoudnessStatus,
+  );
   const canvas = useRef<HTMLCanvasElement>(null),
     short = useRef<HTMLSpanElement>(null),
     whole = useRef<HTMLSpanElement>(null);
@@ -57,7 +73,9 @@ export function AudioMeter() {
       heldAt = [0, 0];
     let raf = 0,
       last = performance.now(),
+      lastLoudAt = 0,
       wasPlaying = false,
+      wasSounding = false,
       activeUntil = 0,
       sizeDirty = true,
       boxG: CanvasRenderingContext2D | null = null,
@@ -79,11 +97,12 @@ export function AudioMeter() {
       drawnHl1 = NaN,
       drawnSt = NaN;
     const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(frame);
+      if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
     };
     const wakeMeter = () => {
-      activeUntil = Math.max(activeUntil, performance.now() + 250);
-      last = performance.now();
+      if (S.playing || hasSounding() || hasPreviewSounding()) {
+        activeUntil = Math.max(activeUntil, performance.now() + 250);
+      }
       schedule();
     };
     pokeRef.current = () => {
@@ -128,15 +147,42 @@ export function AudioMeter() {
     };
     const frame = () => {
       raf = 0;
-      const now = performance.now(),
-        dt = Math.min(0.1, (now - last) / 1000);
+      if (document.hidden) return;
+      const el = canvas.current;
+      if (!el || !el.offsetParent) return;
+      const now = performance.now();
+      const active = S.playing || hasSounding() || hasPreviewSounding();
+      const needsInitialDraw = sizeDirty || Number.isNaN(drawnSh0);
+      if (!needsInitialDraw && now - last < (active ? ACTIVE_STEP_MS : IDLE_STEP_MS)) {
+        schedule();
+        return;
+      }
+      const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (S.playing && !wasPlaying) resetLoudness();
+      if (S.playing && !wasPlaying) {
+        resetLoudness();
+        lastLoudAt = 0;
+      }
       wasPlaying = S.playing;
-      const r = readMeter(get().loudness?.gain ?? 0);
-      let keepRunning = meterKeepRunning(S.playing, now, activeUntil, r.shortTerm);
+      const shouldRead = active || wasSounding || now < activeUntil;
+      const includeLoudness =
+        (active && (lastLoudAt === 0 || now - lastLoudAt >= LOUD_STEP_MS)) ||
+        (wasSounding && !active);
+      if (includeLoudness) lastLoudAt = now;
+      wasSounding = active;
+      const r = shouldRead
+        ? readMeter(get().loudness?.gain ?? 0, { includeLoudness })
+        : null;
+      const stReading = r ? r.shortTerm : -Infinity;
+      const intReading = r ? r.integrated : -Infinity;
+      let keepRunning = meterKeepRunning(
+        S.playing,
+        now,
+        activeUntil,
+        active || (r !== null && (r.peak[0] > FLOOR || r.peak[1] > FLOOR)) ? stReading : FLOOR,
+      );
       for (let c = 0; c < 2; c++) {
-        const p = r.peak[c];
+        const p = r ? r.peak[c] : -Infinity;
         shown[c] = Math.max(p, shown[c] - FALL * dt, FLOOR);
         if (p >= held[c]) {
           held[c] = p;
@@ -152,15 +198,15 @@ export function AudioMeter() {
           clipped.current[c] = S.t;
         }
       }
-      if (short.current) {
-        const txt = fixed(r.shortTerm);
+      if (short.current && r) {
+        const txt = fixed(stReading);
         if (txt !== lastShortText) {
           lastShortText = txt;
           short.current.textContent = txt;
         }
       }
-      if (whole.current) {
-        const txt = fixed(r.integrated);
+      if (whole.current && r) {
+        const txt = fixed(intReading);
         if (txt !== lastWholeText) {
           lastWholeText = txt;
           whole.current.textContent = txt;
@@ -168,10 +214,7 @@ export function AudioMeter() {
       }
 
       try {
-        const el = canvas.current;
-        if (!el) return;
         if (sizeDirty) {
-          if (!el.offsetParent) return;
           const s = sized(el);
           boxG = s.g;
           boxW = s.w;
@@ -198,7 +241,7 @@ export function AudioMeter() {
           sh1 = shown[1] > FLOOR ? Math.round((shown[1] - FLOOR) * qScale * 2) : -1,
           hl0 = held[0] > FLOOR ? Math.round((held[0] - FLOOR) * qScale * 2) : -1,
           hl1 = held[1] > FLOOR ? Math.round((held[1] - FLOOR) * qScale * 2) : -1,
-          st = r.shortTerm > FLOOR ? Math.round((r.shortTerm - FLOOR) * qScale * 2) : -1;
+          st = stReading > FLOOR ? Math.round((stReading - FLOOR) * qScale * 2) : -1;
         if (
           sh0 === drawnSh0 &&
           sh1 === drawnSh1 &&
@@ -260,8 +303,8 @@ export function AudioMeter() {
           g.fillStyle = (c === 0 ? clip0 : clip1) ? C.red : C.track;
           g.fillRect(x, 0, bar, led);
         }
-        if (r.shortTerm > FLOOR) {
-          const ySt = y(r.shortTerm);
+        if (stReading > FLOOR) {
+          const ySt = y(stReading);
           g.fillStyle = C.loud;
           g.fillRect(x2, ySt, bar, y1 - ySt);
         }
@@ -271,6 +314,10 @@ export function AudioMeter() {
         if (keepRunning) schedule();
       }
     };
+    const onVisibility = () => {
+      if (!document.hidden) wakeMeter();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const offPlay = S.watch("playing", () => {
       if (S.playing) wakeMeter();
     });
@@ -291,6 +338,7 @@ export function AudioMeter() {
     return () => {
       cancelAnimationFrame(raf);
       pokeRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibility);
       offPlay();
       offAudio();
       offReady();
@@ -300,10 +348,6 @@ export function AudioMeter() {
   }, [on]);
 
   useEffect(() => {
-    if (on && ready) measureFinal();
-  }, [on, ready]);
-
-  useEffect(() => {
     pokeRef.current?.();
   }, [loudness]);
 
@@ -311,15 +355,27 @@ export function AudioMeter() {
   const under = loudness && loudness.held > 1;
   const about = loudness
     ? `The final render moves the whole film by ${signed(loudness.gain)} dB, from ${loudness.before.toFixed(1)} to ${(loudness.before + loudness.gain).toFixed(1)} LUFS, and these numbers already include that. ${under ? `That is ${loudness.held.toFixed(1)} dB short of ${loudness.target}: more would push its loudest peak over −1.5 dBTP. Louder: raise "drive" in audio.json (bun run mix names the value); its limiter takes the peaks and each dB buys a third to a half of one, and past +12 the hits flatten.` : `Its loudest peak is then ${signed(loudness.truePeak)} dBTP.`}`
-    : live
-      ? "Measuring the film's loudness…"
-      : "The page plays this film's last mix, before the final loudness pass, so these are the page's levels, not the video's.";
+    : !live
+      ? "The page plays this film's last mix, before the final loudness pass, so these are the page's levels, not the video's."
+      : loudnessStatus === "measuring"
+        ? "Measuring the film's loudness…"
+        : loudnessStatus === "deferred"
+          ? "Live monitor level (before the final loudness pass). Final loudness measurement waits until playback pauses."
+          : "Live monitor level (before the final loudness pass). Hover or click while paused to measure final normalized loudness.";
   const clear = () => {
     clipped.current = [null, null];
     pokeRef.current?.();
   };
+  const requestLoudness = () => {
+    if (on && ready) measureFinal({ demand: true });
+  };
   return (
-    <div className="text-tag text-muted-foreground col-start-3 row-span-2 row-start-2 ms-2 grid w-16 grid-rows-[auto_minmax(0,1fr)_auto] gap-1 leading-none tabular-nums">
+    <div
+      onPointerEnter={requestLoudness}
+      onFocus={requestLoudness}
+      onClick={requestLoudness}
+      className="text-tag text-muted-foreground col-start-3 row-span-2 row-start-2 ms-2 grid w-16 grid-rows-[auto_minmax(0,1fr)_auto] gap-1 leading-none tabular-nums"
+    >
       <Tip
         side="left"
         label={

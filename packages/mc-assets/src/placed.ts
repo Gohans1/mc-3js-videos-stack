@@ -1,5 +1,12 @@
 // @ts-nocheck
-import { createScene, listDirectory, renderBlock } from "block-model-renderer";
+import {
+  buildSchedules,
+  collectAnimated,
+  createScene,
+  evaluateAnimation,
+  listDirectory,
+  renderBlock,
+} from "block-model-renderer";
 import { loadMob } from "mc-actor/mob";
 import * as THREE from "three";
 
@@ -7,12 +14,14 @@ import { clipAt, poseAt, travelled } from "./placed-math";
 
 export { clipAt, poseAt, travelled };
 const framePose = { at: new THREE.Vector3(), q: new THREE.Quaternion(), scale: 1, visible: true };
+const MAX_ICONS = 256;
 
 export async function makePlaced(scene, sources, EDIT, key = "placed") {
   const root = new THREE.Group();
   root.name = "placed";
   scene.add(root);
   const built = new Map();
+  const icons = new Map();
   const data = () => EDIT[key] ?? {};
   const matches = (o, b) =>
     o && o.what === b.what && JSON.stringify(o.properties ?? null) === b.props;
@@ -48,7 +57,18 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
       block = await buildBlock(id, properties);
       holder.add(block.group);
     }
-    return { what, props, holder, mob, resource: mob ?? block };
+    const animated = block && collectAnimated(block.group);
+    return {
+      what,
+      props,
+      holder,
+      mob,
+      animation: animated && {
+        schedules: buildSchedules(animated.textures),
+        shaders: animated.shaders,
+      },
+      resource: mob ?? block,
+    };
   };
 
   let running = Promise.resolve(),
@@ -97,6 +117,7 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
           b.holder.visible = false;
           continue;
         }
+        if (b.animation) evaluateAnimation(b.animation.schedules, b.animation.shaders, t * 20);
         if (name === placed.hold) continue;
         const p = poseAt(o.keys, t, framePose);
         b.holder.visible = p.visible;
@@ -114,6 +135,7 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
                 ? (travelled(o.keys, t, p.at) * 4) / 20
                 : Math.max(0, t - run.from) * run.rate,
             );
+          b.mob.setEffectTime?.(t);
         }
       }
     },
@@ -172,13 +194,27 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
     async icon(what, size = 64) {
       const [kind, ...rest] = what.split(":");
       if (kind !== "block") return null;
+      const cacheKey = `${size}:${what}`;
+      if (icons.has(cacheKey)) {
+        const hit = icons.get(cacheKey);
+        icons.delete(cacheKey);
+        icons.set(cacheKey, hit);
+        return hit;
+      }
       const c = await renderBlock({
         id: rest.join(":"),
         assets: sources,
         width: size,
         height: size,
       });
-      return c?.toDataURL?.() ?? null;
+      const url = c?.toDataURL?.() ?? null;
+      icons.delete(cacheKey);
+      if (icons.size >= MAX_ICONS) {
+        const oldest = icons.keys().next().value;
+        if (oldest !== undefined) icons.delete(oldest);
+      }
+      icons.set(cacheKey, url);
+      return url;
     },
   };
   return placed;

@@ -18,6 +18,7 @@ export interface SoundLibraryEntry {
   family?: string;
   variant?: number;
   contentId?: true;
+  audioAssetKind?: "voice" | "sfx" | "bgm";
 }
 
 export interface OpenSoundHandle {

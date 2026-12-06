@@ -39,6 +39,7 @@ export interface Track {
   id: string;
   name: string;
   role?: TrackRole;
+  keepEmpty?: boolean;
   mute?: boolean;
   lock?: boolean;
   gain?: number;
@@ -70,6 +71,11 @@ export type RoleOf = (r: Ref) => TrackRole;
 const CARTOON_POP_RE =
   /\b(boing|cartoon|spring|twang|squeak|squeaks|bonk|honk|slide[\s-]?whistle|whistle|record[\s-]?scratch|vinyl[\s-]?scratch|fail[\s-]?chime|buzzer)\b/i;
 
+const MAX_CLIP_ROLE_CACHE = 2048;
+const clipRoleCache = new Map<string, TrackRole>();
+const MAX_TRACK_NAME_ROLE_CACHE = 512;
+const trackNameRoleCache = new Map<string, TrackRole | null>();
+
 export function inferClipTrackRole(
   clip: { name: string; dialogue?: boolean; length?: number },
   list: List,
@@ -78,6 +84,7 @@ export function inferClipTrackRole(
     title?: string;
     for?: string;
     category?: string;
+    audioAssetKind?: "voice" | "sfx" | "bgm";
     role?: string;
     kind?: string;
     seconds?: number;
@@ -85,45 +92,67 @@ export function inferClipTrackRole(
   narrationName?: string,
   durationSec?: number,
 ): TrackRole {
-  if (clip.dialogue || (narrationName && clip.name === narrationName)) return "voice";
+  if (clip.dialogue || item?.audioAssetKind === "voice" || clip.name === narrationName)
+    return "voice";
+  const dur = durationSec ?? clip.length ?? item?.seconds ?? 0;
+  const longDur = dur >= 4 ? 1 : 0;
+  const key = item
+    ? `${clip.name}\0${list}\0${longDur}\0${item.name ?? ""}\0${item.title ?? ""}\0${item.for ?? ""}\0${item.category ?? ""}\0${item.role ?? ""}\0${item.kind ?? ""}\0${item.seconds ?? ""}`
+    : `${clip.name}\0${list}\0${longDur}`;
+  const cached = clipRoleCache.get(key);
+  if (cached !== undefined) return cached;
+  let role: TrackRole;
   const probe = item
     ? { ...item, name: item.name ?? clip.name }
     : { name: clip.name, kind: list === "beds" ? "bgm" : "sfx" };
   if (list === "beds") {
-    if (item?.kind === "bgm") return "bgm";
-    if (classifyPopularSound(probe) === "ambience") return "ambience";
-    return "bgm";
+    if (item?.kind === "bgm") role = "bgm";
+    else if (classifyPopularSound(probe) === "ambience") role = "ambience";
+    else role = "bgm";
+  } else {
+    const kitCat = classifyPopularSound(probe);
+    if (kitCat === "bgm") role = "bgm";
+    else if (kitCat === "whoosh") role = "whoosh";
+    else if (kitCat === "riser") role = "riser";
+    else if (kitCat === "pop-ui") role = "pop-ui";
+    else if (kitCat === "impact") role = "impact";
+    else if (kitCat === "ambience") {
+      const cat = String(item?.category ?? "").toLowerCase();
+      role = cat === "ambience" || longDur === 1 ? "ambience" : "custom";
+    } else if (kitCat === "comedy-glitch") {
+      const cat = String(item?.category ?? "").toLowerCase();
+      const titleText = `${clip.name} ${item?.title ?? ""}`.replaceAll("_", " ");
+      role = cat === "comedy" || CARTOON_POP_RE.test(titleText) ? "pop-ui" : "custom";
+    } else role = "custom";
   }
-  const kitCat = classifyPopularSound(probe);
-  if (kitCat === "bgm") return "bgm";
-  if (kitCat === "whoosh") return "whoosh";
-  if (kitCat === "riser") return "riser";
-  if (kitCat === "pop-ui") return "pop-ui";
-  if (kitCat === "impact") return "impact";
-  if (kitCat === "ambience") {
-    const cat = String(item?.category ?? "").toLowerCase();
-    const dur = durationSec ?? clip.length ?? item?.seconds ?? 0;
-    return cat === "ambience" || dur >= 4 ? "ambience" : "custom";
+  if (clipRoleCache.size >= MAX_CLIP_ROLE_CACHE) {
+    const oldest = clipRoleCache.keys().next().value;
+    if (oldest !== undefined) clipRoleCache.delete(oldest);
   }
-  if (kitCat === "comedy-glitch") {
-    const cat = String(item?.category ?? "").toLowerCase();
-    const titleText = `${clip.name} ${item?.title ?? ""}`.replaceAll("_", " ");
-    return cat === "comedy" || CARTOON_POP_RE.test(titleText) ? "pop-ui" : "custom";
-  }
-  return "custom";
+  clipRoleCache.set(key, role);
+  return role;
 }
 
 const roleFromTrackName = (name?: string): TrackRole | null => {
-  const s = (name ?? "").trim().toLowerCase();
-  if (/^(voice|vox|dialogue|narration)\b/.test(s)) return "voice";
-  if (/^(bgm|music|bed)\b/.test(s)) return "bgm";
-  if (/^(whoosh|transition|whip)\b/.test(s)) return "whoosh";
-  if (/^(riser|swell)\b/.test(s)) return "riser";
-  if (/^(pop|ui|chime|click)\b/.test(s)) return "pop-ui";
-  if (/^(impact|hit|boom|thud)\b/.test(s)) return "impact";
-  if (/^(ambience|ambient|atmos|room)\b/.test(s)) return "ambience";
-  if (/^(custom|foley|scene)\b/.test(s)) return "custom";
-  return null;
+  const key = name ?? "";
+  const cached = trackNameRoleCache.get(key);
+  if (cached !== undefined) return cached;
+  const s = key.trim().toLowerCase();
+  let role: TrackRole | null = null;
+  if (/^(voice|vox|dialogue|narration)\b/.test(s)) role = "voice";
+  else if (/^(bgm|music|bed)\b/.test(s)) role = "bgm";
+  else if (/^(whoosh|transition|whip)\b/.test(s)) role = "whoosh";
+  else if (/^(riser|swell)\b/.test(s)) role = "riser";
+  else if (/^(pop|ui|chime|click)\b/.test(s)) role = "pop-ui";
+  else if (/^(impact|hit|boom|thud)\b/.test(s)) role = "impact";
+  else if (/^(ambience|ambient|atmos|room)\b/.test(s)) role = "ambience";
+  else if (/^(custom|foley|scene)\b/.test(s)) role = "custom";
+  if (trackNameRoleCache.size >= MAX_TRACK_NAME_ROLE_CACHE) {
+    const oldest = trackNameRoleCache.keys().next().value;
+    if (oldest !== undefined) trackNameRoleCache.delete(oldest);
+  }
+  trackNameRoleCache.set(key, role);
+  return role;
 };
 
 export const inferTrackRole = (l: Tracked, track: Track, roleOf?: RoleOf): TrackRole => {
@@ -189,6 +218,21 @@ export const entry = (l: Tracked, r: Ref) => l[r.list][r.i];
 export const same = (a: Ref, b: Ref) => a.list === b.list && a.i === b.i;
 export const trackOf = (l: Tracked, r: Ref) => l.tracks?.find((t) => t.id === entry(l, r)?.track);
 
+export const trackGapBefore = (l: Tracked, ref: Ref, spanOf: SpanOf): number => {
+  const track = entry(l, ref)?.track;
+  if (!track || trackOf(l, ref)?.lock) return 0;
+  const [from] = spanOf(ref);
+  let end = 0;
+  for (const r of refs(l)) {
+    if (same(r, ref) || entry(l, r).track !== track) continue;
+    const [a, b] = spanOf(r);
+    if (a >= from) continue;
+    if (b > from) return 0;
+    end = Math.max(end, b);
+  }
+  return from - end;
+};
+
 const newId = (l: Tracked, extra: readonly Track[] = []) =>
   `t${1 + Math.max(0, ...[...(l.tracks ?? []), ...extra].map((t) => Number(t.id.slice(1)) || 0))}`;
 
@@ -209,11 +253,17 @@ export const addTrack = (l: Tracked, kind: List, at?: number): Track => {
   return t;
 };
 
-export const addRoleTrack = (l: Tracked, role: TrackRole, at?: number, roleOf?: RoleOf): Track => {
+export const addRoleTrack = (
+  l: Tracked,
+  role: TrackRole,
+  at?: number,
+  roleOf?: RoleOf,
+  id = newId(l),
+): Track => {
   l.tracks ??= [];
   const taken = new Set(l.tracks.map((t) => t.name));
   const t: Track = {
-    id: newId(l),
+    id,
     name: uniqueTrackName(taken, TRACK_ROLE_META[role].label),
     role,
   };
@@ -233,6 +283,15 @@ export const addRoleTrack = (l: Tracked, role: TrackRole, at?: number, roleOf?: 
   }
   l.tracks.splice(insertAt, 0, t);
   return t;
+};
+
+export const moveTrack = (l: Tracked, id: string, direction: -1 | 1) => {
+  const tracks = l.tracks ?? [],
+    index = tracks.findIndex((track) => track.id === id),
+    target = index + direction;
+  if (index < 0 || target < 0 || target >= tracks.length) return false;
+  [tracks[index], tracks[target]] = [tracks[target], tracks[index]];
+  return true;
 };
 
 export const fits = (
@@ -256,15 +315,20 @@ export const placeShift = (
   [lo, hi]: [number, number],
 ): number | null => {
   if (moved.some((r) => trackOf(l, r)?.lock)) return null;
-  const still = refs(l).filter((r) => !moved.some((m) => same(m, r))),
-    blocked: [number, number][] = [];
+  const selected = { beds: new Set<number>(), sfx: new Set<number>() };
+  const stillByTrack = new Map<string | undefined, [number, number][]>();
+  for (const r of moved) {
+    selected[r.list].add(r.i);
+    const track = entry(l, r).track;
+    if (!stillByTrack.has(track)) stillByTrack.set(track, []);
+  }
+  for (const r of refs(l)) {
+    if (!selected[r.list].has(r.i)) stillByTrack.get(entry(l, r).track)?.push(spanOf(r));
+  }
+  const blocked: [number, number][] = [];
   for (const r of moved) {
     const [s, e] = spanOf(r);
-    for (const other of still)
-      if (entry(l, r).track === entry(l, other).track) {
-        const [a, b] = spanOf(other);
-        blocked.push([a - e, b - s]);
-      }
+    for (const [a, b] of stillByTrack.get(entry(l, r).track)!) blocked.push([a - e, b - s]);
   }
   const merged: [number, number][] = [];
   for (const interval of blocked.sort((a, b) => a[0] - b[0])) {
@@ -290,6 +354,7 @@ export const freeTrack = (
   from: string,
   role?: TrackRole,
   roleOf?: RoleOf,
+  newTrackId?: string,
 ) => {
   l.tracks ??= [];
   const ts = l.tracks,
@@ -303,7 +368,7 @@ export const freeTrack = (
         !x.lock &&
         fits(l, x.id, sp, spanOf),
     );
-    return t ? t.id : addRoleTrack(l, role, at < 0 ? undefined : at + 1, roleOf).id;
+    return t ? t.id : addRoleTrack(l, role, at < 0 ? undefined : at + 1, roleOf, newTrackId).id;
   }
   const own = new Set(
     refs(l)
@@ -510,7 +575,14 @@ export const shiftRoom = (l: Tracked, moved: Ref[], spanOf: SpanOf): [number, nu
   return [lo, hi];
 };
 
-export const tidy = (l: Tracked) => {
+export const tidy = (l: Tracked, keepVoice = false, roleOf?: RoleOf) => {
   const used = new Set(refs(l).map((r) => entry(l, r).track));
-  l.tracks = (l.tracks ?? []).filter((t) => used.has(t.id));
+  l.tracks = (l.tracks ?? []).filter(
+    (t) =>
+      used.has(t.id) ||
+      t.keepEmpty === true ||
+      (keepVoice && inferTrackRole(l, t, roleOf) === "voice"),
+  );
+  if (keepVoice && !l.tracks.some((t) => inferTrackRole(l, t, roleOf) === "voice"))
+    addRoleTrack(l, "voice", undefined, roleOf);
 };

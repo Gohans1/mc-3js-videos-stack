@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  createMinecraftParticles,
   createParticleSimulation,
   frameIndex,
   mob,
@@ -121,6 +122,73 @@ describe("water in the world", () => {
       0,
     );
     expect([p!.r, p!.g, p!.b]).toEqual([1, 0, 0]);
+  });
+});
+
+describe("drips & ambient/animated effects", () => {
+  test.each([
+    ["dripping_water", "falling_water", "splash", 40],
+    ["dripping_lava", "falling_lava", "landing_lava", 40],
+    ["dripping_dripstone_water", "falling_dripstone_water", "splash", 40],
+    ["dripping_dripstone_lava", "falling_dripstone_lava", "landing_lava", 40],
+    ["dripping_honey", "falling_honey", "landing_honey", 100],
+    ["dripping_obsidian_tear", "falling_obsidian_tear", "landing_obsidian_tear", 100],
+  ] as const)("%s releases a falling drop and one landing sprite", (hang, fall, land, delay) => {
+    const at = run((sim) => void sim.spawn(hang, [0.5, 0.6, 0.5]), { ground: 0 });
+    expect(at(delay).map((p) => p.type)).toEqual([hang]);
+    expect(at(delay + 1).map((p) => p.type)).toEqual([fall]);
+    const landings = new Set<Particle>();
+    for (let t = delay + 2; t <= delay + 45; t++)
+      for (const particle of ofType(at(t), land)) landings.add(particle);
+    expect(landings.size).toBe(1);
+  });
+
+  test("a drop disappears in its own fluid and createMinecraftParticles passes water/lava surfaces", () => {
+    const at = run(
+      (sim) => {
+        sim.spawn("falling_water", [0.5, 0.8, 0.5]);
+        sim.spawn("falling_lava", [0.5, 0.8, 0.5]);
+      },
+      { fluid: (_x, y) => (y === 0 ? 0.5 : 0) },
+    );
+    expect(at(4).map((p) => p.type)).toEqual(["falling_lava"]);
+
+    const fx = createMinecraftParticles([], {
+      fluid: (x) => Number(x === 0),
+      lava: (x) => Number(x === 1),
+    });
+    try {
+      fx.add("falling_water", 0, [0.5, 0.5, 0.5]);
+      fx.add("falling_lava", 0, [1.5, 0.5, 0.5]);
+      fx.add("falling_water", 0, [2.5, 0.5, 0.5]);
+      expect(fx.simulation.at(TICK).flatMap(({ particles }) => particles.map((p) => p.x))).toEqual([
+        2.5,
+      ]);
+    } finally {
+      fx.dispose();
+    }
+  });
+
+  test("spore_blossom_air, enchant, sonic_boom, and squid_ink behaviors", () => {
+    const spore = run((sim) => void sim.spawn("spore_blossom_air", [0.5, 2, 0.5]), { ground: 0 })(
+      200,
+    )[0]!;
+    expect(spore.lifetime).toBeGreaterThanOrEqual(500);
+    expect(spore.y).toBeLessThan(0);
+
+    const enc = run((sim) => void sim.spawn("enchant", [5, 5, 5], [2, 0, 0]));
+    expect(enc(0)[0]!.x).toBe(7);
+    const life = enc(0)[0]!.lifetime;
+    expect(enc(life - 1)[0]!.x).toBeCloseTo(5 + 2 / life, 7);
+    expect(enc(life - 1)[0]!.y).toBeLessThan(4);
+
+    const boom = run((sim) => void sim.spawn("sonic_boom", [0, 0, 0]));
+    expect(frameIndex(boom(8)[0]!, 16)).toBe(7);
+    expect([boom(16).length, boom(17).length]).toEqual([1, 0]);
+
+    const ink = (sim: Sim) => void sim.spawn("squid_ink", [0.5, 0.25, 0.5]);
+    expect(run(ink)(2)[0]!.y).toBeLessThan(0.25);
+    expect(run(ink, { fluid: () => 8 / 9 })(2)[0]!.y).toBe(0.25);
   });
 });
 

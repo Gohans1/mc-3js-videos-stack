@@ -348,10 +348,11 @@ describe("createMinecraftSky, clouds, & useVanillaFog", () => {
       shader.fragmentShader.includes("mcFog"),
     ]).toEqual([1, false, true]);
     expect([
-      shader.vertexShader.includes("vMcFogPos"),
+      shader.vertexShader.includes("vMcFogDistances = vec2(length(mcFogPos)"),
+      shader.fragmentShader.includes("mcLinearFog(vMcFogDistances.x"),
       shader.uniforms.mcFog === sky.fogUniforms.mcFog,
       own.customProgramCacheKey().includes("mc-vanilla-fog"),
-    ]).toEqual([true, true, true]);
+    ]).toEqual([true, true, true, true]);
     sky.dispose();
   });
 });

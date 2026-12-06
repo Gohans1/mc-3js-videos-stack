@@ -63,7 +63,7 @@ export const setTiming = (
       ...layerClocks.sfx,
       forClip: (clip, list, data) =>
         layerClocks[
-          clip._narration || clip.name === data.narration
+          clip._narration || (Boolean(data?.narration) && clip.name === data.narration)
             ? "voice"
             : list === "beds"
               ? "audio"
@@ -83,14 +83,16 @@ export const cameraCutSeconds = (keys) => {
   const list = Array.isArray(keys) ? keys : Array.isArray(keys?.keys) ? keys.keys : [];
   const rows = list.filter((k) => Number.isFinite(k?.t));
   const heard = mapTimeline("cam", rows, clockForTimeline("cam")) ?? [];
-  const first = heard.length ? Math.min(...heard.map((k) => k.t)) : 0;
+  const first = heard.reduce((earliest, key) => Math.min(earliest, key.t), Infinity);
   return heard.flatMap((k) => (k.cut && k.t > first + 1e-9 ? [k.t] : [])).toSorted((a, b) => a - b);
 };
 export const renderCutTimes = (shotStarts, camKeys) => {
   const shots = [...shotStarts].toSorted((a, b) => a - b);
-  const keys = cameraCutSeconds(camKeys).filter(
-    (t) => !shots.some((s) => Math.abs(s - t) < SHOT_CUT_NEAR),
-  );
+  let shot = 0;
+  const keys = cameraCutSeconds(camKeys).filter((t) => {
+    while (shots[shot] < t && t - shots[shot] >= SHOT_CUT_NEAR) shot++;
+    return !(Math.abs(shots[shot] - t) < SHOT_CUT_NEAR);
+  });
   return [...shots, ...keys]
     .toSorted((a, b) => a - b)
     .filter((t, i, all) => !i || t - all[i - 1] > 1e-6);

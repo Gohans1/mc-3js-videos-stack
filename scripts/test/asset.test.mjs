@@ -126,3 +126,55 @@ test("code-defined scenes require explicit --duration before reading or mutating
     rmSync(film, { recursive: true, force: true });
   }
 });
+
+test("audio use and edit support unlimited --try alternatives with validation and clearing", () => {
+  const film = mkdtempSync(join(tmpdir(), "mc-asset-try-"));
+  try {
+    mkdirSync(join(film, "src/timeline"), { recursive: true });
+    writeFileSync(join(film, "src/scene.ts"), "");
+    writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": conf }));
+    writeFileSync(join(film, "src/edit.json"), JSON.stringify({ end: 20 }));
+    writeFileSync(join(film, conf.soundTimeline), JSON.stringify({ beds: [], sfx: [] }));
+
+    const names = Array.from({ length: 10 }, (_, idx) => `whoosh-${idx + 1}`);
+    for (const n of names) wave(film, n, 0.8);
+
+    const added = json(
+      "use",
+      `sound/${names[0]}`,
+      "--film",
+      film,
+      "--from",
+      "1.5",
+      "--try",
+      `${names[0]},${names.slice(1).join(",")},${names[2]}`,
+    );
+    expect(added.item.name).toBe("whoosh-1");
+    expect(added.item.try).toEqual(names.slice(1));
+
+    const bad = run(
+      "use",
+      `sound/${names[0]}`,
+      "--film",
+      film,
+      "--from",
+      "2.0",
+      "--try",
+      "does-not-exist",
+    );
+    expect(bad.exitCode).not.toBe(0);
+    expect(bad.stderr.toString()).toContain("Unknown sound in try: does-not-exist");
+
+    const edited = json("edit", added.target, "--film", film, "--try", "whoosh-5,whoosh-9");
+    expect(edited.data.sfx[0].try).toEqual(["whoosh-5", "whoosh-9"]);
+
+    const cleared = json("edit", added.target, "--film", film, "--try", "");
+    expect(cleared.data.sfx[0].try).toBeUndefined();
+
+    const wrongKind = run("edit", "effects:missing", "--film", film, "--try", "whoosh-2");
+    expect(wrongKind.exitCode).toBe(2);
+    expect(wrongKind.stderr.toString()).toContain("audio clips only");
+  } finally {
+    rmSync(film, { recursive: true, force: true });
+  }
+});

@@ -93,7 +93,12 @@ after(async () => {
 test("the film builds into the page, even with a Node library that requires a Node built-in", () => {
   assert.equal(heard.length, 0, heard.join("\n"));
   assert.match(page.html(), /src="\/_studio\/index-[\w-]+\.js"/);
-  assert.ok(readdirSync(join(page.dir, "_studio")).some((f) => f.endsWith(".js")));
+  const files = readdirSync(join(page.dir, "_studio"));
+  assert.ok(files.some((f) => f.endsWith(".js")));
+  assert.deepEqual(
+    files.filter((f) => f.endsWith(".map")),
+    [],
+  );
 });
 
 const VENDOR_BUDGET_TEST = "the initial UI vendor code fits a 240 KiB Brotli budget";

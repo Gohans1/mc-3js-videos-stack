@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { AssetLoader, BasicAssetKey, Entities, EntityObject } from "minerender";
+import { AssetLoader, BasicAssetKey, Entities, EntityObject, Materials } from "minerender";
 import * as THREE from "three";
 
 import { centroidUv } from "./player";
@@ -20,27 +20,58 @@ export async function loadMob(
   await mob.init();
   // MineRender draws mobs unlit (MeshBasicMaterial); the film's light needs a lit one with the same texture and tint
   const lit = new Map();
-  mob.traverse((o) => {
-    if (!o.isMesh) return;
-    const swap = (m) => {
-      if (!lit.has(m))
-        lit.set(
-          m,
-          centroidUv(
-            new THREE.MeshLambertMaterial({
-              map: m.map,
-              color: m.color,
-              alphaTest: m.alphaTest,
-              transparent: m.transparent,
-              side: m.side,
-            }),
-          ),
-        );
-      return lit.get(m);
-    };
-    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
-    o.castShadow = o.receiveShadow = true;
-  });
+  const scrolls = new Map();
+  const hurt = { value: 0 };
+  for (const [layerName, layer] of Object.entries(model.layers ?? { main: model })) {
+    const mode = layer.render ?? layer.layer.render ?? "cutout";
+    const speed = Materials.entityModeScroll(mode);
+    const takesLight = !["eyes", "translucent_emissive", "energy_swirl", "water_mask"].includes(mode);
+    mob.getLayerGroup(layerName)?.traverse((o) => {
+      if (!o.isMesh) return;
+      const swap = (m) => {
+        if (!m.isMeshBasicMaterial) return m;
+        if (speed && m.map && !scrolls.has(m)) {
+          const material = m.clone();
+          material.map = m.map.clone();
+          material.onBeforeCompile = m.onBeforeCompile;
+          material.customProgramCacheKey = m.customProgramCacheKey.bind(material);
+          scrolls.set(m, { material, speed });
+        }
+        const scroll = scrolls.get(m);
+        if (!takesLight) return scroll?.material ?? m;
+        if (!lit.has(m))
+          lit.set(
+            m,
+            centroidUv(
+              new THREE.MeshLambertMaterial({
+                map: scroll?.material.map ?? m.map,
+                color: m.color,
+                alphaTest: m.alphaTest,
+                transparent: m.transparent,
+                side: m.side,
+                depthWrite: m.depthWrite,
+                colorWrite: m.colorWrite,
+                polygonOffset: m.polygonOffset,
+                polygonOffsetFactor: m.polygonOffsetFactor,
+                polygonOffsetUnits: m.polygonOffsetUnits,
+              }),
+              hurt,
+            ),
+          );
+        return lit.get(m);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+      o.castShadow = o.receiveShadow = takesLight;
+    });
+  }
+  const setEffectTime = (seconds) => {
+    const age = seconds * 20;
+    for (const { material, speed: [x, y] } of scrolls.values())
+      material.map.offset.set((age * x) % 1, (-age * y) % 1);
+  };
+  const red = (on) => {
+    hurt.value = on ? 77 / 255 : 0;
+  };
   const clipsByName = (await Entities.getAnimations(key)) ?? {};
   // model units are game pixels; the turn makes its head look down -z, so rotation.y = atan2(-dx, -dz) faces the path
   const body = new THREE.Group();
@@ -78,6 +109,7 @@ export async function loadMob(
     const path = S?.path;
     g.visible = !!path?.length && t >= path[0].t && t < path[path.length - 1].t;
     if (!g.visible) return;
+    setEffectTime(t);
     g.scale.setScalar(S.scale ?? 1);
     const p = where(path, t),
       ahead = where(path, t + 0.05);
@@ -98,6 +130,7 @@ export async function loadMob(
     } else mob.setAnimationTime(t * (S.rate ?? 1));
   };
   const animate = (name, time, weight = 1) => {
+    setEffectTime(time);
     const clip = clipsByName[name];
     if (!clip) return;
     if (playing !== name) {
@@ -118,6 +151,11 @@ export async function loadMob(
     mob.dispose();
     for (const material of lit.values()) material.dispose();
     lit.clear();
+    for (const { material } of scrolls.values()) {
+      material.map.dispose();
+      material.dispose();
+    }
+    scrolls.clear();
   };
-  return { g, mob, clips: Object.keys(clipsByName), draw, where, animate, still, dispose };
+  return { g, mob, clips: Object.keys(clipsByName), draw, where, animate, still, setEffectTime, red, dispose };
 }

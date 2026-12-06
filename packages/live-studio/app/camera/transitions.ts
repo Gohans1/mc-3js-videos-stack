@@ -8,6 +8,7 @@ import { S } from "../core/state";
 import { get, say, set } from "../core/store";
 import { originalShot } from "../timeline/timing";
 import { pickShot } from "./anim";
+import { canEditCamera } from "./cam";
 import { shotsDoc } from "./shots";
 import { freshTransition, tidyTransition, type TransitionData } from "./transition-math";
 
@@ -57,10 +58,12 @@ const valueOf = (shot: number, fx: string): Transition => {
     meta,
   );
 };
-export const previewTransition = (shot: number, fx: string) =>
+export const previewTransition = (shot: number, fx: string) => {
+  if (!canEditCamera(false)) return;
   shotsDoc.preview((rows) => {
     rows[shot].transition = valueOf(shot, fx);
   });
+};
 export const TRANSITION_DRAG = "application/x-studio-transition";
 export function pickTransition(shot: number) {
   pickShot(shot, "transition");
@@ -71,6 +74,7 @@ export function setTransition(
   duration?: number,
   props?: { vars?: Record<string, string>; text?: Record<string, string> },
 ) {
+  if (!canEditCamera()) return;
   if (!transitionRoom(shot) || (fx && !transitions().some((x) => x.id === fx))) return;
   shotsDoc.edit((rows) => {
     if (fx)
@@ -88,6 +92,7 @@ export function setTransition(
   else if (get().side === "transition") set({ side: "cam" });
 }
 export function applyTransitionToAll(shot: number) {
+  if (!canEditCamera()) return;
   const tr = transitionOf(shot);
   if (!tr) return;
   const duration = transitionDuration(shot);
@@ -100,6 +105,7 @@ export function applyTransitionToAll(shot: number) {
   say("Transition applied to all cuts. Ctrl+Z to undo");
 }
 export function setTransitionDuration(shot: number, value: number, keep = true) {
+  if (!canEditCamera(keep)) return;
   const change = (rows: NonNullable<typeof shotsDoc.data>) => {
     const tr = rows[shot].transition as Transition | undefined;
     if (tr)
@@ -122,6 +128,7 @@ export function setTransitionOption(
   },
   keep = true,
 ) {
+  if (!canEditCamera(keep)) return;
   const change = (rows: NonNullable<typeof shotsDoc.data>) => {
     const tr = rows[shot].transition as Transition | undefined;
     if (tr) rows[shot].transition = tidyTransition({ ...tr, ...patch });
@@ -130,6 +137,7 @@ export function setTransitionOption(
   else shotsDoc.preview(change);
 }
 export function resetTransition(shot: number) {
+  if (!canEditCamera()) return;
   shotsDoc.edit((rows) => {
     const tr = rows[shot].transition as Transition | undefined;
     if (!tr) return;
@@ -151,6 +159,7 @@ export function isTransitionDefault(shot: number) {
   );
 }
 export function setTransitionEdge(shot: number, edge: number, output: number) {
+  if (!canEditCamera(false)) return;
   const center = originalShot(shot)[0];
   shotsDoc.preview((rows) => {
     const tr = rows[shot].transition as Transition | undefined;

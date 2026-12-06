@@ -67,6 +67,27 @@ const texture = (name: string) => {
 };
 
 Object.assign(window, {
+  layerResizeTrial() {
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const frames = [];
+    renderer.setClearColor(0x925437);
+    try {
+      for (const ratio of [1, 0.5, 0.5, 1]) {
+        renderer.setPixelRatio(ratio);
+        renderer.clear();
+        layerAdjust([{ grade: { basic: { contrast: 25 } } }], 0);
+        const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
+        pixel.fill(0);
+        gl.readPixels(w >> 1, h >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        frames.push({ size: [w, h], pixel: [...pixel] });
+      }
+      return frames;
+    } finally {
+      renderer.setSize(W, H, false);
+      renderer.setClearColor(0);
+    }
+  },
   finishLutTrial(repeats = 2) {
     const colorLut = () =>
       films.passes

@@ -9,11 +9,13 @@ import {
   inferClipTrackRole,
   inferTrackRole,
   missingSoundNames,
+  moveTrack,
   normalize,
   organizeTracks,
   placeShift,
   shiftRoom,
   tidy,
+  trackGapBefore,
 } from "../app/sound/tracks.ts";
 
 const spanOf = (l) => (r) =>
@@ -22,6 +24,59 @@ const spanOf = (l) => (r) =>
     : [l.sfx[r.i].at, l.sfx[r.i].at + l.sfx[r.i].length];
 const bed = (from, to) => ({ name: "hum", from, to, gain: 0, fadeIn: 0, fadeOut: 0 });
 const hit = (at, length = 1) => ({ name: "slam", at, length, gain: 0 });
+
+test("an editable audio timeline keeps one voice row by default and retains extra empty voice rows", () => {
+  const l = { beds: [], sfx: [], tracks: [] };
+  tidy(l, true);
+  assert.deepEqual(
+    l.tracks.map((t) => [t.name, t.role]),
+    [["Voice", "voice"]],
+  );
+  const extra = addRoleTrack(l, "voice");
+  addRoleTrack(l, "custom");
+  tidy(l, true);
+  assert.deepEqual(
+    l.tracks.map((t) => t.name),
+    ["Voice", "Voice 2"],
+  );
+  assert.equal(l.tracks[1].id, extra.id);
+});
+
+test("reordering an audio row preserves clip assignment and mix settings", () => {
+  const voice = { id: "t1", name: "Voice", role: "voice", gain: -4 };
+  const extra = { id: "t2", name: "Voice 2", role: "voice", mute: true };
+  const l = { beds: [], sfx: [{ ...hit(0), track: voice.id }], tracks: [voice, extra] };
+  assert.equal(moveTrack(l, voice.id, 1), true);
+  assert.deepEqual(l.tracks, [extra, voice]);
+  assert.equal(l.sfx[0].track, voice.id);
+  assert.equal(moveTrack(l, voice.id, 1), false);
+});
+
+test("independent user voice tracks accept distinct IDs from the same film state", () => {
+  const empty = { beds: [], sfx: [], tracks: [] };
+  tidy(empty, true);
+  const left = structuredClone(empty);
+  const right = structuredClone(empty);
+  assert.equal(addRoleTrack(left, "voice", undefined, undefined, "track-a").id, "track-a");
+  assert.equal(addRoleTrack(right, "voice", undefined, undefined, "track-b").id, "track-b");
+  assert.equal(left.tracks[0].id, right.tracks[0].id);
+});
+
+test("the gap before a voice clip ignores other tracks and stops at a same-track overlap", () => {
+  const l = {
+    beds: [],
+    sfx: [
+      { ...hit(0, 2), track: "voice" },
+      { ...hit(0, 12), track: "music" },
+      { ...hit(5, 1), track: "voice" },
+    ],
+    tracks: [{ id: "voice" }, { id: "music" }],
+  };
+  const ref = { list: "sfx", i: 2 };
+  assert.equal(trackGapBefore(l, ref, spanOf(l)), 3);
+  l.sfx[0].length = 6;
+  assert.equal(trackGapBefore(l, ref, spanOf(l)), 0);
+});
 
 test("a dragged clip stops beside its neighbour without adding or changing tracks", () => {
   const l = { beds: [], sfx: [hit(0, 2), hit(4, 3)], tracks: [{ id: "t1", name: "SFX" }] };
@@ -51,6 +106,24 @@ test("a group finds one valid displacement across its target tracks or rejects t
   ];
   assert.equal(placeShift(l, moved, spanOf(l), 3, [0, 10]), 2);
   assert.equal(placeShift(l, moved, spanOf(l), 5, [3, 7]), null);
+});
+
+test("a clip group stops at an unselected music bed in one of its destination tracks", () => {
+  const l = {
+    beds: [{ ...bed(4, 6), track: "a" }],
+    sfx: [
+      { ...hit(0, 2), track: "a" },
+      { ...hit(0, 2), track: "b" },
+      { ...hit(5, 2), track: "b" },
+      { ...hit(2, 8), track: "c" },
+    ],
+    tracks: [{ id: "a" }, { id: "b" }, { id: "c" }],
+  };
+  const moved = [
+    { list: "sfx", i: 0 },
+    { list: "sfx", i: 1 },
+  ];
+  assert.equal(placeShift(l, moved, spanOf(l), 3, [0, 10]), 2);
 });
 
 test("a film written before tracks: beds and one-shots on tracks of their own, overlapping ones on a second", () => {

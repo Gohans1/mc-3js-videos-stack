@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { compileLayerTiming } from "./layer-timing.mjs";
 import { timingPlan } from "./linkage.mjs";
 import { compileTiming } from "./timing.mjs";
@@ -9,7 +10,7 @@ import { warp } from "./warp.mjs";
 export function projectClock(project, conf, kind, fallback, options = {}) {
   const load = (file) =>
     file && existsSync(join(project, file))
-      ? JSON.parse(readFileSync(join(project, file), "utf8"))
+      ? parseFileJson(readFileSync(join(project, file), "utf8"))
       : {};
   const timing = load(conf.timingTimeline),
     edit = load("src/edit.json"),

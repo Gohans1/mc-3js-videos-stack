@@ -128,6 +128,7 @@ test("qc motion, text, --strict gates, sync, malformed cam.json, and cross-film 
     writeFileSync(
       join(dir, "src/timeline/text.json"),
       JSON.stringify({
+        preset: "zack-d-films",
         items: [
           { kind: "text", from: 0, to: 2, size: 28, text: "Read this caption" },
           { kind: "text", from: 0, to: 2, size: 16, text: "Label", read: false },

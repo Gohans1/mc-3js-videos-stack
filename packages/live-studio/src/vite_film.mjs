@@ -1,20 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { STUDIO } from "./film.mjs";
-import { OPENFILM_FILE } from "./openfilm.mjs";
+import { parseFileJson } from "./file-json.ts";
+import { OPENFILM_FILE, STUDIO } from "./openfilm-assets.mjs";
 
 export const filmPlugin = (film, { deferScene = false } = {}) => {
   const project = dirname(film.SRC),
     pkgFile = join(project, "package.json");
   const timingRel = existsSync(pkgFile)
-    ? JSON.parse(readFileSync(pkgFile, "utf8"))["live-studio"]?.timingTimeline
+    ? parseFileJson(readFileSync(pkgFile, "utf8"))["live-studio"]?.timingTimeline
     : null;
   const timingFile = film.timing?.FILE ?? (timingRel ? join(project, timingRel) : null);
   const openfilmFile = join(
     project,
     (existsSync(pkgFile)
-      ? JSON.parse(readFileSync(pkgFile, "utf8"))["live-studio"]?.openfilmTimeline
+      ? parseFileJson(readFileSync(pkgFile, "utf8"))["live-studio"]?.openfilmTimeline
       : null) ?? OPENFILM_FILE,
   );
   const sceneId = "virtual:live-studio/scene",
@@ -82,7 +82,7 @@ export const filmPlugin = (film, { deferScene = false } = {}) => {
       if (id === `\0${sceneId}`) {
         if (existsSync(openfilmFile)) this.addWatchFile(openfilmFile);
         const initial = existsSync(openfilmFile)
-          ? JSON.parse(readFileSync(openfilmFile, "utf8"))
+          ? parseFileJson(readFileSync(openfilmFile, "utf8"))
           : { items: [] };
         const native = `
         import { prepareOpenFilm, withOpenFilm } from ${file(join(STUDIO, "app/openfilm/render.ts"))};

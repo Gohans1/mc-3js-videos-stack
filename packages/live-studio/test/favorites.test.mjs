@@ -49,6 +49,37 @@ test("another studio's star made meanwhile is kept", () => {
   rmSync(dir, { recursive: true });
 });
 
+test("old Kit stars join Favorites once and can then be removed", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "fav-kit-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, "favorites.json");
+  const kit = join(dir, "core.json");
+  writeFileSync(file, JSON.stringify({ sounds: ["both", "bookmarked"], effects: ["move:push"] }));
+  writeFileSync(
+    kit,
+    JSON.stringify({
+      version: 1,
+      items: {
+        both: { id: "both", category: "whoosh", status: "core", tier: 1 },
+        old: { id: "old", category: "whoosh", status: "core", tier: 1 },
+        plain: { id: "plain", category: "whoosh", status: "core" },
+      },
+    }),
+  );
+
+  const favorites = openFavorites(file, kit);
+  assert.deepEqual(favorites.read(), {
+    sounds: ["both", "bookmarked", "old"],
+    effects: ["move:push"],
+  });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).sounds, ["both", "bookmarked", "old"]);
+  favorites.set({ kind: "sounds", id: "old", on: false });
+  assert.deepEqual(openFavorites(file, kit).read(), {
+    sounds: ["both", "bookmarked"],
+    effects: ["move:push"],
+  });
+});
+
 test("a file that doesn't parse shows no stars, so the page still loads", (t) => {
   const { dir, fav } = fresh();
   fav.set({ kind: "sounds", id: "a", on: true });

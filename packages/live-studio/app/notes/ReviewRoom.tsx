@@ -1,8 +1,8 @@
+import { PreviewCard } from "@base-ui/react/preview-card";
 import {
   Bookmark,
   BookmarkCheck,
   Camera,
-  Check,
   ChevronDown,
   ChevronsLeftRight,
   ClipboardCheck,
@@ -13,7 +13,15 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +40,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import { REVIEW_TEMPLATE_LABELS } from "../../src/note-review";
 import { noteState, noteThread } from "../../src/note-state.mjs";
 import { useLit, useLitAny } from "../activity/activity";
 import { SaveStatus, Segmented } from "../components/inspector";
@@ -42,7 +51,10 @@ import { VirtualList } from "../components/VirtualList";
 import { get, set, useDialogModal, useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { noteCompareAspect } from "../picture/compare-video-model";
+import { frameSize } from "../picture/frame";
 import { Compose } from "./Compose";
+import { FixReviewForm } from "./FixReviewForm";
+import { FixScores } from "./FixScores";
 import {
   useExitedNotes,
   useNoteExiting,
@@ -57,13 +69,13 @@ import {
   LearnedCallout,
   NoteExitSlot,
   NoteNumber,
+  NotePreviewTile,
   NoteStatusGlyph,
+  StudioNoteTimelinePosition,
 } from "./note-parts";
-import { formatShortDate, isCreatorNeedsWork } from "./note-views-model";
+import { formatShortDate, isCreatorNeedsWork, isFixAwaitingReview } from "./note-views-model";
 import {
   answerNote,
-  approveNote,
-  approveReviewCurrent,
   clearNoteFilters,
   copyNoteLink,
   focusReviewRow,
@@ -74,12 +86,17 @@ import {
   originOf,
   type Placed,
   playNote,
+  rateNoteFix,
+  releaseNote,
   rememberNote,
   reviewList,
   setReplyDraft,
   setReview,
   stepReview,
 } from "./notes";
+import { NoteFixingTimer, NoteWorkDuration } from "./NoteWorkTime";
+import { PROOF_HOVER_DELAY } from "./proof-hover-model";
+import { ProofHoverPopup } from "./ProofHoverPopup";
 import { nextReviewNeighborId, replyStaysInList } from "./review-nav";
 import type { Note, ReviewTab } from "./slice";
 
@@ -87,20 +104,21 @@ const when = (at: string) => (at ? formatShortDate(at) : "");
 const noteKey = (item: Placed) => item.n.id;
 const rowKey = (row: { key: string }) => row.key;
 const lastFix = (n: Note) => n.fixes?.at(-1);
-type Kind = "fix" | "ask" | "open" | "done";
+type Kind = "fix" | "ask" | "open" | "fixing" | "done";
 const kindOf = (n: Note): Kind => {
   const s = noteState(n);
   return s === "check" ? (lastFix(n)?.ask ? "ask" : "fix") : s;
 };
-const REPLY: Record<Kind, { label: string; send: string }> = {
-  fix: { label: "What still needs work", send: "Send to AI" },
+const REPLY: Record<Exclude<Kind, "fix">, { label: string; send: string }> = {
   ask: { label: "Your answer to the AI", send: "Send to AI" },
   open: { label: "Add to this note", send: "Send to AI" },
+  fixing: { label: "Add feedback and return to To fix", send: "Send to AI" },
   done: { label: "What needs work again", send: "Reopen and send" },
 };
 const TABS: { id: ReviewTab; title: string }[] = [
   { id: "check", title: "To check" },
   { id: "asking", title: "AI asks" },
+  { id: "fixing", title: "Fixing" },
   { id: "open", title: "To fix" },
   { id: "done", title: "Done" },
 ];
@@ -111,7 +129,8 @@ function Compare({ n, at }: { n: Note; at: number }) {
   const then = media.thumb;
   const aiAfter = media.after;
   const fix = lastFix(n);
-  const showDiff = !!fix && !fix.ask && noteState(n) !== "open";
+  const state = noteState(n);
+  const showDiff = !!fix && !fix.ask && (state === "check" || state === "done");
   const loading = useStudio((s) => s.loading),
     final = useStudio((s) => s.final),
     ratio = useStudio((s) => s.ratio),
@@ -153,26 +172,67 @@ function Compare({ n, at }: { n: Note; at: number }) {
     };
   }, [n, at, final, loading, nowKey, pictureRev, showDiff, then]);
   const [split, setSplit] = useState(50);
+  const hover = useRef<PreviewCard.Root.Actions>(null);
   const now = aiAfter && !preferLive ? aiAfter : liveNow;
   const nowBadge = aiAfter && !preferLive ? "After" : "Now";
   if (!then && !aiAfter) return null;
+  const [w, h] = compareAspect ?? frameSize(960);
+  const withProofHover = (figure: ReactElement) => (
+    <PreviewCard.Root actionsRef={hover}>
+      <PreviewCard.Trigger delay={PROOF_HOVER_DELAY} render={figure} />
+      <ProofHoverPopup noteId={n.id} paired={Boolean(then && aiAfter)} portrait={h > w}>
+        <div className={cn("grid gap-2", then && aiAfter && "grid-cols-2")}>
+          {then && (
+            <NotePreviewTile
+              src={then}
+              alt={`Saved frame at ${stamp(at)}`}
+              ariaLabel={`Jump to before frame at ${stamp(at)}`}
+              badge="Before"
+              width={w}
+              height={h}
+              onClick={() => {
+                goToNote(n, false, "before");
+                hover.current?.close();
+              }}
+            />
+          )}
+          {aiAfter && (
+            <NotePreviewTile
+              src={aiAfter}
+              alt={`After proof at ${stamp(media.afterTime ?? at)}`}
+              ariaLabel={`Jump to after frame at ${stamp(media.afterTime ?? at)}`}
+              badge="After"
+              width={w}
+              height={h}
+              onClick={() => {
+                goToNote(n, false, "after");
+                hover.current?.close();
+              }}
+            />
+          )}
+        </div>
+      </ProofHoverPopup>
+    </PreviewCard.Root>
+  );
   if (!then && aiAfter) {
     return (
       <div className="bg-backdrop/90 border-hairline flex w-full flex-col items-center gap-1.5 rounded-lg border p-2">
-        <figure
-          style={frameAspect ? { "--frame": frameAspect } : undefined}
-          className="bg-backdrop upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md"
-        >
-          <img
-            src={aiAfter}
-            alt={`After proof at ${stamp(media.afterTime ?? at)}`}
-            className="absolute inset-0 size-full object-contain"
-          />
-          <figcaption className="pointer-events-none absolute inset-2 flex items-start justify-end">
-            <Badge variant="frame">After</Badge>
-          </figcaption>
-        </figure>
-        {(media.afterCam || media.afterTime !== null) && (
+        {withProofHover(
+          <figure
+            style={frameAspect ? { "--frame": frameAspect } : undefined}
+            className="bg-backdrop upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md"
+          >
+            <img
+              src={aiAfter}
+              alt={`After proof at ${stamp(media.afterTime ?? at)}`}
+              className="absolute inset-0 size-full object-contain"
+            />
+            <figcaption className="pointer-events-none absolute inset-2 flex items-start justify-end">
+              <Badge variant="frame">After</Badge>
+            </figcaption>
+          </figure>,
+        )}
+        {aiAfter && (
           <Button
             type="button"
             variant="subtle"
@@ -180,7 +240,7 @@ function Compare({ n, at }: { n: Note; at: number }) {
             onClick={() => goToNote(n, false, "after")}
           >
             <Crosshair aria-hidden data-icon="inline-start" />
-            Jump to After camera
+            Jump to After
           </Button>
         )}
       </div>
@@ -190,19 +250,21 @@ function Compare({ n, at }: { n: Note; at: number }) {
     return (
       <>
         <div className="bg-backdrop/90 border-hairline flex w-full justify-center rounded-lg border p-2">
-          <figure
-            style={frameAspect ? { "--frame": frameAspect } : undefined}
-            className="bg-backdrop upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md"
-          >
-            <img
-              src={then!}
-              alt={`Saved frame at ${stamp(at)}`}
-              className="absolute inset-0 size-full object-contain"
-            />
-            <figcaption className="pointer-events-none absolute inset-2 flex items-end justify-end">
-              <Badge variant="frame">Saved frame</Badge>
-            </figcaption>
-          </figure>
+          {withProofHover(
+            <figure
+              style={frameAspect ? { "--frame": frameAspect } : undefined}
+              className="bg-backdrop upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md"
+            >
+              <img
+                src={then!}
+                alt={`Saved frame at ${stamp(at)}`}
+                className="absolute inset-0 size-full object-contain"
+              />
+              <figcaption className="pointer-events-none absolute inset-2 flex items-end justify-end">
+                <Badge variant="frame">Saved frame</Badge>
+              </figcaption>
+            </figure>,
+          )}
         </div>
       </>
     );
@@ -210,73 +272,75 @@ function Compare({ n, at }: { n: Note; at: number }) {
   return (
     <>
       <div className="bg-backdrop/90 border-hairline flex w-full flex-col items-center gap-1.5 rounded-lg border p-2">
-        <figure
-          className="bg-backdrop has-focus-visible:ring-ring upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md has-focus-visible:ring-2"
-          style={
-            frameAspect
-              ? { "--frame": frameAspect, "--split": `${split}%`, "--hide": `${100 - split}%` }
-              : { "--split": `${split}%`, "--hide": `${100 - split}%` }
-          }
-        >
-          {now && (
-            <img
-              src={now}
-              alt={
-                aiAfter && !preferLive
-                  ? `After proof at ${stamp(media.afterTime ?? at)}`
-                  : `The film now at ${stamp(at)}`
-              }
-              className="absolute inset-0 size-full object-contain"
-            />
-          )}
-          {then && (
-            <img
-              src={then}
-              alt="The moment when the note was written"
-              className={cn(
-                "absolute inset-0 size-full object-contain",
-                now && "[clip-path:inset(0_var(--hide)_0_0)]",
-              )}
-            />
-          )}
-          {then && now && (
-            <>
-              <div
-                aria-hidden
-                className="bg-picture pointer-events-none absolute inset-y-0 left-(--split) w-0.5 shadow-md"
-              >
-                <span className="bg-picture ring-background text-picture-foreground absolute top-1/2 left-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-md ring-2">
-                  <ChevronsLeftRight aria-hidden className="size-3.5" />
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={split}
-                onChange={(e) => setSplit(+e.target.value)}
-                aria-label="Then and now: how much of the old picture shows"
-                aria-valuetext={`${split}% previous frame, ${100 - split}% current frame`}
-                className="peer absolute inset-0 size-full cursor-ew-resize touch-pan-y opacity-0"
-              />
-              <span
-                aria-hidden
-                className="bg-backdrop/90 text-label border-hairline-strong pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border px-2 py-0.5 text-xs opacity-0 transition-opacity duration-150 peer-focus-visible:opacity-100 motion-reduce:transition-none"
-              >
-                ← / → to sweep
-              </span>
-            </>
-          )}
-          <figcaption className="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between">
-            {then && <Badge variant="frame">Before</Badge>}
+        {withProofHover(
+          <figure
+            className="bg-backdrop has-focus-visible:ring-ring upright:max-w-[calc(min(12rem,24dvh)*(var(--frame)))] note-image-outline relative aspect-(--frame) w-full max-w-[calc(min(15.5rem,32dvh)*(var(--frame)))] overflow-hidden rounded-md has-focus-visible:ring-2"
+            style={
+              frameAspect
+                ? { "--frame": frameAspect, "--split": `${split}%`, "--hide": `${100 - split}%` }
+                : { "--split": `${split}%`, "--hide": `${100 - split}%` }
+            }
+          >
             {now && (
-              <Badge variant="frame" className="ms-auto">
-                {nowBadge}
-              </Badge>
+              <img
+                src={now}
+                alt={
+                  aiAfter && !preferLive
+                    ? `After proof at ${stamp(media.afterTime ?? at)}`
+                    : `The film now at ${stamp(at)}`
+                }
+                className="absolute inset-0 size-full object-contain"
+              />
             )}
-          </figcaption>
-        </figure>
-        {(aiAfter && liveNow) || media.afterCam || media.afterTime !== null ? (
+            {then && (
+              <img
+                src={then}
+                alt="The moment when the note was written"
+                className={cn(
+                  "absolute inset-0 size-full object-contain",
+                  now && "[clip-path:inset(0_var(--hide)_0_0)]",
+                )}
+              />
+            )}
+            {then && now && (
+              <>
+                <div
+                  aria-hidden
+                  className="bg-picture pointer-events-none absolute inset-y-0 left-(--split) w-0.5 shadow-md"
+                >
+                  <span className="bg-picture ring-background text-picture-foreground absolute top-1/2 left-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-md ring-2">
+                    <ChevronsLeftRight aria-hidden className="size-3.5" />
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={split}
+                  onChange={(e) => setSplit(+e.target.value)}
+                  aria-label="Then and now: how much of the old picture shows"
+                  aria-valuetext={`${split}% previous frame, ${100 - split}% current frame`}
+                  className="peer absolute inset-0 size-full cursor-ew-resize touch-pan-y opacity-0"
+                />
+                <span
+                  aria-hidden
+                  className="bg-backdrop/90 text-label border-hairline-strong pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border px-2 py-0.5 text-xs opacity-0 transition-opacity duration-150 peer-focus-visible:opacity-100 motion-reduce:transition-none"
+                >
+                  ← / → to sweep
+                </span>
+              </>
+            )}
+            <figcaption className="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between">
+              {then && <Badge variant="frame">Before</Badge>}
+              {now && (
+                <Badge variant="frame" className="ms-auto">
+                  {nowBadge}
+                </Badge>
+              )}
+            </figcaption>
+          </figure>,
+        )}
+        {aiAfter || media.afterCam || media.afterTime !== null ? (
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {aiAfter && liveNow && (
               <Button
@@ -292,7 +356,7 @@ function Compare({ n, at }: { n: Note; at: number }) {
                     : "Compare live scene"}
               </Button>
             )}
-            {(media.afterCam || media.afterTime !== null) && (
+            {(aiAfter || media.afterCam || media.afterTime !== null) && (
               <>
                 <Button
                   type="button"
@@ -309,7 +373,7 @@ function Compare({ n, at }: { n: Note; at: number }) {
                   onClick={() => goToNote(n, false, "after")}
                 >
                   <Crosshair aria-hidden data-icon="inline-start" />
-                  After camera
+                  {media.afterCam ? "After camera" : "Jump to After"}
                 </Button>
               </>
             )}
@@ -439,6 +503,7 @@ function Thread({ n }: { n: Note }) {
                     {m.checkpoint}
                   </span>
                 )}
+                <NoteWorkDuration work={m.work} />
                 <span className="ms-auto font-mono font-normal whitespace-nowrap tabular-nums">
                   {when(m.at)}
                 </span>
@@ -449,8 +514,19 @@ function Thread({ n }: { n: Note }) {
                   reworded ? "text-foreground/65 line-through" : "text-foreground/95",
                 )}
               >
-                {m.text || <span className="text-label italic">(no words)</span>}
+                {m.rating === undefined ? (
+                  m.text || <span className="text-label italic">(no words)</span>
+                ) : (
+                  <FixScores initial={n.rating} self={m.rating} />
+                )}
               </p>
+              {m.review && (
+                <p className="text-muted-foreground mt-1 text-xs wrap-anywhere">
+                  Fix rated {m.review.rating}/10
+                  {m.review.template && ` · ${REVIEW_TEMPLATE_LABELS[m.review.template]}`}
+                  {m.review.text && ` · ${m.review.text}`}
+                </p>
+              )}
               {"noAfterReason" in m && m.noAfterReason && (
                 <p className="text-muted-foreground mt-1 text-xs">
                   No after image: {m.noAfterReason}
@@ -563,7 +639,19 @@ function Detail({
       <Alert variant="warn" role={undefined} className="mb-2 max-w-[65ch]">
         <ClipboardCheck aria-hidden />
         <AlertDescription size="prose" className="min-w-0 wrap-anywhere">
-          AI says fixed: <span className="text-foreground">{fix?.what}</span>
+          {fix?.rating === undefined ? (
+            <>
+              AI says fixed: <span className="text-foreground">{fix?.what}</span>
+            </>
+          ) : (
+            <FixScores initial={n.rating} self={fix.rating} />
+          )}
+          {fix?.work && (
+            <>
+              {" "}
+              <NoteWorkDuration work={fix.work} />
+            </>
+          )}
           {fix?.noAfterReason && (
             <span className="text-muted-foreground mt-0.5 block text-xs">
               No after image: {fix.noAfterReason}
@@ -627,11 +715,14 @@ function Detail({
       <div className="scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2.5 pb-6">
         <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <NoteNumber id={n.id} />
-          <Tip label="Jump here">
-            <Button variant="time" size="sm" onClick={() => goToNote(n)}>
-              {stamp(t)}
-            </Button>
-          </Tip>
+          {kind === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
+          <StudioNoteTimelinePosition note={n} t={t}>
+            <Tip label="Jump here">
+              <Button variant="time" size="sm" onClick={() => goToNote(n)}>
+                {stamp(t)}
+              </Button>
+            </Tip>
+          </StudioNoteTimelinePosition>
           <span className="text-ui min-w-0 flex-1 truncate" title={shot.full}>
             <span className="text-label font-medium">{shot.primary}</span>
             {shot.secondary && <span className="text-muted-foreground"> · {shot.secondary}</span>}
@@ -690,50 +781,77 @@ function Detail({
         )}
       </div>
       <div className="bg-backdrop/90 border-hairline flex-none border-t p-2 @lg:p-2.5">
-        <div className="text-ui mb-1 flex flex-wrap items-center justify-between gap-x-2">
-          <label htmlFor={replyId} className="text-label font-medium">
-            {REPLY[kind].label}
-          </label>
-          <span id={replyId + "-hint"} className="text-muted-foreground">
-            Enter sends · Shift+Enter adds a line
-          </span>
-        </div>
-        <Textarea
-          id={replyId}
-          ref={box}
-          variant="note"
-          name="reply"
-          aria-describedby={replyId + "-hint"}
-          value={words}
-          onChange={(e) => setReplyDraft(n.id, e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            } else if (e.key === "Escape") box.current?.blur();
-          }}
-          className="max-h-24 min-h-9 @lg:max-h-32 @lg:min-h-10"
-        />
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 @lg:mt-2">
-          {kind === "fix" && (
-            <Button variant="approve" size="md" onClick={() => approveNote(n) && next()}>
-              <Check aria-hidden data-icon="inline-start" />
-              Approve
-              <Kbd className="pointer-coarse:hidden">A</Kbd>
-            </Button>
-          )}
-          <Button
-            variant={kind === "fix" ? "subtle" : kind === "ask" ? "ai" : "default"}
-            size="md"
-            disabled={!words.trim()}
-            onClick={send}
-          >
-            {REPLY[kind].send}
-          </Button>
-          <span className="flex-1" />
-          <RememberMenu n={n} />
-        </div>
+        {kind === "fix" ? (
+          <div className="flex flex-wrap items-end gap-2">
+            {fix && isFixAwaitingReview(n, state) ? (
+              <div className="max-w-md min-w-0 flex-1">
+                <FixReviewForm
+                  key={fix.at}
+                  fixAt={fix.at}
+                  onSubmit={(review) => {
+                    if (!rateNoteFix(n, review)) return false;
+                    next();
+                    return true;
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-xs">No submitted fix to rate.</p>
+            )}
+            <RememberMenu n={n} />
+          </div>
+        ) : (
+          <>
+            <div className="text-ui mb-1 flex flex-wrap items-center justify-between gap-x-2">
+              <label htmlFor={replyId} className="text-label font-medium">
+                {REPLY[kind].label}
+              </label>
+              <span id={replyId + "-hint"} className="text-muted-foreground">
+                Enter sends · Shift+Enter adds a line
+              </span>
+            </div>
+            <Textarea
+              id={replyId}
+              ref={box}
+              variant="note"
+              name="reply"
+              aria-describedby={replyId + "-hint"}
+              value={words}
+              onChange={(e) => setReplyDraft(n.id, e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                } else if (e.key === "Escape") box.current?.blur();
+              }}
+              className="max-h-24 min-h-9 @lg:max-h-32 @lg:min-h-10"
+            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 @lg:mt-2">
+              <Button
+                variant={kind === "ask" ? "ai" : "default"}
+                size="md"
+                disabled={!words.trim()}
+                onClick={send}
+              >
+                {REPLY[kind].send}
+              </Button>
+              {kind === "fixing" && (
+                <Button
+                  variant="subtle"
+                  size="md"
+                  onClick={() => {
+                    if (releaseNote(n)) next();
+                  }}
+                >
+                  Release claim
+                </Button>
+              )}
+              <span className="flex-1" />
+              <RememberMenu n={n} />
+            </div>
+          </>
+        )}
       </div>
       <Dialog open={!!big} onOpenChange={(o) => !o && setBig(null)}>
         <DialogContent
@@ -774,7 +892,9 @@ function Row({ p, on, pick }: { p: Placed; on: boolean; pick: () => void }) {
             ? "border-s-warn"
             : state === "done"
               ? "border-s-ok"
-              : "border-s-primary",
+              : state === "fixing"
+                ? "border-s-note-fixing"
+                : "border-s-primary",
       )
     : cn(
         "hover:bg-surface-subtle border border-s-2 border-transparent",
@@ -784,7 +904,9 @@ function Row({ p, on, pick }: { p: Placed; on: boolean; pick: () => void }) {
             ? "border-s-warn/75"
             : state === "open"
               ? "border-s-primary/65"
-              : "text-foreground/78 border-s-ok/40 hover:bg-surface-subtle",
+              : state === "fixing"
+                ? "border-s-note-fixing/75"
+                : "text-foreground/78 border-s-ok/40 hover:bg-surface-subtle",
       );
   return (
     <div
@@ -792,7 +914,11 @@ function Row({ p, on, pick }: { p: Placed; on: boolean; pick: () => void }) {
       data-tone={kind === "ask" ? "ai" : state}
       data-ai-lit={lit || undefined}
       onClick={(e) => {
-        if (hasSelectedText() || (e.target instanceof Element && e.target.closest("button, a"))) {
+        if (
+          hasSelectedText() ||
+          (e.target instanceof Element &&
+            e.target.closest("button, a, [data-note-timeline-position]"))
+        ) {
           return;
         }
         pick();
@@ -827,8 +953,13 @@ function Row({ p, on, pick }: { p: Placed; on: boolean; pick: () => void }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <NoteStatusGlyph state={state} asking={kind === "ask"} needsWork={needsWork} />
           <NoteNumber id={n.id} />
-          <span className="text-label font-mono text-xs font-medium tabular-nums">{stamp(t)}</span>
+          <StudioNoteTimelinePosition note={n} t={t}>
+            <span className="text-label font-mono text-xs font-medium tabular-nums">
+              {stamp(t)}
+            </span>
+          </StudioNoteTimelinePosition>
           {kind === "ask" && <span className="text-ai-text text-xs font-medium">AI asks</span>}
+          {kind === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
           {needsWork && <span className="text-primary-text text-xs font-medium">Needs work</span>}
           {n.remember && (
             <>
@@ -870,9 +1001,11 @@ function ReviewTabLabel({
             ? "bg-warn"
             : id === "asking"
               ? "bg-ai"
-              : id === "open"
-                ? "bg-primary"
-                : "bg-ok",
+              : id === "fixing"
+                ? "bg-note-fixing"
+                : id === "open"
+                  ? "bg-primary"
+                  : "bg-ok",
           !items.length && "opacity-45",
         )}
       />
@@ -884,11 +1017,13 @@ function ReviewTabLabel({
             ? "text-warn-text font-semibold"
             : id === "asking" && items.length
               ? "text-ai-text font-semibold"
-              : id === "open" && items.length
-                ? "text-primary-text font-semibold"
-                : id === "done" && items.length
-                  ? "text-ok-text/85 font-medium"
-                  : "text-label",
+              : id === "fixing" && items.length
+                ? "text-note-fixing font-semibold"
+                : id === "open" && items.length
+                  ? "text-primary-text font-semibold"
+                  : id === "done" && items.length
+                    ? "text-ok-text/85 font-medium"
+                    : "text-label",
         )}
       >
         {items.length}
@@ -915,6 +1050,7 @@ export function ReviewRoom() {
   const lists = {
     check: reviewList("check"),
     asking: reviewList("asking"),
+    fixing: reviewList("fixing"),
     open: reviewList("open"),
     done: reviewList("done"),
   };
@@ -957,7 +1093,6 @@ export function ReviewRoom() {
       roomRef.current?.focus({ preventScroll: true });
     }
   };
-  const fixes = lists.check.filter((x) => kindOf(x.n) === "fix");
   const search = (noteSearch: string) => {
     setDetailEnterMotion(null);
     set({ noteSearch });
@@ -971,6 +1106,8 @@ export function ReviewRoom() {
   const keys = (e: KeyboardEvent) => {
     // Global useStudioHotkeys skips <input> arrows/letters; Escape bubbles so settingsOpen -> ink -> compose -> review priority holds.
     if (
+      e.defaultPrevented ||
+      (e.target instanceof Element && e.target.closest("[data-fix-review]")) ||
       e.target instanceof HTMLTextAreaElement ||
       e.target instanceof HTMLSelectElement ||
       (e.target instanceof HTMLInputElement &&
@@ -992,9 +1129,6 @@ export function ReviewRoom() {
     } else if (e.key === "ArrowUp") {
       setDetailEnterMotion(null);
       stepReview(-1);
-    } else if (e.key.toLowerCase() === "a") {
-      setDetailEnterMotion("action");
-      approveReviewCurrent();
     } else return;
     e.preventDefault();
     e.stopPropagation();
@@ -1028,7 +1162,12 @@ export function ReviewRoom() {
           }))}
         />
         <div className="ms-auto flex items-center gap-1.5">
-          <SaveStatus state={saved} failText="Not sent. Retrying…" hideWhenIdle />
+          <SaveStatus
+            state={saved}
+            failText="Not sent. Retrying…"
+            pendingText="Not sent. Kept locally."
+            hideWhenIdle
+          />
           <Tip label="Add a note at the playhead (M)">
             <Button
               variant="subtle"
@@ -1131,37 +1270,15 @@ export function ReviewRoom() {
                 ) : tab === "open" ? (
                   "Nothing left to fix."
                 ) : (
-                  "Notes you approve land here."
+                  "Fixes rated 9 or 10 land here."
                 )}
               </p>
-            )}
-            {tab === "check" && fixes.length > 1 && (
-              <div className="flex-none p-1.5">
-                <Button
-                  variant="approve"
-                  size="md"
-                  className="w-full"
-                  onClick={() => {
-                    for (const x of fixes) approveNote(x.n);
-                    set({ reviewPick: null });
-                    roomRef.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  <Check aria-hidden data-icon="inline-start" />
-                  <span className="tabular-nums">Approve all {fixes.length} fixes</span>
-                </Button>
-              </div>
             )}
           </div>
           <p className="text-muted-foreground border-hairline-subtle flex flex-none flex-wrap items-center gap-x-2 gap-y-1 border-t px-3 py-1.5 text-xs @max-lg:hidden pointer-coarse:hidden">
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Kbd>↑</Kbd> <Kbd>↓</Kbd> move
             </span>
-            {tab === "check" && p && kindOf(p.n) === "fix" && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Kbd>A</Kbd> approve
-              </span>
-            )}
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Kbd>Space</Kbd> play
             </span>

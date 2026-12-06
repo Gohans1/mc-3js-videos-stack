@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, Plus, Redo2, Trash2, Undo2, X } from "lucide-react";
+import { useState } from "react";
 import { FACE_BLEND, isTimelineFaceName } from "mc-actor/toon-timeline";
 
 import { Button } from "@/components/ui/button";
@@ -465,6 +466,7 @@ function Many({ refs }: { refs: KeyRef[] }) {
 
 function AtPlayhead({ add }: { add?: boolean }) {
   useStudio((s) => s.keysRev);
+  const [open, setOpen] = useState(false);
   const run = (id: string) => {
     const row = rows.find((r) => r.id === id);
     if (!row) return;
@@ -479,9 +481,13 @@ function AtPlayhead({ add }: { add?: boolean }) {
   const what = add
     ? "Add a keyframe at the playhead to…"
     : "Select the keyframe nearest the playhead in…";
-  const choices = rows.filter((r) => add ? !isSingleKeyRow(r.f, r.path) : keysOf(r.f, r.path).length > 0);
+  const choices = open
+    ? rows.filter((r) => (add ? !isSingleKeyRow(r.f, r.path) : keysOf(r.f, r.path).length > 0))
+    : [];
   return (
     <Select
+      open={open}
+      onOpenChange={setOpen}
       items={choices.map((r) => ({ value: r.id, label: r.label }))}
       value={null}
       onValueChange={(v) => v && run(v as string)}
@@ -490,13 +496,14 @@ function AtPlayhead({ add }: { add?: boolean }) {
         <SelectValue placeholder={what} />
       </SelectTrigger>
       <SelectContent>
-        {choices.map((r) => (
-          <SelectItem key={r.id} value={r.id}>
-            <span translate="no">
-              {files[r.f].file.split("/").pop()} › {r.label}
-            </span>
-          </SelectItem>
-        ))}
+        {open &&
+          choices.map((r) => (
+            <SelectItem key={r.id} value={r.id}>
+              <span translate="no">
+                {files[r.f].file.split("/").pop()} › {r.label}
+              </span>
+            </SelectItem>
+          ))}
       </SelectContent>
     </Select>
   );

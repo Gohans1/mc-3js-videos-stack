@@ -18,7 +18,7 @@ import { setFilmSource, SHOTS_OUT } from "/core/filmMeta.ts";
 import { S, wake } from "/core/state.ts";
 import { get, invalidatePictures, set } from "/core/store.ts";
 import { refreshTimedDocs } from "/core/timed-doc.ts";
-import { addKeyHere, applyPinnedFraming, keys as camKeys, loadCam, opticsOfKey, removeKey, retime, rollCut, setKey, setLens, splitShot } from "/camera/cam.ts";
+import { mergeShotBefore, addKeyHere, applyPinnedFraming, keys as camKeys, loadCam, opticsOfKey, removeKey, retime, rollCut, setKey, setLens, splitShot } from "/camera/cam.ts";
 import { shownShot } from "/camera/anim.ts";
 import { camLine } from "/camera/camline.ts";
 import { plotCameraGraph, scaleGraphValues } from "/camera/camera-graph.ts";
@@ -28,8 +28,12 @@ import { editOpticsLane } from "/camera/camera-optics-track.ts";
 import { files as keyFiles, keysOf, loadKeys as loadStudioKeys, pickKeys } from "/keys/keys.ts";
 import { loadShots, shotsDoc } from "/camera/shots.ts";
 import { noteFreeView } from "/notes/note-card-meta.ts";
-import { goToNote, nowPicture, openNote, returnFromNote, saveNote, setDraft } from "/notes/notes.ts";
-import { seekExact } from "/playback/transport.ts";
+import { goToNote, nowPicture, openNote, returnFromNote, saveNote, setDraft, setReview } from "/notes/notes.ts";
+import { holdFilmCamera } from "/picture/film-camera.ts";
+import { finalCanvas, readSceneFrame, render as renderStudio, setFinal } from "/picture/render.ts";
+import { loadWholeMix, MIX_URL, seekExact } from "/playback/transport.ts";
+import { editSource, itemOf, loadSound } from "/sound/sound.ts";
+import { setShotSpeed, timingDoc } from "/timeline/timing.ts";
 import {
   applyFreeToKeyframe, axisView, defaultFreeFov, flyCam, flyFree, isCustomFreeFov,
   moveCam, orbitFree, rememberFreeView, resetFreeFov, resetFreeLensAll, restoreFreeView,
@@ -46,7 +50,7 @@ const INITIAL_CAM = () => [
   { t: 3, p: [2, 2, 6], l: [0, 1, 0], fov: 50 },
   { t: 6, p: [4, 2, 6], l: [0, 1, 0], fov: 50 },
 ];
-let camData = INITIAL_CAM(), camVer = 1, propData = { Lantern: [{ t: 0, visible: true }] }, propVer = 1, shotsData = [{ t: 0, name: "Intro" }], shotsVer = 1, savedNotes = [];
+let camData = INITIAL_CAM(), camVer = 1, propData = { Lantern: [{ t: 0, visible: true }] }, propVer = 1, shotsData = [{ t: 0, name: "Intro" }], shotsVer = 1, savedNotes = [], timingVersion = 0, timingFixture = {}, soundFixture = { beds: [], sfx: [], tracks: [] }, soundVersion = 0;
 const origFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const path = (typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url).replace(/^https?:\\/\\/[^/]+/, "").split("?")[0];
@@ -74,6 +78,14 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ ok: true });
   }
   if (path === "/api/notes") return Response.json(savedNotes);
+  if (path === "/api/timing") {
+    if (init?.method === "POST") { timingFixture = JSON.parse(String(init.body)).data; timingVersion++; }
+    return Response.json({ version: "timing-" + timingVersion, data: timingFixture });
+  }
+  if (path === "/api/sound") {
+    if (init?.method === "POST") { soundFixture = JSON.parse(String(init.body)).data; soundVersion++; }
+    return Response.json({ version: "s" + soundVersion, data: soundFixture, library: [{ name: "tail-tone", seconds: 2 }], live: true });
+  }
   if (path === "/api/keys") return Response.json([{ file: "src/placed.json", edit: "placed", requiredRows: [] }, { file: "src/props.json", edit: "props", requiredRows: [] }]);
   if (path === "/api/keys/0") return Response.json({ version: "k1", data: { HeroCube: { what: "minecraft:stone", keys: [{ t: 0, at: [0, 1, 0] }] } } });
   if (path === "/api/keys/1") {
@@ -95,8 +107,13 @@ S.tools = {
   placed: { key: "placed", root: testScene, hold: null, sync: async () => {}, draw: () => {}, objectOf: (n) => (n === "HeroCube" ? testBox : null), nameOf: (o) => (o === testBox ? "HeroCube" : null), clipsOf: () => [], clipAt: () => null, pathOf: () => ({ frames: [], keys: [] }), catalog: async () => [], icon: async () => null },
 };
 const noop = async () => {};
+const baseEngineRender = async (t, rf, recordedView) => {
+  if (recordedView !== undefined) return renderStudio(t, rf, recordedView);
+  await (S.render?.renderFrame ? S.render.renderFrame(t) : S.render?.(t));
+  rf?.();
+};
 registerEngine({
-  render: async (t, rf) => { await (S.render?.renderFrame ? S.render.renderFrame(t) : S.render?.(t)); rf?.(); },
+  render: baseEngineRender,
   finalCanvas: () => null, setFinal: async (on) => set({ final: on }), setFree, flyFree, applyPinnedFraming,
   setFov: () => {}, setGizmo: () => {}, cancelPreviewTransform: () => {},
   loadCam: noop, loadKeys: noop, loadShots: noop, loadSound: noop, loadText: noop, loadLayers: noop, loadTiming: noop, loadTrials: noop, loadFavorites: noop, loadActivity: noop, fit: () => {},
@@ -129,8 +146,14 @@ window.__UX_TEST__ = {
     });
     shotsVer += 1; await loadShots();
   },
-  goToNote, invalidatePictures, nowPicture, openNote, returnFromNote,
-  setKey, undo, redo, copy, cut, paste, splitShot, retime, rollCut, opticsOfKey,
+  goToNote, invalidatePictures, nowPicture, openNote, returnFromNote, saveNote, setDraft, setReview,
+  registerEngine, baseEngineRender,
+  renderStudio, setFinal, finalCanvas, readSceneFrame, holdFilmCamera, loadWholeMix, MIX_URL,
+  loadSound, editSource, itemOf, timingDoc, setShotSpeed,
+  setSoundFixture: async (sfx, tracks = [{ id: "t1", name: "SFX" }], extra = {}) => {
+    soundFixture = { beds: [], sfx, tracks, ...extra }; soundVersion++; await loadSound({ usedOnly: true });
+  },
+  setKey, undo, redo, copy, cut, paste, splitShot, mergeShotBefore, retime, rollCut, opticsOfKey,
   startCameraPick, applyCameraPick, addKeyHere, cameraAt, cameraTimesAt,
   plotCameraGraph, scaleGraphValues, sampleEditedPath, fitCameraBox, setLens,
   shownShot, editOpticsLane, applyPinnedFraming, sourceCamKeys: () => EDIT.cam,
@@ -173,7 +196,7 @@ beforeAll(async () => {
   mkdirSync(src, { recursive: true });
   writeFileSync(
     join(src, "scene.ts"),
-    `export const SHOTS = [{ t: 0, name: "Intro" }], SHOTS_OUT = SHOTS, DURATION = 10; export const applyEdit = () => {}; export const buildScene = async () => Object.assign(() => ({}), { tools: { free: { on: false } } });`,
+    `export const SHOTS = [{ t: 0, name: "Intro" }], SHOTS_OUT = SHOTS, DURATION = 10; export const applyEdit = () => {}; export const buildScene = async () => { await window.finalBuild?.(); return Object.assign(() => ({}), { tools: { free: { on: false } } }); };`,
   );
   writeFileSync(
     join(src, "edit.ts"),
@@ -242,7 +265,7 @@ beforeEach(async () => {
     localStorage.removeItem("filmView"); localStorage.removeItem("filmViewWidth");
     const u = window.__UX_TEST__;
     u.resetNotes();
-    u.set({ notes: [], composeState: { status: "closed" }, ink: null, inkSaid: "", free: false, ratio: "16:9", filmView: "s", filmViewWidth: null, camKey: null, camPicks: [], keyPicks: [], object: null, text: false, modal: null, pickFocus: null });
+    u.set({ notes: [], composeState: { status: "closed" }, ink: null, inkSaid: "", free: false, ratio: "16:9", filmView: "s", filmViewWidth: null, camKey: null, camPicks: [], cameraTrackLocked: false, keyPicks: [], object: null, text: false, modal: null, pickFocus: null });
     u.S.t = 0;
     if (u.S.tools?.free) u.S.tools.free.on = false;
     window.scrollTo(0, 0);
@@ -884,4 +907,207 @@ test("camLine serializes Free Cam optics into note.cam.world and round-trips thr
   expect(res.jumped).toEqual({ fstop: 2.825, focus: 4.5, bob: 0.75, handheld: "HANDYCAM_RUN" });
   expect(res.returned).toEqual({ fstop: 8, focus: 12, bob: 0.1, handheld: false });
   expect([res.staleFlag, res.cleanHasStale]).toEqual([true, false]);
+});
+
+test("Final quality failure/cancel, replacement mix abort, export camera hold, loadSound fetch races, nowPicture close guard, and speed+split camera preservation work", async () => {
+  const fin = await page.evaluate(`(async () => {
+    const { get, finalCanvas, setFinal, S } = window.__UX_TEST__;
+    S.finalBuild = async () => { throw new Error("Fixture renderer unavailable"); };
+    const origBuild = window.finalBuild;
+    window.finalBuild = async () => { throw new Error("Fixture renderer unavailable"); };
+    try {
+      await setFinal(true);
+      const failure = { selected: get().final, message: get().status, canvas: !!finalCanvas() };
+      const retry = Promise.withResolvers();
+      window.finalBuild = () => retry.promise;
+      const second = setFinal(true);
+      await setFinal(false);
+      delete window.finalBuild;
+      retry.resolve();
+      await second;
+      return { failure, offSelected: get().final };
+    } finally {
+      if (origBuild) window.finalBuild = origBuild;
+      else delete window.finalBuild;
+      S.finalRenderer = { kind: "idle" };
+    }
+  })()`);
+  expect([fin.failure.selected, fin.failure.canvas, fin.offSelected]).toEqual([
+    false,
+    false,
+    false,
+  ]);
+
+  const mixAbort = await page.evaluate(`(async () => {
+    const { get, loadWholeMix, MIX_URL } = window.__UX_TEST__, orig = window.fetch;
+    let sig, ctrl, reqs = 0;
+    window.fetch = async (i, init) => {
+      if (i !== MIX_URL) return orig(i, init);
+      if (++reqs === 1) {
+        sig = init?.signal;
+        return new Response(new ReadableStream({ start(c) { ctrl = c; } }), { headers: { "content-length": "2" } });
+      }
+      return new Response(null, { status: 404 });
+    };
+    try {
+      const a = loadWholeMix(), b = loadWholeMix();
+      await Promise.resolve();
+      ctrl.enqueue(Uint8Array.of(0));
+      ctrl.close();
+      await a;
+      await b;
+      return { aborted: sig?.aborted, reqs, status: get().status };
+    } finally {
+      window.fetch = orig;
+    }
+  })()`);
+  expect(mixAbort.aborted && mixAbort.reqs === 2 && mixAbort.status.includes("No sound mix")).toBe(
+    true,
+  );
+
+  const hold = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__, { S, get, set, readSceneFrame, holdFilmCamera, freecam } = u, rend = S.render;
+    const ent = Promise.withResolvers(), fin = Promise.withResolvers();
+    let sampled;
+    S.tools.free.on = false; set({ free: false });
+    S.render = { async renderFrame() { ent.resolve(); await fin.promise; sampled = S.tools.free.on; } };
+    const endHold = holdFilmCamera(S.tools.free);
+    try {
+      const p = readSceneFrame(S.t, () => {});
+      await ent.promise;
+      freecam.setFree(true);
+      fin.resolve();
+      await p;
+      const during = S.tools.free.on;
+      endHold();
+      return { sampled, during, engine: S.tools.free.on, selected: get().free };
+    } finally {
+      S.render = rend; S.tools.free.on = false; set({ free: false });
+    }
+  })()`);
+  expect(hold).toEqual({ sampled: false, during: false, engine: true, selected: true });
+
+  const soundRaces = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__, orig = window.fetch, { loadSound, setSoundFixture, itemOf, get } = u;
+    await setSoundFixture([]);
+    const p1 = Promise.withResolvers(), p2 = Promise.withResolvers();
+    const d1 = { beds: [], sfx: [{ name: "unknown-sound", at: 1, length: 1, gain: 0, track: "t1" }], tracks: [{ id: "t1", name: "SFX" }] };
+    const d = { beds: [], sfx: [], tracks: [] };
+    const pay = (n) => Response.json({ version: n, data: d, live: true, library: [{ name: n, seconds: 3 }] });
+    window.fetch = async (url, init) => {
+      if (url === "/api/sound") return new Response(null, { status: 404 });
+      if (url === "/api/sound?lanes=1") return Response.json({ version: "l3", data: d1, live: true });
+      if (url === "/api/sound?used=1") { p1.resolve(); await p2.promise; return Response.json({ version: "u3", data: d1, library: [], live: true }); }
+      return orig(url, init);
+    };
+    try {
+      const l1 = loadSound({ lanesOnly: true });
+      await p1.promise;
+      await loadSound();
+      const s404 = get().sound;
+      p2.resolve();
+      await l1;
+      const afterFb = get().sound;
+
+      window.fetch = orig;
+      await setSoundFixture([]);
+      const pA = Promise.withResolvers(), pB = Promise.withResolvers();
+      window.fetch = async (url, init) => {
+        if (url === "/api/sound") { pA.resolve(); return pB.promise; }
+        if (url === "/api/sound?lanes=1") return Response.json({ version: "l4", data: d, live: false });
+        return orig(url, init);
+      };
+      const rLib = loadSound();
+      await pA.promise;
+      await loadSound({ lanesOnly: true });
+      pB.resolve(pay("new-sound"));
+      await rLib;
+      return { s404, afterFb, newSec: itemOf("new-sound")?.seconds, live: get().liveLanes };
+    } finally {
+      window.fetch = orig;
+    }
+  })()`);
+  expect(soundRaces).toEqual({ s404: false, afterFb: false, newSec: 3, live: false });
+
+  const picGuard = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__, { S, nowPicture, setReview, invalidatePictures, registerEngine, baseEngineRender } = u;
+    const started = Promise.withResolvers(), finish = Promise.withResolvers();
+    let cap = 0, fail = false, hold = false;
+    const note = { id: "rev-fail", at: "2026-11-12T10:00:00Z", t: 1, shot: 0, text: "x", fixes: [{ what: "F", at: "2026-11-12T11:00:00Z" }] };
+    registerEngine({
+      render: async (_t, read) => {
+        if (!read) return;
+        cap++;
+        if (fail) throw new Error("cap fail");
+        if (hold) { started.resolve(); await finish.promise; }
+        const g = S.el.canvas.getContext("2d"); g.fillStyle = "#347a78"; g.fillRect(0, 0, 160, 90);
+        read();
+      },
+    });
+    try {
+      invalidatePictures();
+      setReview(true, null, undefined, false);
+      const first = await nowPicture(note);
+      fail = true;
+      const fb = await nowPicture({ ...note, pin: { x: 0.5, y: 0.5 } });
+      fail = false; hold = true;
+      const inflight = nowPicture({ ...note, pin: { x: 0.7, y: 0.5 } });
+      await started.promise;
+      setReview(false);
+      finish.resolve();
+      return { okFirst: Boolean(first), sameFb: fb === first, closed: await inflight, cap };
+    } finally {
+      finish.resolve(); setReview(false); registerEngine({ render: baseEngineRender });
+    }
+  })()`);
+  expect(picGuard).toEqual({ okFirst: true, sameFb: true, closed: null, cap: 3 });
+
+  const splitSpeed = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__, prior = u.S.tools.cameraSample, wasT = u.get().timing;
+    await u.timingDoc.load();
+    u.set({ timing: true });
+    await u.loadShots([{ id: "smile", t: 0, name: "He smiled" }, { id: "next", t: 6 }]);
+    await u.setCamData([
+      { t: 0, p: [0, 2, 6], l: [0, 1, 0] },
+      { t: 4, p: [3, 2, 2], l: [1, 2, 0], ease: "inout" },
+      { t: 6, p: [8, 2, 6], l: [4, 1, 0], cut: true },
+    ], 1);
+    const sample = (t) => {
+      const { world, camera } = u.cameraTimesAt(t), b = u.cameraAt(camera, u.sourceCamKeys()).base;
+      return { world, p: b.p.toArray(), l: b.l.toArray(), fov: b.fov };
+    };
+    u.S.tools.cameraSample = () => u.cameraAt(u.cameraTimesAt(u.S.t).camera, u.sourceCamKeys()).sample;
+    try {
+      u.setShotSpeed(0, { rate: 1.1 });
+      const before = [3, 4.5 / 1.1, 6 / 1.1 + 0.1].map(sample);
+      const origKeys = JSON.stringify(u.sourceCamKeys());
+      u.seekExact(3);
+      u.splitShot();
+      u.setShotSpeed(0, { rate: 2 });
+      const shots = u.shotsData();
+      const out = {
+        stage: shots[1]?.stageId ?? shots[1]?.id,
+        diff: shots[0]?.id !== shots[1]?.id,
+        cut: u.shotTimes()[1],
+        before,
+        after: [1.65, 1.65 + 1.2 / 1.1, 1.65 + 2.7 / 1.1 + 0.1].map(sample),
+      };
+      u.mergeShotBefore(1, -1);
+      return { ...out, merged: u.shotsData().map((s) => s.id), sameKeys: JSON.stringify(u.sourceCamKeys()) === origKeys };
+    } finally {
+      u.S.tools.cameraSample = prior; u.timingDoc.edit((d) => { d.speeds = []; });
+      await u.loadShots(); u.set({ timing: wasT });
+    }
+  })()`);
+  expect([splitSpeed.stage, splitSpeed.diff, splitSpeed.merged, splitSpeed.sameKeys]).toEqual([
+    "smile",
+    true,
+    ["smile", "next"],
+    true,
+  ]);
+  expect(splitSpeed.cut).toBeCloseTo(1.65, 8);
+  for (const [i, exp] of splitSpeed.before.entries()) {
+    expect(splitSpeed.after[i].world).toBeCloseTo(exp.world, 8);
+    expect(splitSpeed.after[i].p[0]).toBeCloseTo(exp.p[0], 8);
+  }
 });

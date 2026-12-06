@@ -24,8 +24,7 @@ function makePixelCanvas(w = 64, h = 64, fill?: [number, number, number, number]
     height = h,
     data = new Uint8ClampedArray(width * height * 4);
   if (fill) for (let i = 0; i < data.length; i += 4) data.set(fill, i);
-  const stack: Array<{ fillStyle: string; globalAlpha: number; globalCompositeOperation: string }> =
-    [];
+  const stack: Array<[string, number, string]> = [];
   const canvas = {
     get width() {
       return width;
@@ -65,14 +64,11 @@ function makePixelCanvas(w = 64, h = 64, fill?: [number, number, number, number]
     globalAlpha: 1,
     globalCompositeOperation: "source-over",
     save() {
-      stack.push({
-        fillStyle: this.fillStyle,
-        globalAlpha: this.globalAlpha,
-        globalCompositeOperation: this.globalCompositeOperation,
-      });
+      stack.push([this.fillStyle, this.globalAlpha, this.globalCompositeOperation]);
     },
     restore() {
-      Object.assign(this, stack.pop() ?? {});
+      const s = stack.pop();
+      if (s) [this.fillStyle, this.globalAlpha, this.globalCompositeOperation] = s;
     },
     clearRect(x: number, y: number, rw: number, rh: number) {
       for (let py = Math.max(0, y); py < Math.min(height, y + rh); py++)
@@ -156,41 +152,26 @@ async function loadPlayerTemplate(): Promise<THREE.Object3D> {
   }
   const template = new THREE.Group();
   const byName: Record<string, THREE.Bone> = {};
-  const specs = [
-    ["center", "", 0, 12, 0],
-    ["Body", "center", 0, 0, 0],
-    ["Chest", "Body", 0, 6, 0],
-    ["Head", "Chest", 0, 6, 0],
-    ["ArmLeftUpper", "Chest", 6, 4, 0],
-    ["ArmLeftLower", "ArmLeftUpper", 0, -6, 0],
-    ["ArmRightUpper", "Chest", -6, 4, 0],
-    ["ArmRightLower", "ArmRightUpper", 0, -6, 0],
-    ["LegLeftUpper", "center", 2, 0, 0],
-    ["LegLeftLower", "LegLeftUpper", 0, -6, 0],
-    ["LegRightUpper", "center", -2, 0, 0],
-    ["LegRightLower", "LegRightUpper", 0, -6, 0],
-  ] as const;
-  for (const [name, parent, x, y, z] of specs) {
+  const rigTree =
+    "center,,0,12,0 Body,center,0,0,0 Chest,Body,0,6,0 Head,Chest,0,6,0 ArmLeftUpper,Chest,6,4,0 ArmLeftLower,ArmLeftUpper,0,-6,0 ArmRightUpper,Chest,-6,4,0 ArmRightLower,ArmRightUpper,0,-6,0 LegLeftUpper,center,2,0,0 LegLeftLower,LegLeftUpper,0,-6,0 LegRightUpper,center,-2,0,0 LegRightLower,LegRightUpper,0,-6,0";
+  for (const row of rigTree.split(" ")) {
+    const [name, parent, x, y, z] = row.split(",");
     const b = new THREE.Bone();
-    b.name = name;
-    b.position.set(x * PX, y * PX, z * PX);
+    b.name = name!;
+    b.position.set(+x! * PX, +y! * PX, +z! * PX);
     (parent ? byName[parent]! : template).add(b);
-    byName[name] = b;
+    byName[name!] = b;
   }
   const bones = Object.values(byName);
   for (const [name, size] of [
     ["BodyMesh", 8 * PX],
     ["BodyLayer2", 8.5 * PX],
   ] as const) {
-    const geo = new THREE.BoxGeometry(size, size, size);
-    geo.translate(0, 28 * PX, 0);
-    const count = geo.attributes.position.count,
-      si = new Uint16Array(count * 4),
-      sw = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      si[i * 4] = 3;
-      sw[i * 4] = 1;
-    }
+    const geo = new THREE.BoxGeometry(size, size, size).translate(0, 28 * PX, 0);
+    const n = geo.attributes.position.count,
+      si = new Uint16Array(n * 4),
+      sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) [si[i * 4], sw[i * 4]] = [3, 1];
     geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
     geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
     const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
@@ -202,18 +183,20 @@ async function loadPlayerTemplate(): Promise<THREE.Object3D> {
 }
 
 const prevDoc = (globalThis as { document?: unknown }).document;
-afterEach(() => {
-  (globalThis as { document?: unknown }).document = prevDoc;
-});
+afterEach(() => ((globalThis as { document?: unknown }).document = prevDoc));
 
-function installPixelDocument(drawToon = false) {
+function installPixelDocument(drawToon = false, onGetImageData?: (c: unknown) => void) {
   (globalThis as { document?: unknown }).document = {
     createElement: () => {
       const canvas = makePixelCanvas(64, 64);
+      const rawCtx = canvas.getContext();
+      if (onGetImageData) {
+        const orig = rawCtx.getImageData.bind(rawCtx);
+        rawCtx.getImageData = (x, y, w, h) => (onGetImageData(canvas), orig(x, y, w, h));
+      }
       if (!drawToon) return canvas;
-      const ctx = new Proxy(canvas.getContext(), {
-        get: (target, key) =>
-          Reflect.has(target, key) ? Reflect.get(target, key) : () => ({ addColorStop() {} }),
+      const ctx = new Proxy(rawCtx, {
+        get: (t, k) => (Reflect.has(t, k) ? Reflect.get(t, k) : () => ({ addColorStop() {} })),
       });
       canvas.getContext = () => ctx;
       return canvas;
@@ -235,11 +218,8 @@ function getSkinMaterials(player: Awaited<ReturnType<typeof makePlayer>>) {
 function getHeadFaceMaterials(player: Awaited<ReturnType<typeof makePlayer>>) {
   const mats: THREE.MeshStandardMaterial[] = [];
   player.bones.head.traverse((o) => {
-    if (
-      (o as THREE.Mesh).isMesh &&
-      (o as THREE.Mesh).material instanceof THREE.MeshStandardMaterial
-    )
-      mats.push((o as THREE.Mesh).material as THREE.MeshStandardMaterial);
+    const m = (o as THREE.Mesh).material;
+    if ((o as THREE.Mesh).isMesh && m instanceof THREE.MeshStandardMaterial) mats.push(m);
   });
   return mats;
 }
@@ -271,12 +251,11 @@ describe("mc-actor player rig primitives", () => {
       (headMeshes as THREE.Mesh[]).filter(
         (m) =>
           !Array.isArray(m.material) &&
-          (m.material as THREE.MeshStandardMaterial).polygonOffset &&
           (m.material as THREE.MeshStandardMaterial).polygonOffsetFactor === f,
       );
-    const whites = byOffset(-1).filter(
-      (m) => (m.material as THREE.MeshStandardMaterial).color.getHexString() === "f4f4f4",
-    );
+    const isWhite = (m: THREE.Mesh) =>
+      (m.material as THREE.MeshStandardMaterial).color.getHexString() === "f4f4f4";
+    const whites = byOffset(-1).filter(isWhite);
     const lids = byOffset(-4);
     const mood = { y: 0, tilt: 0, open: 1, squint: 0, pupil: 1, smile: 0 };
     const meshH = (m: THREE.Mesh) =>
@@ -301,10 +280,11 @@ describe("mc-actor player rig primitives", () => {
     const rest = await makePlayer(template, base, { face: "skin" });
     const posed = await makePlayer(template, base, { face: "skin" });
     posed.setPose({ root: { x: 0.5, ry: 20 }, head: [15, 35, -12] });
-    posed.paintSkinOverlay((ctx) => {
-      ctx.fillStyle = "#ff00ff";
-      ctx.fillRect(8, 8, 1, 1);
-    });
+    const dot = (c: PixelContext, x: number, y: number, fill: string) => {
+      c.fillStyle = fill;
+      c.fillRect(x, y, 1, 1);
+    };
+    posed.paintSkinOverlay((c) => dot(c, 8, 8, "#ff00ff"));
 
     const ref = wearToonFace(rest, { derive: false, skin: false });
     const worn = wearToonFace(posed, { derive: false, skin: false });
@@ -320,13 +300,10 @@ describe("mc-actor player rig primitives", () => {
 
     const irisCanvas = makePixelCanvas(64, 64, [170, 114, 89, 255]);
     const ctx = irisCanvas.getContext();
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(9, 12, 1, 1);
-    ctx.fillStyle = "#523d89";
-    ctx.fillRect(10, 12, 1, 1);
-    const hsl = new THREE.Color(
-      colorsFromSkin(ctx as unknown as CanvasRenderingContext2D).iris,
-    ).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+    dot(ctx, 9, 12, "#ffffff");
+    dot(ctx, 10, 12, "#523d89");
+    const irisHex = colorsFromSkin(ctx as unknown as CanvasRenderingContext2D).iris;
+    const hsl = new THREE.Color(irisHex).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
     expect(hsl.l).toBeLessThan(0.45);
     expect(hsl.h).toBeGreaterThan(0.62);
   });
@@ -339,13 +316,12 @@ describe("mc-actor player rig primitives", () => {
 
     const prop = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.1));
     const wristR = p.holdProp("R", prop, { pos: [0.05, -0.1, 0.2], rot: [0.5, 0.25, 0] });
-    expect(wristR.parent).toBe(p.handR);
-    expect(prop.parent).toBe(wristR);
+    expect(wristR.parent === p.handR && prop.parent === wristR).toBe(true);
 
     const wristL = p.holdProp("L", prop);
-    expect(wristL.parent).toBe(p.handL);
-    expect(wristR.parent).toBeNull();
-    expect(p.handR.children).toHaveLength(0);
+    expect(
+      wristL.parent === p.handL && wristR.parent === null && p.handR.children.length === 0,
+    ).toBe(true);
     expect(() => p.holdProp("X" as "R", prop)).toThrow();
   });
 
@@ -382,12 +358,9 @@ describe("mc-actor player rig primitives", () => {
     expect([disposed, inner.map === oldMap]).toEqual([false, true]);
 
     p.setSkin(makePixelCanvas(128, 128, [80, 90, 100, 255]));
-    expect([
-      disposed,
-      inner.map !== oldMap,
-      outer.emissiveMap === inner.map,
-      p.skin.canvas.width,
-    ]).toEqual([true, true, true, 128]);
+    expect(disposed).toBe(true);
+    expect(inner.map !== oldMap && outer.emissiveMap === inner.map).toBe(true);
+    expect(p.skin.canvas.width).toBe(128);
     expect(() => p.setSkin({ width: 0, height: 64 })).toThrow();
   });
 
@@ -418,16 +391,11 @@ describe("mc-actor player rig primitives", () => {
     const mats = getHeadFaceMaterials(p);
     const lidMat = mats.find((m) => m.polygonOffsetFactor === -4)!;
     const irisMat = mats.find(
-      (m) =>
-        m.polygonOffsetFactor === -2 &&
-        m.color.getHexString() !== "efeee4" &&
-        m.color.getHexString() !== "b9534f",
+      (m) => m.polygonOffsetFactor === -2 && !["efeee4", "b9534f"].includes(m.color.getHexString()),
     )!;
     const browMat = mats.find((m) => !m.polygonOffset)!;
-    expect([browMat.color.getHexString(), irisMat.color.getHexString()]).toEqual([
-      "3a2518",
-      "2288ee",
-    ]);
+    expect(browMat.color.getHexString()).toBe("3a2518");
+    expect(irisMat.color.getHexString()).toBe("2288ee");
     expect(mats.some((m) => m.color.getHexString() === "ddeeff")).toBe(true);
 
     p.setSkin(makeFaceSkin([140, 100, 80], [30, 180, 90]));
@@ -471,22 +439,61 @@ describe("mc-actor player rig primitives", () => {
   });
 
   test("SKIN_UV boxes stay inside 64x64 with zero overlap", () => {
-    const rects = Object.entries(SKIN_UV).flatMap(([part, box]) =>
-      Object.entries(box).map(([face, r]) => {
+    const rects: Array<{ name: string; r: readonly [number, number, number, number] }> = [];
+    for (const [part, box] of Object.entries(SKIN_UV)) {
+      for (const [face, r] of Object.entries(box)) {
         const [x, y, w, h] = r;
         expect(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 64 && y + h <= 64).toBe(true);
-        return { name: `${part}.${face}`, r };
-      }),
-    );
+        rects.push({ name: `${part}.${face}`, r });
+      }
+    }
     for (let i = 0; i < rects.length; i++) {
       const [ax, ay, aw, ah] = rects[i]!.r;
       for (let j = i + 1; j < rects.length; j++) {
         const [bx, by, bw, bh] = rects[j]!.r;
-        expect(
-          ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by,
-          `${rects[i]!.name} overlaps ${rects[j]!.name}`,
-        ).toBe(false);
+        const hit = ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+        expect(hit, `${rects[i]!.name} overlaps ${rects[j]!.name}`).toBe(false);
       }
     }
+  });
+
+  test("player.skin.canvas matches skinned mesh texture image for direct writers without GPU readbacks in redrawSkin", async () => {
+    type PixelCanvas = ReturnType<typeof makePixelCanvas>;
+    const readbacks = new WeakMap<PixelCanvas, number>();
+    installPixelDocument(false, (c) =>
+      readbacks.set(c as PixelCanvas, (readbacks.get(c as PixelCanvas) ?? 0) + 1),
+    );
+
+    const p = await makePlayer(await loadPlayerTemplate(), plainSkin());
+    const skinCanvas = p.skin.canvas as unknown as PixelCanvas;
+    let meshCount = 0;
+    p.rig.traverse((o: THREE.Object3D) => {
+      if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return;
+      meshCount++;
+      const mt = (o as THREE.SkinnedMesh).material as THREE.MeshStandardMaterial;
+      expect(mt.map?.image === skinCanvas && mt.emissiveMap?.image === skinCanvas).toBe(true);
+    });
+    expect(meshCount).toBeGreaterThan(0);
+    expect(readbacks.get(skinCanvas) ?? 0).toBe(0);
+
+    p.setFace("noeyes");
+    p.tintParts({ body: "#804020" });
+    p.paintSkinOverlay((ctx: PixelContext) => {
+      ctx.getImageData(8, 8, 8, 8);
+      ctx.fillStyle = "#123456";
+      ctx.fillRect(10, 10, 1, 1);
+    });
+    p.showParts(["head", "body"]);
+    p.setSkin(makePixelCanvas(128, 128, [180, 140, 100, 255]));
+    expect(readbacks.get(skinCanvas) ?? 0).toBe(0);
+
+    const { inner, outer } = getSkinMaterials(p);
+    expect(inner.map?.image === skinCanvas && outer.map?.image === skinCanvas).toBe(true);
+    expect(skinCanvas.width).toBe(128);
+    p.skin.putImageData({ data: new Uint8ClampedArray([123, 74, 110, 255]), width: 1 }, 16, 26);
+    inner.map!.needsUpdate = true;
+    const texImg = inner.map!.image as PixelCanvas;
+    const idx = (26 * texImg.width + 16) * 4;
+    expect(Array.from(texImg.data.subarray(idx, idx + 4))).toEqual([123, 74, 110, 255]);
   });
 });

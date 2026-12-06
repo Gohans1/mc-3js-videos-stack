@@ -4,6 +4,8 @@ import * as THREE from "three";
 
 import { keys } from "../camera/cam";
 import { S } from "../core/state";
+import { get } from "../core/store";
+import { holdFilmCamera } from "./film-camera";
 
 export const filmCam = {
   position: new THREE.Vector3(),
@@ -30,15 +32,16 @@ export const drawFilmView = async (full?: Draw) => {
   const updatedTools = source.tools;
   const f = updatedTools.free;
   const shown = corner.clientWidth > 0;
-  if (!shown && !keys.length) return;
+  const state = get();
+  const needsTelemetry = keys.length > 0 && (state.cameraPath || state.preview.minimap);
+  if (!shown && !needsTelemetry) return;
   stale = false;
-  const wasFree = f.on;
-  f.on = false;
+  const release = holdFilmCamera(f);
   try {
     if (source.renderFrame) await source.renderFrame(S.t);
     else source(S.t);
   } finally {
-    f.on = wasFree;
+    release?.();
   }
   const { camera: cam, optics, look } = updatedTools;
   filmCam.position.copy(cam.position);

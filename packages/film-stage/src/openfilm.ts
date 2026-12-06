@@ -29,6 +29,11 @@ export interface OpenFilmItem extends PageProps {
   from: number;
   to: number;
   track?: number;
+  enabled?: boolean;
+  responsiveTime?: { intro?: number; outro?: number };
+  pin?: { edge?: string; target?: string; offset?: number | [number, number] };
+  label?: string;
+  meta?: Record<string, unknown>;
   x?: number;
   y?: number;
   size?: number;
@@ -327,7 +332,7 @@ export function makeOpenFilmLayers(renderer: THREE.WebGLRenderer, recipes: OpenF
     ) {
       inspected = [];
       const active = items
-        .filter((it) => timeAt(it) >= it.from && timeAt(it) < it.to)
+        .filter((it) => it.enabled !== false && timeAt(it) >= it.from && timeAt(it) < it.to)
         .sort((a, b) => (a.track ?? 0) - (b.track ?? 0));
       if (!active.length) {
         for (const page of pages.values()) disposePage(page);

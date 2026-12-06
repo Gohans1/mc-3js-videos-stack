@@ -234,7 +234,7 @@ export function VoicePlaygroundLibrary({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [archived, pg.libraryScope, query, searchKey, unifiedEntries]);
+  }, [archived, pg.libraryScope, query, searchKey]);
   const useCount = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of pg.usage ?? []) counts.set(row.itemId, (counts.get(row.itemId) ?? 0) + 1);
@@ -277,13 +277,24 @@ export function VoicePlaygroundLibrary({
     ],
     [facets.tags],
   );
+  const baseFiltersNoQuery = useMemo(
+    () => (filters.query ? { ...filters, query: "" } : filters),
+    [filters],
+  );
+  const baseUnqueriedEntries = useMemo(
+    () =>
+      ranking?.key === searchKey
+        ? filterAndSortEntries(unifiedEntries, baseFiltersNoQuery, useCount)
+        : [],
+    [ranking, searchKey, unifiedEntries, baseFiltersNoQuery, useCount],
+  );
   const visible = useMemo(() => {
     const actorIds = new Set((pg.favoriteVoices ?? []).map(castingAuditionId));
     const local = filterAndSortEntries(unifiedEntries, filters, useCount);
     const ranked = ranking?.key === searchKey ? ranking : null;
     const matches = ranked ? new Set(local.map((entry) => entry.uid)) : null;
     const entries = ranked
-      ? filterAndSortEntries(unifiedEntries, { ...filters, query: "" }, useCount).filter((entry) =>
+      ? baseUnqueriedEntries.filter((entry) =>
           entry.playgroundItem
             ? ranked.ids.has(entry.id) || (ranked.hasMore && matches?.has(entry.uid))
             : matches?.has(entry.uid),
@@ -316,6 +327,7 @@ export function VoicePlaygroundLibrary({
   }, [
     unifiedEntries,
     filters,
+    baseUnqueriedEntries,
     pg.libraryScope,
     pg.favoriteVoices,
     ranking,
@@ -1093,7 +1105,7 @@ export function VoicePlaygroundLibrary({
                     key={entry.uid}
                     data-recording-row=""
                     className={cn(
-                      "group border-hairline bg-card flex flex-col gap-1.5 rounded-lg border p-2 transition-colors",
+                      "group border-hairline bg-card flex flex-col gap-1.5 rounded-lg border p-2 transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
                       selected ? cn(presentation.card, "ring-1") : "hover:bg-raised-2/70",
                       inUse && "border-ok-text/60 bg-ok/5",
                     )}

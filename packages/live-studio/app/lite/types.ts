@@ -6,6 +6,8 @@ import type {
   CompareVideoMeta,
   NoteCompareSource,
 } from "../../src/compare-video-meta.ts";
+import type { NoteFeedback } from "../../src/note-feedback.ts";
+import type { NoteReview, NoteReviewInput } from "../../src/note-review.ts";
 
 export type {
   CompareVideoCatalog,
@@ -44,9 +46,12 @@ export interface Pin {
 
 export interface Fix {
   what: string;
+  rating?: number;
+  work?: import("../../src/note-work").NoteWork;
   checkpoint?: string;
   at: string;
   ask?: boolean;
+  review?: NoteReview;
   after?: string;
   noAfterReason?: string;
   t?: number;
@@ -59,7 +64,7 @@ export interface Fix {
   };
 }
 
-export type NoteState = "open" | "check" | "done";
+export type NoteState = "open" | "fixing" | "check" | "done";
 export type NoteStatusFilter = "all" | NoteState | "asking";
 
 export interface Remember {
@@ -83,13 +88,13 @@ export interface Mark {
   keyPts?: [number, number][];
 }
 
-export interface Note {
+export interface Note extends NoteFeedback {
   id: string;
   at: string;
   t: number;
   time: string;
   frame: number;
-  shot: number;
+  shot: number | null;
   shotName?: string;
   srcT?: number;
   text: string;
@@ -107,7 +112,9 @@ export interface Note {
   range?: [number, number];
   fixes?: Fix[];
   state?: NoteState;
+  claimedAt?: string;
   asks?: { text: string; at: string }[];
+  _appliedOperations?: string[];
   edits?: { at?: string; was: string }[];
   approved?: string;
   remember?: Remember;
@@ -124,7 +131,7 @@ export interface RefPic {
 export interface ComposeCreate {
   kind: "create";
   t: number;
-  shot: number;
+  shot: number | null;
   shotName: string;
   pin: Pin | null;
   resume: boolean;
@@ -139,7 +146,7 @@ export interface ComposeEdit {
   time: string;
   original: string;
   t: number;
-  shot: number;
+  shot: number | null;
   shotName: string;
   pin: null;
   resume: boolean;
@@ -149,8 +156,10 @@ export type Compose = ComposeCreate | ComposeEdit;
 
 export type NoteChange =
   | { text: string }
+  | { release: true }
   | { done: boolean }
   | { approve: true }
+  | { review: NoteReviewInput }
   | { again: string }
   | { remember: "film" | "all" | null };
 

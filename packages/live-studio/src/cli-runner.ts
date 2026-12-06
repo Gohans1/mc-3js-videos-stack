@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { z } from "zod";
 
+import { parseFileJson } from "./file-json.ts";
 import {
   buildCliInvocation,
   type CliArgValue,
@@ -28,6 +29,9 @@ const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const POSTURES = ["stand", "crouch", "kneel", "sitSeat", "sitFloor", "allFours", "lie"];
 const FIND_KINDS = [
   "face",
+  "particle",
+  "biome",
+  "recipe",
   "sfx",
   "bgm",
   "mc",
@@ -195,18 +199,33 @@ function isInsideDirReal(parentDir: string, childPath: string): boolean {
   }
 }
 
+const secretEnvCache = new Map<string, { stamp: string; value: boolean }>();
+
 function hasSecretEnvFile(filename: string, keyName: string): boolean {
   try {
     const file = join(homedir(), ".secrets", filename);
-    if (!existsSync(file)) return false;
-    const kvRe = new RegExp(`^(?:export[ \\t]+)?${keyName}[ \\t]*=[ \\t]*\\S+`);
-    for (const rawLine of readFileSync(file, "utf8").split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      if (kvRe.test(line)) return true;
-      if (!line.includes("=") && /^\S+$/.test(line)) return true;
+    const stamp = quickStatStamp(file);
+    const key = `${file}|${keyName}`;
+    const cached = secretEnvCache.get(key);
+    if (cached && cached.stamp === stamp) return cached.value;
+    let value = false;
+    if (stamp !== "missing") {
+      const kvRe = new RegExp(`^(?:export[ \\t]+)?${keyName}[ \\t]*=[ \\t]*\\S+`);
+      for (const rawLine of readFileSync(file, "utf8").split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        if (kvRe.test(line)) {
+          value = true;
+          break;
+        }
+        if (!line.includes("=") && /^\S+$/.test(line)) {
+          value = true;
+          break;
+        }
+      }
     }
-    return false;
+    secretEnvCache.set(key, { stamp, value });
+    return value;
   } catch {
     return false;
   }
@@ -237,22 +256,77 @@ async function defaultProbeStudioPort(port: number): Promise<boolean> {
   }
 }
 
+const EMPTY_STRINGS: string[] = [];
+const EMPTY_SKILL_CHOICES = { skills: EMPTY_STRINGS, skillRefs: EMPTY_STRINGS };
+const filmNamesCache = new Map<string, { stamp: string; names: string[] }>();
+
 function listFilmNames(repoRoot: string): string[] {
   const filmsDir = join(repoRoot, "films");
-  if (!existsSync(filmsDir)) return [];
+  const dirStamp = quickStatStamp(filmsDir);
+  if (dirStamp === "missing") return EMPTY_STRINGS;
+  const cached = filmNamesCache.get(filmsDir);
+  if (cached && cached.stamp === dirStamp) return cached.names;
   try {
-    return readdirSync(filmsDir, { withFileTypes: true })
+    const names = readdirSync(filmsDir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && existsSync(join(filmsDir, d.name, "package.json")))
       .map((d) => d.name)
       .toSorted();
+    filmNamesCache.set(filmsDir, { stamp: dirStamp, names });
+    return names;
   } catch {
     return [];
   }
 }
 
+const skillChoicesCache = new Map<
+  string,
+  { at: number; value: { skills: string[]; skillRefs: string[] } }
+>();
+const filmChoicesCache = new Map<
+  string,
+  {
+    stamp: string;
+    value: {
+      notes: string[];
+      shots: string[];
+      takes: string[];
+      renders: string[];
+      labs: string[];
+    };
+  }
+>();
+const packSourcesCache = new Map<string, { stamp: string; value: string[] }>();
+const favListsCache = new Map<string, { stamp: string; lists: string[] }>();
+const probePortCache = new Map<string, { at: number; ok: boolean }>();
+const notesChoiceCache = new WeakMap<object, string[]>();
+const cliContextCache = new Map<
+  string,
+  {
+    knownFilms: string[];
+    runningKey: string;
+    baseChoices: unknown;
+    notes: string[];
+    skills: string[];
+    skillRefs: string[];
+    favLists: string[];
+    packSources: string[];
+    envKey: string;
+    repoRoot: string;
+    projectRoot: string | null;
+    context: CliContext;
+  }
+>();
+
+const quickStatStamp = (file: string): string => {
+  const st = statSync(file, { throwIfNoEntry: false });
+  return st ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+};
+
 function listSkillChoices(repoRoot: string): { skills: string[]; skillRefs: string[] } {
+  const cached = skillChoicesCache.get(repoRoot);
+  if (cached && Date.now() - cached.at < 30_000) return cached.value;
   const dir = join(repoRoot, "skill-data");
-  if (!existsSync(dir)) return { skills: [], skillRefs: [] };
+  if (!existsSync(dir)) return EMPTY_SKILL_CHOICES;
   try {
     const skills = readdirSync(dir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "SKILL.md")))
@@ -268,113 +342,132 @@ function listSkillChoices(repoRoot: string): { skills: string[]; skillRefs: stri
         }
       }
     }
-    return { skills, skillRefs: [...refs].toSorted() };
+    const value = { skills, skillRefs: [...refs].toSorted() };
+    skillChoicesCache.set(repoRoot, { at: Date.now(), value });
+    return value;
   } catch {
-    return { skills: [], skillRefs: [] };
+    return EMPTY_SKILL_CHOICES;
   }
 }
 
 function listFilmChoices(filmDir: string | null): {
+  base: {
+    notes: string[];
+    shots: string[];
+    takes: string[];
+    renders: string[];
+    labs: string[];
+  };
   notes: string[];
-  shots: string[];
-  takes: string[];
-  renders: string[];
-  labs: string[];
 } {
   if (!filmDir || !existsSync(filmDir)) {
-    return { notes: [], shots: [], takes: [], renders: [], labs: [] };
+    const empty = { notes: [], shots: [], takes: [], renders: [], labs: [] };
+    return { base: empty, notes: empty.notes };
   }
 
-  let notes: string[] = [];
-  try {
-    const nums = noteNumbers(filmDir);
-    notes = [...nums.values()]
-      .filter((x) => !x.gone)
-      .map((x) => x.n)
-      .toSorted((a, b) => a - b)
-      .slice(-200)
-      .map((n) => `#${n}`);
-  } catch {
-    notes = [];
-  }
-
-  const pkg = safeReadJson(join(filmDir, "package.json"));
+  const nums = noteNumbers(filmDir);
+  const pkgPath = join(filmDir, "package.json");
+  const pkg = safeReadJson(pkgPath);
   const conf = (pkg?.["live-studio"] as Record<string, unknown> | undefined) ?? {};
-
-  let shots: string[] = [];
-  try {
-    const shotsRel =
-      typeof conf.shotsTimeline === "string" ? conf.shotsTimeline : "src/timeline/shots.json";
-    const shotsPath = join(filmDir, shotsRel);
-    if (existsSync(shotsPath)) {
-      const raw = JSON.parse(readFileSync(shotsPath, "utf8"));
-      if (Array.isArray(raw)) {
-        shots = raw.map((_, i) => String(i));
-      }
-    }
-  } catch {
-    shots = [];
-  }
-
-  const takeSet = new Set<string>();
-  const edit = safeReadJson(join(filmDir, "src/edit.json"));
-  if (edit?.takes && typeof edit.takes === "object" && !Array.isArray(edit.takes)) {
-    for (const k of Object.keys(edit.takes)) takeSet.add(k);
-  }
+  const shotsRel =
+    typeof conf.shotsTimeline === "string" ? conf.shotsTimeline : "src/timeline/shots.json";
+  const shotsPath = join(filmDir, shotsRel);
+  const editPath = join(filmDir, "src/edit.json");
   const takesDir = join(filmDir, "voice/takes");
-  if (existsSync(takesDir)) {
-    try {
-      for (const f of readdirSync(takesDir)) {
-        const m = /^([^.].+)\.(mp3|wav)$/i.exec(f);
-        if (m) takeSet.add(m[1]!);
-      }
-    } catch {}
-  }
-
-  let renders: string[] = [];
   const rendersDir = join(filmDir, "renders");
-  if (existsSync(rendersDir)) {
-    const walkRenders = (dir: string) => {
-      let entries;
-      try {
-        entries = readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        if (e.name.startsWith(".")) continue;
-        const full = join(dir, e.name);
-        if (e.isDirectory()) walkRenders(full);
-        else if (e.isFile() && e.name.toLowerCase().endsWith(".mp4")) {
-          renders.push(`renders/${relative(rendersDir, full).replaceAll("\\", "/")}`);
-        }
-      }
-    };
-    walkRenders(rendersDir);
-    renders = renders.toSorted().slice(0, 60);
-  }
-
-  let labs: string[] = [];
   const labDir = join(filmDir, "lab");
-  if (existsSync(labDir)) {
+  const choiceStamp = [
+    quickStatStamp(pkgPath),
+    quickStatStamp(shotsPath),
+    quickStatStamp(editPath),
+    quickStatStamp(takesDir),
+    quickStatStamp(rendersDir),
+    quickStatStamp(labDir),
+  ].join("|");
+  const cachedChoice = filmChoicesCache.get(filmDir);
+  let baseChoices = cachedChoice && cachedChoice.stamp === choiceStamp ? cachedChoice.value : null;
+  if (!baseChoices) {
+    let shots: string[] = [];
     try {
-      labs = readdirSync(labDir, { withFileTypes: true })
-        .filter((e) => e.isFile() && /\.[mc]?[jt]sx?$/.test(e.name))
-        .map((e) => `lab/${e.name}`)
-        .toSorted();
+      if (existsSync(shotsPath)) {
+        const raw = parseFileJson(readFileSync(shotsPath, "utf8"));
+        if (Array.isArray(raw)) shots = raw.map((_, i) => String(i));
+      }
     } catch {
-      labs = [];
+      shots = [];
     }
+
+    const takeSet = new Set<string>();
+    const edit = safeReadJson(editPath);
+    if (edit?.takes && typeof edit.takes === "object" && !Array.isArray(edit.takes)) {
+      for (const k of Object.keys(edit.takes)) takeSet.add(k);
+    }
+    if (existsSync(takesDir)) {
+      try {
+        for (const f of readdirSync(takesDir)) {
+          const m = /^([^.].+)\.(mp3|wav)$/i.exec(f);
+          if (m) takeSet.add(m[1]!);
+        }
+      } catch {}
+    }
+
+    let renders: string[] = [];
+    if (existsSync(rendersDir)) {
+      const walkRenders = (dir: string) => {
+        let entries;
+        try {
+          entries = readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const e of entries) {
+          if (e.name.startsWith(".")) continue;
+          const full = join(dir, e.name);
+          if (e.isDirectory()) walkRenders(full);
+          else if (e.isFile() && e.name.toLowerCase().endsWith(".mp4")) {
+            renders.push(`renders/${relative(rendersDir, full).replaceAll("\\", "/")}`);
+          }
+        }
+      };
+      walkRenders(rendersDir);
+      renders = renders.toSorted().slice(0, 60);
+    }
+
+    let labs: string[] = [];
+    if (existsSync(labDir)) {
+      try {
+        labs = readdirSync(labDir, { withFileTypes: true })
+          .filter((e) => e.isFile() && /\.[mc]?[jt]sx?$/.test(e.name))
+          .map((e) => `lab/${e.name}`)
+          .toSorted();
+      } catch {
+        labs = [];
+      }
+    }
+    baseChoices = { notes: [], shots, takes: [...takeSet].toSorted(), renders, labs };
+    filmChoicesCache.set(filmDir, { stamp: choiceStamp, value: baseChoices });
   }
 
-  return {
-    notes,
-    shots,
-    takes: [...takeSet].toSorted(),
-    renders,
-    labs,
-  };
+  let notes = notesChoiceCache.get(nums);
+  if (!notes) {
+    try {
+      notes = [...nums.values()]
+        .filter((x) => !x.gone)
+        .map((x) => x.n)
+        .toSorted((a, b) => a - b)
+        .slice(-200)
+        .map((n) => `#${n}`);
+    } catch {
+      notes = [];
+    }
+    notesChoiceCache.set(nums, notes);
+  }
+
+  return { base: baseChoices, notes };
 }
+
+const EMPTY_PACK_SOURCES: string[] = [];
+const DEFAULT_FAV_LISTS: string[] = ["default"];
 
 export async function scanCliContext(
   film: { PROJECT?: string } | null | undefined,
@@ -405,46 +498,80 @@ export async function scanCliContext(
 
   const probePort = opts.probeStudioPort ?? defaultProbeStudioPort;
   const runningFilms: string[] = activeFilm ? [activeFilm] : [];
-  await Promise.all(
-    knownFilms.map(async (f) => {
-      if (f === activeFilm) {
-        return;
-      }
+  if (knownFilms.length > (activeFilm && knownFilms.includes(activeFilm) ? 1 : 0)) {
+    const pendingProbes: Promise<void>[] = [];
+    for (const f of knownFilms) {
+      if (f === activeFilm) continue;
       const studioJson = safeReadJson(join(repoRoot, "films", f, "renders/live/studio.json"));
       const port = typeof studioJson?.port === "number" ? studioJson.port : 0;
-      if (port > 0 && (await probePort(port))) {
-        runningFilms.push(f);
+      if (port <= 0) continue;
+      if (opts.probeStudioPort) {
+        pendingProbes.push(
+          probePort(port).then((ok) => {
+            if (ok) runningFilms.push(f);
+          }),
+        );
+        continue;
       }
-    }),
-  );
-
-  const targetDir = film?.PROJECT ?? null;
-  const filmChoices = listFilmChoices(targetDir);
-  const { skills, skillRefs } = listSkillChoices(repoRoot);
-
-  let favLists = ["default"];
-  try {
-    favLists = favoriteLists(join(repoRoot, "favorites"))
-      .lists()
-      .map((l) => l.name);
-  } catch {
-    favLists = ["default"];
+      const probeKey = `${repoRoot}:${f}:${port}`;
+      const hit = probePortCache.get(probeKey);
+      if (hit && Date.now() - hit.at < 2000) {
+        if (hit.ok) runningFilms.push(f);
+      } else {
+        pendingProbes.push(
+          probePort(port).then((res) => {
+            probePortCache.set(probeKey, { at: Date.now(), ok: res });
+            if (res) runningFilms.push(f);
+          }),
+        );
+      }
+    }
+    if (pendingProbes.length > 0) await Promise.all(pendingProbes);
   }
 
-  let packSources: string[] = [];
+  const targetDir = film?.PROJECT ?? null;
+  const { base: baseChoices, notes } = listFilmChoices(targetDir);
+  const { skills, skillRefs } = listSkillChoices(repoRoot);
+
+  let favLists = DEFAULT_FAV_LISTS;
+  try {
+    const favDir = join(repoRoot, "favorites");
+    const favStamp = quickStatStamp(favDir);
+    if (favStamp !== "missing") {
+      const cachedFav = favListsCache.get(favDir);
+      if (cachedFav && cachedFav.stamp === favStamp) {
+        favLists = cachedFav.lists;
+      } else {
+        favLists = favoriteLists(favDir)
+          .lists()
+          .map((l) => l.name);
+        favListsCache.set(favDir, { stamp: favStamp, lists: favLists });
+      }
+    }
+  } catch {
+    favLists = DEFAULT_FAV_LISTS;
+  }
+
+  let packSources = EMPTY_PACK_SOURCES;
   try {
     const rawVault = process.env.MC_VAULT_ROOT?.trim();
     const vaultJson = safeReadJson(join(repoRoot, "vault.json"));
     const vaultRootRel = typeof vaultJson?.root === "string" ? vaultJson.root : "vault";
     const vaultRoot = rawVault ? resolve(repoRoot, rawVault) : join(repoRoot, vaultRootRel);
     const packsDir = join(vaultRoot, "packs");
-    const packIdx = safeReadJson(join(vaultRoot, "packs_index.json"));
-    const warmMc = safeReadJson(join(vaultRoot, "cache/mc-catalog.v1.json"));
-    const warmPacks =
-      warmMc?.packs && typeof warmMc.packs === "object"
-        ? (warmMc.packs as Record<string, { entries?: unknown[]; meta?: { slug?: string } }>)
-        : undefined;
-    if (existsSync(packsDir)) {
+    const packIdxFile = join(vaultRoot, "packs_index.json");
+    const warmMcFile = join(vaultRoot, "cache/mc-catalog.v1.json");
+    const stamp = `${quickStatStamp(packsDir)}|${quickStatStamp(packIdxFile)}|${quickStatStamp(warmMcFile)}`;
+    const cachedPacks = packSourcesCache.get(vaultRoot);
+    if (cachedPacks && cachedPacks.stamp === stamp) {
+      packSources = cachedPacks.value;
+    } else if (existsSync(packsDir)) {
+      const packIdx = safeReadJson(packIdxFile);
+      const warmMc = safeReadJson(warmMcFile);
+      const warmPacks =
+        warmMc?.packs && typeof warmMc.packs === "object"
+          ? (warmMc.packs as Record<string, { entries?: unknown[]; meta?: { slug?: string } }>)
+          : undefined;
       const slugSet = new Set<string>();
       for (const f of readdirSync(packsDir)) {
         if (!/\.(jar|zip)$/i.test(f)) continue;
@@ -463,40 +590,81 @@ export async function scanCliContext(
         slugSet.add(slug);
       }
       packSources = [...slugSet].toSorted();
+      packSourcesCache.set(vaultRoot, { stamp, value: packSources });
     }
   } catch {
-    packSources = [];
+    packSources = EMPTY_PACK_SOURCES;
+  }
+
+  const envStatus = readEnvStatus();
+  const envKey = `${+envStatus.ELEVENLABS_API_KEY}${+envStatus.GENVOICE_API_KEY}${+envStatus.GEMINI_API_KEY}${+envStatus.GOOGLE_API_KEY}${+envStatus.OPENCODE_API_KEY}${+envStatus.OPENROUTER_API_KEY}`;
+  const sortedRunning = runningFilms.length > 1 ? runningFilms.toSorted() : runningFilms;
+  const runningKey = sortedRunning.join(",");
+  const normRepoRoot = resolve(repoRoot).replaceAll("\\", "/");
+  const normProjRoot = film?.PROJECT ? resolve(film.PROJECT).replaceAll("\\", "/") : null;
+  const cacheKey = `${normRepoRoot}\0${normProjRoot ?? ""}\0${activeFilm ?? ""}`;
+  const prevCtx = cliContextCache.get(cacheKey);
+  if (
+    prevCtx &&
+    prevCtx.knownFilms === knownFilms &&
+    prevCtx.runningKey === runningKey &&
+    prevCtx.baseChoices === baseChoices &&
+    prevCtx.notes === notes &&
+    prevCtx.skills === skills &&
+    prevCtx.skillRefs === skillRefs &&
+    prevCtx.favLists === favLists &&
+    prevCtx.packSources === packSources &&
+    prevCtx.envKey === envKey &&
+    prevCtx.repoRoot === normRepoRoot &&
+    prevCtx.projectRoot === normProjRoot
+  ) {
+    return prevCtx.context;
   }
 
   const choices: Record<CliChoiceSource, string[]> = {
     films,
     filmDirs: isDemo ? [] : films.map((f) => `films/${f}`),
-    notes: filmChoices.notes,
-    shots: filmChoices.shots,
-    takes: filmChoices.takes,
+    notes,
+    shots: baseChoices.shots,
+    takes: baseChoices.takes,
     skills,
     skillRefs,
     favLists,
     findKinds: FIND_KINDS,
     findSources: [...new Set([...FIND_SOURCES, ...packSources])],
     postures: POSTURES,
-    renders: filmChoices.renders,
-    labs: filmChoices.labs,
+    renders: baseChoices.renders,
+    labs: baseChoices.labs,
     packages: WORKSPACE_PACKAGES,
   };
 
-  return {
+  const context: CliContext = {
     repoName: basename(repoRoot),
-    repoRoot: resolve(repoRoot).replaceAll("\\", "/"),
-    projectRoot: film?.PROJECT ? resolve(film.PROJECT).replaceAll("\\", "/") : null,
+    repoRoot: normRepoRoot,
+    projectRoot: normProjRoot,
     copyShell: process.platform === "win32" ? "powershell" : "posix",
     activeFilm,
     isDemo,
     films,
-    runningFilms: runningFilms.toSorted(),
+    runningFilms: sortedRunning,
     choices,
-    envStatus: readEnvStatus(),
+    envStatus,
   };
+  cliContextCache.set(cacheKey, {
+    knownFilms,
+    runningKey,
+    baseChoices,
+    notes,
+    skills,
+    skillRefs,
+    favLists,
+    packSources,
+    envKey,
+    repoRoot: normRepoRoot,
+    projectRoot: normProjRoot,
+    context,
+  });
+  return context;
 }
 
 function assertSafeValue(val: CliArgValue, where: string, allowNewlines = false): void {

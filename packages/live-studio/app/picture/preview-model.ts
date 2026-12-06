@@ -1,3 +1,9 @@
+import {
+  type LivePreviewMode,
+  PREVIEW_RESOLUTION_SCALE,
+  type PreviewResolution,
+} from "../core/prefs";
+
 export const CROP_RATIOS = {
   "16:9": 16 / 9,
   "9:16": 9 / 16,
@@ -37,4 +43,31 @@ export const guideRect = (w: number, h: number, ratio: number) => {
   const width = Math.min(w, ratio * h);
   const height = Math.min(h, w / ratio);
   return { x: (w - width) / 2, y: (h - height) / 2, width, height };
+};
+
+export const resolvePreviewScale = ({
+  mode = "draft",
+  resolution,
+  reducedOnPlay,
+  playing,
+  scrubbing,
+  playbackScale,
+  scrubScale,
+  phone,
+}: {
+  mode?: LivePreviewMode;
+  resolution: PreviewResolution;
+  reducedOnPlay: boolean;
+  playing: boolean;
+  scrubbing: boolean;
+  playbackScale: number;
+  scrubScale: number;
+  phone: boolean;
+}): number => {
+  if (phone || mode === "full") return 1;
+  const base = PREVIEW_RESOLUTION_SCALE[resolution];
+  if ((playing || scrubbing) && reducedOnPlay) {
+    return Math.min(base, playing ? playbackScale : scrubScale);
+  }
+  return base;
 };

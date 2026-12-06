@@ -1,4 +1,9 @@
 import { LIGHT_PRESET_IDS } from "film-stage/lights-meta";
+import {
+  DEFAULT_TEXT_PRESET,
+  PRESET_LOCKED_STYLE_KEYS,
+  TEXT_PRESET_IDS,
+} from "film-stage/titles-catalog";
 import { FaceTimeline } from "mc-actor/toon-timeline";
 import * as z from "zod";
 
@@ -9,6 +14,7 @@ import {
   CAM_KEYS,
   isTimedKey,
   keyRows,
+  MAX_FILM_SECONDS,
   PICK_KEYS,
   PLACED_KEY_KEYS,
   PLACED_OBJECT_KEYS,
@@ -20,6 +26,7 @@ import {
   TEXT_KEYS,
   TEXT_SLOT_KEYS,
 } from "./contract-keys.ts";
+import { parseFileJson } from "./file-json.ts";
 import { RATIOS } from "./frame.ts";
 
 export {
@@ -211,7 +218,14 @@ export const Tools = z.looseObject({
       fov: z.number().optional(),
     })
     .optional(),
-  objects: z.array(z.tuple([three("isObject3D", "a THREE.Object3D"), z.string()])).optional(),
+  objects: z
+    .array(
+      z.union([
+        three("isObject3D", "a THREE.Object3D"),
+        z.tuple([three("isObject3D", "a THREE.Object3D"), z.string()]),
+      ]),
+    )
+    .optional(),
   targets: z
     .array(
       z.object({
@@ -431,6 +445,7 @@ export const StudioConfig = z.looseObject({
   adjustmentTimeline: filePath,
   openfilmTimeline: filePath,
   timingTimeline: filePath,
+  markersTimeline: filePath,
   keyFiles: z.record(z.string(), z.string()).optional(),
   sfx: filePath,
   sound: z.array(z.string()).optional(),
@@ -441,7 +456,6 @@ export const StudioConfig = z.looseObject({
 export const CONFIG_KEYS = Object.keys(StudioConfig.shape);
 
 const name = z.string().regex(/^\w[\w.-]*$/, "an audio source name, without .wav");
-const MAX_FILM_SECONDS = 3600;
 const MAX_PROCESS_SECONDS = 900;
 const ALLOWED_AUDIO_FILTER =
   /^(?:lowpass|highpass|bandpass|bandreject|allpass|equalizer|lowshelf|highshelf|bass|treble|acompressor|alimiter|agate|asoftclip|aecho|aphaser|aflanger|achorus|vibrato|tremolo|stereowiden|extrastereo|volume|dynaudnorm|adeclick|adeclip|afftdn|deesser)(?:=[A-Za-z0-9_.:=|+\s%-]+)?$/;
@@ -618,6 +632,7 @@ const Track = z.looseObject({
   id: z.string().min(1),
   name: z.string(),
   role: TrackRole.optional(),
+  keepEmpty: z.boolean().optional(),
   mute: z.boolean().optional(),
   filters: z.array(audioFilter).optional(),
   gain: z.number().min(-60).max(12).optional(),
@@ -1111,6 +1126,7 @@ const CameraOpticsTracks = z.looseObject({
 });
 const ShotRow = z.looseObject({
   id: z.string().min(1).optional(),
+  stageId: z.string().min(1).optional(),
   t: secs,
   cameraClock: z.enum(["scene", "output"]).optional(),
   camera: CameraRig.optional(),
@@ -1175,9 +1191,10 @@ const TextSafeArea = z.union([
     bottom: unit.optional(),
   }),
 ]);
+const TextPresetId = z.enum(TEXT_PRESET_IDS as unknown as [string, ...string[]]);
 const TextStyleFields = {
   kind: z.string().min(1).optional(),
-  preset: z.string().min(1).optional(),
+  preset: TextPresetId.nullable().optional(),
   x: z.number().optional(),
   y: z.number().optional(),
   at: z.tuple([z.number(), z.number(), z.number()]).optional(),
@@ -1203,6 +1220,17 @@ const TextStyleFields = {
   out: TextFx.optional(),
   read: z.boolean().optional(),
 };
+const TextRun = z
+  .looseObject({
+    start: z.number().int().nonnegative(),
+    end: z.number().int().positive(),
+    color: z.string().min(1).optional(),
+    weight: z.number().min(100).max(1000).optional(),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    size: z.number().positive().optional(),
+  })
+  .refine((r: any) => r.end > r.start, "run end must follow start");
 const TextItem = z
   .looseObject({
     ...TextStyleFields,
@@ -1212,10 +1240,24 @@ const TextItem = z
     track: z.number().int().nonnegative().optional(),
     text: z.string().optional(),
   })
-  .refine((it: any) => it.to > it.from, "to must come after from");
+  .refine((it: any) => it.to > it.from, "to must come after from")
+  .superRefine((it: any, ctx) => {
+    if (it.runs !== undefined) {
+      const parsed = z.array(TextRun).safeParse(it.runs);
+      if (!parsed.success) {
+        for (const iss of parsed.error.issues) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["runs", ...iss.path],
+            message: iss.message,
+          });
+        }
+      }
+    }
+  });
 export const TextTimeline = z
   .looseObject({
-    preset: z.string().min(1).optional(),
+    preset: TextPresetId.optional(),
     defaults: z.looseObject(TextStyleFields).optional(),
     items: z.array(TextItem),
     tracks: z
@@ -1226,25 +1268,84 @@ export const TextTimeline = z
       .optional(),
   })
   .superRefine((doc, ctx) => {
-    const inheritedKind = Boolean(doc.preset || doc.defaults?.kind);
+    if (doc.defaults && "preset" in doc.defaults && doc.defaults.preset !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["defaults", "preset"],
+        message: 'set top-level "preset" instead of "defaults.preset"',
+      });
+    }
+    if (doc.preset && doc.defaults) {
+      for (const key of PRESET_LOCKED_STYLE_KEYS) {
+        if (doc.defaults[key] !== undefined) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["defaults", key],
+            message: `cannot override "${key}" when document preset "${doc.preset}" is active; subtitles must keep the preset's look`,
+          });
+        }
+      }
+    }
     doc.items.forEach((it, i) => {
-      if (!it.kind && !it.preset && !inheritedKind) {
+      const noPreset = it.preset === null;
+      const activePreset =
+        typeof it.preset === "string" ? it.preset : noPreset ? undefined : doc.preset;
+      const effKind = it.kind ?? (activePreset ? "text" : doc.defaults?.kind);
+      if (!effKind) {
         ctx.addIssue({
           code: "custom",
           path: ["items", i, "kind"],
-          message: 'expected "kind" (e.g. "text"), or set top-level "preset" / "defaults.kind"',
+          message: `expected "kind" (e.g. "text"), or set top-level "preset": "${DEFAULT_TEXT_PRESET}"`,
         });
+        return;
+      }
+      const isText = effKind === "text";
+      if (isText && !activePreset && !noPreset && it.read !== false && !it.at) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", i, "preset"],
+          message: `screen-space text must use a built-in preset (set top-level "preset": "${DEFAULT_TEXT_PRESET}" for subtitles, or explicitly set "preset": null only for non-subtitle titles/labels)`,
+        });
+      }
+      if (isText && activePreset) {
+        for (const key of PRESET_LOCKED_STYLE_KEYS) {
+          if (it[key] !== undefined) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["items", i, key],
+              message: `cannot override "${key}" on preset "${activePreset}"; subtitles must keep the preset's look (set "preset": null only for non-subtitle graphics)`,
+            });
+          }
+        }
       }
     });
   });
 
-export const OpenFilmLayerShape = z.object({
+export const OpenFilmLayerShape = z.looseObject({
   elements: z.array(PageElementOverride).optional(),
   id: z.string().min(1),
   asset: z.string().min(1),
   from: secs,
   to: secs,
   track: z.int().nonnegative().optional(),
+  enabled: z.boolean().optional(),
+  responsiveTime: z
+    .looseObject({
+      intro: z.number().nonnegative().optional(),
+      outro: z.number().nonnegative().optional(),
+    })
+    .optional(),
+  pin: z
+    .looseObject({
+      edge: z.string().min(1).optional(),
+      target: z.string().min(1).optional(),
+      offset: z
+        .union([z.number().finite(), z.tuple([z.number().finite(), z.number().finite()])])
+        .optional(),
+    })
+    .optional(),
+  label: z.string().optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
   x: z.number().finite().optional(),
   y: z.number().finite().optional(),
   size: z.number().positive().max(4).optional(),
@@ -1281,8 +1382,34 @@ export const OpenFilmLayerShape = z.object({
 });
 export const OpenFilmLayer = OpenFilmLayerShape.refine((v) => v.to > v.from, "to must follow from");
 export const OpenFilmTimeline = z
-  .object({ items: z.array(OpenFilmLayer) })
+  .looseObject({ items: z.array(OpenFilmLayer) })
   .refine((v) => new Set(v.items.map((x) => x.id)).size === v.items.length, "ids must differ");
+
+export const MarkerKind = z.enum(["comment", "chapter", "segmentation", "webLink", "flashCue"]);
+export const MarkerItem = z
+  .looseObject({
+    id: z.string().min(1),
+    t: secs,
+    duration: z.number().nonnegative().optional(),
+    to: secs.optional(),
+    name: z.string().optional(),
+    comment: z.string().optional(),
+    kind: MarkerKind.optional(),
+    color: z.string().min(1).optional(),
+    author: z.string().optional(),
+    url: z.string().optional(),
+    target: z.string().optional(),
+    frameTarget: z.string().optional(),
+    cuePointType: z.string().optional(),
+    cuePointParams: z.record(z.string(), z.string()).optional(),
+    tags: z.array(z.string()).optional(),
+  })
+  .refine((m: any) => m.to === undefined || m.to >= m.t, "marker to must be >= t");
+export const MarkersTimeline = z
+  .looseObject({
+    items: z.array(MarkerItem),
+  })
+  .refine((doc: any) => unique(doc.items.map((it: any) => it.id)), "marker ids must differ");
 
 const hasT = (k: any) => !!k && typeof k === "object" && !Array.isArray(k) && "t" in k;
 const badTimes = (v: any, path: (string | number)[] = []): (string | number)[][] =>
@@ -1327,7 +1454,7 @@ export const keyFileSchema = (requiredRows: string[][] = [], edit?: string) => {
       if (!keys.length)
         ctx.addIssue({
           code: "custom",
-          message: `no "${path.join(".")}" keys: the studio needs at least one, the object's base state (renamed or deleted?)`,
+          message: `no "${path.join(".")}" keys: package.json live-studio.requiredKeyRows${edit ? `.${edit}` : ""} requires a base key. Update the registration if this track is optional.`,
           path,
         });
     }
@@ -1347,7 +1474,7 @@ export const checkFiles = (files: Record<string, [z.ZodType<any>, string | undef
     if (text === undefined) return [];
     let value: unknown;
     try {
-      value = JSON.parse(text);
+      value = parseFileJson(text);
     } catch (e: any) {
       return [`${name}\n✖ not valid JSON: ${e.message}`];
     }

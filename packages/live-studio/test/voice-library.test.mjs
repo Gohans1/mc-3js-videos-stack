@@ -3,6 +3,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ALL } from "../app/sound/library-view";
+import {
+  buildVoiceUseCaseIndex,
+  DEFAULT_VOICE_FILTERS,
+  EMPTY_VOICE_USE_CASE_INDEX,
+  filterAndSortVoices,
+  selectVoicesFromIndex,
+  voiceStarId,
+} from "../app/sound/voice-library-view";
 import {
   normalizeSharedVoice,
   openVoiceLibrary,
@@ -267,5 +276,105 @@ describe("syncVoiceCatalog & openVoiceLibrary", () => {
     cold.ensureWarm();
     expect(fetchCount).toBe(1);
     expect(cold.state().status).toBe("error");
+  });
+
+  test("selectVoicesFromIndex matches filterAndSortVoices across all sort keys, leaves, filters, and queries", () => {
+    const v = (overrides = {}) => ({
+      id: "id_1",
+      name: "Voice One",
+      category: "professional",
+      useCase: "narrative_story",
+      gender: "male",
+      age: "young",
+      accent: "american",
+      descriptive: "calm",
+      description: "Clear warm narrator.",
+      previewUrl: "https://storage.googleapis.com/example/a.mp3",
+      v4: true,
+      v4Post: true,
+      v4Turbo: true,
+      v4Fast: false,
+      rate: 1,
+      free: true,
+      usage1y: 5000,
+      usage7d: 500,
+      clones: 20,
+      likes: 10,
+      featured: false,
+      addedAt: 1750000000,
+      ...overrides,
+    });
+    const sample = [
+      v({
+        id: "v_seff",
+        name: "Seff Echo",
+        useCase: "narrative_story",
+        usage1y: 90000,
+        clones: 100,
+      }),
+      v({
+        id: "v_clara",
+        name: "Clara",
+        useCase: "conversational",
+        category: "high_quality",
+        gender: "female",
+        accent: "british",
+        v4Post: false,
+        rate: 2,
+        free: false,
+        usage1y: 45000,
+        usage7d: 8000,
+        clones: 250,
+      }),
+      v({
+        id: "v_legacy",
+        name: "Old Guard",
+        useCase: "informative_educational",
+        age: "old",
+        accent: "australian",
+        v4: false,
+        v4Post: false,
+        v4Turbo: false,
+        usage1y: 120000,
+        addedAt: 1720000000,
+      }),
+      v({
+        id: "v_fast",
+        name: "Zippy",
+        useCase: "",
+        gender: "neutral",
+        accent: "indian",
+        v4Fast: true,
+        usage7d: 9500,
+        clones: 5,
+        addedAt: 1760000000,
+      }),
+    ];
+    const favorites = [voiceStarId("v_clara"), voiceStarId("v_seff")];
+    const sorts = ["usage1y", "trending", "clones", "newest", "name"];
+    const leaves = [ALL, "fav", "narrative_story", "conversational", "other"];
+    for (const { filters, query } of [
+      { filters: DEFAULT_VOICE_FILTERS, query: "" },
+      { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all" }, query: "" },
+      { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all", gender: "male" }, query: "narr" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "clar brit" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "v_seff" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "zzzz_nomatch" },
+    ]) {
+      const index = buildVoiceUseCaseIndex(sample, filters, query);
+      for (const sort of sorts) {
+        const sortedFilters = { ...filters, sort };
+        for (const leaf of leaves) {
+          expect(
+            selectVoicesFromIndex(sample, index, leaf, sort, favorites).map((x) => x.id),
+          ).toEqual(
+            filterAndSortVoices(sample, leaf, query, sortedFilters, favorites).map((x) => x.id),
+          );
+        }
+      }
+    }
+    expect(selectVoicesFromIndex(sample, EMPTY_VOICE_USE_CASE_INDEX, ALL, "usage1y", [])).toEqual(
+      [],
+    );
   });
 });

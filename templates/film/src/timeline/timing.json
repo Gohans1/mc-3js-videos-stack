@@ -1,1 +1,8 @@
-{ "speeds": [], "freezes": [], "velocity": [] }
+{
+  "speeds": [{ "from": 6.1, "to": 6.6, "curve": [[0, 1], [0.5, 1.4], [1, 1]] }],
+  "freezes": [{ "at": 13.8, "frame": 13.8, "duration": 0.28 }],
+  "velocity": [],
+  "layerKinds": {
+    "audio": { "base": {}, "changes": [] }
+  }
+}

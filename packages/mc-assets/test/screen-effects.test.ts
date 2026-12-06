@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
 
+import type { ModelRendererApi } from "../src/model";
 import {
+  createScreenEffects,
   fireQuads,
   hudFov,
   placeOnCamera,
@@ -99,6 +101,50 @@ describe("fire overlay (ScreenEffectRenderer.submitFire)", () => {
 });
 
 describe("inside a block (LevelExtractor.getViewBlockingState)", () => {
+  test("the camera switches between two preloaded states of the same block", async () => {
+    const renderer: ModelRendererApi = {
+      async parseBlockstate(_sources, _id, options) {
+        return [{ model: String(options?.data?.lit) === "true" ? "lamp_on" : "lamp" }];
+      },
+      async resolveModelData(_sources, part) {
+        return {
+          textures: { particle: `block/${typeof part === "string" ? part : part.model}` },
+        } as never;
+      },
+      async loadModel() {
+        return new THREE.Group();
+      },
+      async readTexture(path) {
+        return { image: { path } };
+      },
+    };
+    const camera = new THREE.PerspectiveCamera();
+    const eye = await createScreenEffects([], { renderer });
+    try {
+      const id = "redstone_lamp";
+      await eye.ready(id, { lit: "false" });
+      const shown = (inBlock: string | { id: string; properties: { lit: string } }) => {
+        eye.update(0, camera, { inBlock });
+        const quad = eye.group.getObjectByName("in-block") as THREE.Mesh<
+          THREE.BufferGeometry,
+          THREE.MeshBasicMaterial
+        >;
+        return quad.material.map?.image.path;
+      };
+      expect(shown(id)).toEndWith("/lamp.png");
+      await eye.ready(id, { lit: true });
+      expect(() => shown(id)).toThrow("multiple");
+      expect(shown({ id: `minecraft:${id}`, properties: { lit: "true" } })).toEndWith(
+        "/lamp_on.png",
+      );
+      expect(shown({ id, properties: { lit: "false" } })).toEndWith("/lamp.png");
+      await eye.ready(id);
+      expect(shown(id)).toEndWith("/lamp.png");
+    } finally {
+      eye.dispose();
+    }
+  });
+
   test("eight probes box the eye: 0.24 to each side for a player, 0.05 above and below", () => {
     const probes = viewBlockingProbes([10.5, 65.62, -3.5]);
     expect(probes).toHaveLength(8);

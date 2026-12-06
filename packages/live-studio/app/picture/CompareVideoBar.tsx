@@ -182,12 +182,14 @@ export function CompareVideoBar() {
           <SelectTrigger
             size="default"
             aria-label="Compare video file"
+            title={activeItem?.staleReason}
             className="max-w-64 min-w-32 shrink"
           >
             <SelectValue placeholder="Choose video…">
               {activeItem ? (
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-mono text-xs">{activeItem.name}</span>
+                  {activeItem.staleReason && <Badge variant="tag">Outdated</Badge>}
                   {layoutBadge && (
                     <Badge variant="tag" className="shrink-0">
                       {layoutBadge}
@@ -212,7 +214,7 @@ export function CompareVideoBar() {
                     );
                     const dir = folderHint(item.path);
                     return (
-                      <SelectItem key={item.path} value={item.path}>
+                      <SelectItem key={item.path} value={item.path} title={item.staleReason}>
                         <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-5">
                           <span className="flex min-w-0 flex-col">
                             <span className="truncate font-mono text-xs font-medium">
@@ -224,6 +226,7 @@ export function CompareVideoBar() {
                           </span>
                           <span className="text-muted-foreground text-tag flex shrink-0 items-center gap-1.5 tabular-nums">
                             <span>{tag}</span>
+                            {item.staleReason && <span>· Outdated</span>}
                             <span>·</span>
                             <span>{formatCompareBytes(item.size)}</span>
                             <span>·</span>

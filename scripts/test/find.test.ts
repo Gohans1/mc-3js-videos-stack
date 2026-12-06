@@ -4,7 +4,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
+import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 import {
   allEntries,
@@ -251,5 +253,41 @@ test("render hints pass their flags through the native shell", async () => {
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("find filters --min-rating, surfaces creator kit notes/ratings, and keeps sound exampleProps at 0 dB", async () => {
+  expect(
+    assetInfo({ kind: "sfx", id: "click", cat: "clicks", title: "Click", about: "", src: "mixkit", secs: 1, data: { file: "vault/sound/sfx/clicks/click.wav" } })
+      ?.exampleProps,
+  ).toEqual({ gain: 0 });
+  const folder = mkdtempSync(join(tmpdir(), "find-kit-notes-"));
+  try {
+    const kit = openSoundKit(join(folder, "core.json"));
+    const favs = favoriteLists(join(folder, "favs"));
+    kit.setItem({ id: "whoosh-five", category: "whoosh", status: "core", rating: 5, note: "best whip for fast scene cuts" });
+    kit.setItem({ id: "whoosh-three", category: "whoosh", status: "core", rating: 3, note: "soft transition swoosh" });
+    kit.setItem({ id: "pop-inbox", category: "pop-ui", status: "inbox", note: "maybe use for sticker pop" });
+    const given: Entry[] = [
+      { ...e("whoosh-five", "Fast Whip Whoosh", "sharp air swipe", "sfx", "transitions"), secs: 0.4 },
+      { ...e("whoosh-three", "Soft Air Whoosh", "gentle swipe", "sfx", "transitions"), secs: 0.6 },
+      { ...e("pop-inbox", "Crisp UI Pop", "short pop", "sfx", "clicks"), secs: 0.2 },
+    ];
+    const noOpenFilm = async () => ({ hits: [], categories: [], notes: [] });
+    const filtered = await run(["--min-rating", "4"], given, undefined, undefined, favs, noOpenFilm, kit);
+    expect(filtered).toContain("whoosh-five");
+    expect(filtered).toContain("5/5★");
+    expect(filtered).toContain("note: best whip for fast scene cuts");
+    expect(filtered).not.toContain("whoosh-three");
+    expect(await run(["pop", "--kind", "sfx"], given, undefined, undefined, favs, noOpenFilm, kit)).toContain("note: maybe use for sticker pop");
+    expect(await run(["--show", "whoosh-five"], given, undefined, undefined, favs, noOpenFilm, kit)).toContain("core kit: whoosh · 5/5★");
+    expect(JSON.parse(await run(["whoosh", "--min-rating", "4", "--json"], given, undefined, undefined, favs, noOpenFilm, kit)).keyword.results[0]).toMatchObject({
+      id: "whoosh-five",
+      kitRating: 5,
+      kitNote: "best whip for fast scene cuts",
+    });
+    await assert.rejects(run(["--min-rating", "6"], given, undefined, undefined, favs, noOpenFilm, kit), /0 to 5/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });

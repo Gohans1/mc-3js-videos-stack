@@ -37,7 +37,8 @@ export interface RecommendedSound {
   source: string;
   tags: string[];
   note: string;
-  tier: 0 | 1;
+  rating: number;
+  favorite: boolean;
   elo: number;
   wins: number;
   losses: number;
@@ -74,8 +75,10 @@ export declare function recommendCoreSounds(
     topN?: number;
     durMin?: number;
     durMax?: number;
+    minRating?: number;
     refSound?: string;
     recentIds?: readonly string[];
+    favoriteIds?: ReadonlySet<string>;
     semanticDb?: string;
   },
 ): RecommendResult;

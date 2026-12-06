@@ -189,3 +189,69 @@ test("listen --fresh retains valid stems on decode failure, reports short-window
   assert.equal(fail, 1);
   assert.equal(events.at(-1)?.level, "fail");
 });
+
+test("voice-role tracks become voice stems and faint hits trigger QUIET in analyse, report, and listen.json", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-voice-quiet-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeWav(join(dir, "sound/sfx/take.wav"), "0.2*sin(2*PI*440*t)", 2);
+  makeWav(join(dir, "sound/sfx/tick.wav"), "0.002*sin(2*PI*900*t)", 0.3);
+  writeFilm(dir, {
+    end: 2,
+    audio: {
+      narration: "narration",
+      voice: false,
+      lufs: -14,
+      drive: 0,
+      beds: [],
+      sfx: [{ name: "take", at: 0, gain: 0, track: "v" }],
+      tracks: [
+        { id: "v", name: "Voice", role: "voice" },
+        { id: "fx", name: "Custom", role: "custom" },
+      ],
+    },
+  });
+  const stemProbe = spawnSync(
+    "python",
+    [
+      "-c",
+      `import sys,pathlib,json,subprocess,array,math; sys.path.insert(0,sys.argv[1]); import listen
+out=pathlib.Path('stems'); out.mkdir(); v,r,hits=listen.stems(out)
+def rms(f):
+  b=subprocess.run(['ffmpeg','-v','error','-i',str(f),'-ss','0.1','-t','0.2','-ac','1','-f','f32le','-'],capture_output=True,check=True).stdout
+  a=array.array('f'); a.frombytes(b); return math.sqrt(sum(x*x for x in a)/len(a))
+print(json.dumps({'voice':rms(v),'rest':rms(r),'hits':hits}))`,
+      SOUND,
+    ],
+    { cwd: dir, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(stemProbe.status, 0, stemProbe.stderr);
+  const stems = JSON.parse(stemProbe.stdout);
+  assert.ok(stems.voice > 0.05 && stems.rest < 1e-5 && stems.hits.length === 0);
+
+  writeFileSync(
+    join(dir, "src/timeline/audio.json"),
+    JSON.stringify({
+      narration: "narration",
+      voice: false,
+      lufs: -14,
+      drive: 0,
+      beds: [],
+      sfx: [
+        { name: "take", at: 0, gain: 0, track: "v" },
+        { name: "tick", at: 1, gain: 0, track: "fx" },
+      ],
+      tracks: [
+        { id: "v", name: "Voice", role: "voice" },
+        { id: "fx", name: "Custom", role: "custom" },
+      ],
+    }),
+  );
+
+  const r = runListen(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /QUIET tick at 1\.00: \d+\.\d LU under the narration/);
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8")).quiet.map((q) => q.name),
+    ["tick"],
+  );
+});

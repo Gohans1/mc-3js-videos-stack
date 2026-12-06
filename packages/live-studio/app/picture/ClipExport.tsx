@@ -22,8 +22,10 @@ import { say, set, useStudio } from "../core/store";
 import { FPS, r3, stamp } from "../core/time";
 import { seek, setPlaying } from "../playback/transport";
 import { renderAudioSpan } from "../sound/mixer";
+import { holdFilmCamera } from "./film-camera";
 import { frameSize } from "./frame";
 import { nightVision } from "./nightvision";
+import { resizePreview } from "./render";
 
 type QualityPreset = "360p" | "540p";
 
@@ -278,11 +280,9 @@ export function ClipExport({ className }: { className?: string }) {
     transition({ status: "exporting", frame: 0, total: frameCount, abort });
 
     const wasPlaying = S.playing,
-      savedT = S.t,
-      free = S.tools?.free,
-      wasFree = Boolean(free?.on);
+      savedT = S.t;
     if (wasPlaying) setPlaying(false);
-    if (free) free.on = false;
+    const release = holdFilmCamera(S.tools?.free);
     nightVision(false);
 
     let output: Output<Mp4OutputFormat, BufferTarget> | null = null;
@@ -334,6 +334,7 @@ export function ClipExport({ className }: { className?: string }) {
         audioSource.close();
       }
 
+      resizePreview(1);
       for (let f = firstFrame; f <= lastFrame; f++) {
         if (abort.signal.aborted) {
           await output.cancel();
@@ -387,7 +388,7 @@ export function ClipExport({ className }: { className?: string }) {
       }
       await output?.cancel().catch(() => {});
     } finally {
-      if (free) free.on = wasFree;
+      release?.();
       S.t = savedT;
       S.dirty = true;
       const cur = controller.get();

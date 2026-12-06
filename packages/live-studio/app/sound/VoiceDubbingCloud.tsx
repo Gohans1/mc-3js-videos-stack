@@ -1,15 +1,18 @@
 import { Check, CloudDownload, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
 import type { CloudDubbingTask, DubbingJob } from "../../src/voice-playground-dubbing.mjs";
+import { say } from "../core/store";
 import {
   acceptDubbingJob,
+  type CloudHistory,
+  type CloudHistoryRequest,
   dubbingPost,
-  loadCloudDubbing,
+  loadCloudDubbingHistory,
   loadDubbingJobs,
 } from "./voice-dubbing-client";
 import { openDubbingResult } from "./VoiceDubbingJobs";
@@ -19,72 +22,101 @@ const historyError = (cause: unknown) =>
     ? "Couldn’t load Dubbing history. Check your connection, then select Refresh cloud history."
     : "Couldn’t load Dubbing history. Select Refresh cloud history to try again.";
 
-export function VoiceDubbingCloud({
-  configured,
-  jobs,
-}: {
-  configured: boolean;
-  jobs: readonly DubbingJob[];
-}) {
-  type CloudActivity =
-    | { kind: "idle"; error: string }
-    | { kind: "loading" }
-    | { kind: "importing"; taskId: string };
+type CloudDubbingProps = { configured: boolean; jobs: readonly DubbingJob[] };
 
-  const [tasks, setTasks] = useState<CloudDubbingTask[]>([]),
-    [page, setPage] = useState(0),
-    [hasMore, setHasMore] = useState(false),
-    [activity, setActivity] = useState<CloudActivity>(() =>
-      configured ? { kind: "loading" } : { kind: "idle", error: "" },
-    );
+export function VoiceDubbingCloud(props: CloudDubbingProps) {
+  return <DubbingCloudHistory key={String(props.configured)} {...props} />;
+}
+
+function DubbingCloudHistory({ configured, jobs }: CloudDubbingProps) {
+  type CloudActivity =
+    { kind: "idle"; error: string } | { kind: "loading" } | { kind: "importing"; taskId: string };
+
+  const [history, setHistory] = useState<CloudHistory>({
+    tasks: [],
+    page: 0,
+    pageTaskIds: [],
+    hasMore: false,
+    verified: true,
+  });
+  const { tasks, page, hasMore } = history;
+  const [activity, setActivity] = useState<CloudActivity>(() =>
+    configured ? { kind: "loading" } : { kind: "idle", error: "" },
+  );
   const loading = activity.kind === "loading";
   const importing = activity.kind === "importing" ? activity.taskId : null;
   const error = activity.kind === "idle" ? activity.error : "";
-  const load = async (next = 0) => {
-    setActivity({ kind: "loading" });
-    try {
-      const data = await loadCloudDubbing("project", next);
-      setTasks((old) =>
-        next === 0
-          ? data.tasks
-          : [
-              ...old,
-              ...data.tasks.filter((task) => !old.some((existing) => existing.id === task.id)),
-            ],
-      );
-      setPage(next);
-      setHasMore(data.hasMore);
-      setActivity({ kind: "idle", error: "" });
-    } catch (cause) {
-      setActivity({ kind: "idle", error: historyError(cause) });
-    }
-  };
-  useEffect(() => {
-    if (!configured) return;
-    let active = true;
-    void loadCloudDubbing("project")
-      .then((data) => {
-        if (active) {
-          setTasks(data.tasks);
-          setPage(0);
-          setHasMore(data.hasMore);
-          setActivity((prev) =>
-            prev.kind === "importing" ? prev : { kind: "idle", error: "" },
-          );
-        }
+  const savedJobs = new Map(
+    jobs
+      .filter((job) => job.scope === "project" && job.phase === "completed" && job.itemId)
+      .map((job) => [job.id, job]),
+  );
+  const historyRequest = useRef<AbortController | null>(null);
+  const completedJobs = useRef<Set<string> | null>(null);
+  const pendingCompletions = useRef(new Map<string, string>());
+  const historyRevision = useRef({ requested: 0, applied: 0 });
+  const requestHistory = useCallback((request: CloudHistoryRequest) => {
+    const revision = historyRevision.current.requested;
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    const acceptResponse = () => {
+      if (historyRequest.current !== controller) return false;
+      historyRequest.current = null;
+      return !controller.signal.aborted;
+    };
+    const settle = (error: string) =>
+      setActivity((current) => (current.kind === "importing" ? current : { kind: "idle", error }));
+    return loadCloudDubbingHistory("project", request, controller.signal)
+      .then(({ history, refreshed }) => {
+        if (!acceptResponse()) return;
+        if (refreshed) historyRevision.current.applied = revision;
+        setHistory(history);
+        settle("");
       })
       .catch((cause) => {
-        if (active) {
-          const message = historyError(cause);
-          setActivity((prev) =>
-            prev.kind === "importing" ? prev : { kind: "idle", error: message },
-          );
+        if (acceptResponse()) {
+          controller.abort();
+          settle(historyError(cause));
         }
       });
-    return () => {
-      active = false;
-    };
-  }, [configured]);
+  }, []);
+  useEffect(() => {
+    if (!configured) return;
+    void requestHistory({ kind: "refresh", through: 0 });
+    return () => historyRequest.current?.abort();
+  }, [configured, requestHistory]);
+  const load = (request: CloudHistoryRequest) => {
+    setActivity({ kind: "loading" });
+    void requestHistory(request);
+  };
+  useEffect(() => {
+    const completed = jobs.filter(
+      (job) => job.scope === "project" && job.phase === "completed" && job.itemId,
+    );
+    const previous = completedJobs.current;
+    completedJobs.current = new Set(completed.map((job) => job.id));
+    if (previous) {
+      for (const job of completed)
+        if (job.taskId && !previous.has(job.id)) pendingCompletions.current.set(job.id, job.taskId);
+    }
+    if (!configured || activity.kind !== "idle" || activity.error || historyRequest.current) return;
+    if (pendingCompletions.current.size) {
+      const byTask = new Map(tasks.map((task) => [task.id, task]));
+      for (const [jobId, taskId] of pendingCompletions.current) {
+        if (!completedJobs.current.has(jobId)) {
+          pendingCompletions.current.delete(jobId);
+          continue;
+        }
+        const task = byTask.get(taskId);
+        if (!task) continue;
+        if (task.recordingJobId !== jobId) historyRevision.current.requested++;
+        pendingCompletions.current.delete(jobId);
+      }
+    }
+    if (historyRevision.current.requested !== historyRevision.current.applied)
+      void requestHistory({ kind: "refresh", through: page });
+  }, [activity, configured, jobs, page, requestHistory, tasks]);
   const archive = async (task: CloudDubbingTask) => {
     if (activity.kind !== "idle") return;
     setActivity({ kind: "importing", taskId: task.id });
@@ -94,7 +126,12 @@ export function VoiceDubbingCloud({
       });
       acceptDubbingJob(job);
       await loadDubbingJobs();
-      if (job.phase === "completed") await openDubbingResult(job);
+      if (job.phase === "completed" && job.itemId) {
+        historyRevision.current.requested++;
+        await openDubbingResult(job);
+      } else if (job.phase === "processing") {
+        say("This Dubbing is still processing. Follow it in Jobs.");
+      }
       setActivity({ kind: "idle", error: "" });
     } catch (cause) {
       setActivity({
@@ -124,7 +161,7 @@ export function VoiceDubbingCloud({
           disabled={!configured}
           aria-disabled={!configured || anyBusy}
           onClick={() => {
-            if (configured && !anyBusy) void load();
+            if (configured && !anyBusy) load({ kind: "refresh", through: 0 });
           }}
         >
           {loading ? (
@@ -142,9 +179,11 @@ export function VoiceDubbingCloud({
         {configured && !error
           ? loading
             ? "Loading Dubbing history…"
-            : tasks.length
-              ? `${tasks.length} ${tasks.length === 1 ? "dub" : "dubs"} found`
-              : "No Dubbing tasks found"
+            : !history.verified
+              ? "Earlier pages could not be verified. Refresh Cloud history to check them."
+              : tasks.length
+                ? `${tasks.length} ${tasks.length === 1 ? "dub" : "dubs"} found`
+                : "No Dubbing tasks found"
           : ""}
       </p>
       {error && (
@@ -164,9 +203,7 @@ export function VoiceDubbingCloud({
         </Empty>
       ) : (
         tasks.map((task) => {
-          const saved = jobs.find(
-              (job) => job.taskId === task.id && job.phase === "completed" && job.itemId,
-            ),
+          const saved = task.recordingJobId ? savedJobs.get(task.recordingJobId) : undefined,
             complete = task.status === "completed" && Boolean(task.result?.audio_url),
             busy = importing === task.id;
           const createdAt = task.created_at ? Date.parse(task.created_at) : NaN;
@@ -265,7 +302,7 @@ export function VoiceDubbingCloud({
           variant="secondary"
           disabled={anyBusy}
           onClick={() => {
-            if (!anyBusy) void load(page + 1);
+            if (!anyBusy) load({ kind: "append", previous: history });
           }}
         >
           {loading ? "Loading…" : "Load more Dubbing history"}

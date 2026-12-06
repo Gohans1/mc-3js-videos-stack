@@ -18,7 +18,7 @@ import { onEvent } from "../core/events";
 import { DURATION } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get, say, set, useDialogModal, useStudio, type VideoDownloadPhase } from "../core/store";
-import { noteMarks } from "../notes/notes";
+import { useNoteTimelineMarks } from "../notes/useNoteTimelineMarks";
 import { seek, setPlaying, togglePlay } from "../playback/transport";
 import { skimSound } from "../sound/skim";
 
@@ -36,25 +36,50 @@ const spoken = (t: number) => {
 const clampRatio = (t: number, d: number) => (d > 0 ? Math.min(Math.max(t / d, 0), 1) : 0);
 
 function Scrub() {
-  useStudio((s) => s.notes);
+  const noteMarks = useNoteTimelineMarks();
   const metaRev = useStudio((s) => s.metaRev);
   const track = useRef<HTMLDivElement>(null),
+    trackRectRef = useRef<{ left: number; width: number } | null>(null),
+    progress = useRef<HTMLDivElement>(null),
+    thumb = useRef<HTMLSpanElement>(null),
     time = useRef<HTMLSpanElement>(null);
   useEffect(() => {
+    const el = track.current;
+    trackRectRef.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      trackRectRef.current = null;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
     let shown = -1;
+    let lastSec = -1;
     const follow = () => {
       if (S.t === shown || !track.current || !time.current) return;
       shown = S.t;
-      track.current.style.setProperty("--at", String(clampRatio(S.t, DURATION)));
+      const ratio = clampRatio(S.t, DURATION);
+      if (progress.current) progress.current.style.transform = `scaleX(${ratio})`;
+      if (thumb.current) thumb.current.style.transform = `translate3d(${(ratio * 100).toFixed(4)}%,0,0)`;
       track.current.setAttribute("aria-valuenow", S.t.toFixed(2));
-      track.current.setAttribute("aria-valuetext", spoken(S.t));
-      time.current.textContent = clock(S.t);
+      const sec = Math.floor(S.t);
+      if (sec !== lastSec) {
+        lastSec = sec;
+        track.current.setAttribute("aria-valuetext", spoken(S.t));
+        time.current.textContent = clock(S.t);
+      }
     };
     follow();
     return S.watch("time", follow);
   }, [metaRev]);
-  const at = (e: PointerEvent) => {
-    const r = track.current!.getBoundingClientRect();
+  const at = (e: PointerEvent, refreshRect = false) => {
+    let r = refreshRect ? null : trackRectRef.current;
+    if (!r) {
+      const rect = track.current!.getBoundingClientRect();
+      r = { left: rect.left, width: rect.width };
+      trackRectRef.current = r;
+    }
     return (Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * DURATION;
   };
   const end = () => {
@@ -82,7 +107,7 @@ function Scrub() {
           e.currentTarget.setAttribute("data-dragging", "");
           S.dragging = { resume: S.playing };
           if (S.playing) setPlaying(false);
-          seek(at(e));
+          seek(at(e, true));
           skimSound(S.t);
         }}
         onPointerMove={(e) => {
@@ -110,28 +135,43 @@ function Scrub() {
         }}
       >
         <div className="bg-scrubber-track absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
-          <div className="bg-primary h-full w-[calc(var(--at,0)*100%)]" />
+          <div
+            ref={progress}
+            className="bg-primary h-full w-full origin-left [transform:scaleX(0)] will-change-transform"
+          />
         </div>
         {DURATION > 0 &&
-          noteMarks().flatMap((m, i) =>
-            m.done
-              ? []
-              : [
-                  <span
-                    key={i}
-                    aria-hidden
-                    className={cn(
-                      "absolute top-1/2 left-(--x) h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
-                      m.asking ? "bg-ai" : m.check ? "bg-warn" : "bg-primary",
-                    )}
-                    style={{ "--x": `${clampRatio(m.t, DURATION) * 100}%` }}
-                  />,
-                ],
-          )}
+          noteMarks.map((m) => (
+            <span
+              key={m.id}
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute top-1/2 left-(--x) w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                m.done ? "h-1.5" : "h-3",
+                m.color
+                  ? "bg-(--mark-color)"
+                  : m.done
+                    ? "bg-scrubber-tick"
+                    : m.asking
+                      ? "bg-ai"
+                      : m.check
+                        ? "bg-warn"
+                        : "bg-primary",
+              )}
+              style={
+                m.color
+                  ? { "--x": `${clampRatio(m.t, DURATION) * 100}%`, "--mark-color": m.color }
+                  : { "--x": `${clampRatio(m.t, DURATION) * 100}%` }
+              }
+            />
+          ))}
         <span
+          ref={thumb}
           aria-hidden
-          className="bg-foreground ring-scrim-soft absolute top-1/2 left-[calc(var(--at,0)*100%)] size-3.5 -translate-1/2 rounded-full shadow-md ring-2 transition-transform duration-150 ease-out group-data-dragging/scrub:scale-125 motion-reduce:transition-none"
-        />
+          className="pointer-events-none absolute inset-0 will-change-transform"
+        >
+          <span className="bg-foreground ring-scrim-soft absolute top-1/2 left-0 size-3.5 -translate-1/2 rounded-full shadow-md ring-2 transition-transform duration-150 ease-out group-data-dragging/scrub:scale-125 motion-reduce:transition-none" />
+        </span>
       </div>
       <span className="text-muted-foreground flex-none text-xs tabular-nums">
         <span ref={time} className="text-foreground">
@@ -159,16 +199,12 @@ const notifyVideo = (
 };
 
 type VideoDownloadTimer =
-  | { status: "idle" }
-  | { status: "armed"; timer: ReturnType<typeof setTimeout> };
+  { status: "idle" } | { status: "armed"; timer: ReturnType<typeof setTimeout> };
 
 let videoDownloadTimer: VideoDownloadTimer = { status: "idle" };
 let videoCheckSeq = 0;
 
-const transitionVideoDownload = (
-  next: VideoDownloadPhase,
-  extra?: { hasVideo?: boolean },
-) => {
+const transitionVideoDownload = (next: VideoDownloadPhase, extra?: { hasVideo?: boolean }) => {
   if (videoDownloadTimer.status === "armed") {
     clearTimeout(videoDownloadTimer.timer);
     videoDownloadTimer = { status: "idle" };

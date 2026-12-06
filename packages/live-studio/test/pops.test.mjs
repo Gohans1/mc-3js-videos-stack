@@ -283,7 +283,7 @@ test("popsCheck detects root turns and floor slides in pose-only mode while skip
       actor.position.x = t;
       actor.rotation.y = t < 0.5 ? 0 : Math.PI;
     };
-    draw.tools = { scene, camera };
+    draw.tools = { scene, camera, objects: [actor] };
 
     const lines = await popsCheck(draw)("", 0, 1);
     assert.equal(seenOptions[0]?.pictureVisible, false);

@@ -4,7 +4,7 @@ import { applyOpticsFocusPick } from "../camera/camera-optics-track";
 import { cameraGizmoBusy, pickCameraPath } from "../camera/campath";
 import { PHONE } from "../core/device";
 import { engine } from "../core/engine";
-import { S } from "../core/state";
+import { onWake, S } from "../core/state";
 import { get, say, set } from "../core/store";
 import { SAME } from "../core/time";
 import { sketch } from "../notes/ink";
@@ -16,6 +16,7 @@ import { startTextDrag, textAt, textDoubleClick } from "../text/onpicture";
 import { pickText } from "../text/text";
 import { activeCompareLayout, activeCompareVideo, compareVideoNaturalSize } from "./compare-video";
 import { compareHitForPoint, compareStageAspect } from "./compare-video-model";
+import { cameraForInput } from "./film-camera";
 import { frameSize } from "./frame";
 import {
   applyFreeCameraPick,
@@ -58,10 +59,45 @@ export const attachPicture = () => {
   const { canvas } = S.el;
   new ResizeObserver(fit).observe(S.el.view.querySelector("[data-preview-pane]") ?? S.el.view);
   let gesture: ViewportGesture<PointerEvent> = IDLE_VIEWPORT_GESTURE;
+  let hoverRaf = 0;
+  let hoverPoint: { clientX: number; clientY: number } | null = null;
+  const cancelHoverPick = () => {
+    if (hoverRaf) {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = 0;
+    }
+    hoverPoint = null;
+  };
+  const clearHover = () => {
+    cancelHoverPick();
+    hover(null);
+  };
+  const scheduleHoverPick = (clientX: number, clientY: number) => {
+    hoverPoint = { clientX, clientY };
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
+      const point = hoverPoint;
+      hoverPoint = null;
+      if (
+        !point ||
+        S.playing ||
+        get().compareVideoMode ||
+        PHONE ||
+        gizmoBusy() ||
+        gesture.kind !== "idle"
+      )
+        return;
+      hover(pickAt(...picturePoint(point, canvas)));
+    });
+  };
+  onWake("playing", () => {
+    if (S.playing) clearHover();
+  });
   const frac = (e: MouseEvent) => picturePoint(e, canvas);
   const stepCamDrag = (mode: "look" | "orbit" | "slide", dx: number, dy: number) => {
     if (!S.tools || get().freeLocked) return;
-    const f = S.tools.free;
+    const f = cameraForInput(S.tools.free);
     if (get().preview.mirror) dx = -dx;
     if (mode === "look") turnAbout(f.p, f.l, -dx * 0.0025, dy * 0.0025);
     else if (mode === "orbit") orbitFree(-dx * 0.005, -dy * 0.005);
@@ -72,24 +108,14 @@ export const attachPicture = () => {
     S.viewMoved = true;
   };
   canvas.addEventListener("pointerdown", (e) => {
+    clearHover();
     const compareMode = get().compareVideoMode;
     const p = get().preview;
-    const wantPan = !PHONE && e.button === 1 && (compareMode || p.zoom !== 100 || !S.tools?.free.on);
+    const wantPan = !PHONE && e.button === 1 && (compareMode || p.zoom !== 100 || !get().free);
     if (wantPan) e.preventDefault();
-    if (
-      !wantPan &&
-      compareMode &&
-      (!activeCompareVideo() || get().compareVideo.status === "error")
-    )
+    if (!wantPan && compareMode && (!activeCompareVideo() || get().compareVideo.status === "error"))
       return;
-    if (
-      !wantPan &&
-      !compareMode &&
-      e.button === 0 &&
-      e.altKey &&
-      S.tools?.free.on &&
-      !get().cameraPick
-    )
+    if (!wantPan && !compareMode && e.button === 0 && e.altKey && get().free && !get().cameraPick)
       return;
     const prev = gesture;
     const next = stepViewport(gesture, {
@@ -99,7 +125,7 @@ export const attachPicture = () => {
       button: e.button,
       x: e.clientX,
       y: e.clientY,
-      free: !compareMode && !!S.tools?.free.on,
+      free: !compareMode && get().free,
       shiftKey: e.shiftKey,
       drawOnLeft: compareMode,
       ...(wantPan ? { pan: { panX: p.panX, panY: p.panY } } : {}),
@@ -111,7 +137,7 @@ export const attachPicture = () => {
       return;
     }
     gesture = next.gesture;
-    if (!wantPan && !compareMode && S.tools?.free.on) rememberFreeView();
+    if (!wantPan && !compareMode && get().free) rememberFreeView();
     if (next.capture)
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -140,25 +166,25 @@ export const attachPicture = () => {
         canvas.setPointerCapture(step.startSketchFrom.pointerId);
       } catch {}
       sketch.start(e, step.startSketchFrom);
-      hover(null);
+      clearHover();
       return;
     }
     if (step.startCamDragFrom) {
       if (
-        !S.tools?.free.on &&
+        !get().free &&
         (startPageDrag(step.startCamDragFrom, e, frac(step.startCamDragFrom)) ||
           startTextDrag(step.startCamDragFrom, e, frac(step.startCamDragFrom)))
       ) {
         gesture = IDLE_VIEWPORT_GESTURE;
-        hover(null);
+        clearHover();
         return;
       }
-      if (!S.tools?.free.on && S.tools && !PHONE) engine.setFree(true, true);
-      if (S.tools?.free.on) rememberFreeView();
+      if (!get().free && S.tools && !PHONE) engine.setFree(true, true);
+      if (get().free) rememberFreeView();
       try {
         canvas.setPointerCapture(step.startCamDragFrom.pointerId);
       } catch {}
-      hover(null);
+      clearHover();
       if (gesture.kind === "cam_drag") {
         stepCamDrag(
           gesture.mode,
@@ -176,8 +202,15 @@ export const attachPicture = () => {
       stepCamDrag(gesture.mode, e.clientX - prev.x, e.clientY - prev.y);
       return;
     }
-    if (!get().compareVideoMode && e.pointerType === "mouse" && !PHONE && !gizmoBusy())
-      hover(pickAt(...frac(e)));
+    if (
+      !S.playing &&
+      !get().compareVideoMode &&
+      e.pointerType === "mouse" &&
+      !PHONE &&
+      !gizmoBusy() &&
+      gesture.kind === "idle"
+    )
+      scheduleHoverPick(e.clientX, e.clientY);
   });
   const tappedAt = (x: number, y: number, e: MouseEvent) => {
     if (get().compareVideoMode) {
@@ -193,7 +226,7 @@ export const attachPicture = () => {
     }
     if (!S.render || Math.hypot(e.clientX - x, e.clientY - y) > 4) return null;
     if (S.playing) setPlaying(false);
-    void engine.render(S.t);
+    if (S.dirty || S.viewMoved) void engine.render(S.t);
     return frac(e);
   };
   const pinCompareNote = (x: number, y: number, e: MouseEvent) => {
@@ -291,7 +324,7 @@ export const attachPicture = () => {
     if (pickFocus === null) return false;
     set({ pickFocus: null });
     if (pickFocus === "free") {
-      if (!S.tools?.free.on) return true;
+      if (!get().free) return true;
       const measured = measureFocusAt(at);
       if (measured) {
         setFreeFocus(measured.focusDist);
@@ -303,11 +336,11 @@ export const attachPicture = () => {
     }
     const idx = findCameraKeyIndex(pickFocus, SAME);
     if (idx < 0 || keys[idx]?.locked) return true;
-    if (S.tools?.free.on) engine.setFree(false);
+    if (get().free) engine.setFree(false);
     const frameTime = cameraKeySampleTime(idx);
     void engine.render(frameTime, () => {
       const currentIdx = findCameraKeyIndex(pickFocus, SAME);
-      if (currentIdx < 0 || keys[currentIdx]?.locked || S.tools?.free.on) return;
+      if (currentIdx < 0 || keys[currentIdx]?.locked || get().free) return;
       const measured = measureFocusAt(at);
       if (measured) {
         setFocus(currentIdx, measured.focusDist);
@@ -343,7 +376,7 @@ export const attachPicture = () => {
   });
   addEventListener("pointercancel", cancelPointer);
   canvas.addEventListener("lostpointercapture", cancelPointer);
-  canvas.addEventListener("pointerleave", () => hover(null));
+  canvas.addEventListener("pointerleave", clearHover);
   window.addEventListener(
     "keydown",
     (e) => {
@@ -382,7 +415,7 @@ export const attachPicture = () => {
   addEventListener(
     "keydown",
     (e) => {
-      if (!S.tools?.free.on || get().freeLocked || get().modal !== null) return;
+      if (!get().free || get().freeLocked || get().modal !== null) return;
       if (
         e.target instanceof HTMLElement &&
         (e.target.closest(
@@ -405,6 +438,7 @@ export const attachPicture = () => {
   );
   addEventListener("keyup", (e) => flight.release(e.code));
   addEventListener("blur", () => {
+    clearHover();
     flight.clear();
     const res = stepViewport(gesture, { type: "blur" });
     gesture = res.gesture;
@@ -423,7 +457,7 @@ export const attachPicture = () => {
         changePreview({ zoom });
         return;
       }
-      if (!S.tools?.free.on) return;
+      if (!get().free) return;
       e.preventDefault();
       if (get().freeLocked) return;
       if (e.timeStamp - lastWheel > 250) rememberFreeView();
@@ -433,7 +467,7 @@ export const attachPicture = () => {
     { passive: false },
   );
   canvas.addEventListener("click", (e) => {
-    if (e.button === 0 && e.altKey && S.tools?.free.on && !get().cameraPick) {
+    if (e.button === 0 && e.altKey && get().free && !get().cameraPick) {
       if (get().freeLocked) return;
       const [x, y] = frac(e),
         t = S.t;

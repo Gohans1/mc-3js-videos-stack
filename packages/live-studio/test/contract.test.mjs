@@ -250,6 +250,7 @@ test("velocity and text timelines validate accents, annotation shapes, presets, 
       items: [
         {
           kind: "text",
+          preset: null,
           from: 0,
           to: 3,
           text: "ACT I",
@@ -266,22 +267,9 @@ test("velocity and text timelines validate accents, annotation shapes, presets, 
   );
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
-      defaults: { color: "#FFFFFF" },
-      items: [
-        {
-          from: 0,
-          to: 1.5,
-          text: "ok",
-          weight: 700,
-          stroke: { color: "#000000", width: 4, join: "miter", miterLimit: 4 },
-          shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
-          safeArea: { bottom: 0.18 },
-        },
-        { from: 1.5, to: 2.5, text: "edge", safeArea: false, shadow: false, stroke: null },
-      ],
+      items: [{ kind: "text", preset: null, from: 0, to: 2, in: { fx: "inkIn", stagger: 1.4 } }],
     }).success,
-    true,
+    false,
   );
   for (const bad of [
     { items: [{ kind: "", from: 0, to: 2 }] },
@@ -292,7 +280,7 @@ test("velocity and text timelines validate accents, annotation shapes, presets, 
     assert.equal(TextTimeline.safeParse(bad).success, false);
   const held = (hold) =>
     TextTimeline.safeParse({
-      items: [{ kind: "text", from: 0, to: 2, in: { fx: "counter", len: 1, hold } }],
+      items: [{ kind: "text", preset: null, from: 0, to: 2, in: { fx: "counter", len: 1, hold } }],
     }).success;
   assert.deepEqual([held(2), held(0), held(2.5)], [true, false, false]);
 });
@@ -486,5 +474,153 @@ test("cam keys & shots accept optics/hits/look/focus targets and contract-keys m
   assert.match(
     checkFilm(film(), drew, camAt("Steve.hed"), "custom/cam.json").join(),
     /custom\/cam\.json \[0\]\.focus.*did you mean "Steve\.head"/s,
+  );
+});
+
+test("handheld schema accepts preset or kind and requires at least one", () => {
+  const key = (extra) => ({ t: 0, p: [0, 1.5, 4], l: [0, 1, 0], ...extra });
+  assert.equal(
+    CamTimeline.safeParse([key({ handheld: { kind: "THE_CLOSEUP", amount: 0.4 } })]).success,
+    true,
+  );
+  assert.equal(CamTimeline.safeParse([key({ handheld: { amount: 0.4 } })]).success, false);
+});
+
+test("checkFilm resolves object-labeled focus targets via findTarget and reports custom camTimeline path", () => {
+  const chest = {
+    isObject3D: true,
+    name: "ChestNode",
+    children: [],
+    getObjectByName: () => null,
+  };
+  const room = {
+    isObject3D: true,
+    children: [chest],
+    getObjectByName: (n) => (n === "ChestNode" ? chest : null),
+  };
+  chest.parent = room;
+  const sceneObj = { isObject3D: true, children: [room], getObjectByName: () => null };
+  room.parent = sceneObj;
+  const camKey = { t: 0, p: [0, 1.5, 4], l: [0, 1, 0], focus: "Chest" };
+  assert.deepEqual(
+    checkFilm(film(), draw({ scene: sceneObj, objects: [[chest, "Chest"]] }), [camKey]),
+    [],
+  );
+  assert.deepEqual(
+    checkFilm(film(), draw({ scene: sceneObj, objects: [chest] }), [
+      { ...camKey, focus: "ChestNode" },
+    ]),
+    [],
+  );
+  assert.match(
+    checkFilm(
+      film(),
+      draw({ scene: sceneObj, objects: [[chest, "Chest"]] }),
+      [{ ...camKey, focus: "Cheest" }],
+      "custom/cam.json",
+    ).join(),
+    /custom\/cam\.json \[0\]\.focus/,
+  );
+});
+
+test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles while allowing layout tweaks and preset: null non-subtitle graphics", () => {
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      defaults: { y: 0.762 },
+      items: [
+        { from: 0, to: 1.5, text: "it was strange", x: 0.48, size: 72, safeArea: { bottom: 0.18 } },
+        { from: 1.5, to: 2.5, text: "edge", safeArea: false },
+        {
+          kind: "text",
+          preset: null,
+          from: 2.5,
+          to: 4.0,
+          text: "FLOAT ARM",
+          at: [1, 2, 3],
+          font: "mono",
+          weight: 700,
+          stroke: { color: "#000000", width: 4, join: "miter", miterLimit: 4 },
+          shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
+          background: { color: "#142939", opacity: 0.84 },
+        },
+        {
+          kind: "text",
+          preset: null,
+          from: 4.0,
+          to: 5.0,
+          text: "MISSING",
+          shadow: false,
+          stroke: null,
+        },
+        { kind: "arrow", from: 4.0, to: 5.0, color: "#ffdc53" },
+      ],
+    }).success,
+    true,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [{ from: 0, to: 1, text: "missing kind without preset or defaults" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [
+        { kind: "text", from: 0, to: 1, text: "un-preset subtitle", font: "dm-sans", size: 78 },
+      ],
+    }).success,
+    false,
+  );
+  for (const bad of ["clean-caption", "doc-lower-third", "my-custom-sub"]) {
+    assert.equal(
+      TextTimeline.safeParse({ preset: bad, items: [{ from: 0, to: 1, text: "hi" }] }).success,
+      false,
+    );
+    assert.equal(
+      TextTimeline.safeParse({
+        items: [{ kind: "text", preset: bad, from: 0, to: 1, text: "hi" }],
+      }).success,
+      false,
+    );
+  }
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      defaults: { color: "#FFEEAA" },
+      items: [{ from: 0, to: 1, text: "hi" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      items: [{ from: 0, to: 1, text: "hi", font: "manrope" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      items: [{ from: 0, to: 1, text: "hi", stroke: { color: "#111", width: 9 } }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [
+        { kind: "text", preset: null, from: 0, to: 1, text: "bad join", stroke: { join: "sharp" } },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [
+        { kind: "text", from: 0, to: 1, text: "3D label", at: [0, 1, 2], font: "mono" },
+        { kind: "text", from: 0, to: 1, text: "decor", read: false, font: "mono" },
+      ],
+    }).success,
+    true,
   );
 });

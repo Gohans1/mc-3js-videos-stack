@@ -15,13 +15,19 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { createApi } from "../src/api.mjs";
-import { compareHitForPoint, inferCompareLayout } from "../src/compare-video-meta.ts";
+import {
+  compareHitForPoint,
+  inferCompareLayout,
+  pickDefaultLiteVideo,
+} from "../src/compare-video-meta.ts";
 import {
   classifyCompareVideo,
+  compareVideosFingerprint,
   listCompareVideos,
   resolveCompareVideoFile,
 } from "../src/compare-videos.mjs";
 import { openFilm } from "../src/film.mjs";
+import { renderIdentity, writeRenderEvidence } from "../src/video.mjs";
 
 const STUDIO = resolve(import.meta.dir, "..");
 const tempDirs = [];
@@ -124,6 +130,48 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
     mkdirSync(join(ls, "renders"), { recursive: true });
     writeFileSync(join(ls, "renders/draft.mp4"), "draft");
     assert.equal(listCompareVideos(ls).defaultPath, "renders/draft.mp4");
+  });
+
+  test("retains saved comparisons but prefers the current render when their input changes", () => {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, "renders/reference"), { recursive: true });
+    mkdirSync(join(dir, "src"));
+    const ours = "renders/draft.mp4";
+    const saved = "renders/reference/saved.mp4";
+    const legacy = "renders/reference/ref_vs_draft.mp4";
+    for (const [path, time] of [
+      [ours, 1000],
+      [saved, 2000],
+      [legacy, 3000],
+    ]) {
+      writeFileSync(join(dir, path), "video");
+      utimesSync(join(dir, path), time, time);
+    }
+    writeRenderEvidence(join(dir, saved), {
+      compareLayout: "hstack",
+      compareOurs: {
+        path: process.platform === "win32" ? "renders/DRAFT.mp4" : ours,
+        ...renderIdentity(join(dir, ours)),
+      },
+    });
+    const original = listCompareVideos(dir);
+    assert.equal(original.defaultPath, legacy);
+    assert.equal(original.videos.find((v) => v.path === saved).staleReason, undefined);
+    const initial = compareVideosFingerprint(dir);
+
+    writeFileSync(join(dir, "src/scene.ts"), "new scene");
+    const edited = listCompareVideos(dir);
+    assert.match(edited.videos.find((v) => v.path === saved).staleReason, /src\/scene\.ts/);
+    assert.notEqual(compareVideosFingerprint(dir), initial);
+
+    writeFileSync(join(dir, ours), "new render");
+    const updated = listCompareVideos(dir);
+    for (const path of [legacy, saved]) {
+      assert.match(updated.videos.find((v) => v.path === path).staleReason, /draft\.mp4/);
+      assert.equal(resolveCompareVideoFile(dir, path).ok, true);
+    }
+    assert.equal(updated.defaultPath, ours);
+    assert.equal(pickDefaultLiteVideo(updated.videos), ours);
   });
 
   test("infers layout and describes compare pin hits with REF/OURS awareness", () => {
@@ -468,6 +516,24 @@ describe("/api/compare-videos endpoints", () => {
       writeFileSync(join(dir, "references/ref.mp4"), "new reference");
       await waitCompareCount(beforeRefCount + 1);
       assert.ok(countCmp() > beforeRefCount);
+
+      const chunk = "renders/chunks/c0.mp4";
+      mkdirSync(join(dir, "renders/chunks"), { recursive: true });
+      writeFileSync(join(dir, chunk), "first chunk");
+      const compare = "renders/reference/ref_vs_c0.mp4";
+      writeFileSync(join(dir, compare), "comparison with tracked chunk");
+      writeRenderEvidence(join(dir, compare), {
+        compareLayout: "hstack",
+        compareOurs: { path: chunk, ...renderIdentity(join(dir, chunk)) },
+      });
+      await waitCompareCount(countCmp() + 1);
+      const beforeChunkCount = countCmp();
+      writeFileSync(join(dir, chunk), "replacement chunk with different bytes");
+      await waitCompareCount(beforeChunkCount + 1);
+      assert.match(
+        listCompareVideos(dir).videos.find((v) => v.path === compare).staleReason,
+        /chunks\/c0\.mp4/,
+      );
     } finally {
       film.stop();
     }

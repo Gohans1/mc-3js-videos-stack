@@ -120,7 +120,7 @@ def _allowed_out_roots(cwd_root):
         pkg = parent / "package.json"
         if pkg.is_file():
             try:
-                data = json.loads(pkg.read_text(encoding="utf8"))
+                data = json.loads(pkg.read_text(encoding="utf-8-sig"))
                 if isinstance(data, dict) and isinstance(data.get("live-studio"), dict):
                     roots.append(parent.resolve())
                     break
@@ -603,9 +603,9 @@ if args:
             usage(f"cut {n} is at {c:.2f} s, outside {video} (film seconds {start:g}-{seconds(picture_to)})")
         secs = [min(max(c + d, picture_from), end) for d in (-0.25, -0.15, -0.05, 0.05, 0.15, 0.35)]
         try:
-            conf = json.loads(Path("package.json").read_text(encoding="utf8")).get("live-studio", {}) if Path("package.json").exists() else {}
+            conf = json.loads(Path("package.json").read_text(encoding="utf-8-sig")).get("live-studio", {}) if Path("package.json").exists() else {}
             rows_file = conf.get("shotsTimeline") if isinstance(conf, dict) else None
-            rows = json.loads(Path(rows_file).read_text(encoding="utf8")) if isinstance(rows_file, str) and Path(rows_file).exists() else None
+            rows = json.loads(Path(rows_file).read_text(encoding="utf-8-sig")) if isinstance(rows_file, str) and Path(rows_file).exists() else None
         except (ValueError, OSError):
             rows_file, rows = None, None
         meet = ""

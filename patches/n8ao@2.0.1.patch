@@ -1,5 +1,5 @@
 diff --git a/dist/N8AO.js b/dist/N8AO.js
-index a2a4d6ddeb97c717e1f9f4175ba1bd1414bdad25..f32d9cfd374e1f19b7620261727860c1a665d7ee 100644
+index a2a4d6dd..d96dc15a 100644
 --- a/dist/N8AO.js
 +++ b/dist/N8AO.js
 @@ -1500,9 +1500,6 @@ const $ff9437d9c7577f11$export$156f6a58f569aa09 = $ff9437d9c7577f11$var$version
@@ -12,8 +12,435 @@ index a2a4d6ddeb97c717e1f9f4175ba1bd1414bdad25..f32d9cfd374e1f19b7620261727860c1
  } : class extends $5Whe3$WebGLRenderTarget {
      constructor(width = 1, height = 1, count = 1, options = {}){
          super(width, height, options);
+@@ -1877,43 +1874,68 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
+         }
+     }
+     renderTransparency(renderer) {
++        const opaqueToHide = this._opaqueToHide || (this._opaqueToHide = []);
++        const dwFalse = this._dwFalse || (this._dwFalse = []);
++        const dwTrue = this._dwTrue || (this._dwTrue = []);
++        opaqueToHide.length = 0;
++        dwFalse.length = 0;
++        dwTrue.length = 0;
++        let hasDWFalse = false;
++        let hasDWTrue = false;
++        this.scene.traverseVisible((obj)=>{
++            const mat = obj.material;
++            if (!mat) return;
++            const isDWFalse = Boolean(mat.transparent && !mat.depthWrite && !obj.userData.treatAsOpaque || obj.userData.cannotReceiveAO);
++            const isDWTrue = Boolean(mat.transparent && mat.depthWrite && !obj.userData.treatAsOpaque);
++            if (isDWFalse) hasDWFalse = true;
++            if (isDWTrue) hasDWTrue = true;
++            if (isDWFalse && !isDWTrue) dwFalse.push(obj);
++            else if (isDWTrue && !isDWFalse) dwTrue.push(obj);
++            else if (!isDWFalse && !isDWTrue) opaqueToHide.push(obj);
++        });
+         const oldBackground = this.scene.background;
+-        const oldClearColor = renderer.getClearColor(new $5Whe3$Color());
++        const oldClearColor = renderer.getClearColor(this._tmpClearColor || (this._tmpClearColor = new $5Whe3$Color()));
+         const oldClearAlpha = renderer.getClearAlpha();
+-        const oldVisibility = new Map();
+         const oldAutoClearDepth = renderer.autoClearDepth;
+-        this.scene.traverse((obj)=>{
+-            oldVisibility.set(obj, obj.visible);
+-        });
+-        // Override the state
++        const oldShadowAutoUpdate = renderer.shadowMap.autoUpdate;
++        const zeroColor = this._zeroColor || (this._zeroColor = new $5Whe3$Color(0, 0, 0));
+         this.scene.background = null;
+         renderer.autoClearDepth = false;
+-        renderer.setClearColor(new $5Whe3$Color(0, 0, 0), 0);
+-        this.depthCopyPass.material.uniforms.depthTexture.value = this.depthTexture;
+-        this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === (0, $05f6997e4b65da14$export$ed4ee5d1e55474a5).Reverse;
+-        // Render out transparent objects WITHOUT depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
+-        this.scene.traverse((obj)=>{
+-            if (obj.material) obj.visible = oldVisibility.get(obj) && (obj.material.transparent && !obj.material.depthWrite && !obj.userData.treatAsOpaque || !!obj.userData.cannotReceiveAO);
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-        // Render out transparent objects WITH depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+-        this.scene.traverse((obj)=>{
+-            if (obj.material) obj.visible = oldVisibility.get(obj) && obj.material.transparent && obj.material.depthWrite && !obj.userData.treatAsOpaque;
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-        // Restore
+-        this.scene.traverse((obj)=>{
+-            obj.visible = oldVisibility.get(obj);
+-        });
+-        renderer.setClearColor(oldClearColor, oldClearAlpha);
+-        this.scene.background = oldBackground;
+-        renderer.autoClearDepth = oldAutoClearDepth;
++        renderer.shadowMap.autoUpdate = false;
++        renderer.setClearColor(zeroColor, 0);
++        try {
++            if (hasDWFalse || hasDWTrue) {
++                for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = false;
++                this.depthCopyPass.material.uniforms.depthTexture.value = this.depthTexture;
++                this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === (0, $05f6997e4b65da14$export$ed4ee5d1e55474a5).Reverse;
++            }
++            renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
++            renderer.clear(true, true, true);
++            if (hasDWFalse) {
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = false;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++            renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
++            renderer.clear(true, true, true);
++            if (hasDWTrue) {
++                for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = false;
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++        } finally {
++            for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = true;
++            for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = true;
++            for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++            opaqueToHide.length = 0;
++            dwFalse.length = 0;
++            dwTrue.length = 0;
++            renderer.setClearColor(oldClearColor, oldClearAlpha);
++            this.scene.background = oldBackground;
++            renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.shadowMap.autoUpdate = oldShadowAutoUpdate;
++        }
+     }
+     configureSampleDependentPasses() {
+         this.configureAOPass(this.configuration.depthBufferType, this.camera.isOrthographicCamera);
+@@ -2641,43 +2663,68 @@ class $05f6997e4b65da14$export$2d57db20b5eb5e0a extends (0, $5Whe3$Pass) {
+         }
+     }
+     renderTransparency(renderer) {
++        const opaqueToHide = this._opaqueToHide || (this._opaqueToHide = []);
++        const dwFalse = this._dwFalse || (this._dwFalse = []);
++        const dwTrue = this._dwTrue || (this._dwTrue = []);
++        opaqueToHide.length = 0;
++        dwFalse.length = 0;
++        dwTrue.length = 0;
++        let hasDWFalse = false;
++        let hasDWTrue = false;
++        this.scene.traverseVisible((obj)=>{
++            const mat = obj.material;
++            if (!mat) return;
++            const isDWFalse = Boolean(mat.transparent && !mat.depthWrite && !obj.userData.treatAsOpaque || obj.userData.cannotReceiveAO);
++            const isDWTrue = Boolean(mat.transparent && mat.depthWrite && !obj.userData.treatAsOpaque);
++            if (isDWFalse) hasDWFalse = true;
++            if (isDWTrue) hasDWTrue = true;
++            if (isDWFalse && !isDWTrue) dwFalse.push(obj);
++            else if (isDWTrue && !isDWFalse) dwTrue.push(obj);
++            else if (!isDWFalse && !isDWTrue) opaqueToHide.push(obj);
++        });
+         const oldBackground = this.scene.background;
+-        const oldClearColor = renderer.getClearColor(new $5Whe3$Color());
++        const oldClearColor = renderer.getClearColor(this._tmpClearColor || (this._tmpClearColor = new $5Whe3$Color()));
+         const oldClearAlpha = renderer.getClearAlpha();
+-        const oldVisibility = new Map();
+         const oldAutoClearDepth = renderer.autoClearDepth;
+-        this.scene.traverse((obj)=>{
+-            oldVisibility.set(obj, obj.visible);
+-        });
+-        // Override the state
++        const oldShadowAutoUpdate = renderer.shadowMap.autoUpdate;
++        const zeroColor = this._zeroColor || (this._zeroColor = new $5Whe3$Color(0, 0, 0));
+         this.scene.background = null;
+         renderer.autoClearDepth = false;
+-        renderer.setClearColor(new $5Whe3$Color(0, 0, 0), 0);
+-        this.depthCopyPass.material.uniforms.depthTexture.value = this.beautyRenderTarget.depthTexture;
+-        this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === $05f6997e4b65da14$export$ed4ee5d1e55474a5.Reverse;
+-        // Render out transparent objects WITHOUT depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
+-        this.scene.traverse((obj)=>{
+-            if (obj.material) obj.visible = oldVisibility.get(obj) && (obj.material.transparent && !obj.material.depthWrite && !obj.userData.treatAsOpaque || !!obj.userData.cannotReceiveAO);
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-        // Render out transparent objects WITH depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+-        this.scene.traverse((obj)=>{
+-            if (obj.material) obj.visible = oldVisibility.get(obj) && obj.material.transparent && obj.material.depthWrite && !obj.userData.treatAsOpaque;
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-        // Restore
+-        this.scene.traverse((obj)=>{
+-            obj.visible = oldVisibility.get(obj);
+-        });
+-        renderer.setClearColor(oldClearColor, oldClearAlpha);
+-        this.scene.background = oldBackground;
+-        renderer.autoClearDepth = oldAutoClearDepth;
++        renderer.shadowMap.autoUpdate = false;
++        renderer.setClearColor(zeroColor, 0);
++        try {
++            if (hasDWFalse || hasDWTrue) {
++                for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = false;
++                this.depthCopyPass.material.uniforms.depthTexture.value = this.beautyRenderTarget.depthTexture;
++                this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === $05f6997e4b65da14$export$ed4ee5d1e55474a5.Reverse;
++            }
++            renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
++            renderer.clear(true, true, true);
++            if (hasDWFalse) {
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = false;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++            renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
++            renderer.clear(true, true, true);
++            if (hasDWTrue) {
++                for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = false;
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++        } finally {
++            for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = true;
++            for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = true;
++            for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++            opaqueToHide.length = 0;
++            dwFalse.length = 0;
++            dwTrue.length = 0;
++            renderer.setClearColor(oldClearColor, oldClearAlpha);
++            this.scene.background = oldBackground;
++            renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.shadowMap.autoUpdate = oldShadowAutoUpdate;
++        }
+     }
+     configureSampleDependentPasses() {
+         this.firstFrame();
+diff --git a/src/N8AOPass.js b/src/N8AOPass.js
+index 76280c21..8d18da3e 100644
+--- a/src/N8AOPass.js
++++ b/src/N8AOPass.js
+@@ -380,52 +380,71 @@ class N8AOPass extends Pass {
+         }
+     }
+     renderTransparency(renderer) {
++        const opaqueToHide = this._opaqueToHide || (this._opaqueToHide = []);
++        const dwFalse = this._dwFalse || (this._dwFalse = []);
++        const dwTrue = this._dwTrue || (this._dwTrue = []);
++        opaqueToHide.length = 0;
++        dwFalse.length = 0;
++        dwTrue.length = 0;
++        let hasDWFalse = false;
++        let hasDWTrue = false;
++        this.scene.traverseVisible((obj) => {
++            const mat = obj.material;
++            if (!mat) return;
++            const isDWFalse = Boolean((mat.transparent && !mat.depthWrite && !obj.userData.treatAsOpaque) || obj.userData.cannotReceiveAO);
++            const isDWTrue = Boolean(mat.transparent && mat.depthWrite && !obj.userData.treatAsOpaque);
++            if (isDWFalse) hasDWFalse = true;
++            if (isDWTrue) hasDWTrue = true;
++            if (isDWFalse && !isDWTrue) dwFalse.push(obj);
++            else if (isDWTrue && !isDWFalse) dwTrue.push(obj);
++            else if (!isDWFalse && !isDWTrue) opaqueToHide.push(obj);
++        });
+         const oldBackground = this.scene.background;
+-        const oldClearColor = renderer.getClearColor(new THREE.Color());
++        const oldClearColor = renderer.getClearColor(this._tmpClearColor || (this._tmpClearColor = new THREE.Color()));
+         const oldClearAlpha = renderer.getClearAlpha();
+-        const oldVisibility = new Map();
+         const oldAutoClearDepth = renderer.autoClearDepth;
+-        this.scene.traverse((obj) => {
+-            oldVisibility.set(obj, obj.visible);
+-        });
++        const oldShadowAutoUpdate = renderer.shadowMap.autoUpdate;
++        const zeroColor = this._zeroColor || (this._zeroColor = new THREE.Color(0, 0, 0));
+ 
+-        // Override the state
+         this.scene.background = null;
+         renderer.autoClearDepth = false;
+-        renderer.setClearColor(new THREE.Color(0, 0, 0), 0);
++        renderer.shadowMap.autoUpdate = false;
++        renderer.setClearColor(zeroColor, 0);
+ 
+-        this.depthCopyPass.material.uniforms.depthTexture.value = this.beautyRenderTarget.depthTexture;
+-        this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === DepthType.Reverse;
+-        // Render out transparent objects WITHOUT depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
+-        this.scene.traverse((obj) => {
+-            if (obj.material) {
+-                obj.visible = oldVisibility.get(obj) && ((obj.material.transparent && !obj.material.depthWrite && !obj.userData.treatAsOpaque) || !!obj.userData.cannotReceiveAO);
++        try {
++            if (hasDWFalse || hasDWTrue) {
++                for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = false;
++                this.depthCopyPass.material.uniforms.depthTexture.value = this.beautyRenderTarget.depthTexture;
++                this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === DepthType.Reverse;
+             }
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-
+-        // Render out transparent objects WITH depth write
+-
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+-        this.scene.traverse((obj) => {
+-            if (obj.material) {
+-                obj.visible = oldVisibility.get(obj) && obj.material.transparent && obj.material.depthWrite && !obj.userData.treatAsOpaque;
++            renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
++            renderer.clear(true, true, true);
++            if (hasDWFalse) {
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = false;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
+             }
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+ 
+-        // Restore
+-        this.scene.traverse((obj) => {
+-            obj.visible = oldVisibility.get(obj);
+-        });
+-        renderer.setClearColor(oldClearColor, oldClearAlpha);
+-        this.scene.background = oldBackground;
+-        renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
++            renderer.clear(true, true, true);
++            if (hasDWTrue) {
++                for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = false;
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++        } finally {
++            for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = true;
++            for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = true;
++            for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++            opaqueToHide.length = 0;
++            dwFalse.length = 0;
++            dwTrue.length = 0;
++            renderer.setClearColor(oldClearColor, oldClearAlpha);
++            this.scene.background = oldBackground;
++            renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.shadowMap.autoUpdate = oldShadowAutoUpdate;
++        }
+     }
+     configureSampleDependentPasses() {
+         this.firstFrame();
+diff --git a/src/N8AOPostPass.js b/src/N8AOPostPass.js
+index 9a58e4d2..68ccd3fc 100644
+--- a/src/N8AOPostPass.js
++++ b/src/N8AOPostPass.js
+@@ -379,52 +379,71 @@ class N8AOPostPass extends Pass {
+         }
+     }
+     renderTransparency(renderer) {
++        const opaqueToHide = this._opaqueToHide || (this._opaqueToHide = []);
++        const dwFalse = this._dwFalse || (this._dwFalse = []);
++        const dwTrue = this._dwTrue || (this._dwTrue = []);
++        opaqueToHide.length = 0;
++        dwFalse.length = 0;
++        dwTrue.length = 0;
++        let hasDWFalse = false;
++        let hasDWTrue = false;
++        this.scene.traverseVisible((obj) => {
++            const mat = obj.material;
++            if (!mat) return;
++            const isDWFalse = Boolean((mat.transparent && !mat.depthWrite && !obj.userData.treatAsOpaque) || obj.userData.cannotReceiveAO);
++            const isDWTrue = Boolean(mat.transparent && mat.depthWrite && !obj.userData.treatAsOpaque);
++            if (isDWFalse) hasDWFalse = true;
++            if (isDWTrue) hasDWTrue = true;
++            if (isDWFalse && !isDWTrue) dwFalse.push(obj);
++            else if (isDWTrue && !isDWFalse) dwTrue.push(obj);
++            else if (!isDWFalse && !isDWTrue) opaqueToHide.push(obj);
++        });
+         const oldBackground = this.scene.background;
+-        const oldClearColor = renderer.getClearColor(new THREE.Color());
++        const oldClearColor = renderer.getClearColor(this._tmpClearColor || (this._tmpClearColor = new THREE.Color()));
+         const oldClearAlpha = renderer.getClearAlpha();
+-        const oldVisibility = new Map();
+         const oldAutoClearDepth = renderer.autoClearDepth;
+-        this.scene.traverse((obj) => {
+-            oldVisibility.set(obj, obj.visible);
+-        });
++        const oldShadowAutoUpdate = renderer.shadowMap.autoUpdate;
++        const zeroColor = this._zeroColor || (this._zeroColor = new THREE.Color(0, 0, 0));
+ 
+-        // Override the state
+         this.scene.background = null;
+         renderer.autoClearDepth = false;
+-        renderer.setClearColor(new THREE.Color(0, 0, 0), 0);
+-
+-        this.depthCopyPass.material.uniforms.depthTexture.value = this.depthTexture;
+-        this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === DepthType.Reverse;
+-        // Render out transparent objects WITHOUT depth write
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
+-        this.scene.traverse((obj) => {
+-            if (obj.material) {
+-                obj.visible = oldVisibility.get(obj) && ((obj.material.transparent && !obj.material.depthWrite && !obj.userData.treatAsOpaque) || !!obj.userData.cannotReceiveAO);
++        renderer.shadowMap.autoUpdate = false;
++        renderer.setClearColor(zeroColor, 0);
++
++        try {
++            if (hasDWFalse || hasDWTrue) {
++                for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = false;
++                this.depthCopyPass.material.uniforms.depthTexture.value = this.depthTexture;
++                this.depthCopyPass.material.uniforms.reverseDepthBuffer.value = this.configuration.depthBufferType === DepthType.Reverse;
+             }
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+-
+-        // Render out transparent objects WITH depth write
+-
+-        renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+-        this.scene.traverse((obj) => {
+-            if (obj.material) {
+-                obj.visible = oldVisibility.get(obj) && obj.material.transparent && obj.material.depthWrite && !obj.userData.treatAsOpaque;
++            renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
++            renderer.clear(true, true, true);
++            if (hasDWFalse) {
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = false;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
+             }
+-        });
+-        renderer.clear(true, true, true);
+-        this.depthCopyPass.render(renderer);
+-        renderer.render(this.scene, this.camera);
+ 
+-        // Restore
+-        this.scene.traverse((obj) => {
+-            obj.visible = oldVisibility.get(obj);
+-        });
+-        renderer.setClearColor(oldClearColor, oldClearAlpha);
+-        this.scene.background = oldBackground;
+-        renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
++            renderer.clear(true, true, true);
++            if (hasDWTrue) {
++                for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = false;
++                for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++                this.depthCopyPass.render(renderer);
++                renderer.render(this.scene, this.camera);
++            }
++        } finally {
++            for (let i = 0; i < opaqueToHide.length; i++) opaqueToHide[i].visible = true;
++            for (let i = 0; i < dwFalse.length; i++) dwFalse[i].visible = true;
++            for (let i = 0; i < dwTrue.length; i++) dwTrue[i].visible = true;
++            opaqueToHide.length = 0;
++            dwFalse.length = 0;
++            dwTrue.length = 0;
++            renderer.setClearColor(oldClearColor, oldClearAlpha);
++            this.scene.background = oldBackground;
++            renderer.autoClearDepth = oldAutoClearDepth;
++            renderer.shadowMap.autoUpdate = oldShadowAutoUpdate;
++        }
+     }
+     configureSampleDependentPasses() {
+         this.configureAOPass(this.configuration.depthBufferType, this.camera.isOrthographicCamera);
 diff --git a/src/compat.js b/src/compat.js
-index 534b800c2dcdf50513bd3378d1b26716067f66c3..4e534f84c3d2b5590de46272b8b51cb8f6026ad1 100644
+index 534b800c..4e534f84 100644
 --- a/src/compat.js
 +++ b/src/compat.js
 @@ -11,9 +11,6 @@ export const WebGLMultipleRenderTargetsCompat =

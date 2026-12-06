@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -16,11 +17,13 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { parseArgs } from "node:util";
 
 import { cliArgs, numberArg, secondArg } from "../../packages/live-studio/src/cli.mjs";
+import { isCompareInputPath } from "../../packages/live-studio/src/compare-videos.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
 import {
   filmPicture,
   filmVideo,
   readRenderEvidence,
+  renderIdentity,
   reviewFile,
   writeRenderEvidence,
 } from "../../packages/live-studio/src/video.mjs";
@@ -40,7 +43,7 @@ Exit 0: wrote video; 1: encoding, publishing or timeout failed (prior output unt
 next: use the timecoded copy to extract single-source stills for analyze-ref-video; keep references/ clean`;
 
 const SIDEBYSIDE_HELP = `Tile a reference video and a remake into one synced video with REF/OURS headers and a shared black timecode bar for local review.
-  bun run reference sidebyside <reference> <remake> [--out <file>] [--start <sec> | --range <from,to>] [--audio ours|ref|none] [--layout auto|hstack|vstack] [--short-edge 720 | --full] [--crf 22] [--minutes 10]
+  bun run reference sidebyside <reference> <remake> [--out <file>] [--start <sec> | --range <from,to>] [--audio ours|ref|none] [--layout auto|hstack|vstack] [--short-edge 720 | --full] [--crf 22] [--minutes 10] [--allow-no-blur]
 Writes an H.264 .mp4 copy without touching either source. Strips a film draft's bottom studio bar before tiling. Full comparisons pad a shorter clip with black to show duration mismatch.
 Auto-aligns film spans (renders/span_<a>-<b>.mp4) and chunks (renders/chunks/cNN.mp4) to their matching window in <reference> with true film timecode; pass --start to override.
 Default output: renders/reference/<ref-name>_vs_<remake-name>.mp4.
@@ -53,14 +56,18 @@ Default output: renders/reference/<ref-name>_vs_<remake-name>.mp4.
   --full             Keep native panel resolution (disables --short-edge downscaling).
   --crf <N>          H.264 quality factor 0-51 (default 22).
   --minutes <N>      Stop FFmpeg after N minutes (default 10, maximum 60).
-Exit 0: wrote video and review metadata; 1: encoding, publishing or timeout failed (prior video kept); 2: usage error.
+  --allow-no-blur    Accept a remake rendered with fewer than 8 shutter samples. Without it such a remake is refused with the render command
+                     that redoes it blurred: the side-by-side is what the creator watches, and the reference is filmed with motion blur.
+Exit 0: wrote video and review metadata; 1: encoding, publishing or timeout failed (prior video kept); 2: usage error, or fewer than 8 shutter samples.
 next: press V (or click Compare) in Studio — auto-loads renders/reference/*_vs_*.mp4. For AI review, run reference frames on the two sources.`;
 
 const FRAME_BATCH_LIMIT = 450;
+const RELIST_BATCH_SIZE = 150;
 
 const FRAMES_HELP = `Export timecoded JPEGs and ready-to-upload absolute-path file lists for AI review.
   bun run reference frames <video> [--range <from,to>] [--fps 15] [--label REFERENCE] [--batch-size ${FRAME_BATCH_LIMIT}] [--short-edge 720 | --full] [--out <folder>] [--minutes 10]
   bun run reference frames <reference> <remake> [--out <folder>] [--start <sec> | --range <from,to>] [--fps 15] [--batch-size ${FRAME_BATCH_LIMIT}] [--layout hstack|vstack|auto] [--short-edge 720 | --full] [--minutes 10]
+  bun run reference frames --relist <list.txt> [--batch-size ${RELIST_BATCH_SIZE}] [--out <folder>]
 Single-video mode burns a black timecode bar below the picture (ideal for analyze-ref-video or original renders): it auto-strips the studio draft bottom bar on canonical draft renders (renders/draft.mp4, renders/draft_video.mp4, renders/chunks/c<N>.mp4, renders/span_<from>-<to>.mp4) and auto-aligns canonical spans/chunks (including renders/final_chunks/c<N>.mp4) to their film-time start (--range takes film seconds; external, copied/renamed, and full-film videos start at 0, and non-canonical copies like renders/draft_v2.mp4 are not auto-cropped). Two-video mode uses the same span/chunk alignment and studio-bar crop as sidebyside (default layout: hstack, REF left, OURS right). Both modes warn on stderr if the rendered film input used --samples 1.
   --out <folder>     Parent folder for fresh run-* folders (default renders/reference/<name>_frames or <ref>_vs_<remake>_frames).
   --label <text>     Single-video mode: right-side bar label (default REFERENCE; pass "" to omit).
@@ -69,12 +76,56 @@ Single-video mode burns a black timecode bar below the picture (ideal for analyz
                      Omit --range on span_*.mp4 (auto-aligns without 30 fps 2-decimal rounding errors); floor the end to min(refEnd, remEnd).
   --fps <N|native>   Sample at up to N fps (integer 1-60, default 15), or keep all frames of the source/composite.
   --batch-size <N>   Maximum images per list (1-${FRAME_BATCH_LIMIT}, default ${FRAME_BATCH_LIMIT}).
+  --relist <file>    Split an existing JPEG list into new lists without decoding video. Defaults to ${RELIST_BATCH_SIZE} images per list, under a fresh relist-* folder beside the input list (or under --out).
   --short-edge <px>  Cap each panel's shorter side without upscaling (default 720); --full keeps native size.
   --minutes <N>      Stop FFmpeg after N minutes (default 10, maximum 60).
 Prints absolute paths to list.txt (one batch) or list-001.txt, list-002.txt, etc. Each line names one JPEG.
 Do not merge list.txt files across separate runs: every run writes f000001.jpg... and duplicate basenames fail upload.
 Exit 0: wrote a new batch folder; 1: export failed or timed out; 2: usage error. Earlier runs and sources stay intact.
 next: pass each list to AI Studio ask --batch --files-from <list>, or reuse it for another visual prompt`;
+
+function writeFrameLists(dir, images, batchSize) {
+  const batchCount = Math.ceil(images.length / batchSize);
+  const batchDigits = Math.max(3, String(batchCount).length);
+  const lists = [];
+  for (let i = 0; i < images.length; i += batchSize) {
+    const number = String(lists.length + 1).padStart(batchDigits, "0");
+    const list = join(dir, batchCount === 1 ? "list.txt" : `list-${number}.txt`);
+    writeFileSync(list, `${images.slice(i, i + batchSize).join("\n")}\n`, "utf8");
+    lists.push(list);
+  }
+  return lists;
+}
+
+function relistFrames(listPath, outPath, batchSize, usage) {
+  const input = resolve(listPath);
+  if (!statSync(input, { throwIfNoEntry: false })?.isFile())
+    usage(`No local JPEG list: ${listPath}`);
+  const images = readFileSync(input, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!images.length) usage(`No JPEG paths in ${listPath}`);
+  for (const path of images) {
+    if (
+      !isAbsolute(path) ||
+      !/\.jpe?g$/i.test(path) ||
+      !statSync(path, { throwIfNoEntry: false })?.isFile()
+    ) {
+      usage(`Expected an existing absolute JPEG path in ${listPath}: ${path}`);
+    }
+  }
+  if (new Set(images.map((file) => basename(file).toLowerCase())).size !== images.length) {
+    usage(`JPEG basenames must be unique in ${listPath}`);
+  }
+  const parent = outPath === undefined ? dirname(input) : resolve(outPath);
+  if (outPath !== undefined && !outPath.trim()) usage("--out needs a folder path");
+  if (existsSync(parent) && !statSync(parent).isDirectory()) usage("--out must be a folder");
+  mkdirSync(parent, { recursive: true });
+  const lists = writeFrameLists(mkdtempSync(join(parent, "relist-")), images, batchSize);
+  console.log(`relisted ${images.length} JPEGs in ${lists.length} batch(es)`);
+  for (const list of lists) console.log(list);
+}
 
 async function writeFrameBatches({
   runWorker,
@@ -107,18 +158,10 @@ async function writeFrameBatches({
     if (status !== 0) throw new Error(`ffmpeg failed (exit ${status})`);
     const images = readdirSync(runDir)
       .filter((file) => file.endsWith(".jpg"))
-      .sort();
+      .sort()
+      .map((file) => join(runDir, file));
     if (!images.length) throw new Error("no shared video frame in the selected range");
-    const batchCount = Math.ceil(images.length / batchSize);
-    const batchDigits = Math.max(3, String(batchCount).length);
-    const lists = [];
-    for (let i = 0; i < images.length; i += batchSize) {
-      const number = String(lists.length + 1).padStart(batchDigits, "0");
-      const list = join(runDir, batchCount === 1 ? "list.txt" : `list-${number}.txt`);
-      const paths = images.slice(i, i + batchSize).map((file) => join(runDir, file));
-      writeFileSync(list, `${paths.join("\n")}\n`, "utf8");
-      lists.push(list);
-    }
+    const lists = writeFrameLists(runDir, images, batchSize);
     completed = true;
     console.log(`wrote ${images.length} JPEGs at ${samplingFps} fps in ${lists.length} batch(es)`);
     for (const list of lists) console.log(list);
@@ -237,6 +280,17 @@ const computeBarTypography = (outW, barH, leftChars, rawRightText) => {
         ? `${rawRightText.slice(0, maxRightChars - 1)}…`
         : rawRightText;
   return { margin, fontSize, rightFontSize, rightText };
+};
+
+const REVIEW_SAMPLES = 8;
+
+const blurredRerender = (file) => {
+  const name = basename(file);
+  const span = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(name);
+  if (span) return `bun run render clip --span ${span[1]},${span[2]} --samples ${REVIEW_SAMPLES}`;
+  const chunk = /^c(\d+)\.mp4$/.exec(name);
+  if (chunk) return `bun run render clip --chunks ${Number(chunk[1])} --samples ${REVIEW_SAMPLES}`;
+  return `bun run render clip --samples ${REVIEW_SAMPLES}, then bun run mix renders/draft_video.mp4`;
 };
 
 const findRemakeContext = (file) => {
@@ -507,8 +561,8 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
       "--full",
       "--minutes N",
       ...(frames
-        ? ["--fps N|native", "--batch-size N", "--label text"]
-        : ["--audio mode", "--crf N"]),
+        ? ["--fps N|native", "--batch-size N", "--label text", "--relist file"]
+        : ["--audio mode", "--crf N", "--allow-no-blur"]),
     ],
     2,
     rawArgs,
@@ -525,10 +579,46 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
       full: { type: "boolean" },
       minutes: { type: "string" },
       ...(frames
-        ? { fps: { type: "string" }, "batch-size": { type: "string" }, label: { type: "string" } }
-        : { audio: { type: "string" }, crf: { type: "string" } }),
+        ? {
+            fps: { type: "string" },
+            "batch-size": { type: "string" },
+            label: { type: "string" },
+            relist: { type: "string" },
+          }
+        : {
+            audio: { type: "string" },
+            crf: { type: "string" },
+            "allow-no-blur": { type: "boolean" },
+          }),
     },
   });
+  const batchSize = frames
+    ? numberArg(
+        "--batch-size",
+        values["batch-size"] ??
+          String(values.relist === undefined ? FRAME_BATCH_LIMIT : RELIST_BATCH_SIZE),
+        {
+          min: 1,
+          max: FRAME_BATCH_LIMIT,
+          int: true,
+        },
+      )
+    : null;
+  if (values.relist !== undefined) {
+    if (
+      positionals.length ||
+      Object.keys(values).some((key) => !["relist", "batch-size", "out"].includes(key))
+    ) {
+      usage("--relist takes only --batch-size and --out");
+    }
+    try {
+      relistFrames(values.relist, values.out, batchSize, usage);
+    } catch (error) {
+      console.error(`${commandLabel}: ${error.message}`);
+      process.exit(1);
+    }
+    return;
+  }
   const singleSource = frames && positionals.length === 1;
   if (!singleSource && positionals.length !== 2) {
     usage(
@@ -562,13 +652,6 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
     frames && values.fps !== "native"
       ? numberArg("--fps", values.fps ?? "15", { min: 1, max: 60, int: true })
       : null;
-  const batchSize = frames
-    ? numberArg("--batch-size", values["batch-size"] ?? String(FRAME_BATCH_LIMIT), {
-        min: 1,
-        max: FRAME_BATCH_LIMIT,
-        int: true,
-      })
-    : null;
   const explicitStart = values.start !== undefined ? secondArg("--start", values.start) : null;
   let range = null;
   if (values.range !== undefined) {
@@ -724,6 +807,12 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
     );
   }
 
+  const captureInput = (full) => {
+    const path = relative(process.cwd(), full).replaceAll("\\", "/");
+    return isCompareInputPath(path) ? { path, ...renderIdentity(full) } : null;
+  };
+  const compareReferenceInput = frames ? null : captureInput(refSource);
+  const compareOurs = frames ? null : captureInput(remSource);
   const refInfo = probeVideoMedia(refSource);
   const remInfo = probeVideoMedia(remSource);
   if (refInfo.error || remInfo.error) {
@@ -732,6 +821,16 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
   }
 
   const remCtx = findRemakeContext(remSource);
+  if (
+    !frames &&
+    !values["allow-no-blur"] &&
+    remCtx.samples !== null &&
+    remCtx.samples < REVIEW_SAMPLES
+  ) {
+    usage(
+      `${basename(remSource)} was rendered with --samples ${remCtx.samples}: a side-by-side is for the creator to watch, so OURS needs the final's motion blur like the reference. Render it again with ${blurredRerender(remSource)}, or pass --allow-no-blur for a quick look`,
+    );
+  }
   const remPicture = remCtx.picture;
   const autoWindow =
     remCtx.meta && (remCtx.meta.kind === "span" || remCtx.meta.kind === "chunk")
@@ -949,6 +1048,8 @@ export async function runComparison(operation, rawArgs, { usage, runWorker }) {
       start: startSec,
       compareLayout: layout,
       compareAudio: pickedAudio.tag,
+      compareOurs,
+      compareReferenceInput,
       compareStudioStart: remakeOrigin + remakeSeek,
       compareReference:
         isAbsolute(relativeRef) || relativeRef.startsWith("..")

@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 
 import { cameraAt } from "film-stage/camera";
 
+import { divideCameraEase } from "../app/camera/camera-ease-split.ts";
 import {
   cameraKeyNavigation,
   cameraTailIndex,
@@ -21,6 +22,7 @@ import {
   stripInvalidMatchSpeed,
 } from "../app/camera/camera-edit.ts";
 import { mergeShotHits, repartitionAdjacentHits, splitShotHits } from "../app/camera/shot-hits.ts";
+import { bezierEaseFn, KNOWN_BEZIERS } from "../app/core/ease-math.ts";
 import { focusLimits } from "../app/picture/hud.ts";
 import { CamTimeline, problems, ShotsTimeline } from "../src/contract.ts";
 import { compactJson, openTimelineFile } from "../src/timeline_file.mjs";
@@ -28,6 +30,49 @@ import { compactJson, openTimelineFile } from "../src/timeline_file.mjs";
 const dir = mkdtempSync(join(tmpdir(), "studio-cam-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const key = (t, more = {}) => ({ t, p: [0, 1, 2], l: [0, 1, 3], ...more });
+
+test("splitting supported camera eases preserves the path and optics curves over both halves", () => {
+  const curves = [
+    "smooth",
+    ...Object.keys(KNOWN_BEZIERS).filter((name) => name !== "anticipate"),
+    [0.2, 0, 0.8, 1],
+    [0.4, 0.1, 0.6, 0.9],
+  ];
+  const easing = (ease) =>
+    bezierEaseFn(
+      Array.isArray(ease)
+        ? ease
+        : ease === "smooth"
+          ? [1 / 3, 2 / 15, 2 / 3, 13 / 15]
+          : KNOWN_BEZIERS[ease],
+    );
+  for (const ease of curves) {
+    for (const optics of ["glideOut", "softIn", [0.2, 0, 0.8, 1]]) {
+      for (const split of [0.07, 0.2, 0.33, 0.5, 0.67, 0.8, 0.96]) {
+        const parts = divideCameraEase(key(1, { ease, easeChannels: { dof: optics } }), split);
+        assert.ok(parts);
+        const channels = [
+          [ease, parts.left.ease, parts.right.ease],
+          [optics, parts.left.easeChannels.dof, parts.right.easeChannels.dof],
+        ];
+        for (const [original, left, right] of channels.map((set) => set.map(easing))) {
+          const joinAt = original(split);
+          for (let frame = 0; frame <= 50; frame++) {
+            const t = frame / 50;
+            const joined =
+              t <= split
+                ? joinAt * left(t / split)
+                : joinAt + (1 - joinAt) * right((t - split) / (1 - split));
+            assert.ok(
+              Math.abs(joined - original(t)) < 1e-9,
+              JSON.stringify({ ease, optics, split, t }),
+            );
+          }
+        }
+      }
+    }
+  }
+});
 
 test("camera keys: anchors and curves pass, keys out of time order or a curve past the frame don't", () => {
   assert.deepEqual(

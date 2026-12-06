@@ -19,14 +19,33 @@ const makePlaced = (id, t, shot, extra = {}) => ({
 
 describe("note-views-model", () => {
   test("boardTransition enforces note-state rules strictly", () => {
-    assert.equal(boardTransition("check", "done", false), "approve");
+    assert.equal(boardTransition("check", "done", false), null);
     assert.equal(boardTransition("check", "done", true), null);
-    assert.equal(boardTransition("check", "open", false), "feedback");
+    assert.equal(boardTransition("check", "open", false), null);
+    assert.equal(boardTransition("check", "open", true), "feedback");
     assert.equal(boardTransition("done", "open", false), "reopen");
     assert.equal(boardTransition("open", "done", false), null);
     assert.equal(boardTransition("open", "check", false), null);
     assert.equal(boardTransition("done", "check", false), null);
     assert.equal(boardTransition("check", "check", false), null);
+  });
+
+  test("mixed note views surface fixes waiting for a score ahead of ordinary notes", () => {
+    const fixedAt = "2026-11-10T10:00:00.000Z";
+    const waiting = makePlaced("fix", 20, 2, {
+      state: "check",
+      fixes: [{ what: "Adjusted", at: fixedAt }],
+    });
+    const ask = makePlaced("ask", 1, 1, {
+      state: "check",
+      fixes: [{ what: "Which?", at: fixedAt, ask: true }],
+    });
+    const open = makePlaced("open", 2, 1, { state: "open" });
+    const items = combineFilteredNotes({ check: [ask, waiting], open: [open], done: [] });
+    assert.deepEqual(
+      items.map(({ n }) => n.id),
+      ["fix", "ask", "open"],
+    );
   });
 
   test("packTimelineRows stacks nearby notes and keeps range pills within bounds near film end", () => {

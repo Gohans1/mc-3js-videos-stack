@@ -431,8 +431,43 @@ export const loadTrials = async (initial = false) => {
   for (const name in looks) looks[name].variant!.set(pickOf(name).set);
   if (S.playing || hasAudio()) await warmTrialAudio();
 };
+const sameOption = (a: SoundOption, b: SoundOption) => {
+  if (
+    a.id !== b.id ||
+    a.title !== b.title ||
+    a.source !== b.source ||
+    a.level !== b.level ||
+    a.scale !== b.scale ||
+    a.plain !== b.plain ||
+    a.off !== b.off
+  )
+    return false;
+  if (a.files === b.files) return true;
+  if (!a.files || !b.files || a.files.length !== b.files.length) return false;
+  for (let i = 0; i < a.files.length; i++) if (a.files[i] !== b.files[i]) return false;
+  return true;
+};
+
+const sameLaneGroup = (a: LaneGroup, b: LaneGroup) => {
+  if (a.title !== b.title || a.options.length !== b.options.length || a.spans.length !== b.spans.length)
+    return false;
+  for (let i = 0; i < a.options.length; i++) if (!sameOption(a.options[i], b.options[i])) return false;
+  for (let i = 0; i < a.spans.length; i++)
+    if (a.spans[i][0] !== b.spans[i][0] || a.spans[i][1] !== b.spans[i][1]) return false;
+  return true;
+};
+
+const sameLaneGroups = (a: Record<string, LaneGroup>, b: Record<string, LaneGroup>) => {
+  const keysA = Object.keys(a);
+  if (keysA.length !== Object.keys(b).length) return false;
+  for (const k of keysA) {
+    if (!Object.hasOwn(b, k) || !sameLaneGroup(a[k], b[k])) return false;
+  }
+  return true;
+};
+
 export const setLaneGroups = (groups: Record<string, LaneGroup>) => {
-  if (JSON.stringify(groups) === JSON.stringify(lanes)) {
+  if (sameLaneGroups(groups, lanes)) {
     lanes = groups;
     for (const n in groups) if (trials[n]) trials[n].audition = groups[n].audition;
     return;

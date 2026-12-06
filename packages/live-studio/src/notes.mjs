@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import {
   appendFileSync,
   closeSync,
@@ -19,6 +20,15 @@ import { applyChange, noteState, wholeNote } from "./note-state.mjs";
 
 const BACKUP_EVERY = 5 * 60e3;
 
+export const noteForRead = (n) => {
+  if (n?.compareVideo?.category !== "reference") return n;
+  const { shotName: _shotName, scene: _scene, srcT: _srcT, spoken: _spoken, context, ...note } = n;
+  if (!context || typeof context !== "object" || Array.isArray(context))
+    return { ...note, shot: null };
+  const { shot: _shot, voice: _voice, beats: _beats, ...playback } = context;
+  return { ...note, shot: null, context: playback };
+};
+
 const parseLine = (line) => {
   try {
     return JSON.parse(line);
@@ -26,11 +36,26 @@ const parseLine = (line) => {
     return null;
   }
 };
-const lines = (file) =>
-  (existsSync(file) ? readFileSync(file, "utf8") : "")
+const noteStamp = (file) => {
+  const st = statSync(file, { throwIfNoEntry: false });
+  return st?.isFile() ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+};
+
+const noteRowsCache = new Map();
+const lines = (file) => {
+  const stamp = noteStamp(file);
+  const hit = noteRowsCache.get(file);
+  if (hit && hit.stamp === stamp) return hit.rows;
+  const rows = (stamp === "missing" ? "" : readFileSync(file, "utf8"))
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map(parseLine);
+  if (noteRowsCache.size >= 16 && !noteRowsCache.has(file)) {
+    noteRowsCache.delete(noteRowsCache.keys().next().value);
+  }
+  noteRowsCache.set(file, { stamp, rows });
+  return rows;
+};
 
 export const readNoteRows = (project) => lines(join(project, "notes/notes.jsonl"));
 
@@ -80,16 +105,27 @@ export const readDeletedNotes = (project) =>
     .map(parseArchiveLine)
     .filter((note) => note !== undefined);
 
+const noteNumbersCache = new Map();
 export const noteNumbers = (project) => {
+  const notesFile = join(project, "notes/notes.jsonl");
+  const deletedFile = join(project, "notes/deleted.jsonl");
+  const stamp = `${noteStamp(notesFile)}|${noteStamp(deletedFile)}`;
+  const hit = noteNumbersCache.get(project);
+  if (hit && hit.stamp === stamp) return hit.map;
   const seen = new Map();
   for (const [notes, gone] of [
-    [readNoteRows(project), false],
-    [lines(join(project, "notes/deleted.jsonl")), true],
+    [lines(notesFile), false],
+    [lines(deletedFile), true],
   ])
     for (const n of notes)
       if (wholeNote(n) && !seen.has(n.id)) seen.set(n.id, { at: n.at ?? "", gone });
   const byAge = [...seen].toSorted(([, a], [, b]) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-  return new Map(byAge.map(([id, { gone }], i) => [id, { n: i + 1, gone }]));
+  const map = new Map(byAge.map(([id, { gone }], i) => [id, { n: i + 1, gone }]));
+  if (noteNumbersCache.size >= 16 && !noteNumbersCache.has(project)) {
+    noteNumbersCache.delete(noteNumbersCache.keys().next().value);
+  }
+  noteNumbersCache.set(project, { stamp, map });
+  return map;
 };
 export const findNote = (project, key) => {
   const numbers = noteNumbers(project);
@@ -106,8 +142,25 @@ export const createNotes = (project) => {
   const img = join(project, "notes/img");
   const deleted = join(project, "notes/deleted.jsonl");
   const backups = join(project, "renders/notes_backup");
-  for (const d of [dirname(file), img, backups]) mkdirSync(d, { recursive: true });
-  if (!existsSync(file)) writeFileSync(file, "");
+  const writeLock = join(project, ".studio/notes-write.sqlite");
+  for (const d of [dirname(file), img, backups, dirname(writeLock)])
+    mkdirSync(d, { recursive: true });
+  try {
+    writeFileSync(file, "", { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+
+  // Full Studio, Lite and the offline CLI share the JSONL. SQLite serializes writers across processes.
+  const withWriteLock = (mutate) => {
+    const db = new Database(writeLock, { create: true });
+    try {
+      db.run("PRAGMA busy_timeout = 1500");
+      return db.transaction(mutate).immediate();
+    } finally {
+      db.close();
+    }
+  };
 
   const parse = (f) =>
     (existsSync(f) ? readFileSync(f, "utf8") : "")
@@ -121,7 +174,14 @@ export const createNotes = (project) => {
           return [];
         }
       });
-  const read = () => parse(file);
+  let cachedRead = null;
+  const read = () => {
+    const stamp = noteStamp(file);
+    if (cachedRead && cachedRead.stamp === stamp) return cachedRead.rows;
+    const rows = parse(file);
+    cachedRead = { stamp, rows };
+    return rows;
+  };
 
   let backedUp = 0;
   const backup = () => {
@@ -148,6 +208,9 @@ export const createNotes = (project) => {
   const write = (all) => {
     backup();
     replace(file, all.map((n) => JSON.stringify(n) + "\n").join(""));
+    cachedRead = { stamp: noteStamp(file), rows: all };
+    noteRowsCache.delete(file);
+    noteNumbersCache.delete(project);
   };
   const archive = (note) => {
     const fd = openSync(deleted, "a+");
@@ -157,6 +220,8 @@ export const createNotes = (project) => {
       if (size) readSync(fd, last, 0, 1, size - 1);
       const separator = size && last[0] !== 10 ? "\n" : "";
       appendFileSync(fd, separator + JSON.stringify(note) + "\n", { flush: true });
+      noteRowsCache.delete(deleted);
+      noteNumbersCache.delete(project);
     } finally {
       closeSync(fd);
     }
@@ -178,7 +243,13 @@ export const createNotes = (project) => {
     return { ok: true, rel };
   };
 
-  const add = ({ note, img: picture, crop, strip, frames, refs }, stamp) => {
+  const addUnlocked = ({ note, img: picture, crop, strip, frames, refs }, stamp) => {
+    const all = parse(file);
+    if (
+      all.some((row) => row.id === note.id) ||
+      archiveLines(deleted).some((line) => parseArchiveLine(line)?.id === note.id)
+    )
+      return;
     for (const k of [
       "crop",
       "strip",
@@ -188,7 +259,9 @@ export const createNotes = (project) => {
       "edits",
       "done",
       "state",
+      "claimedAt",
       "asks",
+      "_appliedOperations",
       "approved",
       "remember",
       "learned",
@@ -218,14 +291,22 @@ export const createNotes = (project) => {
         return `notes/img/${note.id}_r${i}.jpg`;
       });
     Object.assign(note, stamp);
-    const all = read();
-    if (!all.some((n) => n.id === note.id)) write([...all, note]);
+    write([...all, note]);
   };
 
-  const change = (id, c) => {
-    const all = read();
+  const changeUnlocked = (id, c, operationId) => {
+    const all = parse(file);
     let n = all.find((x) => x.id === id);
+    const operations = (note) =>
+      Array.isArray(note?._appliedOperations) ? note._appliedOperations : [];
+    const isRecorded = (note) => operationId && operations(note).includes(operationId);
+    const recordOperation = () => {
+      if (operationId) n._appliedOperations = [...operations(n), operationId];
+    };
+    if (isRecorded(n) && !c.restore) return { ok: true };
     if (n && c.remove) {
+      if (noteState(n) === "fixing") applyChange(n, { release: true });
+      recordOperation();
       archive(n);
       write(all.filter((x) => x !== n));
     } else if (c.restore) {
@@ -238,35 +319,51 @@ export const createNotes = (project) => {
       });
       if (!n) {
         if (!archived) return { ok: false, why: `no such note: ${id}` };
+        if (isRecorded(archived)) return { ok: true };
         n = archived;
+        if (noteState(n) === "fixing") applyChange(n, { release: true });
         all.push(n);
         if (typeof c.text === "string") n.text = c.text;
+        recordOperation();
         write(all);
-      } else if (typeof c.text === "string" && c.text !== n.text) {
-        n.text = c.text;
+      } else if (
+        !isRecorded(n) &&
+        (operationId || (typeof c.text === "string" && c.text !== n.text))
+      ) {
+        if (typeof c.text === "string") n.text = c.text;
+        recordOperation();
         write(all);
       }
-      if (archived) replace(deleted, Buffer.concat(kept));
+      if (archived) {
+        replace(deleted, Buffer.concat(kept));
+        noteRowsCache.delete(deleted);
+        noteNumbersCache.delete(project);
+      }
     } else if (n) {
-      let nextChange = c;
+      const result = applyChange(n, c);
+      if (!result.ok) return result;
       if (c.fix?.afterData !== undefined) {
-        if (typeof c.fix.what !== "string" || !c.fix.what.trim())
-          return { ok: false, why: "a fix says what changed" };
-        if (noteState(n) === "done")
-          return {
-            ok: false,
-            why: "this note is done, closed by the creator: it is yours again only when they reopen it",
-          };
-        const saved = saveAfterDataUrl(n.id, n.fixes?.length ?? 0, c.fix.afterData);
+        const index = n.fixes.length - 1;
+        const saved = saveAfterDataUrl(n.id, index, c.fix.afterData);
         if (!saved.ok) return saved;
-        const { afterData: _drop, ...restFix } = c.fix;
-        nextChange = { ...c, fix: { ...restFix, after: saved.rel } };
+        n.fixes[index].after = saved.rel;
       }
-      const r = applyChange(n, nextChange);
-      if (r.ok) write(all);
-      return r;
+      recordOperation();
+      write(all);
+      return result;
     } else if (!c.remove) return { ok: false, why: `no such note: ${id}` };
     return { ok: true };
+  };
+
+  const add = (data, stamp) => withWriteLock(() => addUnlocked(data, stamp));
+  const change = (id, update, operationId) => {
+    try {
+      return withWriteLock(() => changeUnlocked(id, update, operationId));
+    } catch (error) {
+      if (error.code === "SQLITE_BUSY")
+        return { ok: false, status: 503, why: "notes are busy. Retry shortly" };
+      throw error;
+    }
   };
 
   const picture = (name) => {
@@ -277,10 +374,9 @@ export const createNotes = (project) => {
     return existsSync(p) ? readFileSync(p) : null;
   };
 
-  return { file, read, add, change, picture };
+  return { file, read, add, change, picture, stamp: () => noteStamp(file) };
 };
 
-// Watch notes.jsonl via its directory so atomic renameSync and fresh first creation on Windows never drop events.
 export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
   const dir = dirname(file),
     target = basename(file),
@@ -293,12 +389,22 @@ export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
       }
     };
   mkdirSync(dir, { recursive: true });
-  let watchState = { status: "watching", watcher: null, timer: null, seen: snap() ?? "" };
+  let watchState = {
+    status: "watching",
+    watcher: null,
+    timer: null,
+    fileStamp: noteStamp(file),
+    seen: snap() ?? "",
+  };
   const check = (handle) => {
     if (watchState.status !== "watching" || watchState.timer !== handle) return;
     watchState.timer = null;
+    const fStamp = noteStamp(file);
+    if (fStamp === watchState.fileStamp) return;
     const now = snap();
-    if (now === null || now === watchState.seen) return;
+    if (now === null) return;
+    watchState.fileStamp = fStamp;
+    if (now === watchState.seen) return;
     watchState.seen = now;
     onChange();
   };
@@ -313,6 +419,7 @@ export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
   return {
     sync: () => {
       if (watchState.status !== "watching") return;
+      watchState.fileStamp = noteStamp(file);
       const now = snap();
       if (now !== null) watchState.seen = now;
     },

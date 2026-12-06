@@ -1,5 +1,5 @@
 import { Link2, Minus, Plus, RotateCcw, Unlink2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -32,7 +32,15 @@ type Gesture =
       restore: (s: string) => void;
       initial: SpeedCurveValue;
       latest: SpeedCurveValue;
+      docPreviewStarted: boolean;
+      frame: number | null;
+      pending: {
+        x: number;
+        rate: number;
+        preview: (v: SpeedCurveValue, fromSnapshot?: string) => void;
+      } | null;
     };
+type PointDrag = Extract<Gesture, { status: "point" }>;
 
 const xOf = (x: number) => 12 + x * 256,
   yOf = (rate: number) => 80 - Math.log10(rate) * 64,
@@ -40,6 +48,34 @@ const xOf = (x: number) => 12 + x * 256,
     Math.max(0.1, Math.min(10, Number((rate + (key === "ArrowUp" ? 0.1 : -0.1)).toFixed(2)))),
   rateFromClientY = (clientY: number, rect: DOMRect) =>
     Math.max(0.1, Math.min(10, 10 ** ((80 - ((clientY - rect.top) / rect.height) * 160) / 64)));
+
+const takeDragMove = (drag: PointDrag) => {
+  if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+  drag.frame = null;
+  const pending = drag.pending;
+  drag.pending = null;
+  return pending;
+};
+
+const computeDragLatest = (drag: PointDrag, move: { x: number; rate: number }) => {
+  const { initial, index, side } = drag;
+  const curve = initial.curve;
+  const x =
+    index === 0
+      ? 0
+      : index === curve.length - 1
+        ? 1
+        : Math.max(curve[index - 1][0] + 0.01, Math.min(curve[index + 1][0] - 0.01, move.x));
+  return moveSpeedPoint(initial, index, [x, move.rate], side);
+};
+
+const previewDragMove = (drag: PointDrag) => {
+  const move = takeDragMove(drag);
+  if (!move) return;
+  drag.docPreviewStarted = true;
+  drag.latest = computeDragLatest(drag, move);
+  move.preview(drag.latest, drag.snapshot);
+};
 
 const sampleSegmentPoints = (value: SpeedCurveValue, startSeg: number, endSeg: number) => {
   const { curve } = value;
@@ -72,7 +108,7 @@ export function SpeedCurve({
   cuts?: SpeedCurveValue["cuts"];
   playhead: number;
   doc: { snapshot: () => string; restore: (s: string) => void };
-  preview: (v: SpeedCurveValue) => void;
+  preview: (v: SpeedCurveValue, fromSnapshot?: string) => void;
   save: (v: SpeedCurveValue) => void;
 }) {
   const [selected, select] = useState<Selection>({ index: 0, side: "both" }),
@@ -83,6 +119,7 @@ export function SpeedCurve({
       const g = gesture.current;
       if (g.status !== "idle") {
         gesture.current = { status: "idle" };
+        takeDragMove(g);
         g.restore(g.snapshot);
       }
     },
@@ -115,6 +152,8 @@ export function SpeedCurve({
     const g = gesture.current;
     if (g.status === "idle") return;
     gesture.current = { status: "idle" };
+    const pending = takeDragMove(g);
+    if (!cancel && pending) g.latest = computeDragLatest(g, pending);
     g.restore(g.snapshot);
     if (!cancel && JSON.stringify(g.latest) !== JSON.stringify(g.initial)) save(g.latest);
   };
@@ -156,18 +195,29 @@ export function SpeedCurve({
       restore: doc.restore,
       initial: dragInitial,
       latest: dragInitial,
+      docPreviewStarted: false,
+      frame: null,
+      pending: null,
     };
   };
 
-  const cutBoundaries = value
-    .map((_, i) => i)
-    .filter((i) => i > 0 && i < value.length - 1 && !!normCuts[String(i)]);
-  const runBounds = [0, ...cutBoundaries, value.length - 1];
-  const segments = runBounds.slice(0, -1).map((s, idx) => ({
-    s,
-    e: runBounds[idx + 1],
-    points: sampleSegmentPoints(currentValue, s, runBounds[idx + 1]),
-  }));
+  const segments = useMemo(() => {
+    const cutMap = normalizeSpeedCuts(value.length, cuts);
+    const curveVal: SpeedCurveValue = {
+      curve: value,
+      ...(handles ? { handles } : {}),
+      ...(Object.keys(cutMap).length ? { cuts: cutMap } : {}),
+    };
+    const cutBoundaries = value
+      .map((_, i) => i)
+      .filter((i) => i > 0 && i < value.length - 1 && !!cutMap[String(i)]);
+    const runBounds = [0, ...cutBoundaries, value.length - 1];
+    return runBounds.slice(0, -1).map((s, idx) => ({
+      s,
+      e: runBounds[idx + 1],
+      points: sampleSegmentPoints(curveVal, s, runBounds[idx + 1]),
+    }));
+  }, [value, handles, cuts]);
 
   return (
     <>
@@ -180,24 +230,18 @@ export function SpeedCurve({
           const g = gesture.current;
           if (g.status === "idle") return;
           const r = e.currentTarget.getBoundingClientRect();
-          const i = g.index;
-          const curve = g.initial.curve;
-          const rawX = (((e.clientX - r.left) / r.width) * 280 - 12) / 256;
-          const clampedX =
-            i === 0
-              ? 0
-              : i === curve.length - 1
-                ? 1
-                : Math.max(curve[i - 1][0] + 0.01, Math.min(curve[i + 1][0] - 0.01, rawX));
-          const next = moveSpeedPoint(
-            g.initial,
-            i,
-            [clampedX, rateFromClientY(e.clientY, r)],
-            g.side,
-          );
-          g.latest = next;
-          doc.restore(g.snapshot);
-          preview(next);
+          g.pending = {
+            x: (((e.clientX - r.left) / r.width) * 280 - 12) / 256,
+            rate: rateFromClientY(e.clientY, r),
+            preview,
+          };
+          if (!g.docPreviewStarted) previewDragMove(g);
+          else if (g.frame === null) {
+            g.frame = requestAnimationFrame(() => {
+              g.frame = null;
+              if (gesture.current === g) previewDragMove(g);
+            });
+          }
         }}
         onPointerUp={() => finish()}
         onPointerCancel={() => finish(true)}

@@ -117,7 +117,8 @@ test("configured timelines and picks outside src are observed and restored with 
   mkdirSync(join(project, "timeline"));
   mkdirSync(join(project, "pack"));
   const pkg = { "live-studio": { camTimeline: "./timeline/camera.json" } };
-  writeFileSync(join(project, "package.json"), JSON.stringify(pkg));
+  const config = `\uFEFF${JSON.stringify(pkg)}`;
+  writeFileSync(join(project, "package.json"), config);
   writeFileSync(join(project, "timeline/camera.json"), "45");
   writeFileSync(join(project, "pack/picks.json"), '["old"]');
   history.start();
@@ -130,6 +131,7 @@ test("configured timelines and picks outside src are observed and restored with 
   assert.notEqual(history.list()[0].fingerprint, saved.fingerprint);
   writeFileSync(join(project, "package.json"), "{broken");
   const result = history.restore(saved.id, history.current().fingerprint);
+  assert.equal(readFileSync(join(project, "package.json"), "utf8"), config);
   assert.equal(readFileSync(join(project, "timeline/camera.json"), "utf8"), "45");
   assert.equal(readFileSync(join(project, "pack/picks.json"), "utf8"), '["old"]');
   history.restore(result.backup.id, history.current().fingerprint);
@@ -355,7 +357,7 @@ test("a live history read keeps an asset successfully added by the CLI", (t) => 
   const film = openFilm(project, { send() {} });
   try {
     film.text.write(film.text.read().version, {
-      items: [{ id: "human", kind: "text", text: "Human title", from: 0, to: 1 }],
+      items: [{ id: "human", kind: "text", preset: null, text: "Human title", from: 0, to: 1 }],
     });
     const props = join(project, "props.json");
     writeFileSync(props, JSON.stringify({ text: "CLI title" }));

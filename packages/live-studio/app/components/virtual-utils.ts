@@ -8,13 +8,16 @@ export function observeVirtualRect<T extends Element>(
 ) {
   const el = instance.scrollElement;
   if (!el) return;
+  const emit = () => {
+    const width = el.clientWidth;
+    const height = el.clientHeight;
+    if (width > 0 && height > 0) cb({ width, height });
+  };
   if (typeof ResizeObserver === "undefined") {
-    cb({ width: el.clientWidth, height: el.clientHeight });
+    emit();
     return;
   }
-  const ro = new ResizeObserver(() => {
-    cb({ width: el.clientWidth, height: el.clientHeight });
-  });
+  const ro = new ResizeObserver(emit);
   ro.observe(el, { box: "content-box" });
   return () => ro.disconnect();
 }
@@ -25,21 +28,25 @@ export function measureVirtualElement<TScrollElement extends Element, TItemEleme
   instance: Virtualizer<TScrollElement, TItemElement>,
 ): number {
   const box = entry?.borderBoxSize?.[0];
-  if (box) return Math.round(instance.options.horizontal ? box.inlineSize : box.blockSize);
+  if (box && (box.blockSize > 0 || box.inlineSize > 0)) {
+    return Math.round(instance.options.horizontal ? box.inlineSize : box.blockSize);
+  }
   const index = instance.indexFromElement(element);
   if (index === null || index === undefined) return 0;
   const key = instance.options.getItemKey(index);
   const cached = instance.itemSizeCache.get(key);
-  if (cached !== undefined) return cached;
-  if (!entry && typeof ResizeObserver !== "undefined") {
-    return instance.measurementsCache[index]?.size ?? instance.options.estimateSize(index);
-  }
+  if (cached !== undefined && cached > 0) return cached;
+  const fallbackSize = () =>
+    instance.measurementsCache[index]?.size ?? instance.options.estimateSize(index);
+  if (box) return fallbackSize();
+  if (!entry && typeof ResizeObserver !== "undefined") return fallbackSize();
   if (typeof HTMLElement !== "undefined" && element instanceof HTMLElement) {
+    if (element.offsetWidth === 0 && element.offsetHeight === 0) return fallbackSize();
     return instance.options.horizontal ? element.offsetWidth : element.offsetHeight;
   }
-  return Math.round(
-    element.getBoundingClientRect()[instance.options.horizontal ? "width" : "height"],
-  );
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return fallbackSize();
+  return Math.round(instance.options.horizontal ? rect.width : rect.height);
 }
 
 const scrolledContainers = new WeakSet<Element>();

@@ -12,6 +12,15 @@ export const COMPARE_VIDEO_AUDIO_MODES: readonly CompareVideoAudioMode[] = [
 
 export const FILM_VIEW_SIZES = ["s", "m", "l", "split", "off"] as const;
 export type FilmViewSize = (typeof FILM_VIEW_SIZES)[number];
+export const LIVE_PREVIEW_MODES = ["draft", "full"] as const;
+export type LivePreviewMode = (typeof LIVE_PREVIEW_MODES)[number];
+export const PREVIEW_RESOLUTIONS = ["quarter", "half", "full"] as const;
+export type PreviewResolution = (typeof PREVIEW_RESOLUTIONS)[number];
+export const PREVIEW_RESOLUTION_SCALE: Record<PreviewResolution, number> = {
+  quarter: 0.25,
+  half: 0.5,
+  full: 1,
+};
 export const FLY_SPEED = { min: 0.5, max: 20, start: 4 };
 
 const flag = (key: string, start: boolean) => ({
@@ -41,7 +50,7 @@ const PREFS = {
   guideSafe: flag("guideSafe", true),
   ghostOpacity: within("ghostOpacity", GHOST_OPACITY.min, GHOST_OPACITY.max, GHOST_OPACITY.default),
   magnet: flag("timelineSnap", true),
-  linkage: flag("timelineLinkage", true),
+  linkage: flag("timelineLinkage", false),
   linkageKinds: {
     key: "timelineLinkageKinds",
     read: (v: string | null): LinkageSettings => {
@@ -58,7 +67,7 @@ const PREFS = {
     },
     write: JSON.stringify,
   },
-  mainMagnet: flag("mainTrackMagnet", true),
+  mainMagnet: flag("mainTrackMagnet", false),
   previewAxis: flag("previewAxis", false),
   previewAudio: flag("previewAudio", false),
   nightVision: flag("nightVision", false),
@@ -67,9 +76,11 @@ const PREFS = {
   meter: flag("audioMeter", true),
   aiActivity: flag("aiActivity", true),
   noteNotify: flag("noteNotify", true),
+  showReviewPins: flag("showReviewPins", false),
   activityChime: flag("activityChime", true),
   autoConnectEase: flag("autoConnectEase", true),
   manualConfirm: flag("manualConfirm", true),
+  audioAutoSave: flag("audioAutoSave", false),
   filmView: oneOf("filmView", FILM_VIEW_SIZES, "s"),
   filmViewWidth: {
     key: "filmViewWidth",
@@ -81,6 +92,8 @@ const PREFS = {
     write: (v: number | null) => (v === null ? "" : String(Math.round(v))),
   },
   flySpeed: within("flySpeed", FLY_SPEED.min, FLY_SPEED.max, FLY_SPEED.start),
+  livePreviewMode: oneOf("livePreviewMode", LIVE_PREVIEW_MODES, "draft"),
+  previewResolution: oneOf("previewResolution", PREVIEW_RESOLUTIONS, "half"),
   noteView: oneOf("noteView", NOTE_VIEWS, "cards"),
   compareVideoAudio: oneOf("compareVideoAudio", COMPARE_VIDEO_AUDIO_MODES, "video"),
 };
@@ -89,7 +102,7 @@ export type Prefs = { [K in keyof typeof PREFS]: ReturnType<(typeof PREFS)[K]["r
 export const readPrefs = () => {
   let empty = false;
   try {
-    empty = typeof localStorage !== "undefined" && localStorage.length === 0;
+    empty = typeof localStorage === "undefined" || localStorage.length === 0;
   } catch {
     empty = true;
   }

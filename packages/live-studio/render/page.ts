@@ -1,23 +1,24 @@
 // @ts-nocheck
-import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { transitionLength } from "film-stage/transitions";
+import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";
 import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from "mediabunny";
 
+import { installVisibleSceneMatrixGuard } from "../app/picture/live-gpu-draft";
 import { type OffsettableCamera, withCropViewOffset } from "../src/crop.mjs";
 import { chunksOf } from "../src/frame";
 import { renderCost } from "../src/render-cost.mjs";
 import {
   apertureSamples,
+  compileShutterBounds,
   MAX_SHUTTER_SAMPLES,
   samplesForMotion,
-  shutterBounds,
   shutterSamples,
   shutterTimes,
 } from "../src/shutter";
 import { renderCutTimes, timingClock } from "../src/timing-state.mjs";
 import { makeAccumulator } from "./accum";
-import { canvas as glCanvas, config, done, log, post, still } from "./lab";
+import { canvas as glCanvas, checkLog, config, done, log, post, still } from "./lab";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
 import { popsCheck } from "./pops";
@@ -26,11 +27,11 @@ import { seenCheck } from "./seen";
 import { textCheck } from "./text";
 import { touchCheck } from "./touch";
 
-const FPS = 30;
 const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
   const cfg = await config();
+  const FPS = cfg.fps ?? 30;
   const past = (cfg.stills ?? []).filter((s) => s.frame / FPS > DURATION);
   if (past.length) {
     log(
@@ -57,6 +58,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   const ctx = out.getContext("2d");
   const t0 = performance.now();
   const render = await buildScene(canvas, cfg.W, cfg.H, cfg.draft, log);
+  if (render.tools?.renderer?.debug) render.tools.renderer.debug.checkShaderErrors = false;
+  installVisibleSceneMatrixGuard(render.tools?.scene);
   log(`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   for (const v of render.variants ?? []) if (cfg.choices?.[v.id]?.set) v.set(cfg.choices[v.id].set);
   if (render.transitions) {
@@ -73,6 +76,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     SHOTS.slice(1).map((s) => s.t),
     EDIT.cam,
   );
+  const boundsAt = compileShutterBounds(timingClock.segments, cuts);
   if (cfg.clip)
     await post(
       "/cuts",
@@ -87,13 +91,14 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   }).filter(([a, b]) => b > a);
   const builtin = {
     order: orderCheck(render, DURATION, [0, ...cuts]),
-    pops: popsCheck(render, cuts, transitionWindows, ranges.at(-1)?.[1]),
+    pops: popsCheck(render, cuts, transitionWindows, chunksOf(DURATION, 30, 30).at(-1)?.[1]),
     motion: motionCheck(render, cfg, cuts),
     seen: seenCheck(render, cfg),
     touch: touchCheck(render),
     text: textCheck(render, cfg),
     probe: probeCheck(render, cfg, post),
   };
+  const logCheckResult = cfg.clip ? log : checkLog;
   for (const [name, given] of cfg.checks ?? []) {
     const fn = render.checks?.[name] ?? builtin[name];
     if (!fn) {
@@ -120,7 +125,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       );
     }
     for (const item of [await fn(...args)].flat()) {
-      if (typeof item === "string") log(item);
+      if (typeof item === "string") logCheckResult(item);
       else {
         await still(item.still, item.canvas, cfg.quality);
         log(`wrote renders/${item.still}`);
@@ -141,7 +146,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   if (cfg.finalPops) {
     const tPops = performance.now();
     await log("final: checking the whole film for pops and foot slides");
-    const lines = await builtin.pops("", 0, DURATION);
+    const found = await builtin.pops("", 0, DURATION);
+    const lines = cfg.acceptPops
+      ? found.map((line) => line.replace(/^ERROR pops:/, "ACCEPTED pops (--accept-pops):"))
+      : found;
     for (const line of lines) await log(line);
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     if (lines.some((line) => line.startsWith("ERROR"))) return;
@@ -236,15 +244,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     ctx.globalAlpha = 1;
     const i = shotAt(t) - 1;
     const shutter = SHOTS[i]?.shutter;
-    const [from, to] = shutterBounds(
-      t,
-      SHOTS[i]?.t ?? 0,
-      SHOTS[i + 1]?.t ?? DURATION,
-      timingClock.segments,
-      cuts,
-    );
     const shotSamples = shutterSamples(samples, shutter);
-    let times = shutterTimes(t, FPS, shotSamples, from, to, shutter);
+    const bounds =
+      shotSamples > 1 ? boundsAt(t, SHOTS[i]?.t ?? 0, SHOTS[i + 1]?.t ?? DURATION) : null;
+    let times = bounds ? shutterTimes(t, FPS, shotSamples, ...bounds, shutter) : [t];
     const pupils = apertureSamples(
       !cfg.draft && render.tools?.apertureSampling ? (shutter?.apertureSamples ?? 1) : 1,
       frame,
@@ -253,6 +256,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       if (render.renderFrame) await render.renderFrame(t);
       else render(t);
       drawn = 1;
+      if (!cfg.draft) return canvas;
       ctx.drawImage(canvas, 0, 0);
     } else {
       const three = render.tools?.renderer;
@@ -280,7 +284,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
           acc.add(canvas);
         }
         const e = camera?.matrixWorld?.elements;
-        if (!e || times.length < 2 || times.length >= MAX_SHUTTER_SAMPLES) continue;
+        if (!e || !bounds || times.length < 2 || times.length >= MAX_SHUTTER_SAMPLES) continue;
         const look = render.tools?.look;
         const focusDist =
           render.tools?.optics?.focusM ??
@@ -293,7 +297,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         if (prevPose) {
           const more = samplesForMotion(times.length, prevPose, now, camera.fov, cfg.H);
           if (more > times.length) {
-            times = shutterTimes(t, FPS, more, from, to, shutter);
+            times = shutterTimes(t, FPS, more, ...bounds, shutter);
             if (!whipped) {
               whips.frames++;
               whipped = true;
@@ -451,18 +455,21 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     output.addVideoTrack(source, { frameRate: FPS });
     await output.start();
     let mark = performance.now();
+    const pendingAdds: Promise<void>[] = [];
     for (let f = first; f <= last; f++) {
-      const sample = new VideoSample(await draw(f, cfg.clip.samples), {
+      const pic = await draw(f, cfg.clip.samples);
+      if (pendingAdds.length >= 3) await pendingAdds.shift();
+      const sample = new VideoSample(pic, {
         timestamp: (f - first) / FPS,
         duration: 1 / FPS,
       });
-      await source.add(sample);
-      sample.close();
+      pendingAdds.push(source.add(sample).finally(() => sample.close()));
       const now = performance.now();
       cost.add(f / FPS, now - mark, drawn);
       mark = now;
       alive(f);
     }
+    await Promise.all(pendingAdds);
     await output.finalize();
     return output.target.buffer;
   };

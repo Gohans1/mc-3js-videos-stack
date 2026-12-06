@@ -1,5 +1,5 @@
 import { Box, FileCode, Image as ImageIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,42 +12,83 @@ import {
 
 import type { PropCatalog, PropEntry, PropScope } from "../../src/prop-library";
 import { Segmented } from "../components/inspector";
+import { onEvent } from "../core/events";
 
 const ModelPreview = lazy(() => import("./PropModelPreview"));
+const PROP_REFRESH_MIN_MS = 5000;
 
 type CatalogState =
-  { status: "loading" | "error"; data?: undefined } | { status: "ready"; data: PropCatalog };
+  | { status: "loading" | "error"; data?: undefined }
+  | { status: "ready"; data: PropCatalog };
 
-export function usePropCatalog() {
+export function usePropCatalog(active = true) {
   const [state, setState] = useState<CatalogState>({ status: "loading" });
+  const lastTextRef = useRef<string | undefined>(undefined);
+  const lastFetchAtRef = useRef(0);
+  const [nonce, setNonce] = useState(0);
+
+  const refresh = useCallback(() => {
+    lastFetchAtRef.current = 0;
+    setState((current) => (current.status === "error" ? { status: "loading" } : current));
+    setNonce((value) => value + 1);
+  }, []);
+
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let lastText: string | undefined;
-    const read = async () => {
+    let inFlight = false;
+    const read = async (force: boolean) => {
+      if (controller.signal.aborted || document.hidden || inFlight) return;
+      const now = Date.now();
+      if (
+        !force &&
+        lastFetchAtRef.current > 0 &&
+        now - lastFetchAtRef.current < PROP_REFRESH_MIN_MS
+      ) {
+        return;
+      }
+      inFlight = true;
       try {
-        if (document.hidden) return;
         const response = await fetch("/api/props", { signal: controller.signal });
         if (!response.ok) throw new Error("Could not load props");
         const text = await response.text();
-        if (controller.signal.aborted || lastText === text) return;
+        if (controller.signal.aborted) return;
+        lastFetchAtRef.current = Date.now();
+        if (lastTextRef.current === text) return;
         const data: PropCatalog = JSON.parse(text);
-        lastText = text;
+        lastTextRef.current = text;
         setState({ status: "ready", data });
       } catch {
-        lastText = undefined;
-        if (!controller.signal.aborted) setState({ status: "error" });
+        if (!controller.signal.aborted) {
+          lastTextRef.current = undefined;
+          lastFetchAtRef.current = 0;
+          setState({ status: "error" });
+        }
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(read, 2500);
+        inFlight = false;
       }
     };
-    void read();
+
+    void read(lastTextRef.current === undefined);
+
+    const onRefreshEvent = () => {
+      void read(false);
+    };
+    const onVisibility = () => {
+      if (!document.hidden) void read(false);
+    };
+    window.addEventListener("focus", onRefreshEvent);
+    document.addEventListener("visibilitychange", onVisibility);
+    const offCode = onEvent("code", onRefreshEvent);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      window.removeEventListener("focus", onRefreshEvent);
+      document.removeEventListener("visibilitychange", onVisibility);
+      offCode();
     };
-  }, []);
-  return state;
+  }, [active, nonce]);
+
+  return { ...state, refresh };
 }
 
 const previewUrl = (scope: PropScope, preview: { path: string; version: string }) =>

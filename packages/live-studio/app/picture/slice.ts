@@ -3,7 +3,7 @@ import type { FocusTargetSpec } from "film-stage/camera";
 import type { Ratio } from "../../src/frame.ts";
 import type { CameraKeyIdentity } from "../camera/cam";
 import type { FreeView } from "../core/engine";
-import type { FilmViewSize } from "../core/prefs";
+import type { FilmViewSize, LivePreviewMode, PreviewResolution } from "../core/prefs";
 import type {
   CompareVideoAudioMode,
   CompareVideoItem,
@@ -76,6 +76,8 @@ export interface PictureSlice {
   scopes: boolean;
   filmView: FilmViewSize;
   filmViewWidth: number | null;
+  livePreviewMode: LivePreviewMode;
+  previewResolution: PreviewResolution;
   preview: PreviewOptions;
   pinnedAngles: (PinnedAngle | null)[];
   compareGrid: boolean;
@@ -119,6 +121,8 @@ export const pictureSlice: Omit<
   | "nightVision"
   | "filmView"
   | "filmViewWidth"
+  | "livePreviewMode"
+  | "previewResolution"
   | "scopes"
   | "freeLook"
   | "compareVideoAudio"

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { Tip } from "../components/Tip";
 import { useStudio } from "../core/store";
+import { setAudioAssetDrag } from "./audio-assets";
 import { formatSoundDuration, type NavGroupId, type NavSection } from "./library-view";
 import { auditionTarget, listening, subscribeAudition } from "./sound";
 import {
@@ -25,18 +26,18 @@ import {
   listenVoiceFile,
   promoteVoiceTry,
   splitNarrationIntoBricks,
+  useVoiceSync,
   voiceAuditionId,
 } from "./voice-client";
 import { voiceoverDisplayText } from "./voice-library-view";
-import { openFilmTakeRemix } from "./voice-playground-client";
+import { openPlaygroundFilmTakeRemix } from "./voice-playground-state";
 import {
   parseTakeScript,
   shortTryLabel,
-  subscribeVoiceNames,
   voiceActorTitle,
-  voiceNamesSnapshot,
   type VoiceTakeItem,
 } from "./voice-view";
+import { AddGeneratedVoice } from "./VoiceAssets";
 
 const PAGE = 60;
 
@@ -44,7 +45,6 @@ export function VoiceoverList({
   takes,
   totalTakes,
   query,
-  side,
   elsewhere,
   isTimelineSelected = false,
   revealed = false,
@@ -54,7 +54,6 @@ export function VoiceoverList({
   takes: readonly VoiceTakeItem[];
   totalTakes: number;
   query: string;
-  side: boolean;
   elsewhere: readonly NavSection[];
   isTimelineSelected?: boolean;
   revealed?: boolean;
@@ -63,7 +62,7 @@ export function VoiceoverList({
 }) {
   useStudio((s) => s.soundRev);
   useStudio((s) => s.timingRev);
-  useSyncExternalStore(subscribeVoiceNames, voiceNamesSnapshot, voiceNamesSnapshot);
+  useVoiceSync();
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!revealed) return;
@@ -101,14 +100,9 @@ export function VoiceoverList({
   };
 
   return (
-    <div ref={listRef} className={cn("flex flex-col", side && "min-h-0 flex-1")}>
+    <div ref={listRef} className="flex flex-col">
       {takes.length === 0 ? (
-        <div
-          className={cn(
-            "flex items-center justify-center px-3 py-6",
-            side && "min-h-0 flex-1 overflow-y-auto",
-          )}
-        >
+        <div className="flex items-center justify-center px-3 py-6">
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">{totalTakes === 0 ? <MicOff /> : <SearchX />}</EmptyMedia>
@@ -147,12 +141,7 @@ export function VoiceoverList({
           </Empty>
         </div>
       ) : (
-        <ul
-          className={cn(
-            "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] content-start items-stretch gap-2",
-            side && "scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3",
-          )}
-        >
+        <ul className="grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] content-start items-stretch gap-2">
           {unsplit && !typed && (
             <li className="border-border bg-card/85 col-span-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2">
               <div className="min-w-0 flex-1">
@@ -184,6 +173,13 @@ export function VoiceoverList({
             const cleanTitle = parsedTags.length
               ? `${displaySpoken} (${parsedTags.join(", ")})`
               : displaySpoken;
+            const asset = take.file
+              ? {
+                  source: "take" as const,
+                  file: take.file,
+                  title: `Take ${take.id} · ${cleanTitle}`,
+                }
+              : null;
             const actor = voiceActorTitle(take.voice);
             const takeAudioId = take.file ? voiceAuditionId("takes", take.file) : "";
             const isTakePlaying = Boolean(takeAudioId && now === takeAudioId);
@@ -202,8 +198,11 @@ export function VoiceoverList({
                 data-voiceover-take={take.id}
                 data-timeline-selected={isTimelineSelected || undefined}
                 data-voiceover-revealed={revealed || undefined}
+                draggable={Boolean(asset)}
+                onDragStart={(event) => asset && setAudioAssetDrag(event.dataTransfer, asset)}
                 className={cn(
                   "group flex min-w-0 flex-col gap-1.5 rounded-lg border px-2.5 py-2 transition-colors duration-150 motion-reduce:transition-none",
+                  asset && "cursor-grab active:cursor-grabbing",
                   revealed
                     ? "border-primary bg-tint/45 ring-primary/50 ring-2"
                     : isTimelineSelected
@@ -264,6 +263,12 @@ export function VoiceoverList({
                       </span>
                     </span>
                   </button>
+                  {asset && (
+                    <AddGeneratedVoice
+                      asset={asset}
+                      label={`Add take ${take.id} to Voice timeline`}
+                    />
+                  )}
                   <Tip label="Open take in GenVoice Playground to tweak tags, speed, or swap voice">
                     <span className="mt-0.5 flex-none opacity-75 transition-opacity hover:opacity-100">
                       <Button
@@ -271,7 +276,7 @@ export function VoiceoverList({
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`Remix take ${take.id} in Voice Playground`}
-                        onClick={() => void openFilmTakeRemix(take)}
+                        onClick={() => void openPlaygroundFilmTakeRemix(take)}
                       >
                         <Sparkles className="size-3.5" />
                       </Button>
@@ -334,58 +339,74 @@ export function VoiceoverList({
                           variant="flush"
                           className="w-[min(17rem,calc(100vw-1.5rem))] max-w-(--available-width)"
                         >
-                          <div className="bg-backdrop flex flex-col gap-1.5 rounded-lg p-2.5 shadow-(--shadow-float)">
-                            <p className="text-tag text-foreground/70 font-medium">
-                              Take {take.id} alternatives
-                            </p>
-                            <div className="flex flex-col gap-1">
-                              {take.tries.map((tryFile) => {
-                                const tryId = voiceAuditionId("try", tryFile);
-                                const isTryPlaying = now === tryId;
-                                const label = shortTryLabel(take.id, tryFile, take.alternatives);
-                                const inUse = take.alternatives?.some(
-                                  (version) => version.file === tryFile && version.active,
-                                );
-                                const busy = promoting === `${take.id}:${tryFile}`;
-                                return (
-                                  <div
-                                    key={tryFile}
-                                    className="bg-raised-3/70 flex items-center justify-between gap-1.5 rounded-md px-1.5 py-1"
-                                  >
-                                    <button
-                                      type="button"
-                                      aria-pressed={isTryPlaying}
-                                      aria-label={`${isTryPlaying ? "Pause" : "Preview"} ${label} for take ${take.id}`}
-                                      onClick={() => listenVoiceFile("try", tryFile)}
-                                      className={cn(
-                                        "text-tag hover:bg-raised-4 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 text-start transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9",
-                                        isTryPlaying
-                                          ? "text-primary-text font-medium"
-                                          : "text-foreground",
-                                      )}
+                          {altsOpen && (
+                            <div className="bg-backdrop flex flex-col gap-1.5 rounded-lg p-2.5 shadow-(--shadow-float)">
+                              <p className="text-tag text-foreground/70 font-medium">
+                                Take {take.id} alternatives
+                              </p>
+                              <div className="flex flex-col gap-1">
+                                {take.tries.map((tryFile) => {
+                                  const tryId = voiceAuditionId("try", tryFile);
+                                  const isTryPlaying = now === tryId;
+                                  const label = shortTryLabel(take.id, tryFile, take.alternatives);
+                                  const tryAsset = {
+                                    source: "try" as const,
+                                    file: tryFile,
+                                    title: `Take ${take.id} · ${label} · ${cleanTitle}`,
+                                  };
+                                  const inUse = take.alternatives?.some(
+                                    (version) => version.file === tryFile && version.active,
+                                  );
+                                  const busy = promoting === `${take.id}:${tryFile}`;
+                                  return (
+                                    <div
+                                      key={tryFile}
+                                      draggable
+                                      onDragStart={(event) => {
+                                        event.stopPropagation();
+                                        setAudioAssetDrag(event.dataTransfer, tryAsset);
+                                      }}
+                                      className="bg-raised-3/70 flex cursor-grab items-center justify-between gap-1.5 rounded-md px-1.5 py-1 active:cursor-grabbing"
                                     >
-                                      {isTryPlaying ? (
-                                        <Pause className="size-3 flex-none fill-current" />
-                                      ) : (
-                                        <Play className="size-3 flex-none translate-x-[0.5px] fill-current" />
-                                      )}
-                                      <span className="truncate">{label}</span>
-                                    </button>
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      disabled={promoting !== null || inUse}
-                                      className="h-6 flex-none pointer-coarse:min-h-9"
-                                      aria-label={`Use ${label} as active take ${take.id}`}
-                                      onClick={() => handleUseTry(take.id, tryFile)}
-                                    >
-                                      {busy ? "…" : inUse ? "In use" : "Use"}
-                                    </Button>
-                                  </div>
-                                );
-                              })}
+                                      <button
+                                        type="button"
+                                        aria-pressed={isTryPlaying}
+                                        aria-label={`${isTryPlaying ? "Pause" : "Preview"} ${label} for take ${take.id}`}
+                                        onClick={() => listenVoiceFile("try", tryFile)}
+                                        className={cn(
+                                          "text-tag hover:bg-raised-4 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 text-start transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9",
+                                          isTryPlaying
+                                            ? "text-primary-text font-medium"
+                                            : "text-foreground",
+                                        )}
+                                      >
+                                        {isTryPlaying ? (
+                                          <Pause className="size-3 flex-none fill-current" />
+                                        ) : (
+                                          <Play className="size-3 flex-none translate-x-[0.5px] fill-current" />
+                                        )}
+                                        <span className="truncate">{label}</span>
+                                      </button>
+                                      <AddGeneratedVoice
+                                        asset={tryAsset}
+                                        label={`Add ${label} for take ${take.id} to Voice timeline`}
+                                      />
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={promoting !== null || inUse}
+                                        className="h-6 flex-none pointer-coarse:min-h-9"
+                                        aria-label={`Use ${label} as active take ${take.id}`}
+                                        onClick={() => handleUseTry(take.id, tryFile)}
+                                      >
+                                        {busy ? "…" : inUse ? "In use" : "Use"}
+                                      </Button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </PopoverContent>
                       </Popover>
                     )}

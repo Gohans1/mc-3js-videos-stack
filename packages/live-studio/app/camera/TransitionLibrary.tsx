@@ -279,7 +279,8 @@ function NativeTransitionLibrary() {
   useStudio((s) => s.shotsRev);
   useStudio((s) => s.timingRev);
   const picked = useStudio((s) => s.shotPick),
-    key = useStudio((s) => s.camKey);
+    key = useStudio((s) => s.camKey),
+    cameraLocked = useStudio((s) => s.cameraTrackLocked);
   useStudio((s) => s.shot);
   const favs = useStudio((s) => s.favorites.effects);
   const [q, setQ] = useState(""),
@@ -328,7 +329,7 @@ function NativeTransitionLibrary() {
   }, [setTrial]);
   const tryOn = (fx: string) => {
     leave();
-    if (at === undefined || !transitionRoom(shot)) return;
+    if (cameraLocked || at === undefined || !transitionRoom(shot)) return;
     const snap = shotsDoc.snapshot();
     const timer = window.setTimeout(() => {
       if (trialRef.current.kind !== "pending" || trialRef.current.timer !== timer) return;
@@ -339,7 +340,7 @@ function NativeTransitionLibrary() {
     }, 180);
     setTrial({ kind: "pending", shot, snap, timer });
   };
-  useEffect(() => leave, [leave, shot, picked, key, q, activeCat, favs]);
+  useEffect(() => leave, [leave, shot, picked, key, q, activeCat, favs, cameraLocked]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-none flex-col gap-2.5 px-3 pb-2.5">
@@ -380,11 +381,11 @@ function NativeTransitionLibrary() {
             >
               <button
                 type="button"
-                draggable
+                draggable={!cameraLocked}
                 aria-label={`Add ${fx.title}${ownTransition(fx) ? `, ${FILM_MADE}` : ""}`}
                 aria-pressed={current?.fx === fx.id}
-                disabled={at === undefined || !transitionRoom(shot)}
-                title={fx.tip}
+                disabled={cameraLocked || at === undefined || !transitionRoom(shot)}
+                title={cameraLocked ? "Unlock the Camera track to add transitions" : fx.tip}
                 onDragStart={(e) => {
                   leave();
                   e.dataTransfer.setData(TRANSITION_DRAG, fx.id);

@@ -42,10 +42,10 @@ type ScopeReadState =
 let scopeState: ScopeReadState = { kind: "idle", asked: 0 };
 let last = 0;
 export const measureScopes = (src: HTMLCanvasElement | null) => {
-  if (!src || !get().scopes) return;
+  if (!src || !get().scopes || S.el?.scopes?.hidden) return;
   ensureBuffers();
   const now = performance.now();
-  if (S.playing && now - last < 100) return;
+  if ((S.playing || S.scrubbing) && now - last < 100) return;
   last = now;
   const id = ++scopeState.asked;
   createImageBitmap(src, { resizeWidth: W, resizeHeight: H, resizeQuality: "low" }).then(

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { ratioOf, sizeOf } from "./frame.ts";
 
 export const videoStart = (video) => {
@@ -130,7 +131,7 @@ export const filmPicture = (root, video) => {
   if (!size) return null;
   let pkg = null;
   try {
-    pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    pkg = parseFileJson(readFileSync(join(root, "package.json"), "utf8"));
   } catch {}
   const [w, h] = sizeOf(ratioOf(pkg), 16);
   const height = Math.trunc((size.width * h) / w / 2) * 2;

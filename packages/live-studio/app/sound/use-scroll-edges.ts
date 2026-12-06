@@ -18,22 +18,35 @@ export function useHorizontalScrollEdges(
     const el = ref.current;
     if (!el) return;
     const sync = () => {
+      if (el.clientWidth <= 0) return;
       const max = el.scrollWidth - el.clientWidth;
-      const position = el.scrollLeft + (getComputedStyle(el).direction === "rtl" ? max : 0);
-      const canLeft = position > EDGE_THRESHOLD_PX;
-      const canRight = position < max - EDGE_THRESHOLD_PX;
+      let canLeft = false;
+      let canRight = false;
+      if (max > EDGE_THRESHOLD_PX) {
+        const isRtl =
+          el.closest("[dir]")?.getAttribute("dir") === "rtl" ||
+          document.documentElement.dir === "rtl";
+        const position = el.scrollLeft + (isRtl ? max : 0);
+        canLeft = position > EDGE_THRESHOLD_PX;
+        canRight = position < max - EDGE_THRESHOLD_PX;
+      }
       setEdges((prev) =>
         prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight },
       );
     };
-    sync();
+    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(sync) : 0;
+    if (!rafId) sync();
     el.addEventListener("scroll", sync, { passive: true });
     if (typeof ResizeObserver === "undefined") {
-      return () => el.removeEventListener("scroll", sync);
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        el.removeEventListener("scroll", sync);
+      };
     }
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       el.removeEventListener("scroll", sync);
       ro.disconnect();
     };

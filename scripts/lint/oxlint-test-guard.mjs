@@ -9,6 +9,7 @@ const DEFAULT_ROOT = resolve(HERE, "../..");
 const DEFAULT_RATCHET = resolve(HERE, "test-ratchet.json");
 
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+const VITE_ASSET_QUERY_RE = /\?(?:url|worker|raw|inline)(?:&|$)/;
 const IGNORED_TEST_RE =
   /(?:^|\/)(?:node_modules|renders|chunks|demo|test\/fixtures|__fixtures__)(?:\/|$)|^(?:vault|films)(?:\/|$)/;
 
@@ -403,6 +404,24 @@ const isTimeoutDeadlinePromise = (callNode) => {
   return hasReject;
 };
 
+const isFakeTimerMethod = (node) => {
+  let cur = node.parent;
+  while (cur) {
+    if (FUNCTIONS.has(cur.type)) {
+      const owner = cur.parent;
+      if (
+        owner &&
+        (owner.type === "Property" || owner.type === "MethodDefinition") &&
+        TIMER_FNS.has(propName(owner.key))
+      ) {
+        return true;
+      }
+    }
+    cur = cur.parent;
+  }
+  return false;
+};
+
 const isInsideTestLoop = (node) => {
   let cur = node.parent;
   while (cur) {
@@ -464,7 +483,8 @@ const collectFileDiagnostics = (context, root) => {
         if (
           isInsideTestCallback(node) &&
           !hasAllowComment(sourceCode, node, "real-time-wait", "no-real-time-wait") &&
-          !isTimeoutDeadlinePromise(node)
+          !isTimeoutDeadlinePromise(node) &&
+          !isFakeTimerMethod(node)
         ) {
           byRule.realTimeWait.push({
             node,
@@ -480,6 +500,7 @@ const collectFileDiagnostics = (context, root) => {
         node.arguments?.[0]?.type === "Literal" &&
         typeof node.arguments[0].value === "string" &&
         node.arguments[0].value.startsWith(".") &&
+        !VITE_ASSET_QUERY_RE.test(node.arguments[0].value) &&
         !hasAllowComment(sourceCode, node, "mock-choreography", "no-mock-choreography")
       ) {
         byRule.mockChoreography.push({

@@ -16,6 +16,7 @@ import { S, wake } from "../core/state";
 import { get, say, set, setPref } from "../core/store";
 import { cameraSurfaces, EYE_HEIGHT, floorAt, walkPosition } from "./camera-collision";
 import { setCompareVideoMode } from "./compare-video";
+import { cameraForInput, liveFilmPose, liveFreeCamera, setCameraMode } from "./film-camera";
 import { createFlight } from "./flight";
 import type { FreeTouched } from "./slice";
 
@@ -30,7 +31,7 @@ const touchFree = (moved = true) => {
 
 export const flight = createFlight(() => wake("render"));
 export const fly = (dt: number) => {
-  if (S.tools?.free.on && !get().freeLocked) {
+  if (S.tools && get().free && !get().freeLocked) {
     const d = flight.step(dt, get().flySpeed);
     if (d) flyCam(...d);
   } else flight.clear(true);
@@ -38,6 +39,10 @@ export const fly = (dt: number) => {
 const camDir = new THREE.Vector3(),
   camRight = new THREE.Vector3(),
   camUp = new THREE.Vector3(),
+  camDelta = new THREE.Vector3(),
+  orbitFrom = new THREE.Vector3(),
+  orbitTo = new THREE.Vector3(),
+  orbitQuat = new THREE.Quaternion(),
   sph = new THREE.Spherical();
 let orbitPivot: THREE.Vector3 | null = null;
 type View = {
@@ -50,7 +55,7 @@ type View = {
 const past: View[] = [];
 const future: View[] = [];
 const view = (): View => {
-  const f = S.tools!.free;
+  const f = cameraForInput(S.tools!.free);
   return {
     p: f.p.clone(),
     l: f.l.clone(),
@@ -68,7 +73,7 @@ const sameView = (a: View, b: View) =>
 export const freeHistoryCounts = () => ({ back: past.length, forward: future.length });
 
 export const rememberFreeView = () => {
-  if (!S.tools?.free.on || get().freeLocked) return;
+  if (!get().free || get().freeLocked) return;
   const now = view();
   if (past.at(-1) && sameView(past.at(-1)!, now)) return;
   past.push(now);
@@ -77,8 +82,8 @@ export const rememberFreeView = () => {
   set({ freeHistoryRev: get().freeHistoryRev + 1 });
 };
 export const restoreFreeView = (direction: -1 | 1) => {
-  const f = S.tools?.free;
-  if (!f?.on || get().freeLocked) return;
+  if (!S.tools || !get().free || get().freeLocked) return;
+  const f = cameraForInput(S.tools.free);
   const from = direction < 0 ? past : future;
   const to = direction < 0 ? future : past;
   const now = view();
@@ -105,23 +110,23 @@ export const restoreFreeView = (direction: -1 | 1) => {
 };
 
 export const setOrbitPivot = (point: [number, number, number]) => {
-  if (!S.tools?.free.on || get().freeLocked) return;
+  if (!get().free || get().freeLocked) return;
   rememberFreeView();
   orbitPivot = new THREE.Vector3(...point);
   say("Orbit pivot set. Shift-drag to orbit");
 };
 export const orbitFree = (dx: number, dy: number) => {
-  const f = S.tools?.free;
-  if (!f?.on || get().freeLocked) return;
+  if (!S.tools || !get().free || get().freeLocked) return;
+  const f = cameraForInput(S.tools.free);
   const pivot = orbitPivot ?? f.l;
-  const from = f.p.clone().sub(pivot);
-  if (!from.lengthSq()) return;
+  orbitFrom.copy(f.p).sub(pivot);
+  if (!orbitFrom.lengthSq()) return;
   if (get().freeNavigation === "walk") setFreeNavigation("fly");
   turnAbout(pivot, f.p, dx, dy);
   if (orbitPivot) {
-    const to = f.p.clone().sub(pivot);
-    const q = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
-    f.l.sub(pivot).applyQuaternion(q).add(pivot);
+    orbitTo.copy(f.p).sub(pivot);
+    orbitQuat.setFromUnitVectors(orbitFrom.normalize(), orbitTo.normalize());
+    f.l.sub(pivot).applyQuaternion(orbitQuat).add(pivot);
   }
   touchFree(true);
 };
@@ -131,7 +136,7 @@ export const setFreeLock = (locked: boolean) => {
   touchFree(false);
 };
 export const setFreeLook = (on: boolean) => {
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (!f || f.previewEffects === undefined) return;
   f.previewEffects = on;
   setPref("freeLook", on);
@@ -147,8 +152,8 @@ const surfacesForWalk = () => {
   return walkGeometry;
 };
 export const setFreeNavigation = (mode: "fly" | "walk") => {
-  const f = S.tools?.free;
-  if (!f?.on || get().freeLocked || mode === get().freeNavigation) return;
+  if (!S.tools || !get().free || get().freeLocked || mode === get().freeNavigation) return;
+  const f = cameraForInput(S.tools.free);
   if (mode === "walk") {
     walkTime = -Infinity;
     const y = floorAt(f.p, surfacesForWalk(), 20, EYE_HEIGHT + 0.3);
@@ -163,8 +168,8 @@ export const setFreeNavigation = (mode: "fly" | "walk") => {
   touchFree(false);
 };
 export const axisView = (axis: "top" | "front" | "side") => {
-  const f = S.tools?.free;
-  if (!f?.on || get().freeLocked) return;
+  if (!S.tools || !get().free || get().freeLocked) return;
+  const f = cameraForInput(S.tools.free);
   rememberFreeView();
   if (get().freeNavigation === "walk") setFreeNavigation("fly");
   const pivot = (orbitPivot ?? f.l).clone();
@@ -193,31 +198,34 @@ export const turnAbout = (centre: THREE.Vector3, moving: THREE.Vector3, dx: numb
 export const moveCam = (forward: number, right: number, up: number) => {
   if (get().freeLocked) return;
   if (get().freeNavigation === "walk") return flyCam(forward, right, 0);
-  const f = S.tools!.free;
+  const f = cameraForInput(S.tools!.free);
   camDir.copy(f.l).sub(f.p).normalize();
   camRight.crossVectors(camDir, THREE.Object3D.DEFAULT_UP).normalize();
   camUp.crossVectors(camRight, camDir);
-  const d = new THREE.Vector3()
+  camDelta
+    .set(0, 0, 0)
     .addScaledVector(camDir, forward)
     .addScaledVector(camRight, right)
     .addScaledVector(camUp, up);
-  f.p.add(d);
-  f.l.add(d);
+  f.p.add(camDelta);
+  f.l.add(camDelta);
   S.viewMoved = true;
   S.finalAt = -1;
 };
 export const flyCam = (forward: number, right: number, up: number) => {
   if (get().freeLocked) return;
-  const f = S.tools!.free;
+  const f = cameraForInput(S.tools!.free);
   camDir.copy(f.l).sub(f.p).setY(0).normalize();
   camRight.crossVectors(camDir, THREE.Object3D.DEFAULT_UP);
-  const d = new THREE.Vector3()
+  camDelta
+    .set(0, 0, 0)
     .addScaledVector(camDir, forward)
     .addScaledVector(camRight, right)
     .addScaledVector(THREE.Object3D.DEFAULT_UP, up);
-  if (get().freeNavigation === "walk") d.copy(walkPosition(f.p, d, surfacesForWalk()).sub(f.p));
-  f.p.add(d);
-  f.l.add(d);
+  if (get().freeNavigation === "walk")
+    camDelta.copy(walkPosition(f.p, camDelta, surfacesForWalk()).sub(f.p));
+  f.p.add(camDelta);
+  f.l.add(camDelta);
   S.viewMoved = true;
   S.finalAt = -1;
 };
@@ -254,23 +262,25 @@ export const restoreFreeTouchedState = (snap: Partial<FreeTouchedSnapshot>) => {
 };
 
 export const defaultFreeFov = () => {
+  const tools = S.tools;
+  const film = tools && liveFilmPose(tools);
   const raw =
     enteredFreeFov ??
-    (!homed ? S.tools?.home?.fov : undefined) ??
-    S.tools?.cameraSample?.()?.fov ??
-    (!S.tools?.free.on ? S.tools?.camera?.fov : undefined) ??
+    (!homed ? tools?.home?.fov : undefined) ??
+    (film?.held ? film.fov : tools?.cameraSample?.()?.fov) ??
+    (!get().free ? film?.fov : undefined) ??
     FREE_LENS_DEFAULTS.fov;
   return Math.round(clampFov(raw) * 10) / 10;
 };
 
 export const ensureFreeActive = () => {
-  if (!S.tools?.free.on) setFree(true);
+  if (!get().free) setFree(true);
 };
 
 export const setFreeFov = (fov: number, resetCustom = false) => {
   const v = Math.round(clampFov(fov) * 10) / 10;
   customFreeFov = !resetCustom;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.fov = v;
   set({ freeFov: v });
   touchFree(true);
@@ -289,7 +299,7 @@ export const setFreeMm = (mm: number) => {
 export const setFreeRoll = (rad: number) => {
   const maxRad = Math.PI;
   const v = Math.round(Math.max(-maxRad, Math.min(maxRad, rad)) * 1e4) / 1e4;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.roll = v;
   set({ freeRoll: v, freeTouched: { ...get().freeTouched, roll: true } });
   touchFree(true);
@@ -297,7 +307,7 @@ export const setFreeRoll = (rad: number) => {
 
 export const setFreeWave = (wave: number) => {
   const v = Math.round(Math.max(0, Math.min(3, wave)) * 100) / 100;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.wave = v;
   set({ freeWave: v, freeTouched: { ...get().freeTouched, wave: true } });
   touchFree(true);
@@ -305,7 +315,7 @@ export const setFreeWave = (wave: number) => {
 
 export const setFreeBob = (bob: number) => {
   const v = Math.round(Math.max(0, Math.min(3, bob)) * 100) / 100;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.bob = v;
   set({ freeBob: v, freeTouched: { ...get().freeTouched, bob: true } });
   touchFree(true);
@@ -313,7 +323,7 @@ export const setFreeBob = (bob: number) => {
 
 export const setFreeFstop = (fstop: number) => {
   const v = Math.max(0, Math.round(fstop * 1000) / 1000);
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.fstop = v;
   set({ freeFstop: v, freeTouched: { ...get().freeTouched, fstop: true } });
   touchFree(true);
@@ -321,7 +331,7 @@ export const setFreeFstop = (fstop: number) => {
 
 export const setFreeFocus = (focus: FocusTargetSpec | undefined) => {
   const normalized = normalizeFocusSpec(focus) as FocusTargetSpec | undefined;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.focus = normalized;
   set({ freeFocus: normalized, freeTouched: { ...get().freeTouched, focus: true } });
   touchFree(true);
@@ -329,16 +339,16 @@ export const setFreeFocus = (focus: FocusTargetSpec | undefined) => {
 
 export const setFreeHandheld = (handheld: HandheldSpec | undefined) => {
   const normalized = normalizeHandheldSpec(handheld) ?? false;
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) f.handheld = normalized;
   set({ freeHandheld: normalized, freeTouched: { ...get().freeTouched, handheld: true } });
   touchFree(true);
 };
 
 export const setFreePoseCoordinate = (field: "p" | "l", axis: 0 | 1 | 2, value: number) => {
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (!f) return;
-  if (!f.on) setFree(true);
+  if (!get().free) setFree(true);
   else rememberFreeView();
   f[field].setComponent(axis, Math.round(value * 1000) / 1000);
   set({ freePoseRev: get().freePoseRev + 1 });
@@ -357,7 +367,7 @@ export const applyFreeCameraPick = (
 ) => {
   if (get().cameraPick !== pick) return;
   if (!hit.world) return say("Click a visible surface or press Esc to cancel");
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (!f) return cancelCameraPick();
   if (pick.field === "l") {
     rememberFreeView();
@@ -370,7 +380,7 @@ export const applyFreeCameraPick = (
 };
 
 export const resetFreeDof = () => {
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) {
     f.fstop = FREE_LENS_DEFAULTS.fstop;
     f.focus = FREE_LENS_DEFAULTS.focus;
@@ -385,7 +395,7 @@ export const resetFreeDof = () => {
 };
 
 export const resetFreeFeel = () => {
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) {
     f.wave = FREE_LENS_DEFAULTS.wave;
     f.bob = FREE_LENS_DEFAULTS.bob;
@@ -404,7 +414,7 @@ export const resetFreeFeel = () => {
 export const resetFreeLensAll = () => {
   customFreeFov = false;
   const defFov = defaultFreeFov();
-  const f = S.tools?.free;
+  const f = S.tools && cameraForInput(S.tools.free);
   if (f) {
     f.fov = defFov;
     f.roll = FREE_LENS_DEFAULTS.roll;
@@ -431,11 +441,12 @@ export const setFree = (on: boolean, here = false) => {
   const tools = S.tools;
   if (!tools) return;
   if (on && get().compareVideoMode) setCompareVideoMode(false);
-  const f = tools.free,
+  const film = liveFilmPose(tools);
+  const filmFov = film?.held ? film.fov : (tools.cameraSample?.()?.fov ?? film?.fov ?? tools.free.fov ?? FREE_LENS_DEFAULTS.fov);
+  const f = cameraForInput(tools.free),
     home = !homed && !here && tools.home;
   const preserve = on && homed && get().freeLocked;
-  const filmFov = tools.cameraSample?.()?.fov ?? tools.camera.fov;
-  if (on && !f.on) {
+  if (on && !get().free) {
     enteredFreeFov = (home ? tools.home?.fov : undefined) ?? filmFov;
   } else if (!on) {
     if (get().pickFocus === "free") set({ pickFocus: null });
@@ -449,8 +460,10 @@ export const setFree = (on: boolean, here = false) => {
     f.l.set(...home.l);
     f.fov = customFreeFov ? get().freeFov : (home.fov ?? filmFov);
   } else if (on && !preserve) {
-    f.p.copy(tools.camera.position);
-    f.l.copy(tools.look);
+    if (film) {
+      f.p.copy(film.p);
+      f.l.copy(film.l);
+    }
     f.fov = customFreeFov ? get().freeFov : filmFov;
   }
   if (on) {
@@ -467,7 +480,7 @@ export const setFree = (on: boolean, here = false) => {
     f.focus = structuredClone(get().freeFocus);
   if (f.handheld === undefined && get().freeHandheld !== undefined)
     f.handheld = structuredClone(get().freeHandheld);
-  f.on = on;
+  setCameraMode(f, on);
   set({
     free: on,
     freeFov: f.fov,
@@ -501,7 +514,7 @@ export const readFreeView = (f: FreeCam | undefined): FreeView | null => {
 };
 
 export const readLiveFreeView = (): FreeView | undefined => {
-  const view = readFreeView(S.tools?.free);
+  const view = readFreeView(liveFreeCamera(S.tools?.free));
   if (!view) return undefined;
   const { p, l, previewEffects: _, ...lens } = view;
   const round = ([x, y, z]: FreeView["p"]) =>
@@ -513,10 +526,12 @@ export const flyFree = (view: FreeView) => {
   const tools = S.tools;
   if (!tools) return;
   if (get().compareVideoMode) setCompareVideoMode(false);
-  const f = tools.free;
-  if (!f.on)
-    enteredFreeFov =
-      (!homed ? tools.home?.fov : undefined) ?? tools.cameraSample?.()?.fov ?? tools.camera.fov;
+  if (!get().free) {
+    const film = liveFilmPose(tools);
+    const fov = film?.held ? film.fov : (tools.cameraSample?.()?.fov ?? film?.fov ?? tools.free.fov ?? FREE_LENS_DEFAULTS.fov);
+    enteredFreeFov = (!homed ? tools.home?.fov : undefined) ?? fov;
+  }
+  const f = cameraForInput(tools.free);
   f.p.set(view.p[0], view.p[1], view.p[2]);
   f.l.set(view.l[0], view.l[1], view.l[2]);
   const fov =
@@ -553,7 +568,7 @@ export const flyFree = (view: FreeView) => {
   if (f.previewEffects !== undefined) f.previewEffects = view.previewEffects ?? get().freeLook;
   if (get().freeNavigation === "walk") set({ freeNavigation: "fly" });
   homed = true;
-  f.on = true;
+  setCameraMode(f, true);
   set({
     free: true,
     freeFov: fov,
@@ -571,8 +586,8 @@ export const flyFree = (view: FreeView) => {
 };
 
 export const setFov = (d: number) => {
-  const f = S.tools?.free;
-  if (!f?.on || get().freeLocked) return;
+  if (!S.tools || !get().free || get().freeLocked) return;
+  const f = cameraForInput(S.tools.free);
   rememberFreeView();
   setFreeFov(f.fov + d);
   say(`FOV ${f.fov}°`);

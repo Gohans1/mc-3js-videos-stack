@@ -33,6 +33,17 @@ import {
   type VoiceTakeItem,
 } from "./voice-view";
 
+export {
+  isSafeAudioUrl,
+  parseVoicePreviewTarget,
+  playgroundAudioUrl,
+  playgroundAuditionId,
+} from "./voice-preview-utils";
+import {
+  playgroundAudioUrl,
+  playgroundAuditionId,
+} from "./voice-preview-utils";
+
 export { detectTextLanguage, parseDialogueTurnNames, stripDialogueSpeakerBrackets };
 
 export type PlaygroundOrigin = "playground" | "film_take" | "template";
@@ -579,8 +590,6 @@ export const activeFilmVoices = (
   return [...result.values()];
 };
 
-export const playgroundAuditionId = (id: string) => `pg:${id}`;
-
 export function topLevelPlaygroundJobs(jobs: readonly PlaygroundJob[]) {
   const edits = new Set(jobs.filter((job) => job.kind === "region_edit").map((job) => job.id));
   return jobs.filter((job) => !job.parentJobId || !edits.has(job.parentJobId));
@@ -594,24 +603,6 @@ export const castingAuditionId = (
     : voice.provider && voice.provider !== "elevenlabs"
       ? `gv:${voice.provider}:${voice.id}`
       : `gv:${voice.id}`;
-
-export function parseVoicePreviewTarget(
-  target: string,
-): { provider: PlaygroundProvider; id: string; connection?: PlaygroundConnection } | null {
-  if (!target.startsWith("gv:")) return null;
-  const value = target.slice(3);
-  for (const connection of ["elevenlabs", "google"] as const) {
-    if (value.startsWith(`${connection}:`)) {
-      return { provider: "elevenlabs", connection, id: value.slice(connection.length + 1) };
-    }
-  }
-  for (const provider of ["minimax", "capcut"] as const)
-    if (value.startsWith(`${provider}:`)) return { provider, id: value.slice(provider.length + 1) };
-  return { provider: "elevenlabs", id: value };
-}
-
-export const playgroundAudioUrl = (audioFile: string, scope?: "project" | "global") =>
-  `/api/voice/playground/audio/${encodeURIComponent(audioFile)}${scope === "global" ? "?scope=global" : ""}`;
 
 export function recordedFee(
   item:
@@ -1332,21 +1323,6 @@ export const entryToComposerDraft = (
     fromTemplateId:
       entry.origin === "playground" ? (pgItem?.fromTemplateId ?? entry.id) : undefined,
   };
-};
-
-export const isSafeAudioUrl = (raw: string): boolean => {
-  if (!raw) return false;
-  if (raw.startsWith("/")) return !raw.startsWith("//");
-  try {
-    const u = new URL(raw);
-    return (
-      u.protocol === "https:" ||
-      (u.protocol === "http:" &&
-        (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1"))
-    );
-  } catch {
-    return false;
-  }
 };
 
 export const resolveModeModelId = (

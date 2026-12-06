@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
+import { handleLiteKeydown, type LiteHotkeyDeps } from "../app/lite/hotkeys.ts";
 import {
   applyNoteChange,
   buildNotePayload,
+  filterAndGroupNotes,
   inkSpan,
   inkTimes,
   inkWords,
@@ -249,6 +251,161 @@ describe("shotAtTime and buildNotePayload", () => {
     expect(inkTimes(annotated)).toEqual([6.25, 7.5]);
     expect(inkWords(annotated)).toContain("box 00:06.250: REF · left");
   });
+
+  it("keeps a raw reference note on its own timeline", () => {
+    const compareVideo = {
+      path: "references/ref.mp4",
+      category: "reference",
+      layout: "single",
+      duration: 49.5,
+    } as const;
+    for (const t of [6.25, 47.926]) {
+      const note = buildNotePayload({
+        t,
+        shots,
+        duration: 18.201,
+        text: "Reference cue",
+        pin: null,
+        compareVideo,
+        marks: [],
+        wasPlaying: false,
+        rate: 1,
+        muted: false,
+        volume: 1,
+        canvasSize: null,
+        screenSize: [1920, 1080],
+      });
+      expect(wholeNote(note)).toBe(true);
+      expect(note.t).toBe(t);
+      expect(note.compareVideo).toEqual(compareVideo);
+      expect(note.shot).toBeNull();
+      expect(note.shotName).toBeUndefined();
+      expect(note.context).not.toHaveProperty("shot");
+    }
+  });
+});
+
+describe("filterAndGroupNotes with fixing state & handleLiteKeydown guards", () => {
+  const mk = (id: string, t: number, extra: Partial<Note> = {}): Note => ({
+    id,
+    at: "2026-01-01T00:00:00.000Z",
+    t,
+    time: "00:01.000",
+    frame: Math.round(t * 30),
+    shot: 0,
+    shotName: "Shot 0",
+    text: `Note ${id}`,
+    done: false,
+    ...extra,
+  });
+
+  it("partitions open, fixing, ready check, asking, and done notes with scrubber marks", () => {
+    const notes: Note[] = [
+      mk("n1", 5, { state: "open" }),
+      mk("n2", 2, {
+        state: "check",
+        done: true,
+        fixes: [{ what: "Fixed", at: "2026-01-01T01:00:00.000Z" }],
+      }),
+      mk("n3", 3, {
+        state: "check",
+        done: true,
+        fixes: [{ what: "Clarify?", at: "2026-01-01T01:00:00.000Z", ask: true }],
+      }),
+      mk("n4", 1, { state: "done", done: true, approved: "2026-01-01T02:00:00.000Z" }),
+      mk("n5", 4, { state: "fixing", claimedAt: "2026-01-01T02:01:00.000Z" }),
+    ];
+
+    const grouped = filterAndGroupNotes(notes);
+    expect(grouped.counts).toEqual({ all: 5, check: 1, asking: 1, fixing: 1, open: 1, done: 1 });
+    expect(grouped.fixing.map((n) => n.id)).toEqual(["n5"]);
+    expect(grouped.marks.map((m) => m.t)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("handles feedback topic/rating shortcuts and Space on playhead vs other sliders", () => {
+    const calls: string[] = [];
+    const picked: unknown[] = [];
+    const makeDeps = (overrides: Partial<LiteHotkeyDeps> = {}): LiteHotkeyDeps => ({
+      togglePlay: () => calls.push("togglePlay"),
+      stepFrame: () => {},
+      seekBy: () => {},
+      seekStart: () => {},
+      seekEnd: () => {},
+      toggleMute: () => {},
+      openNewNote: () => {},
+      applyFeedbackShortcut: () => false,
+      toggleDraw: () => {},
+      refresh: () => {},
+      jumpNote: () => {},
+      hasCompose: () => false,
+      cancelCompose: () => {},
+      hasInkTool: () => false,
+      stopDraw: () => {},
+      canUndoInk: () => false,
+      undoInk: () => {},
+      returnFromNote: () => false,
+      ...overrides,
+    });
+    const makeEv = (
+      key: string,
+      opts: { ctrlKey?: boolean; repeat?: boolean; target?: unknown } = {},
+    ) => {
+      let prevented = false;
+      return {
+        key,
+        shiftKey: false,
+        ctrlKey: opts.ctrlKey ?? false,
+        metaKey: false,
+        altKey: false,
+        repeat: opts.repeat ?? false,
+        defaultPrevented: false,
+        target: opts.target ?? null,
+        preventDefault() {
+          prevented = true;
+          this.defaultPrevented = true;
+        },
+        get prevented() {
+          return prevented;
+        },
+      };
+    };
+
+    const feedbackDeps = makeDeps({
+      applyFeedbackShortcut: (shortcut, repeat) => {
+        if (!repeat) picked.push(shortcut);
+        return true;
+      },
+    });
+    for (const button of ["s", "t", "8", "0"]) {
+      const ev = makeEv(button);
+      expect(handleLiteKeydown(ev, feedbackDeps)).toBe(true);
+      expect(ev.prevented).toBe(true);
+    }
+    expect(handleLiteKeydown(makeEv("t", { repeat: true }), feedbackDeps)).toBe(true);
+    expect(picked).toEqual([
+      { kind: "topic", topic: "sfx" },
+      { kind: "topic", topic: "transition" },
+      { kind: "rating", rating: 8 },
+      { kind: "rating", rating: 10 },
+    ]);
+    expect(handleLiteKeydown(makeEv("1", { ctrlKey: true }), feedbackDeps)).toBe(false);
+    expect(handleLiteKeydown(makeEv("1", { target: { tagName: "TEXTAREA" } }), feedbackDeps)).toBe(
+      false,
+    );
+
+    const playhead = {
+      tagName: "DIV",
+      closest: (s: string) =>
+        s.includes('[role="slider"]') || s === "[data-lite-playhead]" ? playhead : null,
+    };
+    const slider = {
+      tagName: "DIV",
+      closest: (s: string) => (s.includes('[role="slider"]') ? slider : null),
+    };
+    expect(handleLiteKeydown(makeEv(" ", { target: playhead }), makeDeps())).toBe(true);
+    expect(handleLiteKeydown(makeEv(" ", { target: slider }), makeDeps())).toBe(false);
+    expect(calls).toEqual(["togglePlay"]);
+  });
 });
 
 describe("LitePlaybackClock", () => {
@@ -299,7 +456,7 @@ describe("LitePlaybackClock", () => {
     expect(clockInst.t).toBe(5.25);
   });
 
-  it("cycles playback rate and preserves it across clip metadata reloads", () => {
+  it("sets playback rate and preserves it across clip metadata reloads", () => {
     const clockInst = new LitePlaybackClock();
     const fakeVideo = {
       readyState: 4,
@@ -313,8 +470,7 @@ describe("LitePlaybackClock", () => {
 
     clockInst.attach(fakeVideo);
     expect(clockInst.rate).toBe(1);
-    const next = clockInst.cycleRate();
-    expect(next).toBe(1.25);
+    clockInst.setRate(1.25);
     expect(fakeVideo.playbackRate).toBe(1.25);
 
     fakeVideo.playbackRate = 1;

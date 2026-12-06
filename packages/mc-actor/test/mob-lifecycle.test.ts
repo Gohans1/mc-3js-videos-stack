@@ -8,7 +8,7 @@ const { loadMob } = await import("../src/mob");
 
 afterEach(() => mock.restore());
 
-test("disposing a mob frees its mesh resources and preserves textures shared by another mob", async () => {
+test("hurt tint and disposal stay local when two mobs share assets", async () => {
   const key = new MineRender.BasicAssetKey("minecraft", "test-mob");
   spyOn(MineRender.Entities, "getEntity").mockResolvedValue({
     id: "test-mob",
@@ -36,6 +36,22 @@ test("disposing a mob frees its mesh resources and preserves textures shared by 
   const retained = await loadMob("test-mob", { root });
   const removedMesh = removed.mob.getMeshByName("root");
   const retainedMesh = retained.mob.getMeshByName("root");
+  const shaderFor = (material: THREE.Material) => {
+    const shader = {
+      uniforms: {} as Record<string, { value: number }>,
+      vertexShader: "#include <uv_pars_vertex>",
+      fragmentShader: "#include <common>\n#include <uv_pars_fragment>\n#include <color_fragment>",
+    };
+    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    return shader;
+  };
+  const removedShader = shaderFor(removedMesh.material);
+  const retainedShader = shaderFor(retainedMesh.material);
+  removed.red(true);
+  expect(removedShader.uniforms.actorHurt?.value).toBeCloseTo(77 / 255);
+  expect(retainedShader.uniforms.actorHurt?.value).toBe(0);
+  removed.red(false);
+  expect(removedShader.uniforms.actorHurt?.value).toBe(0);
   const disposal: string[] = [];
   removedMesh.geometry.addEventListener("dispose", () => disposal.push("removed geometry"));
   removedMesh.material.addEventListener("dispose", () => disposal.push("removed material"));

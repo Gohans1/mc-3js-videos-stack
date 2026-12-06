@@ -5,12 +5,13 @@ import { clockForTimeline } from "../../src/timing-state.mjs";
 import { shotEnd, shotIndex } from "../core/film";
 import { applyEdit, DURATION, SHOTS_OUT as SHOTS } from "../core/filmMeta";
 import { getFile } from "../core/net";
-import { type Line, S } from "../core/state";
+import { type Line, S, wake } from "../core/state";
 import { stored } from "../core/storage";
 import { get, invalidatePictures, say, set, setPref } from "../core/store";
-import { pad, stamp } from "../core/time";
-import { seek, setPlaying } from "../playback/transport";
+import { AUDIO_TIME_DIGITS, AUDIO_TIME_SCALE, FPS, pad, roundAudioTime, stamp } from "../core/time";
+import { seek, seekExact, setPlaying, stopAudioPreview } from "../playback/transport";
 import { skimSound } from "../sound/skim";
+import { studioPlaybackEnd } from "../sound/sound";
 import { FAST_WPM, SLOW_WPM } from "../sound/voice-view";
 import { drawPlayhead, sized, tone, UI_FONT } from "./canvas";
 import { boxEnd, boxMove, boxPick, boxStart, canGrabPlayhead, isSelectionModifier } from "./rowbox";
@@ -18,6 +19,7 @@ import { LANE_H, rows, SHOTS_STRIP, WORDS_H } from "./rows";
 import { invalidateShown, isElementShown, onShownResize } from "./visible";
 
 const STILL = 6;
+const MIN_FRAME_PIXELS_FOR_SUBFRAME = 48;
 const HOLDS = new Set(["zz", "note1", "code", "typing"]);
 
 type Box =
@@ -34,16 +36,95 @@ const orderedBeats = () => {
   return (beatOrder = Object.entries(EDIT.beats).sort((p, q) => p[1].at - q[1].at));
 };
 const wordWidths = new Map<string, number>();
-export const shown = () => Math.min(get().span, DURATION);
 let frozenCentre: number | null = null;
-let slid: { c: number; t: number } | null = null;
+let slid:
+  | { kind: "pan"; c: number; t: number }
+  | { kind: "edit"; c: number; t: number; span: number }
+  | null = null;
+let pendingSpan: number | null = null;
+let pendingSpanBase = Number.NaN;
+let spanSyncFrame = 0;
+let spanStoreTimer = 0;
+let spanToStore = "";
+
+const activeSpan = () => {
+  const storeSpan = get().span;
+  if (pendingSpan !== null && storeSpan === pendingSpanBase) return pendingSpan;
+  if (pendingSpan !== null) {
+    pendingSpan = null;
+    if (spanSyncFrame) {
+      cancelAnimationFrame(spanSyncFrame);
+      spanSyncFrame = 0;
+    }
+  }
+  return storeSpan;
+};
+
+const flushSpanToStore = () => {
+  spanSyncFrame = 0;
+  if (pendingSpan === null) return;
+  const next = pendingSpan;
+  pendingSpan = null;
+  if (get().span !== next) set({ span: next });
+};
+
+const flushSpanStorage = () => {
+  if (!spanStoreTimer) return;
+  clearTimeout(spanStoreTimer);
+  spanStoreTimer = 0;
+  stored.set("span", spanToStore, sessionStorage);
+};
+
+const scheduleSpanStorage = (span: number) => {
+  spanToStore = String(span);
+  if (typeof window === "undefined") {
+    stored.set("span", spanToStore, sessionStorage);
+    return;
+  }
+  if (spanStoreTimer) clearTimeout(spanStoreTimer);
+  spanStoreTimer = window.setTimeout(() => {
+    spanStoreTimer = 0;
+    stored.set("span", spanToStore, sessionStorage);
+  }, 150);
+};
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushSpanStorage);
+}
+
+const rulerWidth = () => {
+  const ruler = S.el?.ruler;
+  if (!ruler) return 0;
+  return typeof ruler.getBoundingClientRect === "function"
+    ? getCachedRect(ruler).width
+    : (ruler.clientWidth ?? 0);
+};
+
+export const shown = () =>
+  slid?.kind === "edit" && slid.t === S.t
+    ? slid.span
+    : Math.min(activeSpan(), studioPlaybackEnd());
+export const fineTimelineZoom = (span = shown(), width = rulerWidth()) =>
+  span < 6 / FPS || width >= span * FPS * MIN_FRAME_PIXELS_FOR_SUBFRAME;
+export const timelineCursorTime = (time: number, fine = fineTimelineZoom()) =>
+  fine ? roundAudioTime(time) : Math.round(time * FPS) / FPS;
+export const seekOnTimeline = (time: number) => seekExact(timelineCursorTime(time));
 export const marks = {
   voice: (lines: Line[]) => mapVoice(lines, clockForTimeline("voice")),
   voiceLoaded: () => {},
-  notes: () => [] as { t: number; to?: number; done: boolean; check: boolean; asking?: boolean }[],
+  notes: () =>
+    [] as {
+      t: number;
+      to?: number;
+      done: boolean;
+      check: boolean;
+      asking?: boolean;
+      color?: string;
+    }[],
   optionRanges: () => [] as [number, number][],
   ai: () => [] as { a: number; b: number; level?: "ok" | "warn" | "fail" }[],
   lanes: () => {},
+  lanesPlayback: () => {},
   cam: () => {},
   keys: () => {},
   layers: () => {},
@@ -58,19 +139,18 @@ export const paceOf = (i: number) => {
 };
 const findStuck = () => {
   const out: [number, number][] = [];
+  const motionBeats = orderedBeats()
+    .filter(([, m]) => m.kind === "motion")
+    .map(([id, m]) => [id, fromSource(m.at), fromSource(m.at + m.dur)] as const)
+    .sort((p, q) => p[1] - q[1]);
   SHOTS.forEach((s, i) => {
     if (s.pull || s.walk || s.pan) return;
     const a = s.t,
       b = shotEnd(i);
-    const moves = Object.entries(EDIT.beats)
-      .filter(
-        ([id, m]) => m.kind === "motion" && (!HOLDS.has(id) || (id === "typing" && !s.hideMan)),
-      )
-      .map(([, m]) => [fromSource(m.at), fromSource(m.at + m.dur)])
-      .filter(([x, y]) => y > a && x < b)
-      .sort((p, q) => p[0] - q[0]);
     let from = a;
-    for (const [x, y] of moves) {
+    for (const [id, x, y] of motionBeats) {
+      if (HOLDS.has(id) && !(id === "typing" && !s.hideMan)) continue;
+      if (y <= a || x >= b) continue;
       if (x - from >= STILL) out.push([from, x]);
       from = Math.max(from, y);
     }
@@ -122,22 +202,30 @@ const describeSelection = () => {
   }
 };
 
-export const refreshVoiceTimes = () => {
+export const refreshVoiceTimes = (notify = true) => {
   S.voiceBase = S.voice.lines.map((l) => ({
     ...l,
     words: l.words.map((w) => ({ ...w })),
   }));
   S.voiceOut = marks.voice(S.voiceBase);
-  marks.voiceLoaded();
+  if (notify) marks.voiceLoaded();
 };
-export const refreshTimes = () => {
+export const refreshTimes = (deferDraw = false, dirtyScene = true) => {
   applyEdit();
   S.timesRev++;
   refreshVoiceTimes();
-  S.dirty = true;
+  if (dirtyScene) S.dirty = true;
+  else {
+    S.overlayDirty = true;
+    S.timelineDirty = true;
+    S.tracksDirty = true;
+  }
   stuck = findStuck();
   describeSelection();
-  if (S.tools) drawTimelines();
+  if (S.tools) {
+    if (deferDraw) scheduleTimelineDraw();
+    else drawTimelines();
+  }
 };
 
 let waveCanvas: HTMLCanvasElement | null = null;
@@ -189,13 +277,15 @@ const drawWave = (
   g.drawImage(waveCanvas, 0, 0, waveCanvas.width, waveCanvas.height, 0, y, w, h);
 };
 export const viewCentre = () => {
-  const v = shown();
+  const v = shown(),
+    end = studioPlaybackEnd();
   if (slid && S.t !== slid.t) {
-    if (Math.abs(S.t - slid.c) > v / 2) slid = null;
+    if (slid.kind === "edit" || Math.abs(S.t - slid.c) > v / 2) slid = null;
     else slid.t = S.t;
   }
+  if (slid?.kind === "edit") return frozenCentre ?? slid.c;
   const c = frozenCentre ?? slid?.c ?? S.t;
-  return v >= DURATION ? DURATION / 2 : Math.max(v / 2, Math.min(DURATION - v / 2, c));
+  return v >= end ? end / 2 : Math.max(v / 2, Math.min(end - v / 2, c));
 };
 export const onPlayhead = (x: number, w: number, touch: boolean) => {
   const { a, v } = view();
@@ -208,14 +298,180 @@ export const view = () => {
   const v = shown();
   return { a: viewCentre() - v / 2, v };
 };
+export const keepNudgeView = () => {
+  if (slid?.kind === "edit" && slid.t === S.t) return;
+  const { a, v } = view();
+  slid = { kind: "edit", c: a + v / 2, t: S.t, span: v };
+};
 export const timeAt = (x: number, w: number) => {
   const { a, v } = view();
   if (v <= 0 || w <= 0) return 0;
   return a + (x / w) * v;
 };
 export const holdView = (on: boolean) => {
+  const before = view();
   frozenCentre = on ? viewCentre() : null;
-  S.dirty = true;
+  const after = view();
+  if (
+    after.a !== before.a ||
+    after.v !== before.v ||
+    (drawnViewport !== undefined && (after.a !== drawnViewport.a || after.v !== drawnViewport.v))
+  ) {
+    scheduleTimelineDraw();
+  }
+};
+
+export type PlayheadScrub = {
+  kind: "scrub";
+  move: (x: number, width: number) => void;
+  end: () => void;
+};
+
+const timelineEdgeScroll = (onScroll: (a: number, v: number) => void, active = () => true) => {
+  let x = 0,
+    width = 0,
+    frame: number | null = null,
+    previousFrame = 0,
+    panned = false;
+  const scrollRate = () => {
+    const edge = Math.min(32, width / 4);
+    if (!edge) return 0;
+    const offset = x < edge ? x - edge : Math.max(0, x - (width - edge));
+    return Math.max(-1, Math.min(1, offset / edge));
+  };
+  const scroll = (now: number) => {
+    frame = null;
+    if (!active()) return;
+    if (now <= previousFrame) {
+      frame = requestAnimationFrame(scroll);
+      return;
+    }
+    const { a, v } = view();
+    const elapsed = Math.min(0.05, (now - previousFrame) / 1000);
+    const start = Math.max(0, Math.min(studioPlaybackEnd() - v, a + scrollRate() * v * elapsed));
+    if (start === a) return;
+    frozenCentre = start + v / 2;
+    panned = true;
+    previousFrame = now;
+    frame = requestAnimationFrame(scroll);
+    onScroll(start, v);
+  };
+  const stopScroll = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  };
+  return {
+    move(nextX: number, nextWidth: number) {
+      x = nextX;
+      width = nextWidth;
+      if (!scrollRate()) stopScroll();
+      else if (frame === null) {
+        previousFrame = performance.now();
+        frame = requestAnimationFrame(scroll);
+      }
+    },
+    end() {
+      stopScroll();
+      if (panned && active()) slid = { kind: "pan", c: viewCentre(), t: S.t };
+    },
+  };
+};
+
+export const beginTimelineBlockDrag = (
+  x: number,
+  width: number,
+  replay: (event: PointerEvent) => void,
+) => {
+  holdView(true);
+  const origin = timeAt(x, width);
+  let pointer: PointerEvent | null = null;
+  const scroll = timelineEdgeScroll(() => {
+    if (!pointer) return;
+    replay(pointer);
+    drawTimelines();
+  });
+  return {
+    move(event: PointerEvent, x: number, width: number) {
+      if (event.type === "pointermove") {
+        pointer = event;
+        scroll.move(x, width);
+      }
+      return timeAt(Math.max(0, Math.min(width, x)), width) - origin;
+    },
+    end() {
+      pointer = null;
+      scroll.end();
+      holdView(false);
+    },
+  };
+};
+
+export const beginPlayheadScrub = (audition = false): PlayheadScrub => {
+  const drag = { resume: S.playing };
+  S.dragging = drag;
+  S.scrubbing = true;
+  holdView(true);
+  if (drag.resume) setPlaying(false);
+  else stopAudioPreview();
+
+  let grip = 0;
+  let ended = false;
+  const moveHead = (a: number, v: number) => {
+    const time = timelineCursorTime(a + grip * v, fineTimelineZoom(v));
+    const target = Math.max(a, Math.min(a + v, time));
+    if (target === S.t) return;
+    seekExact(target);
+    if (audition) skimSound(S.t);
+  };
+  const scroll = timelineEdgeScroll(
+    (a, v) => {
+      moveHead(a, v);
+      scheduleTimelineDraw();
+    },
+    () => S.dragging === drag,
+  );
+  const cleanup = () => {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    window.removeEventListener("blur", end);
+  };
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    cleanup();
+    scroll.end();
+    if (S.dragging !== drag) {
+      if (!S.dragging && S.scrubbing) {
+        S.scrubbing = false;
+        S.sceneDirty = true;
+        wake("render");
+      }
+      return;
+    }
+    S.dragging = null;
+    S.scrubbing = false;
+    S.sceneDirty = true;
+    wake("render");
+    holdView(false);
+    if (drag.resume && !S.playing) setPlaying(true);
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", end);
+  }
+  return {
+    kind: "scrub",
+    move(x, width) {
+      if (S.dragging !== drag || !width) return;
+      grip = Math.max(0, Math.min(width, x)) / width;
+      const { a, v } = view();
+      moveHead(a, v);
+      scroll.move(x, width);
+    },
+    end,
+  };
 };
 
 const fitCanvasText = (g: CanvasRenderingContext2D, text: string, maxW: number): string => {
@@ -255,9 +511,21 @@ const activeWordMark = (t: number, a: number, b: number) => {
   return mark;
 };
 
-let detailBgCanvas: HTMLCanvasElement | null = null;
-let dcPw = -1,
-  dcPh = -1,
+let detailPaintedOn: WeakRef<HTMLCanvasElement> | undefined;
+let detailBaseCanvas: HTMLCanvasElement | null = null;
+let detailBaseCtx: CanvasRenderingContext2D | null = null;
+let dcVisibleWords: { w: string; x: number; s: number; e: number }[] = [];
+let dcWordsY = 0;
+const handleDetailContextRestored = (e: Event) => {
+  if (e.currentTarget !== S.el?.detail) return;
+  detailPaintedOn = undefined;
+  detailBaseCanvas = null;
+  detailBaseCtx = null;
+  scheduleTimelineDraw();
+};
+let dcW = -1,
+  dcH = -1,
+  dcD = -1,
   dcA = Number.NaN,
   dcV = Number.NaN,
   dcShotsH = -1,
@@ -281,13 +549,12 @@ let dcVoiceOut: unknown = null,
   dcComments: unknown = null,
   dcNotes: unknown = null;
 
-const paintDetail = (
+const paintDetailStatic = (
   g: CanvasRenderingContext2D,
   w: number,
   h: number,
   a: number,
   v: number,
-  t: number,
   curShot: number,
 ) => {
   const b = a + v;
@@ -399,6 +666,8 @@ const paintDetail = (
   g.fillStyle = tone("warn");
   for (const [s0, s1] of marks.optionRanges())
     if (s1 >= a && s0 <= b) g.fillRect(X(s0), h - 5, Math.max(1, X(s1) - X(s0)), 4);
+  dcVisibleWords = [];
+  dcWordsY = VY + VH + 11;
   g.font = `12px ${UI_FONT}`;
   let right = -1;
   for (const l of rows.voice ? S.voiceOut : []) {
@@ -411,8 +680,7 @@ const paintDetail = (
         wd = g.measureText(word.w).width;
         wordWidths.set(word.w, wd);
       }
-      g.fillStyle = t >= word.s && t <= word.e ? tone("primary") : tone("foreground");
-      g.fillText(word.w, x, VY + VH + 11);
+      dcVisibleWords.push({ w: word.w, x, s: word.s, e: word.e });
       right = x + wd;
     }
   }
@@ -432,59 +700,49 @@ const paintDetail = (
       g.fillText(hintLabel, hintX, VY + VH + 11);
     }
   }
-  const open = new Path2D(),
-    done = new Path2D(),
-    check = new Path2D(),
-    ask = new Path2D(),
-    openRuns: [number, number][] = [],
-    checkRuns: [number, number][] = [],
-    askRuns: [number, number][] = [];
-  let lastOpen = -1e9,
-    lastDone = -1e9,
-    lastCheck = -1e9,
-    lastAsk = -1e9;
+  const noteLanes = new Map<
+    string,
+    { path: Path2D; color: string; alpha: number; lastX: number; runs: [number, number][] }
+  >();
   for (const n of marks.notes()) {
     if ((n.to ?? n.t) < a || n.t > b) continue;
     const x = X(n.t);
-    const isAsk = !!n.asking;
+    const state = n.done ? "note-done" : n.asking ? "ai" : n.check ? "warn" : "primary";
+    const key = `${state}/${n.color ?? ""}`;
+    let lane = noteLanes.get(key);
+    if (!lane) {
+      lane = {
+        path: new Path2D(),
+        color: n.color ?? tone(state),
+        alpha: state === "primary" ? 0.4 : 0.35,
+        lastX: -Infinity,
+        runs: [],
+      };
+      noteLanes.set(key, lane);
+    }
     if (n.to && !n.done) {
-      g.fillStyle = tone(isAsk ? "ai" : n.check ? "warn" : "primary");
+      g.fillStyle = lane.color;
       g.fillRect(x, SH + 1, Math.max(2, X(n.to) - x), 3);
     }
-    const prevX = isAsk ? lastAsk : n.check ? lastCheck : n.done ? lastDone : lastOpen;
-    if (x - prevX >= 2) {
-      const head = isAsk ? ask : n.check ? check : n.done ? done : open;
-      head.moveTo(x - 5, SH + 1);
-      head.lineTo(x + 5, SH + 1);
-      head.lineTo(x, SH + 10);
-      if (isAsk) lastAsk = x;
-      else if (n.check) lastCheck = x;
-      else if (n.done) lastDone = x;
-      else lastOpen = x;
+    if (x - lane.lastX >= 2) {
+      lane.path.moveTo(x - 5, SH + 1);
+      lane.path.lineTo(x + 5, SH + 1);
+      lane.path.lineTo(x, SH + 10);
+      lane.lastX = x;
     }
     if (n.done) continue;
-    const targetRuns = isAsk ? askRuns : n.check ? checkRuns : openRuns;
     const px = Math.floor(x),
-      run = targetRuns.at(-1);
+      run = lane.runs.at(-1);
     if (run && px <= run[1] + 1) run[1] = Math.max(run[1], px);
-    else targetRuns.push([px, px]);
+    else lane.runs.push([px, px]);
   }
-  g.fillStyle = tone("note-done");
-  g.fill(done);
-  g.fillStyle = tone("primary");
-  g.fill(open);
-  g.fillStyle = tone("warn");
-  g.fill(check);
-  g.fillStyle = tone("ai");
-  g.fill(ask);
-  g.globalAlpha = 0.4;
-  g.fillStyle = tone("primary");
-  for (const [x0, x1] of openRuns) g.fillRect(x0, SH + 10, x1 - x0 + 1, h - SH - 10);
-  g.globalAlpha = 0.35;
-  g.fillStyle = tone("warn");
-  for (const [x0, x1] of checkRuns) g.fillRect(x0, SH + 10, x1 - x0 + 1, h - SH - 10);
-  g.fillStyle = tone("ai");
-  for (const [x0, x1] of askRuns) g.fillRect(x0, SH + 10, x1 - x0 + 1, h - SH - 10);
+  for (const lane of noteLanes.values()) {
+    g.globalAlpha = 1;
+    g.fillStyle = lane.color;
+    g.fill(lane.path);
+    g.globalAlpha = lane.alpha;
+    for (const [x0, x1] of lane.runs) g.fillRect(x0, SH + 10, x1 - x0 + 1, h - SH - 10);
+  }
   g.globalAlpha = 1;
   g.fillStyle = tone("background");
   g.fillRect(0, AY - 1, w, 1);
@@ -492,14 +750,14 @@ const paintDetail = (
 };
 
 const drawDetail = () => {
-  const c = S.el.detail,
+  const c = S.el.detail;
+  const backingWidth = c.width,
+    backingHeight = c.height,
     { g, w, h } = sized(c);
-  if (!c.width || w <= 0 || h <= 0) return;
+  if (!c.width || w <= 0 || h <= 0 || g.isContextLost?.()) return;
   const { a, v } = view();
   if (v <= 0) return;
   const t = S.t,
-    pw = c.width,
-    ph = c.height,
     d = devicePixelRatio || 1,
     theme = tone("track"),
     curShot = rows.shots > SHOTS_STRIP ? shotIndex(t) : -1,
@@ -511,10 +769,18 @@ const drawDetail = () => {
     selType = selected?.type ?? "",
     selVal = selected?.type === "beat" ? selected.id : selected?.type === "line" ? selected.i : "";
 
-  if (
-    !detailBgCanvas ||
-    dcPw !== pw ||
-    dcPh !== ph ||
+  const newCanvas = detailPaintedOn?.deref() !== c;
+  const staticDirty =
+    newCanvas ||
+    !detailBaseCanvas ||
+    !detailBaseCtx ||
+    detailBaseCanvas.width !== c.width ||
+    detailBaseCanvas.height !== c.height ||
+    backingWidth !== c.width ||
+    backingHeight !== c.height ||
+    dcW !== w ||
+    dcH !== h ||
+    dcD !== d ||
     dcA !== a ||
     dcV !== v ||
     dcShotsH !== rows.shots ||
@@ -522,7 +788,6 @@ const drawDetail = () => {
     dcActionH !== rows.action ||
     dcTheme !== theme ||
     dcCurShot !== curShot ||
-    dcWordMark !== wordMark ||
     dcTimesRev !== S.timesRev ||
     dcVoiceOut !== S.voiceOut ||
     dcVoiceLen !== S.voice.lines.length ||
@@ -536,20 +801,23 @@ const drawDetail = () => {
     dcSelVal !== selVal ||
     dcNotes !== notesRef ||
     dcOptGroup !== optGroup ||
-    dcOptKey !== optKey
-  ) {
-    if (!detailBgCanvas) detailBgCanvas = document.createElement("canvas");
-    if (detailBgCanvas.width !== pw || detailBgCanvas.height !== ph) {
-      detailBgCanvas.width = pw;
-      detailBgCanvas.height = ph;
+    dcOptKey !== optKey;
+  const wordDirty = dcWordMark !== wordMark;
+  if (!staticDirty && !wordDirty) return;
+  if (staticDirty) {
+    if (newCanvas) {
+      c.addEventListener("contextrestored", handleDetailContextRestored);
+      detailPaintedOn = new WeakRef(c);
     }
-    const dg = detailBgCanvas.getContext("2d");
-    if (!dg) {
-      paintDetail(g, w, h, a, v, t, curShot);
-      return;
-    }
-    dcPw = pw;
-    dcPh = ph;
+    if (!detailBaseCanvas) detailBaseCanvas = document.createElement("canvas");
+    if (detailBaseCanvas.width !== c.width) detailBaseCanvas.width = c.width;
+    if (detailBaseCanvas.height !== c.height) detailBaseCanvas.height = c.height;
+    if (!detailBaseCtx) detailBaseCtx = detailBaseCanvas.getContext("2d")!;
+    detailBaseCtx.setTransform(d, 0, 0, d, 0, 0);
+    detailBaseCtx.clearRect(0, 0, w, h);
+    dcW = w;
+    dcH = h;
+    dcD = d;
     dcA = a;
     dcV = v;
     dcShotsH = rows.shots;
@@ -557,7 +825,6 @@ const drawDetail = () => {
     dcActionH = rows.action;
     dcTheme = theme;
     dcCurShot = curShot;
-    dcWordMark = wordMark;
     dcTimesRev = S.timesRev;
     dcVoiceOut = S.voiceOut;
     dcVoiceLen = S.voice.lines.length;
@@ -572,10 +839,25 @@ const drawDetail = () => {
     dcNotes = notesRef;
     dcOptGroup = optGroup;
     dcOptKey = optKey;
-    dg.setTransform(d, 0, 0, d, 0, 0);
-    paintDetail(dg, w, h, a, v, t, curShot);
+    paintDetailStatic(detailBaseCtx, w, h, a, v, curShot);
   }
-  g.drawImage(detailBgCanvas, 0, 0, pw, ph, 0, 0, w, h);
+  dcWordMark = wordMark;
+  g.clearRect(0, 0, w, h);
+  g.drawImage(detailBaseCanvas!, 0, 0, w, h);
+  if (dcVisibleWords.length) {
+    g.font = `12px ${UI_FONT}`;
+    g.textBaseline = "middle";
+    g.fillStyle = tone("foreground");
+    for (const word of dcVisibleWords) {
+      if (!(t >= word.s && t <= word.e)) g.fillText(word.w, word.x, dcWordsY);
+    }
+    if (wordMark) {
+      g.fillStyle = tone("primary");
+      for (const word of dcVisibleWords) {
+        if (t >= word.s && t <= word.e) g.fillText(word.w, word.x, dcWordsY);
+      }
+    }
+  }
 };
 const drawAi = (
   g: CanvasRenderingContext2D,
@@ -598,6 +880,8 @@ const drawAi = (
   g.globalAlpha = 1;
 };
 
+const rulerSteps = [1, 2, 3, 5, 10, 15, ...[1, 2, 5, 10, 30, 60].map((seconds) => seconds * FPS)];
+const audioRulerSteps = [5, 10, 20, 50, 100, 200, 500, 1000, 2000];
 const rulerLabels = new Map<number, string>();
 const rulerLabel = (s: number) => {
   let label = rulerLabels.get(s);
@@ -608,45 +892,111 @@ const rulerLabel = (s: number) => {
   return label;
 };
 
+type RulerTickLabel = { tick: number; x: number; lx: number; lw: number; label: string };
+let rulerCleanCanvas: HTMLCanvasElement | null = null;
+let rulerCacheKey = "";
+let rulerTickLabels: RulerTickLabel[] = [];
+let rulerTextColor = "";
+
 const drawRuler = () => {
   const c = S.el.ruler,
     { g, w, h } = sized(c);
-  if (!c.width || w <= 0 || h <= 0) return;
+  if (!c.width || w <= 0 || h <= 0 || g.isContextLost?.()) return;
   const { a, v } = view();
   if (v <= 0) return;
   const b = a + v,
     scale = w / v,
-    X = (s: number) => (s - a) * scale;
-  g.fillStyle = tone("background");
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = tone("backdrop");
-  g.fillRect(0, 0, w, 1);
-  const tick = [1, 2, 5, 10, 30, 60].find((n) => n * scale >= 72) ?? 60,
-    apart = tick * scale,
-    minor = tick / (apart >= 150 ? 10 : 5);
-  g.fillStyle = tone("ruler-dot");
-  for (let s = Math.max(0, Math.ceil(a / minor) * minor); s <= b; s += minor)
-    g.fillRect(Math.round((s - a) * scale), 4, 1, 6);
+    X = (s: number) => (s - a) * scale,
+    d = devicePixelRatio || 1;
+  const inOut = get().inOut;
+  const aiSpans = marks.ai();
+  const showEnd = DURATION > 0 && studioPlaybackEnd() > DURATION && a <= DURATION && DURATION <= b;
+  const bg = tone("background"),
+    textColor = tone("ruler-text");
+  const inOutKey = inOut ? `${inOut[0]},${inOut[1]}` : "";
+  let aiKey = "";
+  for (let i = 0; i < aiSpans.length; i++) {
+    const s = aiSpans[i]!;
+    if (s.b < a || s.a > b) continue;
+    aiKey += `${s.a},${s.b},${s.level ?? "ok"};`;
+  }
+  const key = `${w}|${h}|${d}|${a}|${v}|${inOutKey}|${aiKey}|${showEnd ? DURATION : -1}|${bg}|${textColor}`;
+  if (rulerCacheKey !== key || !rulerCleanCanvas) {
+    rulerCacheKey = key;
+    rulerTextColor = textColor;
+    if (!rulerCleanCanvas) rulerCleanCanvas = document.createElement("canvas");
+    const pw = Math.round(w * d),
+      ph = Math.round(h * d);
+    if (rulerCleanCanvas.width !== pw || rulerCleanCanvas.height !== ph) {
+      rulerCleanCanvas.width = pw;
+      rulerCleanCanvas.height = ph;
+    }
+    const cg = rulerCleanCanvas.getContext("2d")!;
+    cg.setTransform(d, 0, 0, d, 0, 0);
+    cg.fillStyle = bg;
+    cg.fillRect(0, 0, w, h);
+    cg.fillStyle = tone("backdrop");
+    cg.fillRect(0, 0, w, 1);
+    const fine = fineTimelineZoom(v, w);
+    const unitsPerSecond = fine ? AUDIO_TIME_SCALE : FPS;
+    const pixelsPerUnit = scale / unitsPerSecond;
+    const steps = fine ? audioRulerSteps : rulerSteps;
+    const step =
+      steps.find((units) => units * pixelsPerUnit >= (fine ? 84 : 72)) ?? steps[steps.length - 1];
+    const minor = !fine && step < FPS ? 1 : Math.max(1, step / (step * pixelsPerUnit >= 150 ? 10 : 5));
+    const first = Math.max(0, a * unitsPerSecond);
+    const last = b * unitsPerSecond;
+    cg.beginPath();
+    for (let tick = Math.ceil(first / minor) * minor; tick <= last; tick += minor)
+      cg.rect(Math.round(X(tick / unitsPerSecond)), 4, 1, 6);
+    cg.fillStyle = tone("ruler-dot");
+    cg.fill();
+    cg.font = `11px ${UI_FONT}`;
+    cg.textBaseline = "middle";
+    const nextLabels: RulerTickLabel[] = [];
+    cg.beginPath();
+    for (let tick = Math.ceil(first / step) * step; tick <= last; tick += step) {
+      const time = tick / unitsPerSecond;
+      const x = Math.round(X(time));
+      cg.rect(x, 4, 1, 11);
+      const label = fine
+        ? stamp(time, AUDIO_TIME_SCALE === 10000 ? AUDIO_TIME_DIGITS : 4)
+        : step < FPS
+          ? stamp(time)
+          : rulerLabel(time);
+      const lw = cg.measureText(label).width;
+      const lx = x + 4;
+      if (lx + lw <= w - 2 || tick === 0) nextLabels.push({ tick, x, lx, lw, label });
+    }
+    cg.fillStyle = tone("ruler-tick");
+    cg.fill();
+    rulerTickLabels = nextLabels;
+    drawAi(cg, X, a, b, h, 0.3);
+    drawInOut(cg, X, w, h);
+    if (showEnd) {
+      cg.fillStyle = textColor;
+      cg.fillRect(Math.round(X(DURATION)), 0, 1, h);
+    }
+  }
+  g.drawImage(rulerCleanCanvas, 0, 0, rulerCleanCanvas.width, rulerCleanCanvas.height, 0, 0, w, h);
+  const playheadX = X(S.t);
   g.font = `11px ${UI_FONT}`;
   g.textBaseline = "middle";
-  const playheadX = X(S.t);
-  const tickColor = tone("ruler-tick"),
-    textColor = tone("ruler-text");
-  for (let s = Math.max(0, Math.ceil(a / tick) * tick); s <= b; s += tick) {
-    const x = Math.round((s - a) * scale);
-    g.fillStyle = tickColor;
-    g.fillRect(x, 4, 1, 11);
-    const label = rulerLabel(s);
-    const lw = g.measureText(label).width;
-    let lx = x + 4;
-    if (s === 0 && Math.abs(playheadX - x) <= 6) lx = Math.max(lx, Math.round(playheadX) + 8);
-    if (lx + lw > w - 2 || (lx < playheadX + 6 && lx + lw > playheadX - 6)) continue;
-    g.fillStyle = textColor;
-    g.fillText(label, lx, 10);
+  g.fillStyle = rulerTextColor;
+  for (let i = 0; i < rulerTickLabels.length; i++) {
+    const item = rulerTickLabels[i]!;
+    const shiftZero = item.tick === 0 && Math.abs(playheadX - item.x) <= 6;
+    const hidden = item.lx < playheadX + 6 && item.lx + item.lw > playheadX - 6;
+    if (!hidden) {
+      if (item.lx + item.lw <= w - 2) g.fillText(item.label, item.lx, 10);
+    } else if (shiftZero) {
+      const lx = Math.max(item.lx, Math.round(playheadX) + 8);
+      if (lx + item.lw <= w - 2 && !(lx < playheadX + 6 && lx + item.lw > playheadX - 6)) {
+        g.fillText(item.label, lx, 10);
+      }
+    }
   }
-  drawAi(g, X, a, b, h, 0.3);
-  drawInOut(g, X, w, h);
-  const t = X(S.t);
+  const t = playheadX;
   drawPlayhead(g, t, h);
   g.beginPath();
   g.moveTo(t - 4.5, 1.5);
@@ -655,7 +1005,7 @@ const drawRuler = () => {
   g.quadraticCurveTo(t + 4.5, 11.5, t, 14);
   g.quadraticCurveTo(t - 4.5, 11.5, t - 4.5, 9);
   g.closePath();
-  g.fillStyle = tone("background");
+  g.fillStyle = bg;
   g.fill();
   g.strokeStyle = tone("pick");
   g.lineWidth = 1.5;
@@ -703,18 +1053,21 @@ const observeScrollerRows = (scroller: HTMLElement) => {
     rectRo.observe(ch);
   }
 };
-export const invalidateRects = () => {
+const resetRectCache = () => {
   rectCache = new WeakMap();
   scrollerClientH = -1;
   invalidateShown();
   if (rectScroller?.isConnected) observeScrollerRows(rectScroller);
+};
+export const invalidateRects = () => {
+  resetRectCache();
   if (S.el?.ai && marks.ai().length) syncAi();
 };
 const rectRo = typeof ResizeObserver !== "undefined" ? new ResizeObserver(invalidateRects) : null;
 if (typeof window !== "undefined") {
   window.addEventListener("resize", invalidateRects, { passive: true });
 }
-const getCachedRect = (el: Element): DOMRect => {
+export const getCachedRect = (el: Element): DOMRect => {
   if (!rectRo) return el.getBoundingClientRect();
   let r = rectCache.get(el);
   if (!r) {
@@ -739,15 +1092,17 @@ const getScrollerHeight = (scroller: HTMLElement): number => {
 
 const trackOverlayBounds = () => {
   const { timeline, ruler, detail } = S.el;
-  if (detail && (playheadDetail !== detail || !playheadScroller?.isConnected)) {
+  if (
+    detail &&
+    (playheadDetail !== detail || (playheadScroller !== null && !playheadScroller.isConnected))
+  ) {
     playheadDetail = detail;
     playheadScroller = detail.closest<HTMLElement>("[data-tracks-scroll]");
     if (playheadScroller && rectScroller !== playheadScroller) {
       rectScroller = playheadScroller;
       playheadScroller.addEventListener("scroll", invalidateRects, { passive: true });
-      observeScrollerRows(playheadScroller);
     }
-    invalidateRects();
+    resetRectCache();
   }
   const scroller = detail ? playheadScroller : null;
   const { a, v } = view();
@@ -888,26 +1243,98 @@ export const drawTimelineActivity = () => {
   syncAi();
 };
 
-export const drawTimelines = () => {
+export type TimelineTrack =
+  | "ruler"
+  | "lanes"
+  | "cam"
+  | "keys"
+  | "text"
+  | "layers"
+  | "openfilm"
+  | "detail";
+
+let timelineFrame = 0;
+let pendingTracks: Set<string> | "all" | null = null;
+let drawnViewport: { a: number; v: number } | undefined;
+
+export const scheduleTimelineDraw = (tracks: readonly string[] | "all" = "all") => {
+  if (tracks === "all" || pendingTracks === "all") pendingTracks = "all";
+  else if (pendingTracks === null) pendingTracks = new Set(tracks);
+  else for (const track of tracks) pendingTracks.add(track);
+  if (S.el?.detail && !timelineFrame)
+    timelineFrame = requestAnimationFrame(() => flushTimelineDraw("scheduled"));
+};
+
+const flushTimelineDraw = (reason: "edit" | "playback" | "scheduled") => {
+  const queued = pendingTracks;
+  pendingTracks = null;
+  if (timelineFrame) cancelAnimationFrame(timelineFrame);
+  timelineFrame = 0;
   if (!S.el?.detail) return;
-  drawTimelineActivity();
-  marks.layers();
-  marks.openfilm();
-  marks.text();
-  marks.cam();
-  marks.keys();
-  marks.lanes();
+  const viewport = view();
+  const viewportChanged = viewport.a !== drawnViewport?.a || viewport.v !== drawnViewport?.v;
+  drawnViewport = viewport;
+  const allTracks = reason === "edit" || viewportChanged || queued === "all";
+  if (allTracks) {
+    drawTimelineActivity();
+    marks.layers();
+    marks.openfilm();
+    marks.text();
+    marks.cam();
+    marks.keys();
+    marks.lanes();
+    syncPlayhead();
+    return;
+  }
+  if (reason === "playback") {
+    drawTimelineActivity();
+    if (queued?.has("layers")) marks.layers();
+    if (queued?.has("openfilm")) marks.openfilm();
+    if (queued?.has("text")) marks.text();
+    if (queued?.has("cam")) marks.cam();
+    if (queued?.has("keys")) marks.keys();
+    if (queued?.has("lanes")) marks.lanes();
+    else marks.lanesPlayback();
+    syncPlayhead();
+    return;
+  }
+  if (!queued || queued.size === 0) return;
+  if (queued.has("ruler")) drawRuler();
+  if (queued.has("detail")) {
+    drawDetail();
+    syncAi();
+  }
+  if (queued.has("layers")) marks.layers();
+  if (queued.has("openfilm")) marks.openfilm();
+  if (queued.has("text")) marks.text();
+  if (queued.has("cam")) marks.cam();
+  if (queued.has("keys")) marks.keys();
+  if (queued.has("lanes")) marks.lanes();
   syncPlayhead();
 };
-export const ZOOM_MIN = 6;
+
+export const drawTimelines = (reason: "edit" | "playback" = "edit") => flushTimelineDraw(reason);
+export const ZOOM_MIN = 0.04;
 export const zoomTo = (s: number) => {
-  const span = Math.max(ZOOM_MIN, Math.min(DURATION, s));
-  set({ span });
-  stored.set("span", String(span), sessionStorage);
-  drawTimelines();
+  const wasFine = fineTimelineZoom();
+  if (slid?.kind === "edit") slid = null;
+  const span = Math.max(ZOOM_MIN, Math.min(studioPlaybackEnd(), s));
+  if (typeof requestAnimationFrame === "function") {
+    pendingSpan = span;
+    pendingSpanBase = get().span;
+    if (!spanSyncFrame) spanSyncFrame = requestAnimationFrame(flushSpanToStore);
+    scheduleSpanStorage(span);
+    if (S.el?.ruler) drawRuler();
+    scheduleTimelineDraw();
+  } else {
+    set({ span });
+    stored.set("span", String(span), sessionStorage);
+    drawTimelines();
+  }
+  if (fineTimelineZoom(span) !== wasFine) S.overlayDirty = true;
 };
 export const zoomSpan = (k: number) => zoomTo(shown() * k);
-export const zoomToFit = () => zoomTo(DURATION);
+export const zoomToFit = () => zoomTo(studioPlaybackEnd());
 export const toggleMagnet = () => {
   const on = !get().magnet;
   setPref("magnet", on);
@@ -916,7 +1343,9 @@ export const toggleMagnet = () => {
 export const timelineWheel = (e: WheelEvent) => {
   if (e.ctrlKey || e.metaKey) {
     e.preventDefault();
-    zoomSpan(e.deltaY > 0 ? 1.2 : 1 / 1.2);
+    const span = shown() * (e.deltaY > 0 ? 1.2 : 1 / 1.2);
+    slid = null;
+    zoomTo(span);
     return;
   }
   const side =
@@ -927,12 +1356,29 @@ export const timelineWheel = (e: WheelEvent) => {
         : 0;
   if (!side) return;
   e.preventDefault();
+  const centre = viewCentre();
+  const releasingEdit = slid?.kind === "edit";
+  if (releasingEdit) slid = null;
+  const detailEl = S.el.detail;
   const v = shown(),
-    w = S.el.detail.clientWidth || 1,
+    w =
+      (detailEl
+        ? typeof detailEl.getBoundingClientRect === "function"
+          ? getCachedRect(detailEl).width
+          : detailEl.clientWidth
+        : 0) || 1,
     px = side * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? w : 1);
-  if (v >= DURATION) return;
-  slid = { c: Math.max(v / 2, Math.min(DURATION - v / 2, viewCentre() + (px / w) * v)), t: S.t };
-  drawTimelines();
+  const end = studioPlaybackEnd();
+  if (v >= end) {
+    if (releasingEdit) scheduleTimelineDraw();
+    return;
+  }
+  slid = {
+    kind: "pan",
+    c: Math.max(v / 2, Math.min(end - v / 2, centre + (px / w) * v)),
+    t: S.t,
+  };
+  scheduleTimelineDraw();
 };
 
 const boxAt = (e: PointerEvent) => {
@@ -962,20 +1408,22 @@ export const attachTimeline = () => {
     | { kind: "idle" }
     | { kind: "captured" }
     | { kind: "touch_press"; x: number; y: number }
-    | { kind: "scrubbing" };
+    | PlayheadScrub;
+  const local = (c: HTMLElement, e: PointerEvent) => {
+    const r = getCachedRect(c);
+    return { x: e.clientX - r.left, w: r.width };
+  };
   const scrub = (
     c: HTMLElement,
-    toTime: (e: PointerEvent) => number,
+    axis: HTMLElement = c,
     grab: (e: PointerEvent) => boolean = () => true,
     active: (e: PointerEvent) => boolean = () => true,
   ) => {
     let gesture: ScrubGesture = { kind: "idle" };
     const start = (e: PointerEvent) => {
-      gesture = { kind: "scrubbing" };
-      S.dragging = { resume: S.playing };
-      if (S.playing) setPlaying(false);
-      frozenCentre = viewCentre();
-      seek(toTime(e));
+      gesture = beginPlayheadScrub(true);
+      const { x, w } = local(axis, e);
+      seekOnTimeline(timeAt(x, w));
       skimSound(S.t);
     };
     const down = (e: PointerEvent) => {
@@ -991,15 +1439,11 @@ export const attachTimeline = () => {
       if (prev.kind === "idle") return;
       gesture = { kind: "idle" };
       if (prev.kind === "touch_press" && e.type === "pointerup" && !S.dragging) {
-        seek(Math.max(0, Math.min(DURATION, toTime(e))));
+        const { x, w } = local(axis, e);
+        seekOnTimeline(timeAt(x, w));
         return;
       }
-      if (!S.dragging) return;
-      const r = S.dragging.resume;
-      S.dragging = null;
-      frozenCentre = null;
-      S.dirty = true;
-      if (r) setPlaying(true);
+      if (prev.kind === "scrub") prev.end();
     };
     const move = (e: PointerEvent) => {
       if (gesture.kind !== "idle") {
@@ -1010,11 +1454,11 @@ export const attachTimeline = () => {
           start(e);
           return;
         }
-        if (gesture.kind !== "scrubbing" || !S.dragging) return;
+        if (gesture.kind !== "scrub") return;
         if (!(e.buttons & 1)) up(e);
         else {
-          seek(toTime(e));
-          skimSound(S.t);
+          const { x, w } = local(axis, e);
+          gesture.move(x, w);
         }
         return;
       }
@@ -1030,7 +1474,6 @@ export const attachTimeline = () => {
   let detailPress: DetailPress = { kind: "idle" };
   detail.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    invalidateRects();
     const b = boxAt(e);
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
     detailPress = b ? { kind: "thing", add } : { kind: "empty" };
@@ -1058,22 +1501,12 @@ export const attachTimeline = () => {
     });
   boxPick.seek = (x) => {
     const r = detail.getBoundingClientRect();
-    if (r.width) seek(Math.max(0, Math.min(DURATION, timeAt(x - r.left, r.width))));
+    if (r.width) seekOnTimeline(timeAt(x - r.left, r.width));
   };
-  const local = (c: HTMLCanvasElement, e: PointerEvent) => {
-    const r = getCachedRect(c);
-    return { x: e.clientX - r.left, w: r.width };
-  };
-  scrub(ruler, (e) => {
-    const { x, w } = local(ruler, e);
-    return timeAt(x, w);
-  });
+  scrub(ruler);
   scrub(
     detail,
-    (e) => {
-      const { x, w } = local(detail, e);
-      return timeAt(x, w);
-    },
+    detail,
     (e) => {
       const { x, w } = local(detail, e);
       return playheadDragHit(x, w, e.pointerType === "touch", isSelectionModifier(e));
@@ -1095,10 +1528,7 @@ export const attachTimeline = () => {
     let gapBox = false;
     scrub(
       scroller,
-      (e) => {
-        const { x, w } = local(detail, e);
-        return timeAt(x, w);
-      },
+      detail,
       (e) => {
         const hit = gapHit(e);
         return (
@@ -1161,7 +1591,7 @@ export const attachTimeline = () => {
   window.__editor ??= {
     boxes: () => boxes,
     seek,
-    duration: () => DURATION,
+    duration: studioPlaybackEnd,
     clear: () => {
       selected = null;
       describeSelection();
@@ -1177,5 +1607,5 @@ export const loadVoice = async () => {
     S.voice = await r.json();
     refreshTimes();
     invalidatePictures();
-  } else S.dirty = true;
+  } else scheduleTimelineDraw(["detail"]);
 };

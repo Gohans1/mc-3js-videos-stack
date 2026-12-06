@@ -11,30 +11,31 @@ import { get, say, set, setPref, useStudio } from "../core/store";
 import { FPS } from "../core/time";
 import { INK_KEYS, setInk, toolsOpen, undoInk } from "../notes/ink";
 import {
-  approveReviewCurrent,
   cancelNote,
   nextNoteTime,
   openNote,
+  returnFromNote,
   setReview,
   stepReview,
 } from "../notes/notes";
 import { chooseInGroup } from "../options/options";
-import { comparePlaybackEnd, toggleCompareVideoMode } from "../picture/compare-video";
 import { DIRECTOR_EYE_HOTKEYS, nextGuideMode, nextValueCheckMode } from "../picture/director-eye";
 import { restoreFreeView } from "../picture/freecam";
 import {
   jumpShot,
   nudgeVolume,
+  playbackEnd,
   seek,
-  setPlaying,
   shuttleOn,
   skipCompareVideo,
+  stopPlayback,
   toggleMute,
   togglePlay,
 } from "../playback/transport";
 import { allClips, locked, setClips, toggleMuteClips } from "../sound/sound";
 import { redoKit, undoKit } from "../sound/sound-kit-client";
 import { isSoundKitModalFallbackTarget } from "../sound/sound-kit-view";
+import { nudgeTimelinePicks } from "../timeline/across";
 import { askPaste, copyAttrs } from "../timeline/attributes";
 import { setBlade } from "../timeline/blade";
 import { copy, cut, hasCopy, paste } from "../timeline/clipboard";
@@ -58,6 +59,22 @@ const cutKey = (d: -1 | 1): UseHotkeyDefinition => ({
   },
   options: { preventDefault: false },
 });
+const stepTimeline = (direction: -1 | 1) => () => {
+  const state = get();
+  if (state.compareVideoMode) {
+    skipCompareVideo(direction);
+    return;
+  }
+  if (
+    !state.review &&
+    !state.free &&
+    !state.settingsOpen &&
+    state.composeState.status === "closed" &&
+    nudgeTimelinePicks(direction)
+  )
+    return;
+  seek(S.t + direction / FPS);
+};
 const noteKey = (d: -1 | 1) => () => {
   const t = nextNoteTime(S.t, d);
   if (t === undefined) say(`No open note ${d > 0 ? "after" : "before"} the playhead`);
@@ -106,8 +123,8 @@ const REVIEW_KEYS = new Set([
   "L",
   "G",
   "Shift+G",
-  "V",
   "Mod+;",
+  "Mod+Z",
   "Mod+Shift+F",
   "Mod+ArrowUp",
   "Mod+ArrowDown",
@@ -182,18 +199,18 @@ export function useStudioHotkeys() {
     { hotkey: "E", callback: () => seek(S.t - 5), options: { enabled: free } },
     {
       hotkey: "ArrowLeft",
-      callback: () => (compareVideoMode ? skipCompareVideo(-1) : seek(S.t - 1 / FPS)),
+      callback: stepTimeline(-1),
     },
     {
       hotkey: "ArrowRight",
-      callback: () => (compareVideoMode ? skipCompareVideo(1) : seek(S.t + 1 / FPS)),
+      callback: stepTimeline(1),
     },
     { hotkey: "Shift+ArrowLeft", callback: () => seek(S.t - 5 / FPS) },
     { hotkey: "Shift+ArrowRight", callback: () => seek(S.t + 5 / FPS) },
     cutKey(-1),
     cutKey(1),
     { hotkey: "Home", callback: () => seek(0) },
-    { hotkey: "End", callback: () => seek(comparePlaybackEnd()) },
+    { hotkey: "End", callback: () => seek(playbackEnd()) },
     {
       hotkey: "Mod+B",
       callback: () => splitHere(),
@@ -206,6 +223,7 @@ export function useStudioHotkeys() {
     },
     { hotkey: "B", callback: () => setBlade(true) },
     { hotkey: "C", callback: () => setBlade(true) },
+    { hotkey: "V", callback: () => setBlade(false), options: { enabled: blade && !free } },
     { hotkey: "A", callback: () => setBlade(false), options: { enabled: blade && !free } },
     {
       hotkey: "Q",
@@ -259,7 +277,10 @@ export function useStudioHotkeys() {
     {
       hotkey: "Mod+Z",
       callback: () => {
-        if (!((get().ink || get().inkSaid) && undoInk())) undo();
+        if ((get().ink || get().inkSaid) && undoInk()) return;
+        const state = get();
+        if (state.noteReturn?.proof && returnFromNote()) return;
+        if (!state.review) undo();
       },
     },
     { hotkey: "Mod+Shift+Z", callback: redo },
@@ -348,15 +369,9 @@ export function useStudioHotkeys() {
       hotkey: "G",
       callback: fresh(() => setInk(get().ink ? null : "pen")),
     },
-    { hotkey: "V", callback: fresh(toggleCompareVideoMode) },
     { hotkey: "F", callback: fresh(() => engine.setFree(!get().free)) },
     { hotkey: "J", callback: () => shuttleOn(-1) },
-    {
-      hotkey: "K",
-      callback: () => {
-        if (S.playing) setPlaying(false);
-      },
-    },
+    { hotkey: "K", callback: stopPlayback },
     { hotkey: "L", callback: () => shuttleOn(1) },
     {
       hotkey: "Shift+K",
@@ -425,15 +440,14 @@ export function useStudioHotkeys() {
           !settingsOpen && !ink && !blindAudio && !pickFocus && !composeOpen && !blade && hasPick,
       },
     },
-    ...Array.from(
-      { length: 10 },
-      (_, i) =>
-        ({
-          hotkey: String(i),
-          callback: () =>
-            i >= 1 && i <= 4 && toolsOpen(get()) ? setInk(INK_KEYS[i - 1]) : chooseInGroup(i),
-        }) as UseHotkeyDefinition,
-    ),
+    ...(["0", "2", "3", "4", "5", "6", "7", "8", "9"] as const).map((key): UseHotkeyDefinition => ({
+      hotkey: key,
+      callback: () => {
+        const inkTool = INK_KEYS[key];
+        if (inkTool && toolsOpen(get())) setInk(inkTool);
+        else chooseInGroup(Number(key));
+      },
+    })),
   ];
   const reviewOnlyKeys: UseHotkeyDefinition[] = [
     ...escPopups,
@@ -444,7 +458,6 @@ export function useStudioHotkeys() {
     },
     { hotkey: "ArrowUp", callback: () => void stepReview(-1) },
     { hotkey: "ArrowDown", callback: () => void stepReview(1) },
-    { hotkey: "A", callback: () => void approveReviewCurrent() },
   ];
   const modalKind = useStudio((s) => s.modal);
   const review = useStudio((s) => s.review);

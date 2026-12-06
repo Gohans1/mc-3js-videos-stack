@@ -19,11 +19,7 @@ import {
   isCompareVideoTail,
   type NoteCompareSource,
 } from "./compare-video-model";
-import {
-  compareVideoMetaOf,
-  compareVideoPathOf,
-  type CompareVideoState,
-} from "./slice";
+import { compareVideoMetaOf, compareVideoPathOf, type CompareVideoState } from "./slice";
 
 export const compareHooks = {
   pause: () => {},
@@ -33,7 +29,7 @@ export const compareHooks = {
 
 type CatalogFetchState =
   | { status: "idle"; seq: number }
-  | { status: "loading"; seq: number; pendingPath: string | null };
+  | { status: "loading"; seq: number; selection: { path: string; owner: number } | null };
 
 type ProbeState =
   | { status: "idle"; seq: number }
@@ -42,6 +38,7 @@ type ProbeState =
 
 let catalogFetch: CatalogFetchState = { status: "idle", seq: 0 };
 let selectSeq = 0;
+export const compareSelectionRevision = () => selectSeq;
 let probeState: ProbeState = { status: "idle", seq: 0 };
 let captureQueue: Promise<unknown> = Promise.resolve();
 let compareSeekOnLoad: { path: string; time: number | null } | null = null;
@@ -263,6 +260,10 @@ export const applyCompareVideoAudioState = (): void => {
   video.volume = gain;
 };
 
+const REFERENCE_SEEK_DRIFT = 0.25;
+const REFERENCE_SETTLE_MS = 1000;
+let referenceResyncAfter = 0;
+
 export const syncCompareReferenceAudio = (time = S.t, force = false): void => {
   const ref = S.el?.compareReferenceAudio;
   if (!ref) return;
@@ -299,19 +300,36 @@ export const syncCompareReferenceAudio = (time = S.t, force = false): void => {
       isCompareVideoTail(pictureTime.t, pictureDuration) ||
       video.ended ||
       (!video.paused && !video.seeking && video.readyState >= 2));
-  if ((!playing || outside || ref.ended) && !ref.paused) ref.pause();
-  if (outside) return;
   const rate = activeRate();
   const drift = t - ref.currentTime;
-  if (force || !playing || ref.paused) {
-    ref.playbackRate = rate;
-    if ((force || !ref.seeking) && Math.abs(drift) > 0.015) ref.currentTime = t;
-    if (playing && ref.paused && !ref.ended) ref.play().catch(() => {});
-  } else if (!ref.seeking && ref.readyState >= 3) {
-    if (Math.abs(drift) > 0.12 && bufferedAt(ref, t)) ref.currentTime = t;
-    const correction = Math.abs(drift) <= 0.03 ? 0 : Math.max(-0.04, Math.min(0.04, drift * 0.25));
-    ref.playbackRate = rate * (1 + correction);
+  if (force && !outside && Math.abs(drift) > 0.015) {
+    ref.currentTime = t;
+    referenceResyncAfter = performance.now() + REFERENCE_SETTLE_MS;
   }
+  if (!playing || outside || ref.ended) {
+    if (!ref.paused) ref.pause();
+    return;
+  }
+  if (ref.paused) {
+    ref.playbackRate = rate;
+    if (!ref.seeking && Math.abs(drift) > REFERENCE_SEEK_DRIFT) ref.currentTime = t;
+    referenceResyncAfter = performance.now() + REFERENCE_SETTLE_MS;
+    ref.play().catch(() => {});
+    return;
+  }
+  if (ref.seeking || ref.readyState < 3) return;
+  if (
+    Math.abs(drift) > REFERENCE_SEEK_DRIFT &&
+    performance.now() >= referenceResyncAfter &&
+    bufferedAt(ref, t)
+  ) {
+    ref.currentTime = t;
+    referenceResyncAfter = performance.now() + REFERENCE_SETTLE_MS;
+    return;
+  }
+  const correction = Math.abs(drift) <= 0.03 ? 0 : Math.max(-0.04, Math.min(0.04, drift * 0.25));
+  const nextRate = rate * (1 + correction);
+  if (Math.abs(ref.playbackRate - nextRate) > 0.003) ref.playbackRate = nextRate;
 };
 
 const bufferedAt = (media: HTMLMediaElement, t: number): boolean => {
@@ -396,7 +414,7 @@ export const startCompareVideoPlayback = (rate = activeRate()): boolean => {
   const item = activeCompareVideo();
   if (!isLiveCompareVideoSynced(video, item) || S.shuttle < 0) return false;
   const dur = compareVideoDuration();
-  const { outside, videoTime } = syncCompareVideoElement(S.t, { forceSeek: true, rate });
+  const { outside, videoTime } = syncCompareVideoElement(S.t, { rate });
   if (outside !== null || video.ended || isCompareVideoTail(videoTime, dur)) {
     video.pause();
     return false;
@@ -459,8 +477,9 @@ export const loadCompareVideos = async (
   opts: { selectPath?: string } = {},
 ): Promise<CompareVideoCatalog | null> => {
   const seq = catalogFetch.seq + 1;
-  const carriedPending = catalogFetch.status === "loading" ? catalogFetch.pendingPath : null;
-  catalogFetch = { status: "loading", seq, pendingPath: opts.selectPath ?? carriedPending };
+  const carried = catalogFetch.status === "loading" ? catalogFetch.selection : null;
+  const selection = opts.selectPath ? { path: opts.selectPath, owner: selectSeq } : carried;
+  catalogFetch = { status: "loading", seq, selection };
   const failed = (message: string) => {
     if (catalogFetch.seq !== seq) return null;
     catalogFetch = { status: "idle", seq };
@@ -491,7 +510,8 @@ export const loadCompareVideos = async (
     if (catalogFetch.seq !== seq) return null;
     const data = (await res.json()) as CompareVideoCatalog;
     if (catalogFetch.seq !== seq) return null;
-    const requestedPath = catalogFetch.status === "loading" ? catalogFetch.pendingPath : null;
+    const pending = catalogFetch.status === "loading" ? catalogFetch.selection : null;
+    const requestedPath = pending?.owner === selectSeq ? pending.path : null;
     catalogFetch = { status: "idle", seq };
 
     const prev = get();
@@ -557,7 +577,10 @@ export const loadCompareVideos = async (
       if (nextPath) videoSizes.delete(nextPath);
       invalidatePictures();
     }
-    if (nextPath && (fileChanged || probeState.status !== "probed" || probeState.path !== nextPath)) {
+    if (
+      nextPath &&
+      (fileChanged || probeState.status !== "probed" || probeState.path !== nextPath)
+    ) {
       if (get().compareVideoMode) void probeCompareVideoPath(nextPath);
     } else if (!nextPath) {
       resetProbe(true);
@@ -574,6 +597,7 @@ export const loadCompareVideos = async (
 };
 
 export const retryCompareVideo = async (): Promise<void> => {
+  const selection = selectSeq;
   resetProbe(true);
   const curPath = compareVideoPathOf(get());
   set({
@@ -581,7 +605,7 @@ export const retryCompareVideo = async (): Promise<void> => {
   });
   const recordedPath = compareSeekOnLoad?.path;
   const catalog = await loadCompareVideos({ selectPath: recordedPath });
-  if (!get().compareVideoMode) return;
+  if (!get().compareVideoMode || selection !== selectSeq) return;
   if (
     catalog &&
     recordedPath &&
@@ -606,10 +630,10 @@ export const selectCompareVideo = (path: string): void => {
   const s = get();
   if (!s.compareCatalog.videos.some((v) => v.path === path)) return;
   selectSeq++;
+  compareSeekOnLoad = null;
   const currentPath = compareVideoPathOf(s);
   const changed = currentPath !== path;
   if (changed) {
-    compareSeekOnLoad = null;
     pauseCompareVideoPlayback();
     if (probeState.status === "probed") resetProbe(false);
   }
@@ -699,7 +723,11 @@ export const setCompareVideoMode = (on: boolean, path?: string): void => {
           say("Original compare video was removed; opened the latest video instead", 4000);
         }
         const currentNow = compareVideoPathOf(get());
-        const target = found ? path! : path ? catalog.defaultPath : (currentNow ?? catalog.defaultPath);
+        const target = found
+          ? path!
+          : path
+            ? catalog.defaultPath
+            : (currentNow ?? catalog.defaultPath);
         if (target && target !== currentNow) {
           pauseCompareVideoPlayback();
           if (probeState.status === "probed") resetProbe(false);
@@ -937,6 +965,7 @@ const openCaptureVideo = async (
 
 export interface CompareVideoSession {
   dimensions: [number, number] | null;
+  duration: number;
   captureAt: <T>(filmT: number, read: (video: HTMLVideoElement | null) => T) => Promise<T>;
   captureFrames: <T>(
     filmTimes: readonly number[],
@@ -954,6 +983,7 @@ export const withCompareVideoSession = async <T>(
     if (!resolved) {
       return work({
         dimensions: null,
+        duration: 0,
         captureAt: async (_filmT, read) => read(null),
         captureFrames: async () => null,
       });
@@ -961,6 +991,7 @@ export const withCompareVideoSession = async <T>(
     const { video, startSec, duration, dimensions } = resolved;
     const session: CompareVideoSession = {
       dimensions,
+      duration,
       captureAt: async (filmT, read) => {
         const { t: targetTime, outside } = filmToVideoTime(filmT, startSec, duration);
         if (outside) return read(null);

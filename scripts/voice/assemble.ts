@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
 import { voiceMapOf } from "../../packages/live-studio/src/film.mjs";
@@ -44,7 +45,7 @@ const findNarrationOffChoice = (root: string, narrationName: string): string | n
     assertInsideFilm(root, p, name);
     let raw: Record<string, { set?: unknown }>;
     try {
-      raw = JSON.parse(readFileSync(p, "utf8")) as Record<string, { set?: unknown }>;
+      raw = parseFileJson(readFileSync(p, "utf8")) as Record<string, { set?: unknown }>;
     } catch (err) {
       throw new Error(`Invalid JSON in ${name}: ${(err as Error).message}`);
     }

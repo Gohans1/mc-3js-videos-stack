@@ -1,16 +1,28 @@
-import { useEffect } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { showUndo, toast, Toaster } from "@/components/ui/toast";
 
+import { Splitter, useStoredSize } from "../components/Splitter";
+import { withFeedbackShortcut } from "../notes/feedback.ts";
+import { focusNoteCard } from "../notes/stage-review.ts";
 import { ComposeDock } from "./ComposeDock.tsx";
 import { bindLiteHotkeys } from "./hotkeys.ts";
 import { noteState } from "./model.ts";
 import { jumpToNote } from "./NoteCardParts.tsx";
-import { NoteList } from "./NoteList.tsx";
+import { NoteList, NoteReviewDialog } from "./NoteList.tsx";
 import { playback } from "./playback.ts";
 import { ScrubBar } from "./ScrubBar.tsx";
 import {
   lite,
+  liteComposeOf,
+  liteFeedbackOf,
   liteInkToolOf,
   liteNoteSavingOf,
   liteVideoPathOf,
@@ -20,9 +32,79 @@ import {
 import { VideoBar } from "./VideoBar.tsx";
 import { VideoStage } from "./VideoStage.tsx";
 
+const NOTES_BREAKPOINT = 896;
+const NOTES_MIN_WIDTH = 300;
+const NOTES_DEFAULT_WIDTH = 368;
+
+const subscribeWidth = (changed: () => void) => {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+};
+const viewportWidth = () => window.innerWidth;
+
+function LiteNotesPanel({ width }: { width: number }) {
+  const wide = width >= NOTES_BREAKPOINT;
+  const compose = useLite(liteComposeOf);
+  const pinned = Boolean(compose?.pin);
+  const composing = Boolean(compose && !pinned);
+  const [storedWidth, setWidth] = useStoredSize("studio.lite.notesWidth");
+  const panel = useRef<HTMLElement>(null);
+  const maxWidth = Math.min(720, Math.floor(width * 0.44));
+  const panelWidth = Math.min(
+    maxWidth,
+    Math.max(NOTES_MIN_WIDTH, storedWidth ?? NOTES_DEFAULT_WIDTH),
+  );
+
+  return (
+    <aside
+      ref={panel}
+      id="lite-notes-panel"
+      aria-label="Feedback panel"
+      hidden={!wide && !composing}
+      style={wide ? ({ "--lite-notes-width": `${panelWidth}px` } as CSSProperties) : undefined}
+      className={
+        wide
+          ? "border-border/80 relative flex min-h-0 w-(--lite-notes-width) shrink-0 flex-col border-r"
+          : composing
+            ? "bg-card absolute inset-x-0 bottom-0 z-30 mx-auto flex max-h-[75%] w-full max-w-lg flex-col overflow-hidden shadow-xl"
+            : undefined
+      }
+    >
+      {wide && (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col contain-size">
+            <NoteList />
+          </div>
+          <Splitter
+            label="Notes panel width"
+            controls="lite-notes-panel"
+            across={false}
+            before
+            fold={false}
+            resizeOnRelease
+            size={panelWidth}
+            measure={() => panel.current?.offsetWidth ?? panelWidth}
+            min={() => NOTES_MIN_WIDTH}
+            max={() => maxWidth}
+            set={setWidth}
+          />
+        </>
+      )}
+      {!pinned && <ComposeDock />}
+    </aside>
+  );
+}
+
 export function LiteApp() {
   const filmName = useLite((s) => s.film.name);
   const statusPill = useLite((s) => s.statusPill);
+  const width = useSyncExternalStore(subscribeWidth, viewportWidth);
+  const wide = width >= NOTES_BREAKPOINT;
+  const [stageReviewId, setStageReviewId] = useState<string | null>(null);
+  const openStageReview = useCallback((id: string) => {
+    if (viewportWidth() >= NOTES_BREAKPOINT) focusNoteCard(id);
+    else setStageReviewId(id);
+  }, []);
 
   useEffect(() => {
     lite.setNoticeHandler((notice) => {
@@ -80,6 +162,19 @@ export function LiteApp() {
         if (wasPlaying) playback.pause();
         lite.openCreateNote(null, playback.t, wasPlaying, { autoFocus: true });
       },
+      applyFeedbackShortcut: (key, repeat) => {
+        const state = lite.store.getState();
+        if (state.composeState.status !== "create-editing") return false;
+        if (!repeat)
+          lite.setFeedback(
+            withFeedbackShortcut(
+              liteFeedbackOf(state),
+              key,
+              state.composeState.compose.compareVideo?.category,
+            ),
+          );
+        return true;
+      },
       toggleDraw: () => {
         const s = lite.store.getState();
         if (
@@ -131,6 +226,7 @@ export function LiteApp() {
       undoInk: () => {
         lite.undoInk();
       },
+      returnFromNote: lite.returnFromNote,
     });
 
     const onOnline = () => void lite.flushNotes();
@@ -144,6 +240,28 @@ export function LiteApp() {
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
       lite.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      if (!document.hidden && navigator.onLine) void lite.syncNotes();
+    };
+    let es: EventSource | null = null;
+    let fallbackInterval = 0;
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource("/api/events");
+      es.addEventListener("notes", sync);
+    } else {
+      fallbackInterval = window.setInterval(sync, 3000);
+    }
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("online", sync);
+    return () => {
+      es?.close();
+      if (fallbackInterval) window.clearInterval(fallbackInterval);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("online", sync);
     };
   }, []);
 
@@ -166,21 +284,17 @@ export function LiteApp() {
           {statusPill}
         </div>
       )}
-      <div className="bg-background safe-sides phone-h flex flex-col overflow-hidden text-sm max-md:landscape:grid max-md:landscape:grid-cols-[minmax(0,1fr)_min(42%,22rem)] md:grid md:grid-cols-[minmax(0,1fr)_min(42%,25rem)] lg:grid-cols-[minmax(0,1fr)_min(34%,28rem)]">
-        <div className="max-md:landscape:phone-h md:phone-h flex min-h-0 flex-initial flex-col">
-          <VideoBar />
-          <VideoStage />
+      <div
+        data-lite-viewport
+        className="bg-background safe-sides phone-h relative flex overflow-hidden text-sm"
+      >
+        <LiteNotesPanel width={width} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <VideoBar showNoteButton={width < NOTES_BREAKPOINT} />
+          <VideoStage onReviewNote={openStageReview} />
+          {!wide && <NoteReviewDialog id={stageReviewId} close={() => setStageReviewId(null)} />}
           <ScrubBar />
         </div>
-        <aside
-          aria-label="Notes"
-          className="max-md:landscape:phone-h md:phone-h border-border/80 flex min-h-0 flex-1 flex-col overflow-hidden max-md:landscape:border-l md:border-l"
-        >
-          <div className="flex min-h-0 flex-1 flex-col contain-size">
-            <NoteList />
-          </div>
-          <ComposeDock />
-        </aside>
       </div>
     </Toaster>
   );

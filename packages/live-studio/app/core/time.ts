@@ -1,6 +1,10 @@
 export const FPS = 30;
 export const SAME = 0.5 / FPS;
 export const r3 = (x: number) => Math.round(x * 1000) / 1000;
+export const AUDIO_TIME_DIGITS = 4;
+export const AUDIO_TIME_SCALE = 10 ** AUDIO_TIME_DIGITS;
+export const AUDIO_TIME_STEP = 1 / AUDIO_TIME_SCALE;
+export const roundAudioTime = (x: number) => Math.round(x * AUDIO_TIME_SCALE) / AUDIO_TIME_SCALE;
 
 export const SNAP_PX = 7;
 type SnapState = { kind: "free" } | { kind: "held"; target: number; offset: number };
@@ -101,9 +105,11 @@ export const pasteTargets = (
 };
 
 export const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-export const stamp = (x: number) => {
-  const ms = Math.round(x * 1000);
-  return `${pad(Math.floor(ms / 60000))}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
+export const stamp = (x: number, digits = 3) => {
+  const scale = 10 ** digits,
+    ticks = Math.round(x * scale),
+    seconds = Math.floor(ticks / scale);
+  return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}.${pad(ticks % scale, digits)}`;
 };
 export const clockText = (x: number) =>
   `${Math.floor(x / 60)}:${(x % 60).toFixed(1).padStart(4, "0")}`;

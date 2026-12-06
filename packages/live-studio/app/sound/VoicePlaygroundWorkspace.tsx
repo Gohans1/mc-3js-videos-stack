@@ -408,7 +408,7 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
           />
           <SidebarInset className="@container/voice-workbench flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <header className="border-hairline bg-card flex min-h-16 flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">
-              <div className="flex min-w-0 max-w-full grow items-start gap-3">
+              <div className="flex max-w-full min-w-0 grow items-start gap-3">
                 <SidebarTrigger className="mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <h2
@@ -420,7 +420,7 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                   </h2>
                 </div>
               </div>
-              <div className="ms-auto flex min-w-0 max-w-full flex-none flex-wrap items-center justify-end gap-2">
+              <div className="ms-auto flex max-w-full min-w-0 flex-none flex-wrap items-center justify-end gap-2">
                 <Badge variant="outline" className="max-w-52">
                   <FolderOpen />
                   <span className="truncate" title={projectName}>
@@ -504,7 +504,8 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                   )}
                   {page === "archive" && (
                     <p className="text-muted-foreground text-sm">
-                      Studio may delete unprotected recordings after 30 days. Open a recording to check.
+                      Studio may delete unprotected recordings after 30 days. Open a recording to
+                      check.
                     </p>
                   )}
                   {pg.compareUids.length > 0 && (
@@ -537,7 +538,11 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                   }}
                 >
                   <ToggleGroupItem value="library">List</ToggleGroupItem>
-                  <ToggleGroupItem ref={compactLibraryDetailTab} value="inspect" data-recording-details="">
+                  <ToggleGroupItem
+                    ref={compactLibraryDetailTab}
+                    value="inspect"
+                    data-recording-details=""
+                  >
                     Details
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -658,7 +663,9 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                   className="h-full min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
                 >
                   <div
-                    className={showCompactBatchSetup ? undefined : "hidden @[64rem]/voice-workbench:block"}
+                    className={
+                      showCompactBatchSetup ? undefined : "hidden @[64rem]/voice-workbench:block"
+                    }
                   >
                     <VoiceSpeechBatch
                       pg={pg}
@@ -675,7 +682,11 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                   >
                     {comparisonJobs.length > 0 && pg.compareUids.length > 0 && (
                       <div className="mb-3 flex justify-end">
-                        <Button size="sm" variant="secondary" onClick={() => openSpeechComparison()}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openSpeechComparison()}
+                        >
                           Open saved comparison ({pg.compareUids.length})
                         </Button>
                       </div>
@@ -713,7 +724,13 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                       setPlaygroundSubTab("remote");
                     }}
                   />
-                  <VoiceDubbingJobs jobs={dubbing.jobs} />
+                  <VoiceDubbingJobs
+                    jobs={dubbing.jobs}
+                    onRecover={() => {
+                      setCloudTab("dubbing");
+                      setPlaygroundSubTab("remote");
+                    }}
+                  />
                   {dubbing.error && (
                     <p role="alert" className="text-warn-text text-sm">
                       {dubbing.error}
@@ -779,7 +796,9 @@ function VoicePlaygroundWorkbenchContent({ isOpen }: { isOpen: boolean }) {
                       if (values[0] === "speech" || values[0] === "dubbing") setCloudTab(values[0]);
                     }}
                   >
-                    <ToggleGroupItem value="speech">Speech &amp; Voice changer · 24h</ToggleGroupItem>
+                    <ToggleGroupItem value="speech">
+                      Speech &amp; Voice changer · 24h
+                    </ToggleGroupItem>
                     <ToggleGroupItem value="dubbing">Dubbing history</ToggleGroupItem>
                   </ToggleGroup>
                   <Button

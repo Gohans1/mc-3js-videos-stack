@@ -46,7 +46,7 @@ export function createPlaygroundEditing({ getController, synthesizePhrase, filmR
       if (metrics.size >= 16) metrics.delete(metrics.keys().next().value);
       const pending = (async () => {
         const durationSeconds = await probeAudioDuration(source);
-        const waveform = await oggPeaksAsync(source, Math.max(0.01, durationSeconds / 800));
+        const waveform = await oggPeaksAsync(source, Math.max(0.005, durationSeconds / 10_000));
         return { durationSeconds, waveform };
       })();
       metrics.set(key, pending);

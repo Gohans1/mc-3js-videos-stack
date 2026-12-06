@@ -171,47 +171,25 @@ export const TEXT_PRESETS: readonly TextStylePreset[] = [
       seamlessGap: 0.06,
     },
   },
-  {
-    id: "clean-caption",
-    title: "Clean caption",
-    tip: "High-contrast Inter Bold subtitles with soft outline and shadow",
-    style: {
-      kind: "text",
-      font: "sans",
-      weight: 700,
-      bold: true,
-      size: 64,
-      line: 1.18,
-      x: 0.5,
-      y: 0.78,
-      align: "center",
-      color: "#FFFFFF",
-      stroke: { color: "#000000", width: 4, join: "round" },
-      shadow: { color: "rgba(0,0,0,0.75)", blur: 0.08, x: 0, y: 0.03 },
-      safeArea: { bottom: 0.18 },
-    },
-  },
-  {
-    id: "doc-lower-third",
-    title: "Doc lower-third",
-    tip: "Documentary lower-left Plex Mono readout",
-    style: {
-      kind: "text",
-      font: "mono",
-      weight: 600,
-      size: 40,
-      spacing: 0.06,
-      line: 1.35,
-      x: 0.07,
-      y: 0.84,
-      align: "left",
-      color: "#FFFFFF",
-    },
-  },
 ];
 export const TEXT_PRESET_IDS: readonly string[] = TEXT_PRESETS.map((p) => p.id);
-export const textPresetOf = (id?: string, own: readonly TextStylePreset[] = []) =>
-  id ? (own.find((p) => p.id === id) ?? TEXT_PRESETS.find((p) => p.id === id) ?? null) : null;
+export const DEFAULT_TEXT_PRESET: string = TEXT_PRESETS[0]!.id;
+export const PRESET_LOCKED_STYLE_KEYS = [
+  "font",
+  "weight",
+  "bold",
+  "italic",
+  "upper",
+  "line",
+  "spacing",
+  "align",
+  "color",
+  "stroke",
+  "shadow",
+  "background",
+] as const;
+export const textPresetOf = (id?: string) =>
+  id ? (TEXT_PRESETS.find((p) => p.id === id) ?? null) : null;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -271,17 +249,16 @@ export interface TextDocLike {
 export const resolveTextItem = <T extends Record<string, unknown>>(
   it: T,
   doc?: TextDocLike | null,
-  extraPresets: readonly TextStylePreset[] = [],
 ): T => {
-  const itemPreset =
-    typeof it?.preset === "string" ? textPresetOf(it.preset, extraPresets)?.style : undefined;
+  const noPreset = it?.preset === null;
+  const itemPreset = typeof it?.preset === "string" ? textPresetOf(it.preset)?.style : undefined;
   const effKind = it?.kind ?? itemPreset?.kind;
-  const rawDocPreset = textPresetOf(doc?.preset, extraPresets)?.style;
+  const rawDocPreset = !noPreset ? textPresetOf(doc?.preset)?.style : undefined;
   const docPreset =
     rawDocPreset && (!effKind || effKind === (rawDocPreset.kind ?? "text"))
       ? rawDocPreset
       : undefined;
-  const rawDocDefaults = doc?.defaults;
+  const rawDocDefaults = !noPreset ? doc?.defaults : undefined;
   const docDefaults =
     rawDocDefaults && (!effKind || effKind === (rawDocDefaults.kind ?? "text"))
       ? rawDocDefaults
@@ -372,28 +349,33 @@ export const bridgeSeamlessGaps = <T extends Record<string, unknown>>(
 
 export const resolveTextItems = <T extends Record<string, unknown>>(
   listOrDoc?: readonly T[] | TextDocLike | null,
-  extraPresets: readonly TextStylePreset[] = [],
 ): T[] => {
   if (!listOrDoc) return [];
   if (Array.isArray(listOrDoc)) {
-    return bridgeSeamlessGaps(listOrDoc.map((it) => resolveTextItem(it, null, extraPresets)));
+    return bridgeSeamlessGaps(listOrDoc.map((it) => resolveTextItem(it, null)));
   }
   const doc = listOrDoc as TextDocLike;
   return bridgeSeamlessGaps(
-    (doc.items ?? []).map((it) => resolveTextItem(it as T, doc, extraPresets)),
+    (doc.items ?? []).map((it) => resolveTextItem(it as T, doc)),
     doc.tracks,
   );
 };
 
-type FontUser = { font?: string; preset?: string; in?: { fx?: string }; out?: { fx?: string } };
+type FontUser = {
+  font?: string;
+  preset?: string | null;
+  in?: { fx?: string };
+  out?: { fx?: string };
+};
 export const fontsFor = (
   itemsOrDoc?: readonly FontUser[] | TextDocLike | null,
   own: readonly Font[] = [],
-  extraPresets: readonly TextStylePreset[] = [],
 ): readonly Font[] => {
   const all = [...own, ...FONTS];
   if (!itemsOrDoc) return all;
-  const resolved = resolveTextItems(itemsOrDoc as readonly Record<string, unknown>[] | TextDocLike, extraPresets) as FontUser[];
+  const resolved = resolveTextItems(
+    itemsOrDoc as readonly Record<string, unknown>[] | TextDocLike,
+  ) as FontUser[];
   if (resolved.some((it) => it.in?.fx === "fontCycle" || it.out?.fx === "fontCycle")) return all;
   const ids = new Set(resolved.map((it) => all.find((f) => f.id === it.font)?.id ?? FONTS[0]!.id));
   return all.filter((f) => ids.has(f.id));

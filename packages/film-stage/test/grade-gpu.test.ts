@@ -121,6 +121,18 @@ test("Named looks activate in both makeAdjustments and makeLayerAdjustments even
   expect(lhr! - lhb!).toBeGreaterThan(10);
 });
 
+test("Layer grading preserves the framebuffer and picture when toggling half-resolution playback", async () => {
+  const frames = await page.run<{ size: number[]; pixel: number[] }[]>("layerResizeTrial()");
+  expect(frames.map((frame) => frame.size)).toEqual([
+    [960, 540],
+    [480, 270],
+    [480, 270],
+    [960, 540],
+  ]);
+  expect(frames[0].pixel[0]).toBeGreaterThan(100);
+  expect(frames.map((frame) => frame.pixel)).toEqual(frames.map(() => frames[0].pixel));
+});
+
 test("Film grain stays quantized on a 24fps cadence so sub-frame accumulation does not average it away", async () => {
   const a = await shot("flat", { particles: 80 }, true, { t: 1.001 });
   const b = await shot("flat", { particles: 80 }, true, { t: 1.015 });

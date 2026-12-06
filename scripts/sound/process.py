@@ -1,3 +1,4 @@
+import argparse
 import bisect
 import json
 import math
@@ -99,12 +100,12 @@ def voice_filters(preset):
     return None
 
 
-def retime_timeline(source, output, timeline, folder):
+def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
     rate = 48000
     plays = [s for s in timeline if s["kind"] == "play" and not s.get("blank") and s["sourceTo"] > s["sourceFrom"] and s["to"] > s["from"]]
     total = round(timeline[-1]["to"] * rate) if timeline else 0
     if not plays or total <= 0:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={max(0, total)}", "-c:a", "pcm_f32le", str(output)], check=True, timeout=120)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={max(0, total)}", "-c:a", final_codec, str(output)], check=True, timeout=120)
         return
     cut, stretched, mapping = (Path(folder) / n for n in ("sequence-cut.wav", "sequence-timed.wav", "sequence-map.txt"))
     ranges = []
@@ -117,7 +118,7 @@ def retime_timeline(source, output, timeline, folder):
         else:
             ranges.append([a, b])
     if not ranges:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", "pcm_f32le", str(output)], check=True, timeout=120)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], check=True, timeout=120)
         return
     graph = [f"[0:a]apad=whole_len={max(b for _, b in ranges)},asplit={len(ranges)}" + "".join(f"[in{i}]" for i in range(len(ranges)))]
     for i, (a, b) in enumerate(ranges):
@@ -172,7 +173,7 @@ def retime_timeline(source, output, timeline, folder):
             runs.append([kind, length])
     play_count = sum(kind == "play" for kind, _ in runs)
     if not runs or play_count == 0:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", "pcm_f32le", str(output)], check=True, timeout=120)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], check=True, timeout=120)
         return
     graph = [f"[0:a]apad=whole_len={output_at},asplit={play_count}" + "".join(f"[in{i}]" for i in range(play_count))]
     cursor, play_i = 0, 0
@@ -184,10 +185,13 @@ def retime_timeline(source, output, timeline, folder):
             cursor += length
             play_i += 1
     graph.append("".join(f"[out{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=0:a=1,atrim=end_sample={total}[out]")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(stretched), "-filter_complex", ";".join(graph), "-map", "[out]", "-c:a", "pcm_f32le", str(output)], check=True, timeout=120)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(stretched), "-filter_complex", ";".join(graph), "-map", "[out]", "-c:a", final_codec, str(output)], check=True, timeout=120)
 
 
-def render(source, output, settings):
+def render(source, output, settings, bits=32):
+    if bits not in (16, 32):
+        raise ValueError(f"Unsupported output bit depth: {bits!r}")
+    final_codec = "pcm_s16le" if bits == 16 else "pcm_f32le"
     raw_rate, raw_pitch = settings.get("rate"), settings.get("pitch")
     rate = 1 if raw_rate is None else float(raw_rate)
     pitch = 0 if raw_pitch is None else float(raw_pitch)
@@ -210,24 +214,33 @@ def render(source, output, settings):
             if loop_xfade(source, looped, float(settings.get("start") or 0) + float(settings["duration"]) * rate):
                 source = looped
         destination = output
-        if settings.get("timeline"):
+        has_timeline = bool(settings.get("timeline"))
+        if has_timeline:
             output = Path(folder) / "source-processed.wav"
         trimmed = Path(folder) / "trimmed.wav"
-        timed = Path(folder) / "timed.wav" if effect else output
-        subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-y", "-i", str(source), "-af", ",".join(chain), "-c:a", "pcm_f32le", str(trimmed if stretch else timed)], check=True, timeout=120)
+        needs_post_quantize = (not has_timeline) and (not effect) and stretch and bits == 16
+        timed = Path(folder) / "timed.wav" if (effect or needs_post_quantize) else output
+        stage1_is_final = (not has_timeline) and (not effect) and (not stretch)
+        stage1_codec = final_codec if stage1_is_final else "pcm_f32le"
+        subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-y", "-i", str(source), "-af", ",".join(chain), "-c:a", stage1_codec, str(trimmed if stretch else timed)], check=True, timeout=120)
         if stretch:
             stretch_with(executable, "-q", "-3", "--centre-focus", "-T", str(rate), "-f", str(shift), str(trimmed), str(timed))
+        if needs_post_quantize:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(timed), "-c:a", final_codec, str(destination)], check=True, timeout=120)
         if effect:
+            effect_codec = "pcm_f32le" if has_timeline else final_codec
             graph = f"[0:a]asplit[dry][wet];[wet]{voice}[fx];[dry][fx]amix=inputs=2:weights='{1-strength} {strength}':normalize=0[out]"
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(timed), "-filter_complex", graph, "-map", "[out]", "-c:a", "pcm_f32le", str(output)], check=True, timeout=120)
-        if settings.get("timeline"):
-            retime_timeline(output, destination, settings["timeline"], folder)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(timed), "-filter_complex", graph, "-map", "[out]", "-c:a", effect_codec, str(output)], check=True, timeout=120)
+        if has_timeline:
+            retime_timeline(output, destination, settings["timeline"], folder, final_codec=final_codec)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("usage: python process.py <source> <output> < settings.json", file=sys.stderr)
-        raise SystemExit(2)
+    parser = argparse.ArgumentParser(usage="python process.py <source> <output> [--bits 16|32] < settings.json")
+    parser.add_argument("source")
+    parser.add_argument("output")
+    parser.add_argument("--bits", type=int, choices=(16, 32), default=32)
+    args = parser.parse_args()
     try:
         settings = json.load(sys.stdin)
     except json.JSONDecodeError as e:
@@ -236,11 +249,11 @@ if __name__ == "__main__":
     if not isinstance(settings, dict):
         print("process.py: settings JSON must be an object", file=sys.stderr)
         raise SystemExit(2)
-    if not Path(sys.argv[1]).is_file():
-        print(f"process.py: missing source file {sys.argv[1]}", file=sys.stderr)
+    if not Path(args.source).is_file():
+        print(f"process.py: missing source file {args.source}", file=sys.stderr)
         raise SystemExit(1)
     try:
-        render(sys.argv[1], sys.argv[2], settings)
+        render(args.source, args.output, settings, bits=args.bits)
     except (ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
         msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
         print(f"process.py: {msg}", file=sys.stderr)

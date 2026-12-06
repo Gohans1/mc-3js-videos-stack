@@ -2,24 +2,28 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 
-import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
-import * as z from "zod";
+import { streamSSE } from "hono/streaming";
 
 import { pickDefaultLiteVideo } from "./compare-video-meta.ts";
 import {
-  isValidCompareVideoPath,
   listCompareVideos,
   probeCompareVideo,
   resolveCompareVideoFile,
 } from "./compare-videos.mjs";
+import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
-import { createNotes, noteNumbers } from "./notes.mjs";
+import { createBrotliJsonSlot } from "./json-slot.mjs";
+import { createLitePreviews, LITE_PREVIEW_VERSION, liteVideoVersion } from "./lite-preview.mjs";
+import { NOTE_OPERATION_HEADER, parseNoteOperationId } from "./note-operation.ts";
+import { createNoteImageHandler } from "./note-thumb.mjs";
+import { createNotesGetHandler } from "./notes-query.mjs";
+import { createNotes, noteForRead, watchNotesFile } from "./notes.mjs";
 import { compileTiming } from "./timing.mjs";
 import { warp } from "./warp.mjs";
 
@@ -31,59 +35,10 @@ const VIDEO_MIME = {
   ".mov": "video/quicktime",
 };
 
-const jpeg = z.string().startsWith("data:image/jpeg;base64,/9j/").nullish();
-
-const NoteCompareVideo = z.object({
-  path: z.string().min(1).max(300).refine(isValidCompareVideoPath, "Invalid compare video path"),
-  category: z.enum(["compare", "render", "reference"]),
-  layout: z.enum(["hstack", "vstack", "single"]),
-  startSec: z.number().finite().nonnegative().optional(),
-});
-
-const NoteIn = z.object({
-  note: z.looseObject({
-    id: z.string().regex(/^[a-z0-9]+$/),
-    t: z.number().refine(Number.isFinite),
-    text: z.string(),
-    staleBuild: z.boolean().optional(),
-    compareVideo: NoteCompareVideo.optional(),
-  }),
-  img: jpeg,
-  crop: jpeg,
-  strip: jpeg,
-  frames: z
-    .array(z.object({ t: z.number().refine(Number.isFinite), img: jpeg }))
-    .max(8)
-    .optional(),
-  refs: z.array(z.string().startsWith("data:image/jpeg;base64,/9j/")).max(6).optional(),
-});
-
-const NoteChange = z.object({
-  text: z.string().optional(),
-  remove: z.boolean().optional(),
-  restore: z.boolean().optional(),
-  done: z.boolean().optional(),
-  fix: z
-    .looseObject({
-      what: z.string(),
-      ask: z.boolean().optional(),
-      after: z.string().optional(),
-      afterData: z.string().optional(),
-      noAfterReason: z.string().optional(),
-      t: z.number().finite().nonnegative().optional(),
-      cam: z.looseObject({}).optional(),
-    })
-    .optional(),
-  approve: z.literal(true).optional(),
-  again: z.string().optional(),
-  remember: z.enum(["film", "all"]).nullable().optional(),
-  learned: z.object({ what: z.string() }).optional(),
-});
-
 const readJsonSafe = (file) => {
   if (!file || !existsSync(file)) return null;
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return parseFileJson(readFileSync(file, "utf8"));
   } catch {
     return null;
   }
@@ -193,8 +148,12 @@ const videoBody = (file, range) => {
   return Readable.toWeb(createReadStream(file, range));
 };
 
-const sendVideoFile = (c, file, { download = false } = {}) => {
-  const { size, mtimeMs } = statSync(file);
+const sendVideoFile = (
+  c,
+  file,
+  { download = false, sourceVersion, stat = statSync(file) } = {},
+) => {
+  const { size, mtimeMs } = stat;
   const ext = extname(file).toLowerCase();
   const safeName = basename(file).replace(/[^A-Za-z0-9._-]/g, "_");
   const headers = new Headers({
@@ -204,13 +163,13 @@ const sendVideoFile = (c, file, { download = false } = {}) => {
     "accept-ranges": "bytes",
   });
 
-  const rawTag = `${size}-${Math.round(mtimeMs)}`;
+  const rawTag = liteVideoVersion({ size, mtimeMs });
   const tag = `"${rawTag}"`;
   const head = c.req.method === "HEAD";
   const ifRange = c.req.header("if-range");
   const range = !head && (!ifRange || ifRange === tag) ? c.req.header("range") : undefined;
 
-  if (c.req.query("v") === rawTag) {
+  if (c.req.query("v") === (sourceVersion ?? rawTag)) {
     headers.set("cache-control", "public, max-age=31536000, immutable");
   } else {
     headers.set("etag", tag);
@@ -255,11 +214,42 @@ export const createLiteApi = ({
 }) => {
   const root = resolve(projectDir);
   const app = new Hono();
+  const previews = createLitePreviews(root);
+  const sseClients = new Set();
+  let notesWatcher = null;
+  const sendEvent = (event, data = "") => {
+    for (const stream of sseClients) stream.writeSSE({ event, data: String(data) });
+  };
+  const syncNotesWatcher = () => {
+    if (sseClients.size > 0 && !notesWatcher && notes?.file) {
+      notesWatcher = watchNotesFile(
+        notes.file,
+        () => sendEvent("notes"),
+        { debounceMs: 80 },
+      );
+    } else if (sseClients.size === 0 && notesWatcher) {
+      notesWatcher.close();
+      notesWatcher = null;
+    }
+  };
 
   const fresh = (c, data) => {
     c.header("cache-control", "no-store");
     return c.json(data);
   };
+  const filmSlot = createBrotliJsonSlot({ noStore: true });
+  const compareSlot = createBrotliJsonSlot({ noStore: true });
+  let noteSchemasPromise = null;
+  const loadNoteSchemas = () => (noteSchemasPromise ??= import("./note-input.mjs"));
+  const handleNotesGet = createNotesGetHandler({
+    getDir: () => root,
+    readNotes: () => notes.read(),
+    getStamp: typeof notes.stamp === "function" ? () => notes.stamp() : null,
+  });
+  const handleNoteImage = createNoteImageHandler({
+    baseDir: root,
+    getPicture: (name) => notes.picture(name),
+  });
 
   app.get("/", (c) => {
     c.header("cache-control", "no-cache");
@@ -293,11 +283,37 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
     }),
   );
 
-  app.get("/api/film.json", (c) => fresh(c, readLiteFilmMeta(root, port)));
+  app.get("/api/events", (c) =>
+    streamSSE(c, async (stream) => {
+      const gone = new Promise((done) => {
+        stream.onAbort(done);
+        if (stream.aborted) done();
+      });
+      sseClients.add(stream);
+      syncNotesWatcher();
+      await stream.writeSSE({ event: "hello", data: JSON.stringify(readLiteFilmMeta(root, port)) });
+      const alive = setInterval(() => stream.write(": alive\n\n"), 25e3);
+      await gone;
+      clearInterval(alive);
+      sseClients.delete(stream);
+      syncNotesWatcher();
+    }),
+  );
+
+  app.get("/api/film.json", (c) => {
+    const rawStr = JSON.stringify(readLiteFilmMeta(root, port));
+    return filmSlot(c, (entry) => entry.rawStr === rawStr, () => Buffer.from(rawStr), { rawStr });
+  });
 
   app.get("/api/compare-videos", (c) => {
     const catalog = listCompareVideos(root);
-    return fresh(c, { ...catalog, defaultPath: pickDefaultLiteVideo(catalog.videos) });
+    const rawStr = JSON.stringify({ ...catalog, defaultPath: pickDefaultLiteVideo(catalog.videos) });
+    return compareSlot(
+      c,
+      (entry) => entry.rawStr === rawStr,
+      () => Buffer.from(rawStr),
+      { rawStr },
+    );
   });
 
   app.get("/api/compare-videos/probe", async (c) => {
@@ -307,16 +323,44 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
     return fresh(c, meta);
   });
 
-  app.get("/api/compare-videos/file", (c) => {
+  const withVideo = (c, handle) => {
     const resolved = resolveCompareVideoFile(root, c.req.query("path"));
     if (!resolved.ok) return c.json({ error: resolved.error }, resolved.status);
-    const download = c.req.query("download") === "1";
     try {
-      return sendVideoFile(c, resolved.file, { download });
+      return handle(resolved, statSync(resolved.file));
     } catch (err) {
       if (err?.code === "ENOENT") return c.json({ error: "Video file not found" }, 404);
       throw err;
     }
+  };
+
+  app.get("/api/compare-videos/preview", (c) =>
+    withVideo(c, async (video, stat) => {
+      if (c.req.query("v") !== liteVideoVersion(stat)) {
+        return c.json({ error: "Video changed. Refresh the catalog to reload it." }, 409);
+      }
+      const preview = await previews.prepare(video, stat);
+      return fresh(c, preview ? { preview, previewVersion: LITE_PREVIEW_VERSION } : { preview });
+    }),
+  );
+
+  app.get("/api/compare-videos/file", (c) => {
+    return withVideo(c, (video, stat) => {
+      const download = c.req.query("download") === "1";
+      const previewVersion = c.req.query("preview");
+      const preview =
+        !download && (previewVersion === "1" || previewVersion === LITE_PREVIEW_VERSION);
+      const requestedVersion = c.req.query("v");
+      const sourceVersion = liteVideoVersion(stat);
+      if ((preview || requestedVersion !== undefined) && requestedVersion !== sourceVersion) {
+        c.header("cache-control", "no-store");
+        return c.json({ error: "Video changed. Refresh the catalog to reload it." }, 409);
+      }
+      if (!preview) return sendVideoFile(c, video.file, { download, stat });
+      return sendVideoFile(c, previews.file(video, sourceVersion), {
+        sourceVersion: previewVersion === LITE_PREVIEW_VERSION ? sourceVersion : undefined,
+      });
+    });
   });
 
   const notesPostBodyLimit = bodyLimit({
@@ -325,43 +369,53 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
   });
   app.on("POST", ["/api/notes", "/api/notes/*", "/notes/*"], notesPostBodyLimit);
 
-  app.get("/api/notes", (c) => {
-    const nums = {};
-    for (const [id, v] of noteNumbers(root)) if (!v.gone) nums[id] = v.n;
-    c.header("x-note-numbers", JSON.stringify(nums));
-    return fresh(c, notes.read());
+  app.get("/api/notes", handleNotesGet);
+  app.get("/api/notes/:id{[a-z0-9]+}", (c) => {
+    const id = c.req.param("id");
+    const hit = notes.read().find((n) => n?.id === id);
+    if (!hit) return c.body(null, 404);
+    return fresh(c, noteForRead(hit));
   });
 
-  app.post("/api/notes", zValidator("json", NoteIn), async (c) => {
-    notes.add(c.req.valid("json"), { version: await filmVersionAsync(root) });
+  app.post("/api/notes", async (c) => {
+    let raw;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return c.text("Malformed JSON", 400);
+    }
+    const { NoteIn } = await loadNoteSchemas();
+    const parsed = NoteIn.safeParse(raw);
+    if (!parsed.success) return c.json({ success: false, error: parsed.error }, 400);
+    notes.add(parsed.data, { version: await filmVersionAsync(root) });
+    notesWatcher?.sync();
+    sendEvent("notes");
     return c.text("ok");
   });
 
-  app.on(
-    "POST",
-    ["/api/notes/:id{[a-z0-9]+}", "/notes/:id{[a-z0-9]+}"],
-    zValidator("json", NoteChange),
-    (c) => {
-      const r = notes.change(c.req.param("id"), c.req.valid("json"));
-      if (!r.ok) return c.text(r.why, 409);
-      return c.text("ok");
-    },
-  );
+  app.on("POST", ["/api/notes/:id{[a-z0-9]+}", "/notes/:id{[a-z0-9]+}"], async (c) => {
+    let raw;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return c.text("Malformed JSON", 400);
+    }
+    const { NoteChange } = await loadNoteSchemas();
+    const parsed = NoteChange.safeParse(raw);
+    if (!parsed.success) return c.json({ success: false, error: parsed.error }, 400);
+    const key = c.req.header(NOTE_OPERATION_HEADER);
+    const operationId = parseNoteOperationId(key);
+    if (key !== undefined && !operationId) return c.text("Invalid note operation ID", 400);
+    const r = notes.change(c.req.param("id"), parsed.data, operationId);
+    if (!r.ok) return c.text(r.why, r.status ?? 409);
+    notesWatcher?.sync();
+    sendEvent("notes");
+    return c.text("ok");
+  });
 
   app.get(
     "/api/note-img/:name{[a-z0-9]+(_crop|_strip|_f\\d+|_r\\d+|_fix\\d+)?\\.(jpg|jpeg|png|webp)}",
-    (c) => {
-      const name = c.req.param("name");
-      const pic = notes.picture(name);
-      if (!pic) return c.body(null, 404);
-      const ext = name.split(".").pop();
-      c.header(
-        "content-type",
-        ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg",
-      );
-      c.header("cache-control", "max-age=31536000, immutable");
-      return c.body(pic);
-    },
+    handleNoteImage,
   );
 
   app.onError((e, c) => {

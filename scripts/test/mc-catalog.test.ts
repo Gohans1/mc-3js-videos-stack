@@ -97,7 +97,8 @@ function makePackFixture() {
       "better-leaves.zip": { title: "Better Leaves", slug: "better-leaves", type: "resourcepack", license: { id: "Apache-2.0" } },
     }),
   );
-  writeFileSync(join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/_list.json"), JSON.stringify({ files: ["armadillo.json"], directories: ["boat"] }));
+  writeFileSync(join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/_list.json"), JSON.stringify({ files: ["armadillo.json", "boat.json"], directories: ["boat"] }));
+  writeFileSync(join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/boat.json"), JSON.stringify({ layers: { water_patch: { render: "water_mask" } } }));
   writeFileSync(join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/boat/_list.json"), JSON.stringify({ files: ["oak.json"] }));
   writeFileSync(
     join(vaultRoot, "mcasset/1.21.11/entity-models/animations/minecraft/armadillo.json"),
@@ -209,6 +210,7 @@ test("mc catalog indexes packs, warm cache invalidation, corrupt pack warning, c
   expect(cat.items.find((x) => x.id === "block:decor:broken_missing_tex")?.brokenReason).toContain("decor:block/does_not_exist");
   expect(cat.items.find((x) => x.id === "block:decor:custom_loader_tank")?.brokenReason).toContain("forge:obj");
   expect(cat.items.some((x) => x.id === "mob:boat/oak")).toBe(true);
+  expect(cat.items.find((x) => x.id === "mob:boat")?.renderable).toBe(false);
   expect(loadWarmMcCache(vaultRoot)?.packs["decor-mod.jar"]?.entries.length).toBeGreaterThan(0);
 
   const now = new Date(Date.now() + 5000);

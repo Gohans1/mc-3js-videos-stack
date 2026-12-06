@@ -854,6 +854,7 @@ export function useVanillaFog(root: THREE.Object3D, sky: Pick<MinecraftSky, "fog
     for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as THREE.Material[]) {
       if (patched.has(m)) continue;
       patched.add(m);
+      const additive = m.blending === THREE.AdditiveBlending;
       const before = m.onBeforeCompile;
       const ownKey =
         m.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey
@@ -865,28 +866,32 @@ export function useVanillaFog(root: THREE.Object3D, sky: Pick<MinecraftSky, "fog
         shader.vertexShader = shader.vertexShader
           .replace(
             "#include <fog_pars_vertex>",
-            "#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec3 vMcFogPos;\n#endif",
+            "#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec2 vMcFogDistances;\n#endif",
           )
           .replace(
             "#include <fog_vertex>",
-            "#include <fog_vertex>\n#ifdef USE_FOG\nvMcFogPos = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif",
+            `#include <fog_vertex>
+#ifdef USE_FOG
+vec3 mcFogPos = transpose(mat3(viewMatrix)) * mvPosition.xyz;
+vMcFogDistances = vec2(length(mcFogPos), max(length(mcFogPos.xz), abs(mcFogPos.y)));
+#endif`,
           );
         shader.fragmentShader = shader.fragmentShader
           .replace(
             "#include <fog_pars_fragment>",
-            `#include <fog_pars_fragment>\n#ifdef USE_FOG\nuniform vec4 mcFog;\nvarying vec3 vMcFogPos;\n${LINEAR}\n#endif`,
+            `#include <fog_pars_fragment>\n#ifdef USE_FOG\nuniform vec4 mcFog;\nvarying vec2 vMcFogDistances;\n${LINEAR}\n#endif`,
           )
           .replace(
             "#include <fog_fragment>",
             `#ifdef USE_FOG
 float mcFogValue = max(
-  mcLinearFog(length(vMcFogPos), mcFog.x, mcFog.y),
-  mcLinearFog(max(length(vMcFogPos.xz), abs(vMcFogPos.y)), mcFog.z, mcFog.w));
-gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mcFogValue);
+  mcLinearFog(vMcFogDistances.x, mcFog.x, mcFog.y),
+  mcLinearFog(vMcFogDistances.y, mcFog.z, mcFog.w));
+${additive ? "gl_FragColor *= 1.0 - mcFogValue;" : "gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mcFogValue);"}
 #endif`,
           );
       };
-      m.customProgramCacheKey = () => `${ownKey()}|mc-vanilla-fog`;
+      m.customProgramCacheKey = () => `${ownKey()}|mc-vanilla-fog${additive ? "-additive" : ""}`;
       m.needsUpdate = true;
     }
   });

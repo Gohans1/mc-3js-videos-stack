@@ -1,10 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
+import { createLiteNoteOutbox } from "../app/lite/note-outbox.ts";
 import {
   createLiteController,
   liteCatalogErrorOf,
   liteCatalogVideosOf,
   liteComposeOf,
+  liteVideoPathOf,
+  liteVideoReloadSeqOf,
 } from "../app/lite/store.ts";
 import type { CompareVideoCatalog, LiteFilmMeta, Note } from "../app/lite/types.ts";
 
@@ -12,6 +15,9 @@ class MemoryStorage {
   private map = new Map<string, string>();
   get(key: string): string | null {
     return this.map.get(key) ?? null;
+  }
+  keys(): string[] {
+    return [...this.map.keys()];
   }
   set(key: string, value: string): boolean {
     this.map.set(key, value);
@@ -21,6 +27,21 @@ class MemoryStorage {
     this.map.delete(key);
   }
 }
+
+it("keeps two intentional identical replies when recovering a legacy Lite queue", () => {
+  const storage = new MemoryStorage();
+  const legacy = JSON.stringify({ note1: [{ again: "Keep it" }, { again: "Keep it" }] });
+  storage.set("liteUnsentEdits", legacy);
+  const before = createLiteNoteOutbox(storage).getUnsentOps().note1;
+  expect(before).toHaveLength(2);
+  expect(before[0].operationId).not.toBe(before[1].operationId);
+  expect(storage.get("liteUnsentEdits")).toBeNull();
+  storage.set("liteUnsentEdits", legacy);
+  const recovered = createLiteNoteOutbox(storage);
+  expect(recovered.getUnsentOps().note1).toEqual(before);
+  recovered.dropOp("note1", before[0]);
+  expect(createLiteNoteOutbox(storage).getUnsentOps().note1).toEqual([before[1]]);
+});
 
 interface FakeServerState {
   film: LiteFilmMeta;
@@ -210,6 +231,150 @@ const cap =
   });
 
 describe("Lite store controller", () => {
+  it("syncs external claims without fetching videos or replacing unchanged notes", async () => {
+    const server = makeServer();
+    const fetch = makeFakeFetch(server);
+    const sentTags: (string | null)[] = [];
+    let tag = '"initial"';
+    const ctrl = createLiteController({
+      storage: new MemoryStorage(),
+      fetchFn: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await fetch(input, init);
+        if (input !== "/api/notes") return res;
+        const sentTag = new Headers(init?.headers).get("if-none-match");
+        sentTags.push(sentTag);
+        if (sentTag === tag) return new Response(null, { status: 304 });
+        res.headers.set("etag", tag);
+        return res;
+      }) as typeof fetch,
+    });
+    await ctrl.init();
+    server.requests.length = 0;
+    const original = ctrl.store.getState().notes;
+    await ctrl.syncNotes();
+    expect(ctrl.store.getState().notes).toBe(original);
+
+    tag = '"claimed"';
+    server.notes[0] = { ...server.notes[0]!, state: "fixing", claimedAt: "2026-01-01T01:05:00Z" };
+    const pending = ctrl.syncNotes();
+    expect(ctrl.syncNotes()).toBe(pending);
+    await pending;
+    expect(ctrl.store.getState().notes[0]?.state).toBe("fixing");
+    expect(sentTags).toEqual([null, '"initial"', '"initial"']);
+    expect(server.requests.map(({ url }) => url)).toEqual(["/api/notes", "/api/notes"]);
+    ctrl.dispose();
+  });
+
+  it("returns to the original video and playhead after inspecting both proof frames", async () => {
+    const server = makeServer();
+    const home = "renders/reference/v2_helper.mp4";
+    const proof = "renders/draft.mp4";
+    const seeks: [number, boolean][] = [];
+    const notices: string[] = [];
+    const ctrl = createLiteController({
+      fetchFn: makeFakeFetch(server),
+      storage: new MemoryStorage(),
+      onSeek: (t, switched) => seeks.push([t, switched]),
+      onNotice: (n) => notices.push(n.title),
+    });
+    await ctrl.init();
+    ctrl.selectVideo(home);
+    const note = {
+      ...server.notes[0]!,
+      t: 4,
+      compareVideo: { path: proof, startSec: 0, layout: "single" as const },
+    };
+
+    expect(ctrl.jumpToNote(note, 4, 2.25)).toBe(true);
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(proof);
+    expect(ctrl.jumpToNote(note, 8, 4)).toBe(true);
+    expect(
+      ctrl.jumpToNote(
+        { ...note, compareVideo: { ...note.compareVideo, path: "removed.mp4" } },
+        4,
+        8,
+      ),
+    ).toBe(false);
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(proof);
+    expect(notices).toContain("Recorded video is unavailable");
+    expect(ctrl.returnFromNote()).toBe(true);
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(home);
+    expect(seeks).toEqual([
+      [4, true],
+      [8, false],
+      [2.25, true],
+    ]);
+    expect(ctrl.returnFromNote()).toBe(false);
+
+    expect(ctrl.jumpToNote(note, 4, 2.25)).toBe(true);
+    ctrl.selectVideo(home);
+    expect(ctrl.jumpToNote(note, 8, 3.5)).toBe(true);
+    expect(ctrl.returnFromNote()).toBe(true);
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(home);
+    expect(seeks.slice(-2)).toEqual([
+      [8, true],
+      [3.5, true],
+    ]);
+
+    expect(ctrl.jumpToNote(note, 4, 3.5)).toBe(true);
+    expect(ctrl.jumpToNote(note, 8, 6)).toBe(true);
+    expect(ctrl.returnFromNote()).toBe(true);
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(proof);
+    expect(seeks.slice(-2)).toEqual([
+      [8, false],
+      [6, false],
+    ]);
+    ctrl.dispose();
+  });
+
+  it("restores the previous audible volume when unmuting after dragging to zero", () => {
+    const ctrl = createLiteController();
+
+    ctrl.setVolume(0.35);
+    ctrl.setVolume(0);
+    expect(ctrl.store.getState().muted).toBe(true);
+
+    ctrl.setMuted(false);
+    expect(ctrl.store.getState().volume).toBe(0.35);
+  });
+
+  it("unmutes when the volume is raised", () => {
+    const ctrl = createLiteController();
+    ctrl.setMuted(true);
+
+    ctrl.setVolume(0.4);
+    expect(ctrl.store.getState()).toMatchObject({ muted: false, volume: 0.4 });
+  });
+
+  it("remembers the audible volume and mute setting across Lite reloads", () => {
+    const storage = new MemoryStorage();
+    const first = createLiteController({ storage });
+    first.setVolume(0.4);
+    first.setVolume(0);
+    first.dispose();
+
+    const reloaded = createLiteController({ storage });
+    expect(reloaded.store.getState()).toMatchObject({ muted: true, volume: 0.4 });
+    reloaded.setMuted(false);
+    reloaded.dispose();
+
+    expect(createLiteController({ storage }).store.getState()).toMatchObject({
+      muted: false,
+      volume: 0.4,
+    });
+  });
+
+  it("keeps review dots off by default and remembers an explicit choice", () => {
+    const storage = new MemoryStorage();
+    const first = createLiteController({ storage });
+    expect(first.store.getState()).toMatchObject({ showStageNotes: true, showReviewPins: false });
+    first.setShowReviewPins(true);
+    first.dispose();
+    const reloaded = createLiteController({ storage });
+    expect(reloaded.store.getState()).toMatchObject({ showStageNotes: true, showReviewPins: true });
+    reloaded.dispose();
+  });
+
   it("creates a note with compare metadata and captured media, then flushes to API", async () => {
     const server = makeServer();
     const ctrl = createLiteController({
@@ -218,6 +383,7 @@ describe("Lite store controller", () => {
       retryDelayMs: 5,
     });
     await ctrl.init();
+    ctrl.onVideoMetadata(1080, 960, 55);
 
     ctrl.openCreateNote({ x: 0.75, y: 0.5, what: "OURS · right" }, 6.5, false);
     ctrl.setDraft("Right side arm clips through wall");
@@ -236,14 +402,47 @@ describe("Lite store controller", () => {
     const created = ctrl.store
       .getState()
       .notes.find((n) => n.text === "Right side arm clips through wall");
+    expect(created).toBeDefined();
     expect(created?.shot).toBe(1);
     expect(created?.compareVideo?.path).toBe("renders/reference/ref_vs_draft.mp4");
+    expect(created?.compareVideo?.duration).toBe(55);
     expect(created?.img).toBe(`notes/img/${created!.id}.jpg`);
     expect(created?.crop).toBe(`notes/img/${created!.id}_crop.jpg`);
     expect(server.notes).toHaveLength(3);
   });
 
-  it("handles approve, answer AI ask, remember, edit, delete, restore, and 409 reload", async () => {
+  it.each(["", "Snap to the umbrella opening"])(
+    "saves a timed note with combined feedback and draft %j",
+    async (draft) => {
+      const server = makeServer();
+      const ctrl = createLiteController({
+        fetchFn: makeFakeFetch(server),
+        storage: new MemoryStorage(),
+      });
+      await ctrl.init();
+      ctrl.openCreateNote({ x: 0.4, y: 0.5, what: "right" }, 6.25, false);
+      ctrl.setDraft(draft);
+      const feedback = {
+        types: ["transition", "sfx"] as const,
+        rating: 8,
+        refDirection: "more" as const,
+        keyAction: true,
+      };
+      ctrl.setFeedback({ ...feedback, types: [...feedback.types] });
+
+      await ctrl.saveCompose({
+        capture: async () => ({ img: null, crop: null, strip: null, frames: [], dimensions: null }),
+      });
+      await ctrl.whenFlushed();
+
+      expect(server.notes.at(-1)).toMatchObject({ ...feedback, t: 6.25 });
+      expect(server.notes.at(-1)?.text).toBe(
+        draft || "Transition · SFX · 8/10 · More like ref · Key action",
+      );
+    },
+  );
+
+  it("approves a 9/10 fix, keeps questions answer-only, and preserves legacy note actions", async () => {
     const server = makeServer();
     const ctrl = createLiteController({
       fetchFn: makeFakeFetch(server),
@@ -253,12 +452,18 @@ describe("Lite store controller", () => {
     await ctrl.init();
 
     const note = (id: string) => ctrl.store.getState().notes.find((n) => n.id === id);
-    const checkNote = note("check1")!;
-    expect(ctrl.approveNote(checkNote)).toBe(true);
+    const checkNote = ctrl.store.getState().notes.find((n) => n.id === "check1")!;
+    const review = { fixAt: checkNote.fixes!.at(-1)!.at, rating: 9 };
+    expect(ctrl.reviewNote(checkNote, review)).toBe(true);
     await ctrl.whenFlushed();
-    expect(note("check1")?.state).toBe("done");
+    const approved = ctrl.store.getState().notes.find((n) => n.id === "check1");
+    expect(approved?.state).toBe("done");
+    expect(approved?.fixes?.at(-1)?.review?.rating).toBe(9);
+    expect(server.requests.find((r) => r.url === "/api/notes/check1")?.body).toEqual({ review });
 
-    const askNote = note("ask1")!;
+    const askNote = ctrl.store.getState().notes.find((n) => n.id === "ask1")!;
+    expect(ctrl.reviewNote(askNote, { fixAt: askNote.fixes!.at(-1)!.at, rating: 10 })).toBe(false);
+    expect(server.requests.some((r) => r.url === "/api/notes/ask1")).toBe(false);
     expect(ctrl.answerNote(askNote, "Move left by 1 block")).toBe(true);
     await ctrl.whenFlushed();
     expect(note("ask1")?.state).toBe("open");
@@ -273,6 +478,10 @@ describe("Lite store controller", () => {
     ctrl.restoreNote(askNote);
     await ctrl.whenFlushed();
     expect(note("ask1")).toBeDefined();
+    expect(ctrl.store.getState().notes.some((n) => n.id === "ask1")).toBe(true);
+    expect(server.requests.findLast((request) => request.url === "/api/notes/ask1")?.body).toEqual({
+      restore: true,
+    });
 
     server.conflictNextOp = true;
     ctrl.reopenNote(note("check1")!);
@@ -280,6 +489,34 @@ describe("Lite store controller", () => {
     expect(
       server.requests.filter((r) => r.url === "/api/notes" && r.method === "GET").length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the fix review linked to its attempt while retrying a temporary connection failure", async () => {
+    const server = makeServer();
+    server.opStatusQueue = [503];
+    const ctrl = createLiteController({
+      fetchFn: makeFakeFetch(server),
+      storage: new MemoryStorage(),
+      retryDelayMs: 5,
+    });
+    await ctrl.init();
+
+    const note = ctrl.store.getState().notes.find((n) => n.id === "check1")!;
+    const fixAt = note.fixes!.at(-1)!.at;
+    expect(
+      ctrl.reviewNote(note, { fixAt: "superseded fix", rating: 8, text: "Sky is still green" }),
+    ).toBe(false);
+    const review = { fixAt, rating: 8, text: "Sky is still green" };
+    expect(ctrl.reviewNote(note, review)).toBe(true);
+    const reopened = ctrl.store.getState().notes.find((n) => n.id === note.id);
+    expect(reopened?.state).toBe("open");
+    expect(reopened?.fixes?.at(-1)?.review).toMatchObject({ rating: 8, text: review.text });
+    expect(reopened?.asks?.at(-1)?.text).toContain(review.text);
+
+    await ctrl.whenFlushed();
+    expect(server.requests.filter((r) => r.url === "/api/notes/check1").map((r) => r.body)).toEqual(
+      [{ review }, { review }],
+    );
   });
 
   it("queues failed saves in storage and recovers from HTTP 400 vs retries HTTP 413 slim", async () => {
@@ -300,7 +537,7 @@ describe("Lite store controller", () => {
     await ctrl.saveCompose({ capture: cap("offline") });
     await ctrl.whenFlushed();
     expect(server.notes.some((n) => n.text === "Queued offline note")).toBe(true);
-    expect(storage.get("liteUnsentNotes")).toBe("[]");
+    expect(storage.keys().filter((key) => key.startsWith("liteUnsentNotes"))).toEqual([]);
 
     server.postStatusQueue = [400];
     ctrl.openCreateNote(null, 1.0, false);
@@ -331,6 +568,8 @@ describe("Lite store controller", () => {
     expect(lastReq.strip).toBeUndefined();
     expect(lastReq.crop).toBeUndefined();
     expect(lastReq.img).toBe("data:image/jpeg;base64,/9j/main");
+    expect(server.notes.some((n) => n.text === "Large note retried slim")).toBe(true);
+    expect(ctrl.store.getState().flushStatus).toBe("idle");
   });
 
   it("wakes retry backoff immediately when flushNotes is called on reconnect, including after sync fetch throws", async () => {
@@ -474,5 +713,20 @@ describe("Lite store controller", () => {
     expect(ctrl.store.getState().catalog.status).toBe("ready");
     expect(liteCatalogErrorOf(ctrl.store.getState())).toBeNull();
     expect(liteCatalogVideosOf(ctrl.store.getState())).toHaveLength(3);
+  });
+
+  it("ignores an automatic retry from before switching away and back", async () => {
+    const ctrl = createLiteController({ fetchFn: makeFakeFetch(makeServer()) });
+    await ctrl.init();
+    const path = "renders/reference/ref_vs_draft.mp4";
+    const reloadSeq = liteVideoReloadSeqOf(ctrl.store.getState());
+
+    const retry = ctrl.loadVideos(undefined, { path, reloadSeq });
+    ctrl.selectVideo("renders/draft.mp4");
+    ctrl.selectVideo(path);
+
+    expect(await retry).toBeNull();
+    expect(liteVideoPathOf(ctrl.store.getState())).toBe(path);
+    ctrl.dispose();
   });
 });

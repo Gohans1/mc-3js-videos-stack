@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { resetProtectedFiles } from "./edit-protection.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
 
@@ -140,7 +141,7 @@ export const openFilmHistory = (
     ]);
     let config;
     try {
-      config = JSON.parse(files.get("package.json")?.toString("utf8") ?? "{}")["live-studio"];
+      config = parseFileJson(files.get("package.json")?.toString("utf8") ?? "{}")["live-studio"];
     } catch (error) {
       preparationProblem = `package.json: ${error.message}`;
     }

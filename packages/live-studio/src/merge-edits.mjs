@@ -26,9 +26,48 @@ const tieOrder = (rows) => {
   return groups;
 };
 
-export const changes = (base, next, path = [], orderedRows = false) => {
+const hasId = (row) => object(row) && typeof row.id === "string";
+const legacyTrack = (row) => "#" + (row.track ?? "");
+const audioGroups = (rows) => {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!object(row)) return null;
+    if (hasId(row)) {
+      const key = "@" + row.id;
+      if (groups.has(key)) return null;
+      groups.set(key, row);
+    } else {
+      const key = legacyTrack(row);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+  }
+  return groups;
+};
+const audioListChanges = (base, next, path) => {
+  if (!Array.isArray(next) || (base !== undefined && !Array.isArray(base))) return null;
+  const before = audioGroups(base ?? []);
+  const after = audioGroups(next);
+  if (!before || !after || (base === undefined && !next.length)) return null;
+  const edits = [...new Set([...before.keys(), ...after.keys()])].flatMap((key) =>
+    changes(before.get(key), after.get(key), [...path, key]),
+  );
+  if (path[0] === "tracks" && keyed(base) && keyed(next)) {
+    const sharedBefore = base.filter((row) => after.has("@" + row.id)).map((row) => row.id);
+    const sharedAfter = next.filter((row) => before.has("@" + row.id)).map((row) => row.id);
+    if (!equalJson(sharedBefore, sharedAfter))
+      edits.push({ path: [...path, "$sequence"], value: next.map((row) => row.id) });
+  }
+  return edits;
+};
+
+export const changes = (base, next, path = [], mode = false) => {
   if (equalJson(base, next)) return [];
-  if (orderedRows && keyed(next) && (base === undefined || keyed(base))) {
+  if (mode === "sound" && path.length === 1 && ["beds", "sfx", "tracks"].includes(path[0])) {
+    const edits = audioListChanges(base, next, path);
+    if (edits) return edits;
+  }
+  if (mode === true && keyed(next) && (base === undefined || keyed(base))) {
     const before = new Map((base ?? []).map((row) => [row.id, row]));
     const after = new Set(next.map((row) => row.id));
     const oldOrder = tieOrder(base ?? []);
@@ -59,18 +98,27 @@ export const changes = (base, next, path = [], orderedRows = false) => {
     return base.flatMap((row, i) => changes(row, next[i], [...path, `@${row.id}`]));
   if (object(next) && (object(base) || (base === undefined && Object.keys(next).length)))
     return [...new Set([...Object.keys(base ?? {}), ...Object.keys(next)])].flatMap((k) =>
-      changes(base?.[k], Object.hasOwn(next, k) ? next[k] : undefined, [...path, k]),
+      changes(
+        base?.[k],
+        Object.hasOwn(next, k) ? next[k] : undefined,
+        [...path, k],
+        mode === "sound" ? mode : false,
+      ),
     );
   return [{ path, ...(next === undefined ? { remove: true } : { value: next }) }];
 };
-const child = (data, key) =>
-  Array.isArray(data) && key.startsWith("@")
-    ? data.find((row) => row?.id === key.slice(1))
-    : key === "$order" && keyed(data)
-      ? Object.fromEntries(tieOrder(data))
-      : object(data) && Object.hasOwn(data, key)
-        ? data[key]
-        : undefined;
+const child = (data, key) => {
+  if (Array.isArray(data)) {
+    if (key.startsWith("@")) return data.find((row) => row?.id === key.slice(1));
+    if (key.startsWith("#")) {
+      const rows = data.filter((row) => object(row) && !hasId(row) && legacyTrack(row) === key);
+      return rows.length ? rows : undefined;
+    }
+    if (key === "$sequence") return data.map((row) => row.id);
+    if (key === "$order" && keyed(data)) return Object.fromEntries(tieOrder(data));
+  }
+  return object(data) && Object.hasOwn(data, key) ? data[key] : undefined;
+};
 const at = (data, path) => path.reduce(child, data);
 const put = (data, path, change, fallback) => {
   if (!path.length) return change.remove ? undefined : structuredClone(change.value);
@@ -86,6 +134,22 @@ const put = (data, path, change, fallback) => {
     const ordered = change.value.filter((id) => matching.has(id)).map((id) => matching.get(id));
     let next = 0;
     return data.map((row) => (matching.has(row.id) ? ordered[next++] : row));
+  }
+  if (Array.isArray(data) && key === "$sequence") {
+    const rows = new Map(data.map((row) => [row.id, row]));
+    const ordered = change.value.filter((id) => rows.has(id)).map((id) => rows.get(id));
+    const ids = new Set(change.value);
+    let index = 0;
+    return data.map((row) => (ids.has(row.id) ? ordered[index++] : row));
+  }
+  if (Array.isArray(fallback) && key.startsWith("#")) {
+    const rows = Array.isArray(data) ? data : fallback;
+    const matches = (row) => object(row) && !hasId(row) && legacyTrack(row) === key;
+    const at = rows.findIndex(matches);
+    const result = rows.filter((row) => !matches(row));
+    if (!change.remove)
+      result.splice(at < 0 ? result.length : at, 0, ...structuredClone(change.value));
+    return result;
   }
   if (Array.isArray(fallback) && key.startsWith("@")) {
     const result = [...(Array.isArray(data) ? data : fallback)];
@@ -136,9 +200,9 @@ export const applyEdits = (data, edits, fallback = data, orderedRows = false) =>
     : result;
 };
 export const overlapping = (a, b) => a.every((v, i) => b[i] === v) || b.every((v, i) => a[i] === v);
-export const mergeEdits = (base, person, incoming, orderedRows = false) => {
-  const mine = changes(base, person, [], orderedRows),
-    theirs = changes(base, incoming, [], orderedRows);
+export const mergeEdits = (base, person, incoming, mode = false) => {
+  const mine = changes(base, person, [], mode),
+    theirs = changes(base, incoming, [], mode);
   const retained = mine
     .filter(
       (m) =>
@@ -146,5 +210,5 @@ export const mergeEdits = (base, person, incoming, orderedRows = false) => {
         !equalJson(at(incoming, m.path), m.remove ? undefined : m.value),
     )
     .map((m) => pointer(m.path));
-  return { data: applyEdits(incoming, mine, person, orderedRows), retained };
+  return { data: applyEdits(incoming, mine, person, mode === true), retained };
 };

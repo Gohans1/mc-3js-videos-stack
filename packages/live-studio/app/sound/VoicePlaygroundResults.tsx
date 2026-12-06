@@ -25,6 +25,7 @@ import {
 } from "./sound";
 import {
   comparePlaygroundEntry,
+  loadRecordingWaveform,
   selectPlaygroundUid,
   setComposerDraft,
   setPlaygroundFilters,
@@ -39,15 +40,16 @@ import {
   type UnifiedPlaygroundEntry,
 } from "./voice-playground-view";
 import { VoiceDubbingJobs } from "./VoiceDubbingJobs";
+import { VoicePlaybackIcon } from "./VoicePlaybackIcon";
 import { VoicePlaygroundJobQueue } from "./VoicePlaygroundJobQueue";
 import { SttTranscriptDetails } from "./VoicePlaygroundSecondaryModes";
 import { VoicePlaygroundUseTake } from "./VoicePlaygroundUseTake";
 import { VoiceRecordingCaptions } from "./VoiceRecordingCaptions";
-import { VoicePlaybackIcon } from "./VoicePlaybackIcon";
 
 export function VoiceRecordingPlayer({ entry }: { entry: UnifiedPlaygroundEntry }) {
   const playing =
     useSyncExternalStore(subscribeAudition, listening, listening) === entry.auditionId;
+  const recording = entry.origin === "playground" ? entry.playgroundItem : undefined;
   if (!entry.audioUrl) return null;
   return (
     <div className="border-hairline bg-surface-subtle flex items-center gap-3 rounded-lg border p-3">
@@ -65,6 +67,7 @@ export function VoiceRecordingPlayer({ entry }: { entry: UnifiedPlaygroundEntry 
         label={entry.title}
         fallbackSeconds={entry.durationSeconds}
         kind="sfx"
+        waveform={recording ? () => loadRecordingWaveform(recording) : undefined}
         flush
         className="min-w-0 flex-1"
       />

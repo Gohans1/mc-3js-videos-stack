@@ -1,128 +1,78 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-import { cliArgs, needFilm } from "./src/cli.mjs";
+import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
+import { stripFileBom } from "./src/file-json.ts";
+import { openTimelineClient, TimelineClientError } from "./src/timeline-client.mjs";
 
-const BUILTIN_DOCS = [
-  "sound",
-  "cam",
-  "lights",
-  "shots",
-  "text",
-  "adjustment",
-  "timing",
-  "openfilm",
-];
-const BUILTIN_SET = new Set(BUILTIN_DOCS);
-
-const HELP = `Read and update a Studio document without undoing the creator's edits. Studio must be running.
-  bun run collab [--film films/name] read cam [--full]            current version, data, protected paths and lean notices (--full keeps raw incoming)
-  bun run collab [--film films/name] write cam <file|-> [--quiet] JSON payload {"base":"version from read","data":...}, or read's output with its data edited (--quiet/-q prints compact summary)
-  bun run collab [--film films/name] write-many <file|-> [-q]     atomic multi-file write via /api/together: {"writes":{"cam":{"base":"...","data":...},...}}
+const HELP = `Read and update Studio documents without undoing the creator's edits (uses running Studio or lock-protected offline fallback).
+  bun run collab [--film films/name] read cam [--full] [--offline]
+      current version, data, protected paths, humanDraftActive and lean notices (--full keeps raw incoming)
+  bun run collab [--film films/name] write cam <file|-> [--quiet] [--dry-run] [--diff] [--offline]
+      JSON payload {"base":"version from read","data":...}, or read's output with its data edited (--quiet/-q prints compact summary)
+  bun run collab [--film films/name] write-many <file|-> [-q] [--dry-run] [--diff] [--offline]
+      atomic multi-file write via /api/together (or transactional offline commit): {"writes":{"cam":{"base":"...","data":...},...}}
+  bun run collab [--film films/name] status [--offline]
+      bridge health, active human drafts, per-document versions/guards/notices and event count
+  bun run collab [--film films/name] events [list|clear] [--since N] [--offline]
+      read or clear the deduplicated collaboration event journal
 --film is optional inside a film folder; pass - with write or write-many to read the JSON payload from stdin.
 Use bun run --silent collab read cam when piping JSON stdout (omits Bun's script banner).
-Names: sound, cam, lights, shots, text, adjustment, timing, openfilm, keys/0, or a package.json keyFiles edit name (e.g. cast, placed, steve).
+Names: sound (audio), cam, lights, shots (transitions), text, adjustment (adjust), timing, openfilm (effects), markers, keys/0, or a package.json keyFiles edit name (e.g. cast, placed, steve).
 Direct filesystem writes cannot acknowledge protected units. Cam and shots merge by stable row ID.
 Keep existing IDs when editing or moving rows. Use a new ID for each new row.
-The notices preserve full rejected input in .studio/collaboration/notices.jsonl; read strips incoming by default unless --full is passed.`;
+The notices preserve full rejected input in .studio/collaboration/notices.jsonl; read strips incoming by default unless --full is passed.
+Exit codes: 0 ok, 1 operation/conflict/validation error, 2 usage error.`;
+
+process.stdout.on("error", (err) => {
+  if (err?.code === "EPIPE") process.exit(0);
+  throw err;
+});
+
+const printOut = (line) => {
+  try {
+    process.stdout.write(`${line}\n`);
+  } catch (err) {
+    if (err?.code === "EPIPE") process.exit(0);
+    throw err;
+  }
+};
 
 const usageFail = (message) => {
   console.error(`collab: ${message}`);
   process.exit(2);
 };
 
-const canonical = (p) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
-};
-
-const sameDir = (a, b) => {
-  const ca = canonical(a),
-    cb = canonical(b);
-  return process.platform === "win32" ? ca.toLowerCase() === cb.toLowerCase() : ca === cb;
-};
-
-const loadKeyFiles = (project) => {
-  const pkgPath = join(project, "package.json");
-  if (!existsSync(pkgPath)) return [];
-  try {
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-    const entries = pkg?.["live-studio"]?.keyFiles;
-    if (!entries || typeof entries !== "object" || Array.isArray(entries)) return [];
-    return Object.entries(entries).map(([rel, edit], index) => ({
-      index,
-      rel,
-      edit: typeof edit === "string" ? edit : "",
-    }));
-  } catch {
-    return [];
-  }
-};
-
-const describeAvailable = (keyFiles) => {
-  const editCounts = new Map();
-  for (const k of keyFiles) if (k.edit) editCounts.set(k.edit, (editCounts.get(k.edit) ?? 0) + 1);
-  return [
-    ...BUILTIN_DOCS,
-    ...keyFiles.map((k) =>
-      k.edit && !BUILTIN_SET.has(k.edit) && editCounts.get(k.edit) === 1
-        ? `${k.edit} (keys/${k.index})`
-        : `keys/${k.index}`,
-    ),
-  ].join(", ");
-};
-
-const resolveDoc = (rawName, keyFiles) => {
-  if (typeof rawName !== "string" || !rawName) {
-    return {
-      ok: false,
-      error: `unknown document ${JSON.stringify(rawName ?? "")}. Available: ${describeAvailable(keyFiles)}`,
-    };
-  }
-  if (BUILTIN_SET.has(rawName)) return { ok: true, canonical: rawName, wire: rawName };
-  if (/^keys\/(?:0|[1-9]\d*)$/.test(rawName)) {
-    const index = Number(rawName.slice(5));
-    if (index >= 0 && index < keyFiles.length)
-      return { ok: true, canonical: rawName, wire: rawName };
-    return {
-      ok: false,
-      error: `unknown document "${rawName}" (film has ${keyFiles.length} keyFile${keyFiles.length === 1 ? "" : "s"}). Available: ${describeAvailable(keyFiles)}`,
-    };
-  }
-  const matches = keyFiles.filter((k) => k.edit && k.edit === rawName);
-  if (matches.length === 1)
-    return { ok: true, canonical: `keys/${matches[0].index}`, wire: rawName };
-  if (matches.length > 1) {
-    return {
-      ok: false,
-      error: `ambiguous document "${rawName}" (matches ${matches.map((m) => `keys/${m.index}`).join(", ")}); use keys/<index> instead. Available: ${describeAvailable(keyFiles)}`,
-    };
-  }
-  return {
-    ok: false,
-    error: `unknown document "${rawName}". Available: ${describeAvailable(keyFiles)}`,
-  };
-};
-
 const readInputText = (input) =>
-  input === "-" ? readFileSync(0, "utf8") : readFileSync(resolve(input), "utf8");
+  stripFileBom(readFileSync(input === "-" ? 0 : resolve(input), "utf8"));
 
-const asWrite = (text) => {
+const parseWriteInput = (rawText) => {
   let body;
   try {
-    body = JSON.parse(text);
-  } catch {
-    return text;
+    body = JSON.parse(rawText);
+  } catch (error) {
+    usageFail(`write payload is not valid JSON: ${error.message}`);
   }
-  return body && typeof body.version === "string" && body.base === undefined
-    ? JSON.stringify({ base: body.version, data: body.data })
-    : text;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    usageFail('write expects {"base":"...","data":...} or read output with edited data');
+  }
+  const base =
+    typeof body.base === "string"
+      ? body.base
+      : body.base === null
+        ? null
+        : typeof body.version === "string"
+          ? body.version
+          : body.version === null
+            ? null
+            : undefined;
+  if (base === undefined || body.data === undefined) {
+    usageFail('write expects {"base":"...","data":...} or read output with edited data');
+  }
+  return { base, data: body.data };
 };
 
-const parseWriteMany = (rawText, keyFiles) => {
+const parseWriteMany = (rawText, client) => {
   let payload;
   try {
     payload = JSON.parse(rawText);
@@ -157,138 +107,174 @@ const parseWriteMany = (rawText, keyFiles) => {
   return entries.map((entry) => {
     if (typeof entry.key !== "string" || !entry.key)
       usageFail("each write-many entry needs a document name");
-    if (typeof entry.base !== "string" || entry.data === undefined)
-      usageFail(`write-many entry "${entry.key}" needs string "base" and "data"`);
-    const resolved = resolveDoc(entry.key, keyFiles);
-    if (!resolved.ok) usageFail(resolved.error);
-    if (seenTargets.has(resolved.canonical))
-      usageFail(`duplicate target "${resolved.canonical}" in write-many`);
-    seenTargets.add(resolved.canonical);
-    return { key: entry.key, wire: resolved.wire, base: entry.base, data: entry.data };
+    if ((typeof entry.base !== "string" && entry.base !== null) || entry.data === undefined)
+      usageFail(`write-many entry "${entry.key}" needs string|null "base" and "data"`);
+    let resolved;
+    try {
+      resolved = client.resolveDoc(entry.key);
+    } catch (error) {
+      usageFail(error.message);
+    }
+    if (seenTargets.has(resolved.name))
+      usageFail(`duplicate target "${resolved.name}" in write-many`);
+    seenTargets.add(resolved.name);
+    return { doc: entry.key, base: entry.base, data: entry.data };
   });
 };
 
-const argv = cliArgs(HELP, ["--film PATH", "--full", "--quiet", "-q"], 3);
+const argv = cliArgs(
+  HELP,
+  [
+    "--film PATH",
+    "--full",
+    "--quiet",
+    "-q",
+    "--offline",
+    "--dry-run",
+    "--diff",
+    "--since N",
+  ],
+  3,
+);
+
 let projectArg = process.env.LIVE_PROJECT ?? process.cwd();
 let full = false;
 let quiet = false;
+let offline = false;
+let dryRun = false;
+let showDiff = false;
+let since = 0;
+let sinceSet = false;
 const pos = [];
+
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--film") projectArg = argv[++i];
   else if (a === "--full") full = true;
   else if (a === "--quiet" || a === "-q") quiet = true;
-  else pos.push(a);
+  else if (a === "--offline") offline = true;
+  else if (a === "--dry-run") dryRun = true;
+  else if (a === "--diff") showDiff = true;
+  else if (a === "--since") {
+    since = numberArg("--since", argv[++i], { min: 0, int: true });
+    sinceSet = true;
+  } else pos.push(a);
 }
 
 const [action, arg1, arg2] = pos;
 const validRead = action === "read" && pos.length === 2;
 const validWrite = action === "write" && pos.length === 3;
 const validWriteMany = action === "write-many" && pos.length === 2;
-if (!validRead && !validWrite && !validWriteMany) {
+const validStatus = action === "status" && pos.length === 1;
+const validEvents =
+  action === "events" &&
+  (pos.length === 1 || (pos.length === 2 && (arg1 === "list" || arg1 === "clear")));
+
+if (!validRead && !validWrite && !validWriteMany && !validStatus && !validEvents) {
   console.error(HELP);
   process.exit(2);
 }
 if (full && action !== "read") usageFail("--full is only supported with read");
-if (quiet && action === "read") usageFail("--quiet/-q is only supported with write and write-many");
+if (quiet && action !== "write" && action !== "write-many")
+  usageFail("--quiet/-q is only supported with write and write-many");
+if ((dryRun || showDiff) && action !== "write" && action !== "write-many")
+  usageFail("--dry-run and --diff are only supported with write and write-many");
+if (sinceSet && (action !== "events" || arg1 === "clear"))
+  usageFail("--since is only supported with events list");
 
 const project = resolve(needFilm(projectArg, { warnProtected: false }));
-const keyFiles = loadKeyFiles(project);
+const client = openTimelineClient(project, { offline, actor: "agent" });
 
-let targetDoc = null;
-let docLabel = null;
 if (action === "read" || action === "write") {
-  docLabel = arg1;
-  const resolved = resolveDoc(arg1, keyFiles);
-  if (!resolved.ok) usageFail(resolved.error);
-  targetDoc = resolved.wire;
+  try {
+    client.resolveDoc(arg1);
+  } catch (error) {
+    usageFail(error.message);
+  }
 }
 
-let writeBody;
+let writePayload = null;
 let manyPlan = null;
 try {
-  if (action === "write") writeBody = asWrite(readInputText(arg2));
-  else if (action === "write-many") manyPlan = parseWriteMany(readInputText(arg1), keyFiles);
+  if (action === "write") writePayload = parseWriteInput(readInputText(arg2));
+  else if (action === "write-many") manyPlan = parseWriteMany(readInputText(arg1), client);
 } catch (error) {
   console.error(`collab: ${error.message}`);
   process.exit(1);
 }
 
 try {
-  const info = JSON.parse(readFileSync(join(project, "renders/live/studio.json"), "utf8"));
-  if (
-    !sameDir(info.project, project) ||
-    !Number.isInteger(info.port) ||
-    info.port < 1 ||
-    info.port > 65535
-  )
-    throw new Error("Studio belongs to another film; start this film's Studio");
-
-  if (action === "write-many") {
-    const response = await fetch(`http://127.0.0.1:${info.port}/api/together`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        actor: "agent",
-        files: manyPlan.map(({ wire, base, data }) => ({ name: wire, base, data })),
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      if (text) console.log(text);
-      else console.error(`collab: HTTP ${response.status} for write-many`);
-      process.exitCode = 1;
+  if (action === "status") {
+    const info = await client.status();
+    printOut(JSON.stringify({ mode: client.mode, ...info }));
+  } else if (action === "events") {
+    if (arg1 === "clear") {
+      const res = await client.events.clear();
+      printOut(JSON.stringify(res));
     } else {
-      const parsed = JSON.parse(text);
-      const versions = Object.fromEntries(
-        manyPlan.map(({ key, wire }) => [key, parsed.versions?.[wire]]),
-      );
-      if (quiet) {
-        console.log(JSON.stringify({ ok: true, versions, retained: parsed.retained ?? [] }));
-      } else {
-        const files = Object.fromEntries(
-          manyPlan.map(({ key, wire }) => [key, parsed.files?.[wire]]),
-        );
-        console.log(JSON.stringify({ ...parsed, versions, files }));
-      }
+      const res = await client.events.list(since);
+      printOut(JSON.stringify(res));
     }
-  } else {
-    const encoded = targetDoc.split("/").map(encodeURIComponent).join("/");
-    const url =
-      action === "read"
-        ? `http://127.0.0.1:${info.port}/api/collaboration/${encoded}?full=${full ? "1" : "0"}`
-        : `http://127.0.0.1:${info.port}/api/collaboration/${encoded}`;
-    const response = await fetch(url, {
-      ...(action === "write"
-        ? {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: writeBody,
-          }
-        : {}),
-      signal: AbortSignal.timeout(10000),
+  } else if (action === "read") {
+    const result = await client.read(arg1, { full });
+    printOut(JSON.stringify(result));
+  } else if (action === "write") {
+    const result = await client.write(arg1, writePayload.base, writePayload.data, {
+      dryRun,
+      diff: showDiff,
     });
-    const text = await response.text();
-    if (!response.ok) {
-      if (text) console.log(text);
-      else console.error(`collab: HTTP ${response.status} for ${docLabel}`);
-      process.exitCode = 1;
-    } else if (action === "write" && quiet) {
-      const parsed = JSON.parse(text);
-      console.log(
+    if (quiet) {
+      printOut(
         JSON.stringify({
           ok: true,
-          doc: docLabel,
-          version: parsed.version,
-          retained: parsed.retained ?? [],
+          ...(dryRun ? { dryRun: true } : {}),
+          doc: arg1,
+          version: result.version,
+          retained: result.retained ?? [],
+          ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+          ...(result.diff ? { diff: result.diff } : {}),
         }),
       );
     } else {
-      console.log(text);
+      printOut(JSON.stringify(result));
+    }
+  } else if (action === "write-many") {
+    const result = await client.writeMany(manyPlan, {
+      dryRun,
+      diff: showDiff,
+    });
+    if (quiet) {
+      printOut(
+        JSON.stringify({
+          ok: true,
+          ...(dryRun ? { dryRun: true } : {}),
+          versions: result.versions,
+          retained: result.retained ?? [],
+          ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+          ...(result.diff ? { diff: result.diff } : {}),
+        }),
+      );
+    } else {
+      printOut(JSON.stringify(result));
     }
   }
 } catch (error) {
-  console.error(`collab: ${error.message}`);
-  process.exitCode = 1;
+  if (error instanceof TimelineClientError) {
+    if (error.conflict) {
+      printOut(JSON.stringify({ conflict: true, error: error.message }));
+    } else if (error.problems) {
+      printOut(JSON.stringify({ problems: error.problems }));
+    } else {
+      console.error(`collab: ${error.message}`);
+    }
+    process.exitCode = 1;
+  } else if (error?.code === "ENOENT" || error?.code === "ECONNREFUSED") {
+    console.error(
+      "collab: Studio is unavailable for this film. Run bun run studio --detach from the film directory.",
+    );
+    process.exitCode = 1;
+  } else {
+    console.error(`collab: ${error.message}`);
+    process.exitCode = 1;
+  }
 }

@@ -17,7 +17,7 @@ import {
   TriangleAlert,
   Type,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
+import { pairOf } from "../../render/target";
 import { edit as editCam, keys as camKeys } from "../camera/cam";
 import { layerItems, layerLocked, layersDoc } from "../camera/layers";
 import { shotsDoc } from "../camera/shots";
@@ -93,7 +94,7 @@ const filmWork = () => {
     velocityEffects: r.velocityEffects,
     checks: r.checks,
     sounds: library.filter((x) => sourceOf(x) === "film"),
-    objects: S.tools?.objects?.map(([, name]) => name),
+    objects: S.tools?.objects?.map((entry) => pairOf(entry)[1]),
     materials: S.tools?.materials?.map(([, name]) => name),
     shapes: S.tools?.titles?.shapes,
     textEases: S.tools?.titles?.eases,
@@ -351,20 +352,31 @@ function Item({ x }: { x: OwnItem }) {
   );
 }
 
-export function OwnPanel() {
+export const OwnPanel = memo(function OwnPanel() {
   const categoryLabelId = useId();
   const headingId = useId();
-  useStudio((s) => s.ready);
-  useStudio((s) => s.shotsRev);
-  useStudio((s) => s.camRev);
-  useStudio((s) => s.textRev);
-  useStudio((s) => s.soundRev);
-  useStudio((s) => s.timingRev);
-  useStudio((s) => s.layersRev);
-  useStudio((s) => s.metaRev);
-  useStudio((s) => s.groups);
+  const ready = useStudio((s) => s.ready),
+    shotsRev = useStudio((s) => s.shotsRev),
+    camRev = useStudio((s) => s.camRev),
+    textRev = useStudio((s) => s.textRev),
+    soundRev = useStudio((s) => s.soundRev),
+    timingRev = useStudio((s) => s.timingRev),
+    layersRev = useStudio((s) => s.layersRev),
+    metaRev = useStudio((s) => s.metaRev),
+    groupsState = useStudio((s) => s.groups);
   const pick = useStudio((s) => s.filmKind);
-  const groups = filmWork();
+  const groups = useMemo(() => {
+    void ready;
+    void shotsRev;
+    void camRev;
+    void textRev;
+    void soundRev;
+    void timingRev;
+    void layersRev;
+    void metaRev;
+    void groupsState;
+    return filmWork();
+  }, [ready, shotsRev, camRev, textRev, soundRev, timingRev, layersRev, metaRev, groupsState]);
   const kinds = [
     ...(S.render?.describe ? [{ id: NOW, title: "On screen" }] : []),
     ...groups.map((g) => ({ id: g.id, title: g.title, count: g.items.length })),
@@ -488,4 +500,4 @@ export function OwnPanel() {
       </div>
     </section>
   );
-}
+});

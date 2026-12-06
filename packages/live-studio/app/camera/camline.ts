@@ -3,6 +3,7 @@ import { SHOTS_OUT as SHOTS } from "../core/filmMeta";
 import { S } from "../core/state";
 import { say } from "../core/store";
 import { stamp } from "../core/time";
+import { liveFilmPose, liveFreeCamera } from "../picture/film-camera";
 
 interface Vec3 {
   x: number;
@@ -12,13 +13,13 @@ interface Vec3 {
 
 export const camLine = () => {
   const tools = S.tools!,
-    cam = tools.camera,
     i = shotIndex(S.t),
     shot = SHOTS[i];
-  const free = tools.free;
-  const pos = free.on ? free.p : cam.position;
-  const look = free.on ? free.l : tools.look;
-  const fov = free.on ? (free.fov ?? cam.fov) : cam.fov;
+  const free = liveFreeCamera(tools.free)!;
+  const film = liveFilmPose(tools);
+  const pos = free.on || !film ? free.p : film.p;
+  const look = free.on || !film ? free.l : film.l;
+  const fov = free.on || !film ? (free.fov ?? film?.fov ?? 60) : film.fov;
   const r = (v: Vec3) => [v.x, v.y, v.z].map((x) => +x.toFixed(3));
   const roll = free.on && free.roll ? +free.roll.toFixed(4) : 0;
   const wave = free.on && free.wave ? +free.wave.toFixed(3) : 0;

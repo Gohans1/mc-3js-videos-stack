@@ -5,7 +5,7 @@ export const SPEECH_ORIGIN = "https://aistudio.google.com";
 export const SPEECH_PATH = /^\/(?:u\/\d+\/)?generate-speech\/?$/;
 const BANNED_TTS_MODEL_RE = /flash-lite/i;
 
-export type TtsBackend = "web" | "api";
+export type TtsBackend = "web" | "api" | "auto";
 
 export class InputError extends Error {}
 
@@ -25,8 +25,8 @@ export function assertAllowedModel(model: string): string {
 export function validateBackend(raw?: string): TtsBackend {
   if (raw === undefined) return "web";
   const norm = raw.trim().toLowerCase();
-  if (norm === "web" || norm === "api") return norm;
-  throw new InputError(`--backend must be web or api, got "${raw}".`);
+  if (norm === "web" || norm === "api" || norm === "auto") return norm;
+  throw new InputError(`--backend must be web, api, or auto, got "${raw}".`);
 }
 
 export const speechAccountMatches = (pathname: string, account: string) =>

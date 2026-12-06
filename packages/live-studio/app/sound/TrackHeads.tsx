@@ -1,5 +1,7 @@
 import {
   AudioWaveform,
+  ChevronDown,
+  ChevronUp,
   Ellipsis,
   Headphones,
   LayoutList,
@@ -7,7 +9,9 @@ import {
   LockOpen,
   Mic,
   Music2,
+  Plus,
   Sparkles,
+  Trash2,
   TrendingUp,
   Volume2,
   VolumeX,
@@ -15,7 +19,8 @@ import {
   Wind,
   Zap,
 } from "lucide-react";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, memo, useState } from "react";
+import { shallow } from "zustand/shallow";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -40,15 +45,19 @@ import { cn } from "@/lib/utils";
 import type { KitCategoryId } from "../../src/sound-kit-classify.d.mts";
 import { useLit } from "../activity/activity";
 import { Tip } from "../components/Tip";
-import { useStudio } from "../core/store";
+import { type StudioState, useStudio } from "../core/store";
 import { ADD_H, laneLayout, TOP } from "./lane-layout";
 import {
+  addVoiceTrack,
   allClips,
   browseKitCategory,
   clipOf,
   customTrackSplitIndex,
   lanes,
+  moveAudioTrack,
   organizeAudioTracks,
+  removableAudioTracks,
+  removeAudioTrack,
   setClips,
   setSolo,
   setTrack,
@@ -98,12 +107,21 @@ const ROLE_ICON: Record<TrackRole, ComponentType<{ className?: string }>> = {
   custom: AudioWaveform,
 };
 
-function Head({ t, height, customDivider }: { t: Track; height: number; customDivider: boolean }) {
+type TrackHeader = Pick<Track, "id" | "name" | "gain" | "lock" | "mute"> & {
+  role: TrackRole;
+  height: number;
+  customDivider: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  removable: boolean;
+};
+
+const Head = memo(function Head(t: TrackHeader) {
+  const { role, height, customDivider, canMoveUp, canMoveDown, removable } = t;
   const lit = useLit(`track:sound:${t.id}`);
   const [naming, setNaming] = useState(false);
   const live = useStudio((s) => s.liveLanes),
     solo = useStudio((s) => s.solo.includes(t.id));
-  const role = trackRoleOf(t);
   const Icon = ROLE_ICON[role];
   const pickAll = () => setClips(allClips().filter((r) => clipOf(r)?.track === t.id));
   const done = (name: string | null) => {
@@ -243,6 +261,20 @@ function Head({ t, height, customDivider }: { t: Track; height: number; customDi
               <DropdownMenuLabel>{t.name}</DropdownMenuLabel>
               <DropdownMenuItem onClick={pickAll}>Select clips</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setNaming(true)}>Rename track</DropdownMenuItem>
+              <DropdownMenuItem disabled={!canMoveUp} onClick={() => moveAudioTrack(t.id, -1)}>
+                <ChevronUp />
+                Move track up
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!canMoveDown} onClick={() => moveAudioTrack(t.id, 1)}>
+                <ChevronDown />
+                Move track down
+              </DropdownMenuItem>
+              {removable && (
+                <DropdownMenuItem onClick={() => removeAudioTrack(t.id)}>
+                  <Trash2 />
+                  Remove empty track
+                </DropdownMenuItem>
+              )}
               {live && (
                 <DropdownMenuCheckboxItem
                   checked={solo}
@@ -288,21 +320,61 @@ function Head({ t, height, customDivider }: { t: Track; height: number; customDi
       </div>
     </li>
   );
-}
+});
 
-export function TrackHeads() {
-  useStudio((s) => s.soundRev);
+let headerRevision = -1;
+let headers: TrackHeader[] | null = null;
+const trackHeaders = ({ soundRev }: StudioState) => {
+  if (soundRev === headerRevision) return headers;
+  headerRevision = soundRev;
+  if (!lanes) return (headers = null);
+
   const { rows } = laneLayout(lanes);
   const splitIdx = customTrackSplitIndex();
+  const roles = new Map(rows.map(({ track }) => [track.id, trackRoleOf(track)]));
+  const removable = removableAudioTracks(roles);
+  const next = rows.map(({ track, index, height }): TrackHeader => {
+    const { id, name, gain, lock, mute } = track;
+    return {
+      id,
+      name,
+      gain,
+      lock,
+      mute,
+      role: roles.get(id)!,
+      height,
+      customDivider: index === splitIdx,
+      canMoveUp: index > 0,
+      canMoveDown: index < rows.length - 1,
+      removable: removable.has(id),
+    };
+  });
+  if (headers?.length === next.length && next.every((row, i) => shallow(row, headers![i])))
+    return headers;
+  return (headers = next);
+};
+
+export function TrackHeads() {
+  const rows = useStudio(trackHeaders);
   return (
     <ul
       aria-label="Audio tracks"
       style={{ "--top": `${TOP}px`, "--add-h": `${ADD_H}px` }}
-      className="border-track-line bg-background border-e pt-(--top) pb-(--add-h)"
+      className="border-track-line bg-background border-e pt-(--top)"
     >
-      {rows.map(({ track, index, height }) => (
-        <Head key={track.id} t={track} height={height} customDivider={index === splitIdx} />
-      ))}
+      {rows?.map((track) => <Head key={track.id} {...track} />)}
+      <li className="flex h-(--add-h) items-center ps-1">
+        <Button
+          variant="quiet"
+          size="xs"
+          aria-label="Add voice track"
+          onClick={addVoiceTrack}
+          disabled={!rows}
+        >
+          <Plus />
+          Voice track
+        </Button>
+      </li>
     </ul>
   );
 }

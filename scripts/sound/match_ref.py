@@ -28,7 +28,7 @@ def audio_path(value):
 
 
 def plan_for(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or not isinstance(data.get("pools"), dict) or not isinstance(data.get("cues"), list):
         raise ValueError("plan needs reference, pools (object), and cues (array)")
     ref = audio_path(data.get("reference"))

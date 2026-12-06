@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  fitWaveformSelection,
   regionGenerationRecipe,
   replaceUniquePhrase,
   samePhraseGeneration,
@@ -8,6 +9,12 @@ import {
 } from "../app/sound/voice-region-view";
 import { recordingCandidatesForClip } from "../app/sound/voice-view";
 import { recordingWords } from "../src/voice-playground-text.mjs";
+
+test("waveform selections stay within the take and can still select a very short take", () => {
+  expect(fitWaveformSelection(-2, 2.5, 2)).toEqual([0, 2]);
+  expect(fitWaveformSelection(2, 2, 2)).toEqual([1.99, 2]);
+  expect(fitWaveformSelection(0, 0, 0.004)).toEqual([0, 0.004]);
+});
 
 test("region regeneration submits a compatible custom-ID recipe and keeps its source recording unchanged", () => {
   const item = {

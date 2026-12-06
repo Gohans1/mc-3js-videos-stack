@@ -1,4 +1,6 @@
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -11,9 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 
+import { createLiteController } from "../app/lite/store.ts";
 import { noteFreeView, noteSecond, resolveNoteMedia } from "../app/notes/note-card-meta.ts";
 import { createApi } from "../src/api.mjs";
+import { createLiteApi } from "../src/lite-api.mjs";
 import { createNotes, watchNotesFile } from "../src/notes.mjs";
 import { compileTiming } from "../src/timing.mjs";
 
@@ -327,9 +332,10 @@ test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-
       },
     });
     notes.change("n2", { remove: true });
+    assert.deepEqual(notes.change("n1", { claim: true }), { ok: true });
 
     sent.length = 0;
-    assert.equal((await post("/notes/n1", { fix: { what: "fixed first" } })).status, 200);
+    assert.equal((await post("/notes/n1", { fix: { rating: 8 } })).status, 200);
     assert.deepEqual(sent, ["notes"]);
 
     sent.length = 0;
@@ -443,7 +449,7 @@ test("noteFreeView extracts free-camera pose from cam.world and falls back to ca
   );
 });
 
-test("blank fix.what with afterData rejects cleanly without writing an orphaned file", async () => {
+test("an AI question without text rejects afterData without writing an orphaned file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "notes-blank-fix-"));
   try {
     const notes = createNotes(dir);
@@ -457,8 +463,12 @@ test("blank fix.what with afterData rejects cleanly without writing an orphaned 
         at: "2026-11-14T10:00:00.000Z",
       },
     });
-    const blankFix = { fix: { what: "   ", afterData: "data:image/png;base64,iVBORw0KGgo=" } };
-    assert.equal(notes.change("abc1", blankFix).ok, false);
+    const blankAsk = {
+      fix: { ask: true, what: "   ", afterData: "data:image/png;base64,iVBORw0KGgo=" },
+    };
+    const r = notes.change("abc1", blankAsk);
+    assert.equal(r.ok, false);
+    assert.match(r.why, /question needs words/);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
 
     const app = createApi(
@@ -468,13 +478,188 @@ test("blank fix.what with afterData rejects cleanly without writing an orphaned 
     const res = await app.request("/api/notes/abc1", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(blankFix),
+      body: JSON.stringify(blankAsk),
     });
     assert.equal(res.ok, false);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("Lite idempotency/offline/delete races, malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/feedback invariants", async (t) => {
+  const mem = () => {
+    const m = new Map();
+    return {
+      get: (k) => m.get(k) ?? null,
+      keys: () => [...m.keys()],
+      set: (k, v) => (m.set(k, v), true),
+      remove: (k) => m.delete(k),
+    };
+  };
+  const d1 = mkdtempSync(join(tmpdir(), "notes-replay-"));
+  t.after(() => rmSync(d1, { recursive: true, force: true }));
+  const n1 = createNotes(d1);
+  n1.add({ note: { id: "cut1", t: 2, text: "Cut later" }, img: pic("Orig") });
+  n1.add({ note: { id: "cut1", t: 2, text: "Replay" }, img: pic("Replay") });
+  assert.equal(n1.picture("cut1").toString(), "Orig");
+  const lApi = createLiteApi({ projectDir: d1, notes: n1, page: { dir: d1, html: () => "" } });
+  const keys = [];
+  const client = createLiteController({
+    retryDelayMs: 2,
+    fetchFn: async (u, o) => {
+      const res = await lApi.request(u, o);
+      if (u === "/api/notes/cut1" && o?.method === "POST") {
+        keys.push(new Headers(o.headers).get("idempotency-key"));
+        if (keys.length === 1) throw Error("lost");
+      }
+      return res;
+    },
+  });
+  const [row] = await client.loadNotes();
+  client.answerNote(row, "Yes");
+  await client.whenFlushed();
+  client.answerNote(n1.read()[0], "Yes");
+  await client.whenFlushed();
+  client.dispose();
+  assert.deepEqual(
+    n1.read()[0].asks.map((a) => a.text),
+    ["Yes", "Yes"],
+  );
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+
+  const storage = mem();
+  storage.set(
+    "liteUnsentNotes",
+    JSON.stringify([
+      {
+        note: {
+          id: "pend",
+          text: "Draft",
+          t: 1,
+          time: "00:01.000",
+          frame: 30,
+          shot: 0,
+          at: "2026-11-30T00:00:00Z",
+        },
+        crop: "data:image/jpeg;base64,/9j/crop",
+      },
+    ]),
+  );
+  const entered = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  let firstReqs = 0;
+  const cA = createLiteController({
+    storage,
+    fetchFn: async (u, o) => {
+      if (u === "/api/notes" && o?.method === "POST" && ++firstReqs === 1) {
+        entered.resolve();
+        await release.promise;
+        return new Response(null, { status: 413 });
+      }
+      return lApi.request(u, o);
+    },
+  });
+  const cB = createLiteController({ storage, fetchFn: (u, o) => lApi.request(u, o) });
+  const fl = cA.flushNotes();
+  await entered.promise;
+  cB.removeNote((await cB.loadNotes()).find((x) => x.id === "pend"));
+  await cB.whenFlushed();
+  release.resolve();
+  await fl;
+  cA.dispose();
+  cB.dispose();
+  assert.equal(n1.change("pend", { restore: true }).ok, true);
+
+  const archive = join(d1, "notes/deleted.jsonl");
+  const badRow = { id: "utf1", text: "Orig", t: 1, time: "00:01.000", shot: 0 };
+  const dmg = Buffer.from(
+    JSON.stringify({ ...badRow, text: String.fromCharCode(0xff) }) + "\r\n",
+    "latin1",
+  );
+  writeFileSync(archive, Buffer.concat([dmg, Buffer.from(JSON.stringify(badRow) + "\r\n")]));
+  assert.equal(n1.change("utf1", { restore: true }).ok, true);
+  assert.deepEqual(readFileSync(archive), dmg);
+
+  const srcUrl = new URL("../src/notes.mjs", import.meta.url).href;
+  const code = `import { createNotes } from ${JSON.stringify(srcUrl)}; const n = createNotes(process.argv[1]); console.log(JSON.stringify(n.change("cut1",{claim:true})));`;
+  const claims = await Promise.all(
+    [0, 1].map(async () =>
+      JSON.parse(
+        (await promisify(execFile)(process.execPath, ["-e", code, d1], { timeout: 10_000 })).stdout,
+      ),
+    ),
+  );
+  assert.equal(claims.filter((c) => c.ok).length, 1);
+
+  const lock = new Database(join(d1, ".studio/notes-write.sqlite"));
+  lock.run("BEGIN IMMEDIATE");
+  let busy;
+  try {
+    busy = await lApi.request("/api/notes/cut1", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ again: "Reply" }),
+    });
+  } finally {
+    lock.run("ROLLBACK");
+    lock.close();
+  }
+  assert.equal(busy.status, 503);
+
+  const api2 = createApi(
+    { notes: n1, dir: d1, PUBLIC: d1, stamp: async () => ({ version: "v1" }) },
+    { page: () => "", events: [], send: () => {} },
+  );
+  const post2 = (p, b) =>
+    api2.request(p, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(b),
+    });
+  assert.equal(
+    (await post2("/api/notes/cut1", { fix: { rating: 12, afterData: pic("x") } })).status,
+    400,
+  );
+  const claimedAt = n1.read().find((r) => r.id === "cut1").claimedAt;
+  assert.equal(
+    (await post2("/api/notes/cut1", { fix: { rating: 0, afterData: pic("x"), claimedAt } })).status,
+    200,
+  );
+  const fixAt = n1
+    .read()
+    .find((r) => r.id === "cut1")
+    .fixes.at(-1).at;
+  assert.equal((await post2("/api/notes/cut1", { review: { fixAt, rating: 0 } })).status, 400);
+  assert.equal(
+    (await post2("/api/notes/cut1", { review: { fixAt, rating: 8, template: "closer-to-ref" } }))
+      .status,
+    200,
+  );
+  const reviewed = n1.read().find((r) => r.id === "cut1");
+  assert.equal(reviewed.state, "open");
+  assert.equal(reviewed.asks.at(-1).text, "Review: 8/10. More like ref.");
+  assert.equal(
+    (await post2("/api/notes", { note: { id: "bad", t: 1, text: "x", types: ["voice"] } })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post2("/api/notes", {
+        note: {
+          id: "typed1",
+          t: 1,
+          text: "Umbrella",
+          types: ["transition"],
+          rating: 8,
+          refDirection: "more",
+          keyAction: true,
+        },
+      })
+    ).status,
+    200,
+  );
 });
 
 test("watchNotesFile ignores file changes after close and allows idempotent close/sync", async () => {

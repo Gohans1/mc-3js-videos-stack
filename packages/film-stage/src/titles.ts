@@ -33,6 +33,7 @@ import {
   TEXT_IN,
   TEXT_ITEM_KEYS,
   TEXT_OUT,
+  TEXT_PRESET_IDS,
   TEXT_PRESETS,
   TITLE_EASES,
 } from "./titles-catalog";
@@ -77,6 +78,45 @@ const textSeed = (s) => {
   return h >>> 0;
 };
 
+const hasTextRuns = (it) => Array.isArray(it?.runs) && it.runs.length > 0;
+const splitTextByRuns = (s, baseOffset, runs, maxOffset = baseOffset + s.length) => {
+  const endOffset = baseOffset + s.length;
+  const clampMax = Math.min(endOffset, maxOffset);
+  const cuts = new Set([baseOffset, endOffset]);
+  for (const r of runs) {
+    if (!r || typeof r.start !== "number" || typeof r.end !== "number" || r.end <= r.start) continue;
+    const rs = Math.max(baseOffset, Math.min(clampMax, r.start));
+    const re = Math.max(baseOffset, Math.min(clampMax, r.end));
+    if (re > rs) {
+      cuts.add(rs);
+      cuts.add(re);
+    }
+  }
+  const sorted = [...cuts].sort((a, b) => a - b);
+  const segments = [];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    if (b <= a) continue;
+    let style = null;
+    if (b <= clampMax) {
+      for (const r of runs) {
+        if (
+          r &&
+          typeof r.start === "number" &&
+          typeof r.end === "number" &&
+          r.start <= a &&
+          r.end >= b
+        ) {
+          style = style ? { ...style, ...r } : { ...r };
+        }
+      }
+    }
+    segments.push({ text: s.slice(a - baseOffset, b - baseOffset), style });
+  }
+  return segments;
+};
+
 const measure = (g, it, W, H, camera, cache, extra) => {
   const at = anchorOf(it, camera);
   if (!at) return null;
@@ -105,8 +145,11 @@ const measure = (g, it, W, H, camera, cache, extra) => {
   const px = (it.size ?? 56) * k,
     lh = px * (it.line ?? 1.2),
     font = fontCss(it, px, extra?.fonts),
-    spacing = `${(it.spacing ?? 0) * px}px`;
-  const ckey = `${font}|${spacing}|${it.upper ? 1 : 0}|${it.text ?? ""}`;
+    spacing = `${(it.spacing ?? 0) * px}px`,
+    runsActive = hasTextRuns(it);
+  const ckey = runsActive
+    ? `${font}|${spacing}|${it.upper ? 1 : 0}|${it.text ?? ""}|${JSON.stringify(it.runs)}`
+    : `${font}|${spacing}|${it.upper ? 1 : 0}|${it.text ?? ""}`;
   let text = cache?.get(ckey);
   if (!text) {
     const ls = lines(it),
@@ -115,7 +158,25 @@ const measure = (g, it, W, H, camera, cache, extra) => {
     applyTextQuality(g);
     g.font = font;
     g.letterSpacing = spacing;
-    const tw = Math.max(1, ...ls.map((l) => g.measureText(l).width));
+    let tw = 1;
+    if (runsActive) {
+      let lineOffset = 0;
+      for (const l of ls) {
+        const segs = splitTextByRuns(l, lineOffset, it.runs);
+        lineOffset += l.length + 1;
+        let wLine = 0;
+        for (const seg of segs) {
+          const effIt = seg.style ? { ...it, ...seg.style } : it;
+          const segPx = typeof seg.style?.size === "number" ? seg.style.size * k : px;
+          g.font = fontCss(effIt, segPx, extra?.fonts);
+          wLine += g.measureText(seg.text).width;
+        }
+        if (wLine > tw) tw = wLine;
+      }
+      g.font = font;
+    } else {
+      tw = Math.max(1, ...ls.map((l) => g.measureText(l).width));
+    }
     text = { ls, chars, total, tw, seed: textSeed(it.text ?? ""), words: null };
     if (cache) {
       if (cache.size >= 512) cache.clear();
@@ -159,10 +220,18 @@ const ensureWords = (g, m) => {
     let prefix = "";
     const out = [];
     for (const part of parts) {
+      const charOffset = prefix.length;
       const startX = prefix ? g.measureText(prefix).width : 0;
       prefix += part;
       if (/\S/.test(part))
-        out.push({ word: part, startX, uw: g.measureText(part).width, lineW, idx: globalIdx++ });
+        out.push({
+          word: part,
+          charOffset,
+          startX,
+          uw: g.measureText(part).width,
+          lineW,
+          idx: globalIdx++,
+        });
     }
     return out;
   });
@@ -180,10 +249,18 @@ const ensureLetters = (g, m) => {
     let prefix = "";
     const out = [];
     for (const ch of graphemes(line)) {
+      const charOffset = prefix.length;
       const startX = prefix ? g.measureText(prefix).width : 0;
       prefix += ch;
       if (/\S/.test(ch))
-        out.push({ word: ch, startX, uw: g.measureText(ch).width, lineW, idx: globalIdx++ });
+        out.push({
+          word: ch,
+          charOffset,
+          startX,
+          uw: g.measureText(ch).width,
+          lineW,
+          idx: globalIdx++,
+        });
     }
     return out;
   });
@@ -318,6 +395,25 @@ const drawText = (g, it, m, lk, extra) => {
   const lineClip = lk.clip?.kind === "line";
   const lineDy = lineClip ? lk.dy * px : 0;
 
+  const drawSegments = (segs, baseX, y, baseFill, snap) => {
+    let curX = baseX;
+    for (const seg of segs) {
+      const st = seg.style;
+      const effIt = st ? { ...it, ...st } : it;
+      const segPx = typeof st?.size === "number" ? st.size * m.k : px;
+      g.font = st ? fontCss(effIt, segPx, extra?.fonts) : m.font;
+      const segW = g.measureText(seg.text).width;
+      const segFill = st?.color
+        ? lk.tint && lk.tintMix > 0.001
+          ? mixColor(lk.tint, st.color, 1 - lk.tintMix)
+          : st.color
+        : baseFill;
+      paintRun(g, effIt, st?.size ? { ...m, px: segPx } : m, seg.text, curX, y, segFill, snap);
+      curX += segW;
+    }
+    g.font = m.font;
+  };
+
   if (lk.wordMode && lk.wordPhase < 0.999) {
     const { perLine, count } = lk.unit === "letter" ? ensureLetters(g, m) : ensureWords(g, m);
     g.textAlign = "left";
@@ -326,7 +422,11 @@ const drawText = (g, it, m, lk, extra) => {
     const windowSpan = Math.max(0.18, 1 - stag);
     const phaseOfUnit = (u) =>
       clamp01((lk.wordPhase - (count > 1 ? u.idx / (count - 1) : 0) * stag) / windowSpan);
+    const runsActive = hasTextRuns(it);
+    let lineOffset = 0;
     perLine.forEach((ws, lineIdx) => {
+      const lineBase = lineOffset;
+      lineOffset += (m.ls[lineIdx]?.length ?? 0) + 1;
       const maskTop = m.y0 + pad * 0.6 + lh * lineIdx;
       const yBase = maskTop + lh * 0.5 + lineDy;
       const lineW = ws[0]?.lineW ?? 0;
@@ -358,14 +458,22 @@ const drawText = (g, it, m, lk, extra) => {
         const x = startOrigin + u.startX + look.ox * px,
           y = yBase + look.oy * px;
         g.globalAlpha = baseAlpha * look.alpha;
+        const wordSegs = runsActive
+          ? splitTextByRuns(u.word, lineBase + (u.charOffset ?? 0), it.runs)
+          : null;
         if (look.rot || look.sc !== 1) {
           g.save();
           g.translate(x + u.uw / 2, y);
           g.rotate((look.rot * Math.PI) / 180);
           g.scale(look.sc, look.sc);
-          paintRun(g, it, m, u.word, -u.uw / 2, 0, look.fill ?? baseFill);
+          if (wordSegs) drawSegments(wordSegs, -u.uw / 2, 0, look.fill ?? baseFill, false);
+          else paintRun(g, it, m, u.word, -u.uw / 2, 0, look.fill ?? baseFill);
           g.restore();
-        } else paintRun(g, it, m, u.word, x, y, look.fill ?? baseFill);
+        } else if (wordSegs) {
+          drawSegments(wordSegs, x, y, look.fill ?? baseFill, false);
+        } else {
+          paintRun(g, it, m, u.word, x, y, look.fill ?? baseFill);
+        }
       }
       if (lineClip) g.restore();
     });
@@ -376,7 +484,11 @@ const drawText = (g, it, m, lk, extra) => {
   g.textAlign = align;
   const tx = align === "left" ? m.x0 + pad : align === "right" ? m.x0 + m.w - pad : m.x0 + m.w / 2;
   let left = Math.round(total * lk.show);
+  const runsActive = hasTextRuns(it);
+  let lineOffset = 0;
   chars.forEach((cs, i) => {
+    const lineBase = lineOffset;
+    lineOffset += (m.ls[i]?.length ?? 0) + 1;
     const take = Math.min(cs.length, Math.max(0, left));
     left = Math.max(0, left - cs.length);
     if (!take) return;
@@ -384,7 +496,8 @@ const drawText = (g, it, m, lk, extra) => {
     if (lk.count !== null) s = counted(s, lk.count);
     if (lk.scramble !== null && lk.scramble < 0.999)
       s = scrambled(s, lk.scramble, m.textEntry.seed + i * 97);
-    if (lk.caret && left === 0 && take <= cs.length) s += "▍";
+    const hasCaret = Boolean(lk.caret && left === 0 && take <= cs.length);
+    if (hasCaret) s += "▍";
     const maskTop = m.y0 + pad * 0.6 + lh * i;
     const yBase = maskTop + lh * 0.5 + lineDy;
     const splitDir = m.ls.length > 1 ? (i % 2 === 0 ? -1 : 1) : 1;
@@ -434,6 +547,23 @@ const drawText = (g, it, m, lk, extra) => {
       paintRun(g, it, m, s, 0, yBase, lineFill);
       g.restore();
       g.font = m.font;
+    } else if (runsActive) {
+      const rawEnd = lineBase + s.length - (hasCaret ? 1 : 0);
+      const segs = splitTextByRuns(s, lineBase, it.runs, rawEnd);
+      let totalW = 0;
+      for (const seg of segs) {
+        const st = seg.style;
+        const effIt = st ? { ...it, ...st } : it;
+        const segPx = typeof st?.size === "number" ? st.size * m.k : px;
+        g.font = st ? fontCss(effIt, segPx, extra?.fonts) : m.font;
+        totalW += g.measureText(seg.text).width;
+      }
+      g.font = m.font;
+      const startX =
+        align === "left" ? xLine : align === "right" ? xLine - totalW : xLine - totalW / 2;
+      g.textAlign = "left";
+      drawSegments(segs, startX, yBase, lineFill, staticSnap);
+      g.textAlign = align;
     } else paintRun(g, it, m, s, xLine, yBase, lineFill, staticSnap);
     if (lineClip) g.restore();
   });
@@ -575,7 +705,7 @@ const unpackSource = (listOrDoc, tracks, extra) => {
 const onScreen = (g, listOrDoc, t, W, H, camera, tracks, timeAt, cache, extra) => {
   const { list, doc, tracks: effTracks } = unpackSource(listOrDoc, tracks, extra);
   const resolved = bridgeSeamlessGaps(
-    list.map((rawIt) => resolveTextItem(rawIt, doc, extra?.presets)),
+    list.map((rawIt) => resolveTextItem(rawIt, doc)),
     effTracks,
   );
   const out = [];
@@ -627,20 +757,25 @@ const mergeVoices = (base, extra) => {
   return [...base.filter((v) => !seen.has(v.id)), ...extra];
 };
 
-export const preloadTitleFonts = (itemsOrDoc, fonts?, presets?) => {
+export const preloadTitleFonts = (itemsOrDoc, fonts?) => {
   const weights = new Set([400, 700]);
-  for (const it of resolveTextItems(itemsOrDoc, presets)) {
+  for (const it of resolveTextItems(itemsOrDoc)) {
     if (typeof it.weight === "number" && Number.isFinite(it.weight)) weights.add(Math.round(it.weight));
   }
   const list = [...weights];
   return Promise.all(
-    fontsFor(itemsOrDoc, fonts, presets).flatMap((f) =>
+    fontsFor(itemsOrDoc, fonts).flatMap((f) =>
       list.map((w) => document.fonts.load(`${w} 40px ${f.css}`, "AÀaà0")),
     ),
   ).catch(() => {});
 };
 
 export function makeTitles(renderer, W, H, extra) {
+  if (extra?.presets !== undefined) {
+    throw new Error(
+      `makeTitles: custom presets are not allowed; use a built-in preset from TEXT_PRESETS (${TEXT_PRESET_IDS.join(", ")})`,
+    );
+  }
   const shortSide = Math.min(W, H);
   const ss = shortSide > 0 && shortSide < 1080 ? Math.min(2, 1080 / shortSide) : 1;
   const CW = Math.round(W * ss),
@@ -675,7 +810,7 @@ export function makeTitles(renderer, W, H, extra) {
     last = "";
   };
   document.fonts?.addEventListener?.("loadingdone", onFontsLoaded);
-  const ready = preloadTitleFonts(extra?.doc ?? extra?.items, extra?.fonts, extra?.presets);
+  const ready = preloadTitleFonts(extra?.doc ?? extra?.items, extra?.fonts);
 
   const draw = (list, t, camera, tracks, timeAt) => {
     const now = onScreen(g, list, t, CW, CH, camera, tracks, timeAt, textCache, extra);
@@ -718,7 +853,7 @@ export function makeTitles(renderer, W, H, extra) {
 
   draw.ready = ready;
   draw.fonts = [...FONTS, ...(extra?.fonts ?? [])];
-  draw.presets = [...TEXT_PRESETS, ...(extra?.presets ?? [])];
+  draw.presets = [...TEXT_PRESETS];
   draw.categories = { text: TEXT_CATEGORIES, shape: SHAPE_CATEGORIES };
   draw.eases = [
     ...TITLE_EASES,

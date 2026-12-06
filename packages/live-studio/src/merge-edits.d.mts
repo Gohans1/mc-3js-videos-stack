@@ -3,5 +3,5 @@ export function mergeEdits<T>(
   base: T,
   person: T,
   incoming: T,
-  orderedRows?: boolean,
+  mode?: boolean | "sound",
 ): { data: T; retained: string[] };

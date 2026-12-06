@@ -1,4 +1,9 @@
 {
- "sounds": [],
- "effects": []
+ "sounds": [
+  "import-voice-ElevenLabs_2026-11-29T13_28_39_Reel--a0648983228aa9c82aecb543",
+  "mc-immersive-aircraft-woosh"
+ ],
+ "effects": [
+  "voice:JKbdwi8BFwQlr1n3fwoT"
+ ]
 }

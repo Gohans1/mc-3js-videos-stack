@@ -28,6 +28,7 @@ import { useCoarsePointer } from "../core/device";
 import { DURATION } from "../core/filmMeta";
 import { set, useStudio } from "../core/store";
 import { stamp } from "../core/time";
+import { FixScores } from "./FixScores";
 import { useExitedNotes, useNoteMotion } from "./note-action-motion";
 import { noteActionTarget, noteShotTitle } from "./note-card-meta";
 import {
@@ -70,6 +71,7 @@ import {
   timelineMinPillPct,
 } from "./note-views-model";
 import { goToNote, noteMedia, noteNum } from "./notes";
+import { NoteFixingTimer, NoteWorkDuration } from "./NoteWorkTime";
 
 const MONTH_FMT = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
 const SHORT_DAY_FMT = new Intl.DateTimeFormat("en-US", {
@@ -80,7 +82,7 @@ const SHORT_DAY_FMT = new Intl.DateTimeFormat("en-US", {
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const noteKey = (item: PlacedWithState) => item.n.id;
 const rowKey = (row: { key: string }) => row.key;
-const timelineLaneKey = (entry: { lane: TimelineLane }) => entry.lane.shot;
+const timelineLaneKey = (entry: { lane: TimelineLane }) => entry.lane.shot ?? "no-film-shot";
 type CalendarRow = { kind: "calendar" } | { kind: "note"; item: PlacedWithState };
 const calendarRowKey = (row: CalendarRow) =>
   row.kind === "calendar" ? "calendar" : `note:${row.item.n.id}`;
@@ -234,7 +236,13 @@ function TimelinePickedCard({
         <CardContent>
           <div className="flex flex-wrap items-center gap-1.5">
             <NoteNumber id={n.id} />
-            <NoteCardStatus state={state} asking={asking} needsWork={needsWork} />
+            <NoteCardStatus
+              state={state}
+              asking={asking}
+              needsWork={needsWork}
+              reference={n.purpose === "reference"}
+            />
+            {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             <NoteTimeChip note={n} t={t} />
             <span className="text-label text-ui me-auto max-w-full truncate" title={shot.full}>
               <span className="text-foreground/90 font-medium">{shot.primary}</span>
@@ -523,7 +531,7 @@ function CalendarDayCell({
       aria-pressed={isSelected}
       aria-label={
         breakdown
-          ? `${dayLabel}: ${breakdown.check} to check, ${breakdown.asking} AI asks, ${breakdown.open} to fix, ${breakdown.done} done`
+          ? `${dayLabel}: ${breakdown.check} to check, ${breakdown.asking} AI asks, ${breakdown.fixing} fixing, ${breakdown.open} to fix, ${breakdown.done} done`
           : `${dayLabel}: 0 notes`
       }
       onClick={onPick}
@@ -563,6 +571,12 @@ function CalendarDayCell({
               label: "AI asks",
               cls: "text-ai-text",
             },
+            breakdown.fixing > 0 && {
+              key: "fixing",
+              n: breakdown.fixing,
+              label: "Fixing",
+              cls: "text-note-fixing",
+            },
             breakdown.open > 0 && {
               key: "open",
               n: breakdown.open,
@@ -576,7 +590,7 @@ function CalendarDayCell({
               cls: "text-ok-text",
             },
           ].filter(Boolean) as {
-            key: "check" | "asking" | "open" | "done";
+            key: keyof typeof breakdown;
             n: number;
             label: string;
             cls: string;
@@ -1053,6 +1067,7 @@ function FeedCard({
                         · {m.checkpoint}
                       </span>
                     )}
+                    <NoteWorkDuration work={m.work} />
                     {stampLabel && (
                       <span className="ms-auto font-mono font-normal whitespace-nowrap tabular-nums">
                         {stampLabel}
@@ -1065,7 +1080,11 @@ function FeedCard({
                       isReword ? "text-foreground/65 line-through" : "text-current",
                     )}
                   >
-                    {m.text}
+                    {m.rating === undefined ? (
+                      m.text
+                    ) : (
+                      <FixScores initial={n.rating} self={m.rating} />
+                    )}
                   </p>
                   {"noAfterReason" in m && m.noAfterReason && (
                     <p className="text-muted-foreground mt-0.5 text-xs">
@@ -1331,6 +1350,14 @@ export function NoteChartView({
       selected: "ring-ai/70 z-10 ring-1 ring-inset",
     },
     {
+      id: "status:fixing",
+      label: "Fixing",
+      count: stats.counts.fixing,
+      dot: "bg-note-fixing",
+      text: "text-note-fixing",
+      selected: "ring-note-fixing/70 z-10 ring-1 ring-inset",
+    },
+    {
       id: "status:open",
       label: "To fix",
       count: stats.counts.open,
@@ -1348,7 +1375,10 @@ export function NoteChartView({
     },
   ] as const;
 
-  const pickKpiStatus = (s: "status:check" | "status:asking" | "status:open" | "status:done") => {
+  const visibleKpis = kpis.filter(
+    (kpi) => (kpi.id !== "status:asking" && kpi.id !== "status:fixing") || kpi.count > 0,
+  );
+  const pickKpiStatus = (s: (typeof kpis)[number]["id"]) => {
     setMetric("status");
     setDrillKey((prev) => (metric === "status" && prev === s ? null : s));
   };
@@ -1361,33 +1391,33 @@ export function NoteChartView({
       <div
         className={cn(
           "border-hairline bg-hairline-subtle grid shrink-0 gap-px overflow-hidden rounded-lg border",
-          stats.asks > 0 ? "grid-cols-2 @[340px]:grid-cols-4" : "grid-cols-3",
+          visibleKpis.length === 5
+            ? "grid-cols-3 @[400px]:grid-cols-5"
+            : visibleKpis.length === 4
+              ? "grid-cols-2 @[340px]:grid-cols-4"
+              : "grid-cols-3",
         )}
       >
-        {kpis
-          .filter((kpi) => kpi.id !== "status:asking" || stats.asks > 0)
-          .map((kpi) => (
-            <button
-              key={kpi.id}
-              type="button"
-              aria-pressed={metric === "status" && drillKey === kpi.id}
-              onClick={() => pickKpiStatus(kpi.id)}
-              className={cn(
-                "focus-visible:ring-ring bg-backdrop/90 hover:bg-surface-subtle flex cursor-pointer flex-col items-start px-2.5 py-2 text-start transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 motion-reduce:transition-none",
-                metric === "status" && drillKey === kpi.id && kpi.selected,
-              )}
-            >
-              <div className="text-label flex items-center gap-1 text-xs font-medium">
-                <span aria-hidden className={cn(kpi.dot, "size-1.5 rounded-full")} />
-                {kpi.label}
-              </div>
-              <div
-                className={cn(kpi.text, "mt-0.5 font-mono text-base font-semibold tabular-nums")}
-              >
-                {kpi.count}
-              </div>
-            </button>
-          ))}
+        {visibleKpis.map((kpi) => (
+          <button
+            key={kpi.id}
+            type="button"
+            aria-pressed={metric === "status" && drillKey === kpi.id}
+            onClick={() => pickKpiStatus(kpi.id)}
+            className={cn(
+              "focus-visible:ring-ring bg-backdrop/90 hover:bg-surface-subtle flex cursor-pointer flex-col items-start px-2.5 py-2 text-start transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 motion-reduce:transition-none",
+              metric === "status" && drillKey === kpi.id && kpi.selected,
+            )}
+          >
+            <div className="text-label flex items-center gap-1 text-xs font-medium">
+              <span aria-hidden className={cn(kpi.dot, "size-1.5 rounded-full")} />
+              {kpi.label}
+            </div>
+            <div className={cn(kpi.text, "mt-0.5 font-mono text-base font-semibold tabular-nums")}>
+              {kpi.count}
+            </div>
+          </button>
+        ))}
         <div className="bg-backdrop/95 col-span-full flex items-center gap-3 px-2.5 py-1.5">
           <div className="text-label shrink-0 text-xs font-medium">Approved</div>
           <div aria-hidden className="bg-hairline h-1.5 flex-1 overflow-hidden rounded-full">

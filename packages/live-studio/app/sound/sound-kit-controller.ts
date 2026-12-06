@@ -8,6 +8,8 @@ import {
 import type { RecommendResult, SimilarSoundResult } from "../../src/sound-kit-similar.d.mts";
 import type {
   KitAbResolveInput,
+  KitCustomView,
+  KitCustomViewInput,
   KitDecision,
   KitItem,
   KitItemInput,
@@ -28,6 +30,7 @@ export type VideoPreviewState =
       targetLabel: null;
       targetClip: null;
       originalClipName: null;
+      originalClipTry: null;
     }
   | {
       active: true;
@@ -36,6 +39,7 @@ export type VideoPreviewState =
       targetLabel: string;
       targetClip: ClipRef;
       originalClipName: string | null;
+      originalClipTry: readonly string[] | null;
     }
   | {
       active: true;
@@ -44,6 +48,7 @@ export type VideoPreviewState =
       targetLabel: string;
       targetClip: null;
       originalClipName: null;
+      originalClipTry: null;
     };
 
 export interface SoundKitSnapshot {
@@ -132,7 +137,16 @@ const EMPTY_STATE: SoundKitState = {
   items: {},
   abSlots: [],
   decisions: [],
+  customViews: [],
 };
+
+const normalizeServerState = (raw: SoundKitState | undefined): SoundKitState =>
+  raw
+    ? {
+        ...raw,
+        customViews: Array.isArray(raw.customViews) ? raw.customViews : [],
+      }
+    : EMPTY_STATE;
 
 const INACTIVE_PREVIEW: VideoPreviewState = {
   active: false,
@@ -141,6 +155,7 @@ const INACTIVE_PREVIEW: VideoPreviewState = {
   targetLabel: null,
   targetClip: null,
   originalClipName: null,
+  originalClipTry: null,
 };
 
 const sameClip = (a: ClipRef | null, b: ClipRef | null): boolean =>
@@ -222,6 +237,8 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
     afterAb: string[];
     beforeDecisions?: KitDecision[];
     afterDecisions?: KitDecision[];
+    beforeViews?: KitCustomView[];
+    afterViews?: KitCustomView[];
   }
   const MAX_HISTORY = 50;
   const undoStack: KitHistoryEntry[] = [];
@@ -254,8 +271,12 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
     const afterAb = [...afterState.abSlots];
     const decisionsChanged =
       JSON.stringify(beforeState.decisions) !== JSON.stringify(afterState.decisions);
+    const beforeViewsList = beforeState.customViews ?? [];
+    const afterViewsList = afterState.customViews ?? [];
+    const viewsChanged = JSON.stringify(beforeViewsList) !== JSON.stringify(afterViewsList);
     if (
       !decisionsChanged &&
+      !viewsChanged &&
       JSON.stringify(beforeItems) === JSON.stringify(afterItems) &&
       JSON.stringify(beforeAb) === JSON.stringify(afterAb)
     ) {
@@ -271,6 +292,10 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
         beforeDecisions: structuredClone(beforeState.decisions),
         afterDecisions: structuredClone(afterState.decisions),
       }),
+      ...(viewsChanged && {
+        beforeViews: structuredClone(beforeViewsList),
+        afterViews: structuredClone(afterViewsList),
+      }),
     });
     if (undoStack.length > MAX_HISTORY) undoStack.shift();
     redoStack.length = 0;
@@ -280,8 +305,11 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
     if (input.status === "core") return "Keep";
     if (input.status === "pass") return "Pass";
     if (input.status === "ban") return "Ban";
-    if (input.status === "inbox") return "Restore to Inbox";
-    if (input.tier !== undefined) return input.tier === 1 ? "Mark Signature" : "Unmark Signature";
+    if (input.status === "inbox") return "Restore to Popular Pool";
+    if (input.rating !== undefined) return input.rating > 0 ? `Rate ${input.rating}★` : "Clear rating";
+    if (input.displayName !== undefined) {
+      return input.displayName.trim() ? "Rename sound" : "Reset sound name";
+    }
     if (input.tags !== undefined) return "Edit tags";
     if (input.note !== undefined) return "Edit note";
     return "Update sound";
@@ -339,7 +367,8 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
     return next;
   };
 
-  const applyServerState = (next: SoundKitState) => {
+  const applyServerState = (rawNext: SoundKitState) => {
+    const next = normalizeServerState(rawNext);
     const nextJson = JSON.stringify(next);
     const changed = nextJson !== lastStateJson;
     lastStateJson = nextJson;
@@ -378,7 +407,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
           warning?: string;
         };
         if (kitLoad.seq !== seq) return;
-        const nextState = body.state ?? EMPTY_STATE;
+        const nextState = normalizeServerState(body.state);
         const nextJson = JSON.stringify(nextState);
         const changed = nextJson !== lastStateJson;
         lastStateJson = nextJson;
@@ -553,21 +582,63 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
       }
     });
 
+  const saveCustomView = (input: KitCustomViewInput): Promise<SoundKitState | null> =>
+    enqueueMutation(async () => {
+      const before = snap.state;
+      try {
+        const r = await deps.postJson("/api/sound-kit/views", input);
+        if (!r.ok) {
+          deps.say(await readErrorText(r, "Could not save custom view"), 4000);
+          return null;
+        }
+        const next = normalizeServerState((await r.json()) as SoundKitState);
+        applyServerState(next);
+        recordHistory(input.id ? "Update custom view" : "Save custom view", [], before, next);
+        return next;
+      } catch {
+        deps.say("Could not save custom view", 4000);
+        return null;
+      }
+    });
+
+  const deleteCustomView = (id: string): Promise<SoundKitState | null> =>
+    enqueueMutation(async () => {
+      const before = snap.state;
+      try {
+        const r = await deps.fetch(`/api/sound-kit/views/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+        if (!r.ok) {
+          deps.say(await readErrorText(r, "Could not delete custom view"), 4000);
+          return null;
+        }
+        const next = normalizeServerState((await r.json()) as SoundKitState);
+        applyServerState(next);
+        recordHistory("Delete custom view", [], before, next);
+        return next;
+      } catch {
+        deps.say("Could not delete custom view", 4000);
+        return null;
+      }
+    });
+
   const applyHistoryTarget = async (
     itemsMap: Record<string, KitItem | null>,
     targetAb: string[],
     decisions?: KitDecision[],
+    customViews?: KitCustomView[],
   ): Promise<SoundKitState | null> => {
     const r = await deps.postJson("/api/sound-kit/restore", {
       items: itemsMap,
       abSlots: targetAb,
       ...(decisions !== undefined && { decisions }),
+      ...(customViews !== undefined && { customViews }),
     });
     if (!r.ok) {
       deps.say(await readErrorText(r, "Could not undo/redo kit change"), 4000);
       return null;
     }
-    const latest = (await r.json()) as SoundKitState;
+    const latest = normalizeServerState((await r.json()) as SoundKitState);
     applyServerState(latest);
     return latest;
   };
@@ -581,6 +652,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
           entry.beforeItems,
           entry.beforeAb,
           entry.beforeDecisions,
+          entry.beforeViews,
         );
         if (!next) {
           undoStack.push(entry);
@@ -608,6 +680,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
           entry.afterItems,
           entry.afterAb,
           entry.afterDecisions,
+          entry.afterViews,
         );
         if (!next) {
           redoStack.push(entry);
@@ -707,7 +780,14 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
         handle: ExternalAuditionSource | null;
       };
   type VideoPreviewTarget =
-    | { mode: "clip"; clip: ClipRef; originalClipName: string | null; from: number; label: string }
+    | {
+        mode: "clip";
+        clip: ClipRef;
+        originalClipName: string | null;
+        originalClipTry: readonly string[] | null;
+        from: number;
+        label: string;
+      }
     | { mode: "playhead"; anchorAt: number; label: string };
   type VideoPreviewSession =
     | { kind: "idle" }
@@ -844,6 +924,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
                   targetLabel: s.target.label,
                   targetClip: { ...s.target.clip },
                   originalClipName: s.target.originalClipName,
+                  originalClipTry: s.target.originalClipTry,
                 }
               : {
                   active: true,
@@ -852,6 +933,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
                   targetLabel: s.target.label,
                   targetClip: null,
                   originalClipName: null,
+                  originalClipTry: null,
                 },
         };
     }
@@ -1064,6 +1146,7 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
         mode: "clip",
         clip: { ...candidateClip },
         originalClipName: curEntry?.name ?? null,
+        originalClipTry: curEntry?.try?.length ? [...curEntry.try] : null,
         from,
         label: `Clip @ ${deps.stamp(from)}`,
       };
@@ -1328,6 +1411,8 @@ export const createSoundKitController = (deps: SoundKitControllerDeps) => {
     saveKitItem,
     batchKitItems,
     removeKitItem,
+    saveCustomView,
+    deleteCustomView,
     saveKitAb,
     toggleKitAbSlot,
     resolveKitAb,

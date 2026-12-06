@@ -1,8 +1,13 @@
 import * as THREE from "three";
 
+import { pairOf } from "../../render/target";
 import { S } from "../core/state";
+import { intersectVisibleMeshes } from "../objects/targets";
 
-const ray = new THREE.Raycaster();
+const ray = new THREE.Raycaster(),
+  pointer = new THREE.Vector2(),
+  tmpVec = new THREE.Vector3(),
+  tmpPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const BONE_PARTS: [RegExp, string][] = [
   [/Head|Neck/, "head"],
   [/Left.*Hand|LeftHand/, "left hand"],
@@ -49,9 +54,10 @@ const hitPickable = (h: THREE.Intersection) => {
 };
 const whatIs = (hit: THREE.Intersection) => {
   const tools = S.tools!;
+  const objects = (tools.objects ?? []).map((entry) => pairOf(entry));
   let found: [THREE.Object3D, string] | null = null;
   for (let c: THREE.Object3D | null = hit.object; c && !found; c = c.parent)
-    found = (tools.objects ?? []).find(([obj]) => obj === c) ?? null;
+    found = objects.find(([obj]) => obj === c) ?? null;
   if (found && found[0] === tools.rig && tools.bones) {
     let best = "",
       d = 1e9;
@@ -78,8 +84,11 @@ const whatIs = (hit: THREE.Intersection) => {
 const round3 = (v: number) => +v.toFixed(3) || 0;
 export const lookAtClick = (x: number, y: number) => {
   const tools = S.tools!;
-  ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), tools.camera);
-  const hit = ray.intersectObjects(tools.scene.children, true).find(hitPickable);
+  if (!tools.scene.visible || tools.scene.userData?.noPick === true) return { what: "empty space" };
+  ray.setFromCamera(pointer.set(x * 2 - 1, 1 - y * 2), tools.camera);
+  const hit = intersectVisibleMeshes(tools.scene.children, ray, { skipNoPick: true }).find(
+    hitPickable,
+  );
   if (!hit) return { what: "empty space" };
   return {
     what: whatIs(hit),
@@ -89,11 +98,10 @@ export const lookAtClick = (x: number, y: number) => {
 export const lookOnPlane = (x: number, y: number, planeY = 0): [number, number, number] | null => {
   const camera = S.tools?.camera;
   if (!camera) return null;
-  ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
-  const target = new THREE.Vector3();
-  if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), target))
+  ray.setFromCamera(pointer.set(x * 2 - 1, 1 - y * 2), camera);
+  tmpPlane.constant = -planeY;
+  if (!ray.ray.intersectPlane(tmpPlane, tmpVec)) return null;
+  if (!Number.isFinite(tmpVec.x) || !Number.isFinite(tmpVec.y) || !Number.isFinite(tmpVec.z))
     return null;
-  if (!Number.isFinite(target.x) || !Number.isFinite(target.y) || !Number.isFinite(target.z))
-    return null;
-  return target.toArray().map(round3) as [number, number, number];
+  return [round3(tmpVec.x), round3(tmpVec.y), round3(tmpVec.z)];
 };

@@ -1,1 +1,10 @@
-{}
+{
+  "marker-lantern": {
+    "what": "block:minecraft:lantern",
+    "properties": { "hanging": false },
+    "keys": [
+      { "t": 0, "at": [7.4, -0.025, 3.6], "rot": [0, -15, 0], "scale": 1.15 },
+      { "t": 2.2, "at": [8.05, -0.025, 3.6], "rot": [0, 45, 0], "scale": 1.15 }
+    ]
+  }
+}

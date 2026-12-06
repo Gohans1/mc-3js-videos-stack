@@ -26,6 +26,11 @@ function blockBuild() {
 const createScene = mock(async () => blockBuild());
 mock.module("block-model-renderer", () => ({
   createScene,
+  collectAnimated: (root: THREE.Group) => ({ textures: [], shaders: [root] }),
+  buildSchedules: () => [],
+  evaluateAnimation: (_schedules: unknown[], [root]: THREE.Group[], tick: number) => {
+    root!.userData.animationTick = tick;
+  },
   listDirectory: () => [],
   renderBlock: () => null,
 }));
@@ -41,6 +46,16 @@ const logBlock = (axis: string, x = 0) => ({
   what: "block:minecraft:oak_log",
   properties: { axis },
   keys: [{ t: 0, at: [x, 0, 0] }],
+});
+
+test("placed models seek their texture animation on the film clock", async () => {
+  const block = blockBuild();
+  createScene.mockResolvedValueOnce(block);
+  const placed = await makePlaced(new THREE.Scene(), [], { placed: { log: logBlock("y") } });
+  placed.draw(2.25);
+  expect(block.group.userData.animationTick).toBe(45);
+  placed.draw(0.1);
+  expect(block.group.userData.animationTick).toBe(2);
 });
 
 test("replacing and removing a block releases its render resources and updates picking", async () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -56,6 +56,48 @@ const makeFilm = (t, name, withStudioConf = true) => {
 
 const runCli = (args, cwd, envExtra = {}) =>
   spawnSync("bun", [CUES, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...envExtra } });
+
+test("voice:cues --text-from-heard exports zack-d-films captions on registered text clock and merges coincident words", (t) => {
+  const { dir, put } = makeFilm(t, "text-from-heard");
+  put("src/timeline/timing.json", { speeds: [{ from: 0, to: 4, rate: 2 }] });
+  const original = { items: [{ kind: "text", text: "Original title", from: 5, to: 6 }] };
+  put("src/timeline/text.json", original);
+  put("voice/mix.wav.words.json", {
+    words: [
+      { w: "Look", s: 0.5, e: 0.65 },
+      { w: "here.", s: 0.68, e: 0.8 },
+      { w: "Over", s: 1.1, e: 1.2 },
+      { w: "there.", s: 1.25, e: 1.4 },
+    ],
+  });
+  const result = runCli(["--text-from-heard", "voice/mix.wav.words.json"], dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    items: [
+      { kind: "text", preset: "zack-d-films", text: "Look here.", from: 1, to: 1.6 },
+      { kind: "text", preset: "zack-d-films", text: "Over there.", from: 2.2, to: 2.8 },
+    ],
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "src/timeline/text.json"), "utf8")), original);
+
+  const coins = makeFilm(t, "text-word-boundaries");
+  coins.put("voice/mix.wav.words.json", {
+    words: [
+      { w: "One.", s: 1, e: 1 },
+      { w: "Two", s: 1, e: 1.2 },
+      { w: "Three", s: 5, e: 5.2 },
+    ],
+  });
+  const coinRes = runCli(["--text-from-heard", "voice/mix.wav.words.json"], coins.dir);
+  assert.equal(coinRes.status, 0, coinRes.stderr);
+  assert.deepEqual(
+    JSON.parse(coinRes.stdout).items.map(({ from, to, text }) => [from, to, text]),
+    [
+      [1, 1.2, "One. Two"],
+      [5, 5.2, "Three"],
+    ],
+  );
+});
 
 test("cues honors registered timingTimeline, exclusive word ends, missing/unmapped faults, and does not mutate timingClock", (t) => {
   const { dir, put } = makeFilm(t, "timing-clock");

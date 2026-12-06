@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { SoundProcess } from "../src/contract.ts";
 import { compileLayerTiming } from "../src/layer-timing.mjs";
+import { mapTimeline } from "../src/timing-data.mjs";
 import {
   clipTiming,
   closeTimingGaps,
@@ -103,6 +104,53 @@ test("shot bounds exclude cuts and gaps while preserving the source span across 
   assert.deepEqual(visibleSourceRange(clock, 9, 10), [9, 9]);
   assert.deepEqual(visibleSourceRange(clock, 2.5, 11), [2.5, 11]);
   assert.deepEqual(visibleSourceRange(clock, 12, 14), [12, 12]);
+});
+
+test("source ranges preserve repeated and reordered picture in the original playback order", () => {
+  const clips = [
+    [0, 8],
+    [2, 3],
+    [5, 9],
+    [10, 12],
+  ];
+  for (const indexes of [
+    [0, 1, 2, 3],
+    [3, 2, 1, 0],
+    [0, 2, 1, 3],
+    [1, 1, 2, 3],
+  ]) {
+    const main = indexes.flatMap((index, i) => [
+      { id: `clip${i}`, kind: "clip", sourceFrom: clips[index][0], sourceTo: clips[index][1] },
+      { id: `gap${i}`, kind: "gap", duration: 0.5 },
+    ]);
+    const clock = compileTiming({ main }, 12);
+    for (let from = -0.5; from < 13; from += 0.5) {
+      for (const duration of [0.5, 2, 4, 13]) {
+        const to = from + duration;
+        const projected = clock.placements.flatMap((clip) => {
+          if (clip.kind !== "clip" || clip.sourceTo <= from || clip.sourceFrom >= to) return [];
+          const start = Math.max(clip.sourceFrom, from);
+          const end = Math.min(clip.sourceTo, to);
+          return [
+            {
+              sourceFrom: start,
+              sourceTo: end,
+              from: clip.from + start - clip.sourceFrom,
+              to: clip.from + end - clip.sourceFrom,
+            },
+          ];
+        });
+        assert.deepEqual(timingAPI.playRanges(clock, from, to), projected);
+        const expected = projected.length
+          ? [
+              Math.min(...projected.map((clip) => clip.sourceFrom)),
+              Math.max(...projected.map((clip) => clip.sourceTo)),
+            ]
+          : [from, from];
+        assert.deepEqual(visibleSourceRange(clock, from, to), expected);
+      }
+    }
+  }
 });
 
 test("a smooth speed ramp follows its cubic speed and survives trimming either half", () => {
@@ -347,4 +395,20 @@ test("a trimmed audio clip gets local playback ranges and silence only for freez
     clipTiming(clock, 6, 9).some((s) => s.kind === "freeze"),
     false,
   );
+});
+
+test("inverting a sound timeline through an identity clock strips synthetic __timing metadata", () => {
+  const warped = compileTiming({ speeds: [{ from: 0, to: 10, rate: 2 }] }, 10);
+  const identity = compileTiming({}, 10);
+  const source = {
+    beds: [{ id: "b1", name: "bgm", from: 2, to: 6 }],
+    sfx: [{ id: "s1", name: "whoosh", at: 4, length: 2 }],
+    tracks: [],
+  };
+  const projected = mapTimeline("sound", source, warped, false);
+  assert.ok(projected.beds[0].__timing);
+  assert.ok(projected.sfx[0].__timing);
+  const inverted = mapTimeline("sound", projected, identity, true);
+  assert.equal(inverted.beds[0].__timing, undefined);
+  assert.equal(inverted.sfx[0].__timing, undefined);
 });

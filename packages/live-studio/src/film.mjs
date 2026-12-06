@@ -1,4 +1,4 @@
-﻿import { execFile, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   createReadStream,
   existsSync,
@@ -11,11 +11,15 @@ import {
   watch as fsWatch,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { analyzeBeats, renderAudio } from "./audio-process.mjs";
-import { compareVideosFingerprint, isSkippedRenderDir } from "./compare-videos.mjs";
+import {
+  compareVideosFingerprint,
+  isCompareChunkInputPath,
+  isSkippedRenderDir,
+} from "./compare-videos.mjs";
 import {
   AdjustmentTimeline,
   CamTimeline,
@@ -25,6 +29,7 @@ import {
   Edit,
   keyFileSchema,
   LightsTimeline,
+  MarkersTimeline,
   OpenFilmTimeline,
   problems,
   ShotsTimeline,
@@ -34,6 +39,7 @@ import {
   TimingTimeline,
   Trials,
 } from "./contract.ts";
+import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
 import { openFilmHistory } from "./history.mjs";
@@ -56,7 +62,7 @@ export const heardLength = (project, conf) => {
   const read = (rel) => {
     try {
       return rel && existsSync(join(project, rel))
-        ? JSON.parse(readFileSync(join(project, rel), "utf8"))
+        ? parseFileJson(readFileSync(join(project, rel), "utf8"))
         : null;
     } catch {
       return null;
@@ -85,7 +91,7 @@ export const transitionCutSeconds = (project, conf = null) => {
   const read = (rel) => {
     try {
       return rel && existsSync(join(project, rel))
-        ? JSON.parse(readFileSync(join(project, rel), "utf8"))
+        ? parseFileJson(readFileSync(join(project, rel), "utf8"))
         : null;
     } catch {
       return null;
@@ -116,7 +122,7 @@ export const transitionCutSeconds = (project, conf = null) => {
 export const contractFiles = (project) => {
   const pkgFile = join(project, "package.json"),
     conf =
-      (existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, "utf8")) : {})["live-studio"] ?? {};
+      (existsSync(pkgFile) ? parseFileJson(readFileSync(pkgFile, "utf8")) : {})["live-studio"] ?? {};
   const textOf = (rel) => {
     const f = join(project, rel);
     return statSync(f, { throwIfNoEntry: false })?.isFile() ? readFileSync(f, "utf8") : undefined;
@@ -146,6 +152,11 @@ export const contractFiles = (project) => {
       ? own("openfilmTimeline", OpenFilmTimeline)
       : textOf(OPENFILM_FILE) !== undefined
         ? [[OPENFILM_FILE, [OpenFilmTimeline, textOf(OPENFILM_FILE)]]]
+        : []),
+    ...(conf.markersTimeline
+      ? own("markersTimeline", MarkersTimeline)
+      : textOf("src/timeline/markers.json") !== undefined
+        ? [["src/timeline/markers.json", [MarkersTimeline, textOf("src/timeline/markers.json")]]]
         : []),
     ...Object.entries(conf.keyFiles ?? {}).map(([rel, edit]) => {
       return [rel, [keyFileSchema(rowsOf(edit), edit), textOf(rel)]];
@@ -228,7 +239,7 @@ export const openFilm = (projectDir, { send, activity }) => {
   };
   const threeFrom = threeFromOf(PROJECT);
   const PKG = join(PROJECT, "package.json");
-  const readPkg = () => (existsSync(PKG) ? JSON.parse(readFileSync(PKG, "utf8")) : {});
+  const readPkg = () => (existsSync(PKG) ? parseFileJson(readFileSync(PKG, "utf8")) : {});
   const pkg = readPkg();
   const NAME = pkg.name ?? basename(PROJECT);
   const SOUND_INPUTS = [
@@ -272,6 +283,8 @@ export const openFilm = (projectDir, { send, activity }) => {
       : null;
   const timingRel = pkg["live-studio"]?.timingTimeline,
     timing = timingRel ? openTimelineFile(PROJECT, timingRel, TimingTimeline) : null;
+  const markersRel = pkg["live-studio"]?.markersTimeline ?? "src/timeline/markers.json",
+    markers = openTimelineFile(PROJECT, markersRel, MarkersTimeline);
   const openfilm = openOpenFilm(PROJECT, pkg["live-studio"]);
   const editable = [
     sound,
@@ -281,6 +294,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     text,
     adjustment,
     timing,
+    markers,
     openfilm,
     ...keyFiles,
   ].filter(Boolean);
@@ -318,7 +332,7 @@ export const openFilm = (projectDir, { send, activity }) => {
         sfx: _sfx,
         tracks: _tracks,
         ...rest
-      } = JSON.parse(readFileSync(file, "utf8"));
+      } = parseFileJson(readFileSync(file, "utf8"));
       return JSON.stringify(rest);
     } catch {
       return ":unreadable";
@@ -326,7 +340,7 @@ export const openFilm = (projectDir, { send, activity }) => {
   };
   const lanesOf = (file) => {
     try {
-      const { beds, sfx, tracks } = JSON.parse(readFileSync(file, "utf8"));
+      const { beds, sfx, tracks } = parseFileJson(readFileSync(file, "utf8"));
       return JSON.stringify([beds, sfx, tracks]);
     } catch {
       return null;
@@ -336,7 +350,7 @@ export const openFilm = (projectDir, { send, activity }) => {
 
   const notes = createNotes(PROJECT);
   const textOf = (f) => (existsSync(f) ? readFileSync(f, "utf8") : undefined);
-  const readChoices = () => (existsSync(CHOICES) ? JSON.parse(readFileSync(CHOICES, "utf8")) : {});
+  const readChoices = () => (existsSync(CHOICES) ? parseFileJson(readFileSync(CHOICES, "utf8")) : {});
 
   let fileProblems = null,
     pageProblems = null;
@@ -370,7 +384,7 @@ export const openFilm = (projectDir, { send, activity }) => {
   };
   const trials = () => {
     if (!existsSync(TRIALS)) return null;
-    const all = JSON.parse(readFileSync(TRIALS, "utf8")),
+    const all = parseFileJson(readFileSync(TRIALS, "utf8")),
       chosen = readChoices();
     for (const g in all) all[g].chosen = chosen[g] ?? null;
     return all;
@@ -473,7 +487,7 @@ export const openFilm = (projectDir, { send, activity }) => {
           "+faststart",
           fresh,
         ],
-        { stdio: "inherit" },
+        { stdio: "inherit", windowsHide: true },
       );
       let settled = false;
       const finish = (ok) => {
@@ -517,7 +531,7 @@ export const openFilm = (projectDir, { send, activity }) => {
       spawn(
         "ffmpeg",
         ["-v", "error", "-y", "-i", MIX, "-ac", "1", "-c:a", "libopus", "-b:a", "48k", fresh],
-        { stdio: "inherit" },
+        { stdio: "inherit", windowsHide: true },
       )
         .on("error", (e) => {
           if (settled) return;
@@ -586,6 +600,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     spawn(PYTHON, ["sound.py", fresh, "--dry", ...(LIVE ? ["--live-lanes"] : [])], {
       cwd: PROJECT,
       stdio: "inherit",
+      windowsHide: true,
     }).on("close", async (code) => {
       if (!code && (await swapIn(fresh, MIX))) {
         mixSeq++;
@@ -627,7 +642,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     const text = textOf(file);
     if (text === undefined) return undefined;
     try {
-      return JSON.stringify(JSON.parse(text));
+      return JSON.stringify(parseFileJson(text));
     } catch {
       return null;
     }
@@ -676,9 +691,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     };
     lifecycle = run;
     history.start();
-    for (const file of [sound, cam, lights, shots, text, adjustment, timing, ...keyFiles].filter(
-      Boolean,
-    )) {
+    for (const file of editable) {
       if (!existsSync(dirname(file.FILE))) continue;
       watch(
         dirname(file.FILE),
@@ -693,13 +706,23 @@ export const openFilm = (projectDir, { send, activity }) => {
     }
     // Windows can report a file as changed just because something read it, and every remix restarts the sound on every open page:
     // what counts is whether anything's size or time really moved. A file deleted is a change too, never a crash
-    const stampOf = (p) => {
+    const importParents = new Set(
+      LIVE ? ["voice", "sfx", "bgm"].map((kind) => join(sound.DIR, kind)) : [],
+    );
+    const importDirs = [...importParents].map((path) => join(path, "imported"));
+    const stampOf = (p, omitted = []) => {
       try {
         if (LIVE && p === sound.FILE) return offLanes(p);
         const s = statSync(p);
         return s.isDirectory()
           ? readdirSync(p)
-              .map((n) => n + stampOf(join(p, n)))
+              .map((name) => {
+                const child = join(p, name);
+                if (omitted.includes(child)) return "";
+                const stamp = stampOf(child, omitted);
+                return omitted.length && !stamp && importParents.has(child) ? "" : name + stamp;
+              })
+              .filter(Boolean)
               .join()
           : `:${s.size}:${s.mtimeMs}`;
       } catch {
@@ -709,7 +732,11 @@ export const openFilm = (projectDir, { send, activity }) => {
     const soundFiles = [...new Set([join(PROJECT, "sound.py"), ...SOUND_INPUTS])].filter((f) =>
       existsSync(f),
     );
-    const stamps = () => soundFiles.map(stampOf).join();
+    const watched = soundFiles.map((p) => ({
+      path: p,
+      omitted: importDirs.filter((importDir) => importDir.startsWith(p + sep)),
+    }));
+    const stamps = () => watched.map(({ path, omitted }) => stampOf(path, omitted)).join();
     let soundsSeen = stamps();
     const soundsChanged = debounce(() => {
       const now = stamps();
@@ -719,7 +746,15 @@ export const openFilm = (projectDir, { send, activity }) => {
         remix();
       }
     }, 300);
-    for (const f of soundFiles) watch(f, { recursive: statSync(f).isDirectory() }, soundsChanged);
+    for (const { path, omitted } of watched) {
+      watch(path, { recursive: statSync(path).isDirectory() }, (_, name) => {
+        if (name && omitted.length) {
+          const changed = resolve(path, String(name));
+          if (omitted.some((dir) => changed === dir || changed.startsWith(dir + sep))) return;
+        }
+        soundsChanged();
+      });
+    }
     if (!existsSync(MIX) || !existsSync(TRIALS) || LIVE !== mixIsLive()) remix();
     // The server also saves timelines by atomic rename. Watch the parent so the next edit still arrives.
     if (LIVE) {
@@ -747,7 +782,7 @@ export const openFilm = (projectDir, { send, activity }) => {
           announce(file, surface, message);
           after?.();
         },
-        { acceptMissing: event === "openfilm" },
+        { acceptMissing: event === "openfilm" || event === "markers" },
       );
     timeline(cam, "cam", "cam", "Edited the camera keys");
     timeline(lights, "lights", "light", "Edited the lighting keys");
@@ -762,6 +797,7 @@ export const openFilm = (projectDir, { send, activity }) => {
       undefined,
       remix,
     );
+    timeline(markers, "markers", "markers", "Edited the markers");
     timeline(openfilm, "openfilm", "openfilm", "Edited the overlay layers");
     keyFiles.forEach((file, i) =>
       timeline(file, "keys", "keys", `Edited the keys in ${basename(file.FILE)}`, i),
@@ -828,7 +864,7 @@ export const openFilm = (projectDir, { send, activity }) => {
       if (watcher) run.voiceDir = { status: "waiting", watcher };
     }
     if (!existsSync(LITE) && has("make_lite.py"))
-      spawn(PYTHON, ["make_lite.py"], { cwd: PROJECT, stdio: "inherit" });
+      spawn(PYTHON, ["make_lite.py"], { cwd: PROJECT, stdio: "inherit", windowsHide: true });
     const notesWatcher = watchNotesFile(
       notes.file,
       () => {
@@ -855,8 +891,13 @@ export const openFilm = (projectDir, { send, activity }) => {
         watch(RENDERS, { recursive: true }, (_ev, filename) => {
           if (lifecycle !== run) return;
           if (typeof filename === "string" && filename) {
-            const first = filename.split(/[\\/]/)[0];
-            if (first && isSkippedRenderDir(first)) return;
+            const rel = filename.replaceAll("\\", "/");
+            const first = rel.split("/")[0];
+            if (
+              isSkippedRenderDir(first) &&
+              !isCompareChunkInputPath(`renders/${rel.replace(/\.review\.json$/, "")}`)
+            )
+              return;
           }
           checkCompareVideos();
         });
@@ -894,14 +935,14 @@ export const openFilm = (projectDir, { send, activity }) => {
     }
     const voiceEdits = () => {
       try {
-        return JSON.stringify(JSON.parse(readFileSync(EDIT, "utf8")).voice.edits);
+        return JSON.stringify(parseFileJson(readFileSync(EDIT, "utf8")).voice.edits);
       } catch {
         return null;
       }
     };
     const voiceTakes = () => {
       try {
-        return JSON.stringify(JSON.parse(readFileSync(EDIT, "utf8")).takes ?? []);
+        return JSON.stringify(parseFileJson(readFileSync(EDIT, "utf8")).takes ?? []);
       } catch {
         return null;
       }
@@ -974,7 +1015,7 @@ export const openFilm = (projectDir, { send, activity }) => {
           spawn(
             "ffmpeg",
             ["-v", "error", "-y", "-i", src, "-c:a", "libopus", "-b:a", "96k", fresh],
-            { stdio: "inherit" },
+            { stdio: "inherit", windowsHide: true },
           )
             .on("error", () => done(null))
             .on("close", async (code) => {
@@ -1029,9 +1070,10 @@ export const openFilm = (projectDir, { send, activity }) => {
     threeFrom,
     smallSfx,
     measureSound,
-    processSound: (name, settings, small) =>
+    processSound: (name, settings, small, bits) =>
       renderAudio(sound.fileOf(name), settings, PYTHON, {
         small,
+        bits,
         kept: join(WORK, "processed"),
       }),
     analyzeBeats: (name, settings) => analyzeBeats(sound.fileOf(name), settings, PYTHON),
@@ -1070,6 +1112,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     adjustment,
     openfilm,
     timing,
+    markers,
     keyFiles,
     ownWrites,
     handEdited,
@@ -1099,6 +1142,7 @@ export const openFilm = (projectDir, { send, activity }) => {
         prev.watchers.clear();
       }
       history.close();
+      sound?.stop?.();
     },
   };
 };

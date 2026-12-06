@@ -1,4 +1,4 @@
-import { engine } from "../core/engine";
+import { engine, type FreeView } from "../core/engine";
 import { DURATION } from "../core/filmMeta";
 import { S } from "../core/state";
 import { stamp } from "../core/time";
@@ -19,6 +19,7 @@ const withSnapshotSource = async <T>(
   at: number,
   read: (from: HTMLCanvasElement | null) => T,
   matchFinal = true,
+  recordedView?: FreeView | null,
 ): Promise<T> => {
   const finalEl = engine.finalCanvas();
   const source = pickSnapshotSource({
@@ -30,11 +31,15 @@ const withSnapshotSource = async <T>(
   });
   if (!source) return read(null);
   if (source === "final") return read(finalEl!);
-  let result!: T;
-  await engine.render(at, () => {
-    result = read(S.el.canvas);
-  });
-  return result;
+  let result: { value: T } | undefined;
+  await engine.render(
+    at,
+    () => {
+      result = { value: read(S.el.canvas) };
+    },
+    recordedView,
+  );
+  return result ? result.value : read(null);
 };
 const paintAnnotatedFrame = (
   from: CanvasImageSource,
@@ -76,6 +81,7 @@ export const snapshot = (
   marks: Mark[] = [],
   matchFinal = true,
   compareTarget: CompareCaptureTarget = null,
+  recordedView?: FreeView | null,
 ) => {
   if (compareTarget) {
     const read = (video: HTMLVideoElement | null) => {
@@ -95,6 +101,7 @@ export const snapshot = (
       return paintAnnotatedFrame(from, w, h, pin, at, marks);
     },
     matchFinal,
+    recordedView,
   );
 };
 export const pinCrop = (pin: Pin, at: number, compareTarget: CompareCaptureTarget = null) => {

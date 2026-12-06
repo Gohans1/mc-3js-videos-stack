@@ -9,6 +9,7 @@ import { SAME } from "../core/time";
 import { removeKeys } from "../keys/keys";
 import {
   allClips,
+  audioClipCrosses,
   locked,
   removeClips,
   setClips,
@@ -23,7 +24,7 @@ export const canSplit = () =>
   get().layerPicks.length > 0 ||
   get().textPicks.length > 0 ||
   get().clips.length > 0 ||
-  (get().cam && get().shots);
+  (get().cam && get().shots && !get().cameraTrackLocked);
 export const splitHere = () => {
   const { layerPicks, textPicks, clips } = get();
   if (layerPicks.length || textPicks.length || clips.length)
@@ -36,18 +37,17 @@ export const splitHere = () => {
   else say("Pick a sound clip to split it at the playhead");
 };
 export const splitAll = () => {
-  const hit = allClips().filter((c) => {
-    const [a, b] = span(c);
-    return !locked(c) && a + 0.05 < S.t && S.t < b - 0.05;
-  });
-  const shot = get().cam && get().shots;
-  if (!hit.length && !shot) {
+  const hit = allClips().filter((c) => audioClipCrosses(c, S.t));
+  const layers = layerItems().map((it) => it.id);
+  const texts = textItems.map((_, i) => i);
+  const shot = get().cam && get().shots && !get().cameraTrackLocked;
+  if (!hit.length && !shot && !layers.length && !texts.length) {
     say("Nothing to split at the playhead");
     return;
   }
   together(() => {
-    splitLayers(layerItems().map((it) => it.id));
-    splitTexts(textItems.map((_, i) => i));
+    splitLayers(layers);
+    splitTexts(texts);
     if (hit.length) splitClips(hit);
     if (shot) splitShot();
   });
@@ -68,20 +68,20 @@ export const selectSide = (d: -1 | 1) => {
 export const canDelete = () => {
   const s = get();
   return (
-    s.freezePick !== null ||
+    (!s.cameraTrackLocked && s.freezePick !== null) ||
     s.layerPicks.length > 0 ||
     s.textPicks.length > 0 ||
     s.clips.length > 0 ||
-    s.camKey !== null ||
-    s.camPicks.length > 0 ||
+    (!s.cameraTrackLocked && (s.camKey !== null || s.camPicks.length > 0)) ||
     s.keyPicks.length > 0 ||
     s.object !== null ||
-    (s.timing && (s.shotPick !== null || s.shotPicks.length > 0)) ||
-    (s.side === "transition" && s.shotPick !== null && !!transitionOf(s.shotPick))
+    (!s.cameraTrackLocked && s.timing && (s.shotPick !== null || s.shotPicks.length > 0)) ||
+    (!s.cameraTrackLocked && s.side === "transition" && s.shotPick !== null && !!transitionOf(s.shotPick))
   );
 };
 export const deleteSelected = () => {
-  if (get().freezePick !== null) {
+  const cameraLocked = get().cameraTrackLocked;
+  if (!cameraLocked && get().freezePick !== null) {
     removeFreeze(get().freezePick!);
     return;
   }
@@ -97,11 +97,11 @@ export const deleteSelected = () => {
     shotPick,
     shotPicks,
   } = get();
-  if (side === "transition" && shotPick !== null && transitionOf(shotPick)) {
+  if (!cameraLocked && side === "transition" && shotPick !== null && transitionOf(shotPick)) {
     setTransition(shotPick, null);
     return;
   }
-  if (get().timing && shotPick !== null) {
+  if (!cameraLocked && get().timing && shotPick !== null) {
     removeShotTime(shotPick);
     return;
   }
@@ -120,20 +120,20 @@ export const deleteSelected = () => {
   together(() => {
     if (layerPicks.length) removeLayers(layerPicks);
     if (clips.length) removeClips(clips);
-    if (!get().timing || !shotPicks.length) {
+    if (!cameraLocked && (!get().timing || !shotPicks.length)) {
       if (camKey !== null) removeKey(camKey);
       else if (camPicks.length) removeCamKeys(camPicks);
     }
     if (keyPicks.length) removeKeys(keyPicks);
     if (textPicks.length) removeTexts(textPicks);
-    if (get().timing && shotPicks.length) removeShotsTime(shotPicks);
+    if (!cameraLocked && get().timing && shotPicks.length) removeShotsTime(shotPicks);
   });
 };
 
 export const trimSelected = (side: "left" | "right") =>
   together(() => {
     const s = get();
-    if (s.timing && s.shotPick !== null) {
+    if (!s.cameraTrackLocked && s.timing && s.shotPick !== null) {
       removeShotTime(s.shotPick, side);
       return;
     }

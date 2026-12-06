@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react";
 
+import { equalJson } from "../../src/merge-edits.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { getFile } from "../core/net";
 import { S } from "../core/state";
 import { get, say } from "../core/store";
 import { seek } from "../playback/transport";
-import { loadVoice, marks } from "../timeline/timeline";
+import { loadVoice, marks, scheduleTimelineDraw } from "../timeline/timeline";
 import type { ClipRef } from "./slice";
 import {
   clipOf,
@@ -35,36 +36,63 @@ import {
 } from "./voice-view";
 
 let takesState: VoiceTakeItem[] = [];
+let takesRev = 0;
 let voiceRev = 0;
-const subs = new Set<() => void>();
+const takesSubs = new Set<() => void>();
+const voiceSubs = new Set<() => void>();
 
-const notify = () => {
+const notifyVoice = (captionChanged = true) => {
   voiceRev++;
-  S.dirty = true;
-  for (const fn of subs) fn();
+  if (captionChanged) {
+    S.overlayDirty = true;
+    S.timelineDirty = true;
+    scheduleTimelineDraw(["lanes", "detail"]);
+  } else {
+    scheduleTimelineDraw(["lanes"]);
+  }
+  for (const fn of voiceSubs) fn();
 };
 
-marks.voiceLoaded = notify;
-subscribeVoiceNames(notify);
+const notifyTakes = () => {
+  takesRev++;
+  for (const fn of takesSubs) fn();
+  notifyVoice(false);
+};
+
+marks.voiceLoaded = () => notifyVoice(true);
+subscribeVoiceNames(notifyTakes);
 
 export const subscribeVoiceTakes = (fn: () => void) => {
-  subs.add(fn);
+  takesSubs.add(fn);
   return () => {
-    subs.delete(fn);
+    takesSubs.delete(fn);
   };
 };
-const voiceTakesSnapshot = () => voiceRev;
+const voiceTakesSnapshot = () => takesRev;
 export const useVoiceTakes = () => {
   useSyncExternalStore(subscribeVoiceTakes, voiceTakesSnapshot, voiceTakesSnapshot);
   return takesState;
+};
+
+export const subscribeVoiceSync = (fn: () => void) => {
+  voiceSubs.add(fn);
+  return () => {
+    voiceSubs.delete(fn);
+  };
+};
+const voiceSyncSnapshot = () => voiceRev;
+export const useVoiceSync = () => {
+  useSyncExternalStore(subscribeVoiceSync, voiceSyncSnapshot, voiceSyncSnapshot);
 };
 
 export const loadVoiceTakes = async () => {
   const r = await getFile("/api/voice").catch(() => null);
   if (!r?.ok) return;
   const body = (await r.json()) as { takes?: VoiceTakeItem[] };
-  takesState = Array.isArray(body.takes) ? body.takes : [];
-  notify();
+  const next = Array.isArray(body.takes) ? body.takes : [];
+  if (equalJson(takesState, next)) return;
+  takesState = next;
+  notifyTakes();
 };
 
 export const listenVoiceFile = (kind: "takes" | "try", file: string) => {
@@ -107,7 +135,7 @@ export const promoteVoiceTry = async (
     }
     invalidateSoundCaches();
     void loadVoice();
-    notify();
+    notifyTakes();
     if (showNotice) say(`Take ${takeId} switched to ${tryFile}`);
     return true;
   } catch {

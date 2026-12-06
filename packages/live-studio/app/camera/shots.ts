@@ -6,7 +6,7 @@ import type { Shutter } from "../../src/shutter";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { lightEdit } from "../activity/activity";
 import { changedRows, itemKey } from "../activity/timeline-activity";
-import { createDoc } from "../core/doc";
+import { type ChangeMeta, createDoc } from "../core/doc";
 import { DURATION, SHOTS_OUT } from "../core/filmMeta";
 import { pruneShotSelection, transitionSelection } from "../core/selection";
 import { S } from "../core/state";
@@ -17,11 +17,14 @@ import { refreshTimes } from "../timeline/timeline";
 import type { ShotHit } from "./shot-hits";
 import { transitionOf, transitionSpan } from "./transitions";
 
+export const SHOT_NAME_ID = "shot-name";
+
 type AxisPoint = [number, number, number];
 export type ContinuityAxis = [AxisPoint, AxisPoint];
 
 export interface ShotRow {
   id?: string;
+  stageId?: string;
   t: number;
   cameraClock?: "scene" | "output";
   camera?: CameraRig;
@@ -32,7 +35,7 @@ export interface ShotRow {
   [k: string]: unknown;
 }
 
-const changed = () => {
+const changed = (meta?: ChangeMeta) => {
   const data = doc.data ?? [];
   (EDIT as Record<string, unknown>).shots = structuredClone(data);
   S.comments = data.map((s) => s.name ?? "");
@@ -41,7 +44,9 @@ const changed = () => {
   refreshTimes();
   if (previousClock !== clockForTimeline("cam")) refreshTimedDocs();
   const state = get();
-  set({ shotsRev: state.shotsRev + 1, ...pruneShotSelection(state, SHOTS_OUT.length) });
+  const pruned = pruneShotSelection(state, SHOTS_OUT.length);
+  if (meta?.external) delete pruned.side;
+  set({ shotsRev: state.shotsRev + 1, ...pruned });
   if (S.render?.adjustments)
     void S.render.adjustments
       .prepare(data.map((s) => s.adjust))
@@ -54,6 +59,7 @@ const changed = () => {
 };
 const doc = createDoc<ShotRow[]>("shots", {
   label: "shots",
+  recoveryKey: "studio.draft:shots",
   changed,
   received: (before, after) => {
     if (!get().aiActivity) return;
@@ -72,8 +78,8 @@ const doc = createDoc<ShotRow[]>("shots", {
     }
   },
   saved: (shotsSaved) => set({ shotsSaved }),
-  replaced: (was) => {
-    if (!was || was.length !== (doc.data?.length ?? 0))
+  replaced: (was, meta) => {
+    if (!meta?.external && (!was || was.length !== (doc.data?.length ?? 0)))
       set(transitionSelection({ kind: "shot", index: null }, get().side));
   },
 });

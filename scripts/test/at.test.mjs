@@ -224,3 +224,46 @@ test("at reports disabled adjustment looks, black gap causes, and corrupted stud
   assert.notEqual(bad.status, 0);
   assert.doesNotMatch(bad.stderr, /Traceback/);
 });
+
+test("at resolves standalone reference notes on recorded video clock and scopes nearby notes across speeds", (t) => {
+  const dir = film(t);
+  mkdirSync(join(dir, "notes"));
+  const refNote = {
+    id: "refafter",
+    t: 47.926,
+    time: "00:47.926",
+    shot: 1,
+    scene: 8.2,
+    text: "Reference cue",
+    compareVideo: { path: "references/ref.mp4", category: "reference", layout: "single", startSec: 2 },
+  };
+  writeFileSync(join(dir, "notes/notes.jsonl"), [refNote, { ...refNote, id: "refinside", t: 6.25 }].map((r) => JSON.stringify(r)).join("\n"));
+  const found = JSON.parse(runAt(dir, ["refafter", "--json"]).stdout);
+  assert.deepEqual(found.note.reference, { path: "references/ref.mp4", at: 45.926 });
+  assert.equal(found.note.heard, 47.926);
+  assert.equal(found.pastEnd, undefined);
+  assert.equal(found.shot, undefined);
+  assert.equal(whatsAt(dir, 6.25).notes.length, 0);
+  const proj = runAt(dir, ["refafter", "--pixel", "0.5,0.5", "--plane", "y=0"]);
+  assert.equal(proj.status, 2);
+  assert.match(proj.stderr, /require a film frame/);
+
+  writeFileSync(
+    join(dir, "notes/notes.jsonl"),
+    [{ id: "self", scene: 5 }, { id: "other", scene: 5.5 }, { id: "far", scene: 18 }]
+      .map(({ id, scene }, i) => JSON.stringify({ id, t: scene, scene, text: id, shot: 0, time: "", at: `2026-11-0${i + 1}` }))
+      .join("\n"),
+  );
+  for (const rate of [0.5, 1, 2]) {
+    writeFileSync(join(dir, "src/timeline/timing.json"), JSON.stringify({ speeds: [{ from: 0, to: 10, rate }] }));
+    for (const sel of ["self", "#1"]) {
+      const s = JSON.parse(runAt(dir, [sel, "--json"]).stdout);
+      assert.equal(s.note.id, "self");
+      assert.deepEqual(s.notes.map((n) => n.id), ["other"]);
+    }
+    assert.deepEqual(JSON.parse(runAt(dir, [String(5 / rate), "--json"]).stdout).notes.map((n) => n.id).sort(), ["other", "self"]);
+  }
+  const readable = runAt(dir, ["self"]);
+  assert.match(readable.stdout, /notes heard within 3 s: other \(open\) at/);
+  assert.doesNotMatch(readable.stdout, /self \(open\) at/);
+});

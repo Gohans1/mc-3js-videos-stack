@@ -318,7 +318,7 @@ describe("note compose state & ref undo invariants", { timeout: 60000 }, () => {
       notesMod.setDraft("Updated text");
       await notesMod.saveNote();
       assert.equal(overlapStarted, true);
-      if (overlapPromise) await overlapPromise;
+      if (overlapPromise) await Promise.resolve(overlapPromise);
       assert.equal(storeMod.get().composeState.status, "closed");
       assert.equal(sliceMod.noteSavingOf(storeMod.get()), false);
       assert.equal(
@@ -347,6 +347,61 @@ describe("note compose state & ref undo invariants", { timeout: 60000 }, () => {
         ink: prev.ink,
         composeState: prev.composeState,
       });
+    }
+  });
+
+  test("virtual-utils ignores 0x0 hidden rects and preserves cached sizes during measurement", async () => {
+    const virtualMod = await server.ssrLoadModule("/components/virtual-utils.ts");
+    const origRO = globalThis.ResizeObserver;
+    const origHtml = globalThis.HTMLElement;
+    try {
+      const seen = [];
+      let trigger;
+      globalThis.ResizeObserver = class {
+        constructor(cb) {
+          trigger = () => cb([], this);
+        }
+        observe() {}
+        disconnect() {}
+      };
+      const el = { clientWidth: 320, clientHeight: 600 };
+      const stop = virtualMod.observeVirtualRect({ scrollElement: el }, (r) => seen.push(r));
+      trigger?.();
+      el.clientWidth = el.clientHeight = 0;
+      trigger?.();
+      el.clientWidth = 360;
+      el.clientHeight = 640;
+      trigger?.();
+      stop?.();
+      assert.deepEqual(seen, [
+        { width: 320, height: 600 },
+        { width: 360, height: 640 },
+      ]);
+
+      const inst = {
+        indexFromElement: () => 2,
+        itemSizeCache: new Map([[2, 94]]),
+        measurementsCache: [{ size: 40 }, { size: 40 }, { size: 72 }],
+        options: { horizontal: false, getItemKey: (i) => i, estimateSize: () => 60 },
+      };
+      const zeroEl = { getBoundingClientRect: () => ({ width: 0, height: 0 }) };
+      const box = { borderBoxSize: [{ inlineSize: 0, blockSize: 0 }] };
+      assert.equal(virtualMod.measureVirtualElement(zeroEl, box, inst), 94);
+      inst.itemSizeCache.clear();
+      assert.equal(virtualMod.measureVirtualElement(zeroEl, box, inst), 72);
+      class ZeroHtml {
+        offsetWidth = 0;
+        offsetHeight = 0;
+        getBoundingClientRect = () => ({ width: 0, height: 0 });
+      }
+      globalThis.HTMLElement = ZeroHtml;
+      assert.equal(
+        virtualMod.measureVirtualElement(new ZeroHtml(), { borderBoxSize: [] }, inst),
+        72,
+      );
+    } finally {
+      globalThis.ResizeObserver = origRO;
+      globalThis.HTMLElement = origHtml;
     }
   });
 });

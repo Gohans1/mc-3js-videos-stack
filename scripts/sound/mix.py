@@ -84,7 +84,7 @@ def stored_path(path):
 def _read_json(path: Path, label: str, *, expect_dict: bool = False):
     try:
         READ_DOCUMENTS[stored_path(path)] = media_identity(path)
-        raw = path.read_text(encoding="utf8")
+        raw = path.read_text(encoding="utf-8-sig")
     except OSError as e:
         raise SystemExit(f"{label}: could not read ({e.strerror or e})")
     try:
@@ -1019,18 +1019,28 @@ def pan_filter(p):
 
 
 def gain_filter(keys, base):
-    """Clip-local, linear dB automation; aeval evaluates each sample, matching Web Audio's exponential gain ramps."""
+    """Clip-local, sample-accurate dB ramps. Balance the sum to stay within FFmpeg's expression parser depth."""
     if not keys:
         return None
     ordered = sorted(keys, key=lambda k: k["t"])
-    expression = f"({ordered[0]['gain'] - base:.12g})"
+    terms = [f"({ordered[0]['gain'] - base:.12g})"]
     for a, b in zip(ordered, ordered[1:]):
         dt = b["t"] - a["t"]
         dg = b["gain"] - a["gain"]
+        if dg == 0:
+            continue
         if dt <= 0:
-            expression += f"+({dg:.12g})*gte(t,{a['t']:.12g})"
+            terms.append(f"({dg:.12g})*gte(t,{a['t']:.12g})")
         else:
-            expression += f"+({dg:.12g})*clip((t-({a['t']:.12g}))/({dt:.12g}),0,1)"
+            terms.append(f"({dg:.12g})*clip((t-({a['t']:.12g}))/({dt:.12g}),0,1)")
+
+    def balanced_sum(start, stop):
+        if stop - start == 1:
+            return terms[start]
+        mid = (start + stop) // 2
+        return f"({balanced_sum(start, mid)}+{balanced_sum(mid, stop)})"
+
+    expression = balanced_sum(0, len(terms))
     return f"aeval='val(ch)*pow(10,({expression})/20)':c=same"
 
 

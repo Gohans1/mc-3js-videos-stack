@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "assets:semantic": "bun ../../scripts/asset-search.ts",
+    "film": "bun ../../packages/live-studio/film.mjs",
     "history": "bun node_modules/live-studio/history.mjs",
     "collab": "bun node_modules/live-studio/collab.mjs",
     "help": "bun node_modules/live-studio/help.mjs",
@@ -82,6 +83,7 @@
     "three-good-godrays": "catalog:"
   },
   "live-studio": {
+    "ratio": "9:16",
     "sound": [
       "sound.py",
       "../../scripts/sound/mix.py",
@@ -89,7 +91,8 @@
       "src/timeline/audio.json"
     ],
     "soundSources": {
-      "narration": "assets/public/agent/full_voice.wav"
+      "narration": "assets/public/agent/full_voice.wav",
+      "demo-voice": "voice/float-valve-mix.wav"
     },
     "soundTimeline": "src/timeline/audio.json",
     "camTimeline": "src/timeline/cam.json",
@@ -106,11 +109,6 @@
       "src/timeline/fx.json": "fx"
     },
     "requiredKeyRows": {
-      "face": [
-        [
-          "steve"
-        ]
-      ],
       "steve": [
         [
           "moves"

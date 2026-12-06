@@ -3,8 +3,12 @@ import { describe, test } from "node:test";
 
 import {
   ALL,
+  categoryHeading,
   filterAndSortLibrary,
+  groupLibraryFamilies,
   indexTimelineSounds,
+  searchPlaceholder,
+  shuffleLibraryGroups,
   timelineLibraryView,
   warmSearchTokens,
 } from "../app/sound/library-view.ts";
@@ -83,6 +87,15 @@ describe("sound-library-view invariants", () => {
       result.shown.map((item) => item.name),
       ["alternate"],
     );
+    const musicOnly = timelineLibraryView(
+      catalog.tree,
+      items.filter((item) => used.has(item.name)),
+      "alt",
+      true,
+      ["music"],
+    );
+    assert.deepEqual(musicOnly.shown, []);
+    assert.equal(musicOnly.tree[0].leaves.find((leaf) => leaf.id === "timeline").count, 0);
     assert.equal(catalog.activeSource, ALL);
     assert.equal(catalog.activeOrigin, ALL);
   });
@@ -141,5 +154,84 @@ describe("sound-library-view invariants", () => {
       res.shown.map((x) => x.name),
       ["sfx-slice-3"],
     );
+  });
+
+  test("combined filters count families accurately, shuffleLibraryGroups is deterministic, and Yours > Core Kit filters cleanly", () => {
+    const items = [
+      { name: "paper-1", title: "Paper 1", category: "foley", family: "paper", source: "mixkit" },
+      { name: "paper-2", title: "Paper 2", category: "foley", family: "paper", source: "mixkit" },
+      {
+        name: "paper-click",
+        title: "Paper click",
+        category: "clicks",
+        source: "mixkit",
+        origin: "synth",
+      },
+      {
+        name: "paper-bgm",
+        title: "Paper beat",
+        kind: "bgm",
+        category: "electronic",
+        source: "mixkit",
+      },
+    ].map((x) => ({ ...x, seconds: 1 }));
+    const view = filterAndSortLibrary({
+      items,
+      favs: [],
+      kindOf: (x) => x.kind ?? "sfx",
+      nav: { group: "sfx", leaf: "all" },
+      origin: "real",
+      source: "mixkit",
+      query: "paper",
+    });
+    assert.equal(groupLibraryFamilies(view.shown).length, 1);
+    assert.equal(view.tree.find((s) => s.id === "bgm").count, 1);
+    assert.equal(view.tree.find((s) => s.id === "sfx").count, 1);
+
+    const groups = Array.from({ length: 16 }, (_, i) => ({
+      key: `family:s-${i}`,
+      primary: { name: `s-${i}` },
+      variants: [{ name: `s-${i}` }],
+    }));
+    const sA = shuffleLibraryGroups(groups, 101);
+    assert.deepEqual(
+      sA.map((g) => g.key),
+      shuffleLibraryGroups(groups, 101).map((g) => g.key),
+    );
+    assert.notDeepEqual(
+      sA.map((g) => g.key),
+      groups.map((g) => g.key),
+    );
+    assert.notDeepEqual(
+      sA.map((g) => g.key),
+      shuffleLibraryGroups(groups, 202).map((g) => g.key),
+    );
+    assert.deepEqual(
+      shuffleLibraryGroups(
+        groups.filter((g) => g.key !== sA[0].key),
+        101,
+      ).map((g) => g.key),
+      sA.slice(1).map((g) => g.key),
+    );
+
+    const kitView = filterAndSortLibrary({
+      items: SAMPLE,
+      favs: ["mixkit-168"],
+      coreKitIds: ["mixkit-168", "bgm-night-owl", "missing-id"],
+      nav: { group: "yours", leaf: "kit" },
+      source: ALL,
+      query: "",
+      kindOf: (x) => x.kind ?? "sfx",
+    });
+    assert.equal(
+      kitView.tree.find((s) => s.id === "yours").leaves.find((l) => l.id === "kit").count,
+      2,
+    );
+    assert.deepEqual(
+      kitView.shown.map((x) => x.name),
+      ["mixkit-168", "bgm-night-owl"],
+    );
+    assert.equal(categoryHeading({ group: "yours", leaf: "kit" }), "Core Kit");
+    assert.equal(searchPlaceholder({ group: "yours", leaf: "kit" }), "Search Core Kit");
   });
 });

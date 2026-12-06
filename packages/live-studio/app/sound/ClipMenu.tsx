@@ -16,6 +16,7 @@ import { askPaste, copyAttrs, hasAttrs } from "../timeline/attributes";
 import { copy, cut, hasCopy, paste } from "../timeline/clipboard";
 import { clipAtPointer } from "./lanes";
 import { resolveClipMenuRevealCounts } from "./library-view";
+import type { ClipRef } from "./slice";
 import {
   allClipsMuted,
   applyJCut,
@@ -23,6 +24,11 @@ import {
   audibleName,
   clipCutBounds,
   clipOf,
+  closeGapBeforeClip,
+  gapBeforeClip,
+  isVoiceAssetName,
+  isVoiceClip,
+  itemOf,
   lanes,
   locked,
   picked,
@@ -36,9 +42,16 @@ import {
 
 export function ClipMenu({ bind }: { bind: Bind }) {
   const picks = useStudio((s) => s.clips),
-    [onClip, setOnClip] = useState(false);
+    [contextClip, setContextClip] = useState<ClipRef | null>(null);
   useStudio((s) => s.soundRev);
   useStudio((s) => s.timingRev);
+  const onClip = contextClip !== null;
+  const contextName = clipOf(contextClip)?.name;
+  const canRevealVoice =
+    contextClip &&
+    contextName &&
+    isVoiceClip(contextClip) &&
+    (isVoiceAssetName(contextName) || itemOf(contextName));
   const inside = picks.some((c) => {
     const [a, b] = span(c);
     return a + 0.05 < S.t && S.t < b - 0.05;
@@ -58,6 +71,7 @@ export function ClipMenu({ bind }: { bind: Bind }) {
   ];
   const { kitCount, allCount } = resolveClipMenuRevealCounts(distinctNames, lanes?.narration);
   const cutInfo = onClip && picks.length === 1 ? clipCutBounds(picks[0]) : null;
+  const gap = onClip && picks.length === 1 ? gapBeforeClip(picks[0]) : 0;
   const pasteItem = (
     <ContextMenuItem disabled={!hasCopy()} onClick={paste}>
       Paste<ContextMenuShortcut>Ctrl+V</ContextMenuShortcut>
@@ -69,13 +83,13 @@ export function ClipMenu({ bind }: { bind: Bind }) {
         className="min-w-0"
         onContextMenu={(e) => {
           const r = clipAtPointer(e);
-          setOnClip(!!r);
+          setContextClip(r);
           if (r && !picked(r)) setClips([r]);
         }}
       >
         <canvas
           ref={bind("lanes")}
-          aria-label="Audio tracks: click to move the playhead, drag a clip to move it, drag its edge to trim, drag on empty space to select several, right-click a clip for more"
+          aria-label="Audio timeline. Drop an audio file to add it. Drag a clip to move it, drag its edge to trim, or right-click for more actions."
           className="block w-full touch-none"
         />
       </ContextMenuTrigger>
@@ -105,6 +119,11 @@ export function ClipMenu({ bind }: { bind: Bind }) {
               Delete<ContextMenuShortcut>Del</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuSeparator />
+            {canRevealVoice && (
+              <ContextMenuItem onClick={() => revealSoundInAudio([contextClip], "voice")}>
+                Reveal in Voice library
+              </ContextMenuItem>
+            )}
             <ContextMenuItem
               disabled={!kitCount}
               onClick={() => revealSoundInAudio(get().clips, "kit")}
@@ -120,6 +139,9 @@ export function ClipMenu({ bind }: { bind: Bind }) {
             <ContextMenuSeparator />
             <ContextMenuItem disabled={!inside} onClick={() => splitClips(get().clips)}>
               Split at playhead<ContextMenuShortcut>Ctrl+B</ContextMenuShortcut>
+            </ContextMenuItem>
+            <ContextMenuItem disabled={gap <= 0} onClick={() => closeGapBeforeClip(picks[0])}>
+              Close gap before clip
             </ContextMenuItem>
             <ContextMenuItem
               disabled={isLocked || !cutInfo?.jCut.changed}

@@ -16,6 +16,7 @@ export interface FilmFeatures {
 
 export interface StudioBootData {
   film?: { name?: string; ratio?: string; has?: FilmFeatures };
+  projectId?: string;
   contract?: { files?: string[] };
   hasPageProblems?: boolean;
   tags?: Record<string, string>;

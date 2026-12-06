@@ -1,28 +1,27 @@
-import {
-  ArrowUpRight,
-  ImagePlus,
-  Pencil,
-  Route,
-  Square,
-  TriangleAlert,
-  Undo2,
-  X,
-} from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ImagePlus, Pencil, TriangleAlert, X } from "lucide-react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { textareaVariants } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { stamp } from "../core/time.ts";
+import { computeStageComposerPos } from "../notes/compose-motion.ts";
+import {
+  feedbackShortcut,
+  feedbackText,
+  hasFeedback,
+  withFeedbackShortcut,
+} from "../notes/feedback.ts";
+import { FeedbackFields } from "../notes/FeedbackFields.tsx";
 import { REFS_MAX } from "./capture.ts";
-import { formatShortDate, isComposeDirty, noteShotTitle } from "./model.ts";
+import { formatShortDate, noteShotTitle } from "./model.ts";
 import { playback } from "./playback.ts";
 import {
   lite,
   liteComposeOf,
   liteDraftOf,
-  liteInkMarksOf,
+  liteFeedbackOf,
   liteInkSaidOf,
   liteInkToolOf,
   liteNoteSavingOf,
@@ -30,27 +29,76 @@ import {
   liteVideoPathOf,
   useLite,
 } from "./store.ts";
-import type { InkKind } from "./types.ts";
+import type { Pin } from "./types.ts";
 
-const DRAW_BTNS: [InkKind, string, ReactNode][] = [
-  ["pen", "Pen", <Pencil key="p" aria-hidden className="size-3" />],
-  ["arrow", "Arrow", <ArrowUpRight key="a" aria-hidden className="size-3" />],
-  ["box", "Box", <Square key="b" aria-hidden className="size-3" />],
-  ["path", "Path", <Route key="r" aria-hidden className="size-3" />],
-];
+export function PinnedCompose({
+  pin,
+  viewRef,
+  stageRef,
+}: {
+  pin: Pin;
+  viewRef: RefObject<HTMLDivElement | null>;
+  stageRef: RefObject<HTMLDivElement | null>;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
 
-export function ComposeDock() {
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    const stage = stageRef.current;
+    const card = cardRef.current;
+    if (!view || !stage || !card) return;
+
+    const place = () => {
+      if (!stage.offsetWidth || !stage.offsetHeight) return;
+      const { left, top } = computeStageComposerPos({
+        anchor: pin,
+        stageRect: {
+          left: stage.offsetLeft,
+          top: stage.offsetTop,
+          width: stage.offsetWidth,
+          height: stage.offsetHeight,
+        },
+        viewSize: { width: view.clientWidth, height: view.clientHeight },
+        cardSize: { width: card.offsetWidth, height: card.offsetHeight },
+        pinGap: 16,
+        preferGutter: false,
+      });
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      card.style.visibility = "visible";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(view);
+    observer.observe(stage);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [pin, stageRef, viewRef]);
+
+  return (
+    <div
+      ref={cardRef}
+      data-lite-pinned-compose
+      className="invisible absolute z-10 flex max-h-[calc(100%-1rem)] w-[min(24rem,calc(100%-1rem))] min-h-0 flex-col"
+    >
+      <ComposeDock floating />
+    </div>
+  );
+}
+
+export function ComposeDock({ floating = false }: { floating?: boolean } = {}) {
   const compose = useLite(liteComposeOf);
   const draft = useLite(liteDraftOf);
+  const feedback = useLite(liteFeedbackOf);
   const noteSaving = useLite(liteNoteSavingOf);
   const refs = useLite(liteRefsOf);
   const notes = useLite((s) => s.notes);
   const inkTool = useLite(liteInkToolOf);
-  const inkMarks = useLite(liteInkMarksOf);
   const inkSaid = useLite(liteInkSaidOf);
   const activeVideoPath = useLite(liteVideoPathOf);
 
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const clickedFor = useRef<typeof compose>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const allowLineBreakRef = useRef(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -128,6 +176,7 @@ export function ComposeDock() {
 
   const editNote = isEdit ? notes.find((n) => n.id === compose.id) : undefined;
   const editAsk = editNote?.asks?.at(-1);
+  const editFeedback = editNote ? feedbackText(editNote) : "";
   const st = noteShotTitle(compose.shot, compose.shotName);
   const shotText = st.secondary ? `${st.primary} · ${st.secondary}` : st.primary;
   const compareVideoName =
@@ -140,16 +189,26 @@ export function ComposeDock() {
         compose.pin ? ` · ${compose.pin.what}` : ""
       }`;
 
-  const canSave =
-    !noteSaving && isComposeDirty(compose, draft, inkMarks.length > 0 || refs.length > 0);
+  const sourceCategory = compose.kind === "create" ? compose.compareVideo?.category : undefined;
+  const canSave = !noteSaving && Boolean(draft.trim() || hasFeedback(feedback));
+  const applyFeedbackKey = (e: KeyboardEvent) => {
+    if (isEdit || noteSaving || e.defaultPrevented) return false;
+    const shortcut = feedbackShortcut(e.nativeEvent);
+    if (!shortcut) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) lite.setFeedback(withFeedbackShortcut(feedback, shortcut, sourceCategory));
+    return true;
+  };
 
   return (
     <div
       data-lite-compose={compose.kind}
-      className="font-md relative z-20 flex min-h-0 max-h-full flex-initial flex-col"
+      className="font-md relative z-20 flex max-h-full min-h-0 flex-initial flex-col"
     >
       <div
         onKeyDown={(e) => {
+          if (applyFeedbackKey(e)) return;
           if (e.key !== "Escape" || e.defaultPrevented) return;
           e.preventDefault();
           e.stopPropagation();
@@ -180,7 +239,8 @@ export function ComposeDock() {
           }
         }}
         className={cn(
-          "bg-card safe-bottom border-hairline-subtle flex min-h-0 flex-1 flex-col overflow-hidden border-t px-3 pt-2",
+          "bg-card border-hairline-subtle flex min-h-0 flex-1 flex-col overflow-hidden px-3 pt-2",
+          floating ? "rounded-lg border pb-2 shadow-xl" : "safe-bottom border-t",
           draggingFiles && "ring-primary/65 ring-1 ring-inset",
         )}
       >
@@ -190,46 +250,14 @@ export function ComposeDock() {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {!isEdit && (
-            <div className="mb-1.5 flex flex-wrap items-center gap-1">
-              {DRAW_BTNS.map(([id, label, icon]) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={inkTool === id ? "lit" : "subtle"}
-                  size="phone-xs"
-                  aria-pressed={inkTool === id}
-                  disabled={noteSaving}
-                  onClick={() => lite.setInkTool(inkTool === id ? null : id)}
-                >
-                  {icon}
-                  {label}
-                </Button>
-              ))}
-              {inkMarks.length > 0 && (
-                <>
-                  <Button
-                    type="button"
-                    variant="subtle"
-                    size="phone-icon"
-                    aria-label="Undo last stroke"
-                    disabled={noteSaving}
-                    onClick={() => lite.undoInk()}
-                  >
-                    <Undo2 aria-hidden />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="subtle"
-                    size="phone-xs"
-                    disabled={noteSaving}
-                    onClick={() => lite.clearInk()}
-                  >
-                    Clear
-                  </Button>
-                </>
-              )}
-            </div>
+            <FeedbackFields
+              feedback={feedback}
+              onChange={lite.setFeedback}
+              disabled={noteSaving}
+              sourceCategory={sourceCategory}
+            />
           )}
+          {editFeedback && <p className="text-muted-foreground mb-1.5 text-xs">{editFeedback}</p>}
 
           {inkSaid && <div className="text-ui text-ink-text mb-1 tabular-nums">{inkSaid}</div>}
 
@@ -246,7 +274,10 @@ export function ComposeDock() {
           )}
 
           {isEdit && (
-            <p role="note" className="text-warn-text text-ui mb-1.5 flex items-center gap-1 leading-normal">
+            <p
+              role="note"
+              className="text-warn-text text-ui mb-1.5 flex items-center gap-1 leading-normal"
+            >
               <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
               <span>Saving replaces the note’s old text.</span>
             </p>
@@ -258,11 +289,24 @@ export function ComposeDock() {
             name="note"
             aria-label="Note"
             disabled={noteSaving}
-            placeholder="Type…"
+            aria-required={!isEdit && !hasFeedback(feedback)}
+            placeholder={
+              isEdit
+                ? "Type…"
+                : hasFeedback(feedback)
+                  ? "Add details (optional)"
+                  : "Write a note or select a field"
+            }
             enterKeyHint="done"
             autoComplete="off"
             value={draft}
             onChange={(e) => lite.setDraft(e.target.value)}
+            onFocus={(e) => {
+              if (e.relatedTarget?.closest("[data-lite-compose]")) clickedFor.current = compose;
+            }}
+            onPointerDown={() => {
+              clickedFor.current = compose;
+            }}
             onPaste={(e) => {
               if (isEdit || noteSaving) return;
               const files = [...(e.clipboardData?.files ?? [])].filter((f) =>
@@ -276,6 +320,8 @@ export function ComposeDock() {
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key !== "Shift") allowLineBreakRef.current = false;
+              if (compose.pin && !draft && clickedFor.current !== compose && applyFeedbackKey(e))
+                return;
               if (e.key === "Enter" && e.shiftKey) {
                 allowLineBreakRef.current = true;
                 return;
@@ -361,7 +407,7 @@ export function ComposeDock() {
             size="phone-cta"
             className="flex-1"
             disabled={!canSave}
-            onClick={handleSave}
+            onClick={() => handleSave()}
           >
             {noteSaving ? "Saving…" : isEdit ? "Save" : "Add note"}
           </Button>

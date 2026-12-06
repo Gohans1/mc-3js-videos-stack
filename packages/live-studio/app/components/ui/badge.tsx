@@ -42,6 +42,8 @@ const badgeVariants = cva(
           "border-hairline bg-surface-subtle [button]:hover:bg-hairline text-label [button]:hover:text-foreground h-auto shrink rounded-md px-1.5 py-0.5 text-xs font-medium [button]:cursor-pointer",
         check:
           "border-warn/30 bg-warn/10 text-warn-text h-auto px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3!",
+        fixing:
+          "border-note-fixing/30 bg-note-fixing/10 text-note-fixing h-auto px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3!",
         done: "border-ok/25 bg-ok/10 text-ok-text h-auto px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3!",
         ai: "border-ai/28 bg-ai/12 text-ai-text h-auto px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3!",
         count:

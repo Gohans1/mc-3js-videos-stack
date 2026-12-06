@@ -14,6 +14,7 @@ import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, needFilm, numberArg } from "../../packages/live-studio/src/cli.mjs";
 import { heardLength } from "../../packages/live-studio/src/film.mjs";
 import { killProcessTree } from "../../packages/live-studio/src/kill-process.mjs";
@@ -120,6 +121,7 @@ const HELP = `Optional reference analysis; never required to author a film.
   bun run reference timecode <video> [--out <file>] [--label <text>]  Burn a black timecode bar below a copy for AI review; timecode --help
   bun run reference sidebyside <reference> <remake> [--range <from,to>] [--out <file>]  Tile the two videos into one synced video with shared film timecode; sidebyside --help
   bun run reference frames <video> [<remake>] [--range <from,to>] [--fps 15]  Export timecoded JPEG batches (1 video for breakdown, or REF+OURS synced); frames --help
+  bun run reference frames --relist <list.txt> [--batch-size 150]  Rebatch already exported JPEGs without decoding the video again
   bun run reference inspect <video-or-URL>  Retained visual/transcript evidence; inspect --help for controls
   bun run reference study <video>
   bun run reference compare <reference> <remake>
@@ -173,7 +175,7 @@ Exit 0: solved; 1: failed or stopped, cam.json unchanged; 2: usage error.
 next: look at sheet.jpg before --write`;
 
 const writeSolvedKeys = (film, name, solvedKeys) => {
-  const conf = JSON.parse(readFileSync(join(film, "package.json"), "utf8"))["live-studio"] ?? {};
+  const conf = parseFileJson(readFileSync(join(film, "package.json"), "utf8"))["live-studio"] ?? {};
   if (!conf.camTimeline) {
     console.error(
       'reference solve: package.json has no "live-studio".camTimeline; the keys stay in solve.json',
@@ -181,7 +183,7 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
     process.exit(1);
   }
   const file = join(film, conf.camTimeline);
-  const data = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+  const data = existsSync(file) ? parseFileJson(readFileSync(file, "utf8")) : [];
   const list = Array.isArray(data) ? data : data?.keys;
   if (!Array.isArray(list)) {
     console.error(`reference solve: ${conf.camTimeline} is neither a key list nor {keys}`);
@@ -394,7 +396,7 @@ if (process.argv[2] === "solve") {
     if (!statSync(file, { throwIfNoEntry: false })?.isFile()) usage(`No local file: ${file}`);
   let name;
   try {
-    name = JSON.parse(readFileSync(shotFile, "utf8")).name;
+    name = parseFileJson(readFileSync(shotFile, "utf8")).name;
   } catch (error) {
     usage(`${positionals[0]} is not JSON (${error.message})`);
   }

@@ -39,9 +39,10 @@ import {
 export * from "./placed-data";
 
 const DEG = 180 / Math.PI;
+const _euler = new THREE.Euler();
 
 const transformOf = (o3: THREE.Object3D) => {
-  const e = new THREE.Euler().setFromQuaternion(o3.quaternion, "YXZ");
+  const e = _euler.setFromQuaternion(o3.quaternion, "YXZ");
   return {
     at: o3.position.toArray(),
     rot: [e.x, e.y, e.z].map((r) => Math.round(r * DEG * 10) / 10),
@@ -59,7 +60,7 @@ export const previewTransform = (
   if (v.at) o3.position.fromArray(v.at);
   if (v.rot)
     o3.quaternion.setFromEuler(
-      new THREE.Euler(...(v.rot.map((r) => r / DEG) as [number, number, number]), "YXZ"),
+      _euler.set(v.rot[0] / DEG, v.rot[1] / DEG, v.rot[2] / DEG, "YXZ"),
     );
   if (v.scale !== undefined) o3.scale.setScalar(Math.max(0.01, v.scale));
   S.dirty = true;
@@ -287,24 +288,34 @@ export const hover = (target: SceneTarget | null) => {
   S.finalAt = -1;
   S.dirty = true;
 };
+let cachedTargetsTools: Tools | null = null;
+let cachedTargetsKeysRev = -1;
+let cachedTargetsList: SceneTarget[] = [];
+
 const targets = (sceneTools: Tools): SceneTarget[] => {
+  const keysRev = get().keysRev;
+  if (cachedTargetsTools === sceneTools && cachedTargetsKeysRev === keysRev) {
+    return cachedTargetsList;
+  }
   const p = sceneTools.placed;
-  return [
-    ...(sceneTools.targets ?? []),
-    ...Object.keys(placedData()).flatMap((name) => {
-      const object = p?.objectOf(name);
-      return object && p
-        ? [
-            {
-              id: `placed:${name}`,
-              title: name,
-              objects: [object],
-              rows: [{ edit: p.key, path: [name, "keys"] }],
-            },
-          ]
-        : [];
-    }),
-  ];
+  const list: SceneTarget[] = [...(sceneTools.targets ?? [])];
+  if (p) {
+    for (const name of Object.keys(placedData())) {
+      const object = p.objectOf(name);
+      if (object) {
+        list.push({
+          id: `placed:${name}`,
+          title: name,
+          objects: [object],
+          rows: [{ edit: p.key, path: [name, "keys"] }],
+        });
+      }
+    }
+  }
+  cachedTargetsTools = sceneTools;
+  cachedTargetsKeysRev = keysRev;
+  cachedTargetsList = list;
+  return list;
 };
 export const selectTarget = (target: SceneTarget | null, additive = false) => {
   if (!target) {
@@ -329,18 +340,51 @@ export const selectTarget = (target: SceneTarget | null, additive = false) => {
       : [ref],
   );
 };
+let observedCanvas: HTMLCanvasElement | null = null;
+let cachedCanvasWidth = 0;
+let canvasResizeObserver: ResizeObserver | null = null;
+const getCanvasClientWidth = (canvas: HTMLCanvasElement): number => {
+  if (observedCanvas !== canvas) {
+    canvasResizeObserver?.disconnect();
+    observedCanvas = canvas;
+    cachedCanvasWidth = canvas.clientWidth;
+    if (typeof ResizeObserver !== "undefined") {
+      canvasResizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        const w = entry?.contentRect.width;
+        if (typeof w === "number" && w > 0) cachedCanvasWidth = w;
+      });
+      canvasResizeObserver.observe(canvas);
+    }
+  }
+  if (cachedCanvasWidth <= 0) cachedCanvasWidth = canvas.clientWidth;
+  return cachedCanvasWidth;
+};
+let hadOverlay = false;
+
 export const drawGizmo = (sceneTools = S.tools) => {
   if (!sceneTools) return;
-  const { clean, mirror } = get().preview;
+  const state = get();
+  const { clean, mirror } = state.preview;
   if (gizmo) {
     gizmo.enabled = !clean && !mirror;
     gizmo.camera = sceneTools.camera;
   }
   if (clean || mirror) return;
-  if (!gizmo?.dragging && get().keyPicks.length) attach(false);
-  const all = targets(sceneTools),
-    name = get().object;
-  const selected = targetsForKeys(all, get().keyPicks, files);
+  const keyPicks = state.keyPicks;
+  const name = state.object;
+  if (!gizmo?.dragging && keyPicks.length) attach(false);
+  if (!gizmo?.object && !hovered && !name && keyPicks.length === 0) {
+    if (hadOverlay) {
+      for (const box of boxes.values()) box.visible = false;
+      hoverBox.visible = false;
+      showPath(sceneTools.placed ?? null, null, state.keysRev);
+      hadOverlay = false;
+    }
+    return;
+  }
+  const all = targets(sceneTools);
+  const selected = targetsForKeys(all, keyPicks, files);
   const own = name ? all.find((t) => t.id === `placed:${name}`) : null;
   if (own && !selected.includes(own)) selected.push(own);
   for (const box of boxes.values()) box.visible = false;
@@ -356,11 +400,16 @@ export const drawGizmo = (sceneTools = S.tools) => {
   const h = all.find((t) => t.id === hovered && !selected.includes(t));
   if (h) fitBox(hoverBox, h.objects);
   else hoverBox.visible = false;
-  showPath(sceneTools.placed ?? null, own ? name : null, get().keysRev);
+  showPath(sceneTools.placed ?? null, own ? name : null, state.keysRev);
+  if (!gizmo?.object && selected.length === 0 && !hoverBox.visible && !path.visible) {
+    hadOverlay = false;
+    return;
+  }
   const r = sceneTools.renderer;
   if (!r) return;
+  hadOverlay = true;
   boxMaterial.linewidth = hoverMaterial.linewidth =
-    r.domElement.width / Math.max(1, S.el.canvas.clientWidth);
+    r.domElement.width / Math.max(1, getCanvasClientWidth(S.el.canvas));
   if (gizmo) gizmo.camera = sceneTools.camera;
   const auto = r.autoClear;
   r.autoClear = false;
@@ -368,8 +417,12 @@ export const drawGizmo = (sceneTools = S.tools) => {
   r.render(overlay, sceneTools.camera);
   r.autoClear = auto;
 };
+const hasTargets = (sceneTools: Tools) =>
+  Boolean(sceneTools.targets?.length) ||
+  (Boolean(sceneTools.placed) && Object.keys(placedData()).length > 0);
 export const pickAt = (x: number, y: number) => {
-  return S.tools ? hitTarget(S.tools.scene, S.tools.camera, targets(S.tools), x, y) : null;
+  if (!S.tools || !hasTargets(S.tools)) return null;
+  return hitTarget(S.tools.scene, S.tools.camera, targets(S.tools), x, y);
 };
 
 export const dropPoint = (x: number, y: number, hitWorld?: number[]) => {

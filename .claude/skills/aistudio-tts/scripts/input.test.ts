@@ -23,7 +23,8 @@ test("TTS URLs are limited to the AI Studio speech workspace and selected speech
   expect(() => speechUrl("gemini-3.8-flash-tts", "../library")).toThrow("account");
   expect(validateBackend(undefined)).toBe("web");
   expect(validateBackend("api")).toBe("api");
-  expect(() => validateBackend("other")).toThrow(/web or api/i);
+  expect(validateBackend("auto")).toBe("auto");
+  expect(() => validateBackend("other")).toThrow(/web, api, or auto/i);
 });
 
 test("a screenplay preserves inline expressions, Vietnamese text, and an empty optional style", () => {

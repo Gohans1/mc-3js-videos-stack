@@ -58,18 +58,33 @@ export const exportStill = async () => {
     place = await pickPlace(`${S.film}_${stamp(t).replace(":", "-")}`);
   if (!place) return;
   const { buildFinal, captureFinalFrame } = await import("./render");
-  await buildFinal();
+  try {
+    await buildFinal();
+  } catch (error) {
+    say(
+      `Could not build the still frame: ${error instanceof Error ? error.message : String(error)}`,
+      6000,
+    );
+    return;
+  }
   if (S.t !== t) {
     say("The playhead moved before the frame was drawn: export it again");
     return;
   }
-  const c = document.createElement("canvas");
+  let sourceCanvas: HTMLCanvasElement | null = null;
   await captureFinalFrame(t, (from) => {
-    c.width = from.width;
-    c.height = from.height;
-    c.getContext("2d")!.drawImage(from, 0, 0);
+    sourceCanvas = from;
   });
-  const blob = await new Promise<Blob | null>((done) => c.toBlob(done, place.format, 0.95));
+  const encodedCanvas = sourceCanvas as HTMLCanvasElement | null;
+  if (!encodedCanvas) {
+    say("Couldn't export the still frame: nothing was rendered");
+    return;
+  }
+  const width = encodedCanvas.width;
+  const height = encodedCanvas.height;
+  const blob = await new Promise<Blob | null>((done) =>
+    encodedCanvas.toBlob(done, place.format, 0.95),
+  );
   if (!blob) {
     say("Couldn't export the still frame: the browser couldn't encode it");
     return;
@@ -80,5 +95,5 @@ export const exportStill = async () => {
     say("Couldn't export the still frame: the file couldn't be written");
     return;
   }
-  say(`Still frame exported (${c.width}×${c.height}, ${stamp(t)})`);
+  say(`Still frame exported (${width}×${height}, ${stamp(t)})`);
 };

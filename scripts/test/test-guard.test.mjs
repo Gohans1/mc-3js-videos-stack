@@ -125,10 +125,16 @@ describe("mc-test oxlint rules", () => {
       writeFileSync(
         bunOk,
         [
-          `import { describe, expect, test } from "bun:test";`,
+          `import { describe, expect, mock, test } from "bun:test";`,
           `import { readFileSync } from "node:fs";`,
           `import { join } from "node:path";`,
+          `mock.module("../app/sound/worklet.ts?worker&url", () => ({ default: "" }));`,
           `describe.skipIf(process.platform === "win32")("good", () => {`,
+          `  test("stubs fake timer handle cleanly", () => {`,
+          `    const fakeWin = { setInterval() { return setInterval(() => {}, 1000); } };`,
+          `    expect(typeof fakeWin.setInterval).toBe("function");`,
+          `    expect(1 + 1).toBe(2);`,
+          `  });`,
           `  test("reads temp dir output and fixture", () => {`,
           `    const tmpOut = readFileSync(join(tmpDir, "state.json"), "utf8");`,
           `    const fixture = readFileSync(join(import.meta.dirname, "fixtures/cam.json"), "utf8");`,

@@ -375,24 +375,46 @@ export const faceFrame = (root, head) => {
   return { px, localPx, up, right, add, box, isVisible, onVisible, setVisible };
 };
 
-const makeFace = ({ px, localPx, up, right, add }, skin, glow = 0.08, faceColors = null) => {
-  const sampleFaceColors = (skinCtx) => {
-    const s = Math.max(1, Math.round(skinCtx.canvas.width / 64));
-    const patch = skinCtx.getImageData(8 * s, 8 * s, 8 * s, 8 * s).data;
-    const stride = 8 * s;
-    const pix = (x, y) => {
-      const i = (y * s * stride + x * s) * 4;
-      return new THREE.Color(`rgb(${patch[i]},${patch[i + 1]},${patch[i + 2]})`);
-    };
-    const skinCol = pix(1, 5);
+const makeFace = (
+  { px, localPx, up, right, add },
+  skin,
+  glow = 0.08,
+  faceColors = null,
+  initialPixels = null,
+) => {
+  const sampleFaceColors = (skinCtx, pixels = null) => {
+    if (faceColors?.lid && faceColors?.iris && faceColors?.brow && faceColors?.mouth) {
+      return {
+        lidCol: faceColors.lid.clone(),
+        irisCol: faceColors.iris.clone(),
+        browCol: faceColors.brow.clone(),
+        mouthCol: faceColors.mouth.clone(),
+      };
+    }
+    const w = skinCtx.canvas.width;
+    const s = Math.max(1, Math.round(w / 64));
+    let pix;
+    if (pixels) {
+      pix = (x, y) => {
+        const i = ((8 + y) * s * w + (8 + x) * s) * 4;
+        return new THREE.Color(`rgb(${pixels[i]},${pixels[i + 1]},${pixels[i + 2]})`);
+      };
+    } else {
+      const patch = skinCtx.getImageData(8 * s, 8 * s, 8 * s, 8 * s).data;
+      const stride = 8 * s;
+      pix = (x, y) => {
+        const i = (y * s * stride + x * s) * 4;
+        return new THREE.Color(`rgb(${patch[i]},${patch[i + 1]},${patch[i + 2]})`);
+      };
+    }
     return {
-      lidCol: faceColors?.lid ? faceColors.lid.clone() : skinCol.clone().multiplyScalar(0.9),
+      lidCol: faceColors?.lid ? faceColors.lid.clone() : pix(1, 5).multiplyScalar(0.9),
       irisCol: faceColors?.iris ? faceColors.iris.clone() : pix(2, 4),
       browCol: faceColors?.brow ? faceColors.brow.clone() : pix(3, 0).multiplyScalar(0.75),
       mouthCol: faceColors?.mouth ? faceColors.mouth.clone() : pix(3, 6).multiplyScalar(0.35),
     };
   };
-  const initCol = sampleFaceColors(skin);
+  const initCol = sampleFaceColors(skin, initialPixels);
   const at = (o, base, x, y) =>
     o.position
       .copy(base)
@@ -448,8 +470,8 @@ const makeFace = ({ px, localPx, up, right, add }, skin, glow = 0.08, faceColors
   const mouthMat = layer(flat(initCol.mouthCol, 0), 0),
     teethMat = layer(flat("#efeee4", whiteGlow), 1),
     tongueMat = layer(flat("#b9534f", 0.1), 1);
-  const recolor = (skinCtx) => {
-    const next = sampleFaceColors(skinCtx);
+  const recolor = (skinCtx, pixels = null) => {
+    const next = sampleFaceColors(skinCtx, pixels);
     iris.color.copy(next.irisCol);
     iris.emissive.copy(next.irisCol);
     lid.color.copy(next.lidCol);
@@ -590,20 +612,23 @@ const hideSkinParts = (ctx, shown) => {
         for (const [x, y, w, h] of skinRects(ctx, SKIN_UV[k])) ctx.clearRect(x, y, w, h);
 };
 
-const paintFacePixels = (ctx, baseCtx, f) => {
+const paintFacePixels = (ctx, basePixels, baseWidth, f) => {
   if (!f.colour) return;
-  const s = Math.max(1, Math.round(baseCtx.canvas.width / 64));
-  const d = baseCtx.getImageData(9 * s, 11 * s, 1, 1).data;
+  const s = Math.max(1, Math.round(baseWidth / 64));
+  const idx = (11 * s * baseWidth + 9 * s) * 4;
+  const r = basePixels[idx];
+  const g = basePixels[idx + 1];
+  const b = basePixels[idx + 2];
   for (let y = 0; y < 8; y++)
     for (let x = 0; x < 8; x++) {
       const k = f.colour(x, y);
       if (k == null) continue;
-      ctx.fillStyle = `rgb(${(d[0] * k) | 0},${(d[1] * k) | 0},${(d[2] * k) | 0})`;
+      ctx.fillStyle = `rgb(${(r * k) | 0},${(g * k) | 0},${(b * k) | 0})`;
       ctx.fillRect((8 + x) * s, (8 + y) * s, s, s);
     }
 };
 
-export const centroidUv = (m) => {
+export const centroidUv = (m, actorHurt?: { value: number }) => {
   const cen = (c) => c.replace(/varying vec2 (vMapUv|vEmissiveMapUv)/g, "centroid varying vec2 $1");
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace(
@@ -614,8 +639,17 @@ export const centroidUv = (m) => {
       "#include <uv_pars_fragment>",
       cen(THREE.ShaderChunk.uv_pars_fragment),
     );
+    if (actorHurt) {
+      s.uniforms.actorHurt = actorHurt;
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float actorHurt;")
+        .replace(
+          "#include <color_fragment>",
+          "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.0, 0.0), actorHurt);",
+        );
+    }
   };
-  m.customProgramCacheKey = () => "centroid-uv";
+  m.customProgramCacheKey = () => actorHurt ? "centroid-uv-hurt" : "centroid-uv";
   return m;
 };
 
@@ -657,10 +691,17 @@ export async function makePlayer(
   baseCanvas.height = img.height;
   const baseCtx = baseCanvas.getContext("2d", { willReadFrequently: true });
   baseCtx.drawImage(img, 0, 0);
-  const canvas = document.createElement("canvas");
-  canvas.width = img.width;
-  canvas.height = img.height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let basePixels = null;
+  const readBasePixels = () =>
+    (basePixels ??= baseCtx.getImageData(0, 0, baseCanvas.width, baseCanvas.height).data);
+  const workCanvas = document.createElement("canvas");
+  workCanvas.width = img.width;
+  workCanvas.height = img.height;
+  const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+  const texCanvas = document.createElement("canvas");
+  texCanvas.width = img.width;
+  texCanvas.height = img.height;
+  const texCtx = texCanvas.getContext("2d");
   const skinTex = (c) => {
     const t = new THREE.CanvasTexture(c);
     Object.assign(t, {
@@ -677,33 +718,45 @@ export async function makePlayer(
   let tint = null,
     shown = null,
     gameFace = null;
-  let liveMap = skinTex(canvas);
+  let liveMap = skinTex(texCanvas);
   const redrawSkin = () => {
     const f = FACES.find((x) => x.id === faceId);
-    ctx.save?.();
+    workCtx.save?.();
     try {
-      if ("globalAlpha" in ctx) ctx.globalAlpha = 1;
-      if ("globalCompositeOperation" in ctx) ctx.globalCompositeOperation = "source-over";
-      ctx.clearRect?.(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(baseCanvas, 0, 0);
-      if (f?.colour) paintFacePixels(ctx, baseCtx, f);
-      if (tint) tintSkin(ctx, tint);
+      if ("globalAlpha" in workCtx) workCtx.globalAlpha = 1;
+      if ("globalCompositeOperation" in workCtx) workCtx.globalCompositeOperation = "source-over";
+      workCtx.clearRect?.(0, 0, workCanvas.width, workCanvas.height);
+      workCtx.drawImage(baseCanvas, 0, 0);
+      if (f?.colour) paintFacePixels(workCtx, readBasePixels(), baseCanvas.width, f);
+      if (tint) tintSkin(workCtx, tint);
       if (overlayFn) {
-        ctx.save?.();
+        workCtx.save?.();
         try {
-          if ("globalAlpha" in ctx) ctx.globalAlpha = 1;
-          if ("globalCompositeOperation" in ctx) ctx.globalCompositeOperation = "source-over";
-          overlayFn(ctx, canvas.width, canvas.height);
+          if ("globalAlpha" in workCtx) workCtx.globalAlpha = 1;
+          if ("globalCompositeOperation" in workCtx) workCtx.globalCompositeOperation = "source-over";
+          overlayFn(workCtx, workCanvas.width, workCanvas.height);
         } finally {
-          ctx.restore?.();
+          workCtx.restore?.();
         }
       }
-      if (shown) hideSkinParts(ctx, shown);
+      if (shown) hideSkinParts(workCtx, shown);
     } finally {
-      ctx.restore?.();
+      workCtx.restore?.();
+    }
+    texCtx.save?.();
+    try {
+      if ("globalAlpha" in texCtx) texCtx.globalAlpha = 1;
+      if ("globalCompositeOperation" in texCtx) texCtx.globalCompositeOperation = "source-over";
+      texCtx.clearRect?.(0, 0, texCanvas.width, texCanvas.height);
+      texCtx.drawImage(workCanvas, 0, 0);
+    } finally {
+      texCtx.restore?.();
     }
     liveMap.needsUpdate = true;
-    gameFace?.recolor(ctx);
+    if (gameFace && faceId !== "skin") {
+      const unmodified = !tint && !overlayFn && !f?.colour && !shown;
+      gameFace.recolor(workCtx, unmodified ? readBasePixels() : null);
+    }
   };
   redrawSkin();
   const look = {
@@ -747,8 +800,16 @@ export async function makePlayer(
       C,
       Ci,
       qCi: bone.quaternion.clone().multiply(Ci),
+      inverseBind: bone.matrixWorld.clone().invert(),
     };
   }
+  const bindAccessory = (part, object) => {
+    const bone = b[part];
+    if (!bone) throw new Error(`bindAccessory: no player bone "${part}"`);
+    object.applyMatrix4(rest[part].inverseBind);
+    bone.add(object);
+    return object;
+  };
   b.root.parent.updateWorldMatrix(true, false);
   const rootIn = new THREE.Matrix3().setFromMatrix4(
     new THREE.Matrix4().copy(b.root.parent.matrixWorld).invert(),
@@ -756,7 +817,15 @@ export async function makePlayer(
   const restFaceFrame = faceFrame(rig, b.head);
   const ensureGameFace = () => {
     if (gameFace) return gameFace;
-    gameFace = makeFace(restFaceFrame, ctx, glow, savedFaceColors);
+    const f = FACES.find((x) => x.id === faceId);
+    const unmodified = !tint && !overlayFn && !f?.colour && !shown;
+    gameFace = makeFace(
+      restFaceFrame,
+      workCtx,
+      glow,
+      savedFaceColors,
+      unmodified ? readBasePixels() : null,
+    );
     gameFace.show(!shown || shown.has("head"));
     return gameFace;
   };
@@ -791,11 +860,16 @@ export async function makePlayer(
     } finally {
       baseCtx.restore?.();
     }
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    basePixels = null;
+    if (workCanvas.width !== w || workCanvas.height !== h) {
+      workCanvas.width = w;
+      workCanvas.height = h;
+    }
+    if (texCanvas.width !== w || texCanvas.height !== h) {
+      texCanvas.width = w;
+      texCanvas.height = h;
       const prevMap = liveMap;
-      liveMap = skinTex(canvas);
+      liveMap = skinTex(texCanvas);
       for (const m of [inner, outer]) {
         m.map = m.emissiveMap = liveMap;
         m.needsUpdate = true;
@@ -1014,7 +1088,11 @@ export async function makePlayer(
     return out;
   };
   const parentTurnLocal = (k, inv) => localQuat(b[k].parent, inv, Q).multiply(parentRest[k]);
-  const armTo = (sd, target, pole = null) => {
+  const armTo = (
+    sd: "L" | "R",
+    target: THREE.Vector3,
+    pole: readonly [number, number, number] | null = null,
+  ) => {
     const { L1, L2 } = ARM[sd],
       k = `ua${sd}`;
     b[k].updateWorldMatrix(true, false);
@@ -1184,6 +1262,7 @@ export async function makePlayer(
     handR: hand,
     handL,
     holdProp,
+    bindAccessory,
     armTo,
     legTo,
     soleAt,
@@ -1193,7 +1272,7 @@ export async function makePlayer(
       return legReachNow();
     },
     headTo,
-    skin: ctx,
+    skin: texCtx,
     setSkin,
     paintSkinOverlay,
     eyeWhite,

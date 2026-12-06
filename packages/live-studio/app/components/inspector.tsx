@@ -749,8 +749,18 @@ export function SliderRow({
   const pos = (v: number) => (log ? Math.log2(v) : v),
     at = (p: number) => (log ? Math.round(2 ** p / step) * step : p);
   const start = useRef<{ snapshot: string; restore: (s: string) => void } | null>(null);
+  const raf = useRef<number | null>(null);
+  const pending = useRef<{ value: number; run: (v: number) => void } | null>(null);
+  const clearPending = () => {
+    if (raf.current !== null) {
+      cancelAnimationFrame(raf.current);
+      raf.current = null;
+    }
+    pending.current = null;
+  };
   useEffect(
     () => () => {
+      clearPending();
       if (start.current !== null) {
         start.current.restore(start.current.snapshot);
         start.current = null;
@@ -758,11 +768,25 @@ export function SliderRow({
     },
     [],
   );
+  const flushPreview = () => {
+    raf.current = null;
+    const next = pending.current;
+    pending.current = null;
+    if (next && start.current !== null) next.run(next.value);
+  };
   const previewLive = (v: number) => {
+    const first = start.current === null;
     start.current ??= { snapshot: doc.snapshot(), restore: doc.restore };
-    preview(v);
+    if (first) {
+      clearPending();
+      preview(v);
+      return;
+    }
+    pending.current = { value: v, run: preview };
+    if (raf.current === null) raf.current = requestAnimationFrame(flushPreview);
   };
   const cancelLive = () => {
+    clearPending();
     if (start.current !== null) {
       start.current.restore(start.current.snapshot);
       start.current = null;
@@ -862,6 +886,7 @@ export function SaveStatus({
   state,
   idleText = "All changes saved",
   failText = "Not saved. Retrying…",
+  pendingText = "Unconfirmed (preview only)",
   idleTone = "muted",
   hideWhenIdle = false,
   className,
@@ -869,6 +894,7 @@ export function SaveStatus({
   state: SaveState;
   idleText?: string;
   failText?: string;
+  pendingText?: string;
   idleTone?: "muted" | "ok";
   hideWhenIdle?: boolean;
   className?: string;
@@ -880,7 +906,7 @@ export function SaveStatus({
       : state === "fail"
         ? failText
         : state === "pending"
-          ? "Unconfirmed (preview only)"
+          ? pendingText
           : idleText;
   return (
     <span

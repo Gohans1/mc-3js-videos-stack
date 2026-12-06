@@ -30,7 +30,7 @@ import {
   dismissAiNotice,
   findExistingLesson,
   LESSON_NAME,
-  type LessonFile,
+  lessonFilesWithDrafts,
   lessons,
   type LessonScope,
   type LessonScopeFilter,
@@ -39,7 +39,6 @@ import {
   newLesson,
   openLesson,
   openLessonFolder,
-  parseLessonKey,
   setScopeFilter,
   useLessons,
 } from "./lessons";
@@ -215,10 +214,10 @@ function LessonDeckPanel({
   const allCount = useMemo(() => files.filter((f) => f.scope === "all").length, [files]);
   const hasProject = Boolean(projectDir);
   const activeFilter: LessonScopeFilter = hasProject || filmCount > 0 ? scopeFilter : "both";
-  const scopedFiles = useMemo(
-    () => (activeFilter === "both" ? files : files.filter((f) => f.scope === activeFilter)),
-    [files, activeFilter],
-  );
+  const scopedFiles = useMemo(() => {
+    const listed = lessonFilesWithDrafts(files, edits);
+    return activeFilter === "both" ? listed : listed.filter((f) => f.scope === activeFilter);
+  }, [files, edits, activeFilter]);
   const isSearching = query.trim().length > 0;
   const searchMatches = useMemo(
     () => (isSearching ? filterLessons(scopedFiles, query) : null),
@@ -232,24 +231,17 @@ function LessonDeckPanel({
     );
   }, [searchMatches]);
 
-  const pendingFile = useMemo<LessonFile | null>(() => {
-    if (!open || files.some((f) => f.key === open) || !(open in edits)) return null;
-    const { scope, path } = parseLessonKey(open);
-    return { key: open, scope, path, tag: "", text: edits[open]!.text };
-  }, [open, files, edits]);
-
   const trail = useMemo(
     () =>
       buildLessonTrail({
         files: scopedFiles,
         folder,
         openKey: open,
-        pendingFile,
         seen,
         edits,
         lit,
       }),
-    [scopedFiles, folder, open, pendingFile, seen, edits, lit],
+    [scopedFiles, folder, open, seen, edits, lit],
   );
 
   const searchColumn = useMemo<LessonColumn | null>(() => {

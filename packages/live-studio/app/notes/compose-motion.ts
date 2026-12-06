@@ -168,6 +168,7 @@ interface StageComposerBoxInput {
   cardSize: { width: number; height: number };
   pad?: number;
   pinGap?: number;
+  preferGutter?: boolean;
   offset?: { dx: number; dy: number };
 }
 
@@ -185,6 +186,7 @@ export function computeStageComposerPos({
   cardSize,
   pad = 8,
   pinGap = 24,
+  preferGutter = true,
   offset,
 }: StageComposerBoxInput): StageComposerPlacement {
   const viewW = Math.max(1, viewSize.width || stageRect.width);
@@ -194,8 +196,8 @@ export function computeStageComposerPos({
   const px = stageRect.left + anchor.x * stageRect.width;
   const py = stageRect.top + anchor.y * stageRect.height;
 
-  const rightGutter = viewW - (stageRect.left + stageRect.width);
-  const leftGutter = stageRect.left;
+  const rightGutter = preferGutter ? viewW - (stageRect.left + stageRect.width) : 0;
+  const leftGutter = preferGutter ? stageRect.left : 0;
   const maxLeft = Math.max(pad, viewW - cardW - pad);
   const maxTop = Math.max(pad, viewH - cardH - pad);
 

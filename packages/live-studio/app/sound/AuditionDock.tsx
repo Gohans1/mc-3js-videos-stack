@@ -16,7 +16,6 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import type { SharedVoiceEntry } from "../../src/voice-library.mjs";
@@ -45,11 +44,15 @@ import {
 import {
   addClip,
   auditionTarget,
+  familyItemsOf,
+  itemOf,
   kindOf,
   type LibraryItem,
   listen,
   listening,
   listenUrl,
+  loadPeaks,
+  peaksOf,
   stopAudition,
   subscribeAudition,
 } from "./sound";
@@ -57,6 +60,7 @@ import {
   focusVoiceTake,
   listenVoiceFile,
   resolveVoiceTakeTarget,
+  useVoiceSync,
   voiceAuditionId,
 } from "./voice-client";
 import {
@@ -66,22 +70,44 @@ import {
   voiceTitle,
 } from "./voice-library-view";
 import {
-  importRemoteHistoryTask,
-  openCastingVoice,
-  openFilmTakeRemix,
-  patchPlaygroundItem,
-  selectPlaygroundUid,
-  setPlaygroundSubTab,
-  setPlaygroundWorkbenchOpen,
-  togglePlaygroundVoiceFavorite,
-  useVoicePlaygroundSelector,
-} from "./voice-playground-client";
+  importVoicePlaygroundRemoteHistoryTask,
+  loadVoicePlaygroundRecordingWaveform,
+  openPlaygroundCastingVoice,
+  openPlaygroundFilmTakeRemix,
+  patchVoicePlaygroundItem,
+  selectVoicePlaygroundUid,
+  setVoicePlaygroundSubTab,
+  setVoicePlaygroundWorkbenchOpen,
+  toggleVoicePlaygroundFavorite,
+  useVoicePlaygroundLazySelector,
+} from "./voice-playground-state";
 import {
   isSafeAudioUrl,
   parseVoicePreviewTarget,
   playgroundAudioUrl,
-} from "./voice-playground-view";
+} from "./voice-preview-utils";
 import { parseTakeScript, shortTryLabel, voiceActorTitle, type VoiceTakeItem } from "./voice-view";
+
+function VoiceTakeJumpButton({ take }: { take: VoiceTakeItem }) {
+  useVoiceSync();
+  useStudio((s) => s.soundRev);
+  useStudio((s) => s.timingRev);
+  if (resolveVoiceTakeTarget(take) === null) return null;
+  return (
+    <Tip label="Select phrase on timeline">
+      <Button
+        variant="secondary"
+        size="sm"
+        className="flex-none pointer-coarse:min-h-9"
+        aria-label={`Jump to take ${take.id} on timeline`}
+        onClick={() => focusVoiceTake(take)}
+      >
+        <Crosshair className="size-3" />
+        <span className="@max-[360px]:sr-only">Jump</span>
+      </Button>
+    </Tip>
+  );
+}
 
 interface DockOption {
   key: string;
@@ -206,22 +232,21 @@ function DockFrame({
       )}
     >
       <div className="flex items-center gap-2">
-        <Tip label={playLabel}>
-          <Button
-            variant="cover"
-            size="icon-lg"
-            className="pointer-coarse:size-10"
-            aria-pressed={isPlaying}
-            aria-label={playAriaLabel}
-            onClick={onTogglePlay}
-          >
-            {isPlaying ? (
-              <Pause className="fill-current" />
-            ) : (
-              <Play className="translate-x-[0.5px] fill-current" />
-            )}
-          </Button>
-        </Tip>
+        <Button
+          variant="cover"
+          size="icon-lg"
+          className="pointer-coarse:size-10"
+          title={playLabel}
+          aria-pressed={isPlaying}
+          aria-label={playAriaLabel}
+          onClick={onTogglePlay}
+        >
+          {isPlaying ? (
+            <Pause className="fill-current" />
+          ) : (
+            <Play className="translate-x-[0.5px] fill-current" />
+          )}
+        </Button>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-ui text-foreground truncate leading-tight font-medium">
             {title}
@@ -230,17 +255,16 @@ function DockFrame({
             {subtitle}
           </span>
         </div>
-        <Tip label="Stop preview">
-          <Button
-            variant="tool"
-            size="icon-sm"
-            className="pointer-coarse:size-9"
-            aria-label="Stop preview"
-            onClick={onStop}
-          >
-            <X />
-          </Button>
-        </Tip>
+        <Button
+          variant="tool"
+          size="icon-sm"
+          className="pointer-coarse:size-9"
+          title="Stop preview"
+          aria-label="Stop preview"
+          onClick={onStop}
+        >
+          <X />
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
       {options}
@@ -275,7 +299,7 @@ const playgroundVoiceAsShared = (v: PlaygroundVoiceOption): SharedVoiceEntry => 
 });
 
 function NativeVoiceFavorite({ voice }: { voice: PlaygroundVoiceOption }) {
-  const favorite = useVoicePlaygroundSelector(
+  const favorite = useVoicePlaygroundLazySelector(
     (state) =>
       state.favoriteVoices.some(
         (saved) =>
@@ -283,6 +307,7 @@ function NativeVoiceFavorite({ voice }: { voice: PlaygroundVoiceOption }) {
           (saved.provider ?? "elevenlabs") === (voice.provider ?? "elevenlabs") &&
           (saved.connection ?? "genvoice") === (voice.connection ?? "genvoice"),
       ),
+    false,
     false,
   );
   const [saving, setSaving] = useState(false);
@@ -297,7 +322,7 @@ function NativeVoiceFavorite({ voice }: { voice: PlaygroundVoiceOption }) {
       onClick={async () => {
         setSaving(true);
         try {
-          await togglePlaygroundVoiceFavorite(voice, !favorite);
+          await toggleVoicePlaygroundFavorite(voice, !favorite);
         } finally {
           setSaving(false);
         }
@@ -316,6 +341,7 @@ export function AuditionDock({
   variantCursor,
   copiedId,
   sticky = false,
+  showSoundFavorite = true,
   onSelectVariant,
   onAdvanceVariant,
   onCopyVoiceId,
@@ -329,6 +355,7 @@ export function AuditionDock({
   variantCursor: Readonly<Record<string, number>>;
   copiedId: string | null;
   sticky?: boolean;
+  showSoundFavorite?: boolean;
   onSelectVariant: (groupKey: string, index: number) => void;
   onAdvanceVariant: (groupKey: string, nextIndex: number) => void;
   onCopyVoiceId: (voice: SharedVoiceEntry) => void;
@@ -340,18 +367,21 @@ export function AuditionDock({
   const activeTarget = targetNow || now;
   const isPlaygroundTarget = activeTarget.startsWith("pg:");
   const pgId = isPlaygroundTarget ? activeTarget.slice(3) : "";
-  const pgItem = useVoicePlaygroundSelector(
+  const pgItem = useVoicePlaygroundLazySelector(
     (s) => (pgId ? (s.items.find((x) => x.id === pgId) ?? null) : null),
+    null,
     isPlaygroundTarget,
   );
   const isRemotePgTarget = activeTarget.startsWith("pg-remote:");
   const pgRemoteId = isRemotePgTarget ? activeTarget.slice(10) : "";
-  const pgRemoteEntry = useVoicePlaygroundSelector(
+  const pgRemoteEntry = useVoicePlaygroundLazySelector(
     (s) => (pgRemoteId ? (s.remoteHistory.items.find((x) => x.id === pgRemoteId) ?? null) : null),
+    null,
     isRemotePgTarget,
   );
-  const pgRemoteBusy = useVoicePlaygroundSelector(
+  const pgRemoteBusy = useVoicePlaygroundLazySelector(
     (s) => (isRemotePgTarget ? s.busyAction === `import:${pgRemoteId}` : false),
+    false,
     isRemotePgTarget,
   );
   const gvTarget = parseVoicePreviewTarget(activeTarget);
@@ -364,7 +394,7 @@ export function AuditionDock({
       gvProvider !== "elevenlabs" ||
       !voices.some((v) => v.id === gvId)),
   );
-  const pgPreviewVoice = useVoicePlaygroundSelector(
+  const pgPreviewVoice = useVoicePlaygroundLazySelector(
     (s) =>
       gvId
         ? ([
@@ -379,9 +409,11 @@ export function AuditionDock({
               (v.provider ?? "elevenlabs") === gvProvider,
           ) ?? null)
         : null,
+    null,
     gvCatalogMissing,
   );
   const [soundInfoOpen, setSoundInfoOpen] = useState(false);
+  const [soundInfoMounted, setSoundInfoMounted] = useState(false);
   const soundInfoRef = useRef<HTMLDivElement>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -486,7 +518,7 @@ export function AuditionDock({
                 className="flex-none pointer-coarse:min-h-9"
                 aria-label={`Open ${displayName} in Playground`}
                 onClick={() =>
-                  openCastingVoice(
+                  openPlaygroundCastingVoice(
                     pgPreviewVoice ?? {
                       id: voice.id,
                       name: displayName,
@@ -560,7 +592,7 @@ export function AuditionDock({
                 className="pointer-coarse:size-10"
                 aria-pressed={item.favorite}
                 aria-label={`Favorite ${item.title}`}
-                onClick={() => void patchPlaygroundItem(item.id, { favorite: !item.favorite })}
+                onClick={() => void patchVoicePlaygroundItem(item.id, { favorite: !item.favorite })}
               >
                 <Star className={cn(item.favorite && "fill-current")} />
               </Button>
@@ -571,9 +603,9 @@ export function AuditionDock({
                 size="sm"
                 className="flex-none pointer-coarse:min-h-9"
                 onClick={() => {
-                  selectPlaygroundUid(activeTarget);
-                  setPlaygroundSubTab("inspect");
-                  setPlaygroundWorkbenchOpen(true);
+                  selectVoicePlaygroundUid(activeTarget);
+                  setVoicePlaygroundSubTab("inspect");
+                  setVoicePlaygroundWorkbenchOpen(true);
                 }}
               >
                 <Sparkles className="size-3" />
@@ -588,6 +620,7 @@ export function AuditionDock({
             label={item.title}
             fallbackSeconds={item.durationSeconds}
             kind="sfx"
+            waveform={() => loadVoicePlaygroundRecordingWaveform(item)}
             flush
           />
         }
@@ -622,7 +655,7 @@ export function AuditionDock({
               size="sm"
               className="flex-none pointer-coarse:min-h-9"
               disabled={!canArchive}
-              onClick={() => void importRemoteHistoryTask(r.id, r.kind)}
+              onClick={() => void importVoicePlaygroundRemoteHistoryTask(r.id, r.kind)}
             >
               {pgRemoteBusy
                 ? "Saving…"
@@ -639,12 +672,12 @@ export function AuditionDock({
                 className="flex-none pointer-coarse:min-h-9"
                 onClick={() => {
                   if (r.importedItemId) {
-                    selectPlaygroundUid(`pg:${r.importedItemId}`);
-                    setPlaygroundSubTab("inspect");
+                    selectVoicePlaygroundUid(`pg:${r.importedItemId}`);
+                    setVoicePlaygroundSubTab("inspect");
                   } else {
-                    setPlaygroundSubTab("remote");
+                    setVoicePlaygroundSubTab("remote");
                   }
-                  setPlaygroundWorkbenchOpen(true);
+                  setVoicePlaygroundWorkbenchOpen(true);
                 }}
               >
                 <Sparkles className="size-3" />
@@ -752,27 +785,14 @@ export function AuditionDock({
         }
         actions={
           <>
-            {resolveVoiceTakeTarget(take) !== null && (
-              <Tip label="Select phrase on timeline">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="flex-none pointer-coarse:min-h-9"
-                  aria-label={`Jump to take ${take.id} on timeline`}
-                  onClick={() => focusVoiceTake(take)}
-                >
-                  <Crosshair className="size-3" />
-                  <span className="@max-[360px]:sr-only">Jump</span>
-                </Button>
-              </Tip>
-            )}
+            <VoiceTakeJumpButton take={take} />
             <Tip label="Remix take in GenVoice Playground">
               <Button
                 variant="secondary"
                 size="sm"
                 className="flex-none pointer-coarse:min-h-9"
                 aria-label={`Remix take ${take.id} in Playground`}
-                onClick={() => void openFilmTakeRemix(take)}
+                onClick={() => void openPlaygroundFilmTakeRemix(take)}
               >
                 <Sparkles className="size-3" />
                 <span className="@max-[360px]:sr-only">Remix</span>
@@ -813,10 +833,11 @@ export function AuditionDock({
     if (expandedGroup?.variants.some((v) => v.name === activeTarget)) {
       group = expandedGroup;
     } else {
-      const hit = libraryItems.find((x) => x.name === activeTarget);
+      const hit = itemOf(activeTarget) ?? libraryItems.find((x) => x.name === activeTarget);
       if (hit) {
-        const variants = siblingsOf(libraryItems, hit);
-        const list = variants.length ? variants : [hit];
+        const fam = familyItemsOf(hit.name);
+        const variants = fam.length ? fam : siblingsOf(libraryItems, hit);
+        const list = variants.length ? [...variants] : [hit];
         group = { key: hit.family || hit.name, primary: list[0], variants: list };
       }
     }
@@ -879,6 +900,7 @@ export function AuditionDock({
       render={
         <button
           type="button"
+          title="License & sound details"
           aria-label={`Details for ${popoverTitle}`}
           className={cn(
             "focus-visible:ring-ring studio-press inline-flex size-6 flex-none items-center justify-center rounded-md border transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:size-9 [&_svg]:pointer-events-none [&_svg]:size-3.5",
@@ -904,87 +926,95 @@ export function AuditionDock({
       subtitle={subtitle ? `${subtitle} · ${duration}` : duration}
       actions={
         <>
-          <DockFavoriteButton kind="sounds" id={starId} name={dockedTitle} />
-          <Popover open={soundInfoOpen} onOpenChange={setSoundInfoOpen}>
-            <Tooltip open={soundInfoOpen ? false : undefined}>
-              <TooltipTrigger render={soundDetailButton} />
-              <TooltipContent>License & sound details</TooltipContent>
-            </Tooltip>
-            <PopoverContent
-              align="end"
-              side="top"
-              variant="flush"
-              initialFocus={soundInfoRef}
-              className="w-[min(18.5rem,calc(100vw-1.5rem))] max-w-(--available-width)"
-            >
-              <div
-                ref={soundInfoRef}
-                tabIndex={-1}
-                className="bg-backdrop flex flex-col gap-2 rounded-lg p-2.5 shadow-(--shadow-float) outline-none"
+          {showSoundFavorite && <DockFavoriteButton kind="sounds" id={starId} name={dockedTitle} />}
+          <Popover
+            open={soundInfoOpen}
+            onOpenChange={(next) => {
+              if (next) setSoundInfoMounted(true);
+              setSoundInfoOpen(next);
+            }}
+          >
+            {soundDetailButton}
+            {soundInfoMounted && (
+              <PopoverContent
+                align="end"
+                side="top"
+                variant="flush"
+                initialFocus={soundInfoRef}
+                className="w-[min(18.5rem,calc(100vw-1.5rem))] max-w-(--available-width)"
               >
-                <div className="min-w-0">
-                  <p className="text-ui text-foreground leading-snug font-medium">{popoverTitle}</p>
-                  <p className="text-tag text-foreground/70 mt-0.5 leading-snug">
-                    {[soundCategory, soundOrigin, soundSrc, activeItem.license]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                {activeItem.for && (
-                  <p className="text-tag text-foreground/85 leading-relaxed">{activeItem.for}</p>
-                )}
-                {activeItem.contentId && (
-                  <div className="flex items-start gap-1.5">
-                    <Badge variant="claim" className="flex-none">
-                      Content ID
-                    </Badge>
-                    <p className="text-tag text-foreground/75 leading-snug">{CONTENT_ID_NOTE}</p>
+                {soundInfoOpen && (
+                  <div
+                    ref={soundInfoRef}
+                    tabIndex={-1}
+                    className="bg-backdrop flex flex-col gap-2 rounded-lg p-2.5 shadow-(--shadow-float) outline-none"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-ui text-foreground leading-snug font-medium">
+                        {popoverTitle}
+                      </p>
+                      <p className="text-tag text-foreground/70 mt-0.5 leading-snug">
+                        {[soundCategory, soundOrigin, soundSrc, activeItem.license]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    {activeItem.for && (
+                      <p className="text-tag text-foreground/85 leading-relaxed">{activeItem.for}</p>
+                    )}
+                    {activeItem.contentId && (
+                      <div className="flex items-start gap-1.5">
+                        <Badge variant="claim" className="flex-none">
+                          Content ID
+                        </Badge>
+                        <p className="text-tag text-foreground/75 leading-snug">
+                          {CONTENT_ID_NOTE}
+                        </p>
+                      </div>
+                    )}
+                    <div className="border-border/50 flex items-center justify-between gap-2 border-t pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAssetId(activeItem.name)}
+                        aria-label={`Copy sound ID ${activeItem.name}`}
+                        className="bg-backdrop hover:bg-raised-3 text-tag text-foreground/85 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 items-center gap-1.5 rounded px-2 font-mono transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9"
+                      >
+                        <span className="truncate">{activeItem.name}</span>
+                        {copiedAssetId === activeItem.name ? (
+                          <Check className="text-primary-text size-3 flex-none" />
+                        ) : (
+                          <Copy className="text-foreground/70 size-3 flex-none" />
+                        )}
+                      </button>
+                      <span className="text-tag text-foreground/70 flex-none tabular-nums">
+                        {duration}
+                      </span>
+                    </div>
                   </div>
                 )}
-                <div className="border-border/50 flex items-center justify-between gap-2 border-t pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyAssetId(activeItem.name)}
-                    aria-label={`Copy sound ID ${activeItem.name}`}
-                    className="bg-backdrop hover:bg-raised-3 text-tag text-foreground/85 focus-visible:ring-ring studio-press inline-flex h-6 min-w-0 items-center gap-1.5 rounded px-2 font-mono transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:min-h-9"
-                  >
-                    <span className="truncate">{activeItem.name}</span>
-                    {copiedAssetId === activeItem.name ? (
-                      <Check className="text-primary-text size-3 flex-none" />
-                    ) : (
-                      <Copy className="text-foreground/70 size-3 flex-none" />
-                    )}
-                  </button>
-                  <span className="text-tag text-foreground/70 flex-none tabular-nums">
-                    {duration}
-                  </span>
-                </div>
-              </div>
-            </PopoverContent>
+              </PopoverContent>
+            )}
           </Popover>
-          <Tip
-            label={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-none pointer-coarse:min-h-9"
+            title={
               group.variants.length > 1
                 ? `Add variation #${variantNum} to track`
                 : `Add ${dockedTitle} to track`
             }
+            aria-label={`Add ${dockedTitle} to track`}
+            onClick={() => {
+              addClip(activeItem.name, S.t);
+              if (group.variants.length > 1) {
+                onAdvanceVariant(group.key, (curIdx + 1) % group.variants.length);
+              }
+            }}
           >
-            <Button
-              variant="secondary"
-              size="sm"
-              className="flex-none pointer-coarse:min-h-9"
-              aria-label={`Add ${dockedTitle} to track`}
-              onClick={() => {
-                addClip(activeItem.name, S.t);
-                if (group.variants.length > 1) {
-                  onAdvanceVariant(group.key, (curIdx + 1) % group.variants.length);
-                }
-              }}
-            >
-              <Plus className="size-3" />
-              <span className="@max-[360px]:sr-only">Add</span>
-            </Button>
-          </Tip>
+            <Plus className="size-3" />
+            <span className="@max-[360px]:sr-only">Add</span>
+          </Button>
         </>
       }
       options={
@@ -1001,6 +1031,8 @@ export function AuditionDock({
       scrubber={
         <AuditionScrubber
           id={activeItem.name}
+          waveform={() => loadPeaks(activeItem.name)}
+          cachedPeaks={peaksOf(activeItem.name)}
           label={dockedTitle}
           fallbackSeconds={activeItem.seconds}
           kind={activeKind}

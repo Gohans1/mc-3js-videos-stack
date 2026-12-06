@@ -12,7 +12,7 @@ after(() => {
   for (const d of tmpDirs) rmSync(d, { recursive: true, force: true });
 });
 
-function installSoundGlobals(fetchImpl) {
+function installSoundGlobals(fetchImpl, { audioFrames = 4800 } = {}) {
   const keys = [
     "window",
     "document",
@@ -112,7 +112,8 @@ function installSoundGlobals(fetchImpl) {
           return this;
         },
         disconnect() {},
-        start(_w, offset) {
+        start(when, offset) {
+          this.startWhen = when;
           this.startOffset = offset;
         },
         stop() {},
@@ -130,15 +131,20 @@ function installSoundGlobals(fetchImpl) {
       return src;
     }
     decodeAudioData() {
-      const ch = new Float32Array(4800);
+      const ch = new Float32Array(audioFrames);
       ch[0] = 0.25;
       return Promise.resolve({
         sampleRate: 48000,
         numberOfChannels: 1,
-        length: 4800,
-        duration: 0.1,
+        length: ch.length,
+        duration: ch.length / 48000,
         getChannelData: () => ch,
       });
+    }
+  }
+  class FakeOfflineAudioContext extends FakeAudioContext {
+    startRendering() {
+      return this.decodeAudioData();
     }
   }
   const noopEv = { addEventListener() {}, removeEventListener() {} };
@@ -175,7 +181,7 @@ function installSoundGlobals(fetchImpl) {
     location: new URL("http://localhost:4173/"),
     GainNode: FakeGainNode,
     AudioContext: FakeAudioContext,
-    OfflineAudioContext: FakeAudioContext,
+    OfflineAudioContext: FakeOfflineAudioContext,
     AudioWorkletNode: class {
       constructor() {
         Object.assign(this, mkNode());
@@ -208,10 +214,13 @@ async function loadSoundBundle() {
     entry,
     [
       `export * as state from ${JSON.stringify(join(STUDIO, "app/core/state.ts"))};`,
+      `export * as film from ${JSON.stringify(join(STUDIO, "app/core/filmMeta.ts"))};`,
+      `export * as clock from ${JSON.stringify(join(STUDIO, "app/sound/clock.ts"))};`,
       `export * as store from ${JSON.stringify(join(STUDIO, "app/core/store.ts"))};`,
       `export * as options from ${JSON.stringify(join(STUDIO, "app/options/options.ts"))};`,
       `export * as transport from ${JSON.stringify(join(STUDIO, "app/playback/transport.ts"))};`,
       `export * as mixer from ${JSON.stringify(join(STUDIO, "app/sound/mixer.ts"))};`,
+      `export * as processed from ${JSON.stringify(join(STUDIO, "app/sound/processed.ts"))};`,
       `export * as meter from ${JSON.stringify(join(STUDIO, "app/sound/meter.ts"))};`,
       `export * as sound from ${JSON.stringify(join(STUDIO, "app/sound/sound.ts"))};`,
       `export * as audioMeter from ${JSON.stringify(join(STUDIO, "app/sound/AudioMeter.tsx"))};`,
@@ -269,7 +278,7 @@ test("the live mixer warms opening sounds first and skips raw downloads for proc
   const env = installSoundGlobals(async (input, options) => {
     const url = typeof input === "string" ? input : input.url;
     if (url.startsWith("/api/sfx/")) raw.push(url);
-    if (url === "/api/sound/process") {
+    if (url === "/api/sound/process?bits=16") {
       const { name } = JSON.parse(options.body);
       processed.push(name);
       (name === "opening" ? opening : later).resolve();
@@ -295,11 +304,11 @@ test("the live mixer warms opening sounds first and skips raw downloads for proc
         sfx: [
           { at: 0, name: "shotgun", gain: 0, start: 0.04, length: 0.62 },
           { at: 0, name: "opening", gain: 0, length: 0.62, dialogue: true },
-          { at: 4, name: "later", gain: 0, length: 1, dialogue: true },
+          { at: 40, name: "later", gain: 0, length: 1, dialogue: true },
         ],
       }),
       library: () => [],
-      span: ({ i }) => (i < 2 ? [0, 0.62] : [4, 5]),
+      span: ({ i }) => (i < 2 ? [0, 0.62] : [40, 41]),
       voice: () => [],
     });
 
@@ -320,7 +329,8 @@ test("the live mixer warms opening sounds first and skips raw downloads for proc
       stopTracking();
     }
 
-    globalThis.__live = { t: 0, shot: 0, drawMs: 0 };
+    globalThis.__live = { t: 40, shot: 0, drawMs: 0 };
+    state.S.t = 40;
     mixer.warmLiveClips();
     await later.promise;
     assert.deepEqual(processed, ["opening", "later"]);
@@ -523,5 +533,135 @@ test("setLive attaches audio graph once when AudioContext is already unlocked be
     });
   } finally {
     env.restore();
+  }
+});
+
+test("continuous late cues, loop boundaries, LRU headroom/eviction, offline filtering, loadProcessed immediate, and dirty skipping work", async () => {
+  const resGate = Promise.withResolvers();
+  const env = installSoundGlobals(() => resGate.promise);
+  let trRef;
+  try {
+    const { film, state, mixer, store, transport, clock } = await loadSoundBundle();
+    trRef = transport;
+    const audio = {
+      src: "/api/mix.wav",
+      paused: true,
+      readyState: 4,
+      currentTime: 0,
+      volume: 1,
+      play() {
+        this.paused = false;
+        return Promise.resolve();
+      },
+      pause() {
+        this.paused = true;
+      },
+    };
+    state.S.el = { audio };
+    state.S.render = () => {};
+    film.setFilmSource({ DURATION: 60, SHOTS: [], SHOTS_OUT: [] });
+    store.set({ liveLanes: true });
+    mixer.setLive(true, {
+      lanes: () => ({ beds: [], sfx: [{ at: 2, name: "late", gain: 0, length: 0.1 }] }),
+      library: () => [],
+      span: () => [2, 2.1],
+      voice: () => [],
+    });
+    transport.setPlaying(true);
+    audio.currentTime = 1.79;
+    clock.tickAudioClock();
+    transport.tick();
+    assert.equal(audio.paused, false);
+    audio.currentTime = 2.04;
+    clock.tickAudioClock();
+    transport.tick();
+    resGate.resolve(new Response(new Uint8Array(64)));
+    await mixer.decoded("late");
+    clock.tickAudioClock();
+    assert.ok(env.sources.some((s) => s.startOffset >= 0.03 && s.startOffset < 0.1));
+
+    transport.setPlaying(false);
+    transport.seekExact(0);
+    store.set({ inOut: [0, 0.5] });
+    transport.setPlaying(true);
+    audio.currentTime = 0.3;
+    clock.tickAudioClock();
+    transport.tick();
+    audio.currentTime = 0.5;
+    transport.tick();
+    assert.equal(state.S.t, 0);
+
+    state.S.tracksDirty = false;
+    state.S.dirty = false;
+    audio.currentTime = 1;
+    transport.tick();
+    assert.equal(state.S.dirty, true);
+    state.S.dirty = false;
+    transport.tick();
+    assert.equal(state.S.dirty, false);
+  } finally {
+    trRef?.setPlaying(false);
+    resGate.resolve(new Response(new Uint8Array(64)));
+    await Promise.resolve();
+    env.restore();
+  }
+
+  const reqs = [];
+  const envMem = installSoundGlobals(
+    async (u, o) => {
+      reqs.push(o?.body ? JSON.parse(o.body).name : u);
+      return new Response(new Uint8Array(64));
+    },
+    { audioFrames: 9_000_000 },
+  );
+  try {
+    const { mixer, processed, state, film, store } = await loadSoundBundle();
+    assert.ok(await mixer.decoded("old"));
+    const rec = await mixer.decoded("recent");
+    assert.equal(await mixer.decoded("recent"), rec);
+    assert.ok(await mixer.decoded("old"));
+    assert.deepEqual(reqs.slice(0, 3), [
+      "/api/sfx/old.wav",
+      "/api/sfx/recent.wav",
+      "/api/sfx/old.wav",
+    ]);
+
+    const sOld = processed.processSpec({ name: "p-old", dialogue: true }, 60, false);
+    const sRec = processed.processSpec({ name: "p-rec", dialogue: true }, 60, false);
+    const fOld = await processed.loadProcessed(sOld);
+    const fRec = await processed.loadProcessed(sRec);
+    processed.retainProcessed([sOld, sRec]);
+    assert.equal(processed.processed(sOld, false), null);
+    assert.deepEqual(processed.processedPeaks(sOld), fOld.peaks);
+    assert.equal(processed.processed(sRec, false), fRec);
+
+    const fast = processed.processSpec({ name: "immediate", dialogue: true }, 1, false);
+    await processed.loadProcessed(fast, { immediate: true });
+    assert.equal(reqs.at(-1), "immediate");
+
+    reqs.length = 0;
+    state.S.el = { audio: { currentSrc: "/api/mix.wav", muted: false, volume: 1 } };
+    film.setFilmSource({ DURATION: 20, SHOTS: [], SHOTS_OUT: [] });
+    store.set({ liveLanes: true, solo: ["voice"] });
+    mixer.setLive(true, {
+      lanes: () => ({
+        voice: false,
+        beds: [],
+        sfx: [
+          { at: 10, name: "u", gain: 0, length: 0.1 },
+          { at: 12, name: "v", gain: 0, length: 0.1, track: "voice", dialogue: true },
+          { at: 13, name: "m", gain: 0, length: 0.1, muted: true },
+          { at: 25, name: "past", gain: 0, length: 0.1 },
+        ],
+      }),
+      library: () => [{ name: "u", seconds: 120 }],
+      durationOf: () => 120,
+      span: () => [0, 0],
+      voice: () => [],
+    });
+    await mixer.renderFilm(async (c) => c.destination);
+    assert.deepEqual(reqs, ["/api/sfx/u.wav?start=0&dur=6", "v"]);
+  } finally {
+    envMem.restore();
   }
 });

@@ -532,4 +532,21 @@ describe("cli-catalog resolver rules", () => {
       }).guardReason,
     ).toBeNull();
   });
+
+  test("builds commands for claiming, releasing, and listing active note work", () => {
+    for (const subcommand of ["claim", "release"]) {
+      const invocation = buildCliInvocation(
+        { commandId: "note", subcommandPath: [subcommand], args: { id: "3" } },
+        BASE_CONTEXT,
+      );
+      expect(invocation.validationErrors).toEqual([]);
+      expect(invocation.argvTokens).toEqual([subcommand, "3"]);
+    }
+    const active = buildCliInvocation(
+      { commandId: "notes", flags: { "--state": "fixing" } },
+      BASE_CONTEXT,
+    );
+    expect(active.validationErrors).toEqual([]);
+    expect(active.argvTokens).toEqual(["--state", "fixing"]);
+  });
 });

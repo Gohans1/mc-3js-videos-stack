@@ -34,9 +34,7 @@ import {
 } from "./model";
 
 export type CliSaveDialogState =
-  | { status: "closed" }
-  | { status: "open"; error: string | null }
-  | { status: "saving" };
+  { status: "closed" } | { status: "open"; error: string | null } | { status: "saving" };
 
 export interface CliConfirmPending {
   request: CliRunRequest;
@@ -56,7 +54,12 @@ export type CliCatalogState =
   | { status: "idle"; filmQuery: string | null }
   | { status: "loading"; catalog: CliCatalogResponse | null; filmQuery: string | null }
   | { status: "ready"; catalog: CliCatalogResponse; filmQuery: string | null }
-  | { status: "error"; catalog: CliCatalogResponse | null; filmQuery: string | null; error: string };
+  | {
+      status: "error";
+      catalog: CliCatalogResponse | null;
+      filmQuery: string | null;
+      error: string;
+    };
 
 export type CliTemplatesState =
   | { status: "loading"; templates: CliTemplate[] }
@@ -66,7 +69,6 @@ export interface CliUiState {
   catalogState: CliCatalogState;
   templatesState: CliTemplatesState;
   view: "browse" | "workbench";
-  panelMode: "embedded" | "expanded";
   helpOpen: boolean;
   searchQuery: string;
   selectedCategory: CliCategoryId | "all";
@@ -105,7 +107,6 @@ export const cliStore = createStore<CliUiState>(() => ({
   catalogState: { status: "idle", filmQuery: null },
   templatesState: { status: "loading", templates: [] },
   view: "browse",
-  panelMode: "embedded",
   helpOpen: false,
   searchQuery: "",
   selectedCategory: "all",
@@ -135,6 +136,18 @@ type StreamSession =
 let streamSession: StreamSession = { kind: "idle" };
 let bootPromise: Promise<void> | null = null;
 let catalogRequestSeq = 0;
+let runsRequestSeq = 0;
+let templatesRevision = 0;
+let templateWrites = Promise.resolve();
+
+function queueTemplateWrite<T>(write: () => Promise<T>) {
+  const next = templateWrites.then(write);
+  templateWrites = next.then(
+    () => {},
+    () => {},
+  );
+  return next;
+}
 
 function clearStopFallbackTimer() {
   if (streamSession.kind === "connected" && streamSession.stopTimer !== null) {
@@ -155,6 +168,13 @@ function appendChunkToRun(run: CliRunSnapshot, chunk: CliRunChunk): CliRunSnapsh
   const last = run.output.at(-1);
   if (last && chunk.seq <= last.seq && run.output.some((c) => c.seq === chunk.seq)) return run;
   return { ...run, output: [...run.output, chunk] };
+}
+
+function retainRunOutput(snapshot: CliRunSnapshot | null, local: CliRunSnapshot | null) {
+  if (!snapshot || local?.runId !== snapshot.runId) return snapshot;
+  const lastSeq = snapshot.output.at(-1)?.seq ?? -1;
+  const extra = local.output.filter((chunk) => chunk.seq > lastSeq);
+  return extra.length ? { ...snapshot, output: [...snapshot.output, ...extra] } : snapshot;
 }
 
 function attachRunStream(run: CliRunSnapshot) {
@@ -183,12 +203,13 @@ function attachRunStream(run: CliRunSnapshot) {
     },
     onDone: (payload) => {
       ended = true;
-      stopStream();
+      if (streamSession.kind === "connected" && streamSession.runId === payload.runId) stopStream();
       cliStore.setState((s) => {
         const activeRun = cliActiveRunOf(s);
         const matchesActive = activeRun?.runId === payload.runId;
         const current = matchesActive ? activeRun : s.lastRun;
-        if (!current) return {};
+        if (!current || current.runId !== payload.runId || current.runId === s.hiddenRunId)
+          return {};
         const finished: CliRunSnapshot = {
           ...current,
           status: payload.status,
@@ -222,7 +243,10 @@ function attachRunStream(run: CliRunSnapshot) {
   }
 }
 
-export async function refreshCliCatalog(film?: string | null): Promise<void> {
+export async function refreshCliCatalog(
+  film?: string | null,
+  opts?: { contextOnly?: boolean },
+): Promise<void> {
   const seq = ++catalogRequestSeq;
   cliStore.setState((s) => ({
     catalogState: {
@@ -232,7 +256,7 @@ export async function refreshCliCatalog(film?: string | null): Promise<void> {
     },
   }));
   try {
-    const catalog = await fetchCliCatalog(film);
+    const catalog = await fetchCliCatalog(film, opts);
     if (seq !== catalogRequestSeq) return;
     cliStore.setState({
       catalogState: {
@@ -256,12 +280,15 @@ export async function refreshCliCatalog(film?: string | null): Promise<void> {
 }
 
 export async function refreshCliTemplates(): Promise<void> {
+  const request = ++templatesRevision;
   try {
     const { templates, warning } = await fetchCliTemplatesState();
+    if (request !== templatesRevision) return;
     cliStore.setState({
       templatesState: { status: "ready", templates, error: warning },
     });
   } catch (err) {
+    if (request !== templatesRevision) return;
     const error = err instanceof Error ? err.message : String(err);
     cliStore.setState((s) => ({
       templatesState: { status: "ready", templates: s.templatesState.templates, error },
@@ -277,8 +304,21 @@ export function retryCliPanel(): Promise<void> {
 }
 
 export async function syncCliRuns(): Promise<void> {
+  const request = ++runsRequestSeq;
+  const observed = cliStore.getState();
   try {
-    const { active, last } = await fetchCliRuns();
+    const fetched = await fetchCliRuns();
+    const current = cliStore.getState();
+    if (
+      request !== runsRequestSeq ||
+      current.runState.status !== observed.runState.status ||
+      cliActiveRunOf(current)?.runId !== cliActiveRunOf(observed)?.runId ||
+      current.lastRun?.runId !== observed.lastRun?.runId ||
+      current.hiddenRunId !== observed.hiddenRunId
+    )
+      return;
+    const active = retainRunOutput(fetched.active, cliActiveRunOf(current));
+    const last = retainRunOutput(fetched.last, current.lastRun);
     cliStore.setState((s) => {
       let nextRunState = s.runState;
       if (active) {
@@ -323,9 +363,11 @@ export function syncCatalogForTarget(targetFilm: string) {
 
 export function ensureCliLoaded(): Promise<void> {
   if (!bootPromise) {
-    bootPromise = Promise.all([refreshCliCatalog(), refreshCliTemplates(), syncCliRuns()]).then(
-      () => undefined,
-    );
+    bootPromise = Promise.all([
+      refreshCliCatalog(undefined, { contextOnly: true }),
+      refreshCliTemplates(),
+      syncCliRuns(),
+    ]).then(() => undefined);
     return bootPromise;
   }
   return bootPromise.then(() => syncCliRuns());
@@ -591,9 +633,6 @@ export async function dispatchCliRun(
     return;
   }
   if (!res.ok) {
-    if (res.code === "BUSY") {
-      void syncCliRuns();
-    }
     if (res.code === "CONFIRM_REQUIRED") {
       const reason = res.confirmMessage ?? res.error;
       const dialog: CliConfirmRequest = opts?.confirmMeta
@@ -626,6 +665,7 @@ export async function dispatchCliRun(
       }
       return {};
     });
+    if (res.code === "BUSY") void syncCliRuns();
     return;
   }
 
@@ -685,7 +725,8 @@ export async function stopCurrentRun(runId: string): Promise<void> {
       if (!activeRun || activeRun.runId !== runId) return {};
       const merged: CliRunSnapshot = {
         ...stopped,
-        output: activeRun.output.length >= stopped.output.length ? activeRun.output : stopped.output,
+        output:
+          activeRun.output.length >= stopped.output.length ? activeRun.output : stopped.output,
       };
       return { runState: { status: "stopping", run: merged } };
     });
@@ -712,11 +753,11 @@ export async function stopCurrentRun(runId: string): Promise<void> {
   }
   cliStore.setState((s) => {
     const activeRun = cliActiveRunOf(s);
-    const shouldUpdateLast = activeRun?.runId === runId || !s.lastRun || s.lastRun.runId === runId;
+    const current = activeRun?.runId === runId ? activeRun : s.lastRun;
+    const shouldUpdateLast = s.hiddenRunId !== runId && current?.runId === runId;
     return {
-      runState:
-        activeRun?.runId === runId ? { status: "idle", error: null } : s.runState,
-      lastRun: shouldUpdateLast ? stopped : s.lastRun,
+      runState: activeRun?.runId === runId ? { status: "idle", error: null } : s.runState,
+      lastRun: shouldUpdateLast ? retainRunOutput(stopped, current) : s.lastRun,
     };
   });
 }
@@ -740,15 +781,18 @@ export async function commitSaveTemplate(input: {
   if (cliStore.getState().saveDialog.status === "saving") return null;
   cliStore.setState({ saveDialog: { status: "saving" } });
   try {
-    const res = await saveCliTemplate({
-      id: input.id,
-      name: input.name,
-      commandId: input.draft.commandId,
-      subcommandPath: input.draft.subcommandPath,
-      args: input.draft.args,
-      flags: input.draft.flags,
-      targetFilm: input.targetFilm,
-    });
+    const res = await queueTemplateWrite(() =>
+      saveCliTemplate({
+        id: input.id,
+        name: input.name,
+        commandId: input.draft.commandId,
+        subcommandPath: input.draft.subcommandPath,
+        args: input.draft.args,
+        flags: input.draft.flags,
+        targetFilm: input.targetFilm,
+      }),
+    );
+    templatesRevision++;
     cliStore.setState({
       templatesState: { status: "ready", templates: res.templates, error: null },
       editingTemplateId: res.template.id,
@@ -772,7 +816,8 @@ export async function commitSaveTemplate(input: {
 
 export async function removeTemplate(id: string): Promise<boolean> {
   try {
-    const next = await deleteCliTemplate(id);
+    const next = await queueTemplateWrite(() => deleteCliTemplate(id));
+    templatesRevision++;
     cliStore.setState((s) => ({
       templatesState: { status: "ready", templates: next, error: null },
       editingTemplateId: s.editingTemplateId === id ? null : s.editingTemplateId,
@@ -789,16 +834,19 @@ export async function removeTemplate(id: string): Promise<boolean> {
 
 export async function restoreDeletedTemplate(tpl: CliTemplate): Promise<boolean> {
   try {
-    const res = await saveCliTemplate({
-      id: tpl.id,
-      name: tpl.name,
-      commandId: tpl.commandId,
-      subcommandPath: tpl.subcommandPath,
-      args: tpl.args,
-      flags: tpl.flags,
-      targetFilm: tpl.targetFilm,
-      pinned: tpl.pinned,
-    });
+    const res = await queueTemplateWrite(() =>
+      saveCliTemplate({
+        id: tpl.id,
+        name: tpl.name,
+        commandId: tpl.commandId,
+        subcommandPath: tpl.subcommandPath,
+        args: tpl.args,
+        flags: tpl.flags,
+        targetFilm: tpl.targetFilm,
+        pinned: tpl.pinned,
+      }),
+    );
+    templatesRevision++;
     cliStore.setState({
       templatesState: { status: "ready", templates: res.templates, error: null },
     });

@@ -172,7 +172,7 @@ describe("voice:align preflight, confinement, and caching", () => {
     const [a1, a2, a3] = ["01", "02", "03"].map((id) => join(film, `voice/takes/${id}.wav`));
     for (const a of [a1, a2, a3]) writeFileSync(a, makeWavBuffer());
     writeFileSync(`${a2}.words.json`, "{ broken");
-    writeFileSync(`${a3}.words.json`, JSON.stringify({ text: "fresh", dur: 0.5, pitch_p10_p90_st: [0, 0], words: [{ w: "fresh", s: 0.1, e: 0.3 }] }));
+    writeFileSync(`${a3}.words.json`, `\uFEFF${JSON.stringify({ text: "fresh", dur: 0.5, pitch_p10_p90_st: [0, 0], words: [{ w: "fresh", s: 0.1, e: 0.3 }] })}`, "utf8");
     utimesSync(`${a1}`, new Date("2025-06-01T00:00:00Z"), new Date("2025-06-01T00:00:00Z"));
     utimesSync(a3, new Date("2025-01-01T00:00:00Z"), new Date("2025-01-01T00:00:00Z"));
     utimesSync(`${a3}.words.json`, new Date("2025-01-02T00:00:00Z"), new Date("2025-01-02T00:00:00Z"));

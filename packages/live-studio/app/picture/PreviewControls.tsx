@@ -3,8 +3,15 @@ import { ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 
 import { FieldRow, Segmented, ValueBox } from "../components/inspector";
+import {
+  type LivePreviewMode,
+  PREVIEW_RESOLUTIONS,
+  type PreviewResolution,
+} from "../core/prefs";
 import { set, setPref, useStudio } from "../core/store";
 import { copyCameraInspection } from "./camera-monitor";
 import { CROP_RATIOS, type CropRatio } from "./preview-model";
@@ -15,6 +22,8 @@ export function PreviewControls() {
   const free = useStudio((s) => s.free);
   const split = useStudio((s) => s.filmView === "split");
   const guides = useStudio((s) => s.guides);
+  const livePreviewMode = useStudio((s) => s.livePreviewMode);
+  const previewResolution = useStudio((s) => s.previewResolution);
   const compareVideoMode = useStudio((s) => s.compareVideoMode);
   const check = (label: string, value: boolean, update: (value: boolean) => void) => (
     <label className="flex cursor-pointer items-center gap-2">
@@ -58,6 +67,49 @@ export function PreviewControls() {
           )}
         </div>
         <div className="flex flex-col gap-2">
+          {!compareVideoMode && (
+            <>
+              <FieldRow label="Live preview">
+                <Segmented
+                  label="Live preview"
+                  value={livePreviewMode}
+                  onChange={(value) => setPref("livePreviewMode", value as LivePreviewMode)}
+                  items={[
+                    { id: "draft", title: "Draft" },
+                    { id: "full", title: "Full" },
+                  ]}
+                />
+              </FieldRow>
+              <div
+                className={cn(livePreviewMode === "full" && "opacity-60")}
+                title={
+                  livePreviewMode === "full"
+                    ? "Applies in Draft mode — Full live preview always uses full resolution"
+                    : undefined
+                }
+              >
+                <FieldRow label="Resolution">
+                  <ToggleGroup
+                    value={[previewResolution]}
+                    disabled={livePreviewMode === "full"}
+                    onValueChange={(v: string[]) => {
+                      if (v[0]) setPref("previewResolution", v[0] as PreviewResolution);
+                    }}
+                    aria-label="Preview resolution"
+                    spacing={0.5}
+                    variant="segment"
+                    size="sm"
+                  >
+                    {PREVIEW_RESOLUTIONS.map((r) => (
+                      <ToggleGroupItem key={r} value={r}>
+                        {r === "quarter" ? "1/4" : r === "half" ? "1/2" : "Full"}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </FieldRow>
+              </div>
+            </>
+          )}
           <FieldRow label="2D zoom">
             <ValueBox
               name="Preview zoom"
@@ -80,7 +132,7 @@ export function PreviewControls() {
           <div className="grid grid-cols-2 gap-y-2 text-xs">
             {check("Mirror horizontal", p.mirror, (mirror) => changePreview({ mirror }))}
             {!compareVideoMode &&
-              check("Half resolution on play", p.reduced, (reduced) => changePreview({ reduced }))}
+              check("Lower resolution on play", p.reduced, (reduced) => changePreview({ reduced }))}
             {!compareVideoMode &&
               check("Shutter preview (4 samples)", p.motionBlur, (motionBlur) =>
                 changePreview({ motionBlur }),

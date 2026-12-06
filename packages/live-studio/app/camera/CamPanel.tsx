@@ -23,15 +23,25 @@ import { Input } from "@/components/ui/input";
 import { FieldRow, KeyNav, Reset, SaveStatus, Section, Segmented } from "../components/inspector";
 import { NumberField } from "../components/NumberField";
 import { Tip } from "../components/Tip";
-import { S } from "../core/state";
+import { onWake, S } from "../core/state";
 import { get, useStudio } from "../core/store";
 import { SAME, stamp } from "../core/time";
-import { useFrame } from "../core/useFrame";
 import { useFrameKey } from "../core/useFrameKey";
 
 function PlayheadStamp() {
-  useFrame();
-  return <span className="tabular-nums">{stamp(S.t)}</span>;
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () =>
+      onWake("time", () => {
+        if (ref.current) ref.current.textContent = stamp(S.t);
+      }),
+    [],
+  );
+  return (
+    <span ref={ref} className="tabular-nums">
+      {stamp(S.t)}
+    </span>
+  );
 }
 import { seekExact } from "../playback/transport";
 import { hasSweeteners, sweeten, SWEETS } from "../sound/sweeten";
@@ -55,6 +65,7 @@ import {
   rollable,
   rollCut,
   room,
+  setCameraTrackLocked,
   setKey,
   setKeyLocked,
   shownKey,
@@ -70,13 +81,13 @@ import { CameraOpticsTracksPanel } from "./CameraOpticsTracks";
 import { CameraShotSettings } from "./CameraShotSettings";
 import { ShotHitsSection } from "./CamKeySections";
 import { FreeCamPanel } from "./FreeCamPanel";
-import { renameShot, setShotCameraClock, shotsDoc } from "./shots";
+import { renameShot, setShotCameraClock, SHOT_NAME_ID, shotsDoc } from "./shots";
 
 const CameraEasePanel = lazy(() =>
   import("./SpeedPanel").then((m) => ({ default: m.CameraEasePanel })),
 );
 
-export const SHOT_NAME_ID = "shot-name";
+export { SHOT_NAME_ID };
 
 function Saved() {
   const saved = useStudio((s) => s.camSaved);
@@ -86,6 +97,7 @@ function Saved() {
 function ShotSection({ shot }: { shot: number }) {
   useStudio((s) => s.shotsRev);
   const shots = useStudio((s) => s.shots),
+    locked = useStudio((s) => s.cameraTrackLocked),
     free = useStudio((s) => s.free),
     sound = useStudio((s) => s.sound);
   const [a, b] = shotSpan(shot),
@@ -94,7 +106,7 @@ function ShotSection({ shot }: { shot: number }) {
     <Section
       title={`Shot ${shot}`}
       right={
-        shots && (
+        shots && !locked && (
           <Tip
             label={
               free
@@ -111,7 +123,7 @@ function ShotSection({ shot }: { shot: number }) {
       }
     >
       <FieldRow label="Name">
-        {shots ? (
+        {shots && !locked ? (
           <Input
             size="sm"
             key={name}
@@ -135,7 +147,7 @@ function ShotSection({ shot }: { shot: number }) {
         ) : (
           <span
             className="text-ui truncate"
-            title="The film keeps its shots in code: ask the AI in a note to rename one"
+            title={locked ? "Camera track is locked" : "The film keeps its shots in code"}
           >
             {name || "—"}
           </span>
@@ -173,7 +185,7 @@ function ShotSection({ shot }: { shot: number }) {
           </DropdownMenu>
         </FieldRow>
       )}
-      {shots && <ShotHitsSection shot={shot} />}
+      {shots && !locked && <ShotHitsSection shot={shot} />}
     </Section>
   );
 }
@@ -488,6 +500,7 @@ export function CamPanel() {
   useStudio((s) => s.camRev);
   useStudio((s) => s.shotPick);
   const picks = useStudio((s) => s.camPicks);
+  const locked = useStudio((s) => s.cameraTrackLocked);
   const free = useStudio((s) => s.free);
   const [camTab, setCamTab] = useState<"film" | "free">(() => (free ? "free" : "film"));
   const prevFree = useRef(free);
@@ -522,14 +535,25 @@ export function CamPanel() {
       ) : (
         <>
           <ShotSection shot={shot} />
-          <CameraOpticsTracksPanel />
-          {picks.length > 1 ? <PicksSection picks={picks} /> : <KeySection />}
-          <Section title="Keyframe easing">
-            <Suspense fallback={null}>
-              <CameraEasePanel />
-            </Suspense>
-          </Section>
-          <FilmAdvancedSection shot={shot} picks={picks} />
+          {locked ? (
+            <Section title="Camera editing">
+              <Button variant="secondary" size="sm" onClick={() => setCameraTrackLocked(false)}>
+                <LockKeyholeOpen data-icon="inline-start" />
+                Unlock Camera track
+              </Button>
+            </Section>
+          ) : (
+            <>
+              <CameraOpticsTracksPanel />
+              {picks.length > 1 ? <PicksSection picks={picks} /> : <KeySection />}
+              <Section title="Keyframe easing">
+                <Suspense fallback={null}>
+                  <CameraEasePanel />
+                </Suspense>
+              </Section>
+              <FilmAdvancedSection shot={shot} picks={picks} />
+            </>
+          )}
         </>
       )}
     </div>

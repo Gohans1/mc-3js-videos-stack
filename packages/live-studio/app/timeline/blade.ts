@@ -12,5 +12,6 @@ export const setBlade = (on: boolean) => {
   set({ blade: on });
   if (!on) bladeLine.row = null;
   for (const c of [S.el?.lanes, S.el?.camrow, S.el?.keyrows]) if (c) c.style.cursor = "";
-  S.dirty = true;
+  S.timelineDirty = true;
+  S.tracksDirty = true;
 };

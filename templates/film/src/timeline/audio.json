@@ -1,9 +1,21 @@
 {
-  "narration": "narration",
-  "voice": false,
-  "voiceGain": 0,
-  "beds": [],
-  "sfx": [],
-  "lufs": -14,
-  "drive": 0
+ "narration": "demo-voice",
+ "voice": true,
+ "voiceGain": 0,
+ "beds": [
+  {"name": "demo-meadow", "from": 0, "to": 18.201, "start": 0.5, "gain": -26, "fadeIn": 0.08, "fadeOut": 0.7, "duck": 2},
+  {"name": "mc-liquid-water", "from": 3.1, "to": 10.891, "gain": -26, "fadeIn": 0.18, "fadeOut": 0.22, "duck": 3}
+ ],
+ "sfx": [
+  {"at": 0, "start": 0, "length": 13.6, "name": "demo-voice", "gain": 0, "dialogue": true},
+  {"at": 16, "start": 16, "length": 0.94, "name": "demo-voice", "gain": 0, "dialogue": true},
+  {
+   "name": "mc-random-click",
+   "at": 11,
+   "gain": -9,
+   "spatial": {"target": "Inlet valve", "at": [4.72, 1.82, 3.76], "refDistance": 1.3, "rolloff": 0.7}
+  }
+ ],
+ "lufs": -14,
+ "drive": 3
 }

@@ -10,6 +10,7 @@ import {
   canPlaceCameraCut,
   compileCameraClock,
 } from "../../src/camera-clock.mjs";
+import { pairOf } from "../../render/target";
 import { frameCountOf } from "../../src/frame";
 import { cameraTimesAt, clockForTimeline, timingClock } from "../../src/timing-state.mjs";
 import { lightEdit } from "../activity/activity";
@@ -33,6 +34,7 @@ import { S } from "../core/state";
 import { get, say, set, showError } from "../core/store";
 import { FPS, pasteTargets, r3, SAME, stamp } from "../core/time";
 import { createTimedDoc, type TimedProjection } from "../core/timed-doc";
+import { holdFilmCamera, liveFreeCamera } from "../picture/film-camera";
 import { readSceneFrame } from "../picture/render";
 import { seekExact } from "../playback/transport";
 import { divideCameraEase } from "./camera-ease-split";
@@ -182,12 +184,16 @@ const sourceCameraKeyIndex = (rows: readonly CamKey[], key: CamKey | undefined) 
 
 export let keys: CamKey[] = [];
 const initialKeyTimes = new Map<string, number>();
-const changed = (previous?: TimedProjection<CamKey[]>) => {
-  keys = doc.data ?? [];
-  (EDIT as Record<string, unknown>).cam = structuredClone(doc.source ?? []);
+let previewBatchDepth = 0;
+let previewBatchDirty = false;
+let previewBatchAsPreview = true;
+let previewBatchPrevious: TimedProjection<CamKey[]> | undefined;
+const publishCamChange = (previous?: TimedProjection<CamKey[]>, isPreview = false) => {
+  const source = doc.source ?? [];
+  (EDIT as Record<string, unknown>).cam = isPreview ? source.slice() : structuredClone(source);
   S.dirty = true;
   S.finalAt = -1;
-  const { camKey, camPicks } = get();
+  const { camKey, camPicks, camRev } = get();
   const nextIndex = (i: number) => {
     if (!previous) return keys[i] ? i : -1;
     const old = previous.data[i];
@@ -197,10 +203,42 @@ const changed = (previous?: TimedProjection<CamKey[]>) => {
   const visible = previous
     ? [...new Set(selected.map(nextIndex).filter((i) => i >= 0))].sort((a, b) => a - b)
     : selected.filter((i) => !!keys[i]);
-  set({ camRev: get().camRev + 1, ...cameraSelection(visible) });
+  const nextSel = cameraSelection(visible);
+  const selectionChanged =
+    nextSel.camKey !== camKey ||
+    nextSel.camPicks.length !== camPicks.length ||
+    nextSel.camPicks.some((idx, i) => idx !== camPicks[i]);
+  set(selectionChanged ? { camRev: camRev + 1, ...nextSel } : { camRev: camRev + 1 });
+};
+const changed = (previous?: TimedProjection<CamKey[]>, isPreview = false) => {
+  keys = doc.data ?? [];
+  if (previewBatchDepth > 0) {
+    if (!previewBatchDirty) previewBatchPrevious = previous;
+    previewBatchDirty = true;
+    previewBatchAsPreview = isPreview;
+    return;
+  }
+  publishCamChange(previous, isPreview);
+};
+export const batchCameraPreview = (run: () => void) => {
+  previewBatchDepth++;
+  try {
+    run();
+  } finally {
+    previewBatchDepth--;
+    if (previewBatchDepth === 0 && previewBatchDirty) {
+      const previous = previewBatchPrevious;
+      const asPreview = previewBatchAsPreview;
+      previewBatchPrevious = undefined;
+      previewBatchDirty = false;
+      previewBatchAsPreview = true;
+      publishCamChange(previous, asPreview);
+    }
+  }
 };
 const doc = createTimedDoc<CamKey[]>("cam", {
   label: "camera",
+  recoveryKey: "studio.draft:cam",
   changed,
   received: () => lightEdit("cam"),
   saved: (camSaved) => set({ camSaved }),
@@ -210,7 +248,27 @@ const doc = createTimedDoc<CamKey[]>("cam", {
   },
 });
 export const { sourceSnapshot: snapshot, restoreSource: restore } = doc;
+export const setCameraTrackLocked = (locked: boolean) => {
+  set({
+    cameraTrackLocked: locked,
+    ...(locked && {
+      camKey: null,
+      camPicks: [],
+      cameraPick: null,
+      shotPick: null,
+      shotPicks: [],
+      freezePick: null,
+    }),
+  });
+  S.dirty = true;
+};
+export const canEditCamera = (notify = true) => {
+  if (!get().cameraTrackLocked) return true;
+  if (notify) say("Unlock the Camera track to edit it");
+  return false;
+};
 export const takeCamera = (next: CamKey[]) => {
+  if (!canEditCamera()) return;
   const current = doc.source;
   if (!current?.length || !next.length) return;
   const cuts = (rows: CamKey[]) =>
@@ -233,14 +291,19 @@ const protectLocked = (change: (rows: CamKey[]) => void) => (rows: CamKey[]) => 
   if (locked.length === after.length && locked.every((key, i) => key === after[i]))
     rows.splice(0, rows.length, ...next);
 };
-export const edit: typeof doc.edit = (change, clock) => doc.edit(protectLocked(change), clock);
-export const preview: typeof doc.preview = (change, clock) =>
-  doc.preview(protectLocked(change), clock);
-export const setKeyLocked = (i: number, locked: boolean) =>
+export const edit: typeof doc.edit = (change, clock) => {
+  if (canEditCamera()) doc.edit(protectLocked(change), clock);
+};
+export const preview: typeof doc.preview = (change, clock) => {
+  if (!get().cameraTrackLocked) doc.preview(protectLocked(change), clock);
+};
+export const setKeyLocked = (i: number, locked: boolean) => {
+  if (!canEditCamera()) return;
   doc.edit((rows) => {
     if (locked) rows[i].locked = true;
     else delete rows[i].locked;
   });
+};
 export const opticsOfKey = (i: number) => {
   const rows = doc.source ?? [];
   const key = keys[i];
@@ -290,7 +353,12 @@ export const room = (i: number): [number, number] => {
   ];
 };
 export const movable = (i: number) =>
-  i > 0 && !!keys[i] && !keys[i].cut && !keys[i].locked && keys[i].__timing?.source !== 0;
+  !get().cameraTrackLocked &&
+  i > 0 &&
+  !!keys[i] &&
+  !keys[i].cut &&
+  !keys[i].locked &&
+  keys[i].__timing?.source !== 0;
 const boundaryOf = (i: number) => {
   const key = keys[i];
   if (!key?.cut) return -1;
@@ -639,7 +707,8 @@ export const focusTargetNames = (): string[] => {
   const names = new Set<string>();
   const tools = S.tools;
   if (tools?.objects) {
-    for (const [, label] of tools.objects) {
+    for (const entry of tools.objects) {
+      const [, label] = pairOf(entry);
       if (label && label !== "cam") names.add(label);
     }
   }
@@ -648,7 +717,8 @@ export const focusTargetNames = (): string[] => {
       if (boneName && boneName !== "cam") names.add(boneName);
     }
     if (tools.objects) {
-      for (const [obj, label] of tools.objects) {
+      for (const entry of tools.objects) {
+        const [obj, label] = pairOf(entry);
         if (!label) continue;
         for (const [boneName, boneObj] of Object.entries(tools.bones)) {
           let cur: { parent?: unknown } | null = boneObj;
@@ -835,6 +905,7 @@ export const pasteKeyAttrs = (from: CamKey, to: number[], what: CameraFieldGroup
     stripInvalidMatchSpeed(ks, applied);
   });
 export const removeKey = (i: number) => {
+  if (!canEditCamera()) return;
   if (keys[i]?.locked) return say("Unlock this camera keyframe first");
   if (shotOfCut(i) > 0 && get().shots) {
     mergeShot(i);
@@ -950,6 +1021,7 @@ export const railPositionForKey = (i: number) => {
 const railAtKey = (i: number) => keys[i] && activeCameraRig(cameraKeyShotIndex(i))?.rail;
 
 const preserveRailPositions = (indices: number[], change: () => void) => {
+  if (!canEditCamera()) return false;
   const track = doc.source ?? [];
   const positions = new Map<CamKey, number>();
   const visited = new Set<CamKey>();
@@ -1012,7 +1084,7 @@ export const editCameraKeyInScene = (
 };
 
 const viewFromFree = (): CameraView => {
-  const f = S.tools!.free;
+  const f = liveFreeCamera(S.tools!.free)!;
   const touched = get().freeTouched;
   return {
     p: vectorPoint(f.p),
@@ -1163,6 +1235,7 @@ const insertKey = (t: number, view: CameraView, free?: CameraView) => {
   return true;
 };
 const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
+  if (!canEditCamera()) return;
   const t = r3(S.t);
   const at = only ?? selectedCameraKeyAt(keys, S.t, get().camKey, SAME);
   const shot = at >= 0 ? cameraKeyShotIndex(at) : cameraShotIndex(t);
@@ -1209,6 +1282,7 @@ const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
   if (at >= 0) {
     if (keys[at].locked) return say("Unlock this camera keyframe first");
     editCameraKeyInScene(at, cameraKeyIsAnchored(keys[at]), (i, current) => {
+      if (!canEditCamera()) return;
       const next = structuredClone(current);
       const owner = cameraKeyShotIndex(i);
       const source = authoredKeyTime(current);
@@ -1229,7 +1303,8 @@ const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
   }
 };
 export const saveView = (only?: number) => {
-  if (!S.tools?.free.on) return say("Turn on Free camera (F) and frame the shot first");
+  if (!liveFreeCamera(S.tools?.free)?.on)
+    return say("Turn on Free camera (F) and frame the shot first");
   applyCameraView(viewFromFree(), only);
 };
 export const applyPinnedFraming = (view: FreeView) => {
@@ -1242,7 +1317,7 @@ export const applyPinnedFraming = (view: FreeView) => {
 };
 export const applyFreeToKeyframe = saveView;
 export const addKeyHere = () => {
-  if (S.tools?.free.on) saveView();
+  if (liveFreeCamera(S.tools?.free)?.on) saveView();
   else if (S.tools && keyAt(S.t) < 0) {
     const t = r3(S.t);
     if (!cameraTimeMatchesSource(t))
@@ -1267,7 +1342,11 @@ export const shotOfCut = (i: number) => {
   return shot >= 0 && Math.abs(SHOTS_OUT[shot].t - keys[i].t) < SAME ? shot : -1;
 };
 export const rollable = (i: number) =>
-  get().shots && shotOfCut(i) > 0 && !keys[i]?.locked && !keys[tailOf(i)]?.locked;
+  !get().cameraTrackLocked &&
+  get().shots &&
+  shotOfCut(i) > 0 &&
+  !keys[i]?.locked &&
+  !keys[tailOf(i)]?.locked;
 export const rollRoom = (i: number): [number, number] => {
   const tail = tailOf(i),
     before = keys[(tail >= 0 ? tail : i) - 1];
@@ -1406,8 +1485,7 @@ export const previewRoll = (i: number, t: number) => rollWith(i, t, preview, sho
 const TAIL = 0.001;
 const drawnView = (time = S.t): CameraView => {
   const tools = S.tools!;
-  const was = tools.free.on;
-  tools.free.on = false;
+  const release = holdFilmCamera(tools.free);
   try {
     S.render!(time);
     return (
@@ -1418,7 +1496,7 @@ const drawnView = (time = S.t): CameraView => {
       }
     );
   } finally {
-    tools.free.on = was;
+    release?.();
     S.dirty = true;
   }
 };
@@ -1437,6 +1515,7 @@ const shotSourceAt = (time: number) => {
 };
 
 export const splitShot = () => {
+  if (!canEditCamera()) return;
   if (!get().shots) {
     say("This film keeps its shots in code: ask the AI in a note to split one");
     return;
@@ -1460,6 +1539,7 @@ export const splitShot = () => {
   let splitSource = cut ? shotSourceAt(splitTime) : r3(toSource(splitTime));
   const sourceRows = shotsDoc.data ?? [];
   const original = sourceRows[s];
+  const stageId = original?.stageId ?? original?.id;
   const originalOptics = original?.optics;
   let leftOptics = originalOptics;
   let rightOptics = originalOptics;
@@ -1515,6 +1595,7 @@ export const splitShot = () => {
     }
     sh.splice(s + 1, 0, {
       ...structuredClone(rest),
+      ...(stageId && { stageId }),
       ...(incomingOptics && { optics: incomingOptics }),
       ...(after ? { hits: after } : {}),
       id: rightId,
@@ -1545,7 +1626,7 @@ export const splitShot = () => {
     say(`Shot split at ${stamp(t)} using the existing camera cut. Ctrl+Z to undo`);
     return;
   }
-  const free = S.tools?.free.on ? viewFromFree() : undefined;
+  const free = liveFreeCamera(S.tools?.free)?.on ? viewFromFree() : undefined;
   if (!free && !cameraTimeMatchesSource(t))
     return say("Move the playhead to a playing frame to split the shot");
   const here = drawnView(t);
@@ -1558,6 +1639,23 @@ export const splitShot = () => {
   const subdivision = free || reuseKey ? null : neutralSubdivision(at, t, here);
   const rig = activeCameraRig(s);
   const shotBoundMotion = rig?.lead || rig?.bank || rig?.look === "tangent";
+  if (
+    !free &&
+    !subdivision &&
+    !shotBoundMotion &&
+    stageId &&
+    get().timing &&
+    original.cameraClock !== "output" &&
+    before &&
+    keys[at] &&
+    !keys[at].cut
+  ) {
+    splitSource = shotSourceAt(t);
+    shotsDoc.edit(splitRows);
+    set(transitionSelection({ kind: "shot", index: s + 1, side: "cam" }, get().side));
+    say(`Shot split at ${stamp(t)}. Camera path preserved. Ctrl+Z to undo`);
+    return;
+  }
   const check =
     !free &&
     (shotBoundMotion || (!subdivision && !reuseKey && before && keys[at] && !keys[at].cut));
@@ -1609,10 +1707,24 @@ export const splitShot = () => {
     6000,
   );
 };
-const mergeShot = (i: number) => {
-  const s = shotOfCut(i),
-    tail = tailOf(i);
-  const keepTail = keys[i].keepTailOnMerge;
+export const canMergeShotBefore = (shot: number, cut: number) => {
+  if (get().cameraTrackLocked) return false;
+  if (cut >= 0) return canDeleteCameraKey(cut);
+  const rows = shotsDoc.data ?? [];
+  const left = rows[shot - 1];
+  const right = rows[shot];
+  return !!left && !!right?.stageId && right.stageId === (left.stageId ?? left.id);
+};
+
+export const mergeShotBefore = (shot: number, cut: number) => {
+  if (!canEditCamera() || !canMergeShotBefore(shot, cut)) return;
+  if (cut >= 0) removeKey(cut);
+  else mergeShot(cut, shot);
+};
+
+const mergeShot = (i: number, s = shotOfCut(i)) => {
+  const tail = i >= 0 ? tailOf(i) : -1;
+  const keepTail = keys[i]?.keepTailOnMerge;
   if (keys[tail]?.locked) return say("Unlock the outgoing keyframe before merging");
   if (s <= 0) {
     say("This cut has no shot of its own in shots.json. Ask the AI in a note");
@@ -1657,30 +1769,26 @@ const mergeShot = (i: number) => {
   const opticCut = joinedSpan
     ? cameraTimeInSpan(joinedSpan, rightSpan!.from)
     : sourceShotStarts()[s];
+  const mergeRows = (sh: ShotRow[]) => {
+    const removed = sh[s];
+    const left = sh[s - 1];
+    setHits(left, mergeShotHits(left.hits, removed?.hits));
+    const leftOptics = joinedSpan ? remapOpticsSpan(left.optics, leftSpan!, joinedSpan) : left.optics;
+    const rightOptics = joinedSpan
+      ? remapOpticsSpan(removed?.optics, rightSpan!, joinedSpan)
+      : removed?.optics;
+    const optics = mergeShotOptics(leftOptics, rightOptics, opticCut, [left.id, removed.id]);
+    if (optics) left.optics = optics;
+    else delete left.optics;
+    if (removed.id) redirectOpticsContext(sh, removed.id, () => (left.id ??= newRowId()));
+    sh.splice(s, 1);
+  };
   if (
+    i >= 0 &&
     !preserveRailPositions([i - 1, i], () =>
       together(() =>
         applyShotAndCamera(
-          () =>
-            shotsDoc.edit((sh) => {
-              const removed = sh[s];
-              const left = sh[s - 1];
-              setHits(left, mergeShotHits(left.hits, removed?.hits));
-              const leftOptics = joinedSpan
-                ? remapOpticsSpan(left.optics, leftSpan!, joinedSpan)
-                : left.optics;
-              const rightOptics = joinedSpan
-                ? remapOpticsSpan(removed?.optics, rightSpan!, joinedSpan)
-                : removed?.optics;
-              const optics = mergeShotOptics(leftOptics, rightOptics, opticCut, [
-                left.id,
-                removed.id,
-              ]);
-              if (optics) left.optics = optics;
-              else delete left.optics;
-              if (removed.id) redirectOpticsContext(sh, removed.id, () => (left.id ??= newRowId()));
-              sh.splice(s, 1);
-            }),
+          () => shotsDoc.edit(mergeRows),
           edit,
           (ks) => {
             ks.splice(i, 1);
@@ -1691,6 +1799,7 @@ const mergeShot = (i: number) => {
     )
   )
     return;
+  if (i < 0) shotsDoc.edit(mergeRows);
   set(transitionSelection({ kind: "clearShots" }, get().side));
   say(`Shots ${s - 1} and ${s} merged. Ctrl+Z to undo`);
 };

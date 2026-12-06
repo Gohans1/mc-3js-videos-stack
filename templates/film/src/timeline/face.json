@@ -1,3 +1,8 @@
 {
-  "steve": [{ "t": 0, "face": null, "k": 1, "blend": 0 }]
+  "steve": [
+    { "t": 0, "face": "curious", "k": 0.55, "blend": 0 },
+    { "t": 4.85, "face": "surprise", "k": 0.77, "blend": 0.16 },
+    { "t": 6.1, "face": "custom/figured-it-out", "blend": 0.3 },
+    { "t": 14, "face": "content", "k": 0.78, "blend": 0.22 }
+  ]
 }

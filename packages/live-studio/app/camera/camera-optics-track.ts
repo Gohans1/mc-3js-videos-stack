@@ -57,6 +57,7 @@ export function editOpticsLane<K extends OpticsLane>(
   lane: K,
   change: (keys: NonNullable<CameraOpticsTracks[K]>) => void,
 ) {
+  if (get().cameraTrackLocked) return say("Unlock the Camera track to edit optics keys");
   shotsDoc.edit((rows) => {
     const target = rows.find((row) => (shot.id ? row.id === shot.id : !row.id && row.t === shot.t));
     if (!target) return;

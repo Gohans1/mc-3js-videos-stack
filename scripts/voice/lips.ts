@@ -17,7 +17,7 @@ import { stripAudioTags } from "./genvoice.ts";
 const HELP = `Lip sync: mouth shapes for every take a character speaks on screen (a take with "by": "<character>" in
 src/edit.json; the narrator, off screen, has none). Rhubarb Lip Sync hears each take with its line and writes
 voice/takes/<take>.{mp3,wav}.mouth.json, then ${MOUTH_MAP} gathers them where the voice places each take; the scene gives
-them to a mouth with mouthCues(EDIT, "<character>") from live-studio/lips (the template does it for Steve). Local and free:
+them to a mouth with mouthCues(EDIT, "<character>") from live-studio/lips (the template's Alex uses the "steve" track). Local and free:
 about a take's own length on a CPU; each take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
   bun run voice:lips          the takes with no shapes yet, or newer audio than their shapes
   bun run voice:lips 03 07    these takes, again

@@ -31,10 +31,7 @@ import {
   PlaygroundTtsRecipe,
   speechBatchEntries,
 } from "./voice-playground-contract.ts";
-import {
-  SAFE_DUBBING_SOURCE_FILE,
-  SAFE_DUBBING_VIDEO_FILE,
-} from "./voice-playground-dubbing-contract.ts";
+import { SAFE_DUBBING_VIDEO_FILE } from "./voice-playground-dubbing-contract.ts";
 import { downloadDubbingFile } from "./voice-playground-dubbing-download.mjs";
 import { createPlaygroundDubbing } from "./voice-playground-dubbing.mjs";
 import { createPlaygroundEditing } from "./voice-playground-editing.mjs";
@@ -350,22 +347,23 @@ export const openVoicePlayground = (opts = {}) => {
     return { bytes, mimeType: audioMimeForExt(extension) };
   };
 
-  const readStoreRaw = () => {
+  const readArchiveIndex = () => {
     if (scope === "global")
       return shared()
         .list("items")
         .map((item) => ({ ...item, scope }));
-    if (!existsSync(itemsFile)) return [];
+    if (!existsSync(itemsFile)) return null;
     try {
-      if (lstatSync(itemsFile).isSymbolicLink()) return [];
+      if (lstatSync(itemsFile).isSymbolicLink()) return null;
       const parsed = JSON.parse(readFileSync(itemsFile, "utf8"));
       return Array.isArray(parsed?.items)
         ? parsed.items.map((item) => ({ originProject, ...item, scope }))
-        : [];
+        : null;
     } catch {
-      return [];
+      return null;
     }
   };
+  const readStoreRaw = () => readArchiveIndex() ?? [];
   const hasArchiveIndex = () =>
     scope === "global" ? existsSync(archiveFile) && shared().has("items") : existsSync(itemsFile);
 
@@ -1208,6 +1206,16 @@ export const openVoicePlayground = (opts = {}) => {
       ...record,
       jobs: record.jobs.map((job) => restoreSpeechJob(job, savedJobs)),
     };
+  };
+  const listSpeechRuns = (idPrefix) => {
+    if (!existsSync(speechFile) && !existsSync(archiveFile)) return [];
+    const runs = speechLedger().list("speech-runs").filter((run) => run.id.startsWith(idPrefix));
+    if (!runs.length) return [];
+    const savedJobs = savedSpeechJobs();
+    return runs.map((run) => ({
+      ...run,
+      jobs: run.jobs.map((job) => restoreSpeechJob(job, savedJobs)),
+    }));
   };
   const queueSpeechJobs = (entries, { batchId, signal, runId, deadline } = {}) => {
     const ensureActiveRequest = () => {
@@ -3428,7 +3436,7 @@ export const openVoicePlayground = (opts = {}) => {
     if (kind === "audio" && !SAFE_MEDIA_FILE.test(file)) return null;
     if (kind === "srt" && !SAFE_SRT_FILE.test(file)) return null;
     if (kind === "video" && !SAFE_DUBBING_VIDEO_FILE.test(file)) return null;
-    if (kind === "sources" && !SAFE_DUBBING_SOURCE_FILE.test(file)) return null;
+    if (kind === "sources" && !SAFE_MEDIA_FILE.test(file)) return null;
     const dir = kind === "audio" ? audioDir : kind === "srt" ? srtDir : join(storageDir, kind);
     if (!existsSync(dir)) return null;
     try {
@@ -3543,6 +3551,7 @@ export const openVoicePlayground = (opts = {}) => {
         fetchImpl,
         checkUrl: (url) => assertSafeMediaUrl(url, resolveKeyConfig().apiBase, lookupFn),
       }),
+    listArchivedItems: readArchiveIndex,
     saveItem: async (item) => {
       const saved = await mutateStore((items) => {
         if (closed) throw new Error("Dubbing workspace closed; resume from saved progress");
@@ -3608,6 +3617,11 @@ export const openVoicePlayground = (opts = {}) => {
     ...library,
     ...cloning,
     ...dubbing,
+    resumeDubbingObservations: () => {
+      if (existsSync(archiveFile)) dubbing.resumeDubbingObservations();
+      if (scope === "project" && existsSync(join(globalDir, basename(archiveFile))))
+        forScope("global").resumeDubbingObservations();
+    },
     startRegionEdit: async (id, input) =>
       queueRegionEdit(await editing.assertSelection(id, input), input),
     resumeRegionEdit: async (id, { edit, replacementItemId }) =>
@@ -3747,6 +3761,7 @@ export const openVoicePlayground = (opts = {}) => {
     retryItem,
     fetchRemoteHistory,
     getSpeechRun,
+    listSpeechRuns,
     importRemoteTask,
     promoteToFilmTake,
     audioFile: (file) => safeMediaPath("audio", file),

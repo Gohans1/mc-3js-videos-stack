@@ -4,13 +4,13 @@ import { DURATION, SHOTS_OUT as SHOTS } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get, noSnap, say } from "../core/store";
 import { FPS, makeSnapper, r3, snappedTo, stamp } from "../core/time";
-import { seek, setPlaying } from "../playback/transport";
+import { seek } from "../playback/transport";
 import { beatTimes } from "../sound/sound";
 import { type Along, alongWith, inBox, pickAcross, picked as across } from "../timeline/across";
 import { sized, tone, UI_FONT } from "../timeline/canvas";
-import { boxEnd, boxMove, boxStart } from "../timeline/rowbox";
+import { boxEnd, boxMove, boxRect, boxStart } from "../timeline/rowbox";
 import { snapLine } from "../timeline/snapline";
-import { holdView, marks, onPlayhead, timeAt, timelineWheel, view } from "../timeline/timeline";
+import { beginPlayheadScrub, beginTimelineBlockDrag, marks, onPlayhead, type PlayheadScrub, timeAt, timelineWheel, view } from "../timeline/timeline";
 import { isElementShown, onShownResize } from "../timeline/visible";
 import { drawTextSel } from "./onpicture";
 import {
@@ -25,6 +25,7 @@ import {
   restore,
   settle,
   snapshot,
+  type TextItem,
   trackState,
   tracksUsed,
 } from "./text";
@@ -33,6 +34,54 @@ import { shapeGlyph } from "./text-anim";
 export const ROW_H = 28;
 const CLIP_H = 24,
   EDGE = 6;
+
+const DRAG_STATUS_INTERVAL_MS = 100;
+let lastDragStatus = "";
+let lastDragStatusAt = 0;
+let pendingDragStatus: string | null = null;
+let dragStatusTimer = 0;
+const sayDragStatus = (text: string) => {
+  if (text === lastDragStatus && pendingDragStatus === null) return;
+  const now = performance.now();
+  const elapsed = now - lastDragStatusAt;
+  if (elapsed >= DRAG_STATUS_INTERVAL_MS) {
+    if (dragStatusTimer) {
+      clearTimeout(dragStatusTimer);
+      dragStatusTimer = 0;
+    }
+    pendingDragStatus = null;
+    lastDragStatus = text;
+    lastDragStatusAt = now;
+    say(text, 1500);
+    return;
+  }
+  pendingDragStatus = text;
+  if (!dragStatusTimer) {
+    dragStatusTimer = window.setTimeout(() => {
+      dragStatusTimer = 0;
+      const next = pendingDragStatus;
+      pendingDragStatus = null;
+      if (next !== null && next !== lastDragStatus) {
+        lastDragStatus = next;
+        lastDragStatusAt = performance.now();
+        say(next, 1500);
+      }
+    }, DRAG_STATUS_INTERVAL_MS - elapsed);
+  }
+};
+const flushDragStatus = (commit: boolean) => {
+  if (dragStatusTimer) {
+    clearTimeout(dragStatusTimer);
+    dragStatusTimer = 0;
+  }
+  const next = pendingDragStatus;
+  pendingDragStatus = null;
+  if (commit && next !== null && next !== lastDragStatus) {
+    say(next, 1500);
+  }
+  lastDragStatus = "";
+  lastDragStatusAt = 0;
+};
 
 type Box = { i: number; x0: number; x1: number; y0: number; y1: number };
 let boxes: Box[] = [];
@@ -144,7 +193,7 @@ const hit = (x: number, y: number, touch: boolean) => {
   );
 };
 const itemsInBox = (m: { x0: number; x1: number; y0: number; y1: number }) => {
-  const r = S.el.textrow.getBoundingClientRect();
+  const r = boxRect(S.el.textrow);
   if (!r.height) return [];
   const x0 = m.x0 - r.left,
     x1 = m.x1 - r.left,
@@ -155,6 +204,18 @@ const itemsInBox = (m: { x0: number; x1: number; y0: number; y1: number }) => {
     .map((b) => b.i);
 };
 
+const clonePlain = <V>(v: V): V => {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    for (let i = 0; i < v.length; i++) out.push(clonePlain(v[i]));
+    return out as unknown as V;
+  }
+  const out: Record<string, unknown> = {};
+  for (const k in v) out[k] = clonePlain((v as Record<string, unknown>)[k]);
+  return out as V;
+};
+
 type Drag = {
   i: number;
   group: number[];
@@ -162,6 +223,9 @@ type Drag = {
   x: number;
   y: number;
   snap: string;
+  baseItems: TextItem[];
+  previewed: boolean;
+  scroll: ReturnType<typeof beginTimelineBlockDrag>;
   from: number;
   to: number;
   pts: number[];
@@ -176,7 +240,7 @@ type Drag = {
 
 type TextRowGesture =
   | { kind: "idle" }
-  | { kind: "scrub"; resume: boolean }
+  | PlayheadScrub
   | { kind: "box"; add: boolean }
   | ({ kind: "drag" } & Drag);
 
@@ -193,6 +257,13 @@ export const attachTextRow = () => {
     return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width };
   };
   let gesture: TextRowGesture = { kind: "idle" };
+  let dragFrame = 0;
+  let pendingDragEvent: PointerEvent | null = null;
+  const cancelDragFrame = () => {
+    if (dragFrame) cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    pendingDragEvent = null;
+  };
   const playheadGrab = (b: Box | null, x: number, w: number, touch: boolean) =>
     onPlayhead(x, w, touch) && (!b || (x > b.x0 + EDGE && x < b.x1 - EDGE));
 
@@ -214,9 +285,7 @@ export const attachTextRow = () => {
           pickText([]);
           if (w) seek(Math.max(0, Math.min(DURATION, timeAt(x, w))));
         }
-        gesture = { kind: "scrub", resume: S.playing };
-        holdView(true);
-        if (S.playing) setPlaying(false);
+        gesture = beginPlayheadScrub();
       } else {
         gesture = { kind: "box", add };
         boxStart(e, add);
@@ -247,6 +316,7 @@ export const attachTextRow = () => {
     const mode =
       many || !wide ? "move" : x <= b.x0 + edge ? "start" : x >= b.x1 - edge ? "end" : "move";
     const it = items[b.i];
+    const snap = snapshot();
     gesture = {
       kind: "drag",
       i: b.i,
@@ -254,7 +324,14 @@ export const attachTextRow = () => {
       mode,
       x,
       y,
-      snap: snapshot(),
+      snap,
+      baseItems: (JSON.parse(snap) as { items: TextItem[] }).items,
+      previewed: false,
+      scroll: beginTimelineBlockDrag(x, w, (pointer) => {
+        const next = pendingDragEvent ?? pointer;
+        cancelDragFrame();
+        move(next);
+      }),
       from: it.from,
       to: it.to,
       pts: snapPoints(group),
@@ -268,15 +345,15 @@ export const attachTextRow = () => {
     };
   });
 
-  c.addEventListener("pointermove", (e) => {
+  const move = (e: PointerEvent) => {
+    if (gesture.kind === "box") {
+      boxMove(e);
+      return;
+    }
     const { x, y, w } = local(e),
       perPx = view().v / w;
     if (gesture.kind === "scrub") {
-      seek(timeAt(x, w));
-      return;
-    }
-    if (gesture.kind === "box") {
-      boxMove(e);
+      gesture.move(x, w);
       return;
     }
     if (gesture.kind !== "drag") {
@@ -306,10 +383,9 @@ export const attachTextRow = () => {
     if (!drag.moved) drag.copy = e.altKey && drag.mode === "move" && !drag.along;
     drag.moved = true;
     c.style.cursor = drag.copy ? "copy" : drag.mode === "move" ? "default" : "col-resize";
-    const d = (x - drag.x) * perPx,
+    const d = drag.scroll.move(e, x, w),
       off = noSnap(e),
       { i, group, from, to, pts } = drag;
-    restore(drag.snap);
     const snapped = drag.magnet(
       (drag.mode === "end" ? to : from) + d,
       drag.mode === "move" ? [0, to - from] : [0],
@@ -318,21 +394,28 @@ export const attachTextRow = () => {
       off,
     );
     if (drag.mode === "move") {
-      const ts = group.map((j) => items[j].track ?? 0),
+      const ts = group.map((j) => drag.baseItems[j].track ?? 0),
         dk = Math.max(-Math.min(...ts), trackAt(y) - trackAt(drag.y));
       if (ts.some((k) => trackState(k + dk).lock)) {
+        if (drag.previewed) {
+          restore(drag.snap);
+          drag.previewed = false;
+        }
         drag.shift = 0;
         drag.along?.restore();
         snapLine(null);
         c.style.cursor = "not-allowed";
+        flushDragStatus(false);
         return;
       }
     }
+    drag.previewed = true;
     preview((f) => {
+      f.items = clonePlain(drag.baseItems);
       if (drag.mode === "move") {
         const moving = (drag.moving = drag.copy
           ? group.map((j) => {
-              f.items.push(structuredClone(f.items[j]));
+              f.items.push(clonePlain(f.items[j]));
               return f.items.length - 1;
             })
           : group);
@@ -373,18 +456,34 @@ export const attachTextRow = () => {
             [snapped.target],
           ),
     );
-    say(
+    sayDragStatus(
       `${drag.copy ? "Copy of " : ""}${nameOf(now)}${others ? ` + ${others} more` : ""}: ${stamp(now.from)} → ${stamp(now.to)}${off ? "" : " (Shift: no snapping)"}`,
-      1500,
     );
+  };
+  const queueDrag = (e: PointerEvent) => {
+    if (gesture.kind !== "drag") return;
+    pendingDragEvent = e;
+    if (dragFrame) return;
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = 0;
+      const next = pendingDragEvent;
+      pendingDragEvent = null;
+      if (next && gesture.kind === "drag") move(next);
+    });
+  };
+  c.addEventListener("pointermove", (e) => {
+    if (gesture.kind === "drag") queueDrag(e);
+    else move(e);
   });
 
   const up = (e: PointerEvent) => {
+    const hadPending = dragFrame !== 0;
+    cancelDragFrame();
+    if (gesture.kind === "drag" && e.type === "pointerup" && (hadPending || gesture.moved)) move(e);
     const active = gesture;
     gesture = { kind: "idle" };
     if (active.kind === "scrub") {
-      holdView(false);
-      if (active.resume) setPlaying(true);
+      active.end();
       return;
     }
     if (active.kind === "box") {
@@ -392,6 +491,8 @@ export const attachTextRow = () => {
       return;
     }
     if (active.kind !== "drag") return;
+    flushDragStatus(e.type === "pointerup" && active.moved);
+    active.scroll.end();
     snapLine(null);
     const { snap, moved, alone, i, copy, moving, along, shift } = active;
     c.style.cursor = "";

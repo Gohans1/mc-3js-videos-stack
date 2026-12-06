@@ -1,18 +1,23 @@
-import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 
 import {
   compareHitForPoint,
-  inferCompareLayout,
   type CompareVideoCatalog,
   type CompareVideoItem,
   type CompareVideoLayout,
   type CompareVideoMeta,
+  inferCompareLayout,
   type NoteCompareSource,
 } from "../../src/compare-video-meta.ts";
+import type { NoteFeedback } from "../../src/note-feedback.ts";
+import { NOTE_OPERATION_HEADER } from "../../src/note-operation.ts";
+import { type NoteReviewInput, REVIEW_PASS_SCORE } from "../../src/note-review.ts";
 import { stamp } from "../core/time.ts";
+import { EMPTY_FEEDBACK, feedbackForSave, feedbackText, hasFeedback } from "../notes/feedback.ts";
+import type { NoteMetadataFilter } from "../notes/note-filter.ts";
 import { compareVideoUrl } from "../picture/compare-video-model.ts";
-import { captureNoteMedia, type CapturedNoteMedia, fileToRefJpeg, REFS_MAX } from "./capture.ts";
+import { type CapturedNoteMedia, captureNoteMedia, fileToRefJpeg, REFS_MAX } from "./capture.ts";
 import { isPhoneViewport } from "./device.ts";
 import {
   applyNoteChange,
@@ -23,8 +28,9 @@ import {
   noteNumberMap,
   noteState,
   pickDefaultVideoPath,
-  shotAtTime,
+  noteShotAtTime,
 } from "./model.ts";
+import { createLiteNoteOutbox, type StorageLike } from "./note-outbox.ts";
 import type {
   Compose,
   InkKind,
@@ -33,18 +39,13 @@ import type {
   Mark,
   Note,
   NoteChange,
-  NoteOp,
   NoteStatusFilter,
   OutgoingNote,
   Pin,
   RefPic,
 } from "./types.ts";
 
-export interface StorageLike {
-  get(key: string): string | null;
-  set(key: string, value: string): boolean;
-  remove(key: string): void;
-}
+export type { StorageLike } from "./note-outbox.ts";
 
 const createBrowserStorage = (): StorageLike => ({
   get(key) {
@@ -56,10 +57,20 @@ const createBrowserStorage = (): StorageLike => ({
   },
   set(key, value) {
     try {
-      if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
+      if (typeof localStorage === "undefined") return false;
+      localStorage.setItem(key, value);
       return true;
     } catch {
       return false;
+    }
+  },
+  keys() {
+    try {
+      return Array.from({ length: localStorage.length }, (_, index) =>
+        localStorage.key(index),
+      ).filter((key): key is string => key !== null);
+    } catch {
+      return [];
     }
   },
   remove(key) {
@@ -80,8 +91,16 @@ export type CreateCompose = Extract<Compose, { kind: "create" }>;
 export type EditCompose = Extract<Compose, { kind: "edit" }>;
 
 export type LiteCatalogState =
-  | { status: "loading"; videos: CompareVideoItem[]; canBuild: { ref: string | null; ours: string | null } }
-  | { status: "ready"; videos: CompareVideoItem[]; canBuild: { ref: string | null; ours: string | null } }
+  | {
+      status: "loading";
+      videos: CompareVideoItem[];
+      canBuild: { ref: string | null; ours: string | null };
+    }
+  | {
+      status: "ready";
+      videos: CompareVideoItem[];
+      canBuild: { ref: string | null; ours: string | null };
+    }
   | {
       status: "error";
       videos: CompareVideoItem[];
@@ -104,6 +123,7 @@ export type LiteComposeState =
       compose: CreateCompose;
       draft: string;
       refs: RefPic[];
+      feedback?: NoteFeedback;
       inkTool: InkKind | null;
       inkMarks: Mark[];
       inkSaid: string;
@@ -113,6 +133,7 @@ export type LiteComposeState =
       compose: CreateCompose;
       draft: string;
       refs: RefPic[];
+      feedback?: NoteFeedback;
       inkTool: InkKind | null;
       inkMarks: Mark[];
       inkSaid: string;
@@ -129,12 +150,16 @@ export interface LiteState {
   video: LiteVideoState;
   refreshing: boolean;
   muted: boolean;
+  volume: number;
   rate: number;
 
   notes: Note[];
   noteNumbers: Record<string, number>;
   notesLoaded: boolean;
   noteStatus: NoteStatusFilter;
+  noteMetadataFilter: NoteMetadataFilter;
+  showStageNotes: boolean;
+  showReviewPins: boolean;
   flushStatus: LiteFlushStatus;
   replyDrafts: ReadonlyMap<string, string>;
 
@@ -166,6 +191,10 @@ export const liteNoteSavingOf = (s: LiteState): boolean =>
   s.composeState.status === "create-saving";
 export const liteDraftOf = (s: LiteState): string =>
   s.composeState.status === "closed" ? "" : s.composeState.draft;
+export const liteFeedbackOf = (s: LiteState): NoteFeedback =>
+  s.composeState.status === "create-editing" || s.composeState.status === "create-saving"
+    ? (s.composeState.feedback ?? EMPTY_FEEDBACK)
+    : EMPTY_FEEDBACK;
 export const liteRefsOf = (s: LiteState): readonly RefPic[] =>
   s.composeState.status === "create-editing" || s.composeState.status === "create-saving"
     ? s.composeState.refs
@@ -190,8 +219,22 @@ const DEFAULT_FILM: LiteFilmMeta = {
   shots: [{ t: 0, name: "" }],
 };
 
-const UNSENT_NOTES_KEY = "liteUnsentNotes";
-const UNSENT_OPS_KEY = "liteUnsentEdits";
+const SHOW_STAGE_NOTES_KEY = "studio.lite.showStageNotes";
+const SHOW_REVIEW_PINS_KEY = "studio.lite.showReviewPins";
+const VIDEO_AUDIO_KEY = "studio.lite.videoAudio";
+
+const readVideoAudio = (storage: StorageLike): Pick<LiteState, "volume" | "muted"> => {
+  try {
+    const saved = JSON.parse(storage.get(VIDEO_AUDIO_KEY) ?? "null");
+    const volume = saved?.volume;
+    return {
+      volume: Number.isFinite(volume) && volume > 0 ? Math.min(volume, 1) : 1,
+      muted: saved?.muted === true,
+    };
+  } catch {
+    return { volume: 1, muted: false };
+  }
+};
 
 export interface CreateLiteControllerOptions {
   fetchFn?: typeof fetch;
@@ -215,11 +258,26 @@ type FlushRunner =
 
 export function createLiteController(opts: CreateLiteControllerOptions = {}) {
   const fetchFn = opts.fetchFn ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const useBootPrefetch = !opts.fetchFn && typeof window !== "undefined";
+  const takePrefetch = (key: "film" | "videos" | "notes"): Promise<Response> | null => {
+    if (!useBootPrefetch) return null;
+    const bag = window.__LITE_PREFETCH;
+    const req = bag?.[key];
+    if (!bag || !req) return null;
+    delete bag[key];
+    return req;
+  };
   const storage = opts.storage ?? createBrowserStorage();
   const retryDelayMs = opts.retryDelayMs ?? 3000;
   const statusDurationMs = opts.statusDurationMs ?? 2200;
   let noticeHandler = opts.onNotice ?? (() => {});
   let seekHandler = opts.onSeek ?? (() => {});
+  let noteReturn: {
+    noteId: string;
+    path: string;
+    t: number;
+    target: { path: string; t: number };
+  } | null = null;
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
 
   const bootFilm: LiteFilmMeta = {
@@ -233,13 +291,16 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     catalog: { status: "loading", videos: [], canBuild: { ref: null, ours: null } },
     video: { status: "none", reloadSeq: 0 },
     refreshing: false,
-    muted: false,
+    ...readVideoAudio(storage),
     rate: 1,
 
     notes: [],
     noteNumbers: {},
     notesLoaded: false,
     noteStatus: "all",
+    noteMetadataFilter: {},
+    showStageNotes: storage.get(SHOW_STAGE_NOTES_KEY) !== "false",
+    showReviewPins: storage.get(SHOW_REVIEW_PINS_KEY) === "true",
     flushStatus: "idle",
     replyDrafts: new Map(),
 
@@ -263,6 +324,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     strokes: Mark[],
     refs: RefPic[],
     prevPath: string | null,
+    feedback: NoteFeedback | undefined,
   ) => {
     const cur = store.getState();
     if (cur.composeState.status === "create-saving") return;
@@ -273,13 +335,18 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     store.setState((s) => ({
       ...(clipChanged && targetPath
         ? {
-            video: { status: "loading" as const, path: targetPath, reloadSeq: s.video.reloadSeq },
+            video: {
+              status: "loading" as const,
+              path: targetPath,
+              reloadSeq: s.video.reloadSeq + 1,
+            },
           }
         : {}),
       composeState: {
         status: "create-editing",
         compose: { ...was, resume: false },
         draft: words,
+        feedback,
         refs,
         inkTool: null,
         inkMarks: strokes,
@@ -290,78 +357,17 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     seekHandler(was.t, clipChanged);
   };
 
-  let cachedUnsentNotes: OutgoingNote[] | null = null;
-  let cachedUnsentOps: Record<string, NoteOp[]> | null = null;
+  const { getUnsentNotes, getUnsentOps, queueNote, queueOp, dropNote, dropOp } =
+    createLiteNoteOutbox(storage);
   let flushRunner: FlushRunner = { status: "idle" };
   let refreshPromise: Promise<void> | null = null;
+  let notesSyncPromise: Promise<void> | null = null;
+  let notesTag: string | null = null;
+  let lifecycleGen = 0;
   let catalogSeq = 0;
   let appliedCatalogSeq = 0;
   let notesSeq = 0;
   let appliedNotesSeq = 0;
-
-  const readJson = <T>(key: string, empty: T): T => {
-    try {
-      const raw = storage.get(key);
-      return raw ? (JSON.parse(raw) as T) : empty;
-    } catch {
-      return empty;
-    }
-  };
-
-  const getUnsentNotes = (): OutgoingNote[] => {
-    if (cachedUnsentNotes === null) {
-      cachedUnsentNotes = readJson<OutgoingNote[]>(UNSENT_NOTES_KEY, []);
-    }
-    return cachedUnsentNotes;
-  };
-
-  const setUnsentNotes = (list: OutgoingNote[]) => {
-    cachedUnsentNotes = list;
-    for (const slim of [
-      (x: OutgoingNote) => x,
-      (x: OutgoingNote) => ({ note: x.note, refs: x.refs, img: x.img, frames: x.frames }),
-      (x: OutgoingNote) => ({ note: x.note, refs: x.refs, img: x.img }),
-      (x: OutgoingNote) => ({ note: x.note, refs: x.refs }),
-      (x: OutgoingNote) => ({ note: x.note }),
-    ]) {
-      if (storage.set(UNSENT_NOTES_KEY, JSON.stringify(list.map(slim)))) {
-        return;
-      }
-    }
-  };
-
-  const getUnsentOps = (): Record<string, NoteOp[]> => {
-    if (cachedUnsentOps === null) {
-      const raw = readJson<Record<string, NoteOp | NoteOp[]>>(UNSENT_OPS_KEY, {});
-      cachedUnsentOps = Object.fromEntries(
-        Object.entries(raw).map(([id, op]) => [id, Array.isArray(op) ? op : [op]]),
-      );
-    }
-    return cachedUnsentOps;
-  };
-
-  const setUnsentOps = (ops: Record<string, NoteOp[]>) => {
-    cachedUnsentOps = ops;
-    storage.set(UNSENT_OPS_KEY, JSON.stringify(ops));
-  };
-
-  const queueOp = (id: string, op: NoteOp) => {
-    const all = getUnsentOps();
-    const list = all[id] ?? [];
-    const last = list.at(-1);
-    const nextList =
-      last && "text" in last && "text" in op ? [...list.slice(0, -1), op] : [...list, op];
-    setUnsentOps({ ...all, [id]: nextList });
-  };
-
-  const dropOp = (id: string, op: NoteOp) => {
-    const all = getUnsentOps();
-    const sig = JSON.stringify(op);
-    const rest = (all[id] ?? []).filter((x, i) => i > 0 || JSON.stringify(x) !== sig);
-    if (rest.length) all[id] = rest;
-    else delete all[id];
-    setUnsentOps(all);
-  };
 
   const activeVideo = (): CompareVideoItem | null => {
     const s = store.getState();
@@ -398,7 +404,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
 
   const loadFilm = async (): Promise<LiteFilmMeta> => {
     try {
-      const res = await fetchFn("/api/film.json", { cache: "no-store" });
+      const res = await (takePrefetch("film") ?? fetchFn("/api/film.json", { cache: "no-store" }));
       if (!res.ok) return store.getState().film;
       const data = (await res.json()) as Partial<LiteFilmMeta>;
       const film: LiteFilmMeta = {
@@ -413,12 +419,28 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     }
   };
 
-  const loadVideos = async (selectPath?: string): Promise<CompareVideoCatalog | null> => {
+  const loadVideos = async (
+    selectPath?: string,
+    retry?: { path: string; reloadSeq: number; signal?: AbortSignal },
+  ): Promise<CompareVideoCatalog | null> => {
     const seq = ++catalogSeq;
+    const isCurrent = (state = store.getState()) =>
+      seq >= appliedCatalogSeq &&
+      (!retry ||
+        (!retry.signal?.aborted &&
+          liteVideoPathOf(state) === retry.path &&
+          state.video.reloadSeq === retry.reloadSeq));
     try {
-      const res = await fetchFn("/api/compare-videos", { cache: "no-store" });
+      const res = await (!retry
+        ? (takePrefetch("videos") ?? fetchFn("/api/compare-videos", { cache: "no-store" }))
+        : fetchFn("/api/compare-videos", {
+            cache: "no-store",
+            signal: retry.signal
+              ? AbortSignal.any([retry.signal, AbortSignal.timeout(8000)])
+              : AbortSignal.timeout(8000),
+          }));
       if (!res.ok) {
-        if (seq < appliedCatalogSeq) return null;
+        if (!isCurrent()) return null;
         appliedCatalogSeq = seq;
         store.setState((prev) => ({
           catalog: {
@@ -431,12 +453,12 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         return null;
       }
       const data = (await res.json()) as CompareVideoCatalog;
-      if (seq < appliedCatalogSeq) return null;
-      appliedCatalogSeq = seq;
-
       const prev = store.getState();
+      if (!isCurrent(prev)) return null;
       const prevByPath = new Map(prev.catalog.videos.map((v) => [v.path, v]));
       const nextByPath = new Map(data.videos.map((v) => [v.path, v]));
+      if (retry && !nextByPath.has(retry.path)) return null;
+      appliedCatalogSeq = seq;
       const currentPath = liteVideoPathOf(prev);
       const keepCurrent = Boolean(currentPath && nextByPath.has(currentPath));
       const nextPath =
@@ -451,13 +473,16 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         nextPath !== currentPath ||
         Boolean(
           prevItem &&
-            nextItem &&
-            (prevItem.size !== nextItem.size || prevItem.mtimeMs !== nextItem.mtimeMs),
+          nextItem &&
+          (prevItem.size !== nextItem.size || prevItem.mtimeMs !== nextItem.mtimeMs),
         );
 
-      const needsReload = fileChanged || prev.video.status === "error";
+      const needsReload = Boolean(retry) || fileChanged || prev.video.status === "error";
       const nextVideo: LiteVideoState = !nextPath
-        ? { status: "none", reloadSeq: needsReload ? prev.video.reloadSeq + 1 : prev.video.reloadSeq }
+        ? {
+            status: "none",
+            reloadSeq: needsReload ? prev.video.reloadSeq + 1 : prev.video.reloadSeq,
+          }
         : needsReload
           ? { status: "loading", path: nextPath, reloadSeq: prev.video.reloadSeq + 1 }
           : prev.video;
@@ -472,7 +497,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       });
       return data;
     } catch {
-      if (seq < appliedCatalogSeq) return null;
+      if (!isCurrent()) return null;
       appliedCatalogSeq = seq;
       store.setState((prev) => ({
         catalog: {
@@ -486,22 +511,28 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     }
   };
 
-  const loadNotes = async (): Promise<Note[]> => {
+  const loadNotes = async (conditional = false): Promise<Note[]> => {
     const seq = ++notesSeq;
-    const res = await fetchFn("/api/notes", { cache: "no-store" });
+    const gen = lifecycleGen;
+    const tag = conditional ? notesTag : null;
+    const res = await (!conditional
+      ? (takePrefetch("notes") ?? fetchFn("/api/notes", { cache: "no-store" }))
+      : fetchFn("/api/notes", {
+          cache: "no-store",
+          ...(tag ? { headers: { "if-none-match": tag } } : {}),
+        }));
+    if (res.status === 304 && tag) return store.getState().notes;
     if (!res.ok) throw new Error(`Couldn't load notes (HTTP ${res.status})`);
     const numHeader = res.headers.get("x-note-numbers");
     const serverNotes = (await res.json()) as Note[];
-    if (seq < appliedNotesSeq) return store.getState().notes;
+    if (lifecycleGen !== gen || seq < appliedNotesSeq) return store.getState().notes;
     appliedNotesSeq = seq;
 
     const ops = getUnsentOps();
     const localNotes = store.getState().notes;
     const isDeletedLocally = (id: string) => {
       const list = ops[id] ?? [];
-      return (
-        list.findLastIndex((o) => "remove" in o) > list.findLastIndex((o) => "restore" in o)
-      );
+      return list.findLastIndex((o) => "remove" in o) > list.findLastIndex((o) => "restore" in o);
     };
     const restoredLocally = localNotes.filter(
       (n) => ops[n.id]?.some((o) => "restore" in o) && !serverNotes.some((h) => h.id === n.id),
@@ -516,7 +547,8 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       .filter((n) => !isDeletedLocally(n.id))
       .map((n) =>
         (ops[n.id] ?? []).reduce<Note>((acc, op) => {
-          if ("remove" in op || "restore" in op) return acc;
+          if ("remove" in op || "restore" in op || n._appliedOperations?.includes(op.operationId))
+            return acc;
           const next = applyClone(acc, op);
           return typeof next === "string" ? acc : next;
         }, n),
@@ -527,7 +559,23 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       noteNumbers: noteNumberMap(merged, numHeader),
       notesLoaded: true,
     });
+    notesTag = res.headers.get("etag");
     return merged;
+  };
+
+  const syncNotes = () => {
+    if (notesSyncPromise) return notesSyncPromise;
+    if (refreshPromise || flushRunner.status !== "idle") return Promise.resolve();
+    const pending = loadNotes(true)
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => {
+        if (notesSyncPromise === pending) notesSyncPromise = null;
+      });
+    notesSyncPromise = pending;
+    return pending;
   };
 
   const isPermanentClientError = (status: number) =>
@@ -574,13 +622,12 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
                   ...(item.img ? { img: item.img } : {}),
                   ...(item.refs?.length ? { refs: item.refs } : {}),
                 };
-                setUnsentNotes(
-                  getUnsentNotes().map((x) => (x.note.id === item.note.id ? slimItem : x)),
-                );
+                if (getUnsentNotes().some((pending) => pending.note.id === item.note.id))
+                  queueNote(slimItem);
                 continue;
               }
               if (isPermanentClientError(res.status)) {
-                setUnsentNotes(getUnsentNotes().filter((x) => x.note.id !== item.note.id));
+                dropNote(item.note.id);
                 store.setState((s) => ({
                   notes: s.notes.filter((x) => x.id !== item.note.id),
                 }));
@@ -595,7 +642,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
                 continue;
               }
               if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              setUnsentNotes(getUnsentNotes().filter((x) => x.note.id !== item.note.id));
+              dropNote(item.note.id);
               if (item.img || item.crop || item.refs?.length) {
                 store.setState((s) => ({
                   notes: s.notes.map((x) =>
@@ -615,15 +662,26 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
             } else {
               const [id, opList] = ops[0]!;
               const op = opList[0]!;
+              const { operationId, ...change } = op;
               const res = await fetchFn(`/api/notes/${id}`, {
                 method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify(op),
+                headers: {
+                  "content-type": "application/json",
+                  [NOTE_OPERATION_HEADER]: JSON.stringify(operationId),
+                },
+                body: JSON.stringify(change),
               });
               if (isStale()) return;
               if (isPermanentClientError(res.status)) {
                 dropOp(id, op);
-                const words = "again" in op ? op.again : "text" in op ? op.text : undefined;
+                const words =
+                  "again" in op
+                    ? op.again
+                    : "text" in op
+                      ? op.text
+                      : "review" in op
+                        ? op.review.text
+                        : undefined;
                 noticeHandler({
                   title: words
                     ? "Note update wasn’t sent. Copy your text before closing."
@@ -674,10 +732,9 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     if (flushRunner.status !== "idle") await flushRunner.promise;
   };
 
-  let lifecycleGen = 0;
-
   const dispose = () => {
     lifecycleGen++;
+    notesSyncPromise = null;
     if (statusTimer) {
       clearTimeout(statusTimer);
       statusTimer = null;
@@ -760,17 +817,19 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     const prevCreate = s.composeState.status === "create-editing" ? s.composeState : null;
     const dirtyCreate = Boolean(
       prevCreate &&
-        isComposeDirty(
-          prevCreate.compose,
-          prevCreate.draft,
-          prevCreate.inkMarks.length > 0 || prevCreate.refs.length > 0,
-        ),
+      isComposeDirty(
+        prevCreate.compose,
+        prevCreate.draft,
+        prevCreate.inkMarks.length > 0 ||
+          prevCreate.refs.length > 0 ||
+          hasFeedback(prevCreate.feedback ?? EMPTY_FEEDBACK),
+      ),
     );
     const savedWords = prevCreate?.draft ?? "";
     const savedStrokes = prevCreate ? prevCreate.inkMarks.slice() : [];
     const savedRefs = prevCreate ? prevCreate.refs.slice() : [];
     store.setState((cur) => ({
-      video: { status: "loading", path, reloadSeq: cur.video.reloadSeq },
+      video: { status: "loading", path, reloadSeq: cur.video.reloadSeq + 1 },
       ...(prevCreate
         ? {
             composeState: { status: "closed" as const },
@@ -782,9 +841,66 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       noticeHandler({
         title: "Note discarded on video switch",
         undo: () =>
-          restoreCreateDraft(prevCreate.compose, savedWords, savedStrokes, savedRefs, prevPath),
+          restoreCreateDraft(
+            prevCreate.compose,
+            savedWords,
+            savedStrokes,
+            savedRefs,
+            prevPath,
+            prevCreate.feedback,
+          ),
       });
     }
+  };
+
+  const seekNoteVideo = (path: string, t: number, s: LiteState) => {
+    const clipChanged = liteVideoPathOf(s) !== path || s.video.status === "error";
+    if (clipChanged) selectVideo(path);
+    seekHandler(t, clipChanged);
+  };
+
+  const jumpToNote = (note: Note, t: number, from: number): boolean => {
+    const s = store.getState();
+    if (s.composeState.status === "create-saving") return false;
+    const currentPath = liteVideoPathOf(s);
+    const path = note.compareVideo?.path ?? currentPath;
+    if (!path || !s.catalog.videos.some((item) => item.path === path)) {
+      noticeHandler({
+        title: "Recorded video is unavailable",
+        description: "Refresh videos and try again.",
+        type: "warning",
+      });
+      return false;
+    }
+    if (!Number.isFinite(t) || t < 0) return false;
+    const sameVisit =
+      noteReturn?.noteId === note.id &&
+      noteReturn.target.path === currentPath &&
+      Math.abs(from - noteReturn.target.t) < 1 / 60;
+    const target = { path, t };
+    if (sameVisit && noteReturn) noteReturn = { ...noteReturn, target };
+    else if (currentPath && (currentPath !== path || Math.abs(from - t) >= 1 / 60))
+      noteReturn = { noteId: note.id, path: currentPath, t: from, target };
+    seekNoteVideo(path, t, s);
+    return true;
+  };
+
+  const returnFromNote = (): boolean => {
+    if (!noteReturn) return false;
+    const s = store.getState();
+    if (s.composeState.status === "create-saving") return true;
+    const { path, t } = noteReturn;
+    if (!s.catalog.videos.some((item) => item.path === path)) {
+      noticeHandler({
+        title: "Previous video is unavailable",
+        description: "Refresh videos and try again.",
+        type: "warning",
+      });
+      return true;
+    }
+    noteReturn = null;
+    seekNoteVideo(path, t, s);
+    return true;
   };
 
   const onVideoMetadata = (width: number, height: number, duration: number) => {
@@ -827,8 +943,29 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
   };
 
   const setNoteStatus = (noteStatus: NoteStatusFilter) => store.setState({ noteStatus });
-  const setMuted = (muted: boolean) => store.setState({ muted });
-  const setRate = (rate: number) => store.setState({ rate: Number.isFinite(rate) && rate > 0 ? rate : 1 });
+  const setNoteMetadataFilter = (noteMetadataFilter: NoteMetadataFilter) =>
+    store.setState({ noteMetadataFilter });
+  const setShowStageNotes = (showStageNotes: boolean) => {
+    storage.set(SHOW_STAGE_NOTES_KEY, String(showStageNotes));
+    store.setState({ showStageNotes });
+  };
+  const setShowReviewPins = (showReviewPins: boolean) => {
+    storage.set(SHOW_REVIEW_PINS_KEY, String(showReviewPins));
+    store.setState({ showReviewPins });
+  };
+  const setAudio = (volume: number, muted: boolean) => {
+    const audio = { volume, muted };
+    storage.set(VIDEO_AUDIO_KEY, JSON.stringify(audio));
+    store.setState(audio);
+  };
+  const setMuted = (muted: boolean) => setAudio(store.getState().volume, muted);
+  const setVolume = (volume: number) => {
+    if (!Number.isFinite(volume)) return;
+    if (volume <= 0) setMuted(true);
+    else setAudio(Math.min(1, volume), false);
+  };
+  const setRate = (rate: number) =>
+    store.setState({ rate: Number.isFinite(rate) && rate > 0 ? rate : 1 });
 
   const setInkTool = (inkTool: InkKind | null) => {
     store.setState((s) => {
@@ -884,8 +1021,8 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
   ) => {
     const s = store.getState();
     if (s.composeState.status === "create-saving") return;
-    const shot = shotAtTime(s.film.shots, s.film.duration, t);
     const compareVideo = activeCompareSource() ?? undefined;
+    const shot = noteShotAtTime(s.film.shots, s.film.duration, t, compareVideo);
     const prevCreate = s.composeState.status === "create-editing" ? s.composeState : null;
     const effectiveWasPlaying = prevCreate ? prevCreate.compose.wasPlaying : wasPlaying;
     const effectiveResume = prevCreate ? prevCreate.compose.resume : wasPlaying;
@@ -893,8 +1030,8 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     const nextCompose: CreateCompose = {
       kind: "create",
       t,
-      shot: shot.index,
-      shotName: shot.name,
+      shot: shot?.index ?? null,
+      shotName: shot?.name ?? "",
       pin,
       resume: effectiveResume,
       wasPlaying: effectiveWasPlaying,
@@ -906,6 +1043,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         status: "create-editing",
         compose: nextCompose,
         draft: prevCreate ? prevCreate.draft : "",
+        feedback: prevCreate?.feedback,
         refs: prevCreate ? prevCreate.refs : [],
         inkTool: prevCreate ? prevCreate.inkTool : null,
         inkMarks: prevCreate ? prevCreate.inkMarks : [],
@@ -924,7 +1062,11 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     const refs = prevCreate ? prevCreate.refs.slice() : [];
     const dirtyCreate = Boolean(
       prevCreate &&
-        isComposeDirty(prevCreate.compose, words, strokes.length > 0 || refs.length > 0),
+      isComposeDirty(
+        prevCreate.compose,
+        words,
+        strokes.length > 0 || refs.length > 0 || hasFeedback(prevCreate.feedback ?? EMPTY_FEEDBACK),
+      ),
     );
     store.setState((cur) => ({
       composeState: {
@@ -947,7 +1089,15 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     if (dirtyCreate && prevCreate) {
       noticeHandler({
         title: "Note discarded",
-        undo: () => restoreCreateDraft(prevCreate.compose, words, strokes, refs, prevPath),
+        undo: () =>
+          restoreCreateDraft(
+            prevCreate.compose,
+            words,
+            strokes,
+            refs,
+            prevPath,
+            prevCreate.feedback,
+          ),
       });
     }
   };
@@ -961,6 +1111,13 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         composeState: { ...s.composeState, draft },
       };
     });
+  };
+
+  const setFeedback = (feedback: NoteFeedback): boolean => {
+    const { composeState } = store.getState();
+    if (composeState.status !== "create-editing") return false;
+    store.setState({ composeState: { ...composeState, feedback } });
+    return true;
   };
 
   const resetCompose = (): boolean => {
@@ -988,12 +1145,16 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       const words = cs.draft;
       const strokes = cs.inkMarks.slice();
       const refs = cs.refs.slice();
-      const dirty = isComposeDirty(was, words, strokes.length > 0 || refs.length > 0);
+      const dirty = isComposeDirty(
+        was,
+        words,
+        strokes.length > 0 || refs.length > 0 || hasFeedback(cs.feedback ?? EMPTY_FEEDBACK),
+      );
       const resume = resetCompose();
       if (dirty) {
         noticeHandler({
           title: "Note discarded",
-          undo: () => restoreCreateDraft(was, words, strokes, refs, prevPath),
+          undo: () => restoreCreateDraft(was, words, strokes, refs, prevPath, cs.feedback),
         });
       }
       return resume;
@@ -1038,7 +1199,10 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
       try {
         const url = await fileToRefJpeg(file);
         added.push({
-          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+          id:
+            typeof crypto !== "undefined" && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random()}`,
           url,
         });
       } catch {
@@ -1129,8 +1293,6 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
   };
 
   const removeNote = (note: Note) => {
-    const waiting = getUnsentNotes().find((x) => x.note.id === note.id);
-    if (waiting) setUnsentNotes(getUnsentNotes().filter((x) => x.note.id !== note.id));
     store.setState((s) => ({
       notes: s.notes.filter((x) => x.id !== note.id),
       ...(s.composeState.status === "edit" && s.composeState.compose.id === note.id
@@ -1141,16 +1303,15 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     void flushNotes();
     noticeHandler({
       title: `Note at ${note.time} deleted`,
-      undo: () => restoreNote(note, waiting),
+      undo: () => restoreNote(note),
     });
   };
 
-  const restoreNote = (note: Note, waiting?: OutgoingNote) => {
+  const restoreNote = (note: Note) => {
     store.setState((s) => ({
       notes: s.notes.some((x) => x.id === note.id) ? s.notes : [...s.notes, note],
     }));
-    queueOp(note.id, { restore: true, text: note.text });
-    if (waiting) setUnsentNotes([...getUnsentNotes(), waiting]);
+    queueOp(note.id, { restore: true });
     void flushNotes();
   };
 
@@ -1160,8 +1321,13 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
   const reopenNote = (note: Note) =>
     changeNote(note.id, { done: false }, `Note at ${stamp(note.t)} moved back to To fix`);
 
-  const approveNote = (note: Note) =>
-    changeNote(note.id, { approve: true }, `Approved: note at ${stamp(note.t)}`);
+  const releaseNote = (note: Note) =>
+    changeNote(note.id, { release: true }, `Note at ${stamp(note.t)} moved back to To fix`);
+
+  const reviewNote = (note: Note, review: NoteReviewInput) => {
+    const status = review.rating >= REVIEW_PASS_SCORE ? "Approved" : "Sent back to AI";
+    return changeNote(note.id, { review }, `${status}: ${review.rating}/10 at ${stamp(note.t)}`);
+  };
 
   const answerNote = (note: Note, words: string) =>
     changeNote(note.id, { again: words }, `Sent back to AI: note at ${stamp(note.t)}`);
@@ -1191,7 +1357,12 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     const s = store.getState();
     const cs = s.composeState;
     if (cs.status === "closed" || cs.status === "create-saving") return false;
-    const body = cs.draft.trim();
+    const draftFeedback = liteFeedbackOf(s);
+    const feedback = feedbackForSave(
+      draftFeedback,
+      cs.compose.kind === "create" ? cs.compose.compareVideo?.category : undefined,
+    );
+    const body = cs.draft.trim() || (hasFeedback(draftFeedback) ? feedbackText(feedback) : "");
 
     if (cs.status === "edit") {
       const compose = cs.compose;
@@ -1217,8 +1388,9 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     const compose = cs.compose;
     const marks = cs.inkMarks.slice();
     const refs = cs.refs.map((r) => r.url);
-    if (!body && !marks.length && !refs.length) {
-      return resetCompose();
+    if (!body) {
+      noticeHandler({ title: "Write a note or select a field", type: "warning" });
+      return false;
     }
 
     const gen = lifecycleGen;
@@ -1234,7 +1406,9 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         (compose.compareVideo?.path
           ? s.catalog.videos.find((v) => v.path === compose.compareVideo!.path)
           : null) ?? liveItem;
-      const liveMatchesTarget = Boolean(liveItem && targetItem && liveItem.path === targetItem.path);
+      const liveMatchesTarget = Boolean(
+        liveItem && targetItem && liveItem.path === targetItem.path,
+      );
       const videoEl = liveMatchesTarget ? (captureOpts?.videoEl ?? null) : null;
       const videoSrc = targetItem ? compareVideoUrl(targetItem) : null;
       const media: CapturedNoteMedia = captureOpts?.capture
@@ -1279,18 +1453,23 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         }
       }
       const videoMeta = liteVideoMetaOf(s);
+      const duration =
+        media.duration ??
+        (videoMeta?.path === compareSource?.path ? videoMeta?.duration : undefined);
+      if (compareSource && duration && duration > 0) compareSource = { ...compareSource, duration };
       const note = buildNotePayload({
         t: compose.t,
         shots: s.film.shots,
         duration: s.film.duration || (videoEl?.duration ?? 0),
         text: body,
+        feedback,
         pin: finalPin,
         compareVideo: compareSource,
         marks: finalMarks,
         wasPlaying: compose.wasPlaying,
         rate: s.rate || videoEl?.playbackRate || 1,
         muted: s.muted || Boolean(videoEl?.muted),
-        volume: videoEl?.volume ?? 1,
+        volume: videoEl?.volume ?? s.volume,
         canvasSize:
           media.dimensions ??
           (videoMeta?.width && videoMeta?.height ? [videoMeta.width, videoMeta.height] : null),
@@ -1308,7 +1487,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
         ...(refs.length ? { refs } : {}),
       };
 
-      setUnsentNotes([...getUnsentNotes(), outgoing]);
+      queueNote(outgoing);
       store.setState((cur) => {
         const maxNum = Object.values(cur.noteNumbers).reduce((a, b) => Math.max(a, b), 0);
         return {
@@ -1354,6 +1533,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     loadFilm,
     loadVideos,
     loadNotes,
+    syncNotes,
     refreshAll,
     flushNotes,
     whenFlushed,
@@ -1362,10 +1542,16 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     activeLayout,
     activeCompareSource,
     selectVideo,
+    jumpToNote,
+    returnFromNote,
     onVideoMetadata,
     onVideoError,
     setNoteStatus,
+    setNoteMetadataFilter,
+    setShowStageNotes,
+    setShowReviewPins,
     setMuted,
+    setVolume,
     setRate,
     setInkTool,
     setInkMarks,
@@ -1374,6 +1560,7 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     openCreateNote,
     openEditNote,
     setDraft,
+    setFeedback,
     closeCompose,
     cancelCompose,
     addRefs,
@@ -1383,7 +1570,8 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
     restoreNote,
     markNoteDone,
     reopenNote,
-    approveNote,
+    releaseNote,
+    reviewNote,
     answerNote,
     rememberNote,
     setReplyDraft,
@@ -1397,6 +1585,11 @@ export function createLiteController(opts: CreateLiteControllerOptions = {}) {
 declare global {
   interface Window {
     __LITE_BOOT?: LiteBootData;
+    __LITE_PREFETCH?: {
+      film?: Promise<Response>;
+      videos?: Promise<Response>;
+      notes?: Promise<Response>;
+    };
   }
 }
 

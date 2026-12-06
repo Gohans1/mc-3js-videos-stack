@@ -2,7 +2,10 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DEFAULT_TEXT_PRESET } from "../../packages/film-stage/src/titles-catalog.ts";
+import { cues as subtitleCues } from "../../packages/live-studio/src/captions.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
+import { TextTimeline } from "../../packages/live-studio/src/contract.ts";
 import { voiceMapOf } from "../../packages/live-studio/src/film.mjs";
 import {
   compileLayerTiming,
@@ -14,9 +17,10 @@ import {
   narrationClipLength,
   type NarrationLine,
   narrationLines,
+  type NarrationWord,
 } from "../../packages/live-studio/src/narration.ts";
 import { openSound, pickSoundClip, probeAudio } from "../../packages/live-studio/src/sound.mjs";
-import { mapVoice } from "../../packages/live-studio/src/timing-data.mjs";
+import { mapTimeline, mapVoice } from "../../packages/live-studio/src/timing-data.mjs";
 import { compileTiming } from "../../packages/live-studio/src/timing.mjs";
 import {
   assertInsideDir,
@@ -26,6 +30,7 @@ import {
 import { warp } from "../../packages/live-studio/src/warp.mjs";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
+const MIN_NARRATION_GAP = 0.4;
 
 export interface VoiceGap {
   from: number;
@@ -36,7 +41,7 @@ export interface VoiceGap {
 
 type AudioTimeline = NarrationAudio & { voice?: boolean };
 
-export const buildVoiceCues = (projectDir = process.cwd(), minGap = 0.4) => {
+export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATION_GAP) => {
   const root = resolve(projectDir);
   const voiceWav = assertInsideDir(root, voiceFileOf(root), "Voice audio");
   const mapPath = assertInsideDir(root, voiceMapOf(root), "Voice map");
@@ -300,18 +305,76 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = 0.4) => {
   };
 };
 
+function textFromHeard(film: string, path: string) {
+  const words: NarrationWord[] = jsonFile(resolve(path), film)?.words;
+  if (!Array.isArray(words) || !words.length)
+    throw new Error("Expected a sidecar with words[].{w,s,e}");
+  for (const [i, word] of words.entries()) {
+    if (
+      typeof word?.w !== "string" ||
+      !word.w.trim() ||
+      !Number.isFinite(word.s) ||
+      !Number.isFinite(word.e) ||
+      word.s < 0 ||
+      word.e < word.s ||
+      (i > 0 && word.s < words[i - 1]!.s)
+    ) {
+      throw new Error(
+        `Invalid words[${i}]; expected text and ordered, non-negative heard seconds s and e.`,
+      );
+    }
+  }
+  const edit = jsonFile(join(film, "src/edit.json"), film);
+  if (!Number.isFinite(edit?.end) || edit.end <= 0)
+    throw new Error("Set the film end in src/edit.json before exporting caption items.");
+  const conf = jsonFile(join(film, "package.json"), film)?.["live-studio"] ?? {};
+  const timingPath = conf.timingTimeline
+    ? assertInsideDir(film, conf.timingTimeline, "Timing timeline")
+    : null;
+  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {};
+  const sourceEnd = warp(edit.voice?.warp ?? [], edit.end, 0, 1);
+  const clock = compileLayerTiming(timing, sourceEnd, "text");
+  const latestWordEnd = words.reduce((end, word) => Math.max(end, word.e), 0);
+  if (latestWordEnd > clock.duration + 0.001) {
+    throw new Error(
+      `Heard words end at ${latestWordEnd}s, beyond the text timeline's ${r3(clock.duration)}s. Check the source mix and text linkage.`,
+    );
+  }
+  const items = subtitleCues([{ words, until: clock.duration }], undefined, {
+    maxWords: 4,
+    maxPause: MIN_NARRATION_GAP,
+    min: 0.12,
+    gap: 0,
+  }).map(({ s, e, text }) => ({ kind: "text", preset: DEFAULT_TEXT_PRESET, from: s, to: e, text }));
+  return TextTimeline.parse(mapTimeline("text", { items }, clock, true));
+}
+
 const HELP = `The heard second of every narration line, word and silent gap, after the Phrase Bricks in src/timeline/audio.json
 and the Speed, Freeze and Cuts in src/timeline/timing.json: where to put a cut, a sound or a title on a word. Run inside
 the film.
   bun run voice:cues          [NN] start -> end | text, then GAP lines
-  bun run voice:cues --json   the same with every word's seconds`;
+  bun run voice:cues --json   the same with every word's seconds
+  bun run voice:cues --text-from-heard <mix.wav.words.json>
+      Print editable caption items with the zack-d-films preset, mapped to the text timeline.
+      Use words[].{w,s,e} from an aligned voice-only mix starting at film second 0.
+      This prints JSON. Merge the items into the current text document with collab read/write text.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  cliArgs(HELP, ["--json"], 0);
+  const args = cliArgs(HELP, ["--json", "--text-from-heard <words.json>"], 0);
   envTypos(["LIVE_PROJECT"]);
-  const film = needFilm(process.env.LIVE_PROJECT);
+  const captionArg = args.indexOf("--text-from-heard");
+  const film = needFilm(process.env.LIVE_PROJECT, { warnProtected: captionArg < 0 });
+  if (captionArg >= 0) {
+    try {
+      console.log(JSON.stringify(textFromHeard(film, args[captionArg + 1]!), null, 2));
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
   let cues: ReturnType<typeof buildVoiceCues>;
   try {
     cues = buildVoiceCues(film);
@@ -330,7 +393,7 @@ if (isMain) {
               ? `narration: muted (its clip sits on track ${cues.voiceMuted}, muted in tracks[]: the mix leaves the voice out)`
               : cues.unlaid
                 ? "no narration lines on the film yet, but voice/takes has audio: bun run voice:assemble lays them on it"
-                : "no narration lines yet: bun run voice:gen (what it would make), then voice:gen --yes, then voice:assemble"),
+                : "no timed assembled narration. For an imported voice mix aligned in heard seconds, see voice:cues --text-from-heard. For new takes, bun run voice:gen previews generation."),
     );
   }
   if (cues.lines.length && cues.unlaid)

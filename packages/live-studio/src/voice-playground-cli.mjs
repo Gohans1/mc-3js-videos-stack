@@ -316,7 +316,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
       });
     };
     const waitForJobs = async (budget = createCliObservationBudget(waitSeconds, checkpoint)) => {
-      const { deadline, limit, run: bounded } = budget;
+      const { remaining, limit, run: bounded } = budget;
       const studio = (path, method, input) =>
         bounded((signal) => request(path, method, input, false, receipt.scope, signal));
       const recoverCloud = (pg, taskId, kind, recovery = {}) =>
@@ -344,7 +344,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
         return { requestedTts };
       };
       const checkDeadline = () => {
-        if (Date.now() >= deadline) throw limit();
+        if (remaining() <= 0) throw limit();
       };
       const observedFailures = new Set();
       const refreshedItems = new Set();
@@ -630,7 +630,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
         if (receipt.jobs.every((job) => job.status === "completed" || job.status === "failed"))
           break;
         checkDeadline();
-        await sleep(Math.min(500, deadline - Date.now()));
+        await sleep(Math.min(500, Math.max(0, remaining())));
       }
       saveCheckpoint();
       const failed = receipt.jobs.filter((job) => job.status === "failed");
@@ -763,7 +763,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
           const result = await budget.run((signal) =>
             stageDubbingCliSource(
               receipt.input.file
-                ? { ...receipt.input, sourceId: receipt.dubbingSourceId }
+                ? { ...receipt.input, sourceId: receipt.dubbingSourceId ?? receipt.input.sourceId }
                 : receipt.input,
               {
                 pg: server ? null : makeController().forScope(scope),
@@ -986,7 +986,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
         }),
       );
     } else if (server) {
-      let body = input;
+      let body = command.name === "dubbing retry" ? { requestId: receipt.id } : input;
       if (command.name === "clones create") {
         body = new FormData();
         const { file, ...settings } = input;
@@ -1104,7 +1104,11 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
           };
           break;
         case "dubbing retry":
-          result = { job: await dubbingBudget.run((signal) => pg.retryDubbing(id, { signal })) };
+          result = {
+            job: await dubbingBudget.run((signal) =>
+              pg.retryDubbing(id, { signal, requestId: receipt.id }),
+            ),
+          };
           break;
         case "dubbing delete-cloud":
           result = { job: await pg.deleteCloudDubbing(id) };

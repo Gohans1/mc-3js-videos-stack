@@ -7,14 +7,24 @@ import { Button } from "@/components/ui/button";
 import { FieldRow } from "../components/inspector";
 import { NumberField } from "../components/NumberField";
 import { Tip } from "../components/Tip";
-import { S } from "../core/state";
+import { onWake, S } from "../core/state";
 import { stamp } from "../core/time";
-import { useFrame } from "../core/useFrame";
 import { addShotHit, removeShotHit, shotHitsOf, shotsDoc, updateShotHit } from "./shots";
 
 function LivePlayheadLabel() {
-  useFrame();
-  return <span className="tabular-nums">{stamp(S.t)}</span>;
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () =>
+      onWake("time", () => {
+        if (ref.current) ref.current.textContent = stamp(S.t);
+      }),
+    [],
+  );
+  return (
+    <span ref={ref} className="tabular-nums">
+      {stamp(S.t)}
+    </span>
+  );
 }
 
 function ImpactStrengthField({

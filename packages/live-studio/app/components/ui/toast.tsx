@@ -79,7 +79,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100 motion-reduce:transition-none",
+        "flex items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100 motion-reduce:transition-none",
         className,
       )}
       {...props}
@@ -197,7 +197,7 @@ function ToastList({ compact, motion }: { compact: boolean; motion: ToastMotion 
       motion={motion}
       className={compact ? "h-7! transform-none!" : undefined}
     >
-      <ToastContent className={compact ? "gap-2 px-2 py-1" : undefined}>
+      <ToastContent className={compact ? "h-full gap-2 px-2 py-1" : undefined}>
         <ToastIcon type={toastItem.type} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <ToastTitle

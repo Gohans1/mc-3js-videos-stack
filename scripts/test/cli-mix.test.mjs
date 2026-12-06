@@ -71,14 +71,14 @@ const setupFilm = (t, prefix, files = {}) => {
       sfx: "sound/sfx",
     },
   };
-  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(dir, "package.json"), typeof files.pkg === "string" ? files.pkg : JSON.stringify(pkg));
   writeFileSync(
     join(dir, "src/edit.json"),
-    JSON.stringify(files.edit ?? { end: 2, voice: { lines: [], warp: [] } }),
+    typeof files.edit === "string" ? files.edit : JSON.stringify(files.edit ?? { end: 2, voice: { lines: [], warp: [] } }),
   );
   writeFileSync(
     join(dir, "src/timeline/audio.json"),
-    JSON.stringify(files.audio ?? { voice: false, beds: [], sfx: [] }),
+    typeof files.audio === "string" ? files.audio : JSON.stringify(files.audio ?? { voice: false, beds: [], sfx: [] }),
   );
   if (files.choices !== undefined) {
     writeFileSync(
@@ -175,6 +175,17 @@ test("mix.py security and input validation: traversal, malformed files, bad rate
   const helpRes = runMix(escDir, ["--help"]);
   assert.equal(helpRes.status, 0);
   assert.equal(runMix(escDir, ["--unknown-flag"]).status, 2);
+
+  const bomDir = setupFilm(t, "mix-bom-", {
+    pkg: `\uFEFF${JSON.stringify({ "live-studio": { timingTimeline: "src/timeline/timing.json" } })}`,
+    edit: `\uFEFF${JSON.stringify({ end: 1 })}`,
+    audio: `\uFEFF${JSON.stringify({ beds: [], sfx: [{ name: "note", at: 0, gain: 0 }] })}`,
+    timing: `\uFEFF{}`,
+  });
+  makeWav(join(bomDir, "sound/sfx/note.wav"));
+  const bomRes = runMix(bomDir, ["--raw", "sound/out.wav"]);
+  assert.equal(bomRes.status, 0, bomRes.stdout + bomRes.stderr);
+  assert.equal(readFileSync(join(bomDir, "sound/out.wav")).subarray(0, 4).toString(), "RIFF");
 });
 
 test("match-ref rejects reversed cue windows and aligns longer candidates inside cues", (t) => {
@@ -183,11 +194,11 @@ test("match-ref rejects reversed cue windows and aligns longer candidates inside
   makeWav(join(dir, "sound/sfx/candidate.wav"));
   writeFileSync(
     join(dir, "match.json"),
-    JSON.stringify({
+    `\uFEFF${JSON.stringify({
       reference: "sound/sfx/ref.wav",
       pools: { clicks: ["sound/sfx/candidate.wav"] },
       cues: [{ id: "click", pool: "clicks", from: 0.4, to: 0.2, at: 1 }],
-    }),
+    })}`,
   );
   const bad = runMix(dir, ["match-ref", "match.json"]);
   assert.equal(bad.status, 2);
@@ -397,4 +408,25 @@ test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Tr
   const badMuted = runMix(dir, ["--raw", "renders/live/mix.webm"]);
   assert.equal(badMuted.status, 1);
   assert.match(badMuted.stderr, /muted must be boolean/);
+
+  const denseDir = setupFilm(t, "mix-dense-gain-", {
+    audio: {
+      voice: false,
+      beds: [],
+      sfx: [
+        {
+          name: "tone",
+          at: 0,
+          length: 1.5,
+          gain: 0,
+          gainKeys: Array.from({ length: 140 }, (_, i) => ({ t: i / 100, gain: i % 2 === 0 ? 0 : -18 })),
+        },
+      ],
+    },
+  });
+  makeWav(join(denseDir, "sound/sfx/tone.wav"), { freq: 800, dur: 1.5 });
+  const denseRes = runMix(denseDir, ["--raw", "sound/out.wav"]);
+  assert.equal(denseRes.status, 0, denseRes.stdout + denseRes.stderr);
+  const denseSamples = readSamples(join(denseDir, "sound/out.wav"));
+  assert.ok(sliceRms(denseSamples, 0.999, 1.001) > 4 * sliceRms(denseSamples, 1.009, 1.011));
 });

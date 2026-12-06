@@ -1,7 +1,6 @@
 import { PreviewCard } from "@base-ui/react/preview-card";
 import {
   Bookmark,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,13 +17,23 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  Star,
+  Timer,
   Trash2,
-  Undo2,
   Video,
   X,
   ZoomIn,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -34,20 +43,26 @@ import { Empty as UiEmpty, EmptyDescription, EmptyHeader } from "@/components/ui
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import { REVIEW_PASS_SCORE } from "../../src/note-review";
 import { noteState } from "../../src/note-state.mjs";
 import { EASE_OUT, prefersReduced } from "../components/Motion";
 import { Tip } from "../components/Tip";
 import { PHONE } from "../core/device";
+import { DURATION } from "../core/filmMeta";
 import { set, useDialogModal, useStudio } from "../core/store";
 import { rangeText, stamp } from "../core/time";
 import { noteCompareAspect } from "../picture/compare-video-model";
 import { frameSize } from "../picture/frame";
+import { compareVideoMetaOf } from "../picture/slice";
+import { FixReviewForm } from "./FixReviewForm";
+import { FixScores } from "./FixScores";
 import { inkWords } from "./ink";
 import { NoteExitingContext, type NoteMotionKind, usePlayNoteExit } from "./note-action-motion";
 import { noteActionTarget, noteRangePill, pinShortLabel } from "./note-card-meta";
 import {
   formatShortDate,
   formatShotOptionLabel,
+  isFixAwaitingReview,
   NOTE_FACETS,
   type NotePriorEntry,
   shortDayFormat,
@@ -56,7 +71,6 @@ import {
 } from "./note-views-model";
 import {
   answerNote,
-  approveNote,
   clearNoteFilters,
   editOldNote,
   goToNote,
@@ -64,11 +78,17 @@ import {
   noteNum,
   openNoteInCompareVideo,
   originOf,
+  rateNoteFix,
+  releaseNote,
   removeNote,
   reopenNote,
   reviewNote,
   setReplyDraft,
 } from "./notes";
+import { NoteTimelinePosition } from "./NoteTimelinePosition";
+import { NoteFixingTimer, NoteWorkDuration } from "./NoteWorkTime";
+import { PROOF_HOVER_DELAY } from "./proof-hover-model";
+import { ProofHoverPopup } from "./ProofHoverPopup";
 import type { Fix, Mark, Note, NoteState } from "./slice";
 
 export const cardBase =
@@ -91,11 +111,15 @@ export const noteSurfaceClass = (
         ? "border-warn/40 bg-warn-card/80"
         : state === "done"
           ? "border-hairline-subtle bg-surface-subtle/50 text-foreground/78"
-          : "border-primary/35 bg-tint";
+          : state === "fixing"
+            ? "border-note-fixing/45 bg-note-fixing/8"
+            : "border-primary/35 bg-tint";
   const ring = opts?.editing
     ? "border-warn/85 ring-1 ring-warn/35"
-    : opts?.near && state !== "done"
-      ? "border-hairline-strong ring-hairline-strong ring-1"
+    : state !== "done"
+      ? opts?.near
+        ? "border-hairline-strong ring-hairline-strong ring-1"
+        : "data-near:border-hairline-strong data-near:ring-hairline-strong data-near:ring-1"
       : "";
   return cn(
     opts?.dense
@@ -123,16 +147,22 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 
 const STATUS_LABEL: Record<NoteState, string> = {
   check: "To check",
+  fixing: "Fixing",
   open: "To fix",
   done: "Done",
 };
 
-export const noteStatusLabel = (state: NoteState, asking = false, needsWork = false): string =>
-  state === "check" && asking
-    ? "AI asks"
-    : state === "open" && needsWork
-      ? "Needs work"
-      : STATUS_LABEL[state];
+export const noteStatusLabel = (
+  state: NoteState,
+  asking = false,
+  needsWork = false,
+  reference = false,
+): string => {
+  if (reference) return "Reference focus";
+  if (state === "check" && asking) return "AI asks";
+  if (state === "open" && needsWork) return "Needs work";
+  return STATUS_LABEL[state];
+};
 
 export const noteStatusTextClass = (state: NoteState, asking = false, needsWork = false): string =>
   state === "check"
@@ -141,22 +171,26 @@ export const noteStatusTextClass = (state: NoteState, asking = false, needsWork 
       : "text-warn-text"
     : state === "done"
       ? "text-ok-text"
-      : needsWork
-        ? "text-primary-text font-semibold"
-        : "text-primary-text";
+      : state === "fixing"
+        ? "text-note-fixing"
+        : needsWork
+          ? "text-primary-text font-semibold"
+          : "text-primary-text";
 
 export function NoteCardStatus({
   state,
   asking = false,
   needsWork = false,
   dense = false,
+  reference = false,
 }: {
   state: NoteState;
   asking?: boolean;
   needsWork?: boolean;
   dense?: boolean;
+  reference?: boolean;
 }) {
-  const label = noteStatusLabel(state, asking, needsWork);
+  const label = noteStatusLabel(state, asking, needsWork, reference);
   const badgeRef = useRef<HTMLSpanElement>(null);
   const toneKey = `${state}:${asking}:${needsWork}`;
   const prevTone = useRef(toneKey);
@@ -200,11 +234,11 @@ export function NoteLitBadge({
   asking,
 }: {
   lit: boolean;
-  state: "open" | "check" | "done";
+  state: NoteState;
   asking: boolean;
 }) {
   if (!lit || state === "done") return null;
-  const variant = asking ? "ai" : state === "check" ? "check" : "open";
+  const variant = asking ? "ai" : state;
   return <Badge variant={variant}>Updated</Badge>;
 }
 
@@ -248,12 +282,15 @@ export function NoteCardHeader({
       )}
     >
       <NoteNumber id={note.id} className="shrink-0" />
-      <NoteCardStatus state={state} asking={asking} needsWork={needsWork} dense={dense} />
-      {showTime && (
-        <Tip label="Jump here">
-          <NoteTimeChip note={note} t={t} dense={dense} />
-        </Tip>
-      )}
+      <NoteCardStatus
+        state={state}
+        asking={asking}
+        needsWork={needsWork}
+        dense={dense}
+        reference={note.purpose === "reference"}
+      />
+      {state === "fixing" && <NoteFixingTimer startedAt={note.claimedAt} />}
+      {showTime && <NoteTimeChip note={note} t={t} dense={dense} />}
       {hideShot ? (
         <span className="min-w-0 flex-1" />
       ) : (
@@ -297,17 +334,12 @@ export function NoteStatusGlyph({
         : ClipboardCheck
       : state === "done"
         ? CheckCircle2
-        : needsWork
-          ? MessageSquarePlus
-          : CircleDot;
-  const color =
-    state === "check"
-      ? asking
-        ? "text-ai-text"
-        : "text-warn-text"
-      : state === "done"
-        ? "text-ok-text"
-        : "text-primary-text";
+        : state === "fixing"
+          ? Timer
+          : needsWork
+            ? MessageSquarePlus
+            : CircleDot;
+  const color = noteStatusTextClass(state, asking, needsWork);
   return <Icon aria-hidden className={cn("size-3.5 shrink-0", color, className)} />;
 }
 
@@ -331,9 +363,11 @@ export function StatusPill({
         : ClipboardCheck
       : state === "done"
         ? CheckCircle2
-        : needsWork
-          ? MessageSquarePlus
-          : CircleDot;
+        : state === "fixing"
+          ? Timer
+          : needsWork
+            ? MessageSquarePlus
+            : CircleDot;
   const label =
     state === "check" && asking
       ? "AI asks"
@@ -364,6 +398,32 @@ export function NoteNumber({ id, className }: { id: string; className?: string }
   );
 }
 
+export function StudioNoteTimelinePosition({
+  note,
+  t,
+  children,
+}: {
+  note: Note;
+  t: number;
+  children: ReactNode;
+}) {
+  const filmDuration = useStudio(() => DURATION);
+  const videoDuration = useStudio((s) => {
+    const meta = compareVideoMetaOf(s);
+    return meta && meta.path === note.compareVideo?.path ? meta.duration : undefined;
+  });
+  return (
+    <NoteTimelinePosition
+      note={note}
+      filmTime={t}
+      filmDuration={filmDuration}
+      videoDuration={videoDuration}
+    >
+      {children}
+    </NoteTimelinePosition>
+  );
+}
+
 export function NoteTimeChip({
   note,
   t,
@@ -377,23 +437,27 @@ export function NoteTimeChip({
 }) {
   const target = noteActionTarget(noteNum(note.id), stamp(t));
   return (
-    <button
-      type="button"
-      aria-label={`Jump to ${target}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        goToNote(note, undefined, "before");
-      }}
-      className={cn(
-        "text-label hover:bg-tint hover:text-primary-text hover:border-primary/45 focus-visible:ring-ring border-hairline bg-surface-subtle inline-flex shrink-0 cursor-pointer items-center justify-center rounded border font-mono leading-none font-medium tracking-tight tabular-nums transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none",
-        dense
-          ? "text-tag relative h-6 min-h-6 min-w-6 px-1 after:absolute after:-inset-x-0.5 after:-inset-y-px"
-          : "text-ui h-6 min-h-6 min-w-6 px-1.5 py-0.5 pointer-coarse:h-10 pointer-coarse:min-h-10",
-        className,
-      )}
-    >
-      {stamp(t)}
-    </button>
+    <StudioNoteTimelinePosition note={note} t={t}>
+      <Tip label="Jump here">
+        <button
+          type="button"
+          aria-label={`Jump to ${target}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            goToNote(note, undefined, "before");
+          }}
+          className={cn(
+            "text-label hover:bg-tint hover:text-primary-text hover:border-primary/45 focus-visible:ring-ring border-hairline bg-surface-subtle inline-flex shrink-0 cursor-pointer items-center justify-center rounded border font-mono leading-none font-medium tracking-tight tabular-nums transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none",
+            dense
+              ? "text-tag relative h-6 min-h-6 min-w-6 px-1 after:absolute after:-inset-x-0.5 after:-inset-y-px"
+              : "text-ui h-6 min-h-6 min-w-6 px-1.5 py-0.5 pointer-coarse:h-10 pointer-coarse:min-h-10",
+            className,
+          )}
+        >
+          {stamp(t)}
+        </button>
+      </Tip>
+    </StudioNoteTimelinePosition>
   );
 }
 
@@ -446,6 +510,56 @@ const CLAMP_LINE_CLASS: Record<1 | 2 | 3, string> = {
   3: "line-clamp-3",
 };
 
+const canSkipClampMeasure = (text: string, clampLines: 1 | 2 | 3) =>
+  !text.includes("\n") &&
+  text.length <= (clampLines === 1 ? 6 : clampLines * 10) &&
+  !/[^\u0020-\u024F\u1E00-\u1EFF]/.test(text);
+
+const clampCallbacks = new Map<HTMLElement, (clipped: boolean) => void>();
+const pendingClampEls = new Set<HTMLElement>();
+let clampRaf = 0;
+let sharedClampRo: ResizeObserver | null = null;
+
+const flushClampMeasurements = () => {
+  clampRaf = 0;
+  if (pendingClampEls.size === 0) return;
+  const batch = [...pendingClampEls];
+  pendingClampEls.clear();
+  const results: Array<[(clipped: boolean) => void, boolean]> = [];
+  for (const el of batch) {
+    const cb = clampCallbacks.get(el);
+    if (!cb || !el.isConnected) continue;
+    if (el.clientHeight === 0 && el.clientWidth === 0) continue;
+    results.push([cb, el.scrollHeight > el.clientHeight + 1]);
+  }
+  for (const [cb, nextClipped] of results) {
+    cb(nextClipped);
+  }
+};
+
+const scheduleClampFlush = () => {
+  if (clampRaf || pendingClampEls.size === 0) return;
+  if (typeof requestAnimationFrame === "function") {
+    clampRaf = requestAnimationFrame(flushClampMeasurements);
+  } else {
+    flushClampMeasurements();
+  }
+};
+
+const getSharedClampRo = () => {
+  if (sharedClampRo || typeof ResizeObserver === "undefined") return sharedClampRo;
+  sharedClampRo = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.borderBoxSize?.[0];
+      if (box && box.blockSize === 0 && box.inlineSize === 0) continue;
+      const target = entry.target as HTMLElement;
+      if (clampCallbacks.has(target)) pendingClampEls.add(target);
+    }
+    scheduleClampFlush();
+  });
+  return sharedClampRo;
+};
+
 export function ExpandableNoteText({
   text,
   clampLines,
@@ -478,17 +592,19 @@ export function ExpandableNoteText({
     setClipped(false);
   }
 
-  useLayoutEffect(() => {
-    if (!el || !text || clampLines == null) return;
-    const measure = () => {
-      if (expanded) return;
-      setClipped(el.scrollHeight > el.clientHeight + 1);
+  useEffect(() => {
+    if (!el || !text || clampLines == null || expanded || canSkipClampMeasure(text, clampLines))
+      return;
+    clampCallbacks.set(el, setClipped);
+    pendingClampEls.add(el);
+    scheduleClampFlush();
+    const ro = getSharedClampRo();
+    ro?.observe(el);
+    return () => {
+      clampCallbacks.delete(el);
+      pendingClampEls.delete(el);
+      ro?.unobserve(el);
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
   }, [el, text, clampLines, expanded]);
 
   if (!text) {
@@ -706,6 +822,7 @@ export function NoteHistoryDisclosure({
                     {role}
                   </span>
                   {dateLabel && <span className="font-mono tabular-nums">{dateLabel}</span>}
+                  <NoteWorkDuration work={item.work} />
                 </div>
                 <p
                   className={cn(
@@ -713,7 +830,11 @@ export function NoteHistoryDisclosure({
                     item.reworded && "text-foreground/65 line-through",
                   )}
                 >
-                  {item.text || <span className="text-label italic">(no words)</span>}
+                  {item.rating === undefined ? (
+                    item.text || <span className="text-label italic">(no words)</span>
+                  ) : (
+                    <FixScores initial={note.rating} self={item.rating} />
+                  )}
                 </p>
               </div>
             );
@@ -802,6 +923,15 @@ export function FixCallout({
         : state === "check"
           ? "text-warn-text"
           : "text-ok-text";
+  const summary =
+    fix.rating === undefined ? (
+      <>
+        <span className={cn("font-medium", labelCls)}>{prefix}</span>
+        <span className="text-foreground/90">{fix.what}</span>
+      </>
+    ) : (
+      <FixScores initial={note?.rating} self={fix.rating} />
+    );
   const hasCustomAfter = Boolean(fix.cam || typeof fix.t === "number");
   const afterJump =
     note && hasCustomAfter ? (
@@ -822,8 +952,13 @@ export function FixCallout({
   if (compact) {
     return (
       <p className="text-ui mt-1 max-w-[65ch] leading-normal text-pretty wrap-anywhere select-text">
-        <span className={cn("font-medium", labelCls)}>{prefix}</span>
-        <span className="text-foreground/90">{fix.what}</span>
+        {summary}
+        {fix.work && (
+          <>
+            {" "}
+            <NoteWorkDuration work={fix.work} />
+          </>
+        )}
         {(cp || dateLabel) && (
           <>
             {" "}
@@ -853,8 +988,13 @@ export function FixCallout({
         <CircleDot aria-hidden className="text-label" />
       )}
       <AlertDescription size="prose" className="min-w-0 wrap-anywhere">
-        <span className={cn("font-medium", labelCls)}>{prefix}</span>
-        <span>{fix.what}</span>
+        {summary}
+        {fix.work && (
+          <>
+            {" "}
+            <NoteWorkDuration work={fix.work} />
+          </>
+        )}
         {(cp || dateLabel) && (
           <>
             {" "}
@@ -924,22 +1064,24 @@ export function RefsChip({
         <ImageIcon aria-hidden className="text-label" />
         {count} picture{count > 1 ? "s" : ""}
       </Badge>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          font="md"
-          className="max-h-[94vh] overflow-y-auto overscroll-contain sm:max-w-[min(92vw,1400px)]"
-        >
-          <DialogTitle>Your pictures on the note at {note.time}</DialogTitle>
-          {refs.map((src, i) => (
-            <img
-              key={src}
-              src={src}
-              alt={`Reference ${i + 1}, as you sent it`}
-              className="note-image-outline block h-auto max-h-[78vh] w-full object-contain"
-            />
-          ))}
-        </DialogContent>
-      </Dialog>
+      {open && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent
+            font="md"
+            className="max-h-[94vh] overflow-y-auto overscroll-contain sm:max-w-[min(92vw,1400px)]"
+          >
+            <DialogTitle>Your pictures on the note at {note.time}</DialogTitle>
+            {refs.map((src, i) => (
+              <img
+                key={src}
+                src={src}
+                alt={`Reference ${i + 1}, as you sent it`}
+                className="note-image-outline block h-auto max-h-[78vh] w-full object-contain"
+              />
+            ))}
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }
@@ -997,6 +1139,7 @@ export function NoteTags({
   className?: string;
 }) {
   const pinName = pinShortLabel(note.pin?.what);
+  const latestReview = note.fixes?.findLast((fix) => !!fix.review)?.review;
   const range = noteRangePill(note);
   const marks = note.marks as Mark[] | undefined;
   const hasMarks = Boolean(marks?.length);
@@ -1007,7 +1150,16 @@ export function NoteTags({
   const showRemember = Boolean(
     note.remember && !(note.learned?.what && note.remember.scope === note.learned.scope),
   );
-  if (!pinName && !range && !note.freeCam && !compareFile && !hasMarks && !refs && !showRemember)
+  if (
+    !latestReview &&
+    !pinName &&
+    !range &&
+    !note.freeCam &&
+    !compareFile &&
+    !hasMarks &&
+    !refs &&
+    !showRemember
+  )
     return null;
   return (
     <div
@@ -1017,6 +1169,11 @@ export function NoteTags({
         className,
       )}
     >
+      {latestReview && (
+        <Badge variant={latestReview.rating >= REVIEW_PASS_SCORE ? "done" : "tag"}>
+          Last review {latestReview.rating}/10
+        </Badge>
+      )}
       {showRemember && <RememberChip note={note} />}
       <CompareVideoBadge note={note} dense={dense} stopPropagation />
       {pinName && (
@@ -1043,7 +1200,7 @@ export function NoteTags({
   );
 }
 
-function NotePreviewTile({
+export function NotePreviewTile({
   src,
   alt,
   ariaLabel,
@@ -1053,7 +1210,6 @@ function NotePreviewTile({
   cropWhat,
   width,
   height,
-  portrait,
   onClick,
 }: {
   src: string;
@@ -1065,7 +1221,6 @@ function NotePreviewTile({
   cropWhat?: string;
   width: number;
   height: number;
-  portrait: boolean;
   onClick: () => void;
 }) {
   return (
@@ -1076,14 +1231,15 @@ function NotePreviewTile({
         e.stopPropagation();
         onClick();
       }}
-      className="bg-backdrop hover:ring-primary/80 focus-visible:ring-ring note-image-outline relative block w-full cursor-pointer overflow-hidden rounded-lg text-start transition-shadow outline-none hover:ring-2 focus-visible:ring-2 motion-reduce:transition-none"
+      className="bg-backdrop hover:ring-primary/80 focus-visible:ring-ring note-image-outline pointer-events-auto relative block w-full cursor-pointer overflow-hidden rounded-lg text-start transition-shadow outline-none hover:ring-2 focus-visible:ring-2 motion-reduce:transition-none"
     >
       <img
         src={src}
         width={width}
         height={height}
         alt={alt}
-        className={cn("block", portrait ? "mx-auto max-h-80 w-auto" : "h-auto w-full")}
+        decoding="async"
+        className="block max-h-[80dvh] w-full object-contain"
       />
       {crop && (
         <img
@@ -1108,6 +1264,169 @@ function NotePreviewTile({
   );
 }
 
+const noteThumbUrl = (src: string, width = 240) =>
+  src.startsWith("/api/note-img/") && !src.includes("?") ? `${src}?w=${width}` : src;
+
+const PREVIEW_CLOSE_DELAY = 300;
+
+function useLazyPreviewHover<T extends HTMLElement>(noteId: string) {
+  const [armed, setArmed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [lazyHover, setLazyHover] = useState(false);
+  const triggerRef = useRef<T>(null);
+  const timerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const pointerTypeRef = useRef("");
+  const pointerDownRef = useRef(false);
+  const restoreFocusRef = useRef<"self" | number | null>(null);
+
+  const cancel = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const cancelClose = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const schedule = (fromFocus: boolean) => {
+    if (timerRef.current !== null) return;
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      const el = triggerRef.current;
+      if (!el?.isConnected) return;
+      const active = document.activeElement;
+      if (fromFocus && active instanceof HTMLElement && el.contains(active)) {
+        if (active === el) {
+          restoreFocusRef.current = "self";
+        } else {
+          const idx = [...el.querySelectorAll("button")].indexOf(active as HTMLButtonElement);
+          if (idx >= 0) restoreFocusRef.current = idx;
+        }
+      }
+      setArmed(true);
+      setOpen(true);
+      setLazyHover(!fromFocus);
+    }, PROOF_HOVER_DELAY);
+  };
+
+  useEffect(
+    () => () => {
+      cancel();
+      cancelClose();
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    if (!armed || restoreFocusRef.current === null) return;
+    const target = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (target === "self") {
+      triggerRef.current?.focus({ preventScroll: true });
+    } else {
+      triggerRef.current?.querySelectorAll("button")[target]?.focus({ preventScroll: true });
+    }
+  }, [armed]);
+
+  useEffect(() => {
+    if (!lazyHover || !open) {
+      cancelClose();
+      return;
+    }
+    const isInside = (target: EventTarget | null) => {
+      if (!target || typeof target !== "object") return false;
+      const node = target as Node;
+      if (triggerRef.current?.contains(node)) return true;
+      const el =
+        typeof Element !== "undefined" && target instanceof Element
+          ? target
+          : (node as { parentElement?: Element | null }).parentElement;
+      return el?.closest?.("[data-note-preview]")?.getAttribute("data-note-preview") === noteId;
+    };
+    const scheduleClose = () => {
+      if (closeTimerRef.current !== null) return;
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        setLazyHover(false);
+        setOpen(false);
+      }, PREVIEW_CLOSE_DELAY);
+    };
+    const onMove = (e: Event) => {
+      if (isInside(e.target)) cancelClose();
+      else scheduleClose();
+    };
+    const onOut = (e: MouseEvent) => {
+      if (isInside(e.relatedTarget)) cancelClose();
+      else scheduleClose();
+    };
+    const onLeaveDoc = () => scheduleClose();
+    const trigger = triggerRef.current;
+    document.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("mousemove", onMove, { passive: true });
+    document.addEventListener("mouseout", onOut, { passive: true });
+    document.documentElement?.addEventListener("mouseleave", onLeaveDoc);
+    trigger?.addEventListener("mouseleave", onOut);
+    return () => {
+      cancelClose();
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseout", onOut);
+      document.documentElement?.removeEventListener("mouseleave", onLeaveDoc);
+      trigger?.removeEventListener("mouseleave", onOut);
+    };
+  }, [lazyHover, open, noteId]);
+
+  const onOpenChange = (next: boolean) => {
+    cancelClose();
+    if (!next) setLazyHover(false);
+    setOpen(next);
+  };
+
+  return {
+    armed,
+    open,
+    onOpenChange,
+    triggerRef,
+    cancel,
+    idleProps: {
+      onPointerEnter: (e: PointerEvent<T>) => {
+        pointerTypeRef.current = e.pointerType;
+        if (e.pointerType === "mouse") schedule(false);
+      },
+      onMouseEnter: () => {
+        if (pointerTypeRef.current !== "touch" && pointerTypeRef.current !== "pen") {
+          schedule(false);
+        }
+      },
+      onPointerLeave: () => {
+        pointerDownRef.current = false;
+        cancel();
+      },
+      onMouseLeave: cancel,
+      onPointerDown: () => {
+        pointerDownRef.current = true;
+        cancel();
+      },
+      onPointerCancel: () => {
+        pointerDownRef.current = false;
+      },
+      onFocus: () => {
+        if (!pointerDownRef.current) schedule(true);
+      },
+      onBlur: () => {
+        pointerDownRef.current = false;
+        cancel();
+      },
+    },
+  };
+}
+
 export function BeforeAfterPair({
   note,
   t,
@@ -1124,34 +1443,39 @@ export function BeforeAfterPair({
   className?: string;
 }) {
   const ratio = useStudio((s) => s.ratio);
+  const hover = useRef<PreviewCard.Root.Actions>(null);
+  const { armed, open, onOpenChange, triggerRef, cancel, idleProps } =
+    useLazyPreviewHover<HTMLDivElement>(note.id);
   if (!media.after) return null;
   const hasBefore = Boolean(media.thumb);
-  const compareBefore = Boolean(noteCompareAspect(note, ratio));
+  const compareAspect = noteCompareAspect(note, ratio);
+  const compareBefore = Boolean(compareAspect);
+  const [w, h] = compareAspect ?? frameSize(960);
   const afterLabel =
     media.afterTime !== null && Math.abs(media.afterTime - t) >= 0.01
       ? `After (${stamp(media.afterTime)})`
       : "After";
-  return (
-    <div
-      className={cn(
-        "grid gap-1",
-        hasBefore ? "grid-cols-2" : "grid-cols-1",
-        compact ? "h-full w-full" : "w-full",
-        className,
-      )}
-    >
+  const gridClass = cn(
+    "grid gap-1",
+    hasBefore ? "grid-cols-2" : "grid-cols-1",
+    compact ? "h-full w-full" : "w-full",
+    className,
+  );
+  const tiles = (
+    <>
       {media.thumb && (
         <button
           type="button"
           aria-label={`Jump to before frame at ${stamp(t)}${note.freeCam ? " in free cam" : ""}`}
           onClick={(e) => {
             e.stopPropagation();
+            cancel();
             goToNote(note, undefined, "before");
           }}
           className="bg-backdrop hover:ring-primary/80 focus-visible:ring-ring relative block size-full cursor-pointer overflow-hidden text-start outline-none hover:ring-2 focus-visible:ring-2 focus-visible:ring-inset"
         >
           <img
-            src={media.thumb}
+            src={noteThumbUrl(media.thumb)}
             loading="lazy"
             decoding="async"
             alt={`Before frame at ${stamp(t)}`}
@@ -1171,12 +1495,13 @@ export function BeforeAfterPair({
         aria-label={`Jump to after frame${media.afterCam ? " in custom camera" : ""}`}
         onClick={(e) => {
           e.stopPropagation();
+          cancel();
           goToNote(note, undefined, "after");
         }}
         className="bg-backdrop hover:ring-primary/80 focus-visible:ring-ring relative block size-full cursor-pointer overflow-hidden text-start outline-none hover:ring-2 focus-visible:ring-2 focus-visible:ring-inset"
       >
         <img
-          src={media.after}
+          src={noteThumbUrl(media.after)}
           loading="lazy"
           decoding="async"
           alt={`After proof at ${stamp(media.afterTime ?? t)}`}
@@ -1186,7 +1511,55 @@ export function BeforeAfterPair({
           {afterLabel}
         </span>
       </button>
-    </div>
+    </>
+  );
+  if (!armed) {
+    return (
+      <div ref={triggerRef} className={gridClass} {...idleProps}>
+        {tiles}
+      </div>
+    );
+  }
+  return (
+    <PreviewCard.Root open={open} onOpenChange={onOpenChange} actionsRef={hover}>
+      <PreviewCard.Trigger
+        delay={PROOF_HOVER_DELAY}
+        render={<div ref={triggerRef} />}
+        className={gridClass}
+      >
+        {tiles}
+      </PreviewCard.Trigger>
+      <ProofHoverPopup noteId={note.id} paired={hasBefore} portrait={h > w}>
+        <div className={cn("grid gap-1.5", hasBefore && "grid-cols-2")}>
+          {media.thumb && (
+            <NotePreviewTile
+              src={media.thumb}
+              alt={`Before frame at ${stamp(t)}`}
+              ariaLabel={`Jump to before frame at ${stamp(t)}`}
+              badge="Before"
+              width={w}
+              height={h}
+              onClick={() => {
+                goToNote(note, undefined, "before");
+                hover.current?.close();
+              }}
+            />
+          )}
+          <NotePreviewTile
+            src={media.after}
+            alt={`After proof at ${stamp(media.afterTime ?? t)}`}
+            ariaLabel={`Jump to after frame at ${stamp(media.afterTime ?? t)}`}
+            badge={afterLabel}
+            width={w}
+            height={h}
+            onClick={() => {
+              goToNote(note, undefined, "after");
+              hover.current?.close();
+            }}
+          />
+        </div>
+      </ProofHoverPopup>
+    </PreviewCard.Root>
   );
 }
 
@@ -1206,6 +1579,9 @@ export function NoteThumb({
   muted?: boolean;
 }) {
   const ratio = useStudio((s) => s.ratio);
+  const hover = useRef<PreviewCard.Root.Actions>(null);
+  const { armed, open, onOpenChange, triggerRef, cancel, idleProps } =
+    useLazyPreviewHover<HTMLButtonElement>(note.id);
   const media = noteMedia(note);
   const cover = media.thumb ?? media.after;
   if (!cover) return null;
@@ -1230,159 +1606,166 @@ export function NoteThumb({
     : media.afterTime !== null && Math.abs(media.afterTime - t) >= 0.01
       ? stamp(media.afterTime)
       : null;
+  const jump = (mode: "before" | "after") => {
+    cancel();
+    goToNote(note, undefined, mode);
+    hover.current?.close();
+  };
+  const buttonLabel = `Preview frame at ${timeText}${hasBoth ? " (Before and After; click to jump" : " (click to jump"}${usesAfterOnThumbClick && media.afterCam ? " to custom camera" : note.freeCam ? " in free cam" : ""})`;
+  const buttonClass = cn(
+    "group/thumb bg-backdrop hover:outline-primary/85 focus-visible:ring-ring relative flex-none cursor-pointer overflow-hidden rounded-md shadow-xs outline-1 -outline-offset-1 outline-transparent transition-opacity duration-150 ease-out focus-visible:ring-2 motion-reduce:transition-none",
+    muted && "opacity-75 group-hover/card:opacity-100 hover:opacity-100",
+    size === "sm" || dense
+      ? portrait
+        ? dense
+          ? "flex h-8 min-w-6.5 items-center justify-center"
+          : "h-11 w-auto"
+        : dense
+          ? "aspect-video w-12"
+          : "aspect-video w-16 pointer-coarse:w-20"
+      : portrait
+        ? "h-16 w-auto"
+        : "aspect-video w-16 sm:w-21 pointer-coarse:w-20",
+  );
+  const thumbContent = (
+    <>
+      <img
+        src={noteThumbUrl(cover)}
+        loading="lazy"
+        decoding="async"
+        width={w}
+        height={h}
+        alt=""
+        className={cn(
+          "note-image-outline block size-full",
+          isStackedCompare || (dense && portrait) ? "object-contain" : "object-cover",
+        )}
+      />
+      {hasBoth && (
+        <span
+          aria-hidden
+          className="text-picture bg-scrim-strong text-tag pointer-events-none absolute bottom-1 left-1 rounded-sm px-1 py-px leading-none font-semibold"
+        >
+          B/A
+        </span>
+      )}
+      <span
+        aria-hidden
+        className="text-picture/85 group-hover/thumb:text-primary-text bg-scrim group-hover/thumb:bg-scrim-strong pointer-events-none absolute right-1 bottom-1 flex size-4 items-center justify-center rounded-sm transition-colors duration-150 motion-reduce:transition-none"
+      >
+        <ZoomIn className="size-2.5" />
+      </span>
+    </>
+  );
+  if (!armed) {
+    return (
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={buttonLabel}
+        onClick={(e) => {
+          e.stopPropagation();
+          jump(usesAfterOnThumbClick ? "after" : "before");
+        }}
+        className={buttonClass}
+        {...idleProps}
+      >
+        {thumbContent}
+      </button>
+    );
+  }
   return (
-    <PreviewCard.Root>
+    <PreviewCard.Root open={open} onOpenChange={onOpenChange} actionsRef={hover}>
       <PreviewCard.Trigger
-        delay={100}
-        closeDelay={75}
+        delay={PROOF_HOVER_DELAY}
         render={
           <button
+            ref={triggerRef}
             type="button"
-            aria-label={`Preview frame at ${timeText}${hasBoth ? " (Before and After; click to jump" : " (click to jump"}${usesAfterOnThumbClick && media.afterCam ? " to custom camera" : note.freeCam ? " in free cam" : ""})`}
+            aria-label={buttonLabel}
             onClick={(e) => {
               e.stopPropagation();
-              goToNote(note);
+              jump(usesAfterOnThumbClick ? "after" : "before");
             }}
-            className={cn(
-              "group/thumb bg-backdrop hover:outline-primary/85 focus-visible:ring-ring relative flex-none cursor-pointer overflow-hidden rounded-md shadow-xs outline-1 -outline-offset-1 outline-transparent transition-opacity duration-150 ease-out focus-visible:ring-2 motion-reduce:transition-none",
-              muted && "opacity-75 group-hover/card:opacity-100 hover:opacity-100",
-              size === "sm" || dense
-                ? portrait
-                  ? dense
-                    ? "flex h-8 min-w-6.5 items-center justify-center"
-                    : "h-11 w-auto"
-                  : dense
-                    ? "aspect-video w-12"
-                    : "aspect-video w-16 pointer-coarse:w-20"
-                : portrait
-                  ? "h-16 w-auto"
-                  : "aspect-video w-16 sm:w-21 pointer-coarse:w-20",
-            )}
+            className={buttonClass}
           />
         }
       >
-        <img
-          src={cover}
-          loading="lazy"
-          decoding="async"
-          width={w}
-          height={h}
-          alt=""
-          className={cn(
-            "note-image-outline block size-full",
-            isStackedCompare || (dense && portrait) ? "object-contain" : "object-cover",
-          )}
-        />
-        {hasBoth && (
-          <span
-            aria-hidden
-            className="text-picture bg-scrim-strong text-tag pointer-events-none absolute bottom-1 left-1 rounded-sm px-1 py-px leading-none font-semibold"
-          >
-            B/A
-          </span>
-        )}
-        <span
-          aria-hidden
-          className="text-picture/85 group-hover/thumb:text-primary-text bg-scrim group-hover/thumb:bg-scrim-strong pointer-events-none absolute right-1 bottom-1 flex size-4 items-center justify-center rounded-sm transition-colors duration-150 motion-reduce:transition-none"
-        >
-          <ZoomIn className="size-2.5" />
-        </span>
+        {thumbContent}
       </PreviewCard.Trigger>
-      <PreviewCard.Portal>
-        <PreviewCard.Positioner
-          side="right"
-          align="center"
-          sideOffset={10}
-          collisionPadding={12}
-          className="isolate z-50"
-        >
-          <PreviewCard.Popup
-            data-note-preview={note.id}
-            className={cn(
-              "font-md bg-popover text-popover-foreground shadow-float ring-hairline-strong origin-(--transform-origin) overflow-hidden rounded-xl p-1.5 ring-1",
-              hasBoth
-                ? cn("max-w-[min(92vw,42rem)]", portrait ? "w-[26rem]" : "w-[40rem]")
-                : cn("max-w-sm", portrait ? "w-60" : "w-96"),
-            )}
-          >
-            {hasBoth && media.thumb && media.after ? (
-              <div className="grid grid-cols-2 gap-1.5">
-                <NotePreviewTile
-                  src={media.thumb}
-                  alt={`Before frame at ${timeText}`}
-                  ariaLabel={`Jump to before frame at ${timeText}${note.freeCam ? " in free cam" : ""}`}
-                  badge="Before"
-                  crop={note.pin ? media.crop : null}
-                  cropWhat={note.pin?.what}
-                  width={w}
-                  height={h}
-                  portrait={portrait}
-                  onClick={() => goToNote(note, undefined, "before")}
-                />
-                <NotePreviewTile
-                  src={media.after}
-                  alt={`After proof frame at ${stamp(media.afterTime ?? t)}`}
-                  ariaLabel={`Jump to after frame${media.afterCam ? " in custom camera" : ""}`}
-                  badge="After"
-                  subBadge={afterSubBadge}
-                  width={w}
-                  height={h}
-                  portrait={portrait}
-                  onClick={() => goToNote(note, undefined, "after")}
-                />
-              </div>
-            ) : media.thumb ? (
-              <NotePreviewTile
-                src={media.thumb}
-                alt={`Frame at ${timeText}`}
-                ariaLabel={`Jump to preview frame at ${timeText}${note.freeCam ? " in free cam" : ""}`}
-                badge={media.noAfterReason ? "Before" : undefined}
-                crop={note.pin ? media.crop : null}
-                cropWhat={note.pin?.what}
-                width={w}
-                height={h}
-                portrait={portrait}
-                onClick={() => goToNote(note, undefined, "before")}
-              />
-            ) : (
-              media.after && (
-                <NotePreviewTile
-                  src={media.after}
-                  alt={`After proof frame at ${stamp(media.afterTime ?? t)}`}
-                  ariaLabel={`Jump to after frame${media.afterCam ? " in custom camera" : ""}`}
-                  badge="After"
-                  subBadge={afterSubBadge}
-                  width={w}
-                  height={h}
-                  portrait={portrait}
-                  onClick={() => goToNote(note, undefined, "after")}
-                />
-              )
-            )}
-            <div className="text-ui mt-1.5 flex items-center gap-1.5 px-1 pb-0.5">
-              <span className="text-primary-text font-mono font-semibold tabular-nums">
-                {timeText}
-                {media.afterTime !== null && Math.abs(media.afterTime - t) >= 0.01
-                  ? ` -> ${stamp(media.afterTime)}`
-                  : ""}
-              </span>
-              <span className="text-label min-w-0 flex-1 truncate" title={shotFull}>
-                {shotFull}
-              </span>
-              {pinName && (
-                <Badge variant="tag" className="max-w-32 shrink-0">
-                  <span className="truncate">{pinName}</span>
-                </Badge>
-              )}
-            </div>
-            {media.noAfterReason && (
-              <p className="text-muted-foreground px-1 pb-0.5 text-xs leading-snug text-pretty">
-                No after image: {media.noAfterReason}
-              </p>
-            )}
-          </PreviewCard.Popup>
-        </PreviewCard.Positioner>
-      </PreviewCard.Portal>
+      <ProofHoverPopup noteId={note.id} paired={hasBoth} portrait={portrait}>
+        {hasBoth && media.thumb && media.after ? (
+          <div className="grid grid-cols-2 gap-1.5">
+            <NotePreviewTile
+              src={media.thumb}
+              alt={`Before frame at ${timeText}`}
+              ariaLabel={`Jump to before frame at ${timeText}${note.freeCam ? " in free cam" : ""}`}
+              badge="Before"
+              crop={note.pin ? media.crop : null}
+              cropWhat={note.pin?.what}
+              width={w}
+              height={h}
+              onClick={() => jump("before")}
+            />
+            <NotePreviewTile
+              src={media.after}
+              alt={`After proof frame at ${stamp(media.afterTime ?? t)}`}
+              ariaLabel={`Jump to after frame${media.afterCam ? " in custom camera" : ""}`}
+              badge="After"
+              subBadge={afterSubBadge}
+              width={w}
+              height={h}
+              onClick={() => jump("after")}
+            />
+          </div>
+        ) : media.thumb ? (
+          <NotePreviewTile
+            src={media.thumb}
+            alt={`Frame at ${timeText}`}
+            ariaLabel={`Jump to preview frame at ${timeText}${note.freeCam ? " in free cam" : ""}`}
+            badge={media.noAfterReason ? "Before" : undefined}
+            crop={note.pin ? media.crop : null}
+            cropWhat={note.pin?.what}
+            width={w}
+            height={h}
+            onClick={() => jump("before")}
+          />
+        ) : (
+          media.after && (
+            <NotePreviewTile
+              src={media.after}
+              alt={`After proof frame at ${stamp(media.afterTime ?? t)}`}
+              ariaLabel={`Jump to after frame${media.afterCam ? " in custom camera" : ""}`}
+              badge="After"
+              subBadge={afterSubBadge}
+              width={w}
+              height={h}
+              onClick={() => jump("after")}
+            />
+          )
+        )}
+        <div className="text-ui mt-1.5 flex items-center gap-1.5 px-1 pb-0.5">
+          <span className="text-primary-text font-mono font-semibold tabular-nums">
+            {timeText}
+            {media.afterTime !== null && Math.abs(media.afterTime - t) >= 0.01
+              ? ` -> ${stamp(media.afterTime)}`
+              : ""}
+          </span>
+          <span className="text-label min-w-0 flex-1 truncate" title={shotFull}>
+            {shotFull}
+          </span>
+          {pinName && (
+            <Badge variant="tag" className="max-w-32 shrink-0">
+              <span className="truncate">{pinName}</span>
+            </Badge>
+          )}
+        </div>
+        {media.noAfterReason && (
+          <p className="text-muted-foreground px-1 pb-0.5 text-xs leading-snug text-pretty">
+            No after image: {media.noAfterReason}
+          </p>
+        )}
+      </ProofHoverPopup>
     </PreviewCard.Root>
   );
 }
@@ -1466,6 +1849,78 @@ export function InlineFeedbackBox({
 const withTip = (showTip: boolean, label: string, node: ReactElement) =>
   showTip ? <Tip label={label}>{node}</Tip> : node;
 
+export function CheckResponseForm({
+  note,
+  onDone,
+  inline = false,
+  showQuestion = false,
+}: {
+  note: Note;
+  onDone: () => void;
+  inline?: boolean;
+  showQuestion?: boolean;
+}) {
+  if (noteState(note) !== "check") return null;
+  const fix = note.fixes?.at(-1);
+  if (!fix) return null;
+  if (fix.ask) {
+    return <InlineFeedbackBox note={note} ask showQuestion={showQuestion} onDone={onDone} />;
+  }
+  if (fix.review) return null;
+  return (
+    <div className="border-hairline-subtle mt-2 border-t pt-2">
+      <FixReviewForm
+        key={fix.at}
+        fixAt={fix.at}
+        onCancel={inline ? undefined : onDone}
+        onSubmit={(review) => {
+          if (!rateNoteFix(note, review)) return false;
+          onDone();
+          return true;
+        }}
+      />
+    </div>
+  );
+}
+
+export function CheckResponseButton({
+  note,
+  expanded,
+  onToggle,
+  iconOnly = false,
+  size = "sm",
+}: {
+  note: Note;
+  expanded: boolean;
+  onToggle: () => void;
+  iconOnly?: boolean;
+  size?: ComponentProps<typeof Button>["size"];
+}) {
+  const fix = note.fixes?.at(-1);
+  if (!fix || fix.review) return null;
+  const ask = fix.ask;
+  const label = ask ? "Answer AI question" : "Rate fix";
+  const Icon = ask ? MessageCircleQuestion : Star;
+  const target = noteActionTarget(noteNum(note.id), stamp(note.t));
+  return withTip(
+    iconOnly,
+    label,
+    <Button
+      variant={expanded ? "lit" : ask ? "ai" : "subtle"}
+      size={size}
+      aria-label={`${label} ${target}`}
+      aria-expanded={expanded}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <Icon aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
+      {!iconOnly && (ask ? "Answer" : "Rate fix")}
+    </Button>,
+  );
+}
+
 export function CheckActions({
   note,
   ask,
@@ -1475,6 +1930,7 @@ export function CheckActions({
   dense = false,
   iconOnly = false,
   showEdit = false,
+  inlineRating = false,
 }: {
   note: Note;
   ask: boolean;
@@ -1484,6 +1940,7 @@ export function CheckActions({
   dense?: boolean;
   iconOnly?: boolean;
   showEdit?: boolean;
+  inlineRating?: boolean;
 }) {
   const size = dense ? "phone-xs" : compact ? "sm" : "md";
   const iconSize = dense ? "phone-icon" : "icon-sm";
@@ -1501,43 +1958,14 @@ export function CheckActions({
             : "flex-wrap gap-1.5",
       )}
     >
-      {!ask &&
-        withTip(
-          iconOnly,
-          "Approve fix",
-          <Button
-            variant="approve"
-            size={iconOnly ? iconSize : size}
-            aria-label={`Approve note ${target}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              approveNote(note);
-            }}
-          >
-            <Check aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
-            {!iconOnly && "Approve"}
-          </Button>,
-        )}
-      {withTip(
-        iconOnly,
-        ask ? "Answer AI question" : "Needs work — send back to AI",
-        <Button
-          variant={replying ? "lit" : ask ? "ai" : "subtle"}
+      {(ask || (!inlineRating && isFixAwaitingReview(note, "check"))) && (
+        <CheckResponseButton
+          note={note}
+          expanded={replying}
+          onToggle={onToggleReply}
+          iconOnly={iconOnly}
           size={iconOnly ? iconSize : size}
-          aria-label={ask ? `Answer AI question ${target}` : `Needs work ${target}`}
-          aria-expanded={replying}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleReply();
-          }}
-        >
-          {ask ? (
-            <MessageCircleQuestion aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
-          ) : (
-            <Undo2 aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
-          )}
-          {!iconOnly && (ask ? "Answer" : "Needs work")}
-        </Button>,
+        />
       )}
       {(showEdit || !PHONE) && (
         <div
@@ -1629,6 +2057,21 @@ export function NoteOpenActions({
             {!iconOnly && "Edit"}
           </Button>,
         )}
+      {noteState(note) === "fixing" && (
+        <Button
+          variant="subtle"
+          size={iconOnly ? iconSize : size}
+          title="Release claim"
+          aria-label={`Release note ${target}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            releaseNote(note);
+          }}
+        >
+          <RotateCcw aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
+          {!iconOnly && "Release"}
+        </Button>
+      )}
       <div className="ms-auto flex items-center gap-1">
         {!PHONE &&
           withTip(
@@ -1787,7 +2230,7 @@ export function NoteCardActions({
           iconOnly={iconOnly}
           showEdit={showEdit}
         />
-        {replying && <InlineFeedbackBox note={note} ask={ask} onDone={onDoneReply} />}
+        {replying && <CheckResponseForm note={note} onDone={onDoneReply} />}
       </>
     );
   }

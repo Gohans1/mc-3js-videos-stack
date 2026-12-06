@@ -13,6 +13,7 @@ export interface CompareVideoItem {
   startSec: number;
   layout: CompareVideoLayout;
   layoutExact?: true;
+  staleReason?: string;
   referencePath?: string | null;
   studioStartSec?: number;
   embeddedAudio?: "ours" | "ref" | "none";
@@ -39,7 +40,11 @@ export interface NoteCompareSource {
   category: CompareVideoCategory;
   layout: CompareVideoLayout;
   startSec?: number;
+  duration?: number;
 }
+
+export const filmNoteTime = (t: number, duration: number, source?: NoteCompareSource | null) =>
+  !source || (source.category !== "reference" && t <= duration);
 
 export const parseRatioPair = (filmRatio = "16:9"): [number, number] => {
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(String(filmRatio ?? ""));
@@ -90,14 +95,14 @@ export const compareHitForPoint = (
 const EXPLICIT_COMPARE_NAME = /(?:^|[_-])(vs|sbs|sidebyside|compare|cmp)(?:[_.-]|$)/i;
 
 export const pickDefaultLiteVideo = (
-  videos: readonly Pick<CompareVideoItem, "path" | "category" | "name" | "layoutExact">[],
+  videos: readonly Pick<CompareVideoItem, "path" | "category" | "name" | "layoutExact" | "staleReason">[],
 ): string | null => {
   if (!Array.isArray(videos) || !videos.length) return null;
   const explicit = videos.find((v) => {
-    if (v?.category !== "compare") return false;
+    if (v?.category !== "compare" || v.staleReason) return false;
     if (v.layoutExact === true) return true;
     const leaf = v.name ?? v.path?.split(/[\\/]/).pop() ?? "";
     return EXPLICIT_COMPARE_NAME.test(leaf);
   });
-  return explicit?.path ?? videos[0]?.path ?? null;
+  return (explicit ?? videos.find((v) => !v.staleReason) ?? videos[0])?.path ?? null;
 };

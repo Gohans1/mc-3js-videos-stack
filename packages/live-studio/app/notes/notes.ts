@@ -2,7 +2,14 @@ import { EDIT, fromSource, toSource } from "film/edit";
 
 import { showUndo, toast } from "@/components/ui/toast";
 
+import { filmNoteTime } from "../../src/compare-video-meta.ts";
 import { remapOutputTime } from "../../src/layer-timing.mjs";
+import type { NoteFeedback } from "../../src/note-feedback";
+import {
+  identifyNoteOperation as identifyOp,
+  NOTE_OPERATION_HEADER,
+} from "../../src/note-operation.ts";
+import type { NoteReviewInput } from "../../src/note-review";
 import { applyChange, type NoteChange, noteState, WORD_NEAR } from "../../src/note-state.mjs";
 import { timingClock } from "../../src/timing-state.mjs";
 import { frameAt, visibleOutputAt } from "../../src/timing.mjs";
@@ -15,10 +22,10 @@ import { engine, type FreeView } from "../core/engine";
 import { shotEnd, shotIndex } from "../core/film";
 import { DURATION, SHOTS_OUT as SHOTS } from "../core/filmMeta";
 import { getFile, postJson } from "../core/net";
-import { matcher } from "../core/search";
+import { matchesWords, words } from "../core/search";
 import { S } from "../core/state";
 import { stored } from "../core/storage";
-import { get, invalidatePictures, say, set, ui } from "../core/store";
+import { get, invalidatePictures, say, set, studio, ui } from "../core/store";
 import { FPS, stamp } from "../core/time";
 import { captionAt } from "../picture/captions";
 import {
@@ -26,7 +33,9 @@ import {
   activeCompareVideo,
   checkCompareFeedbackRange,
   compareLayoutForSize,
+  compareSelectionRevision,
   compareVideoDimensions,
+  loadCompareVideos,
   seekRecordedCompareTime,
   setCompareVideoMode,
   withCompareVideoSession,
@@ -51,6 +60,7 @@ import {
   recordComposeExit,
   setComposeOrigin,
 } from "./compose-motion";
+import { feedbackForSave, feedbackText, hasFeedback, restoreFeedback } from "./feedback";
 import {
   clearInk,
   drawInk,
@@ -65,11 +75,26 @@ import {
 } from "./ink";
 import { signalNoteAction } from "./note-action-motion";
 import { noteFreeView, noteNumberMap, noteSecond, resolveNoteMedia } from "./note-card-meta";
+import {
+  awaitingNoteReview,
+  matchesNoteMetadata,
+  matchesOverlayStatus,
+  noteMatchesOverlayVideo,
+  type NoteMetadataFilter,
+  notePurpose,
+  noteTimelineColor,
+} from "./note-filter";
 import { matchesNoteFilters, sortPlacedNotes } from "./note-views-model";
 import { momentStrip, pinCrop, snapshot } from "./pictures";
-import { type ActivePinNote, activeStageNotes, type PinLike, resolvePinLayout } from "./pinfade";
+import {
+  type ActiveFrameNote,
+  type ActivePinNote,
+  activeStageNotes,
+  resolvePinLayout,
+  StageReviewClock,
+} from "./pinfade";
 import { refHooks, restoreRefs, setRefs } from "./refs";
-import { nextReviewNeighborId, stepReviewPickId } from "./review-nav";
+import { stepReviewPickId } from "./review-nav";
 import {
   type Compose,
   type ComposeCreate,
@@ -79,23 +104,24 @@ import {
   type Note,
   noteComposeOf,
   noteDraftOf,
+  noteFeedbackOf,
   noteRefsOf,
   noteSavingOf,
   type Pin,
   type RefPic,
+  type ReviewTab,
   type StageAnchor,
 } from "./slice";
+import { createNoteReviewDot, setStageNoteLabel } from "./stage-review";
 
-export const noteAt = (n: Note) =>
-  noteSecond(
-    n,
-    fromSource,
-    timingClock,
-    SHOTS.map((s, i) => ({ t: frameAt(timingClock, s.t), name: S.comments[i] })),
-  );
+const noteShots = () =>
+  SHOTS.map((s, i) => ({ t: frameAt(timingClock, s.t), name: S.comments[i] }));
+
+export const noteAt = (n: Note) => noteSecond(n, fromSource, timingClock, noteShots());
 const whereText = (n: Note) => {
+  const shotTag = n.shot == null ? "" : ` | shot ${n.shot} (${n.shotName ?? ""})`;
   const videoTag = n.compareVideo?.path ? ` | ${n.compareVideo.path.split("/").pop()}` : "";
-  return `${stamp(n.t)} | shot ${n.shot} (${n.shotName ?? ""})${videoTag}${n.pin ? ` | ${n.pin.what}` : ""}${(n.marks as Mark[] | undefined)?.length ? ` | drawn: ${inkWords(n.marks as Mark[])}` : ""}`;
+  return `${stamp(n.t)}${shotTag}${videoTag}${n.pin ? ` | ${n.pin.what}` : ""}${(n.marks as Mark[] | undefined)?.length ? ` | drawn: ${inkWords(n.marks as Mark[])}` : ""}`;
 };
 const lastFixAt = (n: Note) => n.fixes?.at(-1)?.at ?? n.at;
 
@@ -104,34 +130,39 @@ export interface Placed {
   t: number;
   span: [number, number] | null;
   words: string;
+  searchWords: string[];
 }
 interface Index {
   notes: Note[];
   rev: number;
   open: Placed[];
+  fixing: Placed[];
   check: Placed[];
   done: Placed[];
-  drawn: Placed[];
   marks: { t: number; to?: number; done: boolean; check: boolean; asking: boolean }[];
 }
 let index: Index | null = null;
 const indexed = () => {
   const notes = get().notes;
   if (index?.notes === notes && index.rev === S.timesRev) return index;
+  const shots = noteShots();
   const all = notes.map((n): Placed => {
-    const t = noteAt(n),
+    const t = noteSecond(n, fromSource, timingClock, shots),
       marks = n.marks as Mark[] | undefined,
       num = noteNum(n.id),
       fixesText = n.fixes?.map((f) => f.what).join(" ") ?? "",
       asksText = n.asks?.map((a) => a.text).join(" ") ?? "";
+    const searchText = `${num != null ? `#${num} ` : ""}${n.text} ${n.pin?.what ?? ""} ${n.compareVideo?.path ?? ""} shot ${n.shot} ${n.shotName ?? ""} ${stamp(t)} ${fixesText} ${asksText} ${n.learned?.what ?? ""}`;
     return {
       n,
       t,
       span: marks?.length ? inkSpan(marks) : null,
-      words: `${num != null ? `#${num} ` : ""}${n.text} ${n.pin?.what ?? ""} ${n.compareVideo?.path ?? ""} shot ${n.shot} ${n.shotName ?? ""} ${stamp(t)} ${fixesText} ${asksText} ${n.learned?.what ?? ""}`,
+      words: searchText,
+      searchWords: words(searchText),
     };
   });
   const open = all.filter((p) => noteState(p.n) === "open").sort((a, b) => a.t - b.t);
+  const fixing = all.filter((p) => noteState(p.n) === "fixing").sort((a, b) => a.t - b.t);
   const check = all.filter((p) => noteState(p.n) === "check").sort((a, b) => a.t - b.t);
   const done = all
     .filter((p) => noteState(p.n) === "done")
@@ -152,37 +183,47 @@ const indexed = () => {
     notes,
     rev: S.timesRev,
     open,
+    fixing,
     check,
     done,
-    drawn: open.filter((p) => p.span && !p.n.freeCam),
     marks,
   });
 };
-export const openNotes = () => indexed().open.map((p) => p.n);
+const pendingNotes = (ix: Index) => [...ix.open, ...ix.fixing].sort((a, b) => a.t - b.t);
+export const openNotes = () => pendingNotes(indexed()).map((p) => p.n);
 export const noteMarks = () => indexed().marks;
-export const drawnNotes = () => indexed().drawn;
+export const drawnNotes = () => overlayNotes().drawn;
 export const nextNoteTime = (t: number, d: -1 | 1) => {
-  const ts = indexed().open.map((p) => p.t);
+  const ts = pendingNotes(indexed()).map((p) => p.t);
   return d > 0 ? ts.find((x) => x > t + 0.02) : ts.findLast((x) => x < t - 0.02);
 };
 
 let shown: {
   ix: Index;
   key: string;
+  metadata: NoteMetadataFilter;
   open: Placed[];
+  fixing: Placed[];
   byTime: Placed[];
   check: Placed[];
   done: Placed[];
 } | null = null;
 export const shownNotes = () => {
   const ix = indexed(),
-    { noteSearch: q, noteScope: scope, noteShot: shot, noteFacets: facets, noteSort: sort } = get(),
+    {
+      noteSearch: q,
+      noteScope: scope,
+      noteShot: shot,
+      noteFacets: facets,
+      noteSort: sort,
+      noteMetadataFilter: metadata,
+    } = get(),
     here = scope === "shot" ? shotIndex(S.t) : -1;
   const key = `${q}\n${scope}\n${shot ?? ""}\n${facets.join(",")}\n${sort}\n${here}`;
-  if (shown?.ix === ix && shown.key === key) return shown;
+  if (shown?.ix === ix && shown.key === key && shown.metadata === metadata) return shown;
   const idMatch = /^#(\d+)$/.exec(q.trim()),
     targetNum = idMatch ? Number(idMatch[1]) : null,
-    hit = targetNum !== null ? null : matcher(q),
+    want = targetNum !== null ? null : words(q),
     filterOpts = {
       scope,
       currentShot: here,
@@ -190,19 +231,25 @@ export const shownNotes = () => {
       facets,
       shotOf: (p: Placed) => shotIndex(p.t),
     },
-    keep = (state: "open" | "check" | "done") => (p: Placed) =>
+    keep = (state: ReturnType<typeof noteState>) => (p: Placed) =>
       matchesNoteFilters({ ...p, state }, filterOpts) &&
-      (targetNum !== null ? noteNum(p.n.id) === targetNum : hit!(p.words));
-  const byTime = ix.open.filter(keep("open"));
+      matchesNoteMetadata(p.n, metadata) &&
+      (targetNum !== null ? noteNum(p.n.id) === targetNum : matchesWords(p.searchWords, want!));
+  const openFiltered = ix.open.filter(keep("open"));
+  const fixingFiltered = ix.fixing.filter(keep("fixing"));
+  const byTime = [...openFiltered, ...fixingFiltered].sort((a, b) => a.t - b.t);
   const checkFiltered = ix.check.filter(keep("check"));
   const doneFiltered = ix.done.filter(keep("done"));
-  const open = sortPlacedNotes(byTime, sort);
+  const open = sortPlacedNotes(openFiltered, sort);
+  const fixing = sortPlacedNotes(fixingFiltered, sort);
   const check = sort === "film" ? checkFiltered : sortPlacedNotes(checkFiltered, sort);
   const done = sort === "film" ? doneFiltered : sortPlacedNotes(doneFiltered, sort);
   return (shown = {
     ix,
     key,
+    metadata,
     open,
+    fixing,
     byTime,
     check,
     done,
@@ -210,7 +257,98 @@ export const shownNotes = () => {
 };
 
 export const clearNoteFilters = () =>
-  set({ noteSearch: "", noteStatus: "all", noteScope: "all", noteShot: null, noteFacets: [] });
+  set({
+    noteSearch: "",
+    noteStatus: "all",
+    noteScope: "all",
+    noteShot: null,
+    noteFacets: [],
+    noteMetadataFilter: {},
+  });
+
+let overlays:
+  | {
+      filtered: ReturnType<typeof shownNotes>;
+      status: ReturnType<typeof get>["noteStatus"];
+      path: string | undefined;
+      staged: Placed[];
+      drawn: Placed[];
+      marks: {
+        id: string;
+        t: number;
+        to?: number;
+        done: boolean;
+        check: boolean;
+        asking: boolean;
+        color?: string;
+      }[];
+    }
+  | undefined;
+const overlayNotes = () => {
+  const filtered = shownNotes();
+  const { noteStatus: status } = get();
+  const path = get().compareVideoMode ? activeCompareNoteSource()?.path : undefined;
+  if (overlays?.filtered === filtered && overlays.status === status && overlays.path === path)
+    return overlays;
+  const placed = [...filtered.byTime, ...filtered.check, ...filtered.done].filter(
+    ({ n }) => matchesOverlayStatus(n, status) && noteMatchesOverlayVideo(n, path),
+  );
+  const byTime = path ? notesAtCompareSourceTime(placed, path) : placed.sort((a, b) => a.t - b.t);
+  return (overlays = {
+    filtered,
+    status,
+    path,
+    staged: byTime.filter(
+      ({ n }) => noteState(n) !== "done" && (noteState(n) !== "check" || awaitingNoteReview(n)),
+    ),
+    drawn: byTime.filter(
+      ({ n, span }) => (noteState(n) === "open" || noteState(n) === "fixing") && span && !n.freeCam,
+    ),
+    marks: byTime.map(({ n, t, span }) => ({
+      id: n.id,
+      t,
+      to: span && span[1] - span[0] > 1 / FPS ? t + span[1] - span[0] : undefined,
+      done: noteState(n) === "done",
+      check: noteState(n) === "check",
+      asking: Boolean(n.fixes?.at(-1)?.ask),
+      color: noteTimelineColor(n, filtered.metadata.topics),
+    })),
+  });
+};
+
+export const visibleNoteMarks = () => overlayNotes().marks;
+
+let searchDirtyTimer = 0;
+const markNoteFilterDirty = () => {
+  S.overlayDirty = true;
+  S.timelineDirty = true;
+  S.tracksDirty = true;
+};
+
+studio.subscribe((next, previous) => {
+  const nonSearchChanged =
+    next.noteMetadataFilter !== previous.noteMetadataFilter ||
+    next.noteStatus !== previous.noteStatus ||
+    next.noteScope !== previous.noteScope ||
+    next.noteShot !== previous.noteShot ||
+    next.noteFacets !== previous.noteFacets;
+  if (nonSearchChanged) {
+    clearTimeout(searchDirtyTimer);
+    searchDirtyTimer = 0;
+    markNoteFilterDirty();
+  } else if (next.noteSearch !== previous.noteSearch) {
+    clearTimeout(searchDirtyTimer);
+    if (!next.noteSearch) {
+      searchDirtyTimer = 0;
+      markNoteFilterDirty();
+    } else {
+      searchDirtyTimer = window.setTimeout(() => {
+        searchDirtyTimer = 0;
+        markNoteFilterDirty();
+      }, 120);
+    }
+  }
+});
 
 const spread = <T>(xs: T[], n: number) =>
   xs.length <= n
@@ -219,6 +357,23 @@ const spread = <T>(xs: T[], n: number) =>
 const noteContext = (c: ComposeCreate) => {
   const { voiceOut } = S,
     audio = S.el.audio;
+  const playback = {
+    playing: !!c.wasPlaying,
+    rate: audio.playbackRate,
+    muted: audio.muted || undefined,
+    volume: audio.volume !== 1 ? audio.volume : undefined,
+    view: {
+      phone: PHONE,
+      ...(c.compareVideo
+        ? (() => {
+            const dims = compareVideoDimensions(c.compareVideo.path);
+            return dims ? { canvas: dims } : {};
+          })()
+        : { canvas: [S.el.canvas.width, S.el.canvas.height] as [number, number] }),
+      screen: [innerWidth, innerHeight],
+    },
+  };
+  if (c.shot === null) return playback;
   const near = (from: number, to: number, within: number) =>
     c.t >= from - within && c.t <= to + within;
   const here = voiceOut.findIndex((l) => c.t >= l.s && c.t <= l.e + 0.35);
@@ -241,10 +396,7 @@ const noteContext = (c: ComposeCreate) => {
     }))
     .filter((b) => near(b.at, b.at + (b.dur ?? 0), 1.5));
   return {
-    playing: !!c.wasPlaying,
-    rate: audio.playbackRate,
-    muted: audio.muted || undefined,
-    volume: audio.volume !== 1 ? audio.volume : undefined,
+    ...playback,
     shot: {
       from: +SHOTS[c.shot].t.toFixed(3),
       to: +shotEnd(c.shot).toFixed(3),
@@ -266,16 +418,6 @@ const noteContext = (c: ComposeCreate) => {
       silence: here < 0 || undefined,
     },
     beats,
-    view: {
-      phone: PHONE,
-      ...(c.compareVideo
-        ? (() => {
-            const dims = compareVideoDimensions(c.compareVideo.path);
-            return dims ? { canvas: dims } : {};
-          })()
-        : { canvas: [S.el.canvas.width, S.el.canvas.height] as [number, number] }),
-      screen: [innerWidth, innerHeight],
-    },
   };
 };
 
@@ -286,10 +428,16 @@ interface Outgoing {
   strip?: string | null;
   frames?: { t: number; img: string }[];
   refs?: string[];
+  rejectedStatus?: number;
 }
-type Op = NoteChange | { remove: true } | { restore: true; text?: string };
+type Op = (NoteChange | { remove: true } | { restore: true; text?: string }) & {
+  rejectedStatus?: number;
+  operationId?: string;
+};
 let heldNotes: Outgoing[] | null = null,
-  heldOps: Record<string, Op[]> | null = null;
+  heldOps: Record<string, Op[]> | null = null,
+  cachedNotes: Outgoing[] | null = null,
+  cachedOps: Record<string, Op[]> | null = null;
 const readQueue = <T>(key: string, empty: T): T => {
   try {
     return JSON.parse(stored.get(key) ?? "null") ?? empty;
@@ -297,7 +445,22 @@ const readQueue = <T>(key: string, empty: T): T => {
     return empty;
   }
 };
-const unsent = (): Outgoing[] => heldNotes ?? readQueue("unsentNotes", []);
+const cloneOps = (all: Record<string, Op[]>): Record<string, Op[]> =>
+  Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.slice()]));
+const invalidateQueueCache = () => {
+  cachedNotes = null;
+  cachedOps = null;
+};
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || event.key === "unsentNotes") cachedNotes = null;
+    if (event.key === null || event.key === "unsentEdits") cachedOps = null;
+  });
+}
+const unsent = (): Outgoing[] => {
+  if (heldNotes) return heldNotes;
+  return (cachedNotes ??= readQueue("unsentNotes", []));
+};
 export const noteMedia = (n: Note) => resolveNoteMedia(n, unsent());
 const keepUnsent = (list: Outgoing[]) => {
   for (const slim of [
@@ -307,36 +470,68 @@ const keepUnsent = (list: Outgoing[]) => {
     (x: Outgoing) => ({ note: x.note, refs: x.refs }),
     (x: Outgoing) => ({ note: x.note }),
   ]) {
-    if (stored.set("unsentNotes", JSON.stringify(list.map(slim)))) {
+    const payload = list.map((x) => ({
+      ...slim(x),
+      ...(x.rejectedStatus !== undefined ? { rejectedStatus: x.rejectedStatus } : {}),
+    }));
+    if (stored.set("unsentNotes", JSON.stringify(payload))) {
       heldNotes = null;
+      cachedNotes = payload;
       return;
     }
   }
   heldNotes = list;
+  cachedNotes = null;
 };
-const unsentOps = (): Record<string, Op[]> =>
-  heldOps ??
-  Object.fromEntries(
+const unsentOps = (): Record<string, Op[]> => {
+  if (heldOps) return cloneOps(heldOps);
+  cachedOps ??= Object.fromEntries(
     Object.entries(readQueue<Record<string, Op | Op[]>>("unsentEdits", {})).map(([id, o]) => [
       id,
       Array.isArray(o) ? o : [o],
     ]),
   );
-const keepOps = (all: Record<string, Op[]>) => {
-  heldOps = stored.set("unsentEdits", JSON.stringify(all)) ? null : all;
+  return cloneOps(cachedOps);
 };
-const queueOp = (id: string, op: Op) => {
-  const all = unsentOps(),
-    list = all[id] ?? [],
-    last = list.at(-1);
+const keepOps = (all: Record<string, Op[]>) => {
+  const snapshot = cloneOps(all);
+  if (stored.set("unsentEdits", JSON.stringify(snapshot))) {
+    heldOps = null;
+    cachedOps = snapshot;
+  } else {
+    heldOps = snapshot;
+    cachedOps = null;
+  }
+};
+const isTextEdit = (op: Op | undefined): op is { text: string; rejectedStatus?: number } =>
+  !!op && "text" in op && !("restore" in op);
+const replacesRejected = (earlier: Op, later: Op) =>
+  (isTextEdit(earlier) && isTextEdit(later)) || ("again" in earlier && "again" in later);
+const queueOp = (id: string, change: Op) => {
+  const op = identifyOp(change);
+  const all = unsentOps();
+  const queued = all[id] ?? [];
+  const head = queued[0];
+  const list = head?.rejectedStatus && replacesRejected(head, op) ? queued.slice(1) : queued;
+  const combine =
+    isTextEdit(list.at(-1)) && isTextEdit(op) && !list.some((entry) => "restore" in entry);
   keepOps({
     ...all,
-    [id]: last && "text" in last && "text" in op ? [...list.slice(0, -1), op] : [...list, op],
+    [id]: combine ? [...list.slice(0, -1), op] : [...list, op],
   });
 };
-const dropOp = (id: string, op: Op) => {
+const settleOp = (id: string, op: Op, rejectedStatus?: number) => {
   const now = unsentOps(),
-    rest = (now[id] ?? []).filter((x, i) => i > 0 || JSON.stringify(x) !== JSON.stringify(op));
+    queued = now[id] ?? [];
+  const at = queued.findIndex((entry) => entry.operationId === op.operationId);
+  if (at < 0) return;
+  const tail = queued.slice(at + 1);
+  const superseded = tail.some((later) => replacesRejected(op, later));
+  const rest = [
+    ...queued.slice(0, at),
+    ...(rejectedStatus && !superseded ? [{ ...op, rejectedStatus }] : []),
+    ...tail,
+  ];
   if (rest.length) now[id] = rest;
   else delete now[id];
   keepOps(now);
@@ -344,13 +539,26 @@ const dropOp = (id: string, op: Op) => {
 
 type NotesFlushState =
   | { status: "idle" }
+  | { status: "rejected" }
   | { status: "debouncing"; timer: ReturnType<typeof setTimeout> }
   | { status: "flushing" }
   | { status: "backoff"; timer: ReturnType<typeof setTimeout>; wake: () => void };
 
 let flushState: NotesFlushState = { status: "idle" };
-const savedForFlush = (state: NotesFlushState): "busy" | "fail" | null =>
-  state.status === "idle" ? null : state.status === "backoff" ? "fail" : "busy";
+let acknowledgedNotes = 0;
+let sendingEdit: { id: string; op: Op; replay?: Op | null } | null = null;
+const savedForFlush = (state: NotesFlushState) => {
+  switch (state.status) {
+    case "idle":
+      return null;
+    case "rejected":
+      return "pending";
+    case "backoff":
+      return "fail";
+    default:
+      return "busy";
+  }
+};
 const setFlushState = (next: NotesFlushState) => {
   flushState = next;
   set({ saved: savedForFlush(next) });
@@ -374,8 +582,66 @@ const waitBackoff = (ms: number) =>
     });
   });
 
+const isNoteRejection = (status: number) => [400, 404, 410, 413, 422].includes(status);
+
+const sendQueuedEdit = async (id: string, queued: Op) => {
+  const op = identifyOp(queued);
+  if (!queued.operationId) {
+    const all = unsentOps();
+    all[id][0] = op;
+    keepOps(all);
+  }
+  const attempt: NonNullable<typeof sendingEdit> = { id, op };
+  sendingEdit = attempt;
+  let replay: Op | null = op;
+  try {
+    const { operationId, rejectedStatus: _, ...change } = op;
+    const r = await postJson(`/api/notes/${id}`, change, {
+      [NOTE_OPERATION_HEADER]: JSON.stringify(operationId),
+    });
+    if (r.status === 409) {
+      replay = null;
+      settleOp(id, op);
+      const words =
+        "again" in op
+          ? op.again
+          : "text" in op
+            ? op.text
+            : "review" in op
+              ? op.review.text
+              : undefined;
+      if (words) {
+        toast.add({
+          title: "Note update wasn’t sent. Copy your text before closing.",
+          description: words,
+          type: "error",
+          timeout: 0,
+        });
+      } else {
+        say(
+          "The note changed before this update was sent. Check the latest version and try again.",
+          6000,
+        );
+      }
+      await loadNotes();
+    } else if (isNoteRejection(r.status)) {
+      replay = { ...op, rejectedStatus: r.status };
+      settleOp(id, op, r.status);
+    } else {
+      if (!r.ok) throw new Error(String(r.status));
+      replay = null;
+      acknowledgedNotes++;
+      settleOp(id, op);
+    }
+  } finally {
+    attempt.replay = replay;
+    sendingEdit = null;
+  }
+};
+
 export const flushNotes = async () => {
   if (flushState.status === "flushing") return;
+  invalidateQueueCache();
   if (flushState.status === "backoff") {
     flushState.wake();
     return;
@@ -383,22 +649,36 @@ export const flushNotes = async () => {
   if (flushState.status === "debouncing") {
     clearTimeout(flushState.timer);
   }
-  if (!unsent().length && !Object.keys(unsentOps()).length) {
-    setFlushState({ status: "idle" });
-    return;
-  }
-  setFlushState({ status: "flushing" });
-  for (
-    let list = unsent(), ops = Object.entries(unsentOps());
-    list.length || ops.length;
-    list = unsent(), ops = Object.entries(unsentOps())
-  ) {
+  for (;;) {
+    const list = unsent(),
+      ops = Object.entries(unsentOps());
+    const item = list.find((x) => !x.rejectedStatus);
+    const pending = item
+      ? undefined
+      : ops.find(([id, [op]]) => op && !op.rejectedStatus && !list.some((x) => x.note.id === id));
+    if (!item && !pending) {
+      setFlushState({ status: list.length || ops.length ? "rejected" : "idle" });
+      return;
+    }
     setFlushState({ status: "flushing" });
     try {
-      if (list.length) {
-        const item = list[0];
+      if (item) {
         const r = await postJson("/api/notes", item);
+        if (isNoteRejection(r.status)) {
+          const text = unsentOps()[item.note.id]?.findLast(isTextEdit)?.text;
+          keepUnsent(
+            unsent().map((x) =>
+              x.note.id === item.note.id && !x.rejectedStatus
+                ? text !== undefined && text !== item.note.text
+                  ? { ...x, note: { ...x.note, text } }
+                  : { ...x, rejectedStatus: r.status }
+                : x,
+            ),
+          );
+          continue;
+        }
         if (!r.ok) throw new Error(String(r.status));
+        acknowledgedNotes++;
         keepUnsent(unsent().filter((x) => x.note.id !== item.note.id));
         if (item.img || item.crop || item.refs?.length) {
           set({
@@ -416,41 +696,21 @@ export const flushNotes = async () => {
             ),
           });
         }
-      } else {
-        const [id, [op]] = ops[0];
-        const r = await postJson(`/api/notes/${id}`, op);
-        if (r.status === 409) {
-          dropOp(id, op);
-          const words = "again" in op ? op.again : "text" in op ? op.text : undefined;
-          if (words) {
-            toast.add({
-              title: "Note update wasn’t sent. Copy your text before closing.",
-              description: words,
-              type: "error",
-              timeout: 0,
-            });
-          } else {
-            say(
-              "The note changed before this update was sent. Check the latest version and try again.",
-              6000,
-            );
-          }
-          await loadNotes();
-          continue;
-        }
-        if (!r.ok) throw new Error(String(r.status));
-        dropOp(id, op);
+      } else if (pending) {
+        const [id, [op]] = pending;
+        await sendQueuedEdit(id, op);
       }
     } catch {
       await waitBackoff(3000);
     }
   }
-  setFlushState({ status: "idle" });
 };
 
 const changed = (notes: Note[]) => {
   set({ notes });
-  S.dirty = true;
+  S.overlayDirty = true;
+  S.timelineDirty = true;
+  S.tracksDirty = true;
 };
 const applied = (n: Note, op: NoteChange) => {
   const x = structuredClone(n),
@@ -530,36 +790,42 @@ const announceNoteChanges = (previous: Note[], notes: Note[]) => {
 
 let notesRequest = 0,
   appliedNotesRequest = 0;
-export const loadNotes = async ({ notify = false } = {}) => {
+export const loadNotes = async ({ notify = false } = {}): Promise<void> => {
   const request = ++notesRequest;
+  const acknowledgedAtStart = acknowledgedNotes;
   const res = await getFile("/api/notes");
   if (!res.ok) throw new Error(`Couldn't load notes (HTTP ${res.status})`);
   const numHeader = res.headers.get("x-note-numbers");
   const have: Note[] = await res.json();
   if (request < appliedNotesRequest) return;
+  if (acknowledgedAtStart !== acknowledgedNotes) {
+    if (request === notesRequest) return loadNotes({ notify });
+    return;
+  }
   appliedNotesRequest = request;
   noteNumById = noteNumberMap(have, numHeader);
+  invalidateQueueCache();
   const ops = unsentOps(),
     mine = get().notes;
-  const gone = (id: string) => {
-    const l = ops[id] ?? [];
+  const pendingOps = (n: Note) =>
+    (ops[n.id] ?? []).filter(
+      (op) => !op.operationId || !n._appliedOperations?.includes(op.operationId),
+    );
+  const gone = (n: Note) => {
+    const l = pendingOps(n);
     return l.findLastIndex((o) => "remove" in o) > l.findLastIndex((o) => "restore" in o);
   };
-  const back = mine.filter(
-    (n) => ops[n.id]?.some((o) => "restore" in o) && !have.some((h) => h.id === n.id),
-  );
-  const notes = [
-    ...have,
-    ...unsent()
-      .map((x) => x.note)
-      .filter((n) => !have.some((h) => h.id === n.id)),
-    ...back,
-  ]
-    .filter((n) => !gone(n.id))
+  const byId = new Map(have.map((note) => [note.id, note]));
+  for (const { note } of unsent()) if (!byId.has(note.id)) byId.set(note.id, note);
+  for (const note of mine)
+    if (!byId.has(note.id) && ops[note.id]?.some((op) => "restore" in op)) byId.set(note.id, note);
+  const notes = [...byId.values()]
+    .filter((n) => !gone(n))
     .map((n) =>
-      (ops[n.id] ?? []).reduce<Note>((x, o) => {
+      pendingOps(n).reduce<Note>((x, o) => {
         if ("remove" in o || "restore" in o) return x;
-        const y = applied(x, o);
+        const { rejectedStatus: _, operationId: _id, ...change } = o;
+        const y = applied(x, change);
         return typeof y === "string" ? x : y;
       }, n),
     );
@@ -577,15 +843,19 @@ export const changeNote = (id: string, op: NoteChange, said?: string) => {
     return false;
   }
   const motionKind =
-    "approve" in op
-      ? "approve"
-      : "done" in op
-        ? op.done
-          ? "done"
-          : "reopen"
-        : "again" in op
-          ? "reply"
-          : null;
+    "review" in op
+      ? noteState(n) === "done"
+        ? "approve"
+        : "reply"
+      : "approve" in op
+        ? "approve"
+        : "done" in op
+          ? op.done
+            ? "done"
+            : "reopen"
+          : "again" in op
+            ? "reply"
+            : null;
   if (motionKind) signalNoteAction(id, motionKind);
   changed(get().notes.map((x) => (x.id === id ? n : x)));
   queueOp(id, op);
@@ -601,7 +871,17 @@ const editNote = (id: string, words: string) => {
   if (typeof n === "string") return;
   if (noteState(was) !== noteState(n) && noteState(n) === "open") signalNoteAction(id, "reopen");
   changed(get().notes.map((x) => (x.id === id ? n : x)));
-  queueOp(id, { text: words });
+  const queued = unsent();
+  if (queued.some((item) => item.note.id === id && item.rejectedStatus)) {
+    keepUnsent(
+      queued.map((item) =>
+        item.note.id === id
+          ? { ...item, note: { ...item.note, text: words }, rejectedStatus: undefined }
+          : item,
+      ),
+    );
+    if (unsentOps()[id]?.length) queueOp(id, { text: words });
+  } else queueOp(id, { text: words });
   if (flushState.status === "flushing" || flushState.status === "backoff") return;
   if (flushState.status === "debouncing") clearTimeout(flushState.timer);
   const timer = setTimeout(() => {
@@ -618,12 +898,21 @@ export const setDraft = (words: string) => {
   set({ composeState: { ...cs, draft: words } });
   drawPins();
   drawInk(drawnNotes);
-  const compose = cs.compose;
+  persistDraft(cs.compose, words);
+};
+export const setNoteFeedback = (feedback: NoteFeedback) => {
+  const cs = get().composeState;
+  if (cs.status !== "create-editing") return;
+  set({ composeState: { ...cs, feedback } });
+  persistDraft(cs.compose, cs.draft);
+};
+const persistDraft = (compose: Compose, words: string) => {
   if (isComposeDirty(compose, words, more()))
-    stored.set("noteDraft", JSON.stringify({ compose, words }));
+    stored.set("noteDraft", JSON.stringify({ compose, words, feedback: noteFeedbackOf(get()) }));
   else stored.remove("noteDraft");
 };
-const more = () => inkMarks.length > 0 || noteRefsOf(get()).length > 0;
+const more = () =>
+  inkMarks.length > 0 || noteRefsOf(get()).length > 0 || hasFeedback(noteFeedbackOf(get()));
 export {
   type ComposeOrigin,
   composeExitReason,
@@ -672,6 +961,7 @@ const openBox = (
   focus = true,
   origin?: ComposeOrigin,
   initialRefs?: RefPic[],
+  initialFeedback?: NoteFeedback,
 ) => {
   if (origin) setComposeOrigin(compose, origin);
   const prevCs = get().composeState;
@@ -701,6 +991,7 @@ const openBox = (
           compose,
           draft: words,
           refs: nextRefs,
+          feedback: initialFeedback ?? noteFeedbackOf({ composeState: prevCs }),
         } as const)
       : ({
           status: "edit-editing",
@@ -733,7 +1024,7 @@ export const openNote = async (
     return;
   }
   if (get().compareVideoMode && (!activeCompareVideo() || get().compareVideo.status === "error")) {
-    say("Load a compare video or switch to Live 3D (V) before adding a note", 3500);
+    say("Load a compare video or click Compare to return to Live 3D before adding a note", 3500);
     return;
   }
   if (!checkCompareFeedbackRange()) return;
@@ -745,7 +1036,10 @@ export const openNote = async (
   );
   if (
     compose &&
-    (spaceMismatch || (draft.trim() && Math.abs(S.t - compose.t) > 0.01 && !inkMarks.length))
+    (spaceMismatch ||
+      ((draft.trim() || hasFeedback(noteFeedbackOf(s0))) &&
+        Math.abs(S.t - compose.t) > 0.01 &&
+        !inkMarks.length))
   ) {
     if (isComposeDirty(compose, draft, more())) {
       const curCs = get().composeState;
@@ -769,20 +1063,20 @@ export const openNote = async (
   if (S.playing) setPlaying(false);
   const compareSource = get().compareVideoMode ? activeCompareNoteSource() : null;
   if (!get().compareVideoMode) void engine.render(S.t);
-  const i = shotIndex(S.t);
+  const i = filmNoteTime(S.t, DURATION, compareSource) ? shotIndex(S.t) : null;
   const resolvedAnchor = anchor ?? (pin ? { x: pin.x, y: pin.y } : undefined);
   openBox(
     {
       kind: "create",
       t: S.t,
       shot: i,
-      shotName: S.comments[i] ?? "",
+      shotName: i == null ? "" : (S.comments[i] ?? ""),
       pin,
       ...(resolvedAnchor ? { anchor: resolvedAnchor } : {}),
       ...(compareSource ? { compareVideo: compareSource } : {}),
       resume: !!wasPlaying,
       wasPlaying,
-      spoken: captionAt(S.t) ?? undefined,
+      spoken: i == null ? undefined : (captionAt(S.t) ?? undefined),
     },
     noteDraftOf(get()),
     focus,
@@ -836,13 +1130,13 @@ export const ensureNote = (origin?: ComposeOrigin, anchor?: StageAnchor) => {
     !composeMatchesStageSpace(composeState.compose, compareVideoMode, compareVideoPath)
   ) {
     const compareSource = compareVideoMode ? activeCompareNoteSource() : null;
-    const i = shotIndex(S.t);
+    const i = filmNoteTime(S.t, DURATION, compareSource) ? shotIndex(S.t) : null;
     const next: ComposeCreate = {
       ...composeState.compose,
       t: S.t,
       shot: i,
-      shotName: S.comments[i] ?? "",
-      spoken: captionAt(S.t) ?? undefined,
+      shotName: i == null ? "" : (S.comments[i] ?? ""),
+      spoken: i == null ? undefined : (captionAt(S.t) ?? undefined),
       ...(anchor ? { anchor } : {}),
       compareVideo: compareSource ?? undefined,
     };
@@ -862,6 +1156,7 @@ inkHooks.cancelEmpty = () => {
     cs.status === "create-editing" &&
     !cs.compose.pin &&
     !cs.draft.trim() &&
+    !hasFeedback(noteFeedbackOf({ composeState: cs })) &&
     !cs.refs.length &&
     !inkMarks.length
   )
@@ -874,14 +1169,16 @@ refHooks.changed = () => {
 export const restoreDraft = () => {
   restoreInk();
   const restoredRefs = restoreRefs();
-  let raw: { compose?: unknown; words?: string } | null = null;
+  let raw: { compose?: unknown; words?: string; feedback?: unknown } | null = null;
   try {
     raw = JSON.parse(stored.get("noteDraft") ?? "null");
   } catch {}
   const compose = normalizeStoredCompose(raw?.compose),
     words = typeof raw?.words === "string" ? raw.words : "";
-  const hasRestoredMedia = inkMarks.length > 0 || (compose?.kind === "create" && restoredRefs.length > 0);
-  if (!compose || !isComposeDirty(compose, words, hasRestoredMedia)) {
+  const feedback = restoreFeedback(raw?.feedback);
+  const hasRestoredMedia =
+    inkMarks.length > 0 || (compose?.kind === "create" && restoredRefs.length > 0);
+  if (!compose || !isComposeDirty(compose, words, hasRestoredMedia || hasFeedback(feedback))) {
     clearInk();
     setRefs([]);
     return;
@@ -893,7 +1190,14 @@ export const restoreDraft = () => {
     if (compose.kind === "create" && get().compareVideoMode) setCompareVideoMode(false);
     seek(compose.t);
   }
-  openBox(compose, words, true, undefined, compose.kind === "create" ? restoredRefs : undefined);
+  openBox(
+    compose,
+    words,
+    true,
+    undefined,
+    compose.kind === "create" ? restoredRefs : undefined,
+    feedback,
+  );
 };
 export const editOldNote = async (n: Note, origin?: ComposeOrigin) => {
   if (noteSaveState.status === "saving") await noteSaveState.promise;
@@ -975,7 +1279,12 @@ export const cancelNote = () => {
   const words = cs.draft;
   const strokes = cs.status === "create-editing" ? inkMarks.slice() : [];
   const refs = cs.status === "create-editing" ? cs.refs.slice() : [];
-  const lost = isComposeDirty(was, words, strokes.length > 0 || refs.length > 0);
+  const feedback = noteFeedbackOf({ composeState: cs });
+  const lost = isComposeDirty(
+    was,
+    words,
+    strokes.length > 0 || refs.length > 0 || hasFeedback(feedback),
+  );
   closeNote();
   if (lost)
     showUndo(was.kind === "edit" ? `Edit at ${was.time} discarded` : "Note discarded", async () => {
@@ -999,7 +1308,7 @@ export const cancelNote = () => {
         if (was.compareVideo?.path) seekRecordedCompareTime(was.compareVideo.path, was.t);
         else seek(was.t);
         inkMarks.push(...strokes);
-        openBox({ ...was, resume: false }, words, true, undefined, refs);
+        openBox({ ...was, resume: false }, words, true, undefined, refs, feedback);
       } else {
         openBox({ ...was, resume: false }, words);
       }
@@ -1017,7 +1326,12 @@ const saveNoteNow = async () => {
   const s = get();
   const cs = s.composeState;
   if (cs.status !== "create-saving" && cs.status !== "edit-saving") return;
-  const body = cs.draft.trim();
+  const draftFeedback = noteFeedbackOf(s);
+  const feedback = feedbackForSave(
+    draftFeedback,
+    cs.compose.kind === "create" ? cs.compose.compareVideo?.category : undefined,
+  );
+  const body = cs.draft.trim() || (hasFeedback(draftFeedback) ? feedbackText(feedback) : "");
   if (cs.status === "edit-saving") {
     const { id, original: before, time: at } = cs.compose,
       was = s.notes.find((x) => x.id === id);
@@ -1037,8 +1351,9 @@ const saveNoteNow = async () => {
   const compose = cs.compose;
   const strokes = inkMarks.slice(),
     refs = cs.refs.map((r) => r.url);
-  if (!body && !strokes.length && !refs.length) {
-    finishCloseNote("cancel");
+  if (!body) {
+    restoreEditingAfterSaveAbort();
+    say("Write a note or select a field");
     return;
   }
   const tools = S.tools;
@@ -1050,6 +1365,13 @@ const saveNoteNow = async () => {
     return;
   }
   const sp = inkSpan(strokes);
+  const range = strokes.length
+    ? sp && sp[1] - sp[0] > 1 / FPS
+      ? sp
+      : undefined
+    : compose.shot === null
+      ? undefined
+      : inOutAt(compose.t);
   let noteMarks: Mark[] = strokes.map((m) => ({
     ...m,
     pts: m.pts.slice(),
@@ -1063,20 +1385,25 @@ const saveNoteNow = async () => {
     time: stamp(compose.t),
     frame: Math.round(compose.t * FPS),
     shot: compose.shot,
-    shotName: compose.shotName,
-    srcT: +toSource(compose.t).toFixed(3),
-    scene: +frameAt(timingClock, compose.t).toFixed(3),
-    spoken: compose.spoken,
+    ...(compose.shot === null
+      ? {}
+      : {
+          shotName: compose.shotName,
+          srcT: +toSource(compose.t).toFixed(3),
+          scene: +frameAt(timingClock, compose.t).toFixed(3),
+          spoken: compose.spoken,
+        }),
     pin: compose.pin,
     ...(rawCompareSource ? { compareVideo: rawCompareSource } : { cam: camLine() }),
-    freeCam: rawCompareSource ? undefined : tools?.free.on || undefined,
+    freeCam: rawCompareSource ? undefined : s.free || undefined,
     finalLook: rawCompareSource ? undefined : get().final || undefined,
     ...(get().newBuild ? { staleBuild: true } : {}),
     context: noteContext(compose),
     text: body,
+    ...feedback,
     done: false,
     marks: noteMarks.length ? noteMarks : undefined,
-    range: strokes.length ? (sp && sp[1] - sp[0] > 1 / FPS ? sp : undefined) : inOutAt(compose.t),
+    range,
   };
   let appliedCompareLayout = rawCompareSource?.layout ?? null;
   const applyCompareLayout = (nextLayout: NonNullable<Note["compareVideo"]>["layout"]) => {
@@ -1129,6 +1456,9 @@ const saveNoteNow = async () => {
   };
   if (compareTarget) {
     await withCompareVideoSession(compareTarget, async (session) => {
+      if (session.duration > 0 && n.compareVideo) {
+        n.compareVideo = { ...n.compareVideo, duration: session.duration };
+      }
       if (session.dimensions && n.compareVideo) {
         applyCompareLayout(
           compareLayoutForSize(n.compareVideo, session.dimensions[0], session.dimensions[1]),
@@ -1153,9 +1483,7 @@ const saveNoteNow = async () => {
   finishCloseNote("save");
 };
 
-type NoteSaveState =
-  | { status: "idle" }
-  | { status: "saving"; promise: Promise<void> };
+type NoteSaveState = { status: "idle" } | { status: "saving"; promise: Promise<void> };
 
 let noteSaveState: NoteSaveState = { status: "idle" };
 export const saveNote = () => {
@@ -1198,24 +1526,50 @@ export const saveNote = () => {
 export const removeNote = (n: Note) => {
   const waiting = unsent().find((x) => x.note.id === n.id);
   if (waiting) keepUnsent(unsent().filter((x) => x.note.id !== n.id));
+  const ops = unsentOps();
+  const savedOps = ops[n.id] ?? [];
+  const currentSend =
+    sendingEdit?.id === n.id && sendingEdit.op.operationId === savedOps[0]?.operationId
+      ? sendingEdit
+      : null;
+  const rejectedCreation = Boolean(waiting?.rejectedStatus);
+  if (rejectedCreation) delete ops[n.id];
+  else ops[n.id] = [identifyOp({ remove: true })];
+  keepOps(ops);
   signalNoteAction(n.id, "delete");
   changed(get().notes.filter((x) => x.id !== n.id));
-  queueOp(n.id, { remove: true });
   flushNotes();
   const cs = get().composeState;
   if (cs.status === "edit-editing" && cs.compose.id === n.id) closeNote();
   showUndo(`Note at ${n.time} deleted`, () => {
+    const ops = unsentOps();
+    const replay = [...savedOps];
+    if (currentSend?.replay !== undefined) {
+      if (currentSend.replay) replay[0] = currentSend.replay;
+      else replay.shift();
+    }
+    const restored = [
+      ...(ops[n.id] ?? []),
+      ...(rejectedCreation ? [] : [identifyOp({ restore: true })]),
+      ...replay.filter(
+        (op, index) =>
+          !op.rejectedStatus ||
+          !replay.slice(index + 1).some((later) => replacesRejected(op, later)),
+      ),
+    ];
+    if (restored.length) keepOps({ ...ops, [n.id]: restored });
+    if (waiting) keepUnsent([...unsent(), waiting]);
     signalNoteAction(n.id, "restore");
     changed([...get().notes, n]);
-    queueOp(n.id, { restore: true, text: n.text });
-    if (waiting) keepUnsent([...unsent(), waiting]);
     flushNotes();
   });
 };
 export const reopenNote = (n: Note) =>
   changeNote(n.id, { done: false }, `Note at ${stamp(noteAt(n))} moved back to To fix`);
-export const approveNote = (n: Note) =>
-  changeNote(n.id, { approve: true }, `Approved: note at ${stamp(noteAt(n))}`);
+export const releaseNote = (n: Note) =>
+  changeNote(n.id, { release: true }, `Note at ${stamp(noteAt(n))} moved back to To fix`);
+export const rateNoteFix = (n: Note, review: NoteReviewInput) =>
+  changeNote(n.id, { review }, `Rated ${review.rating}/10: note at ${stamp(noteAt(n))}`);
 export const setReplyDraft = (id: string, words: string) => {
   const replyDrafts = new Map(get().replyDrafts);
   if (words) replyDrafts.set(id, words);
@@ -1250,14 +1604,33 @@ const sameFreeView = (a: FreeView | undefined, b: FreeView | undefined) => {
 };
 
 export type NoteJumpMode = "auto" | "before" | "after";
+let noteJumpSeq = 0;
 
 export const goToNote = (n: Note, newVisit = !get().review, mode: NoteJumpMode = "auto") => {
+  const jumpSeq = ++noteJumpSeq;
   const media = noteMedia(n);
   const hasAfterTarget = media.afterCam !== null || media.afterTime !== null;
   const useAfter =
     mode === "after" || (mode === "auto" && noteState(n) !== "open" && hasAfterTarget);
-  const at = useAfter && media.afterTime !== null ? media.afterTime : noteAt(n);
-  if (!Number.isFinite(at) || at < 0 || at > DURATION) {
+  const proof = mode !== "auto";
+  const afterCam = useAfter ? media.afterCam : null;
+  const recordedPath = proof && !afterCam ? n.compareVideo?.path : undefined;
+  const state = get();
+  if (recordedPath && !state.compareCatalog.videos.some((v) => v.path === recordedPath)) {
+    if (state.compareCatalog.status !== "ready") {
+      const selection = compareSelectionRevision();
+      void loadCompareVideos().then((catalog) => {
+        if (jumpSeq !== noteJumpSeq || selection !== compareSelectionRevision()) return;
+        if (catalog?.videos.some((v) => v.path === recordedPath)) goToNote(n, newVisit, mode);
+        else say("Recorded video is unavailable. Refresh videos and try again.");
+      });
+      return;
+    }
+    say("Recorded video is unavailable. Refresh videos and try again.");
+    return;
+  }
+  const at = (useAfter ? media.afterTime : null) ?? (recordedPath ? n.t : noteAt(n));
+  if (!Number.isFinite(at) || at < 0 || (!recordedPath && at > DURATION)) {
     say("This note is outside the current preview");
     return;
   }
@@ -1268,29 +1641,47 @@ export const goToNote = (n: Note, newVisit = !get().review, mode: NoteJumpMode =
     on: get().compareVideoMode,
     path: curCompareVideo.status === "none" ? null : curCompareVideo.path,
   };
-  const wantsFree = useAfter && media.afterCam !== null ? true : Boolean(n.freeCam);
-  const targetView =
-    useAfter && media.afterCam !== null ? media.afterCam : n.freeCam ? noteFreeView(n) : null;
+  const wantsFree = !recordedPath && (afterCam !== null || Boolean(n.freeCam));
+  const targetView = afterCam ?? (n.freeCam ? noteFreeView(n) : null);
   const willChangeTime = Math.abs(S.t - at) >= 0.5 / FPS;
   const willChangeCam = wantsFree
     ? !wasFree || (targetView !== null && !sameFreeView(wasView, targetView))
     : wasFree;
-  const willChangeCompare = wantsFree && wasCompare.on;
+  const willChangeCompare = recordedPath
+    ? !wasCompare.on || wasCompare.path !== recordedPath
+    : (proof || wantsFree) && wasCompare.on;
+  const priorProof = state.noteReturn?.proof;
+  const sameProofVisit =
+    proof &&
+    priorProof?.noteId === n.id &&
+    !willChangeCompare &&
+    !S.playing &&
+    Math.abs(S.t - priorProof.at) < 0.5 / FPS;
   if (
     !PHONE &&
-    (newVisit || !get().noteReturn) &&
+    ((proof ? !sameProofVisit : newVisit) || !state.noteReturn) &&
     (willChangeTime || willChangeCam || willChangeCompare)
   ) {
     set({
       noteReturn: {
         at: S.t,
         clock: timingClock,
+        ...(proof ? { proof: { noteId: n.id, at } } : {}),
         ...(wasFree ? { free: true, view: wasView } : { free: false }),
         compareVideo: wasCompare,
       },
     });
+  } else if (sameProofVisit && state.noteReturn && priorProof.at !== at) {
+    set({ noteReturn: { ...state.noteReturn, proof: { noteId: n.id, at } } });
   }
   if (S.playing) setPlaying(false);
+  if (recordedPath) {
+    if (willChangeCompare || curCompareVideo.status === "error")
+      setCompareVideoMode(true, recordedPath);
+    seekRecordedCompareTime(recordedPath, at);
+    return;
+  }
+  if (proof && wasCompare.on) setCompareVideoMode(false);
   if (wantsFree) {
     if (targetView) engine.flyFree(targetView);
     else if (!wasFree) engine.setFree(true, true);
@@ -1317,8 +1708,18 @@ const noteReturnTime = ({ clock, at }: NonNullable<ReturnType<typeof get>["noteR
 };
 
 export const returnFromNote = () => {
-  const position = get().noteReturn;
-  if (!position) return;
+  noteJumpSeq++;
+  const state = get();
+  const position = state.noteReturn;
+  if (!position) return false;
+  if (
+    position.compareVideo?.on &&
+    position.compareVideo.path &&
+    !state.compareCatalog.videos.some((v) => v.path === position.compareVideo?.path)
+  ) {
+    say("Previous video is unavailable. Refresh videos and try again.");
+    return true;
+  }
   set({ noteReturn: null });
   if (S.playing) setPlaying(false);
   if (position.compareVideo) {
@@ -1328,21 +1729,23 @@ export const returnFromNote = () => {
   }
   if (position.free) {
     if (position.view) engine.flyFree(position.view);
-    else if (!(S.tools?.free.on ?? get().free)) engine.setFree(true, true);
-  } else if (position.free === false && (S.tools?.free.on ?? get().free)) {
+    else if (!get().free) engine.setFree(true, true);
+  } else if (position.free === false && get().free) {
     engine.setFree(false);
   }
   if (position.compareVideo?.on && position.compareVideo.path) {
     seekRecordedCompareTime(position.compareVideo.path, position.at);
   } else seek(noteReturnTime(position));
   setReview(false);
+  return true;
 };
 export const openNoteInCompareVideo = (n: Note) => {
   if (!n.compareVideo) return;
+  noteJumpSeq++;
   const at = n.t;
   const inReview = get().review;
   const wasView = readLiveFreeView();
-  const wasFree = Boolean(S.tools?.free.on ?? get().free);
+  const wasFree = get().free;
   const curCompare = get().compareVideo;
   const wasCompare = {
     on: get().compareVideoMode,
@@ -1371,17 +1774,20 @@ export const playNote = (n: Note) => {
   seek(Math.max(0, noteAt(n) - 2));
   setPlaying(true);
 };
-let nowPicturesRev = -1;
+let nowPictureEpoch = 0;
 const nowPictures = new Map<string, { key: string; url: string }>();
-let nowPictureQueue: Promise<unknown> = Promise.resolve();
+let nowPictureQueue = Promise.resolve();
+studio.subscribe((next, previous) => {
+  if (next.pictureRev !== previous.pictureRev || (previous.review && !next.review)) {
+    nowPictureEpoch++;
+    nowPictures.clear();
+  }
+});
 onDocMutated(invalidatePictures);
 export const nowPicture = (n: Note): Promise<string | null> => {
+  const epoch = nowPictureEpoch;
   const run = nowPictureQueue.then(async () => {
-    const rev = get().pictureRev;
-    if (nowPicturesRev !== rev) {
-      nowPictures.clear();
-      nowPicturesRev = rev;
-    }
+    if (epoch !== nowPictureEpoch) return null;
     const marks = (n.marks as Mark[] | undefined) ?? [];
     if (n.compareVideo) {
       const s = get();
@@ -1408,7 +1814,7 @@ export const nowPicture = (n: Note): Promise<string | null> => {
       const cached = nowPictures.get(n.id);
       if (!cached || cached.key !== key) {
         const url = await snapshot(n.pin, at, marks, false, target).catch(() => null);
-        if (get().pictureRev !== rev) return null;
+        if (epoch !== nowPictureEpoch) return null;
         if (url !== null) nowPictures.set(n.id, { key, url });
       }
       return nowPictures.get(n.id)?.url ?? null;
@@ -1420,76 +1826,31 @@ export const nowPicture = (n: Note): Promise<string | null> => {
     const liveView = readLiveFreeView();
     const matchesLiveView = wantFree
       ? Boolean(liveView && (!wantView || sameFreeView(liveView, wantView)))
-      : !S.tools?.free.on;
+      : !liveView;
     const finalOn = Boolean(get().final);
     const key = JSON.stringify([at, n.pin ?? null, marks, wantFree, wantView, finalOn]);
     const cached = nowPictures.get(n.id);
     if (!cached || cached.key !== key) {
-      const f = S.tools?.free;
-      const saved =
-        f && !matchesLiveView && (!wantFree || wantView !== null)
-          ? {
-              on: f.on,
-              px: f.p.x,
-              py: f.p.y,
-              pz: f.p.z,
-              lx: f.l.x,
-              ly: f.l.y,
-              lz: f.l.z,
-              fov: f.fov,
-              roll: f.roll ?? 0,
-              wave: f.wave ?? 0,
-              bob: f.bob ?? 0,
-              fstop: f.fstop ?? 0,
-              focus: f.focus !== undefined ? structuredClone(f.focus) : undefined,
-              handheld: f.handheld !== undefined ? structuredClone(f.handheld) : undefined,
-            }
-          : null;
       let url: string | null = null;
       try {
-        if (f && saved) {
-          if (wantFree && wantView) {
-            f.on = true;
-            f.p.set(wantView.p[0], wantView.p[1], wantView.p[2]);
-            f.l.set(wantView.l[0], wantView.l[1], wantView.l[2]);
-            if (wantView.fov !== undefined) f.fov = wantView.fov;
-            f.roll = wantView.roll ?? 0;
-            f.wave = wantView.wave ?? 0;
-            f.bob = wantView.bob ?? 0;
-            f.fstop = wantView.fstop ?? 0;
-            f.focus = wantView.focus !== undefined ? structuredClone(wantView.focus) : undefined;
-            f.handheld =
-              wantView.handheld !== undefined ? structuredClone(wantView.handheld) : false;
-          } else {
-            f.on = false;
-          }
-        }
-        url = await snapshot(n.pin, at, marks, matchesLiveView);
+        const recordedView = wantFree ? (wantView ?? undefined) : null;
+        url = await snapshot(n.pin, at, marks, matchesLiveView, null, recordedView);
       } catch {
       } finally {
-        if (f && saved) {
-          f.on = saved.on;
-          f.p.set(saved.px, saved.py, saved.pz);
-          f.l.set(saved.lx, saved.ly, saved.lz);
-          f.fov = saved.fov;
-          f.roll = saved.roll;
-          f.wave = saved.wave;
-          f.bob = saved.bob;
-          f.fstop = saved.fstop;
-          f.focus = saved.focus;
-          f.handheld = saved.handheld;
-        }
         try {
           await engine.render(S.t);
         } catch {}
         S.dirty = true;
       }
-      if (get().pictureRev !== rev) return null;
+      if (epoch !== nowPictureEpoch) return null;
       if (url !== null) nowPictures.set(n.id, { key, url });
     }
     return nowPictures.get(n.id)?.url ?? null;
   });
-  nowPictureQueue = run.catch(() => {});
+  nowPictureQueue = run.then(
+    () => {},
+    () => {},
+  );
   return run;
 };
 
@@ -1503,11 +1864,12 @@ export const focusReviewRow = (id: string | null) => {
   requestAnimationFrame(() => tryFocus(2));
 };
 
-export const reviewList = (tab: "open" | "check" | "asking" | "done") => {
+export const reviewList = (tab: ReviewTab) => {
   const state = tab === "asking" ? "check" : tab;
   const matchesTab = ({ n }: Placed) =>
     state !== "check" || Boolean(n.fixes?.at(-1)?.ask) === (tab === "asking");
-  const group = shownNotes()[state];
+  const rows = shownNotes()[state];
+  const group = state === "open" ? rows.filter(({ n }) => notePurpose(n) !== "reference") : rows;
   const visible = state === "check" ? group.filter(matchesTab) : group;
   const targetId = get().reviewTarget;
   if (!targetId || visible.some(({ n }) => n.id === targetId)) return visible;
@@ -1529,28 +1891,6 @@ export const stepReview = (delta: -1 | 1) => {
   set({ reviewPick: to.n.id });
   goToNote(to.n);
   focusReviewRow(to.n.id);
-  return true;
-};
-
-export const approveReviewCurrent = () => {
-  const { review, reviewTab, reviewPick } = get();
-  if (!review) return false;
-  const list = reviewList(reviewTab);
-  if (!list.length) return false;
-  const idx = reviewPick ? list.findIndex((x) => x.n.id === reviewPick) : 0;
-  const current = list[idx];
-  if (!current || noteState(current.n) !== "check" || current.n.fixes?.at(-1)?.ask) return false;
-  const nextId = nextReviewNeighborId(
-    list.map((x) => x.n.id),
-    current.n.id,
-  );
-  if (!approveNote(current.n)) return false;
-  const to = nextId ? list.find((x) => x.n.id === nextId) : undefined;
-  set({ reviewPick: to?.n.id ?? null });
-  if (to) {
-    goToNote(to.n);
-    focusReviewRow(to.n.id);
-  }
   return true;
 };
 
@@ -1582,7 +1922,12 @@ const restoreReviewFocus = () => {
   else run();
 };
 
-export const setReview = (on: boolean, opener?: Element | null, noteId?: string) => {
+export const setReview = (
+  on: boolean,
+  opener?: Element | null,
+  noteId?: string,
+  navigate = true,
+) => {
   if (!on) {
     if (get().review) {
       set({ review: false, reviewTarget: null });
@@ -1610,6 +1955,7 @@ export const setReview = (on: boolean, opener?: Element | null, noteId?: string)
   const { reviewPick, reviewTab } = get();
   const readyCheck = reviewList("check"),
     asking = reviewList("asking"),
+    fixing = reviewList("fixing"),
     open = reviewList("open");
   const curList = reviewList(reviewTab);
   const keep = Boolean(reviewPick && curList.some((x) => x.n.id === reviewPick));
@@ -1619,14 +1965,16 @@ export const setReview = (on: boolean, opener?: Element | null, noteId?: string)
       ? "check"
       : asking.length
         ? "asking"
-        : open.length
-          ? "open"
-          : reviewTab;
+        : fixing.length
+          ? "fixing"
+          : open.length
+            ? "open"
+            : reviewTab;
   const targetList = reviewList(tab);
   const pickId = keep ? reviewPick : (targetList[0]?.n.id ?? null);
   set({ review: true, reviewTab: tab, reviewPick: pickId });
   const first = pickId ? get().notes.find((x) => x.id === pickId) : undefined;
-  if (first) goToNote(first, opening);
+  if (first && navigate) goToNote(first, opening);
   if (pickId) focusReviewRow(pickId);
 };
 export const reviewNote = (n: Note, opener?: Element | null) => {
@@ -1703,17 +2051,30 @@ const firstFrom = (list: Placed[], t: number) => {
   }
   return lo;
 };
+let currentNearNote: string | null = null;
+const nearNoteListeners = new Set<(id: string | null) => void>();
+export const getNearNote = () => currentNearNote;
+export const onNearNote = (fn: (id: string | null) => void) => {
+  nearNoteListeners.add(fn);
+  return () => {
+    nearNoteListeners.delete(fn);
+  };
+};
+
 export const followNotes = () => {
   const list = shownNotes().byTime,
     i = firstFrom(list, S.t),
     a = list[i - 1],
     b = list[i];
   const near = (!b || (a && S.t - a.t <= b.t - S.t) ? a : b)?.n.id ?? null;
-  if (near !== get().nearNote) set({ nearNote: near });
+  if (near !== currentNearNote) {
+    currentNearNote = near;
+    for (const fn of nearNoteListeners) fn(near);
+  }
 };
 const EMPTY_STAGE_NOTES = {
   pins: [] as ActivePinNote[],
-  frame: [] as { id: string; text: string; fade: number }[],
+  frame: [] as ActiveFrameNote[],
 };
 let compareStageNotes: { open: Placed[]; path: string; placed: Placed[] } | null = null;
 const notesAtCompareSourceTime = (open: Placed[], path: string): Placed[] => {
@@ -1726,15 +2087,24 @@ const notesAtCompareSourceTime = (open: Placed[], path: string): Placed[] => {
   compareStageNotes = { open, path, placed };
   return placed;
 };
+const stageReviewClock = new StageReviewClock();
+let stageReviewPath: string | undefined;
 const stageNotesHere = () => {
   if (S.tools?.free.on) return EMPTY_STAGE_NOTES;
-  const open = indexed().open;
-  if (!open.length) return EMPTY_STAGE_NOTES;
-  const { rate, compareVideoMode } = get();
-  const source = activeCompareNoteSource();
-  const placed = source ? notesAtCompareSourceTime(open, source.path) : open;
-  return activeStageNotes(placed, S.t, rate, (note) =>
-    noteMatchesStageSpace(note, compareVideoMode, source),
+  const placed = overlayNotes().staged;
+  const { rate, compareVideoMode, showReviewPins } = get();
+  const source = compareVideoMode ? activeCompareNoteSource() : null;
+  if (stageReviewPath !== source?.path) {
+    stageReviewPath = source?.path;
+    stageReviewClock.reset();
+  }
+  return activeStageNotes(
+    placed,
+    S.t,
+    rate,
+    (note) => noteMatchesStageSpace(note, compareVideoMode, source),
+    stageReviewClock,
+    showReviewPins,
   );
 };
 
@@ -1748,6 +2118,39 @@ const frameEls = new Map<string, HTMLDivElement>();
 let frameStackEl: HTMLDivElement | null = null;
 let lastPinLayoutSig = "";
 export const pinWordsUp = (y: number) => y > 0.88;
+const stageReviewDot = (
+  layer: HTMLElement,
+  note: { id: string; text: string },
+  className: string,
+) => {
+  const find = () => get().notes.find((row) => row.id === note.id);
+  return createNoteReviewDot(
+    className,
+    note.text,
+    layer,
+    () => {
+      const current = find();
+      return current && noteMedia(current);
+    },
+    (button) => {
+      const revealInReviewRoom = () => {
+        set({ reviewTarget: note.id, reviewPick: note.id, reviewTab: "check" });
+        setReview(true, button, note.id, false);
+      };
+      if (get().review) revealInReviewRoom();
+      else {
+        set({ side: "notes", lib: "notes", noteView: "cards", notePanelTarget: { id: note.id } });
+        requestAnimationFrame(() => {
+          const shown = [...document.querySelectorAll<HTMLElement>('[aria-label="Notes"]')].some(
+            (panel) => panel.getClientRects().length > 0,
+          );
+          if (!shown) revealInReviewRoom();
+        });
+      }
+    },
+    { id: note.id, clock: stageReviewClock, now: () => S.t },
+  );
+};
 export const drawPins = () => {
   const box = S.el?.pins;
   if (!box) return;
@@ -1787,16 +2190,19 @@ export const drawPins = () => {
     }
     const nowFrame = new Set<string>();
     for (const f of frameNotes) {
-      const key = `${f.id}|${f.text}`;
+      const key = `${f.id}|${Boolean(f.review)}|${f.text}`;
       nowFrame.add(key);
       let el = frameEls.get(key);
       if (!el) {
         el = document.createElement("div");
         el.className = "pin-frame";
-        const dot = document.createElement("span");
-        dot.className = "pin-frame-dot";
+        const dot = f.review
+          ? stageReviewDot(box, f, "pin-frame-dot note-review-frame-dot")
+          : document.createElement("span");
+        if (f.review) el.dataset.review = "";
+        else dot.className = "pin-frame-dot";
         const span = document.createElement("span");
-        span.textContent = f.text;
+        setStageNoteLabel(span, f);
         el.append(dot, span);
         frameEls.set(key, el);
         frameStackEl.append(el);
@@ -1816,7 +2222,7 @@ export const drawPins = () => {
     frameStackEl = null;
   }
 
-  const want: (Omit<ActivePinNote, "pin"> & { pin: PinLike; saved: boolean })[] = here.map((p) => ({
+  const want: (ActivePinNote & { saved: boolean })[] = here.map((p) => ({
     ...p,
     saved: true,
   }));
@@ -1842,7 +2248,7 @@ export const drawPins = () => {
   for (const p of want) {
     const px = Number.isFinite(p.pin.x) ? Math.max(0.02, Math.min(0.98, p.pin.x)) : 0.04;
     const py = Number.isFinite(p.pin.y) ? Math.max(0.03, Math.min(0.97, p.pin.y)) : 0.06;
-    const key = `${p.id}|${px}|${py}|${p.text}`;
+    const key = `${p.id}|${px}|${py}|${Boolean(p.review)}|${p.text}`;
     now.add(key);
     let d = pinEls.get(key);
     if (!d) {
@@ -1852,9 +2258,13 @@ export const drawPins = () => {
       d.style.top = `${py * 100}%`;
       if (p.text) {
         const i = document.createElement("i");
-        i.textContent = p.text;
+        setStageNoteLabel(i, p);
         if (pinWordsUp(py)) i.className = "up";
         d.append(i);
+      }
+      if (p.review) {
+        d.dataset.review = "";
+        d.append(stageReviewDot(box, p, "note-review-dot"));
       }
       pinEls.set(key, d);
       box.append(d);
@@ -1862,7 +2272,7 @@ export const drawPins = () => {
     const fade = p.fade < 1 ? String(p.fade) : "";
     if (d.style.opacity !== fade) d.style.opacity = fade;
     if (!p.saved && d !== box.lastChild) box.append(d);
-    items.push({ key, d, p, px, py, words: d.firstElementChild as HTMLElement | null });
+    items.push({ key, d, p, px, py, words: d.querySelector("i") });
   }
   for (const [key, d] of pinEls)
     if (!now.has(key)) {

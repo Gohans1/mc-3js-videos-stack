@@ -99,7 +99,7 @@ test("parseViews parses inline specs and @json object/array files and enforces v
 
   writeFileSync(
     join(dir, "arr.json"),
-    JSON.stringify([{ name: "hero", cam: [0, 2, 5, 0, 1, 0, 35] }]),
+    `\uFEFF${JSON.stringify([{ name: "hero", cam: [0, 2, 5, 0, 1, 0, 35] }])}`,
   );
   assert.deepEqual(parseViews("@arr.json", dir), [{ name: "hero", cam: [0, 2, 5, 0, 1, 0, 35] }]);
 

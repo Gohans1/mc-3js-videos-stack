@@ -60,6 +60,11 @@ export interface Elements {
 }
 export type Bind = <K extends keyof Elements>(key: K) => (node: Elements[K] | null) => void;
 
+type FinalRenderer =
+  | { kind: "idle" }
+  | { kind: "building"; request: Promise<Draw> }
+  | { kind: "ready"; draw: Draw };
+
 type WakeEvent = "render" | "time" | "playing" | "rendered" | "audio";
 const subs: Record<WakeEvent, Set<() => void>> = {
   render: new Set(),
@@ -80,7 +85,10 @@ export const onWake = (kind: WakeEvent, fn: () => void) => {
 
 let _t = Math.max(0, Number(stored.get("t", sessionStorage)) || 0);
 let _playing = false;
-let _dirty = true;
+let _sceneDirty = true;
+let _overlayDirty = true;
+let _timelineDirty = true;
+let _tracksDirty = true;
 let _viewMoved = false;
 
 export const S = {
@@ -104,11 +112,41 @@ export const S = {
     wake("playing");
   },
   get dirty() {
-    return _dirty;
+    return _sceneDirty || _overlayDirty || _timelineDirty;
   },
   set dirty(v: boolean) {
-    _dirty = v;
+    _sceneDirty = v;
+    _overlayDirty = v;
+    _timelineDirty = v;
+    _tracksDirty = v;
     if (v) wake("render");
+  },
+  get sceneDirty() {
+    return _sceneDirty;
+  },
+  set sceneDirty(v: boolean) {
+    _sceneDirty = v;
+    if (v) wake("render");
+  },
+  get overlayDirty() {
+    return _overlayDirty;
+  },
+  set overlayDirty(v: boolean) {
+    _overlayDirty = v;
+    if (v) wake("render");
+  },
+  get timelineDirty() {
+    return _timelineDirty;
+  },
+  set timelineDirty(v: boolean) {
+    _timelineDirty = v;
+    if (v) wake("render");
+  },
+  get tracksDirty() {
+    return _tracksDirty;
+  },
+  set tracksDirty(v: boolean) {
+    _tracksDirty = v;
   },
   get viewMoved() {
     return _viewMoved;
@@ -120,7 +158,7 @@ export const S = {
   watch: onWake,
   render: null as Draw | null,
   tools: null as Tools | null,
-  finalRender: null as Draw | null,
+  finalRenderer: { kind: "idle" } as FinalRenderer,
   finalAt: -1,
   comments: [] as string[],
   voice: { step: 0.04, peaks: [], lines: [] } as VoiceMap,
@@ -130,6 +168,7 @@ export const S = {
   clockStart: 0,
   shuttle: 0,
   dragging: null as { resume: boolean } | null,
+  scrubbing: false,
   failedFile: "",
   timesRev: 0,
 };

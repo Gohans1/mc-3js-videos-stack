@@ -243,6 +243,32 @@ test("tailscaleHostsForPort, isKnownHost, and isStudioProcessCmdline validate ho
   }
 });
 
+test("Studio process matching preserves apostrophes, explicit arguments and the expected port", () => {
+  for (const folder of ["O'Brien", "O'Brien Studio"]) {
+    const exe = `C:\\Users\\${folder}\\bun.exe`,
+      script = `C:\\Users\\${folder}\\films\\live.mjs`,
+      flags = ["5432", "--lan"];
+    for (const prefix of [[], ["run"]]) {
+      const cmds = [
+        [`"${exe}"`, ...prefix, `"${script}"`, ...flags].join(" "),
+        ["/usr/bin/bun", ...prefix, `/home/${folder}/my films/live.mjs`, ...flags],
+      ];
+      if (!folder.includes(" ")) cmds.push([exe, ...prefix, script, ...flags].join(" "));
+      for (const cmd of cmds) {
+        assert.equal(isStudioProcessCmdline(cmd, 5432), true);
+        assert.equal(isStudioProcessCmdline(cmd, 5433), false);
+        assert.equal(
+          isStudioProcessCmdline(
+            Array.isArray(cmd) ? [...cmd, "--status"] : `${cmd} --status`,
+            5432,
+          ),
+          false,
+        );
+      }
+    }
+  }
+});
+
 test(
   "live.mjs --detach, --status, dynamic .live_hosts over HTTP, and --stop work end-to-end safely",
   { timeout: 60000 },
@@ -463,7 +489,9 @@ test("live.mjs --detach returns promptly when the film has an initial Vite build
         process.kill(pid, "SIGTERM");
       } catch {}
     }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
+    } catch {}
   });
 
   const runLive = (...args) =>

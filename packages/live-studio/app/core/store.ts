@@ -49,6 +49,7 @@ interface PageSlice {
   error: string | null;
   status: string;
   settingsOpen: boolean;
+  cliPanelMode: "embedded" | "expanded";
   modal: ModalKind;
   contract: string[];
   shot: string;
@@ -91,9 +92,11 @@ interface PageSlice {
   gradeLibrary: GradeLibrary;
   aiActivity: boolean;
   noteNotify: boolean;
+  showReviewPins: boolean;
   activityChime: boolean;
   autoConnectEase: boolean;
   manualConfirm: boolean;
+  audioAutoSave: boolean;
   pictureRev: number;
 }
 export type StudioState = PageSlice &
@@ -119,6 +122,7 @@ export const studio = createStore<StudioState>(() => ({
   error: null,
   status: "",
   settingsOpen: false,
+  cliPanelMode: "embedded",
   modal: null,
   contract: [],
   shot: "",

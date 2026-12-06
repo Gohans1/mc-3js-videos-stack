@@ -36,6 +36,43 @@ test("a stale Studio save merges independent edits and keeps the person's confli
   assert.deepEqual(timeline.collaboration().notices.at(-1).retained, ["/camera/fov"]);
 });
 
+test("confirming a voice split preserves independent AI clips and tracks in the same audio file", (t) => {
+  const voice = { id: "voice", name: "narration", at: 0, length: 2, gain: 0, track: "vox" };
+  const effect = { name: "door", at: 2, gain: 0, track: "effects" };
+  const tracks = [
+    { id: "vox", name: "Voice" },
+    { id: "effects", name: "SFX" },
+  ];
+  const original = { beds: [], sfx: [voice, effect], tracks };
+  const { project, file } = setup(t, original);
+  const timeline = openTimelineFile(project, "timeline.json", SoundTimeline);
+  const base = timeline.read();
+  const added = { id: "hit", name: "hit", at: 4, gain: 0, track: "hits" };
+  const ai = {
+    ...original,
+    sfx: [voice, { ...effect, at: 3 }, added],
+    tracks: [...tracks, { id: "hits", name: "Hits" }],
+  };
+  writeFileSync(file, JSON.stringify(ai));
+  const human = {
+    ...original,
+    sfx: [{ ...voice, length: 1 }, { ...voice, id: "split", at: 1, start: 1, length: 1 }, effect],
+    tracks: tracks.toReversed(),
+  };
+
+  const saved = timeline.write(base.version, human);
+
+  assert.deepEqual(saved.retained, []);
+  assert.deepEqual(
+    saved.data.tracks.map((track) => track.id),
+    ["effects", "vox", "hits"],
+  );
+  assert.deepEqual(saved.data.sfx, [human.sfx[0], human.sfx[1], ai.sfx[1], added]);
+  writeFileSync(file, JSON.stringify({ ...ai, sfx: [voice, { ...effect, at: 5 }, added] }));
+  assert.equal(timeline.read().data.sfx.find((clip) => clip.name === "door").at, 5);
+  assert.equal(timeline.read().data.sfx.find((clip) => clip.id === "split").start, 1);
+});
+
 test("direct stale writes cannot undo protected edits, even after reopening the file", (t) => {
   const { timeline, file, open } = setup(t, { camera: 50, music: "old" });
   const base = timeline.read();

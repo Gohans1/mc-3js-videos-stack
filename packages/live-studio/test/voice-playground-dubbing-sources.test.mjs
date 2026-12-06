@@ -23,6 +23,8 @@ test("local large-file staging resumes confirmed chunks across restart without l
     await library.append(source.id, 1, new Blob(["efgh"]));
     const prepared = await library.complete(source.id);
     expect(prepared).toMatchObject({ phase: "prepared", durationSeconds: 12.5, hasVideo: true });
+    expect((await library.append(source.id, 0, new Blob(["abcd"]))).phase).toBe("prepared");
+    await expect(library.append(source.id, 0, new Blob(["abce"]))).rejects.toThrow("same original");
     expect(readFileSync(library.path(source.id), "utf8")).toBe("abcdefghij");
     expect((await library.complete(source.id)).id).toBe(source.id);
   } finally {
@@ -31,37 +33,60 @@ test("local large-file staging resumes confirmed chunks across restart without l
   }
 });
 
-test("overlapping completion requests leave one prepared source with its original bytes", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dub-complete-overlap-")),
-    store = openSharedArchive(root);
-  let release;
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  const sources = createDubbingSources({
-    dir: root,
-    store,
-    probe: async () => {
-      await gate;
-      return { hasAudio: true, durationSeconds: 1 };
-    },
-  });
-  try {
-    const source = await sources.init({ filename: "scene.wav", bytes: 3 });
-    await sources.append(source.id, 0, new Blob(["abc"]));
-    const pending = [sources.complete(source.id), sources.complete(source.id)];
-    release();
-    const results = await Promise.allSettled(pending);
-    expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
-    expect(sources.get(source.id).phase).toBe("prepared");
-    expect(readFileSync(sources.path(source.id), "utf8")).toBe("abc");
-    expect((await sources.complete(source.id)).phase).toBe("prepared");
-  } finally {
-    release?.();
-    store.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+test.each(["one controller", "two controllers", "transient secondary probe failure"])(
+  "overlapping completion requests leave one prepared source (%s)",
+  async (scenario) => {
+    const separate = scenario !== "one controller";
+    const root = mkdtempSync(join(tmpdir(), "dub-complete-overlap-")),
+      store = openSharedArchive(root),
+      otherStore = separate ? openSharedArchive(root) : store;
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const options = {
+      dir: root,
+      probe: async () => {
+        await gate;
+        return { hasAudio: true, durationSeconds: 1 };
+      },
+    };
+    const sources = createDubbingSources({ ...options, store });
+    const other = separate
+      ? createDubbingSources({
+          ...options,
+          store: otherStore,
+          probe:
+            scenario === "transient secondary probe failure"
+              ? async () => {
+                  throw Error("Temporary probe timeout");
+                }
+              : options.probe,
+        })
+      : sources;
+    try {
+      const source = await sources.init({ filename: "scene.wav", bytes: 3 });
+      await sources.append(source.id, 0, new Blob(["abc"]));
+      const pending = [sources.complete(source.id), other.complete(source.id)];
+      release();
+      const results = await Promise.allSettled(pending);
+      expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(sources.get(source.id).phase).toBe("prepared");
+      expect(readFileSync(sources.path(source.id), "utf8")).toBe("abc");
+      expect((await sources.complete(source.id)).phase).toBe("prepared");
+      store.mutate("dubbing-sources", ([saved]) => {
+        saved.phase = "verifying";
+      });
+      expect((await sources.complete(source.id)).phase).toBe("prepared");
+      expect(readFileSync(sources.path(source.id), "utf8")).toBe("abc");
+    } finally {
+      release?.();
+      store.close();
+      if (separate) otherStore.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("a source probe finishing after its workspace closes preserves recoverable bytes without reopening storage", async () => {
   const root = mkdtempSync(join(tmpdir(), "dub-source-shutdown-"));

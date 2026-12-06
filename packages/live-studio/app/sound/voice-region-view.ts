@@ -10,6 +10,12 @@ import {
   withComposerVoice,
 } from "./voice-playground-view";
 
+export function fitWaveformSelection(start: number, end: number, duration: number) {
+  const minimum = Math.min(0.01, duration);
+  const from = Math.max(0, Math.min(duration - minimum, start));
+  return [from, Math.min(duration, Math.max(from + minimum, end))];
+}
+
 export function regionGenerationRecipe(
   item: VoicePlaygroundItem,
   recipe: Partial<Extract<RegionEditInput, { mode: "regenerate" }>> | null,

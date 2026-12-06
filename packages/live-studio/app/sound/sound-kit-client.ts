@@ -1,5 +1,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import type {
+  KitCustomView,
+  KitCustomViewInput,
+  KitItemInput,
+  SoundKitState,
+} from "../../src/sound-kit.d.mts";
 import { onDocMutated } from "../core/doc";
 import { onEvent, onHello } from "../core/events";
 import { DURATION } from "../core/filmMeta";
@@ -38,7 +44,9 @@ import {
   type VideoPreviewState,
 } from "./sound-kit-controller";
 
-export type { SoundKitSnapshot, VideoPreviewState };
+export type { KitCustomView, SoundKitSnapshot, VideoPreviewState };
+export type KitItemSaveInput = KitItemInput & { displayName?: string };
+export type KitCustomViewSaveInput = KitCustomViewInput;
 
 export const isEditableSoundClip = (clip: ClipRef | null): clip is ClipRef => {
   if (!clip || !lanes || locked(clip)) return false;
@@ -137,7 +145,32 @@ export const useSoundKit = (eager = true): SoundKitSnapshot => {
   return current;
 };
 
+const TAG_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 export const saveKitItem = controller.saveKitItem;
+export const saveCustomView = controller.saveCustomView;
+export const deleteCustomView = controller.deleteCustomView;
+
+export const allKitTags = (
+  state: (SoundKitState & { customViews?: readonly KitCustomView[] }) | null | undefined,
+): string[] => {
+  if (!state) return [];
+  const tags = new Set<string>();
+  for (const item of Object.values(state.items)) {
+    for (const tag of item.tags ?? []) {
+      const val = tag.trim().toLowerCase();
+      if (val) tags.add(val);
+    }
+  }
+  for (const view of state.customViews ?? []) {
+    for (const tag of view.tags ?? []) {
+      const val = tag.trim().toLowerCase();
+      if (val) tags.add(val);
+    }
+  }
+  return [...tags].sort((a, b) => TAG_COLLATOR.compare(a, b));
+};
+
 export const batchKitItems = controller.batchKitItems;
 export const removeKitItem = controller.removeKitItem;
 export const saveKitAb = controller.saveKitAb;

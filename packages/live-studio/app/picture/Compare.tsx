@@ -1,5 +1,5 @@
 import { Camera, Grid2X2, SquareSplitHorizontal, X } from "lucide-react";
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,54 +10,43 @@ import { engine } from "../core/engine";
 import { get, set, showError, useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { seekExact, setPlaying } from "../playback/transport";
-import { compare, takeSnapshot } from "./snapshot";
-
-const typing = (e: KeyboardEvent) =>
-  e.target instanceof Element && !!e.target.closest("input, textarea, [contenteditable=true]");
+import { compare, getSnapshotStillCanvas, takeSnapshot } from "./snapshot";
 
 export function CompareOverlay() {
   const snapshot = useStudio((s) => s.snapshot);
   const comparing = snapshot.status === "captured" && snapshot.comparing;
   const still = snapshot.status === "captured" ? snapshot.still : null;
   const onion = useStudio((s) => s.preview.onion);
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (
-        e.code !== "Backslash" ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        typing(e) ||
-        get().modal !== null
-      )
-        return;
-      e.preventDefault();
-      if (e.shiftKey) {
-        if (!e.repeat) void takeSnapshot().catch(showError);
-      } else compare(true);
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === "Backslash") compare(false);
-    };
-    const off = () => compare(false);
-    addEventListener("keydown", down);
-    addEventListener("keyup", up);
-    addEventListener("blur", off);
-    return () => {
-      removeEventListener("keydown", down);
-      removeEventListener("keyup", up);
-      removeEventListener("blur", off);
-    };
-  }, []);
-  if ((!comparing && !onion) || !still) return null;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const visible = Boolean((comparing || onion) && still);
+  useLayoutEffect(() => {
+    if (!visible || !still || still.url) return;
+    const dst = canvasRef.current;
+    const src = getSnapshotStillCanvas();
+    if (!dst || !src) return;
+    if (dst.width !== src.width || dst.height !== src.height) {
+      dst.width = src.width;
+      dst.height = src.height;
+    }
+    dst.getContext("2d")?.drawImage(src, 0, 0);
+  }, [visible, still]);
+  if (!visible || !still) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-3">
-      <img
-        src={still.url}
-        alt=""
-        className="size-full object-fill opacity-(--onion-opacity)"
-        style={{ "--onion-opacity": comparing ? 1 : onion / 100 }}
-      />
+      {still.url ? (
+        <img
+          src={still.url}
+          alt=""
+          className="size-full object-fill opacity-(--onion-opacity)"
+          style={{ "--onion-opacity": comparing ? 1 : onion / 100 }}
+        />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="size-full object-fill opacity-(--onion-opacity)"
+          style={{ "--onion-opacity": comparing ? 1 : onion / 100 }}
+        />
+      )}
       {comparing && (
         <Badge variant="snapshot" render={<b />} className="absolute top-2.5 right-2.5">
           SNAPSHOT {stamp(still.t)}
