@@ -60,6 +60,9 @@ export const assertSafeJsonValue = (val, depth = 0, label = "JSON value") => {
   if (depth > MAX_NESTING) {
     throw new UsageError(`${label} exceeds max nesting depth of ${MAX_NESTING}`);
   }
+  if (typeof val === "number" && !Number.isFinite(val)) {
+    throw new UsageError(`Non-finite number (${val}) in ${label}`);
+  }
   if (Array.isArray(val)) {
     for (let i = 0; i < val.length; i++) {
       assertSafeJsonValue(val[i], depth + 1, label);
@@ -75,6 +78,21 @@ export const assertSafeJsonValue = (val, depth = 0, label = "JSON value") => {
     }
   }
   return val;
+};
+
+export const assertRangePair = (
+  params,
+  { fromKey = "from", toKey = "to", label = "range", allowLoneTo = false } = {},
+) => {
+  const hasFrom = params?.[fromKey] !== undefined && params?.[fromKey] !== null;
+  const hasTo = params?.[toKey] !== undefined && params?.[toKey] !== null;
+  if (hasFrom && !hasTo) {
+    throw new UsageError(`Range parameter "${fromKey}" requires "${toKey}" (${label})`);
+  }
+  if (!hasFrom && hasTo && !allowLoneTo) {
+    throw new UsageError(`Range parameter "${toKey}" requires "${fromKey}" (${label})`);
+  }
+  return hasFrom && hasTo;
 };
 
 export const safeAssignObject = (target, source) => {
@@ -100,7 +118,10 @@ export const coerceValue = (raw) => {
   if (trimmed === "null") return null;
   if (JSON_NUMBER_RE.test(trimmed)) {
     const n = Number(trimmed);
-    if (Number.isFinite(n)) return n;
+    if (!Number.isFinite(n)) {
+      throw new UsageError(`Non-finite number "${raw}"`);
+    }
+    return n;
   }
   if (trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed.startsWith('"')) {
     try {
@@ -240,6 +261,10 @@ const GLOBAL_VALUE_OPTS = new Map([
   ["--input", "input"],
 ]);
 
+const OPTIONAL_GLOBAL_BOOL_FLAGS = new Map([["--no-wait", "noWait"]]);
+
+const OPTIONAL_GLOBAL_VALUE_OPTS = new Map([["--expected-revision", "expectedRevision"]]);
+
 const COMMAND_VALUE_OPTS = new Set([
   "from",
   "to",
@@ -276,6 +301,25 @@ const COMMAND_VALUE_OPTS = new Set([
   "max-dur",
   "delta",
   "step",
+  "slot",
+  "lane",
+  "lanes",
+  "edge",
+  "ratio",
+  "width",
+  "height",
+  "out-dir",
+  "label",
+  "mode",
+  "target",
+  "placement",
+  "min-frames",
+  "min-gap-sec",
+  "job-id",
+  "key",
+  "regex",
+  "field",
+  "value",
 ]);
 
 export const parseArgv = (argv = []) => {
@@ -310,11 +354,15 @@ export const parseArgv = (argv = []) => {
       flags[GLOBAL_BOOL_FLAGS.get(arg)] = true;
       continue;
     }
+    if (OPTIONAL_GLOBAL_BOOL_FLAGS.has(arg)) {
+      flags[OPTIONAL_GLOBAL_BOOL_FLAGS.get(arg)] = true;
+      continue;
+    }
     const eq = arg.indexOf("=");
     const optName = eq > 0 ? arg.slice(0, eq) : arg;
 
-    if (GLOBAL_VALUE_OPTS.has(optName)) {
-      const key = GLOBAL_VALUE_OPTS.get(optName);
+    if (GLOBAL_VALUE_OPTS.has(optName) || OPTIONAL_GLOBAL_VALUE_OPTS.has(optName)) {
+      const key = GLOBAL_VALUE_OPTS.get(optName) ?? OPTIONAL_GLOBAL_VALUE_OPTS.get(optName);
       if (eq > 0) {
         flags[key] = arg.slice(eq + 1);
       } else {

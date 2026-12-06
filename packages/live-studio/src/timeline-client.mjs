@@ -26,6 +26,7 @@ import {
   atomicWriteManySync,
   backupBeforeSchemaUpgrade,
   checkSchemaVersion,
+  computeProjectRevision,
   createRecoverySnapshot,
   listRecoverySnapshots,
   pruneRecoverySnapshots,
@@ -412,12 +413,52 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
   const { listDocs, resolveDoc, openFile, readOfflineDoc } = buildResolver(root, conf);
   const journal = openEventJournal(root);
 
-  const read = (doc, opts = {}) => {
-    const spec = resolveDoc(doc);
-    return readOfflineDoc(spec, opts);
+  const revision = () => {
+    const docsList = listDocs();
+    const rels = docsList.map((d) => d.rel);
+    const rev = computeProjectRevision(root, rels);
+    const byRel = new Map(rev.files.map((f) => [f.rel, f]));
+    const docs = {};
+    for (const d of docsList) {
+      const normRel = d.rel.replaceAll("\\", "/");
+      const entry = byRel.get(normRel) ?? { rel: normRel, exists: false, sha256: null };
+      docs[d.name] = { rel: entry.rel, exists: entry.exists, sha256: entry.sha256 };
+    }
+    return { revision: rev.revision, docs, files: rev.files };
   };
 
-  const write = (doc, base, data, { dryRun = false, diff = false, reason, snapshot = false } = {}) => {
+  const assertExpectedRevision = (expectedRevision) => {
+    if (expectedRevision === undefined || expectedRevision === null || expectedRevision === "") {
+      return null;
+    }
+    const current = revision().revision;
+    if (current !== expectedRevision) {
+      throw new TimelineClientError(
+        "REVISION_CONFLICT",
+        `Stale project revision: expected ${expectedRevision}, current revision is ${current}`,
+        {
+          status: 409,
+          conflict: true,
+          expected: expectedRevision,
+          current,
+          details: { expected: expectedRevision, current },
+        },
+      );
+    }
+    return current;
+  };
+
+  const read = (doc, opts = {}) => {
+    const spec = resolveDoc(doc);
+    return { ...readOfflineDoc(spec, opts), revision: revision().revision };
+  };
+
+  const write = (
+    doc,
+    base,
+    data,
+    { dryRun = false, diff = false, reason, snapshot = false, expectedRevision } = {},
+  ) => {
     const spec = resolveDoc(doc);
     checkSchemaVersion(data, { filePath: spec.rel });
     const bad = problems(spec.schema, data, spec.rel);
@@ -426,6 +467,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
     }
     const file = openFile(spec);
     return withFileLockSync(file.FILE, () => {
+      assertExpectedRevision(expectedRevision);
       const current = readOfflineDoc(spec);
       const effectiveBase =
         !current.exists && (base === null || base === undefined || base === "missing")
@@ -463,6 +505,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
           ok: true,
           dryRun: true,
           version: current.version,
+          revision: revision().revision,
           data: prepared.result.data,
           retained: prepared.result.retained ?? [],
           warnings: [],
@@ -493,6 +536,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
       return {
         ok: true,
         version: saved.version,
+        revision: revision().revision,
         data: saved.data,
         retained: saved.retained ?? [],
         warnings: [],
@@ -501,7 +545,10 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
     });
   };
 
-  const writeMany = (entries, { dryRun = false, diff = false, reason, snapshot = false } = {}) => {
+  const writeMany = (
+    entries,
+    { dryRun = false, diff = false, reason, snapshot = false, expectedRevision } = {},
+  ) => {
     if (!Array.isArray(entries) || !entries.length) {
       throw new TimelineClientError("INVALID_INPUT", "writeMany requires at least one entry");
     }
@@ -524,6 +571,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
     return withLocksInOrderSync(
       resolved.map((r) => r.file.FILE),
       () => {
+        assertExpectedRevision(expectedRevision);
         const preparedList = [];
         const diffs = {};
         for (const item of resolved) {
@@ -558,6 +606,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
           return {
             ok: true,
             dryRun: true,
+            revision: revision().revision,
             versions: Object.fromEntries(
               preparedList.map((p) => [p.entry.doc, p.current.version]),
             ),
@@ -597,6 +646,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
         });
         return {
           ok: true,
+          revision: revision().revision,
           versions: Object.fromEntries(committed.map((c) => [c.doc, c.version])),
           files: Object.fromEntries(committed.map((c) => [c.doc, c.data])),
           retained: committed.flatMap((c) => c.retained ?? []),
@@ -613,6 +663,7 @@ export const openTimelineClientSync = (projectDir, { actor = "agent", conf } = {
     listDocs,
     resolveDoc,
     openFile,
+    revision,
     read,
     write,
     writeMany,
@@ -653,6 +704,29 @@ export const openTimelineClient = (
     }
   };
 
+  const revision = () => syncClient.revision();
+
+  const assertExpectedRevision = (expectedRevision) => {
+    if (expectedRevision === undefined || expectedRevision === null || expectedRevision === "") {
+      return null;
+    }
+    const current = revision().revision;
+    if (current !== expectedRevision) {
+      throw new TimelineClientError(
+        "REVISION_CONFLICT",
+        `Stale project revision: expected ${expectedRevision}, current revision is ${current}`,
+        {
+          status: 409,
+          conflict: true,
+          expected: expectedRevision,
+          current,
+          details: { expected: expectedRevision, current },
+        },
+      );
+    }
+    return current;
+  };
+
   const read = async (doc, opts = {}) => {
     const spec = resolveDoc(doc);
     const full = opts.full ? "1" : "0";
@@ -667,6 +741,7 @@ export const openTimelineClient = (
             : body.version !== "missing" && body.data !== undefined && body.data !== null;
         return {
           version: exists ? (body.version ?? null) : null,
+          revision: revision().revision,
           data: exists ? (body.data ?? null) : null,
           exists,
           protected: Array.isArray(body.protected) ? body.protected : [],
@@ -691,7 +766,7 @@ export const openTimelineClient = (
         );
       }
     }
-    return readOfflineDoc(spec, opts);
+    return { ...readOfflineDoc(spec, opts), revision: revision().revision };
   };
 
   const status = async () => {
@@ -748,7 +823,7 @@ export const openTimelineClient = (
     doc,
     base,
     data,
-    { dryRun = false, diff = false, reason, snapshot = false } = {},
+    { dryRun = false, diff = false, reason, snapshot = false, expectedRevision } = {},
   ) => {
     const spec = resolveDoc(doc);
     checkSchemaVersion(data, { filePath: spec.rel });
@@ -756,6 +831,7 @@ export const openTimelineClient = (
     if (bad.length) {
       throw new TimelineClientError("VALIDATION", bad.join("; "), { status: 400, problems: bad });
     }
+    assertExpectedRevision(expectedRevision);
     const current = await read(doc);
     const warnings = [];
     if (current.humanDraftActive) {
@@ -786,6 +862,7 @@ export const openTimelineClient = (
         ok: true,
         dryRun: true,
         version: current.version,
+        revision: revision().revision,
         data,
         retained: [],
         warnings,
@@ -832,6 +909,7 @@ export const openTimelineClient = (
           return {
             ok: true,
             version: actor === "agent" ? body.version : body.versions?.[spec.wire],
+            revision: revision().revision,
             data: finalData,
             retained: body.retained ?? [],
             warnings,
@@ -853,6 +931,7 @@ export const openTimelineClient = (
       diff: false,
       reason,
       snapshot: false,
+      expectedRevision,
     });
     return {
       ...saved,
@@ -863,7 +942,7 @@ export const openTimelineClient = (
 
   const writeMany = async (
     entries,
-    { dryRun = false, diff = false, reason, snapshot = false } = {},
+    { dryRun = false, diff = false, reason, snapshot = false, expectedRevision } = {},
   ) => {
     if (!Array.isArray(entries) || !entries.length) {
       throw new TimelineClientError("INVALID_INPUT", "writeMany requires at least one entry");
@@ -887,6 +966,7 @@ export const openTimelineClient = (
       return { entry, spec };
     });
 
+    assertExpectedRevision(expectedRevision);
     const currents = await Promise.all(resolved.map((item) => read(item.entry.doc)));
     const warnings = [];
     const diffs = {};
@@ -925,6 +1005,7 @@ export const openTimelineClient = (
       return {
         ok: true,
         dryRun: true,
+        revision: revision().revision,
         versions: Object.fromEntries(
           preparedEntries.map((p) => [p.entry.doc, p.current.version]),
         ),
@@ -979,6 +1060,7 @@ export const openTimelineClient = (
         if (res.response.ok) {
           return {
             ok: true,
+            revision: revision().revision,
             versions: Object.fromEntries(
               preparedEntries.map((p) => [p.entry.doc, body.versions?.[p.spec.wire]]),
             ),
@@ -1006,7 +1088,7 @@ export const openTimelineClient = (
         base: p.effectiveBase,
         data: p.entry.data,
       })),
-      { dryRun: false, diff: false, reason, snapshot: false },
+      { dryRun: false, diff: false, reason, snapshot: false, expectedRevision },
     );
     return {
       ...saved,
@@ -1084,6 +1166,7 @@ export const openTimelineClient = (
     listDocs,
     resolveDoc,
     openFile,
+    revision,
     status,
     read,
     write,

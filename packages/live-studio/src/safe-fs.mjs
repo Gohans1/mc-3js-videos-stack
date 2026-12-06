@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { hostname } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 import { compactJson } from "./compact-json.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
@@ -124,6 +124,140 @@ const writeTempFileSync = (filePath, content) => {
     }
   }
   return tmpPath;
+};
+
+export const atomicWriteNewSync = (filePath, content) => {
+  const target = resolve(filePath);
+  const dir = dirname(target);
+  mkdirSync(dir, { recursive: true });
+  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
+  let fd;
+  let created = false;
+  try {
+    fd = openSync(target, "wx", 0o666);
+    created = true;
+    writeFileSync(fd, buf);
+    fsyncSync(fd);
+  } catch (error) {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+      fd = undefined;
+    }
+    if (created) {
+      try {
+        rmSync(target, { force: true });
+      } catch {}
+    }
+    throw error;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+    }
+  }
+  fsyncParentDirSync(dir);
+  return { path: target, bytes: buf.length };
+};
+
+export const uniqueCollisionPathSync = (filePath, { maxAttempts = 10000 } = {}) => {
+  const target = resolve(filePath);
+  if (!existsSync(target)) return target;
+  const dir = dirname(target);
+  const ext = extname(target);
+  const stem = basename(target, ext);
+  for (let n = 1; n <= maxAttempts; n++) {
+    const candidate = join(dir, `${stem}-collision-${n}${ext}`);
+    if (!existsSync(candidate)) return candidate;
+  }
+  throw new Error(`Unable to allocate unique collision path for ${target}`);
+};
+
+export const atomicWriteUniqueSync = (filePath, content, { maxAttempts = 10000 } = {}) => {
+  const target = resolve(filePath);
+  const dir = dirname(target);
+  const ext = extname(target);
+  const stem = basename(target, ext);
+  for (let n = 0; n <= maxAttempts; n++) {
+    const candidate = n === 0 ? target : join(dir, `${stem}-collision-${n}${ext}`);
+    try {
+      const res = atomicWriteNewSync(candidate, content);
+      return { ...res, collision: n > 0, collisionIndex: n };
+    } catch (error) {
+      if (error?.code === "EEXIST" && n < maxAttempts) continue;
+      throw error;
+    }
+  }
+  throw new Error(`Unable to allocate exclusive file for ${target}`);
+};
+
+const DEFAULT_REVISION_CONFIG_KEYS = [
+  ["soundTimeline", "src/timeline/audio.json"],
+  ["camTimeline", "src/timeline/cam.json"],
+  ["lightsTimeline", "src/timeline/lights.json"],
+  ["shotsTimeline", "src/timeline/shots.json"],
+  ["textTimeline", "src/timeline/text.json"],
+  ["adjustmentTimeline", "src/timeline/adjust.json"],
+  ["timingTimeline", "src/timeline/timing.json"],
+  ["openfilmTimeline", "src/timeline/openfilm.json"],
+  ["markersTimeline", "src/timeline/markers.json"],
+];
+
+const discoverRevisionRelPaths = (root) => {
+  let conf = {};
+  const pkgPath = join(root, "package.json");
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      if (pkg?.["live-studio"] && typeof pkg["live-studio"] === "object") {
+        conf = pkg["live-studio"];
+      }
+    } catch {}
+  }
+  const rels = [];
+  for (const [key, fallback] of DEFAULT_REVISION_CONFIG_KEYS) {
+    const configured = typeof conf[key] === "string" && conf[key] ? conf[key] : null;
+    const rel = configured ?? fallback;
+    if (configured || existsSync(join(root, rel))) rels.push(rel);
+  }
+  if (conf.keyFiles && typeof conf.keyFiles === "object" && !Array.isArray(conf.keyFiles)) {
+    for (const rel of Object.keys(conf.keyFiles)) {
+      if (typeof rel === "string" && rel) rels.push(rel);
+    }
+  }
+  return rels;
+};
+
+export const computeProjectRevision = (projectDir, relPaths = null) => {
+  const root = resolve(projectDir);
+  const rawList = Array.isArray(relPaths) ? relPaths : discoverRevisionRelPaths(root);
+  const normMap = new Map();
+  for (const rel of rawList) {
+    if (typeof rel !== "string" || !rel) continue;
+    const abs = assertInsideDir(root, rel, "Revision target");
+    const normRel = relative(root, abs).replaceAll("\\", "/");
+    normMap.set(normRel, abs);
+  }
+  const sortedRels = [...normMap.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const hash = createHash("sha256");
+  const files = [];
+  for (const rel of sortedRels) {
+    const abs = normMap.get(rel);
+    if (!existsSync(abs)) {
+      files.push({ rel, exists: false, sha256: null });
+      hash.update(`${rel}\0MISSING\n`);
+    } else {
+      const sha256 = createHash("sha256").update(readFileSync(abs)).digest("hex");
+      files.push({ rel, exists: true, sha256 });
+      hash.update(`${rel}\0${sha256}\n`);
+    }
+  }
+  return {
+    revision: hash.digest("hex"),
+    files,
+  };
 };
 
 export const atomicWriteSync = (filePath, content, opts = {}) => {
@@ -467,7 +601,7 @@ export const createRecoverySnapshot = (
   projectDir,
   reason,
   relPaths,
-  { maxSnapshots = 30 } = {},
+  { maxSnapshots = 30, id: requestedId } = {},
 ) => {
   const root = resolve(projectDir);
   const dir = recoveryDirOf(root);
@@ -487,23 +621,38 @@ export const createRecoverySnapshot = (
       content: raw,
     };
   });
-  const id = makeSnapshotId();
+  const baseId =
+    typeof requestedId === "string" && SNAPSHOT_ID_RE.test(requestedId)
+      ? requestedId
+      : makeSnapshotId();
   const createdAt = new Date().toISOString();
-  const snapshot = {
-    id,
-    createdAt,
-    reason: String(reason || "manual"),
-    files,
-  };
-  const snapPath = join(dir, `${id}.json`);
-  atomicWriteJsonSync(snapPath, snapshot, { compact: false });
+  const reasonText = String(reason || "manual");
+  let id = baseId;
+  let snapPath = join(dir, `${id}.json`);
+  for (let n = 0; n <= 1000; n++) {
+    id = n === 0 ? baseId : `${baseId}-collision-${n}`;
+    snapPath = join(dir, `${id}.json`);
+    const snapshot = {
+      id,
+      createdAt,
+      reason: reasonText,
+      files,
+    };
+    try {
+      atomicWriteNewSync(snapPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+      break;
+    } catch (error) {
+      if (error?.code === "EEXIST" && n < 1000) continue;
+      throw error;
+    }
+  }
   if (Number.isInteger(maxSnapshots) && maxSnapshots > 0) {
     pruneRecoverySnapshots(root, maxSnapshots);
   }
   return {
     id,
     createdAt,
-    reason: snapshot.reason,
+    reason: reasonText,
     files: files.map(({ rel, existed, sha256 }) => ({ rel, existed, sha256 })),
     path: snapPath,
   };

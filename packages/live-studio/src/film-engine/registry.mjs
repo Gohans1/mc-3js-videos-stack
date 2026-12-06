@@ -4,7 +4,15 @@ import { join, resolve } from "node:path";
 import * as contract from "../contract.ts";
 import { equalJson } from "../merge-edits.mjs";
 import { warp } from "../warp.mjs";
-import { assertSafeJsonValue, isPlainObject, OpError, resolveTime, stripBom, UsageError } from "./args.mjs";
+import {
+  assertRangePair,
+  assertSafeJsonValue,
+  isPlainObject,
+  OpError,
+  resolveTime,
+  stripBom,
+  UsageError,
+} from "./args.mjs";
 
 const DOC_ALIASES = new Map([
   ["audio", "sound"],
@@ -221,6 +229,13 @@ export const validateCommandParams = (def, rawParams = {}) => {
       if (!Object.hasOwn(out, key) && val !== undefined) out[key] = val;
     }
   }
+  if (def.rangePair) {
+    const pairOpts =
+      typeof def.rangePair === "object"
+        ? { ...def.rangePair, label: def.id }
+        : { label: def.id };
+    assertRangePair(out, pairOpts);
+  }
   return out;
 };
 
@@ -300,6 +315,7 @@ export const createStagedClient = (baseClient, projectDir) => {
       doc: canonical,
       base: effectiveBase,
       before: initial.data,
+      existedBefore: Boolean(initial.exists),
       data: structuredClone(data),
       version,
       exists: true,
@@ -348,34 +364,92 @@ export const createStagedClient = (baseClient, projectDir) => {
     touchedOrder.length = 0;
   };
 
-  const commit = async ({ dryRun = false, reason = "film-engine" } = {}) => {
-    const entries = touchedOrder.map((doc) => {
+  const commit = async ({ dryRun = false, reason = "film-engine", expectedRevision } = {}) => {
+    const dirtyEntries = [];
+    const noOpDocs = [];
+    for (const doc of touchedOrder) {
       const s = staged.get(doc);
-      return { doc, base: s.base, data: structuredClone(s.data) };
-    });
+      if (!s) continue;
+      if (s.existedBefore && equalJson(s.before, s.data)) {
+        noOpDocs.push(doc);
+        continue;
+      }
+      dirtyEntries.push({ doc, base: s.base, data: structuredClone(s.data) });
+    }
     const diffs = getDiffs();
-    if (!entries.length || dryRun) {
-      return { changed: touchedOrder.slice(), diffs, warnings: [], retained: [] };
+    const currentRevision =
+      typeof baseClient.revision === "function" ? baseClient.revision()?.revision ?? null : null;
+    if (
+      expectedRevision !== undefined &&
+      expectedRevision !== null &&
+      expectedRevision !== "" &&
+      currentRevision !== null &&
+      currentRevision !== expectedRevision
+    ) {
+      throw new OpError(
+        `Stale project revision: expected ${expectedRevision}, current revision is ${currentRevision}`,
+        "REVISION_CONFLICT",
+        { expected: expectedRevision, current: currentRevision },
+      );
+    }
+    if (!dirtyEntries.length) {
+      const skippedNoOp = touchedOrder.length > 0;
+      if (!dryRun) rollback();
+      return {
+        changed: [],
+        noOpDocs,
+        skippedNoOp,
+        diffs,
+        warnings: [],
+        retained: [],
+        ...(currentRevision ? { revision: currentRevision } : {}),
+      };
+    }
+    if (dryRun) {
+      return {
+        changed: dirtyEntries.map((e) => e.doc),
+        noOpDocs,
+        skippedNoOp: false,
+        diffs,
+        warnings: [],
+        retained: [],
+        ...(currentRevision ? { revision: currentRevision } : {}),
+      };
     }
     if (typeof baseClient.recovery?.snapshot === "function") {
-      await baseClient.recovery.snapshot(reason, entries.map((e) => e.doc));
+      await baseClient.recovery.snapshot(reason, dirtyEntries.map((e) => e.doc));
       if (typeof baseClient.recovery?.prune === "function") {
         await baseClient.recovery.prune(40);
       }
     }
     let res;
-    if (entries.length === 1 && typeof baseClient.write === "function") {
-      const one = entries[0];
-      res = await baseClient.write(one.doc, one.base, one.data, { diff: true, snapshot: false });
+    if (dirtyEntries.length === 1 && typeof baseClient.write === "function") {
+      const one = dirtyEntries[0];
+      res = await baseClient.write(one.doc, one.base, one.data, {
+        diff: true,
+        snapshot: false,
+        expectedRevision,
+      });
     } else {
-      res = await baseClient.writeMany(entries, { diff: true, reason, snapshot: false });
+      res = await baseClient.writeMany(dirtyEntries, {
+        diff: true,
+        reason,
+        snapshot: false,
+        expectedRevision,
+      });
     }
     rollback();
+    const nextRevision =
+      res?.revision ??
+      (typeof baseClient.revision === "function" ? baseClient.revision()?.revision ?? null : null);
     return {
-      changed: entries.map((e) => e.doc),
+      changed: dirtyEntries.map((e) => e.doc),
+      noOpDocs,
+      skippedNoOp: false,
       diffs,
       warnings: res?.warnings ?? [],
       retained: res?.retained ?? [],
+      ...(nextRevision ? { revision: nextRevision } : {}),
     };
   };
 
@@ -403,6 +477,8 @@ export const createEngineContext = async ({
   dryRun = false,
   wantDiff = false,
   allowOffline = false,
+  expectedRevision,
+  noWait = false,
   actor = "agent",
 } = {}) => {
   const absProject = resolve(projectDir);
@@ -444,6 +520,8 @@ export const createEngineContext = async ({
     wantDiff: Boolean(wantDiff),
     allowOffline: Boolean(allowOffline),
     offline: Boolean(offline),
+    expectedRevision,
+    noWait: Boolean(noWait),
     _inBatchAtomic: false,
     read: (doc) => overlay.read(doc),
     readOrDefault: (doc) => overlay.readOrDefault(doc),
@@ -451,7 +529,11 @@ export const createEngineContext = async ({
     loadTimingBundle,
     resolveTime: resolveTimeCtx,
     commit: (opts = {}) =>
-      overlay.commit({ dryRun: Boolean(dryRun), ...opts }),
+      overlay.commit({
+        dryRun: Boolean(dryRun),
+        expectedRevision: opts.expectedRevision ?? expectedRevision,
+        ...opts,
+      }),
     rollback: () => overlay.rollback(),
     resetTransaction: () => overlay.rollback(),
   };
@@ -475,6 +557,7 @@ export class CommandRegistry {
       summary: def.summary ?? "",
       effect: def.effect ?? "read",
       params: def.params ?? {},
+      rangePair: def.rangePair ?? false,
       allowUnknownParams: Boolean(def.allowUnknownParams),
       enabled: def.enabled ?? (() => ({ ok: true })),
       run: def.run,
@@ -567,19 +650,49 @@ export class CommandRegistry {
       };
     }
 
+    if (
+      def.effect === "write" &&
+      !ctx._inBatchAtomic &&
+      ctx.expectedRevision !== undefined &&
+      ctx.expectedRevision !== null &&
+      ctx.expectedRevision !== "" &&
+      typeof ctx.client?.revision === "function"
+    ) {
+      const currentRevision = ctx.client.revision()?.revision ?? null;
+      if (currentRevision !== null && currentRevision !== ctx.expectedRevision) {
+        return {
+          ok: false,
+          command: def.id,
+          film: ctx.projectDir,
+          dryRun: Boolean(ctx.dryRun),
+          error: `Stale project revision: expected ${ctx.expectedRevision}, current revision is ${currentRevision}`,
+          code: "REVISION_CONFLICT",
+          details: { expected: ctx.expectedRevision, current: currentRevision },
+          exitCode: 1,
+        };
+      }
+    }
+
     try {
       const outcome = (await def.run(params, ctx)) ?? {};
       const warnings = [...(outcome.warnings ?? [])];
       let commitInfo = {
         changed: outcome.changed ?? ctx.overlay.changedDocs(),
+        noOpDocs: [],
+        skippedNoOp: false,
         diffs: ctx.wantDiff ? ctx.overlay.getDiffs() : undefined,
         warnings: [],
+        revision:
+          typeof ctx.client.revision === "function" ? ctx.client.revision()?.revision : undefined,
       };
       if (!ctx._inBatchAtomic) {
         commitInfo = await ctx.commit({ reason: def.id });
       }
       for (const w of commitInfo.warnings ?? []) warnings.push(w);
-      const changed = outcome.changed ?? commitInfo.changed ?? [];
+      const noOpSet = new Set(commitInfo.noOpDocs ?? []);
+      const changed = outcome.changed
+        ? outcome.changed.filter((doc) => !noOpSet.has(doc))
+        : (commitInfo.changed ?? []);
       if (outcome.ok === false) {
         return {
           ok: false,
@@ -590,6 +703,7 @@ export class CommandRegistry {
           error: outcome.error ?? "Command failed",
           code: outcome.code ?? "OP_ERROR",
           result: outcome.result,
+          ...(commitInfo.revision ? { revision: commitInfo.revision } : {}),
           ...(ctx.wantDiff && commitInfo.diffs ? { diff: commitInfo.diffs } : {}),
           warnings,
           exitCode: outcome.exitCode ?? 1,
@@ -601,6 +715,8 @@ export class CommandRegistry {
         film: ctx.projectDir,
         dryRun: Boolean(ctx.dryRun),
         changed,
+        ...(commitInfo.skippedNoOp ? { skippedNoOp: true } : {}),
+        ...(commitInfo.revision ? { revision: commitInfo.revision } : {}),
         result: outcome.result ?? outcome,
         ...(ctx.wantDiff && commitInfo.diffs ? { diff: commitInfo.diffs } : {}),
         warnings,
@@ -608,6 +724,12 @@ export class CommandRegistry {
     } catch (err) {
       if (!ctx._inBatchAtomic) ctx.rollback();
       if (err instanceof UsageError) throw err;
+      const details =
+        err?.details !== undefined
+          ? err.details
+          : err?.code === "REVISION_CONFLICT"
+            ? { expected: err.expected, current: err.current }
+            : undefined;
       return {
         ok: false,
         command: def.id,
@@ -615,7 +737,7 @@ export class CommandRegistry {
         dryRun: Boolean(ctx.dryRun),
         error: err?.message ?? String(err),
         code: err?.code ?? "EXEC_ERROR",
-        ...(err?.details !== undefined ? { details: err.details } : {}),
+        ...(details !== undefined ? { details } : {}),
         exitCode: err?.exitCode ?? 1,
       };
     }
@@ -634,6 +756,30 @@ export const runBatch = async (
   let failed = false;
   const prevAtomic = ctx._inBatchAtomic;
   ctx._inBatchAtomic = Boolean(atomic);
+
+  if (
+    atomic &&
+    ctx.expectedRevision !== undefined &&
+    ctx.expectedRevision !== null &&
+    ctx.expectedRevision !== "" &&
+    typeof ctx.client?.revision === "function"
+  ) {
+    const currentRevision = ctx.client.revision()?.revision ?? null;
+    if (currentRevision !== null && currentRevision !== ctx.expectedRevision) {
+      ctx._inBatchAtomic = prevAtomic;
+      return {
+        ok: false,
+        atomic: true,
+        dryRun: Boolean(ctx.dryRun),
+        rolledBack: true,
+        changed: [],
+        results: [],
+        error: `Stale project revision: expected ${ctx.expectedRevision}, current revision is ${currentRevision}`,
+        code: "REVISION_CONFLICT",
+        details: { expected: ctx.expectedRevision, current: currentRevision },
+      };
+    }
+  }
 
   try {
     for (let i = 0; i < rawLines.length; i++) {
@@ -715,16 +861,32 @@ export const runBatch = async (
           error: "Atomic batch aborted due to line failure; all staged changes rolled back",
         };
       }
-      const commitInfo = await ctx.commit({ reason: "batch-atomic" });
-      return {
-        ok: true,
-        atomic: true,
-        dryRun: Boolean(ctx.dryRun),
-        changed: commitInfo.changed,
-        ...(ctx.wantDiff ? { diff: commitInfo.diffs } : {}),
-        warnings: commitInfo.warnings ?? [],
-        results,
-      };
+      try {
+        const commitInfo = await ctx.commit({ reason: "batch-atomic" });
+        return {
+          ok: true,
+          atomic: true,
+          dryRun: Boolean(ctx.dryRun),
+          changed: commitInfo.changed,
+          ...(commitInfo.revision ? { revision: commitInfo.revision } : {}),
+          ...(ctx.wantDiff ? { diff: commitInfo.diffs } : {}),
+          warnings: commitInfo.warnings ?? [],
+          results,
+        };
+      } catch (err) {
+        ctx.rollback();
+        return {
+          ok: false,
+          atomic: true,
+          dryRun: Boolean(ctx.dryRun),
+          rolledBack: true,
+          changed: [],
+          results,
+          error: err?.message ?? String(err),
+          code: err?.code ?? "COMMIT_ERROR",
+          ...(err?.details !== undefined ? { details: err.details } : {}),
+        };
+      }
     }
 
     return {

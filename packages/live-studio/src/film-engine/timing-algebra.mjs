@@ -10,10 +10,10 @@ import { isPlainObject, OpError, parseTimeValue, UsageError } from "./args.mjs";
 import { sampleCamPoseHelper, sortCamKeys, sortShots } from "./cam-shots.mjs";
 import { readPackageConfig, resolveDocName } from "./registry.mjs";
 
-const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
-const MIN_SEG = 0.01;
+export const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
+export const MIN_SEG = 0.01;
 
-const defaultLaneList = async (ctx) => {
+export const defaultLaneList = async (ctx) => {
   const conf = readPackageConfig(ctx.projectDir);
   const keyDocs = Object.keys(conf.keyFiles ?? {}).map((_, i) => `keys/${i}`);
   const candidates = ["cam", "shots", "text", "sound", "lights", "adjustment", "openfilm", "markers", ...keyDocs];
@@ -25,7 +25,7 @@ const defaultLaneList = async (ctx) => {
   return existing;
 };
 
-const resolveLanes = async (lanesParam, linked, ctx) => {
+export const resolveLanes = async (lanesParam, linked, ctx) => {
   const conf = readPackageConfig(ctx.projectDir);
   const keyDocs = Object.keys(conf.keyFiles ?? {}).map((_, i) => `keys/${i}`);
   if (lanesParam === undefined) {
@@ -110,7 +110,7 @@ const mutateTimedTreeLift = (value, from, to) => {
   return { data: value, removed: 0 };
 };
 
-const applyRippleToDoc = (docName, data, at, delta) => {
+export const applyRippleToDoc = (docName, data, at, delta) => {
   if (docName === "cam") {
     const rows = sortCamKeys(Array.isArray(data) ? data : []);
     let shifted = 0;
@@ -240,7 +240,12 @@ const applyRippleToDoc = (docName, data, at, delta) => {
   return { data, shifted: 0 };
 };
 
-const liftSpanItems = (items, from, to, { adjustAudioStart = false } = {}) => {
+const liftSpanItems = (
+  items,
+  from,
+  to,
+  { adjustAudioStart = false, adjustOpenfilmOffset = false } = {},
+) => {
   let removed = 0;
   let trimmed = 0;
   let split = 0;
@@ -263,7 +268,10 @@ const liftSpanItems = (items, from, to, { adjustAudioStart = false } = {}) => {
         from: round6(to),
       };
       if (adjustAudioStart) {
-        right.start = round6((it.start ?? 0) + (to - it.from));
+        right.start = round6((it.start ?? 0) + (to - it.from) * (it.rate ?? 1));
+      }
+      if (adjustOpenfilmOffset) {
+        right.offset = round6((it.offset ?? 0) + (to - it.from) * (it.rate ?? 1));
       }
       out.push(left, right);
       continue;
@@ -276,14 +284,17 @@ const liftSpanItems = (items, from, to, { adjustAudioStart = false } = {}) => {
     trimmed++;
     const nextItem = { ...it, from: round6(to) };
     if (adjustAudioStart) {
-      nextItem.start = round6((it.start ?? 0) + (to - it.from));
+      nextItem.start = round6((it.start ?? 0) + (to - it.from) * (it.rate ?? 1));
+    }
+    if (adjustOpenfilmOffset) {
+      nextItem.offset = round6((it.offset ?? 0) + (to - it.from) * (it.rate ?? 1));
     }
     out.push(nextItem);
   }
   return { items: out, removed, trimmed, split };
 };
 
-const applyLiftToDoc = (docName, data, from, to) => {
+export const applyLiftToDoc = (docName, data, from, to) => {
   if (docName === "cam") {
     const rows = sortCamKeys(Array.isArray(data) ? data : []);
     const kept = rows.filter((k) => k.t <= from + 1e-9 || k.t >= to - 1e-9);
@@ -317,7 +328,9 @@ const applyLiftToDoc = (docName, data, from, to) => {
     };
   }
   if (docName === "text" || docName === "adjustment" || docName === "openfilm") {
-    const res = liftSpanItems(data.items ?? [], from, to);
+    const res = liftSpanItems(data.items ?? [], from, to, {
+      adjustOpenfilmOffset: docName === "openfilm",
+    });
     return { data: { ...data, items: res.items }, ...res };
   }
   if (docName === "sound") {
@@ -353,7 +366,7 @@ const applyLiftToDoc = (docName, data, from, to) => {
   return { data, removed: 0, trimmed: 0, split: 0 };
 };
 
-const findGapsInSpans = (spans) => {
+export const findGapsInSpans = (spans) => {
   if (!spans.length) return [];
   const sorted = [...spans].sort((a, b) => a.from - b.from || a.to - b.to);
   const merged = [];
@@ -385,7 +398,7 @@ const withTimingMutation = async (ctx, fn, { linkLayers = true } = {}) => {
   return { timing, out };
 };
 
-const PASTE_ATTR_KEYS = {
+export const PASTE_ATTR_KEYS = {
   cam: ["fov", "mm", "dollyZoomScale", "focus", "fstop", "handheld", "wave", "roll", "bob", "motion", "ease", "easeChannels", "matchSpeed", "reversePath"],
   shots: ["camera", "optics", "shutter", "adjust", "anim", "cameraClock"],
   text: ["kind", "preset", "x", "y", "font", "weight", "bold", "italic", "upper", "size", "line", "spacing", "align", "color", "opacity", "scale", "rotate", "stroke", "background", "shadow", "safeArea", "seamlessGap", "in", "out", "read"],
@@ -394,7 +407,7 @@ const PASTE_ATTR_KEYS = {
   sound: ["gain", "gainKeys", "fadeIn", "fadeOut", "filters", "reverb", "spatial", "pan", "rate", "pitch", "changePitch", "reverse", "voiceFilter", "voiceStrength", "dialogue"],
 };
 
-const findSoundClip = (soundDoc, { id, index, list }) => {
+export const findSoundClip = (soundDoc, { id, index, list }) => {
   const lists = list ? [list] : ["beds", "sfx"];
   for (const ln of lists) {
     const arr = soundDoc[ln] ?? [];
@@ -408,7 +421,7 @@ const findSoundClip = (soundDoc, { id, index, list }) => {
   return null;
 };
 
-const probeClipDuration = (projectDir, clipName) => {
+export const probeClipDuration = (projectDir, clipName) => {
   if (!clipName) return null;
   try {
     const conf = readPackageConfig(projectDir);
@@ -499,6 +512,111 @@ const computeSlipOracle = async (params, ctx) => {
   }
 
   throw new UsageError(`edit.slip supports lanes "sound" or "openfilm", got "${lane}"`);
+};
+
+export const resolveSpanOverwrites = (
+  docName,
+  existingItems,
+  occupyingSpans,
+  {
+    defaultTrack = 0,
+    adjustAudioStart = false,
+    skipSet = null,
+    minSeg = MIN_SEG,
+  } = {},
+) => {
+  const trackOf = (it) => String(it?.track ?? defaultTrack);
+  const overwritten = [];
+  let current = [...existingItems];
+
+  for (const occ of occupyingSpans) {
+    const occTrack = trackOf(occ);
+    const occFrom = round6(occ.from);
+    const occTo = round6(occ.to);
+    if (occTo <= occFrom + 1e-9) continue;
+    const next = [];
+    for (const it of current) {
+      if (skipSet && skipSet.has(it)) {
+        next.push(it);
+        continue;
+      }
+      if (trackOf(it) !== occTrack || it.to <= occFrom + 1e-9 || it.from >= occTo - 1e-9) {
+        next.push(it);
+        continue;
+      }
+      const was = { from: it.from, to: it.to };
+      const id = it.id ?? null;
+      if (it.from >= occFrom - 1e-9 && it.to <= occTo + 1e-9) {
+        overwritten.push({ doc: docName, id, was, now: null, pieces: [] });
+        continue;
+      }
+      if (it.from < occFrom - 1e-9 && it.to > occTo + 1e-9) {
+        const leftDur = round6(occFrom - it.from);
+        const rightDur = round6(it.to - occTo);
+        const pieces = [];
+        if (leftDur >= minSeg) {
+          const left = { ...structuredClone(it), to: occFrom };
+          next.push(left);
+          pieces.push({ id: left.id ?? null, from: left.from, to: left.to });
+        }
+        if (rightDur >= minSeg) {
+          const right = {
+            ...structuredClone(it),
+            ...(it.id !== undefined ? { id: randomUUID() } : {}),
+            from: occTo,
+          };
+          if (adjustAudioStart) {
+            right.start = round6((it.start ?? 0) + (occTo - it.from) * (it.rate ?? 1));
+          }
+          next.push(right);
+          pieces.push({ id: right.id ?? null, from: right.from, to: right.to });
+        }
+        overwritten.push({
+          doc: docName,
+          id,
+          was,
+          now: pieces.length === 1 ? { from: pieces[0].from, to: pieces[0].to } : null,
+          pieces,
+        });
+        continue;
+      }
+      if (it.from < occFrom - 1e-9 && it.to > occFrom + 1e-9) {
+        if (occFrom - it.from < minSeg) {
+          overwritten.push({ doc: docName, id, was, now: null, pieces: [] });
+        } else {
+          const trimmed = { ...it, to: occFrom };
+          next.push(trimmed);
+          overwritten.push({
+            doc: docName,
+            id,
+            was,
+            now: { from: trimmed.from, to: trimmed.to },
+            pieces: [{ id: trimmed.id ?? null, from: trimmed.from, to: trimmed.to }],
+          });
+        }
+        continue;
+      }
+      if (it.to - occTo < minSeg) {
+        overwritten.push({ doc: docName, id, was, now: null, pieces: [] });
+      } else {
+        const trimmed = { ...it, from: occTo };
+        if (adjustAudioStart) {
+          trimmed.start = round6((it.start ?? 0) + (occTo - it.from) * (it.rate ?? 1));
+        }
+        next.push(trimmed);
+        overwritten.push({
+          doc: docName,
+          id,
+          was,
+          now: { from: trimmed.from, to: trimmed.to },
+          pieces: [{ id: trimmed.id ?? null, from: trimmed.from, to: trimmed.to }],
+        });
+      }
+    }
+    current = next;
+  }
+
+  return { items: current, overwritten };
 };
 
 export const registerTimingAlgebraCommands = (registry) => {
@@ -613,6 +731,7 @@ export const registerTimingAlgebraCommands = (registry) => {
     namespace: "timing",
     summary: "Remove a speed range by index or [from, to] overlap",
     effect: "write",
+    rangePair: true,
     params: {
       index: { type: "number" },
       from: { type: "time" },
@@ -1018,6 +1137,7 @@ export const registerTimingAlgebraCommands = (registry) => {
     namespace: "edit",
     summary: "Detect and close a gap on target lanes by rippling downstream items left",
     effect: "write",
+    rangePair: true,
     params: {
       at: { type: "time" },
       from: { type: "time" },
@@ -1200,6 +1320,10 @@ export const registerTimingAlgebraCommands = (registry) => {
               ...(parent.name ? { name: `${parent.name} (2)` } : {}),
               ...(parent.stageId !== undefined ? { stageId: parent.stageId } : {}),
               ...(parent.cameraClock ? { cameraClock: parent.cameraClock } : {}),
+              ...(parent.camera !== undefined ? { camera: structuredClone(parent.camera) } : {}),
+              ...(parent.adjust !== undefined ? { adjust: structuredClone(parent.adjust) } : {}),
+              ...(parent.optics !== undefined ? { optics: structuredClone(parent.optics) } : {}),
+              ...(parent.shutter !== undefined ? { shutter: structuredClone(parent.shutter) } : {}),
             };
             if (Array.isArray(parent.hits)) {
               const stay = [];
@@ -1389,10 +1513,36 @@ export const registerTimingAlgebraCommands = (registry) => {
         const lo = rows[idx - 1].t + MIN_SEG - rows[idx].t;
         const hi = rows[idx + 2] ? rows[idx + 2].t - MIN_SEG - rows[idx + 1].t : Infinity;
         const applied = round6(Math.max(lo, Math.min(hi, delta)));
+        const oldStart = rows[idx].t;
+        const oldEnd = rows[idx + 1].t;
         rows[idx].t = round6(rows[idx].t + applied);
         rows[idx + 1].t = round6(rows[idx + 1].t + applied);
+        const overwritten = [];
+        if (applied < 0) {
+          const prev = rows[idx - 1];
+          overwritten.push({
+            doc: "shots",
+            id: prev.id ?? null,
+            was: { from: prev.t, to: oldStart },
+            now: { from: prev.t, to: rows[idx].t },
+            pieces: [{ id: prev.id ?? null, from: prev.t, to: rows[idx].t }],
+          });
+        } else if (applied > 0) {
+          const next = rows[idx + 1];
+          const nextEnd = rows[idx + 2]?.t ?? null;
+          overwritten.push({
+            doc: "shots",
+            id: next.id ?? null,
+            was: { from: oldEnd, to: nextEnd },
+            now: { from: next.t, to: nextEnd },
+            pieces: [{ id: next.id ?? null, from: next.t, to: nextEnd }],
+          });
+        }
         await ctx.write("shots", got.version, rows);
-        return { changed: ["shots"], result: { index: idx, appliedDelta: applied, atLimit: applied !== delta } };
+        return {
+          changed: ["shots"],
+          result: { index: idx, appliedDelta: applied, atLimit: applied !== delta, overwritten },
+        };
       }
       if (lane === "text" || lane === "adjustment" || lane === "openfilm" || lane === "sound") {
         const items = structuredClone(lane === "sound" ? (got.data.beds ?? []) : (got.data.items ?? []));
@@ -1420,13 +1570,41 @@ export const registerTimingAlgebraCommands = (registry) => {
             : next.from - cur.to
           : Infinity;
         const applied = lo > hi ? 0 : round6(Math.max(lo, Math.min(hi, delta)));
+        const prevOldTo = prev?.to;
+        const nextOldFrom = next?.from;
         cur.from = round6(cur.from + applied);
         cur.to = round6(cur.to + applied);
-        if (prevAdjacent) prev.to = cur.from;
-        if (nextAdjacent) next.from = cur.to;
+        const overwritten = [];
+        if (prevAdjacent) {
+          prev.to = cur.from;
+          if (applied < 0) {
+            overwritten.push({
+              doc: lane,
+              id: prev.id ?? null,
+              was: { from: prev.from, to: prevOldTo },
+              now: { from: prev.from, to: prev.to },
+              pieces: [{ id: prev.id ?? null, from: prev.from, to: prev.to }],
+            });
+          }
+        }
+        if (nextAdjacent) {
+          next.from = cur.to;
+          if (applied > 0) {
+            overwritten.push({
+              doc: lane,
+              id: next.id ?? null,
+              was: { from: nextOldFrom, to: next.to },
+              now: { from: next.from, to: next.to },
+              pieces: [{ id: next.id ?? null, from: next.from, to: next.to }],
+            });
+          }
+        }
         const nextDoc = lane === "sound" ? { ...got.data, beds: items } : { ...got.data, items };
         await ctx.write(lane, got.version, nextDoc);
-        return { changed: [lane], result: { index: idx, appliedDelta: applied, atLimit: applied !== delta } };
+        return {
+          changed: [lane],
+          result: { index: idx, appliedDelta: applied, atLimit: applied !== delta, overwritten },
+        };
       }
       throw new UsageError(`edit.slide not supported on lane "${lane}"`);
     },
@@ -1460,11 +1638,36 @@ export const registerTimingAlgebraCommands = (registry) => {
         }
         const minT = rows[idx - 1].t + MIN_SEG;
         const maxT = rows[idx + 1] ? rows[idx + 1].t - MIN_SEG : Infinity;
-        const nextT = round6(Math.max(minT, Math.min(maxT, rows[idx].t + delta)));
-        const applied = round6(nextT - rows[idx].t);
+        const oldT = rows[idx].t;
+        const nextT = round6(Math.max(minT, Math.min(maxT, oldT + delta)));
+        const applied = round6(nextT - oldT);
         rows[idx].t = nextT;
+        const overwritten = [];
+        if (applied < 0) {
+          const prev = rows[idx - 1];
+          overwritten.push({
+            doc: "shots",
+            id: prev.id ?? null,
+            was: { from: prev.t, to: oldT },
+            now: { from: prev.t, to: nextT },
+            pieces: [{ id: prev.id ?? null, from: prev.t, to: nextT }],
+          });
+        } else if (applied > 0) {
+          const cur = rows[idx];
+          const curEnd = rows[idx + 1]?.t ?? null;
+          overwritten.push({
+            doc: "shots",
+            id: cur.id ?? null,
+            was: { from: oldT, to: curEnd },
+            now: { from: nextT, to: curEnd },
+            pieces: [{ id: cur.id ?? null, from: nextT, to: curEnd }],
+          });
+        }
         await ctx.write("shots", got.version, rows);
-        return { changed: ["shots"], result: { index: idx, t: nextT, appliedDelta: applied } };
+        return {
+          changed: ["shots"],
+          result: { index: idx, t: nextT, appliedDelta: applied, overwritten },
+        };
       }
       if (lane === "text" || lane === "adjustment" || lane === "openfilm" || lane === "sound") {
         const items = structuredClone(lane === "sound" ? (got.data.beds ?? []) : (got.data.items ?? []));
@@ -1499,17 +1702,40 @@ export const registerTimingAlgebraCommands = (registry) => {
         }
         const minBoundary = left.from + MIN_SEG;
         const maxBoundary = right.to - MIN_SEG;
+        const oldBoundary = left.to;
+        const oldRightFrom = right.from;
         const boundary =
           minBoundary > maxBoundary
             ? left.to
             : round6(Math.max(minBoundary, Math.min(maxBoundary, left.to + delta)));
-        const applied = round6(boundary - left.to);
+        const applied = round6(boundary - oldBoundary);
         left.to = boundary;
         right.from = boundary;
         if (lane === "sound") right.start = Math.max(0, round6((right.start ?? 0) + applied));
+        const overwritten = [];
+        if (applied < 0) {
+          overwritten.push({
+            doc: lane,
+            id: left.id ?? null,
+            was: { from: left.from, to: oldBoundary },
+            now: { from: left.from, to: boundary },
+            pieces: [{ id: left.id ?? null, from: left.from, to: boundary }],
+          });
+        } else if (applied > 0) {
+          overwritten.push({
+            doc: lane,
+            id: right.id ?? null,
+            was: { from: oldRightFrom, to: right.to },
+            now: { from: boundary, to: right.to },
+            pieces: [{ id: right.id ?? null, from: boundary, to: right.to }],
+          });
+        }
         const nextDoc = lane === "sound" ? { ...got.data, beds: items } : { ...got.data, items };
         await ctx.write(lane, got.version, nextDoc);
-        return { changed: [lane], result: { leftIndex: items.indexOf(left), boundary, appliedDelta: applied } };
+        return {
+          changed: [lane],
+          result: { leftIndex: items.indexOf(left), boundary, appliedDelta: applied, overwritten },
+        };
       }
       throw new UsageError(`edit.roll not supported on lane "${lane}"`);
     },

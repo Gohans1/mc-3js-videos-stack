@@ -1,17 +1,23 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
-
-import { assertInsideDir } from "../voice-map.mjs";
+import { basename, join, relative } from "node:path";
 
 import { compileCameraClock } from "../camera-clock.mjs";
 import { checkFiles, problems as schemaProblems } from "../contract.ts";
 import { contractFiles } from "../film.mjs";
 import { compileLayerTiming } from "../layer-timing.mjs";
 import { LINKAGE_KINDS } from "../linkage.mjs";
+import { renderCost } from "../render-cost.mjs";
+import {
+  atomicWriteJsonSync,
+  computeProjectRevision,
+  isProcessAlive,
+} from "../safe-fs.mjs";
 import { openSound } from "../sound.mjs";
+import { detectStudio } from "../timeline-client.mjs";
 import { compileTiming, frameAt, segmentAt } from "../timing.mjs";
 import { velocityAt } from "../velocity.mjs";
+import { assertInsideDir } from "../voice-map.mjs";
 import { warp } from "../warp.mjs";
 import { isPlainObject, OpError, parseTimeValue, stripBom, UsageError } from "./args.mjs";
 import {
@@ -20,7 +26,9 @@ import {
   readEditConfig,
   readPackageConfig,
   resolveDocName,
+  schemaForDoc,
 } from "./registry.mjs";
+import { findGapsInSpans, resolveLanes, round6 } from "./timing-algebra.mjs";
 
 const resolveFilterWindow = async (params, ctx) => {
   const shotsRes = await ctx.read("shots").catch(() => null);
@@ -253,6 +261,299 @@ const collectClockState = async (ctx) => {
     cameraClock,
     layerClocks,
   };
+};
+
+const SEQ_FILE_RE = /^([A-Za-z][A-Za-z0-9_-]*[_-])?(\d{1,7})\.(png|jpg|jpeg|webp|mp4|mkv|webm)$/i;
+
+const probeMissingRenderChunks = (projectDir) => {
+  const rendersDir = join(projectDir, "renders");
+  if (!existsSync(rendersDir)) return [];
+  const missing = [];
+
+  const scanDir = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const groups = new Map();
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "live") scanDir(full);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (entry.name === "chunks.json") {
+        try {
+          const manifest = JSON.parse(stripBom(readFileSync(full, "utf8")));
+          const list = Array.isArray(manifest) ? manifest : (manifest?.chunks ?? []);
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            const fname = typeof c === "string" ? c : c?.file;
+            if (!fname) continue;
+            const abs = assertInsideDir(dir, fname, "Render chunk");
+            if (!existsSync(abs)) {
+              missing.push({
+                kind: "chunk-manifest",
+                dir: relative(projectDir, dir).replaceAll("\\", "/"),
+                index: i,
+                expectedFile: fname,
+                error: `Missing render chunk "${fname}" listed in chunks.json`,
+              });
+            }
+          }
+        } catch {}
+        continue;
+      }
+      const m = SEQ_FILE_RE.exec(entry.name);
+      if (!m) continue;
+      const prefix = m[1] ?? "";
+      const digits = m[2];
+      const ext = m[3].toLowerCase();
+      const idx = Number(digits);
+      if (!Number.isSafeInteger(idx)) continue;
+      const key = `${prefix}|${ext}`;
+      if (!groups.has(key)) {
+        groups.set(key, { prefix, ext, pad: digits.length, indices: new Set() });
+      }
+      const g = groups.get(key);
+      g.indices.add(idx);
+      if (digits.length > g.pad) g.pad = digits.length;
+    }
+
+    for (const g of groups.values()) {
+      if (g.indices.size < 2) continue;
+      const sorted = [...g.indices].sort((a, b) => a - b);
+      const minIdx = sorted[0];
+      const maxIdx = sorted.at(-1);
+      if (maxIdx - minIdx > 100_000) continue;
+      const missingIndices = [];
+      for (let i = minIdx; i <= maxIdx; i++) {
+        if (!g.indices.has(i)) missingIndices.push(i);
+      }
+      if (missingIndices.length) {
+        const relDir = relative(projectDir, dir).replaceAll("\\", "/");
+        const isVideo = g.ext === "mp4" || g.ext === "mkv" || g.ext === "webm";
+        const expectedSample = missingIndices
+          .slice(0, 10)
+          .map((n) => `${g.prefix}${String(n).padStart(g.pad, "0")}.${g.ext}`);
+        missing.push({
+          kind: isVideo ? "render-chunk-gap" : "sequence-frame-gap",
+          dir: relDir,
+          prefix: g.prefix,
+          ext: g.ext,
+          range: [minIdx, maxIdx],
+          missingCount: missingIndices.length,
+          missingIndices: missingIndices.slice(0, 50),
+          expectedFiles: expectedSample,
+          error: `${missingIndices.length} missing ${isVideo ? "render chunk" : "sequence frame"}(s) in ${relDir} (${expectedSample.join(", ")})`,
+        });
+      }
+    }
+  };
+
+  scanDir(rendersDir);
+  return missing;
+};
+
+const describeZodSchema = (schema, depth = 0) => {
+  if (!schema || depth > 8) return { type: "any" };
+  const def = schema.def ?? schema._zod?.def;
+  if (!def) return { type: "any" };
+
+  if (def.type === "optional" || def.type === "default") {
+    const inner = describeZodSchema(def.innerType, depth + 1);
+    return { ...inner, optional: true };
+  }
+  if (def.type === "nullable") {
+    const inner = describeZodSchema(def.innerType, depth + 1);
+    return { ...inner, nullable: true };
+  }
+  if (def.type === "enum") {
+    return { type: "enum", enum: Object.values(def.entries ?? {}) };
+  }
+  if (def.type === "literal") {
+    const vals = Array.isArray(def.values) ? def.values : [def.value];
+    return { type: "literal", enum: vals };
+  }
+  if (def.type === "boolean") return { type: "boolean" };
+  if (def.type === "null") return { type: "null" };
+  if (def.type === "unknown" || def.type === "any") return { type: "any" };
+
+  if (def.type === "number" || def.type === "int") {
+    const out = { type: "number" };
+    if (def.type === "int") out.integer = true;
+    for (const c of def.checks ?? []) {
+      const cd = c?._zod?.def ?? c?.def;
+      if (!cd) continue;
+      if (cd.check === "greater_than") {
+        if (cd.inclusive) out.min = cd.value;
+        else out.exclusiveMin = cd.value;
+      } else if (cd.check === "less_than") {
+        if (cd.inclusive) out.max = cd.value;
+        else out.exclusiveMax = cd.value;
+      } else if (cd.check === "number_format" && String(cd.format).includes("int")) {
+        out.integer = true;
+      }
+    }
+    return out;
+  }
+
+  if (def.type === "string") {
+    const out = { type: "string" };
+    for (const c of def.checks ?? []) {
+      const cd = c?._zod?.def ?? c?.def;
+      if (!cd) continue;
+      if (cd.check === "min_length") out.minLength = cd.minimum;
+      else if (cd.check === "max_length") out.maxLength = cd.maximum;
+      else if (cd.check === "string_format" && cd.pattern instanceof RegExp) {
+        out.pattern = cd.pattern.source;
+      }
+    }
+    return out;
+  }
+
+  if (def.type === "array") {
+    const out = { type: "array", items: describeZodSchema(def.element, depth + 1) };
+    for (const c of def.checks ?? []) {
+      const cd = c?._zod?.def ?? c?.def;
+      if (cd?.check === "min_length") out.minItems = cd.minimum;
+      else if (cd?.check === "max_length") out.maxItems = cd.maximum;
+    }
+    return out;
+  }
+
+  if (def.type === "tuple") {
+    return {
+      type: "tuple",
+      items: (def.items ?? []).map((it) => describeZodSchema(it, depth + 1)),
+    };
+  }
+
+  if (def.type === "object") {
+    const fields = {};
+    const shape = def.shape ?? schema.shape ?? {};
+    for (const [k, v] of Object.entries(shape)) {
+      fields[k] = describeZodSchema(v, depth + 1);
+    }
+    return {
+      type: "object",
+      loose: Boolean(def.catchall),
+      fields,
+    };
+  }
+
+  if (def.type === "record") {
+    return {
+      type: "record",
+      key: describeZodSchema(def.keyType, depth + 1),
+      value: describeZodSchema(def.valueType, depth + 1),
+    };
+  }
+
+  if (def.type === "union") {
+    return {
+      type: "union",
+      options: (def.options ?? []).map((opt) => describeZodSchema(opt, depth + 1)),
+    };
+  }
+
+  if (def.type === "intersection") {
+    return {
+      type: "intersection",
+      left: describeZodSchema(def.left, depth + 1),
+      right: describeZodSchema(def.right, depth + 1),
+    };
+  }
+
+  return { type: String(def.type ?? "any") };
+};
+
+const discoverDiskJobs = (projectDir) => {
+  const jobs = [];
+  const roots = [
+    { base: join(projectDir, "renders"), nameFilter: (n) => n === "job.json" },
+    { base: join(projectDir, ".studio", "jobs"), nameFilter: (n) => n.endsWith(".json") },
+  ];
+
+  const walk = (dir, nameFilter) => {
+    if (!existsSync(dir)) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, nameFilter);
+        continue;
+      }
+      if (!entry.isFile() || !nameFilter(entry.name)) continue;
+      try {
+        const abs = assertInsideDir(projectDir, full, "Job metadata");
+        const parsed = JSON.parse(stripBom(readFileSync(abs, "utf8")));
+        if (!isPlainObject(parsed)) continue;
+        const pid = Number.isInteger(parsed.pid) && parsed.pid > 0 ? parsed.pid : null;
+        const alive = pid !== null ? isProcessAlive(pid) : false;
+        const rel = relative(projectDir, abs).replaceAll("\\", "/");
+        const key = String(parsed.key ?? parsed.jobId ?? parsed.id ?? rel);
+        const jobId = String(parsed.jobId ?? parsed.id ?? key);
+        const status =
+          parsed.status ?? (parsed.cancelledAt ? "cancelled" : alive ? "running" : "exited");
+        jobs.push({
+          key,
+          jobId,
+          source: "disk",
+          pid,
+          alive,
+          status,
+          say: parsed.say ?? parsed.label ?? key,
+          startedAt: parsed.startedAt ?? parsed.when ?? null,
+          file: rel,
+          absFile: abs,
+        });
+      } catch {}
+    }
+  };
+
+  for (const r of roots) walk(r.base, r.nameFilter);
+  return jobs;
+};
+
+const fetchStudioJobs = async (projectDir, offline) => {
+  if (offline) return { jobs: [], studioPort: null };
+  const studio = detectStudio(projectDir);
+  if (!studio?.port) return { jobs: [], studioPort: null };
+  try {
+    const res = await fetch(`http://127.0.0.1:${studio.port}/api/activity`, {
+      signal: AbortSignal.timeout(800),
+    });
+    if (!res.ok) return { jobs: [], studioPort: studio.port };
+    const body = await res.json();
+    const running = Array.isArray(body?.running) ? body.running : [];
+    const jobs = running.map((a) => {
+      const pid = Number.isInteger(a?.job?.pid) && a.job.pid > 0 ? a.job.pid : null;
+      const alive = pid !== null ? isProcessAlive(pid) : true;
+      const key = String(a?.job?.key ?? a?.id ?? "studio-job");
+      return {
+        key,
+        jobId: String(a?.id ?? key),
+        source: "studio",
+        pid,
+        alive,
+        status: alive ? "running" : "stale",
+        say: a?.say ?? key,
+        startedAt: a?.when ? new Date(a.when).toISOString() : null,
+      };
+    });
+    return { jobs, studioPort: studio.port };
+  } catch {
+    return { jobs: [], studioPort: null };
+  }
 };
 
 export const registerInspectCommands = (registry) => {
@@ -685,13 +986,23 @@ export const registerInspectCommands = (registry) => {
         }
       }
 
-      const healthy = schemaIssues.length === 0 && brokenRefs.length === 0 && (allowOffline || offlineMedia.length === 0);
+      const missingRenderChunks = probeMissingRenderChunks(ctx.projectDir);
+      for (const m of missingRenderChunks) {
+        warnings.push(m.error);
+      }
+
+      const healthy =
+        schemaIssues.length === 0 &&
+        brokenRefs.length === 0 &&
+        missingRenderChunks.length === 0 &&
+        (allowOffline || offlineMedia.length === 0);
       const report = {
         healthy,
         allowOffline,
         schemaIssues,
         offlineMedia,
         brokenRefs,
+        missingRenderChunks,
         warnings,
       };
 
@@ -701,8 +1012,15 @@ export const registerInspectCommands = (registry) => {
           error:
             offlineMedia.length && !allowOffline
               ? `${offlineMedia.length} offline/missing media item(s) found (pass --allow-offline to permit)`
-              : schemaIssues[0] ?? brokenRefs[0]?.error ?? "Health check failed",
-          code: offlineMedia.length && !allowOffline ? "OFFLINE_MEDIA" : "HEALTH_ERROR",
+              : missingRenderChunks.length
+                ? missingRenderChunks[0].error
+                : schemaIssues[0] ?? brokenRefs[0]?.error ?? "Health check failed",
+          code:
+            offlineMedia.length && !allowOffline
+              ? "OFFLINE_MEDIA"
+              : missingRenderChunks.length
+                ? "MISSING_RENDER_CHUNKS"
+                : "HEALTH_ERROR",
           result: report,
           warnings,
           exitCode: 1,
@@ -1011,6 +1329,545 @@ export const registerInspectCommands = (registry) => {
       }
       const res = await ctx.client.recovery.prune(params.keep);
       return { changed: [], result: res };
+    },
+  });
+
+  registry.register({
+    id: "inspect.gaps",
+    namespace: "inspect",
+    summary: "Detect blank or silent gaps between spans on target timeline lanes",
+    effect: "read",
+    params: {
+      lanes: { type: ["array", "string"], default: ["text", "sound", "adjustment", "openfilm"] },
+      minGapSec: { type: "number", default: 0.01 },
+    },
+    async run(params, ctx) {
+      if (params.minGapSec < 0) throw new UsageError("minGapSec must be >= 0");
+      const lanes = await resolveLanes(params.lanes, false, ctx);
+      const gaps = [];
+      for (const lane of lanes) {
+        const got = await ctx.read(lane).catch(() => null);
+        if (!got?.exists || !got.data) continue;
+        const spans = [];
+        if (lane === "sound") {
+          for (const b of got.data.beds ?? []) spans.push({ from: b.from, to: b.to });
+        } else if (lane === "text" || lane === "adjustment" || lane === "openfilm") {
+          for (const it of got.data.items ?? []) spans.push({ from: it.from, to: it.to });
+        }
+        for (const g of findGapsInSpans(spans)) {
+          const duration = round6(g.to - g.from);
+          if (duration >= params.minGapSec - 1e-9) {
+            gaps.push({ doc: lane, from: round6(g.from), to: round6(g.to), duration });
+          }
+        }
+      }
+      return { changed: [], result: { minGapSec: params.minGapSec, count: gaps.length, gaps } };
+    },
+  });
+
+  registry.register({
+    id: "inspect.overlaps",
+    namespace: "inspect",
+    summary: "Detect overlapping items sharing the same track across target lanes",
+    effect: "read",
+    params: {
+      lanes: { type: ["array", "string"], default: ["text", "sound", "adjustment", "openfilm"] },
+    },
+    async run(params, ctx) {
+      const lanes = await resolveLanes(params.lanes, false, ctx);
+      const overlaps = [];
+      for (const lane of lanes) {
+        const got = await ctx.read(lane).catch(() => null);
+        if (!got?.exists || !got.data) continue;
+        const raw =
+          lane === "sound"
+            ? (got.data.beds ?? [])
+            : lane === "text" || lane === "adjustment" || lane === "openfilm"
+              ? (got.data.items ?? [])
+              : [];
+        const defaultTrack = lane === "sound" ? "" : 0;
+        const byTrack = new Map();
+        raw.forEach((it, index) => {
+          const tr = String(it.track ?? defaultTrack);
+          if (!byTrack.has(tr)) byTrack.set(tr, []);
+          byTrack.get(tr).push({ item: it, index });
+        });
+        for (const [track, list] of byTrack) {
+          list.sort((a, b) => a.item.from - b.item.from || a.item.to - b.item.to);
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              const a = list[i].item;
+              const b = list[j].item;
+              if (b.from >= a.to - 1e-6) break;
+              const ovFrom = Math.max(a.from, b.from);
+              const ovTo = Math.min(a.to, b.to);
+              if (ovTo > ovFrom + 1e-6) {
+                overlaps.push({
+                  doc: lane,
+                  track: lane === "sound" ? track : Number(track),
+                  from: round6(ovFrom),
+                  to: round6(ovTo),
+                  duration: round6(ovTo - ovFrom),
+                  a: { id: a.id ?? null, index: list[i].index, from: a.from, to: a.to },
+                  b: { id: b.id ?? null, index: list[j].index, from: b.from, to: b.to },
+                });
+              }
+            }
+          }
+        }
+      }
+      return { changed: [], result: { count: overlaps.length, overlaps } };
+    },
+  });
+
+  registry.register({
+    id: "inspect.flashFrames",
+    namespace: "inspect",
+    summary: "Detect accidental short micro-clips or shots shorter than minFrames",
+    effect: "read",
+    params: {
+      lanes: {
+        type: ["array", "string"],
+        default: ["shots", "text", "sound", "adjustment", "openfilm"],
+      },
+      minFrames: { type: "number", default: 3 },
+      fps: { type: "number", default: 30 },
+    },
+    async run(params, ctx) {
+      if (!(params.fps > 0)) throw new UsageError("fps must be > 0");
+      if (!(params.minFrames > 0)) throw new UsageError("minFrames must be > 0");
+      const thresholdSec = round6(params.minFrames / params.fps);
+      const lanes = await resolveLanes(params.lanes, false, ctx);
+      const state = await collectClockState(ctx);
+      const flashFrames = [];
+
+      for (const lane of lanes) {
+        const got = await ctx.read(lane).catch(() => null);
+        if (!got?.exists || !got.data) continue;
+        if (lane === "shots") {
+          const rows = Array.isArray(got.data) ? got.data : [];
+          for (let i = 0; i < rows.length; i++) {
+            const from = rows[i].t;
+            const to = rows[i + 1]?.t ?? state.sourceDuration;
+            const dur = round6(to - from);
+            if (dur > 0 && dur < thresholdSec - 1e-6) {
+              flashFrames.push({
+                doc: "shots",
+                id: rows[i].id ?? null,
+                index: i,
+                from,
+                to,
+                duration: dur,
+                frames: round6(dur * params.fps),
+              });
+            }
+          }
+        } else if (lane === "sound") {
+          (got.data.beds ?? []).forEach((b, i) => {
+            const dur = round6(b.to - b.from);
+            if (dur < thresholdSec - 1e-6) {
+              flashFrames.push({
+                doc: "sound",
+                id: b.id ?? null,
+                index: i,
+                from: b.from,
+                to: b.to,
+                duration: dur,
+                frames: round6(dur * params.fps),
+              });
+            }
+          });
+        } else if (lane === "text" || lane === "adjustment" || lane === "openfilm") {
+          (got.data.items ?? []).forEach((it, i) => {
+            const dur = round6(it.to - it.from);
+            if (dur < thresholdSec - 1e-6) {
+              flashFrames.push({
+                doc: lane,
+                id: it.id ?? null,
+                index: i,
+                from: it.from,
+                to: it.to,
+                duration: dur,
+                frames: round6(dur * params.fps),
+              });
+            }
+          });
+        }
+      }
+
+      return {
+        changed: [],
+        result: {
+          minFrames: params.minFrames,
+          fps: params.fps,
+          thresholdSec,
+          count: flashFrames.length,
+          flashFrames,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "inspect.schema",
+    namespace: "inspect",
+    summary: "Expose machine-readable Zod field constraints, enums, and numeric ranges for timeline documents",
+    effect: "read",
+    params: {
+      doc: { type: "string" },
+    },
+    async run(params, ctx) {
+      if (params.doc) {
+        const canonical = resolveDocName(params.doc, ctx.projectDir);
+        const schema = schemaForDoc(canonical, ctx.projectDir);
+        if (!schema) throw new OpError(`No schema found for document "${params.doc}"`, "NOT_FOUND");
+        return {
+          changed: [],
+          result: {
+            doc: canonical,
+            schema: describeZodSchema(schema),
+          },
+        };
+      }
+      const docs = {};
+      for (const name of BUILTIN_DOC_NAMES) {
+        const schema = schemaForDoc(name, ctx.projectDir);
+        if (schema) docs[name] = describeZodSchema(schema);
+      }
+      return { changed: [], result: { docs } };
+    },
+  });
+
+  registry.register({
+    id: "inspect.revision",
+    namespace: "inspect",
+    summary: "Return canonical SHA-256 project revision digest and per-document digests for CAS guards",
+    effect: "read",
+    params: {},
+    async run(_params, ctx) {
+      if (typeof ctx.client.revision === "function") {
+        return { changed: [], result: ctx.client.revision() };
+      }
+      const rev = computeProjectRevision(ctx.projectDir);
+      return { changed: [], result: rev };
+    },
+  });
+
+  registry.register({
+    id: "perf.stats",
+    namespace: "perf",
+    summary: "Parse render frame-time logs and compute per-shot median ms, heavy >33ms stretches, and stage timings",
+    effect: "read",
+    params: {
+      dir: { type: "string", default: "renders" },
+      heavyMs: { type: "number", default: 33 },
+    },
+    async run(params, ctx) {
+      if (!(params.heavyMs > 0)) throw new UsageError("heavyMs must be > 0");
+      const targetDir = assertInsideDir(ctx.projectDir, params.dir, "Perf renders directory");
+      const shotsRes = await ctx.read("shots").catch(() => null);
+      const shots = Array.isArray(shotsRes?.data) ? shotsRes.data : [];
+      const cuts = shots.slice(1).map((s) => s.t);
+
+      const samples = [];
+      const stages = {};
+      const sources = [];
+      const costLines = [];
+
+      const scanPerf = (dir) => {
+        if (!existsSync(dir)) return;
+        let entries;
+        try {
+          entries = readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          const full = join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name !== "live") scanPerf(full);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          const lower = entry.name.toLowerCase();
+          const rel = relative(ctx.projectDir, full).replaceAll("\\", "/");
+          if (
+            lower === "perf.json" ||
+            lower === "stats.json" ||
+            lower === "render-stats.json" ||
+            lower.endsWith(".perf.json")
+          ) {
+            try {
+              const parsed = JSON.parse(stripBom(readFileSync(full, "utf8")));
+              sources.push(rel);
+              const rows = Array.isArray(parsed)
+                ? parsed
+                : Array.isArray(parsed?.frames)
+                  ? parsed.frames
+                  : Array.isArray(parsed?.samples)
+                    ? parsed.samples
+                    : [];
+              for (const r of rows) {
+                const t = Number(r?.t ?? r?.time ?? 0);
+                const ms = Number(r?.ms ?? r?.frameMs ?? r?.durationMs);
+                const sCount = Number(r?.samples ?? 1) || 1;
+                if (Number.isFinite(t) && Number.isFinite(ms) && ms >= 0) {
+                  samples.push({ t, ms, samples: sCount });
+                }
+              }
+              if (isPlainObject(parsed?.stages)) {
+                for (const [k, v] of Object.entries(parsed.stages)) {
+                  if (typeof v === "number" && Number.isFinite(v)) stages[k] = v;
+                }
+              }
+            } catch {}
+          } else if (lower.endsWith(".log") || lower.endsWith(".txt")) {
+            try {
+              const text = readFileSync(full, "utf8");
+              let matchedAny = false;
+              for (const line of text.split(/\r?\n/)) {
+                if (/^cost:/i.test(line.trim())) {
+                  costLines.push(line.trim());
+                  matchedAny = true;
+                }
+                const fm = /t\s*=\s*([0-9.]+)\s+.*?([0-9.]+)\s*ms/i.exec(line);
+                if (fm) {
+                  const t = Number(fm[1]);
+                  const ms = Number(fm[2]);
+                  if (Number.isFinite(t) && Number.isFinite(ms)) {
+                    samples.push({ t, ms, samples: 1 });
+                    matchedAny = true;
+                  }
+                }
+                const sm = /stage\s+([A-Za-z0-9_.-]+)\s*[:=]\s*([0-9.]+)\s*ms/i.exec(line);
+                if (sm) {
+                  const ms = Number(sm[2]);
+                  if (Number.isFinite(ms)) {
+                    stages[sm[1]] = ms;
+                    matchedAny = true;
+                  }
+                }
+              }
+              if (matchedAny) sources.push(rel);
+            } catch {}
+          }
+        }
+      };
+
+      scanPerf(targetDir);
+
+      const cost = renderCost(cuts);
+      const perShot = (shots.length ? shots : [{ t: 0, name: "Shot 0" }]).map((s, i) => ({
+        shotIndex: i,
+        id: s.id ?? null,
+        name: s.name ?? null,
+        from: s.t,
+        to: shots[i + 1]?.t ?? null,
+        values: [],
+      }));
+
+      for (const s of samples) {
+        cost.add(s.t, s.ms, s.samples);
+        const idx = cuts.filter((c) => c <= s.t + 1e-9).length;
+        const bucket = perShot[Math.min(idx, perShot.length - 1)];
+        if (bucket) bucket.values.push(s.ms / s.samples);
+      }
+
+      const calcMedian = (vals) => {
+        if (!vals.length) return null;
+        const sorted = [...vals].sort((a, b) => a - b);
+        return round6(sorted[Math.floor((sorted.length - 1) / 2)]);
+      };
+      const allPerSample = samples.map((s) => s.ms / s.samples).sort((a, b) => a - b);
+      const medianFrameMs = calcMedian(allPerSample);
+      const p95FrameMs = allPerSample.length
+        ? round6(allPerSample[Math.min(allPerSample.length - 1, Math.floor(allPerSample.length * 0.95))])
+        : null;
+      const maxFrameMs = allPerSample.length ? round6(allPerSample.at(-1)) : null;
+
+      const shotStats = perShot.map((b) => {
+        const med = calcMedian(b.values);
+        return {
+          shotIndex: b.shotIndex,
+          id: b.id,
+          name: b.name,
+          from: b.from,
+          to: b.to,
+          sampleCount: b.values.length,
+          medianMs: med,
+          maxMs: b.values.length ? round6(Math.max(...b.values)) : null,
+          heavy: med !== null && med > params.heavyMs,
+        };
+      });
+
+      const heavyStretches = shotStats.filter((s) => s.heavy);
+      return {
+        changed: [],
+        result: {
+          heavyThresholdMs: params.heavyMs,
+          sampleCount: samples.length,
+          medianFrameMs,
+          p95FrameMs,
+          maxFrameMs,
+          costSummary: cost.line() || costLines.at(-1) || "",
+          shots: shotStats,
+          heavyStretches,
+          stages,
+          sources,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "jobs.list",
+    namespace: "jobs",
+    summary: "List active and recorded background render/voice jobs from Studio /api/activity and renders/**/job.json",
+    effect: "read",
+    params: {},
+    async run(_params, ctx) {
+      const [{ jobs: studioJobs }, diskJobs] = await Promise.all([
+        fetchStudioJobs(ctx.projectDir, ctx.offline),
+        Promise.resolve(discoverDiskJobs(ctx.projectDir)),
+      ]);
+      const merged = [
+        ...studioJobs,
+        ...diskJobs.map(({ absFile: _abs, ...rest }) => rest),
+      ];
+      const runningCount = merged.filter((j) => j.status === "running" && j.alive).length;
+      return {
+        changed: [],
+        result: {
+          count: merged.length,
+          runningCount,
+          jobs: merged,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "jobs.cancel",
+    namespace: "jobs",
+    summary: "Safely cancel a recorded film background job by key or jobId (verifies recorded PID and respects --dry-run)",
+    effect: "write",
+    params: {
+      key: { type: "string" },
+      jobId: { type: "string" },
+      signal: { type: "string", enum: ["SIGTERM", "SIGINT", "SIGKILL"], default: "SIGTERM" },
+    },
+    async run(params, ctx) {
+      if (!params.key && !params.jobId) {
+        throw new UsageError("jobs.cancel requires key or jobId");
+      }
+      const [{ jobs: studioJobs, studioPort }, diskJobs] = await Promise.all([
+        fetchStudioJobs(ctx.projectDir, ctx.offline),
+        Promise.resolve(discoverDiskJobs(ctx.projectDir)),
+      ]);
+      const all = [...studioJobs, ...diskJobs];
+      const match = all.find(
+        (j) =>
+          (params.key && j.key === params.key) ||
+          (params.jobId && j.jobId === params.jobId),
+      );
+      if (!match) {
+        throw new OpError(
+          `No recorded film job found matching ${params.key ?? params.jobId}`,
+          "NOT_FOUND",
+        );
+      }
+      if (match.pid === process.pid || match.pid === process.ppid) {
+        throw new OpError("Refusing to signal current or parent process PID", "UNSAFE_PID");
+      }
+      if (match.pid !== null && (!Number.isInteger(match.pid) || match.pid <= 1)) {
+        throw new OpError(`Refusing to signal invalid PID ${match.pid}`, "UNSAFE_PID");
+      }
+
+      const alreadyFinished =
+        match.status === "cancelled" || match.status === "exited" || !match.alive;
+      if (alreadyFinished) {
+        return {
+          changed: [],
+          result: {
+            cancelled: false,
+            alreadyExited: true,
+            ...(ctx.dryRun ? { dryRun: true, wouldCancel: false } : {}),
+            key: match.key,
+            jobId: match.jobId,
+            pid: match.pid,
+            signal: params.signal,
+          },
+        };
+      }
+
+      if (ctx.dryRun) {
+        return {
+          changed: [],
+          result: {
+            cancelled: false,
+            wouldCancel: true,
+            dryRun: true,
+            key: match.key,
+            jobId: match.jobId,
+            pid: match.pid,
+            alive: match.alive,
+            signal: params.signal,
+          },
+        };
+      }
+
+      let cancelled = false;
+      let alreadyExited = false;
+      if (match.pid !== null) {
+        try {
+          process.kill(match.pid, params.signal);
+          cancelled = true;
+        } catch (err) {
+          if (err?.code === "ESRCH") {
+            alreadyExited = true;
+          } else {
+            throw new OpError(`Failed to signal job PID ${match.pid}: ${err.message}`, "KILL_FAILED");
+          }
+        }
+      }
+
+      if (match.source === "disk" && match.absFile) {
+        const verifiedPath = assertInsideDir(ctx.projectDir, match.absFile, "Job metadata");
+        const prev = JSON.parse(stripBom(readFileSync(verifiedPath, "utf8")));
+        atomicWriteJsonSync(
+          verifiedPath,
+          {
+            ...prev,
+            status: "cancelled",
+            cancelledAt: new Date().toISOString(),
+            cancelledSignal: params.signal,
+          },
+          { compact: false },
+        );
+      } else if (match.source === "studio" && studioPort) {
+        await fetch(`http://127.0.0.1:${studioPort}/api/activity`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            say: `Cancelled job ${match.key}`,
+            level: "warn",
+            job: { key: match.key, end: true },
+          }),
+          signal: AbortSignal.timeout(800),
+        }).catch(() => {});
+      }
+
+      return {
+        changed: [],
+        result: {
+          cancelled,
+          alreadyExited,
+          key: match.key,
+          jobId: match.jobId,
+          pid: match.pid,
+          signal: params.signal,
+        },
+      };
     },
   });
 };
