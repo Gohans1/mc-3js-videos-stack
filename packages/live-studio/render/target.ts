@@ -1,6 +1,13 @@
 // @ts-nocheck
+import type { Object3D } from "three";
 
-export const pairOf = (entry) => (Array.isArray(entry) ? entry : entry ? [entry, entry.name ?? ""] : [null, ""]);
+export function pairOf(entry: Object3D | [Object3D, string]): [Object3D, string];
+export function pairOf(
+  entry: Object3D | [Object3D, string] | null | undefined,
+): [Object3D | null, string];
+export function pairOf(entry) {
+  return Array.isArray(entry) ? entry : entry ? [entry, entry.name ?? ""] : [null, ""];
+}
 
 const findBoneOn = (node, seg) => {
   const map = node?.userData?.bones;
@@ -29,36 +36,119 @@ const findChildByNameInsensitive = (parent, lower) => {
   return hit;
 };
 
+const treeNameCache = new WeakMap();
+const resolvedTargetCache = new WeakMap();
+
+const findByName = (root, name) => {
+  if (!root || !name) return null;
+  let map = treeNameCache.get(root);
+  if (map) {
+    const ref = map.get(name);
+    if (ref) {
+      const cached = ref.deref();
+      if (cached && cached.name === name && inside(root, cached)) return cached;
+      map.delete(name);
+    }
+  }
+  const hit = root.getObjectByName?.(name) ?? null;
+  if (hit) {
+    if (!map) {
+      map = new Map();
+      treeNameCache.set(root, map);
+    }
+    map.set(name, new WeakRef(hit));
+  }
+  return hit;
+};
+
+const findObjectByLabel = (objects, label) => {
+  if (!objects) return null;
+  for (const entry of objects) {
+    const [obj, name] = pairOf(entry);
+    if (obj && name === label) return obj;
+  }
+  return null;
+};
+
 const findChild = (parent, seg) => {
   if (!parent) return null;
   for (const child of parent.children ?? []) {
-    const hit = child.getObjectByName?.(seg) ?? (child.name === seg ? child : null);
+    const hit = findByName(child, seg) ?? (child.name === seg ? child : null);
     if (hit) return hit;
   }
-  const own = parent.children?.length ? null : (parent.getObjectByName?.(seg) ?? null);
+  const own = parent.children?.length ? null : findByName(parent, seg);
   if (own) return own;
   return findBoneOn(parent, seg) ?? findChildByNameInsensitive(parent, seg.toLowerCase());
 };
 
+const storeResolvedTarget = (scene, name, obj, root, prefix) => {
+  if (!scene || !obj || !inside(scene, obj)) return;
+  let map = resolvedTargetCache.get(scene);
+  if (!map) {
+    map = new Map();
+    resolvedTargetCache.set(scene, map);
+  }
+  map.set(name, {
+    ref: new WeakRef(obj),
+    rootRef: new WeakRef(root ?? scene),
+    prefix,
+    expectedName: obj.name,
+  });
+};
+
 export const findTarget = ({ scene, camera, bones, objects } = {}, name) => {
   if (name === "cam") return camera;
-  const pairs = (objects ?? []).map(pairOf).filter(([obj]) => obj);
-  const direct =
-    bones?.[name] ??
-    scene?.getObjectByName?.(name) ??
-    pairs.find(([, label]) => label === name)?.[0] ??
-    null;
-  if (direct || !name?.includes(".")) return direct;
+  if (!name) return null;
+  if (bones?.[name]) return bones[name];
+
+  if (scene) {
+    const map = resolvedTargetCache.get(scene);
+    const entry = map?.get(name);
+    if (entry) {
+      const obj = entry.ref.deref();
+      const root = entry.rootRef.deref();
+      if (
+        obj &&
+        root &&
+        obj.name === entry.expectedName &&
+        inside(root, obj) &&
+        (root === scene || inside(scene, root))
+      ) {
+        if (entry.prefix === null) {
+          if (obj.name === name || findObjectByLabel(objects, name) === obj) return obj;
+        } else {
+          const boneRoot = bones?.[entry.prefix];
+          if (boneRoot) {
+            if (boneRoot === root) return obj;
+          } else {
+            const pairRoot = findObjectByLabel(objects, entry.prefix);
+            if (pairRoot ? pairRoot === root : root.name === entry.prefix) return obj;
+          }
+        }
+      }
+      map.delete(name);
+    }
+  }
+
+  const byScene = findByName(scene, name);
+  if (byScene) {
+    storeResolvedTarget(scene, name, byScene, scene, null);
+    return byScene;
+  }
+  const byLabel = findObjectByLabel(objects, name);
+  if (byLabel) {
+    storeResolvedTarget(scene, name, byLabel, scene, null);
+    return byLabel;
+  }
+  if (!name.includes(".")) return null;
 
   const parts = name.split(".");
   if (parts.some((seg) => !seg)) return null;
   const fromRoot = (rootLength) => {
     const prefix = parts.slice(0, rootLength).join(".");
-    let cur =
-      bones?.[prefix] ??
-      pairs.find(([, label]) => label === prefix)?.[0] ??
-      scene?.getObjectByName?.(prefix) ??
-      null;
+    const rootObj =
+      bones?.[prefix] ?? findObjectByLabel(objects, prefix) ?? findByName(scene, prefix) ?? null;
+    let cur = rootObj;
     const rest = parts.slice(rootLength);
     for (const seg of rest) {
       if (!cur) break;
@@ -67,13 +157,19 @@ export const findTarget = ({ scene, camera, bones, objects } = {}, name) => {
       else if (rest.length === 1 && bones?.[seg] && inside(cur, bones[seg])) cur = bones[seg];
       else cur = null;
     }
-    return cur;
+    return cur ? { obj: cur, root: rootObj, prefix } : null;
   };
   const legacy = fromRoot(1);
-  if (legacy) return legacy;
+  if (legacy) {
+    storeResolvedTarget(scene, name, legacy.obj, legacy.root, legacy.prefix);
+    return legacy.obj;
+  }
   for (let length = parts.length - 1; length >= 2; length--) {
     const target = fromRoot(length);
-    if (target) return target;
+    if (target) {
+      storeResolvedTarget(scene, name, target.obj, target.root, target.prefix);
+      return target.obj;
+    }
   }
   return null;
 };

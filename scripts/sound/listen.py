@@ -1,7 +1,8 @@
 """Ears for an AI that cannot hear: the film's mix measured (EBU R128 / ITU-R BS.1770 through ffmpeg's ebur128), from two
 stems the film's own mix graph renders (scripts/sound/mix.py, before the master limiter): the narration alone, and every
 bed and sound effect without it. Run inside the film.
-  bun run listen               where the voice is buried, sounds louder than the narration, level jumps at cuts, dead
+  bun run listen               where the voice is buried, sounds louder than the narration, a sound effect lands far
+                               under the narration, level jumps at cuts, dead
                                air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
                                every fault also lands in renders/listen.json; the first run renders the stems (about a
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
@@ -13,7 +14,9 @@ bed and sound effect without it. Run inside the film.
                                plays, and the rest's level at the last listen, so a gain change shows what it did there
 Voice over the rest is a masking estimate: 15 LU is the target margin, below 8 LU flags a high risk. Use an audio
 model or listen to the exported file to verify what the audience hears.
-A sound effect may hit close to the voice (about 10 LU under), not over it. Gains live in src/timeline/audio.json."""
+A sound effect may hit close to the voice (about 10 LU under), not over it; QUIET flags one more than 14 LU under (Cave Home's
+approved mix kept all 60 hits within 13; the same mix with its track gains zeroed, sent back as too quiet, put 38 past 14).
+Clips on a track with role "voice" count as the voice. Gains live in src/timeline/audio.json."""
 import hashlib
 import json
 import math
@@ -176,6 +179,7 @@ def spoken(voice, ref):
 
 
 BURIED = 6.0
+QUIET = 14.0
 
 
 def levels_around(curve, at, last=None, reach=2.0, step=0.5, duration=None):
@@ -249,7 +253,7 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
             start = None
     tail = [m for t, m in full if t >= full[-1][0] - 0.3] if full else []
     abrupt = bool(loud) and bool(tail) and power_mean(tail) > -70 and power_mean(tail) > whole - 15
-    buried, together = [], {}
+    buried, quiet, together = [], [], {}
     for at, length, name in sorted(hits):
         key = next((k for k in together if abs(k - at) < 0.05), at)
         was = together.get(key)
@@ -258,10 +262,15 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
         bed = power_mean([m for t, m in rest if at - 1.0 <= t <= at - 0.1])
         # the 400 ms momentary window still holds a short hit until 0.4 s after it ends
         samples = [m for t, m in rest if at + 0.1 <= t <= at + min(length, 1.0) + 0.4]
-        if bed > -70 and samples and max(samples) - bed < BURIED:
+        if not samples:
+            continue
+        if talk and ref - max(samples) > QUIET:
+            quiet.append({"at": round(at, 2), "name": name, "under": round(ref - max(samples), 1)})
+        elif bed > -70 and max(samples) - bed < BURIED:
             buried.append({"at": round(at, 2), "name": name, "rise": round(max(samples) - bed, 1)})
     return {"loudness": round(whole, 1), "voice": round(ref, 1), "lines": lines, "over": over, "jumps": jumps,
-            "dead": dead, "abrupt_end": abrupt, "buried": buried, "length": duration if duration is not None else full[-1][0] if full else 0,
+            "dead": dead, "abrupt_end": abrupt, "buried": buried, "quiet": quiet,
+            "length": duration if duration is not None else full[-1][0] if full else 0,
             "curve": [(t, round(v, 1), round(r, 1)) for (t, v), (_, r) in zip(voice, rest)]}
 
 
@@ -295,7 +304,7 @@ def _read_json(path, root):
     """Read JSON or raise ValueError naming the film-relative path and parse position."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
     try:
-        return json.loads(path.read_text(encoding="utf8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as e:
         raise ValueError(f"{rel} is not valid JSON (line {e.lineno} column {e.colno}): fix it, bun run check says where") from e
     except UnicodeDecodeError as e:
@@ -363,14 +372,18 @@ def stems(folder, source_bindings=None):
     narr = mix.A.get("narration")
     beds = [c for b in mix.A["beds"] if (c := mix.chosen(b))]
     sfx = [c for s in mix.A["sfx"] if (c := mix.chosen(s))]
+
+    def spoken_clip(s):
+        track = mix.TRACKS.get(s.get("track")) if isinstance(s.get("track"), str) else None
+        return bool(s.get("_narration") or (narr and s.get("name") == narr) or (track and track.get("role") == "voice"))
     voice, rest = folder / "voice.wav", folder / "rest.wav"
     with (folder / "build.log").open("w+", encoding="utf8", errors="replace") as log:
         sys.stdout.flush(), sys.stderr.flush()
         saved = os.dup(1), os.dup(2)
         try:
             os.dup2(log.fileno(), 1), os.dup2(log.fileno(), 2)
-            mix.build(voice, [], [s for s in sfx if s.get("_narration") or s.get("name") == narr] if narr else [], voice=not narr, master=False, float_output=True, source_bindings=source_bindings)
-            mix.build(rest, beds, [s for s in sfx if not s.get("_narration") and s.get("name") != narr], voice=False, master=False, float_output=True, source_bindings=source_bindings)
+            mix.build(voice, [], [s for s in sfx if spoken_clip(s)], voice=not narr, master=False, float_output=True, source_bindings=source_bindings)
+            mix.build(rest, beds, [s for s in sfx if not spoken_clip(s)], voice=False, master=False, float_output=True, source_bindings=source_bindings)
         except BaseException:
             sys.stdout.flush(), sys.stderr.flush()
             os.dup2(saved[0], 1), os.dup2(saved[1], 2)
@@ -384,7 +397,7 @@ def stems(folder, source_bindings=None):
             os.close(saved[1])
     hits = []
     for s in sfx:
-        if s.get("_narration") or s.get("name") == narr:
+        if spoken_clip(s):
             continue
         at_s = float(s["at"])
         dur_s = mix.seconds(s["name"])
@@ -529,6 +542,11 @@ def _over_rows(x, cache):
     return at_rows(mid, cache) or at_rows(max(0.0, x["to"] - 0.05), cache)
 
 
+def quiet_line(q):
+    return (f"QUIET {q['name']} at {q['at']:.2f}: {q['under']:.1f} LU under the narration's usual level "
+            f"(a hit lands within about {QUIET:g}; keep it only when meant to be faint)")
+
+
 def louder(x):
     if x["speaking"]:
         return f"LOUDER than the narration {x['from']:.2f}-{x['to']:.2f}: {x['peak']:+.1f} LU over the voice as it speaks"
@@ -612,6 +630,9 @@ def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, 
     for b in got["buried"]:
         if near(b["at"], b["at"]):
             print(f"  BURIED {b['name']} at {b['at']:.2f}: only {b['rise']:+.1f} dB over the second before it (a hit needs about +{BURIED:g})")
+    for q in got["quiet"]:
+        if near(q["at"], q["at"]):
+            print(f"  {quiet_line(q)}")
     for c in cuts:
         if near(c, c):
             print(f"  cut at {c:.2f}")
@@ -760,6 +781,7 @@ def main(args):
                 "voice": [{**x, "playing": at_rows((x["from"] + x["to"]) / 2, row_cache)} for x in lines if x["verdict"] != "clear"],
                 "louder": [{**x, "playing": _over_rows(x, row_cache)} for x in got["over"]],
                 "buried": [{**b, "playing": at_rows(b["at"] + 0.05, row_cache)} for b in got["buried"]],
+                "quiet": [{**q, "playing": at_rows(q["at"] + 0.05, row_cache)} for q in got["quiet"]],
                 "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": got["abrupt_end"],
                 "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]]}
         if final:
@@ -806,6 +828,11 @@ def main(args):
                   f"{' (playing: ' + ', '.join(rows) + ')' if rows else ''}")
         if len(got["buried"]) > 8:
             print(f"  and {len(got['buried']) - 8} {more}")
+        for q in got["quiet"][:8]:
+            rows = at_rows(q["at"] + 0.05, row_cache)
+            print(f"{quiet_line(q)}{' (playing: ' + ', '.join(rows) + ')' if rows else ''}")
+        if len(got["quiet"]) > 8:
+            print(f"  and {len(got['quiet']) - 8} {more}")
         if got["jumps"]:
             jumps = got["jumps"]
             shown = ", ".join(f"{j['at']:.2f} {j['change']:+.1f}" for j in jumps[:6])
@@ -836,6 +863,7 @@ def main(args):
         marks = ([{"at": x["from"], "to": x["to"], "say": f"{x['verdict'].upper()} voice {x['margin']:+.1f} LU"} for x in bad]
                  + [{"at": x["from"], "to": x["to"], "say": "LOUDER than the voice"} for x in got["over"] if x["speaking"]]
                  + [{"at": b["at"], "say": f"BURIED {b['name']}"} for b in got["buried"]]
+                 + [{"at": q["at"], "say": f"QUIET {q['name']}"} for q in got["quiet"]]
                  + [{"at": s["from"], "to": s["to"], "say": "MONO: cancels on a phone"} for s in folded["stretches"]]
                  + [{"at": x["from"], "to": x["to"], "say": "LOUD with no voice"} for x in got["over"] if not x["speaking"]]
                  + [{"at": d["from"], "to": d["to"], "say": "near silence"} for d in got["dead"]])
@@ -843,8 +871,9 @@ def main(args):
               if marks else "Pre-master measurements found no flagged mix stretches", level="warn" if marks else "ok", marks=marks)
         again = ("bun run mix renders/final_video.mp4, then bun run listen --final --at <second>"
                  if final else "bun run listen --at <second>")
-        print("next: a buried or loud stretch: bun run at <second> names its rows; lower a bed's or a sound's gain in "
-              f"{sound_rel} (a buried hit: raise its gain, or duck the bed under it), then {again} shows what it did there")
+        print("next: a buried, quiet or loud stretch: bun run at <second> names its rows; lower a bed's or a sound's gain in "
+              f"{sound_rel} (a buried hit: raise its gain, or duck the bed under it; a quiet hit: raise its gain or its track's), "
+              f"then {again} shows what it did there")
         return 0
     except SystemExit as e:
         if e.code in (0, None):

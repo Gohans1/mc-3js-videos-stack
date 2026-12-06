@@ -881,8 +881,11 @@ test("a film waits only on the fonts its items draw in, every font once one cycl
   );
 });
 
-test("resolveTextItem merges document preset, defaults, item preset, and item overrides cleanly", async () => {
-  const { resolveTextItem, textPresetOf } = await import("../src/titles-catalog");
+test("resolveTextItem merges document preset, layout defaults, and preset: null opt-out cleanly, with only zack-d-films built in", async () => {
+  const { resolveTextItem, textPresetOf, TEXT_PRESET_IDS } = await import("../src/titles-catalog");
+  expect(TEXT_PRESET_IDS).toEqual(["zack-d-films"]);
+  expect(textPresetOf("clean-caption")).toBeNull();
+  expect(textPresetOf("doc-lower-third")).toBeNull();
   expect(textPresetOf("zack-d-films")?.style).toMatchObject({
     font: "tahoma",
     weight: 700,
@@ -916,14 +919,17 @@ test("resolveTextItem merges document preset, defaults, item preset, and item ov
   expect(shapeItem.stroke).toBeUndefined();
   expect(shapeItem.color).toBeUndefined();
 
-  const lowerThird = resolveTextItem(
-    { preset: "doc-lower-third", from: 0, to: 1, text: "Dr. Chen" },
-    { preset: "zack-d-films", items: [] },
+  const detachedLabel = resolveTextItem(
+    { preset: null, from: 0, to: 1, text: "Dr. Chen", font: "mono", align: "left" },
+    { preset: "zack-d-films", defaults: { y: 0.76 }, items: [] },
   );
-  expect(lowerThird.align).toBe("left");
-  expect(lowerThird.stroke).toBeUndefined();
-  expect(lowerThird.bold).toBeUndefined();
-  expect(lowerThird.safeArea).toBeUndefined();
+  expect(detachedLabel.kind).toBe("text");
+  expect(detachedLabel.font).toBe("mono");
+  expect(detachedLabel.align).toBe("left");
+  expect(detachedLabel.y).toBeUndefined();
+  expect(detachedLabel.stroke).toBeUndefined();
+  expect(detachedLabel.bold).toBeUndefined();
+  expect(detachedLabel.safeArea).toBeUndefined();
 
   const noAnim = resolveTextItem(
     { from: 0, to: 1, text: "still", in: { fx: "none" } },
@@ -1072,7 +1078,13 @@ test("makeTitles supersamples 720p drafts crisply, honors weight/stroke.join, an
     const draw = makeTitles({ autoClear: true, render() {} }, 720, 1280, { doc });
     expect(createdCanvas.width).toBe(1080);
     expect(createdCanvas.height).toBe(1920);
-    expect(draw.presets.some((p: { id: string }) => p.id === "zack-d-films")).toBe(true);
+    expect(draw.presets.map((p: { id: string }) => p.id)).toEqual(["zack-d-films"]);
+    expect(() =>
+      makeTitles({ autoClear: true, render() {} }, 720, 1280, {
+        doc,
+        presets: [{ id: "custom-sub", title: "Custom", tip: "No", style: {} }],
+      }),
+    ).toThrow(/custom presets are not allowed/);
 
     draw(doc, 1);
     expect(strokes.at(-1)).toMatchObject({ join: "miter", miter: 4, width: 4 });

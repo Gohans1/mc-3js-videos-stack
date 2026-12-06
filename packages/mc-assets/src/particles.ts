@@ -1,7 +1,43 @@
 import type { AssetsInput } from "block-model-renderer";
 import * as THREE from "three";
 
-import { blockParticleTexture, loadBmr, type ModelRendererApi, texturePath } from "./model";
+import {
+  blockParticleTexture,
+  blockStateKey,
+  loadBmr,
+  type ModelRendererApi,
+  texturePath,
+} from "./model";
+import { type ParticleLight, particleLighting } from "./particle-light";
+import {
+  ageOnly,
+  animated,
+  animatedTick,
+  ashSmoke,
+  base,
+  baseTick,
+  clampAge,
+  frameIndex,
+  fromAge,
+  glide,
+  move,
+  type Mover,
+  moving,
+  ramp32,
+  randomFrame,
+  type Recipe,
+  remember,
+  scale,
+  setFade,
+  setPower,
+  setRgb,
+  setSize,
+  smokeTick,
+  still,
+} from "./particle-motion";
+import { EXTRA_PARTICLE_RECIPES, type ExtraParticleType } from "./particle-recipes";
+
+export { frameIndex } from "./particle-motion";
 
 export type Vec3 = readonly [number, number, number];
 export type Rgb = [number, number, number];
@@ -54,6 +90,7 @@ export interface ParticleWorld {
   solid?: (x: number, y: number, z: number) => boolean;
   ground?: number;
   fluid?: (x: number, y: number, z: number) => number;
+  lava?: (x: number, y: number, z: number) => number;
 }
 
 export class Particle {
@@ -109,233 +146,6 @@ export interface Sim {
   spawn: (type: ParticleType, pos: Vec3, vel?: Vec3, opts?: SpawnOptions) => Particle;
 }
 
-type Layer = "opaque" | "translucent" | "none";
-
-interface Recipe {
-  set?: string;
-  layer: Layer;
-  init: (p: Particle, pos: Vec3, vel: Vec3, o: SpawnOptions, sim: Sim) => void;
-  tick?: (p: Particle, sim: Sim) => void;
-  size?: (p: Particle, pt: number) => number;
-  alpha?: (p: Particle, pt: number) => number;
-  glow?: (p: Particle, pt: number) => number;
-  visible?: (p: Particle) => boolean;
-}
-
-function setSize(p: Particle, w: number, h: number) {
-  p.bbWidth = w;
-  p.bbHeight = h;
-}
-
-function base(p: Particle, [x, y, z]: Vec3) {
-  setSize(p, 0.2, 0.2);
-  p.x = p.xo = x;
-  p.y = p.yo = y;
-  p.z = p.zo = z;
-  p.lifetime = Math.trunc(4 / (p.rng.nextFloat() * 0.9 + 0.1));
-}
-
-function baseMoving(p: Particle, pos: Vec3, [xa, ya, za]: Vec3) {
-  base(p, pos);
-  const r = p.rng;
-  p.xd = xa + (r.nextFloat() * 2 - 1) * 0.4;
-  p.yd = ya + (r.nextFloat() * 2 - 1) * 0.4;
-  p.zd = za + (r.nextFloat() * 2 - 1) * 0.4;
-  const speed = (r.nextFloat() + r.nextFloat() + 1) * 0.15;
-  const len = Math.hypot(p.xd, p.yd, p.zd);
-  p.xd = (p.xd / len) * speed * 0.4;
-  p.yd = (p.yd / len) * speed * 0.4 + 0.1;
-  p.zd = (p.zd / len) * speed * 0.4;
-}
-
-function quad(p: Particle) {
-  p.quadSize = 0.1 * (p.rng.nextFloat() * 0.5 + 0.5) * 2;
-}
-
-const still = (p: Particle, pos: Vec3) => {
-  base(p, pos);
-  quad(p);
-};
-const moving = (p: Particle, pos: Vec3, vel: Vec3) => {
-  baseMoving(p, pos, vel);
-  quad(p);
-};
-
-function setPower(p: Particle, power: number) {
-  p.xd *= power;
-  p.yd = (p.yd - 0.1) * power + 0.1;
-  p.zd *= power;
-}
-
-function scale(p: Particle, s: number) {
-  p.quadSize *= s;
-  setSize(p, 0.2 * s, 0.2 * s);
-}
-
-const EPS = 1e-7;
-
-function collide(p: Particle, dx: number, dy: number, dz: number, world: ParticleWorld): Vec3 {
-  const half = p.bbWidth / 2;
-  const box = [p.x - half, p.y, p.z - half, p.x + half, p.y + p.bbHeight, p.z + half];
-  const axis = (a: 0 | 1 | 2, d: number) => {
-    if (d === 0) return 0;
-    const lo = box[a]!;
-    const hi = box[a + 3]!;
-    if (
-      a === 1 &&
-      world.ground !== undefined &&
-      d < 0 &&
-      lo >= world.ground - EPS &&
-      lo + d < world.ground
-    )
-      d = world.ground - lo;
-    if (world.solid) {
-      const [o1, o2] = ([0, 1, 2] as const).filter((o) => o !== a) as [0 | 1 | 2, 0 | 1 | 2];
-      const span = (o: number) =>
-        [Math.floor(box[o]! + EPS), Math.floor(box[o + 3]! - EPS)] as const;
-      const [a1, b1] = span(o1);
-      const [a2, b2] = span(o2);
-      const cell = [0, 0, 0];
-      const hit = (c: number) => {
-        cell[a] = c;
-        for (let i = a1; i <= b1; i++)
-          for (let j = a2; j <= b2; j++) {
-            cell[o1] = i;
-            cell[o2] = j;
-            if (world.solid!(cell[0]!, cell[1]!, cell[2]!)) return true;
-          }
-        return false;
-      };
-      if (d > 0) {
-        for (let c = Math.ceil(hi - EPS); c < hi + d; c++)
-          if (hit(c)) {
-            d = Math.min(d, c - hi);
-            break;
-          }
-      } else {
-        for (let c = Math.floor(lo + EPS) - 1; c + 1 > lo + d; c--)
-          if (hit(c)) {
-            d = Math.max(d, c + 1 - lo);
-            break;
-          }
-      }
-    }
-    box[a] = lo + d;
-    box[a + 3] = hi + d;
-    return d;
-  };
-  const y = axis(1, dy);
-  let x = 0;
-  let z = 0;
-  if (Math.abs(dx) < Math.abs(dz)) {
-    z = axis(2, dz);
-    x = axis(0, dx);
-  } else {
-    x = axis(0, dx);
-    z = axis(2, dz);
-  }
-  return [x, y, z];
-}
-
-type Mover = (p: Particle, dx: number, dy: number, dz: number, world: ParticleWorld) => void;
-
-const move: Mover = (p, dx, dy, dz, world) => {
-  if (p.stopped) return;
-  const [ox, oy, oz] = [dx, dy, dz];
-  if (p.hasPhysics && (dx || dy || dz) && dx * dx + dy * dy + dz * dz < 100 * 100)
-    [dx, dy, dz] = collide(p, dx, dy, dz, world);
-  p.x += dx;
-  p.y += dy;
-  p.z += dz;
-  if (Math.abs(oy) >= 1e-5 && Math.abs(dy) < 1e-5) p.stopped = true;
-  p.onGround = oy !== dy && oy < 0;
-  if (ox !== dx) p.xd = 0;
-  if (oz !== dz) p.zd = 0;
-};
-
-const glide: Mover = (p, dx, dy, dz) => {
-  p.x += dx;
-  p.y += dy;
-  p.z += dz;
-};
-
-function remember(p: Particle) {
-  p.xo = p.x;
-  p.yo = p.y;
-  p.zo = p.z;
-}
-
-function baseTick(p: Particle, sim: Sim, mover: Mover = move) {
-  remember(p);
-  if (p.age++ >= p.lifetime) {
-    p.removed = true;
-    return;
-  }
-  p.yd -= 0.04 * p.gravity;
-  mover(p, p.xd, p.yd, p.zd, sim.world);
-  if (p.speedUp && p.y === p.yo) {
-    p.xd *= 1.1;
-    p.zd *= 1.1;
-  }
-  p.xd *= p.friction;
-  p.yd *= p.friction;
-  p.zd *= p.friction;
-  if (p.onGround) {
-    p.xd *= 0.7;
-    p.zd *= 0.7;
-  }
-}
-
-function fromAge(p: Particle) {
-  if (p.removed) return;
-  p.frameAge = p.age;
-  p.frameLife = p.lifetime;
-}
-function randomFrame(p: Particle) {
-  p.frameAge = -1;
-  p.framePick = p.rng.nextFloat();
-}
-
-export function frameIndex(p: Particle, n: number): number {
-  if (n <= 1) return 0;
-  if (p.frameAge >= 0) return Math.min(n - 1, Math.trunc((p.frameAge * (n - 1)) / p.frameLife));
-  return Math.min(n - 1, Math.floor(p.framePick * n));
-}
-
-const ramp32 = (p: Particle, pt: number) =>
-  p.quadSize * Math.min(1, Math.max(0, ((p.age + pt) / p.lifetime) * 32));
-
-function ashSmoke(
-  p: Particle,
-  pos: Vec3,
-  vel: Vec3,
-  mul: number,
-  scaleBy: number,
-  colorMul: number,
-  lifetimeBase: number,
-  gravity: number,
-  physics: boolean,
-) {
-  moving(p, pos, [0, 0, 0]);
-  p.friction = 0.96;
-  p.gravity = gravity;
-  p.speedUp = true;
-  p.xd = p.xd * mul + vel[0];
-  p.yd = p.yd * mul + vel[1];
-  p.zd = p.zd * mul + vel[2];
-  const c = p.rng.nextFloat() * colorMul;
-  p.r = p.g = p.b = c;
-  p.quadSize *= 0.75 * scaleBy;
-  p.lifetime = Math.max(1, Math.trunc((lifetimeBase / (p.rng.nextFloat() * 0.8 + 0.2)) * scaleBy));
-  p.hasPhysics = physics;
-  fromAge(p);
-}
-
-const smokeTick = (p: Particle, sim: Sim) => {
-  baseTick(p, sim);
-  fromAge(p);
-};
-
 function rising(p: Particle, pos: Vec3, vel: Vec3) {
   moving(p, pos, vel);
   p.friction = 0.96;
@@ -370,37 +180,8 @@ const flame: Recipe = {
     return p.quadSize * (1 - f * f * 0.5);
   },
   glow: (p, pt) => Math.min(1, Math.max(0, (p.age + pt) / p.lifetime)),
+  blockEmission: true,
 };
-
-function animated(p: Particle, pos: Vec3, gravity: number) {
-  still(p, pos);
-  p.friction = 0.91;
-  p.gravity = gravity;
-}
-function setFade(p: Particle, rgb: number) {
-  p.data.fadeR = ((rgb >> 16) & 255) / 255;
-  p.data.fadeG = ((rgb >> 8) & 255) / 255;
-  p.data.fadeB = (rgb & 255) / 255;
-  p.data.hasFade = 1;
-}
-function setRgb(p: Particle, rgb: number) {
-  p.r = ((rgb >> 16) & 255) / 255;
-  p.g = ((rgb >> 8) & 255) / 255;
-  p.b = (rgb & 255) / 255;
-}
-function animatedTick(p: Particle, sim: Sim, mover: Mover = move) {
-  baseTick(p, sim, mover);
-  fromAge(p);
-  const half = Math.trunc(p.lifetime / 2);
-  if (p.age > half) {
-    p.a = 1 - (p.age - half) / p.lifetime;
-    if (p.data.hasFade) {
-      p.r += (p.data.fadeR! - p.r) * 0.2;
-      p.g += (p.data.fadeG! - p.g) * 0.2;
-      p.b += (p.data.fadeB! - p.b) * 0.2;
-    }
-  }
-}
 
 function falling(
   p: Particle,
@@ -676,14 +457,8 @@ export type ParticleType =
   | "cherry_leaves"
   | "tinted_leaves"
   | "pale_oak_leaves"
+  | ExtraParticleType
   | "emitter";
-
-const clampAge = (p: Particle, pt: number) => Math.min(1, Math.max(0, (p.age + pt) / p.lifetime));
-const ageOnly = (p: Particle) => {
-  remember(p);
-  if (p.age++ >= p.lifetime) p.removed = true;
-  else fromAge(p);
-};
 
 const RECIPES: Record<ParticleType, Recipe> = {
   poof: {
@@ -826,6 +601,7 @@ const RECIPES: Record<ParticleType, Recipe> = {
       return p.quadSize * (1 - f * f);
     },
     glow: () => 1,
+    blockEmission: true,
   },
   heart: { set: "heart", layer: "opaque", init: (p, pos) => heart(p, pos), size: ramp32 },
   angry_villager: {
@@ -1037,6 +813,7 @@ const RECIPES: Record<ParticleType, Recipe> = {
       return p.quadSize * (1 - f * f);
     },
     glow: (p) => clampAge(p, 0) ** 4,
+    blockEmission: true,
   },
   effect: { set: "effect", layer: "translucent", init: instantSpell, tick: spellTick },
   instant_effect: {
@@ -1213,6 +990,7 @@ const RECIPES: Record<ParticleType, Recipe> = {
     init: (p, pos) => falling(p, pos, 0.07, 10, true, false, 2, 0.021),
     tick: fallingTick,
   },
+  ...EXTRA_PARTICLE_RECIPES,
   emitter: {
     layer: "none",
     init: (p, pos) => {
@@ -1226,7 +1004,7 @@ const RECIPES: Record<ParticleType, Recipe> = {
   },
 };
 
-export const PARTICLE_TYPES = Object.keys(RECIPES).filter((t) => t !== "emitter") as ParticleType[];
+export const PARTICLE_TYPES = (Object.keys(RECIPES) as ParticleType[]).filter((type) => type !== "emitter");
 
 export const particleSet = (type: ParticleType): string | undefined => RECIPES[type].set;
 
@@ -1804,7 +1582,7 @@ export function createParticleSimulation(world: ParticleWorld = {}, seed = 1): P
 }
 
 export interface MinecraftParticlesOptions extends ParticleWorld {
-  light?: THREE.Color | ((x: number, y: number, z: number) => THREE.Color);
+  light?: ParticleLight;
   seed?: number;
   renderer?: ModelRendererApi;
   name?: string;
@@ -2078,7 +1856,8 @@ export function createMinecraftParticles(
   sources: AssetsInput,
   opts: MinecraftParticlesOptions = {},
 ): MinecraftParticles {
-  const world: ParticleWorld = { solid: opts.solid, ground: opts.ground };
+  const { solid, ground, fluid, lava } = opts;
+  const world: ParticleWorld = { solid, ground, fluid, lava };
   const simulation = createParticleSimulation(world, opts.seed ?? 1);
   const group = new THREE.Group();
   group.name = opts.name ?? "particles";
@@ -2086,14 +1865,19 @@ export function createMinecraftParticles(
   const translucent = new QuadLayer(particleMaterial(false), "particles-translucent");
   group.add(opaque.mesh, translucent.mesh);
 
-  const blocks = new Map<string, Record<string, string>>();
+  const blocks = new Map<string, { id: string; properties: Record<string, string> }>();
   const blockSprite = new Map<string, string>();
   const textures = new Set<string>();
   let atlas: { texture: THREE.Texture; rects: Map<string, Rect> } | undefined;
   let sets: Map<string, string[]> | undefined;
 
-  const spriteOf = (block: string) => {
-    const s = blockSprite.get(block);
+  const rememberBlock = (id: string, properties: Record<string, string> = {}) => {
+    const key = blockStateKey(id, properties);
+    if (!blocks.has(key)) blocks.set(key, { id, properties: { ...properties } });
+    return key;
+  };
+  const spriteOf = (block: string, key: string) => {
+    const s = blockSprite.get(key);
     if (!s)
       throw new Error(
         `createMinecraftParticles(): "${block}" was added after ready(); await ready() again`,
@@ -2129,11 +1913,11 @@ export function createMinecraftParticles(
       );
       sets = found;
     }
-    for (const [block, properties] of blocks)
-      if (!blockSprite.has(block))
+    for (const [key, { id, properties }] of blocks)
+      if (!blockSprite.has(key))
         blockSprite.set(
-          block,
-          await blockParticleTexture(sources, block, properties, { renderer: bmr }),
+          key,
+          await blockParticleTexture(sources, id, properties, { renderer: bmr }),
         );
     const all = new Set<string>([
       ...[...sets.values()].flat(),
@@ -2154,8 +1938,7 @@ export function createMinecraftParticles(
     translucent.mesh.material.uniforms.map!.value = atlas.texture;
   };
 
-  const lit = new THREE.Color();
-  const white = new THREE.Color(1, 1, 1);
+  const sampleLight = particleLighting(opts.light);
   const view = new THREE.Matrix4();
   const update = (t: number, camera: THREE.Camera) => {
     if (!atlas || !sets)
@@ -2188,9 +1971,7 @@ export function createMinecraftParticles(
         const x = p.xo + (p.x - p.xo) * pt;
         const y = p.yo + (p.y - p.yo) * pt;
         const z = p.zo + (p.z - p.zo) * pt;
-        const light =
-          typeof opts.light === "function" ? opts.light(x, y, z) : (opts.light ?? white);
-        lit.copy(light).lerp(white, recipe.glow?.(p, pt) ?? 0);
+        const lit = sampleLight(p, x, y, z, recipe.glow?.(p, pt) ?? 0, recipe.blockEmission === true);
         const layer = recipe.layer === "opaque" ? opaque : translucent;
         layer.push(
           x,
@@ -2224,13 +2005,13 @@ export function createMinecraftParticles(
     },
     burst,
     blockBreak: (at, block, pos, o = {}) => {
-      blocks.set(block, o.properties ?? {});
-      burst(at, (sim) => E.blockBreak(sim, spriteOf(block), pos, o.tint));
+      const key = rememberBlock(block, o.properties);
+      burst(at, (sim) => E.blockBreak(sim, spriteOf(block, key), pos, o.tint));
     },
     blockCrack: (at, until, block, pos, face, o = {}) => {
-      blocks.set(block, o.properties ?? {});
+      const key = rememberBlock(block, o.properties);
       burst(at, (sim) =>
-        E.blockCrack(sim, spriteOf(block), pos, face, ticksBetween(at, until), o.tint),
+        E.blockCrack(sim, spriteOf(block, key), pos, face, ticksBetween(at, until), o.tint),
       );
     },
     mobDeath: (at, e) => burst(at, (sim) => E.mobDeath(sim, e)),

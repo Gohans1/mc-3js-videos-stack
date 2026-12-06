@@ -11,12 +11,10 @@ import {
 import { basename, extname, join, resolve } from "node:path";
 
 import { SoundTimeline } from "./contract.ts";
+import { parseFileJson } from "./file-json.ts";
 import { openTimelineFile } from "./timeline_file.mjs";
 import { voiceIdentity, withVoiceMetadata } from "./voice-playground-casting.mjs";
-import {
-  SAFE_DUBBING_SOURCE_FILE,
-  SAFE_DUBBING_VIDEO_FILE,
-} from "./voice-playground-dubbing-contract.ts";
+import { SAFE_DUBBING_VIDEO_FILE } from "./voice-playground-dubbing-contract.ts";
 import {
   audioMimeForExt,
   extractAudioTags,
@@ -264,11 +262,9 @@ export function createPlaygroundLibrary({
       const valid =
         field === "srtFile"
           ? SAFE_SRT_FILE
-          : field === "dubbingSourceFile"
-            ? SAFE_DUBBING_SOURCE_FILE
-            : field === "dubbingResultFile"
-              ? SAFE_DUBBING_VIDEO_FILE
-              : SAFE_MEDIA_FILE;
+          : field === "dubbingResultFile"
+            ? SAFE_DUBBING_VIDEO_FILE
+            : SAFE_MEDIA_FILE;
       const path = join(storageDir, folder, file);
       if (
         !valid.test(file) ||
@@ -622,9 +618,9 @@ export function createPlaygroundLibrary({
     const packageFile = join(project, "package.json"),
       editFile = join(project, "src/edit.json");
     const conf = existsSync(packageFile)
-      ? (JSON.parse(readFileSync(packageFile, "utf8"))["live-studio"] ?? {})
+      ? (parseFileJson(readFileSync(packageFile, "utf8"))["live-studio"] ?? {})
       : {};
-    const edit = existsSync(editFile) ? JSON.parse(readFileSync(editFile, "utf8")) : {};
+    const edit = existsSync(editFile) ? parseFileJson(readFileSync(editFile, "utf8")) : {};
     const priorBase = (edit.voice?.lines ?? []).map(([s, e]) => ({ s, e }));
     const timeline = conf.soundTimeline
       ? openTimelineFile(project, conf.soundTimeline, SoundTimeline)

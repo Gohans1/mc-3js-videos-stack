@@ -33,6 +33,7 @@ import {
   TEXT_IN,
   TEXT_ITEM_KEYS,
   TEXT_OUT,
+  TEXT_PRESET_IDS,
   TEXT_PRESETS,
   TITLE_EASES,
 } from "./titles-catalog";
@@ -704,7 +705,7 @@ const unpackSource = (listOrDoc, tracks, extra) => {
 const onScreen = (g, listOrDoc, t, W, H, camera, tracks, timeAt, cache, extra) => {
   const { list, doc, tracks: effTracks } = unpackSource(listOrDoc, tracks, extra);
   const resolved = bridgeSeamlessGaps(
-    list.map((rawIt) => resolveTextItem(rawIt, doc, extra?.presets)),
+    list.map((rawIt) => resolveTextItem(rawIt, doc)),
     effTracks,
   );
   const out = [];
@@ -756,20 +757,25 @@ const mergeVoices = (base, extra) => {
   return [...base.filter((v) => !seen.has(v.id)), ...extra];
 };
 
-export const preloadTitleFonts = (itemsOrDoc, fonts?, presets?) => {
+export const preloadTitleFonts = (itemsOrDoc, fonts?) => {
   const weights = new Set([400, 700]);
-  for (const it of resolveTextItems(itemsOrDoc, presets)) {
+  for (const it of resolveTextItems(itemsOrDoc)) {
     if (typeof it.weight === "number" && Number.isFinite(it.weight)) weights.add(Math.round(it.weight));
   }
   const list = [...weights];
   return Promise.all(
-    fontsFor(itemsOrDoc, fonts, presets).flatMap((f) =>
+    fontsFor(itemsOrDoc, fonts).flatMap((f) =>
       list.map((w) => document.fonts.load(`${w} 40px ${f.css}`, "AÀaà0")),
     ),
   ).catch(() => {});
 };
 
 export function makeTitles(renderer, W, H, extra) {
+  if (extra?.presets !== undefined) {
+    throw new Error(
+      `makeTitles: custom presets are not allowed; use a built-in preset from TEXT_PRESETS (${TEXT_PRESET_IDS.join(", ")})`,
+    );
+  }
   const shortSide = Math.min(W, H);
   const ss = shortSide > 0 && shortSide < 1080 ? Math.min(2, 1080 / shortSide) : 1;
   const CW = Math.round(W * ss),
@@ -804,7 +810,7 @@ export function makeTitles(renderer, W, H, extra) {
     last = "";
   };
   document.fonts?.addEventListener?.("loadingdone", onFontsLoaded);
-  const ready = preloadTitleFonts(extra?.doc ?? extra?.items, extra?.fonts, extra?.presets);
+  const ready = preloadTitleFonts(extra?.doc ?? extra?.items, extra?.fonts);
 
   const draw = (list, t, camera, tracks, timeAt) => {
     const now = onScreen(g, list, t, CW, CH, camera, tracks, timeAt, textCache, extra);
@@ -847,7 +853,7 @@ export function makeTitles(renderer, W, H, extra) {
 
   draw.ready = ready;
   draw.fonts = [...FONTS, ...(extra?.fonts ?? [])];
-  draw.presets = [...TEXT_PRESETS, ...(extra?.presets ?? [])];
+  draw.presets = [...TEXT_PRESETS];
   draw.categories = { text: TEXT_CATEGORIES, shape: SHAPE_CATEGORIES };
   draw.eases = [
     ...TITLE_EASES,

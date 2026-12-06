@@ -7,13 +7,16 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { createApi } from "../src/api.mjs";
-import { openFavorites } from "../src/favorites.mjs";
+import { favoriteLists, openFavorites } from "../src/favorites.mjs";
+import { run as findRun } from "../../../scripts/find.ts";
+import { runSoundKitCli } from "../../../scripts/sound-kit.ts";
 import {
   classifyPopularSound,
   findSimilarSounds,
   recommendCoreSounds,
 } from "../src/sound-kit-similar.mjs";
 import {
+  collectAllKitTags,
   KIT_CATEGORIES,
   KIT_STATUSES,
   openSoundKit,
@@ -245,11 +248,9 @@ test("setItem and batchSet preserve existing core/ban status when status is omit
       id: "whoosh-fast-air",
       category: "whoosh",
       note: "v2",
-      tier: 1,
     });
     assert.equal(afterSingle.items["whoosh-fast-air"].status, "core");
     assert.equal(afterSingle.items["whoosh-fast-air"].note, "v2");
-    assert.equal(afterSingle.items["whoosh-fast-air"].tier, 1);
 
     const afterBatch = kit.batchSet([
       { id: "whoosh-heavy-spin", category: "whoosh", note: "too noisy" },
@@ -481,7 +482,6 @@ test("recommendCoreSounds ranks only human-approved core sounds by Elo, query, R
       category: "whoosh",
       status: "core",
       tags: ["short", "air"],
-      tier: 1,
     });
     kit.setItem({
       id: "whoosh-fast-air-2",
@@ -508,6 +508,7 @@ test("recommendCoreSounds ranks only human-approved core sounds by Elo, query, R
       query: "short air",
       topN: 2,
       semanticDb: dbPath,
+      favoriteIds: new Set(["whoosh-fast-air"]),
     });
     assert.equal(rec.mode, "hybrid-vector-mmr");
     assert.equal(rec.picks.length, 2);
@@ -621,6 +622,78 @@ const makeTestApi = ({ dir, kit, sent }) => {
     soundKitSemanticDb: join(dir, "missing.sqlite"),
   });
 };
+
+test("Core Kit recommendations use shared Favorites without approving sounds that are in Inbox", async () => {
+  await withTempKit(async ({ dir, kit }) => {
+    for (const id of ["whoosh-fast-air", "whoosh-soft-air"]) {
+      kit.setItem({ id, category: "whoosh", status: "core" });
+    }
+    kit.setItem({ id: "whoosh-heavy-spin", category: "whoosh", status: "inbox" });
+    const api = makeTestApi({ dir, kit, sent: [] });
+    const retired = await api.request("/api/sound-kit/item", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "whoosh-heavy-spin",
+        category: "whoosh",
+        status: "core",
+        tier: 1,
+      }),
+    });
+    assert.equal(retired.status, 400);
+    const favorite = (id, on) =>
+      api.request("/api/favorites", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "sounds", id, on }),
+      });
+    const recommend = async () =>
+      (await (await api.request("/api/sound-kit/recommend?category=whoosh")).json()).picks;
+
+    assert.equal((await favorite("whoosh-soft-air", true)).status, 200);
+    assert.equal((await favorite("whoosh-heavy-spin", true)).status, 200);
+    const starred = await recommend();
+    assert.equal(starred[0].id, "whoosh-soft-air");
+    assert.ok(starred[0].why.includes("favorite"));
+    assert.ok(starred.every((item) => item.id !== "whoosh-heavy-spin"));
+    assert.equal((await favorite("whoosh-soft-air", false)).status, 200);
+    assert.equal((await recommend())[0].id, "whoosh-fast-air");
+    assert.equal(kit.read().items["whoosh-soft-air"].status, "core");
+  });
+});
+
+test("removing a legacy Kit row before Favorites loads preserves its star", async (t) => {
+  const remove = {
+    url: "/api/sound-kit/item/old",
+    init: { method: "DELETE" },
+  };
+  const restore = {
+    url: "/api/sound-kit/restore",
+    init: {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items: { old: null } }),
+    },
+  };
+  for (const { url, init } of [remove, restore]) {
+    await t.test(init.method, () =>
+      withTempKit(async ({ dir, file, kit }) => {
+        const legacy = kit.setItem({ id: "old", category: "whoosh", status: "core" });
+        legacy.items.old.tier = 1;
+        writeFileSync(file, JSON.stringify(legacy));
+        const api = makeTestApi({ dir, kit, sent: [] });
+        const favoritesFile = join(dir, "favorites.json");
+        writeFileSync(favoritesFile, "{ broken");
+        assert.equal((await api.request(url, init)).status, 500);
+        assert.equal(kit.read().items.old.tier, 1);
+        writeFileSync(favoritesFile, "{}");
+        assert.equal((await api.request(url, init)).status, 200);
+        assert.equal(kit.read().items.old, undefined);
+        assert.deepEqual((await (await api.request("/api/favorites")).json()).sounds, ["old"]);
+      }),
+    );
+  }
+});
 
 test("Live Studio API item CRUD preserves status on partial update and deletes cleanly", async () => {
   await withTempKit(async ({ dir, kit }) => {
@@ -825,7 +898,7 @@ test("recommendCoreSounds applies distinct-family vector cosine MMR and Rocchio 
       { key: JSON.stringify(["sfx", "mixkit", "w-diverse"]), vector: [0.7, 0.7, 0, 0] },
       { key: JSON.stringify(["sfx", "mixkit", "w-banned"]), vector: [0, 0, 1, 0] },
     ]);
-    kit.setItem({ id: "w-anchor", category: "whoosh", status: "core", tier: 1 });
+    kit.setItem({ id: "w-anchor", category: "whoosh", status: "core" });
     kit.setItem({ id: "w-clone", category: "whoosh", status: "core" });
     kit.setItem({ id: "w-diverse", category: "whoosh", status: "core" });
     kit.setItem({ id: "w-banned", category: "whoosh", status: "ban" });
@@ -833,6 +906,7 @@ test("recommendCoreSounds applies distinct-family vector cosine MMR and Rocchio 
       category: "whoosh",
       topN: 2,
       semanticDb: dbPath,
+      favoriteIds: new Set(["w-anchor"]),
     });
     assert.equal(rec.picks[0].id, "w-anchor");
     assert.equal(rec.picks[1].id, "w-diverse");
@@ -1054,5 +1128,410 @@ test("restoreSnapshot and POST /api/sound-kit/restore atomically round-trip Elo,
       },
     });
     assert.deepEqual(bannedRestored.abSlots, ["whoosh-soft-air"]);
+  });
+});
+
+test("Core Kit 0-5 star rating persists, validates range, boosts recommendCoreSounds, and supports CLI --rating", async () => {
+  await withTempKit(async ({ dir, file, kit }) => {
+    const first = kit.setItem({ id: "whoosh-fast-air", category: "whoosh", status: "core" });
+    assert.equal(first.items["whoosh-fast-air"].rating, 0);
+
+    const rated = kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      rating: 5,
+    });
+    assert.equal(rated.items["whoosh-fast-air"].rating, 5);
+    assert.equal(rated.items["whoosh-fast-air"].status, "core");
+
+    const preserved = kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      note: "signature whip",
+    });
+    assert.equal(preserved.items["whoosh-fast-air"].rating, 5);
+
+    kit.setItem({ id: "whoosh-soft-air", category: "whoosh", status: "core", rating: 2 });
+    kit.setItem({ id: "whoosh-heavy-spin", category: "whoosh", status: "core", rating: 0 });
+
+    const api = makeTestApi({ dir, kit, sent: [] });
+    const badLow = await api.request("/api/sound-kit/item", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "whoosh-fast-air", category: "whoosh", rating: -1 }),
+    });
+    assert.equal(badLow.status, 400);
+    const badHigh = await api.request("/api/sound-kit/item", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "whoosh-fast-air", category: "whoosh", rating: 6 }),
+    });
+    assert.equal(badHigh.status, 400);
+
+    const rec = recommendCoreSounds(kit.read(), SAMPLE_LIBRARY, {
+      category: "whoosh",
+      topN: 3,
+      semanticDb: join(dir, "no-db.sqlite"),
+    });
+    assert.deepEqual(
+      rec.picks.map((p) => p.id),
+      ["whoosh-fast-air", "whoosh-soft-air", "whoosh-heavy-spin"],
+    );
+    assert.equal(rec.picks[0].rating, 5);
+    assert.ok(rec.picks[0].why.some((w) => w.includes("5/5")));
+
+    await runSoundKitCli(["set", "whoosh-soft-air", "--rating", "4"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.equal(kit.read().items["whoosh-soft-air"].rating, 4);
+
+    await runSoundKitCli(["set", "whoosh-fast-air", "--rating", "0"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.equal(kit.read().items["whoosh-fast-air"].rating, 0);
+  });
+});
+
+test("minRating filters recommendCoreSounds, HTTP API, and sound:kit CLI while always surfacing creator notes", async () => {
+  await withTempKit(async ({ dir, file, kit }) => {
+    kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      status: "core",
+      rating: 5,
+      note: "use for fast camera whip",
+    });
+    kit.setItem({
+      id: "whoosh-soft-air",
+      category: "whoosh",
+      status: "core",
+      rating: 3,
+      note: "gentle breeze transition",
+    });
+    kit.setItem({
+      id: "whoosh-heavy-spin",
+      category: "whoosh",
+      status: "core",
+      rating: 0,
+      note: "unrated heavy spin",
+    });
+
+    const rec4 = recommendCoreSounds(kit.read(), SAMPLE_LIBRARY, {
+      category: "whoosh",
+      minRating: 4,
+      topN: 5,
+      semanticDb: join(dir, "no-db.sqlite"),
+    });
+    assert.deepEqual(
+      rec4.picks.map((p) => p.id),
+      ["whoosh-fast-air"],
+    );
+    assert.equal(rec4.picks[0].rating, 5);
+    assert.equal(rec4.picks[0].note, "use for fast camera whip");
+    assert.equal(rec4.totalCore, 3);
+
+    const api = makeTestApi({ dir, kit, sent: [] });
+    const badMin = await api.request("/api/sound-kit/recommend?minRating=6");
+    assert.equal(badMin.status, 400);
+    const okMin = await api.request("/api/sound-kit/recommend?category=whoosh&minRating=4");
+    assert.equal(okMin.status, 200);
+    const apiBody = await okMin.json();
+    assert.deepEqual(
+      apiBody.picks.map((p) => p.id),
+      ["whoosh-fast-air"],
+    );
+    assert.equal(apiBody.picks[0].note, "use for fast camera whip");
+
+    const cliList = await runSoundKitCli(["list", "--status", "core", "--min-rating", "4"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.ok(cliList.includes("whoosh-fast-air"));
+    assert.ok(cliList.includes("[5/5★]"));
+    assert.ok(cliList.includes("note: use for fast camera whip"));
+    assert.equal(cliList.includes("whoosh-soft-air"), false);
+
+    const cliRec = await runSoundKitCli(
+      ["recommend", "--category", "whoosh", "--min-rating", "4"],
+      {
+        kitFile: file,
+        library: SAMPLE_LIBRARY,
+        semanticDb: join(dir, "no-db.sqlite"),
+      },
+    );
+    assert.ok(cliRec.includes("whoosh-fast-air"));
+    assert.ok(cliRec.includes("5/5★"));
+    assert.ok(cliRec.includes("note: use for fast camera whip"));
+    assert.equal(cliRec.includes("whoosh-soft-air"), false);
+
+    const cliRecJson = JSON.parse(
+      await runSoundKitCli(["recommend", "--category", "whoosh", "--min-rating", "4", "--json"], {
+        kitFile: file,
+        library: SAMPLE_LIBRARY,
+        semanticDb: join(dir, "no-db.sqlite"),
+      }),
+    );
+    assert.equal(cliRecJson.picks.length, 1);
+    assert.equal(cliRecJson.picks[0].rating, 5);
+    assert.equal(cliRecJson.picks[0].note, "use for fast camera whip");
+  });
+});
+
+test("unified overlay supports displayName set/clear, 24 tags, customViews CRUD, collectAllKitTags, HTTP API, and CLI", async () => {
+  await withTempKit(async ({ dir, file, kit }) => {
+    const twentyTags = Array.from({ length: 20 }, (_, i) => `tag-${i + 1}`);
+    const afterSet = kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      status: "core",
+      displayName: "Hero Camera Whip",
+      tags: [...twentyTags, "TAG-1"],
+      note: "signature transition",
+    });
+    assert.equal(afterSet.items["whoosh-fast-air"].id, "whoosh-fast-air");
+    assert.equal(afterSet.items["whoosh-fast-air"].displayName, "Hero Camera Whip");
+    assert.equal(afterSet.items["whoosh-fast-air"].tags.length, 20);
+
+    const afterClear = kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      displayName: "",
+    });
+    assert.equal(afterClear.items["whoosh-fast-air"].displayName, "");
+    assert.equal(afterClear.items["whoosh-fast-air"].id, "whoosh-fast-air");
+    assert.equal(afterClear.items["whoosh-fast-air"].tags.length, 20);
+
+    const s1 = kit.saveCustomView({
+      name: "My Transitions",
+      icon: "🌪️",
+      scope: "core",
+      tags: ["Whip", "Hero-Swipe"],
+      categories: ["whoosh", "riser"],
+      minRating: 4,
+      groupMode: "selected-vs-other",
+      sortBy: "stars-desc",
+    });
+    assert.equal(s1.customViews.length, 1);
+    assert.equal(s1.customViews[0].id, "my-transitions");
+    assert.equal(s1.customViews[0].icon, "🌪️");
+    assert.deepEqual(s1.customViews[0].tags, ["whip", "hero-swipe"]);
+
+    const s2 = kit.saveCustomView({
+      name: "My Transitions",
+      icon: "✨",
+      scope: "popular",
+    });
+    assert.equal(s2.customViews.length, 2);
+    assert.equal(s2.customViews[1].id, "my-transitions-2");
+
+    const origCreated = s1.customViews[0].createdAt;
+    const s3 = kit.saveCustomView({
+      id: "my-transitions",
+      name: "Top Transitions",
+      icon: "⚡",
+      scope: "all",
+      tags: ["whip"],
+      categories: ["whoosh"],
+      minRating: 5,
+      groupMode: "by-tag",
+      sortBy: "used",
+    });
+    assert.equal(s3.customViews.length, 2);
+    assert.equal(s3.customViews[0].name, "Top Transitions");
+    assert.equal(s3.customViews[0].createdAt, origCreated);
+    assert.equal(s3.customViews[0].sortBy, "used");
+
+    const allTags = collectAllKitTags(s3);
+    assert.ok(allTags.includes("whip"));
+    assert.ok(allTags.includes("tag-20"));
+    assert.deepEqual(
+      allTags,
+      [...allTags].sort((a, b) => a.localeCompare(b)),
+    );
+
+    const sent = [];
+    const api = makeTestApi({ dir, kit, sent });
+    const getRes = await api.request("/api/sound-kit");
+    assert.equal(getRes.status, 200);
+    const getBody = await getRes.json();
+    assert.ok(Array.isArray(getBody.allTags));
+    assert.ok(getBody.allTags.includes("whip"));
+    assert.equal(getBody.state.customViews.length, 2);
+
+    const postView = await api.request("/api/sound-kit/views", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "5-Star Impacts",
+        icon: "💥",
+        scope: "core",
+        tags: ["punchy"],
+        categories: ["impact"],
+        minRating: 5,
+        groupMode: "selected-vs-other",
+        sortBy: "stars-desc",
+      }),
+    });
+    assert.equal(postView.status, 200);
+    const postBody = await postView.json();
+    assert.equal(postBody.customViews.length, 3);
+    assert.equal(sent.at(-1)[0], "sound-kit");
+
+    const badDel = await api.request("/api/sound-kit/views/BAD ID!", { method: "DELETE" });
+    assert.equal(badDel.status, 400);
+
+    const delView = await api.request("/api/sound-kit/views/my-transitions-2", {
+      method: "DELETE",
+    });
+    assert.equal(delView.status, 200);
+    const delBody = await delView.json();
+    assert.equal(delBody.customViews.length, 2);
+    assert.equal(
+      delBody.customViews.some((v) => v.id === "my-transitions-2"),
+      false,
+    );
+
+    await runSoundKitCli(
+      ["keep", "impact-sub-thud", "--category", "impact", "--name", "Mega Drop", "--tags", "boom,drop"],
+      { kitFile: file, library: SAMPLE_LIBRARY },
+    );
+    assert.equal(kit.read().items["impact-sub-thud"].status, "core");
+    assert.equal(kit.read().items["impact-sub-thud"].displayName, "Mega Drop");
+    assert.deepEqual(kit.read().items["impact-sub-thud"].tags, ["boom", "drop"]);
+
+    await runSoundKitCli(["tag", "impact-sub-thud", "heavy", "cinema", "--name", "Cinema Drop"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.equal(kit.read().items["impact-sub-thud"].displayName, "Cinema Drop");
+    assert.deepEqual(kit.read().items["impact-sub-thud"].tags, ["heavy", "cinema"]);
+
+    const renamedOut = await runSoundKitCli(["rename", "impact-sub-thud", "Sub Slam"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.ok(renamedOut.includes("Sub Slam"));
+    assert.equal(kit.read().items["impact-sub-thud"].displayName, "Sub Slam");
+
+    const clearedOut = await runSoundKitCli(["rename", "impact-sub-thud"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.ok(clearedOut.includes("Cleared display name"));
+    assert.equal(kit.read().items["impact-sub-thud"].displayName, "");
+
+    const tagsJson = JSON.parse(
+      await runSoundKitCli(["tags", "--json"], { kitFile: file, library: SAMPLE_LIBRARY }),
+    );
+    assert.ok(tagsJson.tags.includes("cinema"));
+    assert.ok(tagsJson.tags.includes("punchy"));
+
+    const savedViewJson = JSON.parse(
+      await runSoundKitCli(
+        [
+          "views",
+          "save",
+          "CLI Foley",
+          "--icon",
+          "🎬",
+          "--scope",
+          "core",
+          "--tags",
+          "cinema",
+          "--group-mode",
+          "selected-vs-other",
+          "--sort-by",
+          "name-asc",
+          "--json",
+        ],
+        { kitFile: file, library: SAMPLE_LIBRARY },
+      ),
+    );
+    assert.equal(savedViewJson.view.id, "cli-foley");
+    assert.equal(savedViewJson.view.icon, "🎬");
+
+    const listViewsOut = await runSoundKitCli(["views", "list"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.ok(listViewsOut.includes("cli-foley"));
+
+    await runSoundKitCli(["views", "delete", "cli-foley"], {
+      kitFile: file,
+      library: SAMPLE_LIBRARY,
+    });
+    assert.equal(
+      kit.read().customViews.some((v) => v.id === "cli-foley"),
+      false,
+    );
+
+    kit.setItem({
+      id: "whoosh-fast-air",
+      category: "whoosh",
+      status: "core",
+      displayName: "Zack Hero Whip",
+      tags: ["signature-swipe"],
+      note: "punchy reveal",
+    });
+    const findEntries = [
+      {
+        kind: "sfx",
+        id: "whoosh-fast-air",
+        cat: "transitions",
+        title: "Fast Air Whoosh",
+        about: "generic transition",
+        src: "mixkit",
+        secs: 0.45,
+        data: { seconds: 0.45 },
+      },
+      {
+        kind: "sfx",
+        id: "impact-sub-thud",
+        cat: "impacts",
+        title: "Deep Sub Bass Thud",
+        about: "heavy drop",
+        src: "openfilm",
+        secs: 0.8,
+        data: { seconds: 0.8 },
+      },
+    ];
+    const noStars = favoriteLists(join(dir, "no-favs"));
+    const foundByRename = await findRun(
+      ["Zack Hero Whip", "--kind", "sfx"],
+      findEntries,
+      undefined,
+      undefined,
+      noStars,
+      undefined,
+      kit,
+    );
+    assert.ok(foundByRename.includes("whoosh-fast-air"));
+    assert.ok(foundByRename.includes("Zack Hero Whip (Fast Air Whoosh)"));
+    assert.ok(foundByRename.includes("#signature-swipe"));
+
+    const foundByTag = await findRun(
+      ["signature-swipe", "--kind", "sfx"],
+      findEntries,
+      undefined,
+      undefined,
+      noStars,
+      undefined,
+      kit,
+    );
+    assert.ok(foundByTag.includes("whoosh-fast-air"));
+
+    const shownOut = await findRun(
+      ["--show", "whoosh-fast-air"],
+      findEntries,
+      undefined,
+      undefined,
+      noStars,
+      undefined,
+      kit,
+    );
+    assert.ok(shownOut.includes("display name: Zack Hero Whip"));
+    assert.ok(shownOut.includes("creator tags: signature-swipe"));
   });
 });

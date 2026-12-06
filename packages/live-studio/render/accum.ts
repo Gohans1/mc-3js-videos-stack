@@ -45,7 +45,7 @@ export const makeAccumulator = (
     throw new Error(
       "motion blur (--samples over 1) needs WebGL2 float render targets in this Chrome",
     );
-  const program = (frag: string) => {
+  const program = (frag: string, uniformNames: string[]) => {
     const p = gl.createProgram()!;
     for (const [type, src] of [
       [gl.VERTEX_SHADER, VERT],
@@ -60,10 +60,11 @@ export const makeAccumulator = (
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)!);
-    return p;
+    const locs = uniformNames.map((name) => gl.getUniformLocation(p, name));
+    return { p, locs };
   };
-  const add = program(ADD),
-    resolve = program(RESOLVE);
+  const add = program(ADD, ["sum", "pic"]),
+    resolve = program(RESOLVE, ["sum"]);
   const target = (format: number) => {
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -81,18 +82,28 @@ export const makeAccumulator = (
   const sums = [target(gl.RGBA32F), target(gl.RGBA32F)];
   let cur = 0;
   after();
-  const ready = (p: WebGLProgram, textures: [string, WebGLTexture][]) => {
-    for (const cap of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.SCISSOR_TEST, gl.CULL_FACE])
-      gl.disable(cap);
+  const ready = (
+    prog: { p: WebGLProgram; locs: (WebGLUniformLocation | null)[] },
+    t0: WebGLTexture,
+    t1?: WebGLTexture,
+  ) => {
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
     gl.colorMask(true, true, true, true);
     gl.bindVertexArray(null);
     gl.viewport(0, 0, w, h);
-    gl.useProgram(p);
-    textures.forEach(([name, t], unit) => {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    });
+    gl.useProgram(prog.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t0);
+    gl.uniform1i(prog.locs[0], 0);
+    if (t1 !== undefined) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, t1);
+      gl.uniform1i(prog.locs[1], 1);
+    }
   };
   return {
     dispose() {
@@ -100,8 +111,8 @@ export const makeAccumulator = (
         gl.deleteTexture(t);
         gl.deleteFramebuffer(fb);
       }
-      gl.deleteProgram(add);
-      gl.deleteProgram(resolve);
+      gl.deleteProgram(add.p);
+      gl.deleteProgram(resolve.p);
       after();
     },
     reset() {
@@ -125,17 +136,14 @@ export const makeAccumulator = (
         gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, source!);
       }
-      ready(add, [
-        ["sum", sums[cur]!.t],
-        ["pic", pic.t],
-      ]);
+      ready(add, sums[cur]!.t, pic.t);
       cur ^= 1;
       gl.bindFramebuffer(gl.FRAMEBUFFER, sums[cur]!.fb);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       after();
     },
     resolve() {
-      ready(resolve, [["sum", sums[cur]!.t]]);
+      ready(resolve, sums[cur]!.t);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       after();

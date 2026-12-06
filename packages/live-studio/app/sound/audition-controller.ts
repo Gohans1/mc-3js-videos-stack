@@ -8,6 +8,11 @@ export interface AuditionAudioLike {
   addEventListener(type: string, listener: () => void): void;
 }
 
+interface AuditionRange {
+  from: number;
+  to: number;
+}
+
 export interface ExternalAuditionSource {
   id: string;
   duration: number;
@@ -24,6 +29,7 @@ export interface AuditionControllerDeps {
   clearInterval?: (handle: unknown) => void;
   onSoundBump: () => void;
   onPlayError: (message: string) => void;
+  beforePlay?: () => void;
 }
 
 export const createAuditionController = (deps: AuditionControllerDeps) => {
@@ -41,7 +47,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
         id: string;
         url: string;
         playing: boolean;
-        range?: { from: number; to: number };
+        range?: AuditionRange;
         onError?: () => void;
       }
     | { kind: "external"; id: string; source: ExternalAuditionSource; playing: boolean }
@@ -89,8 +95,9 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
       !audio.paused &&
       audio.currentTime >= session.range.to
     ) {
+      const end = session.range.to;
       audio.pause();
-      audio.currentTime = session.range.to;
+      audio.currentTime = end;
     }
     notifyAudition();
   };
@@ -107,12 +114,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
     else deps.onPlayError("Could not play preview audio");
   };
 
-  const listenUrl = (
-    id: string,
-    url: string,
-    range?: { from: number; to: number },
-    onError?: () => void,
-  ) => {
+  const listenUrl = (id: string, url: string, range?: AuditionRange, onError?: () => void) => {
     teardownNonElement();
     if (session.kind === "element" && session.id === id && !audio.paused) {
       auditionSeq++;
@@ -123,6 +125,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
       deps.onSoundBump();
       return;
     }
+    deps.beforePlay?.();
     const seq = ++auditionSeq;
     const resuming =
       session.kind === "element" &&
@@ -139,6 +142,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
       range,
       onError,
     };
+    notifyAudition();
     if (!resuming) {
       audio.src = url;
     }
@@ -178,6 +182,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
     session.kind === "element" || session.kind === "external" ? session.id : "";
 
   const attachExternalAudition = (src: ExternalAuditionSource) => {
+    if (src.isPlaying() || session.kind !== "external" || session.source !== src) deps.beforePlay?.();
     if (session.kind === "native") {
       const media = session.media;
       session = { kind: "idle" };
@@ -224,6 +229,7 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
     deps.onSoundBump();
   };
   const playNativeAudition = (media: Pick<AuditionAudioLike, "pause">) => {
+    deps.beforePlay?.();
     if (session.kind === "native" && session.media === media) return;
     stopAudition();
     session = { kind: "native", media };
@@ -271,15 +277,17 @@ export const createAuditionController = (deps: AuditionControllerDeps) => {
     if (auditionTarget() !== id) return;
     const { duration, known } = auditionProgress(fallbackSeconds);
     if (!known) return;
-    const maxSeek = Math.max(0, duration - 0.02);
-    const clamped = Math.min(maxSeek, Math.max(0, toSeconds));
     if (session.kind === "external") {
-      session.source.seek?.(clamped);
+      session.source.seek?.(Math.min(duration, Math.max(0, toSeconds)));
       notifyAudition();
       return;
     }
+    const range = session.kind === "element" ? session.range : undefined;
+    const maxSeek = range ? Math.min(duration, range.to) : Math.max(0, duration - 0.02);
+    const minSeek = Math.min(maxSeek, range?.from ?? 0);
+    const clamped = Math.min(maxSeek, Math.max(minSeek, toSeconds));
     audio.currentTime = clamped;
-    notifyAudition();
+    updateProgress();
   };
 
   audio.addEventListener("ended", () => {

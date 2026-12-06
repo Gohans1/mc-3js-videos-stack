@@ -52,6 +52,7 @@ import {
   getPlaygroundItemByAuditionId,
   loadMoreSharedVoices,
   loadRecordingArchivePolicy,
+  loadRecordingWaveform,
   openFilmRecordingEditor,
   openRecordingEditor,
   patchPlaygroundItem,
@@ -825,9 +826,7 @@ export function VoicePlaygroundInspector({
         </Tip>
       </div>
 
-      {entry.kind === "dubbing" && (
-        <VoiceDubbingMedia key={entry.uid} entry={entry} compactDownloads />
-      )}
+      {entry.kind === "dubbing" && <VoiceDubbingMedia entry={entry} compactDownloads />}
       {entry.audioUrl && entry.kind !== "dubbing" && (
         <div className="border-hairline bg-surface-subtle flex items-center gap-2 rounded-lg border px-2.5 py-2">
           <Button
@@ -845,6 +844,7 @@ export function VoicePlaygroundInspector({
               label={entry.title}
               fallbackSeconds={entry.durationSeconds}
               kind="sfx"
+              waveform={isPlayground && pgItem ? () => loadRecordingWaveform(pgItem) : undefined}
               flush
             />
           </div>
@@ -1179,7 +1179,7 @@ export function VoicePlaygroundInspector({
         </div>
       )}
 
-      {pgItem && <VoicePlaygroundRights key={entry.uid} item={pgItem} />}
+      {pgItem && <VoicePlaygroundRights item={pgItem} />}
       <div className={cn("flex flex-col gap-1.5 rounded-lg border p-3", presentation.panel)}>
         <div className="flex items-center justify-between gap-2">
           <span className={cn("text-sm font-semibold", presentation.text)}>

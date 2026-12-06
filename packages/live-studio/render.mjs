@@ -2,21 +2,24 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { SourceMap } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { resolveTextItem } from "film-stage/titles-catalog";
-import { build } from "vite";
 
 import { cues, srt } from "./src/captions.mjs";
 import { acquireChromeProfile } from "./src/chrome-profile.mjs";
@@ -27,7 +30,6 @@ import { chunksOf, ratioOf, sizeOf, spanOf } from "./src/frame.ts";
 import { killProcessTree } from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
 import { narrationLines, seenSound } from "./src/narration.ts";
-import { noteNudge } from "./src/note-cli.mjs";
 import { openFilmResource } from "./src/openfilm.mjs";
 import {
   fallbackTimingDuration,
@@ -47,7 +49,6 @@ import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
 import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
-import { filmPlugin } from "./src/vite_film.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
 
@@ -64,8 +65,9 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               1440p, no strip under the picture, full-size AO, 8 sub-frames a frame (180-degree
                               shutter motion blur averaged as light), YouTube's H.264 (GOP half a second, 32 Mbps),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
-                              Before encoding, automatically checks the final scene at 30 fps across the whole film
-                              (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
+  --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
+                            (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
+  --accept-pops             with final, run the check and encode with reported findings the creator has approved.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is restarted (up to 3 times)
@@ -83,6 +85,10 @@ Nothing is written outside the film. Options come after the target:
                              An encode error names the failing chunk and frame range. Keep the same render flags when retrying.
   --span 40,44               clip only: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
                              try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are
+  --json                     clip --span only: write {path, span} to stdout after export; progress goes to stderr.
+                             path is film-relative; span is the actual [from, to] after rounding to whole frames.
+  --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
+                             default). Already written pictures and chunks are kept. Build and post-processing are separate.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
@@ -95,6 +101,7 @@ Nothing is written outside the film. Options come after the target:
   --views "a:px,py,pz,lx,ly,lz,fov[,roll];b:..."  stills/poster only: batch multiple named cameras in one Chrome boot (repeatable) to
                              renders/view_<name>_<s>s.jpg (.png for poster), keeping existing still_*.jpg and other
                              view_*.jpg; also accepts --views "@views.json" ({ name: [7 or 8 nums] } or [{ name, cam }])
+                             For film-camera stills, run a separate call without --views.
   --crop x,y,w,h             stills/poster only: native-resolution region crop in 0..1 via camera.setViewOffset
   --ref references/ref.mp4   stills/poster only (also pairs with --inspect and --views): each picture beside the reference's frame at the same second (its exact
                              frame index) to renders/vs_<still>.jpg (reference | ours | diff), with luma, saturation and
@@ -105,7 +112,8 @@ Nothing is written outside the film. Options come after the target:
                              stills --samples 8 too, or ours reads sharper than it is
   --compare                  stills/poster only: keep previous still in renders/.prev/ and write Before/After diff sheet
   --check "slide:0,108;trace:50,51,0.1"  with stills or all, run the film's draw.checks.slide(0, 108) etc. (repeatable: --check a --check b)
-                             and print the lines they return (omit --at to keep existing renders/still_*.jpg). Final runs its built-in pops check automatically.
+                             and print the lines they return (omit --at to keep existing renders/still_*.jpg).
+                             With stills, check findings keep the failure exit status and finish writing requested evidence.
   --check motion:handR,81,83 built in for every film (target: cam, a bone, an object's .name or draw.tools.objects label),
                              between two HEARD seconds as --at takes them, not the scene seconds of src/timeline rows
                              (bun run at <s> converts and names the shot; the result says which shots it spans):
@@ -155,6 +163,7 @@ const VALUE_FLAGS = {
   "--at": "at",
   "--chunks": "chunks",
   "--span": "span",
+  "--minutes": "minutes",
   "--inspect": "inspect",
   "--views": "views",
   "--check": "check",
@@ -170,6 +179,9 @@ const SWITCHES = {
   "--compare": "compare",
   "--fresh-cache": "freshCache",
   "--keep": "keep",
+  "--json": "json",
+  "--accept-pops": "acceptPops",
+  "--check-pops": "checkPops",
 };
 const REPEAT_JOIN = { "--at": ",", "--check": ";" };
 const TARGETS = ["stills", "clip", "captions", "all", "final", "poster"];
@@ -220,6 +232,11 @@ for (let i = 0; i < rawArgs.length; i++) {
     opt[key] = nextVal;
   }
 }
+const log = opt.json ? console.error : console.log;
+if (opt.json && (what !== "clip" || !opt.span)) {
+  console.error("--json is for render clip --span");
+  process.exit(2);
+}
 const compare = Boolean(opt.compare);
 const freshCache = Boolean(opt.freshCache);
 envTypos(["LIVE_PROJECT"]);
@@ -232,6 +249,9 @@ if (!TARGETS.includes(what)) {
 }
 const video = what === "clip" || what === "all" || what === "final";
 const full = what === "final" || what === "poster";
+const popFlag = opt.checkPops ? "--check-pops" : opt.acceptPops ? "--accept-pops" : null;
+const popFlagError =
+  what !== "final" && popFlag ? `${popFlag} is for render final` : null;
 const misplaced =
   !video && opt.chunks
     ? "--chunks is for render clip or final"
@@ -272,18 +292,20 @@ const misplaced =
                                     crop: "--crop",
                                     samples: "--samples",
                                     keep: "--keep",
+                                    minutes: "--minutes",
                                   })
                                     .filter(([k]) => opt[k] !== undefined)
                                     .map(([, flag]) => `${flag} does nothing for render captions`)[0]
                                 : null;
-if (misplaced) {
-  console.error(`${misplaced} (--help for which option goes with which)`);
+if (popFlagError || misplaced) {
+  console.error(`${popFlagError ?? misplaced} (--help for which option goes with which)`);
   process.exit(2);
 }
+const deadlineMinutes = opt.minutes === undefined
+  ? null
+  : numberArg("--minutes", opt.minutes, { min: 0.01, max: 1440 });
 if (what === "final" && opt.entry) {
-  console.error(
-    "render final uses the film's scene so it can check the actual output for pops; use --entry with stills",
-  );
+  console.error("render final uses the film's scene; use --entry with stills");
   process.exit(2);
 }
 
@@ -333,12 +355,11 @@ if (opt.refRegion !== undefined && !vsVideo) {
   console.error("--ref-region goes with --ref <reference video>");
   process.exit(2);
 }
-const FPS = 30,
-  CHUNK = 30;
+const CHUNK = 30;
 const RENDERS = join(PROJECT, "renders"),
   CHUNKS = join(RENDERS, what === "final" ? "final_chunks" : "chunks"),
-  JOINED = what === "final" ? "final_video.mp4" : "draft_video.mp4",
-  OUT = join(PROJECT, `node_modules/.vite/live-studio-render-${process.pid}`);
+  JOINED = what === "final" ? "final_video.mp4" : "draft_video.mp4";
+let OUT = join(PROJECT, `node_modules/.vite/live-studio-render-${process.pid}`);
 
 const writeCaptions = (video = "draft_video.mp4") => {
   const name = video.replace(/\.mp4$/, ".srt");
@@ -346,7 +367,7 @@ const writeCaptions = (video = "draft_video.mp4") => {
     edit = join(PROJECT, "src/edit.json");
   if (!existsSync(map)) writeVoiceMap(PROJECT, map);
   if (!existsSync(map)) {
-    console.log("no captions: renders/live/voice_map.json could not be built");
+    log("no captions: renders/live/voice_map.json could not be built");
     return;
   }
   const editData = readJson(edit, {});
@@ -366,16 +387,21 @@ const writeCaptions = (video = "draft_video.mp4") => {
   const list = cues(mapVoice(narrationLines(lines, audio, duration), clock));
   mkdirSync(RENDERS, { recursive: true });
   writeFileSync(join(RENDERS, name), srt(list));
-  console.log(`wrote renders/${name} (${list.length} captions)`);
+  log(`wrote renders/${name} (${list.length} captions)`);
 };
 if (what === "captions") {
   writeCaptions();
-  console.log(
+  log(
     "next: a player shows them with renders/draft_video.mp4 (the same name); bun run voice:cues lists each line at its second",
   );
   process.exit(0);
 }
 const pkg = readJson(join(PROJECT, "package.json"), {});
+const FPS = pkg["live-studio"]?.renderFps ?? 30;
+if (![30, 60].includes(FPS)) {
+  console.error("live-studio.renderFps must be 30 or 60");
+  process.exit(2);
+}
 const CHROME = resolve(
   PROJECT,
   pkg["live-studio"]?.chrome ?? "tools/chrome-headless-shell/chrome-headless-shell.exe",
@@ -636,7 +662,7 @@ const clearPreviousStills = () => {
   }
   const moved = [...preservedThisRun];
   if (moved.length)
-    console.log(
+    log(
       `moved the last run's ${moved.length === 1 ? "still" : `${moved.length} stills`} to renders/.prev/ (${moved.slice(0, 8).join(", ")}${moved.length > 8 ? `, ${moved.length - 8} more` : ""}): renders/ keeps only this run's`,
     );
 };
@@ -693,6 +719,7 @@ if (textCheck) {
 const ratio = ratioOf(pkg),
   [W, H] = sizeOf(ratio, full ? FINAL_SIZES[res][0] : 1280);
 const cfg = {
+  fps: FPS,
   W,
   H,
   ratio,
@@ -734,7 +761,8 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
-  finalPops: final,
+  finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
+  acceptPops: Boolean(opt.acceptPops),
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},
   lab: Object.fromEntries(Object.entries(opt.lab).filter(([k]) => k !== "preview_overlay")),
@@ -788,55 +816,170 @@ const notBuilt = async (e) => {
   await ended({ say: `Render ${what}: the film's code does not build`, level: "fail" });
   process.exit(1);
 };
-const built = await build({
-  configFile: false,
-  root: join(STUDIO, "render"),
-  publicDir: false,
-  logLevel: "silent",
-  plugins: [noSound, filmPlugin({ SRC: join(PROJECT, "src"), threeFrom: threeFromOf(PROJECT) })],
-  build: {
-    outDir: OUT,
-    emptyOutDir: true,
-    minify: false,
-    reportCompressedSize: false,
-    chunkSizeWarningLimit: Infinity,
-    rolldownOptions: {
-      input: entry,
-      output: {
-        entryFileNames: "page.js",
-        chunkFileNames: "_render/[name]-[hash].js",
-        assetFileNames: "_render/[name]-[hash][extname]",
+const CACHE_ROOT = join(PROJECT, "node_modules/.vite/live-studio-render-cache");
+let outIsCached = false;
+
+const hashTree = (h, dir, hashContents = false) => {
+  if (!existsSync(dir)) return;
+  const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  for (const e of entries) {
+    if (e.name === "node_modules" || e.name === ".git" || e.name === "renders") continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      hashTree(h, p, hashContents);
+    } else if (e.isFile()) {
+      if (hashContents) {
+        h.update(`${p}\0`);
+        h.update(readFileSync(p));
+      } else {
+        const st = statSync(p, { throwIfNoEntry: false });
+        if (st) h.update(`${p}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
+      }
+    }
+  }
+};
+
+const computeBuildSig = () => {
+  const h = createHash("sha256");
+  const threeFrom = threeFromOf(PROJECT);
+  h.update(JSON.stringify({ entry, threeFrom, seenJson, list: Boolean(cfg.list) }));
+  const pkgFile = join(PROJECT, "package.json");
+  if (existsSync(pkgFile)) h.update(readFileSync(pkgFile));
+  const renderMjsSt = statSync(join(STUDIO, "render.mjs"), { throwIfNoEntry: false });
+  if (renderMjsSt) h.update(`rmjs|${renderMjsSt.size}|${Math.trunc(renderMjsSt.mtimeMs)}\n`);
+  hashTree(h, join(PROJECT, "src"), true);
+  hashTree(h, join(STUDIO, "render"));
+  hashTree(h, join(STUDIO, "src"));
+  for (const pkg of ["film-stage", "film-kit", "mc-actor", "mc-assets"]) {
+    hashTree(h, resolve(STUDIO, "..", pkg, "src"));
+  }
+  return h.digest("hex").slice(0, 24);
+};
+
+const buildSig = computeBuildSig();
+const cachedOut = join(CACHE_ROOT, buildSig);
+const cachedMetaPath = join(cachedOut, ".render-meta.json");
+let styles = "";
+let cachedFilesHash = "";
+if (existsSync(cachedMetaPath)) {
+  try {
+    const meta = JSON.parse(readFileSync(cachedMetaPath, "utf8"));
+    if (meta?.sig === buildSig && existsSync(join(cachedOut, "page.js"))) {
+      OUT = cachedOut;
+      outIsCached = true;
+      styles = meta.styles ?? "";
+      cachedFilesHash = meta.filesHash ?? "";
+    }
+  } catch {}
+}
+
+if (!outIsCached) {
+  const [{ build }, { filmPlugin }] = await Promise.all([
+    import("vite"),
+    import("./src/vite_film.mjs"),
+  ]);
+  const built = await build({
+    configFile: false,
+    root: join(STUDIO, "render"),
+    publicDir: false,
+    logLevel: "silent",
+    plugins: [noSound, filmPlugin({ SRC: join(PROJECT, "src"), threeFrom: threeFromOf(PROJECT) })],
+    build: {
+      outDir: OUT,
+      emptyOutDir: true,
+      minify: false,
+      sourcemap: "hidden",
+      reportCompressedSize: false,
+      chunkSizeWarningLimit: Infinity,
+      rolldownOptions: {
+        input: entry,
+        output: {
+          entryFileNames: "page.js",
+          chunkFileNames: "_render/[name]-[hash].js",
+          assetFileNames: "_render/[name]-[hash][extname]",
+        },
       },
     },
-  },
-}).catch(notBuilt);
-const styles = (Array.isArray(built) ? built : [built])
-  .flatMap((b) => b.output)
-  .filter((f) => f.type === "asset" && f.fileName.endsWith(".css"))
-  .map((f) => `<link rel="stylesheet" href="/${f.fileName}">`)
-  .join("");
-console.log(`built in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  }).catch(notBuilt);
+  styles = (Array.isArray(built) ? built : [built])
+    .flatMap((b) => b.output)
+    .filter((f) => f.type === "asset" && f.fileName.endsWith(".css"))
+    .map((f) => `<link rel="stylesheet" href="/${f.fileName}">`)
+    .join("");
+}
+const sourceMaps = new Map();
+const sourceStack = (message) =>
+  message.replace(
+    /http:\/\/127\.0\.0\.1:\d+\/(page\.js|_render\/[\w.-]+\.js):(\d+):(\d+)/g,
+    (frame, chunk, line, column) => {
+      const file = join(OUT, chunk);
+      if (!sourceMaps.has(file)) {
+        let map;
+        try {
+          map = new SourceMap(JSON.parse(readFileSync(`${file}.map`, "utf8")));
+        } catch {}
+        sourceMaps.set(file, map);
+      }
+      const original = sourceMaps.get(file)?.findEntry(Number(line) - 1, Number(column) - 1);
+      if (!original?.originalSource || original.originalSource.startsWith("\0")) return frame;
+      const source = original.originalSource.startsWith("file:")
+        ? fileURLToPath(original.originalSource)
+        : resolve(dirname(file), original.originalSource);
+      return `${relative(PROJECT, source).replaceAll("\\", "/")}:${original.originalLine + 1}:${original.originalColumn + 1}`;
+    },
+  );
+
+log(`built in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 if (!opt.keep) clearPreviousStills();
-const stamp = (() => {
+const filesHash = cachedFilesHash || (() => {
   const h = createHash("sha256");
   const walk = (dir) =>
     readdirSync(dir, { withFileTypes: true })
       .toSorted((a, b) => a.name.localeCompare(b.name))
-      .forEach((e) =>
-        e.isDirectory() ? walk(join(dir, e.name)) : h.update(readFileSync(join(dir, e.name))),
-      );
+      .forEach((e) => {
+        if (e.isDirectory()) walk(join(dir, e.name));
+        else if (!e.name.endsWith(".map") && e.name !== ".render-meta.json")
+          h.update(readFileSync(join(dir, e.name)));
+      });
   walk(OUT);
+  return h.digest("hex");
+})();
+if (!outIsCached) {
+  try {
+    mkdirSync(CACHE_ROOT, { recursive: true });
+    if (!existsSync(cachedMetaPath)) {
+      const stageDir = join(CACHE_ROOT, `.tmp-${buildSig}-${process.pid}`);
+      rmSync(stageDir, { recursive: true, force: true });
+      cpSync(OUT, stageDir, { recursive: true });
+      writeFileSync(
+        join(stageDir, ".render-meta.json"),
+        JSON.stringify({ sig: buildSig, styles, filesHash }),
+      );
+      try {
+        renameSync(stageDir, cachedOut);
+      } catch {
+        rmSync(stageDir, { recursive: true, force: true });
+      }
+    }
+  } catch {}
+}
+const stamp = (() => {
+  const h = createHash("sha256");
+  h.update(filesHash);
   const { W, H, draft, clip, list, choices, inspect } = cfg;
-  h.update(JSON.stringify({ W, H, draft, list, choices, inspect, ...clip, only: null }));
+  h.update(JSON.stringify({ W, H, fps: FPS, draft, list, choices, inspect, ...clip, only: null }));
   return h.digest("hex").slice(0, 16);
 })();
 if (!final && !cfg.checks.length && what !== "poster")
-  console.log(
+  log(
     "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
   );
 
 mkdirSync(CHUNKS, { recursive: true });
 const MIME = {
+  ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
   ".json": "application/json",
   ".css": "text/css",
@@ -894,12 +1037,14 @@ const pageConfig = () =>
 let finish,
   closing = false,
   failed = false,
+  checkFailed = false,
   chunks = null,
   lastAlive = null;
 let encodedCuts = null;
+let spanWritten = false;
 let pictureChoices;
 let orderPending = CHECKS.some(({ name }) => name === "order");
-let finalPopsPending = final;
+let finalPopsPending = cfg.finalPops;
 const finished = new Promise((done) => {
   finish = done;
 });
@@ -911,19 +1056,23 @@ const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   idleTimeout: 120,
+  maxRequestBodySize: Math.max(128 * 1024 ** 2, Math.ceil(((cfg.clip?.bitrate ?? 0) * CHUNK * 1.5) / 8)),
   async fetch(req) {
     const openfilm = openFilmResource(req, cfg.clip ? observeAsset : undefined);
     if (openfilm) return openfilm;
     const url = decodeURIComponent(new URL(req.url).pathname);
     if (req.method === "POST") {
       const b = Buffer.from(await req.arrayBuffer());
-      if (url === "/log") {
+      if (url === "/log" || url === "/check-log") {
         const m = b.toString();
-        (m.startsWith("ERROR") ? console.error : console.log)(m);
-        if (m.startsWith("ERROR")) {
-          failed = true;
-          close();
-        }
+        if (m.startsWith("ERROR")) console.error(sourceStack(m));
+        else log(m);
+        if (m.startsWith("ERROR"))
+          if (url === "/check-log") checkFailed = true;
+          else {
+            failed = true;
+            close();
+          }
       } else if (url === "/cuts") {
         const { times, variants } = JSON.parse(b.toString());
         encodedCuts = times;
@@ -985,11 +1134,12 @@ const server = Bun.serve({
           start: spanFrames.first / FPS,
           samples,
         });
+        spanWritten = true;
         lastAlive = Date.now();
       } else if (url === "/alive") lastAlive = Date.now();
       else if (url === "/done") {
         chunks = b.length ? +b.toString() : null;
-        close();
+        setTimeout(close, 10);
       }
       return new Response("ok");
     }
@@ -1011,6 +1161,7 @@ const server = Bun.serve({
       });
     }
     const builtFile = url === "/page.js" || url.startsWith("/_render/");
+    if (builtFile && url.endsWith(".map")) return new Response(null, { status: 404 });
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
@@ -1104,7 +1255,7 @@ let chrome = null,
 const stuck = (why) => {
   if (cfg.clip && attempt < 3) {
     attempt++;
-    console.log(
+    log(
       `${why}: Chrome restarted (attempt ${attempt} of 3), the chunks finished so far are kept`,
     );
     lastAlive = null;
@@ -1145,16 +1296,26 @@ const watchdog = setInterval(() => {
     );
   }
 }, 10e3);
+const renderDeadline = deadlineMinutes === null ? null : setTimeout(() => {
+  if (closing) return;
+  console.error(`ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`);
+  failed = true;
+  close();
+}, deadlineMinutes * 60_000);
+const stopTimers = () => {
+  clearInterval(watchdog);
+  if (renderDeadline !== null) clearTimeout(renderDeadline);
+};
 const onSignal = (sig) => {
   closing = true;
-  clearInterval(watchdog);
+  stopTimers();
   for (const proc of chromeProcs) stopChrome(proc);
   try {
     server.stop(true);
   } catch {}
   releaseProfiles();
   try {
-    rmSync(OUT, { recursive: true, force: true });
+    if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
   } catch {}
   process.exit(sig === "SIGINT" ? 130 : 143);
 };
@@ -1167,14 +1328,14 @@ try {
 } finally {
   process.off("SIGINT", onSignal);
   process.off("SIGTERM", onSignal);
-  clearInterval(watchdog);
+  stopTimers();
   for (const proc of chromeProcs) stopChrome(proc);
   await Promise.all(chromeProcs.map((proc) => waitForChromeExit(proc)));
   server.stop(true);
   releaseProfiles();
-  rmSync(OUT, { recursive: true, force: true });
+  if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
 }
-console.log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 const posterView = crop ? computeCropView(W, H, crop) : { outWidth: W, outHeight: H };
 const nextHint =
   views && stillsWritten.length > 1
@@ -1189,7 +1350,7 @@ const sampleNote =
       ? ` (stills: ${samples} sub-frames)`
       : "";
 if (stillsWritten.length)
-  console.log(
+  log(
     `wrote ${stillsWritten.join(" ")}${sampleNote}${failed || chunks || span || vsVideo ? "" : `\nnext: open ${stillsWritten.length > 1 ? "them" : "it"} to look${nextHint}`}`,
   );
 if (!failed && compare && stillsWritten.length) {
@@ -1203,7 +1364,7 @@ if (!failed && compare && stillsWritten.length) {
       const prev = join(RENDERS, ".prev", file);
       const curr = join(RENDERS, file);
       if (!existsSync(prev)) {
-        console.log(
+        log(
           `compare ${rel}: no previous frame in renders/.prev/ yet (baseline saved for next run)`,
         );
         continue;
@@ -1222,11 +1383,11 @@ if (!failed && compare && stillsWritten.length) {
       }
       try {
         const m = JSON.parse(cmp.stdout);
-        console.log(
+        log(
           `compare ${rel}: ${m.changedPct.toFixed(2)}% changed (${m.changedPixels}/${m.totalPixels}, mean delta ${m.meanAbsDelta.toFixed(2)}, max ${m.maxDelta.toFixed(0)}) -> renders/${diffName}`,
         );
       } catch {
-        console.log(`compare ${rel} -> renders/${diffName}`);
+        log(`compare ${rel} -> renders/${diffName}`);
       }
     }
   }
@@ -1301,9 +1462,9 @@ if (!failed && vsVideo && stillsWritten.length) {
     if (result.status === 0) {
       let printed = result.stdout.trimEnd();
       for (const job of jobs) printed = printed.replace(join(PROJECT, job.out), job.out);
-      if (printed) console.log(printed);
+      if (printed) log(printed);
     } else {
-      console.log(`ERROR vs: ${(result.stderr || "qc vs failed").trim()}`);
+      log(`ERROR vs: ${(result.stderr || "qc vs failed").trim()}`);
       failed = true;
     }
   }
@@ -1314,14 +1475,18 @@ if (!failed && vsVideo && stillsWritten.length) {
         ? "; many stills at once: bun run sheet vs --pairs (2-panel REF|OURS) or bun run sheet vs (6 to a picture)"
         : "";
   if (!failed && !chunks && !span)
-    console.log(
+    log(
       `next: open ${stillsWritten.length > 1 ? "the renders/vs_*.jpg pictures" : `renders/vs_${basename(stillsWritten[0], extname(stillsWritten[0]))}.jpg`} to look (reference | ours | diff)${vsHint}`,
     );
 }
 
-if (span && !failed && existsSync(join(RENDERS, SPAN_FILE))) {
+if (span && !failed && !spanWritten) {
+  console.error("ERROR render finished before writing the requested span");
+  failed = true;
+}
+if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
-  console.log(
+  log(
     `wrote renders/${SPAN_FILE}, heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s, whole frames
 next: bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE} overview`,
   );
@@ -1332,7 +1497,7 @@ if (!failed && chunks) {
   const missing = all.flatMap((f, i) => (existsSync(f) ? [] : [i]));
   const folder = `renders/${CHUNKS.slice(RENDERS.length + 1).replaceAll("\\", "/")}`;
   if (missing.length)
-    console.log(
+    log(
       `not joined into renders/${JOINED}: ${missing.length === 1 ? `chunk ${missing[0]} is` : `chunks ${missing.join(", ")} are`} not in ${folder} (a --chunks run joins the chunks it draws with the ones already there, and a copied or fresh film has none).\nnext: bun run render ${what} --chunks ${missing.join(",")} draws just ${missing.length === 1 ? "that one" : "those"}; bun run render ${what} draws every chunk not current`,
     );
   else {
@@ -1364,7 +1529,7 @@ if (!failed && chunks) {
     const current = new Map();
     const old = evidence.flatMap((item, i) => (currentChunk(i, current, item) ? [] : [i]));
     if (old.length)
-      console.log(
+      log(
         `⚠ ${old.length === 1 ? `chunk ${old[0]} was` : `chunks ${old.join(", ")} were`} drawn before the film's last change and joined as ${old.length === 1 ? "it was" : "they were"}: bun run render ${what} --chunks ${old.join(",")} redraws ${old.length === 1 ? "it" : "them"} (bun run render ${what} redraws every chunk not current)`,
       );
     if (j.status === 0) {
@@ -1380,7 +1545,7 @@ if (!failed && chunks) {
       if (seenJson && !old.length) writeFileSync(join(CHUNKS, "seen-sound.json"), seenJson);
       writeCaptions(JOINED);
     }
-    console.log(
+    log(
       j.status !== 0
         ? `ERROR join failed${j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : ""}`
         : final
@@ -1390,13 +1555,21 @@ if (!failed && chunks) {
     if (j.status !== 0) failed = true;
   }
 }
-if (failed) console.log("next: fix what the ERROR above says, then run the same render again");
-const notesWaiting = noteNudge(PROJECT);
-if (notesWaiting) console.log(notesWaiting);
+if (checkFailed && !failed)
+  log("next: inspect the written evidence, fix the reported findings, then rerun the failed checks");
+else if (failed)
+  log(
+    `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
+  );
+failed ||= checkFailed;
 await ended({
   say: failed
     ? `Render ${what} failed`
     : `Rendered ${what} in ${((Date.now() - t0) / 1000).toFixed(0)} s${stillsWritten.length ? `: ${stillsWritten.length} picture${stillsWritten.length > 1 ? "s" : ""}` : ""}`,
   level: failed ? "fail" : "ok",
 });
+if (opt.json && !failed) {
+  const [first, last] = cfg.clip.span;
+  console.log(JSON.stringify({ path: `renders/${SPAN_FILE}`, span: [first / FPS, (last + 1) / FPS] }));
+}
 process.exit(failed ? 1 : 0);

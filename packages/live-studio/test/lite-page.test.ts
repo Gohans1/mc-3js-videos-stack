@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   buildLitePage,
@@ -35,6 +35,34 @@ const makeFixtureRoot = () => {
 };
 
 describe("lite-page standalone cached build", () => {
+  test.each([
+    "app/core/storage.ts",
+    "app/notes/compose-motion.ts",
+    "app/notes/FeedbackFields.tsx",
+    "app/notes/ai-score.ts",
+    "app/notes/NoteTimelinePosition.tsx",
+    "app/notes/NoteWorkTime.tsx",
+    "app/notes/note-card-meta.ts",
+    "src/bisect.mjs",
+    "src/linkage.mjs",
+    "src/main-track.mjs",
+    "src/note-operation.ts",
+    "src/note-state.mjs",
+    "src/note-thread.ts",
+    "src/note-work.ts",
+    "src/timing.mjs",
+  ])("invalidates the default Lite build when %s changes", (relativePath) => {
+    const { dir: studioDir } = makeFixtureRoot();
+    const source = join(studioDir, relativePath);
+    mkdirSync(join(studioDir, "app/lite"), { recursive: true });
+    mkdirSync(dirname(source), { recursive: true });
+    writeFileSync(source, "export const value = 5;");
+    const before = computeLiteSignature({ studioDir });
+
+    writeFileSync(source, "export const value = 10;");
+    expect(computeLiteSignature({ studioDir })).not.toBe(before);
+  });
+
   test("builds once with precompressed _lite assets, caches warm starts, and rebuilds when sources change", async () => {
     const { root, outDir } = makeFixtureRoot();
 

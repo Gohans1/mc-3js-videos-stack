@@ -85,6 +85,8 @@ test("a film draft's picture is its top at the film's ratio; a final or a video 
   assert.deepEqual(filmPicture(dir, "renders/draft_video.mp4"), { width: 36, height: 64 });
   assert.equal(filmPicture(dir, "renders/final_video.mp4"), null);
   assert.equal(filmPicture(dir, "draft_video.mp4"), null);
+  writeFileSync(join(dir, "package.json"), '\uFEFF{"live-studio":{"ratio":"9:16"}}');
+  assert.deepEqual(filmPicture(dir, "renders/draft_video.mp4"), { width: 36, height: 64 });
 });
 
 test("a joined draft's cuts are each chunk's own over its seconds, or none when a chunk recorded none", (t) => {

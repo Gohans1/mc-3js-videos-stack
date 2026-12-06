@@ -377,4 +377,20 @@ describe("compose-motion state & origin helpers", () => {
     assert.equal(cornerClamp.left, 380 - 320 - 8);
     assert.equal(cornerClamp.top, 300 - 220 - 8);
   });
+
+  test("keeps a composer beside the pin over a portrait frame when gutters are not preferred", () => {
+    const tapped = { x: 0.7, y: 0.35 };
+    const stageRect = { left: 380, top: 0, width: 360, height: 640 };
+    const card = computeStageComposerPos({
+      anchor: tapped,
+      stageRect,
+      viewSize: { width: 1120, height: 640 },
+      cardSize: { width: 320, height: 220 },
+      pinGap: 16,
+      preferGutter: false,
+    });
+    assert.equal(card.left, stageRect.left + tapped.x * stageRect.width - 16 - 320);
+    assert.ok(card.top <= tapped.y * stageRect.height);
+    assert.ok(card.top + 220 > tapped.y * stageRect.height);
+  });
 });

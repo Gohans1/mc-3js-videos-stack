@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "./src/file-json.ts";
 import { buildCliInvocation, CLI_COMMANDS } from "./src/cli-catalog.ts";
 import { cliArgs } from "./src/cli.mjs";
 
@@ -31,7 +32,7 @@ const GROUPS = [
       check:
         "validate film data offline after editing timelines, src/edit.json or pack/picks.json; inspect motion with render stills --check pops",
       at: "what the film has at one heard second, each with its file and row: shot, camera (optics), word, sounds, text, moving keys, notes",
-      find: "native/imported assets and code helpers; --kind face finds toon acting and marks, --kind object searches 3D, --kit searches Core Sound Kit",
+      find: "native/imported assets and code helpers; --kind face,particle,biome,recipe searches expressions and vanilla effects, climates and crafting; --kind object searches 3D; --kit searches Core Sound Kit",
       "assets:semantic":
         "incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
       asset:
@@ -43,6 +44,8 @@ const GROUPS = [
     {
       "voice:playground":
         "GenVoice casting, Project/Global archives, templates and section editing; --help then schema <command>; paid actions preview until --yes",
+      "voice:mobile":
+        "lightweight GenVoice TTS and playback on a phone; saves to the Global archive (bun run voice:mobile --help)",
       "voice:gen":
         "narration takes from ElevenLabs for src/edit.json takes (previews; spends credits only with --yes)",
       "voice:align":
@@ -50,7 +53,7 @@ const GROUPS = [
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
       "voice:assemble": "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
-      "voice:cues": "the heard second of every line, word and silent gap (--json for words)",
+      "voice:cues": "heard narration times and gaps (--json for words); --text-from-heard exports editable caption items",
     },
   ],
   [
@@ -68,7 +71,7 @@ const GROUPS = [
     "Look and review",
     {
       render:
-        "draft stills, clips, captions and posters; render final automatically checks for pops and foot slides before encoding; render stills --check pops:20,45 checks a range; prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
+        "draft stills, clips, captions and posters; optionally scan for pops and foot slides with render final --check-pops or render stills --check pops:20,45 for a range; prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
       sheet:
         "contact sheets; bare stills, vs (all renders/vs_still_*.jpg), overview [A-B[/N]] for a bounded picture map, frames TIMES for native evidence (--vs references/ref.mp4), or explicit image/glob grids; each new run has index.json",
       scenes:
@@ -91,15 +94,15 @@ const GROUPS = [
     "The creator's notes",
     {
       notes:
-        "the creator's open notes (up to 25; ID for one in full, --shot N, --sort, --limit, --no-lessons)",
-      note: 'answer one: bun run note done (requires --after <img> or --no-after "<reason>", optional --cam/--t custom view), ask, learned, or restore (--help)',
+        "the creator's full notes and replies, oldest first (15 per page; --help for combined topic, reference, video, score, state, and time filters)",
+      note: "claim a repair before work, then submit with done or return it with release (bun run note --help)",
     },
   ],
   [
     "Set up",
     {
       "new-film":
-        "create from templates/film, install dependencies, link vault and build picks: bun run new-film <name> [port]; prepared vault required",
+        "create from the 9:16 technique template, install dependencies, link vault and build picks: bun run new-film <name> [port] [--ratio 16:9]; prepared vault required",
       setup:
         "a new machine in one go: bun install, setup:vault, link (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault zips)",
       "pack:vault":
@@ -167,7 +170,7 @@ const argv = cliArgs(HELP, ["--json"], 1, process.argv.slice(2), {
 const asked = argv.find((a) => a !== "--json");
 const pkgFile = join(process.cwd(), "package.json");
 const scripts = existsSync(pkgFile)
-  ? (JSON.parse(readFileSync(pkgFile, "utf8")).scripts ?? {})
+  ? (parseFileJson(readFileSync(pkgFile, "utf8")).scripts ?? {})
   : {};
 const film = existsSync(join(process.cwd(), "src/scene.ts"));
 const scope = film ? "film" : "root";
@@ -301,7 +304,7 @@ out.push(
 if (film) {
   let conf = {};
   try {
-    conf = JSON.parse(readFileSync(pkgFile, "utf8"))["live-studio"] ?? {};
+    conf = parseFileJson(readFileSync(pkgFile, "utf8"))["live-studio"] ?? {};
   } catch {}
   const what = {
     soundTimeline: "sound: beds, sfx, narration, room reverb and 3D anchors",
@@ -318,7 +321,10 @@ if (film) {
       "CAPABILITIES.md",
       "full atlas of package exports (film-stage, film-kit, mc-actor, mc-assets, live-studio), shaders, physics and skills (shared: ../../templates/film/CAPABILITIES.md)",
     ],
-    ["src/scene.ts", "the film's code: buildScene, draw(t)"],
+    [
+      "src/scene.ts",
+      "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",
+    ],
     ["src/edit.json", "narration takes and script, voice warp, beats, the film's own settings"],
     ...Object.entries(what).flatMap(([k, about]) => (conf[k] ? [[conf[k], about]] : [])),
     [

@@ -74,6 +74,27 @@ export function nativeLane(project, conf, name, options = {}) {
   };
   const soundDurations = () =>
     Object.fromEntries((sound?.library() ?? []).map((it) => [it.name, it.seconds]));
+  const normalizeAudioTry = (primaryName, rawTry, durations) => {
+    if (rawTry === undefined) return undefined;
+    if (!Array.isArray(rawTry)) throw new Error("try must be an array of sound IDs");
+    const seen = new Set([primaryName]);
+    const cleaned = [];
+    const missing = [];
+    for (const raw of rawTry) {
+      if (typeof raw !== "string") throw new Error("try entries must be sound ID strings");
+      const alt = raw.trim();
+      if (!alt || seen.has(alt)) continue;
+      seen.add(alt);
+      if (!Object.hasOwn(durations, alt)) missing.push(alt);
+      else cleaned.push(alt);
+    }
+    if (missing.length) {
+      throw new Error(
+        `Unknown sound in try: ${missing.join(", ")}. Use exact sound IDs from bun run find or bun run sound:kit.`,
+      );
+    }
+    return cleaned.length ? cleaned : null;
+  };
   const map = (data, inverse = false, previous = null) => {
     if (name === "transitions") {
       const { clock, voiceWarp } = clockFor("picture", data.at(-1)?.t ?? 0);
@@ -139,16 +160,23 @@ export function nativeLane(project, conf, name, options = {}) {
     const data = map(current.data);
     data[list] ??= [];
     let item = { ...props, id };
-    if (name === "audio" && list === "sfx" && props.length === undefined) {
-      const clock = audioClock().forClip(item, list, current.data),
-        durations = soundDurations();
-      if (!Number.isFinite(durations[props.name]))
-        throw new Error(`Cannot determine waveform duration for ${props.name}`);
-      const seed = { ...item, at: clock.sourceAt(props.at, "after") };
-      item = {
-        ...mapTimeline("sound", { beds: [], sfx: [seed] }, clock, false, null, durations).sfx[0],
-        ...item,
-      };
+    if (name === "audio") {
+      const durations = soundDurations();
+      if (item.try !== undefined) {
+        const cleanedTry = normalizeAudioTry(item.name, item.try, durations);
+        if (cleanedTry) item.try = cleanedTry;
+        else delete item.try;
+      }
+      if (list === "sfx" && props.length === undefined) {
+        const clock = audioClock().forClip(item, list, current.data);
+        if (!Number.isFinite(durations[props.name]))
+          throw new Error(`Cannot determine waveform duration for ${props.name}`);
+        const seed = { ...item, at: clock.sourceAt(props.at, "after") };
+        item = {
+          ...mapTimeline("sound", { beds: [], sfx: [seed] }, clock, false, null, durations).sfx[0],
+          ...item,
+        };
+      }
     }
     data[list].push({
       ...(spec.clock &&
@@ -194,11 +222,26 @@ export function nativeLane(project, conf, name, options = {}) {
       items = data[list],
       matches = (it, i) => String(it.id ?? i) === row;
     if (!items?.some(matches)) throw new Error(`No ${name} item ${id}`);
+    const audioDurations =
+      name === "audio" && !remove && (patch.try !== undefined || patch.name !== undefined)
+        ? soundDurations()
+        : null;
     data[list] = remove
       ? items.filter((it, i) => !matches(it, i))
-      : items.map((it, i) =>
-          matches(it, i) ? { ...it, ...patch, ...(it.id && { id: it.id }) } : it,
-        );
+      : items.map((it, i) => {
+          if (!matches(it, i)) return it;
+          const next = { ...it, ...patch, ...(it.id && { id: it.id }) };
+          if (audioDurations && (patch.try !== undefined || next.try !== undefined)) {
+            const cleanedTry = normalizeAudioTry(
+              next.name,
+              patch.try !== undefined ? patch.try : next.try,
+              audioDurations,
+            );
+            if (cleanedTry) next.try = cleanedTry;
+            else delete next.try;
+          }
+          return next;
+        });
     const source = map(data, true, current.data);
     checkAudioTimes(data, source);
     return {

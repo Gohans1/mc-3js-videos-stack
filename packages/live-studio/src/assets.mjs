@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { expandTemplate } from "../../film-stage/src/openfilm-recipes.ts";
 import { NATIVE_LANES, nativeLane, placeTransition } from "./asset-timelines.mjs";
 import { PicksFile, PlacedTimeline } from "./contract.ts";
@@ -151,12 +152,12 @@ export function openAssets(project, conf, options = {}) {
     const placedRel = placedRelOf(conf);
     const placedAbs = join(project, placedRel);
     if (existsSync(placedAbs)) {
-      PlacedTimeline.parse(JSON.parse(readFileSync(placedAbs, "utf8")));
+      PlacedTimeline.parse(parseFileJson(readFileSync(placedAbs, "utf8")));
       files.push(placedAbs);
     }
     const picksAbs = join(project, "pack/picks.json");
     if (existsSync(picksAbs)) {
-      PicksFile.parse(JSON.parse(readFileSync(picksAbs, "utf8")));
+      PicksFile.parse(parseFileJson(readFileSync(picksAbs, "utf8")));
       files.push(picksAbs);
     }
     return { valid: true, files };

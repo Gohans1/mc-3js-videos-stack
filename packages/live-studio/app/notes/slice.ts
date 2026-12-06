@@ -1,5 +1,10 @@
+import type { NoteFeedback } from "../../src/note-feedback";
+import type { NoteReview } from "../../src/note-review";
+import type { NoteWork } from "../../src/note-work";
 import type { NoteCompareSource } from "../picture/compare-video-model";
+import { EMPTY_FEEDBACK } from "./feedback";
 import type { NoteFreeView } from "./note-card-meta";
+import type { NoteMetadataFilter } from "./note-filter";
 import type { NoteView } from "./note-views-model";
 
 export interface Pin {
@@ -10,6 +15,9 @@ export interface Pin {
 }
 export interface Fix {
   what: string;
+  rating?: number;
+  work?: NoteWork;
+  review?: NoteReview;
   checkpoint?: string;
   at: string;
   ask?: boolean;
@@ -24,18 +32,18 @@ export interface Fix {
     wave?: number;
   };
 }
-export type NoteState = "open" | "check" | "done";
+export type NoteState = "open" | "fixing" | "check" | "done";
 export interface Remember {
   scope: "film" | "all";
   at: string;
 }
-export interface Note {
+export interface Note extends NoteFeedback {
   id: string;
   at: string;
   t: number;
   time: string;
   frame: number;
-  shot: number;
+  shot: number | null;
   shotName?: string;
   srcT?: number;
   text: string;
@@ -47,7 +55,9 @@ export interface Note {
   img?: string;
   fixes?: Fix[];
   state?: NoteState;
+  claimedAt?: string;
   asks?: { text: string; at: string }[];
+  _appliedOperations?: string[];
   edits?: { at?: string; was: string }[];
   approved?: string;
   remember?: Remember;
@@ -72,7 +82,7 @@ export interface StageAnchor {
 export interface ComposeCreate {
   kind: "create";
   t: number;
-  shot: number;
+  shot: number | null;
   shotName: string;
   pin: Pin | null;
   anchor?: StageAnchor;
@@ -87,7 +97,7 @@ export interface ComposeEdit {
   time: string;
   original: string;
   t: number;
-  shot: number;
+  shot: number | null;
   shotName: string;
   pin: null;
   resume: boolean;
@@ -164,7 +174,7 @@ export const normalizeStoredCompose = (raw: unknown): Compose | null => {
   if (
     typeof c.t !== "number" ||
     !Number.isFinite(c.t) ||
-    typeof c.shot !== "number" ||
+    (typeof c.shot !== "number" && c.shot !== null) ||
     !Number.isFinite(c.shot)
   )
     return null;
@@ -221,8 +231,20 @@ export type NoteSort = "film" | "activity" | "newest" | "oldest";
 
 export type NoteComposeState =
   | { status: "closed" }
-  | { status: "create-editing"; compose: ComposeCreate; draft: string; refs: RefPic[] }
-  | { status: "create-saving"; compose: ComposeCreate; draft: string; refs: RefPic[] }
+  | {
+      status: "create-editing";
+      compose: ComposeCreate;
+      draft: string;
+      refs: RefPic[];
+      feedback?: NoteFeedback;
+    }
+  | {
+      status: "create-saving";
+      compose: ComposeCreate;
+      draft: string;
+      refs: RefPic[];
+      feedback?: NoteFeedback;
+    }
   | { status: "edit-editing"; compose: ComposeEdit; draft: string }
   | { status: "edit-saving"; compose: ComposeEdit; draft: string };
 
@@ -237,6 +259,11 @@ export const noteSavingOf = (s: { composeState: NoteComposeState }): boolean =>
 export const noteDraftOf = (s: { composeState: NoteComposeState }): string =>
   s.composeState.status === "closed" ? "" : s.composeState.draft;
 
+export const noteFeedbackOf = (s: { composeState: NoteComposeState }): NoteFeedback =>
+  s.composeState.status === "create-editing" || s.composeState.status === "create-saving"
+    ? (s.composeState.feedback ?? EMPTY_FEEDBACK)
+    : EMPTY_FEEDBACK;
+
 export const noteRefsOf = (s: { composeState: NoteComposeState }): readonly RefPic[] =>
   s.composeState.status === "create-editing" || s.composeState.status === "create-saving"
     ? s.composeState.refs
@@ -246,6 +273,7 @@ export interface NotesSlice {
   noteReturn: {
     at: number;
     clock: import("../../src/timing.mjs").TimingClock;
+    proof?: { noteId: string; at: number };
     free?: boolean;
     view?: NoteFreeView;
     compareVideo?: { on: boolean; path: string | null };
@@ -254,12 +282,14 @@ export interface NotesSlice {
   notes: Note[];
   noteSearch: string;
   noteStatus: NoteStatusFilter;
+  noteMetadataFilter: NoteMetadataFilter;
+  notePanelTarget: { id: string } | null;
   noteScope: NoteScope;
   noteShot: number | null;
   noteFacets: NoteFacet[];
   noteSort: NoteSort;
   noteView: NoteView;
-  saved: "busy" | "fail" | null;
+  saved: "busy" | "fail" | "pending" | null;
   composeState: NoteComposeState;
   replyDrafts: ReadonlyMap<string, string>;
   nearNote: string | null;
@@ -276,6 +306,8 @@ export const notesSlice: NotesSlice = {
   notes: [],
   noteSearch: "",
   noteStatus: "all",
+  noteMetadataFilter: {},
+  notePanelTarget: null,
   noteScope: "all",
   noteShot: null,
   noteFacets: [],

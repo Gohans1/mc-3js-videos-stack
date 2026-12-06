@@ -11,7 +11,7 @@ Voice Playground stores takes and templates in the repo's or film's voice/playgr
 | Standalone             | At the root pass --project films/<name>; older films without a script can run bun ../../scripts/voice/playground.mjs                                      |
 | Complete configuration | --input-file FILE accepts JSON; --json returns structured results; each command's --help points onward                                                    |
 | Generate voice         | generate tts, generate dialogue, generate voice-changer and transcribe send only with --yes; unavailable price information remains unknown                |
-| Edit audio regions     | region info gives waveform/actual word times; region preview exports a free preview, region edit saves a new version                                      |
+| Edit audio regions     | region info gives waveform/actual word times; region preview exports a free preview, region edit saves a new version. In Studio, drag to trim, zoom the waveform and spectrogram together, and loop the exact selected section. |
 | UI word selection      | Word range selects first then last word; Adjust these edits restores source parameters and the timeline names the active version                          |
 | Regenerate a sentence  | region edit in regenerate mode generates only replacement speech; realign with transcribe or voice:align because prior word/subtitle timing is removed    |
 | Choose/revert          | versions list reads history; film use selects any version, preserves old audio and updates the Phrase Brick, while film alternatives only adds candidates |
@@ -77,6 +77,8 @@ My voices creates MiniMax voices from samples the creator has permission to use,
 
 Library names are local labels; retry reuses the original submitted sample and settings. Unknown GenVoice fees remain unknown; while Studio stays open, readiness notifications continue after My voices closes.
 
+GenVoice can acknowledge a retry before history shows its new preview. Refresh the saved voice to confirm the new preview and fee before retrying again.
+
 ## Dubbing
 
 Save and probe an audio/video source before approving GenVoice's 50 credits per source second; source limits are 2 GB and 2.5 hours. English/Vietnamese are the primary workflow, while the CLI accepts documented provider languages.
@@ -92,6 +94,24 @@ Save and probe an audio/video source before approving GenVoice's 50 credits per 
 | Export        | dubbing export-source SOURCE_ID --out FILE exports staged uploads; items export ITEM_ID with format source/result/audio/srt streams archived media, including Cloud imports and Global copies                     |
 
 A final native upload session is consumed even if completion fails; review the saved attempt and cloud history before paying again. API access does not establish commercial rights or cloud retention.
+
+An active upload belongs to one Studio process. After interruption, resume the saved job to reuse its confirmed chunks. If completion was already sent, link its existing cloud task instead. Studio checks the task identity, available source name and settings, and existing paid-job owner before binding a lost submission. A linked task that is still running is tracked until the result can be saved. A saved task ID prevents another upload submission for the job.
+
+Resume a staged file with its original bytes. Studio verifies already received chunks before accepting the remaining bytes. Start a new source if the file has changed.
+
+Studio watches processing imports and resumes observation of saved processing jobs at startup. Use dubbing refresh to check an individual job explicitly. Observation and recovery do not repeat a paid submission.
+
+An unresolved Dubbing retry or interrupted archive for the current provider attempt blocks another paid retry across Project and Global. Refresh the current attempt to recover its result and downloads. Older attempts retain their history and fees, and a rejected payment leaves the existing cloud result available. Reopen a moved project if Studio cannot resolve a legacy task link.
+
+Deleting a local recording preserves its job and cloud history. Run dubbing import with taskId in the JSON input to restore the same result while it is available. Use dubbing info to inspect an archive_removed job. Waiting or resuming returns an error until a recording is available.
+
+Resume retries only through their saved request identity. If no attempt matches, use dubbing list/info to find the job. Resume never submits another paid retry. Resume can repeat a free link whose requested cloud task has yet to be bound.
+
+After a recording is published, refreshing its interrupted job restores the published version with its existing files and fee. A partial download resumes only when its resource, validator and byte range can be verified. Studio checks saved file sizes before reusing them and restarts the free download when needed. If Cloud denies access to an optional original or subtitles, import preserves the valid dubbed recording and lists the unavailable assets in the job. Archive media keeps the provider bytes and uses the detected file format. Reusing an archived audio format outside the native upload formats stages a separate WAV copy.
+
+A timeout from a paid request leaves its outcome uncertain. Refresh the saved job before retrying. Cloud deletion and paid retry share a claim for each task. If deletion is interrupted, run the same delete again to confirm the outcome.
+
+A legacy retry stays pending until history shows a new result. An estimated fee or a timestamp appearing for the first time provides insufficient confirmation.
 
 ## Studio playground
 
@@ -123,6 +143,12 @@ bun run voice:cues                           # the heard second of every line, w
 Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
 
 A Phrase Brick moved by hand in the studio is kept by `voice:assemble`; `--clips` rewrites it.
+
+To split an already aligned narration, run `voice:assemble --clips` once. Use `bun run collab read sound` and `bun run collab write sound <file>` to lay several Phrase Bricks over the same `full_voice.wav`: `start` is the source second, `at` the audio-lane second, `length` the played duration, and `rate` the playback rate. `voice:cues --json` reports the words after the clip trims, rates and timeline changes, so the bricks need no new audio files or ASR pass.
+
+To align audition WAVs before adding them to `edit.json`, use the interpreter configured in `WHISPERX_PYTHON`. From the repo root, run `<whisperx-python> scripts/voice/words.py --lang en <candidate.wav>`. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
+
+For imported voice clips, align a voice-only mix from heard second 0 with the same worker. It writes `mix.wav.words.json` with `words[].{w,s,e}`. Run `bun run voice:cues --text-from-heard <mix.wav.words.json>` from the film to get caption items mapped to the text layer, with the `zack-d-films` preset on each item. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
 
 ## Reading pace
 

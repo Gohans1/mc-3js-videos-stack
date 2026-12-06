@@ -17,6 +17,8 @@ export type {
 export const COMPARE_VIDEO_EXTS: Set<string>;
 export function isSkippedRenderDir(name: string): boolean;
 export function isValidCompareVideoPath(rawPath: string | null | undefined): boolean;
+export function isCompareChunkInputPath(path: string | null | undefined): boolean;
+export function isCompareInputPath(path: string | null | undefined): boolean;
 export function classifyCompareVideo(relPath: string): CompareVideoCategory;
 export function defaultCompareLayout(
   category: CompareVideoCategory,

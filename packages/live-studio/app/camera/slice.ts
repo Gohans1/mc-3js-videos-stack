@@ -36,6 +36,7 @@ export interface CameraSlice {
   layerPicks: string[];
   layersSaved: SaveState;
   cam: boolean;
+  cameraTrackLocked: boolean;
   camKey: number | null;
   camPicks: number[];
   shotPick: number | null;
@@ -58,6 +59,7 @@ export const cameraSlice: CameraSlice = {
   layerPicks: [],
   layersSaved: null,
   cam: false,
+  cameraTrackLocked: true,
   camKey: null,
   camPicks: [],
   shotPick: null,

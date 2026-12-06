@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "id": "jev_77d58d93ffb9",
+      "cacheKey": "5d7ad937662c2cec452b5e2cc0728d43174066ba",
+      "query": "fast cinematic transition whoosh",
+      "scope": {
+        "mode": "kit",
+        "kitTab": "core",
+        "kitCategory": "whoosh",
+        "label": "Core Kit · Whoosh"
+      },
+      "scanMode": "full",
+      "limit": 30,
+      "createdAt": "2026-12-02T07:21:32.892Z",
+      "createdAtMs": 1796196092892,
+      "expiresAtMs": 1798788092892,
+      "pinned": false,
+      "pinnedAt": null,
+      "stats": {
+        "totalInScope": 11,
+        "uniqueCandidates": 11,
+        "candidatesScanned": 11,
+        "apiCalls": 2,
+        "routeUsed": "OpenCode Zen free",
+        "modelUsed": "jev-1.13-free",
+        "reportedCostUsd": 0,
+        "inputTokens": 2017,
+        "outputTokens": 255,
+        "durationMs": 5584
+      },
+      "results": [
+        {
+          "rank": 1,
+          "id": "import-sfx-biww-short-whoosh-swipe-sound-effect-78c87c21cfbe3bb8555542c4",
+          "title": "biww-short-whoosh-swipe-sound-effect-561941",
+          "kind": "sfx",
+          "category": "imported",
+          "source": "imported",
+          "seconds": 0.912,
+          "variantCount": 1,
+          "fit": 0.8,
+          "vote": 0.22,
+          "score": 80,
+          "tier": "high"
+        },
+        {
+          "rank": 2,
+          "id": "mixkit-1491",
+          "title": "Arrow whoosh",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "mixkit",
+          "seconds": 1.099,
+          "variantCount": 1,
+          "fit": 0.77,
+          "vote": 0.13,
+          "score": 77,
+          "tier": "high"
+        },
+        {
+          "rank": 3,
+          "id": "son-15-fencing-foil-swoosh-roomambience-lively-quick-aggressive",
+          "title": "Fencing foil, swoosh, roomambience, lively, quick, aggressive",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "sonniss",
+          "seconds": 0.8,
+          "variantCount": 1,
+          "fit": 0.73,
+          "vote": 0.22,
+          "score": 73,
+          "tier": "high"
+        },
+        {
+          "rank": 4,
+          "id": "son-16-swoosh-rope-whip-075",
+          "title": "Swoosh rope whip",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "sonniss",
+          "seconds": 0.999,
+          "variantCount": 1,
+          "fit": 0.61,
+          "vote": 0.13,
+          "score": 61,
+          "tier": "medium"
+        },
+        {
+          "rank": 5,
+          "id": "mc-immersive-aircraft-woosh",
+          "title": "Woosh",
+          "kind": "mc",
+          "category": "vehicles",
+          "source": "immersive-aircraft",
+          "seconds": 0.596,
+          "variantCount": 1,
+          "fit": 0.51,
+          "vote": 0.03,
+          "score": 51,
+          "tier": "medium"
+        },
+        {
+          "rank": 6,
+          "id": "fs-427979",
+          "title": "Short Whoosh, 13x",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "freesound",
+          "seconds": 14.316,
+          "variantCount": 1,
+          "fit": 0.49,
+          "vote": 0.25,
+          "score": 49,
+          "tier": "medium"
+        },
+        {
+          "rank": 7,
+          "id": "son-19-swipes-and-whooshes-broom-long-stick-slow-and-long-swings-stereo-ortf-8040-take-1",
+          "title": "Swipes and whooshes broom long stick slow and long swings",
+          "family": "son-19-swipes-and-whooshes-broom-long-stick-slow-and-long-swings-stereo-ortf",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "sonniss",
+          "seconds": 0.69,
+          "variantCount": 1,
+          "fit": 0.26,
+          "vote": 0.01,
+          "score": 26,
+          "tier": "low"
+        },
+        {
+          "rank": 8,
+          "id": "son-19-swipes-and-whooshes-tshirt-fast-and-short-swings-stereo-ortf-8040",
+          "title": "Swipes and whooshes tshirt fast and short swings",
+          "kind": "sfx",
+          "category": "transitions",
+          "source": "sonniss",
+          "seconds": 15.981,
+          "variantCount": 1,
+          "fit": 0.14,
+          "vote": 0.01,
+          "score": 14,
+          "tier": "low"
+        }
+      ]
+    }
+  ]
+}

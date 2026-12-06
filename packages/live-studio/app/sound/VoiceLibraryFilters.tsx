@@ -99,10 +99,12 @@ export function VoiceFilterMenu({
   filters,
   facets,
   onChange,
+  onOpenChange,
 }: {
   filters: VoiceFilters;
   facets: VoiceFacetSummary;
   onChange: (next: VoiceFilters) => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const active = hasActiveVoiceFilters(filters) || filters.sort !== DEFAULT_VOICE_FILTERS.sort;
   const set = <K extends keyof VoiceFilters>(key: K, val: VoiceFilters[K]) =>
@@ -134,6 +136,7 @@ export function VoiceFilterMenu({
       onOpenChange={(open, { event }) => {
         if (open) setKeyboardOpen(!(event instanceof MouseEvent) || event.detail === 0);
         setMenuOpen(open);
+        onOpenChange?.(open);
       }}
     >
       <DropdownMenuTrigger

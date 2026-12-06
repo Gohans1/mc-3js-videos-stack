@@ -14,11 +14,60 @@ const GLTF_LIBS = {
   },
   ual2: { file: "motion/ual2/UAL2_Standard.glb", buffers: [] as string[], names: UE },
 };
+let activeClipLoads = 0;
+let inFlightSources = 0;
+let releaseRequested = false;
+let releaseTimer = null;
+
+const cancelSourceRelease = () => {
+  if (releaseTimer !== null) {
+    clearTimeout(releaseTimer);
+    releaseTimer = null;
+  }
+};
+const releaseSources = () => {
+  releaseTimer = null;
+  if (activeClipLoads > 0 || inFlightSources > 0) return;
+  releaseRequested = false;
+  gltfs.clear();
+  libFileSets.clear();
+  mixamoFiles.clear();
+};
+const scheduleSourceRelease = () => {
+  if (!releaseRequested || activeClipLoads > 0 || inFlightSources > 0 || releaseTimer !== null) {
+    return;
+  }
+  releaseTimer = setTimeout(releaseSources, 0);
+  releaseTimer.unref?.();
+};
+const beginClipLoad = () => {
+  activeClipLoads++;
+  releaseRequested = false;
+  cancelSourceRelease();
+};
+const endClipLoad = () => {
+  activeClipLoads--;
+  if (activeClipLoads === 0) {
+    releaseRequested = true;
+    scheduleSourceRelease();
+  }
+};
 const cachedLoad = (cache, key, load) => {
   if (!cache.has(key)) {
+    inFlightSources++;
     const pending = load();
     cache.set(key, pending);
-    pending.catch(() => cache.delete(key));
+    pending.then(
+      () => {
+        inFlightSources--;
+        if (releaseRequested) scheduleSourceRelease();
+      },
+      () => {
+        if (cache.get(key) === pending) cache.delete(key);
+        inFlightSources--;
+        if (releaseRequested) scheduleSourceRelease();
+      },
+    );
   }
   return cache.get(key);
 };
@@ -211,7 +260,12 @@ const parseGltf = async (file, [main, ...buffers]) => {
 };
 
 export async function loadClip(ref, player, fps = 60) {
-  return clipOf(bakeKept(await loadSource(ref), player, fps));
+  beginClipLoad();
+  try {
+    return clipOf(bakeKept(await loadSource(ref), player, fps));
+  } finally {
+    endClipLoad();
+  }
 }
 function bakeKept({ root, names, clip }, player, fps) {
   const rt = retargeter(skeletonSource(root, names), player);
@@ -260,42 +314,47 @@ export async function loadClips(refs, player, fps = 60) {
   if (!cache) playerClipPromises.set(player, (cache = new Map()));
   const missing = unique.filter((ref) => !cache.has(`${fps}\0${ref}`));
   if (missing.length) {
+    beginClipLoad();
     const batch = (async () => {
-      const files = Array.from({ length: missing.length }),
-        getFiles = (i) => (files[i] ??= clipFiles(missing[i])),
-        store = storeFor(player, fps);
-      const found = missing.map((ref, i) =>
-        store.then((s) => s?.get(ref, () => getFiles(i)) ?? null),
-      );
-      const sources = missing.map(async (ref, i) =>
-        (await found[i]) ? null : loadSource(ref, getFiles(i)),
-      );
-      for (const p of sources) p.catch(() => {});
-      const loaded = missing.map(async (_ref, i) => {
-        const hit = await found[i];
-        return hit
-          ? { hit: true, k: hit.data, key: hit.key }
-          : { hit: false, src: await sources[i] };
-      });
-      const kept = await store;
-      const out = {};
-      let lastHit = null;
-      for (const [i, ref] of missing.entries()) {
-        const item = await loaded[i];
-        let k;
-        if (item.hit) {
-          k = item.k;
-          lastHit = k.last;
-        } else {
-          k = bakeKept(item.src, player, fps);
-          kept?.put(ref, k);
-          lastHit = null;
+      try {
+        const files = Array.from({ length: missing.length }),
+          getFiles = (i) => (files[i] ??= clipFiles(missing[i])),
+          store = storeFor(player, fps);
+        const found = missing.map((ref, i) =>
+          store.then((s) => s?.get(ref, () => getFiles(i)) ?? null),
+        );
+        const sources = missing.map(async (ref, i) =>
+          (await found[i]) ? null : loadSource(ref, getFiles(i)),
+        );
+        for (const p of sources) p.catch(() => {});
+        const loaded = missing.map(async (_ref, i) => {
+          const hit = await found[i];
+          return hit
+            ? { hit: true, k: hit.data, key: hit.key }
+            : { hit: false, src: await sources[i] };
+        });
+        const kept = await store;
+        const out = {};
+        let lastHit = null;
+        for (const [i, ref] of missing.entries()) {
+          const item = await loaded[i];
+          let k;
+          if (item.hit) {
+            k = item.k;
+            lastHit = k.last;
+          } else {
+            k = bakeKept(item.src, player, fps);
+            kept?.put(ref, k);
+            lastHit = null;
+          }
+          out[ref] = clipOf(k, item.key ?? kept?.keyOf(ref) ?? null);
         }
-        out[ref] = clipOf(k, item.key ?? kept?.keyOf(ref) ?? null);
+        if (lastHit) leaveAsBaked(player, lastHit);
+        await kept?.flush();
+        return out;
+      } finally {
+        endClipLoad();
       }
-      if (lastHit) leaveAsBaked(player, lastHit);
-      await kept?.flush();
-      return out;
     })();
     for (const ref of missing) {
       const key = `${fps}\0${ref}`;

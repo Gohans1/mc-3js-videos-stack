@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STUDIO } from "../src/film.mjs";
+import { Edit } from "../src/contract.ts";
+import { heardLength, STUDIO } from "../src/film.mjs";
 import { compileLayerTiming } from "../src/layer-timing.mjs";
 import {
   fallbackTimingDuration,
@@ -15,8 +16,49 @@ import {
   textCheckSample,
 } from "../src/readable.mjs";
 import { frameVisible } from "../src/timing.mjs";
+import { openTimelineFile } from "../src/timeline_file.mjs";
 
 const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
+
+test("a Windows UTF-8 BOM does not hide the film clock or invalidate timeline JSON", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-check-bom-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  const edit = join(dir, "src/edit.json");
+  const contents = `\uFEFF${JSON.stringify({ ...JSON.parse(readFileSync(edit, "utf8")), end: 30 })}`;
+  writeFileSync(edit, contents);
+  writeFileSync(join(dir, "package.json"), '\uFEFF{"live-studio":{}}');
+  writeFileSync(join(dir, "src/extra.json"), '\uFEFF{"camera":"sảnh"}');
+
+  const result = spawnSync("bun", [CHECK, "--json"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const saved = openTimelineFile(dir, "src/edit.json", Edit).read().data;
+  assert.equal(saved.end, 30);
+  assert.equal(heardLength(dir, {}).film, 30);
+  assert.equal(readFileSync(edit, "utf8"), contents);
+});
+
+test("a new film can start with an empty face track for a different cast", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-check-template-face-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  const template = JSON.parse(readFileSync(join(STUDIO, "../../templates/film/package.json"), "utf8"));
+  const conf = template["live-studio"];
+  mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  writeFileSync(join(dir, "src/timeline/face.json"), '{"hero":[]}');
+  writeFileSync(join(dir, "package.json"), JSON.stringify({
+    "live-studio": {
+      keyFiles: { "src/timeline/face.json": conf.keyFiles["src/timeline/face.json"] },
+      requiredKeyRows: conf.requiredKeyRows,
+    },
+  }));
+  const result = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 15000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
 
 test("check finds what the studio would refuse, offline: a broken timeline file and a sound name no folder has", (t) => {
   const root = mkdtempSync(join(tmpdir(), "studio-check-"));
@@ -184,6 +226,7 @@ test("a key of the film's own near a studio key (uid by id, top by to, ot by to,
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         { kind: "text", text: "HI", from: 0, to: 3, uid: 1, top: 2, ot: 3, laces: 4, colr: "#fff" },
       ],
@@ -345,6 +388,7 @@ test("a misspelt key on a shot, a text item or an adjustment layer is named as a
     { t: 2, name: "b", tranistion: { fx: "dissolve", len: 0.5 }, mood: "calm" },
   ]);
   put("text.json", {
+    preset: "zack-d-films",
     items: [{ kind: "text", text: "HI", from: 0, to: 3, colr: "#fff", in: { fx: "fade", lne: 1 } }],
   });
   put("adjust.json", {
@@ -695,7 +739,10 @@ test("check says many captions too brief to read in one line, naming the first t
       to: n + 1.4,
     }));
     items.push({ kind: "text", text: "tiny", size: 24, from: 8, to: 9.5 });
-    writeFileSync(join(dir, "src/timeline/text.json"), JSON.stringify({ items }));
+    writeFileSync(
+      join(dir, "src/timeline/text.json"),
+      JSON.stringify({ preset: "zack-d-films", items }),
+    );
     const run = (args) =>
       spawnSync("bun", [CHECK, ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
     const text = run([]),
@@ -734,6 +781,7 @@ test("check warns of text shown too briefly to read and text too small for a pho
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         {
           kind: "text",
@@ -784,6 +832,7 @@ test("text hidden, or on a hidden track, is never judged for reading", (t) => {
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       tracks: { 1: { hidden: true } },
       items: [tiny({ hidden: true }), tiny({ track: 1 }), tiny({ track: 0 })],
     }),
@@ -908,6 +957,7 @@ test("text the edit cuts out whole is never on screen, so it is no text too brie
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         { kind: "text", text: "CUT AWAY", from: 2, to: 4 },
         { kind: "text", text: "HALF OF ME IS CUT AWAY", from: 4.5, to: 6 },
@@ -1024,7 +1074,10 @@ test("text too small for a phone is named even when the film's length is not in 
   );
   writeFileSync(
     join(dir, "src/timeline/text.json"),
-    JSON.stringify({ items: [{ kind: "text", text: "Day 3", size: 24, from: 4, to: 7 }] }),
+    JSON.stringify({
+      preset: "zack-d-films",
+      items: [{ kind: "text", text: "Day 3", size: 24, from: 4, to: 7 }],
+    }),
   );
   const r = spawnSync("bun", [CHECK], { cwd: dir, encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -1081,6 +1134,7 @@ test("text placed after the film ends is named, as a sound there is: never on sc
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         { kind: "text", text: "Day 3", size: 56, from: 2, to: 5 },
         { kind: "text", text: "THE END", size: 56, from: 20, to: 23 },
@@ -1097,6 +1151,7 @@ test("text placed after the film ends is named, as a sound there is: never on sc
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       tracks: { 1: { hidden: true } },
       items: [{ kind: "text", text: "THE END", size: 56, from: 20, to: 23, track: 1 }],
     }),
@@ -1130,7 +1185,10 @@ test("text the film's end cuts off is read only until the end, its Out as far as
     join(dir, "package.json"),
     JSON.stringify({ "live-studio": { textTimeline: "src/timeline/text.json" } }),
   );
-  writeFileSync(join(dir, "src/timeline/text.json"), JSON.stringify({ items: [it] }));
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({ preset: "zack-d-films", items: [it] }),
+  );
   const r = spawnSync("bun", [CHECK], { cwd: dir, encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(
@@ -1408,6 +1466,7 @@ test("Round 16: choices.json precedence & validation, mix.py sound_choices fallb
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         {
           kind: "text",
@@ -1438,6 +1497,7 @@ test("Round 16: choices.json precedence & validation, mix.py sound_choices fallb
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         {
           kind: "text",
@@ -1541,7 +1601,10 @@ test("Round 18: text checks respect unlinked textClock.duration, blank freeze ga
   );
   writeFileSync(
     join(dir, "src/timeline/text.json"),
-    JSON.stringify({ items: [{ kind: "text", text: "Late text", size: 56, from: 6.5, to: 8 }] }),
+    JSON.stringify({
+      preset: "zack-d-films",
+      items: [{ kind: "text", text: "Late text", size: 56, from: 6.5, to: 8 }],
+    }),
   );
   const shortTextCheck = spawnSync("bun", [CHECK], { cwd: dir, encoding: "utf8", timeout: 60000 });
   assert.equal(shortTextCheck.status, 1, shortTextCheck.stdout + shortTextCheck.stderr);
@@ -1570,6 +1633,7 @@ test("Round 18: text checks respect unlinked textClock.duration, blank freeze ga
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         {
           kind: "text",
@@ -1633,7 +1697,10 @@ test("Round 19: check handles tail cuts without false fails, catches post-cut so
   );
   writeFileSync(
     join(dir, "src/timeline/text.json"),
-    JSON.stringify({ items: [{ kind: "text", text: "CUT WHOLE", size: 56, from: 8.5, to: 9.5 }] }),
+    JSON.stringify({
+      preset: "zack-d-films",
+      items: [{ kind: "text", text: "CUT WHOLE", size: 56, from: 8.5, to: 9.5 }],
+    }),
   );
   writeFileSync(
     join(dir, "src/timeline/custom_audio.json"),
@@ -2145,6 +2212,7 @@ test("overlapping same-track captions at the same position warn; touching handof
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       tracks: { 0: { name: "captions" }, 1: { name: "banner" } },
       items: [
         { kind: "text", text: "First line", from: 0, to: 2.05, x: 0.5, y: 0.8, size: 72, track: 0 },
@@ -2226,7 +2294,6 @@ test("check redirects render sub-checks, validates text presets/defaults/unknown
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
       preset: "zack-d-films",
-      defaults: { color: "#FFFFFF" },
       items: [
         { from: 0, to: 1.5, text: "it was strange" },
         {
@@ -2234,18 +2301,69 @@ test("check redirects render sub-checks, validates text presets/defaults/unknown
           to: 3.0,
           y: 0.784,
           text: "under the bed",
-          font: "missing-font",
           preset: "no-such-preset",
         },
       ],
     }),
   );
+  const badRes = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 60000 });
+  assert.equal(badRes.status, 1, badRes.stdout + badRes.stderr);
+  assert.match(
+    (JSON.parse(badRes.stdout).problems ?? []).map((p) => p.issue).join("\n"),
+    /zack-d-films/,
+  );
+
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({
+      preset: "zack-d-films",
+      defaults: { color: "#FFFFFF" },
+      items: [{ from: 0, to: 1.5, text: "it was strange", font: "manrope" }],
+    }),
+  );
+  const overrideRes = spawnSync("bun", [CHECK, "--json"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.equal(overrideRes.status, 1, overrideRes.stdout + overrideRes.stderr);
+  const overrideProbs = (JSON.parse(overrideRes.stdout).problems ?? [])
+    .map((p) => p.issue)
+    .join("\n");
+  assert.match(overrideProbs, /cannot override "color"/);
+  assert.match(overrideProbs, /cannot override "font"/);
+
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({
+      items: [{ kind: "text", from: 0, to: 1.5, text: "raw subtitle without preset" }],
+    }),
+  );
+  const missingPresetRes = spawnSync("bun", [CHECK, "--json"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.equal(missingPresetRes.status, 1, missingPresetRes.stdout + missingPresetRes.stderr);
+  assert.match(
+    (JSON.parse(missingPresetRes.stdout).problems ?? []).map((p) => p.issue).join("\n"),
+    /screen-space text must use a built-in preset/,
+  );
+
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({
+      preset: "zack-d-films",
+      items: [
+        { from: 0, to: 1.5, text: "it was strange" },
+        { from: 1.4, to: 3.0, y: 0.784, text: "under the bed" },
+        { kind: "text", preset: null, from: 3.2, to: 4.5, y: 0.2, text: "LABEL", font: "missing-font" },
+      ],
+    }),
+  );
   const res = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 60000 });
-  assert.equal(res.status, 1, res.stdout + res.stderr);
-  const report = JSON.parse(res.stdout);
-  const probs = (report.problems ?? []).map((p) => p.issue).join("\n");
-  const warns = (report.warnings ?? []).join("\n");
-  assert.match(probs, /no text preset has that name/);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const warns = (JSON.parse(res.stdout).warnings ?? []).join("\n");
   assert.match(warns, /overlap by 0\.100 s/);
   assert.match(warns, /unknown built-in font/);
 
@@ -2253,9 +2371,9 @@ test("check redirects render sub-checks, validates text presets/defaults/unknown
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
       items: [
-        { kind: "text", from: 0, to: 0.534, text: "She jumped", x: 0.5, y: 0.784, size: 75 },
-        { kind: "text", from: 0.2, to: 2.0, text: "30,000 FT", x: 0.5, y: 0.2, size: 75 },
-        { kind: "text", from: 0.567, to: 1.5, text: "from a plane", x: 0.5, y: 0.784, size: 75 },
+        { kind: "text", preset: null, from: 0, to: 0.534, text: "She jumped", x: 0.5, y: 0.784, size: 75 },
+        { kind: "text", preset: null, from: 0.2, to: 2.0, text: "30,000 FT", x: 0.5, y: 0.2, size: 75 },
+        { kind: "text", preset: null, from: 0.567, to: 1.5, text: "from a plane", x: 0.5, y: 0.784, size: 75 },
       ],
     }),
   );

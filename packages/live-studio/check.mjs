@@ -56,10 +56,10 @@ import {
   TEXT_SLOT_KEYS,
   TIMING_KEYS,
 } from "./src/contract.ts";
+import { parseFileJson } from "./src/file-json.ts";
 import { contractFiles, heardLength, transitionCutSeconds } from "./src/film.mjs";
 import { lookdevWarnings } from "./src/lookdev-guard.mjs";
 import { MOUTH_MAP, mouthFaults } from "./src/mouth-map.mjs";
-import { noteNudge } from "./src/note-cli.mjs";
 import { ownToolsWarning } from "./src/own-tools.mjs";
 import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
@@ -83,7 +83,7 @@ every take said on screen ("by") has its mouth shapes (bun run voice:lips). Warn
 both "mm" and "fov", shot "hits[].t" outside its shot, unpicked mod blocks, invalid blockstate property values, stale picked.zip,
 and on-screen text too brief to read or too small for a phone, keyFiles arrays hiding nested {t} rows that Studio cannot load,
 and lookdev source-hygiene hazards (deprecated PCFSoftShadowMap, shadow.radius > 4, un-disposed PMREMGenerator, per-frame Fog, shader tone-map/colorspace includes under EffectComposer, unwired lights.json, ad-hoc EffectComposer+N8AO); where text sits and how it reads over the picture: bun run render stills --check text.
-For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range). Render final checks it automatically.
+For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range), or opt in before encoding with bun run render final --check-pops.
 Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 
@@ -104,7 +104,7 @@ const PROJECT = needFilm(process.env.LIVE_PROJECT);
 const jsonPlace = (rel) => {
   const r = spawnSync(
     "python",
-    ["-c", "import json,sys;json.load(open(sys.argv[1],encoding='utf8'))", join(PROJECT, rel)],
+    ["-c", "import json,sys;json.load(open(sys.argv[1],encoding='utf-8-sig'))", join(PROJECT, rel)],
     { encoding: "utf8" },
   );
   return /(line \d+ column \d+)/.exec(r.stderr ?? "")?.[1];
@@ -128,7 +128,7 @@ if (!existsSync(pkgFile))
   );
 let conf;
 try {
-  conf = JSON.parse(readFileSync(pkgFile, "utf8"))?.["live-studio"];
+  conf = parseFileJson(readFileSync(pkgFile, "utf8"))?.["live-studio"];
 } catch (e) {
   const at = jsonPlace("package.json");
   stop(`✖ not valid JSON: ${e.message}${at ? ` (at ${at})` : ""}`);
@@ -140,7 +140,7 @@ if (!conf || typeof conf !== "object" || Array.isArray(conf))
 const confFaults = schemaProblems(StudioConfig, conf, "package.json");
 if (confFaults.length) stop(confFaults.map((p) => p.split("\n").slice(1).join("\n")).join("\n"));
 const template = existsSync(join(TEMPLATE, "package.json"))
-  ? (JSON.parse(readFileSync(join(TEMPLATE, "package.json"), "utf8"))["live-studio"] ?? {})
+  ? (parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8"))["live-studio"] ?? {})
   : {};
 const pathFaults = [
   ...CONFIG_KEYS.filter((k) => k.endsWith("Timeline")).map((k) => [k, conf[k], true]),
@@ -189,7 +189,7 @@ for (const file of readdirSync(join(PROJECT, "src"), { recursive: true, withFile
   const rel = relative(PROJECT, join(file.parentPath, file.name)).replaceAll("\\", "/");
   if (found.some((p) => p.where === rel)) continue;
   try {
-    JSON.parse(readFileSync(join(PROJECT, rel), "utf8"));
+    parseFileJson(readFileSync(join(PROJECT, rel), "utf8"));
   } catch (e) {
     found.push({ where: rel, issue: `✖ not JSON: ${e.message}` });
   }
@@ -299,7 +299,7 @@ const sound = (() => {
 let soundDurations = {};
 const lanesFile = sound && join(PROJECT, conf.soundTimeline);
 if (lanesFile && existsSync(lanesFile) && soundParses) {
-  const lanes = JSON.parse(readFileSync(lanesFile, "utf8"));
+  const lanes = parseFileJson(readFileSync(lanesFile, "utf8"));
   const libItems = sound.library();
   soundDurations = Object.fromEntries(
     libItems.filter((x) => x.seconds > 0).map((x) => [x.name, x.seconds]),
@@ -335,7 +335,7 @@ if (lanesFile && existsSync(lanesFile) && soundParses) {
       const dir = join(dirname(PROJECT), d.name);
       if (!d.isDirectory() || dir === PROJECT) return [];
       try {
-        const sfx = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))?.["live-studio"]
+        const sfx = parseFileJson(readFileSync(join(dir, "package.json"), "utf8"))?.["live-studio"]
           ?.sfx;
         return typeof sfx === "string" ? [join(dir, sfx)] : [];
       } catch {
@@ -410,7 +410,7 @@ const keyTypos = (where, lines) => {
 const readJson = (rel) => {
   try {
     return rel && existsSync(join(PROJECT, rel))
-      ? JSON.parse(readFileSync(join(PROJECT, rel), "utf8"))
+      ? parseFileJson(readFileSync(join(PROJECT, rel), "utf8"))
       : null;
   } catch {
     return null;
@@ -664,13 +664,13 @@ if (Array.isArray(shotsRead)) {
 }
 const lanesPath = conf.soundTimeline && join(PROJECT, conf.soundTimeline);
 if (lanesPath && existsSync(lanesPath) && !soundBroken) {
-  const lanes = JSON.parse(readFileSync(lanesPath, "utf8"));
+  const lanes = parseFileJson(readFileSync(lanesPath, "utf8"));
   const choicesFile = ["choices.json", "sound_choices.json"].find((file) =>
     existsSync(join(PROJECT, file)),
   );
   const choices =
     choicesFile && !found.some((problem) => problem.where === choicesFile)
-      ? JSON.parse(readFileSync(join(PROJECT, choicesFile), "utf8"))
+      ? parseFileJson(readFileSync(join(PROJECT, choicesFile), "utf8"))
       : {};
   const selected = { ...lanes };
   for (const list of ["beds", "sfx"])
@@ -799,9 +799,7 @@ if (Array.isArray(textRead?.items)) {
     ? readFileSync(join(PROJECT, "src/scene.ts"), "utf8")
     : "";
   const hasCustomFonts = /\bfonts\s*:/.test(sceneSrc);
-  const hasCustomPresets = /\bpresets\s*:/.test(sceneSrc);
-  if (!hasCustomPresets)
-    checkPreset(conf.textTimeline, "preset", textRead.preset, TEXT_PRESET_IDS, "text");
+  checkPreset(conf.textTimeline, "preset", textRead.preset, TEXT_PRESET_IDS, "text");
   const warnedFonts = new Set();
   const warnUnknownFont = (slot, fontId) => {
     if (
@@ -821,7 +819,7 @@ if (Array.isArray(textRead?.items)) {
   warnUnknownFont("defaults.font", textRead.defaults?.font);
   const resolvedItems = textRead.items.map((rawIt) => resolveTextItem(rawIt, textRead));
   textRead.items.forEach((rawIt, i) => {
-    if (!hasCustomPresets)
+    if (rawIt?.preset !== null)
       checkPreset(conf.textTimeline, `items[${i}].preset`, rawIt?.preset, TEXT_PRESET_IDS, "text");
     const it = resolvedItems[i];
     warnUnknownFont(`items[${i}].font`, it?.font);
@@ -1018,7 +1016,7 @@ if (
   const picksAbs = join(PROJECT, picksRel);
   if (existsSync(picksAbs)) {
     try {
-      const parsed = JSON.parse(readFileSync(picksAbs, "utf8"));
+      const parsed = parseFileJson(readFileSync(picksAbs, "utf8"));
       const errs = schemaProblems(PicksFile, parsed, picksRel);
       if (errs.length) {
         found.push({
@@ -1273,7 +1271,7 @@ if (
             let validClips = new Set();
             if (existsSync(animPath)) {
               try {
-                const raw = JSON.parse(readFileSync(animPath, "utf8"));
+                const raw = parseFileJson(readFileSync(animPath, "utf8"));
                 validClips = new Set(Object.keys(raw?.animations ?? {}));
               } catch {}
             }
@@ -1355,11 +1353,11 @@ for (const [name, copy] of copies)
 
 let filmScripts = null;
 try {
-  filmScripts = JSON.parse(readFileSync(pkgFile, "utf8")).scripts;
+  filmScripts = parseFileJson(readFileSync(pkgFile, "utf8")).scripts;
 } catch {}
 let templateScripts = {};
 try {
-  templateScripts = JSON.parse(readFileSync(join(TEMPLATE, "package.json"), "utf8")).scripts ?? {};
+  templateScripts = parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8")).scripts ?? {};
 } catch {}
 const reached = (line) => {
   const file = String(line)
@@ -1404,8 +1402,6 @@ else {
     `${problems.map((p) => `${p.where}\n${p.issue}`).join("\n\n")}${shownWarnings.length ? `\n\n${shownWarnings.join("\n")}` : ""}\n\nevery other file is as the studio expects (${files.size} with problems above)\nnext: fix each ✖ as it says, then bun run check`,
   );
 }
-const notesWaiting = json ? "" : noteNudge(PROJECT);
-if (notesWaiting) console.log(notesWaiting);
 await tell(PROJECT, {
   say: problems.length
     ? `Checked the film's files: ${problems.length} problem${problems.length > 1 ? "s" : ""} to fix`

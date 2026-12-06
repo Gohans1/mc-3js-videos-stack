@@ -87,6 +87,12 @@ describe("createAuditionController", () => {
     audio.emit("loadedmetadata");
     audio.emit("play");
     expect(audio.currentTime).toBe(2);
+    ctrl.seekAudition("region:one", 0.5, 10);
+    expect(audio.currentTime).toBe(2);
+    ctrl.seekAudition("region:one", 3, 10);
+    expect(audio.currentTime).toBe(3);
+    ctrl.seekAudition("region:one", 9, 10);
+    expect(audio.currentTime).toBe(4);
     audio.currentTime = 4.1;
     audio.emit("timeupdate");
     expect(audio.paused).toBe(true);
@@ -357,6 +363,8 @@ describe("createAuditionController", () => {
     ctrl.seekAudition("mixkit-1489", 1.1, 2.0);
     expect(seeks).toEqual([1.1]);
     expect(ctrl.auditionProgress(0).at).toBe(1.1);
+    ctrl.seekAudition("mixkit-1489", 3, 2.0);
+    expect(ctrl.auditionProgress(0).at).toBe(2.0);
 
     ctrl.listen("mixkit-1489");
     expect(toggles).toBe(1);

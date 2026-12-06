@@ -1,3 +1,36 @@
 [
-  { "t": 0, "name": "Steve in the room", "size": "wide (WS)", "what": "the room" }
+ {"t": 0, "name": "The filled tank", "size": "insert", "what": "still water under the inlet", "id": "e1475c64-5cf0-4599-a6d4-52696d7e9163"},
+ {"t": 3, "name": "The fill", "size": "wide (WS)", "what": "Alex watches the level rise", "id": "1ea0f733-eed5-419b-9307-2f3db68fd84f"},
+ {
+  "t": 7,
+  "name": "Inside the tank",
+  "size": "insert",
+  "what": "the float lifts the lever",
+  "shutter": {"angle": 180, "samples": 8},
+  "transition": {"fx": "pushUp", "len": 0.23},
+  "id": "982c4211-ddd8-440d-90bd-4572c21a5ef8"
+ },
+ {
+  "t": 10,
+  "name": "The seal",
+  "size": "close-up (CU)",
+  "what": "the plug shuts the inlet",
+  "cameraClock": "output",
+  "shutter": {"apertureSamples": 4},
+  "optics": {
+   "focus": {
+    "rim": {"t": 10, "value": {"point": [5.17, 1.64, 4.12], "label": "Near rim"}},
+    "inlet": {"t": 10.72, "ease": "smooth", "value": "Inlet valve"}
+   }
+  },
+  "id": "5f400b5a-a721-45b5-96cc-012fc7f47e29"
+ },
+ {
+  "t": 14,
+  "name": "The answer",
+  "size": "medium (MS)",
+  "what": "Alex turns back to the camera",
+  "transition": {"fx": "dissolve", "len": 0.24},
+  "id": "e353fec3-9376-4891-a3b7-1faaf9c2f78c"
+ }
 ]

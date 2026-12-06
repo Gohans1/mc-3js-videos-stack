@@ -1,29 +1,38 @@
 import { equalJson, mergeEdits } from "../../src/merge-edits.mjs";
 import { getFile, postJson } from "./net";
+import { stored } from "./storage";
 import { say, showError } from "./store";
 
 export type SaveState = "busy" | "fail" | "pending" | null;
 export interface ChangeMeta {
   external: boolean;
+  preview?: boolean;
 }
 export interface PendingDoc {
   name: string;
   label: string;
+  recovered?: true;
+  savingAutomatically?: true;
   externalUpdate?: boolean;
   externalVersion?: string;
   conflict?: boolean;
 }
 
+type DocRead = (got: unknown, freshness: "current" | "superseded" | "missing") => void;
+type ObserveDocRead = () => DocRead;
+
 export interface Doc<T> {
   readonly data: T | null;
-  load: (query?: string, onJson?: (got: unknown) => void) => Promise<Response | null>;
+  load: (query?: string, observe?: ObserveDocRead) => Promise<Response | null>;
   edit: (change: (d: T) => void) => void;
-  preview: (change: (d: T) => void) => void;
+  preview: (change: (d: T) => void, from?: (current: T) => T) => void;
+  previewFrom: (snapshot: string, change: (d: T) => void) => void;
   snapshot: () => string;
   restore: (snap: string) => void;
 }
 export interface Hooks<T> {
   label: string;
+  draftKey?: string;
   recoveryKey?: string | false;
   changed: (meta?: ChangeMeta) => void;
   tidy?: (d: T) => void;
@@ -37,22 +46,29 @@ export interface Hooks<T> {
 type SaveLifecycle =
   | { kind: "clean" }
   | { kind: "dirty"; timer: number | null; failed: boolean }
-  | { kind: "saving"; dirtyDuringSave: boolean };
+  | { kind: "saving"; dirtyDuringSave: boolean; outgoing?: string };
 
 interface Side {
   name: string;
   label: string;
+  draftKey: string;
   data: () => unknown;
+  draftBase: () => unknown;
+  planRestore: (copy: DraftFile, got: Got<unknown>) => DraftRestore;
   version: string;
   externalUpdate: boolean;
   externalVersion: string | undefined;
   conflict: boolean;
   lifecycle: SaveLifecycle;
+  recovered: boolean;
   partners: Set<Side>;
   later: (ms?: number) => void;
   load: () => Promise<unknown>;
   saved?: (state: SaveState) => void;
   onConflict?: (doc: PendingDoc) => void;
+  beginSave: () => Promise<void> | undefined;
+  recordOutgoing: (data: unknown) => void;
+  markUnconfirmedSave: () => void;
   swap: (snap: string) => string;
   accept: (sent: unknown, data: unknown) => boolean;
   revert: () => void;
@@ -62,8 +78,9 @@ const isSaving = (s: Side) => s.lifecycle.kind === "saving";
 const isUnsaved = (s: Side) =>
   s.lifecycle.kind === "dirty" || (s.lifecycle.kind === "saving" && s.lifecycle.dirtyDuringSave);
 const sides = new Set<Side>();
-const pending = new Set<Promise<void>>();
+const pending = new Map<Promise<void>, Side[]>();
 let autoSave = true;
+let audioAutoSave = false;
 let pendingSnapshot: readonly PendingDoc[] = [];
 const pendingListeners = new Set<() => void>();
 
@@ -198,6 +215,15 @@ const scheduleDraftBroadcast = () => {
 
 const toPendingDoc = (s: Side): PendingDoc => {
   const item: PendingDoc = { name: s.name, label: s.label };
+  if (s.recovered) item.recovered = true;
+  if (
+    !autoSave &&
+    canAutoSave(s) &&
+    (s.lifecycle.kind === "saving" ||
+      (s.lifecycle.kind === "dirty" && s.lifecycle.timer !== null && !s.lifecycle.failed))
+  ) {
+    item.savingAutomatically = true;
+  }
   if (s.externalUpdate) {
     item.externalUpdate = true;
     if (s.externalVersion) item.externalVersion = s.externalVersion;
@@ -217,6 +243,8 @@ const emitPending = () => {
         prev &&
         item.name === prev.name &&
         item.label === prev.label &&
+        item.recovered === prev.recovered &&
+        item.savingAutomatically === prev.savingAutomatically &&
         Boolean(item.externalUpdate) === Boolean(prev.externalUpdate) &&
         item.externalVersion === prev.externalVersion &&
         Boolean(item.conflict) === Boolean(prev.conflict)
@@ -235,13 +263,17 @@ export const subscribePending = (fn: () => void) => {
   };
 };
 export const getPendingSnapshot = () => pendingSnapshot;
+export const hasUnpersistedDocs = () => [...sides].some((side) => isUnsaved(side) || isSaving(side));
+export const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+  if (!hasUnpersistedDocs()) return;
+  event.preventDefault();
+  event.returnValue = true;
+};
 export const isAutoSave = () => autoSave;
-export const setAutoSave = (on: boolean) => {
-  if (autoSave === on) return;
-  autoSave = on;
+const refreshSavePolicy = () => {
   for (const s of sides) {
     if (s.lifecycle.kind !== "dirty") continue;
-    if (autoSave) {
+    if (canAutoSave(s)) {
       s.later(0);
     } else {
       s.cancelTimer();
@@ -252,10 +284,35 @@ export const setAutoSave = (on: boolean) => {
   scheduleDraftBroadcast();
   for (const fn of pendingListeners) fn();
 };
+export const setAutoSave = (on: boolean) => {
+  if (autoSave === on) return;
+  autoSave = on;
+  refreshSavePolicy();
+};
+export const setAudioAutoSave = (on: boolean) => {
+  if (audioAutoSave === on) return;
+  audioAutoSave = on;
+  refreshSavePolicy();
+};
 
 type Entry = { side: Side; snap: string; group: number };
 const undos: Entry[] = [],
   redos: Entry[] = [];
+const historyListeners = new Set<() => void>();
+let historyFlags = 0;
+const emitHistory = () => {
+  const next = (undos.length > 0 ? 1 : 0) | (redos.length > 0 ? 2 : 0);
+  if (next === historyFlags) return;
+  historyFlags = next;
+  for (const fn of historyListeners) fn();
+};
+export const subscribeHistory = (fn: () => void) => {
+  historyListeners.add(fn);
+  return () => {
+    historyListeners.delete(fn);
+  };
+};
+export const getHistoryFlags = () => historyFlags;
 let group = 0,
   touched: Set<Side> | null = null;
 const mutListeners = new Set<(name: string) => void>();
@@ -269,8 +326,16 @@ const emitMutated = (name: string) => {
   for (const fn of mutListeners) fn(name);
 };
 const link = (sides: Iterable<Side>) => {
-  const all = [...sides];
+  const all = [...sides].filter((s) => isUnsaved(s) || isSaving(s));
   for (const s of all) for (const o of all) if (o !== s) s.partners.add(o);
+};
+const unlink = (side: Side) => {
+  const partners = [...side.partners];
+  for (const partner of partners) partner.partners.delete(side);
+  side.partners.clear();
+  for (const partner of partners)
+    if (partner.lifecycle.kind === "dirty" && partner.lifecycle.timer === null &&
+        !partner.lifecycle.failed && canAutoSave(partner)) partner.later();
 };
 export const together = (run: () => void) => {
   if (touched) {
@@ -282,6 +347,7 @@ export const together = (run: () => void) => {
   try {
     run();
     link(touched);
+    emitPending();
   } finally {
     touched = null;
   }
@@ -289,37 +355,147 @@ export const together = (run: () => void) => {
 const forget = (side: Side) => {
   for (const list of [undos, redos])
     for (let i = list.length - 1; i >= 0; i--) if (list[i].side === side) list.splice(i, 1);
+  emitHistory();
 };
 const teamOf = (side: Side) => {
   const team = new Set([side]);
   for (const s of team) for (const p of s.partners) team.add(p);
   return [...team];
 };
+const scopeOf = (names?: readonly string[]) =>
+  names ? new Set([...sides].filter((s) => names.includes(s.name)).flatMap(teamOf)) : sides;
+const canAutoSave = (side: Side) =>
+  teamOf(side).every((s) => !s.recovered && (autoSave || (audioAutoSave && s.name === "sound")));
 
-const saveTeam = async (me: Side) => {
-  const team = teamOf(me);
+type DraftFile = { key: string; base: unknown; data: unknown; group?: string };
+type DraftRestore = {
+  data: unknown;
+  changed: boolean;
+  overlaps: number;
+  apply: () => void;
+};
+
+export const createDraftCopy = (project: string, names?: readonly string[]) => {
+  const pending = [...scopeOf(names)].filter(isUnsaved);
+  const groups = new Map<Side, string>();
+  for (const side of pending) {
+    if (groups.has(side) || side.partners.size === 0) continue;
+    const team = teamOf(side).filter(isUnsaved);
+    if (team.length > 1) for (const teammate of team) groups.set(teammate, side.draftKey);
+  }
+  const files: DraftFile[] = pending.map((side) => ({
+    key: side.draftKey,
+    base: side.draftBase(),
+    data: side.data(),
+    group: groups.get(side),
+  }));
+  return JSON.stringify({ version: 1, project, files }, null, 2);
+};
+
+const isDocument = (data: unknown) => data !== null && typeof data === "object";
+
+export const restoreDraftCopy = async (text: string, project: string) => {
+  let copy: { version?: number; project?: string; files?: DraftFile[] } | null;
+  try {
+    copy = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not a Studio draft copy.");
+  }
+  if (copy?.version !== 1 || !Array.isArray(copy.files) || !copy.files.length)
+    throw new Error("This file is not a Studio draft copy.");
+  if (copy.project !== project) throw new Error("This draft copy belongs to a different film.");
+  const seen = new Set<string>();
+  const targets = copy.files.map((file) => {
+    if (
+      !file ||
+      !isDocument(file.base) ||
+      !isDocument(file.data) ||
+      seen.has(file.key) ||
+      (file.group !== undefined && typeof file.group !== "string")
+    )
+      throw new Error("This draft copy contains invalid timeline data.");
+    seen.add(file.key);
+    const side = [...sides].find((side) => side.draftKey === file.key);
+    if (!side) throw new Error("A timeline in this copy is no longer available in this film.");
+    return { side, file };
+  });
+  const [contract, ...documents] = await Promise.all([
+    import("../../src/contract.ts"),
+    ...targets.map(async ({ side }) => {
+      const query = side.name === "sound" ? "?lanes=1" : "?draft=1";
+      const response = await getFile(`/api/${side.name}${query}`, "interactive");
+      if (!response.ok) throw new Error(`Couldn't load the current ${side.label} timeline.`);
+      return (await response.json()) as Got<unknown>;
+    }),
+  ]);
+  const schemas: Record<string, { safeParse: (value: unknown) => { success: boolean } }> = {
+    adjustment: contract.AdjustmentTimeline,
+    cam: contract.CamTimeline,
+    keys: contract.KeyFile,
+    lights: contract.LightsTimeline,
+    openfilm: contract.OpenFilmTimeline,
+    shots: contract.ShotsTimeline,
+    sound: contract.SoundTimeline,
+    text: contract.TextTimeline,
+    timing: contract.TimingTimeline,
+  };
+  const plans = targets.map(({ side, file }, i) => {
+    if (isSaving(side)) throw new Error(`Wait for the ${side.label} timeline to finish saving.`);
+    const plan = side.planRestore(file, documents[i]);
+    const schema = schemas[side.name.split("/")[0]];
+    if (schema && [file.base, file.data, plan.data].some((data) => !schema.safeParse(data).success))
+      throw new Error(`The draft copy contains invalid data for ${side.label}.`);
+    return { side, file, plan };
+  });
+  const restored = plans.filter(({ plan }) => plan.changed).length;
+  const restoredAudio = plans.some(({ side, plan }) => side.name === "sound" && plan.changed);
+  if (restored) {
+    setAutoSave(false);
+    if (restoredAudio) setAudioAutoSave(false);
+    redos.length = 0;
+  }
+  const batches = new Map<string | Side, typeof plans>();
+  for (const item of plans) {
+    const key = item.file.group ?? item.side;
+    const batch = batches.get(key);
+    if (batch) batch.push(item);
+    else batches.set(key, [item]);
+  }
+  for (const batch of batches.values()) {
+    const changed = batch.some(({ plan }) => plan.changed);
+    if (changed) group++;
+    for (const { plan } of batch) plan.apply();
+    if (changed) link(batch.map(({ side }) => side).filter(isUnsaved));
+  }
+  emitHistory();
+  return { restored, restoredAudio, overlaps: plans.reduce((count, { plan }) => count + plan.overlaps, 0) };
+};
+
+const saveTeam = async (me: Side, team: Side[]) => {
   if (team.some(isSaving)) {
     if (!isSaving(me)) me.later();
     return;
   }
   if (team.some((s) => s.data() === null)) return;
-  for (const s of team) {
-    s.cancelTimer();
-    s.lifecycle = { kind: "saving", dirtyDuringSave: false };
-    s.partners.clear();
-    s.saved?.("busy");
-  }
   const one = team.length === 1,
     labels = team.map((s) => s.label).join(" + ");
-  const sent = new Map(team.map((s) => [s, s.data()]));
   const failed = () => {
     link(team);
     for (const s of team) {
       s.lifecycle = { kind: "dirty", timer: null, failed: true };
       s.saved?.("fail");
     }
+    emitPending();
   };
   try {
+    const reconciliation = team.map((s) => s.beginSave()).filter((task) => task !== undefined);
+    for (const s of team) {
+      unlink(s);
+      s.saved?.("busy");
+    }
+    if (reconciliation.length) await Promise.all(reconciliation);
+    const sent = new Map(team.map((s) => [s, s.data()]));
+    for (const s of team) s.recordOutgoing(sent.get(s));
     const r = one
       ? await postJson(`/api/${me.name}`, { base: me.version, data: sent.get(me) })
       : await postJson("/api/together", {
@@ -358,57 +534,63 @@ const saveTeam = async (me: Side) => {
       const stillUnsaved =
         acceptedDirty || (s.lifecycle.kind === "saving" && s.lifecycle.dirtyDuringSave);
       s.lifecycle = stillUnsaved ? { kind: "dirty", timer: null, failed: false } : { kind: "clean" };
-      s.saved?.(stillUnsaved && !autoSave ? "pending" : null);
+      s.saved?.(stillUnsaved && !canAutoSave(s) ? "pending" : null);
     }
     emitPending();
     if (got.retained?.length)
       say(`Kept your edits while merging ${labels}: ${got.retained.join(", ")}`, 6000);
   } catch {
+    for (const s of team) s.markUnconfirmedSave();
     failed();
-    if (autoSave) me.later(3000);
+    if (canAutoSave(me)) me.later(3000);
     emitPending();
     return;
   }
-  for (const s of team) if (s.lifecycle.kind === "dirty" && autoSave) s.later();
+  for (const s of team) if (s.lifecycle.kind === "dirty" && canAutoSave(s)) s.later();
 };
 
 const save = (side: Side) => {
   side.cancelTimer();
   if (!isUnsaved(side)) return Promise.resolve();
-  const request = saveTeam(side);
-  pending.add(request);
+  const team = teamOf(side);
+  const request = saveTeam(side, team);
+  pending.set(request, team);
   request.then(
     () => pending.delete(request),
     () => pending.delete(request),
   );
   return request;
 };
-export const flushDocs = async () => {
-  for (const side of sides) side.cancelTimer();
-  await Promise.all(pending);
-  for (const side of sides) if (isUnsaved(side)) await save(side);
+export const flushDocs = async (names?: readonly string[]) => {
+  const scope = scopeOf(names);
+  for (const side of scope) side.cancelTimer();
+  await Promise.all([...pending].filter(([, team]) => team.some((s) => scope.has(s))).map(([request]) => request));
+  for (const side of scope) if (isUnsaved(side)) await save(side);
   emitPending();
-  if ([...sides].some((side) => isUnsaved(side) || isSaving(side)))
+  if ([...scope].some((side) => isUnsaved(side) || isSaving(side)))
     throw new Error(
       "Some edits could not be saved. Resolve the save error before saving or restoring a version.",
     );
 };
 
-export const confirmDocs = async (): Promise<boolean> => {
+export const confirmDocs = async (names?: readonly string[]): Promise<boolean> => {
   try {
-    await flushDocs();
-    return pendingSnapshot.length === 0;
+    await flushDocs(names);
+    return true;
   } catch {
     emitPending();
     return false;
   }
 };
 
-export const keepMineDocs = async (): Promise<boolean> => {
-  const targets = [...sides].filter((s) => isUnsaved(s) || s.conflict);
+export const keepMineDocs = async (names?: readonly string[]): Promise<boolean> => {
+  const scope = scopeOf(names);
+  const targets = [...scope].filter((s) => isUnsaved(s) || s.conflict);
   if (!targets.length) return true;
   for (const s of targets) s.cancelTimer();
-  await Promise.all(pending);
+  await Promise.all(
+    [...pending].filter(([, team]) => team.some((s) => scope.has(s))).map(([request]) => request),
+  );
   for (const s of targets) {
     if (!s.conflict && !s.externalUpdate) continue;
     const r = await getFile(`/api/${s.name}`, "interactive").catch(() => null);
@@ -421,7 +603,7 @@ export const keepMineDocs = async (): Promise<boolean> => {
     s.externalVersion = undefined;
   }
   emitPending();
-  return await confirmDocs();
+  return await confirmDocs(names);
 };
 
 export const exportPendingDrafts = (): string => {
@@ -432,9 +614,10 @@ export const exportPendingDrafts = (): string => {
   return JSON.stringify(out, null, 2);
 };
 
-export const revertDocs = async () => {
-  const dirty = [...sides].filter((s) => isUnsaved(s) || s.conflict);
-  for (const s of sides) s.cancelTimer();
+export const revertDocs = async (names?: readonly string[]) => {
+  const scope = scopeOf(names);
+  const dirty = [...scope].filter((s) => isUnsaved(s) || s.conflict);
+  for (const s of scope) s.cancelTimer();
   if (!dirty.length) return;
   for (const s of dirty) {
     s.revert();
@@ -445,75 +628,130 @@ export const revertDocs = async () => {
 };
 
 type Got<T> = { version: string; data: T };
+type PreviewBase<T> = { committedAtStart: string; held: Got<T> | null };
 type PreviewState<T> =
   | { kind: "live" }
-  | { kind: "previewing"; held: Got<T> | null }
-  | { kind: "restored"; baseSnap: string; held: Got<T> | null };
+  | (PreviewBase<T> & { kind: "previewing" })
+  | (PreviewBase<T> & { kind: "restored"; baseSnap: string });
+
+const clonePlain = <V>(v: V): V => {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    for (let i = 0; i < v.length; i++) out.push(clonePlain(v[i]));
+    return out as unknown as V;
+  }
+  const out: Record<string, unknown> = {};
+  for (const k in v) out[k] = clonePlain((v as Record<string, unknown>)[k]);
+  return out as V;
+};
 
 export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
-  const orderedRows = name === "cam" || name === "shots";
+  const mergeMode = name === "sound" ? "sound" : name === "cam" || name === "shots";
   const recoveryKey =
     hooks.recoveryKey === false ? null : (hooks.recoveryKey ?? `studio.draft:${name}`);
   let data: T | null = null,
     kept = "null",
     diskJson = "null",
-    previewState: PreviewState<T> = { kind: "live" };
+    unconfirmed: string | undefined,
+    previewState: PreviewState<T> = { kind: "live" },
+    cachedPreviewSnap: { raw: string; parsed: T } | null = null;
+  const clonePreviewSnap = (snapshot: string): T => {
+    if (cachedPreviewSnap?.raw !== snapshot)
+      cachedPreviewSnap = { raw: snapshot, parsed: JSON.parse(snapshot) as T };
+    return clonePlain(cachedPreviewSnap.parsed);
+  };
+  let readSequence = 0;
+  let writeRevision = 0;
+  let appliedRead: { sequence: number; writeRevision: number; response: Response | null } = {
+    sequence: 0,
+    writeRevision: 0,
+    response: null,
+  };
   const recoveryStorageKey = () => {
     if (!recoveryKey) return null;
     const scope = activeProjectScope();
-    return scope ? `${recoveryKey}:${encodeURIComponent(scope)}` : recoveryKey;
-  };
-  const persistRecovery = () => {
-    const key = recoveryStorageKey();
-    if (!key) return;
-    const storage = getSessionStorage();
-    if (!storage) return;
-    try {
-      storage.setItem(
-        key,
-        JSON.stringify({
-          project: activeProjectScope() || "default",
-          version: side.version,
-          data: JSON.parse(kept),
-        }),
-      );
-    } catch {}
+    if (!scope) return recoveryKey;
+    const encoded = encodeURIComponent(scope);
+    return recoveryKey.includes(scope) || recoveryKey.includes(encoded)
+      ? recoveryKey
+      : `${recoveryKey}:${encoded}`;
   };
   const clearRecovery = () => {
     const key = recoveryStorageKey();
     if (!key) return;
     const storage = getSessionStorage();
     if (!storage) return;
-    try {
-      storage.removeItem(key);
-    } catch {}
+    stored.remove(key, storage);
   };
-  const readRecovery = (): { version: string; data: T } | null => {
+  const persistRecovery = () => {
     const key = recoveryStorageKey();
-    if (!key) return null;
+    if (!key) return;
+    const storage = getSessionStorage();
+    if (!storage) return;
+    const outgoing =
+      (side.lifecycle.kind === "saving" ? side.lifecycle.outgoing : undefined) ?? unconfirmed;
+    if (!isUnsaved(side) && !outgoing) {
+      stored.remove(key, storage);
+      return;
+    }
+    const project = JSON.stringify(activeProjectScope() || "default");
+    const version = JSON.stringify(side.version);
+    const uncertain = outgoing && outgoing !== kept ? `,"outgoing":${outgoing}` : "";
+    if (
+      !stored.set(
+        key,
+        `{"project":${project},"version":${version},"base":${diskJson},"data":${kept}${uncertain}}`,
+        storage,
+      )
+    )
+      say(
+        `Could not keep the ${side.label} draft for reload. Copy or confirm it to preserve your edits.`,
+        6000,
+      );
+  };
+  const recoveryBase = (base: unknown, outgoing: unknown, current: unknown) =>
+    isDocument(outgoing) && equalJson(mergeEdits(base, outgoing, current, mergeMode).data, current)
+      ? outgoing
+      : base;
+  const readRecovery = (): {
+    version: string;
+    base: unknown;
+    data: T;
+    outgoing?: unknown;
+  } | null => {
+    const key = recoveryStorageKey();
+    if (!key || side.version) return null;
     const storage = getSessionStorage();
     if (!storage) return null;
+    const raw = stored.get(key, storage);
+    if (!raw) return null;
     try {
-      const raw = storage.getItem(key);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as { project?: unknown; version?: unknown; data?: unknown };
+      const copy = JSON.parse(raw) as {
+        project?: unknown;
+        version?: unknown;
+        base?: unknown;
+        data?: unknown;
+        outgoing?: unknown;
+      } | null;
       const expectedProject = activeProjectScope() || "default";
       if (
-        !parsed ||
-        typeof parsed !== "object" ||
-        (typeof parsed.project === "string" && parsed.project !== expectedProject) ||
-        !("data" in parsed) ||
-        parsed.data === null
+        !copy ||
+        typeof copy !== "object" ||
+        (typeof copy.project === "string" && copy.project !== expectedProject) ||
+        !isDocument(copy.data)
       ) {
-        clearRecovery();
+        stored.remove(key, storage);
         return null;
       }
       return {
-        version: typeof parsed.version === "string" ? parsed.version : "",
-        data: parsed.data as T,
+        version: typeof copy.version === "string" ? copy.version : "",
+        base: isDocument(copy.base) ? copy.base : null,
+        data: copy.data as T,
+        outgoing: copy.outgoing,
       };
     } catch {
-      clearRecovery();
+      stored.remove(key, storage);
       return null;
     }
   };
@@ -523,8 +761,12 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
     side.conflict = false;
   };
   const setDirtyFlag = (dirty: boolean) => {
+    if (!dirty) {
+      side.recovered = false;
+      unlink(side);
+    }
     if (side.lifecycle.kind === "saving") {
-      side.lifecycle = { kind: "saving", dirtyDuringSave: dirty };
+      side.lifecycle = { ...side.lifecycle, dirtyDuringSave: dirty };
     } else if (dirty) {
       side.lifecycle =
         side.lifecycle.kind === "dirty"
@@ -535,20 +777,65 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
       side.lifecycle = { kind: "clean" };
     }
   };
+  const publishCommitted = (next: T, external = false) => {
+    const old = data;
+    data = next;
+    cachedPreviewSnap = null;
+    hooks.tidy?.(data);
+    hooks.changed({ external, preview: false });
+    emitMutated(name);
+    hooks.replaced?.(old, { external });
+  };
   const side: Side = {
     name,
     label: hooks.label,
+    draftKey: hooks.draftKey ?? name,
     data: () => JSON.parse(kept),
+    draftBase: () => JSON.parse(diskJson),
+    planRestore: (copy, got) => {
+      const base = side.draftBase();
+      const local = side.data();
+      const rebase = got.version !== side.version;
+      const current = rebase ? mergeEdits(base, local, got.data, mergeMode).data : local;
+      const { data: restored, retained } = mergeEdits(copy.base, copy.data, current, mergeMode);
+      const changed = !equalJson(current, restored);
+      return {
+        data: restored,
+        changed,
+        overlaps: retained.length,
+        apply: () => {
+          if (rebase) {
+            if (base === null) take(got as Got<T>);
+            else {
+              side.version = got.version;
+              side.accept(base, got.data);
+            }
+          }
+          if (!changed) return;
+          const snap = side.swap(JSON.stringify(restored));
+          undos.push({ side, snap, group });
+          if (undos.length > 100) undos.shift();
+        },
+      };
+    },
     version: "",
     externalUpdate: false,
     externalVersion: undefined,
     conflict: false,
     lifecycle: { kind: "clean" },
+    recovered: false,
     partners: new Set(),
     later: (ms = 300) => {
       side.cancelTimer();
       if (side.lifecycle.kind === "saving") return;
-      const timer = window.setTimeout(() => save(side), ms);
+      const timer = window.setTimeout(() => {
+        if (canAutoSave(side)) void save(side);
+        else {
+          side.cancelTimer();
+          side.saved?.("pending");
+          emitPending();
+        }
+      }, ms);
       if (side.lifecycle.kind === "dirty") {
         side.lifecycle = { ...side.lifecycle, timer };
       } else {
@@ -558,6 +845,27 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
     load: () => load(),
     saved: hooks.saved,
     onConflict: hooks.onConflict,
+    beginSave: () => {
+      side.cancelTimer();
+      side.lifecycle = { kind: "saving", dirtyDuringSave: false };
+      if (!unconfirmed) return;
+      const outgoing = JSON.parse(unconfirmed);
+      return (async () => {
+        const r = await getFile(`/api/${name}${name === "sound" ? "?lanes=1" : ""}`, "interactive");
+        if (!r.ok) throw new Error("Could not check the previous save");
+        const got = (await r.json()) as Got<T>;
+        side.version = got.version;
+        side.accept(recoveryBase(side.draftBase(), outgoing, got.data), got.data);
+      })();
+    },
+    recordOutgoing: (sent) => {
+      if (!recoveryKey || side.lifecycle.kind !== "saving") return;
+      side.lifecycle.outgoing = JSON.stringify(sent);
+      persistRecovery();
+    },
+    markUnconfirmedSave: () => {
+      if (side.lifecycle.kind === "saving" && side.lifecycle.outgoing) unconfirmed = side.lifecycle.outgoing;
+    },
     cancelTimer: () => {
       if (side.lifecycle.kind === "dirty" && side.lifecycle.timer !== null) {
         clearTimeout(side.lifecycle.timer);
@@ -565,46 +873,35 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
       }
     },
     accept: (sent, canonical) => {
+      writeRevision++;
+      if (previewState.kind === "previewing") previewState = { ...previewState, held: null };
+      unconfirmed = undefined;
+      if (side.lifecycle.kind === "saving") side.lifecycle.outgoing = undefined;
       if (equalJson(sent, canonical)) {
         diskJson = JSON.stringify(sent);
         const stillUnsaved = kept !== diskJson;
         setDirtyFlag(stillUnsaved);
-        if (stillUnsaved) persistRecovery();
-        else {
-          clearRecovery();
-          clearExternalFlags();
-        }
+        persistRecovery();
+        if (!stillUnsaved) clearExternalFlags();
         emitPending();
         return stillUnsaved;
       }
       const diskCopy = structuredClone(canonical) as T;
       hooks.tidy?.(diskCopy);
       diskJson = JSON.stringify(diskCopy);
-      const old = data;
-      const next = mergeEdits(sent, JSON.parse(kept), canonical, orderedRows).data as T;
+      const next = mergeEdits(sent, JSON.parse(kept), canonical, mergeMode).data as T;
       kept = JSON.stringify(next);
       const stillUnsaved = !equalJson(next, canonical);
       setDirtyFlag(stillUnsaved);
-      if (stillUnsaved) persistRecovery();
-      else {
-        clearRecovery();
-        clearExternalFlags();
-      }
+      persistRecovery();
+      if (!stillUnsaved) clearExternalFlags();
       for (const list of [undos, redos])
         for (const entry of list)
           if (entry.side === side)
             entry.snap = JSON.stringify(
-              mergeEdits(sent, JSON.parse(entry.snap), canonical, orderedRows).data,
+              mergeEdits(sent, JSON.parse(entry.snap), canonical, mergeMode).data,
             );
-      if (previewState.kind === "previewing") {
-        previewState = { kind: "previewing", held: { version: side.version, data: next } };
-      } else {
-        data = next;
-        hooks.tidy?.(data);
-        hooks.changed({ external: true });
-        emitMutated(name);
-        hooks.replaced?.(old, { external: true });
-      }
+      if (previewState.kind !== "previewing") publishCommitted(next, true);
       emitPending();
       return stillUnsaved;
     },
@@ -613,23 +910,21 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
         was = kept;
       data = JSON.parse(snap);
       previewState = { kind: "live" };
+      cachedPreviewSnap = null;
       hooks.tidy?.(data!);
       kept = JSON.stringify(data);
       const dirty = kept !== diskJson;
       const needsReload = !dirty && side.externalUpdate;
       setDirtyFlag(dirty);
-      if (dirty) persistRecovery();
-      else {
-        clearRecovery();
-        clearExternalFlags();
-      }
-      hooks.changed({ external: false });
+      persistRecovery();
+      if (!dirty) clearExternalFlags();
+      hooks.changed({ external: false, preview: false });
       emitMutated(name);
       hooks.replaced?.(old, { external: false });
       if (!dirty) {
         side.cancelTimer();
         side.saved?.(null);
-      } else if (autoSave) side.later();
+      } else if (canAutoSave(side)) side.later();
       else side.saved?.("pending");
       emitPending();
       if (needsReload) void side.load();
@@ -643,101 +938,125 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
       const old = data;
       data = JSON.parse(diskJson) as T;
       previewState = { kind: "live" };
+      cachedPreviewSnap = null;
       hooks.tidy?.(data);
       kept = JSON.stringify(data);
       side.lifecycle =
         side.lifecycle.kind === "saving"
-          ? { kind: "saving", dirtyDuringSave: false }
+          ? { ...side.lifecycle, dirtyDuringSave: false }
           : { kind: "clean" };
+      side.recovered = false;
+      if (!isSaving(side)) unconfirmed = undefined;
+      unlink(side);
+      persistRecovery();
       forget(side);
-      hooks.changed({ external: false });
+      hooks.changed({ external: false, preview: false });
       hooks.replaced?.(old, { external: false });
       hooks.saved?.(null);
     },
   };
   sides.add(side);
   const take = (got: Got<T>) => {
+    const recovery = readRecovery();
     if (side.version && side.version !== got.version) forget(side);
     side.version = got.version;
-    clearRecovery();
-    clearExternalFlags();
+    unconfirmed = undefined;
     previewState = { kind: "live" };
+    cachedPreviewSnap = null;
     const old = data,
       before = old !== null && hooks.received ? (JSON.parse(kept) as T) : null;
     data = got.data;
     hooks.tidy?.(data);
-    diskJson = kept = JSON.stringify(data);
+    diskJson = JSON.stringify(data);
+    if (recovery) {
+      if (recovery.base !== null) {
+        const { base, outgoing } = recovery;
+        data = mergeEdits(
+          recoveryBase(base, outgoing, data),
+          recovery.data,
+          data,
+          mergeMode,
+        ).data as T;
+      } else {
+        data = structuredClone(recovery.data);
+      }
+      hooks.tidy?.(data);
+    }
+    kept = JSON.stringify(data);
     side.cancelTimer();
-    side.lifecycle = { kind: "clean" };
-    hooks.changed({ external: true });
+    const isRecovered = recovery !== null && kept !== diskJson;
+    side.recovered = isRecovered;
+    setDirtyFlag(isRecovered);
+    if (isRecovered && recovery.version && recovery.version !== got.version) {
+      side.externalUpdate = true;
+      side.externalVersion = got.version;
+      side.conflict = false;
+    } else if (!isRecovered) {
+      clearExternalFlags();
+    }
+    persistRecovery();
+    hooks.changed({ external: true, preview: false });
     emitMutated(name);
     hooks.replaced?.(old, { external: true });
     if (before !== null && !equalJson(before, data)) hooks.received?.(before, data);
-    hooks.saved?.(null);
+    hooks.saved?.(side.recovered ? "pending" : null);
     emitPending();
   };
-  const tryRecoverOnBoot = (got: Got<T>): boolean => {
-    const recovered = readRecovery();
-    if (!recovered) return false;
-    try {
-      const diskCopy = structuredClone(got.data);
-      hooks.tidy?.(diskCopy);
-      const draftCopy = structuredClone(recovered.data);
-      hooks.tidy?.(draftCopy);
-      if (equalJson(draftCopy, diskCopy)) {
-        clearRecovery();
-        return false;
-      }
-      diskJson = JSON.stringify(diskCopy);
-      data = draftCopy;
-      kept = JSON.stringify(draftCopy);
-      side.version = recovered.version || got.version;
-      side.externalUpdate = Boolean(recovered.version && recovered.version !== got.version);
-      side.externalVersion = side.externalUpdate ? got.version : undefined;
-      side.conflict = false;
+  const release = () => {
+    if (previewState.kind !== "restored") return;
+    if (previewState.held) {
+      take(previewState.held);
+    } else if (previewState.committedAtStart !== kept) {
+      const restored = previewState.baseSnap;
       previewState = { kind: "live" };
-      side.cancelTimer();
-      side.lifecycle = { kind: "dirty", timer: null, failed: false };
-      hooks.changed({ external: true });
-      emitMutated(name);
-      hooks.replaced?.(null, { external: true });
-      if (autoSave) side.later();
-      else hooks.saved?.("pending");
-      emitPending();
-      return true;
-    } catch {
-      clearRecovery();
-      return false;
+      if (restored !== kept) publishCommitted(JSON.parse(kept));
     }
   };
-  const release = () => {
-    if (previewState.kind === "restored" && previewState.held) take(previewState.held);
-  };
-  const load = async (query = "", onJson?: (got: unknown) => void) => {
-    const r = await getFile(`/api/${name}${query}`);
-    if (!r.ok) return null;
-    const got = (await r.json()) as Got<T>;
-    onJson?.(got);
-    if (!side.version && data === null && tryRecoverOnBoot(got)) return r;
-    if (isUnsaved(side) || isSaving(side)) {
-      if (got.version && got.version !== side.version) {
-        if (!side.externalUpdate || side.externalVersion !== got.version) {
-          side.externalUpdate = true;
-          side.externalVersion = got.version;
-          hooks.onExternalUpdate?.(got);
+  const load = async (query = "", observe?: ObserveDocRead) => {
+    const sequence = ++readSequence;
+    const superseded = () =>
+      appliedRead.writeRevision === writeRevision && sequence <= appliedRead.sequence;
+    while (true) {
+      if (isSaving(side)) {
+        await Promise.resolve();
+        await [...pending].find(([, team]) => team.includes(side))?.[0];
+      }
+      const before = writeRevision;
+      const onJson = observe?.();
+      const response = await getFile(`/api/${name}${query}`);
+      if (superseded() && (!response.ok || !onJson)) return appliedRead.response;
+      const got = response.ok ? ((await response.json()) as Got<T>) : null;
+      if (superseded()) {
+        if (got) onJson?.(got, "superseded");
+        return appliedRead.response;
+      }
+      if (before !== writeRevision || isSaving(side)) continue;
+      appliedRead = { sequence, writeRevision, response: response.ok ? response : null };
+      if (!got) {
+        onJson?.(null, "missing");
+        return null;
+      }
+      onJson?.(got, "current");
+      if (isUnsaved(side)) {
+        if (got.version && got.version !== side.version) {
+          if (!side.externalUpdate || side.externalVersion !== got.version) {
+            side.externalUpdate = true;
+            side.externalVersion = got.version;
+            hooks.onExternalUpdate?.(got);
+            emitPending();
+          }
+        } else if (got.version === side.version && side.externalUpdate) {
+          side.externalUpdate = false;
+          side.externalVersion = undefined;
           emitPending();
         }
-      } else if (got.version === side.version && side.externalUpdate) {
-        side.externalUpdate = false;
-        side.externalVersion = undefined;
-        emitPending();
+        return response;
       }
-      return r;
+      if (previewState.kind === "previewing") {
+        previewState = { ...previewState, held: got.version === side.version ? null : got };
+      } else if (got.version !== side.version) take(got);
+      return response;
     }
-    if (got.version === side.version) return r;
-    if (previewState.kind === "previewing") previewState = { kind: "previewing", held: got };
-    else take(got);
-    return r;
   };
   return {
     get data() {
@@ -746,6 +1065,7 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
     load,
     edit: (change: (d: T) => void) => {
       if (!data) return;
+      cachedPreviewSnap = null;
       const prevPreview = previewState;
       previewState = { kind: "live" };
       const editBase = prevPreview.kind === "restored" ? prevPreview.baseSnap : null;
@@ -755,10 +1075,10 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
       change(data!);
       hooks.tidy?.(data!);
       if (editBase !== null)
-        data = mergeEdits(JSON.parse(editBase), data, JSON.parse(kept), orderedRows).data;
+        data = mergeEdits(JSON.parse(editBase), data, JSON.parse(kept), mergeMode).data;
       const next = JSON.stringify(data);
       if (next === kept) {
-        hooks.changed({ external: false });
+        hooks.changed({ external: false, preview: false });
         if (prevPreview.kind !== "live" && prevPreview.held) take(prevPreview.held);
         return;
       }
@@ -767,41 +1087,59 @@ export const createDoc = <T>(name: string, hooks: Hooks<T>): Doc<T> => {
       undos.push({ side, snap: kept, group });
       if (undos.length > 100) undos.shift();
       redos.length = 0;
+      emitHistory();
       kept = next;
       const dirty = next !== diskJson;
       const needsReload = !dirty && side.externalUpdate;
       setDirtyFlag(dirty);
-      if (dirty) persistRecovery();
-      else {
-        clearRecovery();
-        clearExternalFlags();
-      }
-      hooks.changed({ external: false });
+      persistRecovery();
+      if (!dirty) clearExternalFlags();
+      hooks.changed({ external: false, preview: false });
       emitMutated(name);
       if (!dirty) {
         side.cancelTimer();
         side.saved?.(null);
-      } else if (autoSave) side.later();
+      } else if (canAutoSave(side)) side.later();
       else side.saved?.("pending");
       emitPending();
       if (needsReload) void side.load();
     },
-    preview: (change: (d: T) => void) => {
+    preview: (change: (d: T) => void, from?: (current: T) => T) => {
       if (data) {
-        change(data);
-        const held = previewState.kind === "live" ? null : previewState.held;
-        previewState = { kind: "previewing", held };
-        hooks.changed({ external: false });
+        const next = from && previewState.kind === "previewing" ? from(data) : data;
+        change(next);
+        data = next;
+        if (previewState.kind === "live") {
+          previewState = { kind: "previewing", committedAtStart: kept, held: null };
+        } else {
+          const { committedAtStart, held } = previewState;
+          previewState = { kind: "previewing", committedAtStart, held };
+        }
+        hooks.changed({ external: false, preview: true });
       }
+    },
+    previewFrom: (snapshot: string, change: (d: T) => void) => {
+      if (!data) return;
+      const next = clonePreviewSnap(snapshot);
+      change(next);
+      data = next;
+      if (previewState.kind === "live") {
+        previewState = { kind: "previewing", committedAtStart: kept, held: null };
+      } else {
+        const { committedAtStart, held } = previewState;
+        previewState = { kind: "previewing", committedAtStart, held };
+      }
+      hooks.changed({ external: false, preview: true });
     },
     snapshot: () => JSON.stringify(data),
     restore: (snap: string) => {
       if (previewState.kind !== "previewing") return;
-      const held = previewState.held;
-      previewState = { kind: "restored", baseSnap: snap, held };
-      data = JSON.parse(snap);
-      hooks.changed({ external: false });
-      if (held) queueMicrotask(release);
+      const { held, committedAtStart } = previewState;
+      previewState = { kind: "restored", baseSnap: snap, committedAtStart, held };
+      data = cachedPreviewSnap?.raw === snap ? clonePlain(cachedPreviewSnap.parsed) : JSON.parse(snap);
+      cachedPreviewSnap = null;
+      hooks.changed({ external: false, preview: false });
+      if (held || committedAtStart !== kept) queueMicrotask(release);
     },
   };
 };
@@ -816,6 +1154,8 @@ const step = (from: Entry[], to: Entry[], word: string) => {
     to.push({ side: e.side, snap: e.side.swap(e.snap), group: g });
   }
   link(sides);
+  emitPending();
+  emitHistory();
   say(word);
   return true;
 };

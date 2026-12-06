@@ -13,7 +13,28 @@ export const DUBBING_MODELS = {
   capcut: "capcut",
 };
 export const DUBBING_CHUNK_BYTES = 16 * 1024 * 1024;
-export const SAFE_DUBBING_SOURCE_FILE = /^[A-Za-z0-9_-]{1,120}\.(mp3|wav|aac|m4a|mp4|mov)$/;
+export const sameDubbingSourceName = (saved: string, selected: string) =>
+  saved.trim() === selected.trim();
+export const matchesDubbingSourceFile = (
+  source: { filename: string; bytes: number; lastModified?: number },
+  file: Pick<File, "name" | "size"> & { lastModified?: number },
+) =>
+  sameDubbingSourceName(source.filename, file.name) &&
+  source.bytes === file.size &&
+  (source.lastModified === undefined ||
+    file.lastModified === undefined ||
+    source.lastModified === file.lastModified);
+export async function matchesDubbingChunk(chunk: Blob, expected: string | undefined) {
+  if (!expected || !globalThis.crypto?.subtle) return false;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", await chunk.arrayBuffer());
+  const hash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  if (hash !== expected) throw new Error("Reselect the same original Dubbing file to resume");
+  return true;
+}
+export const DUBBING_SOURCE_EXTENSIONS = [".mp3", ".wav", ".aac", ".m4a", ".mp4", ".mov"];
+export const DUBBING_SOURCE_MAX_SECONDS = 9000;
 export const SAFE_DUBBING_VIDEO_FILE = /^[A-Za-z0-9_-]{1,120}\.mp4$/;
 const id = z.string().regex(SAFE_REMOTE_ID_RE, "Invalid Dubbing identity");
 export const DubbingSourceInit = z.strictObject({
@@ -65,6 +86,7 @@ export const DubbingInput = z
   .strictObject({ sourceId: id, ...dubbingFields })
   .refine(capcutLanguageMatches, capcutMessage);
 export const DubbingLink = z.strictObject({ taskId: id });
+export const DubbingRetry = z.strictObject({ requestId: z.uuid().optional() });
 export const DubbingTemplateDraft = z
   .strictObject({ sourceId: id.optional(), ...dubbingFields })
   .refine(capcutLanguageMatches, capcutMessage);

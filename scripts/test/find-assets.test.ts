@@ -33,6 +33,20 @@ test("sound recipes point at their actual media file rather than a provider name
   expect(info?.sourceFile).toBe("vault/sound/sfx/clicks/click.wav");
 });
 
+test("a sound's example props start at unity gain, the same 0 dB its placement line shows", () => {
+  const info = assetInfo({
+    kind: "sfx",
+    id: "click",
+    cat: "clicks",
+    title: "Click",
+    about: "",
+    src: "mixkit",
+    secs: 1,
+    data: { file: "vault/sound/sfx/clicks/click.wav" },
+  });
+  expect(info?.exampleProps).toEqual({ gain: 0 });
+});
+
 test("functional discovery includes native and imported transitions without a second search command", async () => {
   const text = await find(["--kind", "transition", "-n", "200"]);
   expect(text).toContain("dissolve");

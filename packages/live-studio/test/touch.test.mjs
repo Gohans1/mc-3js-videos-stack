@@ -65,6 +65,7 @@ test("a touch sinking 2 cm (mc-actor's own) or a 4 cm clip is a touch, not a fau
   );
   assert.equal(s.worst.length, 0);
   assert.match(s.lines.join("\n"), /touch 0\.00-0\.97: laR on desk/);
+  assert.match(s.lines.join("\n"), /No on-screen SINK or HOVER faults.*6\.25 cm/);
 });
 
 test("a still hand held 3 cm off the desk for half a second hovers; a moving one passes", () => {

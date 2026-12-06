@@ -39,6 +39,7 @@ const metadata = {
   singing: { description: "Closed eyes and an open singing mouth with musical notes.", aliases: ["sing a song", "singing happily", "humming a tune"] },
   yummy: { description: "Eyes shut in delight, tongue out and cheeks slightly flushed.", aliases: ["delicious", "tastes good", "tasting delicious food"] },
   chewing: { description: "Puffed cheeks and a small off-center mouth while chewing.", aliases: ["mouth full", "chewing food", "chewing a bite"] },
+  tasting: { description: "Pressed lips and slightly puffed cheeks while judging a bite.", aliases: ["appraising a bite", "sampling food", "evaluating the flavor"] },
 
   fond: { description: "Closed eyes and a restrained blush smile at someone dear.", aliases: ["warm affection", "fond smile", "tender affection"] },
   love: { description: "Heart-shaped eyes and a warm open smile.", aliases: ["heart eyes", "adoration", "in love"] },
@@ -61,7 +62,8 @@ const metadata = {
 
   worried: { description: "Soft raised brows and a tiny frown before trouble arrives.", aliases: ["anxious", "apprehensive", "quiet worry"] },
   scared: { description: "Wide rising gaze and a rounded grimace at a visible threat.", aliases: ["afraid", "frightened", "fear"] },
-  terrified: { description: "Wide eyes, pale face and a large trembling mouth in danger.", aliases: ["terror", "horrified", "petrified"] },
+  terrified: { description: "Wide eyes, pale face and a large trembling mouth in danger.", aliases: ["terror", "extreme fear", "petrified"] },
+  horrified: { description: "Wide eyes, brows pinched upward in the middle, and an open frown with bared teeth.", aliases: ["recoiling in horror", "wide-eyed horror", "open-mouthed fear"] },
   nervous: { description: "Side glance, wavy lips and sweat while under pressure.", aliases: ["nerves", "feeling uneasy", "on edge"] },
   "nervous-laugh": { description: "Tight teeth and closed laughing eyes with a sweat drop.", aliases: ["uneasy laugh", "laughing nervously", "anxious laugh"] },
   awkward: { description: "Small closed-eye smile and a sweat drop in a social pause.", aliases: ["awkward silence", "social discomfort", "awkward smile"] },
@@ -94,6 +96,7 @@ const metadata = {
   "eye-roll": { description: "Upward pupils and skewed lips with an exasperated sigh.", aliases: ["rolling eyes", "exasperated", "oh brother"] },
 
   annoyed: { description: "Half-lidded side glance and a tight frown at a nuisance.", aliases: ["irritated", "miffed", "mild anger"] },
+  scowl: { description: "Knitted brows, narrowed eyes looking straight ahead, and a closed frown.", aliases: ["sour face", "tight-lipped glare", "sour taste"] },
   angry: { description: "Low sharp brows and a clear open frown.", aliases: ["anger", "mad", "pissed"] },
   furious: { description: "Wide yelling mouth under low brows and a visible anger vein.", aliases: ["rage", "livid", "enraged"] },
   pouty: { description: "Puckered lips, averted eyes and a touch of blush.", aliases: ["pouting", "sulking", "sulky"] },
@@ -140,7 +143,9 @@ const metadata = {
   "holding-breath": { description: "Wide fixed eyes, puffed cheeks and sealed tiny lips.", aliases: ["holding your breath", "hold breath", "staying silent underwater"] },
   sick: { description: "Green tint, drooping lids and wavy lips when nauseated.", aliases: ["nauseous", "queasy", "ill"] },
   dizzy: { description: "Spiral eyes and small stars after losing balance.", aliases: ["vertigo", "disoriented", "dazed and dizzy"] },
-  "knocked-out": { description: "X-shaped eyes and orbiting stars after a comic knockout.", aliases: ["knockout", "unconscious", "seeing stars after a hit"] },
+  "knocked-out": { description: "X-shaped eyes and orbiting stars after a comic knockout.", aliases: ["knockout", "comic knockout", "seeing stars after a hit"] },
+  unconscious: { description: "Slack eyelids and parted lips with a little pallor while passed out.", aliases: ["passed out", "fainted", "unresponsive"] },
+  dazed: { description: "Uneven low lids, a lowered gaze, and parted lips while coming around.", aliases: ["coming to", "dazed recovery", "groggy after fainting"] },
   freezing: { description: "Pale cheeks, chattering teeth and shiver marks in cold.", aliases: ["shivering", "chattering teeth", "very cold"] },
   overheated: { description: "Flushed face and visible tongue with heavy heat sweat.", aliases: ["too hot", "heat exhaustion", "hot and sweaty"] },
 

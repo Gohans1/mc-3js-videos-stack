@@ -51,6 +51,7 @@ const makeInspectFilm = () => {
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         { id: "t0", kind: "text", track: 0, from: 1, to: 4, text: "First" },
         { id: "t1", kind: "text", track: 0, from: 3, to: 6, text: "Overlaps First" },

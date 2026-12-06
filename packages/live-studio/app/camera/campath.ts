@@ -156,6 +156,18 @@ const markerMaterials = {
   }),
 };
 const points = (values: THREE.Vector3[]) => new THREE.BufferGeometry().setFromPoints(values);
+let cachedSurfacesKey = "";
+let cachedSurfaces: ReturnType<typeof cameraSurfaces> = [];
+const getCameraSurfaces = () => {
+  const s = get();
+  const key = `${s.shotsRev}|${s.keysRev}|${Math.round(S.t * FPS)}`;
+  if (key !== cachedSurfacesKey) {
+    cachedSurfacesKey = key;
+    cachedSurfaces = cameraSurfaces();
+  }
+  return cachedSurfaces;
+};
+
 const rebuild = (start: number, end: number, windowStart: number) => {
   for (const object of traces.children) (object as THREE.Line).geometry.dispose();
   traces.clear();
@@ -169,7 +181,7 @@ const rebuild = (start: number, end: number, windowStart: number) => {
     key.t >= first && cameraKeyFrameTime(index) <= last ? [index] : [],
   );
   const posed = sampleEditedPath([...times, ...candidates.map(cameraKeyFrameTime)]);
-  const surfaces = cameraSurfaces();
+  const surfaces = getCameraSurfaces();
   trace = times.map((t, i) => ({ t, p: posed[i].p, contact: gap(posed[i].p, surfaces) }));
   const geometry = points(trace.map((s) => s.p));
   paint = new THREE.BufferAttribute(new Float32Array(trace.length * 3), 3);
@@ -373,6 +385,8 @@ export const avoidCameraWall = () => {
   if (writePoint(i, "p", moved, edit)) say("Camera key moved away from the wall");
 };
 
+let lastPaintedKey = "";
+
 export const drawCamPath = () => {
   const tools = S.tools;
   const state = get();
@@ -402,12 +416,18 @@ export const drawCamPath = () => {
   if (cache !== built && !drag) {
     rebuild(start, end, windowStart);
     built = cache;
+    lastPaintedKey = "";
   }
-  trace.forEach((sample, i) => {
-    const color = sample.contact.d < 0.08 ? BLOCKED : sample.t < S.t ? BEHIND : AHEAD;
-    paint?.setXYZ(i, color.r, color.g, color.b);
-  });
-  if (paint) paint.needsUpdate = true;
+  const paintKey = `${built}|${S.t}`;
+  if (paintKey !== lastPaintedKey) {
+    lastPaintedKey = paintKey;
+    for (let i = 0; i < trace.length; i++) {
+      const sample = trace[i];
+      const color = sample.contact.d < 0.08 ? BLOCKED : sample.t < S.t ? BEHIND : AHEAD;
+      paint?.setXYZ(i, color.r, color.g, color.b);
+    }
+    if (paint) paint.needsUpdate = true;
+  }
   if (line) line.visible = trace.length > 1;
   const parallel = filmCam.parallel;
   const guideCamera = parallel ? parallelGhost : ghost;

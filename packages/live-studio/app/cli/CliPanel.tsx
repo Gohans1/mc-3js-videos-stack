@@ -1,12 +1,12 @@
 import { AlertTriangle, Maximize2, Minimize2, RefreshCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
 import { type CliCategoryId, findCliCommand } from "../../src/cli-catalog.ts";
-import { useDialogModal } from "../core/store";
+import { set, useDialogModal, useStudio } from "../core/store";
 import {
   cliActiveRunOf,
   cliCatalogOf,
@@ -35,7 +35,6 @@ import {
 } from "./cli-store";
 import { CliBrowse } from "./CliBrowse";
 import { CliRunAnnouncement } from "./CliConsole";
-import { CliConfirmDialog, CliResetDialog, CliSaveTemplateDialog } from "./CliDialogs";
 import { CliWorkbench } from "./CliWorkbench";
 import {
   buildTemplatePreviewCommand,
@@ -43,6 +42,16 @@ import {
   resolvePendingInputs,
   stopCliHotkeyPropagation,
 } from "./model";
+
+const CliConfirmDialog = lazy(() =>
+  import("./CliDialogs").then((m) => ({ default: m.CliConfirmDialog })),
+);
+const CliResetDialog = lazy(() =>
+  import("./CliDialogs").then((m) => ({ default: m.CliResetDialog })),
+);
+const CliSaveTemplateDialog = lazy(() =>
+  import("./CliDialogs").then((m) => ({ default: m.CliSaveTemplateDialog })),
+);
 
 export function CliPanel() {
   const [resetOpen, setResetOpen] = useState(false);
@@ -54,7 +63,7 @@ export function CliPanel() {
   const templates = templatesState.templates;
   const templatesError = templatesState.status === "ready" ? templatesState.error : null;
   const view = useCliStore((s) => s.view);
-  const panelMode = useCliStore((s) => s.panelMode);
+  const panelMode = useStudio((s) => s.cliPanelMode);
   const panelRef = useRef<HTMLDivElement>(null);
   const previousView = useRef(view);
   const browseReturnKey = useRef<string | null>(null);
@@ -136,24 +145,28 @@ export function CliPanel() {
 
   const command = findCliCommand(activeCommandId) ?? catalog.commands[0]!;
   const draft = drafts[command.id] ?? getOrCreateDraft(command);
-  const effectiveDraft = resolvePendingInputs(command, draft);
+  const effectiveDraft =
+    view === "browse" && !saveDialogOpen ? draft : resolvePendingInputs(command, draft);
   const editingTemplate = editingTemplateId
     ? (templates.find((t) => t.id === editingTemplateId) ?? null)
     : null;
-  const activeSpec = buildTemplatePreviewCommand(
-    {
-      id: "preview",
-      name: command.label,
-      commandId: command.id,
-      subcommandPath: draft.subcommandPath,
-      args: effectiveDraft.args,
-      flags: effectiveDraft.flags,
-      targetFilm: draft.targetFilm,
-      createdAt: 0,
-      updatedAt: 0,
-    },
-    catalog.context,
-  );
+  const activeSpec =
+    view === "browse" && !saveDialogOpen
+      ? null
+      : buildTemplatePreviewCommand(
+          {
+            id: "preview",
+            name: command.label,
+            commandId: command.id,
+            subcommandPath: draft.subcommandPath,
+            args: effectiveDraft.args,
+            flags: effectiveDraft.flags,
+            targetFilm: draft.targetFilm,
+            createdAt: 0,
+            updatedAt: 0,
+          },
+          catalog.context,
+        );
 
   const handleSelectCategoryInLego = (cat: CliCategoryId) => {
     const first = catalog.commands.find((c) => c.category === cat);
@@ -207,7 +220,7 @@ export function CliPanel() {
       className="max-w-full"
       aria-label={panelMode === "expanded" ? "Restore CLI panel" : "Expand CLI panel"}
       onClick={() =>
-        cliStore.setState({ panelMode: panelMode === "expanded" ? "embedded" : "expanded" })
+        set({ cliPanelMode: panelMode === "expanded" ? "embedded" : "expanded" })
       }
     >
       {panelMode === "expanded" ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
@@ -231,7 +244,7 @@ export function CliPanel() {
         ) {
           event.preventDefault();
           event.stopPropagation();
-          cliStore.setState({ panelMode: "embedded" });
+          set({ cliPanelMode: "embedded" });
           return;
         }
         stopCliHotkeyPropagation(event);
@@ -340,64 +353,76 @@ export function CliPanel() {
         )}
       </div>
 
-      <CliResetDialog
-        open={resetOpen}
-        onCancel={() => setResetOpen(false)}
-        onConfirm={() => {
-          setResetOpen(false);
-          resetCommandDraft(command.id);
-        }}
-        returnFocus={() =>
-          panelRef.current?.querySelector<HTMLElement>('[aria-label="Reset options"]') ?? true
-        }
-      />
+      {resetOpen && (
+        <Suspense fallback={null}>
+          <CliResetDialog
+            open={resetOpen}
+            onCancel={() => setResetOpen(false)}
+            onConfirm={() => {
+              setResetOpen(false);
+              resetCommandDraft(command.id);
+            }}
+            returnFocus={() =>
+              panelRef.current?.querySelector<HTMLElement>('[aria-label="Reset options"]') ?? true
+            }
+          />
+        </Suspense>
+      )}
 
-      <CliConfirmDialog
-        request={confirmPending?.dialog ?? null}
-        submitting={submittingRun}
-        onCancel={() =>
-          cliStore.setState((s) =>
-            s.runState.status === "confirming"
-              ? { runState: { status: "idle", error: null } }
-              : {},
-          )
-        }
-        onConfirm={() => {
-          if (!confirmPending) return;
-          void dispatchCliRun(
-            { ...confirmPending.request, confirmed: true },
-            {
-              openWorkbench: confirmPending.openCommandOnStart,
-              templateToLoad: confirmPending.templateToLoad,
-            },
-          );
-        }}
-      />
+      {Boolean(confirmPending) && (
+        <Suspense fallback={null}>
+          <CliConfirmDialog
+            request={confirmPending?.dialog ?? null}
+            submitting={submittingRun}
+            onCancel={() =>
+              cliStore.setState((s) =>
+                s.runState.status === "confirming"
+                  ? { runState: { status: "idle", error: null } }
+                  : {},
+              )
+            }
+            onConfirm={() => {
+              if (!confirmPending) return;
+              void dispatchCliRun(
+                { ...confirmPending.request, confirmed: true },
+                {
+                  openWorkbench: confirmPending.openCommandOnStart,
+                  templateToLoad: confirmPending.templateToLoad,
+                },
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
-      <CliSaveTemplateDialog
-        open={saveDialogOpen}
-        initialName={editingTemplate?.name ?? [command.label, ...draft.subcommandPath].join(" ")}
-        initialTargetFilm={editingTemplate?.targetFilm ?? draft.targetFilm}
-        activeFilm={catalog.context.activeFilm}
-        films={catalog.context.films}
-        supportsFilmTarget={command.cwdModes.includes("film")}
-        supportsRootTarget={command.cwdModes.includes("root")}
-        displayCommand={activeSpec.display}
-        editingExisting={Boolean(editingTemplate)}
-        saving={savingTemplate}
-        saveError={saveError}
-        onClose={() => cliStore.setState({ saveDialog: { status: "closed" } })}
-        onSave={({ name, targetFilm, asNew }) => {
-          void commitSaveTemplate({
-            id: asNew ? undefined : editingTemplate?.id,
-            name,
-            targetFilm,
-            draft: effectiveDraft,
-          }).then((saved) => {
-            if (saved) toast.add({ title: "Template saved" });
-          });
-        }}
-      />
+      {saveDialogOpen && activeSpec && (
+        <Suspense fallback={null}>
+          <CliSaveTemplateDialog
+            open={saveDialogOpen}
+            initialName={editingTemplate?.name ?? [command.label, ...draft.subcommandPath].join(" ")}
+            initialTargetFilm={editingTemplate?.targetFilm ?? draft.targetFilm}
+            activeFilm={catalog.context.activeFilm}
+            films={catalog.context.films}
+            supportsFilmTarget={command.cwdModes.includes("film")}
+            supportsRootTarget={command.cwdModes.includes("root")}
+            displayCommand={activeSpec.display}
+            editingExisting={Boolean(editingTemplate)}
+            saving={savingTemplate}
+            saveError={saveError}
+            onClose={() => cliStore.setState({ saveDialog: { status: "closed" } })}
+            onSave={({ name, targetFilm, asNew }) => {
+              void commitSaveTemplate({
+                id: asNew ? undefined : editingTemplate?.id,
+                name,
+                targetFilm,
+                draft: effectiveDraft,
+              }).then((saved) => {
+                if (saved) toast.add({ title: "Template saved" });
+              });
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -132,7 +132,7 @@ All **22 takes** below were generated exclusively on **`gemini-3.8-flash-tts`** 
 | **`Ras_R1_t65`** | **`Rasalgethi`** | **`R1_Natural`, `t=0.65`** | 29.83s (195) | 27.24s (214) | 133.7 Hz (1.89 st)* | 14.7 st | 150 ms | -14.3 / 1.3 / 12.8 | **Blind #1 tie (`84.0/100`), Judge 2's #1 (`86`), zero slurs (`88.5` artic)** |
 | `Ras_R1_t75` | `Rasalgethi` | `R1_Natural`, `t=0.75` | 29.20s (199) | 27.38s (213) | 148.8 Hz (0.04 st) | 16.9 st | 175 ms | -14.2 / 1.1 / 12.7 | **Slur caught by both blind judges (`"steadily"` → `"stedery"`, `67.0/100`)** |
 | `Ras_R1_t85` | `Rasalgethi` | `R1_Natural`, `t=0.85` | 29.68s (196) | 27.76s (210) | 146.5 Hz (0.31 st) | 13.7 st | 125 ms | -14.2 / 1.1 / 12.7 | Higher variance, rougher endings (`end +4.31 st` raw) |
-| `Ras_Gold_NoShorts_t65` | `Rasalgethi` | 35-word `Goldilocks` NoShorts, `t=0.65` | 30.08s (194) | 28.14s (207) | 141.5 Hz (0.91 st) | 15.9 st | 130 ms | -14.3 / 1.3 / 12.8 | Over-directed 35-word style adds theatrical clause emphasis |
+| `Ras_Gold_NoShorts_t65` | `Rasalgethi` | 35-word `Goldilocks` NoShorts, `t=0.65` | 30.08s (193) | 28.14s (207) | 141.5 Hz (0.91 st) | 15.9 st | 130 ms | -14.3 / 1.3 / 12.8 | Over-directed 35-word style adds theatrical clause emphasis |
 | `Ras_Gold_NoShorts_t70` | `Rasalgethi` | 35-word `Goldilocks` NoShorts, `t=0.70` | 31.95s (182) | 29.97s (194) | 149.3 Hz (0.02 st) | 15.2 st | 175 ms | -14.2 / 1.9 / 12.7 | **#2 acoustically (`38.9%`), yet #7 by ear (`65.0`, `-19 pts` vs `R1_Natural`!) — halting/staged pauses** |
 | `Ras_Gold_Shorts_t70` | `Rasalgethi` | 34-word `Goldilocks` + `"Shorts"`, `t=0.70` | 29.80s (195) | 28.07s (207) | 141.2 Hz (0.95 st) | 15.1 st | 180 ms | -14.2 / 1.3 / 12.7 | Adding `"Shorts"` shaved `2.15s` raw (`+13 WPM` faster) & thinned low band (`11.3%`) |
 | `Ras_NoStyle_t65` | `Rasalgethi` | Empty `style: ""`, `t=0.65` | 27.74s (210) | 26.12s (223) | 132.0 Hz (2.11 st) | 13.6 st | 120 ms | -14.2 / 1.4 / 12.7 | Baseline without `style`: drops `F0` `-2.1 st`, rushes (`210 WPM` raw), wider raw `LRA 3.7 LU` |
@@ -145,9 +145,9 @@ All **22 takes** below were generated exclusively on **`gemini-3.8-flash-tts`** 
 
 *\*Stochastic take-to-take F0 note: On `gemini-3.8-flash-tts`, identical `Rasalgethi` `R1_Natural` `t=0.65` prompts show natural `±8–15 Hz` (`±1–1.5 st`) take-to-take F0 variance (`145.2 Hz` in Round 1 vs `133.7 Hz` here), yet both scored top-2 by ear. Generating 2 takes via `--backend api` (~6s each) lets you pick the brightest/cleanest take.*
 
-### B. 5-Genre Generalization Check (`Rasalgethi` Recipe A `t=0.65` vs `Zeno` Recipe B `t=0.70`)
+### B. 5-Genre Generalization Check (Round 2 1-Block Baselines: `Rasalgethi` `R1_Natural` `t=0.65` vs `Zeno` Recipe B `t=0.70`)
 
-Both locked recipes were tested across **5 distinct Zack D. Films genres** (~91–97 words each) on pure `gemini-3.8-flash-tts` and processed through [post-process.py](post-process.py):
+Both Round 2 1-block baselines were tested across **5 distinct Zack D. Films genres** (~91–97 words each) on pure `gemini-3.8-flash-tts` and processed through [post-process.py](post-process.py) *(cross-genre expansion of the later Round 4 multi-block `r4_01` Recipe A is tracked in [README.md §3](README.md))*:
 
 | Genre & Script | `Rasalgethi` (`R1_Natural`, `t=0.65`, Post) | `Zeno` (`S3_Urgent`, `t=0.70`, Post) | Generalization Takeaway |
 | --- | --- | --- | --- |
@@ -174,13 +174,113 @@ Eight anonymized pure `gemini-3.8-flash-tts` takes (`B1..B8`, including `B8` as 
 
 ---
 
-## 5. Production Sign-Off & Key Lessons for Future AIs
+## 5. Round 2 Baseline Sign-Off *(Superseded by Round 4 `r4_01` in §6 below)*
 
-1. **Locked Recipes Confirmed at `N = 50` (Pure `gemini-3.8-flash-tts`):**
-   - **Recipe A (Locked Primary Default):** **`Rasalgethi`** + concise `R1_Natural` (`t=0.65`) + [post-process.py](post-process.py) (`--preset rasalgethi`) — **`84.0/100`** blind avg (Judge 2 #1 at `86`, human producer #1 pick for realistic human inflection, spotless `88.5` articulation, zero slurs).
+> **Note for Future AIs:** Section 5 records the Round 2 1-block baseline sign-off. For current channel Shorts production, follow **Section 6 Round 4 (`r4_01_Ras_6blk_normal_spoken`, 4–7 calm-normal blocks + `CAPS + ...` + `post-process.py 320/220 ms` + `--backend auto`)** and [README.md](README.md).
+
+1. **Round 2 1-Block Baselines Confirmed at `N = 50` (Pure `gemini-3.8-flash-tts`):**
+   - **Round 2 Recipe A (later superseded by `r4_01` multi-block):** **`Rasalgethi`** + concise `R1_Natural` (`t=0.65`) + [post-process.py](post-process.py) (`--preset rasalgethi`) — **`84.0/100`** blind avg (Judge 2 #1 at `86`, spotless `88.5` articulation, zero slurs).
    - **Recipe B (High-Punch Urgent Alternative):** **`Zeno`** + `S3_Urgent` (`t=0.70`) + [post-process.py](post-process.py) (`--preset zeno`) — **`84.5/100`** blind avg (Judge 1 #1 at `84`, unanimous #1 Shorts energy).
    - **Backup #3 (Bright/Reedy Alternative):** **`Puck`** + `R1_Natural` (`t=0.65`) + [post-process.py](post-process.py) (`--preset rasalgethi`) — **`80.5/100`** blind avg (unanimously overtook `Achird` `71.0`).
-2. **Hard Model Policy & API Fallback:** **`gemini-3.8-flash-lite-tts` is banned** and rejected by `cli.ts`. When AI Studio web hits daily quota, switch to `cli.ts --backend api` (`~/.config/gmn` rotating key pool on `gemini-3.8-flash-tts`, zero Chrome needed); if all API keys exhaust quota, **STOP and report** — never switch models.
+2. **Hard Model Policy & Auto/API Fallback:** **`gemini-3.8-flash-lite-tts` is banned** and rejected by `cli.ts`. Prefer `cli.ts --backend auto` (tries `~/.config/gmn` rotating key pool on `gemini-3.8-flash-tts` first with capped exponential backoff on `503`/identical-payload `429`, automatically falling back to AI Studio web on exhaustion) or `--backend api` for pure headless runs; if both API keys and web exhaust quota, **STOP and report** — never switch models.
 3. **Why Concise Style & `t=0.65` Win on `gemini-3.8-flash-tts`:** Long 35-word directive stacks (`Goldilocks`, `65.0`) made `Rasalgethi` halt mid-clause (`-19.0 pts` vs 17-word `R1_Natural`), and raising `temperature` from `0.65` (`84.0`) to `0.75` (`67.0`) triggered a clear `"steadily"` → `"stedery"` slur (`-17.0 pts`). Conversely, `Zeno` benefits from `S3_Urgent` (`84.5` vs `76.0` on `R1_Natural`).
 4. **Never Cast by Acoustic Numbers Alone:** `Achird_S3_t70` (`#1` acoustically at `39.5%`, `F0 149.2 Hz`) and `Ras_Gold_NoShorts_t70` (`#2` acoustically at `38.9%`, `F0 149.3 Hz`) placed `#5` and `#7` by ear because acoustic stats miss fast `<260 ms` inhales (`Achird`) and halting theatrical phrasing (`Goldilocks`). Always listen directly via `read_file` on WAV before shipping!
 5. **Post-Chain Safety Confirmed:** Across all 22 pure `flash-tts` takes (`5` genres), [post-process.py](post-process.py) (`tail_ms=95`, `trim_over_ms=260`, `target_gap_ms=185`, `20 ms` cosine tapers, 2-pass linear EQ/compression) achieved **`I = -14.1 to -14.8 LUFS`**, **`TP = -1.5 to -1.3 dBTP`**, **`LRA = 1.0–2.3 LU`**, **`PLR = 12.6–13.3 dB`**, and **`+27.0` blind Polish points** with zero clipped word tails.
+
+---
+
+## 6. Round 3 — 4-Step Humanization Lab (Multi-Block Arcs, CAPS/Spoken Rhythm, Studio Comping & 4-Request Failure Control)
+
+Controlled ablation on the 106-word `films/dreaming-test` Clean-Room script (`pure gemini-3.8-flash-tts`, `cli.ts --backend auto`, processed with `post-process.py`) directly testing why 1-block `m1_steady_story` still felt flat/announcer-like and proving what actually unlocks human delivery:
+
+| ID | Setup (`gemini-3.8-flash-tts` + `post-process.py`) | Post Dur | `F0` Med | Range | Quarter `F0` Arc (`Q1 → Q4`) | Direct Ear Verdict |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| `00` | `Rasalgethi` 1-block `m1_steady_story` (`t=0.65`) — Baseline | 34.74s | — | — | Flat 1-mood read | Clean diction, but monotone/announcer-flat across all 35s |
+| `01` | `Rasalgethi` 1-block `style: ""` (`t=0.65`) | 30.20s | 141.4 Hz | 12.14 st | `[138, 155, 135, 144]` | Slightly freer than `00`, still 1-color without arc shifts |
+| `02` | `Rasalgethi` 4-block emotional arc, exact text (`t=0.65`) | 28.93s | 150.0 Hz | 13.32 st | `[146, 157, 147, 151]` | Immediate jump in human acting; 1 minor slur (`"diner"` → `"dino"`) proved need for ear-check/multi-take |
+| **`03`** | **`Rasalgethi` 4-block + `CAPS` + `--`/`...` (`t=0.68`)** | **31.89s** | **149.1 Hz** | **14.61 st** | `[130, 172, 147, 149]` | **Zero slurs; `NEVER`/`STRAIGHT`/`JUNK`/`BLANK`/`FAKE` landed crisp natural stress; `0.1 Hz` from Zack median** |
+| **`04`** | **`Zeno` 4-block + `CAPS` + `--`/`...` (`t=0.70`)** | **32.20s** | **143.7 Hz** | **15.81 st** | **`[147, 154, 142, 133]`** | **Best exact-script human feel: widest `15.81 st` wave, ideal rise-then-eerie-drop arc, crisp modern storyteller** |
+| `05` | `Puck` 4-block + `CAPS` + `--`/`...` (`t=0.68`) | 34.17s | 155.6 Hz | 12.71 st | `[163, 164, 160, 143]` | Expressive & lively, slightly breathier/podcast-theatrical |
+| **`06`** | **`Zeno` 4-block + `CAPS` + spoken-word pivots (`t=0.70`)** | **35.38s** | **161.1 Hz** | **13.74 st** | `[172, 161, 160, 146]` | **Peak conversational human realism ("YouTuber talking to a friend")** |
+| **`07`** | **`Rasalgethi` 4-block + `CAPS` + spoken pivots (`t=0.68`)** | **31.88s** | **142.4 Hz** | **14.06 st** | `[151, 149, 138, 135]` | **Spontaneous natural micro-chuckle on hook + smooth downward arc** |
+| **`08`** | **`Rasalgethi` Studio Comp (`take2` B1+B4 + `03` B2+B3)** | **32.79s** | **~147 Hz** | **~14.6 st** | Matched `149.1`/`145.7 Hz` (`0.4 st`) | **100% invisible splices at `630–1180 ms` troughs (`take3` `161.1 Hz` rejected as `+1.5 st` outlier)** |
+| `09` | **Control: Exact same 4 beats as `03` sent as 4 SEPARATE requests** | **37.02s** | 148.1 Hz | 14.54 st | `[162, 146, 144, 145]` | **DECISIVE FAILURE:** Without shared context, Beats 3–4 drifted into slow ASMR horror-whisper breathing (`16.15s` on Beat 4 alone), sounding like 4 stitched strangers |
+
+### Verified Takeaways Added to Production Playbook
+1. **Multi-Block in 1 Request (`03`/`04`) Destroys Separate Per-Scene Requests (`09`):** Always keep all emotional blocks inside ONE `scene.json` (`"voices": ["Voice", "Voice"]`) so cross-sentence prosody stays continuous.
+2. **Single-Word `CAPITALIZATION` + `--`/`...` Works on `gemini-3.8-flash-tts`:** Empirically reverses the earlier note claiming ALL-CAPS fails; capitalizing 1–2 punch words per beat produced crisp natural stress across `Rasalgethi`, `Zeno`, and `Puck`.
+3. **Spoken-Word Phrasing Unlocks Spontaneous Human Micro-Behaviors:** Mixing rhetorical hooks (`"Pinching your arm?"`) and pivots (`"See,"`, `"Wait --"`) elicited genuine organic micro-chuckles and breath cadence without over-stuffing `<...>` tags.
+4. **F0 Guard (`<= 0.9 st` pairwise span) Is Mandatory for Studio Comping:** Stochastic take-to-take drift produced `take1 = 149.1 Hz`, `take2 = 145.7 Hz`, `take3 = 161.1 Hz`; [comp-takes.py](comp-takes.py) enforces this pairwise span guard automatically so spliced takes never jump pitch.
+
+### Round 3B — Multi-Iteration Expansion (4-Block vs 6-Block, Inline `<chuckle>`, 7 Voices & Master Comps)
+
+| ID | Voice & Variant (`gemini-3.8-flash-tts`, `--backend auto` + `post-process.py`) | Post Dur | `F0` Med | Range | Direct Ear Finding |
+| --- | --- | ---: | ---: | ---: | --- |
+| **`iter12`** | **`Zeno` 3-Take Master Comp** (`iter01` B1–2 + `take3` B3 + `take2` B4, `0.32 st` span) | **33.65s** | **145.9 Hz** | **14.85 st** | **Top overall Zack-punch human feel; invisible splices across 3 F0-locked takes** |
+| **`iter13`** | **`Rasalgethi` 2-Take Master Comp** (`07` chuckle hook + `iter06` B2–4, `0.31 st` span) | **32.37s** | **144.8 Hz** | **12.64 st** | **Spontaneous human hook chuckle + razor-sharp Zack punch + deep low twist** |
+| **`iter01`** | `Zeno` 4-block `zack_punch` spoken (`t=0.70`) | 31.20s | 147.2 Hz | 14.84 st | Tightest single-take Zack Shorts pacing (`31.2s`) |
+| **`iter02`** | `Zeno` **6-block** shot-by-shot micro-arc (`t=0.70`) | 36.25s | 142.0 Hz | 13.80 st | 6 micro-blocks in 1 request hold seamless continuity with extra beat nuance (+5s slower) |
+| **`iter03`** | `Zeno` 4-block + inline `<chuckle>` & `<short pause>` (`t=0.70`) | 34.66s | 145.0 Hz | 14.11 st | Genuine dry human `<chuckle>` on hook — zero cheesy AI laugh |
+| `iter04` | `Rasalgethi` **6-block** micro-arc (`t=0.68`) | 34.46s | 143.3 Hz | 11.77 st | Clean, controlled 6-beat storytelling |
+| `iter05` | `Rasalgethi` 4-block `midnight` intimate (`t=0.68`) | 37.45s | 113.6 Hz | 10.32 st | Drops `-4.2 st` into ultra-intimate close-mic storytelling (spontaneous `"uh—a wall sign"`); great for horror/mystery, slower than Zack |
+| `iter06` | `Rasalgethi` 4-block `zack_punch` spoken (`t=0.68`) | 31.86s | 147.2 Hz | 12.47 st | Crisp, brisk Zack punch (`31.9s`); note 3-take pool drifted `144.6 / 161.1 / 177.8 Hz` (`comp-takes.py` properly blocked mismatch!) |
+| **`iter07`** | **`Puck`** 4-block `zack_punch` spoken (`t=0.68`) | **33.12s** | **154.3 Hz** | **13.15 st** | **Breakout bright-punchy viral contender once unchained to 4-block spoken** |
+| `iter08` | `Schedar` 4-block spoken (`t=0.68`) | 37.48s | 141.0 Hz | 13.50 st | Gritty, raw older storyteller texture; slightly breathy/slower |
+| `iter09` | `Orus` 4-block spoken (`t=0.68`) | 32.97s | 150.5 Hz | 14.35 st | Confident, clean modern YouTuber baritone |
+| **`iter10`** | **`Enzo`** 4-block spoken (`t=0.70`) | 35.47s | 136.8 Hz | 13.94 st | **Sleeper hit:** effortless late-20s video-essayist (`Veritasium` vibe), very natural micro-pauses |
+| **`iter11`** | **`Rami`** 4-block spoken (`t=0.70`) | 34.55s | 131.1 Hz | 11.90 st | **Least "AI-announcer" voice:** casual friend talking over coffee |
+
+### Round 3C — Pace Calibration & Pre-Pausal Vowel Linger (`Rasalgethi`, Targeting Zack's `157.7–175.9 WPM` IQR)
+
+After Round 3B, human producer feedback locked **`Rasalgethi`** (`iter13`) as the #1 preferred voice timbre, but identified two concrete gaps vs real Zack D. Films: (1) `iter13` ran too fast (`117w / 32.37s = 216.9 WPM` — "liến thoắng" rushed feel caused by speed cues `fast`/`brisk`/`tight`/`urgency`/`punchy` + tight `185 ms` gap trim), and (2) real Zack **lands on key words and slightly elongates/draws out the stressed vowel** before moving on. Round 3C tested removing all speed cues, adding `...` immediately after `CAPITALIZED` stress words (pre-pausal lengthening), and loosening `post-process.py` to `--trim-over-ms 320 --target-gap-ms 220` (plus a `--no-gap-trim` control):
+
+| ID | Variant (`Rasalgethi`, 117w spoken + `CAPS + ...`) | Post Dur | WPM | Raw `F0` | Range | Post Settings | Direct Ear & Producer Verdict |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `r3_01` | 4-block `unhurried_linger` (`t=0.65`) | 38.52s | 182.2 | 139.5 Hz | 13.79 st | `320 / 220 ms` | Strong vowel linger on `BLUUUR...`, `STIIILL...`, `FAAAKE...`; zero rushing |
+| `r3_02` | 4-block `chuckle_linger` (`<chuckle>` hook, `t=0.65`) | 39.55s | 177.5 | 136.4 Hz | 15.96 st | `320 / 220 ms` | Widest `15.96 st` wave, but `<chuckle>` felt too playful for Zack |
+| `r3_03` | Same raw take as `r3_02`, `--no-gap-trim` (EQ only) | 52.30s | 134.2 | 136.4 Hz | 15.96 st | `--no-gap-trim` | Too slow (`1.2–1.7s` dead gaps); proves `320/220 ms` trim is required |
+| `r3_04` | 4-block `deliberate_weight` (`t=0.65`) | 42.85s | 163.8 | 148.1 Hz | 14.22 st | `340 / 235 ms` | Heavy cinematic slow weight (`163.8 WPM`); slightly slower than Zack Shorts |
+| **`r3_05`** | **6-block `slow_linger` (`t=0.65`, NO `<chuckle>`)** | **40.62s** | **172.8** | **161.1 Hz** | **13.96 st** | **`320 / 220 ms`** | **Producer's Round 3C #1 pick:** inside Zack's IQR (`172.8 WPM`), zero gimmicks, crisp 6-block control; still had mild `skeptical`/`surprised`/`chilling` flavor |
+| `r3_06` | 4-block `deliberate_weight` (`t=0.60`) | 44.15s | 159.0 | 145.5 Hz | 15.07 st | `340 / 235 ms` | Ultra-clean diction, slower than target |
+| `r3_07` | Master Comp (`r3_02` + `r3_01`, `0.39 st` span) | 40.80s | 172.1 | 140.8 Hz | 14.43 st | `320 / 220 ms` | Seamless splices, rejected only because Beat 1 kept `<chuckle>` |
+
+### Round 4 (3D) — Final Calm Normal 6-Block Polish & Producer Sign-Off (`r4_01` Locked!)
+
+Acting on producer feedback (*"normal everyday read, zero chuckles, zero hype/excitement, `#3` (`r3_05`) is closest"*), Round 4 stripped every emotional/theatrical adjective (`skeptical`, `surprised`, `chilling`, `<chuckle>`) out of the 6-block `style` cues, replacing them with pure everyday factual cues (`normal, calm everyday storytelling, unhurried pace, gently drawing out emphasized words`, `plain conversational explainer`, `calm grounded closing, downward ending`), and A/B-tested spoken-word 117w (`r4_01`) vs plain 107w (`r4_02`–`r4_06`):
+
+| ID | Variant (`Rasalgethi` 6-Block Calm Normal) | Words | Post Dur | WPM | Raw `F0` | Range | Quarter `F0` (`Q1→Q4`) | Verdict |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| **`r4_01`** | **6-block Normal Spoken + `CAPS + ...` (`t=0.65`, `320/220 ms`)** | **117** | **40.15s** | **174.8** | **146.3 Hz** | **13.82 st** | **`[137, 162, 146, 148]`** | **HUMAN PRODUCER LOCKED #1 ("rất giống Zack"):** squarely inside Zack's `157.7–175.9 WPM` IQR (`174.8 WPM`), bright-normal `146.3 Hz` (`0.34 st` from Zack `149.2`), zero hype/chuckles, natural spoken pivots + lingering stress |
+| `r4_02` | 6-block Normal Clean 107w (`t=0.65`, `320/220 ms`) | 107 | 38.52s | 166.7 | 125.7 Hz | 12.13 st | `[136, 117, 115, 130]` | Stochastic deeper `F0` take (`125.7 Hz`) |
+| `r4_03` | 6-block Normal Clean 107w (`t=0.60`, `320/220 ms`) | 107 | 39.37s | 163.1 | 123.7 Hz | 12.34 st | `[136, 133, 113, 119]` | Deeper/steadier `t=0.60` read |
+| `r4_04` | 6-block Normal Clean 107w, lighter `...` (`t=0.65`, `300/205 ms`) | 107 | 38.32s | 167.5 | 137.1 Hz | 13.27 st | `[144, 139, 130, 140]` | Cleanest non-spoken 1-take (`167.5 WPM`) |
+| `r4_05` | Same raw as `r4_02`, tighter `280/195 ms` gap trim | 107 | 37.73s | 170.2 | 125.7 Hz | 12.13 st | `[136, 117, 115, 130]` | Tighter jump-cut spacing option (`195 ms`) |
+| `r4_06` | 3-Take Master Comp (`r4_04` + `take2` + `take3`, `0.58 st` span) | 107 | 36.98s | 173.6 | 136.8 Hz | 14.00 st | Matched `133–137 Hz` | Cleanest tight 37s comp on plain 107w script |
+
+### Round 5 — Cross-Topic Verbatim Validation (`skydiver-unconscious`, 94w, 4 Blocks) & Low-`F0` Bright-Lift Cure
+
+Tested the topic-agnostic `§1.5` directing guide on a brand-new topic using the **100% verbatim 94-word original ref script** from `films/skydiver-unconscious` (`ref_original`: `34.25s`, `164.7 WPM`, `F0 161.1 Hz`, `14.30 st`) split cleanly into **4 complete-sentence blocks** (proving zero hardcoded 6-block dependency and zero rewritten words). Plain `"normal, calm..."` rolled into `Rasalgethi`'s lower baritone pocket on all 4 consecutive takes (`125.7–131.9 Hz`); adding `"clear, light bright tone"` (still calm, zero hype/speed cues) lifted `F0` immediately into Zack's bright-normal register (`137.9–150.9 Hz`):
+
+| ID | Variant (`Rasalgethi` 4-Block Verbatim 94w, `t=0.65`) | Post Dur | WPM | Raw `F0` | Range | Post Trim | Direct Ear & Producer Verdict |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `ref` | Real Zack D. Films original (`ref.mp4`) | 34.25s | 164.7 | 161.1 Hz | 14.30 st | Original | Ground-truth reference |
+| **`take 5`** | **4-block `clear, light bright tone` (`320/220 ms`)** | **35.15s** | **160.5** | **137.9 Hz** | **11.05 st** | **`320/220`** | **Producer #1 ("nhỉnh hơn"):** bright-normal color, seamless flow (`+0.9s` vs ref), zero awkward internal pauses |
+| **`take 6 tight`** | **4-block `clear, light bright tone` (`260/185 ms`)** | **36.90s** | **152.8** | **150.9 Hz** | **13.29 st** | **`260/185`** | **Producer #2 ("ngon"):** dead-on Zack pitch (`0.20 st` from `149.2 Hz` median) & strong vowel linger; slightly slower/more paused than `take 5` (`37.51s` at `320/220`) |
+| `take 1` | 4-block plain `"normal, calm"` (`320/220 ms`) | 34.30s | 164.5 | 126.3 Hz | 10.59 st | `320/220` | **Producer rejected ("ko hay, hơi đều đều"):** exact `0.05s` duration match could NOT save a flat `< 133 Hz` low-`F0` read |
+| `take 2–4` | 4-block plain `"normal, calm"` (`320/220 ms`) | 35.11–36.55s | 154–161 | 125.7–131.9 Hz | 11.6–12.1 st | `320/220` | All 4 plain `"normal"` takes trapped below `132 Hz` on longer 30w compound blocks |
+
+**Key Round 5 Takeaways:**
+1. **`F0 < 133 Hz` is an audible monotone trap even at exact ref WPM:** Reject `< 133 Hz` takes (like `take 1` at `126.3 Hz` / `34.30s`) — they sound too even and lose Zack's crisp stressed-word snap.
+2. **Add `"clear, light bright tone"` to Beat 1 (and `"clear"` on Beats 2–4) when takes drift low:** Lifted `Rasalgethi` from `126–132 Hz` straight into `138–151 Hz` with zero hype or rushing.
+3. **Smooth continuous flow (`~160–175 WPM`, `320/220 ms`) beats slightly higher `F0` with extra micro-halts:** `take 5` (`137.9 Hz`, `35.15s`, smooth flow) edged out `take 6 tight` (`150.9 Hz`, `36.90s`, slightly more paused).
+
+### Complete Evolution Chain (Round 1 → Round 5) & Roadmap for Future AIs
+1. **Round 1 (`Koda` → `Rasalgethi`/`Zeno`/`Puck`):** Replaced soft/breathy `Koda` (`46.0`) with bright-dry `Rasalgethi` (`84.0`) and `Zeno` (`84.5`); banned `gemini-3.8-flash-lite-tts`.
+2. **Round 2 (`post-process.py` + `style` length + `temperature`):** Proved `+27.0` Polish gain from gap-trim + 2-pass broadcast EQ; proved 35-word style stacks (`-19 pts`), `"deadpan"` (`-3.5 to -4.8 st`), and `t>=0.75` (`-17 pts` L→R slur) degrade delivery.
+3. **Round 3A/3B (Breaking 1-Block Monotone):** Proved 1-request multi-block (`blocks[]` + repeated `"voices"`) + `CAPITALIZED` stress + spoken pivots breaks AI announcer flatness, while splitting beats into separate HTTP calls (`09`) catastrophically breaks cross-sentence prosody. Built F0-guarded [comp-takes.py](comp-takes.py).
+4. **Round 3C/4 (Dialing True Zack Pace, Vowel Linger & Zero Hype → `r4_01` Locked):** Removed speed words (`216.9 -> 163–175 WPM`), removed chuckles/excitement/whisper cues, added `CAPS + ...` pre-pausal vowel lengthening across **4–7 beat-matched calm-normal blocks** (6 in `r4_01`) in 1 request, and loosened `post-process.py` to `320/220 ms` → human producer sign-off on **`r4_01_Ras_6blk_normal_spoken`**.
+5. **Round 5 (Cross-Topic Verbatim Validation on `skydiver-unconscious` & Low-`F0` Cure):** Validated the exact `§1.5` guide verbatim on a 94w 4-sentence ref script (`4` complete-sentence blocks, zero added words). Discovered that plain `"normal, calm"` can trap longer compound-sentence blocks in a flat `< 133 Hz` low-baritone pocket (4/4 takes `126–132 Hz`; `take 1` `126.3 Hz` rejected as monotone even at exact `34.30s` ref duration), and proved adding **`"clear, light bright tone"`** on Beat 1 (+ `"clear"` on Beats 2–4) lifts takes cleanly into **`138–152 Hz`** (`take 5` `137.9 Hz` / `35.15s` smooth flow > `take 6 tight` `150.9 Hz` / `36.90s` >> `take 1` `126.3 Hz`).
+6. **Next Frontier for Future AIs:**
+   - **3-step take selection on `rasalgethi-multiblock.json` (`--backend auto`, 2–3 takes):** (1) Always anchor Beat 1 with `"clear, light bright tone"` and reject `< 133 Hz` flat reads even if duration matches ref; (2) inside `138–152 Hz`, prefer smooth continuous `~160–175 WPM` flow under `320/220 ms` (`take 5`) over a slightly higher `F0` with extra internal pauses (`take 6 tight`); (3) comp only within `<= 0.9 st` pairwise span via `comp-takes.py`.
+   - **Word-budget sizing for `160–175 WPM`:** At `~165–174 WPM`, target **`95–102` words for a 35s Short** or **`82–88` words for a 30s Short** so you never have to speed up the voice to fit visual slots.
+   - **Beyond Stock Voices (Optional Paid Tier):** Test this exact multi-block spoken + `CAPS + ...` script blueprint with Gemini 3.8 **Voice Design** (`voice-create design`) or **ElevenLabs v4 / Speech-to-Speech** (`scripts/voice/genvoice.ts`) if ever chasing 95%+ custom human identity.

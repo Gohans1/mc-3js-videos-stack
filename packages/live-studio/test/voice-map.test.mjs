@@ -16,6 +16,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { openFilm, STUDIO, voiceMapOf } from "../src/film.mjs";
+import { projectClock } from "../src/project-clock.mjs";
+import { openVoice } from "../src/voice.mjs";
 import {
   buildVoiceMap,
   planVoicePlacements,
@@ -53,6 +55,23 @@ test("buildVoiceMap returns empty peaks and lines when full_voice.wav is absent"
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ takes: [{ id: "01", t: 1.5 }] }));
   assert.deepEqual(buildVoiceMap(dir), { step: 0.04, peaks: [], lines: [] });
+});
+
+test("UTF-8 BOM leaves takes visible and their film clock readable", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-map-bom-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src/edit.json"), '\uFEFF{"end":2,"takes":[{"id":"01","t":1}]}');
+  writePcm16Wav(join(dir, "voice/takes/01.wav"), Array(500).fill(0));
+  writeFileSync(
+    join(dir, "voice/takes/01.wav.words.json"),
+    '\uFEFF{"words":[{"w":"hi","s":0,"e":0.2}]}',
+  );
+
+  assert.deepEqual(takeAudios(dir).map(({ id }) => id), ["01"]);
+  assert.deepEqual(openVoice(dir).read().takes.map(({ id }) => id), ["01"]);
+  assert.deepEqual(planVoicePlacements(dir, { strict: true }).map(({ start }) => start), [1]);
+  assert.equal(projectClock(dir, {}, "picture", 0).clock.duration, 2);
 });
 
 test("buildVoiceMap computes 0.04s WAV peaks, shifts word timings to take.t, and skips unaligned takes cleanly", (t) => {

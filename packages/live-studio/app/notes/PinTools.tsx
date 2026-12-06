@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 
 import { useStudio } from "../core/store";
-import { INK_KEYS, setInk } from "./ink";
+import { inkShortcut, setInk } from "./ink";
 import { ToolKey, TOOLS } from "./InkBar";
 import { cancelNote } from "./notes";
 
@@ -53,7 +53,7 @@ export function PinDrawToolbar({ hasPin }: { hasPin?: boolean } = {}) {
           variant="quiet"
           size="default"
           aria-pressed={ink === id}
-          title={`${help} (${INK_KEYS.indexOf(id) + 1})`}
+          title={inkShortcut(id) ? `${help} (${inkShortcut(id)})` : help}
           className="min-w-0 flex-1"
           onClick={() => setInk(id)}
         >

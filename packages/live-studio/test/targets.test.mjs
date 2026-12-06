@@ -7,6 +7,7 @@ import {
   boundsOf,
   hitTarget,
   inferTargetTransform,
+  intersectVisibleMeshes,
   targetsForKeys,
 } from "../app/objects/targets.ts";
 import { findTarget, targetHelp } from "../render/target.ts";
@@ -182,4 +183,143 @@ test("findTarget tolerates bare Object3D entries and resolves per-actor userData
   assert.equal(findTarget(tools, "cop.handR"), copHandR);
   assert.equal(findTarget(tools, "cop.HEAD"), copHead);
   assert.match(targetHelp(tools, "lmp"), /"lamp"/);
+});
+
+const spyRaycast = (obj) => {
+  const original = obj.raycast.bind(obj);
+  const counter = { calls: 0 };
+  obj.raycast = (raycaster, intersects) => {
+    counter.calls += 1;
+    return original(raycaster, intersects);
+  };
+  return counter;
+};
+
+test("hitTarget exits immediately with zero raycasts when targets list is empty", () => {
+  const scene = new THREE.Scene(),
+    camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 5;
+  camera.updateMatrixWorld(true);
+  const worldMesh = mesh();
+  scene.add(worldMesh);
+  scene.updateMatrixWorld(true);
+  const worldSpy = spyRaycast(worldMesh);
+  const raycaster = new THREE.Raycaster();
+  let intersectObjectCalls = 0;
+  const origIntersectObject = raycaster.intersectObject.bind(raycaster);
+  raycaster.intersectObject = (...args) => {
+    intersectObjectCalls += 1;
+    return origIntersectObject(...args);
+  };
+
+  assert.equal(hitTarget(scene, camera, [], 0.5, 0.5, raycaster), null);
+  assert.equal(worldSpy.calls, 0);
+  assert.equal(intersectObjectCalls, 0);
+});
+
+test("intersectVisibleMeshes prunes hidden parent groups, noPick subtrees, skipRoots, and respects maxDistance", () => {
+  const scene = new THREE.Scene(),
+    camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 10;
+  camera.updateMatrixWorld(true);
+
+  const hiddenGroup = new THREE.Group();
+  hiddenGroup.visible = false;
+  const hiddenChild = mesh();
+  hiddenGroup.add(hiddenChild);
+
+  const noPickGroup = new THREE.Group();
+  noPickGroup.userData.noPick = true;
+  const noPickChild = mesh();
+  noPickChild.position.z = 3;
+  noPickGroup.add(noPickChild);
+
+  const farMesh = mesh();
+  farMesh.position.z = -5;
+  const nearMesh = mesh();
+  nearMesh.position.z = 2;
+
+  scene.add(hiddenGroup, noPickGroup, farMesh, nearMesh);
+  scene.updateMatrixWorld(true);
+
+  const hiddenSpy = spyRaycast(hiddenChild);
+  const noPickSpy = spyRaycast(noPickChild);
+  const farSpy = spyRaycast(farMesh);
+  const nearSpy = spyRaycast(nearMesh);
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+  const hits = intersectVisibleMeshes(scene.children, raycaster, { skipNoPick: true });
+  assert.equal(hiddenSpy.calls, 0);
+  assert.equal(noPickSpy.calls, 0);
+  assert.equal(nearSpy.calls, 1);
+  assert.equal(farSpy.calls, 1);
+  assert.deepEqual(
+    Array.from(new Set(hits.map((h) => h.object))),
+    [nearMesh, farMesh],
+  );
+  assert.ok(hits.every((h, i) => i === 0 || hits[i - 1].distance <= h.distance));
+  assert.ok(hits[0].distance < hits[hits.length - 1].distance);
+
+  const skipped = intersectVisibleMeshes(scene.children, raycaster, {
+    skipNoPick: true,
+    skipRoots: new Set([nearMesh]),
+    maxDistance: 10,
+  });
+  assert.equal(skipped.length, 0);
+  assert.equal(raycaster.far, Infinity);
+});
+
+test("hitTarget tests targets first, skips world on miss, prunes hidden occluders, and restores raycaster.far", () => {
+  const scene = new THREE.Scene(),
+    camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 8;
+  camera.updateMatrixWorld(true);
+
+  const targetGroup = new THREE.Group();
+  const targetMesh = mesh();
+  targetGroup.add(targetMesh);
+
+  const hiddenSet = new THREE.Group();
+  hiddenSet.visible = false;
+  const hiddenWall = mesh();
+  hiddenWall.position.z = 3;
+  hiddenSet.add(hiddenWall);
+
+  const visibleWall = mesh();
+  visibleWall.position.z = 3;
+
+  scene.add(targetGroup, hiddenSet, visibleWall);
+  scene.updateMatrixWorld(true);
+
+  const hiddenWallSpy = spyRaycast(hiddenWall);
+  const visibleWallSpy = spyRaycast(visibleWall);
+  const targets = [{ id: "chair", objects: [targetGroup], rows: [] }];
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = 50;
+
+  assert.equal(hitTarget(scene, camera, targets, 0.05, 0.05, raycaster), null);
+  assert.equal(hiddenWallSpy.calls, 0);
+  assert.equal(visibleWallSpy.calls, 0);
+  assert.equal(raycaster.far, 50);
+
+  assert.equal(hitTarget(scene, camera, targets, 0.5, 0.5, raycaster), null);
+  assert.equal(hiddenWallSpy.calls, 0);
+  assert.equal(visibleWallSpy.calls, 1);
+  assert.equal(raycaster.far, 50);
+
+  visibleWall.visible = false;
+  assert.equal(hitTarget(scene, camera, targets, 0.5, 0.5, raycaster)?.id, "chair");
+  assert.equal(hiddenWallSpy.calls, 0);
+  assert.equal(visibleWallSpy.calls, 1);
+  assert.equal(raycaster.far, 50);
+
+  visibleWall.visible = true;
+  visibleWall.raycast = () => {
+    throw new Error("boom");
+  };
+  assert.throws(() => hitTarget(scene, camera, targets, 0.5, 0.5, raycaster), /boom/);
+  assert.equal(raycaster.far, 50);
 });

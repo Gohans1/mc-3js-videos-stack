@@ -12,6 +12,7 @@ const makeDeps = (overrides: Partial<LiteHotkeyDeps> = {}) => {
     seekEnd: () => calls.push("seekEnd"),
     toggleMute: () => calls.push("toggleMute"),
     openNewNote: () => calls.push("openNewNote"),
+    applyFeedbackShortcut: () => false,
     toggleDraw: () => calls.push("toggleDraw"),
     refresh: () => calls.push("refresh"),
     jumpNote: (dir) => calls.push(`jumpNote:${dir}`),
@@ -21,6 +22,7 @@ const makeDeps = (overrides: Partial<LiteHotkeyDeps> = {}) => {
     stopDraw: () => calls.push("stopDraw"),
     canUndoInk: () => false,
     undoInk: () => calls.push("undoInk"),
+    returnFromNote: () => false,
     ...overrides,
   };
   return { deps, calls };
@@ -33,6 +35,7 @@ const makeEvent = (
     ctrlKey?: boolean;
     metaKey?: boolean;
     altKey?: boolean;
+    repeat?: boolean;
     target?: unknown;
   } = {},
 ) => {
@@ -43,6 +46,7 @@ const makeEvent = (
     ctrlKey: opts.ctrlKey ?? false,
     metaKey: opts.metaKey ?? false,
     altKey: opts.altKey ?? false,
+    repeat: opts.repeat ?? false,
     defaultPrevented: false,
     target: opts.target ?? null,
     preventDefault() {
@@ -55,6 +59,35 @@ const makeEvent = (
 };
 
 describe("handleLiteKeydown", () => {
+  it("maps feedback letters and digits only while applying them to a new note outside text entry", () => {
+    const picked: unknown[] = [];
+    const { deps } = makeDeps({
+      applyFeedbackShortcut: (shortcut, repeat) => {
+        if (!repeat) picked.push(shortcut);
+        return true;
+      },
+    });
+    for (const button of ["s", "t", "8", "0"]) {
+      const key = makeEvent(button);
+      expect(handleLiteKeydown(key, deps)).toBe(true);
+      expect(key.prevented).toBe(true);
+    }
+    const held = makeEvent("t", { repeat: true });
+    expect(handleLiteKeydown(held, deps)).toBe(true);
+    expect(held.prevented).toBe(true);
+    expect(picked).toEqual([
+      { kind: "topic", topic: "sfx" },
+      { kind: "topic", topic: "transition" },
+      { kind: "rating", rating: 8 },
+      { kind: "rating", rating: 10 },
+    ]);
+    expect(handleLiteKeydown(makeEvent("1"), makeDeps().deps)).toBe(false);
+    expect(handleLiteKeydown(makeEvent("1", { ctrlKey: true }), deps)).toBe(false);
+    expect(handleLiteKeydown(makeEvent("1", { target: { tagName: "TEXTAREA" } }), deps)).toBe(
+      false,
+    );
+  });
+
   it("handles playback, frame stepping, seek, mute, note, draw, refresh, and note jump shortcuts", () => {
     const { deps, calls } = makeDeps();
 
@@ -128,10 +161,39 @@ describe("handleLiteKeydown", () => {
     expect(calls).toEqual([]);
   });
 
+  it("plays and pauses with Space while the playhead has focus", () => {
+    const { deps, calls } = makeDeps();
+    const playhead = {
+      tagName: "DIV",
+      closest: (selector: string) =>
+        selector.includes('[role="slider"]') || selector === "[data-lite-playhead]"
+          ? playhead
+          : null,
+    };
+
+    const space = makeEvent(" ", { target: playhead });
+    expect(handleLiteKeydown(space, deps)).toBe(true);
+    expect(space.prevented).toBe(true);
+    expect(calls).toEqual(["togglePlay"]);
+  });
+
+  it("leaves Space to other focused sliders", () => {
+    const { deps, calls } = makeDeps();
+    const slider = {
+      tagName: "DIV",
+      closest: (selector: string) => (selector.includes('[role="slider"]') ? slider : null),
+    };
+
+    expect(handleLiteKeydown(makeEvent(" ", { target: slider }), deps)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it("handles Escape to cancel compose or stop drawing, and Ctrl/Cmd+Z to undo ink outside inputs", () => {
     const composeCase = makeDeps({ hasCompose: () => true });
     const textarea = { tagName: "TEXTAREA", isContentEditable: false, closest: () => null };
-    expect(handleLiteKeydown(makeEvent("Escape", { target: textarea }), composeCase.deps)).toBe(true);
+    expect(handleLiteKeydown(makeEvent("Escape", { target: textarea }), composeCase.deps)).toBe(
+      true,
+    );
     expect(composeCase.calls).toEqual(["cancelCompose"]);
 
     const drawCase = makeDeps({ hasInkTool: () => true });
@@ -141,9 +203,9 @@ describe("handleLiteKeydown", () => {
     const undoCase = makeDeps({ canUndoInk: () => true });
     expect(handleLiteKeydown(makeEvent("z", { ctrlKey: true }), undoCase.deps)).toBe(true);
     expect(handleLiteKeydown(makeEvent("z", { metaKey: true }), undoCase.deps)).toBe(true);
-    expect(handleLiteKeydown(makeEvent("z", { ctrlKey: true, target: textarea }), undoCase.deps)).toBe(
-      false,
-    );
+    expect(
+      handleLiteKeydown(makeEvent("z", { ctrlKey: true, target: textarea }), undoCase.deps),
+    ).toBe(false);
     expect(undoCase.calls).toEqual(["undoInk", "undoInk"]);
   });
 
@@ -167,11 +229,15 @@ describe("handleLiteKeydown", () => {
         value: {
           querySelector(sel: string) {
             queryUsed = sel;
-            return sel.includes(':not([data-slot="toast"])') ? null : { getAttribute: () => "toast" };
+            return sel.includes(':not([data-slot="toast"])')
+              ? null
+              : { getAttribute: () => "toast" };
           },
           querySelectorAll(sel: string) {
             queryUsed = sel;
-            return sel.includes(':not([data-slot="toast"])') ? [] : [{ getAttribute: () => "toast" }];
+            return sel.includes(':not([data-slot="toast"])')
+              ? []
+              : [{ getAttribute: () => "toast" }];
           },
         },
       });
@@ -197,7 +263,9 @@ describe("handleLiteKeydown", () => {
       const openListbox = {
         getAttribute: () => null,
         closest: (sel: string) =>
-          sel.includes("select-content") ? { getAttribute: (k: string) => (k === "data-open" ? "" : null) } : null,
+          sel.includes("select-content")
+            ? { getAttribute: (k: string) => (k === "data-open" ? "" : null) }
+            : null,
         checkVisibility: () => true,
       };
       Object.defineProperty(globalThis, "document", {

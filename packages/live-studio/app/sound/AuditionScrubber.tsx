@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { Slider } from "@/components/Slider";
 import { cn } from "@/lib/utils";
 
+import { AuditionWaveform } from "./AuditionWaveform";
 import { formatAuditionTime, type SoundKind } from "./library-view";
 import {
   auditionProgress,
@@ -19,6 +20,8 @@ export function AuditionScrubber({
   kind,
   flush = false,
   className,
+  waveform,
+  cachedPeaks,
 }: {
   id: string;
   label: string;
@@ -26,12 +29,16 @@ export function AuditionScrubber({
   kind: SoundKind;
   flush?: boolean;
   className?: string;
+  waveform?: () => Promise<{ peaks: number[] } | null | undefined>;
+  cachedPeaks?: { peaks: number[] } | null;
 }) {
   useSyncExternalStore(subscribeAudition, auditionSnapshot, auditionSnapshot);
   const isCurrent = auditionTarget() === id;
   const { at, duration, known } = isCurrent
     ? auditionProgress(fallbackSeconds)
     : { at: 0, duration: Math.max(0.01, fallbackSeconds), known: fallbackSeconds > 0 };
+  const seek = (seconds: number) => seekAudition(id, seconds, fallbackSeconds);
+  const hasSyncPeaks = Boolean(isCurrent && waveform && known && cachedPeaks?.peaks.length);
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
@@ -42,19 +49,41 @@ export function AuditionScrubber({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center">
-        <Slider
-          appearance="scrub"
-          min={0}
-          max={duration}
-          step={0.01}
-          value={at}
-          disabled={!known}
-          aria-label={`Seek ${label}`}
-          onValueChange={(v: number | readonly number[]) =>
-            seekAudition(id, typeof v === "number" ? v : v[0], fallbackSeconds)
-          }
-        />
+      <div className="group/audition grid min-w-0 flex-1">
+        {isCurrent && waveform && known && (
+          <AuditionWaveform
+            key={id}
+            waveform={waveform}
+            initialPeaks={cachedPeaks}
+            at={at}
+            duration={duration}
+            seek={seek}
+          />
+        )}
+        {hasSyncPeaks ? (
+          <input
+            type="range"
+            min={0}
+            max={duration}
+            step={0.01}
+            value={at}
+            aria-label={`Seek ${label}`}
+            className="sr-only"
+            onChange={(e) => seek(Number(e.target.value))}
+          />
+        ) : (
+          <Slider
+            appearance="scrub"
+            className="peer-[:not([hidden])]:sr-only"
+            min={0}
+            max={duration}
+            step={0.01}
+            value={at}
+            disabled={!known}
+            aria-label={`Seek ${label}`}
+            onValueChange={(v: number | readonly number[]) => seek(typeof v === "number" ? v : v[0])}
+          />
+        )}
       </div>
       <span className="text-foreground/75 flex-none text-xs tabular-nums">
         {formatAuditionTime(at, duration, kind, known)}

@@ -35,15 +35,6 @@ const statusFlag: CliFlagDef = {
   tier: "common",
 };
 
-const tierFlag: CliFlagDef = {
-  key: "--tier",
-  flag: "--tier",
-  label: "Signature Tier",
-  type: "enum",
-  options: ["0", "1"],
-  tier: "advanced",
-};
-
 const byFlag = (label: string): CliFlagDef => ({
   key: "--by",
   flag: "--by",
@@ -155,6 +146,14 @@ export const SOUND_KIT_CLI_COMMAND: CliCommand = {
         categoryFlag(),
         statusFlag,
         {
+          key: "--name",
+          flag: "--name",
+          label: "Display Name",
+          type: "string",
+          placeholder: "Punchy Whip Transition",
+          tier: "common",
+        },
+        {
           key: "--tags",
           flag: "--tags",
           label: "Tags",
@@ -169,7 +168,6 @@ export const SOUND_KIT_CLI_COMMAND: CliCommand = {
           type: "string",
           tier: "common",
         },
-        tierFlag,
         byFlag("Added By"),
         {
           key: "--skip-existing",
@@ -185,7 +183,7 @@ export const SOUND_KIT_CLI_COMMAND: CliCommand = {
     {
       id: "set",
       label: "set",
-      summary: "Update status, category, tags, note, or signature tier on one kit item.",
+      summary: "Update status, category, display name, tags, or note on one kit item.",
       args: [
         {
           key: "id",
@@ -198,6 +196,14 @@ export const SOUND_KIT_CLI_COMMAND: CliCommand = {
       flags: [
         statusFlag,
         categoryFlag(),
+        {
+          key: "--name",
+          flag: "--name",
+          label: "Display Name",
+          type: "string",
+          placeholder: "Tense Opening Pulse",
+          tier: "common",
+        },
         {
           key: "--tags",
           flag: "--tags",
@@ -212,11 +218,156 @@ export const SOUND_KIT_CLI_COMMAND: CliCommand = {
           type: "string",
           tier: "common",
         },
-        tierFlag,
         byFlag("Updated By"),
         jsonFlag("advanced"),
       ],
       meta: { effect: "write", speed: "instant" },
+    },
+    {
+      id: "rename",
+      label: "rename",
+      summary: "Set or clear a sound's custom display name overlay without modifying vault IDs.",
+      args: [
+        {
+          key: "id",
+          label: "Sound ID",
+          type: "string",
+          required: true,
+          placeholder: "mixkit-275",
+        },
+        {
+          key: "name",
+          label: "Display Name (omit to reset)",
+          type: "string",
+          required: false,
+          placeholder: "Clean UI Pop",
+        },
+      ],
+      flags: [categoryFlag({ tier: "advanced" }), jsonFlag("advanced")],
+      meta: { effect: "write", speed: "instant" },
+    },
+    {
+      id: "tags",
+      label: "tags",
+      summary: "List all custom tags used across Core Sound Kit items and views.",
+      flags: [jsonFlag("common")],
+      meta: { effect: "read", speed: "instant" },
+    },
+    {
+      id: "views",
+      label: "views",
+      summary: "List, save, or delete custom Notion-style sound views in sound-kit/core.json.",
+      subcommandRequired: true,
+      subcommands: [
+        {
+          id: "list",
+          label: "list",
+          summary: "List all saved custom views.",
+          flags: [jsonFlag("common")],
+          meta: { effect: "read", speed: "instant" },
+        },
+        {
+          id: "save",
+          label: "save",
+          summary: "Create or update a custom view.",
+          args: [
+            {
+              key: "name",
+              label: "View Name",
+              type: "string",
+              required: true,
+              placeholder: "5-Star Transitions",
+            },
+          ],
+          flags: [
+            {
+              key: "--id",
+              flag: "--id",
+              label: "View ID",
+              type: "string",
+              tier: "advanced",
+            },
+            {
+              key: "--icon",
+              flag: "--icon",
+              label: "Icon",
+              type: "string",
+              placeholder: "✨",
+              tier: "common",
+            },
+            {
+              key: "--scope",
+              flag: "--scope",
+              label: "Scope",
+              type: "enum",
+              options: ["core", "popular", "all"],
+              tier: "common",
+            },
+            {
+              key: "--tags",
+              flag: "--tags",
+              label: "Tags",
+              type: "csv",
+              tier: "common",
+            },
+            {
+              key: "--categories",
+              flag: "--categories",
+              label: "Categories",
+              type: "csv",
+              tier: "common",
+            },
+            {
+              key: "--sources",
+              flag: "--sources",
+              label: "Sources",
+              type: "csv",
+              tier: "advanced",
+            },
+            {
+              key: "--min-rating",
+              flag: "--min-rating",
+              label: "Min Rating (0-5)",
+              type: "number",
+              tier: "common",
+            },
+            {
+              key: "--group-mode",
+              flag: "--group-mode",
+              label: "Group Mode",
+              type: "enum",
+              options: ["none", "selected-vs-other", "by-tag", "by-category"],
+              tier: "common",
+            },
+            {
+              key: "--sort-by",
+              flag: "--sort-by",
+              label: "Sort By",
+              type: "enum",
+              options: ["stars-desc", "stars-asc", "name-asc", "recent", "used", "elo"],
+              tier: "common",
+            },
+            jsonFlag("advanced"),
+          ],
+          meta: { effect: "write", speed: "instant" },
+        },
+        {
+          id: "delete",
+          label: "delete",
+          summary: "Delete a saved custom view by ID.",
+          args: [
+            {
+              key: "id",
+              label: "View ID",
+              type: "string",
+              required: true,
+              placeholder: "my-transitions",
+            },
+          ],
+          flags: [jsonFlag("advanced")],
+          meta: { effect: "write", speed: "instant" },
+        },
+      ],
     },
     {
       id: "remove",

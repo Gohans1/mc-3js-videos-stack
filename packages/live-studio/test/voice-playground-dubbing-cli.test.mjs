@@ -225,6 +225,21 @@ test("headless Dubbing CLI prepares a source for free, submits once and resumes 
     const resumed = await run(["resume", checkpoint], options);
     expect(resumed.code).toBe(0);
     expect(JSON.parse(resumed.output).dubbing.creditsDeducted).toBe(20);
+    const recording = JSON.parse(resumed.output).dubbing;
+    const studio = openVoicePlayground({
+      ...options.controllerOptions,
+      project: dir,
+      globalDir: options.globalDir,
+    });
+    try {
+      expect(await studio.deleteItem(recording.itemId)).toBe(true);
+    } finally {
+      studio.close();
+    }
+    const removed = await run(["resume", checkpoint], options);
+    expect(removed.code).toBe(1);
+    expect(removed.errors).toContain("Local recording removed");
+    expect(JSON.parse(readFileSync(checkpoint, "utf8")).dubbing.itemId).toBeUndefined();
     expect(paid).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -284,9 +299,67 @@ test("server Dubbing observation respects the remaining wait deadline and preser
   }
 });
 
+test("a wall-clock correction cannot extend Dubbing resume's shared wait budget", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dubbing-cli-monotonic-"));
+  const checkpoint = join(dir, "run.json");
+  const job = { id: "saved", phase: "processing", taskId: "remote" };
+  writeFileSync(
+    checkpoint,
+    JSON.stringify({
+      version: 1,
+      command: "dubbing submit",
+      dubbingId: job.id,
+      server: "http://studio.invalid",
+      project: dir,
+      scope: "project",
+      jobs: [],
+      items: [],
+    }),
+  );
+  const before = Date.now;
+  let aborted = false;
+  try {
+    const result = await run(["resume", checkpoint, "--wait", "1"], {
+      fetchImpl: async (_, { method, signal }) => {
+        if (method === "GET") {
+          Date.now = () => before() - 10000;
+          return Response.json({ job });
+        }
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () =>
+              resolve(
+                Response.json({
+                  job: { ...job, phase: "completed", itemId: "recording" },
+                }),
+              ),
+            1500,
+          );
+          signal.addEventListener(
+            "abort",
+            () => {
+              aborted = true;
+              clearTimeout(timer);
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        });
+      },
+    });
+    expect(result.code).toBe(1);
+    expect(result.errors).toContain("Wait limit reached");
+    expect(aborted).toBe(true);
+    expect(JSON.parse(readFileSync(checkpoint, "utf8")).dubbingId).toBe(job.id);
+  } finally {
+    Date.now = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a server source upload resumes after losing a chunk acknowledgement, reusing confirmed bytes without spending", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dubbing-cli-upload-")),
-    file = join(dir, "source.wav"),
+    file = join(dir, " source.wav"),
     checkpoint = join(dir, "upload.json");
   const bytes = wrapPcm16ToWav(Buffer.alloc(16 * 1024 * 1024), 16000);
   writeFileSync(file, bytes);
@@ -339,6 +412,74 @@ test("a server source upload resumes after losing a chunk acknowledgement, reusi
     expect(JSON.parse(resumed.output).source.phase).toBe("prepared");
     expect(chunks).toEqual(["0", "1"]);
     expect(readFileSync(pg.dubbingSourcePath(saved.dubbingSourceId))).toEqual(bytes);
+
+    const explicit = join(dir, "explicit-source.json");
+    let firstLookup = true;
+    const recorded = [];
+    const lookup = async (url, init) => {
+      const path = new URL(url).pathname;
+      recorded.push([init.method, path]);
+      if (firstLookup && path.endsWith("/sources/" + saved.dubbingSourceId)) {
+        firstLookup = false;
+        throw Error("Source lookup interrupted");
+      }
+      return transport(url, init);
+    };
+    const started = await run(
+      [
+        "dubbing",
+        "source-add",
+        "--server",
+        "http://studio.invalid",
+        "--scope",
+        "project",
+        "--input",
+        JSON.stringify({ file, sourceId: saved.dubbingSourceId }),
+        "--checkpoint",
+        explicit,
+      ],
+      { fetchImpl: lookup },
+    );
+    expect(started.code).toBe(1);
+    expect(JSON.parse(readFileSync(explicit, "utf8")).dubbingSourceId).toBeUndefined();
+    const recovered = await run(["resume", explicit], { fetchImpl: lookup });
+    expect(recovered.code).toBe(0);
+    expect(JSON.parse(recovered.output).source.id).toBe(saved.dubbingSourceId);
+    const sourcePath = "/api/voice/playground/dubbing/sources/" + saved.dubbingSourceId;
+    expect(recorded).toEqual([
+      ["GET", sourcePath],
+      ["GET", sourcePath],
+    ]);
+
+    const oldBytes = wrapPcm16ToWav(Buffer.alloc(8000), 16000);
+    const oldFile = join(dir, "original.wav");
+    writeFileSync(oldFile, oldBytes);
+    const oldSource = await pg.initDubbingSource({
+      filename: "original.wav",
+      bytes: oldBytes.length,
+    });
+    await pg.appendDubbingSource(oldSource.id, 0, new Blob([oldBytes]));
+    const recoveredOldSource = await run(
+      [
+        "dubbing",
+        "source-add",
+        "--server",
+        "http://studio.invalid",
+        "--scope",
+        "project",
+        "--input",
+        JSON.stringify({ file: oldFile, sourceId: oldSource.id }),
+        "--checkpoint",
+        join(dir, "optional-mtime.json"),
+      ],
+      { fetchImpl: transport },
+    );
+    expect(recoveredOldSource.code).toBe(0);
+    expect(JSON.parse(recoveredOldSource.output).source).toMatchObject({
+      id: oldSource.id,
+      phase: "prepared",
+    });
+    expect(readFileSync(pg.dubbingSourcePath(oldSource.id))).toEqual(oldBytes);
   } finally {
     pg.close();
     rmSync(dir, { recursive: true, force: true });
@@ -371,6 +512,12 @@ test.each(["refresh", "import", "link", "retry"])(
     store.close();
     let paid = 0,
       first = true;
+    const held = Promise.withResolvers();
+    let hitWatchdog = false;
+    const watchdog = setTimeout(() => {
+      hitWatchdog = true;
+      held.resolve();
+    }, 8000);
     const options = {
       globalDir: join(dir, "global"),
       fetchImpl: () => {
@@ -381,18 +528,22 @@ test.each(["refresh", "import", "link", "retry"])(
         env: { GENVOICE_API_KEY: "fixture-only" },
         configFile: join(dir, "no-config"),
         secretsFile: join(dir, "no-secrets"),
-        fetchImpl: async (_, init = {}) => {
+        lookup: async () => [{ address: "8.8.8.8", family: 4 }],
+        fetchImpl: async (url, init = {}) => {
+          if (url === "https://cdn.invalid/result.mp3")
+            return new Response(wrapPcm16ToWav(Buffer.alloc(8000), 16000));
           if (init.method === "POST") {
             paid++;
             return Response.json({ task_id: "remote", status: "pending" });
           }
           if (first) {
             first = false;
-            await new Promise((resolve) => setTimeout(resolve, 2200));
+            await held.promise;
           }
           return Response.json({
             id: "remote",
-            status: action === "retry" ? "completed" : "processing",
+            status: ["retry", "link"].includes(action) ? "completed" : "processing",
+            ...(action === "link" && { result: { audio_url: "https://cdn.invalid/result.mp3" } }),
             provider: "elevenlabs",
             voice_id: "actor",
             source_lang: "en",
@@ -418,15 +569,26 @@ test.each(["refresh", "import", "link", "retry"])(
     ];
     if (action === "import" || action === "link")
       args.push("--input", JSON.stringify({ taskId: "remote" }));
-    const started = performance.now();
     try {
       const result = await run(args, options);
       expect(result.code).toBe(1);
-      expect(performance.now() - started).toBeLessThan(1600);
+      expect(hitWatchdog).toBe(false);
+      expect(result.errors).toContain("Wait limit reached");
       expect(JSON.parse(readFileSync(checkpoint, "utf8")).command).toBe(`dubbing ${action}`);
-      await new Promise((resolve) => setTimeout(resolve, 1300));
+      held.resolve();
+      if (action === "link") {
+        const reopened = await run(["resume", checkpoint, "--wait", "5"], options);
+        expect(reopened.code).toBe(0);
+        expect(JSON.parse(reopened.output).dubbing).toMatchObject({
+          id: "saved",
+          taskId: "remote",
+          phase: "completed",
+        });
+      }
       expect(paid).toBe(0);
     } finally {
+      clearTimeout(watchdog);
+      held.resolve();
       rmSync(dir, { recursive: true, force: true });
     }
   },
@@ -617,9 +779,10 @@ test("server Dubbing execution and following observation use one shared wait bud
   }
 });
 
-test("an actual HTTP retry cannot start a paid request after the CLI disconnects during preflight", async () => {
+test("HTTP retry checkpoints distinguish a canceled preflight from a saved attempt after a lost reply", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dubbing-http-retry-")),
     archive = join(dir, "archive"),
+    checkpoint = join(dir, "run.json"),
     store = openSharedArchive(archive);
   store.mutate("dubbing-jobs", (rows) =>
     rows.push({
@@ -687,6 +850,7 @@ test("an actual HTTP retry cannot start a paid request after the CLI disconnects
         voice_id: "actor",
         source_lang: "en",
         target_lang: "vi",
+        updated_at: new Date(Date.UTC(2026, 10, 17, 0, 0, reads)).toISOString(),
       });
     },
   });
@@ -701,24 +865,22 @@ test("an actual HTTP retry cannot start a paid request after the CLI disconnects
         return api.fetch(new Request(target, request)).finally(() => settle());
       },
     });
+  const retryArgs = (file, wait) => [
+    "dubbing",
+    "retry",
+    "saved",
+    "--server",
+    server.url.href,
+    "--scope",
+    "project",
+    "--yes",
+    "--wait",
+    wait,
+    "--checkpoint",
+    file,
+  ];
   try {
-    const pending = run(
-      [
-        "dubbing",
-        "retry",
-        "saved",
-        "--server",
-        server.url.href,
-        "--scope",
-        "project",
-        "--yes",
-        "--wait",
-        "1",
-        "--checkpoint",
-        join(dir, "run.json"),
-      ],
-      { fetchImpl: fetch },
-    );
+    const pending = run(retryArgs(checkpoint, "1"), { fetchImpl: fetch });
     await entered;
     const result = await pending;
     expect(result.code).toBe(1);
@@ -728,6 +890,40 @@ test("an actual HTTP retry cannot start a paid request after the CLI disconnects
     await pg.waitForAllJobs();
     expect(paid).toBe(0);
     expect(aborted).toBe(true);
+    const unrelated = await pg.retryDubbing("saved");
+    await pg.waitForDubbing();
+    expect(pg.getDubbing(unrelated.id).phase).toBe("failed");
+    const resumed = await run(["resume", checkpoint, "--wait", "5"], { fetchImpl: fetch });
+    expect(resumed.code).toBe(1);
+    expect(resumed.errors).toContain("No saved Dubbing attempt matches this checkpoint");
+    expect(JSON.parse(readFileSync(checkpoint, "utf8")).dubbingId).toBeUndefined();
+    expect(paid).toBe(1);
+
+    const lost = join(dir, "lost-reply.json");
+    const interrupted = await run(retryArgs(lost, "5"), {
+      fetchImpl: async (url, init) => {
+        const response = await fetch(url, init);
+        if (init?.method === "POST" && new URL(url).pathname.endsWith("/retry") && response.ok) {
+          await response.body?.cancel();
+          throw Error("Retry reply lost");
+        }
+        return response;
+      },
+    });
+    expect(interrupted.code).toBe(1);
+    expect(interrupted.errors).toContain("Retry reply lost");
+    await pg.waitForDubbing();
+    const pendingReceipt = JSON.parse(readFileSync(lost, "utf8"));
+    expect(pendingReceipt.dubbingId).toBeUndefined();
+    const attempt = pg.listDubbing().find((job) => job.requestId === pendingReceipt.id);
+    expect(attempt).toBeDefined();
+    const observed = await run(["resume", lost, "--wait", "5"], { fetchImpl: fetch });
+    expect(observed.code).toBe(1);
+    expect(JSON.parse(readFileSync(lost, "utf8")).dubbingId).toBe(attempt.id);
+    await expect(pg.retryDubbing("saved", { requestId: pendingReceipt.id })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(paid).toBe(2);
   } finally {
     release();
     await server.stop(true);

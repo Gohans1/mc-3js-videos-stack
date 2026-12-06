@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { brotliDecompressSync } from "node:zlib";
 
 import { createApi } from "../src/api.mjs";
+import { openVoiceLibrary } from "../src/voice-library.mjs";
 
 test("a deleted sound returns a readable error to analysis and processing controls", async () => {
   const app = createApi(
@@ -306,4 +307,288 @@ test("GET / evicts /api/mix_small.webm ?v= boot tag when film.MIX changes withou
 
   writeFileSync(mixWav, Buffer.from("RIFFmix-v2-different-audio-length"));
   assert.equal((await extractTags())["/api/mix_small.webm"], undefined);
+});
+
+test("GET /api/sfx/:name.wav?start=&dur= serves exact PCM byte-range slices and falls back cleanly", async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "studio-sfx-slice-api-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const wavFile = join(tmp, "long-bgm.wav");
+  const rate = 8000;
+  const frames = rate * 10;
+  const pcm = Buffer.alloc(frames * 2);
+  for (let i = 0; i < frames; i++) pcm.writeInt16LE(((i * 19) % 30000) - 15000, i * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  const fullBytes = Buffer.concat([header, pcm]);
+  writeFileSync(wavFile, fullBytes);
+
+  const oggFile = join(tmp, "voice.ogg");
+  const oggPayload = Buffer.from("OggS\0\x02vorbis-payload");
+  writeFileSync(oggFile, oggPayload);
+
+  const app = createApi(
+    {
+      sound: {
+        fileOf: (name) => (name === "long-bgm" ? wavFile : name === "voice" ? oggFile : null),
+      },
+      openRead: (file, range) => createReadStream(file, range),
+      PUBLIC: tmp,
+    },
+    { page: { dir: tmp }, events: new Set() },
+  );
+
+  const sliceRes = await app.request("/api/sfx/long-bgm.wav?start=2&dur=1.5");
+  assert.equal(sliceRes.status, 200);
+  assert.equal(sliceRes.headers.get("content-type"), "audio/wav");
+  assert.equal(sliceRes.headers.get("x-audio-slice-start"), "2");
+  assert.equal(sliceRes.headers.get("x-audio-full-duration"), "10");
+  const sliceBuf = Buffer.from(await sliceRes.arrayBuffer());
+  assert.equal(sliceBuf.length, 44 + Math.round(1.5 * rate) * 2);
+  assert.deepEqual(sliceBuf.subarray(44), pcm.subarray(2 * rate * 2, Math.round(3.5 * rate) * 2));
+
+  const etag = sliceRes.headers.get("etag");
+  assert.ok(etag);
+  const cachedRes = await app.request("/api/sfx/long-bgm.wav?start=2&dur=1.5", {
+    headers: { "if-none-match": etag },
+  });
+  assert.equal(cachedRes.status, 304);
+
+  const wideRes = await app.request("/api/sfx/long-bgm.wav?start=0&dur=9");
+  assert.equal(wideRes.status, 200);
+  assert.equal(wideRes.headers.get("x-audio-slice-start"), null);
+  assert.deepEqual(Buffer.from(await wideRes.arrayBuffer()), fullBytes);
+
+  const oggRes = await app.request("/api/sfx/voice.wav?start=0&dur=1");
+  assert.equal(oggRes.status, 200);
+  assert.equal(oggRes.headers.get("content-type"), "audio/ogg");
+  assert.equal(oggRes.headers.get("x-audio-slice-start"), null);
+  assert.deepEqual(Buffer.from(await oggRes.arrayBuffer()), oggPayload);
+
+  const fallbackApp = createApi(
+    {
+      sound: {
+        fileOf: (name) => (name === "long-bgm" ? wavFile : null),
+        readWavSlice: async () => null,
+      },
+      openRead: (file, range) => createReadStream(file, range),
+      PUBLIC: tmp,
+    },
+    { page: { dir: tmp }, events: new Set() },
+  );
+  const readNullRes = await fallbackApp.request("/api/sfx/long-bgm.wav?start=2&dur=1.5");
+  assert.equal(readNullRes.status, 200);
+  assert.equal(readNullRes.headers.get("x-audio-slice-start"), null);
+  assert.equal(readNullRes.headers.get("x-audio-full-duration"), null);
+  assert.deepEqual(Buffer.from(await readNullRes.arrayBuffer()), fullBytes);
+});
+
+test("GET /api/sound?used=1 prefers film.sound.usedLibrary without calling film.sound.library()", async () => {
+  let libraryCalls = 0;
+  let usedCalls = 0;
+  const usedItems = [
+    { name: "bed_a", seconds: 5, title: "Bed A", source: "mixkit", kind: "bgm", origin: "real" },
+  ];
+  const fullItems = [
+    ...usedItems,
+    { name: "unused", seconds: 1, title: "Unused", source: "mixkit", kind: "sfx", origin: "real" },
+  ];
+  const app = createApi(
+    {
+      sound: {
+        read: () => ({
+          version: "v3",
+          data: { beds: [{ name: "bed_a", from: 0, to: 4, gain: 0 }], sfx: [] },
+        }),
+        usedLibrary: () => {
+          usedCalls++;
+          return usedItems;
+        },
+        library: () => {
+          libraryCalls++;
+          return fullItems;
+        },
+        fileOf: () => null,
+      },
+      liveLanes: () => true,
+      PUBLIC: ".",
+    },
+    { page: { dir: "." }, events: new Set() },
+  );
+
+  const usedRes = await app.request("/api/sound?used=1");
+  assert.equal(usedRes.status, 200);
+  const usedBody = await usedRes.json();
+  assert.deepEqual(usedBody.library, usedItems);
+  assert.equal(usedCalls, 1);
+  assert.equal(libraryCalls, 0);
+
+  const etag = usedRes.headers.get("etag");
+  assert.ok(etag);
+  assert.equal(
+    (await app.request("/api/sound?used=1", { headers: { "if-none-match": etag } })).status,
+    304,
+  );
+
+  const libRes = await app.request("/api/sound?library=1");
+  assert.equal(libRes.status, 200);
+  assert.equal((await libRes.json()).library.length, 2);
+  assert.equal(libraryCalls, 1);
+});
+
+test("POST /api/sound/process forwards bits=16 only for non-small preview requests", async () => {
+  const calls = [];
+  const app = createApi(
+    {
+      sound: { fileOf: (name) => (name === "vo" ? "vo.wav" : null) },
+      processSound: async (name, settings, small, bits) => {
+        calls.push({ name, small, bits });
+        return Buffer.from(small ? "webm" : `wav-${bits}`);
+      },
+      PUBLIC: ".",
+    },
+    { page: { dir: "." }, events: new Set() },
+  );
+
+  const reqBody = JSON.stringify({ name: "vo", start: 0, duration: 2, loop: false });
+  const r16 = await app.request("/api/sound/process?bits=16", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: reqBody,
+  });
+  assert.equal(r16.status, 200);
+  assert.equal(r16.headers.get("content-type"), "audio/wav");
+
+  const r32 = await app.request("/api/sound/process", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: reqBody,
+  });
+  assert.equal(r32.status, 200);
+  assert.equal(r32.headers.get("content-type"), "audio/wav");
+
+  const rSmall = await app.request("/api/sound/process?small=1&bits=16", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: reqBody,
+  });
+  assert.equal(rSmall.status, 200);
+  assert.equal(rSmall.headers.get("content-type"), "audio/webm");
+
+  assert.deepEqual(calls, [
+    { name: "vo", small: false, bits: 16 },
+    { name: "vo", small: false, bits: 32 },
+    { name: "vo", small: true, bits: 32 },
+  ]);
+});
+
+test("GET /api/voice/library?meta=1 uses sidecar meta cache without loading voices and invalidates on file change", async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "studio-voice-meta-sidecar-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const cacheFile = join(tmp, "shared-en.json");
+  const makeCatalog = (count) => ({
+    version: 1,
+    syncedAt: "2026-11-15T00:00:00.000Z",
+    totalScanned: count + 5,
+    totalEnglish: count,
+    totalEnglishV4: count,
+    truncated: false,
+    source: "genvoice",
+    voices: Array.from({ length: count }, (_, i) => ({
+      id: `v_${i}`,
+      name: `Voice ${i}`,
+      category: "professional",
+      useCase: "narrative_story",
+      gender: "male",
+      age: "middle_aged",
+      accent: "american",
+      descriptive: "calm",
+      description: "Steady narrator voice.",
+      previewUrl: "https://storage.googleapis.com/eleven-public-prod/premade/sample.mp3",
+      v4: true,
+      v4Post: true,
+      v4Turbo: false,
+      v4Fast: false,
+      rate: 1,
+      free: true,
+      usage1y: 1000,
+      usage7d: 100,
+      clones: 10,
+      likes: 5,
+      featured: false,
+      addedAt: 1750000000,
+    })),
+  });
+  writeFileSync(cacheFile, JSON.stringify(makeCatalog(80)));
+
+  const vl1 = openVoiceLibrary({ cacheFile, env: {}, autoSync: false });
+  const app1 = createApi(
+    { PROJECT: tmp, PUBLIC: tmp },
+    { page: { dir: tmp }, events: new Set(), send: () => {}, voiceLibrary: vl1 },
+  );
+
+  const meta1 = await app1.request("/api/voice/library?meta=1");
+  assert.equal(meta1.status, 200);
+  assert.equal((await meta1.json()).totalEnglishV4, 80);
+
+  const { existsSync } = await import("node:fs");
+  assert.equal(existsSync(`${cacheFile}.meta.json`), true);
+
+  const vl2 = openVoiceLibrary({ cacheFile, env: {}, autoSync: false });
+  const app2 = createApi(
+    { PROJECT: tmp, PUBLIC: tmp },
+    { page: { dir: tmp }, events: new Set(), send: () => {}, voiceLibrary: vl2 },
+  );
+  const meta2 = await app2.request("/api/voice/library?meta=1");
+  assert.equal(meta2.status, 200);
+  const metaBody2 = await meta2.json();
+  assert.equal(metaBody2.totalEnglishV4, 80);
+  assert.equal("voices" in metaBody2, false);
+
+  const br1 = await app2.request("/api/voice/library", {
+    headers: { "accept-encoding": "br" },
+  });
+  assert.equal(br1.status, 200);
+  assert.equal(br1.headers.get("content-encoding"), "br");
+  const etag1 = br1.headers.get("etag");
+  assert.ok(etag1);
+  const decoded1 = JSON.parse(
+    brotliDecompressSync(Buffer.from(await br1.arrayBuffer())).toString("utf8"),
+  );
+  assert.equal(decoded1.voices.length, 80);
+
+  const br304 = await app2.request("/api/voice/library", {
+    headers: { "accept-encoding": "br", "if-none-match": etag1 },
+  });
+  assert.equal(br304.status, 304);
+
+  const raw1 = await app2.request("/api/voice/library");
+  assert.equal(raw1.status, 200);
+  assert.equal(raw1.headers.get("content-encoding"), null);
+  assert.equal((await raw1.json()).voices.length, 80);
+
+  writeFileSync(cacheFile, JSON.stringify(makeCatalog(85)));
+  const meta3 = await app2.request("/api/voice/library?meta=1");
+  assert.equal(meta3.status, 200);
+  assert.equal((await meta3.json()).totalEnglishV4, 85);
+
+  const br2 = await app2.request("/api/voice/library", {
+    headers: { "accept-encoding": "br", "if-none-match": etag1 },
+  });
+  assert.equal(br2.status, 200);
+  const decoded2 = JSON.parse(
+    brotliDecompressSync(Buffer.from(await br2.arrayBuffer())).toString("utf8"),
+  );
+  assert.equal(decoded2.voices.length, 85);
 });

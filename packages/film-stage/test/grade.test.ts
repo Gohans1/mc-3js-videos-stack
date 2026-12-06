@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
 
 import { EffectComposer, EffectPass } from "postprocessing";
-import { Color, PerspectiveCamera } from "three";
+import { Color, PerspectiveCamera, type Vector2, type WebGLRenderer } from "three";
 
-import { DitherEffect, finishStrength, type Grade, makeAdjustments } from "../src/grade";
+import {
+  DitherEffect,
+  finishStrength,
+  type Grade,
+  makeAdjustments,
+  makeLayerAdjustments,
+} from "../src/grade";
 import { colorGrade } from "../src/grade-color";
 import { hasSecondary, NEUTRAL_CURVE } from "../src/grade-secondary";
 import { hasWheels } from "../src/grade-wheels";
@@ -277,4 +283,33 @@ test("partial reset helpers neutralize look-supplied curves, wheels, and HSL whi
   const customWithHsl: Grade = { look: "teal-amber", hsl: { cyan: { saturation: 15 } } };
   resetLookHsl(customWithHsl);
   expect(resolveGrade(customWithHsl).hsl).toBeUndefined();
+});
+
+test("makeLayerAdjustments.prepare pre-initializes composer for active non-LUT grades and stays lazy for neutral grades", async () => {
+  let bufferReads = 0;
+  const fakeRenderer = {
+    capabilities: { isWebGL2: true, maxSamples: 0 },
+    getContext: () => ({ getContextAttributes: () => ({ alpha: true }) }),
+    getDrawingBufferSize: (target: Vector2) => {
+      bufferReads++;
+      return target.set(640, 360);
+    },
+    getSize: (target: Vector2) => target.set(640, 360),
+    getPixelRatio: () => 1,
+    setRenderTarget: () => {},
+    copyFramebufferToTexture: () => {},
+  } as unknown as WebGLRenderer;
+
+  const layers = makeLayerAdjustments(fakeRenderer);
+  await layers.prepare([undefined, {}, { basic: { exposure: 0 } }, { look: "teal-amber", enabled: false }]);
+  expect(bufferReads).toBe(0);
+
+  await layers.prepare([{ basic: { contrast: 18 } }]);
+  expect(bufferReads).toBeGreaterThan(0);
+
+  const afterFirst = bufferReads;
+  await layers.prepare([{ look: "warm-film" }]);
+  expect(bufferReads).toBe(afterFirst);
+
+  layers.dispose();
 });

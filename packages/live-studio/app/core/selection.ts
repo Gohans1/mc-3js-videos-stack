@@ -76,6 +76,13 @@ export const cameraSelection = (indices: number[]) => ({
   camPicks: indices.length > 1 ? indices : [],
 });
 
+export const toggleShotPick = (current: readonly number[], shot: number): number[] => {
+  const unique = [...new Set(current)];
+  return unique.includes(shot)
+    ? unique.filter((s) => s !== shot).sort((a, b) => a - b)
+    : [...unique, shot].sort((a, b) => a - b);
+};
+
 export const transitionSelection = (action: SelectionAction, currentSide: Side): SelectionPatch => {
   switch (action.kind) {
     case "none":
@@ -91,7 +98,13 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         ...CLEAR_PICKS,
         ...cameraSelection(action.indices),
         shotPicks: action.shots ?? [],
-        side: currentSide === "speed" ? "speed" : "cam",
+        side:
+          currentSide === "speed" ||
+          currentSide === "anim" ||
+          currentSide === "adjust" ||
+          currentSide === "light"
+            ? currentSide
+            : "cam",
       };
     case "shot":
       return action.index === null

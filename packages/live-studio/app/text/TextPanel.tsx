@@ -1,4 +1,8 @@
-import { TEXT_ITEM_KEYS, TEXT_PRESETS } from "film-stage/titles-catalog";
+import {
+  PRESET_LOCKED_STYLE_KEYS,
+  TEXT_ITEM_KEYS,
+  TEXT_PRESETS,
+} from "film-stage/titles-catalog";
 import {
   AlignCenter,
   AlignLeft,
@@ -270,7 +274,25 @@ function Transform({ it }: { it: TextItem }) {
 
 function Basic({ it, raw, one }: { it: TextItem; raw: TextItem; one: boolean }) {
   const fonts = S.tools?.titles?.fonts ?? [];
-  const presets = S.tools?.titles?.presets ?? TEXT_PRESETS;
+  const presets = TEXT_PRESETS;
+  const docPreset = textDoc()?.preset;
+  const activePresetId =
+    typeof raw.preset === "string"
+      ? raw.preset
+      : raw.preset === null
+        ? null
+        : (docPreset ?? null);
+  const activePreset = activePresetId ? (presets.find((p) => p.id === activePresetId) ?? null) : null;
+  const docPresetTitle = docPreset
+    ? (presets.find((p) => p.id === docPreset)?.title ?? docPreset)
+    : null;
+  const presetSelectValue =
+    raw.preset === null ? "__none__" : (raw.preset ?? (docPreset ? "__inherit__" : "__none__"));
+  const presetSelectItems = [
+    ...(docPreset ? [{ value: "__inherit__", label: `Inherit (${docPresetTitle})` }] : []),
+    ...presets.map((p) => ({ value: p.id, label: p.title })),
+    { value: "__none__", label: "None (non-subtitle)" },
+  ];
   const shadowObj =
     it.shadow && typeof it.shadow === "object"
       ? it.shadow
@@ -300,83 +322,94 @@ function Basic({ it, raw, one }: { it: TextItem; raw: TextItem; one: boolean }) 
       </Toggle>
     </Tip>
   );
+  const stripLockedStyles = (x: TextItem) => {
+    for (const key of PRESET_LOCKED_STYLE_KEYS) delete x[key];
+  };
   return (
     <>
       <Section title="Basic">
         {one && <Words it={raw} />}
         <FieldRow label="Preset">
           <Select
-            value={raw.preset ?? "__none__"}
-            items={[
-              {
-                value: "__none__",
-                label: textDoc()?.preset ? `Inherit (${textDoc()?.preset})` : "None",
-              },
-              ...presets.map((p) => ({ value: p.id, label: p.title })),
-            ]}
+            value={presetSelectValue}
+            items={presetSelectItems}
             onValueChange={(v) =>
               editPicked((x) => {
-                if (v === "__none__") {
-                  const kind = resolveItem(x).kind ?? "text";
+                if (v === "__inherit__") {
                   delete x.preset;
-                  const doc = textDoc();
-                  if (!x.kind && !doc?.preset && !doc?.defaults?.kind) x.kind = kind;
+                  stripLockedStyles(x);
+                } else if (v === "__none__") {
+                  const kind = resolveItem(x).kind ?? "text";
+                  x.preset = null;
+                  if (!x.kind) x.kind = kind;
                 } else {
                   x.preset = v as string;
+                  stripLockedStyles(x);
                 }
               })
             }
           >
             <SelectTrigger aria-label="Preset" className="h-7 min-w-0 flex-1">
               <SelectValue>
-                {presets.find((p) => p.id === raw.preset)?.title ??
-                  raw.preset ??
-                  (textDoc()?.preset ? `Inherit (${textDoc()?.preset})` : "None")}
+                {raw.preset === null
+                  ? "None (non-subtitle)"
+                  : (presets.find((p) => p.id === raw.preset)?.title ??
+                    raw.preset ??
+                    (docPreset ? `Inherit (${docPresetTitle})` : "None (non-subtitle)"))}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__none__">
-                {textDoc()?.preset ? `Inherit (${textDoc()?.preset})` : "None"}
-              </SelectItem>
+              {docPreset && (
+                <SelectItem value="__inherit__">Inherit ({docPresetTitle})</SelectItem>
+              )}
               {presets.map((p) => (
                 <SelectItem key={p.id} value={p.id} title={p.tip}>
                   {p.title}
                 </SelectItem>
               ))}
+              <SelectItem value="__none__">None (non-subtitle)</SelectItem>
             </SelectContent>
           </Select>
         </FieldRow>
-        <FieldRow label="Font">
-          <Select
-            value={byId(it.font)?.id ?? "sans"}
-            items={fonts.map((f) => ({ value: f.id, label: f.title }))}
-            onValueChange={(v) =>
-              editPicked((x) => {
-                x.font = v as string;
-              })
-            }
-          >
-            <SelectTrigger aria-label="Font" className="h-7 min-w-0 flex-1">
-              <SelectValue>
-                <span
-                  className="truncate font-(family-name:--font)"
-                  style={{ "--font": byId(it.font)?.css }}
-                >
-                  {byId(it.font)?.title}
-                </span>
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {fonts.map((f) => (
-                <SelectItem key={f.id} value={f.id} title={f.tip}>
-                  <span className="font-(family-name:--font)" style={{ "--font": f.css }}>
-                    {f.title}
+        {activePreset && (
+          <p className="text-muted-foreground text-xs leading-snug">
+            Typography, color, outline and shadow are locked by the {activePreset.title} preset.
+            Switch Preset to None only for non-subtitle titles or labels.
+          </p>
+        )}
+        {!activePreset && (
+          <FieldRow label="Font">
+            <Select
+              value={byId(it.font)?.id ?? "sans"}
+              items={fonts.map((f) => ({ value: f.id, label: f.title }))}
+              onValueChange={(v) =>
+                editPicked((x) => {
+                  x.font = v as string;
+                })
+              }
+            >
+              <SelectTrigger aria-label="Font" className="h-7 min-w-0 flex-1">
+                <SelectValue>
+                  <span
+                    className="truncate font-(family-name:--font)"
+                    style={{ "--font": byId(it.font)?.css }}
+                  >
+                    {byId(it.font)?.title}
                   </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FieldRow>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {fonts.map((f) => (
+                  <SelectItem key={f.id} value={f.id} title={f.tip}>
+                    <span className="font-(family-name:--font)" style={{ "--font": f.css }}>
+                      {f.title}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FieldRow>
+        )}
         <Slide
           label="Font size"
           get={(x) => x.size ?? 56}
@@ -387,97 +420,101 @@ function Basic({ it, raw, one }: { it: TextItem; raw: TextItem; one: boolean }) 
           max={300}
           step={1}
         />
-        <Slide
-          label="Weight"
-          get={(x) =>
-            typeof x.weight === "number" ? x.weight : x.bold ? 700 : x.font === "mono" ? 400 : 500
-          }
-          put={(x, v) => {
-            x.weight = Math.round(v);
-            const inhBold = inheritedOf(x, "bold").bold;
-            x.bold = x.weight >= 700 ? true : inhBold ? false : undefined;
-          }}
-          min={100}
-          max={900}
-          step={100}
-        />
-        <FieldRow label="Pattern">
-          {flag("bold", "Bold", <Bold />)}
-          {flag("italic", "Italic", <Italic />)}
-          {flag("upper", "Uppercase", <CaseUpper />)}
-        </FieldRow>
-        <Colors
-          label="Color"
-          value={it.color ?? "#FFFCF0"}
-          put={(c) =>
-            editPicked((x) => {
-              x.color = c;
-            })
-          }
-        />
-        <Slide
-          label="Spacing"
-          get={(x) => x.spacing ?? 0}
-          put={(x, v) => {
-            x.spacing = +v.toFixed(3);
-          }}
-          min={-5}
-          max={50}
-          step={1}
-          scale={100}
-        />
-        <Slide
-          label="Line spacing"
-          get={(x) => x.line ?? 1.2}
-          put={(x, v) => {
-            x.line = +v.toFixed(2);
-          }}
-          min={0.8}
-          max={2.5}
-          step={0.05}
-          digits={2}
-        />
-        <FieldRow label="Alignment">
-          <Segmented
-            label="Alignment"
-            className="flex-1"
-            value={it.align ?? "center"}
-            onChange={(v) =>
-              editPicked((x) => {
-                x.align = v;
-              })
-            }
-            items={[
-              {
-                id: "left",
-                title: (
-                  <>
-                    <AlignLeft aria-hidden className="size-4" />
-                    <span className="sr-only">Left</span>
-                  </>
-                ),
-              },
-              {
-                id: "center",
-                title: (
-                  <>
-                    <AlignCenter aria-hidden className="size-4" />
-                    <span className="sr-only">Center</span>
-                  </>
-                ),
-              },
-              {
-                id: "right",
-                title: (
-                  <>
-                    <AlignRight aria-hidden className="size-4" />
-                    <span className="sr-only">Right</span>
-                  </>
-                ),
-              },
-            ]}
-          />
-        </FieldRow>
+        {!activePreset && (
+          <>
+            <Slide
+              label="Weight"
+              get={(x) =>
+                typeof x.weight === "number" ? x.weight : x.bold ? 700 : x.font === "mono" ? 400 : 500
+              }
+              put={(x, v) => {
+                x.weight = Math.round(v);
+                const inhBold = inheritedOf(x, "bold").bold;
+                x.bold = x.weight >= 700 ? true : inhBold ? false : undefined;
+              }}
+              min={100}
+              max={900}
+              step={100}
+            />
+            <FieldRow label="Pattern">
+              {flag("bold", "Bold", <Bold />)}
+              {flag("italic", "Italic", <Italic />)}
+              {flag("upper", "Uppercase", <CaseUpper />)}
+            </FieldRow>
+            <Colors
+              label="Color"
+              value={it.color ?? "#FFFCF0"}
+              put={(c) =>
+                editPicked((x) => {
+                  x.color = c;
+                })
+              }
+            />
+            <Slide
+              label="Spacing"
+              get={(x) => x.spacing ?? 0}
+              put={(x, v) => {
+                x.spacing = +v.toFixed(3);
+              }}
+              min={-5}
+              max={50}
+              step={1}
+              scale={100}
+            />
+            <Slide
+              label="Line spacing"
+              get={(x) => x.line ?? 1.2}
+              put={(x, v) => {
+                x.line = +v.toFixed(2);
+              }}
+              min={0.8}
+              max={2.5}
+              step={0.05}
+              digits={2}
+            />
+            <FieldRow label="Alignment">
+              <Segmented
+                label="Alignment"
+                className="flex-1"
+                value={it.align ?? "center"}
+                onChange={(v) =>
+                  editPicked((x) => {
+                    x.align = v;
+                  })
+                }
+                items={[
+                  {
+                    id: "left",
+                    title: (
+                      <>
+                        <AlignLeft aria-hidden className="size-4" />
+                        <span className="sr-only">Left</span>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "center",
+                    title: (
+                      <>
+                        <AlignCenter aria-hidden className="size-4" />
+                        <span className="sr-only">Center</span>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "right",
+                    title: (
+                      <>
+                        <AlignRight aria-hidden className="size-4" />
+                        <span className="sr-only">Right</span>
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </FieldRow>
+          </>
+        )}
         <Slide
           label="Opacity"
           get={(x) => x.opacity ?? 1}
@@ -491,191 +528,198 @@ function Basic({ it, raw, one }: { it: TextItem; raw: TextItem; one: boolean }) 
           scale={100}
         />
       </Section>
-      <Section
-        title="Stroke"
-        on={!!it.stroke}
-        onCheck={(on) =>
-          editPicked((x) => {
-            if (!on) {
-              const inh = inheritedOf(x, "stroke");
-              x.stroke = inh.stroke ? null : undefined;
-            } else {
-              delete x.stroke;
-              if (!resolveItem(x).stroke) x.stroke = { color: "#100F0F", width: 6 };
-            }
-          })
-        }
-      >
-        {it.stroke && (
-          <>
-            <Colors
-              label="Stroke color"
-              value={it.stroke.color ?? "#100F0F"}
-              put={(c) =>
-                editPicked((x) => {
-                  x.stroke = { ...resolveItem(x).stroke, color: c };
-                })
-              }
-            />
-            <Slide
-              label="Stroke width"
-              get={(x) => x.stroke?.width ?? 6}
-              put={(x, v) => {
-                x.stroke = { ...resolveItem(x).stroke, width: Math.round(v) };
-              }}
-              min={1}
-              max={30}
-              step={1}
-            />
-            <FieldRow label="Join">
-              <Segmented
-                label="Stroke join"
-                className="flex-1"
-                value={it.stroke.join ?? "round"}
-                onChange={(v) =>
-                  editPicked((x) => {
-                    x.stroke = {
-                      ...resolveItem(x).stroke,
-                      join: v as "round" | "miter" | "bevel",
-                    };
-                  })
+      {!activePreset && (
+        <>
+          <Section
+            title="Stroke"
+            on={!!it.stroke}
+            onCheck={(on) =>
+              editPicked((x) => {
+                if (!on) {
+                  const inh = inheritedOf(x, "stroke");
+                  x.stroke = inh.stroke ? null : undefined;
+                } else {
+                  delete x.stroke;
+                  if (!resolveItem(x).stroke) x.stroke = { color: "#100F0F", width: 6 };
                 }
-                items={[
-                  { id: "round", title: "Round" },
-                  { id: "miter", title: "Miter" },
-                  { id: "bevel", title: "Bevel" },
-                ]}
-              />
-            </FieldRow>
-          </>
-        )}
-      </Section>
-      <Section
-        title="Background"
-        on={!!it.background}
-        onCheck={(on) =>
-          editPicked((x) => {
-            if (!on) {
-              const inh = inheritedOf(x, "background");
-              x.background = inh.background ? null : undefined;
-            } else {
-              delete x.background;
-              if (!resolveItem(x).background) x.background = { color: "#100F0F", opacity: 0.6 };
+              })
             }
-          })
-        }
-      >
-        {it.background && (
-          <>
-            <Colors
-              label="Background color"
-              value={it.background.color ?? "#100F0F"}
-              put={(c) =>
-                editPicked((x) => {
-                  x.background = { ...resolveItem(x).background, color: c };
-                })
-              }
-            />
-            <Slide
-              label="Background opacity"
-              get={(x) => x.background?.opacity ?? 0.6}
-              put={(x, v) => {
-                x.background = { ...resolveItem(x).background, opacity: +v.toFixed(2) };
-              }}
-              min={0}
-              max={100}
-              step={1}
-              unit="%"
-              scale={100}
-            />
-          </>
-        )}
-      </Section>
-      <Section
-        title="Shadow"
-        on={it.shadow !== false}
-        onCheck={(on) =>
-          editPicked((x) => {
-            if (!on) {
-              const inh = inheritedOf(x, "shadow");
-              x.shadow = inh.shadow === false ? undefined : false;
-            } else {
-              delete x.shadow;
-              if (resolveItem(x).shadow === false) x.shadow = true;
+          >
+            {it.stroke && (
+              <>
+                <Colors
+                  label="Stroke color"
+                  value={it.stroke.color ?? "#100F0F"}
+                  put={(c) =>
+                    editPicked((x) => {
+                      x.stroke = { ...resolveItem(x).stroke, color: c };
+                    })
+                  }
+                />
+                <Slide
+                  label="Stroke width"
+                  get={(x) => x.stroke?.width ?? 6}
+                  put={(x, v) => {
+                    x.stroke = { ...resolveItem(x).stroke, width: Math.round(v) };
+                  }}
+                  min={1}
+                  max={30}
+                  step={1}
+                />
+                <FieldRow label="Join">
+                  <Segmented
+                    label="Stroke join"
+                    className="flex-1"
+                    value={it.stroke.join ?? "round"}
+                    onChange={(v) =>
+                      editPicked((x) => {
+                        x.stroke = {
+                          ...resolveItem(x).stroke,
+                          join: v as "round" | "miter" | "bevel",
+                        };
+                      })
+                    }
+                    items={[
+                      { id: "round", title: "Round" },
+                      { id: "miter", title: "Miter" },
+                      { id: "bevel", title: "Bevel" },
+                    ]}
+                  />
+                </FieldRow>
+              </>
+            )}
+          </Section>
+          <Section
+            title="Background"
+            on={!!it.background}
+            onCheck={(on) =>
+              editPicked((x) => {
+                if (!on) {
+                  const inh = inheritedOf(x, "background");
+                  x.background = inh.background ? null : undefined;
+                } else {
+                  delete x.background;
+                  if (!resolveItem(x).background) x.background = { color: "#100F0F", opacity: 0.6 };
+                }
+              })
             }
-          })
-        }
-      >
-        {it.shadow !== false && (
-          <>
-            <Colors
-              label="Shadow color"
-              value={shadowObj.color ?? "rgba(0,0,0,0.55)"}
-              put={(c) =>
-                editPicked((x) => {
-                  const cur = resolveItem(x).shadow;
-                  const base = cur && typeof cur === "object" ? cur : { blur: 0.25, x: 0, y: 0.04 };
-                  x.shadow = { ...base, color: c };
-                })
-              }
-            />
-            <Slide
-              label="Shadow blur"
-              get={(x) => (x.shadow && typeof x.shadow === "object" ? (x.shadow.blur ?? 0.25) : 0.25)}
-              put={(x, v) => {
-                const cur = resolveItem(x).shadow;
-                const base =
-                  cur && typeof cur === "object"
-                    ? cur
-                    : { color: "rgba(0,0,0,0.55)", x: 0, y: 0.04 };
-                x.shadow = { ...base, blur: +v.toFixed(3) };
-              }}
-              min={0}
-              max={50}
-              step={0.5}
-              digits={1}
-              unit="%"
-              scale={100}
-            />
-            <Slide
-              label="Shadow X"
-              get={(x) => (x.shadow && typeof x.shadow === "object" ? (x.shadow.x ?? 0) : 0)}
-              put={(x, v) => {
-                const cur = resolveItem(x).shadow;
-                const base =
-                  cur && typeof cur === "object"
-                    ? cur
-                    : { color: "rgba(0,0,0,0.55)", blur: 0.25, y: 0.04 };
-                x.shadow = { ...base, x: +v.toFixed(3) };
-              }}
-              min={-20}
-              max={20}
-              step={0.5}
-              digits={1}
-              unit="%"
-              scale={100}
-            />
-            <Slide
-              label="Shadow Y"
-              get={(x) => (x.shadow && typeof x.shadow === "object" ? (x.shadow.y ?? 0.04) : 0.04)}
-              put={(x, v) => {
-                const cur = resolveItem(x).shadow;
-                const base =
-                  cur && typeof cur === "object"
-                    ? cur
-                    : { color: "rgba(0,0,0,0.55)", blur: 0.25, x: 0 };
-                x.shadow = { ...base, y: +v.toFixed(3) };
-              }}
-              min={-20}
-              max={20}
-              step={0.5}
-              digits={1}
-              unit="%"
-              scale={100}
-            />
-          </>
-        )}
-      </Section>
+          >
+            {it.background && (
+              <>
+                <Colors
+                  label="Background color"
+                  value={it.background.color ?? "#100F0F"}
+                  put={(c) =>
+                    editPicked((x) => {
+                      x.background = { ...resolveItem(x).background, color: c };
+                    })
+                  }
+                />
+                <Slide
+                  label="Background opacity"
+                  get={(x) => x.background?.opacity ?? 0.6}
+                  put={(x, v) => {
+                    x.background = { ...resolveItem(x).background, opacity: +v.toFixed(2) };
+                  }}
+                  min={0}
+                  max={100}
+                  step={1}
+                  unit="%"
+                  scale={100}
+                />
+              </>
+            )}
+          </Section>
+          <Section
+            title="Shadow"
+            on={it.shadow !== false}
+            onCheck={(on) =>
+              editPicked((x) => {
+                if (!on) {
+                  const inh = inheritedOf(x, "shadow");
+                  x.shadow = inh.shadow === false ? undefined : false;
+                } else {
+                  delete x.shadow;
+                  if (resolveItem(x).shadow === false) x.shadow = true;
+                }
+              })
+            }
+          >
+            {it.shadow !== false && (
+              <>
+                <Colors
+                  label="Shadow color"
+                  value={shadowObj.color ?? "rgba(0,0,0,0.55)"}
+                  put={(c) =>
+                    editPicked((x) => {
+                      const cur = resolveItem(x).shadow;
+                      const base =
+                        cur && typeof cur === "object" ? cur : { blur: 0.25, x: 0, y: 0.04 };
+                      x.shadow = { ...base, color: c };
+                    })
+                  }
+                />
+                <Slide
+                  label="Shadow blur"
+                  get={(x) =>
+                    x.shadow && typeof x.shadow === "object" ? (x.shadow.blur ?? 0.25) : 0.25
+                  }
+                  put={(x, v) => {
+                    const cur = resolveItem(x).shadow;
+                    const base =
+                      cur && typeof cur === "object"
+                        ? cur
+                        : { color: "rgba(0,0,0,0.55)", x: 0, y: 0.04 };
+                    x.shadow = { ...base, blur: +v.toFixed(3) };
+                  }}
+                  min={0}
+                  max={50}
+                  step={0.5}
+                  digits={1}
+                  unit="%"
+                  scale={100}
+                />
+                <Slide
+                  label="Shadow X"
+                  get={(x) => (x.shadow && typeof x.shadow === "object" ? (x.shadow.x ?? 0) : 0)}
+                  put={(x, v) => {
+                    const cur = resolveItem(x).shadow;
+                    const base =
+                      cur && typeof cur === "object"
+                        ? cur
+                        : { color: "rgba(0,0,0,0.55)", blur: 0.25, y: 0.04 };
+                    x.shadow = { ...base, x: +v.toFixed(3) };
+                  }}
+                  min={-20}
+                  max={20}
+                  step={0.5}
+                  digits={1}
+                  unit="%"
+                  scale={100}
+                />
+                <Slide
+                  label="Shadow Y"
+                  get={(x) => (x.shadow && typeof x.shadow === "object" ? (x.shadow.y ?? 0.04) : 0.04)}
+                  put={(x, v) => {
+                    const cur = resolveItem(x).shadow;
+                    const base =
+                      cur && typeof cur === "object"
+                        ? cur
+                        : { color: "rgba(0,0,0,0.55)", blur: 0.25, x: 0 };
+                    x.shadow = { ...base, y: +v.toFixed(3) };
+                  }}
+                  min={-20}
+                  max={20}
+                  step={0.5}
+                  digits={1}
+                  unit="%"
+                  scale={100}
+                />
+              </>
+            )}
+          </Section>
+        </>
+      )}
       <Transform it={it} />
     </>
   );

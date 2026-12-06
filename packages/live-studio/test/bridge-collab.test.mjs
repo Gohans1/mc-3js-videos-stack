@@ -290,7 +290,7 @@ describe("asset-timelines & openfilm write as actor: agent", () => {
   test("asset nativeLane, placeTransition, and openOpenFilm do not lock AI edits as human-protected", () => {
     const { dir, conf } = makeFilm();
     const textLane = nativeLane(dir, conf, "text");
-    textLane.append({ kind: "text", from: 1, to: 3, text: "Hello" });
+    textLane.append({ kind: "text", preset: "zack-d-films", from: 1, to: 3, text: "Hello" });
     const textFile = openTimelineFile(dir, conf.textTimeline, z.looseObject({}));
     expect(textFile.collaboration().protected).toEqual([]);
 

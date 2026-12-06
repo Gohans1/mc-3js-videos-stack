@@ -66,7 +66,7 @@ function modify(base: unknown, value: unknown): unknown {
 async function timelinesOf(
   sources: AssetsInput,
   ref: unknown,
-  bmr: ModelRendererApi,
+  bmr: Pick<ModelRendererApi, "readFile">,
 ): Promise<string[]> {
   const refs = Array.isArray(ref) ? ref : ref === undefined ? [] : [ref];
   const out: string[] = [];
@@ -89,7 +89,7 @@ const SWAMP_GRASS = "#6a7039";
 async function dimensionOf(
   sources: AssetsInput,
   id: string,
-  bmr: ModelRendererApi,
+  bmr: Pick<ModelRendererApi, "readFile">,
 ): Promise<string> {
   for (const [tag, dimension] of [
     ["is_nether", "the_nether"],
@@ -109,7 +109,7 @@ async function dimensionOf(
 export async function biomeEnvironment(
   sources: AssetsInput,
   id: string,
-  opts: { dimension?: string; renderer?: ModelRendererApi } = {},
+  opts: { dimension?: string; renderer?: Pick<ModelRendererApi, "readFile"> } = {},
 ): Promise<BiomeEnvironment> {
   const bmr = opts.renderer ?? (await loadBmr());
   const [ns, name] = id.includes(":") ? id.split(":", 2) : ["minecraft", id];

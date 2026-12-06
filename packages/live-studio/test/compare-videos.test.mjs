@@ -15,13 +15,19 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { createApi } from "../src/api.mjs";
-import { compareHitForPoint, inferCompareLayout } from "../src/compare-video-meta.ts";
+import {
+  compareHitForPoint,
+  inferCompareLayout,
+  pickDefaultLiteVideo,
+} from "../src/compare-video-meta.ts";
 import {
   classifyCompareVideo,
+  compareVideosFingerprint,
   listCompareVideos,
   resolveCompareVideoFile,
 } from "../src/compare-videos.mjs";
 import { openFilm } from "../src/film.mjs";
+import { renderIdentity, writeRenderEvidence } from "../src/video.mjs";
 
 const STUDIO = resolve(import.meta.dir, "..");
 const tempDirs = [];
@@ -137,6 +143,44 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
     assert.equal(res.defaultPath, "renders/draft.mp4");
     assert.equal(res.videos[0].category, "render");
     assert.equal(res.videos[1].category, "reference");
+  });
+
+  test("retains saved comparisons but prefers the current render when their input changes", () => {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, "renders/reference"), { recursive: true });
+    mkdirSync(join(dir, "src"));
+    const ours = "renders/draft.mp4";
+    const saved = "renders/reference/saved.mp4";
+    const legacy = "renders/reference/ref_vs_draft.mp4";
+    for (const [path, time] of [[ours, 1000], [saved, 2000], [legacy, 3000]]) {
+      writeFileSync(join(dir, path), "video");
+      utimesSync(join(dir, path), time, time);
+    }
+    writeRenderEvidence(join(dir, saved), {
+      compareLayout: "hstack",
+      compareOurs: {
+        path: process.platform === "win32" ? "renders/DRAFT.mp4" : ours,
+        ...renderIdentity(join(dir, ours)),
+      },
+    });
+    const original = listCompareVideos(dir);
+    assert.equal(original.defaultPath, legacy);
+    assert.equal(original.videos.find((v) => v.path === saved).staleReason, undefined);
+    const initial = compareVideosFingerprint(dir);
+
+    writeFileSync(join(dir, "src/scene.ts"), "new scene");
+    const edited = listCompareVideos(dir);
+    assert.match(edited.videos.find((v) => v.path === saved).staleReason, /src\/scene\.ts/);
+    assert.notEqual(compareVideosFingerprint(dir), initial);
+
+    writeFileSync(join(dir, ours), "new render");
+    const updated = listCompareVideos(dir);
+    for (const path of [legacy, saved]) {
+      assert.match(updated.videos.find((v) => v.path === path).staleReason, /draft\.mp4/);
+      assert.equal(resolveCompareVideoFile(dir, path).ok, true);
+    }
+    assert.equal(updated.defaultPath, ours);
+    assert.equal(pickDefaultLiteVideo(updated.videos), ours);
   });
 
   test("infers hstack vs vstack layout cleanly across aspect ratios", () => {
@@ -618,6 +662,27 @@ describe("/api/compare-videos endpoints", () => {
         await Bun.sleep(30);
       }
       assert.ok(events.filter((ev) => ev === "compare-videos").length > beforeRefCount);
+
+      const chunk = "renders/chunks/c0.mp4";
+      mkdirSync(join(dir, "renders/chunks"), { recursive: true });
+      writeFileSync(join(dir, chunk), "first chunk");
+      const compare = "renders/reference/ref_vs_c0.mp4";
+      writeFileSync(join(dir, compare), "comparison with tracked chunk");
+      writeRenderEvidence(join(dir, compare), {
+        compareLayout: "hstack",
+        compareOurs: { path: chunk, ...renderIdentity(join(dir, chunk)) },
+      });
+      const waitForCatalogChange = async (count) => {
+        const until = Date.now() + 2500;
+        while (events.filter((ev) => ev === "compare-videos").length <= count && Date.now() < until)
+          await Bun.sleep(30);
+        assert.ok(events.filter((ev) => ev === "compare-videos").length > count);
+      };
+      await waitForCatalogChange(events.filter((ev) => ev === "compare-videos").length);
+      const beforeChunkCount = events.filter((ev) => ev === "compare-videos").length;
+      writeFileSync(join(dir, chunk), "replacement chunk with different bytes");
+      await waitForCatalogChange(beforeChunkCount);
+      assert.match(listCompareVideos(dir).videos.find((v) => v.path === compare).staleReason, /chunks\/c0\.mp4/);
     } finally {
       film.stop();
     }

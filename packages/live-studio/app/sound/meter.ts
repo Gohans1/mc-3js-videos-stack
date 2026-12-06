@@ -2,11 +2,11 @@ import LoudnessNode from "loudness-worklet";
 import worklet from "loudness-worklet/worklet?url";
 
 import { DURATION } from "../core/filmMeta";
-import { wake } from "../core/state";
+import { S, wake } from "../core/state";
 import { get, set } from "../core/store";
 import { addModule, getMaster, hasAudio, onAudioReady, STEREO } from "./clock";
 import { MIX_CEILING, normalizationDelta } from "./gain";
-import { renderFilm } from "./mixer";
+import { audibleMixFingerprint, renderFilm } from "./mixer";
 
 const load = (ctx: BaseAudioContext) => addModule(ctx, worklet);
 export const db = (x: number) => 20 * Math.log10(Math.max(x, 1e-9));
@@ -30,7 +30,13 @@ type MeterConn =
       metrics: Float32Array | null;
     };
 
-const samples = new Float32Array(4096);
+const SAMPLES_LEN = 1024;
+const samples = new Float32Array(SAMPLES_LEN);
+const METRIC_FRAME = 1;
+const METRIC_LUFS_S = 4;
+const METRIC_LUFS_I = 5;
+const METRIC_MAX_TP = 8;
+const toLufs = (v: number) => (v <= -144 ? -Infinity : v);
 let conn: MeterConn = { kind: "stopped", nodes: null };
 let connSeq = 0;
 let unsubAudio: (() => void) | null = null;
@@ -59,7 +65,7 @@ const ensureNodes = (ctx: AudioContext): MeterNodes => {
   sink.connect(ctx.destination);
   const taps = [0, 1].map((c) => {
     const a = ctx.createAnalyser();
-    a.fftSize = 4096;
+    a.fftSize = SAMPLES_LEN;
     split.connect(a, c);
     return a;
   });
@@ -130,15 +136,19 @@ export interface Reading {
   integrated: number;
   truePeak: number;
 }
-export const readMeter = (gain: number): Reading => {
+export const readMeter = (
+  gain: number,
+  opts?: { includeLoudness?: boolean },
+): Reading => {
   const nodes = conn.nodes;
   if (nodes) {
     const t = nodes.ctx.currentTime;
-    if (t <= 0) {
+    const paused = nodes.ctx.state === "suspended" || nodes.ctx.state === "closed";
+    if (t <= 0 || paused) {
       rawPeak[0] = -Infinity;
       rawPeak[1] = -Infinity;
       lastTapCtx = nodes.ctx;
-      lastTapTime = 0;
+      lastTapTime = t;
     } else if (lastTapCtx !== nodes.ctx || t !== lastTapTime) {
       lastTapCtx = nodes.ctx;
       lastTapTime = t;
@@ -165,17 +175,18 @@ export const readMeter = (gain: number): Reading => {
     readingOut.truePeak = -Infinity;
     return readingOut;
   }
+  if (opts?.includeLoudness === false) return readingOut;
   conn.loud.getFloatLoudnessData(conn.metrics);
-  const m = LoudnessNode.from(conn.metrics);
-  if (m.currentFrame === 0) {
+  const metrics = conn.metrics;
+  if (metrics[METRIC_FRAME] === 0) {
     readingOut.shortTerm = -Infinity;
     readingOut.integrated = -Infinity;
     readingOut.truePeak = -Infinity;
     return readingOut;
   }
-  readingOut.shortTerm = m.shortTermLoudness + gain;
-  readingOut.integrated = m.integratedLoudness + gain;
-  readingOut.truePeak = m.maximumTruePeakLevel + gain;
+  readingOut.shortTerm = toLufs(metrics[METRIC_LUFS_S]!) + gain;
+  readingOut.integrated = toLufs(metrics[METRIC_LUFS_I]!) + gain;
+  readingOut.truePeak = metrics[METRIC_MAX_TP]! + gain;
   return readingOut;
 };
 
@@ -186,40 +197,161 @@ export interface Loudness {
   truePeak: number;
   held: number;
 }
+export type LoudnessStatus = "idle" | "deferred" | "measuring" | "measured";
 type LoudnessJob =
   | { kind: "idle" }
   | { kind: "scheduled"; timer: number }
   | { kind: "running"; rerun: boolean };
 let loudnessJob: LoudnessJob = { kind: "idle" };
-export const measureFinal = () => {
+let loudnessDemanded = false;
+let pendingAfterIdle = false;
+let pointerActive = false;
+let lastFingerprint: string | null = null;
+let loudnessStatus: LoudnessStatus = "idle";
+const statusListeners = new Set<() => void>();
+
+const setLoudnessStatus = (next: LoudnessStatus) => {
+  if (loudnessStatus === next) return;
+  loudnessStatus = next;
+  for (const fn of statusListeners) fn();
+};
+export const getLoudnessStatus = (): LoudnessStatus => loudnessStatus;
+export const subscribeLoudnessStatus = (fn: () => void) => {
+  statusListeners.add(fn);
+  return () => {
+    statusListeners.delete(fn);
+  };
+};
+
+const isBusyForLoudness = () => S.playing || Boolean(S.dragging) || pointerActive;
+
+const pauseScheduledLoudness = () => {
+  if (loudnessJob.kind === "scheduled") {
+    clearTimeout(loudnessJob.timer);
+    loudnessJob = { kind: "idle" };
+    pendingAfterIdle = true;
+    setLoudnessStatus("deferred");
+  }
+};
+
+const resumeDeferredLoudness = (delayMs: number) => {
+  if (!loudnessDemanded || !pendingAfterIdle || isBusyForLoudness()) return;
   if (loudnessJob.kind === "running") {
     loudnessJob = { kind: "running", rerun: true };
     return;
   }
   if (loudnessJob.kind === "scheduled") clearTimeout(loudnessJob.timer);
-  loudnessJob = { kind: "scheduled", timer: window.setTimeout(measure, 1500) };
+  setLoudnessStatus("measuring");
+  loudnessJob = { kind: "scheduled", timer: window.setTimeout(measure, delayMs) };
 };
-const measure = async () => {
-  const { meter, ready } = get();
-  if (!meter || !ready) {
-    if (loudnessJob.kind === "scheduled") loudnessJob = { kind: "idle" };
+
+S.watch("playing", () => {
+  if (S.playing) pauseScheduledLoudness();
+  else resumeDeferredLoudness(120);
+});
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      pointerActive = true;
+      pauseScheduledLoudness();
+    },
+    { passive: true },
+  );
+  const onPointerEnd = () => {
+    if (!pointerActive) return;
+    pointerActive = false;
+    resumeDeferredLoudness(1500);
+  };
+  window.addEventListener("pointerup", onPointerEnd, { passive: true });
+  window.addEventListener("pointercancel", onPointerEnd, { passive: true });
+  window.addEventListener("blur", onPointerEnd, { passive: true });
+}
+
+export const measureFinal = (opts?: { demand?: boolean; preview?: boolean }) => {
+  if (opts?.preview) return;
+  if (opts?.demand) loudnessDemanded = true;
+  if (!loudnessDemanded) return;
+  const fp = audibleMixFingerprint();
+  if (fp !== null && fp === lastFingerprint) return;
+  if (isBusyForLoudness()) {
+    pauseScheduledLoudness();
+    pendingAfterIdle = true;
+    setLoudnessStatus("deferred");
     return;
   }
   if (loudnessJob.kind === "running") {
     loudnessJob = { kind: "running", rerun: true };
     return;
   }
+  if (loudnessJob.kind === "scheduled") clearTimeout(loudnessJob.timer);
+  setLoudnessStatus("measuring");
+  loudnessJob = {
+    kind: "scheduled",
+    timer: window.setTimeout(measure, opts?.demand ? 120 : 1500),
+  };
+};
+const measure = async () => {
+  const { meter, ready } = get();
+  if (!meter || !ready) {
+    if (loudnessJob.kind === "scheduled") loudnessJob = { kind: "idle" };
+    setLoudnessStatus(get().loudness ? "measured" : "idle");
+    return;
+  }
+  if (isBusyForLoudness()) {
+    if (loudnessJob.kind === "scheduled") loudnessJob = { kind: "idle" };
+    pendingAfterIdle = true;
+    setLoudnessStatus("deferred");
+    return;
+  }
+  const fp = audibleMixFingerprint();
+  if (fp !== null && fp === lastFingerprint) {
+    if (loudnessJob.kind === "scheduled") loudnessJob = { kind: "idle" };
+    pendingAfterIdle = false;
+    setLoudnessStatus(get().loudness ? "measured" : "idle");
+    return;
+  }
+  if (loudnessJob.kind === "running") {
+    loudnessJob = { kind: "running", rerun: true };
+    return;
+  }
+  pendingAfterIdle = false;
   loudnessJob = { kind: "running", rerun: false };
+  setLoudnessStatus("measuring");
   try {
     const got: { node?: LoudnessNode } = {};
-    const lanes = await renderFilm(async (ctx) => {
-      await load(ctx);
-      got.node = new LoudnessNode(ctx, STEREO);
-      got.node.connect(ctx.destination);
-      return got.node;
-    });
+    let aborted = false;
+    const shouldAbort = () => {
+      if (isBusyForLoudness()) {
+        aborted = true;
+        return true;
+      }
+      return false;
+    };
+    const lanes = await renderFilm(
+      async (ctx) => {
+        await load(ctx);
+        got.node = new LoudnessNode(ctx, STEREO);
+        got.node.connect(ctx.destination);
+        return got.node;
+      },
+      { shouldAbort },
+    );
+    if (aborted || isBusyForLoudness()) {
+      pendingAfterIdle = true;
+      if (aborted && !isBusyForLoudness()) {
+        loudnessJob = { kind: "running", rerun: true };
+        setLoudnessStatus("measuring");
+      } else {
+        setLoudnessStatus("deferred");
+      }
+      return;
+    }
     if (!lanes || !got.node) {
+      if (audibleMixFingerprint() === null) lastFingerprint = fp;
       set({ loudness: null });
+      setLoudnessStatus("idle");
       return;
     }
     const m = new Float32Array(got.node.metricCount);
@@ -231,12 +363,15 @@ const measure = async () => {
     const s = LoudnessNode.from(m),
       target = Number(lanes.lufs ?? -14);
     if (!Number.isFinite(s.integratedLoudness)) {
+      lastFingerprint = fp;
       set({ loudness: null });
+      setLoudnessStatus("idle");
       return;
     }
     const gain =
       normalizationDelta(s.integratedLoudness, target, s.maximumTruePeakLevel, MIX_CEILING) ??
       target - s.integratedLoudness;
+    lastFingerprint = fp;
     set({
       loudness: {
         before: s.integratedLoudness,
@@ -246,8 +381,10 @@ const measure = async () => {
         held: target - s.integratedLoudness - gain,
       },
     });
+    setLoudnessStatus("measured");
   } catch (e) {
     console.warn("The meter couldn't measure the film's loudness", e);
+    setLoudnessStatus(get().loudness ? "measured" : "idle");
   } finally {
     const shouldRerun = loudnessJob.kind === "running" && loudnessJob.rerun;
     loudnessJob = { kind: "idle" };

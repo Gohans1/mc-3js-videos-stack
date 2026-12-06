@@ -119,10 +119,10 @@ export const noteNumberMap = (
 };
 
 export const noteShotTitle = (
-  shot: number,
+  shot: number | null,
   shotName?: string,
 ): { primary: string; secondary: string | null; full: string } => {
-  const primary = `Shot ${shot}`;
+  const primary = shot == null ? "No film shot" : `Shot ${shot}`;
   const secondary = shotName?.trim() || null;
   return {
     primary,
@@ -150,12 +150,14 @@ export const noteRangePill = (note: {
 
 interface NoteWhere {
   scene?: unknown;
-  shot?: number;
+  shot?: number | null;
   shotName?: string;
+  compareVideo?: { category: string };
   context?: { shot?: { into?: unknown } };
 }
 
 export const noteScene = (n: NoteWhere, shots: readonly { t: number; name?: string }[]) => {
+  if (n.compareVideo?.category === "reference") return null;
   if (typeof n.scene === "number") return { at: n.scene, shot: null };
   const into = n.context?.shot?.into;
   if (typeof into !== "number" || n.shot == null) return null;
@@ -181,6 +183,7 @@ export const noteSecond = (
   clock: TimingClock,
   shots: readonly { t: number; name?: string }[] = [],
 ) => {
+  if (n.compareVideo?.category === "reference") return n.t;
   const hasT = typeof n.t === "number" && Number.isFinite(n.t) && n.t >= 0;
   const s = noteScene(n, shots);
   if (!s) return typeof n.srcT === "number" && Number.isFinite(n.srcT) ? fromSource(n.srcT) : n.t;

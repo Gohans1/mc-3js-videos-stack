@@ -9,36 +9,36 @@ import { Textarea } from "@/components/ui/textarea";
 import type { VoicePlaygroundItem } from "../../src/voice-playground.mjs";
 import { patchPlaygroundItem } from "./voice-playground-client";
 
+type MetadataDraft = { tags: string; description: string; color: string };
+type MetadataSave =
+  | { status: "editing" | "saving" }
+  | { status: "saved"; draft: MetadataDraft };
+
 export function VoiceRecordingMetadata({ item }: { item: VoicePlaygroundItem }) {
   const id = useId();
-  const [tags, setTags] = useState(item.tags?.join(", ") ?? "");
-  const [description, setDescription] = useState(item.description ?? "");
-  const [color, setColor] = useState(item.color ?? "");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [draft, setDraft] = useState<MetadataDraft>(() => ({
+    tags: item.tags?.join(", ") ?? "",
+    description: item.description ?? "",
+    color: item.color ?? "",
+  }));
+  const [save, setSave] = useState<MetadataSave>({ status: "editing" });
+  const saving = save.status === "saving";
+  const saved = save.status === "saved" && save.draft === draft;
   return (
     <form
       aria-label="Recording notes and tags"
       className="border-hairline flex flex-col gap-3 border-t pt-4"
       onSubmit={async (event) => {
         event.preventDefault();
-        setSaveStatus("saving");
-        try {
-          const result = await patchPlaygroundItem(item.id, {
-            tags: [
-              ...new Set(
-                tags
-                  .split(",")
-                  .map((tag) => tag.trim())
-                  .filter(Boolean),
-              ),
-            ],
-            description,
-            color: color || null,
-          });
-          setSaveStatus(result ? "saved" : "idle");
-        } catch {
-          setSaveStatus("idle");
-        }
+        if (saving) return;
+        setSave({ status: "saving" });
+        const tags = draft.tags.split(",").map((tag) => tag.trim()).filter(Boolean);
+        const result = await patchPlaygroundItem(item.id, {
+          tags: [...new Set(tags)],
+          description: draft.description,
+          color: draft.color || null,
+        });
+        setSave(result ? { status: "saved", draft } : { status: "editing" });
       }}
     >
       <div role="group" aria-label="Recording rating" className="flex flex-wrap items-center gap-1">
@@ -65,11 +65,8 @@ export function VoiceRecordingMetadata({ item }: { item: VoicePlaygroundItem }) 
           id={id + "-description"}
           rows={2}
           maxLength={2000}
-          value={description}
-          onChange={(event) => {
-            setDescription(event.currentTarget.value);
-            if (saveStatus === "saved") setSaveStatus("idle");
-          }}
+          value={draft.description}
+          onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })}
           placeholder="When should this take be used?"
         />
       </Field>
@@ -78,12 +75,9 @@ export function VoiceRecordingMetadata({ item }: { item: VoicePlaygroundItem }) 
         <Input
           id={id + "-tags"}
           size="sm"
-          value={tags}
+          value={draft.tags}
           placeholder="Separate with commas"
-          onChange={(event) => {
-            setTags(event.currentTarget.value);
-            if (saveStatus === "saved") setSaveStatus("idle");
-          }}
+          onChange={(event) => setDraft({ ...draft, tags: event.currentTarget.value })}
         />
       </Field>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -91,29 +85,23 @@ export function VoiceRecordingMetadata({ item }: { item: VoicePlaygroundItem }) 
           Color
           <input
             type="color"
-            value={color || "#558ad3"}
+            value={draft.color || "#558ad3"}
             className="h-7 w-9 cursor-pointer rounded"
-            onChange={(event) => {
-              setColor(event.currentTarget.value);
-              if (saveStatus === "saved") setSaveStatus("idle");
-            }}
+            onChange={(event) => setDraft({ ...draft, color: event.currentTarget.value })}
           />
         </label>
-        {color && (
+        {draft.color && (
           <Button
             type="button"
             size="xs"
             variant="ghost"
-            onClick={() => {
-              setColor("");
-              if (saveStatus === "saved") setSaveStatus("idle");
-            }}
+            onClick={() => setDraft({ ...draft, color: "" })}
           >
             Clear color
           </Button>
         )}
-        <Button type="submit" size="sm" variant="secondary" disabled={saveStatus === "saving"}>
-          {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved" : "Save details"}
+        <Button type="submit" size="sm" variant="secondary" disabled={saving}>
+          {saving ? "Saving…" : saved ? "Saved" : "Save details"}
         </Button>
       </div>
     </form>

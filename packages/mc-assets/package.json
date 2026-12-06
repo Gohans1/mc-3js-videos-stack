@@ -13,17 +13,23 @@
     "./variants": "./src/variants.ts",
     "./placed": "./src/placed.ts",
     "./model": "./src/model.ts",
+    "./recipes": "./src/recipes.ts",
+    "./mining": "./src/mining.ts",
     "./environment": "./src/environment.ts",
+    "./entity-effects": "./src/entity-effects.ts",
     "./sky": "./src/sky.ts",
     "./particles": "./src/particles.ts",
     "./weather": "./src/weather.ts",
-    "./screen-effects": "./src/screen-effects.ts"
+    "./screen-effects": "./src/screen-effects.ts",
+    "./first-person": "./src/first-person.ts",
+    "./world": "./src/world.ts"
   },
   "dependencies": {
     "block-model-renderer": "catalog:",
     "fflate": "catalog:",
     "film-stage": "workspace:*",
-    "mc-actor": "workspace:*"
+    "mc-actor": "workspace:*",
+    "minecraft-block-reader": "2.1.0"
   },
   "devDependencies": {
     "@types/three": "catalog:"

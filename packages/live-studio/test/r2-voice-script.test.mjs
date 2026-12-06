@@ -120,6 +120,7 @@ const setupVoiceFilm = (name, overrides = {}) => {
     join(dir, "src/timeline/text.json"),
     JSON.stringify(
       overrides.text ?? {
+        preset: "zack-d-films",
         items: [{ kind: "text", from: 0.2, to: 3.0, text: "Hello world today." }],
       },
       null,

@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { wavInfo } from "./sound.mjs";
 import {
   planVoicePlacements,
@@ -219,7 +220,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
             const { mtimeMs } = statSync(realWf);
             const hit = wordCache.get(realWf);
             if (hit?.mtimeMs === mtimeMs) return hit.meta;
-            const parsed = JSON.parse(readFileSync(realWf, "utf8"));
+            const parsed = parseFileJson(readFileSync(realWf, "utf8"));
             const rawWords = Array.isArray(parsed.words) ? parsed.words : [];
             const words = rawWords.filter(
               (w) =>
@@ -270,7 +271,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
   const readEditTakes = () => {
     if (!existsSync(EDIT)) return [];
     try {
-      const edit = JSON.parse(readFileSync(EDIT, "utf8"));
+      const edit = parseFileJson(readFileSync(EDIT, "utf8"));
       return Array.isArray(edit.takes) ? edit.takes : [];
     } catch {
       return [];
@@ -329,7 +330,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
       if (existsSync(f)) {
         try {
           if (!lstatSync(f).isSymbolicLink() && realRoot && inside(realRoot, realpathSync(f))) {
-            return Boolean(JSON.parse(readFileSync(f, "utf8")).narration);
+            return Boolean(parseFileJson(readFileSync(f, "utf8")).narration);
           }
         } catch {}
       }
@@ -464,7 +465,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
       const realRoot = realpathSync(ROOT);
       const realEdit = realpathSync(EDIT);
       if (!inside(realRoot, realEdit)) return;
-      const edit = JSON.parse(readFileSync(realEdit, "utf8"));
+      const edit = parseFileJson(readFileSync(realEdit, "utf8"));
       if (!edit || typeof edit !== "object") return;
       if (!edit.voice || typeof edit.voice !== "object") {
         edit.voice = { lines: [], edits: {}, warp: [] };
@@ -505,7 +506,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
     let edit = {};
     if (existsSync(EDIT)) {
       try {
-        edit = JSON.parse(readFileSync(EDIT, "utf8"));
+        edit = parseFileJson(readFileSync(EDIT, "utf8"));
       } catch {
         edit = {};
       }

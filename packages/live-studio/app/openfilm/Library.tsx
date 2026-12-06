@@ -1,5 +1,5 @@
 import { expandTemplate, resolveOpenFilmRecipe } from "film-stage/openfilm-recipes";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { shownShot } from "../camera/anim";
 import { together } from "../core/doc";
 import { S } from "../core/state";
 import { say } from "../core/store";
+import { AssetFolders } from "../sound/AssetFolders";
 import { edit as editSound, lanes } from "../sound/sound";
 import { PageInspector } from "./PageInspector";
 import { PageProperties } from "./PageProperties";
@@ -270,17 +271,18 @@ function Inspector({
 }
 
 export function OpenFilmDetails() {
-  const { catalogState, selection, doc } = useOpenFilm();
-  const catalog = catalogState.recipes;
+  const catalog = useOpenFilm((s) => s.catalogState.recipes);
+  const selection = useOpenFilm((s) => s.selection);
+  const doc = useOpenFilm((s) => s.doc);
   const selected = selection.kind === "none" ? null : selection.id;
   const element = selection.kind === "element" ? selection.selector : null;
   const item = doc.data.items.find((it) => it.id === selected);
+  const flatCatalog = useMemo(
+    () => catalog.flatMap((r) => [r, ...(r.children ?? [])]),
+    [catalog],
+  );
   const recipe =
-    item &&
-    (resolveOpenFilmRecipe(
-      item.asset,
-      catalog.flatMap((r) => [r, ...(r.children ?? [])]),
-    ) as Recipe | undefined);
+    item && (resolveOpenFilmRecipe(item.asset, flatCatalog) as Recipe | undefined);
   if (!item || !recipe)
     return (
       <p className="text-ui text-muted-foreground px-3">
@@ -303,48 +305,60 @@ export function OpenFilmDetails() {
 }
 
 export function OpenFilmLibrary({ category, onApply, showInspector = true }: LibraryProps = {}) {
-  const { catalogState, doc, selection } = useOpenFilm();
+  const catalogState = useOpenFilm((s) => s.catalogState);
   const catalog = catalogState.recipes;
+  const doc = useOpenFilm((s) => s.doc);
+  const selection = useOpenFilm((s) => s.selection);
   const selected = selection.kind === "none" ? null : selection.id;
   const element = selection.kind === "element" ? selection.selector : null;
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState(category ?? "effect"),
     [group, setGroup] = useState("");
-  const [limit, setLimit] = useState(40),
+  const deferredQuery = useDeferredValue(query);
+  const [limit, setLimit] = useState(24),
     [choice, setChoice] = useState<{ recipe: Recipe; revision: number } | null>(null);
   useEffect(() => {
     void loadOpenFilm().catch(() => {});
   }, []);
   const item = doc.data.items.find((it) => it.id === selected);
-  const picked =
-    item &&
-    (resolveOpenFilmRecipe(
-      item.asset,
-      catalog.flatMap((r) => [r, ...(r.children ?? [])]),
-    ) as Recipe | undefined);
-  const asset = picked || choice?.recipe;
-  const groups = [...new Set(catalog.filter((r) => r.cat === kind).map((r) => r.group))];
-  const matches = catalog.filter(
-    (r) =>
-      r.cat === kind &&
-      (!group || r.group === group) &&
-      (r.id + " " + r.title + " " + r.about).toLowerCase().includes(query.toLowerCase()),
+  const flatCatalog = useMemo(
+    () => catalog.flatMap((r) => [r, ...(r.children ?? [])]),
+    [catalog],
   );
+  const picked =
+    item && (resolveOpenFilmRecipe(item.asset, flatCatalog) as Recipe | undefined);
+  const asset = picked || choice?.recipe;
+  const groups = useMemo(
+    () => [...new Set(catalog.filter((r) => r.cat === kind).map((r) => r.group))],
+    [catalog, kind],
+  );
+  const matches = useMemo(() => {
+    const q = deferredQuery.toLowerCase();
+    return catalog.filter(
+      (r) =>
+        r.cat === kind &&
+        (!group || r.group === group) &&
+        (!q || (r.id + " " + r.title + " " + r.about).toLowerCase().includes(q)),
+    );
+  }, [catalog, kind, group, deferredQuery]);
   return (
     <section
       aria-label={(category ?? "Effects") + " library from OpenFilm"}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
     >
       <div className="space-y-2">
-        <Input
-          aria-label="Search OpenFilm assets"
-          placeholder="Search assets or enter /your-page.html"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setLimit(40);
-          }}
-        />
+        <div className="flex items-center gap-1.5">
+          <Input
+            aria-label="Search OpenFilm assets"
+            placeholder="Search assets or enter /your-page.html"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(24);
+            }}
+          />
+          <AssetFolders label="Open asset folders" ids={["assets-project", "openfilm-global"]} />
+        </div>
         <div className="flex gap-2">
           {!category && (
             <label className="min-w-0 flex-1 text-xs">

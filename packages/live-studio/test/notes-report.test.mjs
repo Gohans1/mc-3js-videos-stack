@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { feedbackForSave, hasFeedback, withFeedbackShortcut } from "../app/notes/feedback.ts";
+import { NoteIn } from "../src/note-input.mjs";
+
 const REPORT = join(dirname(fileURLToPath(import.meta.url)), "../notes.mjs");
 const note = (id, t, at, extra = {}) => ({
   id,
@@ -49,13 +52,39 @@ test("the index lists notes in the order they were written, numbered", () => {
 
 test("a note keeps its number once the notes before it are done", () => {
   const dir = film([{ ...written[0], done: true }, written[1], written[2]]);
-  const lines = report(dir)
+  const lines = report(dir, "--state", "open")
     .split("\n")
     .filter((l) => l.startsWith("#"));
   assert.deepEqual(
     lines.map((l) => l.split(" ")[0]),
     ["#2", "#3"],
   );
+});
+
+test("fixing notes show ongoing elapsed time and completed fixes keep their work time", () => {
+  const claimedAt = new Date(Date.now() - 65_000).toISOString();
+  const work = { startedAt: "2026-11-06T10:00:00Z", elapsedMs: 93_000 };
+  const dir = film([
+    { ...written[0], state: "fixing", claimedAt },
+    {
+      ...written[1],
+      state: "check",
+      fixes: [{ what: "", rating: 5, at: "2026-11-06T10:01:33Z", work }],
+    },
+    written[2],
+  ]);
+  const fixing = report(dir, "--state", "fixing");
+  assert.match(fixing, /^#1 a .*\[fixing · \d+:\d\d\]/m);
+  assert.doesNotMatch(fixing, /^#[23] /m);
+  const [{ elapsedMs, ...active }, submitted, queued] = JSON.parse(report(dir, "--json")).notes;
+  assert.equal(active.claimedAt, claimedAt);
+  assert.ok(elapsedMs >= 65_000);
+  assert.deepEqual(submitted.fixes[0].work, work);
+  assert.equal(submitted.elapsedMs, undefined);
+  assert.equal(queued.elapsedMs, undefined);
+  assert.match(report(dir, "a"), /^work in progress: \d+:\d\d · since /m);
+  assert.match(report(dir, "b"), /^work: 1:33/m);
+  assert.match(report(dir, "--state", "check"), /AI 5\/10 · work 1:33/);
 });
 
 test("a note the creator deleted keeps its number: the notes after it never move to another number", () => {
@@ -69,7 +98,7 @@ test("a note the creator deleted keeps its number: the notes after it never move
       .map((l) => l.split(" ").slice(0, 2).join(" ")),
     ["#2 b", "#3 c"],
   );
-  assert.match(out, /^2 open notes of 2 \(#N counts the 1 the creator deleted too/m);
+  assert.match(out, /^2 notes of 2 \(#N counts the 1 the creator deleted too/m);
   assert.match(report(dir, "#3"), /^## #3 c /m);
   for (const key of ["#1", "a"]) {
     const r = spawnSync("bun", [REPORT, key], { cwd: dir, encoding: "utf8" });
@@ -86,7 +115,10 @@ test("the index ends on what to do next: the first open note, else a rule to kee
     last(report(film([{ ...written[0], ...kept, remember: { scope: "film", at: "t" } }]))),
     /^next: .*bun run note learned a "the rule, where"/,
   );
-  assert.match(last(report(film([{ ...written[0], ...kept }]))), /^next: nothing is yours/);
+  assert.match(
+    last(report(film([{ ...written[0], ...kept }]))),
+    /^next: no notes to fix on this page/,
+  );
 });
 
 test("a note's line counts what the AI tried apart from what it asked", () => {
@@ -173,14 +205,22 @@ test("details come in the order written too, with the number", () => {
 });
 
 test("a note's next step finds where it is heard now by its id, since a Speed edit after it moves its second", () => {
-  const next = report(film(written), "b")
+  const openNext = report(film(written), "b")
     .split("\n")
     .find((l) => l.startsWith("next:"));
-  assert.match(next, /bun run at b\b/);
-  assert.match(next, /bun run note done b /);
+  assert.match(openNext, /bun run note claim b before working/);
+  assert.match(openNext, /bun run at b\b/);
+  const fixingNext = report(
+    film([{ ...written[1], state: "fixing", claimedAt: written[1].at }]),
+    "b",
+  )
+    .split("\n")
+    .find((l) => l.startsWith("next:"));
+  assert.match(fixingNext, /bun run at b\b/);
+  assert.match(fixingNext, /bun run note done b /);
 });
 
-test("the index says how many fixed notes wait for the creator, and lists what they asked to be remembered with how to answer", () => {
+test("the index labels a note awaiting the creator and identifies notes to remember", () => {
   const dir = film([
     written[0],
     { ...written[1], state: "check", done: true, fixes: [{ what: "x", at: "t" }] },
@@ -188,10 +228,9 @@ test("the index says how many fixed notes wait for the creator, and lists what t
   ]);
   const out = report(dir);
   assert.match(out, /^#1 a /m);
-  assert.doesNotMatch(out, /^#2 b /m, "a note waiting for the creator is not the AI's");
-  assert.match(out, /1 more wait for the creator's check/);
+  assert.match(out, /^#2 b .*waits for the creator's check/m);
   assert.match(out, /remember these:.*bun run note learned ID/);
-  assert.match(out, /^\[this film\] #3 c /m);
+  assert.match(out, /^#3 \(this film\)$/m);
 });
 
 test("a note's detail spells out its tap, drawings, the edit around it, its rounds and, with --cam, its camera", () => {
@@ -293,7 +332,7 @@ test("a note's detail spells out its tap, drawings, the edit around it, its roun
   assert.ok(two.includes("the creator asked you to remember this (every film)"));
   assert.ok(report(dir, "n3").includes("you asked: iron or wooden door?"));
   assert.match(report(dir, "--done"), /^3 notes of 3,/);
-  assert.match(report(dir), /^1 open note of 3,/);
+  assert.match(report(dir, "--state", "open"), /^1 note of 3,/);
 });
 
 test("pictures the creator pasted are named as theirs, apart from the film's own frames", () => {
@@ -303,7 +342,7 @@ test("pictures the creator pasted are named as theirs, apart from the film's own
       refs: ["notes/img/r_r0.jpg", "notes/img/r_r1.jpg"],
     }),
   ]);
-  assert.match(report(dir), /^#1 r 00:05\.000 shot 1 \[2 reference pictures\] note at 5$/m);
+  assert.match(report(dir), /^#1 r 00:05\.000 shot 1 .*\[2 reference pictures\] note at 5$/m);
   const one = report(dir, "r");
   assert.ok(
     one.includes(
@@ -435,33 +474,32 @@ test("a note in full names the lesson files Jev picked with every heading's line
   assert.ok(!out("b").includes("lessons: Jev says none fits"), out("b"));
 });
 
-test("the index caps at 25 notes by default and summarizes hidden notes by reply and shot", () => {
+test("the index paginates all states oldest first without repeating notes", () => {
   const iso = (i) => `2026-11-06T10:${String(i).padStart(2, "0")}:00Z`;
   const list = Array.from({ length: 28 }, (_, i) => {
     const id = `n${String(i + 1).padStart(2, "0")}`;
-    const shot = i < 25 ? 1 : i === 25 ? 3 : 4;
-    const extra =
-      i === 25
-        ? {
-            fixes: [{ what: "tried", checkpoint: "a", at: "2026-11-06T11:00:00Z" }],
-            asks: [{ text: "still off", at: "2026-11-06T12:00:00Z" }],
-          }
-        : {};
-    return note(id, i + 1, iso(i), { shot, ...extra });
+    const state = i === 0 ? "done" : i === 1 ? "check" : "open";
+    return note(id, i + 1, iso(i), { state });
   });
-  const dir = film(list);
+  const dir = film(list.toReversed());
 
   const def = report(dir);
-  assert.match(def, /^28 open notes of 28, in the order written \(showing 25; 1 back to you\)\./);
-  assert.match(def, /^#25 n25 /m);
-  assert.doesNotMatch(def, /^#26 n26 /m);
-  assert.match(
-    def,
-    /\.\.\. 3 more open notes hidden \(1 back to you: #26; in shot 4 \(2\), shot 3 \(1\)\) — all: bun run notes --limit 0 \| creator replies first: bun run notes --sort back \| one shot: bun run notes --shot N/,
+  assert.match(def, /^#1 n01 .*\[done\]/m);
+  assert.match(def, /^#15 n15 /m);
+  assert.doesNotMatch(def, /^#16 n16 /m);
+  assert.match(def, /bun run notes --page 2/);
+  const pageTwo = JSON.parse(report(dir, "--page", "2", "--json"));
+  assert.deepEqual(
+    pageTwo.notes.map((n) => n.id),
+    list.slice(15).map((n) => n.id),
+  );
+  assert.deepEqual(
+    [pageTwo.total, pageTwo.page, pageTwo.limit, pageTwo.pages, pageTwo.nextPage],
+    [28, 2, 15, 2, null],
   );
 });
 
-test("--limit N caps printed lines, --limit 0 prints all, and overflow hints preserve active flags", () => {
+test("--limit N sets page size and next-page hints preserve active flags", () => {
   const iso = (i) => `2026-11-06T10:${String(i).padStart(2, "0")}:00Z`;
   const dir = film(
     Array.from({ length: 5 }, (_, i) =>
@@ -473,65 +511,246 @@ test("--limit N caps printed lines, --limit 0 prints all, and overflow hints pre
   );
 
   const few = report(dir, "--limit", "2");
-  assert.match(few, /\(showing 2; 1 back to you\)/);
+  assert.match(few, /Page 1\/3/);
   assert.match(few, /^#2 n2 /m);
   assert.doesNotMatch(few, /^#3 n3 /m);
-  assert.match(few, /\.\.\. 3 more open notes hidden /);
-
-  const all = report(dir, "--limit", "0");
-  assert.doesNotMatch(all, /\bhidden\b/);
-  assert.match(all, /^#5 n5 /m);
+  assert.match(few, /bun run notes --limit 2 --page 2/);
 
   const kept = report(dir, "--done", "--sort", "film", "--limit", "2");
-  assert.match(
-    kept,
-    /all: bun run notes --done --sort film --limit 0 \| creator replies first: bun run notes --done --sort back \| one shot: bun run notes --done --sort film --shot N/,
-  );
+  assert.match(kept, /bun run notes --done --sort film --limit 2 --page 2/);
 });
 
-test("overflow hints adapt to >3 back-to-you replies, >4 hidden shots, and --sort back", () => {
-  const iso = (i) => `2026-11-06T10:${String(i).padStart(2, "0")}:00Z`;
-  const replies = { fixes: [{ what: "fixed", checkpoint: "a", at: "2026-11-06T11:00:00Z" }] };
+test("--near includes both exact decimal boundaries", () => {
   const dir = film([
-    note("v1", 1, iso(0), { shot: 1 }),
-    note("h1", 2, iso(1), { shot: 2, ...replies }),
-    note("h2", 3, iso(2), { shot: 3, ...replies }),
-    note("h3", 4, iso(3), { shot: 4, ...replies }),
-    note("h4", 5, iso(4), { shot: 5, ...replies }),
-    note("h5", 6, iso(5), { shot: 6 }),
+    note("left", 0.3, "2026-11-01"),
+    note("right", 0.5, "2026-11-02"),
+    note("outside", 0.299, "2026-11-03"),
   ]);
-
-  const truncated = report(dir, "--limit", "1");
-  assert.match(truncated, /\(4 back to you: #2, #3, #4, …; in .*, \+1 more shot\)/);
-
-  const byBack = report(dir, "--sort", "back", "--limit", "1");
-  assert.match(
-    byBack,
-    /\(3 back to you: #3, #4, #5; in .*, \+1 more shot\) — all: bun run notes --sort back --limit 0 \| one shot:/,
+  const out = JSON.parse(report(dir, "--near", "0.4", "--within", "0.1", "--json"));
+  assert.deepEqual(
+    out.notes.map((note) => note.id),
+    ["left", "right"],
   );
-  assert.doesNotMatch(byBack, /creator replies first:/);
 });
 
-test("--shot N also honors --limit and prints hidden shot count cleanly", () => {
+test("category, rating, reference direction and key action can be filtered together", () => {
+  const dir = film([
+    note("qualified", 3, "2026-11-01", {
+      text: "Open the umbrella on this word",
+      types: ["transition", "motion-blur"],
+      rating: 8,
+      refDirection: "more",
+      keyAction: true,
+    }),
+    note("othercat", 3, "2026-11-02", {
+      type: "acting",
+      rating: 8,
+      refDirection: "more",
+      keyAction: true,
+    }),
+    note("otherscore", 4, "2026-11-03", {
+      type: "transition",
+      rating: 9,
+      refDirection: "more",
+      keyAction: true,
+    }),
+    note("opposite", 4, "2026-11-04", {
+      type: "transition",
+      rating: 8,
+      refDirection: "less",
+      keyAction: true,
+    }),
+    note("notaction", 5, "2026-11-05", { type: "transition", rating: 8, refDirection: "more" }),
+  ]);
+  const filters = [
+    "--type",
+    "transition",
+    "--type",
+    "motion-blur",
+    "--rating",
+    "8",
+    "--ref-direction",
+    "more",
+    "--key-action",
+    "yes",
+  ];
+  const { notes } = JSON.parse(report(dir, ...filters, "--json"));
+  assert.deepEqual(
+    notes.map(({ id, types, rating, refDirection, keyAction }) => ({
+      id,
+      types,
+      rating,
+      refDirection,
+      keyAction,
+    })),
+    [
+      {
+        id: "qualified",
+        types: ["transition", "motion-blur"],
+        rating: 8,
+        refDirection: "more",
+        keyAction: true,
+      },
+    ],
+  );
+  const fields = /\[Transition, Motion blur, 8\/10, More like ref, Key action\]/;
+  assert.match(report(dir, ...filters), fields);
+  assert.match(report(dir, "qualified", "--no-lessons"), fields);
+  assert.match(report(dir, "--key-action", "no"), /^#5 notaction /m);
+});
+
+test("review scores are distinct from the original rating and keep the fix history", () => {
+  const dir = film([
+    note("revised", 3, "2026-11-01", {
+      types: ["transition"],
+      rating: 8,
+      state: "done",
+      fixes: [
+        {
+          what: "Extended the transition",
+          at: "2026-11-02",
+          review: { rating: 6, template: "closer-to-ref", at: "2026-11-03" },
+        },
+        {
+          what: "Matched the reference",
+          at: "2026-11-04",
+          review: { rating: 9, text: "Looks smooth now", at: "2026-11-05" },
+        },
+      ],
+      asks: [{ text: "Review: 6/10. More like ref.", at: "2026-11-03" }],
+    }),
+    note("original", 4, "2026-11-02", { types: ["transition"], rating: 9 }),
+  ]);
+  const out = report(dir, "--type", "transition", "--rating", "8", "--review-rating", "9");
+  assert.match(out, /^#1 revised .*\[Transition, 8\/10, Last review 9\/10, .*done\]/m);
+  assert.match(out, /review: 9\/10.*Looks smooth now/);
+  assert.doesNotMatch(out, /^#2 original /m);
+  const detail = report(dir, "revised", "--no-lessons");
+  assert.match(detail, /creator answered: Review: 6\/10.*More like ref/);
+  assert.match(detail, /review: 9\/10.*Looks smooth now/);
+});
+
+test("reference focus combines purpose, template, video, priority and topic filters", () => {
+  const compareVideo = { path: "references/original.mp4", category: "reference", layout: "single" };
+  const dir = film([
+    note("focus", 3, "2026-11-01", {
+      purpose: "reference",
+      refTemplate: "match-transition",
+      types: ["transition"],
+      rating: 10,
+      compareVideo,
+    }),
+    note("fix", 3, "2026-11-02", {
+      types: ["transition"],
+      rating: 10,
+      fixes: [{ what: "", rating: 0, at: "2026-11-03" }],
+      compareVideo,
+    }),
+  ]);
+  const filtered = report(
+    dir,
+    "--purpose",
+    "reference",
+    "--ref-template",
+    "match-transition",
+    "--video",
+    compareVideo.path,
+    "--type",
+    "transition",
+    "--rating",
+    "10",
+  );
+  assert.match(filtered, /Reference focus.*Match the transition.*Priority 10\/10/);
+  assert.doesNotMatch(filtered, /^#2 fix /m);
+  const rows = JSON.parse(report(dir, "--purpose", "feedback", "--ai-rating", "0", "--json")).notes;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, "fix");
+  assert.equal(rows[0].fixes[0].rating, 0);
+});
+
+test("automatic reference purpose does not make a blank draft savable", () => {
+  assert.equal(hasFeedback({}), false);
+  assert.deepEqual(feedbackForSave({ rating: 10 }, "reference"), {
+    rating: 10,
+    purpose: "reference",
+  });
+  assert.deepEqual(feedbackForSave({ purpose: "feedback", rating: 10 }, "reference"), {
+    rating: 10,
+  });
+  const ranked = withFeedbackShortcut({}, { kind: "rating", rating: 10 });
+  assert.equal(hasFeedback(ranked), true);
+  assert.equal(hasFeedback(withFeedbackShortcut(ranked, { kind: "rating", rating: 10 })), false);
+});
+
+test("note intake requires words or a selected feedback field", () => {
+  const note = { id: "test", t: 3, text: "   " };
+  assert.equal(NoteIn.safeParse({ note }).success, false);
+  const accepted = NoteIn.parse({
+    note: { ...note, purpose: "reference", refTemplate: "match-transition" },
+  });
+  assert.equal(accepted.note.text, "Reference focus · Match the transition");
+  assert.equal(
+    NoteIn.safeParse({ note: { ...note, refTemplate: "match-transition" } }).success,
+    false,
+  );
+  assert.equal(
+    NoteIn.safeParse({ note: { ...note, purpose: "reference", refDirection: "less" } }).success,
+    false,
+  );
+});
+
+test("note type, recorded timeline, creation time and state filters compose before pagination", () => {
+  const dir = film([
+    note("legacy", 12, "2026-11-01"),
+    note("old", 13, "2026-11-02", { type: "sfx", state: "check" }),
+    note("near", 11, "2026-11-03", { type: "sfx", state: "check" }),
+    note("new", 13, "2026-11-04", { type: "sfx", state: "check" }),
+    note("done", 12, "2026-11-05", { type: "sfx", done: true }),
+    note("far", 15, "2026-11-06", { type: "sfx", state: "check" }),
+  ]);
+  const filters = ["--type", "sfx", "--state", "check", "--near", "0:12", "--within", "1"];
+  const query = (...args) => JSON.parse(report(dir, ...args, "--json"));
+  const ids = (...args) => query(...args).notes.map((n) => n.id);
+  assert.deepEqual(ids(...filters, "--since", "2026-11-03", "--sort", "film-reverse"), [
+    "new",
+    "near",
+  ]);
+  assert.deepEqual(ids(...filters, "--until", "2026-11-03", "--sort", "film", "--limit", "1"), [
+    "near",
+  ]);
+  assert.deepEqual(
+    ids(...filters, "--until", "2026-11-03", "--sort", "film", "--limit", "1", "--page", "2"),
+    ["old"],
+  );
+  assert.deepEqual(ids("--from", "11", "--to", "0:12", "--sort", "newest"), [
+    "done",
+    "near",
+    "legacy",
+  ]);
+  assert.deepEqual(
+    query("--type", "normal").notes.map((n) => [n.id, n.type]),
+    [["legacy", "normal"]],
+  );
+  assert.deepEqual(ids("--state", "done"), ["done"]);
+});
+
+test("--shot N also honors --limit and keeps the shot filter on the next page", () => {
   const iso = (i) => `2026-11-06T10:${String(i).padStart(2, "0")}:00Z`;
   const dir = film([note("s1", 1, iso(0), { shot: 4 }), note("s2", 2, iso(1), { shot: 4 })]);
   const shotCap = report(dir, "--shot", "4", "--limit", "1");
   assert.match(shotCap, /^## #1 s1 /m);
   assert.doesNotMatch(shotCap, /^## #2 s2 /m);
-  assert.match(
-    shotCap,
-    /\.\.\. 1 more open note hidden on shot 4 — all: bun run notes --shot 4 --limit 0/,
-  );
+  assert.match(shotCap, /bun run notes --shot 4 --limit 1 --page 2/);
 });
 
-test("index lines flag reopened states clearly and truncate long text without clipping detail", () => {
-  const longText = `${"x".repeat(118)}🔥 tail`;
+test("the index prints the full text and thread, flags SFX and reopened states", () => {
+  const longText = `${"x".repeat(118)}🔥 tail\nAnother line about the same cut`;
   const dir = film([
     note("pln", 3, "2026-11-06T10:00:00Z", {
       fixes: [{ what: "nudged", checkpoint: "a", at: "2026-11-06T11:00:00Z" }],
     }),
     note("ans", 4, "2026-11-06T10:01:00Z", {
-      fixes: [{ what: "nudged", checkpoint: "a", at: "2026-11-06T11:00:00Z" }],
+      fixes: [{ what: "nudged the earlier cut", rating: 8, checkpoint: "a", at: "2026-11-06T11:00:00Z" }],
       asks: [{ text: "more", at: "2026-11-06T12:00:00Z" }],
     }),
     note("rew", 5, "2026-11-06T10:02:00Z", {
@@ -539,16 +758,20 @@ test("index lines flag reopened states clearly and truncate long text without cl
       fixes: [{ what: "widened", checkpoint: "b", at: "2026-11-06T11:00:00Z" }],
       edits: [{ was: "framing please", at: "2026-11-06T12:00:00Z" }],
     }),
-    note("lng", 6, "2026-11-06T10:03:00Z", { text: longText }),
+    note("lng", 6, "2026-11-06T10:03:00Z", { text: longText, type: "sfx" }),
   ]);
 
   const out = report(dir);
   assert.match(out, /^#1 pln .* \[tried 1x, back to you\] /m);
-  assert.match(out, /^#2 ans .* \[tried 1x, creator answered 1x, back to you\] /m);
+  assert.match(out, /^#2 ans .* \[AI 8\/10, tried 1x, creator answered 1x, back to you\] /m);
   assert.match(out, /^#3 rew .* \[tried 1x, back to you: reworded\] /m);
-  assert.ok(out.includes(`${"x".repeat(118)}🔥…`), out);
-  assert.ok(!out.includes(longText), "index should truncate long text");
-  assert.ok(report(dir, "lng").includes(`NOTE: ${longText}`), "detail must keep full text");
+  assert.match(out, /^#4 lng .* \[SFX\] /m);
+  assert.ok(out.includes(longText), out);
+  assert.match(out, /tried: AI 8\/10 · nudged the earlier cut/);
+  assert.match(out, /creator answered: more/);
+  const detail = report(dir, "lng");
+  assert.match(detail, /^## #4 lng .*\[SFX\]/m);
+  assert.ok(detail.includes(`NOTE: ${longText}`), detail);
 });
 
 test("--sort reorders list output across written, back, film, and newest", () => {
@@ -564,17 +787,17 @@ test("--sort reorders list output across written, back, film, and newest", () =>
   const ids = (txt) => [...txt.matchAll(/^#\d+ (\w+) /gm)].map((m) => m[1]);
 
   const backOut = report(dir, "--sort", "back");
-  assert.deepEqual(ids(backOut), ["c", "a", "b"]);
+  assert.deepEqual(ids(backOut), ["c", "a", "b", "d"]);
   assert.match(backOut.trim().split("\n").at(-1), /^next: bun run notes c /);
 
   assert.deepEqual(ids(report(dir, "--sort", "back", "--done")), ["c", "a", "b", "d"]);
 
   const filmOut = report(dir, "--sort", "film");
-  assert.deepEqual(ids(filmOut), ["b", "c", "a"]);
+  assert.deepEqual(ids(filmOut), ["d", "b", "c", "a"]);
   assert.match(filmOut.trim().split("\n").at(-1), /^next: bun run notes b /);
 
-  assert.deepEqual(ids(report(dir, "--sort", "newest")), ["c", "b", "a"]);
-  assert.deepEqual(ids(report(dir, "--sort", "written")), ["a", "b", "c"]);
+  assert.deepEqual(ids(report(dir, "--sort", "newest")), ["d", "c", "b", "a"]);
+  assert.deepEqual(ids(report(dir, "--sort", "written")), ["a", "b", "c", "d"]);
 });
 
 test("--sort reorders explicit IDs in detail mode, and done detail ends cleanly", () => {
@@ -589,27 +812,47 @@ test("--sort reorders explicit IDs in detail mode, and done detail ends cleanly"
   const detDone = report(dir, "d");
   assert.match(
     detDone.trim().split("\n").at(-1),
-    /^next: these notes are done; the open notes: bun run notes$/,
+    /^next: these notes are done; to-fix notes: bun run notes --purpose feedback --state open$/,
   );
 });
 
-test("invalid or conflicting flags exit 2 before touching film files, and --help prints usage", () => {
-  for (const [args, want] of [
-    [["--sort", "priority"], /unknown --sort "priority": expected written, back, film, newest/],
-    [["--sort", "-1"], /unknown --sort "-1": expected written, back, film, newest/],
-    [["--limit", "-1"], /--limit/],
-    [["--limit", "abc"], /--limit/],
-    [["--limit", "1.5"], /--limit/],
-    [["--shot", "abc"], /--shot/],
-    [["--shot", "-1"], /--shot/],
-    [["-1"], /unknown option -1:/],
-    [["a", "--shot", "1"], /give note IDs or --shot N, not both/],
-    [["a", "--limit", "1"], /give note IDs or --limit N, not both/],
-  ]) {
+for (const [args, want] of [
+  [["--sort", "priority"], /unknown --sort "priority": expected .*film-reverse/],
+  [["--sort", "-1"], /unknown --sort "-1": expected .*film-reverse/],
+  [["--limit", "-1"], /--limit/],
+  [["--limit", "0"], /--limit/],
+  [["--limit", "200"], /--limit/],
+  [["--limit", "abc"], /--limit/],
+  [["--limit", "1.5"], /--limit/],
+  [["--shot", "abc"], /--shot/],
+  [["--shot", "-1"], /--shot/],
+  [["--page", "0"], /--page/],
+  [["--type", "bad"], /--type/],
+  [["--type", "normal", "--type", "sfx"], /--type normal/],
+  [["--rating", "11"], /--rating/],
+  [["--rating", "0"], /--rating/],
+  [["--review-rating", "0"], /--review-rating/],
+  [["--ref-direction", "bad"], /--ref-direction/],
+  [["--key-action", "bad"], /--key-action/],
+  [["--state", "bad"], /--state/],
+  [["--near", "1:99"], /--near/],
+  [["--within", "1"], /--within requires --near/],
+  [["--since", "someday"], /--since/],
+  [["--since", "2026-02-30"], /--since/],
+  [["--until", "2026-11-31T16:30:00-08:00"], /--until/],
+  [["--from", "4", "--to", "3"], /--from must be/],
+  [["-1"], /unknown option -1:/],
+  [["a", "--shot", "1"], /give note IDs or --shot N, not both/],
+  [["a", "--limit", "1"], /give note IDs or --limit N, not both/],
+]) {
+  test(`notes rejects ${args.join(" ")} before checking the film`, () => {
     const r = spawnSync("bun", [REPORT, ...args], { cwd: tmpdir(), encoding: "utf8" });
     assert.equal(r.status, 2, `${args.join(" ")} -> ${r.status}: ${r.stderr}`);
     assert.match(r.stderr, want);
-  }
+  });
+}
+
+test("notes help is available outside a film project", () => {
   const help = spawnSync("bun", [REPORT, "--help"], { cwd: tmpdir(), encoding: "utf8" });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /--sort.*--limit/s);

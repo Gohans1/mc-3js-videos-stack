@@ -1,10 +1,13 @@
-import type {
-  CliArgValue,
-  CliCatalogResponse,
-  CliRunChunk,
-  CliRunRequest,
-  CliRunSnapshot,
-  CliTemplate,
+import {
+  type CliArgValue,
+  CLI_CATEGORIES,
+  type CliCatalogResponse,
+  CLI_COMMANDS,
+  type CliContext,
+  type CliRunChunk,
+  type CliRunRequest,
+  type CliRunSnapshot,
+  type CliTemplate,
 } from "../../src/cli-catalog.ts";
 
 export type StartCliRunResult =
@@ -25,11 +28,19 @@ async function readJson<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchCliCatalog(film?: string | null): Promise<CliCatalogResponse> {
-  const qs = film ? `?film=${encodeURIComponent(film)}` : "";
-  const res = await fetch(`/api/cli/catalog${qs}`);
+export async function fetchCliCatalog(
+  film?: string | null,
+  opts?: { contextOnly?: boolean },
+): Promise<CliCatalogResponse> {
+  const params = new URLSearchParams();
+  if (opts?.contextOnly) params.set("contextOnly", "1");
+  if (film) params.set("film", film);
+  const qs = params.toString();
+  const res = await fetch(`/api/cli/catalog${qs ? `?${qs}` : ""}`);
   if (!res.ok) throw new Error(`Failed to load CLI catalog (${res.status})`);
-  return readJson<CliCatalogResponse>(res);
+  const data = await readJson<CliCatalogResponse | CliContext>(res);
+  if ("commands" in data && "categories" in data) return data;
+  return { categories: CLI_CATEGORIES, commands: CLI_COMMANDS, context: data };
 }
 
 export async function fetchCliRuns(): Promise<{

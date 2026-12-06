@@ -7,6 +7,10 @@ import {
   batchGeminiApi,
   buildInteractionsPayload,
   decodeInteractionsAudio,
+  executeAutoBatch,
+  executeAutoSpeak,
+  GeminiApiFallbackableError,
+  isIdenticalPayloadQpsError,
   listGeminiApiVoices,
   parseInteractionsRetryAfterMs,
   speakGeminiApi,
@@ -885,3 +889,468 @@ test("listGeminiApiVoices guards NaN pageSize and malformed response payloads", 
     rmSync(poolDir, { recursive: true, force: true });
   }
 });
+
+test("isIdenticalPayloadQpsError detects Google's identical-payload QPS 429 message", () => {
+  expect(
+    isIdenticalPayloadQpsError(
+      "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+    ),
+  ).toBe(true);
+  expect(
+    isIdenticalPayloadQpsError(
+      "Rate limit exceeded for model gemini-3.8-flash-tts (limit: 3 requests per minute on Free Tier).",
+    ),
+  ).toBe(false);
+});
+
+test("speakGeminiApi backs off exponentially on identical-payload QPS 429 without poisoning key cooldowns", async () => {
+  const poolDir = makeTempPool([
+    { label: "k1", value: "AIza-k1" },
+    { label: "k2", value: "AIza-k2" },
+    { label: "k3", value: "AIza-k3" },
+    { label: "k4", value: "AIza-k4" },
+  ]);
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-qps-"));
+  const outPath = join(outDir, "qps.wav");
+  const wav = makeValidWav(480);
+  const sleeps: number[] = [];
+  let calls = 0;
+  try {
+    const result = await speakGeminiApi(
+      validateScene({ voices: ["Achird"], blocks: [{ text: "Same script." }] }),
+      {
+        out: outPath,
+        keyPoolDir: poolDir,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+        fetchImpl: async () => {
+          calls++;
+          if (calls <= 2) {
+            return new Response(
+              JSON.stringify({
+                error: {
+                  code: "too_many_requests",
+                  message:
+                    "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+                },
+              }),
+              { status: 429, headers: { "content-type": "application/json" } },
+            );
+          }
+          return makeAudioResponse(wav);
+        },
+      },
+    );
+    expect(calls).toBe(3);
+    expect(result.keyLabel).toBe("k3");
+    expect(sleeps).toEqual([2_500, 5_000]);
+    const state = JSON.parse(readFileSync(join(poolDir, "state.json"), "utf8"));
+    expect(state.until).toEqual({});
+    expect(state.dead).toEqual({});
+    expect(state.stats["k1"]).toBeUndefined();
+    expect(state.stats["k2"]).toBeUndefined();
+    expect(state.stats["k3"].ok).toBe(1);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("speakGeminiApi caps persistent 503 capacity retries instead of hammering a large key pool", async () => {
+  const poolDir = makeTempPool(
+    Array.from({ length: 10 }, (_, i) => ({ label: `k${i + 1}`, value: `AIza-k${i + 1}` })),
+  );
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-503-storm-"));
+  const sleeps: number[] = [];
+  let calls = 0;
+  try {
+    let caught: unknown;
+    try {
+      await speakGeminiApi(validateScene({ voices: ["Orus"], blocks: [{ text: "Hi." }] }), {
+        out: join(outDir, "503.wav"),
+        keyPoolDir: poolDir,
+        rounds: 2,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+        fetchImpl: async () => {
+          calls++;
+          return new Response(
+            JSON.stringify({ error: { code: "service_unavailable", message: "Backend busy" } }),
+            { status: 503 },
+          );
+        },
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(GeminiApiFallbackableError);
+    expect((caught as GeminiApiFallbackableError).reason).toBe("capacity");
+    expect(calls).toBe(5);
+    expect(sleeps).toEqual([2_000, 4_000, 8_000, 16_000]);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("speakGeminiApi caps persistent identical-payload QPS 429 retries, reports payload_qps, and keeps pool uncooled", async () => {
+  const poolDir = makeTempPool(
+    Array.from({ length: 8 }, (_, i) => ({ label: `k${i + 1}`, value: `AIza-k${i + 1}` })),
+  );
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-qps-cap-"));
+  const sleeps: number[] = [];
+  let calls = 0;
+  try {
+    let caught: unknown;
+    try {
+      await speakGeminiApi(validateScene({ voices: ["Puck"], blocks: [{ text: "Hi." }] }), {
+        out: join(outDir, "qps.wav"),
+        keyPoolDir: poolDir,
+        rounds: 2,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+        fetchImpl: async () => {
+          calls++;
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "too_many_requests",
+                message:
+                  "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+              },
+            }),
+            { status: 429 },
+          );
+        },
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(GeminiApiFallbackableError);
+    expect((caught as GeminiApiFallbackableError).reason).toBe("payload_qps");
+    expect((caught as Error).message).toMatch(/identical-payload QPS/i);
+    expect(calls).toBe(5);
+    expect(sleeps).toEqual([2_500, 5_000, 10_000, 20_000]);
+    expect(existsSync(join(poolDir, "state.json"))).toBe(false);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("speakGeminiApi reports payload_qps and keeps keys uncooled when a 503 cascades into identical-payload QPS 429", async () => {
+  const poolDir = makeTempPool(
+    Array.from({ length: 6 }, (_, i) => ({ label: `k${i + 1}`, value: `AIza-k${i + 1}` })),
+  );
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-503-qps-"));
+  const sleeps: number[] = [];
+  let calls = 0;
+  try {
+    let caught: unknown;
+    try {
+      await speakGeminiApi(validateScene({ voices: ["Achird"], blocks: [{ text: "Hi." }] }), {
+        out: join(outDir, "cascade.wav"),
+        keyPoolDir: poolDir,
+        rounds: 2,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          sleeps.push(ms);
+        },
+        fetchImpl: async () => {
+          calls++;
+          if (calls === 1) {
+            return new Response(
+              JSON.stringify({ error: { code: "service_unavailable", message: "Transient 503" } }),
+              { status: 503 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "too_many_requests",
+                message:
+                  "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+              },
+            }),
+            { status: 429 },
+          );
+        },
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(GeminiApiFallbackableError);
+    expect((caught as GeminiApiFallbackableError).reason).toBe("payload_qps");
+    expect(calls).toBe(5);
+    expect(sleeps).toEqual([2_000, 5_000, 10_000, 20_000]);
+    const state = JSON.parse(readFileSync(join(poolDir, "state.json"), "utf8"));
+    expect(state.until).toEqual({});
+    expect(state.dead).toEqual({});
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("single-key and 1-key pool retry identical-payload QPS 429 with one short backoff and no double sleep", async () => {
+  const poolDir = makeTempPool([{ label: "k1", value: "AIza-k1" }]);
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-qps-one-"));
+  const wav = makeValidWav(480);
+  const poolSleeps: number[] = [];
+  const singleSleeps: number[] = [];
+  let poolCalls = 0;
+  let singleCalls = 0;
+  const qpsResponse = () =>
+    new Response(
+      JSON.stringify({
+        error: {
+          code: "too_many_requests",
+          message:
+            "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+        },
+      }),
+      { status: 429 },
+    );
+  try {
+    const res1 = await speakGeminiApi(
+      validateScene({ voices: ["Zeno"], blocks: [{ text: "Hi." }] }),
+      {
+        out: join(outDir, "pool1.wav"),
+        keyPoolDir: poolDir,
+        rounds: 2,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          poolSleeps.push(ms);
+        },
+        fetchImpl: async () => (++poolCalls === 1 ? qpsResponse() : makeAudioResponse(wav)),
+      },
+    );
+    expect(poolCalls).toBe(2);
+    expect(poolSleeps).toEqual([2_500]);
+    expect(res1.keyLabel).toBe("k1");
+
+    const res2 = await speakGeminiApi(
+      validateScene({ voices: ["Zeno"], blocks: [{ text: "Hi." }] }),
+      {
+        out: join(outDir, "single.wav"),
+        apiKey: "AIza-single",
+        rounds: 2,
+        roundWaitCapMs: 5_000,
+        jitterRatio: 0,
+        sleepImpl: async (ms) => {
+          singleSleeps.push(ms);
+        },
+        fetchImpl: async () => (++singleCalls === 1 ? qpsResponse() : makeAudioResponse(wav)),
+      },
+    );
+    expect(singleCalls).toBe(2);
+    expect(singleSleeps).toEqual([2_500]);
+    expect(res2.keyLabel).toBeNull();
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("executeAutoSpeak falls back to web on fallbackable API errors but fails closed on HTTP 400 and explicit empty pool", async () => {
+  const poolDir = makeTempPool([{ label: "k1", value: "AIza-k1" }]);
+  const emptyPoolDir = mkdtempSync(join(tmpdir(), "aistudio-tts-auto-empty-"));
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-auto-"));
+  const scene = validateScene({ voices: ["Zeno"], blocks: [{ text: "Fallback test." }] });
+  let webCalls = 0;
+  try {
+    const res = await executeAutoSpeak(
+      scene,
+      {
+        out: join(outDir, "fallback.wav"),
+        keyPoolDir: poolDir,
+        rounds: 1,
+        maxSharedRetries: 0,
+        jitterRatio: 0,
+        sleepImpl: async () => {},
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "too_many_requests",
+                message:
+                  "The query-per-second (QPS) limit for identical or near-identical request payloads has been exceeded.",
+              },
+            }),
+            { status: 429 },
+          ),
+      },
+      async () => {
+        webCalls++;
+        return { path: join(outDir, "fallback.wav"), bytes: 1000, duration: 1.5 };
+      },
+    );
+    expect(webCalls).toBe(1);
+    expect(res.backend).toBe("web");
+    expect(res.duration).toBe(1.5);
+
+    await expect(
+      executeAutoSpeak(
+        scene,
+        {
+          out: join(outDir, "bad-voice.wav"),
+          keyPoolDir: poolDir,
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                error: { message: "No matching speaker voice found", code: "invalid_request" },
+              }),
+              { status: 400 },
+            ),
+        },
+        async () => {
+          webCalls++;
+          return { path: join(outDir, "bad-voice.wav"), bytes: 1000, duration: 1.5 };
+        },
+      ),
+    ).rejects.toThrow(/No matching speaker voice/);
+    expect(webCalls).toBe(1);
+
+    await expect(
+      executeAutoSpeak(
+        scene,
+        {
+          out: join(outDir, "empty-pool.wav"),
+          keyPoolDir: emptyPoolDir,
+        },
+        async () => {
+          webCalls++;
+          return { path: join(outDir, "empty-pool.wav"), bytes: 1000, duration: 1.5 };
+        },
+      ),
+    ).rejects.toThrow(/--key-pool-dir/i);
+    expect(webCalls).toBe(1);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(emptyPoolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("executeAutoBatch preserves completed API takes and falls back to web only for remaining takes", async () => {
+  const poolDir = makeTempPool([
+    { label: "k1", value: "AIza-k1" },
+    { label: "k2", value: "AIza-k2" },
+  ]);
+  const outDir = mkdtempSync(join(tmpdir(), "aistudio-tts-auto-batch-"));
+  const out1 = join(outDir, "01.wav");
+  const out2 = join(outDir, "02.wav");
+  const out3 = join(outDir, "03.wav");
+  const wav = makeValidWav(480);
+  const manifest = validateBatchManifest({
+    temperature: 0.65,
+    voices: ["Zeno"],
+    takes: [
+      { out: out1, text: "Take one." },
+      { out: out2, text: "Take two." },
+      { out: out3, text: "Take three." },
+    ],
+  });
+  let apiCalls = 0;
+  let webBatchOuts: string[] = [];
+  try {
+    const res = await executeAutoBatch(
+      manifest,
+      {
+        keyPoolDir: poolDir,
+        rounds: 1,
+        maxSharedRetries: 0,
+        switchDelayMs: 0,
+        jitterRatio: 0,
+        sleepImpl: async () => {},
+        fetchImpl: async () => {
+          apiCalls++;
+          if (apiCalls <= 2) return makeAudioResponse(wav);
+          return new Response(
+            JSON.stringify({ error: { code: "service_unavailable", message: "Overloaded" } }),
+            { status: 503 },
+          );
+        },
+      },
+      async (remaining) => {
+        webBatchOuts = remaining.takes.map((t) => t.out);
+        return remaining.takes.map((t, i) => ({
+          index: i + 1,
+          path: t.out,
+          bytes: 512,
+          duration: 2.0,
+        }));
+      },
+    );
+    expect(webBatchOuts).toEqual([out3]);
+    expect(res.takes.map((t) => ({ index: t.index, path: t.path, backend: t.backend }))).toEqual([
+      { index: 1, path: out1, backend: "api" },
+      { index: 2, path: out2, backend: "api" },
+      { index: 3, path: out3, backend: "web" },
+    ]);
+    expect(existsSync(out1)).toBe(true);
+    expect(existsSync(out2)).toBe(true);
+  } finally {
+    rmSync(poolDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test("cli.ts validates --backend auto commands, tab rules, account, and banned models", () => {
+  const cli = resolve(import.meta.dir, "cli.ts");
+  const badCmdAuto = Bun.spawnSync(["bun", cli, "--backend", "auto", "voices"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(badCmdAuto.exitCode).toBe(2);
+  expect(badCmdAuto.stderr.toString()).toContain("speak and batch");
+
+  const badTabAuto = Bun.spawnSync(
+    [
+      "bun",
+      cli,
+      "--backend",
+      "auto",
+      "--tab",
+      "tts-bad_tab",
+      "speak",
+      "scene.json",
+      "--out",
+      "a.wav",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(badTabAuto.exitCode).toBe(2);
+  expect(badTabAuto.stderr.toString()).toContain("no underscores");
+
+  const badAccountAuto = Bun.spawnSync(
+    ["bun", cli, "--backend", "auto", "--account", "bad", "speak", "scene.json", "--out", "a.wav"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(badAccountAuto.exitCode).toBe(2);
+  expect(badAccountAuto.stderr.toString()).toContain("--account");
+
+  const badModelAuto = Bun.spawnSync(
+    [
+      "bun",
+      cli,
+      "--backend",
+      "auto",
+      "--model",
+      "gemini-3.8-flash-lite-tts",
+      "speak",
+      "scene.json",
+      "--out",
+      "a.wav",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(badModelAuto.exitCode).toBe(2);
+  expect(badModelAuto.stderr.toString()).toMatch(/flash-lite/i);
+}, 60_000);

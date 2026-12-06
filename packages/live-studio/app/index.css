@@ -47,6 +47,7 @@
   --color-in-out: var(--in-out);
   --color-ai: var(--ai);
   --color-ai-text: var(--ai-text);
+  --color-note-fixing: var(--note-fixing);
   --color-in-out-text: var(--in-out-text);
   --color-picture: var(--picture);
   --color-picture-foreground: var(--picture-foreground);
@@ -305,6 +306,7 @@
   --snap: var(--fx-cyan-800);
   --ai: var(--fx-purple-400);
   --ai-text: var(--fx-purple-300);
+  --note-fixing: var(--fx-cyan-200);
   --in-out: var(--fx-blue-400);
   --in-out-text: var(--fx-blue-200);
   --ink: var(--fx-magenta-400);

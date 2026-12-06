@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6,15 +6,13 @@ import { cn } from "@/lib/utils";
 
 import { Tip } from "../components/Tip";
 import { type Bind, S } from "../core/state";
-import { set, useStudio } from "../core/store";
+import { get, set, showError, useStudio } from "../core/store";
 import { StageNoteComposer } from "../notes/Compose";
 import { InkBar } from "../notes/InkBar";
+import { PinDrawToolbar } from "../notes/PinTools";
 import { OptionChips } from "../options/OptionChips";
 import { reloadNow } from "../playback/transport";
 import { FullscreenTransport } from "../shell/FullscreenTransport";
-import { BlindAudioCurtain } from "./BlindAudioCurtain";
-import { ColorScriptStrip } from "./ColorScript";
-import { AngleGrid, CompareOverlay } from "./Compare";
 import {
   handleCompareReferenceError,
   handleCompareVideoError,
@@ -23,16 +21,37 @@ import {
   syncCompareReferenceAudio,
 } from "./compare-video";
 import { compareReferenceItem, compareVideoUrl } from "./compare-video-model";
-import { CompareVideoBar, CompareVideoEmpty } from "./CompareVideoBar";
 import { valueCheckLabel } from "./director-eye";
-import { ExposureLegend } from "./ExposureLegend";
 import { FilmView } from "./FilmView";
-import { FreeCameraControls } from "./FreeCameraControls";
-import { GhostHud, GhostOverlay } from "./GhostOverlay";
 import { Guides } from "./Guides";
 import { Oscilloscope } from "./Oscilloscope";
 import { stageFit } from "./pointer";
-import { ShotList } from "./ShotList";
+
+const AngleGrid = lazy(() => import("./Compare").then((m) => ({ default: m.AngleGrid })));
+const CompareOverlay = lazy(() => import("./Compare").then((m) => ({ default: m.CompareOverlay })));
+const BlindAudioCurtain = lazy(() =>
+  import("./BlindAudioCurtain").then((m) => ({ default: m.BlindAudioCurtain })),
+);
+const ColorScriptStrip = lazy(() =>
+  import("./ColorScript").then((m) => ({ default: m.ColorScriptStrip })),
+);
+const CompareVideoBar = lazy(() =>
+  import("./CompareVideoBar").then((m) => ({ default: m.CompareVideoBar })),
+);
+const CompareVideoEmpty = lazy(() =>
+  import("./CompareVideoBar").then((m) => ({ default: m.CompareVideoEmpty })),
+);
+const ExposureLegend = lazy(() =>
+  import("./ExposureLegend").then((m) => ({ default: m.ExposureLegend })),
+);
+const FreeCameraControls = lazy(() =>
+  import("./FreeCameraControls").then((m) => ({ default: m.FreeCameraControls })),
+);
+const GhostHud = lazy(() => import("./GhostOverlay").then((m) => ({ default: m.GhostHud })));
+const GhostOverlay = lazy(() =>
+  import("./GhostOverlay").then((m) => ({ default: m.GhostOverlay })),
+);
+const ShotList = lazy(() => import("./ShotList").then((m) => ({ default: m.ShotList })));
 
 function Badges() {
   const free = useStudio((s) => s.free),
@@ -181,6 +200,45 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
   const pickFocus = useStudio((s) => s.pickFocus !== null);
   const valueCheck = useStudio((s) => s.valueCheck);
   const blindAudio = useStudio((s) => s.blindAudio);
+  const compareGrid = useStudio((s) => s.compareGrid);
+  const shotList = useStudio((s) => s.shotList);
+  const ghost = useStudio((s) => s.ghost);
+  const colorScript = useStudio((s) => s.colorScript);
+  const snapshotCaptured = useStudio((s) => s.snapshot.status === "captured");
+  useEffect(() => {
+    if (clean || compareVideoMode) return;
+    const typing = (e: KeyboardEvent) =>
+      e.target instanceof Element && !!e.target.closest("input, textarea, [contenteditable=true]");
+    const down = (e: KeyboardEvent) => {
+      if (
+        e.code !== "Backslash" ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        typing(e) ||
+        get().modal !== null
+      )
+        return;
+      e.preventDefault();
+      if (e.shiftKey) {
+        if (!e.repeat) void import("./snapshot").then((m) => m.takeSnapshot()).catch(showError);
+      } else {
+        void import("./snapshot").then((m) => m.compare(true));
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Backslash") void import("./snapshot").then((m) => m.compare(false));
+    };
+    const off = () => void import("./snapshot").then((m) => m.compare(false));
+    addEventListener("keydown", down);
+    addEventListener("keyup", up);
+    addEventListener("blur", off);
+    return () => {
+      removeEventListener("keydown", down);
+      removeEventListener("keyup", up);
+      removeEventListener("blur", off);
+    };
+  }, [clean, compareVideoMode]);
   return (
     <div
       className={
@@ -226,20 +284,23 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
           </defs>
         </svg>
       )}
-      {!phone && compareVideoMode && !clean && <CompareVideoBar />}
+      {!phone && compareVideoMode && !clean && (
+        <Suspense fallback={null}>
+          <CompareVideoBar />
+        </Suspense>
+      )}
       {!phone && (
         <audio
           ref={bind("compareReferenceAudio")}
           src={referenceSrc}
           preload="metadata"
-          onLoadedMetadata={() => syncCompareReferenceAudio()}
-          onSeeked={() => syncCompareReferenceAudio()}
+          onLoadedMetadata={() => syncCompareReferenceAudio(S.t, true)}
           onError={(e) => handleCompareReferenceError(e.currentTarget)}
         />
       )}
       <div
         ref={bind("view")}
-        className="@container relative flex min-h-0 w-full flex-1 items-center justify-center"
+        className="group/stage @container relative flex min-h-0 w-full flex-1 items-center justify-center"
       >
         <div
           data-preview-pane
@@ -332,7 +393,11 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
                   compareVideoMode && "hidden",
                 )}
               />
-              {!phone && !clean && !compareVideoMode && <GhostOverlay />}
+              {!phone && !clean && !compareVideoMode && ghost && (
+                <Suspense fallback={null}>
+                  <GhostOverlay />
+                </Suspense>
+              )}
             </div>
             <canvas
               ref={bind("inspection")}
@@ -340,7 +405,11 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
               className="pointer-events-none absolute inset-0 size-full [image-rendering:pixelated]"
             />
             {!clean && !compareVideoMode && <Guides />}
-            {!clean && !compareVideoMode && <CompareOverlay />}
+            {!clean && !compareVideoMode && snapshotCaptured && (
+              <Suspense fallback={null}>
+                <CompareOverlay />
+              </Suspense>
+            )}
             <div
               ref={bind("horizon")}
               hidden={compareVideoMode || !preview?.horizon || clean}
@@ -385,12 +454,33 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
             </div>
           </div>
         </div>
-        {!phone && compareVideoMode && <CompareVideoEmpty />}
+        {!phone && compareVideoMode && (
+          <Suspense fallback={null}>
+            <CompareVideoEmpty />
+          </Suspense>
+        )}
         {!phone && <StageNoteComposer />}
+        {!phone && !clean && (
+          <div className="pointer-events-none absolute bottom-11 left-2.5 z-9 max-w-[calc(100%-1.25rem)] opacity-0 group-hover/stage:pointer-events-auto group-hover/stage:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100">
+            <PinDrawToolbar />
+          </div>
+        )}
         {!phone && !clean && <InkBar />}
-        {!phone && !clean && !compareVideoMode && <AngleGrid />}
-        {!phone && !clean && !compareVideoMode && <ShotList />}
-        {!phone && !clean && !compareVideoMode && <ExposureLegend />}
+        {!phone && !clean && !compareVideoMode && compareGrid && (
+          <Suspense fallback={null}>
+            <AngleGrid />
+          </Suspense>
+        )}
+        {!phone && !clean && !compareVideoMode && shotList && (
+          <Suspense fallback={null}>
+            <ShotList />
+          </Suspense>
+        )}
+        {!phone && !clean && !compareVideoMode && preview?.layers === "falseColor" && (
+          <Suspense fallback={null}>
+            <ExposureLegend />
+          </Suspense>
+        )}
         <div ref={bind("clock")} hidden={phone || clean} className="stage-clock">
           00:00.000
         </div>
@@ -408,15 +498,27 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
           </div>
           <FilmView bind={bind} phone={phone} />
         </div>
-        {!phone && !clean && !compareVideoMode && <FreeCameraControls />}
+        {!phone && !clean && !compareVideoMode && free && (
+          <Suspense fallback={null}>
+            <FreeCameraControls />
+          </Suspense>
+        )}
         <canvas
           ref={bind("minimap")}
           hidden={compareVideoMode || !preview?.minimap || clean}
           aria-label="Camera minimap, top view with world axes"
           className="bg-scrim-strong border-border pointer-events-none absolute top-24 right-3 z-4 size-28 rounded-lg border"
         />
-        {!phone && !clean && !compareVideoMode && <GhostHud />}
-        {!phone && <BlindAudioCurtain />}
+        {!phone && !clean && !compareVideoMode && ghost && (
+          <Suspense fallback={null}>
+            <GhostHud />
+          </Suspense>
+        )}
+        {!phone && blindAudio && (
+          <Suspense fallback={null}>
+            <BlindAudioCurtain />
+          </Suspense>
+        )}
         {!phone && <FullscreenTransport />}
         {loading && !ready && !compareVideoMode && <PreviewStartup status={loading} />}
         {!phone && loading && ready && (
@@ -429,7 +531,11 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
         )}
       </div>
       <div hidden={blindAudio} className="contents">
-        {!phone && <ColorScriptStrip />}
+        {!phone && colorScript && (
+          <Suspense fallback={null}>
+            <ColorScriptStrip />
+          </Suspense>
+        )}
         <div hidden={phone || compareVideoMode} className="contents">
           <Oscilloscope bind={bind} />
         </div>

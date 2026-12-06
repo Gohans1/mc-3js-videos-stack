@@ -55,6 +55,7 @@ const makeTempFilm = (ratio = "9:16") => {
 
 test("contract.ts accepts TextItem runs[] and OpenFilm looseObject fields backward-compatibly", () => {
   const txt = TextTimeline.parse({
+    preset: "zack-d-films",
     items: [
       {
         kind: "text",

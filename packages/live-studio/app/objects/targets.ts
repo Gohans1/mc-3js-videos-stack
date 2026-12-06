@@ -97,6 +97,73 @@ export const boundsOf = (objects: THREE.Object3D[], box = new THREE.Box3()) => {
   return box;
 };
 
+const shownInScene = (object: THREE.Object3D, scene: THREE.Scene) => {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) {
+    if (!o.visible) return false;
+    if (o === scene) return true;
+  }
+  return false;
+};
+
+export interface IntersectVisibleOptions {
+  skipNoPick?: boolean;
+  skipRoots?: Set<THREE.Object3D>;
+  maxDistance?: number;
+}
+
+const isRaycastLeaf = (object: THREE.Object3D) =>
+  Boolean(
+    (object as THREE.Mesh).isMesh ||
+      (object as THREE.Points).isPoints ||
+      (object as THREE.Line).isLine,
+  );
+
+export const intersectVisibleMeshes = (
+  roots: readonly THREE.Object3D[],
+  raycaster: THREE.Raycaster,
+  opts?: IntersectVisibleOptions,
+): THREE.Intersection[] => {
+  const hits: THREE.Intersection[] = [];
+  const skipNoPick = opts?.skipNoPick === true;
+  const skipRoots = opts?.skipRoots;
+  const visited = new Set<THREE.Object3D>();
+  const walk = (object: THREE.Object3D) => {
+    if (visited.has(object)) return;
+    if (!object.visible) return;
+    if (skipNoPick && object.userData?.noPick === true) return;
+    if (skipRoots?.has(object)) return;
+    visited.add(object);
+    if (isRaycastLeaf(object) && object.layers.test(raycaster.layers)) {
+      object.raycast(raycaster, hits);
+    }
+    const children = object.children;
+    for (let i = 0; i < children.length; i++) walk(children[i]);
+  };
+  const hasMaxDistance = opts?.maxDistance !== undefined;
+  const prevFar = raycaster.far;
+  if (hasMaxDistance) raycaster.far = Math.min(prevFar, opts.maxDistance!);
+  try {
+    for (let i = 0; i < roots.length; i++) walk(roots[i]);
+  } finally {
+    if (hasMaxDistance) raycaster.far = prevFar;
+  }
+  hits.sort((a, b) => a.distance - b.distance);
+  return hits;
+};
+
+const isPickableMeshHit = (hit: THREE.Intersection) => {
+  const mesh = hit.object as THREE.Mesh;
+  if (!mesh.isMesh) return false;
+  const material = Array.isArray(mesh.material)
+    ? mesh.material[hit.face?.materialIndex ?? 0]
+    : mesh.material;
+  return Boolean(
+    material?.visible &&
+      material.opacity !== 0 &&
+      (!material.transparent || material.depthWrite),
+  );
+};
+
 const ray = new THREE.Raycaster(),
   pointer = new THREE.Vector2();
 export const hitTarget = <T extends { objects: THREE.Object3D[] }>(
@@ -105,25 +172,44 @@ export const hitTarget = <T extends { objects: THREE.Object3D[] }>(
   targets: T[],
   x: number,
   y: number,
+  raycaster = ray,
 ): T | null => {
-  ray.setFromCamera(pointer.set(x * 2 - 1, 1 - y * 2), camera);
-  for (const hit of ray.intersectObjects(scene.children, true)) {
-    const mesh = hit.object as THREE.Mesh;
-    if (!mesh.isMesh || !shown(mesh)) continue;
-    const material = Array.isArray(mesh.material)
-      ? mesh.material[hit.face?.materialIndex ?? 0]
-      : mesh.material;
-    if (
-      !material?.visible ||
-      material.opacity === 0 ||
-      (material.transparent && !material.depthWrite)
-    )
-      continue;
-    for (let object: THREE.Object3D | null = mesh; object; object = object.parent) {
-      const target = targets.find((t) => t.objects.includes(object!));
-      if (target) return target;
+  if (targets.length === 0 || !scene.visible) return null;
+  const targetRoots: THREE.Object3D[] = [];
+  const targetRootSet = new Set<THREE.Object3D>();
+  for (const target of targets) {
+    for (const root of target.objects) {
+      if (targetRootSet.has(root) || !shownInScene(root, scene)) continue;
+      targetRootSet.add(root);
+      targetRoots.push(root);
     }
-    return null;
   }
-  return null;
+  if (targetRoots.length === 0) return null;
+
+  raycaster.setFromCamera(pointer.set(x * 2 - 1, 1 - y * 2), camera);
+  const targetHits = intersectVisibleMeshes(targetRoots, raycaster);
+  let bestHit: THREE.Intersection | null = null;
+  let bestTarget: T | null = null;
+  for (const hit of targetHits) {
+    if (!isPickableMeshHit(hit)) continue;
+    for (let object: THREE.Object3D | null = hit.object; object; object = object.parent) {
+      const target = targets.find((t) => t.objects.includes(object!));
+      if (target) {
+        bestHit = hit;
+        bestTarget = target;
+        break;
+      }
+    }
+    if (bestTarget) break;
+  }
+  if (!bestHit || !bestTarget) return null;
+
+  const occluderHits = intersectVisibleMeshes(scene.children, raycaster, {
+    skipRoots: targetRootSet,
+    maxDistance: bestHit.distance,
+  });
+  for (const hit of occluderHits) {
+    if (hit.distance < bestHit.distance - 1e-4 && isPickableMeshHit(hit)) return null;
+  }
+  return bestTarget;
 };

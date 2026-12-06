@@ -83,7 +83,7 @@ export async function uploadDubbingSource(
     return { taskId };
   } catch (error) {
     await persist({
-      phase: error.status >= 400 && error.status < 500 ? "rejected" : "uncertain",
+      phase: [400, 401, 402, 403, 404].includes(error.status) ? "rejected" : "uncertain",
       error: error.message,
     });
     throw error;

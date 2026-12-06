@@ -66,6 +66,7 @@ const makeFilm = () => {
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         { id: "t0", kind: "text", track: 0, from: 0, to: 4, text: "Alpha" },
         { id: "t1", kind: "text", track: 0, from: 4, to: 8, text: "Beta" },

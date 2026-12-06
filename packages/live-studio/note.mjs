@@ -1,41 +1,40 @@
-import { cliArgs, needFilm } from "./src/cli.mjs";
-import {
-  collectNewNotesAfterRead,
-  formatNewNotesSinceRead,
-  markDone,
-  resolveNote,
-  sendChange,
-} from "./src/note-cli.mjs";
-import { noteState } from "./src/note-state.mjs";
+import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
+import { markDone, resolveNote, sendChange } from "./src/note-cli.mjs";
+import { formattedNoteWork, noteFeedbackTags } from "./src/note-feedback-format.mjs";
+import { REVIEW_PASS_SCORE } from "./src/note-review.ts";
 import { createNotes, noteNumbers, readDeletedNotes, readNoteRows } from "./src/notes.mjs";
 import { tell } from "./src/tell.mjs";
 
-const HELP = `The AI's answer on a creator's note; run inside the film. ID: as bun run notes lists it, the id (mw6hr1fm) or the number (3 or #3).
-  bun run note done ID "what changed" --after <image>
-                                            fixed with an After picture proving the fix (.png, .jpg, .webp).
+const HELP = `Work on a creator's note inside the film. ID: the id or number listed by bun run notes.
+  bun run note claim ID                     claim before working; starts the fixing timer
+  bun run note release ID                   return an unfinished fix to open
+  bun run note done ID --rating <0–10> --after <image>
+                                            self-score the fix with an After picture as proof (.png, .jpg, .webp).
                                             If the target moved or the note's original angle no longer shows it,
                                             capture from a custom pose (bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>)
                                             and pass --cam px,py,pz,lx,ly,lz[,fov] --t <s> so clicking After flies straight there.
-  bun run note done ID "what changed" --no-after "<reason>"
+  bun run note done ID --rating <0–10> --no-after "<reason>"
                                             fixed without an After image (e.g. sound-only or non-visual change): must state why.
-                                            done ALWAYS requires exactly one of --after or --no-after.
+                                            done stops the timer and requires exactly one of --after or --no-after.
+                                            An optional description follows ID.
   bun run note ask ID "your question"       not sure what they want: the question waits for their answer the same way
   bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                             lasting rule you drew and where you kept it (this film: src or lessons/,
                                             every film: ../../lessons/, nested .md ok), shown on their note
   bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
-Options for done (ask also accepts --after, --cam, --t; not --no-after):
+Options for done (ask also accepts --after, --cam, --t):
+  --rating <0–10>                           required AI self-score for the creator's display (whole number)
   --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
   --no-after "<reason>"                     done only: required when omitting --after to explain why no visual After image fits
   --cam px,py,pz,lx,ly,lz[,fov[,roll]]      Custom FreeCam pose for clicking After when the fixed view shifted
   --t <seconds|mm:ss>                       Custom playback second for After when timing/position shifted
-If the creator added new notes while you worked on this note, done and ask print them automatically (closest to this moment first).
-Read the open notes first: bun run notes (one in full: bun run notes ID; lesson matches return only file names and headings by line — read those files directly for full details).`;
+The creator's review score of ${REVIEW_PASS_SCORE}–10 approves a fix. A score of 1–${REVIEW_PASS_SCORE - 1} reopens it.
+Read creator notes with bun run notes (one in detail: bun run notes ID; lesson matches return file names and headings by line).`;
 const project = process.env.LIVE_PROJECT ?? process.cwd();
 const rawArgs = cliArgs(HELP, null);
 needFilm(project);
 
-const VALUE_OPTS = new Set(["--after", "--no-after", "--cam", "--t"]);
+const VALUE_OPTS = new Set(["--rating", "--after", "--no-after", "--cam", "--t"]);
 const opts = {};
 const positional = [];
 for (let i = 0; i < rawArgs.length; i++) {
@@ -47,7 +46,7 @@ for (let i = 0; i < rawArgs.length; i++) {
     }
     if (!VALUE_OPTS.has(a)) {
       console.error(
-        `unknown option ${a}: supported options are --after, --no-after, --cam, --t (--help for all)`,
+        `unknown option ${a}: supported options are ${[...VALUE_OPTS].join(", ")} (--help for all)`,
       );
       process.exit(2);
     }
@@ -75,7 +74,7 @@ const [cmd, key, ...words] = positional;
 const what = words.join(" ").trim();
 const HOW = {
   studio: "sent through the running studio",
-  file: "written to notes/notes.jsonl, no studio running",
+  file: "written to notes/notes.jsonl",
 };
 if (cmd === "restore") {
   if (!key || words.length || Object.keys(opts).length || !/^[a-z0-9]+$/.test(key)) {
@@ -96,17 +95,39 @@ if (cmd === "restore") {
   }
   process.exit(0);
 }
+if (cmd === "claim" || cmd === "release") {
+  if (!key || words.length || Object.keys(opts).length) {
+    console.error(`Usage: bun run note ${cmd} ID (takes the note ID or number only)`);
+    process.exit(2);
+  }
+  try {
+    const id = resolveNote(project, key);
+    await sendChange(project, id, { [cmd]: true });
+    const number = noteNumbers(project).get(id)?.n;
+    const action = cmd === "claim" ? "fixing (timer started)" : "released to open";
+    console.log(`${number == null ? "" : `#${number} `}${id}: ${action}`);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+  process.exit(0);
+}
 if (cmd === "learned" && Object.keys(opts).length) {
-  console.error("learned takes no --after/--no-after/--cam/--t options");
+  console.error("learned takes no options");
   process.exit(2);
 }
-if (cmd === "ask" && opts["--no-after"] !== undefined) {
-  console.error("ask takes no --no-after option");
+if (cmd === "ask" && (opts["--no-after"] !== undefined || opts["--rating"] !== undefined)) {
+  console.error("ask takes only --after, --cam and --t options");
   process.exit(2);
 }
+const rating =
+  cmd === "done" && opts["--rating"] !== undefined
+    ? numberArg("--rating", opts["--rating"], { min: 0, max: 10, int: true })
+    : undefined;
 const DO = {
   done: async (id) => {
     const via = await markDone(project, id, what, {
+      rating,
       after: opts["--after"],
       noAfterReason: opts["--no-after"],
       cam: opts["--cam"],
@@ -116,7 +137,12 @@ const DO = {
       ? "with after picture"
       : `no after picture (${opts["--no-after"].trim()})`;
     const custom = opts["--cam"] || opts["--t"] ? "; custom after view saved" : "";
-    return `waits for the creator's check (${HOW[via]}; ${proof}${custom}): Approve, or Needs work with their words`;
+    const work = formattedNoteWork(
+      readNoteRows(project)
+        .find((note) => note?.id === id)
+        ?.fixes?.at(-1)?.work,
+    );
+    return `self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`;
   },
   ask: async (id) =>
     `your question waits for the creator's answer (${HOW[await markDone(project, id, what, { ask: true, after: opts["--after"], cam: opts["--cam"], t: opts["--t"] })]}); it comes back in bun run notes with it`,
@@ -124,8 +150,8 @@ const DO = {
     `kept as learned (${HOW[await sendChange(project, id, { learned: { what } })]}); the creator sees it on the note`,
 };
 const SAID = { done: "Fixed", ask: "Asked about", learned: "Learned from" };
-const ARG = { done: "what changed", ask: "your question", learned: "the rule, where you kept it" };
-if (DO[cmd] && key && what) {
+const ARG = { ask: "your question", learned: "the rule, where you kept it" };
+if (DO[cmd] && key && (cmd === "done" ? rating !== undefined : what)) {
   let id;
   try {
     id = resolveNote(project, key);
@@ -137,22 +163,13 @@ if (DO[cmd] && key && what) {
       .read()
       .find((x) => x.id === id),
     num = noteNumbers(project).get(id)?.n,
+    tags = noteFeedbackTags(n),
     words = n.text.trim().split(/\s+/).join(" "),
-    label = `#${num} ${id} "${words.length > 60 ? `${words.slice(0, 59)}…` : words}"`,
-    again = cmd !== "learned" && noteState(n) === "check";
+    label = `#${num} ${id}${tags.length ? ` [${tags.join(", ")}]` : ""} "${words.length > 60 ? `${words.slice(0, 59)}…` : words}"`;
   try {
     console.log(`${label}: ${await DO[cmd](id)}`);
-    if (again)
-      console.log(
-        "a 2nd answer: the creator has not checked your last one yet; they see both on the note",
-      );
-    if (cmd === "done" || cmd === "ask") {
-      const added = collectNewNotesAfterRead(project, id, { consume: true });
-      if (added.length) console.log(`\n${formatNewNotesSinceRead(project, id, added)}`);
-    }
-    console.log("next: bun run notes   the open notes left");
     await tell(project, {
-      say: `${SAID[cmd]} note #${num}: ${what}`,
+      say: `${SAID[cmd]} note #${num}: ${rating === undefined ? what : `AI self-score ${rating}/10`}`,
       notes: [id],
     });
   } catch (e) {
@@ -165,14 +182,17 @@ if (DO[cmd] && key && what) {
 } else {
   const why = !DO[cmd]
     ? cmd
-      ? `"${cmd}" is no command here: done, ask, learned or restore`
-      : "say done, ask or learned"
+      ? `"${cmd}" is no command here: claim, release, done, ask, learned or restore`
+      : "say claim, release, done, ask or learned"
     : !key
       ? "which note? its id or number"
-      : `${ARG[cmd]}? a few words after the id, not empty`;
+      : cmd === "done"
+        ? "enter an AI self-score from 0 to 10 with --rating"
+        : `${ARG[cmd]}? a few words after the id, not empty`;
   const suffix = cmd === "done" ? ' (--after <image> | --no-after "<reason>")' : "";
+  const answer = cmd === "done" || !DO[cmd] ? "--rating <0–10>" : `"${ARG[cmd]}"`;
   console.error(
-    `${why}: bun run note ${DO[cmd] ? cmd : "done"} ID "${ARG[cmd] ?? ARG.done}"${suffix} (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)`,
+    `${why}: bun run note ${DO[cmd] ? cmd : "done"} ID ${answer}${suffix} (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)`,
   );
   process.exit(2);
 }

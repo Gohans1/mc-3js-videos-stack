@@ -1,10 +1,18 @@
-import { type CSSProperties, lazy, Suspense, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { ActivityRail } from "./activity/ActivityRail";
-import { cliStore, useCliStore } from "./cli/cli-store";
 import { Splitter, useStoredSize } from "./components/Splitter";
 import {
   clampSplitterLayout,
@@ -17,9 +25,9 @@ import {
   SIDE_MIN,
   wideLayout,
 } from "./components/splitter-layout";
-import { getPendingSnapshot, setAutoSave } from "./core/doc";
+import { setAudioAutoSave, setAutoSave } from "./core/doc";
 import type { Bind, Elements } from "./core/state";
-import { useStudio } from "./core/store";
+import { set, useStudio } from "./core/store";
 import { useDeckShrinkLatch } from "./lessons/deck-latch";
 import { lessonTrailKey, useLessons } from "./lessons/lessons";
 import { Stage } from "./picture/Stage";
@@ -28,10 +36,9 @@ import { Library, Side, useEditable, useWide } from "./shell/Side";
 import { Transport } from "./shell/Transport";
 import { useStudioHotkeys } from "./shell/useStudioHotkeys";
 import {
-  hasPlaygroundEverOpened,
-  playgroundStandaloneRegionOf,
-  useVoicePlaygroundSelector,
-} from "./sound/voice-playground-client";
+  useVoicePlaygroundOpen,
+  useVoiceRegionOpen,
+} from "./sound/voice-playground-state";
 import { PasteAttributes } from "./timeline/PasteAttributes";
 import { TimelinePanel } from "./timeline/TimelinePanel";
 
@@ -59,14 +66,28 @@ function useViewport() {
   return { vw, vh };
 }
 
+const StudioHotkeys = memo(function StudioHotkeys() {
+  useStudioHotkeys();
+  return null;
+});
+
 export function App() {
   const el = useRef({} as Elements);
-  const bind: Bind = (key) => (node) => {
-    if (node) el.current[key] = node;
-  };
-  useStudioHotkeys();
-  const pgEverOpened = useVoicePlaygroundSelector(hasPlaygroundEverOpened, false);
-  const regionOpen = useVoicePlaygroundSelector((s) => Boolean(playgroundStandaloneRegionOf(s)), false);
+  const [bind] = useState<Bind>(() => {
+    const cache = new Map<keyof Elements, (node: never) => void>();
+    return <K extends keyof Elements>(key: K) => {
+      let fn = cache.get(key) as ((node: Elements[K] | null) => void) | undefined;
+      if (!fn) {
+        fn = (node) => {
+          if (node) el.current[key] = node;
+        };
+        cache.set(key, fn as (node: never) => void);
+      }
+      return fn;
+    };
+  });
+  const pgEverOpened = useVoicePlaygroundOpen();
+  const regionOpen = useVoiceRegionOpen();
   const { vw, vh } = useViewport();
   const desktop = isDesktopViewport(vw, vh);
   const [rawSideW, setSideW] = useStoredSize("studio.sideWidth"),
@@ -110,23 +131,18 @@ export function App() {
       : sideW;
   const review = useStudio((s) => s.review);
   const manualConfirm = useStudio((s) => s.manualConfirm);
+  const audioAutoSave = useStudio((s) => s.audioAutoSave);
   useEffect(() => {
     setAutoSave(!manualConfirm);
   }, [manualConfirm]);
   useEffect(() => {
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (getPendingSnapshot().length > 0) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, []);
-  const sideTab = useStudio((s) => s.side);
-  const libraryTab = useStudio((s) => s.lib);
-  const cliPanelMode = useCliStore((s) => s.panelMode);
-  const cliSelected = showLibrary ? libraryTab === "cli" : sideTab === "cli";
+    setAudioAutoSave(audioAutoSave);
+  }, [audioAutoSave]);
+  const cliPanelMode = useStudio((s) => s.cliPanelMode);
+  const cliSelected = showLibrary ? lib === "cli" : side === "cli";
   const cliExpanded = !review && cliSelected && cliPanelMode === "expanded";
   useEffect(() => {
-    if (!cliSelected && cliPanelMode === "expanded") cliStore.setState({ panelMode: "embedded" });
+    if (!cliSelected && cliPanelMode === "expanded") set({ cliPanelMode: "embedded" });
   }, [cliSelected, cliPanelMode]);
   const inspectorActive = useLessons((s) => s.subTab === "inspector");
   const focusedLessons =
@@ -171,24 +187,25 @@ export function App() {
           editMin: EDIT_MIN,
         })
       : targetBounds;
-  const px = (n: number | null) => (n === null ? undefined : `${n}px`);
-  const room: CSSProperties = {
-    "--side-w": px(bounds.sideW),
-    "--lib-w": px(bounds.libW),
-    "--edit-h": px(bounds.editH),
-    "--review-w": px(bounds.reviewW),
-    "--lib-max": `${bounds.libMax}px`,
-    "--side-max": `${bounds.sideMax}px`,
-    "--review-max": `${bounds.reviewMax}px`,
-    "--edit-max": `${bounds.editMax}px`,
-  };
   useBoot(el);
   return (
     <Toaster limit={3}>
+      <StudioHotkeys />
       <TooltipProvider delay={500}>
         <div
-          style={room}
-          data-cli-side={(desktop && showSideOnRight && sideTab === "cli") || undefined}
+          style={
+            {
+              "--side-w": bounds.sideW === null ? undefined : `${bounds.sideW}px`,
+              "--lib-w": bounds.libW === null ? undefined : `${bounds.libW}px`,
+              "--edit-h": bounds.editH === null ? undefined : `${bounds.editH}px`,
+              "--review-w": bounds.reviewW === null ? undefined : `${bounds.reviewW}px`,
+              "--lib-max": `${bounds.libMax}px`,
+              "--side-max": `${bounds.sideMax}px`,
+              "--review-max": `${bounds.reviewMax}px`,
+              "--edit-max": `${bounds.editMax}px`,
+            } as CSSProperties
+          }
+          data-cli-side={(desktop && showSideOnRight && side === "cli") || undefined}
           data-cli-expanded={cliExpanded ? (showLibrary ? "library" : "side") : undefined}
           data-side-folded={
             (desktop &&

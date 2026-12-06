@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#100f0f" />
+    <title>GenVoice</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <h1>GenVoice</h1>
+      </header>
+      <ui-dialog id="tag-dialog">
+        <form id="voice-form">
+          <label for="voice">Giọng đọc</label>
+          <select id="voice" name="voice" required disabled>
+            <option value="">Đang tải giọng…</option>
+          </select>
+          <p id="voice-status" role="status"></p>
+          <button id="reload-voices" class="secondary" type="button" hidden>
+            Tải lại danh sách
+          </button>
+          <div class="row script-heading">
+            <label for="script">Nội dung</label>
+            <ui-dialog-trigger>
+              <button id="open-tag-templates" class="secondary compact" type="button">
+                Mẫu audio tag
+              </button>
+            </ui-dialog-trigger>
+          </div>
+          <textarea
+            id="script"
+            name="script"
+            rows="5"
+            maxlength="5000"
+            placeholder="Nhập hoặc dán nội dung cần đọc…"
+            required
+          ></textarea>
+          <button id="generate" type="submit" disabled>Tạo giọng</button>
+        </form>
+        <ui-dialog-backdrop hidden></ui-dialog-backdrop>
+        <ui-dialog-content id="tag-panel" initial-focus="content" hidden>
+          <div class="row panel-heading">
+            <ui-dialog-title>Mẫu audio tag</ui-dialog-title>
+            <ui-dialog-close
+              ><button class="secondary compact" type="button">Đóng</button></ui-dialog-close
+            >
+          </div>
+          <p id="tag-empty" class="muted" hidden>
+            Chưa có mẫu. Thêm một tag như <code>[laughs]</code> để dùng lại.
+          </p>
+          <ul id="tag-list" class="tag-list" aria-label="Mẫu đã lưu"></ul>
+          <form id="tag-form" aria-labelledby="tag-form-title">
+            <h2 id="tag-form-title">Thêm mẫu</h2>
+            <label for="tag-name">Tên mẫu</label>
+            <input id="tag-name" required maxlength="60" placeholder="Tiếng cười" />
+            <label for="tag-snippet">Audio tag</label>
+            <input id="tag-snippet" required maxlength="400" placeholder="[laughs]" />
+            <div class="actions">
+              <button class="compact" type="submit">Lưu mẫu</button>
+              <button id="cancel-tag-edit" class="secondary compact" type="button" hidden>
+                Huỷ sửa
+              </button>
+            </div>
+          </form>
+          <p id="tag-status" class="muted" role="status"></p>
+        </ui-dialog-content>
+      </ui-dialog>
+      <p id="status" role="status"></p>
+      <button id="check" class="secondary" type="button" hidden>Kiểm tra lại</button>
+      <section class="history" aria-labelledby="result-heading">
+        <h2 id="result-heading">Bản thu</h2>
+        <p id="recording-status" class="muted" role="status">Đang tải bản thu…</p>
+        <button id="reload-recordings" class="secondary compact" type="button" hidden>
+          Tải lại bản thu
+        </button>
+        <ol id="recordings" class="recordings"></ol>
+      </section>
+      <template id="recording-card">
+        <li class="recording">
+          <div class="row">
+            <strong></strong>
+            <a download>Tải audio</a>
+          </div>
+          <time></time>
+          <p class="recording-text"></p>
+          <audio controls preload="none"></audio>
+        </li>
+      </template>
+      <template id="tag-row">
+        <li class="tag-row">
+          <div><strong></strong><code></code></div>
+          <div class="actions">
+            <button class="secondary compact" type="button" data-action="insert">Chèn</button>
+            <button class="secondary compact" type="button" data-action="edit">Sửa</button>
+            <button class="secondary danger compact" type="button" data-action="delete">Xoá</button>
+          </div>
+        </li>
+      </template>
+    </main>
+  </body>
+</html>

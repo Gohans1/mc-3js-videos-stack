@@ -36,7 +36,12 @@ import { S } from "../core/state";
 import { say, set } from "../core/store";
 import { auditionTarget, listening, listenUrl, stopAudition } from "./sound";
 import { loadVoiceTakes, promoteVoiceTry } from "./voice-client";
-import { acceptDubbingJob, loadDubbingJobs, onDubbingNotice } from "./voice-dubbing-client";
+import {
+  acceptDubbingJob,
+  dubbingSnapshot,
+  loadDubbingJobs,
+  onDubbingNotice,
+} from "./voice-dubbing-client";
 import {
   castingAuditionId,
   composeFilmTakeRemixPreset,
@@ -62,6 +67,13 @@ import {
   withComposerVoice,
   withDialogueVoice,
 } from "./voice-playground-view";
+import {
+  registerVoicePlaygroundOpenHandlers,
+  registerVoicePlaygroundSseHandler,
+  setVoicePlaygroundOpenState,
+  setVoiceRegionOpenState,
+  syncVoicePlaygroundSummary,
+} from "./voice-playground-state";
 import type { VoiceTakeItem } from "./voice-view";
 import { registerVoiceNames } from "./voice-view";
 
@@ -121,13 +133,9 @@ export type SharedSearchState = (
   params: Record<string, string | number | undefined>;
 };
 
-export type ClonesLoadState =
-  | { status: "idle"; error: string | null }
-  | { status: "loading" };
+export type ClonesLoadState = { status: "idle"; error: string | null } | { status: "loading" };
 
-export type CloneCloudState =
-  | { status: "ok" }
-  | { status: "error"; error: string };
+export type CloneCloudState = { status: "ok" } | { status: "error"; error: string };
 
 export type PlaygroundBusyAction =
   | "config"
@@ -215,8 +223,9 @@ export interface VoicePlaygroundClientState {
   lastSttResult: (PlaygroundSttResult & { sourceLabel?: string; taskId?: string }) | null;
 }
 
-export const isPlaygroundWorkbenchOpen = (s: Pick<VoicePlaygroundClientState, "surface">): boolean =>
-  s.surface.kind === "workbench" || s.surface.kind === "workbench-region";
+export const isPlaygroundWorkbenchOpen = (
+  s: Pick<VoicePlaygroundClientState, "surface">,
+): boolean => s.surface.kind === "workbench" || s.surface.kind === "workbench-region";
 
 export const hasPlaygroundEverOpened = (s: Pick<VoicePlaygroundClientState, "surface">): boolean =>
   s.surface.kind === "workbench" || s.surface.kind === "workbench-region" || s.surface.everOpened;
@@ -377,8 +386,7 @@ let state: VoicePlaygroundClientState = {
 };
 
 type BootstrapLoadState =
-  | { status: "idle"; seq: number }
-  | { status: "loading"; seq: number; promise: Promise<void> };
+  { status: "idle"; seq: number } | { status: "loading"; seq: number; promise: Promise<void> };
 
 const subs = new Set<() => void>();
 let consumers = 0;
@@ -400,7 +408,10 @@ const latestBusyAction = (): PlaygroundBusyAction | null => {
   for (const value of activeBusyActions.values()) last = value;
   return last;
 };
-const beginBusyAction = (action: PlaygroundBusyAction, extra?: Partial<VoicePlaygroundClientState>) => {
+const beginBusyAction = (
+  action: PlaygroundBusyAction,
+  extra?: Partial<VoicePlaygroundClientState>,
+) => {
   const token = Symbol(action);
   activeBusyActions.set(token, action);
   patchState({ ...extra, busyAction: action });
@@ -436,6 +447,9 @@ const patchState = (partial: Partial<VoicePlaygroundClientState>) => {
     ...(partial.draft && partial.draft !== state.draft ? { composerError: undefined } : {}),
     ...partial,
   };
+  setVoicePlaygroundOpenState(hasPlaygroundEverOpened(state));
+  setVoiceRegionOpenState(Boolean(playgroundStandaloneRegionOf(state)));
+  syncVoicePlaygroundSummary(state);
   if (partial.draft?.mode === "tts" && S.film) {
     try {
       localStorage.setItem(`voice-playground:speech:${S.film}`, JSON.stringify(partial.draft));
@@ -624,6 +638,20 @@ export const inspectFilmRecordingRegion = (takeId: string) =>
   );
 export const inspectRecordingRegion = (item: VoicePlaygroundItem) =>
   fetchJson<PlaygroundRegionInfo>(regionUrl(item, "region"));
+let recordingWaveform:
+  { key: string; pending: Promise<PlaygroundRegionInfo["waveform"]> } | undefined;
+export const loadRecordingWaveform = (item: VoicePlaygroundItem) => {
+  const key = JSON.stringify([S.film, item.scope ?? "project", item.id, item.audioFile]);
+  if (recordingWaveform?.key === key) return recordingWaveform.pending;
+  const pending = inspectRecordingRegion(item)
+    .then(({ waveform }) => waveform)
+    .catch((error: unknown) => {
+      if (recordingWaveform?.pending === pending) recordingWaveform = undefined;
+      throw error;
+    });
+  recordingWaveform = { key, pending };
+  return pending;
+};
 export const loadRecordingVersions = async (item: VoicePlaygroundItem) =>
   (await fetchJson<{ items: VoicePlaygroundItem[] }>(regionUrl(item, "versions"))).items;
 export const saveRecordingVersion = async (
@@ -918,6 +946,7 @@ export const handleVoicePlaygroundEvent = (raw?: string) => {
       if (!id) break;
       stopDeletedAudition(id);
       patchState(removeItemState(id));
+      if (dubbingSnapshot().jobs.some((job) => job.itemId === id)) void loadDubbingJobs();
       break;
     }
     default: {
@@ -925,6 +954,8 @@ export const handleVoicePlaygroundEvent = (raw?: string) => {
     }
   }
 };
+
+registerVoicePlaygroundSseHandler(handleVoicePlaygroundEvent);
 
 export const savePlaygroundConfig = async (cfg: {
   connection?: PlaygroundConnection;
@@ -1449,6 +1480,7 @@ export const setPlaygroundWorkbenchOpen = (workbenchOpen: boolean) => {
     set((s) => (s.modal === "voicePlayground" || s.modal === "voiceRegion" ? { modal: null } : {}));
   }
 };
+registerVoicePlaygroundOpenHandlers(setPlaygroundInlineOpen, setPlaygroundWorkbenchOpen);
 export const changePlaygroundWorkbenchOpen = (
   open: boolean,
   details: { reason: string; cancel: () => void },
@@ -2937,8 +2969,7 @@ export const saveUploadedVoiceSource = async (file: File) => {
 };
 
 type CloneLoadState =
-  | { status: "idle" }
-  | { status: "loading"; promise: Promise<void>; rerun: boolean };
+  { status: "idle" } | { status: "loading"; promise: Promise<void>; rerun: boolean };
 type CloneObservationState = { status: "idle" } | { status: "observing" };
 type CloneMonitorState =
   | { status: "idle" }

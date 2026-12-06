@@ -1,8 +1,11 @@
-import { useLayoutEffect } from "react";
+import { Lock, LockOpen } from "lucide-react";
+import { memo, useLayoutEffect } from "react";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { useLitAny } from "../activity/activity";
+import { setCameraTrackLocked } from "../camera/cam";
 import { CameraTrack } from "../camera/CameraTrack";
 import { LayerTrack } from "../camera/LayerTrack";
 import { Splitter, useStoredSize } from "../components/Splitter";
@@ -24,11 +27,12 @@ const clampRowHeight = (v: number | null, min: number, max: number) => {
   return s === null ? null : Math.min(max, s);
 };
 
-export function TimelinePanel({ bind }: { bind: Bind }) {
+export const TimelinePanel = memo(function TimelinePanel({ bind }: { bind: Bind }) {
   const sound = useStudio((s) => s.sound),
     layers = useStudio((s) => s.layers),
     text = useStudio((s) => s.text),
     cam = useStudio((s) => s.cam),
+    cameraTrackLocked = useStudio((s) => s.cameraTrackLocked),
     keys = useStudio((s) => !!s.keyFiles?.length);
   const cameraLit = useLitAny(["tab:cam", "tab:speed", "tab:transition"]);
   const voiceClips = useStudio((s) => s.voiceClips);
@@ -112,24 +116,27 @@ export function TimelinePanel({ bind }: { bind: Bind }) {
           data-tracks-scroll
           className="sideways:hidden upright:max-h-24 relative col-span-2 grid min-h-0 grid-cols-subgrid content-start overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-md pb-1"
         >
-          <LayerTrack />
-          <OpenFilmTrack />
-          <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !text && "hidden")}>
-            <TextHeads />
-            <canvas
-              ref={bind("textrow")}
-              aria-label="Text tracks: click an item to edit it, drag to move or retime it, drag its edges to trim, drag on empty space to select several"
-              className="block w-full touch-none"
-            />
-          </div>
           <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !cam && "hidden")}>
-            <span
+            <div
               data-ai-lit={cameraLit || undefined}
-              className="border-track-line bg-track-head text-ui text-label self-stretch border-e ps-1.5 leading-12 font-medium"
+              className="border-track-line bg-track-head text-ui text-label flex items-center justify-between gap-1 self-stretch border-e px-1.5 font-medium"
             >
-              Camera
-            </span>
+              <span>Camera</span>
+              <Button
+                variant={cameraTrackLocked ? "secondary" : "ghost"}
+                size="icon-sm"
+                aria-label={cameraTrackLocked ? "Unlock Camera track" : "Lock Camera track"}
+                title={cameraTrackLocked ? "Unlock Camera track" : "Lock Camera track"}
+                onClick={() => setCameraTrackLocked(!cameraTrackLocked)}
+              >
+                {cameraTrackLocked ? <Lock /> : <LockOpen />}
+              </Button>
+            </div>
             <CameraTrack bind={bind} shown={cam} />
+          </div>
+          <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !sound && "hidden")}>
+            <TrackHeads />
+            <ClipMenu bind={bind} />
           </div>
           <div
             className={cn("col-span-2 grid grid-cols-subgrid", (layers || cam || text) && "mt-1")}
@@ -173,6 +180,16 @@ export function TimelinePanel({ bind }: { bind: Bind }) {
               className="block h-(--h) w-full touch-none"
             />
           </div>
+          <LayerTrack />
+          <OpenFilmTrack />
+          <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !text && "hidden")}>
+            <TextHeads />
+            <canvas
+              ref={bind("textrow")}
+              aria-label="Text tracks: click an item to edit it, drag to move or retime it, drag its edges to trim, drag on empty space to select several"
+              className="block w-full touch-none"
+            />
+          </div>
           <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !keys && "hidden")}>
             <KeyHeads />
             <canvas
@@ -180,10 +197,6 @@ export function TimelinePanel({ bind }: { bind: Bind }) {
               aria-label="Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several"
               className="block w-full cursor-default touch-none"
             />
-          </div>
-          <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !sound && "hidden")}>
-            <TrackHeads />
-            <ClipMenu bind={bind} />
           </div>
           <div
             ref={bind("rowbox")}
@@ -219,4 +232,4 @@ export function TimelinePanel({ bind }: { bind: Bind }) {
       />
     </div>
   );
-}
+});

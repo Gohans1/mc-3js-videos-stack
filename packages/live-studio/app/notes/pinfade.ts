@@ -1,4 +1,10 @@
+import { formatNoteScore, reviewNoteScorePrefix } from "./ai-score";
+import { awaitingNoteReview } from "./note-filter";
+import type { NoteState } from "./slice";
+
 export const NOTE_FADE = 3;
+const REVIEW_VISIBILITY = 2;
+const REVIEW_FADE = 0.3;
 
 export const pinFade = (at: number, t: number, rate = 1) => {
   const d = t - at,
@@ -26,21 +32,60 @@ export interface StageOpenNoteLike {
     pin?: PinLike | null;
     marks?: unknown[] | null;
     freeCam?: boolean;
+    state?: NoteState;
+    done?: boolean;
+    rating?: number;
+    fixes?: { rating?: number; ask?: boolean }[];
   };
   t: number;
 }
 
-export interface ActivePinNote {
-  id: string;
+export interface ActivePinNote extends ActiveFrameNote {
   pin: PinLike;
-  text: string;
-  fade: number;
 }
 
 export interface ActiveFrameNote {
   id: string;
   text: string;
   fade: number;
+  review?: { initial?: number; self?: number };
+}
+
+const reviewFade = (at: number, t: number, rate: number) => {
+  const elapsed = (t - at) / rate;
+  return t < at - 0.05 ? 0 : Math.min(1, Math.max(0, (REVIEW_VISIBILITY - elapsed) / REVIEW_FADE));
+};
+
+export class StageReviewClock {
+  private entries = new Map<
+    string,
+    { offset: number; held?: { at: number; connected: () => boolean } }
+  >();
+  private lastTime = -Infinity;
+
+  hold(id: string, at: number, connected: () => boolean) {
+    const entry = this.entries.get(id) ?? { offset: 0 };
+    if (!entry.held) entry.held = { at, connected };
+    this.entries.set(id, entry);
+  }
+
+  release(id: string, at: number) {
+    const entry = this.entries.get(id);
+    if (!entry?.held) return;
+    entry.offset += Math.max(0, at - entry.held.at);
+    entry.held = undefined;
+  }
+
+  reset() {
+    this.entries.clear();
+    this.lastTime = -Infinity;
+  }
+
+  sample(at: number) {
+    if (at < this.lastTime - 0.05) this.reset();
+    this.lastTime = at;
+    return this.entries;
+  }
 }
 
 const firstAtOrAfter = (list: ReadonlyArray<{ t: number }>, t: number) => {
@@ -59,24 +104,53 @@ export const activeStageNotes = <N extends StageOpenNoteLike["n"]>(
   t: number,
   rate = 1,
   matchesSpace?: (note: N) => boolean,
+  reviewClock?: StageReviewClock,
+  showReviewPins = false,
 ): { pins: ActivePinNote[]; frame: ActiveFrameNote[] } => {
-  if (!open.length) return { pins: [], frame: [] };
   const pins: ActivePinNote[] = [];
   const frame: ActiveFrameNote[] = [];
-  for (
-    let i = firstAtOrAfter(open, t - NOTE_FADE * rate);
-    i < open.length && open[i].t <= t + 0.05;
-    i++
-  ) {
-    const { n, t: nt } = open[i];
-    if (n.freeCam) continue;
-    const fade = pinFade(nt, t, rate);
-    if (fade <= 0) continue;
-    const spatial = matchesSpace ? matchesSpace(n) : true;
-    const hasMarks = Array.isArray(n.marks) && n.marks.length > 0;
-    if (n.pin && spatial) pins.push({ id: n.id, pin: n.pin, text: n.text, fade });
-    else if ((!spatial || !hasMarks) && n.text.trim()) frame.push({ id: n.id, text: n.text, fade });
+  if (!showReviewPins) reviewClock?.reset();
+  const timed = showReviewPins ? reviewClock?.sample(t) : undefined;
+  const adjusted = timed?.size ? new Map<number, number>() : undefined;
+  if (timed && adjusted) {
+    for (const [id, entry] of timed) {
+      if (entry.held && !entry.held.connected()) reviewClock?.release(id, t);
+      const idx = open.findIndex(({ n }) => n.id === id);
+      const at = (entry.held?.at ?? t) - entry.offset;
+      if (idx < 0 || !awaitingNoteReview(open[idx].n) || reviewFade(open[idx].t, at, rate) <= 0)
+        timed.delete(id);
+      else adjusted.set(idx, at);
+    }
   }
+  const append = ({ n, t: nt }: { n: N; t: number }, at: number) => {
+    const awaitingReview = awaitingNoteReview(n);
+    if (!showReviewPins && awaitingReview) return false;
+    const review = awaitingReview
+      ? { initial: n.rating, self: n.fixes?.at(-1)?.rating }
+      : undefined;
+    if (n.freeCam && !review) return false;
+    const fade = review ? reviewFade(nt, at, rate) : pinFade(nt, at, rate);
+    if (fade <= 0) return false;
+    const spatial = !n.freeCam && (!matchesSpace || matchesSpace(n));
+    const hasMarks = Array.isArray(n.marks) && n.marks.length > 0;
+    const item: ActiveFrameNote = review
+      ? {
+          id: n.id,
+          text: `${reviewNoteScorePrefix(review.initial)}${formatNoteScore(review.self)}`,
+          fade,
+          review,
+        }
+      : { id: n.id, text: n.text, fade };
+    if (n.pin && spatial) pins.push({ ...item, pin: n.pin });
+    else if (item.review || ((!spatial || !hasMarks) && n.text.trim())) frame.push(item);
+    return true;
+  };
+  const start = firstAtOrAfter(open, t - NOTE_FADE * rate);
+  if (adjusted)
+    for (const [idx, at] of [...adjusted].sort(([a], [b]) => a - b))
+      if (idx < start) append(open[idx], at);
+  for (let i = start; i < open.length && open[i].t <= t + 0.05; i++)
+    append(open[i], adjusted?.get(i) ?? t);
   return { pins, frame };
 };
 

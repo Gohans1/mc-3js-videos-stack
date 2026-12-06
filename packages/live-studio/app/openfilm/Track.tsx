@@ -3,10 +3,10 @@ import { useEffect, useRef } from "react";
 
 import { S } from "../core/state";
 import { get, say, set } from "../core/store";
-import { makeSnapper } from "../core/time";
+import { FPS, makeSnapper } from "../core/time";
 import { seek, setPlaying } from "../playback/transport";
 import { sized, tone, UI_FONT } from "../timeline/canvas";
-import { holdView, marks, timeAt, timelineWheel, view } from "../timeline/timeline";
+import { beginTimelineBlockDrag, marks, timeAt, timelineWheel, view } from "../timeline/timeline";
 import { onShownResize } from "../timeline/visible";
 import { saveOpenFilm, useOpenFilm } from "./state";
 
@@ -22,7 +22,7 @@ export function OpenFilmTrack() {
     c.style.height = `${tracks.length * 28}px`;
     let gesture: {
       item: OpenFilmItem;
-      x: number;
+      scroll: ReturnType<typeof beginTimelineBlockDrag>;
       mode: "left" | "right" | "move";
       snap: ReturnType<typeof makeSnapper>;
     } | null = null;
@@ -67,10 +67,9 @@ export function OpenFilmTrack() {
       }
       c.focus();
       c.setPointerCapture(e.pointerId);
-      holdView(true);
       gesture = {
         item: box.item,
-        x: p.x,
+        scroll: beginTimelineBlockDrag(p.x, c.clientWidth, move),
         mode: p.x - box.x < 7 ? "left" : box.x + box.w - p.x < 7 ? "right" : "move",
         snap: makeSnapper(),
       };
@@ -79,7 +78,7 @@ export function OpenFilmTrack() {
       if (!gesture) return;
       const { item, mode, snap } = gesture,
         perPx = view().v / c.clientWidth;
-      const delta = (point(e).x - gesture.x) * perPx;
+      const delta = gesture.scroll.move(e, point(e).x, c.clientWidth);
       const edges = [
         S.t,
         ...doc.data.items.filter((it) => it.id !== item.id).flatMap((it) => [it.from, it.to]),
@@ -108,8 +107,8 @@ export function OpenFilmTrack() {
     const up = () => {
       if (!gesture) return;
       const id = gesture.item.id;
+      gesture.scroll.end();
       gesture = null;
-      holdView(false);
       void saveOpenFilm(draft)
         .then(() => {
           set({ lib: "openfilm", side: "openfilm" });
@@ -118,8 +117,9 @@ export function OpenFilmTrack() {
         .catch((e) => say(e.message));
     };
     const cancel = () => {
+      if (!gesture) return;
+      gesture.scroll.end();
       gesture = null;
-      holdView(false);
       draft = doc.data.items;
       draw();
     };
@@ -129,15 +129,18 @@ export function OpenFilmTrack() {
     c.addEventListener("pointermove", move);
     c.addEventListener("pointerup", up);
     c.addEventListener("pointercancel", cancel);
+    c.addEventListener("lostpointercapture", cancel);
     c.addEventListener("wheel", timelineWheel, { passive: false });
     draw();
     return () => {
+      cancel();
       marks.openfilm = () => {};
       offResize();
       c.removeEventListener("pointerdown", down);
       c.removeEventListener("pointermove", move);
       c.removeEventListener("pointerup", up);
       c.removeEventListener("pointercancel", cancel);
+      c.removeEventListener("lostpointercapture", cancel);
       c.removeEventListener("wheel", timelineWheel);
     };
   }, [doc, selected]);
@@ -156,12 +159,32 @@ export function OpenFilmTrack() {
         aria-label="Overlay layers: click to edit, drag to move, drag either edge to trim"
         className="focus-visible:ring-ring block w-full touch-none outline-none focus-visible:ring-2"
         onKeyDown={(e) => {
-          if ((e.key === "Delete" || e.key === "Backspace") && selected) {
+          if (!selected) return;
+          if (e.key === "Delete" || e.key === "Backspace") {
             e.preventDefault();
             e.stopPropagation();
             void saveOpenFilm(doc.data.items.filter((it) => it.id !== selected)).catch((err) =>
               say(err.message),
             );
+          } else if (
+            (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+            !e.altKey &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.shiftKey
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            const items = useOpenFilm.getState().doc.data.items;
+            const item = items.find((it) => it.id === selected);
+            if (!item) return;
+            const delta = Math.max(-item.from, (e.key === "ArrowLeft" ? -1 : 1) / FPS);
+            if (delta)
+              void saveOpenFilm(
+                items.map((it) =>
+                  it === item ? { ...it, from: it.from + delta, to: it.to + delta } : it,
+                ),
+              ).catch((err) => say(err.message));
           }
         }}
       />

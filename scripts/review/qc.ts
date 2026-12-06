@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cameraAt } from "../../packages/film-stage/src/camera.ts";
 import {
   analyzeCameraTimeline,
@@ -111,7 +112,7 @@ function takeFlagValue(
 
 function readJson<T = unknown>(file: string): T | null {
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as T;
+    return parseFileJson(readFileSync(file, "utf8")) as T;
   } catch {
     return null;
   }
@@ -759,7 +760,7 @@ function analyzeFilmMotion(opts: {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(camPath, "utf8"));
+    parsed = parseFileJson(readFileSync(camPath, "utf8"));
   } catch (err) {
     return {
       camFile: camPath,

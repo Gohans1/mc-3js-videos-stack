@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { configure, createScene, prepareAssets } from "block-model-renderer";
+import { configure, prepareAssets } from "block-model-renderer";
 import { unzipSync } from "fflate";
 import { animate, ANIMS } from "film-stage/animate";
 import {
@@ -36,13 +36,13 @@ import { readMinecraftArchives } from "mc-assets/scene-assets";
 import * as THREE from "three";
 
 import { EDIT, fromSource } from "./edit";
+import { makeFloatValve } from "./float-valve";
 import { setupLookdev } from "./lookdev";
 import { makeMocapMoves } from "./mocap-moves";
 import { blinkAt, bodyAt, moodAt, readLook, targetAt, TOON_FACES } from "./steve";
-import { buildWorld, ROOM } from "./world";
+import { buildWorld, SET_TARGET } from "./world";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const S = 1 / 16;
 
 export const SHOTS = [];
 export let DURATION = 0;
@@ -71,7 +71,6 @@ export async function buildScene(canvas, W, H, draft = false) {
   let camera = perspective;
   scene.add(perspective, parallel);
 
-  const roomTarget = [ROOM.x1 / 2 + 0.5, 1.5, ROOM.z1 / 2 + 0.5];
   const lookdev = setupLookdev({
     canvas,
     width: W,
@@ -79,10 +78,9 @@ export async function buildScene(canvas, W, H, draft = false) {
     scene,
     camera: perspective,
     draft,
-    environment: { preset: "studio" },
-    lighting: { target: roomTarget, distance: 18, shadowExtent: 10 },
-    roomFallback: { target: roomTarget, ceilingY: ROOM.top + 0.6 },
-    profile: "cinematic",
+    environment: { preset: "outdoor" },
+    lighting: { target: SET_TARGET, distance: 18, shadowExtent: 8 },
+    profile: EDIT.demo === "float-valve" ? "explainer-clean" : "cinematic",
     toneMapping: EDIT.look?.toneMapping,
     saturation: EDIT.look?.saturation,
   });
@@ -91,35 +89,20 @@ export async function buildScene(canvas, W, H, draft = false) {
 
   const { jar, picked } = await readMinecraftArchives();
   const sources = await prepareAssets([pack, picked, jar], { cache: true });
-  const blocks = buildWorld();
-  const roofLevel = ROOM.top + 1;
-  const [world, roof] = await Promise.all([
-    createScene(
-      sources,
-      blocks.filter((b) => b.pos[1] !== roofLevel),
-      { lighting: "scene", animate: false },
-    ),
-    createScene(
-      sources,
-      blocks.filter((b) => b.pos[1] === roofLevel),
-      { lighting: "scene", animate: false },
-    ),
+  const [world, floatValve] = await Promise.all([
+    buildWorld(sources),
+    EDIT.demo === "float-valve" ? makeFloatValve(sources) : null,
   ]);
-  for (const { group } of [world, roof]) {
-    group.scale.setScalar(S);
-    group.position.set(0.5, 0.5, 0.5);
-    group.traverse((o) => {
-      if (o.isMesh) o.castShadow = o.receiveShadow = true;
-    });
-    scene.add(group);
-  }
-  const cameraGroups = { Roof: roof.group };
+  scene.add(world.group, world.sky.group, world.clouds.mesh);
+  const cameraGroups = { Meadow: world.group };
+  if (floatValve) scene.add(floatValve.group);
 
-  const SKIN = "assets/minecraft/textures/entity/player/wide/steve.png";
+  const SKIN = "assets/minecraft/textures/entity/player/wide/alex.png";
   const skinUrl = URL.createObjectURL(
     new Blob([unzipSync(jar, { filter: (f) => f.name === SKIN })[SKIN]], { type: "image/png" }),
   );
-  const steve = await makePlayer(await loadRig("rig/player.glb"), skinUrl, { glow: 0.03 });
+  const steve = await makePlayer(await loadRig("rig/player.glb"), skinUrl, { glow: 0.08 });
+  steve.g.name = "Alex";
   let toon = null;
   const missingFaces = new Set();
   const warnMissingFace = (id) => {
@@ -193,10 +176,10 @@ export async function buildScene(canvas, W, H, draft = false) {
   const velocityEffect = makeVelocity(renderer);
   const opticsTelemetry = {};
   const sceneObjects = [
-    [world.group, "room"],
-    [roof.group, "Roof"],
-    [steve.g, "Steve"],
+    [world.group, "Meadow"],
+    [steve.g, "Alex"],
   ];
+  if (floatValve) sceneObjects.push([floatValve.group, "Float tank"], [floatValve.inlet, "Inlet valve"]);
   const focusBox = new THREE.Box3();
   const focusVec = V(0, 0, 0);
   const resolveFocusTarget = (name) => {
@@ -240,7 +223,7 @@ export async function buildScene(canvas, W, H, draft = false) {
       typeof anchor.target === "string"
         ? anchor.target
         : Array.isArray(anchor.eye)
-          ? "Steve.head"
+          ? "Alex.head"
           : null;
     return name ? findTarget({ scene, objects: sceneObjects, bones: steve.bones }, name) : null;
   };
@@ -348,6 +331,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     const activeView = view === undefined || view === shotAt(t);
     worldTime = t;
     poseScene(t);
+    floatValve?.draw(t);
     const trackTime = clocks?.camera ?? t;
     const cameraTime =
       view === undefined ? trackTime : viewTime(SHOTS_OUT, DURATION, view, trackTime);
@@ -402,7 +386,7 @@ export async function buildScene(canvas, W, H, draft = false) {
       if (look) for (const eye of Object.values(expression.eyes)) eye.look = [...look];
       const face = withBlink(talk(expression, mouth), blink);
       if (toon) toon.set(face);
-      else toon = wearToonFace(steve, { face, glow: 0.03 });
+      else toon = wearToonFace(steve, { face, glow: 0.08 });
     } else {
       if (toon) {
         toon.dispose();
@@ -414,6 +398,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     now.mood = mood;
 
     lookdev.updateLighting(EDIT.lights, t, EDIT.light);
+    world.draw(t, camera);
     lookdev.syncLook(EDIT.look);
     const adjAt = clocks?.adjustments ?? clocks?.layers ?? t;
     const adjVisible = clocks?.adjustmentsVisible ?? clocks?.layersVisible ?? true;
@@ -489,7 +474,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     editTime = clocks?.camera ?? t;
     composite(t);
   }, composite);
-  draw.renderFrame = async (t, nextClocks) => {
+  const renderFrame = async (t: number, nextClocks?): Promise<void> => {
     const pending = mocap.prepare(EDIT.steve.moves);
     if (pending) await pending;
     draw(t, nextClocks);
@@ -608,9 +593,9 @@ export async function buildScene(canvas, W, H, draft = false) {
     moveCameraAnchor,
     resolveCameraAnchor,
     cameraAnchors: [
-      { target: "Steve.head", label: "Head" },
-      { target: "Steve.body", label: "Body" },
-      { target: "Steve", label: "Root" },
+      { target: "Alex.head", label: "Head" },
+      { target: "Alex.body", label: "Body" },
+      { target: "Alex", label: "Root" },
     ],
     placed,
     environment,
@@ -618,7 +603,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     targets: [
       {
         id: "steve",
-        title: "Steve",
+        title: "Alex",
         objects: [steve.g],
         rows: [{ edit: "steve", path: [] }],
         transform: {
@@ -656,5 +641,5 @@ export async function buildScene(canvas, W, H, draft = false) {
     false,
   );
   draw.checks = footChecks({ perform, steve, now });
-  return draw;
+  return Object.assign(draw, { renderFrame, tools: draw.tools });
 }

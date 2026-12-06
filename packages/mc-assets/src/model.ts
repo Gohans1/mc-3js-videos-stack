@@ -63,6 +63,10 @@ export interface ModelLoadOptions {
   renderer?: ModelRendererApi;
 }
 
+export interface ItemModelOptions extends ModelLoadOptions {
+  components?: ParseItemDefinitionArgs["data"];
+}
+
 let cachedBmr: Promise<ModelRendererApi> | null = null;
 export const loadBmr = (): Promise<ModelRendererApi> =>
   (cachedBmr ??= (import("block-model-renderer") as unknown as Promise<ModelRendererApi>).catch(
@@ -147,7 +151,7 @@ export async function itemModel(
   sources: AssetsInput,
   id: string,
   size = 0.42,
-  opts: ModelLoadOptions = {},
+  opts: ItemModelOptions = {},
 ): Promise<THREE.Group> {
   if (!Number.isFinite(size) || size <= 0) {
     throw new Error(`itemModel size must be a positive number, got ${size}`);
@@ -167,6 +171,7 @@ export async function itemModel(
   } else {
     const parsed = await bmr.parseItemDefinition(sources, holderName, {
       display: loadArgs.display,
+      ...(opts.components && { data: opts.components }),
     });
     parts = isMissingSentinel(parsed) ? [{ model: `${ns}:item/${path}`, type: "item" }] : parsed;
   }
@@ -189,6 +194,18 @@ export const texturePath = (name: string) => {
   const colon = name.indexOf(":");
   return `assets/${colon >= 0 ? name.slice(0, colon) : "minecraft"}/textures/${name.slice(colon + 1)}.png`;
 };
+
+export type BlockProperties = Record<string, string | number | boolean>;
+
+export function blockStateKey(block: string, properties: BlockProperties = {}): string {
+  const id = normalizeBlockId(block);
+  return JSON.stringify([
+    id.includes(":") ? id : `minecraft:${id}`,
+    Object.entries(properties)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, value]) => [name, String(value)]),
+  ]);
+}
 
 export async function texture(
   sources: AssetsInput,
@@ -226,7 +243,7 @@ export type AssetJson = Record<string, unknown>;
 export async function assetJson(
   sources: AssetsInput,
   path: string,
-  bmr: ModelRendererApi,
+  bmr: Pick<ModelRendererApi, "readFile">,
   optional?: true,
 ): Promise<AssetJson> {
   if (!bmr.readFile)

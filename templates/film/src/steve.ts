@@ -13,7 +13,9 @@ export const POSES = {
 };
 
 export const FACES = {};
-export const TOON_FACES = {};
+export const TOON_FACES = {
+  "figured-it-out": { from: "smile", L: { brow: { y: 1.2 } } },
+};
 
 export const { bodyAt, targetAt, moodAt, readLook, blinkAt } = makePerformance({
   poses: POSES,

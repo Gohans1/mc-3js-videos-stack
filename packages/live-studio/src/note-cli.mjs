@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 
 import { MAX_FOV, MIN_FOV } from "film-kit/lens";
 
 import { filmVersion } from "./film-version.mjs";
-import { noteState, wholeNote } from "./note-state.mjs";
-import { createNotes, deletedSaid, findNote, noteNumbers } from "./notes.mjs";
+import { fixIssue } from "./note-state.mjs";
+import { createNotes, deletedSaid, findNote } from "./notes.mjs";
 import { studioPort } from "./tell.mjs";
 
 const MAX_AFTER_BYTES = 15 * 1024 * 1024;
@@ -99,10 +99,7 @@ const version = (project) => filmVersion(project);
 export const resolveNote = (project, key) => {
   const hit = findNote(project, key);
   if (hit?.gone) throw new Error(deletedSaid(hit));
-  if (!hit)
-    throw new Error(
-      `no such note: ${key} (the ids and #numbers: bun run notes, --done for fixed ones too)`,
-    );
+  if (!hit) throw new Error(`no such note: ${key} (the ids and #numbers: bun run notes)`);
   return hit.id;
 };
 
@@ -134,7 +131,7 @@ export const sendChange = async (project, id, change) => {
   return "file";
 };
 
-export const markDone = (project, id, what, opts = {}) => {
+export const markDone = async (project, id, what, opts = {}) => {
   const ask = typeof opts === "boolean" ? opts : !!opts?.ask;
   const o = typeof opts === "object" && opts ? opts : {};
   const hasAfter = typeof o.after === "string" && o.after.length > 0;
@@ -149,6 +146,15 @@ export const markDone = (project, id, what, opts = {}) => {
         'done needs --after <image> or --no-after "<reason>" (if the subject moved or the note view no longer fits, capture a custom frame via bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s> and pass --cam px,py,pz,lx,ly,lz,fov --t <s>)',
       );
   }
+  const note = createNotes(project).read().find((n) => n.id === id);
+  if (!note) throw new Error(`no such note: ${id}`);
+  const fix = {
+    what,
+    ...(o.rating !== undefined ? { rating: o.rating } : {}),
+    ...(ask ? { ask } : {}),
+  };
+  const issue = fixIssue(note, fix);
+  if (issue) throw new Error(issue);
   const afterData = hasAfterData
     ? o.afterData
     : hasAfter
@@ -158,155 +164,13 @@ export const markDone = (project, id, what, opts = {}) => {
   const t = o.t !== undefined ? parseFixTime(o.t) : undefined;
   return sendChange(project, id, {
     fix: {
-      what,
+      ...fix,
       checkpoint: version(project),
-      ...(ask ? { ask: true } : {}),
+      ...(!ask ? { claimedAt: note.claimedAt } : {}),
       ...(afterData ? { afterData } : {}),
       ...(hasReason ? { noAfterReason: reason } : {}),
       ...(cam ? { cam } : {}),
       ...(t !== undefined ? { t } : {}),
     },
   });
-};
-
-const READS_FILE = "notes/note-reads.json";
-
-const normalizeReads = (raw) => {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { byId: {} };
-  const byId =
-    raw.byId && typeof raw.byId === "object" && !Array.isArray(raw.byId) ? { ...raw.byId } : {};
-  const lastList =
-    raw.lastList && typeof raw.lastList === "object" && Array.isArray(raw.lastList.knownIds)
-      ? raw.lastList
-      : undefined;
-  return { byId, ...(lastList ? { lastList } : {}) };
-};
-
-const readNoteReads = (project) => {
-  const file = join(project, READS_FILE);
-  if (!existsSync(file)) return { byId: {} };
-  try {
-    return normalizeReads(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return { byId: {} };
-  }
-};
-
-const writeNoteReads = (project, data) => {
-  const file = join(project, READS_FILE);
-  mkdirSync(join(project, "notes"), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data));
-  renameSync(tmp, file);
-};
-
-export const recordNoteReads = (project, shownIds, allActiveNotes) => {
-  if (!existsSync(join(project, "notes/notes.jsonl"))) return;
-  const data = readNoteReads(project);
-  const knownIds = allActiveNotes.map((n) => n?.id).filter((id) => typeof id === "string" && id);
-  const snap = { at: Date.now(), knownIds };
-  data.lastList = snap;
-  for (const id of shownIds) {
-    if (typeof id === "string" && id) data.byId[id] = snap;
-  }
-  writeNoteReads(project, data);
-};
-
-const openNotes = (project) =>
-  existsSync(join(project, "notes/notes.jsonl"))
-    ? createNotes(project)
-        .read()
-        .filter((n) => wholeNote(n) && noteState(n) === "open")
-    : [];
-
-export const unreadNotes = (project, open = openNotes(project)) => {
-  const reads = readNoteReads(project);
-  const known = new Set(reads.lastList?.knownIds ?? []);
-  return open.filter((n) => !known.has(n.id) && !reads.byId?.[n.id]);
-};
-
-export const noteNudge = (project) => {
-  const open = openNotes(project);
-  if (!open.length) return "";
-  const fresh = unreadNotes(project, open).length;
-  return `next: bun run notes first: the creator has ${open.length} open note${open.length > 1 ? "s" : ""}${fresh ? `, ${fresh} new since your last bun run notes` : ""}`;
-};
-
-export const collectNewNotesAfterRead = (project, targetId, { consume = false } = {}) => {
-  const file = join(project, READS_FILE);
-  if (!existsSync(file)) return [];
-  const data = readNoteReads(project);
-  const baseline = data.byId?.[targetId] ?? data.lastList;
-  if (!baseline || !Array.isArray(baseline.knownIds)) return [];
-
-  const active = createNotes(project).read().filter(wholeNote);
-  const target = active.find((n) => n.id === targetId);
-  const targetT = Number.isFinite(target?.t) ? target.t : 0;
-  const numbers = noteNumbers(project);
-  const known = new Set(baseline.knownIds);
-
-  const newlyAdded = active
-    .filter((n) => n.id !== targetId && !known.has(n.id))
-    .map((n) => ({
-      ...n,
-      n: numbers.get(n.id)?.n ?? null,
-      state: noteState(n),
-    }))
-    .toSorted((a, b) => {
-      const da = Math.abs((Number.isFinite(a.t) ? a.t : 0) - targetT);
-      const db = Math.abs((Number.isFinite(b.t) ? b.t : 0) - targetT);
-      if (Math.abs(da - db) > 1e-6) return da - db;
-      const ta = Date.parse(a.at ?? "") || 0;
-      const tb = Date.parse(b.at ?? "") || 0;
-      if (tb !== ta) return tb - ta;
-      return (a.n ?? 0) - (b.n ?? 0);
-    });
-
-  if (consume) {
-    data.byId = {
-      ...data.byId,
-      [targetId]: {
-        at: Date.now(),
-        knownIds: active.map((n) => n?.id).filter((id) => typeof id === "string" && id),
-      },
-    };
-    writeNoteReads(project, data);
-  }
-  return newlyAdded;
-};
-
-export const formatNewNotesSinceRead = (project, targetId, newNotes) => {
-  if (!newNotes.length) return "";
-  const active = createNotes(project).read();
-  const numbers = noteNumbers(project);
-  const target = active.find((n) => n.id === targetId);
-  const targetNum = numbers.get(targetId)?.n;
-  const targetT = typeof target?.t === "number" && Number.isFinite(target.t) ? target.t : 0;
-  const targetTime =
-    typeof target?.time === "string"
-      ? target.time
-      : typeof target?.t === "number" && Number.isFinite(target.t)
-        ? `${target.t}s`
-        : "";
-  const targetRef = targetNum != null ? `#${targetNum}` : targetId;
-  const header = `new note${newNotes.length === 1 ? "" : "s"} added while you worked on ${targetRef} (closest to ${targetTime} first — check whether they supplement this fix):`;
-  const lines = newNotes.map((n) => {
-    const numStr = n.n != null ? `#${n.n} ` : "";
-    const nT = typeof n.t === "number" && Number.isFinite(n.t) ? n.t : 0;
-    const timeStr = typeof n.time === "string" ? n.time : `${nT}s`;
-    const shotStr = typeof n.shot === "number" ? ` shot ${n.shot}` : "";
-    const delta = nT - targetT;
-    const near =
-      Math.abs(delta) < 0.05
-        ? "same second"
-        : `${delta > 0 ? "+" : "-"}${Math.abs(delta).toFixed(1)}s`;
-    const raw = String(n.text ?? "")
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .join(" ");
-    const preview = raw.length > 100 ? `${raw.slice(0, 99)}…` : raw || "(no words)";
-    return `  ${numStr}${n.id} ${timeStr}${shotStr} (${near} from ${targetRef}) [${n.state}] ${preview}`;
-  });
-  return [header, ...lines].join("\n");
 };

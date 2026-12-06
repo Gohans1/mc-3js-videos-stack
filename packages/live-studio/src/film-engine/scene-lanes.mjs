@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { LIGHT_PRESET_IDS, LIGHT_PRESETS, normalizeLightsDoc } from "film-stage/lights-meta";
 import { LOOK_IDS, LOOKS } from "film-stage/looks";
+import { DEFAULT_TEXT_PRESET, PRESET_LOCKED_STYLE_KEYS } from "film-stage/titles-catalog";
 
 import { srt } from "../captions.mjs";
 import { keyRows, rowAt } from "../contract-keys.ts";
@@ -56,7 +57,7 @@ const TEXT_STYLE_KEYS = [
 
 const textStyleParams = {
   kind: { type: "string" },
-  preset: { type: "string" },
+  preset: { type: ["string", "null"] },
   x: { type: "number" },
   y: { type: "number" },
   at: { type: "array" },
@@ -452,6 +453,13 @@ export const registerSceneLanesCommands = (registry) => {
         if (params[k] !== undefined) item[k] = structuredClone(params[k]);
       }
       if (isPlainObject(params.extra)) Object.assign(item, structuredClone(params.extra));
+      const effKind = item.kind ?? (item.preset || doc.preset ? "text" : doc.defaults?.kind);
+      if (effKind === "text" && item.preset === undefined && !doc.preset && item.read !== false && !item.at) {
+        const hasLocked = PRESET_LOCKED_STYLE_KEYS.some(
+          (k) => item[k] !== undefined || doc.defaults?.[k] !== undefined,
+        );
+        item.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
+      }
       doc.items.push(item);
       doc.items.sort((a, b) => a.from - b.from || a.to - b.to);
       await ctx.write("text", got.version, doc);
@@ -490,6 +498,9 @@ export const registerSceneLanesCommands = (registry) => {
       if (params.from !== undefined) updated.from = round6(await ctx.resolveTime(params.from, params.clock));
       if (params.to !== undefined) updated.to = round6(await ctx.resolveTime(params.to, params.clock));
       if (isPlainObject(params.extra)) Object.assign(updated, structuredClone(params.extra));
+      if (updated.preset === null && !updated.kind && !doc.defaults?.kind) {
+        updated.kind = "text";
+      }
       doc.items[idx] = updated;
       await ctx.write("text", got.version, doc);
       return { changed: ["text"], result: { index: idx, item: updated } };
@@ -650,7 +661,7 @@ export const registerSceneLanesCommands = (registry) => {
       voiceMapPath: { type: "string" },
       track: { type: "number", default: 0 },
       kind: { type: "string" },
-      preset: { type: "string" },
+      preset: { type: ["string", "null"] },
       maxWords: { type: "number", default: 6 },
       maxChars: { type: "number", default: 36 },
       maxLines: { type: "number", default: 2 },
@@ -722,17 +733,25 @@ export const registerSceneLanesCommands = (registry) => {
           c.speaker !== undefined && isPlainObject(params.speakerStyles?.[c.speaker])
             ? structuredClone(params.speakerStyles[c.speaker])
             : null;
-        return {
+        const entry = {
           ...(params.style ? structuredClone(params.style) : {}),
           ...spStyle,
           ...(params.kind ? { kind: params.kind } : !hasInherited && !spStyle?.kind ? { kind: "text" } : {}),
-          ...(params.preset ? { preset: params.preset } : {}),
+          ...(params.preset !== undefined ? { preset: params.preset } : {}),
           track: params.track,
           from: c.from,
           to: c.to,
           text: c.text,
           ...(c.speaker !== undefined ? { speaker: c.speaker } : {}),
         };
+        const effKind = entry.kind ?? (entry.preset || doc.preset ? "text" : doc.defaults?.kind);
+        if (effKind === "text" && entry.preset === undefined && !doc.preset && entry.read !== false && !entry.at) {
+          const hasLocked = PRESET_LOCKED_STYLE_KEYS.some(
+            (k) => entry[k] !== undefined || doc.defaults?.[k] !== undefined,
+          );
+          entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
+        }
+        return entry;
       });
       const baseItems = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)
@@ -750,12 +769,13 @@ export const registerSceneLanesCommands = (registry) => {
     effect: "write",
     params: {
       defaults: { type: "object" },
-      preset: { type: "string" },
+      preset: { type: ["string", "null"] },
     },
     async run(params, ctx) {
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
-      if (params.preset !== undefined) doc.preset = params.preset;
+      if (params.preset === null) delete doc.preset;
+      else if (params.preset !== undefined) doc.preset = params.preset;
       if (params.defaults !== undefined) {
         doc.defaults = deepMerge(doc.defaults ?? {}, params.defaults);
       }
@@ -828,7 +848,7 @@ export const registerSceneLanesCommands = (registry) => {
       srt: { type: "string" },
       track: { type: "number", default: 0 },
       kind: { type: "string" },
-      preset: { type: "string" },
+      preset: { type: ["string", "null"] },
       replace: { type: "boolean", default: false },
       style: { type: "object" },
     },
@@ -841,15 +861,25 @@ export const registerSceneLanesCommands = (registry) => {
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
       const hasInherited = Boolean(doc.preset || doc.defaults?.kind || params.preset || params.kind);
-      const created = parsed.map((c) => ({
-        ...(params.style ? structuredClone(params.style) : {}),
-        ...(params.kind ? { kind: params.kind } : !hasInherited ? { kind: "text" } : {}),
-        ...(params.preset ? { preset: params.preset } : {}),
-        track: params.track,
-        from: c.from,
-        to: c.to,
-        text: c.text,
-      }));
+      const created = parsed.map((c) => {
+        const entry = {
+          ...(params.style ? structuredClone(params.style) : {}),
+          ...(params.kind ? { kind: params.kind } : !hasInherited ? { kind: "text" } : {}),
+          ...(params.preset !== undefined ? { preset: params.preset } : {}),
+          track: params.track,
+          from: c.from,
+          to: c.to,
+          text: c.text,
+        };
+        const effKind = entry.kind ?? (entry.preset || doc.preset ? "text" : doc.defaults?.kind);
+        if (effKind === "text" && entry.preset === undefined && !doc.preset && entry.read !== false && !entry.at) {
+          const hasLocked = PRESET_LOCKED_STYLE_KEYS.some(
+            (k) => entry[k] !== undefined || doc.defaults?.[k] !== undefined,
+          );
+          entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
+        }
+        return entry;
+      });
       const base = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)
         : (doc.items ?? []);
@@ -927,7 +957,7 @@ export const registerSceneLanesCommands = (registry) => {
       id: { type: "string" },
       cut: { type: "boolean" },
       ease: { type: ["string", "array"] },
-      preset: { type: "string" },
+      preset: { type: ["string", "null"] },
       target: { type: "array" },
       key: { type: "object" },
       fill: { type: "object" },
@@ -979,7 +1009,7 @@ export const registerSceneLanesCommands = (registry) => {
       t: { type: "time" },
       cut: { type: "boolean" },
       ease: { type: ["string", "array"] },
-      preset: { type: "string" },
+      preset: { type: ["string", "null"] },
       target: { type: "array" },
       key: { type: "object" },
       fill: { type: "object" },

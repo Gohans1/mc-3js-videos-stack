@@ -426,6 +426,7 @@ test("qc text checks visible title size and actual reading time without a render
     writeFileSync(
       join(dir, "src/timeline/text.json"),
       JSON.stringify({
+        preset: "zack-d-films",
         items: [
           { kind: "text", from: 0, to: 2, size: 28, text: "Read this caption" },
           { kind: "text", from: 0, to: 2, size: 16, text: "A label", read: false },

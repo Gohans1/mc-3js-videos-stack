@@ -65,7 +65,12 @@ function Root({
 }) {
   const baseId = useId();
   const tabsRef = useRef(new Map<string, HTMLButtonElement>());
+  const tabRectsRef = useRef(
+    new Map<string, { left: number; top: number; width: number; height: number }>(),
+  );
   const listElRef = useRef<HTMLDivElement | null>(null);
+  const listOverflowsRef = useRef(false);
+  const listWidthRef = useRef(0);
   const indicatorElRef = useRef<HTMLSpanElement | null>(null);
   const roRef = useRef<ResizeObserver | null>(null);
   const valueRef = useRef(value);
@@ -98,18 +103,23 @@ function Root({
     );
   }, []);
 
-  const syncIndicator = useCallback(() => {
+  const syncIndicator = useCallback((refresh = false) => {
     const ind = indicatorElRef.current;
     const list = listElRef.current;
     if (!ind || !list) return;
     const curVal = valueRef.current;
     const active = curVal !== null ? tabsRef.current.get(curVal) : undefined;
-    if (!active) {
+    if (!active || curVal === null) {
       ind.hidden = true;
       wasHiddenRef.current = true;
       return;
     }
-    const { left, top, width, height } = measureRelative(active, list);
+    let rect = refresh ? undefined : tabRectsRef.current.get(curVal);
+    if (!rect) {
+      rect = measureRelative(active, list);
+      if (rect.width > 0 && rect.height > 0) tabRectsRef.current.set(curVal, rect);
+    }
+    const { left, top, width, height } = rect;
     if (width <= 0 || height <= 0) {
       ind.hidden = true;
       wasHiddenRef.current = true;
@@ -141,15 +151,21 @@ function Root({
       mountedRef.current = true;
       if (typeof ResizeObserver !== "undefined") return;
     }
-    syncIndicator();
+    syncIndicator(typeof ResizeObserver === "undefined");
   }, [value, syncIndicator, syncTabStop]);
 
   useEffect(() => {
-    if (prevValueRef.current !== value && value !== null) {
+    if (prevValueRef.current !== value && value !== null && listOverflowsRef.current) {
       const list = listElRef.current;
-      const active = tabsRef.current.get(value);
-      if (list && active && list.scrollWidth > list.clientWidth) {
-        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const rect = tabRectsRef.current.get(value);
+      if (list && rect) {
+        const sl = list.scrollLeft;
+        const cw = listWidthRef.current;
+        if (rect.left < sl || rect.left + rect.width > sl + cw) {
+          tabsRef.current.get(value)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      } else {
+        tabsRef.current.get(value)?.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
     }
     prevValueRef.current = value;
@@ -158,7 +174,17 @@ function Root({
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      syncIndicator();
+      const list = listElRef.current;
+      if (list) {
+        const cw = list.clientWidth;
+        listWidthRef.current = cw;
+        listOverflowsRef.current = list.scrollWidth > cw;
+        for (const [k, el] of tabsRef.current) {
+          const r = measureRelative(el, list);
+          if (r.width > 0 && r.height > 0) tabRectsRef.current.set(k, r);
+        }
+      }
+      syncIndicator(false);
     });
     roRef.current = ro;
     if (listElRef.current) ro.observe(listElRef.current);
@@ -178,17 +204,19 @@ function Root({
       if (el) {
         tabsRef.current.set(v, el);
         if (prev !== el) {
+          tabRectsRef.current.delete(v);
           roRef.current?.observe(el);
           if (mountedRef.current) {
             syncTabStop();
-            syncIndicator();
+            syncIndicator(true);
           }
         }
       } else if (prev) {
         tabsRef.current.delete(v);
+        tabRectsRef.current.delete(v);
         if (mountedRef.current) {
           syncTabStop();
-          syncIndicator();
+          syncIndicator(false);
         }
       }
     },

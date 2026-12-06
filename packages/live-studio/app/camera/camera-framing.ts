@@ -2,6 +2,7 @@ import { mmOf, SHOT_SIZES, type ShotSize } from "film-kit/lens";
 import { dollyZoom, fitBoxFrame, rigFov } from "film-stage/camera";
 import { Box3, Vector3 } from "three";
 
+import { pairOf } from "../../render/target";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { together } from "../core/doc";
 import { DURATION } from "../core/filmMeta";
@@ -222,7 +223,10 @@ const endOfOccurrence = (key: CamKey) => {
 
 export const cameraFitTargets = () => {
   const targets = new Map<string, import("three").Object3D[]>();
-  for (const [object, name] of S.tools?.objects ?? []) targets.set(name, [object]);
+  for (const entry of S.tools?.objects ?? []) {
+    const [object, name] = pairOf(entry);
+    targets.set(name, [object]);
+  }
   for (const target of S.tools?.targets ?? []) targets.set(target.title, target.objects);
   return targets;
 };

@@ -60,10 +60,25 @@ export const nameOf = (k: Key) => {
     if (typeof k[f] === "string") return k[f] as string;
   return "";
 };
+const sameField = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  return equalJson(a, b);
+};
 export const same = (a: Key, b: Key) => {
-  const { t: _, ...x } = a,
-    { t: __, ...y } = b;
-  return JSON.stringify(x) === JSON.stringify(y);
+  if (a === b) return true;
+  let countA = 0;
+  for (const k in a) {
+    if (k === "t" || a[k] === undefined) continue;
+    countA++;
+    if (!sameField(a[k], b[k])) return false;
+  }
+  let countB = 0;
+  for (const k in b) {
+    if (k === "t" || b[k] === undefined) continue;
+    countB++;
+  }
+  return countA === countB;
 };
 
 const FOLD = "keysFolded";
@@ -244,6 +259,7 @@ const ensureFiles = () => {
         doc: createTimedDoc<object>(`keys/${f}`, {
           label: x.file.split("/").pop()!,
           recoveryKey: `studio.draft:keys/${f}`,
+          draftKey: `key-file:${x.file}`,
           changed: (previous) => changed(f, previous),
           received: (before, after) => {
             if (!get().aiActivity) return;
@@ -345,6 +361,16 @@ export const shift = (refs: KeyRef[], d: number, change = editRefs) => {
 export const preview = (refs: KeyRef[], change: (r: KeyRef, ks: Key[]) => void) => {
   for (const f of new Set(refs.map((r) => r.f)))
     files[f].doc.preview((data) => {
+      for (const r of refs.filter((x) => x.f === f)) change(r, listAt(data, r.path));
+    });
+};
+export const previewFrom = (
+  snaps: string[],
+  refs: KeyRef[],
+  change: (r: KeyRef, ks: Key[]) => void,
+) => {
+  for (const f of new Set(refs.map((r) => r.f)))
+    files[f].doc.previewFrom(snaps[f], (data) => {
       for (const r of refs.filter((x) => x.f === f)) change(r, listAt(data, r.path));
     });
 };

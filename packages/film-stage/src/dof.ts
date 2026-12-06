@@ -31,6 +31,10 @@ export function makeDof(
   composer.addPass(pass);
   pass.enabled = false;
 
+  let lastCamera: Camera | null = camera;
+  let lastNear = (camera as { near?: number }).near;
+  let lastFar = (camera as { far?: number }).far;
+
   const update = ({ fstop = 0, focusDistance = 3, mm = 50, widthPx, heightPx }: DofUpdate = {}) => {
     if (!(fstop > 0) || !Number.isFinite(fstop)) {
       effect.bokehScale = 0;
@@ -41,7 +45,14 @@ export function makeDof(
     // the CoC shader shares the camera's matrices but copied its near and far once, at construction; a rig that sets them
     // per frame (projectCamera) would otherwise have every depth read back at the wrong distance and blur the focus plane
     const activeCamera = (effect as unknown as { camera?: Camera }).camera ?? camera;
-    effect.cocMaterial.adoptCameraSettings(activeCamera);
+    const camNear = (activeCamera as { near?: number }).near;
+    const camFar = (activeCamera as { far?: number }).far;
+    if (activeCamera !== lastCamera || camNear !== lastNear || camFar !== lastFar) {
+      effect.cocMaterial.adoptCameraSettings(activeCamera);
+      lastCamera = activeCamera;
+      lastNear = camNear;
+      lastFar = camFar;
+    }
     effect.cocMaterial.focusDistance = p.focusDistance;
     effect.cocMaterial.focusRange = p.focusRange;
     effect.bokehScale = p.bokehScale;

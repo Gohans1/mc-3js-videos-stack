@@ -477,7 +477,8 @@ describe("useVanillaFog", () => {
     expect(ownPatched).toBe(1);
     expect(shader.fragmentShader).not.toContain("#include <fog_fragment>");
     expect(shader.fragmentShader).toContain("mcFog");
-    expect(shader.vertexShader).toContain("vMcFogPos");
+    expect(shader.vertexShader).toContain("vMcFogDistances = vec2(length(mcFogPos)");
+    expect(shader.fragmentShader).toContain("mcLinearFog(vMcFogDistances.x");
     expect(shader.uniforms.mcFog).toBe(sky.fogUniforms.mcFog);
     expect(own.customProgramCacheKey()).toContain("mc-vanilla-fog");
     sky.dispose();

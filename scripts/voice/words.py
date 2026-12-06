@@ -107,7 +107,7 @@ def _lang_from_edit_json(audio_path: Path) -> str | None:
     if not edit_file.is_file():
         return None
     try:
-        takes = json.loads(edit_file.read_text(encoding="utf-8")).get("takes")
+        takes = json.loads(edit_file.read_text(encoding="utf-8-sig")).get("takes")
     except Exception:
         return None
     if not isinstance(takes, list):

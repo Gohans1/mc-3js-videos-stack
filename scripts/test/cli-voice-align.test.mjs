@@ -364,12 +364,12 @@ describe("voice:align CLI contract & preflight", () => {
     const wf = `${audio}.words.json`;
     writeFileSync(
       wf,
-      JSON.stringify({
+      `\uFEFF${JSON.stringify({
         text: "hello",
         dur: 0.5,
         pitch_p10_p90_st: [0, 0],
         words: [{ w: "hello", s: 0.05, e: 0.4 }],
-      }),
+      })}`,
       "utf8",
     );
     const tAudio = new Date("2025-01-01T00:00:00Z");

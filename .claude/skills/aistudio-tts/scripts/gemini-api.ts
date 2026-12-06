@@ -31,13 +31,64 @@ const MAX_AUDIO_BASE64_CHARS = Math.ceil((MAX_AUDIO_BYTES * 4) / 3) + 64;
 const MAX_COOLDOWN_MS = 3_600_000;
 const DEFAULT_COOLDOWN_MS = 60_000;
 const DEFAULT_CAPACITY_RETRY_MS = 2_000;
+const DEFAULT_PAYLOAD_QPS_RETRY_MS = 2_500;
+const DEFAULT_MAX_SHARED_RETRIES = 4;
+const DEFAULT_JITTER_RATIO = 0.15;
 const SECRET_KEY_RE = /\b(?:AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9._-]{20,})/g;
+const IDENTICAL_PAYLOAD_QPS_RE =
+  /(?:identical\s+or\s+near-identical\s+request\s+payloads|qps\s+limit\s+for\s+identical)/i;
 
 function redactSecrets(text: string): string {
   return text.replace(SECRET_KEY_RE, "[redacted-api-key]");
 }
 
+export function isIdenticalPayloadQpsError(text: string): boolean {
+  return IDENTICAL_PAYLOAD_QPS_RE.test(text);
+}
+
+export type GeminiApiFallbackReason = "payload_qps" | "rate" | "capacity" | "auth";
+
+export class GeminiApiFallbackableError extends StepError {
+  readonly reason: GeminiApiFallbackReason;
+
+  constructor(reason: GeminiApiFallbackReason, message: string) {
+    super(message);
+    this.name = "GeminiApiFallbackableError";
+    this.reason = reason;
+  }
+}
+
+class InteractionsApiHttpError extends GeminiApiHttpError {
+  readonly payloadQps: boolean;
+
+  constructor(
+    opts: ConstructorParameters<typeof GeminiApiHttpError>[0] & { payloadQps?: boolean },
+  ) {
+    super(opts);
+    this.name = "InteractionsApiHttpError";
+    this.payloadQps = Boolean(opts.payloadQps);
+  }
+}
+
+function isPayloadQpsHttpError(err: GeminiApiHttpError): boolean {
+  return err instanceof InteractionsApiHttpError && err.payloadQps;
+}
+
+function computeSharedBackoffMs(
+  baseMs: number,
+  retryIndex: number,
+  capMs: number,
+  jitterRatio: number,
+): number {
+  const scaled = Math.min(capMs, Math.round(baseMs * 2 ** Math.max(0, retryIndex - 1)));
+  if (jitterRatio <= 0) return scaled;
+  const jitter = 1 + (Math.random() * 2 - 1) * jitterRatio;
+  const minMs = Math.min(1_000, capMs);
+  return Math.min(capMs, Math.max(minMs, Math.round(scaled * jitter)));
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type SleepLike = (ms: number) => Promise<void>;
 
 export interface InteractionsPayload {
   model: string;
@@ -77,7 +128,10 @@ export interface GeminiApiRequestOptions {
   deadlineMs?: number;
   switchDelayMs?: number;
   roundWaitCapMs?: number;
+  maxSharedRetries?: number;
+  jitterRatio?: number;
   fetchImpl?: FetchLike;
+  sleepImpl?: SleepLike;
 }
 
 export interface GeminiApiSpeakOptions extends GeminiApiRequestOptions {
@@ -367,14 +421,22 @@ async function readApiHttpError(
   } catch {}
   const safeSummary = redactSecrets(summary);
   const kind = classifyInteractionsError(res.status, parsed, reason || summary, phase);
-  const defaultRetryMs = kind === "capacity" ? DEFAULT_CAPACITY_RETRY_MS : DEFAULT_COOLDOWN_MS;
-  return new GeminiApiHttpError({
+  const payloadQps =
+    kind === "rate" &&
+    isIdenticalPayloadQpsError(`${parsed?.error?.message ?? ""} ${reason} ${rawText}`);
+  const defaultRetryMs = payloadQps
+    ? DEFAULT_PAYLOAD_QPS_RETRY_MS
+    : kind === "capacity"
+      ? DEFAULT_CAPACITY_RETRY_MS
+      : DEFAULT_COOLDOWN_MS;
+  return new InteractionsApiHttpError({
     message: `${prefix}: ${safeSummary}`,
     status: res.status,
     kind,
     summary: safeSummary,
     retryAfterMs: parseInteractionsRetryAfterMs(res.headers, parsed, rawText, defaultRetryMs),
     phase,
+    payloadQps,
   });
 }
 
@@ -390,6 +452,16 @@ function networkError(err: unknown, phase: GeminiApiPhase): GeminiApiHttpError {
   });
 }
 
+function toFallbackableStepError(err: GeminiApiHttpError): StepError {
+  if (isPayloadQpsHttpError(err)) {
+    return new GeminiApiFallbackableError("payload_qps", err.message);
+  }
+  if (err.kind === "rate") return new GeminiApiFallbackableError("rate", err.message);
+  if (err.kind === "capacity") return new GeminiApiFallbackableError("capacity", err.message);
+  if (err.kind === "dead") return new GeminiApiFallbackableError("auth", err.message);
+  return new StepError(err.message);
+}
+
 async function executeWithKeyPool<T>(
   opts: GeminiApiRequestOptions,
   phase: GeminiApiPhase,
@@ -402,13 +474,22 @@ async function executeWithKeyPool<T>(
       : 2;
   const switchDelayMs = opts.switchDelayMs ?? 150;
   const roundWaitCapMs = opts.roundWaitCapMs ?? 65_000;
+  const maxSharedRetries =
+    typeof opts.maxSharedRetries === "number" && Number.isFinite(opts.maxSharedRetries)
+      ? Math.max(0, Math.trunc(opts.maxSharedRetries))
+      : DEFAULT_MAX_SHARED_RETRIES;
+  const jitterRatio =
+    typeof opts.jitterRatio === "number" && Number.isFinite(opts.jitterRatio)
+      ? Math.min(0.5, Math.max(0, opts.jitterRatio))
+      : DEFAULT_JITTER_RATIO;
+  const sleepFn: SleepLike = opts.sleepImpl ?? ((ms) => Bun.sleep(ms));
   const deadlineMs = opts.deadlineMs ?? Math.max(timeoutMs * 2, 600_000);
   const stopAt = Date.now() + deadlineMs;
   const makeSignal = () =>
     AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, Math.max(1, stopAt - Date.now()))));
   const pause = async (ms: number) => {
     const remaining = Math.min(ms, stopAt - Date.now());
-    if (remaining > 0) await Bun.sleep(remaining);
+    if (remaining > 0) await sleepFn(remaining);
   };
 
   const explicit = opts.apiKey?.trim();
@@ -432,11 +513,13 @@ async function executeWithKeyPool<T>(
         .map((v) => v?.trim() ?? "")
         .find(Boolean);
     if (!singleKey) {
-      throw new StepError(
+      throw new GeminiApiFallbackableError(
+        "auth",
         "Gemini API auth failed: no usable API key configured (add keys to ~/.config/gmn/config.json or set GEMINI_API_KEY).",
       );
     }
     let lastError: unknown;
+    let sharedFailures = 0;
     for (let attempt = 0; attempt < rounds; attempt++) {
       try {
         const data = await runWithKey({ apiKey: singleKey, keyLabel: null, signal: makeSignal() });
@@ -448,31 +531,56 @@ async function executeWithKeyPool<T>(
           (err.kind !== "rate" && err.kind !== "capacity") ||
           attempt + 1 >= rounds
         ) {
-          throw err instanceof GeminiApiHttpError ? new StepError(err.message) : err;
+          throw err instanceof GeminiApiHttpError ? toFallbackableStepError(err) : err;
+        }
+        const payloadQps = isPayloadQpsHttpError(err);
+        if (payloadQps || err.kind === "capacity") {
+          sharedFailures++;
+          if (sharedFailures > maxSharedRetries) {
+            throw toFallbackableStepError(err);
+          }
+          const waitMs = computeSharedBackoffMs(
+            err.retryAfterMs,
+            sharedFailures,
+            roundWaitCapMs,
+            jitterRatio,
+          );
+          if (Date.now() + waitMs >= stopAt) throw toFallbackableStepError(err);
+          const tag = payloadQps ? "identical-payload QPS limit" : err.summary;
+          console.error(`[gemini-api-tts] ${tag}; backing off ${(waitMs / 1000).toFixed(1)}s`);
+          await pause(waitMs);
+          continue;
         }
         if (err.kind === "rate" && err.retryAfterMs > roundWaitCapMs) {
-          throw new StepError(err.message);
+          throw toFallbackableStepError(err);
         }
         const waitMs = Math.min(err.retryAfterMs, roundWaitCapMs);
-        if (Date.now() + waitMs >= stopAt) throw new StepError(err.message);
+        if (Date.now() + waitMs >= stopAt) throw toFallbackableStepError(err);
         console.error(`[gemini-api-tts] ${err.summary}; retrying in ${Math.ceil(waitMs / 1000)}s`);
         await pause(waitMs);
       }
     }
-    throw lastError instanceof Error ? new StepError(lastError.message) : lastError;
+    throw lastError instanceof GeminiApiHttpError
+      ? toFallbackableStepError(lastError)
+      : lastError instanceof Error
+        ? new StepError(lastError.message)
+        : lastError;
   }
 
   const inFlight = getInFlightLabels(pool.statePath);
   const failures: Array<{
     label: string;
-    kind: Exclude<GeminiErrorKind, "other">;
+    kind: Exclude<GeminiErrorKind, "other"> | "payload_qps";
     summary: string;
   }> = [];
   let outOfTime = false;
+  let sharedFailures = 0;
+  let sharedExhausted = false;
 
   for (let round = 0; round < rounds; round++) {
     let attempted = 0;
     let sawOtherThanModel = false;
+    let sleptAfterSharedError = false;
     const triedThisRound = new Set<string>();
 
     while (true) {
@@ -511,8 +619,61 @@ async function executeWithKeyPool<T>(
         if (err.kind === "other") {
           throw new StepError(err.message);
         }
-        recordKeyFailure(pool.statePath, nextKey.label, err.kind, err.summary, err.retryAfterMs);
-        failures.push({ label: nextKey.label, kind: err.kind, summary: err.summary });
+        const payloadQps = isPayloadQpsHttpError(err);
+        if (!payloadQps) {
+          recordKeyFailure(pool.statePath, nextKey.label, err.kind, err.summary, err.retryAfterMs);
+        }
+        failures.push({
+          label: nextKey.label,
+          kind: payloadQps ? "payload_qps" : err.kind,
+          summary: err.summary,
+        });
+        if (err.kind !== "model") sawOtherThanModel = true;
+
+        if (payloadQps || err.kind === "capacity") {
+          sharedFailures++;
+          if (sharedFailures > maxSharedRetries) {
+            sharedExhausted = true;
+            break;
+          }
+          const latestState = loadGmnState(pool.statePath);
+          const checkNow = Date.now();
+          const hasUntriedReadyKey = pool.keys.some(
+            (k) =>
+              !triedThisRound.has(k.label) &&
+              !latestState.dead[k.label] &&
+              (latestState.until[k.label] ?? 0) <= checkNow,
+          );
+          const hasAnotherAttempt = hasUntriedReadyKey || round + 1 < rounds;
+          if (!hasAnotherAttempt) {
+            sharedExhausted = true;
+            break;
+          }
+          const waitMs = computeSharedBackoffMs(
+            err.retryAfterMs,
+            sharedFailures,
+            roundWaitCapMs,
+            jitterRatio,
+          );
+          if (Date.now() + waitMs >= stopAt) {
+            outOfTime = true;
+            break;
+          }
+          if (payloadQps) {
+            console.error(
+              `[gemini-api-tts] identical-payload QPS limit on key "${nextKey.label}" (key kept warm); backing off ${(waitMs / 1000).toFixed(1)}s (retry ${sharedFailures}/${maxSharedRetries})`,
+            );
+          } else {
+            console.error(
+              `[gemini-api-tts] key "${nextKey.label}" -> ${err.summary}; backing off ${(waitMs / 1000).toFixed(1)}s (retry ${sharedFailures}/${maxSharedRetries})`,
+            );
+          }
+          await pause(waitMs);
+          sleptAfterSharedError = true;
+          continue;
+        }
+
+        sleptAfterSharedError = false;
         if (err.kind === "dead") {
           console.error(
             `[gemini-api-tts] key "${nextKey.label}" disabled permanently: ${err.summary}`,
@@ -524,8 +685,7 @@ async function executeWithKeyPool<T>(
         } else {
           console.error(`[gemini-api-tts] key "${nextKey.label}" -> ${err.summary}; switching key`);
         }
-        if (err.kind !== "model") sawOtherThanModel = true;
-        if ((err.kind === "rate" || err.kind === "capacity") && switchDelayMs > 0) {
+        if (err.kind === "rate" && switchDelayMs > 0) {
           await pause(switchDelayMs);
         }
       } finally {
@@ -533,17 +693,23 @@ async function executeWithKeyPool<T>(
       }
     }
 
-    if (outOfTime) break;
+    if (outOfTime || sharedExhausted) break;
     const state = loadGmnState(pool.statePath);
     const alive = pool.keys.filter((k) => !state.dead[k.label]);
     if (alive.length === 0) {
       const labels = pool.keys.map((k) => k.label).join(", ");
-      throw new StepError(`Gemini API auth failed: all keys in pool are disabled (${labels})`);
+      throw new GeminiApiFallbackableError(
+        "auth",
+        `Gemini API auth failed: all keys in pool are disabled (${labels})`,
+      );
     }
     if (attempted > 0 && !sawOtherThanModel) break;
     if (round + 1 < rounds) {
       const now = Date.now();
       const soonest = Math.min(...alive.map((k) => state.until[k.label] ?? 0));
+      if (soonest <= now && sleptAfterSharedError) {
+        continue;
+      }
       const neededMs = soonest > now ? soonest - now + 200 : 2_000;
       if (soonest > now && neededMs > roundWaitCapMs) break;
       if (Date.now() + neededMs >= stopAt) {
@@ -558,7 +724,10 @@ async function executeWithKeyPool<T>(
   }
 
   if (outOfTime) {
-    throw new StepError(`Gemini API unavailable: request deadline reached during ${phase}.`);
+    throw new GeminiApiFallbackableError(
+      "capacity",
+      `Gemini API unavailable: request deadline reached during ${phase}.`,
+    );
   }
   const finalState = loadGmnState(pool.statePath);
   const aliveRemaining = pool.keys.filter((k) => !finalState.dead[k.label]);
@@ -570,8 +739,19 @@ async function executeWithKeyPool<T>(
       .join("; ");
 
   if (aliveRemaining.length === 0) {
-    throw new StepError(
+    throw new GeminiApiFallbackableError(
+      "auth",
       `Gemini API auth failed: all keys in pool are disabled (${tail(failures)})`,
+    );
+  }
+  if (
+    activeFailures.length > 0 &&
+    activeFailures.at(-1)?.kind === "payload_qps" &&
+    activeFailures.every((f) => f.kind === "payload_qps" || f.kind === "capacity")
+  ) {
+    throw new GeminiApiFallbackableError(
+      "payload_qps",
+      `Gemini API identical-payload QPS limit persisted after ${activeFailures.length} attempt(s) (use --backend auto or --backend web for repeated identical text): ${tail(activeFailures)}`,
     );
   }
   const now = Date.now();
@@ -584,11 +764,16 @@ async function executeWithKeyPool<T>(
     const waitSec = soonest > now ? Math.max(1, Math.ceil((soonest - now) / 1000)) : 0;
     const waitNote = waitSec > 0 ? ` (next key frees in ~${waitSec}s)` : "";
     const detail = activeFailures.length ? `: ${tail(activeFailures)}` : "";
-    throw new StepError(
+    throw new GeminiApiFallbackableError(
+      "rate",
       `Gemini API rate limit: every alive key is cooling down or throttled${waitNote}${detail}`,
     );
   }
-  throw new StepError(`Gemini API unavailable: every alive key failed: ${tail(activeFailures)}`);
+  const allModelErrors =
+    activeFailures.length > 0 && activeFailures.every((f) => f.kind === "model");
+  const msg = `Gemini API unavailable: every alive key failed: ${tail(activeFailures)}`;
+  if (allModelErrors) throw new StepError(msg);
+  throw new GeminiApiFallbackableError("capacity", msg);
 }
 
 export async function renderGeminiApiSpeech(
@@ -804,4 +989,146 @@ export async function listGeminiApiVoices(opts: GeminiApiVoiceListOptions = {}):
     hasMore: Boolean(nextPageToken),
     keyLabel,
   };
+}
+
+export interface WebTakeResult {
+  path: string;
+  bytes: number;
+  duration: number;
+}
+
+export interface AutoTakeResult extends WebTakeResult {
+  backend: "api" | "web";
+  model: string;
+  keyLabel: string | null;
+  usage?: GeminiApiUsage;
+}
+
+function hasApiVoicesForScene(scene: Scene): boolean {
+  const voice1 = scene.voices?.[0]?.trim();
+  const voice2 = scene.voices?.[1]?.trim();
+  if (!voice1) return false;
+  if (scene.blocks.length >= 2 && !voice2) return false;
+  return true;
+}
+
+function hasApiVoicesForManifest(manifest: BatchManifest): boolean {
+  const voice1 = manifest.voices?.[0]?.trim();
+  const voice2 = manifest.voices?.[1]?.trim();
+  if (!voice1) return false;
+  if (manifest.takes.some((t) => t.blocks.length >= 2) && !voice2) return false;
+  return true;
+}
+
+export async function executeAutoSpeak(
+  scene: Scene,
+  opts: GeminiApiSpeakOptions,
+  runWeb: (scene: Scene) => Promise<WebTakeResult>,
+): Promise<AutoTakeResult> {
+  const model = assertAllowedModel(opts.model ?? DEFAULT_MODEL);
+  const force = Boolean(opts.force);
+  const destination = resolve(opts.out);
+  if (!force && existsSync(destination)) {
+    throw new InputError(
+      `Output already exists: ${opts.out}. Use a new take path or pass --force.`,
+    );
+  }
+  if (!hasApiVoicesForScene(scene)) {
+    console.error("[aistudio-tts] scene omits explicit API voices; using --backend web");
+    const web = await runWeb(scene);
+    return { ...web, backend: "web", model, keyLabel: null };
+  }
+  buildInteractionsPayload(scene, model);
+  try {
+    const saved = await speakGeminiApi(scene, { ...opts, model });
+    return { ...saved, backend: "api" };
+  } catch (err) {
+    if (!(err instanceof GeminiApiFallbackableError)) throw err;
+    console.error(
+      `[aistudio-tts] Gemini API failed (${err.message}); falling back to --backend web`,
+    );
+    const web = await runWeb(scene);
+    return { ...web, backend: "web", model, keyLabel: null };
+  }
+}
+
+export async function executeAutoBatch(
+  manifest: BatchManifest,
+  opts: GeminiApiRequestOptions & { force?: boolean },
+  runWeb: (remainingManifest: BatchManifest) => Promise<Array<{ index: number } & WebTakeResult>>,
+): Promise<{ model: string; takes: Array<{ index: number } & AutoTakeResult> }> {
+  const model = assertAllowedModel(opts.model ?? DEFAULT_MODEL);
+  const force = Boolean(opts.force);
+  const canTryApi = hasApiVoicesForManifest(manifest);
+  const scenes: Array<{ out: string; scene: Scene }> = manifest.takes.map((take) => {
+    const destination = resolve(take.out);
+    if (!force && existsSync(destination)) {
+      throw new InputError(
+        `Output already exists: ${take.out}. Use new take paths or pass --force.`,
+      );
+    }
+    const temperature = take.temperature ?? manifest.temperature;
+    const scene: Scene = {
+      ...(temperature !== undefined ? { temperature } : {}),
+      ...(manifest.voices ? { voices: manifest.voices } : {}),
+      blocks: take.blocks,
+    };
+    if (canTryApi) buildInteractionsPayload(scene, model);
+    return { out: take.out, scene };
+  });
+
+  if (!canTryApi) {
+    console.error("[aistudio-tts] manifest omits explicit API voices; using --backend web");
+    const webTakes = await runWeb(manifest);
+    return {
+      model,
+      takes: webTakes.map((t, i) => ({
+        index: i + 1,
+        path: t.path,
+        bytes: t.bytes,
+        duration: t.duration,
+        backend: "web",
+        model,
+        keyLabel: null,
+      })),
+    };
+  }
+
+  const takes: Array<{ index: number } & AutoTakeResult> = [];
+  for (const [idx, item] of scenes.entries()) {
+    try {
+      const saved = await speakGeminiApi(item.scene, { ...opts, model, out: item.out, force });
+      takes.push({ index: idx + 1, ...saved, backend: "api" });
+      const usageNote = saved.usage
+        ? `, ${saved.usage.inputTokens} in / ${saved.usage.outputTokens} out tok`
+        : "";
+      console.error(
+        `  [take ${idx + 1}/${scenes.length}] ${saved.path} (${saved.duration.toFixed(2)} s, backend=api, key=${saved.keyLabel ?? "env"}${usageNote})`,
+      );
+    } catch (err) {
+      if (!(err instanceof GeminiApiFallbackableError)) throw err;
+      const remainingManifest: BatchManifest = {
+        ...(manifest.temperature !== undefined ? { temperature: manifest.temperature } : {}),
+        ...(manifest.voices !== undefined ? { voices: manifest.voices } : {}),
+        takes: manifest.takes.slice(idx),
+      };
+      console.error(
+        `[aistudio-tts] Gemini API failed on take ${idx + 1}/${scenes.length} (${err.message}); falling back to --backend web for remaining ${remainingManifest.takes.length} take(s)`,
+      );
+      const webTakes = await runWeb(remainingManifest);
+      for (const [webIdx, saved] of webTakes.entries()) {
+        takes.push({
+          index: idx + webIdx + 1,
+          path: saved.path,
+          bytes: saved.bytes,
+          duration: saved.duration,
+          backend: "web",
+          model,
+          keyLabel: null,
+        });
+      }
+      break;
+    }
+  }
+  return { model, takes };
 }

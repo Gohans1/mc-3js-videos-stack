@@ -1,17 +1,22 @@
+import { timing, timingClock } from "../../src/timing-state.mjs";
+import { freezeRange } from "../../src/timing.mjs";
 import * as cam from "../camera/cam";
 import * as layers from "../camera/layers";
-import { DURATION } from "../core/filmMeta";
+import { together } from "../core/doc";
 import { transitionSelection } from "../core/selection";
 import { S } from "../core/state";
 import { get, say, set } from "../core/store";
-import { r3 } from "../core/time";
+import { FPS, r3 } from "../core/time";
 import * as keys from "../keys/keys";
 import { type KeyRef } from "../keys/slice";
+import { seekExact } from "../playback/transport";
 import { type ClipRef } from "../sound/slice";
 import * as sound from "../sound/sound";
 import { same, shiftRoom } from "../sound/tracks";
 import * as text from "../text/text";
 import { boxPick, type ClientRect } from "./rowbox";
+import { keepNudgeView } from "./timeline";
+import { relocateFreeze } from "./timing";
 
 export interface Across {
   layers: string[];
@@ -167,13 +172,10 @@ const MOVERS: { [K in Kind]: (refs: Across[K]) => Mover } = {
     commit: (d) => keys.editKeys(refs, shiftKeys(d)),
   }),
   clips: (refs) => {
-    const starts = refs.map((r) => sound.span(r)[0]),
-      [lo, hi] = shiftRoom(sound.lanes!, refs, sound.span);
+    const [lo, hi] = shiftRoom(sound.lanes!, refs, sound.span),
+      [earliest, latest] = sound.clipMoveLimits(sound.lanes!, refs);
     return {
-      room: [
-        Math.max(lo, -Math.min(...starts)),
-        Math.min(hi, DURATION - 0.05 - Math.max(...starts)),
-      ],
+      room: [Math.max(lo, earliest), Math.min(hi, latest)],
       snap: sound.snapshot(),
       restore: (s) => sound.restore(s as string),
       preview: (d) => sound.preview(shiftClips(refs, d)),
@@ -188,24 +190,26 @@ export type Along = {
   restore: () => void;
   commit: (d: number) => void;
 };
-export const alongWith = (kind: Kind): Along | null => {
+export const alongWith = (kind?: Kind): Along | null => {
   const raw = picked(),
     p = {
       ...raw,
       layers: raw.layers.filter((id) => !layers.layerLocked(id)),
       text: raw.text.filter((i) => !text.locked(i)),
-    },
-    clips = p.clips.filter((c) => !sound.locked(c));
-  const ms = KINDS.filter((k) => k !== kind && (k === "clips" ? clips : p[k]).length).map((k) =>
+      cam: raw.cam.filter(cam.movable),
+      clips: raw.clips.filter((c) => !!sound.clipOf(c) && !sound.locked(c)),
+    };
+  const kinds = KINDS.filter((k) => k !== kind && p[k].length);
+  const ms = kinds.map((k) =>
     k === "layers"
       ? MOVERS.layers(p.layers)
       : k === "cam"
-        ? MOVERS.cam(p.cam.filter(cam.movable))
+        ? MOVERS.cam(p.cam)
         : k === "keys"
           ? MOVERS.keys(p.keys)
           : k === "text"
             ? MOVERS.text(p.text)
-            : MOVERS.clips(clips),
+            : MOVERS.clips(p.clips),
   );
   if (!ms.length) return null;
   const restore = () => ms.forEach((m) => m.restore(m.snap));
@@ -214,21 +218,7 @@ export const alongWith = (kind: Kind): Along | null => {
       ([lo, hi], m) => [Math.max(lo, m.room[0]), Math.min(hi, m.room[1])],
       [-Infinity, Infinity],
     ),
-    count:
-      p.layers.length +
-      p.text.length +
-      p.keys.length +
-      clips.length +
-      p.cam.length -
-      (kind === "layers"
-        ? p.layers.length
-        : kind === "cam"
-          ? p.cam.length
-          : kind === "keys"
-            ? p.keys.length
-            : kind === "text"
-              ? p.text.length
-              : clips.length),
+    count: kinds.reduce((total, k) => total + p[k].length, 0),
     preview: (d) => {
       restore();
       for (const m of ms) m.preview(d);
@@ -238,4 +228,41 @@ export const alongWith = (kind: Kind): Along | null => {
       for (const m of ms) m.commit(d);
     },
   };
+};
+
+export const nudgeTimelinePicks = (direction: -1 | 1): boolean => {
+  const selected = picked();
+  const group = alongWith();
+  if (group) {
+    const [lo, hi] = group.room;
+    const delta = Math.max(lo, Math.min(hi, direction / FPS));
+    if (delta * direction > 1e-6) {
+      keepNudgeView();
+      together(() => group.commit(delta));
+    }
+    return true;
+  }
+  const index = selected.cam.length === 1 ? selected.cam[0] : undefined;
+  if (index !== undefined && cam.rollable(index)) {
+    keepNudgeView();
+    cam.rollCut(index, cam.keys[index].t + direction / FPS);
+    return true;
+  }
+  if (index !== undefined && cam.retimable(index)) {
+    keepNudgeView();
+    cam.retime(index, cam.keys[index].t + direction / FPS);
+    return true;
+  }
+  const { freezePick } = get();
+  if (freezePick === null) return count(selected) > 0;
+  if (!timing.main) {
+    const [from] = freezeRange(timing, timingClock, freezePick);
+    const next = Math.max(0, from + direction / FPS);
+    if (next !== from) {
+      const playhead = S.t;
+      relocateFreeze(freezePick, next);
+      if (S.t !== playhead) seekExact(playhead);
+    }
+  }
+  return true;
 };

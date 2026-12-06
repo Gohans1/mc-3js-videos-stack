@@ -1,9 +1,33 @@
 @import "../index.css";
 
+@source "../components/Splitter.tsx";
+@source "../components/VirtualList.tsx";
 @source "../components/ui/button.tsx";
 @source "../components/ui/badge.tsx";
 @source "../components/ui/dialog.tsx";
+@source "../components/ui/dropdown-menu.tsx";
+@source "../components/ui/kbd.tsx";
+@source "../components/ui/popover.tsx";
 @source "../components/ui/select.tsx";
+@source "../components/ui/slider.tsx";
 @source "../components/ui/textarea.tsx";
 @source "../components/ui/toast.tsx";
 @source "../components/ui/empty.tsx";
+@source "../notes/FeedbackFields.tsx";
+@source "../notes/NoteFilterFields.tsx";
+@source "../notes/FixReviewForm.tsx";
+@source "../notes/ProofHoverPopup.tsx";
+@source "../notes/FixScores.tsx";
+@source "../notes/NoteTimelinePosition.tsx";
+
+[data-lite-viewport] {
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+
+[data-lite-pins][data-drawing] :is(.note-review-dot, .note-review-frame-dot) {
+  pointer-events: none;
+}
+
+[data-note] {
+  contain: content;
+}

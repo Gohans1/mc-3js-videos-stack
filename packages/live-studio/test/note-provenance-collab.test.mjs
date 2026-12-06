@@ -10,7 +10,7 @@ import { createApi } from "../src/api.mjs";
 import { openEditProtection, warnProtectedEdits } from "../src/edit-protection.mjs";
 import { filmVersion, filmVersionAsync } from "../src/film-version.mjs";
 import { openFilm } from "../src/film.mjs";
-import { markDone } from "../src/note-cli.mjs";
+import { markDone, sendChange } from "../src/note-cli.mjs";
 import { noteDetailFormat } from "../src/note-detail.mjs";
 import { createNotes } from "../src/notes.mjs";
 
@@ -262,7 +262,8 @@ test("POST /api/notes persists staleBuild:true with local-<8hex> version, and no
     assert.ok(detailOut.includes("2026-11-19T18:22:10Z"), detailOut);
     assert.ok(detailOut.includes("⚠ captured on an older Studio build before reload"), detailOut);
 
-    await markDone(dir, "cl1", "widened shot", { noAfterReason: "unit test" });
+    await sendChange(dir, "cl1", { claim: true });
+    await markDone(dir, "cl1", "widened shot", { rating: 8, noAfterReason: "unit test" });
     const afterFix = createNotes(dir)
       .read()
       .find((n) => n.id === "cl1");
@@ -502,7 +503,7 @@ test("collab CLI supports lean notices (--full), write --quiet, keyFiles edit na
 
     const okMany = await runCollab(["write-many", "-", "--quiet"], {
       cwd: dir,
-      stdin: JSON.stringify({
+      stdin: `\uFEFF${JSON.stringify({
         writes: {
           cam: {
             base: curCam.version,
@@ -517,7 +518,7 @@ test("collab CLI supports lean notices (--full), write --quiet, keyFiles edit na
             data: { elon: [{ t: 0, x: 9, z: 9 }] },
           },
         },
-      }),
+      })}`,
     });
     assert.equal(okMany.status, 0, okMany.stderr);
     const manyOut = JSON.parse(okMany.stdout);

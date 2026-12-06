@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { assertInsideDir } from "./voice-map.mjs";
 
 const SOURCE_EXT = /\.[mc]?[jt]sx?$/;
@@ -622,7 +623,7 @@ function collectSourceFiles(projectDir) {
 
 function countLightKeys(lightsPath) {
   try {
-    const doc = JSON.parse(readFileSync(lightsPath, "utf8"));
+    const doc = parseFileJson(readFileSync(lightsPath, "utf8"));
     if (Array.isArray(doc)) return doc.length;
     if (doc && typeof doc === "object" && Array.isArray(doc.keys)) return doc.keys.length;
     return 0;

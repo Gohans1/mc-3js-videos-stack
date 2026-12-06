@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { resolveOpenFilmRecipe } from "../packages/film-stage/src/openfilm-recipes.ts";
 import { stagePreviewPackOverlay } from "../packages/live-studio/src/asset-preview-overlay.mjs";
 import {
@@ -64,6 +65,7 @@ validate                     Validate configured lanes, placed.json and pack/pic
 --force                      With use prop:global:<id>: overwrite existing files in src/props/.
 --props <JSON>               Creative controls (placed key: at, rot, scale, visible, ease, keyClip, keyRate, removeKey; object: name, properties, clip, rate).
 --props-file <file>          UTF-8 JSON object, BOM accepted; recommended on PowerShell. Choose one props option.
+--try <id1,id2,...>          Audio only (use/edit): attach any number of alternative sound IDs on this clip (optional) so the creator can audition and switch them in Studio; pass --try "" on edit to clear.
 --json                       Accepted for automation; output is already JSON. Errors go to stderr.
 
 Native text example: {"text":"Hello","x":0.5,"y":0.8,"size":56,"color":"#ffd86b"}.
@@ -73,6 +75,7 @@ Positions x/y use 0-1. Native text/shape size uses pixels at a 1080px short side
 Native grades accept grade controls; text/shapes retain custom fields. Overlay controls include x/y, size,
 rotate, opacity, rate, offset, loop, blend, track, fadeIn/fadeOut, text selectors and CSS vars (find --show lists them).
 Audio defaults to music beds or one-shot SFX; {"bed":true} places ambience as a bed. Gain is dB.
+Audio example with AI-curated alternatives: bun run asset use whoosh-1 --from 4.2 --try whoosh-2,whoosh-3,whoosh-4,whoosh-5.
 An audio time inside a linked hold may not map to source time; the command rejects it before writing.
 Use an independent audio/SFX clock in timing.json or a custom output-time mix for those cues.
 edit uses heard seconds; transition edit's len is heard duration. Keep the target returned by use.
@@ -102,6 +105,7 @@ const flags = [
   "lane",
   "props",
   "props-file",
+  "try",
   "out",
   "size",
 ];
@@ -175,12 +179,13 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       "shot",
       "props",
       "props-file",
+      "try",
       "duration",
       "no-pick",
       "force",
     ],
     timeline: ["lane", "duration"],
-    edit: ["from", "props", "props-file", "duration"],
+    edit: ["from", "props", "props-file", "try", "duration"],
     remove: ["duration"],
     validate: [],
   };
@@ -208,8 +213,18 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
   } catch (error) {
     usage(`Cannot read creative controls: ${error.message}`);
   }
-  if (command === "edit" && !args.props && !args["props-file"])
-    usage("edit needs --props or --props-file");
+  if (args.try !== undefined) {
+    if (props.try !== undefined) usage('Choose --try or "try" inside --props, not both');
+    props = {
+      ...props,
+      try: args.try
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
+  if (command === "edit" && !args.props && !args["props-file"] && args.try === undefined)
+    usage("edit needs --props, --props-file, or --try");
   const times = Object.fromEntries(
     ["from", "to"]
       .filter((key) => args[key] !== undefined)
@@ -228,7 +243,7 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
     const project = resolve(args.film ?? process.cwd()),
       pkgFile = join(project, "package.json");
     const conf = existsSync(pkgFile)
-      ? (JSON.parse(readFileSync(pkgFile, "utf8"))["live-studio"] ?? {})
+      ? (parseFileJson(readFileSync(pkgFile, "utf8"))["live-studio"] ?? {})
       : {};
     const writesFilm = [
       "pick",
@@ -387,6 +402,9 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         if (shot !== undefined) {
           usage("--shot applies to transitions and 2D effects, not 3D placed objects");
         }
+        if (args.try !== undefined) {
+          usage("--try applies to audio clips only");
+        }
         result = await api.use(id, {
           ...times,
           kind: idPrefix ?? kindLower,
@@ -409,6 +427,9 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         const recipe = page
           ? { source: "openfilm", kind: "asset", upstreamId: page.id }
           : resolveAsset(id, selection ? entries.filter(selection.test) : entries, args.source);
+        if (command === "use" && args.try !== undefined && recipe.render !== "audio") {
+          usage("--try applies to audio clips only");
+        }
         result =
           command === "plan"
             ? api.plan(recipe, times.from ?? 0, times.to)
@@ -416,7 +437,12 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       }
     } else if (command === "timeline") result = await api.timeline(args.lane);
     else if (command === "validate") result = api.validate();
-    else result = await api.change(id, props, command === "remove", { ...times });
+    else {
+      if (command === "edit" && args.try !== undefined && !id.startsWith("audio:")) {
+        usage("--try applies to audio clips only (audio:sfx:ID or audio:beds:ID)");
+      }
+      result = await api.change(id, props, command === "remove", { ...times });
+    }
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
     console.error(error.message);

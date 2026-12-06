@@ -919,8 +919,8 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
         showEdit: true,
       }),
     );
-    assert.match(checkHtml, /aria-label="Approve note at 00:04\.000"/);
-    assert.match(checkHtml, /aria-label="Needs work at 00:04\.000"/);
+    assert.match(checkHtml, /aria-label="Rate fix at 00:04\.000"/);
+    assert.doesNotMatch(checkHtml, /aria-label="Approve note/);
     assert.match(checkHtml, /aria-label="Review note at 00:04\.000"/);
     assert.match(checkHtml, /aria-label="Edit note at 00:04\.000"/);
 
@@ -961,22 +961,33 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
       );
     }
 
+    const askNote = {
+      ...notes[1],
+      fixes: [{ what: "Prefer soft or crisp shadow?", ask: true, at: "2026-11-12T10:00:00Z" }],
+    };
     const askReplyHtml = renderHtml(
-      createElement(notePartsMod.NoteCardActions, {
-        note: {
-          ...notes[1],
-          fixes: [{ what: "Prefer soft or crisp shadow?", ask: true, at: "2026-11-12T10:00:00Z" }],
-        },
-        t: 4,
-        state: "check",
-        replying: true,
-        onToggleReply: noop,
-        onDoneReply: noop,
-        compact: true,
-      }),
+      createElement(
+        "div",
+        null,
+        createElement(notePartsMod.NoteFollowups, {
+          note: askNote,
+          state: "check",
+          compact: true,
+        }),
+        createElement(notePartsMod.NoteCardActions, {
+          note: askNote,
+          t: 4,
+          state: "check",
+          replying: true,
+          onToggleReply: noop,
+          onDoneReply: noop,
+          compact: true,
+        }),
+      ),
     );
     assert.match(askReplyHtml, /aria-label="Review note at 00:04\.000"/);
-    assert.match(askReplyHtml, /AI asks: <\/span>Prefer soft or crisp shadow\?/);
+    assert.match(askReplyHtml, /AI asks: <\/span><span[^>]*>Prefer soft or crisp shadow\?/);
+    assert.match(askReplyHtml, /aria-label="Your answer to the AI"/);
 
     const fixNoCpHtml = renderToStaticMarkup(
       createElement(notePartsMod.FixCallout, { fix: notes[2].fixes[0], state: "done" }),
@@ -1135,14 +1146,14 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
     assert.match(tableHtml, /Learned: Always leave 4-frame tail fade/);
     assert.match(tableHtml, /Needs work: Needs stronger contrast/);
     assert.match(tableHtml, /aria-label="Answer AI question at 00:03\.000"/);
-    assert.match(tableHtml, /aria-label="Approve note at 00:04\.000"/);
+    assert.match(tableHtml, /aria-label="Rate fix at 00:04\.000"/);
 
     assert.match(galleryHtml, /role="region"[^>]*aria-label="Gallery notes grid"/);
     assert.match(galleryHtml, /Jump to frame at 00:01\.000/);
     assert.match(galleryHtml, /Open note at 00:01\.000/);
     assert.equal((galleryHtml.match(/aria-label="Review note at 00:01\.000"/g) ?? []).length, 1);
     assert.match(galleryHtml, /Edit note at 00:04\.000/);
-    assert.match(galleryHtml, /aria-label="Needs work at 00:04\.000"/);
+    assert.match(galleryHtml, /aria-label="Rate fix at 00:04\.000"/);
   });
 
   test("Timeline, Calendar, Feed, and Chart views render semantic landmarks, human dates, and decorative Donut SVG", () => {
@@ -1364,7 +1375,11 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
         hasCompose: sliceMod.noteComposeOf(s) !== null,
         saving: sliceMod.noteSavingOf(s),
       });
-      if (!overlapStarted && s.composeState.status === "closed" && seen.some((x) => x.status === "edit-saving")) {
+      if (
+        !overlapStarted &&
+        s.composeState.status === "closed" &&
+        seen.some((x) => x.status === "edit-saving")
+      ) {
         overlapStarted = true;
         storeMod.set({
           composeState: {
@@ -1404,29 +1419,41 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
       canvas: { width: 320, height: 180 },
       audio: { playbackRate: 1, muted: false, volume: 1 },
     };
-    Object.defineProperty(globalThis, "innerWidth", { configurable: true, writable: true, value: 1280 });
-    Object.defineProperty(globalThis, "innerHeight", { configurable: true, writable: true, value: 720 });
+    Object.defineProperty(globalThis, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+    Object.defineProperty(globalThis, "innerHeight", {
+      configurable: true,
+      writable: true,
+      value: 720,
+    });
     try {
-      await withStoreAsync({ ready: true, notes, ink: "pen", composeState: { status: "closed" } }, async () => {
-        await notesMod.editOldNote(notes[0]);
-        assert.equal(storeMod.get().composeState.status, "edit-editing");
-        assert.equal(storeMod.get().ink, null);
+      await withStoreAsync(
+        { ready: true, notes, ink: "pen", composeState: { status: "closed" } },
+        async () => {
+          await notesMod.editOldNote(notes[0]);
+          assert.equal(storeMod.get().composeState.status, "edit-editing");
+          assert.equal(storeMod.get().ink, null);
 
-        notesMod.setDraft("Updated text cleanly");
-        await notesMod.saveNote();
-        assert.equal(overlapStarted, true);
-        if (overlapPromise) await overlapPromise;
-        assert.equal(storeMod.get().composeState.status, "closed");
-        assert.equal(sliceMod.noteSavingOf(storeMod.get()), false);
-        assert.equal(
-          seen.some((x) => !x.hasCompose && x.saving),
-          false,
-        );
-        const revertedDuringSecondSave = seen.some(
-          (x, i) => i > 0 && seen[i - 1].status === "create-saving" && x.status === "create-editing",
-        );
-        assert.equal(revertedDuringSecondSave, false);
-      });
+          notesMod.setDraft("Updated text cleanly");
+          await notesMod.saveNote();
+          assert.equal(overlapStarted, true);
+          if (overlapPromise) await overlapPromise;
+          assert.equal(storeMod.get().composeState.status, "closed");
+          assert.equal(sliceMod.noteSavingOf(storeMod.get()), false);
+          assert.equal(
+            seen.some((x) => !x.hasCompose && x.saving),
+            false,
+          );
+          const revertedDuringSecondSave = seen.some(
+            (x, i) =>
+              i > 0 && seen[i - 1].status === "create-saving" && x.status === "create-editing",
+          );
+          assert.equal(revertedDuringSecondSave, false);
+        },
+      );
     } finally {
       unsub();
       globalThis.fetch = origFetch;
@@ -1448,7 +1475,10 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
       "getComputedStyle",
       "matchMedia",
     ];
-    const savedDescs = stubKeys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+    const savedDescs = stubKeys.map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]);
     const scrollerAdded = [];
     const scrollerRemoved = [];
     const targetAdded = [];
@@ -1612,5 +1642,655 @@ describe("notes views & ReviewRoom component rendering", { timeout: 60000 }, () 
     );
     assert.match(emptyHtml, /text-heading-foreground text-sm/);
     assert.match(emptyHtml, /text-label text-ui/);
+  });
+
+  test("virtual-utils ignores 0x0 hidden rects and preserves cached sizes during measurement", async () => {
+    const virtualMod = await server.ssrLoadModule("/components/virtual-utils.ts");
+    const origRO = globalThis.ResizeObserver;
+    const origHtml = globalThis.HTMLElement;
+    try {
+      const seenRects = [];
+      let triggerRo = null;
+      globalThis.ResizeObserver = class {
+        constructor(cb) {
+          triggerRo = () => cb([], this);
+        }
+        observe() {}
+        disconnect() {}
+      };
+      const scrollEl = { clientWidth: 320, clientHeight: 600 };
+      const stop = virtualMod.observeVirtualRect({ scrollElement: scrollEl }, (r) =>
+        seenRects.push(r),
+      );
+      triggerRo?.();
+      scrollEl.clientWidth = 0;
+      scrollEl.clientHeight = 0;
+      triggerRo?.();
+      scrollEl.clientWidth = 360;
+      scrollEl.clientHeight = 640;
+      triggerRo?.();
+      stop?.();
+      assert.deepEqual(seenRects, [
+        { width: 320, height: 600 },
+        { width: 360, height: 640 },
+      ]);
+
+      const cachedInst = {
+        indexFromElement: () => 2,
+        itemSizeCache: new Map([[2, 94]]),
+        measurementsCache: [{ size: 40 }, { size: 40 }, { size: 72 }],
+        options: { horizontal: false, getItemKey: (i) => i, estimateSize: () => 60 },
+      };
+      const zeroEl = { getBoundingClientRect: () => ({ width: 0, height: 0 }) };
+      assert.equal(
+        virtualMod.measureVirtualElement(
+          zeroEl,
+          { borderBoxSize: [{ inlineSize: 0, blockSize: 0 }] },
+          cachedInst,
+        ),
+        94,
+      );
+      cachedInst.itemSizeCache.clear();
+      assert.equal(
+        virtualMod.measureVirtualElement(
+          zeroEl,
+          { borderBoxSize: [{ inlineSize: 0, blockSize: 0 }] },
+          cachedInst,
+        ),
+        72,
+      );
+      class ZeroHtmlEl {
+        offsetWidth = 0;
+        offsetHeight = 0;
+        getBoundingClientRect() {
+          return { width: 0, height: 0 };
+        }
+      }
+      globalThis.HTMLElement = ZeroHtmlEl;
+      assert.equal(
+        virtualMod.measureVirtualElement(new ZeroHtmlEl(), { borderBoxSize: [] }, cachedInst),
+        72,
+      );
+      assert.equal(
+        virtualMod.measureVirtualElement(zeroEl, { borderBoxSize: [] }, cachedInst),
+        72,
+      );
+    } finally {
+      globalThis.ResizeObserver = origRO;
+      globalThis.HTMLElement = origHtml;
+    }
+  });
+
+  test("FixReviewForm renders collapsed listbox trigger without dangling aria-controls or eager SelectContent", async () => {
+    const fixReviewMod = await server.ssrLoadModule("/notes/FixReviewForm.tsx");
+    const reviewHtml = renderHtml(
+      createElement(fixReviewMod.FixReviewForm, {
+        fixAt: "2026-11-12T10:00:00Z",
+        onSubmit: () => true,
+      }),
+    );
+    assert.match(reviewHtml, /aria-haspopup="listbox"[^>]*aria-expanded="false"[^>]*aria-label="Review template"/);
+    assert.doesNotMatch(reviewHtml, /aria-controls=/);
+    assert.match(reviewHtml, /Template \(optional\)/);
+    assert.doesNotMatch(reviewHtml, /data-slot="select-content"/);
+    assert.doesNotMatch(reviewHtml, /No template/);
+  });
+
+  test("NoteThumb lazily opens ProofHoverPopup on hover, closes on mouse leave, and repeats on a second hover cycle", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const keys = [
+      "window",
+      "document",
+      "Node",
+      "Element",
+      "HTMLElement",
+      "SVGElement",
+      "HTMLIFrameElement",
+      "ShadowRoot",
+      "Event",
+      "MouseEvent",
+      "PointerEvent",
+      "getComputedStyle",
+      "ResizeObserver",
+      "MutationObserver",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "IS_REACT_ACT_ENVIRONMENT",
+    ];
+    const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+    const timers = new Map();
+    let nextTimerId = 1;
+    let nowMs = 0;
+    const origSetTimeout = globalThis.setTimeout;
+    const origClearTimeout = globalThis.clearTimeout;
+    const setFakeTimeout = (fn, ms = 0) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, at: nowMs + Math.max(0, Number(ms) || 0) });
+      return id;
+    };
+    const clearFakeTimeout = (id) => {
+      timers.delete(id);
+    };
+    const advanceTimers = async (ms) => {
+      const target = nowMs + ms;
+      while (true) {
+        let nextEntry = null;
+        for (const [id, entry] of timers.entries()) {
+          if (entry.at <= target && (!nextEntry || entry.at < nextEntry[1].at)) {
+            nextEntry = [id, entry];
+          }
+        }
+        if (!nextEntry) break;
+        const [id, entry] = nextEntry;
+        timers.delete(id);
+        nowMs = entry.at;
+        await act(async () => {
+          entry.fn();
+          await Promise.resolve();
+        });
+      }
+      nowMs = target;
+    };
+
+    class FakeEvent {
+      constructor(type, init = {}) {
+        this.type = type;
+        this.bubbles = Boolean(init.bubbles);
+        this.cancelable = Boolean(init.cancelable);
+        this.defaultPrevented = false;
+        this.target = null;
+        this.currentTarget = null;
+        this.eventPhase = 0;
+        this._stopped = false;
+      }
+      preventDefault() {
+        this.defaultPrevented = true;
+      }
+      stopPropagation() {
+        this._stopped = true;
+      }
+      stopImmediatePropagation() {
+        this._stopped = true;
+      }
+    }
+    class FakeMouseEvent extends FakeEvent {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.clientX = init.clientX ?? 0;
+        this.clientY = init.clientY ?? 0;
+        this.relatedTarget = init.relatedTarget ?? null;
+        this.button = init.button ?? 0;
+        this.buttons = init.buttons ?? 0;
+      }
+    }
+    class FakePointerEvent extends FakeMouseEvent {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "mouse";
+        this.pointerId = init.pointerId ?? 1;
+      }
+    }
+    class FakeNode {
+      constructor(nodeType, nodeName) {
+        this.nodeType = nodeType;
+        this.nodeName = nodeName;
+        this.childNodes = [];
+        this.parentNode = null;
+        this.ownerDocument = null;
+        this._listeners = new Map();
+      }
+      get parentElement() {
+        return this.parentNode instanceof FakeElement ? this.parentNode : null;
+      }
+      get isConnected() {
+        let cur = this;
+        while (cur) {
+          if (cur === fakeDoc) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      }
+      get firstChild() {
+        return this.childNodes[0] ?? null;
+      }
+      get lastChild() {
+        return this.childNodes[this.childNodes.length - 1] ?? null;
+      }
+      get nextSibling() {
+        if (!this.parentNode) return null;
+        const i = this.parentNode.childNodes.indexOf(this);
+        return i >= 0 ? (this.parentNode.childNodes[i + 1] ?? null) : null;
+      }
+      get previousSibling() {
+        if (!this.parentNode) return null;
+        const i = this.parentNode.childNodes.indexOf(this);
+        return i > 0 ? (this.parentNode.childNodes[i - 1] ?? null) : null;
+      }
+      get children() {
+        return this.childNodes.filter((c) => c.nodeType === 1);
+      }
+      appendChild(child) {
+        if (child.nodeType === 11) {
+          for (const c of child.childNodes.slice()) this.appendChild(c);
+          return child;
+        }
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        this.childNodes.push(child);
+        return child;
+      }
+      insertBefore(child, ref) {
+        if (child.nodeType === 11) {
+          for (const c of child.childNodes.slice()) this.insertBefore(c, ref);
+          return child;
+        }
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        const idx = ref ? this.childNodes.indexOf(ref) : -1;
+        if (idx >= 0) this.childNodes.splice(idx, 0, child);
+        else this.childNodes.push(child);
+        return child;
+      }
+      removeChild(child) {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+        return child;
+      }
+      contains(other) {
+        let cur = other;
+        while (cur) {
+          if (cur === this) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      }
+      getRootNode() {
+        return fakeDoc;
+      }
+      addEventListener(type, fn, opts) {
+        const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+        const list = this._listeners.get(type) ?? [];
+        if (!list.some((x) => x.fn === fn && x.capture === capture)) {
+          list.push({ fn, capture });
+          this._listeners.set(type, list);
+        }
+      }
+      removeEventListener(type, fn, opts) {
+        const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+        const list = this._listeners.get(type);
+        if (!list) return;
+        this._listeners.set(
+          type,
+          list.filter((x) => !(x.fn === fn && x.capture === capture)),
+        );
+      }
+      dispatchEvent(event) {
+        event.target = this;
+        const chain = [];
+        let cur = this;
+        while (cur) {
+          chain.push(cur);
+          cur = cur.parentNode;
+        }
+        for (let i = chain.length - 1; i >= 1; i--) {
+          if (event._stopped) break;
+          event.currentTarget = chain[i];
+          const entries = (chain[i]._listeners.get(event.type) ?? []).slice();
+          for (const entry of entries) {
+            if (entry.capture) entry.fn.call(chain[i], event);
+          }
+        }
+        if (!event._stopped) {
+          event.currentTarget = this;
+          const entries = (this._listeners.get(event.type) ?? []).slice();
+          for (const entry of entries) {
+            entry.fn.call(this, event);
+          }
+        }
+        if (event.bubbles) {
+          for (let i = 1; i < chain.length; i++) {
+            if (event._stopped) break;
+            event.currentTarget = chain[i];
+            const entries = (chain[i]._listeners.get(event.type) ?? []).slice();
+            for (const entry of entries) {
+              if (!entry.capture) entry.fn.call(chain[i], event);
+            }
+          }
+        }
+        return !event.defaultPrevented;
+      }
+    }
+    const matchesSimple = (el, sel) => {
+      if (!(el instanceof FakeElement)) return false;
+      if (sel === "[data-note-preview]") return el.hasAttribute("data-note-preview");
+      const attrEq = sel.match(/^\[([a-z0-9-]+)="([^"]+)"\]$/i);
+      if (attrEq) return el.getAttribute(attrEq[1]) === attrEq[2];
+      if (/^[a-z]+$/i.test(sel)) return el.tagName === sel.toUpperCase();
+      return false;
+    };
+    const walkElements = (root, out = []) => {
+      for (const child of root.childNodes) {
+        if (child instanceof FakeElement) {
+          out.push(child);
+          walkElements(child, out);
+        }
+      }
+      return out;
+    };
+    class FakeElement extends FakeNode {
+      constructor(tag) {
+        super(1, tag);
+        this.tagName = tag;
+        this.namespaceURI = "http://www.w3.org/1999/xhtml";
+        this._attrs = new Map();
+        this.style = {
+          setProperty() {},
+          removeProperty() {},
+        };
+      }
+      get id() {
+        return this._attrs.get("id") ?? "";
+      }
+      set id(v) {
+        this._attrs.set("id", String(v));
+      }
+      get className() {
+        return this._attrs.get("class") ?? "";
+      }
+      set className(v) {
+        this._attrs.set("class", String(v));
+      }
+      setAttribute(k, v) {
+        this._attrs.set(k, String(v));
+      }
+      getAttribute(k) {
+        return this._attrs.has(k) ? this._attrs.get(k) : null;
+      }
+      removeAttribute(k) {
+        this._attrs.delete(k);
+      }
+      hasAttribute(k) {
+        return this._attrs.has(k);
+      }
+      matches(sel) {
+        return matchesSimple(this, sel);
+      }
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (cur instanceof FakeElement && matchesSimple(cur, sel)) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      }
+      querySelector(sel) {
+        return walkElements(this).find((el) => matchesSimple(el, sel)) ?? null;
+      }
+      querySelectorAll(sel) {
+        return walkElements(this).filter((el) => matchesSimple(el, sel));
+      }
+      getBoundingClientRect() {
+        if (this.hasAttribute("data-note-preview")) {
+          return { left: 12, top: 100, right: 280, bottom: 500, width: 268, height: 400, x: 12, y: 100 };
+        }
+        return { left: 300, top: 360, right: 380, bottom: 400, width: 80, height: 40, x: 300, y: 360 };
+      }
+      getClientRects() {
+        return [this.getBoundingClientRect()];
+      }
+      getAnimations() {
+        return [];
+      }
+      focus() {
+        fakeDoc.activeElement = this;
+      }
+      blur() {
+        if (fakeDoc.activeElement === this) fakeDoc.activeElement = fakeDoc.body;
+      }
+      set textContent(v) {
+        this.childNodes.length = 0;
+        if (v !== "" && v != null) this.appendChild(fakeDoc.createTextNode(String(v)));
+      }
+      get textContent() {
+        return this.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join("");
+      }
+    }
+    class FakeHTMLElement extends FakeElement {}
+    class FakeSVGElement extends FakeElement {}
+    class FakeIFrameElement extends FakeHTMLElement {}
+    class FakeShadowRoot extends FakeNode {}
+
+    const fakeDoc = new FakeNode(9, "#document");
+    fakeDoc.documentElement = new FakeHTMLElement("HTML");
+    fakeDoc.documentElement.ownerDocument = fakeDoc;
+    fakeDoc.body = new FakeHTMLElement("BODY");
+    fakeDoc.body.ownerDocument = fakeDoc;
+    fakeDoc.appendChild(fakeDoc.documentElement);
+    fakeDoc.documentElement.appendChild(fakeDoc.body);
+    fakeDoc.activeElement = fakeDoc.body;
+    fakeDoc.createElement = (tag) => {
+      const el = new FakeHTMLElement(String(tag).toUpperCase());
+      el.ownerDocument = fakeDoc;
+      return el;
+    };
+    fakeDoc.createElementNS = (_ns, tag) => {
+      const el = new FakeSVGElement(String(tag).toUpperCase());
+      el.ownerDocument = fakeDoc;
+      return el;
+    };
+    fakeDoc.createTextNode = (v) => {
+      const n = new FakeNode(3, "#text");
+      n.nodeValue = String(v);
+      n.ownerDocument = fakeDoc;
+      return n;
+    };
+    fakeDoc.createComment = (v) => {
+      const n = new FakeNode(8, "#comment");
+      n.nodeValue = String(v);
+      n.ownerDocument = fakeDoc;
+      return n;
+    };
+    fakeDoc.createDocumentFragment = () => {
+      const n = new FakeNode(11, "#document-fragment");
+      n.ownerDocument = fakeDoc;
+      return n;
+    };
+    fakeDoc.querySelector = (sel) => fakeDoc.documentElement.querySelector(sel);
+    fakeDoc.querySelectorAll = (sel) => fakeDoc.documentElement.querySelectorAll(sel);
+
+    const computeStyle = () => ({
+      getPropertyValue: () => "",
+      display: "block",
+      position: "static",
+      overflow: "visible",
+      overflowX: "visible",
+      overflowY: "visible",
+      transform: "none",
+      transitionDuration: "0s",
+      animationName: "none",
+      direction: "ltr",
+      fontSize: "14px",
+      paddingLeft: "0px",
+      paddingRight: "0px",
+      paddingTop: "0px",
+      paddingBottom: "0px",
+      borderLeftWidth: "0px",
+      borderRightWidth: "0px",
+      borderTopWidth: "0px",
+      borderBottomWidth: "0px",
+    });
+
+    const fakeWin = Object.assign(globalThis, {
+      document: fakeDoc,
+      Node: FakeNode,
+      Element: FakeElement,
+      HTMLElement: FakeHTMLElement,
+      SVGElement: FakeSVGElement,
+      HTMLIFrameElement: FakeIFrameElement,
+      ShadowRoot: FakeShadowRoot,
+      Event: FakeEvent,
+      MouseEvent: FakeMouseEvent,
+      PointerEvent: FakePointerEvent,
+      getComputedStyle: computeStyle,
+      setTimeout: setFakeTimeout,
+      clearTimeout: clearFakeTimeout,
+      requestAnimationFrame: (cb) => setFakeTimeout(() => cb(nowMs), 16),
+      cancelAnimationFrame: clearFakeTimeout,
+      innerWidth: 1920,
+      innerHeight: 1080,
+      ResizeObserver: class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+      MutationObserver: class {
+        observe() {}
+        disconnect() {}
+        takeRecords() {
+          return [];
+        }
+      },
+      IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    fakeDoc.defaultView = fakeWin;
+
+    const host = fakeDoc.createElement("div");
+    const outside = fakeDoc.createElement("div");
+    fakeDoc.body.appendChild(host);
+    fakeDoc.body.appendChild(outside);
+    const root = createRoot(host);
+    const thumbNote = {
+      id: "thumblazy",
+      at: "2026-11-12T10:00:00Z",
+      t: 2,
+      shot: 0,
+      text: "Check edge",
+      state: "check",
+      img: "notes/img/thumblazy.jpg",
+      fixes: [
+        { what: "Fixed", at: "2026-11-12T11:00:00Z", after: "notes/img/thumblazy_fix0.png" },
+      ],
+    };
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(notePartsMod.NoteThumb, {
+            note: thumbNote,
+            t: 2,
+            shotFull: "Shot 0 · Intro",
+          }),
+        );
+      });
+
+      assert.equal(fakeDoc.querySelector('[data-note-preview="thumblazy"]'), null);
+      const idleBtn = host.querySelector("button");
+      assert.ok(idleBtn);
+
+      await act(async () => {
+        idleBtn.dispatchEvent(
+          new FakePointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+            relatedTarget: outside,
+            clientX: 340,
+            clientY: 380,
+          }),
+        );
+        idleBtn.dispatchEvent(
+          new FakeMouseEvent("mouseover", {
+            bubbles: true,
+            relatedTarget: outside,
+            clientX: 340,
+            clientY: 380,
+          }),
+        );
+      });
+      await advanceTimers(150);
+      assert.equal(fakeDoc.querySelector('[data-note-preview="thumblazy"]'), null);
+
+      await advanceTimers(100);
+      const firstPopup = fakeDoc.querySelector('[data-note-preview="thumblazy"]');
+      assert.ok(firstPopup, "Popup must open after PROOF_HOVER_DELAY on first hover");
+
+      const popupBtn = firstPopup.querySelector("button");
+      assert.ok(popupBtn);
+      await act(async () => {
+        popupBtn.dispatchEvent(
+          new FakePointerEvent("pointermove", { bubbles: true, clientX: 100, clientY: 200 }),
+        );
+      });
+      await advanceTimers(400);
+      assert.ok(
+        fakeDoc.querySelector('[data-note-preview="thumblazy"]'),
+        "Popup must remain open while pointer is inside the preview popup",
+      );
+
+      await act(async () => {
+        outside.dispatchEvent(
+          new FakePointerEvent("pointermove", { bubbles: true, clientX: 960, clientY: 540 }),
+        );
+      });
+      await advanceTimers(350);
+      assert.equal(
+        fakeDoc.querySelector('[data-note-preview="thumblazy"]'),
+        null,
+        "Popup must close after mouse leaves trigger and popup on first hover cycle",
+      );
+
+      const armedBtn = host.querySelector("button");
+      assert.ok(armedBtn);
+      await act(async () => {
+        armedBtn.dispatchEvent(
+          new FakePointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+            relatedTarget: outside,
+            clientX: 340,
+            clientY: 380,
+          }),
+        );
+        armedBtn.dispatchEvent(
+          new FakeMouseEvent("mouseenter", {
+            relatedTarget: outside,
+            clientX: 340,
+            clientY: 380,
+          }),
+        );
+      });
+      await advanceTimers(250);
+      assert.ok(
+        fakeDoc.querySelector('[data-note-preview="thumblazy"]'),
+        "Popup must re-open cleanly on second hover cycle",
+      );
+
+      await act(async () => {
+        armedBtn.dispatchEvent(
+          new FakeMouseEvent("mouseleave", {
+            relatedTarget: outside,
+            clientX: 960,
+            clientY: 540,
+          }),
+        );
+      });
+      await advanceTimers(350);
+      assert.equal(
+        fakeDoc.querySelector('[data-note-preview="thumblazy"]'),
+        null,
+        "Popup must close cleanly on second hover cycle leave",
+      );
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+      for (const [k, desc] of saved) {
+        if (desc) Object.defineProperty(globalThis, k, desc);
+        else delete globalThis[k];
+      }
+    }
   });
 });

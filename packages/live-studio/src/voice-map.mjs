@@ -12,6 +12,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "./file-json.ts";
 import { wavInfo, wavPeaks } from "./sound.mjs";
 
 export const VOICE_STEP = 0.04;
@@ -126,7 +127,7 @@ export const voiceFileOf = (projectDir) => {
   }
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      const pkg = parseFileJson(readFileSync(pkgPath, "utf8"));
       const conf =
         pkg &&
         typeof pkg === "object" &&
@@ -144,7 +145,7 @@ export const voiceFileOf = (projectDir) => {
       try {
         const audioPath = assertInsideDir(root, audioRel, "Sound timeline");
         if (existsSync(audioPath)) {
-          const audioDoc = JSON.parse(readFileSync(audioPath, "utf8"));
+          const audioDoc = parseFileJson(readFileSync(audioPath, "utf8"));
           if (typeof audioDoc?.narration === "string" && audioDoc.narration) {
             narration = audioDoc.narration;
           }
@@ -188,7 +189,7 @@ const isValidWordsFile = (wf, realTakes, audioMtimeMs = null) => {
     const st = statSync(realWf);
     if (!st.isFile()) return false;
     if (audioMtimeMs !== null && st.mtimeMs < audioMtimeMs) return false;
-    const info = JSON.parse(readFileSync(realWf, "utf8"));
+    const info = parseFileJson(readFileSync(realWf, "utf8"));
     if (!info || typeof info !== "object" || Array.isArray(info)) return false;
     return Array.isArray(info.words) && info.words.some(isAlignedWord);
   } catch {
@@ -210,7 +211,7 @@ export const takeAudios = (projectDir) => {
   if (!existsSync(takesDir) || !existsSync(editFile)) return [];
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(editFile, "utf8"));
+    parsed = parseFileJson(readFileSync(editFile, "utf8"));
   } catch {
     return [];
   }
@@ -248,7 +249,7 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
   }
   let parsedEdit;
   if (strict) {
-    parsedEdit = JSON.parse(readFileSync(editFile, "utf8"));
+    parsedEdit = parseFileJson(readFileSync(editFile, "utf8"));
     if (
       !parsedEdit ||
       typeof parsedEdit !== "object" ||
@@ -259,7 +260,7 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
     }
   } else {
     try {
-      parsedEdit = JSON.parse(readFileSync(editFile, "utf8"));
+      parsedEdit = parseFileJson(readFileSync(editFile, "utf8"));
     } catch {
       return [];
     }
@@ -350,7 +351,7 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
     if (existsSync(wf)) {
       try {
         if (!lstatSync(wf).isSymbolicLink() && inside(realTakes, realpathSync(wf))) {
-          const info = JSON.parse(readFileSync(wf, "utf8"));
+          const info = parseFileJson(readFileSync(wf, "utf8"));
           if (info && typeof info === "object" && !Array.isArray(info)) {
             const rawWords = Array.isArray(info.words) ? info.words : [];
             words = rawWords.filter(isAlignedWord);
@@ -509,7 +510,7 @@ export const writeVoiceMap = (projectDir, outFile, precomputedPlacements) => {
     }));
   } else if (existsSync(safeOut)) {
     try {
-      const previous = JSON.parse(readFileSync(safeOut, "utf8"));
+      const previous = parseFileJson(readFileSync(safeOut, "utf8"));
       if (Array.isArray(previous.placements)) map.placements = previous.placements;
     } catch {}
   }

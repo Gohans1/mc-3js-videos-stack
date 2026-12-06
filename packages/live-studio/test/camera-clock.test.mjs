@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { canPlaceCameraCut } from "../src/camera-clock.mjs";
+import { canPlaceCameraCut, SHOT_CUT_NEAR } from "../src/camera-clock.mjs";
 import { cameraSpeed } from "../src/camera-speed.mjs";
 import { heardLength } from "../src/film.mjs";
 import { mapTimeline } from "../src/timing-data.mjs";
@@ -393,4 +393,40 @@ test("a render's cuts join the shots' starts and the camera keys' cuts", (t) => 
     renderCutTimes([2.62], [{ t: 0 }, { t: 2.615, cut: true }, { t: 6, cut: true }]),
     [2.62, 6],
   );
+});
+
+test("the first heard camera key never opens a cut across supported timing rates", (t) => {
+  t.after(() => setTiming({}, 8, []));
+  for (const rate of [0.5, 1, 2, 4]) {
+    setTiming({ speeds: [{ from: 0, to: 8, rate }] }, 8, []);
+    for (const offset of [0.5, 1, 2, 3]) {
+      const first = { t: offset, cut: true };
+      const second = { t: offset + 0.5, cut: true };
+      assert.deepEqual(cameraCutSeconds([first]), []);
+      assert.deepEqual(cameraCutSeconds({ keys: [first] }), []);
+      assert.deepEqual(cameraCutSeconds([first, second]), [second.t / rate]);
+      assert.deepEqual(cameraCutSeconds({ keys: [first, second] }), [second.t / rate]);
+    }
+  }
+});
+
+test("joining cuts agrees with pairwise overlap at shot boundaries and duplicate times", (t) => {
+  t.after(() => setTiming({}, 8, []));
+  setTiming({}, 8, []);
+  const times = [1, 1 + SHOT_CUT_NEAR, 2 - SHOT_CUT_NEAR, 2, 2 + 1e-7, 2 + SHOT_CUT_NEAR, 4];
+  const shotLists = [[], ...times.flatMap((a) => [[a], ...times.map((b) => [a, b])])];
+  for (const shots of shotLists) {
+    for (const a of times) {
+      for (const b of times) {
+        const keys = [{ t: 0 }, { t: a, cut: true }, { t: b, cut: true }];
+        const separated = cameraCutSeconds(keys).filter(
+          (time) => !shots.some((shot) => Math.abs(shot - time) < SHOT_CUT_NEAR),
+        );
+        const expected = [...shots, ...separated]
+          .toSorted((x, y) => x - y)
+          .filter((time, i, all) => i === 0 || time - all[i - 1] > 1e-6);
+        assert.deepEqual(renderCutTimes(shots, keys), expected);
+      }
+    }
+  }
 });

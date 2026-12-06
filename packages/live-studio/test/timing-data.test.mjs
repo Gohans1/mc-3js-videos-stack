@@ -17,6 +17,7 @@ test("text and adjustment trimmed inside a freeze save their exact placement and
     ["adjustment", AdjustmentTimeline],
   ]) {
     const source = {
+      ...(name === "text" ? { preset: "zack-d-films" } : {}),
       items: [
         {
           id: "title",
@@ -71,12 +72,12 @@ test("text and adjustment trimmed inside a freeze save their exact placement and
 
 test("new text inside a freeze survives repeated move, split and reload", () => {
   const clock = compileTiming({ freezes: [{ at: 3, duration: 6 }] }, 10);
-  let raw = { items: [] };
+  let raw = { preset: "zack-d-films", items: [] };
   const save = (shown) => {
     raw = TextTimeline.parse(mapTimeline("text", shown, clock, true, raw));
     return mapTimeline("text", JSON.parse(JSON.stringify(raw)), clock);
   };
-  let shown = save({ items: [{ kind: "text", text: "New", from: 4, to: 7 }] });
+  let shown = save({ preset: "zack-d-films", items: [{ kind: "text", text: "New", from: 4, to: 7 }] });
   assert.deepEqual([shown.items[0].from, shown.items[0].to], [4, 7]);
   Object.assign(shown.items[0], { from: 5, to: 8 });
   shown = save(shown);

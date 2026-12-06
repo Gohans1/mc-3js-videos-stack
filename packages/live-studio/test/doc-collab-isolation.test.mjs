@@ -179,12 +179,28 @@ const sceneStub = {
 };
 mock.module("film/scene", () => sceneStub);
 
+let refreshTimesImpl = () => {
+  sceneStub.applyEdit();
+};
+const timelineStub = {
+  refreshTimes: () => {
+    refreshTimesImpl();
+  },
+  refreshVoiceTimes: () => {},
+  scheduleTimelineDraw: () => {},
+  marks: {},
+};
+mock.module("../app/timeline/timeline.ts", () => timelineStub);
+mock.module("../app/timeline/timeline", () => timelineStub);
+
 let seekCalls = [];
 let setPlayingCalls = [];
 const { S } = await import("../app/core/state.ts");
-const realTransport = await import("../app/playback/transport.ts");
 const transportStub = {
-  ...realTransport,
+  MIX_URL: "/api/mix.wav",
+  resolvePlaybackStallClamp: () => ({}),
+  seekLimit: () => 0,
+  playbackEnd: () => 0,
   seek: (x) => {
     seekCalls.push(x);
     S.t = x;
@@ -193,23 +209,30 @@ const transportStub = {
     seekCalls.push(x);
     S.t = x;
   },
+  skipCompareVideo: () => {},
+  stopAudioPreview: () => {},
   setPlaying: (p) => {
     setPlayingCalls.push(p);
     S.playing = p;
   },
+  pauseForAudition: () => {},
+  shuttleOn: () => {},
+  reloadNow: () => {},
+  togglePlay: () => {},
+  stopPlayback: () => {},
+  step: () => {},
+  jumpShot: () => {},
+  setRate: () => {},
+  loadWholeMix: async () => {},
+  loadMix: () => {},
+  setVolume: () => {},
+  toggleMute: () => {},
+  restoreVolume: () => {},
+  nudgeVolume: () => {},
+  tick: () => {},
 };
 mock.module("../app/playback/transport.ts", () => transportStub);
 mock.module("../app/playback/transport", () => transportStub);
-
-const timelineStub = {
-  refreshTimes: () => {
-    sceneStub.applyEdit();
-  },
-  refreshVoiceTimes: () => {},
-  marks: {},
-};
-mock.module("../app/timeline/timeline.ts", () => timelineStub);
-mock.module("../app/timeline/timeline", () => timelineStub);
 
 const {
   confirmDocs,
@@ -226,7 +249,7 @@ const {
 } = await import("../app/core/doc.ts");
 const { createTimedDoc } = await import("../app/core/timed-doc.ts");
 const { setFilmSource, applyEdit } = await import("../app/core/filmMeta.ts");
-timelineStub.refreshTimes = () => {
+refreshTimesImpl = () => {
   applyEdit();
 };
 const { createElement } = await import("react");
@@ -374,6 +397,7 @@ test("timing.ts never pauses playback or seeks playhead on external AI reload, o
   S.t = 6;
   seekCalls = [];
   setPlayingCalls = [];
+  realStore.set({ cameraTrackLocked: false });
   setShotSpeed(0, { rate: 2 });
   assert.deepEqual(setPlayingCalls, [false], "user-initiated timing edit still pauses playback");
   assert.equal(seekCalls.length, 1, "user-initiated timing edit still remaps playhead");

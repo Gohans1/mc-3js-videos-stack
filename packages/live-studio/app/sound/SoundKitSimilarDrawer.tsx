@@ -1,4 +1,4 @@
-import { Check, Pause, Play, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Pause, Play, RotateCcw, Sparkles, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -187,27 +187,6 @@ export function SoundKitSimilarDrawer({
                 ) : (
                   <>
                     {tracked?.status === "pass" && <Badge variant="tag">Passed</Badge>}
-                    {tracked?.status === "inbox" ? (
-                      <Badge variant="tag">Inbox</Badge>
-                    ) : (
-                      <Button
-                        variant="tool"
-                        size="xs"
-                        aria-label={`Inbox — stage ${label}`}
-                        onClick={() => {
-                          onPinTab?.();
-                          void saveKitItem({
-                            id: hit.name,
-                            category: hitCat,
-                            status: "inbox",
-                            addedBy: "human",
-                          }).finally(() => onRestoreFocus?.());
-                        }}
-                      >
-                        <Plus data-icon="inline-start" />
-                        Inbox
-                      </Button>
-                    )}
                     <Button
                       variant="secondary"
                       size="xs"

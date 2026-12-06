@@ -204,6 +204,44 @@ test("at estimates the authored rig lens and uses camera anchor fallbacks for do
   assert.equal(whatsAt(dir, 1).cam.fov, null);
 });
 
+test("at resolves standalone reference notes on the recorded video's clock", (t) => {
+  const dir = film(t);
+  mkdirSync(join(dir, "notes"));
+  const note = {
+    id: "refafter",
+    t: 47.926,
+    time: "00:47.926",
+    shot: 1,
+    scene: 8.2,
+    text: "Reference cue",
+    compareVideo: {
+      path: "references/ref.mp4",
+      category: "reference",
+      layout: "single",
+      startSec: 2,
+    },
+  };
+  writeFileSync(join(dir, "notes/notes.jsonl"),
+    [note, { ...note, id: "refinside", t: 6.25 }].map((row) => JSON.stringify(row)).join("\n"));
+  const run = (args) => spawnSync("bun", [AT, ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 10000,
+    env: { ...process.env, LIVE_PROJECT: dir },
+  });
+  const result = run(["refafter", "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const found = JSON.parse(result.stdout);
+  assert.deepEqual(found.note.reference, { path: "references/ref.mp4", at: 45.926 });
+  assert.equal(found.note.heard, 47.926);
+  assert.equal(found.pastEnd, undefined);
+  assert.equal(found.shot, undefined);
+  assert.equal(whatsAt(dir, 6.25).notes.length, 0);
+  const projection = run(["refafter", "--pixel", "0.5,0.5", "--plane", "y=0"]);
+  assert.equal(projection.status, 2, projection.stderr);
+  assert.match(projection.stderr, /require a film frame/);
+});
+
 test("at #N finds a note's moment after a Speed edit moved it: by its scene second, or by its place in its shot", (t) => {
   const dir = film(t);
   mkdirSync(join(dir, "notes"));
@@ -299,18 +337,55 @@ test("a note written just before a cut is in the shot it names, on every line", 
 test("a note's moment lists the other notes near it, not itself", (t) => {
   const dir = film(t);
   mkdirSync(join(dir, "notes"));
-  const note = (id, t) => ({ id, t, scene: t, text: id, shot: 1, time: "", at: `2026-11-0${t}` });
+  const notes = [
+    { id: "self", scene: 5 },
+    { id: "other", scene: 5.5 },
+    { id: "far", scene: 18 },
+  ];
   writeFileSync(
     join(dir, "notes/notes.jsonl"),
-    [note("self", 4.1), note("other", 5)].map((n) => JSON.stringify(n)).join("\n"),
+    notes
+      .map(({ id, scene }, index) =>
+        JSON.stringify({
+          id,
+          t: scene,
+          scene,
+          text: id,
+          shot: 0,
+          time: "",
+          at: `2026-11-0${index + 1}`,
+        }),
+      )
+      .join("\n"),
   );
-  const r = spawnSync("bun", [AT, "self"], {
-    env: { ...process.env, LIVE_PROJECT: dir },
-    encoding: "utf8",
-  });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /notes heard within 3 s: other \(open\) at/);
-  assert.doesNotMatch(r.stdout, /self \(open\) at/);
+  const run = (...args) => {
+    const result = spawnSync("bun", [AT, ...args], {
+      env: { ...process.env, LIVE_PROJECT: dir },
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  for (const rate of [0.5, 1, 2]) {
+    writeFileSync(
+      join(dir, "src/timeline/timing.json"),
+      JSON.stringify({ speeds: [{ from: 0, to: 10, rate }] }),
+    );
+    for (const selector of ["self", "#1"]) {
+      const selected = JSON.parse(run(selector, "--json"));
+      assert.equal(selected.note.id, "self");
+      assert.deepEqual(
+        selected.notes.map((note) => note.id),
+        ["other"],
+      );
+    }
+    const atTime = JSON.parse(run(String(5 / rate), "--json"));
+    assert.deepEqual(atTime.notes.map((note) => note.id).sort(), ["other", "self"]);
+  }
+  const readable = run("self");
+  assert.match(readable, /notes heard within 3 s: other \(open\) at/);
+  assert.doesNotMatch(readable, /self \(open\) at/);
 });
 
 test("a note whose moment a moved cut has put in the next shot says it is there now", (t) => {

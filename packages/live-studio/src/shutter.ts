@@ -40,6 +40,11 @@ type PictureSpan = {
   frame?: number;
   blank?: boolean;
 };
+
+const isPictureBreak = (before: PictureSpan, after: PictureSpan) =>
+  !!before.blank !== !!after.blank ||
+  !(Math.abs((before.frame ?? before.sourceTo) - (after.frame ?? after.sourceFrom)) < 1e-5);
+
 export function shutterBounds(
   t: number,
   start: number,
@@ -47,20 +52,40 @@ export function shutterBounds(
   spans: readonly PictureSpan[],
   cuts: readonly number[] = [],
 ) {
-  let from = Math.max(start, ...cuts.filter((c) => c <= t)),
-    to = Math.min(end, ...cuts.filter((c) => c > t));
+  let from = start,
+    to = end;
+  for (const cut of cuts) {
+    if (cut <= t) from = Math.max(from, cut);
+    else if (cut > t) to = Math.min(to, cut);
+  }
   for (let i = 1; i < spans.length; i++) {
-    const before = spans[i - 1],
-      after = spans[i];
-    if (
-      !!before.blank === !!after.blank &&
-      Math.abs((before.frame ?? before.sourceTo) - (after.frame ?? after.sourceFrom)) < 1e-5
-    )
-      continue;
-    if (after.from <= t) from = Math.max(from, after.from);
-    else to = Math.min(to, after.from);
+    if (!isPictureBreak(spans[i - 1], spans[i])) continue;
+    const cut = spans[i].from;
+    if (cut <= t) from = Math.max(from, cut);
+    else to = Math.min(to, cut);
   }
   return [from, to] as const;
+}
+
+export function compileShutterBounds(spans: readonly PictureSpan[], cuts: readonly number[]) {
+  const boundaries = cuts.filter((cut) => !Number.isNaN(cut));
+  for (let i = 1; i < spans.length; i++) {
+    if (isPictureBreak(spans[i - 1], spans[i])) boundaries.push(spans[i].from);
+  }
+  boundaries.sort((a, b) => a - b || Number(Object.is(a, 0)) - Number(Object.is(b, 0)));
+  return (t: number, start: number, end: number) => {
+    let low = 0;
+    let high = boundaries.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (boundaries[mid] <= t) low = mid + 1;
+      else high = mid;
+    }
+    return [
+      Math.max(start, boundaries[low - 1] ?? -Infinity),
+      Math.min(end, boundaries[low] ?? Infinity),
+    ] as const;
+  };
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -79,7 +104,6 @@ export const apertureSamples = (count: number, time = 0): (ApertureSample | unde
   return result;
 };
 
-const GAP_PX = 12;
 const MOTION_GAP_RATIO = 0.004;
 const MIN_MOTION_GAP_PX = 3;
 export const MAX_SHUTTER_SAMPLES = 64;
@@ -93,21 +117,6 @@ export const shutterSamples = (base: number, shutter?: Shutter) => {
   const raw = shutter?.samples;
   const target = typeof raw === "number" && Number.isFinite(raw) ? Math.round(raw) : base;
   return Math.min(MAX_SHUTTER_SAMPLES, Math.max(base, target));
-};
-export const samplesForTurn = (
-  samples: number,
-  before: readonly number[],
-  after: readonly number[],
-  fovDeg: number,
-  height: number,
-) => {
-  const dot = before[0] * after[0] + before[1] * after[1] + before[2] * after[2];
-  const turn = Math.acos(
-    Math.min(1, Math.max(-1, dot / (Math.hypot(...before) * Math.hypot(...after)))),
-  );
-  const px = (turn / ((fovDeg * Math.PI) / 180)) * height;
-  if (!(px > GAP_PX)) return samples;
-  return Math.min(MAX_SHUTTER_SAMPLES, Math.ceil((samples * px) / GAP_PX));
 };
 export const samplesForMotion = (
   samples: number,

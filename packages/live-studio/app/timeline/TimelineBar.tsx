@@ -19,22 +19,21 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { ComponentType } from "react";
+import { type ComponentType, memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { Slider } from "@/components/Slider";
 import { Button } from "@/components/ui/button";
 
 import { keys as cameraKeys } from "../camera/cam";
 import { Tip } from "../components/Tip";
-import { canRedo, canUndo, redo, undo } from "../core/doc";
-import { DURATION } from "../core/filmMeta";
+import { canRedo, canUndo, getHistoryFlags, redo, subscribeHistory, undo } from "../core/doc";
 import { S } from "../core/state";
 import { get, setPref, useStudio } from "../core/store";
 import { rangeText } from "../core/time";
-import { useFrameKey } from "../core/useFrameKey";
 import { keysOf, rows as keyTracks } from "../keys/keys";
 import { seekExact, seekLimit } from "../playback/transport";
 import { BeatMenu } from "../sound/BeatMenu";
+import { studioPlaybackEnd } from "../sound/sound";
 import { setBlade } from "./blade";
 import { canDelete, canSplit, deleteSelected, splitHere, trimSelected } from "./cut";
 import { clearInOut } from "./inout";
@@ -75,8 +74,7 @@ function Tool({
 }
 
 function ZoomSlider() {
-  useStudio((s) => s.metaRev);
-  const total = DURATION || ZOOM_MIN;
+  const total = useStudio(studioPlaybackEnd) || ZOOM_MIN;
   const ZOOM_RANGE = Math.log(total / ZOOM_MIN);
   const span = useStudio((s) => Math.min(s.span, total)),
     at = ZOOM_RANGE > 0 ? Math.log(total / span) / ZOOM_RANGE : 0;
@@ -98,19 +96,37 @@ function ZoomSlider() {
 
 function KeyframeNavigation() {
   const cam = useStudio((s) => s.cam);
-  useStudio((s) => `${s.camRev}:${s.keysRev}:${s.metaRev}`);
-  const end = seekLimit();
-  const camera = cam ? cameraKeys.map((key) => key.t) : [];
-  const tracks = keyTracks.flatMap(({ f, path }) => keysOf(f, path).map((key) => key.t));
-  const times = [...new Set([...camera, ...tracks])]
-    .filter((t) => t >= 0 && t <= end)
-    .sort((a, b) => a - b);
-  const previous = () => times.findLast((t) => t < S.t - 1e-7);
-  const next = () => times.find((t) => t > S.t + 1e-7);
-  useFrameKey(() => `${previous()}:${next()}`);
+  const rev = useStudio((s) => `${s.camRev}:${s.keysRev}:${s.metaRev}`);
+  const times = useMemo(() => {
+    void rev;
+    const end = seekLimit();
+    const camera = cam ? cameraKeys.map((key) => key.t) : [];
+    const tracks = keyTracks.flatMap(({ f, path }) => keysOf(f, path).map((key) => key.t));
+    return [...new Set([...camera, ...tracks])]
+      .filter((t) => t >= 0 && t <= end)
+      .sort((a, b) => a - b);
+  }, [cam, rev]);
+  const [navMask, setNavMask] = useState(() => {
+    const prev = times.some((t) => t < S.t - 1e-7);
+    const next = times.some((t) => t > S.t + 1e-7);
+    return (prev ? 1 : 0) | (next ? 2 : 0);
+  });
+  useEffect(() => {
+    const sync = () => {
+      const prev = times.some((t) => t < S.t - 1e-7);
+      const next = times.some((t) => t > S.t + 1e-7);
+      const mask = (prev ? 1 : 0) | (next ? 2 : 0);
+      setNavMask((cur) => (cur === mask ? cur : mask));
+    };
+    sync();
+    return S.watch("time", sync);
+  }, [times]);
   if (!times.length) return null;
   const go = (direction: -1 | 1) => {
-    const t = direction < 0 ? previous() : next();
+    const t =
+      direction < 0
+        ? times.findLast((time) => time < S.t - 1e-7)
+        : times.find((time) => time > S.t + 1e-7);
     if (t !== undefined) seekExact(t);
   };
   return (
@@ -119,21 +135,44 @@ function KeyframeNavigation() {
       <Tool
         label="Previous timeline keyframe"
         icon={ChevronLeft}
-        disabled={previous() === undefined}
+        disabled={(navMask & 1) === 0}
         onClick={() => go(-1)}
       />
       <Tool
         label="Next timeline keyframe"
         icon={ChevronRight}
-        disabled={next() === undefined}
+        disabled={(navMask & 2) === 0}
         onClick={() => go(1)}
       />
     </>
   );
 }
 
-export function TimelineBar() {
-  useStudio(() => `${canUndo()}${canRedo()}${canSplit()}${canDelete()}`);
+export const TimelineBar = memo(function TimelineBar() {
+  const histMask = useSyncExternalStore(subscribeHistory, getHistoryFlags);
+  const editMask = useStudio((s) => {
+    void s.cam;
+    void s.shots;
+    void s.cameraTrackLocked;
+    void s.timing;
+    void s.side;
+    void s.shotPick;
+    void s.shotPicks;
+    void s.freezePick;
+    void s.layerPicks;
+    void s.textPicks;
+    void s.clips;
+    void s.camKey;
+    void s.camPicks;
+    void s.keyPicks;
+    void s.object;
+    void s.camRev;
+    return (canSplit() ? 1 : 0) | (canDelete() ? 2 : 0);
+  });
+  const undoDisabled = (histMask & 1) === 0 && !canUndo(),
+    redoDisabled = (histMask & 2) === 0 && !canRedo(),
+    splitDisabled = (editMask & 1) === 0,
+    deleteDisabled = (editMask & 2) === 0;
   const magnet = useStudio((s) => s.magnet),
     previewAxis = useStudio((s) => s.previewAxis),
     previewAudio = useStudio((s) => s.previewAudio),
@@ -141,6 +180,7 @@ export function TimelineBar() {
     picks = useStudio((s) => s.clips.length > 0 || s.layerPicks.length > 0),
     blade = useStudio((s) => s.blade);
   const timing = useStudio((s) => s.timing),
+    cameraLocked = useStudio((s) => s.cameraTrackLocked),
     linkage = useStudio((s) => s.linkage),
     shotPicked = useStudio((s) => s.textPicks.length > 0 || (s.timing && s.shotPick !== null));
   const mainMagnet = useStudio((s) => s.mainMagnet);
@@ -151,7 +191,7 @@ export function TimelineBar() {
       className="scroll-fade-x scroll-fade-12 sideways:hidden col-span-full -m-0.5 mb-1 flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 *:shrink-0"
     >
       <Tool
-        label="Select (A)"
+        label="Select (V / A)"
         icon={MousePointer2}
         pressed={!blade}
         onClick={() => setBlade(false)}
@@ -163,14 +203,14 @@ export function TimelineBar() {
         onClick={() => setBlade(!blade)}
       />
       <span aria-hidden className="bg-border mx-1 h-5 w-px" />
-      <Tool label="Undo (Ctrl+Z)" icon={Undo2} onClick={undo} disabled={!canUndo()} />
-      <Tool label="Redo (Ctrl+Y)" icon={Redo2} onClick={redo} disabled={!canRedo()} />
+      <Tool label="Undo (Ctrl+Z)" icon={Undo2} onClick={undo} disabled={undoDisabled} />
+      <Tool label="Redo (Ctrl+Y)" icon={Redo2} onClick={redo} disabled={redoDisabled} />
       <span aria-hidden className="bg-border mx-1 h-5 w-px" />
       <Tool
         label="Split at the playhead (Ctrl+B): the picked sound clips, or the shot"
         icon={Scissors}
         onClick={splitHere}
-        disabled={!canSplit()}
+        disabled={splitDisabled}
       />
       <Tool
         label="Delete left (Q): cut the picked clips' part before the playhead"
@@ -188,7 +228,7 @@ export function TimelineBar() {
         label="Delete (Delete)"
         icon={Trash2}
         onClick={deleteSelected}
-        disabled={!canDelete()}
+        disabled={deleteDisabled}
       />
       <KeyframeNavigation />
       <BeatMenu />
@@ -196,6 +236,7 @@ export function TimelineBar() {
         <Tool
           label="Freeze: insert a still frame at the playhead"
           icon={Snowflake}
+          disabled={cameraLocked}
           onClick={addFreeze}
         />
       )}
@@ -260,4 +301,4 @@ export function TimelineBar() {
       <Tool label="Zoom in (=)" icon={ZoomIn} onClick={() => zoomSpan(1 / 1.5)} />
     </div>
   );
-}
+});

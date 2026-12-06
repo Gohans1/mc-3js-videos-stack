@@ -55,13 +55,17 @@ import type {
   VoicePlaygroundItem,
 } from "../../src/voice-playground.mjs";
 import { S } from "../core/state";
-import { useDialogModal } from "../core/store";
+import { say, useDialogModal } from "../core/store";
+import { getAudioCtx } from "./clock";
 import {
+  attachExternalAudition,
   auditionProgress,
   auditionSnapshot,
   auditionTarget,
   listening,
   listenUrl,
+  releaseExternalAudition,
+  seekAudition,
   stopAudition,
   subscribeAudition,
 } from "./sound";
@@ -88,17 +92,16 @@ import {
   samePhraseGeneration,
   wordRangeSelection,
 } from "./voice-region-view";
+import { createVoiceSectionAudition } from "./voice-section-audition";
 import type { PickedVoice } from "./VoiceCastingRow";
+import { VoicePlaybackIcon } from "./VoicePlaybackIcon";
 import { VoicePlaygroundJobQueue } from "./VoicePlaygroundJobQueue";
 import { VoicePlaygroundUseTake } from "./VoicePlaygroundUseTake";
 import { VoicePlaygroundVoicePicker } from "./VoicePlaygroundVoicePicker";
 import { VoiceRecordingEdits } from "./VoiceRecordingEdits";
-import {
-  RegionNumberField as NumberField,
-  RegionWaveform as Waveform,
-} from "./VoiceRegionControls";
-import { VoicePaidActionConfirmation, voiceBillingNotice } from "./VoiceSpeechConfirmation";
-import { VoicePlaybackIcon } from "./VoicePlaybackIcon";
+import { RegionNumberField as NumberField } from "./VoiceRegionControls";
+import { VoiceRegionWaveform } from "./VoiceRegionWaveform";
+import { voiceBillingNotice, VoicePaidActionConfirmation } from "./VoiceSpeechConfirmation";
 
 type EditorTarget = PlaygroundRegionEditorRequest;
 
@@ -114,8 +117,7 @@ type Operation =
       replacementItemId?: string;
     };
 type WordSelection =
-  | { mode: "word"; lastIndex: number | null }
-  | { mode: "range"; startIndex: number | null };
+  { mode: "word"; lastIndex: number | null } | { mode: "range"; startIndex: number | null };
 type Loaded =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -161,6 +163,15 @@ function RegionEditorBody({
   ]);
   const [reopenedDraft] = useState(() => sectionDrafts.get(draftKey));
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
+  const [repeat, setRepeat] = useState(false);
+  const [sectionAudio] = useState(() =>
+    createVoiceSectionAudition({
+      getContext: getAudioCtx,
+      attach: attachExternalAudition,
+      release: releaseExternalAudition,
+      reportError: () => say("Could not play the selected section"),
+    }),
+  );
   const [operation, setOperation] = useState<Operation>(
     failedJobId && initialEdit
       ? { status: "waiting", startedAt: null, jobId: failedJobId, input: initialEdit }
@@ -178,7 +189,9 @@ function RegionEditorBody({
   );
   const [selection, setSelection] = useState(
     reopenedDraft?.selection ??
-      (initialEdit ? [initialEdit.from, initialEdit.to] : [0, Math.min(item.durationSeconds || 1, 1)]),
+      (initialEdit
+        ? [initialEdit.from, initialEdit.to]
+        : [0, Math.min(item.durationSeconds || 1, 1)]),
   );
   const [wordSelection, setWordSelection] = useState<WordSelection>(
     reopenedDraft?.wordSelection ?? { mode: "word", lastIndex: null },
@@ -194,7 +207,7 @@ function RegionEditorBody({
       reopenedDraft?.replacementText ?? recipe?.replacementText ?? "",
     ),
     [fullText, setFullText] = useState(reopenedDraft?.fullText ?? recipe?.fullText ?? item.text),
-    [fit, setFit] = useState(reopenedDraft?.fit ?? (recipe?.fitToSelection !== false));
+    [fit, setFit] = useState(reopenedDraft?.fit ?? recipe?.fitToSelection !== false);
   const [voice, setVoice] = useState<PickedVoice>(
     reopenedDraft?.voice ?? {
       provider: recipe?.provider ?? (item.provider === "google" ? undefined : item.provider),
@@ -280,12 +293,40 @@ function RegionEditorBody({
       return;
     }
     sectionDrafts.set(draftKey, {
-      mode, selection, wordSelection, rate, pitch, gainDb, pause, replacementText,
-      fullText, fit, voice, modelId, languageCode, name, reviewedScript,
+      mode,
+      selection,
+      wordSelection,
+      rate,
+      pitch,
+      gainDb,
+      pause,
+      replacementText,
+      fullText,
+      fit,
+      voice,
+      modelId,
+      languageCode,
+      name,
+      reviewedScript,
     });
   }, [
-    draftKey, operation.status, job?.status, mode, selection, wordSelection, rate,
-    pitch, gainDb, pause, replacementText, fullText, fit, voice, modelId, languageCode, name,
+    draftKey,
+    operation.status,
+    job?.status,
+    mode,
+    selection,
+    wordSelection,
+    rate,
+    pitch,
+    gainDb,
+    pause,
+    replacementText,
+    fullText,
+    fit,
+    voice,
+    modelId,
+    languageCode,
+    name,
     reviewedScript,
   ]);
   const replacementId =
@@ -373,7 +414,9 @@ function RegionEditorBody({
   useEffect(() => {
     let cancelled = false;
     const region = filmSource
-      ? inspectFilmRecordingRegion(filmSource.takeId).then(({ info, items }) => [info, items] as const)
+      ? inspectFilmRecordingRegion(filmSource.takeId).then(
+          ({ info, items }) => [info, items] as const,
+        )
       : Promise.all([inspectRecordingRegion(item), loadRecordingVersions(item)]);
     void region
       .then(([info, history]) => {
@@ -408,22 +451,44 @@ function RegionEditorBody({
   const audioUrl =
     filmSource?.audioUrl ??
     `/api/voice/playground/audio/${encodeURIComponent(item.audioFile)}?scope=${item.scope ?? "project"}`;
-  const editSource = filmSource && info ? { takeId: filmSource.takeId, sourceId: info.id } : undefined;
+  const editSource =
+    filmSource && info ? { takeId: filmSource.takeId, sourceId: info.id } : undefined;
   const originalId = `region:original:${item.id}:${from}:${to}`;
   const previewId = `region:preview:${item.id}`;
-  const heardAt = auditionProgress(info?.durationSeconds ?? item.durationSeconds).at;
-  const playhead =
-    auditionTarget() === originalId
-      ? heardAt
-      : auditionTarget() === previewId && activePreview
-        ? Math.max(from, Math.min(to, from + (heardAt - from) * rate))
-        : undefined;
+  const playOriginal = () => {
+    if (info)
+      sectionAudio.play("original", originalId, audioUrl, {
+        from,
+        to,
+        repeat,
+        duration: info.durationSeconds,
+      });
+  };
+  const playEdited = (edit: NonNullable<typeof preview>) => {
+    sectionAudio.play("edited", previewId, edit.url, {
+      from,
+      to: Math.min(edit.duration, from + edit.region),
+      duration: edit.duration,
+      repeat,
+    });
+  };
+  const readPlayhead = () => {
+    const target = auditionTarget();
+    if (target === originalId)
+      return auditionProgress(info?.durationSeconds ?? item.durationSeconds).at;
+    if (target !== previewId || !activePreview) return undefined;
+    const heardAt = auditionProgress(activePreview.duration).at;
+    return Math.max(from, Math.min(to, from + (heardAt - from) * rate));
+  };
+  const playhead = readPlayhead();
+  const playingSection = listening() === originalId || (activePreview && listening() === previewId);
   const changeSelection = (next: number[]) => {
     if (auditionTarget().startsWith("region:")) stopAudition();
     setSelection(next);
   };
   const preparePreview = async (eventTime: number) => {
     if (!valid || busy || mode !== "local") return;
+    sectionAudio.resumeContext();
     const abort = new AbortController();
     const previewOp: Operation = {
       status: "previewing",
@@ -445,7 +510,7 @@ function RegionEditorBody({
         region: result.regionSeconds,
       };
       setPreview(next);
-      listenUrl(previewId, next.url, { from, to: Math.min(next.duration, from + next.region) });
+      playEdited(next);
     } catch (cause) {
       if (!abort.signal.aborted)
         nextError = cause instanceof Error ? cause.message : "Preview failed; try again";
@@ -526,7 +591,31 @@ function RegionEditorBody({
                         {(to - from).toFixed(2)}s selected / {info.durationSeconds.toFixed(2)}s
                       </span>
                     </div>
-                    <Waveform info={info} from={from} to={to} playhead={playhead} />
+                    <VoiceRegionWaveform
+                      key={audioUrl}
+                      audioUrl={audioUrl}
+                      duration={info.durationSeconds}
+                      peaks={info.waveform?.peaks}
+                      from={from}
+                      to={to}
+                      playhead={playhead}
+                      livePlayhead={playingSection ? readPlayhead : undefined}
+                      disabled={busy}
+                      select={changeSelection}
+                      seek={(seconds) => {
+                        if (auditionTarget() === originalId) {
+                          seekAudition(originalId, seconds, info.durationSeconds);
+                        } else if (auditionTarget() === previewId && activePreview) {
+                          const sourceTime = Math.max(from, Math.min(to, seconds));
+                          seekAudition(
+                            previewId,
+                            from + (sourceTime - from) / rate,
+                            activePreview.duration,
+                          );
+                        }
+                      }}
+                      audition={playOriginal}
+                    />
                     {playhead !== undefined && (
                       <p aria-hidden="true" className="text-muted-foreground text-xs tabular-nums">
                         {listening() ? "Playing" : "Paused"} · {playhead.toFixed(2)}s in the
@@ -576,11 +665,35 @@ function RegionEditorBody({
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => listenUrl(originalId, audioUrl, { from, to })}
+                        onClick={playOriginal}
                         disabled={!validSelection || busy}
                       >
-                        <VoicePlaybackIcon playing={listening() === originalId} className="size-3.5" />
-                        Listen to original section
+                        {sectionAudio.pending(originalId) ? (
+                          <Loader2 className="animate-spin motion-reduce:animate-none" />
+                        ) : (
+                          <VoicePlaybackIcon
+                            playing={listening() === originalId}
+                            className="size-3.5"
+                          />
+                        )}
+                        {sectionAudio.pending(originalId)
+                          ? "Cancel loading original"
+                          : listening() === originalId
+                            ? "Pause original section"
+                            : "Listen to original section"}
+                      </Button>
+                      <Button
+                        variant={repeat ? "lit" : "ghost"}
+                        size="sm"
+                        aria-pressed={repeat}
+                        disabled={busy}
+                        onClick={() => {
+                          const next = !repeat;
+                          setRepeat(next);
+                          sectionAudio.setRepeat(next);
+                        }}
+                      >
+                        Loop section
                       </Button>
                       <Button
                         variant="ghost"
@@ -657,7 +770,8 @@ function RegionEditorBody({
                                   wordSelection.mode === "range"
                                     ? {
                                         mode: "range",
-                                        startIndex: wordSelection.startIndex !== null ? null : index,
+                                        startIndex:
+                                          wordSelection.startIndex !== null ? null : index,
                                       }
                                     : { mode: "word", lastIndex: index },
                                 );
@@ -681,7 +795,10 @@ function RegionEditorBody({
                       {activePreview.region.toFixed(2)}s. Use Play edited section below to compare.
                     </p>
                   )}
-                  <section className="@container/region-settings flex flex-col gap-3" aria-label="Edit settings">
+                  <section
+                    className="@container/region-settings flex flex-col gap-3"
+                    aria-label="Edit settings"
+                  >
                     <h3 className="text-foreground text-base leading-tight font-semibold">
                       2. Adjust the selected section
                     </h3>
@@ -732,7 +849,9 @@ function RegionEditorBody({
                                 <Button
                                   size="sm"
                                   variant="secondary"
-                                  disabled={busy || !replacementText.trim() || updatedScript === null}
+                                  disabled={
+                                    busy || !replacementText.trim() || updatedScript === null
+                                  }
                                   onClick={() => {
                                     if (updatedScript !== null) setFullText(updatedScript);
                                   }}
@@ -758,8 +877,8 @@ function RegionEditorBody({
                                 maxLength={40000}
                               />
                               <p className="text-reading-foreground max-w-[59ch] text-xs leading-relaxed text-pretty">
-                                This is the script saved with the new audio. Transcribe the new version
-                                to get updated word timing and subtitles.
+                                This is the script saved with the new audio. Transcribe the new
+                                version to get updated word timing and subtitles.
                               </p>
                             </Field>
                             {needsScriptReview && (
@@ -1006,7 +1125,10 @@ function RegionEditorBody({
                       )
                     }
                   >
-                    <VoicePlaybackIcon playing={listening() === `region:saved:${saved.id}`} className="size-3.5" />
+                    <VoicePlaybackIcon
+                      playing={listening() === `region:saved:${saved.id}`}
+                      className="size-3.5"
+                    />
                     {listening() === `region:saved:${saved.id}`
                       ? "Pause saved version"
                       : "Listen to saved version"}
@@ -1064,7 +1186,10 @@ function RegionEditorBody({
                         )
                       }
                     >
-                      <VoicePlaybackIcon playing={listening() === `region:history:${version.id}`} className="size-3.5" />
+                      <VoicePlaybackIcon
+                        playing={listening() === `region:history:${version.id}`}
+                        className="size-3.5"
+                      />
                       {listening() === `region:history:${version.id}` ? "Pause" : "Listen"}
                     </Button>
                     <Button
@@ -1125,7 +1250,9 @@ function RegionEditorBody({
                   : `Total fee: unknown · model baseline ${quote.baseCredits ?? "unknown"} credits for ${replacementText.trim().length} characters. Voice surcharge unverified.`}
           </p>
           {!saved && !busy && needsScriptReview && !scriptConfirmed && replacementText.trim() && (
-            <p className="text-warn-text text-xs">Confirm the full script before reviewing the cost.</p>
+            <p className="text-warn-text text-xs">
+              Confirm the full script before reviewing the cost.
+            </p>
           )}
           {busy && (
             <p role="status" className="text-primary-text text-xs">
@@ -1155,26 +1282,24 @@ function RegionEditorBody({
               aria-disabled={!valid || busy || Boolean(saved)}
               onClick={(event) => {
                 if (busy || !valid || saved) return;
-                if (activePreview) {
-                  listenUrl(previewId, activePreview.url, {
-                    from,
-                    to: Math.min(activePreview.duration, from + activePreview.region),
-                  });
-                } else void preparePreview(event.timeStamp);
+                if (activePreview) playEdited(activePreview);
+                else void preparePreview(event.timeStamp);
               }}
             >
-              {operation.status === "previewing" ? (
+              {operation.status === "previewing" || sectionAudio.pending(previewId) ? (
                 <Loader2 className="animate-spin motion-reduce:animate-none" />
               ) : (
                 <VoicePlaybackIcon playing={listening() === previewId} className="size-3.5" />
               )}
               {operation.status === "previewing"
                 ? "Preparing preview…"
-                : activePreview
-                  ? listening() === previewId
-                    ? "Pause edited section"
-                    : "Play edited section"
-                  : "Preview edit · free"}
+                : sectionAudio.pending(previewId)
+                  ? "Cancel loading edited section"
+                  : activePreview
+                    ? listening() === previewId
+                      ? "Pause edited section"
+                      : "Play edited section"
+                    : "Preview edit · free"}
             </Button>
           )}
           <Button

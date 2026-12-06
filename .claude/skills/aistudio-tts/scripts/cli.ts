@@ -42,11 +42,15 @@ import {
 import {
   batchGeminiApi,
   buildInteractionsPayload,
+  executeAutoBatch,
+  executeAutoSpeak,
   listGeminiApiVoices,
   speakGeminiApi,
+  type WebTakeResult,
 } from "./gemini-api";
 import {
   assertAllowedModel,
+  type BatchManifest,
   DEFAULT_MODEL,
   InputError,
   type Scene,
@@ -136,7 +140,7 @@ const grammar = {
 
 type Command = keyof typeof grammar;
 const usage = [
-  "Usage: bun .claude/skills/aistudio-tts/scripts/cli.ts [--backend web|api] [--tab tts-LABEL] [--json] COMMAND",
+  "Usage: bun .claude/skills/aistudio-tts/scripts/cli.ts [--backend web|api|auto] [--tab tts-LABEL] [--json] COMMAND",
   "",
   ...Object.entries(grammar).map(
     ([name, [args, detail]]) => `  ${[name, args].filter(Boolean).join(" ")}\n    ${detail}`,
@@ -146,6 +150,8 @@ const usage = [
   "  --backend web (default)  AI Studio Chrome playground (port 9333).",
   "  --backend api            Gemini API (/v1beta/interactions & /v1beta/voices) with automatic ~/.config/gmn key-pool rotation (fallback: GEMINI_API_KEY).",
   "                           Supports speak, batch, and voices (default gemini-3.8-flash-tts; flash-lite-tts is banned). Optional: --key-pool-dir DIR, --rounds N, --timeout SECONDS.",
+  "  --backend auto           Try Gemini API first with exponential backoff on 503/identical-payload 429, and automatically fall back to AI Studio Chrome (--backend web) on transient/quota exhaustion.",
+  "                           Supports speak and batch (in batch, preserves completed API takes and finishes only remaining takes on web).",
   "",
   "Default tab: tts-main. Tab labels must start with tts-, use only letters/numbers/hyphens (no underscores), and be <= 31 chars.",
   "Prefer speak or batch for single-process generation on Windows. JSON results go to stdout; logs go to stderr.",
@@ -232,8 +238,9 @@ function verifyBlockSpeaker(blockNumber: number, speakerNum: 1 | 2, expectedVoic
   return actual;
 }
 
-function queueSceneApplySteps(scene: Scene) {
-  add("prepare an empty editor", async () => {
+function queueSceneApplyStepsTo(target: Step[], scene: Scene) {
+  const push = (name: string, run: Step[1]) => target.push([name, run]);
+  push("prepare an empty editor", async () => {
     const status = speechStatus();
     if (
       status.running ||
@@ -248,32 +255,193 @@ function queueSceneApplySteps(scene: Scene) {
     }
     return startEditor();
   });
-  for (let i = 1; i < scene.blocks.length; i++) add(`append block ${i + 1}`, addBlock);
+  for (let i = 1; i < scene.blocks.length; i++) push(`append block ${i + 1}`, addBlock);
   for (const [i, name] of (scene.voices ?? []).entries()) {
     if (!name) continue;
-    add(`open speaker ${i + 1} library`, () => openLibrary(i + 1));
-    add(`set voice for speaker ${i + 1}`, () => selectVoice(name, i + 1));
-    add(`leave speaker ${i + 1} library`, async () =>
+    push(`open speaker ${i + 1} library`, () => openLibrary(i + 1));
+    push(`set voice for speaker ${i + 1}`, () => selectVoice(name, i + 1));
+    push(`leave speaker ${i + 1} library`, async () =>
       js<boolean>(exists("voiceSearch")) ? closeLibrary() : "voice selection closed the library",
     );
   }
   for (const [i, speech] of scene.blocks.entries()) {
-    add(`verify speaker for block ${i + 1}`, () => {
+    push(`verify speaker for block ${i + 1}`, () => {
       const speakerNum = (speech.speaker ?? (i % 2) + 1) as 1 | 2;
       return verifyBlockSpeaker(i + 1, speakerNum, scene.voices?.[speakerNum - 1]);
     });
-    add(`fill block ${i + 1}`, () => blockText(i + 1, speech.text));
+    push(`fill block ${i + 1}`, () => blockText(i + 1, speech.text));
     if (speech.style !== undefined) {
       const styleText = speech.style;
-      add(`set style of block ${i + 1}`, () => blockStyle(i + 1, styleText));
+      push(`set style of block ${i + 1}`, () => blockStyle(i + 1, styleText));
     }
   }
   if (scene.temperature !== undefined) {
-    add("set temperature", async () => {
+    push("set temperature", async () => {
       const t = await temperature(scene.temperature);
       return `temperature ${t.value}`;
     });
   }
+}
+
+function queueSceneApplySteps(scene: Scene) {
+  queueSceneApplyStepsTo(steps, scene);
+}
+
+function buildWebSpeakSteps(
+  scene: Scene,
+  opts: {
+    model?: string;
+    account?: string;
+    timeoutMs: number;
+    out: string;
+    force: boolean;
+    keepOpen: boolean;
+    onSaved: (saved: WebTakeResult) => void;
+  },
+): Step[] {
+  const local: Step[] = [];
+  local.push(["open AI Studio TTS", () => openSpeech(opts.model, opts.account)]);
+  queueSceneApplyStepsTo(local, scene);
+  local.push([
+    "submit screenplay",
+    () => {
+      submitSpeech();
+      return "Run clicked once";
+    },
+  ]);
+  local.push([
+    "wait for playable audio",
+    async () => {
+      const duration = await waitForAudio(opts.timeoutMs, { submitted: true });
+      return `player has ${duration.toFixed(2)} s of audio`;
+    },
+  ]);
+  local.push([
+    "save WAV",
+    async () => {
+      const saved = await exportAudio(opts.out, opts.force);
+      opts.onSaved(saved);
+      return `${saved.path} (${saved.duration.toFixed(2)} s)`;
+    },
+  ]);
+  if (!opts.keepOpen) local.push(["close TTS tab", () => closeTabByLabel(currentTab())]);
+  return local;
+}
+
+function buildWebBatchSteps(
+  manifest: BatchManifest,
+  opts: {
+    model?: string;
+    account?: string;
+    timeoutMs: number;
+    force: boolean;
+    keepOpen: boolean;
+    onExported: (exported: Array<{ index: number } & WebTakeResult>) => void;
+  },
+): Step[] {
+  const local: Step[] = [];
+  const maxBlocks = Math.max(...manifest.takes.map((t) => t.blocks.length));
+  const initialVoiceSetupBlocks = manifest.voices?.[1]
+    ? Math.max(2, manifest.takes[0]!.blocks.length)
+    : manifest.takes[0]!.blocks.length;
+  local.push(["open AI Studio TTS", () => openSpeech(opts.model, opts.account)]);
+  local.push([
+    "prepare an empty editor",
+    async () => {
+      const status = speechStatus();
+      if (
+        status.running ||
+        status.audio ||
+        status.voiceLibraryOpen ||
+        status.blocks.length > 1 ||
+        status.blocks.some((b) => b.text || b.style || !b.speaker.startsWith("Speaker 1 - "))
+      ) {
+        throw new StepError(
+          "This tab already has a draft or take. Use a new --tab to run a batch.",
+        );
+      }
+      return startEditor();
+    },
+  ]);
+  for (let i = 1; i < Math.min(maxBlocks, initialVoiceSetupBlocks); i++) {
+    local.push([`append initial block ${i + 1}`, addBlock]);
+  }
+  for (const [i, name] of (manifest.voices ?? []).entries()) {
+    if (!name) continue;
+    local.push([`open speaker ${i + 1} library`, () => openLibrary(i + 1)]);
+    local.push([`set voice for speaker ${i + 1}`, () => selectVoice(name, i + 1)]);
+    local.push([
+      `leave speaker ${i + 1} library`,
+      async () =>
+        js<boolean>(exists("voiceSearch")) ? closeLibrary() : "voice selection closed the library",
+    ]);
+  }
+  const exported: Array<{ index: number } & WebTakeResult> = [];
+  let baselineTemp: number | undefined;
+  let currentTemp: number | undefined;
+  for (const [idx, take] of manifest.takes.entries()) {
+    const tag = `[take ${idx + 1}/${manifest.takes.length}]`;
+    local.push([
+      `${tag} update screenplay`,
+      async () => {
+        let countNow = blockCount();
+        while (countNow < take.blocks.length) {
+          await addBlock();
+          countNow++;
+        }
+        while (countNow > take.blocks.length) {
+          await removeBlock(countNow);
+          countNow--;
+        }
+        for (const [bIdx, speech] of take.blocks.entries()) {
+          const speakerNum = (speech.speaker ?? (bIdx % 2) + 1) as 1 | 2;
+          const expectedVoice = manifest.voices?.[speakerNum - 1];
+          const expectedFull = expectedVoice ? `Speaker ${speakerNum} - ${expectedVoice}` : "";
+          const currentLabel = js<string>(label(item("speaker", block(bIdx + 1))));
+          if (expectedVoice && currentLabel.toLowerCase() !== expectedFull.toLowerCase()) {
+            await openLibrary(speakerNum);
+            await selectVoice(expectedVoice, speakerNum);
+            if (js<boolean>(exists("voiceSearch"))) await closeLibrary();
+          }
+          verifyBlockSpeaker(bIdx + 1, speakerNum, expectedVoice);
+          await blockText(bIdx + 1, speech.text);
+          if (speech.style !== undefined) {
+            await blockStyle(bIdx + 1, speech.style);
+          } else if (idx > 0) {
+            const status = speechStatus();
+            if (status.blocks[bIdx]?.style) await blockStyle(bIdx + 1, "");
+          }
+        }
+        if (
+          manifest.temperature === undefined &&
+          take.temperature !== undefined &&
+          baselineTemp === undefined
+        ) {
+          baselineTemp = (await temperature()).value;
+          currentTemp = baselineTemp;
+        }
+        const wantTemp = take.temperature ?? manifest.temperature ?? baselineTemp;
+        if (wantTemp !== undefined && wantTemp !== currentTemp) {
+          await temperature(wantTemp);
+          currentTemp = wantTemp;
+        }
+        return `${take.blocks.length} block(s) ready`;
+      },
+    ]);
+    local.push([
+      `${tag} generate & save WAV`,
+      async () => {
+        submitSpeech();
+        await waitForAudio(opts.timeoutMs, { submitted: true });
+        const saved = await exportAudio(take.out, opts.force);
+        exported.push({ index: idx + 1, ...saved });
+        opts.onExported(exported);
+        return `${saved.path} (${saved.duration.toFixed(2)} s)`;
+      },
+    ]);
+  }
+  if (!opts.keepOpen) local.push(["close TTS tab", () => closeTabByLabel(currentTab())]);
+  return local;
 }
 
 async function main() {
@@ -319,7 +487,9 @@ async function main() {
   } = values;
   const model = rawModel !== undefined ? assertAllowedModel(rawModel) : undefined;
   if (backend === "web" && (keyPoolDir !== undefined || rawRounds !== undefined)) {
-    throw new InputError("--key-pool-dir and --rounds are only accepted with --backend api.");
+    throw new InputError(
+      "--key-pool-dir and --rounds are only accepted with --backend api or --backend auto.",
+    );
   }
   if (keyPoolDir !== undefined && !keyPoolDir.trim()) {
     throw new InputError("--key-pool-dir must be a nonempty directory path.");
@@ -331,9 +501,13 @@ async function main() {
       );
     }
     if (account !== undefined)
-      throw new InputError("--account is only supported by --backend web.");
-    if (keepOpen) throw new InputError("--keep-open is only supported by --backend web.");
+      throw new InputError("--account is only supported by --backend web or --backend auto.");
+    if (keepOpen)
+      throw new InputError("--keep-open is only supported by --backend web or --backend auto.");
   } else {
+    if (backend === "auto" && !["speak", "batch"].includes(command)) {
+      throw new InputError(`--backend auto only supports speak and batch (got "${command}").`);
+    }
     const tab = values.tab!;
     if (!TAB_RE.test(tab) || !tab.startsWith("tts-") || tab.length < 5) {
       throw new InputError(
@@ -460,6 +634,115 @@ async function main() {
     return;
   }
 
+  if (backend === "auto") {
+    const resolvedModel = model ?? DEFAULT_MODEL;
+    speechUrl(resolvedModel, account);
+    const apiOpts = {
+      model: resolvedModel,
+      timeoutMs,
+      ...(keyPoolDir !== undefined ? { keyPoolDir } : {}),
+      ...(rounds !== undefined ? { rounds } : {}),
+    };
+    const printResult = (value: unknown) => {
+      if (value === undefined) return;
+      console.log(
+        !values.json && typeof value === "string" ? value : JSON.stringify(value, null, 2),
+      );
+    };
+    if (command === "speak") {
+      count(1);
+      if (!out) throw new InputError("speak requires --out TAKE.wav.");
+      const raw = await textFile(args[0]!);
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch (error) {
+        throw new InputError(`Invalid scene JSON: ${(error as Error).message}`);
+      }
+      const scene = validateScene(json);
+      try {
+        const saved = await executeAutoSpeak(
+          scene,
+          { ...apiOpts, out, force: Boolean(force) },
+          async (fallbackScene) => {
+            let webSaved: WebTakeResult | undefined;
+            const webSteps = buildWebSpeakSteps(fallbackScene, {
+              model,
+              account,
+              timeoutMs,
+              out,
+              force: Boolean(force),
+              keepOpen: Boolean(keepOpen),
+              onSaved(s) {
+                webSaved = s;
+              },
+            });
+            await runSteps([...browserSteps, ...webSteps], { screenshot: true });
+            if (!webSaved) throw new StepError("AI Studio web fallback did not save audio.");
+            return webSaved;
+          },
+        );
+        if (saved.backend === "api") {
+          const usageNote = saved.usage
+            ? `, ${saved.usage.inputTokens} in / ${saved.usage.outputTokens} out tok`
+            : "";
+          console.error(
+            `✓ [1/1] generate & save WAV via Gemini API: ${saved.path} (${saved.duration.toFixed(2)} s, key=${saved.keyLabel ?? "env"}${usageNote})`,
+          );
+        }
+        printResult(saved);
+      } catch (err) {
+        if (err instanceof InputError) throw err;
+        console.error(
+          `✗ [auto speak] failed: ${err instanceof StepError ? err.message : ((err as Error).stack ?? String(err))}`,
+        );
+        process.exit(1);
+      }
+      return;
+    }
+    count(1);
+    const raw = await textFile(args[0]!);
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch (error) {
+      throw new InputError(`Invalid batch manifest JSON: ${(error as Error).message}`);
+    }
+    const manifest = validateBatchManifest(json);
+    try {
+      const batchResult = await executeAutoBatch(
+        manifest,
+        { ...apiOpts, force: Boolean(force) },
+        async (remainingManifest) => {
+          let webTakes: Array<{ index: number } & WebTakeResult> = [];
+          const webSteps = buildWebBatchSteps(remainingManifest, {
+            model,
+            account,
+            timeoutMs,
+            force: Boolean(force),
+            keepOpen: Boolean(keepOpen),
+            onExported(exported) {
+              webTakes = exported;
+            },
+          });
+          await runSteps([...browserSteps, ...webSteps], { screenshot: true });
+          return webTakes;
+        },
+      );
+      console.error(
+        `✓ [auto batch] ${batchResult.takes.length} take(s) saved via ${batchResult.model}`,
+      );
+      printResult(batchResult);
+    } catch (err) {
+      if (err instanceof InputError) throw err;
+      console.error(
+        `✗ [auto batch] failed: ${err instanceof StepError ? err.message : ((err as Error).stack ?? String(err))}`,
+      );
+      process.exit(1);
+    }
+    return;
+  }
+
   const tab = values.tab!;
 
   const opensTab = command === "open" || command === "speak" || command === "batch";
@@ -508,18 +791,19 @@ async function main() {
         throw new InputError(`Invalid scene JSON: ${(error as Error).message}`);
       }
       const scene = validateScene(json);
-      add("open AI Studio TTS", () => openSpeech(model, account));
-      queueSceneApplySteps(scene);
-      add("submit screenplay", () => {
-        submitSpeech();
-        return "Run clicked once";
-      });
-      add("wait for playable audio", async () => {
-        const duration = await waitForAudio(timeoutMs, { submitted: true });
-        return `player has ${duration.toFixed(2)} s of audio`;
-      });
-      resultStep("save WAV", () => exportAudio(out, Boolean(force)));
-      if (!keepOpen) add("close TTS tab", () => closeTabByLabel(currentTab()));
+      steps.push(
+        ...buildWebSpeakSteps(scene, {
+          model,
+          account,
+          timeoutMs,
+          out,
+          force: Boolean(force),
+          keepOpen: Boolean(keepOpen),
+          onSaved(saved) {
+            result = saved;
+          },
+        }),
+      );
       break;
     }
     case "batch": {
@@ -542,98 +826,18 @@ async function main() {
           }
         }
       }
-      const maxBlocks = Math.max(...manifest.takes.map((t) => t.blocks.length));
-      const initialVoiceSetupBlocks = manifest.voices?.[1]
-        ? Math.max(2, manifest.takes[0]!.blocks.length)
-        : manifest.takes[0]!.blocks.length;
-      add("open AI Studio TTS", () => openSpeech(model, account));
-      add("prepare an empty editor", async () => {
-        const status = speechStatus();
-        if (
-          status.running ||
-          status.audio ||
-          status.voiceLibraryOpen ||
-          status.blocks.length > 1 ||
-          status.blocks.some((b) => b.text || b.style || !b.speaker.startsWith("Speaker 1 - "))
-        ) {
-          throw new StepError(
-            "This tab already has a draft or take. Use a new --tab to run a batch.",
-          );
-        }
-        return startEditor();
-      });
-      for (let i = 1; i < Math.min(maxBlocks, initialVoiceSetupBlocks); i++) {
-        add(`append initial block ${i + 1}`, addBlock);
-      }
-      for (const [i, name] of (manifest.voices ?? []).entries()) {
-        if (!name) continue;
-        add(`open speaker ${i + 1} library`, () => openLibrary(i + 1));
-        add(`set voice for speaker ${i + 1}`, () => selectVoice(name, i + 1));
-        add(`leave speaker ${i + 1} library`, async () =>
-          js<boolean>(exists("voiceSearch"))
-            ? closeLibrary()
-            : "voice selection closed the library",
-        );
-      }
-      const exported: { index: number; path: string; bytes: number; duration: number }[] = [];
-      let baselineTemp: number | undefined;
-      let currentTemp: number | undefined;
-      for (const [idx, take] of manifest.takes.entries()) {
-        const tag = `[take ${idx + 1}/${manifest.takes.length}]`;
-        add(`${tag} update screenplay`, async () => {
-          let countNow = blockCount();
-          while (countNow < take.blocks.length) {
-            await addBlock();
-            countNow++;
-          }
-          while (countNow > take.blocks.length) {
-            await removeBlock(countNow);
-            countNow--;
-          }
-          for (const [bIdx, speech] of take.blocks.entries()) {
-            const speakerNum = (speech.speaker ?? (bIdx % 2) + 1) as 1 | 2;
-            const expectedVoice = manifest.voices?.[speakerNum - 1];
-            const expectedFull = expectedVoice ? `Speaker ${speakerNum} - ${expectedVoice}` : "";
-            const currentLabel = js<string>(label(item("speaker", block(bIdx + 1))));
-            if (expectedVoice && currentLabel.toLowerCase() !== expectedFull.toLowerCase()) {
-              await openLibrary(speakerNum);
-              await selectVoice(expectedVoice, speakerNum);
-              if (js<boolean>(exists("voiceSearch"))) await closeLibrary();
-            }
-            verifyBlockSpeaker(bIdx + 1, speakerNum, expectedVoice);
-            await blockText(bIdx + 1, speech.text);
-            if (speech.style !== undefined) {
-              await blockStyle(bIdx + 1, speech.style);
-            } else if (idx > 0) {
-              const status = speechStatus();
-              if (status.blocks[bIdx]?.style) await blockStyle(bIdx + 1, "");
-            }
-          }
-          if (
-            manifest.temperature === undefined &&
-            take.temperature !== undefined &&
-            baselineTemp === undefined
-          ) {
-            baselineTemp = (await temperature()).value;
-            currentTemp = baselineTemp;
-          }
-          const wantTemp = take.temperature ?? manifest.temperature ?? baselineTemp;
-          if (wantTemp !== undefined && wantTemp !== currentTemp) {
-            await temperature(wantTemp);
-            currentTemp = wantTemp;
-          }
-          return `${take.blocks.length} block(s) ready`;
-        });
-        add(`${tag} generate & save WAV`, async () => {
-          submitSpeech();
-          await waitForAudio(timeoutMs, { submitted: true });
-          const saved = await exportAudio(take.out, Boolean(force));
-          exported.push({ index: idx + 1, ...saved });
-          result = { takes: exported };
-          return `${saved.path} (${saved.duration.toFixed(2)} s)`;
-        });
-      }
-      if (!keepOpen) add("close TTS tab", () => closeTabByLabel(currentTab()));
+      steps.push(
+        ...buildWebBatchSteps(manifest, {
+          model,
+          account,
+          timeoutMs,
+          force: Boolean(force),
+          keepOpen: Boolean(keepOpen),
+          onExported(exported) {
+            result = { takes: exported };
+          },
+        }),
+      );
       break;
     }
     case "start":

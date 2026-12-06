@@ -968,4 +968,69 @@ describe("mc-actor player rig primitives", () => {
     expect(cleanWear.face.extras).toEqual({});
     cleanWear.dispose();
   });
+
+  test("player.skin.canvas matches skinned mesh texture image for direct writers without GPU readbacks in redrawSkin", async () => {
+    const readbacks = new WeakMap<PixelCanvas, number>();
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => {
+        const canvas = makePixelCanvas(64, 64);
+        const origCtx = canvas.getContext();
+        const origGetImageData = origCtx.getImageData.bind(origCtx);
+        origCtx.getImageData = (x, y, w, h) => {
+          readbacks.set(canvas, (readbacks.get(canvas) ?? 0) + 1);
+          return origGetImageData(x, y, w, h);
+        };
+        return canvas;
+      },
+    };
+
+    const p = await makePlayer(await loadPlayerTemplate(), plainSkin());
+    const skinCanvas = p.skin.canvas as unknown as PixelCanvas;
+    const matchedMaps = new Set<THREE.Texture>();
+    const allSkinnedMeshes: THREE.SkinnedMesh[] = [];
+    p.rig.traverse((o: THREE.Object3D) => {
+      if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return;
+      const mesh = o as THREE.SkinnedMesh;
+      allSkinnedMeshes.push(mesh);
+      const map = (mesh.material as THREE.MeshStandardMaterial).map;
+      if (map?.image === skinCanvas) matchedMaps.add(map);
+    });
+
+    expect(allSkinnedMeshes.length).toBeGreaterThan(0);
+    expect(matchedMaps.size).toBeGreaterThan(0);
+    for (const mesh of allSkinnedMeshes) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      expect(mat.map?.image).toBe(skinCanvas);
+      expect(mat.emissiveMap?.image).toBe(skinCanvas);
+    }
+
+    expect(readbacks.get(skinCanvas) ?? 0).toBe(0);
+
+    p.setFace("noeyes");
+    p.tintParts({ body: "#804020" });
+    p.paintSkinOverlay((ctx: PixelContext) => {
+      ctx.getImageData(8, 8, 8, 8);
+      ctx.fillStyle = "#123456";
+      ctx.fillRect(10, 10, 1, 1);
+    });
+    p.showParts(["head", "body"]);
+    p.setSkin(makePixelCanvas(128, 128, [180, 140, 100, 255]));
+
+    expect(readbacks.get(skinCanvas) ?? 0).toBe(0);
+
+    const { inner, outer } = getSkinMaterials(p);
+    expect(inner.map?.image).toBe(skinCanvas);
+    expect(outer.map?.image).toBe(skinCanvas);
+    expect(skinCanvas.width).toBe(128);
+
+    const mark = { data: new Uint8ClampedArray([123, 74, 110, 255]), width: 1 };
+    p.skin.putImageData(mark, 16, 26);
+    inner.map!.needsUpdate = true;
+
+    const texImg = inner.map!.image as PixelCanvas;
+    const idx = (26 * texImg.width + 16) * 4;
+    expect([texImg.data[idx], texImg.data[idx + 1], texImg.data[idx + 2], texImg.data[idx + 3]]).toEqual([
+      123, 74, 110, 255,
+    ]);
+  });
 });

@@ -25,17 +25,17 @@ import {
   listenVoiceFile,
   promoteVoiceTry,
   splitNarrationIntoBricks,
-  useVoiceTakes,
+  useVoiceSync,
   voiceAuditionId,
 } from "./voice-client";
-import { openFilmRecordingEditor } from "./voice-playground-client";
+import { openPlaygroundFilmRecordingEditor } from "./voice-playground-state";
 import { buildUnifiedEntries } from "./voice-playground-view";
 import { FAST_WPM, MIN_PACE_WORDS, parseTakeScript, shortTryLabel, SLOW_WPM } from "./voice-view";
 
 export const VoiceClipSection = memo(function VoiceClipSection({ clip }: { clip: ClipRef }) {
   useStudio((s) => s.soundRev);
   useStudio((s) => s.timingRev);
-  useVoiceTakes();
+  useVoiceSync();
   const [promoting, setPromoting] = useState<string | null>(null);
   const editButtonId = useId();
   const [editTakeId, setEditTakeId] = useState("");
@@ -162,7 +162,7 @@ export const VoiceClipSection = memo(function VoiceClipSection({ clip }: { clip:
           disabled={promoting !== null || !editTake}
           onClick={() => {
             const entry = editTake && buildUnifiedEntries([], [editTake], new Set())[0];
-            if (entry) openFilmRecordingEditor(entry, editButtonId);
+            if (entry) openPlaygroundFilmRecordingEditor(entry, editButtonId);
           }}
         >
           <SlidersHorizontal />

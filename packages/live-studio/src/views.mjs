@@ -1,6 +1,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
+
 export const VIEW_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
 
 const validateEntry = (name, cam, seen, label) => {
@@ -52,7 +54,7 @@ const parseOneSpec = (raw, projectDir, seen) => {
     }
     let data;
     try {
-      data = JSON.parse(readFileSync(filePath, "utf8"));
+      data = parseFileJson(readFileSync(filePath, "utf8"));
     } catch (e) {
       throw new Error(`${fileSpec} is not valid JSON (${e.message})`, { cause: e });
     }

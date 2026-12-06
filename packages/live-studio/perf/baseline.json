@@ -1,0 +1,880 @@
+{
+  "meta": {
+    "timestamp": "2026-12-06T07:55:21.005Z",
+    "commit": "e272ebcc",
+    "scope": "all",
+    "runs": 3,
+    "apiRuns": 15,
+    "fixture": "empty-pot"
+  },
+  "metrics": {
+    "server": {
+      "boot": {
+        "liveFreshMs": {
+          "n": 3,
+          "min": 9225.367,
+          "p50": 9651.838,
+          "p95": 22208.824,
+          "max": 23604.045,
+          "mean": 14160.417
+        },
+        "liveCachedMs": {
+          "n": 3,
+          "min": 8375.649,
+          "p50": 12932.757,
+          "p95": 15424.431,
+          "max": 15701.283,
+          "mean": 12336.563
+        },
+        "liteMs": {
+          "n": 3,
+          "min": 673.536,
+          "p50": 1206.544,
+          "p95": 3532.081,
+          "max": 3790.474,
+          "mean": 1890.185
+        }
+      },
+      "build": {
+        "viteColdMs": {
+          "n": 3,
+          "min": 5221.733,
+          "p50": 7816.332,
+          "p95": 11903.655,
+          "max": 12357.802,
+          "mean": 8465.289
+        },
+        "viteWarmMs": {
+          "n": 3,
+          "min": 4840.534,
+          "p50": 6325.052,
+          "p95": 7954.561,
+          "max": 8135.617,
+          "mean": 6433.735
+        },
+        "bundle": {
+          "chunkCount": 111,
+          "totalRawKB": 7287.22,
+          "totalGzipKB": 2194.71,
+          "jsRawKB": 6950.69,
+          "jsGzipKB": 2142.28,
+          "cssRawKB": 336.53,
+          "cssGzipKB": 52.43,
+          "initialRawKB": 1955.52,
+          "initialGzipKB": 623.87
+        }
+      },
+      "initialLoad": {
+        "live": {
+          "wireKB": {
+            "n": 3,
+            "min": 7628.26,
+            "p50": 7684.48,
+            "p95": 7684.57,
+            "max": 7684.58,
+            "mean": 7665.773
+          },
+          "appAndApiWireKB": {
+            "n": 3,
+            "min": 1793.62,
+            "p50": 1802.39,
+            "p95": 1802.489,
+            "max": 1802.5,
+            "mean": 1799.503
+          },
+          "requests": {
+            "n": 3,
+            "min": 56,
+            "p50": 57,
+            "p95": 57,
+            "max": 57,
+            "mean": 56.667
+          },
+          "breakdown": {
+            "requestCount": 56,
+            "apiCount": 24,
+            "wireKB": 7628.26,
+            "appAndApiWireKB": 1793.62,
+            "mediaAndAssetsWireKB": 5834.64,
+            "htmlWireKB": 5.06,
+            "jsWireKB": 1307.52,
+            "cssWireKB": 46.61,
+            "apiWireKB": 434.43,
+            "mediaWireKB": 0,
+            "errorCount": 0
+          }
+        },
+        "lite": {
+          "wireKB": {
+            "n": 3,
+            "min": 529.29,
+            "p50": 577.04,
+            "p95": 661.091,
+            "max": 670.43,
+            "mean": 592.253
+          },
+          "appAndApiWireKB": {
+            "n": 3,
+            "min": 529.29,
+            "p50": 529.29,
+            "p95": 529.578,
+            "max": 529.61,
+            "mean": 529.397
+          },
+          "requests": {
+            "n": 3,
+            "min": 8,
+            "p50": 13,
+            "p95": 27.4,
+            "max": 29,
+            "mean": 16.667
+          },
+          "breakdown": {
+            "requestCount": 13,
+            "apiCount": 9,
+            "wireKB": 577.04,
+            "appAndApiWireKB": 529.61,
+            "mediaAndAssetsWireKB": 47.44,
+            "htmlWireKB": 3.86,
+            "jsWireKB": 195.23,
+            "cssWireKB": 19.58,
+            "apiWireKB": 310.94,
+            "mediaWireKB": 0,
+            "errorCount": 0
+          }
+        }
+      },
+      "api": {
+        "live": {
+          "/api/film.json": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.38,
+            "coldMs": 1.145,
+            "warmMs": {
+              "n": 15,
+              "min": 0.943,
+              "p50": 1.152,
+              "p95": 32.728,
+              "max": 105.901,
+              "mean": 8.111
+            },
+            "etag304Rate": 0
+          },
+          "/api/notes": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 303.51,
+            "coldMs": 121.733,
+            "warmMs": {
+              "n": 15,
+              "min": 5.04,
+              "p50": 6.063,
+              "p95": 58.84,
+              "max": 79.764,
+              "mean": 19.334
+            },
+            "etag304Rate": 0
+          },
+          "/api/sound?used=1": {
+            "status": 200,
+            "encoding": "br",
+            "wireKB": 8.14,
+            "coldMs": 3086.91,
+            "warmMs": {
+              "n": 15,
+              "min": 21.996,
+              "p50": 24.142,
+              "p95": 61.469,
+              "max": 76.605,
+              "mean": 31.486
+            },
+            "etag304Rate": 1
+          },
+          "/api/sound?library=1": {
+            "status": 200,
+            "encoding": "br",
+            "wireKB": 438.8,
+            "coldMs": 626.677,
+            "warmMs": {
+              "n": 15,
+              "min": 9.627,
+              "p50": 10.211,
+              "p95": 14.392,
+              "max": 20.439,
+              "mean": 10.976
+            },
+            "etag304Rate": 1
+          },
+          "/api/sound-kit": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 62.51,
+            "coldMs": 16.228,
+            "warmMs": {
+              "n": 15,
+              "min": 2.544,
+              "p50": 2.946,
+              "p95": 6.25,
+              "max": 7.7,
+              "mean": 3.508
+            },
+            "etag304Rate": 0
+          },
+          "/api/voice": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.03,
+            "coldMs": 3.997,
+            "warmMs": {
+              "n": 15,
+              "min": 1.412,
+              "p50": 1.513,
+              "p95": 1.707,
+              "max": 1.865,
+              "mean": 1.542
+            },
+            "etag304Rate": 0
+          },
+          "/api/voice/library": {
+            "status": 200,
+            "encoding": "br",
+            "wireKB": 0.12,
+            "coldMs": 2.818,
+            "warmMs": {
+              "n": 15,
+              "min": 0.867,
+              "p50": 1.132,
+              "p95": 3.693,
+              "max": 7.959,
+              "mean": 1.632
+            },
+            "etag304Rate": 0
+          },
+          "/api/cam": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 13.75,
+            "coldMs": 5.17,
+            "warmMs": {
+              "n": 15,
+              "min": 2.722,
+              "p50": 2.913,
+              "p95": 4.742,
+              "max": 6.623,
+              "mean": 3.364
+            },
+            "etag304Rate": 0
+          },
+          "/api/shots": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 5.72,
+            "coldMs": 1.809,
+            "warmMs": {
+              "n": 15,
+              "min": 1.354,
+              "p50": 1.447,
+              "p95": 2.027,
+              "max": 2.725,
+              "mean": 1.538
+            },
+            "etag304Rate": 0
+          },
+          "/api/text": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 4.12,
+            "coldMs": 2.199,
+            "warmMs": {
+              "n": 15,
+              "min": 1.279,
+              "p50": 1.42,
+              "p95": 2.357,
+              "max": 4.356,
+              "mean": 1.602
+            },
+            "etag304Rate": 0
+          },
+          "/api/timing": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.89,
+            "coldMs": 1.064,
+            "warmMs": {
+              "n": 15,
+              "min": 0.827,
+              "p50": 0.898,
+              "p95": 1,
+              "max": 1.006,
+              "mean": 0.911
+            },
+            "etag304Rate": 0
+          },
+          "/api/keys": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.2,
+            "coldMs": 0.497,
+            "warmMs": {
+              "n": 15,
+              "min": 0.2,
+              "p50": 0.278,
+              "p95": 0.338,
+              "max": 0.402,
+              "mean": 0.269
+            },
+            "etag304Rate": 0
+          },
+          "/api/cli/catalog": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 233.93,
+            "coldMs": 101.059,
+            "warmMs": {
+              "n": 15,
+              "min": 34.129,
+              "p50": 57.822,
+              "p95": 119.193,
+              "max": 123.587,
+              "mean": 67.736
+            },
+            "etag304Rate": 0
+          },
+          "/api/openfilm": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.04,
+            "coldMs": 0.735,
+            "warmMs": {
+              "n": 15,
+              "min": 0.274,
+              "p50": 0.412,
+              "p95": 0.553,
+              "max": 0.723,
+              "mean": 0.421
+            },
+            "etag304Rate": 0
+          },
+          "/api/favorites": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.16,
+            "coldMs": 1.978,
+            "warmMs": {
+              "n": 15,
+              "min": 1.848,
+              "p50": 2.25,
+              "p95": 9.153,
+              "max": 13.452,
+              "mean": 3.341
+            },
+            "etag304Rate": 0
+          }
+        },
+        "lite": {
+          "/api/film.json": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 1.12,
+            "coldMs": 6.784,
+            "warmMs": {
+              "n": 15,
+              "min": 0.472,
+              "p50": 0.559,
+              "p95": 4.416,
+              "max": 12.717,
+              "mean": 1.389
+            },
+            "etag304Rate": 0
+          },
+          "/api/notes": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 303.51,
+            "coldMs": 30.215,
+            "warmMs": {
+              "n": 15,
+              "min": 4.705,
+              "p50": 8.595,
+              "p95": 44.95,
+              "max": 55.946,
+              "mean": 16.644
+            },
+            "etag304Rate": 1
+          },
+          "/api/compare-videos": {
+            "status": 200,
+            "encoding": "identity",
+            "wireKB": 0.56,
+            "coldMs": 6.759,
+            "warmMs": {
+              "n": 15,
+              "min": 3.721,
+              "p50": 4.012,
+              "p95": 4.698,
+              "max": 4.745,
+              "mean": 4.111
+            },
+            "etag304Rate": 0
+          }
+        }
+      }
+    },
+    "ui": {
+      "live": {
+        "coldTtiMs": {
+          "n": 3,
+          "min": 7714.004,
+          "p50": 17301.662,
+          "p95": 28986.937,
+          "max": 30285.3,
+          "mean": 18433.656
+        },
+        "coldTbtMs": {
+          "n": 3,
+          "min": 2996,
+          "p50": 3178,
+          "p95": 3691.9,
+          "max": 3749,
+          "mean": 3307.667
+        },
+        "coldLongTasks": {
+          "n": 3,
+          "min": 14,
+          "p50": 15,
+          "p95": 16.8,
+          "max": 17,
+          "mean": 15.333
+        },
+        "coldMaxLongTaskMs": {
+          "n": 3,
+          "min": 1879,
+          "p50": 1937,
+          "p95": 1975.7,
+          "max": 1980,
+          "mean": 1932
+        },
+        "scrubStepMs": {
+          "n": 180,
+          "min": 15.214,
+          "p50": 75.271,
+          "p95": 413.693,
+          "max": 854.715,
+          "mean": 124.739
+        },
+        "scrubTaskMsPerStep": {
+          "n": 3,
+          "min": 41.078,
+          "p50": 46.044,
+          "p95": 51.795,
+          "max": 52.434,
+          "mean": 46.519
+        },
+        "scrubReactCommits": {
+          "n": 3,
+          "min": 37,
+          "p50": 38,
+          "p95": 38,
+          "max": 38,
+          "mean": 37.667
+        },
+        "scrubTbtMs": {
+          "n": 3,
+          "min": 743,
+          "p50": 905,
+          "p95": 916.7,
+          "max": 918,
+          "mean": 855.333
+        },
+        "scrubDomNodes": {
+          "n": 3,
+          "min": 2507,
+          "p50": 2521,
+          "p95": 2521,
+          "max": 2521,
+          "mean": 2516.333
+        },
+        "playbackReactCommits": {
+          "n": 3,
+          "min": 9,
+          "p50": 9,
+          "p95": 9.9,
+          "max": 10,
+          "mean": 9.333
+        },
+        "playbackTbtMs": {
+          "n": 3,
+          "min": 102,
+          "p50": 333,
+          "p95": 605.7,
+          "max": 636,
+          "mean": 357
+        },
+        "tabSwitchMs": {
+          "n": 39,
+          "min": 17.144,
+          "p50": 99.094,
+          "p95": 223.938,
+          "max": 906.728,
+          "mean": 121.079
+        },
+        "tabSwitchTaskMs": {
+          "n": 39,
+          "min": 13.245,
+          "p50": 99.299,
+          "p95": 181.515,
+          "max": 905.984,
+          "mean": 119.406
+        },
+        "tabBreakdown": {
+          "lib.Notes": {
+            "n": 6,
+            "min": 17.144,
+            "p50": 88.843,
+            "p95": 156.999,
+            "max": 172.908,
+            "mean": 87.319
+          },
+          "lib.Audio": {
+            "n": 3,
+            "min": 60.445,
+            "p50": 129.39,
+            "p95": 142.402,
+            "max": 143.847,
+            "mean": 111.227
+          },
+          "lib.CLI": {
+            "n": 3,
+            "min": 57.975,
+            "p50": 104.128,
+            "p95": 144.848,
+            "max": 149.373,
+            "mean": 103.825
+          },
+          "lib.Objects": {
+            "n": 3,
+            "min": 73.961,
+            "p50": 99.094,
+            "p95": 108.018,
+            "max": 109.009,
+            "mean": 94.021
+          },
+          "lib.Film": {
+            "n": 3,
+            "min": 29.661,
+            "p50": 63.628,
+            "p95": 822.418,
+            "max": 906.728,
+            "mean": 333.339
+          },
+          "lib.Effects": {
+            "n": 3,
+            "min": 39.538,
+            "p50": 134.035,
+            "p95": 183.23,
+            "max": 188.697,
+            "mean": 120.757
+          },
+          "details.Camera": {
+            "n": 6,
+            "min": 43.398,
+            "p50": 73.044,
+            "p95": 202.793,
+            "max": 226.317,
+            "mean": 99.802
+          },
+          "details.Light": {
+            "n": 3,
+            "min": 48.121,
+            "p50": 89.47,
+            "p95": 124.195,
+            "max": 128.053,
+            "mean": 88.548
+          },
+          "details.Speed": {
+            "n": 3,
+            "min": 77.958,
+            "p50": 124.201,
+            "p95": 213.726,
+            "max": 223.673,
+            "mean": 141.944
+          },
+          "details.Animation": {
+            "n": 3,
+            "min": 74.671,
+            "p50": 123.825,
+            "p95": 136.189,
+            "max": 137.563,
+            "mean": 112.02
+          },
+          "details.Adjust": {
+            "n": 3,
+            "min": 62.585,
+            "p50": 106.557,
+            "p95": 112.517,
+            "max": 113.179,
+            "mean": 94.107
+          }
+        },
+        "noteSearchKeyMs": {
+          "n": 18,
+          "min": 43.61,
+          "p50": 74.753,
+          "p95": 315.239,
+          "max": 421.016,
+          "mean": 112.604
+        },
+        "noteSearchInpMaxMs": {
+          "n": 3,
+          "min": 48,
+          "p50": 56,
+          "p95": 70.4,
+          "max": 72,
+          "mean": 58.667
+        },
+        "noteSearchTbtMs": {
+          "n": 3,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "heapBeforeMB": {
+          "n": 3,
+          "min": 53.59,
+          "p50": 59.4,
+          "p95": 70.884,
+          "max": 72.16,
+          "mean": 61.717
+        },
+        "heapAfterMB": {
+          "n": 3,
+          "min": 66.88,
+          "p50": 73.12,
+          "p95": 150.619,
+          "max": 159.23,
+          "mean": 99.743
+        },
+        "heapDeltaMB": {
+          "n": 3,
+          "min": 0.96,
+          "p50": 7.48,
+          "p95": 95.824,
+          "max": 105.64,
+          "mean": 38.027
+        },
+        "consoleErrorCount": 0
+      },
+      "lite": {
+        "coldTtiMs": {
+          "n": 3,
+          "min": 2216.072,
+          "p50": 2451.553,
+          "p95": 2907.117,
+          "max": 2957.735,
+          "mean": 2541.787
+        },
+        "coldTbtMs": {
+          "n": 3,
+          "min": 1531,
+          "p50": 1722,
+          "p95": 1745.4,
+          "max": 1748,
+          "mean": 1667
+        },
+        "domNodes": {
+          "n": 3,
+          "min": 46672,
+          "p50": 47455,
+          "p95": 48237.1,
+          "max": 48324,
+          "mean": 47483.667
+        },
+        "allNotesDomNodes": {
+          "n": 3,
+          "min": 91067,
+          "p50": 91258,
+          "p95": 91276,
+          "max": 91278,
+          "mean": 91201
+        },
+        "filterTabSwitchMs": {
+          "n": 9,
+          "min": 214.665,
+          "p50": 380.457,
+          "p95": 1957.679,
+          "max": 2119.804,
+          "mean": 802.343
+        },
+        "filterTabSwitchTaskMs": {
+          "n": 9,
+          "min": 195.134,
+          "p50": 341.434,
+          "p95": 1895.667,
+          "max": 2012.963,
+          "mean": 774.304
+        },
+        "scrubStepMs": {
+          "n": 90,
+          "min": 4.514,
+          "p50": 25.379,
+          "p95": 101.09,
+          "max": 161.113,
+          "mean": 35.596
+        },
+        "scrubTaskMsPerStep": {
+          "n": 3,
+          "min": 3.559,
+          "p50": 5.734,
+          "p95": 6.44,
+          "max": 6.518,
+          "mean": 5.27
+        }
+      }
+    },
+    "stage": {
+      "webglRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F08) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scrubDrawMs": {
+        "n": 185,
+        "min": 6.1,
+        "p50": 12.5,
+        "p95": 137.5,
+        "max": 3913.2,
+        "mean": 53.455
+      },
+      "scrubRenderedFrames": {
+        "n": 3,
+        "min": 61,
+        "p50": 62,
+        "p95": 62,
+        "max": 62,
+        "mean": 61.667
+      },
+      "scrubUniqueTimes": {
+        "n": 3,
+        "min": 60,
+        "p50": 61,
+        "p95": 61,
+        "max": 61,
+        "mean": 60.667
+      },
+      "scrubStepMs": {
+        "n": 180,
+        "min": 17.953,
+        "p50": 55.109,
+        "p95": 337.827,
+        "max": 3954.182,
+        "mean": 116.424
+      },
+      "playbackFps": {
+        "n": 3,
+        "min": 44.27,
+        "p50": 44.81,
+        "p95": 48.23,
+        "max": 48.61,
+        "mean": 45.897
+      },
+      "playbackDroppedPct": {
+        "n": 3,
+        "min": 5.63,
+        "p50": 6.62,
+        "p95": 7.439,
+        "max": 7.53,
+        "mean": 6.593
+      },
+      "playbackDrawMs": {
+        "n": 696,
+        "min": 6.8,
+        "p50": 12.3,
+        "p95": 58.95,
+        "max": 328.5,
+        "mean": 17.078
+      },
+      "playbackRenderedFrames": {
+        "n": 3,
+        "min": 222,
+        "p50": 225,
+        "p95": 246.6,
+        "max": 249,
+        "mean": 232
+      },
+      "frameSeekMs": {
+        "n": 15,
+        "min": 32.958,
+        "p50": 100.986,
+        "p95": 220.676,
+        "max": 233.547,
+        "mean": 110.98
+      },
+      "stillCaptureMs": {
+        "n": 3,
+        "min": 135.012,
+        "p50": 187.805,
+        "p95": 502.338,
+        "max": 537.286,
+        "mean": 286.701
+      },
+      "offlineRender": {
+        "ok": true,
+        "totalMs": 16214.8,
+        "sceneBuildMs": 1300,
+        "frames": 45,
+        "msPerFrame": 360.33,
+        "fps": 2.78,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F08) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      }
+    },
+    "audio": {
+      "soundPanelOpenMs": {
+        "n": 3,
+        "min": 229.429,
+        "p50": 260.133,
+        "p95": 327.213,
+        "max": 334.667,
+        "mean": 274.743
+      },
+      "soundSearchKeyMs": {
+        "n": 18,
+        "min": 37.675,
+        "p50": 88.795,
+        "p95": 647.527,
+        "max": 744.811,
+        "mean": 183.057
+      },
+      "soundSearchInpMaxMs": {
+        "n": 3,
+        "min": 432,
+        "p50": 520,
+        "p95": 534.4,
+        "max": 536,
+        "mean": 496
+      },
+      "waveformDecodeAndRenderMs": {
+        "n": 3,
+        "min": 286.934,
+        "p50": 338.018,
+        "p95": 552.587,
+        "max": 576.428,
+        "mean": 400.46
+      },
+      "meterIdleScript2sMs": {
+        "n": 3,
+        "min": 0.489,
+        "p50": 0.839,
+        "p95": 0.951,
+        "max": 0.963,
+        "mean": 0.764
+      },
+      "meterPlaybackScript2sMs": {
+        "n": 3,
+        "min": 22.234,
+        "p50": 22.901,
+        "p95": 25.112,
+        "max": 25.358,
+        "mean": 23.498
+      }
+    }
+  }
+}

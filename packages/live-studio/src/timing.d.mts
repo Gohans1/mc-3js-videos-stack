@@ -58,7 +58,7 @@ export interface TimingClock {
   placements?: MainPlacement[];
   duration: number;
   sourceDuration: number;
-  segments: TimingSegment[];
+  readonly segments: readonly TimingSegment[];
   sourceAt: (t: number, edge?: "before" | "after") => number;
   outputAt: (t: number, edge?: "before" | "after") => number;
   visible: (t: number) => boolean;

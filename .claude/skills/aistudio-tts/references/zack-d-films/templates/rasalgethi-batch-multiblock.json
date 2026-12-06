@@ -1,0 +1,81 @@
+{
+  "temperature": 0.65,
+  "voices": ["Rasalgethi", "Rasalgethi"],
+  "takes": [
+    {
+      "out": "voice/raw/take_01.wav",
+      "blocks": [
+        {
+          "speaker": 1,
+          "style": "clear, normal everyday storytelling, light bright tone, unhurried pace, gently drawing out emphasized words",
+          "text": "Replace with Beat 1 (Hook, ~10-16 words). Keep ALL 4-7 blocks of one Short inside each take so cross-sentence prosody stays intact; use 1-2 CAPITALIZED + ... stress words per sentence and zero hype."
+        },
+        {
+          "speaker": 2,
+          "style": "clear conversational explainer, relaxed unhurried pace, clear emphasis",
+          "text": "Replace with Beat 2 (Setup / Practical Turn, ~8-15 words). On rewritten scripts you may use Instead --; on verbatim ref-script auditions keep exact ref words with zero added pivots."
+        },
+        {
+          "speaker": 1,
+          "style": "calm factual storytelling, unhurried pace, leaning slightly into and holding key words",
+          "text": "Replace with Beat 3 (Cause & Action, ~18-26 words). Place CAPITALIZED + ... on the core physical action or state word so Rasalgethi draws out the stressed vowel naturally."
+        },
+        {
+          "speaker": 2,
+          "style": "calm grounded closing, clear normal voice, unhurried, lingering slightly on the final stressed words, clean downward ending",
+          "text": "Replace with Final Beat (Payoff / Twist, ~20-32 words). Place ... right before the final CAPITALIZED reveal word and land calmly downward."
+        }
+      ]
+    },
+    {
+      "out": "voice/raw/take_02.wav",
+      "blocks": [
+        {
+          "speaker": 1,
+          "style": "clear, normal everyday storytelling, light bright tone, unhurried pace, gently drawing out emphasized words",
+          "text": "Replace with Beat 1 (Hook, ~10-16 words). Keep ALL 4-7 blocks of one Short inside each take so cross-sentence prosody stays intact; use 1-2 CAPITALIZED + ... stress words per sentence and zero hype."
+        },
+        {
+          "speaker": 2,
+          "style": "clear conversational explainer, relaxed unhurried pace, clear emphasis",
+          "text": "Replace with Beat 2 (Setup / Practical Turn, ~8-15 words). On rewritten scripts you may use Instead --; on verbatim ref-script auditions keep exact ref words with zero added pivots."
+        },
+        {
+          "speaker": 1,
+          "style": "calm factual storytelling, unhurried pace, leaning slightly into and holding key words",
+          "text": "Replace with Beat 3 (Cause & Action, ~18-26 words). Place CAPITALIZED + ... on the core physical action or state word so Rasalgethi draws out the stressed vowel naturally."
+        },
+        {
+          "speaker": 2,
+          "style": "calm grounded closing, clear normal voice, unhurried, lingering slightly on the final stressed words, clean downward ending",
+          "text": "Replace with Final Beat (Payoff / Twist, ~20-32 words). Place ... right before the final CAPITALIZED reveal word and land calmly downward."
+        }
+      ]
+    },
+    {
+      "out": "voice/raw/take_03.wav",
+      "blocks": [
+        {
+          "speaker": 1,
+          "style": "clear, normal everyday storytelling, light bright tone, unhurried pace, gently drawing out emphasized words",
+          "text": "Replace with Beat 1 (Hook, ~10-16 words). Keep ALL 4-7 blocks of one Short inside each take so cross-sentence prosody stays intact; use 1-2 CAPITALIZED + ... stress words per sentence and zero hype."
+        },
+        {
+          "speaker": 2,
+          "style": "clear conversational explainer, relaxed unhurried pace, clear emphasis",
+          "text": "Replace with Beat 2 (Setup / Practical Turn, ~8-15 words). On rewritten scripts you may use Instead --; on verbatim ref-script auditions keep exact ref words with zero added pivots."
+        },
+        {
+          "speaker": 1,
+          "style": "calm factual storytelling, unhurried pace, leaning slightly into and holding key words",
+          "text": "Replace with Beat 3 (Cause & Action, ~18-26 words). Place CAPITALIZED + ... on the core physical action or state word so Rasalgethi draws out the stressed vowel naturally."
+        },
+        {
+          "speaker": 2,
+          "style": "calm grounded closing, clear normal voice, unhurried, lingering slightly on the final stressed words, clean downward ending",
+          "text": "Replace with Final Beat (Payoff / Twist, ~20-32 words). Place ... right before the final CAPITALIZED reveal word and land calmly downward."
+        }
+      ]
+    }
+  ]
+}

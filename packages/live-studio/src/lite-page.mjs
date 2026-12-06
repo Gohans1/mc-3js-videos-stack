@@ -22,19 +22,50 @@ const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SIG_VERSION = "lite-build-v1";
 const brotli = promisify(brotliCb);
 const gzip = promisify(gzipCb);
-const BROTLI_OPTS = { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } };
+const BROTLI_OPTS = { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } };
 const GZIP_OPTS = { level: 4 };
+const gzipFast = (raw) =>
+  typeof Bun !== "undefined" && typeof Bun.gzipSync === "function"
+    ? Promise.resolve(Buffer.from(Bun.gzipSync(raw, GZIP_OPTS)))
+    : gzip(raw, GZIP_OPTS);
 
 const SHARED_FILES = [
   "app/index.css",
   "app/studio.css",
+  "app/components/Splitter.tsx",
+  "app/components/splitter-layout.ts",
+  "app/core/storage.ts",
   "app/core/time.ts",
+  "app/notes/compose-motion.ts",
+  "app/notes/feedback.ts",
+  "app/notes/FeedbackFields.tsx",
+  "app/notes/FixReviewForm.tsx",
+  "app/notes/ProofHoverPopup.tsx",
+  "app/notes/proof-hover-model.ts",
+  "app/notes/FixScores.tsx",
+  "app/notes/ai-score.ts",
+  "app/notes/NoteTimelinePosition.tsx",
+  "app/notes/NoteWorkTime.tsx",
   "app/notes/shape.ts",
   "app/notes/ink-gesture.ts",
+  "app/notes/note-card-meta.ts",
+  "app/notes/note-filter.ts",
+  "app/notes/NoteFilterFields.tsx",
   "app/notes/pinfade.ts",
+  "app/notes/stage-review.ts",
   "app/picture/compare-video-model.ts",
+  "src/bisect.mjs",
   "src/compare-video-meta.ts",
   "src/frame.ts",
+  "src/linkage.mjs",
+  "src/main-track.mjs",
+  "src/note-feedback.ts",
+  "src/note-operation.ts",
+  "src/note-review.ts",
+  "src/note-state.mjs",
+  "src/note-thread.ts",
+  "src/note-work.ts",
+  "src/timing.mjs",
   "package.json",
 ];
 
@@ -125,6 +156,7 @@ const writeSig = (sigFile, sig) => {
 const precompressLite = (outDir) => ({
   name: "live-studio-lite-precompress",
   async writeBundle(_, bundle) {
+    mkdirSync(join(outDir, LITE_ASSETS), { recursive: true });
     const jobs = [];
     for (const [rel, item] of Object.entries(bundle)) {
       if (!rel.startsWith(`${LITE_ASSETS}/`) || !/\.(?:js|mjs|css|svg|json)$/i.test(rel)) continue;
@@ -134,7 +166,7 @@ const precompressLite = (outDir) => ({
       jobs.push(
         Promise.all([
           brotli(raw, BROTLI_OPTS).then((b) => writeFile(`${base}.br`, b)),
-          gzip(raw, GZIP_OPTS).then((g) => writeFile(`${base}.gz`, g)),
+          gzipFast(raw).then((g) => writeFile(`${base}.gz`, g)),
         ]),
       );
     }

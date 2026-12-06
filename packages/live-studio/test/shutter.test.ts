@@ -3,9 +3,10 @@ import { expect, test } from "bun:test";
 import { ShotsTimeline } from "../src/contract";
 import {
   apertureSamples,
+  compileShutterBounds,
   MAX_SHUTTER_SAMPLES,
   samplesForMotion,
-  samplesForTurn,
+  SHUTTER_TIMINGS,
   shutterBounds,
   shutterSamples,
   shutterTimes,
@@ -36,17 +37,18 @@ test("aperture samples are deterministic and lie inside the pupil", () => {
   expect(apertureSamples(1)).toEqual([undefined]);
 });
 
-test("a whip takes shutter samples until one sample's turn moves the picture 12 px at most, and a slow pan keeps its count", () => {
-  const facing = (deg: number) => [
-    Math.sin((deg * Math.PI) / 180),
-    0,
-    -Math.cos((deg * Math.PI) / 180),
-  ];
-  expect(samplesForTurn(8, facing(0), facing(1.25), 50, 1920)).toBe(32);
-  expect(samplesForTurn(8, facing(0), facing(0.1), 50, 1920)).toBe(8);
-  expect(samplesForTurn(8, facing(0), facing(30), 50, 1920)).toBe(64);
-  expect(samplesForTurn(16, facing(0), facing(0.5), 50, 1920)).toBe(26);
-  expect(samplesForTurn(8, facing(0), [Number.NaN, 0, 0], 50, 1920)).toBe(8);
+test("increasing the camera turn raises or preserves the shutter sample count", () => {
+  const before = { facing: [0, 0, -1] };
+  const samples = (degrees: number) => {
+    const radians = (degrees * Math.PI) / 180;
+    const after = { facing: [Math.sin(radians), 0, -Math.cos(radians)] };
+    return samplesForMotion(8, before, after, 50, 1920);
+  };
+  expect(samples(0.1)).toBe(8);
+  expect(samples(30)).toBe(MAX_SHUTTER_SAMPLES);
+  for (let angle = 0; angle < 30; angle += 0.125)
+    expect(samples(angle + 0.125)).toBeGreaterThanOrEqual(samples(angle));
+  expect(samplesForMotion(8, before, { facing: [Number.NaN, 0, 0] }, 50, 1920)).toBe(8);
 });
 
 test("the shutter stops at a camera key's cut inside a shot, as at a shot's start", () => {
@@ -54,6 +56,89 @@ test("the shutter stops at a camera key's cut inside a shot, as at a shot's star
   expect(shutterBounds(10.01, 0, 20, [], [5, 10.01, 15])).toEqual([10.01, 15]);
   const [from, to] = shutterBounds(10, 0, 20, [], [10.01]);
   expect(Math.max(...shutterTimes(10, 30, 8, from, to))).toBeLessThan(10.01);
+});
+
+test.each(SHUTTER_TIMINGS)("a %s shutter never samples across a camera cut", (timing) => {
+  for (const fps of [24, 30, 60]) {
+    for (const cut of [0.27, 1 / 3, 19 / 24, 1.18]) {
+      for (const offset of [-0.25, 0, 0.25]) {
+        const t = cut + offset / fps;
+        const bounds = shutterBounds(t, 0, 2, [], [cut]);
+        const [from, to] = t < cut ? [0, cut] : [cut, 2];
+        for (const phase of [-1, -0.25, 0, 0.25, 1]) {
+          for (const angle of [0, 90, 180, 360]) {
+            for (const count of [1, 2, 8, 64]) {
+              const times = shutterTimes(t, fps, count, ...bounds, { timing, phase, angle });
+              expect(times.length === 1 || times.length === count).toBe(true);
+              expect(
+                times.every((at, i) => at >= from && at < to && (!i || at >= times[i - 1])),
+              ).toBe(true);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("the render's shutter index agrees with direct lookup across discontinuities", () => {
+  const placements = [
+    { from: 0, sourceFrom: 0, sourceTo: 0.5 },
+    { from: 0.5, sourceFrom: 0.5, sourceTo: 1 },
+    { from: 1, sourceFrom: 1.3, sourceTo: 1.7 },
+    { from: 1.4, sourceFrom: 1.7, sourceTo: 1.7, frame: 1.7 },
+    { from: 1.6, sourceFrom: 1.7, sourceTo: 2, blank: true },
+    { from: 1.9, sourceFrom: 2, sourceTo: 2.4 },
+  ];
+  for (const spans of [[], placements, placements.slice(0, 3), placements.slice(3)]) {
+    for (const cuts of [[], [0.27], [1.4, 0.27, 1, 0.27], [1, 1.9]]) {
+      const indexed = compileShutterBounds(spans, cuts);
+      for (const [start, end] of [
+        [0, 2.4],
+        [0.25, 1.4],
+        [1.4, 2],
+      ]) {
+        const frames = Array.from({ length: 145 }, (_, i) => i / 60).filter(
+          (t) => t >= start && t < end,
+        );
+        for (const t of frames) {
+          expect(indexed(t, start, end)).toEqual(shutterBounds(t, start, end, spans, cuts));
+        }
+      }
+    }
+  }
+});
+
+test("the shutter index keeps the direct lookup's zero-boundary ordering", () => {
+  for (const cuts of [[0, -0], [-0, 0], [-0]]) {
+    const lookup = compileShutterBounds([], cuts);
+    for (const time of [-0.5, -0, 0.5]) {
+      const expected = shutterBounds(time, -1, 1, [], cuts);
+      const actual = lookup(time, -1, 1);
+      expect(Object.is(actual[0], expected[0])).toBe(true);
+      expect(Object.is(actual[1], expected[1])).toBe(true);
+    }
+  }
+});
+
+test("increasing a lateral camera move never reduces its shutter sampling", () => {
+  for (const samples of [2, 8, 32]) {
+    for (const fov of [28, 38, 60, 90]) {
+      for (const height of [480, 960, 2160]) {
+        for (const focusDist of [0.3, 1.4, 4]) {
+          const from = { facing: [0, 0, -1], pos: [0, 0, 0], focusDist };
+          let previous = samples;
+          for (const x of [0, 0.001, 0.01, 0.02, 0.04, 0.08, 0.16, 1, 2]) {
+            const count = samplesForMotion(samples, from, { ...from, pos: [x, 0, 0] }, fov, height);
+            expect(count).toBeGreaterThanOrEqual(previous);
+            expect(count).toBeLessThanOrEqual(MAX_SHUTTER_SAMPLES);
+            previous = count;
+          }
+          expect(previous).toBe(MAX_SHUTTER_SAMPLES);
+        }
+      }
+    }
+  }
 });
 
 test("per-shot shutter.samples boosts multi-sample renders up to MAX_SHUTTER_SAMPLES without slowing 1-sample renders", () => {

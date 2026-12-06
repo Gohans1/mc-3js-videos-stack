@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { createApi } from "../src/api.mjs";
+import { renderAudio } from "../src/audio-process.mjs";
 import {
   audioPeaks,
+  audioPeaksAsync,
   findVaults,
   oggInfo,
   openSound,
   probeAudio,
   wavInfo,
   wavPeaks,
+  wavSlice,
 } from "../src/sound.mjs";
 import { compactJson } from "../src/timeline_file.mjs";
 
@@ -196,19 +200,19 @@ test("a save made on an old version is refused, a bad one is named, a good one i
     s.write(version, { ...data, sfx: [{ at: -1, name: "tap", gain: 0 }] }).problems.join(),
     /sfx/,
   );
-  data.sfx[0].at = 2.5;
+  data.sfx[0].at = 3.3122;
   const ok = s.write(version, data);
   assert.ok(ok.version);
   assert.ok(s.ownWrite());
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).sfx[0], {
-    at: 2.5,
+    at: 3.3122,
     name: "tap",
     gain: 0,
     try: ["knock"],
   });
   assert.ok(s.write(version, data).version, "known-base repeated saves converge");
   assert.deepEqual(s.write("unknown", data), { conflict: true });
-  writeFileSync(file, readFileSync(file, "utf8").replace("2.5", "3"));
+  writeFileSync(file, readFileSync(file, "utf8").replace("3.3122", "3"));
   assert.ok(!s.ownWrite());
   assert.equal(s.fileOf("../x"), null);
   assert.equal(openSound(dir, {}), null);
@@ -669,4 +673,586 @@ test("PCM duration counts complete sample frames instead of undecodable partial 
   data.writeUInt32LE(1, 40);
   writeFileSync(file, data);
   assert.equal(wavInfo(file).seconds, 0);
+});
+
+test("renderAudio serves disk-cached processed clips without waiting behind active MAX_JOBS slots", async (t) => {
+  const work = mkdtempSync(join(tmpdir(), "sound-cache-bypass-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const src = join(work, "tone.wav");
+  const kept = join(work, "kept");
+  wav(src, 8000);
+  const workerJs = join(work, "worker.mjs");
+  writeFileSync(
+    workerJs,
+    `import { copyFileSync } from "node:fs";
+const src = process.argv[2], out = process.argv[3];
+let body = "";
+for await (const chunk of process.stdin) body += chunk;
+const cfg = JSON.parse(body);
+if (cfg.delayMs) await new Promise((r) => setTimeout(r, cfg.delayMs));
+copyFileSync(src, out);
+`,
+  );
+  const cachedSettings = { name: "tone", start: 0, duration: 1, loop: false, rate: 1.1 };
+  const first = await renderAudio(src, cachedSettings, process.execPath, {
+    kept,
+    scriptPath: workerJs,
+  });
+  assert.ok(first.length > 44);
+
+  const completed = [];
+  const slowA = renderAudio(
+    src,
+    { name: "tone", start: 0, duration: 1, loop: false, rate: 1.2, delayMs: 600 },
+    process.execPath,
+    { kept, scriptPath: workerJs },
+  ).then((res) => {
+    completed.push("slowA");
+    return res;
+  });
+  const slowB = renderAudio(
+    src,
+    { name: "tone", start: 0, duration: 1, loop: false, rate: 1.3, delayMs: 600 },
+    process.execPath,
+    { kept, scriptPath: workerJs },
+  ).then((res) => {
+    completed.push("slowB");
+    return res;
+  });
+  await new Promise((r) => setTimeout(r, 80));
+
+  const hit = await renderAudio(src, cachedSettings, process.execPath, {
+    kept,
+    scriptPath: workerJs,
+  });
+  completed.push("hit");
+  assert.deepEqual(hit, first);
+  assert.equal(completed[0], "hit");
+  await Promise.all([slowA, slowB]);
+});
+
+test("POST /api/sfx/peaks returns batched peaks matching GET /api/sfx/:name/peaks and null for missing names", async (t) => {
+  const project = mkdtempSync(join(tmpdir(), "sound-batch-peaks-"));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  mkdirSync(join(project, "sound/sfx"), { recursive: true });
+  wav(join(project, "sound/sfx/tap.wav"), 8000);
+  wav(join(project, "sound/sfx/hit.wav"), 8000);
+  writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
+  const sound = openSound(project, {
+    soundTimeline: "audio.json",
+    sfx: "sound/sfx",
+    soundVault: false,
+  });
+  const app = createApi({ sound, PUBLIC: project }, { page: { dir: project }, events: new Set() });
+
+  const singleRes = await app.request("/api/sfx/tap/peaks");
+  assert.equal(singleRes.status, 200);
+  const singleTap = await singleRes.json();
+
+  const batchRes = await app.request("/api/sfx/peaks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ names: ["tap", "hit", "missing", "tap"] }),
+  });
+  assert.equal(batchRes.status, 200);
+  const batchBody = await batchRes.json();
+  assert.deepEqual(batchBody.peaks.tap, singleTap);
+  assert.ok(Array.isArray(batchBody.peaks.hit?.peaks) && batchBody.peaks.hit.peaks.length > 0);
+  assert.equal(batchBody.peaks.missing, null);
+
+  const emptyRes = await app.request("/api/sfx/peaks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ names: [] }),
+  });
+  assert.equal(emptyRes.status, 200);
+  assert.deepEqual(await emptyRes.json(), { peaks: {} });
+});
+
+test("GET /api/note-img/:name?w= serves cached downscaled thumbnails while leaving omitted w unchanged", async (t) => {
+  const project = mkdtempSync(join(tmpdir(), "note-thumb-api-"));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const imgDir = join(project, "notes/img");
+  mkdirSync(imgDir, { recursive: true });
+  const jpgPath = join(imgDir, "a1.jpg");
+  const badPath = join(imgDir, "bad1.jpg");
+  const made = spawnSync(
+    "ffmpeg",
+    ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=540x960:duration=1", "-frames:v", "1", jpgPath],
+    { encoding: "utf8", timeout: 10000 },
+  );
+  assert.equal(made.status, 0, made.stderr);
+  const origBytes = readFileSync(jpgPath);
+  const badBytes = Buffer.from("not-a-valid-jpeg");
+  writeFileSync(badPath, badBytes);
+
+  const app = createApi(
+    {
+      PROJECT: project,
+      PUBLIC: project,
+      notes: {
+        picture: (name) => {
+          if (name === "a1.jpg") return origBytes;
+          if (name === "bad1.jpg") return badBytes;
+          return null;
+        },
+      },
+    },
+    { page: { dir: project }, events: new Set() },
+  );
+
+  const fullRes = await app.request("/api/note-img/a1.jpg");
+  assert.equal(fullRes.status, 200);
+  assert.deepEqual(Buffer.from(await fullRes.arrayBuffer()), origBytes);
+
+  const thumbRes = await app.request("/api/note-img/a1.jpg?w=144");
+  assert.equal(thumbRes.status, 200);
+  assert.equal(thumbRes.headers.get("content-type"), "image/jpeg");
+  const thumbBytes = Buffer.from(await thumbRes.arrayBuffer());
+  assert.ok(thumbBytes.length > 0 && thumbBytes.length < origBytes.length);
+  const probeFile = join(project, "probe144.jpg");
+  writeFileSync(probeFile, thumbBytes);
+  const probe = JSON.parse(
+    spawnSync(
+      "ffprobe",
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", probeFile],
+      { encoding: "utf8", timeout: 10000 },
+    ).stdout,
+  );
+  assert.equal(probe.streams[0].width, 144);
+  assert.equal(probe.streams[0].height, 256);
+
+  const cachedRes = await app.request("/api/note-img/a1.jpg?w=144");
+  assert.equal(cachedRes.status, 200);
+  assert.deepEqual(Buffer.from(await cachedRes.arrayBuffer()), thumbBytes);
+
+  const clampedSmallRes = await app.request("/api/note-img/a1.jpg?w=16");
+  assert.equal(clampedSmallRes.status, 200);
+  const smallFile = join(project, "probe64.jpg");
+  writeFileSync(smallFile, Buffer.from(await clampedSmallRes.arrayBuffer()));
+  const smallProbe = JSON.parse(
+    spawnSync(
+      "ffprobe",
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", smallFile],
+      { encoding: "utf8", timeout: 10000 },
+    ).stdout,
+  );
+  assert.equal(smallProbe.streams[0].width, 64);
+
+  const fallbackRes = await app.request("/api/note-img/bad1.jpg?w=144");
+  assert.equal(fallbackRes.status, 200);
+  assert.deepEqual(Buffer.from(await fallbackRes.arrayBuffer()), badBytes);
+});
+
+const makePcmWav = (file, { rate = 8000, channels = 2, bits = 16, tag = 1, seconds = 10 } = {}) => {
+  const frames = Math.round(rate * seconds);
+  const bytesPerSample = bits / 8;
+  const blockAlign = channels * bytesPerSample;
+  const data = Buffer.alloc(frames * blockAlign);
+  for (let f = 0; f < frames; f++) {
+    for (let ch = 0; ch < channels; ch++) {
+      const off = f * blockAlign + ch * bytesPerSample;
+      if (tag === 3 && bits === 32) {
+        data.writeFloatLE(((f % 200) - 100) / 100 * (ch === 0 ? 1 : -0.5), off);
+      } else if (bits === 16) {
+        const val = ((f * 37 + ch * 1000) % 30000) - 15000;
+        data.writeInt16LE(val, off);
+      } else if (bits === 24) {
+        const val = ((f * 997 + ch * 50000) % 4_000_000) - 2_000_000;
+        data.writeIntLE(val, off, 3);
+      }
+    }
+  }
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(36 + data.length, 4);
+  h.write("WAVE", 8);
+  h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(tag, 20);
+  h.writeUInt16LE(channels, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * blockAlign, 28);
+  h.writeUInt16LE(blockAlign, 32);
+  h.writeUInt16LE(bits, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(data.length, 40);
+  writeFileSync(file, Buffer.concat([h, data]));
+  return data;
+};
+
+test("wavSlice extracts bit-identical sample-aligned PCM and IEEE float WAV ranges and falls back cleanly", async (t) => {
+  const work = mkdtempSync(join(tmpdir(), "studio-wav-slice-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+
+  const pcm16File = join(work, "stereo16.wav");
+  const pcm16Data = makePcmWav(pcm16File, { rate: 8000, channels: 2, bits: 16, tag: 1, seconds: 10 });
+  const s16 = await wavSlice(pcm16File, 2.50006, 1.5);
+  assert.ok(s16);
+  assert.equal(s16.startFrame, Math.floor(2.50006 * 8000));
+  assert.equal(s16.startSec, s16.startFrame / 8000);
+  assert.equal(s16.totalSec, 10);
+  const sliced16Path = join(work, "out16.wav");
+  writeFileSync(sliced16Path, s16.body);
+  const info16 = wavInfo(sliced16Path);
+  assert.equal(info16.rate, 8000);
+  assert.equal(info16.channels, 2);
+  assert.equal(info16.bits, 16);
+  assert.equal(info16.tag, 1);
+  assert.deepEqual(
+    s16.body.subarray(44),
+    pcm16Data.subarray(s16.startFrame * 4, s16.endFrame * 4),
+  );
+
+  const float32File = join(work, "float32.wav");
+  const float32Data = makePcmWav(float32File, { rate: 8000, channels: 2, bits: 32, tag: 3, seconds: 10 });
+  const sF32 = await wavSlice(float32File, 3, 2);
+  assert.ok(sF32);
+  assert.equal(sF32.startSec, 3);
+  assert.deepEqual(
+    sF32.body.subarray(44),
+    float32Data.subarray(sF32.startFrame * 8, sF32.endFrame * 8),
+  );
+  const slicedF32Path = join(work, "out32.wav");
+  writeFileSync(slicedF32Path, sF32.body);
+  const infoF32 = wavInfo(slicedF32Path);
+  assert.equal(infoF32.tag, 3);
+  assert.equal(infoF32.bits, 32);
+
+  const pcm24File = join(work, "pcm24.wav");
+  const pcm24Data = makePcmWav(pcm24File, { rate: 8000, channels: 2, bits: 24, tag: 1, seconds: 10 });
+  const s24 = await wavSlice(pcm24File, 1.25, 1.0);
+  assert.ok(s24);
+  assert.deepEqual(
+    s24.body.subarray(44),
+    pcm24Data.subarray(s24.startFrame * 6, s24.endFrame * 6),
+  );
+
+  assert.equal(await wavSlice(pcm16File, 0, 9), null);
+  assert.equal(await wavSlice(pcm16File, 12, 1), null);
+
+  const oggFile = join(work, "non-wav.ogg");
+  writeFileSync(oggFile, Buffer.from("OggS\0\x02not-a-wav"));
+  assert.equal(await wavSlice(oggFile, 0, 1), null);
+});
+
+test("local film peaks persist across restarts in .studio/peaks-cache.json and invalidate on size or mtime change", async (t) => {
+  const project = mkdtempSync(join(tmpdir(), "studio-peaks-persist-"));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  mkdirSync(join(project, "sound/sfx"), { recursive: true });
+  const wavFile = join(project, "sound/sfx/tone.wav");
+  wav(wavFile, 8000);
+  writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
+
+  const first = openSound(project, {
+    soundTimeline: "audio.json",
+    sfx: "sound/sfx",
+    soundVault: false,
+  });
+  const expectedFirst = wavPeaks(wavFile);
+  const asyncFirst = await audioPeaksAsync(wavFile);
+  assert.deepEqual(asyncFirst, expectedFirst);
+
+  const batch = await first.peaksBatchAsync(["tone"]);
+  assert.deepEqual(batch.tone, expectedFirst);
+  const cacheFile = join(project, ".studio/peaks-cache.json");
+  assert.equal(existsSync(cacheFile), true);
+
+  const second = openSound(project, {
+    soundTimeline: "audio.json",
+    sfx: "sound/sfx",
+    soundVault: false,
+  });
+  const fromRestart = await second.peaksAsync("tone");
+  assert.deepEqual(fromRestart, expectedFirst);
+
+  makePcmWav(wavFile, { rate: 8000, channels: 1, bits: 16, tag: 1, seconds: 3 });
+  const expectedUpdated = wavPeaks(wavFile);
+  assert.notDeepEqual(expectedUpdated, expectedFirst);
+
+  const third = openSound(project, {
+    soundTimeline: "audio.json",
+    sfx: "sound/sfx",
+    soundVault: false,
+  });
+  const afterEdit = await third.peaksAsync("tone");
+  assert.deepEqual(afterEdit, expectedUpdated);
+});
+
+test("openSound.usedLibrary matches filtered full library with exact parity without building full vault items", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "studio-used-lib-parity-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
+  mkdirSync(join(repo, "vault/sound/bgm/calm"), { recursive: true });
+  mkdirSync(join(repo, "vault/sound/sfx/hits"), { recursive: true });
+  mkdirSync(join(repo, "vault/sound/sfx/misc"), { recursive: true });
+  wav(join(repo, "vault/sound/bgm/calm/bgm-used.wav"), 8000);
+  wav(join(repo, "vault/sound/sfx/hits/hit-1.wav"), 8000);
+  wav(join(repo, "vault/sound/sfx/hits/hit-2.wav"), 8000);
+  wav(join(repo, "vault/sound/sfx/hits/sweet-whoosh.wav"), 8000);
+  wav(join(repo, "vault/sound/sfx/misc/unused-a.wav"), 8000);
+  wav(join(repo, "vault/sound/sfx/misc/unused-b.wav"), 8000);
+  writeFileSync(
+    join(repo, "vault/sound/SOURCES.json"),
+    JSON.stringify({
+      "bgm-used": { title: "Used BGM", source: "incompetech", kind: "bgm", origin: "real" },
+      "hit-1": { title: "Hit 1", source: "mixkit", kind: "sfx", family: "hit-fam", variant: 1 },
+      "hit-2": { title: "Hit 2", source: "mixkit", kind: "sfx", family: "hit-fam", variant: 2 },
+      "sweet-whoosh": { title: "Whoosh", source: "earshot", kind: "sfx", role: "whoosh" },
+      "unused-a": { title: "Unused A", source: "mixkit", kind: "sfx" },
+      "unused-b": { title: "Unused B", source: "mixkit", kind: "sfx" },
+    }),
+  );
+
+  const film = join(repo, "films/demo");
+  mkdirSync(join(film, "sound/sfx"), { recursive: true });
+  wav(join(film, "sound/sfx/local-only.wav"), 8000);
+  const timelineData = {
+    beds: [{ name: "bgm-used", from: 0, to: 1, gain: 0 }],
+    sfx: [{ name: "hit-1", at: 0.5, gain: 0 }],
+  };
+  writeFileSync(join(film, "audio.json"), JSON.stringify(timelineData));
+
+  const cold = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
+  const usedCold = cold.usedLibrary(timelineData);
+  const full = cold.library();
+  const names = new Set(["bgm-used", "hit-1"]);
+  const families = new Set(full.filter((x) => names.has(x.name) && x.family).map((x) => x.family));
+  const expected = full.filter(
+    (item) =>
+      names.has(item.name) ||
+      (item.family && families.has(item.family)) ||
+      !item.source ||
+      item.source === "film" ||
+      Boolean(item.role),
+  );
+  assert.deepEqual(usedCold, expected);
+  assert.deepEqual(
+    usedCold.map((x) => x.name),
+    ["bgm-used", "hit-1", "hit-2", "local-only", "sweet-whoosh"],
+  );
+});
+
+test("openSound.usedLibrary resolves vault sounds nested deeper than two directories on cold startup", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "studio-deep-vault-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
+  mkdirSync(join(repo, "vault/sound/sfx/doors/wood"), { recursive: true });
+  wav(join(repo, "vault/sound/sfx/doors/wood/deep-creak.wav"), 8000);
+  writeFileSync(
+    join(repo, "vault/sound/SOURCES.json"),
+    JSON.stringify({
+      "deep-creak": { title: "Deep Creak", source: "mixkit", kind: "sfx" },
+    }),
+  );
+
+  const film = join(repo, "films/demo");
+  mkdirSync(join(film, "sound/sfx"), { recursive: true });
+  const timelineData = {
+    beds: [],
+    sfx: [{ name: "deep-creak", at: 0, gain: 0 }],
+  };
+  writeFileSync(join(film, "audio.json"), JSON.stringify(timelineData));
+
+  const cold = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
+  const used = cold.usedLibrary(timelineData);
+  const full = cold.library();
+  assert.deepEqual(used, full);
+  assert.equal(used.length, 1);
+  assert.equal(used[0].name, "deep-creak");
+  assert.equal(used[0].category, "doors/wood");
+});
+
+test("vault PEAKS.json indexing stays outside vault dir, invalidates on update, and recovers from corrupt sqlite cache", async (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "studio-peaks-sqlite-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
+  mkdirSync(join(repo, "vault/sound/sfx/hits"), { recursive: true });
+  wav(join(repo, "vault/sound/sfx/hits/boom.wav"), 8000);
+  writeFileSync(
+    join(repo, "vault/sound/SOURCES.json"),
+    JSON.stringify({
+      boom: { title: "Boom", source: "mixkit", kind: "sfx", seconds: 1.75 },
+    }),
+  );
+  const peaksFile = join(repo, "vault/sound/PEAKS.json");
+  writeFileSync(
+    peaksFile,
+    "\uFEFF" +
+      JSON.stringify({
+        boom: { seconds: 1.75, step: 0.02, peaks: [0.1, 0.9, 0.4] },
+      }),
+  );
+
+  const film = join(repo, "films/demo");
+  mkdirSync(join(film, "sound/sfx"), { recursive: true });
+  const timelineData = { beds: [], sfx: [{ name: "boom", at: 0, gain: 0 }] };
+  writeFileSync(join(film, "audio.json"), JSON.stringify(timelineData));
+
+  const s1 = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
+  const batch1 = await s1.peaksBatchAsync(["boom"]);
+  assert.deepEqual(batch1.boom, { step: 0.02, peaks: [0.1, 0.9, 0.4] });
+  assert.equal(s1.usedLibrary(timelineData).find((x) => x.name === "boom").seconds, 1.75);
+
+  const { readdirSync } = await import("node:fs");
+  const vaultFiles = readdirSync(join(repo, "vault/sound"));
+  assert.equal(
+    vaultFiles.some((f) => f.endsWith(".sqlite") || f.endsWith(".sqlite-wal")),
+    false,
+  );
+
+  const cacheDir = join(film, ".studio/vault-cache");
+  assert.equal(existsSync(cacheDir), true);
+  const sqliteFiles = readdirSync(cacheDir).filter((f) => f.endsWith(".sqlite"));
+  assert.ok(sqliteFiles.length >= 1);
+
+  writeFileSync(join(cacheDir, sqliteFiles[0]), "not-a-valid-sqlite-database");
+  const s2 = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
+  assert.deepEqual(await s2.peaksAsync("boom"), { step: 0.02, peaks: [0.1, 0.9, 0.4] });
+
+  writeFileSync(
+    peaksFile,
+    JSON.stringify({
+      boom: { seconds: 1.75, step: 0.02, peaks: [0.2, 0.8, 0.6, 0.1] },
+    }),
+  );
+  assert.deepEqual(await s2.peaksAsync("boom"), { step: 0.02, peaks: [0.2, 0.8, 0.6, 0.1] });
+});
+
+test("renderAudio supports 16-bit PCM preview output while keeping 32-bit float default and distinct disk cache entries", async (t) => {
+  const work = mkdtempSync(join(tmpdir(), "studio-process-bits16-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const source = join(work, "source.wav");
+  const kept = join(work, "kept");
+  const made = spawnSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "aevalsrc=0.35*sin(2*PI*440*t)|0.35*sin(2*PI*660*t):s=48000:d=2",
+      "-c:a",
+      "pcm_f32le",
+      source,
+    ],
+    { encoding: "utf8", timeout: 15000 },
+  );
+  assert.equal(made.status, 0, made.stderr);
+
+  const settings = { start: 0, duration: 2, loop: false, rate: 1, dialogue: true };
+  const wav32 = await renderAudio(source, settings, "python", { kept });
+  const wav16 = await renderAudio(source, settings, "python", { bits: 16, kept });
+
+  const f32Path = join(work, "out32.wav");
+  const f16Path = join(work, "out16.wav");
+  writeFileSync(f32Path, wav32);
+  writeFileSync(f16Path, wav16);
+  const info32 = wavInfo(f32Path);
+  const info16 = wavInfo(f16Path);
+  assert.equal(info32.tag, 3);
+  assert.equal(info32.bits, 32);
+  assert.equal(info16.tag, 1);
+  assert.equal(info16.bits, 16);
+  assert.ok(wav16.length < wav32.length * 0.55);
+
+  const cached16 = await renderAudio(source, settings, "no-such-python", { bits: 16, kept });
+  assert.deepEqual(cached16, wav16);
+  const cached32 = await renderAudio(source, settings, "no-such-python", { kept });
+  assert.deepEqual(cached32, wav32);
+
+  const stretched16 = await renderAudio(
+    source,
+    { start: 0, duration: 1, loop: false, rate: 1.25 },
+    "python",
+    { bits: 16, kept },
+  );
+  const stretchedPath = join(work, "stretched16.wav");
+  writeFileSync(stretchedPath, stretched16);
+  const stretchedInfo = wavInfo(stretchedPath);
+  assert.equal(stretchedInfo.tag, 1);
+  assert.equal(stretchedInfo.bits, 16);
+});
+
+test("openSound.usedLibrary preserves later-vault precedence for duplicate family stems across vaults", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "studio-vault-family-precedence-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
+  mkdirSync(join(repo, "vault/mc-sound/mc/hits"), { recursive: true });
+  mkdirSync(join(repo, "vault/sound/sfx/custom"), { recursive: true });
+
+  makePcmWav(join(repo, "vault/mc-sound/mc/hits/anchor-mc.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 1,
+  });
+  makePcmWav(join(repo, "vault/mc-sound/mc/hits/dup-from-mc.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 1,
+  });
+  makePcmWav(join(repo, "vault/sound/sfx/custom/dup-from-mc.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 3,
+  });
+  makePcmWav(join(repo, "vault/mc-sound/mc/hits/dup-from-sound.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 1,
+  });
+  makePcmWav(join(repo, "vault/sound/sfx/custom/anchor-sound.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 2,
+  });
+  makePcmWav(join(repo, "vault/sound/sfx/custom/dup-from-sound.wav"), {
+    rate: 8000,
+    channels: 1,
+    bits: 16,
+    seconds: 4,
+  });
+
+  writeFileSync(
+    join(repo, "vault/mc-sound/SOURCES.json"),
+    JSON.stringify({
+      "anchor-mc": { title: "Anchor MC", source: "minecraft", family: "fam-mc" },
+      "dup-from-mc": { title: "Dup From MC", source: "minecraft", family: "fam-mc" },
+    }),
+  );
+  writeFileSync(
+    join(repo, "vault/sound/SOURCES.json"),
+    JSON.stringify({
+      "anchor-sound": { title: "Anchor Sound", source: "mixkit", family: "fam-sound" },
+      "dup-from-sound": { title: "Dup From Sound", source: "mixkit", family: "fam-sound" },
+    }),
+  );
+
+  const film = join(repo, "films/demo");
+  mkdirSync(join(film, "sound/sfx"), { recursive: true });
+  const timelineData = {
+    beds: [],
+    sfx: [
+      { name: "anchor-mc", at: 0, gain: 0 },
+      { name: "anchor-sound", at: 1, gain: 0 },
+    ],
+  };
+  writeFileSync(join(film, "audio.json"), JSON.stringify(timelineData));
+
+  const cold = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
+  const used = cold.usedLibrary(timelineData);
+  const full = cold.library();
+  assert.deepEqual(used, full);
+
+  const byName = Object.fromEntries(used.map((x) => [x.name, x]));
+  assert.equal(byName["dup-from-mc"].category, "custom");
+  assert.equal(byName["dup-from-mc"].seconds, 3);
+  assert.equal(byName["dup-from-sound"].category, "custom");
+  assert.equal(byName["dup-from-sound"].seconds, 4);
 });

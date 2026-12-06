@@ -100,10 +100,12 @@ const makeRichFilm = () => {
   writeFileSync(
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
+      preset: "zack-d-films",
       items: [
         {
           id: "t0",
           kind: "text",
+          preset: null,
           track: 0,
           from: 0,
           to: 3,
@@ -381,6 +383,7 @@ describe("R2 Clipboard & Query (8 commands)", () => {
     writeFileSync(
       join(dir, "src/timeline/text.json"),
       JSON.stringify({
+        preset: "zack-d-films",
         items: [{ id: "tx", kind: "text", track: 0, from: 2, to: 8, text: "Span" }],
       }),
     );

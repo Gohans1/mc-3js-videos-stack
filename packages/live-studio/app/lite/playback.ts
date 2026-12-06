@@ -25,6 +25,16 @@ export class LitePlaybackClock {
   private playbackRate = 1;
   private timeListeners = new Set<TimeListener>();
   private playListeners = new Set<PlayListener>();
+  private queuedSeekVideoT: number | null = null;
+  private lastScrubSeekAt = 0;
+  private scrubSeekTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearScrubTimer(): void {
+    if (this.scrubSeekTimer !== null) {
+      clearTimeout(this.scrubSeekTimer);
+      this.scrubSeekTimer = null;
+    }
+  }
 
   get t(): number {
     return this.filmT;
@@ -55,6 +65,8 @@ export class LitePlaybackClock {
   }
 
   attach(video: HTMLVideoElement | null): void {
+    this.queuedSeekVideoT = null;
+    this.clearScrubTimer();
     const prev = this.state;
     if (video === null) {
       if (prev.status === "detached") return;
@@ -82,14 +94,9 @@ export class LitePlaybackClock {
     if (this.state.status !== "detached") this.state.video.playbackRate = safe;
   }
 
-  cycleRate(): number {
-    const idx = PLAYBACK_RATES.findIndex((r) => Math.abs(r - this.playbackRate) < 0.01);
-    const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length] ?? 1;
-    this.setRate(next);
-    return next;
-  }
-
   setClip(startSec: number, filmDuration?: number): void {
+    this.queuedSeekVideoT = null;
+    this.clearScrubTimer();
     this.startSec = Number.isFinite(startSec) && startSec > 0 ? startSec : 0;
     if (filmDuration !== undefined) {
       this.filmDuration = Number.isFinite(filmDuration) && filmDuration > 0 ? filmDuration : 0;
@@ -120,6 +127,8 @@ export class LitePlaybackClock {
 
   onLoadedMetadata(video: HTMLVideoElement): void {
     if (this.state.status === "detached" || this.state.video !== video) return;
+    this.queuedSeekVideoT = null;
+    this.clearScrubTimer();
     video.playbackRate = this.playbackRate;
     const videoDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     const pendingSeek =
@@ -192,11 +201,43 @@ export class LitePlaybackClock {
     ) {
       return;
     }
-    this.filmT = this.startSec + (this.state.video.currentTime || 0);
+    const video = this.state.video;
+    if (this.queuedSeekVideoT !== null && video.readyState >= 1) {
+      const now = performance.now();
+      if (this.scrubSeekTimer !== null && now - this.lastScrubSeekAt < 260) {
+        return;
+      }
+      this.clearScrubTimer();
+      const target = this.queuedSeekVideoT;
+      this.queuedSeekVideoT = null;
+      if (Math.abs(video.currentTime - target) > 0.004) {
+        this.lastScrubSeekAt = now;
+        try {
+          video.currentTime = target;
+        } catch {}
+        return;
+      }
+    }
+    this.filmT = this.startSec + (video.currentTime || 0);
     this.emitTime();
   }
 
-  seek(filmT: number): void {
+  flushPendingSeek(): void {
+    this.clearScrubTimer();
+    if (this.state.status === "detached" || this.queuedSeekVideoT === null) return;
+    const video = this.state.video;
+    if (video.readyState < 1) return;
+    const target = this.queuedSeekVideoT;
+    this.queuedSeekVideoT = null;
+    if (Math.abs(video.currentTime - target) > 0.004) {
+      this.lastScrubSeekAt = performance.now();
+      try {
+        video.currentTime = target;
+      } catch {}
+    }
+  }
+
+  seek(filmT: number, opts?: { scrub?: boolean }): void {
     const dur =
       this.state.status === "paused" || this.state.status === "playing"
         ? this.state.videoDuration
@@ -205,11 +246,15 @@ export class LitePlaybackClock {
     this.filmT = this.startSec + videoT;
     this.emitTime();
     if (this.state.status === "detached") {
+      this.queuedSeekVideoT = null;
+      this.clearScrubTimer();
       this.state = { status: "detached", pendingSeekFilmT: filmT };
       return;
     }
     const video = this.state.video;
     if (video.readyState < 1) {
+      this.queuedSeekVideoT = null;
+      this.clearScrubTimer();
       this.state =
         this.state.status === "playing"
           ? { ...this.state, pendingSeekFilmT: filmT }
@@ -222,14 +267,31 @@ export class LitePlaybackClock {
       this.state = { ...this.state, pendingSeekFilmT: null };
     }
     if (Math.abs(video.currentTime - videoT) > 0.004) {
+      const now = opts?.scrub ? performance.now() : 0;
+      if (video.seeking || (opts?.scrub && now - this.lastScrubSeekAt < 260)) {
+        this.queuedSeekVideoT = videoT;
+        if (opts?.scrub && this.scrubSeekTimer === null) {
+          this.scrubSeekTimer = setTimeout(() => {
+            this.scrubSeekTimer = null;
+            this.flushPendingSeek();
+          }, 180);
+        }
+        return;
+      }
+      this.clearScrubTimer();
+      if (opts?.scrub) this.lastScrubSeekAt = now;
+      this.queuedSeekVideoT = null;
       try {
         video.currentTime = videoT;
       } catch {}
+    } else {
+      this.queuedSeekVideoT = null;
+      this.clearScrubTimer();
     }
   }
 
-  seekLocal(localT: number): void {
-    this.seek(this.startSec + Math.max(0, localT));
+  seekLocal(localT: number, opts?: { scrub?: boolean }): void {
+    this.seek(this.startSec + Math.max(0, localT), opts);
   }
 
   seekAfterClipChange(filmT: number): void {

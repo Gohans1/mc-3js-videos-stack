@@ -19,6 +19,7 @@ import {
   listCompareVideos,
   probeCompareVideo,
 } from "../../packages/live-studio/src/compare-videos.mjs";
+import { readRenderEvidence, renderIdentity } from "../../packages/live-studio/src/video.mjs";
 import { mediaPython } from "../media/home.mjs";
 import { FPS, tableShot, testVideo } from "./pinhole.mjs";
 
@@ -31,6 +32,29 @@ const run = (cwd, args, env) =>
     ...(env ? { env } : {}),
   });
 const reportFile = (result) => result.stdout.match(/next: read (.+?) and /)?.[1];
+
+test("reference frames relists exported JPEGs in order without changing the earlier batch", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reference-relist-"));
+  try {
+    const images = ["f000021.jpg", "f000022.jpg", "f000023.jpg"].map((name) => join(dir, name));
+    for (const image of images) writeFileSync(image, "existing frame");
+    const list = join(dir, "list-002.txt");
+    const original = images.join("\r\n") + "\r\n";
+    writeFileSync(list, original);
+
+    const result = run(dir, ["frames", "--relist", list, "--batch-size", "2"]);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    const output = result.stdout.split(/\r?\n/).filter((line) => /list-\d+\.txt$/.test(line));
+    expect(output.map((file) => readFileSync(file, "utf8").trim().split("\n"))).toEqual([
+      images.slice(0, 2),
+      images.slice(2),
+    ]);
+    expect(readFileSync(list, "utf8")).toBe(original);
+    expect(images.every((image) => readFileSync(image, "utf8") === "existing frame")).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("reference frames writes reusable batches at 15 fps and keeps earlier runs", () => {
   const dir = mkdtempSync(join(tmpdir(), "reference-frames-"));
@@ -630,6 +654,7 @@ test("reference timecode help and invalid arguments exit 2 without writing", () 
     expect(help.status).toBe(0);
     expect(help.stdout).toMatch(/timecode/i);
     expect(help.stdout).toMatch(/--label/);
+    expect(help.stdout).not.toContain("--allow-no-blur");
     for (const args of [
       ["timecode"],
       ["timecode", join(dir, "missing.mp4")],
@@ -960,6 +985,14 @@ test("reference sidebyside tiles portrait ref and draft horizontally, strips dra
 
     const out = join(dir, "renders/reference/ref_vs_draft.mp4");
     expect(existsSync(out)).toBe(true);
+    expect(readRenderEvidence(out).compareOurs).toEqual({
+      path: "renders/draft.mp4",
+      ...renderIdentity(draft),
+    });
+    expect(readRenderEvidence(out).compareReferenceInput).toEqual({
+      path: "references/ref.mp4",
+      ...renderIdentity(ref),
+    });
     expect(audioHash(out)).toBe(audioHash(draft));
     expect(audioHash(out)).not.toBe(audioHash(ref));
 
@@ -1028,10 +1061,36 @@ test("reference sidebyside tiles portrait ref and draft horizontally, strips dra
     const [sr, sg, sb] = pixel(362, Math.floor(height / 2));
     expect(Math.max(sr, sg, sb)).toBeLessThan(40);
     expect(lg + rg).toBeLessThan(200);
+
+    const chunk = "renders/chunks/c0.mp4";
+    mkdirSync(join(dir, "renders/chunks"));
+    writeFileSync(join(dir, chunk), draftBytes);
+    const compareChunk = run(dir, ["sidebyside", "references/ref.mp4", chunk, "--short-edge", "144"]);
+    expect(compareChunk.status, compareChunk.stderr).toBe(0);
+    const chunkCompare = "renders/reference/ref_vs_c0.mp4";
+    const catalogItem = (path) => listCompareVideos(dir).videos.find((item) => item.path === path);
+    expect(catalogItem(chunkCompare).staleReason).toBeUndefined();
+    expect(catalogItem(chunk)).toBeUndefined();
+
+    writeFileSync(join(dir, chunk), readFileSync(out));
+    expect(catalogItem(chunkCompare).staleReason).toContain(chunk);
+
+    writeFileSync(ref, draftBytes);
+    expect(catalogItem("renders/reference/ref_vs_draft.mp4").staleReason).toContain("references/ref.mp4");
+
+    writeFileSync(join(dir, "ref.mp4"), refBytes);
+    writeFileSync(join(dir, "ours.mp4"), draftBytes);
+    const local = run(dir, ["sidebyside", "ref.mp4", "ours.mp4", "--short-edge", "144"]);
+    expect(local.status, local.stderr).toBe(0);
+    const localCompare = "renders/reference/ref_vs_ours.mp4";
+    expect(catalogItem(localCompare).staleReason).toBeUndefined();
+    expect(catalogItem("ours.mp4")).toBeUndefined();
+    writeFileSync(join(dir, "ours.mp4"), refBytes);
+    expect(catalogItem(localCompare).staleReason).toContain("ours.mp4");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
-}, 30000);
+}, 60000);
 
 test("reference sidebyside stacks landscape vertically, pads shorter clip with black, supports audio modes, and preserves prior output on error", () => {
   const dir = mkdtempSync(join(tmpdir(), "reference-sbs-land-"));
@@ -1598,10 +1657,28 @@ test("reference sidebyside auto-aligns film spans, exposes layout and start to S
 
     const output = "renders/reference/auto_sbs.mp4";
     const autoOut = join(dir, output);
-    const rAuto = run(dir, ["sidebyside", ref, span, "--audio", "ref", "--out", autoOut]);
+    const unblurred = run(dir, ["sidebyside", ref, span, "--audio", "ref", "--out", autoOut]);
+    expect(unblurred.status, unblurred.stdout + unblurred.stderr).toBe(2);
+    expect(unblurred.stderr).toContain("render clip --span 2,3 --samples 8");
+    expect(existsSync(autoOut)).toBe(false);
+
+    const rAuto = run(dir, [
+      "sidebyside",
+      ref,
+      span,
+      "--audio",
+      "ref",
+      "--out",
+      autoOut,
+      "--allow-no-blur",
+    ]);
     expect(rAuto.status, rAuto.stdout + rAuto.stderr).toBe(0);
     expect(rAuto.stdout).toContain("start 2.00s");
     expect(rAuto.stdout).toContain("rendered with --samples 1");
+    writeFileSync(
+      `${span}.review.json`,
+      JSON.stringify({ size: st.size, mtimeMs: Math.trunc(st.mtimeMs), samples: 8, start: 2 }),
+    );
     expect(listCompareVideos(dir).videos.find((video) => video.path === output)).toMatchObject({
       startSec: 2,
       layout: "vstack",

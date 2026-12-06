@@ -148,10 +148,71 @@ export function buildScene(canvas, width, height) {
   assert.equal(out.status, 1, out.stdout + out.stderr);
   assert.match(out.stderr, /ERROR chunk 0 \(frames 0-\d+, 0\.00s-/);
   assert.match(out.stderr, /test encoder fault/);
+  assert.match(out.stderr, /src\/scene\.ts:3:\d+/);
+});
+
+test("a stills check finding keeps its failure status and writes the requested evidence", (t) => {
+  const chrome = resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
+  if (!existsSync(chrome)) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  const dir = mkdtempSync(join(tmpdir(), "render-check-stills-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  copyDemo(dir);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  writeFileSync(join(dir, "src/edit.json"), '{"end":3}');
+  writeFileSync(join(dir, "src/scene.ts"), `
+export const DURATION = 3;
+export const SHOTS_OUT = [{ t: 0 }];
+export function buildScene(canvas, width, height) {
+  const ctx = canvas.getContext("2d");
+  const draw = () => ctx.fillRect(0, 0, width, height);
+  draw.checks = {
+    fault: () => ["ERROR fault: fixture diagnostic finding"],
+    later: () => ["the second check ran"],
+  };
+  return draw;
+}`);
+  const out = spawnSync("bun", [RENDER, "stills", "--at", "1,2", "--check", "fault", "--check", "later"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 20000,
+  });
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+  assert.match(out.stderr, /ERROR fault: fixture diagnostic finding/);
+  assert.match(out.stdout, /the second check ran/);
+  for (const second of [1, 2]) {
+    const bytes = readFileSync(join(dir, `renders/still_${second}s.jpg`));
+    assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0xd8]);
+  }
+});
+
+test("a render deadline stops an unresponsive scene and preserves the previous draft", (t) => {
+  const chrome = resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
+  if (!existsSync(chrome)) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  const dir = mkdtempSync(join(tmpdir(), "render-deadline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  copyDemo(dir);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  writeFileSync(join(dir, "src/edit.json"), '{"end":1}');
+  writeFileSync(join(dir, "src/scene.ts"), `
+export const DURATION = 1;
+export const SHOTS_OUT = [{ t: 0 }];
+export const buildScene = () => new Promise(() => {});
+`);
+  mkdirSync(join(dir, "renders"));
+  const draft = join(dir, "renders/draft_video.mp4");
+  writeFileSync(draft, "previous draft");
+  const out = spawnSync("bun", [RENDER, "clip", "--minutes", "0.05"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 25000,
+  });
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+  assert.match(out.stderr, /render reached the --minutes 0\.05 deadline/);
+  assert.equal(readFileSync(draft, "utf8"), "previous draft");
 });
 
 test(
-  "render final stops at a detected actor pop and reaches the encoder on a clean scan",
+  "render final checks pops only when explicitly requested",
   { timeout: 340_000 },
   (t) => {
     const chrome = resolve(
@@ -191,10 +252,10 @@ export function buildScene(canvas, width, height, draft) {
   return draw;
 }`;
 
-    const renderFinal = () =>
+    const renderFinal = (...flags) =>
       spawnSync(
         "bun",
-        [RENDER, "final", "--chunks", "0", "--samples", "1", "--res", "1080", "--fresh-cache"],
+        [RENDER, "final", "--chunks", "0", "--samples", "1", "--res", "1080", "--fresh-cache", ...flags],
         {
           cwd: dir,
           encoding: "utf8",
@@ -203,7 +264,12 @@ export function buildScene(canvas, width, height, draft) {
         },
       );
     writeFileSync(sceneFile, sceneSource);
-    const out = renderFinal();
+    const normal = renderFinal();
+    assert.match(normal.stderr, /test final reached encoder/);
+    assert.doesNotMatch(normal.stdout + normal.stderr, /checking the whole film|POP 0\.50/);
+    assert.equal(existsSync(join(dir, "renders/pops.json")), false);
+
+    const out = renderFinal("--check-pops");
     const log = out.stdout + out.stderr;
     assert.equal(out.status, 1, log || out.error?.message);
     assert.match(log, /POP 0\.50 steve: root rotation 180°/);
@@ -213,6 +279,10 @@ export function buildScene(canvas, width, height, draft) {
     );
     assert.equal(existsSync(join(dir, "renders/final_video.mp4")), false);
 
+    const accepted = renderFinal("--accept-pops");
+    assert.match(accepted.stdout, /ACCEPTED pops/);
+    assert.match(accepted.stderr, /test final reached encoder/);
+
     writeFileSync(join(dir, "src/edit.json"), '{"end":1.02}');
     writeFileSync(
       sceneFile,
@@ -220,7 +290,7 @@ export function buildScene(canvas, width, height, draft) {
         .replace("DURATION = 1;", "DURATION = 1.02;")
         .replace("!draft && t >= 0.5", "t >= 1"),
     );
-    const clean = renderFinal();
+    const clean = renderFinal("--check-pops");
     assert.match(clean.stdout, /no pops, no planted sole sliding/);
     assert.match(clean.stderr, /test final reached encoder/);
   },
@@ -275,6 +345,10 @@ test("captions, final and stills refuse the options they would ignore", (t) => {
   const clip = render("clip", ["--check", "motion:cam,1,2"]);
   assert.equal(clip.status, 2, clip.stdout + clip.stderr);
   assert.match(clip.stderr, /--check goes with render stills/);
+
+  const misplacedPops = render("clip", ["--check-pops"]);
+  assert.equal(misplacedPops.status, 2, misplacedPops.stdout + misplacedPops.stderr);
+  assert.match(misplacedPops.stderr, /--check-pops is for render final/);
 
   const alone = render("captions");
   assert.equal(alone.status, 0, alone.stdout + alone.stderr);
@@ -541,10 +615,11 @@ export const buildScene = (canvas: HTMLCanvasElement, W: number, H: number) => {
     );
   const { staleVideo } = await import("../src/stale.mjs");
   audio(1);
-  const span = film.render("clip", ["--span", "0.12,0.8"]);
+  const span = film.render("clip", ["--span", "0.12,0.8", "--json"]);
   assert.equal(span.status, 0, span.stdout + span.stderr);
   const file = "renders/span_0.13-0.8.mp4";
-  assert.ok(span.stdout.includes(`bun run sheet ${file} overview`));
+  assert.deepEqual(JSON.parse(span.stdout), { path: file, span: [4 / 30, 0.8] });
+  assert.ok(span.stderr.includes(`bun run sheet ${file} overview`));
   assert.equal(staleVideo(film.dir, file), null);
   audio(1.4);
   assert.match(staleVideo(film.dir, file)?.message, /narration clips moved/);

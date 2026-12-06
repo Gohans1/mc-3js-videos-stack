@@ -18,7 +18,14 @@ const DEG = 180 / Math.PI;
 const EPS = 1e-5;
 const angleLabel = (v: number) => v.toFixed(1) + "°";
 const distanceLabel = (v: number) => (Number.isFinite(v) ? v.toFixed(2) + "m" : "∞");
-const forward = (pose: CameraPathPose) => pose.l.clone().sub(pose.p);
+const _fwdA = new Vector3();
+const _fwdB = new Vector3();
+const _axis0 = new Vector3();
+const _axis1 = new Vector3();
+const _line = new Vector3();
+const _rel = new Vector3();
+const _cross = new Vector3();
+const forwardInto = (pose: CameraPathPose, out: Vector3) => out.copy(pose.l).sub(pose.p);
 const sample = (times: number[]) =>
   S.tools && Array.isArray(EDIT.cam) && EDIT.cam.length ? sampleEditedPath(times) : null;
 
@@ -32,7 +39,7 @@ export const panStats = (i: number, t: number) => {
   if (!poses) return null;
   const [a, b] = poses;
   const aspect = S.tools?.camera?.aspect ?? 16 / 9;
-  const speed = (forward(a).angleTo(forward(b)) * DEG) / (to - from);
+  const speed = (forwardInto(a, _fwdA).angleTo(forwardInto(b, _fwdB)) * DEG) / (to - from);
   const fullWidth = speed > 1e-6 ? hfovOf((a.fov + b.fov) / 2, aspect) / speed : Infinity;
   return {
     speed,
@@ -41,31 +48,51 @@ export const panStats = (i: number, t: number) => {
   };
 };
 
+let cutCacheKey = "";
+const cutCache = new Map<number, string[]>();
+
 export const cutWarnings = (i: number) => {
   const shot = SHOTS_OUT[i];
   if (!shot || i <= 0) return [];
+  const state = get();
+  const key = `${state.camRev}|${state.shotsRev}|${state.timingRev}`;
+  if (key !== cutCacheKey) {
+    cutCacheKey = key;
+    cutCache.clear();
+  }
+  const cached = cutCache.get(i);
+  if (cached) return cached;
   const poses = sample([shot.t - EPS, shot.t]);
   if (!poses) return [];
   const [before, after] = poses;
-  const angle = forward(before).angleTo(forward(after)) * DEG;
+  const angle = forwardInto(before, _fwdA).angleTo(forwardInto(after, _fwdB)) * DEG;
   const sameAim = before.l.distanceToSquared(after.l) < 0.5 ** 2;
   const lensChange = Math.max(before.fov, after.fov) / Math.min(before.fov, after.fov);
   const warnings: string[] = [];
   if (sameAim && angle < 30 && lensChange < 1.25)
     warnings.push("30° cut (" + angleLabel(angle) + ")");
   const specified = shot.continuityAxis;
-  const axis =
-    Array.isArray(specified) && specified.length === 2
-      ? specified.map((value) => new Vector3().fromArray(value))
-      : [before.l, after.l];
-  const line = axis[1].clone().sub(axis[0]).setY(0);
-  if (line.lengthSq() < 0.25 ** 2) return warnings;
-  line.normalize();
-  const side = (p: Vector3) => line.clone().cross(p.clone().sub(axis[0])).y;
+  let ax0: Vector3;
+  let ax1: Vector3;
+  if (Array.isArray(specified) && specified.length === 2) {
+    ax0 = _axis0.fromArray(specified[0]);
+    ax1 = _axis1.fromArray(specified[1]);
+  } else {
+    ax0 = before.l;
+    ax1 = after.l;
+  }
+  _line.copy(ax1).sub(ax0).setY(0);
+  if (_line.lengthSq() < 0.25 ** 2) {
+    cutCache.set(i, warnings);
+    return warnings;
+  }
+  _line.normalize();
+  const side = (p: Vector3) => _cross.crossVectors(_line, _rel.copy(p).sub(ax0)).y;
   const a = side(before.p),
     b = side(after.p);
   if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 0.02)
     warnings.push(Array.isArray(specified) ? "180° axis crossed" : "Check 180° axis");
+  cutCache.set(i, warnings);
   return warnings;
 };
 

@@ -17,7 +17,7 @@ bun run find <words>                # 2. discover sounds, mocap, faces (--kind f
 bun run check                       # 3. validate timelines/assets after any JSON edit
 bun run render stills --at 12,30      # 4. render stills and inspect the printed images
 bun run render clip                 # 5. draft video; then bun run mix renders/draft_video.mp4
-bun run notes                       # 6. read creator notes; answer with bun run note done
+bun run notes                       # 6. read creator notes; claim a repair before editing
 ```
 
 ## Load more when you need it
@@ -101,10 +101,11 @@ bun run at <heard-second> converts clocks and names the active files and rows. T
 | Task                             | Action                                                                                                                                                                               |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Read and locate a note           | bun run notes; bun run notes 3; bun run at '#3'                                                                                                                                      |
-| Report a verified fix            | Capture proof first, then bun run note done 3 "what changed" --after <imgPath> [--cam ... --t ...] (or --no-after "<reason>" when non-visual); custom After framing allowed if moved |
+| Start a repair                  | bun run note claim 3 before editing. Use bun run notes --state fixing to see active work, or bun run note release 3 to return the note to the queue. |
+| Report a verified fix            | Capture proof, then run bun run note done 3 --rating 9 --after <imgPath> [--cam ... --t ...]. For a non-visual fix, use --no-after "<reason>". |
 | Ask about a note                 | bun run note ask 3 "your question"                                                                                                                                                   |
 | Keep a requested lesson          | bun run skills get core --ref notes                                                                                                                                                  |
-| Produce the final when requested | bun run render final checks the whole final scene for pops and foot slides before encoding. Run bun run mix renders/final_video.mp4, then bun run deliver. Review its audio findings against the encoded final and intended sound cues. |
+| Produce the final when requested | bun run render final encodes the upload picture. Add --check-pops to scan for pops and foot slides before encoding. Run bun run mix renders/final_video.mp4, then bun run deliver. Review its audio findings against the encoded final and intended sound cues. |
 
 Never edit notes/notes.jsonl by hand. The final is renders/final.mp4; passing technical checks does not replace viewing/listening or mean it was uploaded.
 

@@ -82,7 +82,7 @@ export function useExitedNotes<T>(
   useLayoutEffect(() => {
     const prev = prevRef.current;
     prevRef.current = { scopeKey, items };
-    if (!enabled || prev.scopeKey !== scopeKey) {
+    if (!enabled || prev.scopeKey !== scopeKey || !prev.items.length) {
       setExiting((cur) => (cur.length ? [] : cur));
       return;
     }
@@ -120,8 +120,15 @@ export function useExitedNotes<T>(
   }, [exiting]);
 
   return useMemo(() => {
+    if (!enabled || !exiting.length) {
+      return items.map((item) => ({
+        exiting: false,
+        item,
+        key: getId(item),
+      }));
+    }
     const liveIds = new Set(items.map(getId));
-    const activeExits = enabled ? exiting.filter((e) => !liveIds.has(e.id)) : [];
+    const activeExits = exiting.filter((e) => !liveIds.has(e.id));
     const out: AnimatedEntry<T>[] = items.map((item) => ({
       exiting: false,
       item,

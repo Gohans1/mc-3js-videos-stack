@@ -18,7 +18,7 @@ import { BLADE_CURSOR } from "../components/cursor";
 import { together } from "../core/doc";
 import { shotIndex } from "../core/film";
 import { DURATION, SHOTS_OUT } from "../core/filmMeta";
-import { transitionSelection } from "../core/selection";
+import { toggleShotPick, transitionSelection } from "../core/selection";
 import { S } from "../core/state";
 import { get, noSnap, say, set } from "../core/store";
 import { makeSnapper, r3, snappedTo, snapTo, stamp } from "../core/time";
@@ -28,11 +28,13 @@ import { beatTimes } from "../sound/sound";
 import { type Along, alongWith, inBox, pickAcross, picked } from "../timeline/across";
 import { bladeLine } from "../timeline/blade";
 import { keyReach, REACH, sized, tone, UI_FONT } from "../timeline/canvas";
-import { boxEnd, boxMove, boxStart } from "../timeline/rowbox";
+import { boxEnd, boxMove, boxRect, boxStart } from "../timeline/rowbox";
 import { snapLine } from "../timeline/snapline";
 import {
-  holdView,
+  beginPlayheadScrub,
+  beginTimelineBlockDrag,
   marks,
+  type PlayheadScrub,
   onPlayhead,
   playheadDragHit,
   timeAt,
@@ -52,11 +54,13 @@ import { isElementShown, onShownResize } from "../timeline/visible";
 import {
   animOf,
   clockOf,
+  fxOf,
   lenOf,
   metricsOf,
   outputAnimationSpans,
   pickShot,
   setAmount,
+  type ShotAnim,
   shotSourceOf,
   shotSpan,
 } from "./anim";
@@ -64,11 +68,14 @@ import {
   animationTrimDuration,
   animBandOnSegment,
   type AnimHandleCandidate,
+  applyAnimDuration,
   clampHandleX,
   disambiguateSeamSlot,
   pickAnimEdge,
+  tidyAnimSet,
 } from "./anim-math";
 import {
+  batchCameraPreview,
   type CamKey,
   canMatchCameraKey,
   groupRoom,
@@ -107,6 +114,58 @@ const PAD = 2,
   BAND = 4,
   FOOT = 3;
 const TRANSITION_TOP = HEAD + 1;
+
+const DRAG_STATUS_INTERVAL_MS = 100;
+let lastDragStatus = "";
+let lastDragStatusAt = 0;
+let pendingDragStatus: string | null = null;
+let pendingDragStatusHold = 1500;
+let dragStatusTimer = 0;
+const sayDragStatus = (text: string, hold = 1500) => {
+  if (text === lastDragStatus && pendingDragStatus === null) return;
+  const now = performance.now();
+  const elapsed = now - lastDragStatusAt;
+  if (elapsed >= DRAG_STATUS_INTERVAL_MS) {
+    if (dragStatusTimer) {
+      clearTimeout(dragStatusTimer);
+      dragStatusTimer = 0;
+    }
+    pendingDragStatus = null;
+    lastDragStatus = text;
+    lastDragStatusAt = now;
+    say(text, hold);
+    return;
+  }
+  pendingDragStatus = text;
+  pendingDragStatusHold = hold;
+  if (!dragStatusTimer) {
+    dragStatusTimer = window.setTimeout(() => {
+      dragStatusTimer = 0;
+      const next = pendingDragStatus;
+      const nextHold = pendingDragStatusHold;
+      pendingDragStatus = null;
+      if (next !== null && next !== lastDragStatus) {
+        lastDragStatus = next;
+        lastDragStatusAt = performance.now();
+        say(next, nextHold);
+      }
+    }, DRAG_STATUS_INTERVAL_MS - elapsed);
+  }
+};
+const flushDragStatus = (commit: boolean) => {
+  if (dragStatusTimer) {
+    clearTimeout(dragStatusTimer);
+    dragStatusTimer = 0;
+  }
+  const next = pendingDragStatus;
+  const nextHold = pendingDragStatusHold;
+  pendingDragStatus = null;
+  if (commit && next !== null && next !== lastDragStatus) {
+    say(next, nextHold);
+  }
+  lastDragStatus = "";
+  lastDragStatusAt = 0;
+};
 
 const transitionBox = (i: number, w: number) => {
   const { a, v } = view(),
@@ -159,14 +218,14 @@ const shotAtX = (x: number, w: number) => {
 };
 
 const sampleSpanSpeed = (
+  w: number,
   x0: number,
   x1: number,
   from: number,
   to: number,
   ease: (u: number) => number,
 ) => {
-  const { a, v } = view(),
-    w = S.el.camrow.clientWidth;
+  const { a, v } = view();
   return sampleCameraSpanSpeed(
     get().timing ? clockForTimeline("cam") : null,
     a,
@@ -258,6 +317,57 @@ const sourceShotIndex = (sourceTime: number) =>
     SHOTS_OUT.findLastIndex((_, i) => originalShot(i)[0] <= sourceTime + 1e-6),
   );
 
+type CachedMotion = {
+  camRev: number;
+  camRef: CamKey[];
+  segSig: string;
+  holds: { a: number; b: number }[];
+  plotted: {
+    a: number;
+    b: number;
+    channel: string;
+    length: number;
+    speed: number[];
+  }[];
+  peaks: Record<string, number>;
+};
+
+let cachedMotionEnvKey = "";
+const motionCache = new Map<string, CachedMotion>();
+
+const motionEnvKey = (w: number, viewA: number, viewV: number) => {
+  const state = get();
+  const tools = S.tools;
+  return `${state.shotsRev}|${state.timingRev}|${state.keysRev}|${state.timing ? 1 : 0}|${S.timesRev}|${viewA}|${viewV}|${w}|${tools?.camera?.aspect ?? ""}|${tools?.resolveCameraAnchor ? 1 : 0}|${tools?.cameraRig ? 1 : 0}|${tools?.cameraRails ? 1 : 0}|${tools?.cameraProjection ? 1 : 0}`;
+};
+
+const motionSegmentSignature = (
+  sourceKeys: readonly CamKey[],
+  rawFrom: number,
+  rawTo: number,
+) => {
+  if (!sourceKeys.length) return "";
+  const relevant: CamKey[][] = [];
+  let cur: CamKey[] = [];
+  const flush = () => {
+    if (!cur.length) return;
+    const first = cur[0].t;
+    const last = cur[cur.length - 1].t;
+    if (last > rawFrom && first < rawTo) relevant.push(cur);
+  };
+  for (let i = 0; i < sourceKeys.length; i++) {
+    const k = sourceKeys[i];
+    if (i && !k.cut && k.muted) continue;
+    if (k.cut && cur.length) {
+      flush();
+      cur = [];
+    }
+    cur.push(k);
+  }
+  flush();
+  return JSON.stringify(relevant);
+};
+
 const drawMotion = (
   g: CanvasRenderingContext2D,
   { sourceFrom: rawFrom, sourceTo: rawTo, from, to }: CameraSpan,
@@ -272,54 +382,74 @@ const drawMotion = (
   if (cx1 <= cx0) return;
   const top = PAD + HEAD + 3,
     floor = h - PAD - FOOT - BAND - 2;
+  const { a: viewA, v: viewV } = view();
+  const envKey = motionEnvKey(w, viewA, viewV);
+  if (envKey !== cachedMotionEnvKey) {
+    cachedMotionEnvKey = envKey;
+    motionCache.clear();
+  }
   const sourceKeys = EDIT.cam as CamKey[];
-  const rig = activeCameraRig(shot ?? sourceShotIndex(rawFrom));
-  const spans = cameraMotionSpans(sourceKeys, rawFrom, rawTo, {
-    aspect: S.tools?.camera?.aspect,
-    resolveAnchor: S.tools?.resolveCameraAnchor,
-    ...cameraTrackOptions(rig),
-  });
-  const plotted: {
-    a: number;
-    b: number;
-    channel: string;
-    length: number;
-    speed: number[];
-  }[] = [];
-  for (const span of spans) {
-    if (span.to <= span.from || span.to <= rawFrom || span.from >= rawTo) continue;
-    const a = X(project(Math.max(span.from, rawFrom), "after")),
-      b = X(project(Math.min(span.to, rawTo), "before"));
-    if (b <= a || b < 0 || a > w) continue;
-    if (span.hold || (span.length <= 1e-6 && holds(span.key0 as CamKey, span.key1 as CamKey))) {
-      g.fillStyle = tone("muted-foreground");
-      g.fillRect(Math.max(cx0, a), floor - 1, Math.min(cx1, b) - Math.max(cx0, a), 1);
-      if (b - a > 70) {
-        g.font = `11px ${UI_FONT}`;
-        g.fillStyle = tone("clip-video-text");
-        g.fillText("hold", Math.max(cx0, a) + 10, (top + floor) / 2);
+  const camRev = get().camRev;
+  const shotIndexForRig = shot ?? sourceShotIndex(rawFrom);
+  const spanKey = `${shotIndexForRig}|${project === timingClock.outputAt ? 0 : 1}|${rawFrom}|${rawTo}|${from}|${to}`;
+  let cached = motionCache.get(spanKey);
+  if (!cached || cached.camRev !== camRev || cached.camRef !== sourceKeys) {
+    const segSig = motionSegmentSignature(sourceKeys, rawFrom, rawTo);
+    if (cached && cached.segSig === segSig) {
+      cached.camRev = camRev;
+      cached.camRef = sourceKeys;
+    } else {
+      const rig = activeCameraRig(shotIndexForRig);
+      const spans = cameraMotionSpans(sourceKeys, rawFrom, rawTo, {
+        aspect: S.tools?.camera?.aspect,
+        resolveAnchor: S.tools?.resolveCameraAnchor,
+        ...cameraTrackOptions(rig),
+      });
+      const holdSpans: { a: number; b: number }[] = [];
+      const plotted: CachedMotion["plotted"] = [];
+      for (const span of spans) {
+        if (span.to <= span.from || span.to <= rawFrom || span.from >= rawTo) continue;
+        const a = X(project(Math.max(span.from, rawFrom), "after")),
+          b = X(project(Math.min(span.to, rawTo), "before"));
+        if (b <= a || b < 0 || a > w) continue;
+        if (
+          span.hold ||
+          (span.length <= 1e-6 && holds(span.key0 as CamKey, span.key1 as CamKey))
+        ) {
+          holdSpans.push({ a, b });
+          continue;
+        }
+        plotted.push({
+          a,
+          b,
+          channel: span.channel,
+          length: span.length,
+          speed: sampleSpanSpeed(w, a, b, span.from, span.to, span.ease),
+        });
       }
-      continue;
+      const peaks: Record<string, number> = {};
+      for (const item of plotted) {
+        const scale = item.length > 0 ? item.length : 1;
+        let peak = peaks[item.channel] ?? 1e-6;
+        for (const s of item.speed) peak = Math.max(peak, s * scale);
+        peaks[item.channel] = peak;
+      }
+      cached = { camRev, camRef: sourceKeys, segSig, holds: holdSpans, plotted, peaks };
+      motionCache.set(spanKey, cached);
     }
-    plotted.push({
-      a,
-      b,
-      channel: span.channel,
-      length: span.length,
-      speed: sampleSpanSpeed(a, b, span.from, span.to, span.ease),
-    });
   }
-  if (!plotted.length) return;
-  const peaks: Record<string, number> = {};
-  for (const item of plotted) {
-    const scale = item.length > 0 ? item.length : 1;
-    let peak = peaks[item.channel] ?? 1e-6;
-    for (const s of item.speed) peak = Math.max(peak, s * scale);
-    peaks[item.channel] = peak;
+  for (const hold of cached.holds) {
+    g.fillStyle = tone("muted-foreground");
+    g.fillRect(Math.max(cx0, hold.a), floor - 1, Math.min(cx1, hold.b) - Math.max(cx0, hold.a), 1);
+    if (hold.b - hold.a > 70) {
+      g.font = `11px ${UI_FONT}`;
+      g.fillStyle = tone("clip-video-text");
+      g.fillText("hold", Math.max(cx0, hold.a) + 10, (top + floor) / 2);
+    }
   }
-  for (const item of plotted) {
+  for (const item of cached.plotted) {
     const scale = item.length > 0 ? item.length : 1;
-    paintSpeed(g, item.a, item.b, item.speed, scale, peaks[item.channel], top, floor);
+    paintSpeed(g, item.a, item.b, item.speed, scale, cached.peaks[item.channel], top, floor);
   }
 };
 
@@ -707,7 +837,7 @@ export const shotAtPointer = (e: { clientX: number }) => {
 };
 
 const shotsInBox = (r: { x0: number; x1: number; y0: number; y1: number }) => {
-  const c = S.el.camrow.getBoundingClientRect();
+  const c = boxRect(S.el.camrow);
   if (!c.height || r.y1 < c.top || r.y0 > c.bottom || !SHOTS_OUT.length) return [];
   const t0 = timeAt(r.x0 - c.left, c.width),
     t1 = timeAt(r.x1 - c.left, c.width);
@@ -731,29 +861,30 @@ export const attachCamRow = () => {
     const r = c.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
   };
-  type CamRowGesture =
-    | { kind: "idle" }
-    | { kind: "scrub"; resume: boolean }
-    | { kind: "press"; x: number; y: number; touch: boolean; shot: number; add: boolean }
+  type EditGesture = { pointer: number; scroll: ReturnType<typeof beginTimelineBlockDrag> } & (
     | {
         kind: "drag";
-        pointer: number;
         i: number;
         group: number[];
+        movableGroup: number[];
+        baseTimes: number[];
+        bounds: [number, number];
         along: Along | null;
         x: number;
         t: number;
         now: number;
         snap: string;
         shots: string;
+        pts: number[];
         roll: boolean;
+        hardCut: boolean;
         moved: boolean;
+        previewed: boolean;
         magnet: ReturnType<typeof makeSnapper>;
       }
     | {
         kind: "transition";
         shot: number;
-        pointer: number;
         edge: -1 | 0 | 1;
         x: number;
         len: number;
@@ -769,7 +900,6 @@ export const attachCamRow = () => {
         outAnchor: number;
         seam: boolean;
         startX: number;
-        pointer: number;
         want: number;
         was: number;
         wasIn: number;
@@ -779,38 +909,59 @@ export const attachCamRow = () => {
     | {
         kind: "freeze-resize";
         i: number;
-        pointer: number;
         edge: -1 | 1;
         x: number;
         duration: number;
         now: number;
         snap: string;
-        secondsPerPixel: number;
       }
     | {
         kind: "freeze-move";
         i: number;
-        pointer: number;
         x: number;
         start: number;
         target: number;
         phase: "pending" | "dragging";
+        targets: number[];
+        boundaries: number[] | null;
         magnet: ReturnType<typeof makeSnapper>;
-      };
+      }
+  );
+  type CamRowGesture =
+    | { kind: "idle" }
+    | PlayheadScrub
+    | { kind: "press"; x: number; y: number; touch: boolean; shot: number; add: boolean }
+    | EditGesture;
 
   let gesture: CamRowGesture = { kind: "idle" };
-
-  const startScrub = () => {
-    gesture = { kind: "scrub", resume: S.playing };
-    holdView(true);
-    if (S.playing) setPlaying(false);
+  let dragFrame = 0;
+  let pendingDragEvent: PointerEvent | null = null;
+  const isDragGesture = (g: CamRowGesture): g is EditGesture => "pointer" in g;
+  const cancelDragFrame = () => {
+    if (dragFrame) cancelAnimationFrame(dragFrame);
+    dragFrame = 0;
+    pendingDragEvent = null;
   };
+  const edgeScroll = (x: number, w: number) =>
+    beginTimelineBlockDrag(x, w, (pointer) => {
+      const next = pendingDragEvent ?? pointer;
+      cancelDragFrame();
+      move(next);
+    });
+
   c.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const { x, y, w, h } = local(e),
       touch = e.pointerType === "touch",
       i = keyUnder(x, y, w, h, touch),
       add = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (get().cameraTrackLocked) {
+      if (playheadDragHit(x, w, touch, add)) {
+        c.setPointerCapture(e.pointerId);
+        gesture = beginPlayheadScrub();
+      } else if (!add && w) seek(timeAt(x, w));
+      return;
+    }
     if (get().blade) {
       if (S.playing) setPlaying(false);
       seek(snapped(timeAt(x, w), view().v / w, noSnap(e)));
@@ -827,7 +978,6 @@ export const attachCamRow = () => {
         [t0, t1] = freezeRange(timing, timingClock, freeze),
         reach = (view().v / w) * (touch ? 12 : 6);
       const edge = t - t0 < reach ? -1 : t1 - t < reach ? 1 : 0;
-      holdView(true);
       if (S.playing) setPlaying(false);
       if (edge)
         gesture = {
@@ -839,9 +989,10 @@ export const attachCamRow = () => {
           duration: f.duration,
           now: f.duration,
           snap: timingDoc.snapshot(),
-          secondsPerPixel: view().v / w,
+          scroll: edgeScroll(x, w),
         };
-      else if (!timing.main)
+      else if (!timing.main) {
+        const freezes = freezesOf(timing);
         gesture = {
           kind: "freeze-move",
           i: freeze,
@@ -850,21 +1001,31 @@ export const attachCamRow = () => {
           start: t0,
           target: t0,
           phase: "pending",
+          targets: [
+            0,
+            S.t,
+            ...SHOTS_OUT.map((s) => s.t),
+            ...freezes.flatMap((_, idx) =>
+              idx === freeze ? [] : freezeRange(timing, timingClock, idx),
+            ),
+          ],
+          boundaries: null,
           magnet: makeSnapper(),
+          scroll: edgeScroll(x, w),
         };
+      }
       S.dirty = true;
       return;
     }
     const tr = transitionUnder(x, y, w);
     const edge = trim;
     const shotPicked = edge ? get().shotPick === edge.i || get().shotPicks.includes(edge.i) : false;
-    if (edge && !onPlayhead(x, w, touch) && (tr <= 0 || shotPicked)) {
+    if (!add && edge && !onPlayhead(x, w, touch) && (tr <= 0 || shotPicked)) {
       set({
         ...transitionSelection({ kind: "shot", index: edge.i, side: "anim" }, get().side),
         animSlot: edge.slot,
       });
       S.dirty = true;
-      holdView(true);
       if (S.playing) setPlaying(false);
       const clock = clockOf(edge.i, t);
       const wasIn = lenOf(edge.i, "in", clock),
@@ -886,12 +1047,13 @@ export const attachCamRow = () => {
         wasIn,
         wasOut,
         snap: shotsDoc.snapshot(),
+        scroll: edgeScroll(x, w),
       };
       c.style.cursor = "ew-resize";
       drawCamRow();
       return;
     }
-    if (tr > 0 && !onPlayhead(x, w, touch)) {
+    if (!add && tr > 0 && !onPlayhead(x, w, touch)) {
       const b = transitionBox(tr, w),
         trEdge = x - b.left < 6 ? -1 : b.right - x < 6 ? 1 : 0;
       pickTransition(tr);
@@ -903,13 +1065,18 @@ export const attachCamRow = () => {
         x,
         len: transitionDuration(tr),
         snap: shotsDoc.snapshot(),
+        scroll: edgeScroll(x, w),
       };
       drawCamRow();
       return;
     }
-    if (i < 0) {
+    const nearDiamond = Math.abs(y - keyY(h)) <= (touch ? 13 : 9);
+    const curPicked = add ? picked() : null;
+    const preferShotAdd =
+      add && (!nearDiamond || (curPicked!.shots.length > 0 && curPicked!.cam.length === 0));
+    if (i < 0 || preferShotAdd) {
       if (playheadDragHit(x, w, touch, add)) {
-        startScrub();
+        gesture = beginPlayheadScrub();
         return;
       }
       gesture = { kind: "press", x, y, touch, shot: shotAtX(x, w), add };
@@ -931,23 +1098,33 @@ export const attachCamRow = () => {
           ? picks().filter(movable)
           : [i];
     if (group.length === 1 && !along) setKey(i);
-    if (retimable(i) || rollable(i))
+    if (retimable(i) || rollable(i)) {
+      const roll = rollable(i);
+      const hardCut = isHardCut(i);
+      const movableGroup = group.filter(movable);
       gesture = {
         kind: "drag",
         pointer: e.pointerId,
         i,
         group,
+        movableGroup,
+        baseTimes: movableGroup.map((idx) => keys[idx].t),
+        bounds: group.length > 1 || along ? groupRoom(group) : roll ? rollRoom(i) : room(i),
         along,
         x,
         t: keys[i].t,
         now: keys[i].t,
         snap: snapshot(),
         shots: shotsDoc.snapshot(),
-        roll: rollable(i),
+        pts: snapPoints(),
+        roll,
+        hardCut,
         moved: false,
+        previewed: false,
         magnet: makeSnapper(),
+        scroll: edgeScroll(x, w),
       };
-    else {
+    } else {
       seek(keys[i].t);
       say(
         i === 0
@@ -958,9 +1135,9 @@ export const attachCamRow = () => {
       );
     }
   });
-  c.addEventListener("pointermove", (e) => {
+  const move = (e: PointerEvent) => {
+    if ("pointer" in gesture && e.pointerId !== gesture.pointer) return;
     if (gesture.kind === "anim") {
-      if (e.pointerId !== gesture.pointer) return;
       const { x, w } = local(e),
         d = gesture;
       if (d.seam) {
@@ -972,6 +1149,7 @@ export const attachCamRow = () => {
         d.seam = false;
         set({ animSlot: d.slot });
       }
+      d.scroll.move(e, x, w);
       const want = animationTrimDuration(
         d.slot,
         timeAt(x, w),
@@ -979,11 +1157,31 @@ export const attachCamRow = () => {
         animOf(d.i)[d.slot]?.delay ?? 0,
         d.clock,
       );
-      shotsDoc.restore(d.snap);
-      setAmount(d.i, d.slot, want, false, d.clock);
+      shotsDoc.previewFrom(d.snap, (rows) => {
+        const row = rows[d.i];
+        if (!row) return;
+        const an = (row.anim as ShotAnim | undefined) ?? {};
+        if (!an[d.slot]) return;
+        const nextAnim = applyAnimDuration(
+          shotSourceOf(d.i),
+          d.clock,
+          an,
+          d.slot,
+          want,
+          fxOf("in", an.in?.fx)?.len ?? 0.5,
+          fxOf("out", an.out?.fx)?.len ?? 0.5,
+        );
+        const next: ShotAnim = { ...an };
+        if (nextAnim.in) next.in = tidyAnimSet(nextAnim.in, fxOf("in", nextAnim.in.fx));
+        else delete next.in;
+        if (nextAnim.out) next.out = tidyAnimSet(nextAnim.out, fxOf("out", nextAnim.out.fx));
+        else delete next.out;
+        if (Object.keys(next).length) row.anim = next;
+        else delete row.anim;
+      });
       d.want = lenOf(d.i, d.slot, d.clock);
       c.style.cursor = "ew-resize";
-      say(`${d.slot === "in" ? "In" : "Out"} animation: ${d.want.toFixed(2)} s`, 1200);
+      sayDragStatus(`${d.slot === "in" ? "In" : "Out"} animation: ${d.want.toFixed(2)} s`, 1200);
       return;
     }
     if (gesture.kind === "freeze-move") {
@@ -993,23 +1191,17 @@ export const attachCamRow = () => {
       if (d.phase === "pending" && Math.abs(x - d.x) < 3) return;
       d.phase = "dragging";
       const freezes = freezesOf(timing);
-      const targets = [
-        0,
-        S.t,
-        ...SHOTS_OUT.map((s) => s.t),
-        ...freezes.flatMap((_, i) => (i === d.i ? [] : freezeRange(timing, timingClock, i))),
-      ];
       const snap = d.magnet(
-        Math.max(0, d.start + (x - d.x) * perPx),
+        Math.max(0, d.start + d.scroll.move(e, x, w)),
         [0, freezes[d.i].duration],
-        targets,
+        d.targets,
         perPx,
         noSnap(e),
         true,
       );
       d.target = snap.time;
       if (get().mainMagnet) {
-        const boundaries = [
+        d.boundaries ??= [
           0,
           timingClock.duration,
           ...SHOTS_OUT.flatMap((_, i) =>
@@ -1017,7 +1209,7 @@ export const attachCamRow = () => {
           ),
         ];
         const at = timeAt(x, w),
-          nearest = boundaries.reduce((best, t) =>
+          nearest = d.boundaries.reduce((best, t) =>
             Math.abs(t - at) < Math.abs(best - at) ? t : best,
           );
         const [from, to] = freezeRange(timing, timingClock, d.i);
@@ -1043,36 +1235,38 @@ export const attachCamRow = () => {
       return;
     }
     if (gesture.kind === "freeze-resize") {
-      const { x } = local(e),
+      const { x, w } = local(e),
         d = gesture;
       d.now = Math.max(
         1 / 30,
-        Math.round((d.duration + (x - d.x) * d.secondsPerPixel * d.edge) * 30) / 30,
+        Math.round((d.duration + d.scroll.move(e, x, w) * d.edge) * 30) / 30,
       );
-      timingDoc.restore(d.snap);
-      setFreezeDuration(d.i, d.now, true, d.edge);
+      setFreezeDuration(d.i, d.now, true, d.edge, d.snap);
       c.style.cursor = "ew-resize";
+      return;
+    }
+    if (gesture.kind === "press" && !gesture.touch) {
+      boxMove(e);
       return;
     }
     const { x, y, w, h } = local(e),
       { v } = view();
     if (gesture.kind === "transition") {
-      const { shot, edge, x: start } = gesture;
-      if (edge && Math.abs(x - start) >= 2) setTransitionEdge(shot, edge, timeAt(x, w));
+      const { shot, edge, x: start, scroll } = gesture;
+      if (edge && Math.abs(x - start) >= 2) {
+        scroll.move(e, x, w);
+        setTransitionEdge(shot, edge, timeAt(x, w));
+      }
       return;
     }
     if (gesture.kind === "scrub") {
-      seek(timeAt(x, w));
+      gesture.move(x, w);
       return;
     }
     if (gesture.kind === "press") {
-      if (!gesture.touch) {
-        boxMove(e);
-        return;
-      }
       if (Math.hypot(x - gesture.x, y - gesture.y) >= 4) {
-        startScrub();
-        seek(timeAt(x, w));
+        gesture = beginPlayheadScrub();
+        gesture.move(x, w);
       }
       return;
     }
@@ -1124,128 +1318,186 @@ export const attachCamRow = () => {
     if (!drag.moved && Math.abs(x - drag.x) < 3) return;
     drag.moved = true;
     c.style.cursor = drag.roll ? "ew-resize" : "default";
-    shotsDoc.restore(drag.shots);
-    restore(drag.snap);
     const i = drag.i,
       snap = drag.magnet(
-        drag.t + ((x - drag.x) / w) * v,
+        drag.t + drag.scroll.move(e, x, w),
         [0],
-        snapPoints(),
+        drag.pts,
         v / w,
         noSnap(e),
         true,
       ),
       to = snap.time;
     if (drag.group.length > 1 || drag.along) {
-      const [lo, hi] = groupRoom(drag.group),
+      const [lo, hi] = drag.bounds,
         { along } = drag,
-        d = Math.max(lo, along?.room[0] ?? lo, Math.min(hi, along?.room[1] ?? hi, to - drag.t));
-      drag.now = drag.t + d;
-      shiftCamKeys(drag.group, d, preview);
-      along?.preview(d);
+        d = Math.max(lo, along?.room[0] ?? lo, Math.min(hi, along?.room[1] ?? hi, to - drag.t)),
+        next = drag.t + d;
+      if (!drag.previewed || next !== drag.now) {
+        drag.now = next;
+        drag.previewed = true;
+        preview((ks) => {
+          drag.movableGroup.forEach((idx, k) => {
+            ks[idx].t = r3(drag.baseTimes[k] + d);
+          });
+        });
+        along?.preview(d);
+      }
       snapLine(snap.target === null ? null : snappedTo([drag.t + d], [snap.target]));
-      say(
+      sayDragStatus(
         `${drag.group.length + (along?.count ?? 0)} ${along ? "picks" : "keyframes"} ${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} s${noSnap(e) ? "" : " (Shift: no snapping)"}`,
         1500,
       );
       return;
     }
-    const [lo, hi] = drag.roll ? rollRoom(i) : room(i),
-      t = Math.max(lo, Math.min(hi, to));
-    if (drag.roll) {
-      drag.now = r3(t);
-      previewRoll(i, t);
-    } else drag.now = retime(i, t, preview);
+    const [lo, hi] = drag.bounds,
+      t = Math.max(lo, Math.min(hi, to)),
+      next = r3(t);
+    if (!drag.previewed || next !== drag.now) {
+      drag.previewed = true;
+      if (drag.roll || drag.hardCut) {
+        batchCameraPreview(() => {
+          if (drag.roll) shotsDoc.restore(drag.shots);
+          restore(drag.snap);
+          if (drag.roll) {
+            drag.now = next;
+            previewRoll(i, t);
+          } else drag.now = retime(i, t, preview);
+        });
+      } else {
+        drag.now = next;
+        preview((ks) => {
+          ks[i].t = next;
+        });
+      }
+    }
     snapLine(snap.target === null ? null : snappedTo([drag.now], [snap.target]));
-    say(
+    sayDragStatus(
       `${drag.roll ? "Cut" : "Keyframe"} ${stamp(drag.t)} → ${stamp(drag.now)}${noSnap(e) ? "" : " (Shift: no snapping)"}`,
       1500,
     );
+  };
+  const queueDrag = (e: PointerEvent) => {
+    if (!isDragGesture(gesture) || e.pointerId !== gesture.pointer) return;
+    pendingDragEvent = e;
+    if (dragFrame) return;
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = 0;
+      const next = pendingDragEvent;
+      pendingDragEvent = null;
+      if (next && isDragGesture(gesture) && next.pointerId === gesture.pointer) move(next);
+    });
+  };
+  c.addEventListener("pointermove", (e) => {
+    if (isDragGesture(gesture)) queueDrag(e);
+    else move(e);
   });
   const up = (e: PointerEvent) => {
-    if (gesture.kind === "anim" && e.pointerId !== gesture.pointer) return;
+    if ("pointer" in gesture && e.pointerId !== gesture.pointer) return;
+    const hadPending = dragFrame !== 0;
+    cancelDragFrame();
+    if (
+      isDragGesture(gesture) &&
+      e.type === "pointerup" &&
+      (hadPending || (gesture.kind === "drag" && gesture.moved))
+    )
+      move(e);
     const active = gesture;
     gesture = { kind: "idle" };
-    switch (active.kind) {
-      case "idle":
-        return;
-      case "anim":
-        shotsDoc.restore(active.snap);
-        if (e.type === "pointerup" && active.want !== active.was)
-          setAmount(active.i, active.slot, active.want, true, active.clock);
-        holdView(false);
-        c.style.cursor = "";
-        drawCamRow();
-        return;
-      case "freeze-move":
-        freezeGhost = null;
-        if (
-          e.type === "pointerup" &&
-          active.phase === "dragging" &&
-          Math.abs(active.target - active.start) > 1e-6
-        )
-          relocateFreeze(active.i, active.target);
-        holdView(false);
-        snapLine(null);
-        c.style.cursor = "";
-        drawCamRow();
-        return;
-      case "freeze-resize":
-        timingDoc.restore(active.snap);
-        if (e.type === "pointerup" && active.now !== active.duration)
-          setFreezeDuration(active.i, active.now, false, active.edge);
-        holdView(false);
-        c.style.cursor = "";
-        return;
-      case "transition": {
-        const now = transitionDuration(active.shot);
-        shotsDoc.restore(active.snap);
-        if (now !== active.len && e.type === "pointerup") setTransitionDuration(active.shot, now);
-        c.style.cursor = "";
-        return;
-      }
-      case "press":
-        if (boxEnd(active.shot < 0 && e.type === "pointerup" ? e : undefined)) return;
-        if (e.type === "pointerup" && !active.add) {
-          if (active.shot < 0) {
-            set(transitionSelection({ kind: "none" }, get().side));
-            S.dirty = true;
-          } else {
-            pickShot(active.shot);
-            const { x, w } = local(e);
-            if (w) seek(Math.max(0, Math.min(DURATION, timeAt(x, w))));
-          }
-        }
-        return;
-      case "scrub":
-        holdView(false);
-        if (active.resume) setPlaying(true);
-        return;
-      case "drag": {
-        snapLine(null);
-        const { snap, shots, roll, moved, i, group, along, t: was, now: t } = active;
-        c.style.cursor = "";
-        if (!moved) {
-          if (e.type === "pointerup") {
-            if (group.length > 1 || along) setKey(i);
-            seek(keys[i].t);
-          }
+    try {
+      switch (active.kind) {
+        case "idle":
+          return;
+        case "anim":
+          flushDragStatus(e.type === "pointerup" && active.want !== active.was);
+          shotsDoc.restore(active.snap);
+          if (e.type === "pointerup" && active.want !== active.was)
+            setAmount(active.i, active.slot, active.want, true, active.clock);
+          c.style.cursor = "";
+          drawCamRow();
+          return;
+        case "freeze-move":
+          flushDragStatus(false);
+          freezeGhost = null;
+          if (
+            e.type === "pointerup" &&
+            active.phase === "dragging" &&
+            Math.abs(active.target - active.start) > 1e-6
+          )
+            relocateFreeze(active.i, active.target);
+          snapLine(null);
+          c.style.cursor = "";
+          drawCamRow();
+          return;
+        case "freeze-resize":
+          flushDragStatus(false);
+          timingDoc.restore(active.snap);
+          if (e.type === "pointerup" && active.now !== active.duration)
+            setFreezeDuration(active.i, active.now, false, active.edge);
+          c.style.cursor = "";
+          return;
+        case "transition": {
+          flushDragStatus(false);
+          const now = transitionDuration(active.shot);
+          shotsDoc.restore(active.snap);
+          if (now !== active.len && e.type === "pointerup") setTransitionDuration(active.shot, now);
+          c.style.cursor = "";
           return;
         }
-        shotsDoc.restore(shots);
-        restore(snap);
-        along?.restore();
-        if (e.type !== "pointerup" || t === was) return;
-        if (along)
-          together(() => {
-            shiftCamKeys(group, r3(t - was));
-            along.commit(r3(t - was));
-          });
-        else if (group.length > 1) shiftCamKeys(group, r3(t - was));
-        else if (roll) rollCut(i, t);
-        else retime(i, t);
-        return;
+        case "press":
+          if (boxEnd(active.shot < 0 && e.type === "pointerup" ? e : undefined)) return;
+          if (e.type === "pointerup") {
+            if (active.add) {
+              if (active.shot >= 0) {
+                const cur = picked();
+                const nextShots = toggleShotPick(cur.shots, active.shot);
+                pickAcross({ ...cur, cam: [], shots: nextShots });
+                if (nextShots.length > 1) {
+                  say(`${nextShots.length} shots selected`, 1400);
+                }
+              }
+            } else if (active.shot < 0) {
+              set(transitionSelection({ kind: "none" }, get().side));
+              S.dirty = true;
+            } else {
+              pickShot(active.shot);
+              const { x, w } = local(e);
+              if (w) seek(Math.max(0, Math.min(DURATION, timeAt(x, w))));
+            }
+          }
+          return;
+        case "scrub":
+          active.end();
+          return;
+        case "drag": {
+          flushDragStatus(e.type === "pointerup" && active.moved);
+          snapLine(null);
+          const { snap, shots, roll, moved, i, group, along, t: was, now: t } = active;
+          c.style.cursor = "";
+          if (!moved) {
+            if (e.type === "pointerup") {
+              if (group.length > 1 || along) setKey(i);
+              seek(keys[i].t);
+            }
+            return;
+          }
+          shotsDoc.restore(shots);
+          restore(snap);
+          along?.restore();
+          if (e.type !== "pointerup" || t === was) return;
+          if (along)
+            together(() => {
+              shiftCamKeys(group, r3(t - was));
+              along.commit(r3(t - was));
+            });
+          else if (group.length > 1) shiftCamKeys(group, r3(t - was));
+          else if (roll) rollCut(i, t);
+          else retime(i, t);
+          return;
+        }
       }
+    } finally {
+      if ("scroll" in active) active.scroll.end();
     }
   };
   c.addEventListener("pointerup", up);
@@ -1261,25 +1513,24 @@ export const attachCamRow = () => {
         gesture.kind === "press"
       )
         return;
+      cancelDragFrame();
+      flushDragStatus(false);
       const active = gesture;
       gesture = { kind: "idle" };
       switch (active.kind) {
         case "freeze-move":
           freezeGhost = null;
-          holdView(false);
           snapLine(null);
           drawCamRow();
           break;
         case "freeze-resize":
           timingDoc.restore(active.snap);
-          holdView(false);
           break;
         case "transition":
           shotsDoc.restore(active.snap);
           break;
         case "anim":
           shotsDoc.restore(active.snap);
-          holdView(false);
           drawCamRow();
           break;
         case "drag":
@@ -1289,6 +1540,7 @@ export const attachCamRow = () => {
           active.along?.restore();
           break;
       }
+      active.scroll.end();
       c.style.cursor = "";
       if (c.hasPointerCapture(active.pointer)) c.releasePointerCapture(active.pointer);
       e.preventDefault();

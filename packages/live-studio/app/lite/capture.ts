@@ -13,6 +13,7 @@ export interface CapturedNoteMedia {
   strip: string | null;
   frames: { t: number; img: string }[];
   dimensions: [number, number] | null;
+  duration?: number;
 }
 
 export const videoCaptureSize = (video: HTMLVideoElement, maxLong = 1280): [number, number] => {
@@ -170,6 +171,8 @@ export const captureNoteMedia = async (opts: {
     video && video.videoWidth > 0 && video.videoHeight > 0
       ? [video.videoWidth, video.videoHeight]
       : null;
+  let duration =
+    video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
 
   const liveMatchesTime =
     Boolean(video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) &&
@@ -198,6 +201,7 @@ export const captureNoteMedia = async (opts: {
         dimensions ??= [offscreen.videoWidth, offscreen.videoHeight];
         const dur =
           Number.isFinite(offscreen.duration) && offscreen.duration > 0 ? offscreen.duration : 0;
+        if (dur > 0) duration = dur;
 
         if (!img) {
           const { t: targetVideoT } = filmToVideoTime(at, startSec, dur);
@@ -233,7 +237,7 @@ export const captureNoteMedia = async (opts: {
     }
   }
 
-  return { img, crop, strip: null, frames, dimensions };
+  return { img, crop, strip: null, frames, dimensions, ...(duration ? { duration } : {}) };
 };
 
 export const toJpegDataUrl = (source: CanvasImageSource, w: number, h: number): string => {

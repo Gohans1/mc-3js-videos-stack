@@ -54,12 +54,17 @@ export interface Window {
   ctxAt: (at: number) => number;
 }
 interface Player {
-  tick: (w: Window) => void;
+  tick: (w: Window, clock: "mix" | "timeline") => void;
   reset: () => void;
 }
 const players: Player[] = [];
 export const addPlayer = (p: Player) => {
   players.push(p);
+};
+export const audioClock = {
+  fallback: (): { now: number; speed: number } | null => null,
+  endTime: () => Infinity,
+  waitForCue: (_now: number, _pending: () => Promise<unknown>): boolean => false,
 };
 
 export const LOOKAHEAD = 1;
@@ -112,12 +117,18 @@ const tick = () => {
   }
   const activeCtx = ctx!;
   syncMonitorGain();
-  if (!S.playing || audio.paused || audio.readyState < 3) {
+  if (!S.playing) {
+    if (anchor || sounding.length) silence();
+    return;
+  }
+  const mediaReady = !audio.paused && audio.readyState >= 3;
+  const fallback = !mediaReady ? audioClock.fallback() : null;
+  if (!mediaReady && !fallback) {
     if (anchor) silence();
     return;
   }
-  const now = audio.currentTime,
-    speed = audio.playbackRate,
+  const now = fallback?.now ?? audio.currentTime,
+    speed = fallback?.speed ?? audio.playbackRate,
     base = activeCtx.currentTime - now / speed;
   if (!anchor || anchor.speed !== speed || Math.abs(anchor.base - base) > 0.05) {
     silence();
@@ -134,9 +145,10 @@ const tick = () => {
     due: (at) => at >= a.from && at < until && at > now - 0.1,
     when: (at) => Math.max(activeCtx.currentTime, ctxAt(at)),
   };
-  for (const p of players) p.tick(w);
+  for (const p of players) p.tick(w, fallback ? "timeline" : "mix");
   a.from = until;
 };
+export { tick as tickAudioClock };
 let tickTimer = 0;
 const syncClockTick = () => {
   if (S.playing) {

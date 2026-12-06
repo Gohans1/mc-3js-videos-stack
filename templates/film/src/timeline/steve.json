@@ -1,13 +1,15 @@
 {
-  "at": [3, 0, 2],
-  "yaw": 0,
+  "at": [2.32, 0, 3.45],
+  "yaw": 16,
   "moves": [
-    { "t": 0, "at": [3, 0, 2], "yaw": 0, "pose": "stand", "do": "stands" },
-    { "t": 2, "at": [3, 0, 2], "yaw": 0, "pose": "stand", "do": "stands" },
-    { "t": 4.5, "at": [3, 0, 4.5], "yaw": 0, "pose": "stand", "walk": true, "do": "walks forward" }
+    { "t": 0, "at": [2.32, 0, 3.45], "yaw": 16, "pose": "stand", "do": "watches the tank" },
+    { "t": 3, "at": [2.32, 0, 3.45], "yaw": 16, "pose": "stand", "do": "spots the moving float" },
+    { "t": 4.7, "at": [2.62, 0, 3.66], "yaw": 28, "pose": "stand", "walk": true, "do": "steps closer" },
+    { "t": 14, "at": [2.62, 0, 3.66], "yaw": 28, "pose": "stand", "do": "checks the stopped flow" },
+    { "t": 16.2, "at": [2.62, 0, 3.66], "yaw": 5, "pose": "stand", "do": "turns back" }
   ],
-  "hands": [],
-  "look": [],
+  "hands": [{ "t": 4.2, "L": null }, { "t": 5.6, "L": [3.03, 1.2, 4.15] }, { "t": 6.6, "L": null }],
+  "look": [{ "t": 0, "at": [4.24, 1.38, 3.67] }, { "t": 13, "at": [4.88, 1.63, 3.75] }, { "t": 16.2, "at": [3.58, 1.75, 6.12] }],
   "face": [{ "t": 0, "mood": "neutral" }],
   "read": []
 }

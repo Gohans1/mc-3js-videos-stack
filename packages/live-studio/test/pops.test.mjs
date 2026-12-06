@@ -146,7 +146,7 @@ test("an actor turning around in one frame pops even if their joints stay in pos
     const draw = (t) => {
       actor.rotation.y = t < turnAt ? 0 : Math.PI;
     };
-    draw.tools = { scene, camera };
+    draw.tools = { scene, camera, objects: [actor] };
 
     const lines = await popsCheck(draw)("", 0, 1);
 

@@ -1,6 +1,11 @@
 import { basename, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import {
+  matchesDubbingChunk,
+  matchesDubbingSourceFile,
+} from "./voice-playground-dubbing-contract.ts";
+
 export async function stageDubbingCliSource(input, { request, pg, save, signal }) {
   if (input.sourceScope) {
     const source = pg
@@ -57,22 +62,16 @@ export async function stageDubbingCliSource(input, { request, pg, save, signal }
             signal,
           )
         ).source;
-  if (
-    !source ||
-    source.filename !== file.name ||
-    source.bytes !== file.size ||
-    source.lastModified !== file.lastModified
-  )
+  if (!source || !matchesDubbingSourceFile(source, file))
     throw new Error("Reselect the same original Dubbing file to resume");
   await save(source);
-  if (source.phase === "prepared") return { source };
   for (let index = 0; index < Math.ceil(file.size / source.chunkSize); index++) {
     signal.throwIfAborted();
-    if (source.uploaded.includes(index)) continue;
     const bytes = file.slice(
       index * source.chunkSize,
       Math.min(file.size, (index + 1) * source.chunkSize),
     );
+    if (await matchesDubbingChunk(bytes, source.chunkHashes?.[index])) continue;
     source = pg
       ? await pg.appendDubbingSource(source.id, index, bytes)
       : (
@@ -87,6 +86,8 @@ export async function stageDubbingCliSource(input, { request, pg, save, signal }
         ).source;
     await save(source);
   }
+  signal.throwIfAborted();
+  if (source.phase === "prepared") return { source };
   source = pg
     ? await pg.completeDubbingSource(source.id)
     : (
@@ -104,15 +105,16 @@ export async function stageDubbingCliSource(input, { request, pg, save, signal }
 }
 
 export function createCliObservationBudget(waitSeconds, checkpoint) {
-  const deadline = Date.now() + waitSeconds * 1000;
+  const deadline = performance.now() + waitSeconds * 1000;
+  const remaining = () => deadline - performance.now();
   const limit = () =>
     new Error(
       `Wait limit reached. Progress saved to ${checkpoint}; resume this checkpoint without another paid submission.`,
     );
   const bounded = async (work) => {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw limit();
-    const signal = AbortSignal.timeout(remaining);
+    const timeLeft = remaining();
+    if (timeLeft <= 0) throw limit();
+    const signal = AbortSignal.timeout(Math.ceil(timeLeft));
     let abort;
     const expired = new Promise((_, reject) => {
       abort = () => reject(limit());
@@ -120,13 +122,13 @@ export function createCliObservationBudget(waitSeconds, checkpoint) {
     });
     try {
       const result = await Promise.race([work(signal), expired]);
-      if (Date.now() >= deadline) throw limit();
+      if (remaining() <= 0) throw limit();
       return result;
     } finally {
       signal.removeEventListener("abort", abort);
     }
   };
-  return { run: bounded, deadline, limit };
+  return { run: bounded, remaining, limit };
 }
 
 export async function observeDubbingCli(
@@ -140,7 +142,7 @@ export async function observeDubbingCli(
     budget = createCliObservationBudget(waitSeconds, checkpoint),
   },
 ) {
-  const { deadline, limit, run: bounded } = budget;
+  const { remaining, limit, run: bounded } = budget;
   if (!receipt.dubbingId && receipt.command === "dubbing import") {
     const job = pg
       ? await bounded((signal) => pg.importDubbing(receipt.input.taskId, { signal }))
@@ -161,14 +163,17 @@ export async function observeDubbingCli(
             request("dubbing", "GET", undefined, false, receipt.scope, signal),
           )
         ).jobs;
-    const found = jobs.filter((job) =>
-      receipt.command === "dubbing import"
-        ? job.taskId === receipt.input?.taskId
-        : job.previousJobId === receipt.argument && job.createdAt >= receipt.startedAt,
+    const found = jobs.filter(
+      (job) =>
+        receipt.command === "dubbing retry" &&
+        receipt.id &&
+        job.retry &&
+        job.requestId === receipt.id &&
+        job.previousJobId === receipt.argument,
     );
     if (found.length !== 1)
       throw new Error(
-        "No unique saved Dubbing attempt was captured. Use dubbing list/cloud/link; no paid request was repeated.",
+        "No saved Dubbing attempt matches this checkpoint. Use dubbing list/info to pick the job. No paid request was repeated.",
       );
     receipt.dubbingId = found[0].id;
     save();
@@ -189,7 +194,30 @@ export async function observeDubbingCli(
           )
         ).job;
     if (!job) throw new Error("Saved Dubbing not found in this library; use dubbing list");
-    if (job.taskId && !["completed", "failed", "unavailable"].includes(job.phase))
+    if (
+      receipt.command === "dubbing link" &&
+      receipt.input?.taskId &&
+      job.taskId !== receipt.input.taskId
+    ) {
+      const { taskId } = receipt.input;
+      job = pg
+        ? await bounded((signal) => pg.linkDubbing(job.id, taskId, { signal }))
+        : (
+            await bounded((signal) =>
+              request(
+                `dubbing/${encodeURIComponent(job.id)}/link`,
+                "POST",
+                { taskId },
+                false,
+                receipt.scope,
+                signal,
+              ),
+            )
+          ).job;
+    } else if (
+      job.taskId &&
+      !["completed", "archive_removed", "failed", "unavailable", "superseded"].includes(job.phase)
+    )
       job = pg
         ? await bounded((signal) => pg.refreshDubbing(job.id, { signal }))
         : (
@@ -206,7 +234,12 @@ export async function observeDubbingCli(
           ).job;
     receipt.dubbing = job;
     save();
-    if (job.phase === "completed") return receipt;
+    if (job.phase === "completed" && job.itemId) return receipt;
+    if (["completed", "archive_removed"].includes(job.phase))
+      throw new Error(
+        job.error ||
+          "The Dubbing job has no saved recording. Use dubbing info or import its cloud task.",
+      );
     if (["prepared", "upload_interrupted"].includes(job.phase))
       throw new Error(
         `Source kept. Inspect dubbing info ${job.id}, then explicitly run dubbing submit ${job.id} --yes to continue its upload and approve the final charge.`,
@@ -215,11 +248,12 @@ export async function observeDubbingCli(
       throw new Error(
         "Dubbing response is unconfirmed. Use dubbing cloud/link or refresh later; no paid request was repeated.",
       );
-    if (["failed", "unavailable"].includes(job.phase))
+    if (["failed", "unavailable", "superseded"].includes(job.phase))
       throw new Error(
         job.error || "Dubbing unavailable; its saved source and previous recordings are kept",
       );
-    if (Date.now() >= deadline) throw limit();
-    await delay(Math.min(500, deadline - Date.now()));
+    const timeLeft = remaining();
+    if (timeLeft <= 0) throw limit();
+    await delay(Math.min(500, timeLeft));
   }
 }

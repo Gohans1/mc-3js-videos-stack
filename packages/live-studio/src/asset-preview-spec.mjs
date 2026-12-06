@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import {
   DEFAULT_PREVIEW_OUT,
   DEFAULT_PREVIEW_SIZE,
@@ -41,7 +42,7 @@ export function readPickedPreviewEntries(projectDir, kindFilter) {
   }
   let rows;
   try {
-    rows = JSON.parse(readFileSync(picksPath, "utf8"));
+    rows = parseFileJson(readFileSync(picksPath, "utf8"));
   } catch (err) {
     throw new PreviewDataError(
       `Cannot read pack/picks.json: ${err instanceof Error ? err.message : err}`,

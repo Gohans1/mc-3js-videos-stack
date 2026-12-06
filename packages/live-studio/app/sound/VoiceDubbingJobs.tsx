@@ -47,6 +47,8 @@ export const DUBBING_PHASE_LABELS: Record<DubbingJob["phase"], string> = {
   downloading: "Saving media",
   download_interrupted: "Saving interrupted",
   completed: "Ready",
+  archive_removed: "Recording removed",
+  superseded: "Replaced by a newer attempt",
   unavailable: "Cloud task unavailable",
 };
 const runningPhases = new Set<DubbingJob["phase"]>([
@@ -88,7 +90,15 @@ type DubbingRowAction =
       fromConfirm?: "submit" | "retry" | "delete";
     };
 
-function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
+function DubbingJobRow({
+  job,
+  now,
+  onRecover,
+}: {
+  job: DubbingJob;
+  now: number;
+  onRecover: () => void;
+}) {
   const [rowAction, setRowAction] = useState<DubbingRowAction>({ kind: "idle", error: "" }),
     [taskId, setTaskId] = useState("");
   const operation = rowAction.kind === "running" ? rowAction.action : null;
@@ -185,6 +195,15 @@ function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
           {DUBBING_PHASE_LABELS[job.phase]}
         </Badge>
       </div>
+      {job.phase === "completed" && Boolean(job.unavailableAssets?.length) && (
+        <p className="text-muted-foreground mt-2 text-sm">
+          Saved the Dubbing. Cloud could not provide{" "}
+          {job.unavailableAssets
+            ?.map((key) => (key === "original" ? "the original source" : "subtitles"))
+            .join(" and ")}
+          .
+        </p>
+      )}
       <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
         <span>{job.scope === "global" ? "Global" : "This project"}</span>
         <span>
@@ -231,7 +250,7 @@ function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
             <ExternalLink />
           </Button>
         )}
-        {job.taskId && job.phase !== "unavailable" && (
+        {job.taskId && !["archive_removed", "unavailable", "superseded"].includes(job.phase) && (
           <Button
             size="sm"
             variant="secondary"
@@ -244,6 +263,12 @@ function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
               <RefreshCw />
             )}
             {job.phase === "download_interrupted" ? "Resume saving · free" : "Check status · free"}
+          </Button>
+        )}
+        {["archive_removed", "superseded"].includes(job.phase) && (
+          <Button size="sm" variant="secondary" onClick={onRecover}>
+            <CloudDownload />
+            Open Cloud recovery
           </Button>
         )}
         {["prepared", "upload_interrupted"].includes(job.phase) && (
@@ -284,7 +309,7 @@ function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
               />
             </Field>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setPlaygroundSubTab("remote")}>
+              <Button size="sm" variant="secondary" onClick={onRecover}>
                 <CloudDownload />
                 Open Cloud recovery
               </Button>
@@ -379,11 +404,11 @@ function DubbingJobRow({ job, now }: { job: DubbingJob; now: number }) {
 
 export function VoiceDubbingJobs({
   jobs,
-  compact = false,
+  compact,
+  onRecover,
 }: {
   jobs: readonly DubbingJob[];
-  compact?: boolean;
-}) {
+} & ({ compact: true; onRecover?: never } | { compact?: false; onRecover: () => void })) {
   const [now, setNow] = useState(Date.now),
     active = jobs.some((job) => runningPhases.has(job.phase));
   useEffect(() => {
@@ -426,12 +451,12 @@ export function VoiceDubbingJobs({
               variant="secondary"
               size="sm"
               onClick={() =>
-                job.phase === "completed"
+                job.phase === "completed" && job.itemId
                   ? void openDubbingResult(job)
                   : setPlaygroundSubTab("jobs")
               }
             >
-              {job.phase === "completed" ? "Open result" : "Open saved job"}
+              {job.phase === "completed" && job.itemId ? "Open result" : "Open saved job"}
             </Button>
           </div>
         ))}
@@ -466,7 +491,9 @@ export function VoiceDubbingJobs({
           </Button>
         </Empty>
       ) : (
-        submitted.map((job) => <DubbingJobRow key={job.id} job={job} now={now} />)
+        submitted.map((job) => (
+          <DubbingJobRow key={job.id} job={job} now={now} onRecover={onRecover} />
+        ))
       )}
       {quotes.length > 0 && (
         <details className="border-hairline rounded-lg border p-4">
@@ -475,7 +502,7 @@ export function VoiceDubbingJobs({
           </summary>
           <div className="mt-4 flex flex-col gap-3">
             {quotes.map((job) => (
-              <DubbingJobRow key={job.id} job={job} now={now} />
+              <DubbingJobRow key={job.id} job={job} now={now} onRecover={onRecover} />
             ))}
           </div>
         </details>

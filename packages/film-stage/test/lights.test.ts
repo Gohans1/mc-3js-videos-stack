@@ -393,15 +393,22 @@ describe("Three.js lighting rig, practical lifecycle, godrays wrapper & dispose"
     );
     applyLightingRig(rig, sampleLinear, 0);
     expect(scene.fog).toBeInstanceOf(THREE.Fog);
+    const persistentLinearFog = scene.fog as THREE.Fog;
     expect(rig.practicals.has("s1")).toBe(false);
-    expect(scene.children).not.toContain(sLight);
+    expect(scene.children).toContain(sLight);
+    expect(sLight?.visible).toBe(true);
+    expect(sLight?.intensity).toBe(0);
+    expect(sLight?.shadow.autoUpdate).toBe(false);
+    expect(sLight?.shadow.needsUpdate).toBe(false);
 
     const sampleNone = lightsAt(
       [{ t: 0, fog: { mode: "none", color: "#000000", near: 10, far: 40, density: 0 } }],
       0,
     );
     applyLightingRig(rig, sampleNone, 0);
-    expect(scene.fog).toBeNull();
+    expect(scene.fog).toBe(persistentLinearFog);
+    expect(persistentLinearFog.near).toBe(1e9);
+    expect(persistentLinearFog.far).toBe(1e10);
 
     rig.dispose();
     expect(scene.children).not.toContain(rig.key);
@@ -409,6 +416,9 @@ describe("Three.js lighting rig, practical lifecycle, godrays wrapper & dispose"
     expect(scene.children).not.toContain(rig.rim);
     expect(scene.children).not.toContain(rig.hemisphere);
     expect(scene.children).not.toContain(rig.ambient);
+    expect(scene.children).not.toContain(pLight);
+    expect(scene.children).not.toContain(sLight);
+    expect(scene.children).not.toContain(sLight?.target);
     expect(rig.practicals.size).toBe(0);
   });
 
@@ -1005,7 +1015,7 @@ describe("Shorts presets, dynamic shadowExtent, applySetLight, probes, sky IBL, 
     expect(rig.key.position.toArray()).toEqual([6, 9, 2]);
     expect(rig.key.target.position.toArray()).toEqual([10, 1, 5]);
     expect(rig.key.shadow.camera.right).toBe(6);
-    expect(rig.fill.visible).toBe(false);
+    expect(rig.fill.visible).toBe(true);
     expect(rig.fill.intensity).toBe(0);
     expect(rig.hemisphere.intensity).toBeCloseTo(0.7, 5);
     expect(rig.rim.visible).toBe(true);
@@ -1036,8 +1046,12 @@ describe("Shorts presets, dynamic shadowExtent, applySetLight, probes, sky IBL, 
     expect(scene.background).toBe(ownedBgRef);
     expect((scene.fog as THREE.Fog).near).toBe(10);
     expect((scene.background as THREE.Color).getHexString()).toBe("445566");
-    expect(rig.key.visible).toBe(false);
+    expect(rig.key.visible).toBe(true);
     expect(rig.key.intensity).toBe(0);
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
     expect(rig.practicals.size).toBe(0);
 
     for (const light of initialChildren) {
@@ -1051,6 +1065,31 @@ describe("Shorts presets, dynamic shadowExtent, applySetLight, probes, sky IBL, 
     );
     const farDist = rig.key.position.distanceTo(rig.key.target.position);
     expect(rig.key.shadow.camera.far).toBeGreaterThanOrEqual(farDist + 20);
+
+    rig.dispose();
+  });
+
+  test("a practical casts shadows only when it asks to, and stops when it no longer does", () => {
+    const rig = createLightingRig(new THREE.Scene());
+    const bulb = {
+      id: "bulb",
+      name: "Bulb",
+      kind: "spot" as const,
+      at: [0, 3, 0] as [number, number, number],
+      color: "#ffcf8a",
+      intensity: 4,
+      distance: 9,
+      decay: 1.3,
+    };
+    applySetLight(rig, { practicals: [bulb, { ...bulb, id: "lamp", kind: "point" }] });
+    expect(rig.practicals.get("bulb")?.light.castShadow).toBe(false);
+    expect(rig.practicals.get("lamp")?.light.castShadow).toBe(false);
+
+    applySetLight(rig, { practicals: [{ ...bulb, castShadow: true }] });
+    expect(rig.practicals.get("bulb")?.light.castShadow).toBe(true);
+
+    applySetLight(rig, { practicals: [bulb] });
+    expect(rig.practicals.get("bulb")?.light.castShadow).toBe(false);
 
     rig.dispose();
   });
@@ -1427,5 +1466,408 @@ describe("Shorts presets, dynamic shadowExtent, applySetLight, probes, sky IBL, 
     godrays.dispose();
     expect(godrays.pass).toBeNull();
     rig.dispose();
+  });
+
+  test("pools practical lights by (kind, castShadow) without scene removal or shadow map reallocation and disposes pooled slots cleanly", () => {
+    const scene = new THREE.Scene();
+    const rig = createLightingRig(scene);
+    const removeSpy = spyOn(scene, "remove");
+
+    applySetLight(rig, {
+      practicals: [
+        {
+          id: "shot1-spot",
+          kind: "spot",
+          at: [1, 4, 2],
+          target: [1, 0, 2],
+          color: "#ffddaa",
+          intensity: 6,
+          distance: 12,
+          decay: 2,
+          castShadow: true,
+        },
+        {
+          id: "shot1-point",
+          kind: "point",
+          at: [-2, 2, 0],
+          color: "#aaccff",
+          intensity: 3,
+          distance: 8,
+          decay: 2,
+          castShadow: false,
+        },
+      ],
+    });
+
+    const spot1 = rig.practicals.get("shot1-spot")!.light as THREE.SpotLight;
+    const point1 = rig.practicals.get("shot1-point")!.light as THREE.PointLight;
+    expect(spot1.visible).toBe(true);
+    expect(spot1.castShadow).toBe(true);
+    expect(spot1.shadow.autoUpdate).toBe(true);
+    expect(spot1.shadow.needsUpdate).toBe(true);
+    expect(point1.castShadow).toBe(false);
+
+    const shadowMapDispose = mock(() => {});
+    spot1.shadow.map = { dispose: shadowMapDispose } as unknown as THREE.WebGLRenderTarget;
+
+    applySetLight(rig, { practicals: [] });
+    expect(rig.practicals.size).toBe(0);
+    expect(removeSpy).not.toHaveBeenCalled();
+    expect(shadowMapDispose).not.toHaveBeenCalled();
+    expect(scene.children).toContain(spot1);
+    expect(scene.children).toContain(point1);
+    expect(spot1.visible).toBe(true);
+    expect(spot1.intensity).toBe(0);
+    expect(spot1.castShadow).toBe(true);
+    expect(spot1.shadow.autoUpdate).toBe(false);
+    expect(spot1.shadow.needsUpdate).toBe(false);
+    expect(point1.visible).toBe(true);
+    expect(point1.intensity).toBe(0);
+
+    applySetLight(rig, {
+      practicals: [
+        {
+          id: "shot2-spot",
+          kind: "spot",
+          at: [5, 5, 5],
+          target: [5, 0, 5],
+          color: "#ffffff",
+          intensity: 9,
+          distance: 16,
+          decay: 1.5,
+          castShadow: true,
+        },
+      ],
+    });
+    const spot2 = rig.practicals.get("shot2-spot")!.light as THREE.SpotLight;
+    expect(spot2).toBe(spot1);
+    expect(spot2.intensity).toBe(9);
+    expect(spot2.position.toArray()).toEqual([5, 5, 5]);
+    expect(spot2.target.position.toArray()).toEqual([5, 0, 5]);
+    expect(spot2.shadow.autoUpdate).toBe(true);
+    expect(spot2.shadow.needsUpdate).toBe(true);
+    expect(removeSpy).not.toHaveBeenCalled();
+
+    applySetLight(rig, { practicals: [] });
+    rig.dispose();
+    expect(shadowMapDispose).toHaveBeenCalledTimes(1);
+    expect(scene.children).not.toContain(spot1);
+    expect(scene.children).not.toContain(spot1.target);
+    expect(scene.children).not.toContain(point1);
+    removeSpy.mockRestore();
+  });
+
+  test("keeps persistent FogExp2 and linear Fog instances when toggling to mode none and preserves directional light visibility", () => {
+    const scene = new THREE.Scene();
+    const rig = createLightingRig(scene);
+
+    applyLightingRig(
+      rig,
+      {
+        ...DEFAULT_LIGHTS,
+        key: { ...DEFAULT_LIGHTS.key, enabled: false, intensity: 3, castShadow: true },
+        fill: { ...DEFAULT_LIGHTS.fill, enabled: false, intensity: 1.5 },
+        rim: { ...DEFAULT_LIGHTS.rim, enabled: false, intensity: 2 },
+        fog: { mode: "exp2", color: "#223344", near: 5, far: 20, density: 0.05 },
+      },
+      0,
+    );
+    expect(rig.key.visible).toBe(true);
+    expect(rig.key.intensity).toBe(0);
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
+    expect(rig.fill.visible).toBe(true);
+    expect(rig.fill.intensity).toBe(0);
+    expect(rig.rim.visible).toBe(true);
+    expect(rig.rim.intensity).toBe(0);
+
+    const expFog = scene.fog as THREE.FogExp2;
+    expect(expFog).toBeInstanceOf(THREE.FogExp2);
+    expect(expFog.density).toBeCloseTo(0.05, 6);
+
+    applyLightingRig(
+      rig,
+      { ...DEFAULT_LIGHTS, fog: { mode: "none", color: "#000000", near: 5, far: 20, density: 0.05 } },
+      1,
+    );
+    expect(scene.fog).toBe(expFog);
+    expect(expFog.density).toBe(0);
+
+    applyLightingRig(
+      rig,
+      { ...DEFAULT_LIGHTS, fog: { mode: "exp2", color: "#445566", near: 5, far: 20, density: 0.02 } },
+      2,
+    );
+    expect(scene.fog).toBe(expFog);
+    expect(expFog.density).toBeCloseTo(0.02, 6);
+    expect(expFog.color.getHexString()).toBe("445566");
+
+    rig.dispose();
+  });
+
+  test("skips shadow map updates for zero-intensity practicals and key light while keeping castShadow intact", () => {
+    const scene = new THREE.Scene();
+    const rig = createLightingRig(scene);
+
+    applyLightingRig(
+      rig,
+      {
+        ...DEFAULT_LIGHTS,
+        key: { ...DEFAULT_LIGHTS.key, enabled: true, intensity: 0, castShadow: true },
+        practicals: [
+          {
+            id: "zero-spot",
+            kind: "spot",
+            at: [0, 4, 0],
+            target: [0, 0, 0],
+            color: "#ffffff",
+            intensity: 0,
+            distance: 10,
+            decay: 2,
+            castShadow: true,
+          },
+        ],
+      },
+      0,
+    );
+
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
+
+    const spot = rig.practicals.get("zero-spot")!.light as THREE.SpotLight;
+    expect(spot.castShadow).toBe(true);
+    expect(spot.shadow.intensity).toBe(0);
+    expect(spot.shadow.autoUpdate).toBe(false);
+    expect(spot.shadow.needsUpdate).toBe(false);
+
+    applyLightingRig(
+      rig,
+      {
+        ...DEFAULT_LIGHTS,
+        key: { ...DEFAULT_LIGHTS.key, enabled: true, intensity: 2.5, castShadow: true },
+        practicals: [
+          {
+            id: "zero-spot",
+            kind: "spot",
+            at: [0, 4, 0],
+            target: [0, 0, 0],
+            color: "#ffffff",
+            intensity: 5,
+            distance: 10,
+            decay: 2,
+            castShadow: true,
+          },
+        ],
+      },
+      1,
+    );
+
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(1);
+    expect(rig.key.shadow.autoUpdate).toBe(true);
+    expect(rig.key.shadow.needsUpdate).toBe(true);
+    expect(spot.castShadow).toBe(true);
+    expect(spot.shadow.intensity).toBe(1);
+    expect(spot.shadow.autoUpdate).toBe(true);
+    expect(spot.shadow.needsUpdate).toBe(true);
+
+    applySetLight(rig, {
+      key: { enabled: true, intensity: 0, castShadow: true },
+      practicals: [
+        {
+          id: "zero-point",
+          kind: "point",
+          at: [1, 2, 1],
+          color: "#ffaa44",
+          intensity: 0,
+          distance: 8,
+          decay: 2,
+          castShadow: true,
+        },
+      ],
+    });
+
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
+    const point = rig.practicals.get("zero-point")!.light as THREE.PointLight;
+    expect(point.castShadow).toBe(true);
+    expect(point.shadow.intensity).toBe(0);
+    expect(point.shadow.autoUpdate).toBe(false);
+    expect(point.shadow.needsUpdate).toBe(false);
+
+    applySetLight(rig, {
+      key: { enabled: true, intensity: 1.8, castShadow: true },
+      practicals: [
+        {
+          id: "zero-point",
+          kind: "point",
+          at: [1, 2, 1],
+          color: "#ffaa44",
+          intensity: 3.2,
+          distance: 8,
+          decay: 2,
+          castShadow: true,
+        },
+      ],
+    });
+
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(1);
+    expect(rig.key.shadow.autoUpdate).toBe(true);
+    expect(rig.key.shadow.needsUpdate).toBe(true);
+    expect(point.castShadow).toBe(true);
+    expect(point.shadow.intensity).toBe(1);
+    expect(point.shadow.autoUpdate).toBe(true);
+    expect(point.shadow.needsUpdate).toBe(true);
+
+    rig.dispose();
+  });
+
+  test("keeps rig.key.castShadow constant true while toggling shadow.intensity and autoUpdate across shots", () => {
+    const scene = new THREE.Scene();
+    const rig = createLightingRig(scene);
+    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+    const godrays = createGodraysPass(rig.key, cam);
+
+    applyLightingRig(
+      rig,
+      {
+        ...DEFAULT_LIGHTS,
+        key: { ...DEFAULT_LIGHTS.key, enabled: true, intensity: 2.5, castShadow: false },
+      },
+      0,
+    );
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
+
+    godrays.update({ ...DEFAULT_LIGHTS.godrays, enabled: true, density: 0.02, weight: 1 });
+    expect(godrays.pass?.enabled).toBe(false);
+
+    applyLightingRig(
+      rig,
+      {
+        ...DEFAULT_LIGHTS,
+        key: { ...DEFAULT_LIGHTS.key, enabled: true, intensity: 2.5, castShadow: true },
+      },
+      1,
+    );
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(1);
+    expect(rig.key.shadow.autoUpdate).toBe(true);
+    expect(rig.key.shadow.needsUpdate).toBe(true);
+
+    godrays.update({ ...DEFAULT_LIGHTS.godrays, enabled: true, density: 0.02, weight: 1 });
+    expect(godrays.pass?.enabled).toBe(true);
+
+    applySetLight(
+      rig,
+      {
+        key: { enabled: true, intensity: 2, castShadow: false },
+        godrays: { enabled: true, density: 0.02, weight: 1 },
+      },
+      [0, 1, 0],
+      undefined,
+      { godrays },
+    );
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(0);
+    expect(rig.key.shadow.autoUpdate).toBe(false);
+    expect(rig.key.shadow.needsUpdate).toBe(false);
+    expect(godrays.pass?.enabled).toBe(false);
+
+    applySetLight(
+      rig,
+      {
+        key: { enabled: true, intensity: 2, castShadow: true },
+        godrays: { enabled: true, density: 0.02, weight: 1 },
+      },
+      [0, 1, 0],
+      undefined,
+      { godrays },
+    );
+    expect(rig.key.castShadow).toBe(true);
+    expect(rig.key.shadow.intensity).toBe(1);
+    expect(rig.key.shadow.autoUpdate).toBe(true);
+    expect(rig.key.shadow.needsUpdate).toBe(true);
+    expect(godrays.pass?.enabled).toBe(true);
+
+    godrays.dispose();
+    rig.dispose();
+  });
+
+  test("quantizes point:0, spot:0, and spot:1 practical pool buckets to multiples of 4 with zero shadow cost on retired lights", () => {
+    const scene = new THREE.Scene();
+    const rig = createLightingRig(scene);
+
+    const makePoint = (i: number) => ({
+      id: `p-${i}`,
+      kind: "point" as const,
+      at: [i, 2, 0] as [number, number, number],
+      color: "#ffaa44",
+      intensity: 3,
+      distance: 8,
+      decay: 2,
+      castShadow: false,
+    });
+
+    applySetLight(rig, { practicals: [makePoint(0)] });
+    const countPoints = () => scene.children.filter((c) => c instanceof THREE.PointLight).length;
+    expect(countPoints()).toBe(4);
+
+    applySetLight(rig, { practicals: [0, 1, 2, 3].map(makePoint) });
+    expect(countPoints()).toBe(4);
+
+    applySetLight(rig, { practicals: [0, 1, 2, 3, 4].map(makePoint) });
+    expect(countPoints()).toBe(8);
+
+    applySetLight(rig, {
+      practicals: [
+        {
+          id: "s-shadow",
+          kind: "spot",
+          at: [0, 4, 0],
+          target: [0, 0, 0],
+          color: "#ffffff",
+          intensity: 6,
+          distance: 12,
+          decay: 2,
+          castShadow: true,
+        },
+      ],
+    });
+    const shadowSpots = scene.children.filter(
+      (c): c is THREE.SpotLight => c instanceof THREE.SpotLight && c.castShadow,
+    );
+    expect(shadowSpots).toHaveLength(4);
+    const activeSpot = rig.practicals.get("s-shadow")!.light as THREE.SpotLight;
+    expect(activeSpot.shadow.intensity).toBe(1);
+    expect(activeSpot.shadow.autoUpdate).toBe(true);
+    for (const spare of shadowSpots) {
+      if (spare === activeSpot) continue;
+      expect(spare.visible).toBe(true);
+      expect(spare.intensity).toBe(0);
+      expect(spare.shadow.intensity).toBe(0);
+      expect(spare.shadow.autoUpdate).toBe(false);
+      expect(spare.shadow.needsUpdate).toBe(false);
+    }
+
+    applySetLight(rig, { practicals: [] });
+    expect(activeSpot.visible).toBe(true);
+    expect(activeSpot.intensity).toBe(0);
+    expect(activeSpot.shadow.intensity).toBe(0);
+    expect(activeSpot.shadow.autoUpdate).toBe(false);
+    expect(activeSpot.shadow.needsUpdate).toBe(false);
+
+    rig.dispose();
+    expect(scene.children.filter((c) => c instanceof THREE.PointLight)).toHaveLength(0);
+    expect(scene.children.filter((c) => c instanceof THREE.SpotLight)).toHaveLength(0);
   });
 });

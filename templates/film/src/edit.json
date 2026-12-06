@@ -1,8 +1,40 @@
 {
-  "end": 8,
-  "voice": { "lines": [], "edits": {}, "warp": [] },
-  "takes": [],
+  "demo": "float-valve",
+  "end": 18,
+  "voice": {
+    "edits": {},
+    "warp": [],
+    "lines": [
+      [
+        0.14,
+        13.4
+      ],
+      [
+        16.06,
+        16.74
+      ]
+    ]
+  },
+  "takes": [
+    {
+      "id": "float-valve-narrator",
+      "start": 0,
+      "text": "The tank stopped filling. With the supply on. As the water rose, so did this float. It lifted the lever, which raised the plug. The plug sealed it. So the flow stopped."
+    },
+    {
+      "id": "float-valve-alex",
+      "start": 16,
+      "by": "steve",
+      "text": "No switch needed."
+    }
+  ],
   "beats": {},
-  "light": { "fill": 0.6, "spot": 28 },
-  "look": { "saturation": 0 }
+  "light": {
+    "fill": 0.6,
+    "spot": 28
+  },
+  "look": {
+    "toneMapping": "neutral",
+    "saturation": 0
+  }
 }

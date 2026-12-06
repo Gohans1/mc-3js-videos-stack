@@ -93,7 +93,12 @@ after(async () => {
 test("the film builds into the page, even with a Node library that requires a Node built-in", () => {
   assert.equal(heard.length, 0, heard.join("\n"));
   assert.match(page.html(), /src="\/_studio\/index-[\w-]+\.js"/);
-  assert.ok(readdirSync(join(page.dir, "_studio")).some((f) => f.endsWith(".js")));
+  const files = readdirSync(join(page.dir, "_studio"));
+  assert.ok(files.some((f) => f.endsWith(".js")));
+  assert.deepEqual(
+    files.filter((f) => f.endsWith(".map")),
+    [],
+  );
 });
 
 const serveBuild = (intercept) =>
@@ -115,14 +120,7 @@ test("Studio shows startup and mounts the editor while the film scene script is 
   assert.match(html, /role="status"[^>]*>Starting Studio/);
   const assets = join(page.dir, "_studio");
   const sceneScripts = new Set(
-    readdirSync(assets)
-      .filter((file) => file.endsWith(".js.map"))
-      .filter((file) =>
-        JSON.parse(readFileSync(join(assets, file), "utf8")).sources.some((source) =>
-          source.endsWith("/src/scene.ts"),
-        ),
-      )
-      .map((file) => file.slice(0, -4)),
+    readdirSync(assets).filter((file) => /^scene-[\w-]+\.js$/.test(file)),
   );
   assert.ok(sceneScripts.size);
   const gate = Promise.withResolvers();

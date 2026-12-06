@@ -82,14 +82,33 @@ describe("note-views-model", () => {
   });
 
   test("boardTransition enforces note-state rules strictly", () => {
-    assert.equal(boardTransition("check", "done", false), "approve");
+    assert.equal(boardTransition("check", "done", false), null);
     assert.equal(boardTransition("check", "done", true), null);
-    assert.equal(boardTransition("check", "open", false), "feedback");
+    assert.equal(boardTransition("check", "open", false), null);
+    assert.equal(boardTransition("check", "open", true), "feedback");
     assert.equal(boardTransition("done", "open", false), "reopen");
     assert.equal(boardTransition("open", "done", false), null);
     assert.equal(boardTransition("open", "check", false), null);
     assert.equal(boardTransition("done", "check", false), null);
     assert.equal(boardTransition("check", "check", false), null);
+  });
+
+  test("mixed note views surface fixes waiting for a score ahead of ordinary notes", () => {
+    const fixedAt = "2026-11-10T10:00:00.000Z";
+    const waiting = makePlaced("fix", 20, 2, {
+      state: "check",
+      fixes: [{ what: "Adjusted", at: fixedAt }],
+    });
+    const question = makePlaced("ask", 1, 1, {
+      state: "check",
+      fixes: [{ what: "Which take?", at: fixedAt, ask: true }],
+    });
+    const toFix = makePlaced("open", 2, 1, { state: "open" });
+    const items = combineFilteredNotes({ check: [question, waiting], open: [toFix], done: [] });
+    const ids = (notes) => notes.map(({ n }) => n.id);
+    assert.deepEqual(ids(items), ["fix", "ask", "open"]);
+    assert.deepEqual(ids(sortTableItems(items, "time", "asc")), ["fix", "ask", "open"]);
+    assert.deepEqual(ids(sortPlacedNotes(items, "film")), ["fix", "ask", "open"]);
   });
 
   test("groupNotesByShot groups and sorts notes within each shot by time", () => {
@@ -170,14 +189,16 @@ describe("note-views-model", () => {
         }),
       ],
       open: [makePlaced("o1", 4, 1)],
+      fixing: [makePlaced("f1", 5, 1, { state: "fixing" })],
       done: [makePlaced("d1", 8, 2, { done: true })],
     });
     const stats = buildChartStats(items);
-    assert.equal(stats.total, 3);
-    assert.deepEqual(stats.counts, { check: 1, open: 1, done: 1 });
+    assert.equal(stats.total, 4);
+    assert.deepEqual(stats.counts, { check: 1, fixing: 1, open: 1, done: 1 });
+    assert.equal(stats.byStatus.find(({ key }) => key === "status:fixing")?.total, 1);
     assert.equal(stats.asks, 1);
     assert.equal(stats.byShot[0].label, "Shot 1");
-    assert.equal(stats.byShot[0].total, 2);
+    assert.equal(stats.byShot[0].total, 3);
   });
 
   test("packTimelineRows stacks nearby notes onto non-overlapping sub-lanes", () => {
@@ -267,14 +288,15 @@ describe("buildDonutBuckets", () => {
 describe("calendarStatusBreakdown", () => {
   const withState = (id, t, shot, state) => ({ ...makePlaced(id, t, shot, { state }), state });
 
-  test("counts check, open, and done notes for accessible day cell indicators", () => {
+  test("counts notes in each status for accessible day cell indicators", () => {
     const counts = calendarStatusBreakdown([
       withState("a", 1, 1, "check"),
       withState("b", 2, 1, "open"),
       withState("c", 3, 1, "open"),
       withState("d", 4, 1, "done"),
+      withState("e", 5, 1, "fixing"),
     ]);
-    assert.deepEqual(counts, { check: 1, open: 2, done: 1 });
+    assert.deepEqual(counts, { check: 1, fixing: 1, open: 2, done: 1 });
   });
 });
 
@@ -432,6 +454,17 @@ describe("note filter & sort helpers", () => {
       fixes: [{ what: "Adjusted gamma", at: "2026-11-10T15:00:00.000Z" }],
     });
 
+    const reference = { ...pOpenDrawn, n: { ...pOpenDrawn.n, shot: null } };
+    assert.equal(
+      matchesNoteFilters(reference, {
+        scope: "shot",
+        currentShot: 4,
+        shot: null,
+        facets: [],
+        shotOf: () => 4,
+      }),
+      false,
+    );
     assert.equal(
       matchesNoteFilters(pOpenDrawn, { scope: "shot", currentShot: 2, shot: null, facets: [] }),
       true,

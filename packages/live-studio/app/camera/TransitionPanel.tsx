@@ -45,6 +45,9 @@ export function TransitionPanel() {
   useStudio((s) => s.shotsRev);
   useStudio((s) => s.timingRev);
   useStudio((s) => s.shotPick);
+  const cameraLocked = useStudio((s) => s.cameraTrackLocked);
+  if (cameraLocked)
+    return <p className="text-ui text-muted-foreground px-3">Unlock the Camera track to edit transitions.</p>;
   const shot = shownShot(),
     current = transitionOf(shot);
   if (!current)

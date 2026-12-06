@@ -98,8 +98,16 @@
       {
         const name = window.__LITE_BOOT?.film?.name;
         if (name) document.getElementById("studio-boot-title").textContent = name + " · Studio Lite";
+        if (typeof fetch === "function") {
+          window.__LITE_PREFETCH = {
+            film: fetch("/api/film.json", { cache: "no-store" }),
+            videos: fetch("/api/compare-videos", { cache: "no-store" }),
+            notes: fetch("/api/notes", { cache: "no-store" }),
+          };
+        }
       }
     </script>
+    <link rel="modulepreload" href="/main.tsx" />
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>

@@ -58,6 +58,44 @@ print(json.dumps({'voice':rms(voice),'rest':rms(rest),'hits':hits}))`,
   assert.deepEqual(got.hits, []);
 });
 
+test("a take on a voice-role track is the voice stem, not a sound effect hit", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-voice-track-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeWav(join(dir, "sound/sfx/take.wav"), "0.2*sin(2*PI*440*t)", 1);
+  writeFilm(dir, {
+    audio: {
+      narration: "narration",
+      voice: false,
+      beds: [],
+      sfx: [{ name: "take", at: 0, length: 0.5, gain: 0, track: "v" }],
+      tracks: [{ id: "v", name: "Voice", role: "voice" }],
+    },
+  });
+  const r = spawnSync(
+    "python",
+    [
+      "-c",
+      `import sys,pathlib,json,subprocess,array,math
+sys.path.insert(0,sys.argv[1])
+import listen
+out=pathlib.Path('stems'); out.mkdir()
+voice,rest,hits=listen.stems(out)
+def rms(file):
+    raw=subprocess.run(['ffmpeg','-v','error','-i',str(file),'-ss','0.1','-t','0.2','-ac','1','-f','f32le','-'],capture_output=True,check=True,timeout=20).stdout
+    samples=array.array('f'); samples.frombytes(raw)
+    return math.sqrt(sum(x*x for x in samples)/len(samples))
+print(json.dumps({'voice':rms(voice),'rest':rms(rest),'hits':hits}))`,
+      SOUND,
+    ],
+    { cwd: dir, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
+  assert.ok(got.voice > 0.05);
+  assert.ok(got.rest < 1e-5);
+  assert.deepEqual(got.hits, []);
+});
+
 const tone = (file, expr) => {
   const r = spawnSync("ffmpeg", [
     "-v",
@@ -201,6 +239,67 @@ test("listen flags a sound effect that barely rises over the bed it lands on, an
   assert.ok(got.buried[0].rise < 6);
 });
 
+test("listen flags a sound effect far under the narration even over silence, and not one close to the voice", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-quiet-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const voice = join(dir, "voice.wav"),
+    rest = join(dir, "rest.wav");
+  tone(voice, "0.2*sin(2*PI*440*t)");
+  tone(
+    rest,
+    "0.003*sin(2*PI*900*t)*between(t\\,2\\,2.5)+0.15*sin(2*PI*900*t)*between(t\\,5\\,5.5)",
+  );
+  const r = spawnSync(
+    "python",
+    [
+      "-c",
+      `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2], [], [(2.0, 0.5, "tick"), (5.0, 0.5, "slam")])))`,
+      voice,
+      rest,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
+  assert.deepEqual(
+    got.quiet.map((q) => q.name),
+    ["tick"],
+  );
+  assert.ok(got.quiet[0].under > 30);
+});
+
+test("listen names a faint hit under a voice-track take as QUIET in its report and in renders/listen.json", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-quiet-cli-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeWav(join(dir, "sound/sfx/take.wav"), "0.2*sin(2*PI*440*t)", 4);
+  makeWav(join(dir, "sound/sfx/tick.wav"), "0.002*sin(2*PI*900*t)", 0.3);
+  writeFilm(dir, {
+    audio: {
+      narration: "narration",
+      voice: false,
+      lufs: -14,
+      drive: 0,
+      beds: [],
+      sfx: [
+        { name: "take", at: 0, gain: 0, track: "v" },
+        { name: "tick", at: 2, gain: 0, track: "fx" },
+      ],
+      tracks: [
+        { id: "v", name: "Voice", role: "voice" },
+        { id: "fx", name: "Custom", role: "custom" },
+      ],
+    },
+  });
+  const r = runListen(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /QUIET tick at 2\.00: \d+\.\d LU under the narration/);
+  const report = JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8"));
+  assert.deepEqual(
+    report.quiet.map((q) => q.name),
+    ["tick"],
+  );
+});
+
 test("listen --at shows the levels around one second, half a second at a time, next to the last listen's", () => {
   const curve = Array.from({ length: 500 }, (_, i) => {
     const t = +(i * 0.1).toFixed(1);
@@ -238,7 +337,7 @@ test("listen --at hands over the earshot timeline of the same stretch of the dra
       python,
       [
         "-c",
-        `import sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import focus; focus({"curve": [(30 + i / 10, -20, -30) for i in range(100)], "lines": [], "over": [], "buried": []}, 35.0, None, [])`,
+        `import sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import focus; focus({"curve": [(30 + i / 10, -20, -30) for i in range(100)], "lines": [], "over": [], "buried": [], "quiet": []}, 35.0, None, [])`,
       ],
       { cwd: dir, encoding: "utf8", env },
     );

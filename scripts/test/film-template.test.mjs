@@ -34,6 +34,20 @@ const BMR_TYPES_PATH = join(
   "packages/mc-assets/node_modules/block-model-renderer/types/web.d.ts",
 );
 
+test.each([[], ["--json"], ["-h"], ["--help"], ["help"]].map((flags) => ({ flags })))(
+  "the root film check points to a film ($flags)",
+  ({ flags }) => {
+    const result = spawnSync(process.execPath, ["run", "check", ...flags], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    const askedForHelp = flags.some((flag) => ["-h", "--help", "help"].includes(flag));
+    expect(result.status).toBe(askedForHelp ? 0 : 2);
+    expect(askedForHelp ? result.stdout : result.stderr).toContain("cd films/<name>");
+  },
+);
+
 function readExports(pkgDir, filterSubpath = () => true) {
   const pkg = JSON.parse(readFileSync(join(ROOT, pkgDir, "package.json"), "utf8"));
   return Object.entries(pkg.exports ?? {})
@@ -154,6 +168,7 @@ function makeNewFilmFixture() {
     "scripts/vault.mjs",
     "packages/live-studio/init.mjs",
     "packages/live-studio/src/cli.mjs",
+    "packages/live-studio/src/file-json.ts",
     "packages/live-studio/src/compact-json.mjs",
     "packages/live-studio/src/edit-protection.mjs",
     "packages/live-studio/src/merge-edits.mjs",

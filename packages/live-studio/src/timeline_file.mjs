@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative } from "node:path";
 
 import { compactJson } from "./compact-json.mjs";
-import { CamTimeline, problems, ShotsTimeline } from "./contract.ts";
+import { CamTimeline, problems, ShotsTimeline, SoundTimeline } from "./contract.ts";
 import { openEditProtection } from "./edit-protection.mjs";
+import { parseFileJson } from "./file-json.ts";
 import { equalJson, mergeEdits } from "./merge-edits.mjs";
 import {
   atomicWriteSync,
@@ -102,6 +103,7 @@ const identifyRows = (rows, previous, alignRetimes) => {
 export const openTimelineFile = (project, rel, schema) => {
   const FILE = assertInsideDir(project, rel, "Timeline file");
   const orderedRows = schema === CamTimeline || schema === ShotsTimeline;
+  const mergeMode = schema === SoundTimeline ? "sound" : orderedRows;
   const identify = (data, previous, alignRetimes = false) =>
     orderedRows && needsIds(data) && !problems(schema, data, rel).length
       ? identifyRows(data, previous, alignRetimes)
@@ -110,20 +112,34 @@ export const openTimelineFile = (project, rel, schema) => {
     identify(data, [previous], alignRetimes).data;
   const protection = openEditProtection(project, relative(project, FILE).replaceAll("\\", "/"), {
     orderedRows,
+    mergeMode,
     normalize,
   });
   const version = (buf = readFileSync(FILE)) => createHash("md5").update(buf).digest("base64url");
+  const fileStamp = () => {
+    const st = statSync(FILE, { throwIfNoEntry: false });
+    return st?.isFile() ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+  };
   let written = null,
-    writer;
-  const read = () =>
-    withFileLockSync(FILE, () => {
+    writer,
+    cachedRead = null;
+  const read = () => {
+    const fStamp = fileStamp();
+    const pStamp = protection.stamp?.() ?? "";
+    if (cachedRead && cachedRead.fStamp === fStamp && cachedRead.pStamp === pStamp) {
+      return cachedRead.got;
+    }
+    return withFileLockSync(FILE, () => {
       protection.reload();
       const protectedFile = protection.report().protected.length > 0;
-      if (!existsSync(FILE) && !protectedFile) return null;
+      if (!existsSync(FILE) && !protectedFile) {
+        cachedRead = { fStamp: fileStamp(), pStamp: protection.stamp?.() ?? pStamp, got: null };
+        return null;
+      }
       let buf = existsSync(FILE) ? readFileSync(FILE) : Buffer.from("null");
       let incoming;
       try {
-        incoming = JSON.parse(buf.toString("utf8"));
+        incoming = parseFileJson(buf.toString("utf8"));
       } catch (error) {
         if (!protectedFile) throw error;
         incoming = buf.toString("utf8");
@@ -154,8 +170,10 @@ export const openTimelineFile = (project, rel, schema) => {
       const got = { version: version(buf), data };
       if (!orderedRows || !problems(schema, data, rel).length)
         protection.remember(got.version, data);
+      cachedRead = { fStamp: fileStamp(), pStamp: protection.stamp?.() ?? "", got };
       return got;
     });
+  };
   const prepare = (base, data, { actor = "person" } = {}) => {
     const incomingSchema = checkSchemaVersion(data, { filePath: rel });
     const current = read();
@@ -176,7 +194,7 @@ export const openTimelineFile = (project, rel, schema) => {
     }
     const result =
       current && current.version !== base
-        ? mergeEdits(before, data, current.data, orderedRows)
+        ? mergeEdits(before, data, current.data, mergeMode)
         : { data, retained: [] };
     const bad = problems(schema, result.data, rel);
     return bad.length
@@ -212,6 +230,11 @@ export const openTimelineFile = (project, rel, schema) => {
     writer = result.actor;
     written = version(Buffer.from(text));
     protection.remember(written, result.data);
+    cachedRead = {
+      fStamp: fileStamp(),
+      pStamp: protection.stamp?.() ?? "",
+      got: { version: written, data: result.data },
+    };
     return { version: written, data: result.data, retained: result.retained };
   };
   const write = (base, data, options) =>
@@ -233,6 +256,9 @@ export const openTimelineFile = (project, rel, schema) => {
     ownWrite,
     personWrite: () => ownWrite() && writer === "person",
     collaboration: protection.report,
-    reloadProtection: protection.reload,
+    reloadProtection: () => {
+      cachedRead = null;
+      protection.reload();
+    },
   };
 };

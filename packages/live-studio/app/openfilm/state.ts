@@ -3,7 +3,6 @@ import { registerOpenFilm } from "film-stage/openfilm";
 import type { OpenFilmTemplate } from "film-stage/openfilm-recipes";
 import { create } from "zustand";
 
-import { OpenFilmTimeline as TimelineSchema } from "../../src/contract";
 import { timingPlan } from "../../src/linkage.mjs";
 import { clockForTimeline, timing, timingClock } from "../../src/timing-state.mjs";
 import type { LayerHistory } from "../../src/timing.mjs";
@@ -119,7 +118,8 @@ export async function loadOpenFilm() {
   }
 }
 export async function saveOpenFilm(items: OverlayItem[]) {
-  TimelineSchema.parse({ items });
+  const { OpenFilmTimeline } = await import("../../src/contract");
+  OpenFilmTimeline.parse({ items });
   if (!openFilmDoc.data) await readOpenFilm();
   openFilmDoc.edit((data) => {
     data.items = items;

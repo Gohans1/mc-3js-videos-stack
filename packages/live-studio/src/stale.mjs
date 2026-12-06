@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFileJson } from "./file-json.ts";
 import { seenSound } from "./narration.ts";
 import { changedRenderAsset } from "./render-assets.mjs";
 import { drawnCuts, filmVideo, readRenderEvidence, renderIdentity } from "./video.mjs";
@@ -25,7 +26,7 @@ const currentAudioSources = (root, names) => {
   }
 };
 
-export const staleVideo = (root, video) => {
+export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => {
   const file = resolve(root, video);
   const where = filmVideo(root, file);
   const legacyCutList = file === resolve(root, "renders/cuts.json") && existsSync(file);
@@ -53,7 +54,7 @@ export const staleVideo = (root, video) => {
   }
   let config = {};
   try {
-    config = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))["live-studio"] ?? {};
+    config = parseFileJson(readFileSync(join(root, "package.json"), "utf8"))["live-studio"] ?? {};
   } catch {}
   const sound = config.soundTimeline ?? "src/timeline/audio.json";
   const hasNarrationSnapshot = Boolean(config.soundTimeline || evidence?.seenSound);
@@ -89,7 +90,7 @@ export const staleVideo = (root, video) => {
   let choiceChanged;
   if (evidence?.pictureChoices)
     try {
-      const picked = choices ? JSON.parse(readFileSync(join(root, choices), "utf8")) : {};
+      const picked = choices ? parseFileJson(readFileSync(join(root, choices), "utf8")) : {};
       choiceChanged = Object.entries(evidence.pictureChoices).some(
         ([id, set]) => (picked[id]?.set ?? null) !== set,
       );
@@ -111,7 +112,7 @@ export const staleVideo = (root, video) => {
         evidence?.seenSound ??
         (where?.kind !== "span" && existsSync(drawnWith) ? readFileSync(drawnWith, "utf8") : null);
       if (before != null) {
-        const now = seenSound(JSON.parse(readFileSync(join(root, sound), "utf8")));
+        const now = seenSound(parseFileJson(readFileSync(join(root, sound), "utf8")));
         voiceMoved = JSON.stringify(now) !== before;
       }
     } catch {}
@@ -200,7 +201,7 @@ export const staleVideo = (root, video) => {
         };
     }
     const sources = Object.entries(mixedEvidence?.audioSources ?? {});
-    if (sources.length) {
+    if (resolveAudioSources && sources.length) {
       const now = currentAudioSources(
         root,
         sources.map(([name]) => name),

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +9,107 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../media/ocr.py", import.meta.url));
 const python = (args) => spawnSync("python", args, { encoding: "utf8", timeout: 15_000 });
+
+test("OCR resumes a saved read into new evidence without running inference again", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "media-ocr-resume-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, "image.png");
+  const image = "fixture for a previously decoded image";
+  writeFileSync(source, image);
+  const prior = join(dir, "prior");
+  const out = join(dir, "new");
+  mkdirSync(join(prior, "frames"), { recursive: true });
+  const read = { sourceSecond: null, frame: "frames/frame-0000.png", text: [], secondsElapsed: 1 };
+  const journal = Buffer.concat([Buffer.from(JSON.stringify(read) + "\n"), Buffer.from([0xe1])]);
+  writeFileSync(join(prior, read.frame), image);
+  writeFileSync(join(prior, "frames.jsonl"), journal);
+  writeFileSync(
+    join(prior, "result.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      status: "partial",
+      sourceSha256: createHash("sha256").update(image).digest("hex"),
+      plan: {
+        source,
+        times: [null],
+        language: null,
+        config: null,
+        scoreThreshold: null,
+        crop: [0, 0.5, 1, 0.5],
+      },
+      backend: {
+        name: "RapidOCR",
+        version: "fixture",
+        onnxruntime: "fixture",
+        params: {
+          "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+          "EngineConfig.onnxruntime.inter_op_num_threads": 2,
+        },
+      },
+    }),
+  );
+  const stub = [
+    "import importlib.metadata, os, runpy, sys",
+    "from types import SimpleNamespace as NS",
+    "importlib.metadata.version = lambda _: 'fixture'",
+    "os.environ.pop('MC_MEDIA_MODELS_DIR', None)",
+    "script, source, model_dir, prior, out = sys.argv[1:]",
+    "sys.modules['rapidocr'] = NS(RapidOCR=lambda **_: NS(cfg=NS(Global=NS(model_root_dir=model_dir))))",
+    "sys.modules['omegaconf'] = NS(OmegaConf=None)",
+    "sys.argv = [script, source, '--crop', '0,0.5,1,0.5', '--resume', prior, '--out', out]",
+    "runpy.run_path(script, run_name='__main__')",
+  ].join("\n");
+  const resumed = python(["-c", stub, SCRIPT, source, dir, prior, out]);
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, "result.json"), "utf8")).frames, [read]);
+  assert.equal(readFileSync(join(out, read.frame), "utf8"), image);
+  assert.deepEqual(readFileSync(join(prior, "frames.jsonl")), journal);
+});
+
+test("OCR rejects resuming with a different sampling mode at identical timestamps", (t) => {
+  const prior = mkdtempSync(join(tmpdir(), "media-ocr-sampling-"));
+  t.after(() => rmSync(prior, { recursive: true, force: true }));
+  writeFileSync(
+    join(prior, "result.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      sourceSha256: "same-source",
+      plan: { times: [0.5, 1.5, 2.5], sampling: { mode: "span", range: [0, 3] } },
+    }),
+  );
+  writeFileSync(join(prior, "frames.jsonl"), "");
+  const script = [
+    "import runpy, sys",
+    "from pathlib import Path",
+    "resume_reads = runpy.run_path(sys.argv[1])['resume_reads']",
+    "resume_reads(Path(sys.argv[2]), {'times': [0.5, 1.5, 2.5], 'sampling': {'mode': 'pins'}}, 'same-source', {})",
+  ].join("\n");
+  const result = python(["-c", script, SCRIPT, prior]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /same source bytes, sampling and OCR settings/);
+});
+
+test("OCR resume protects prior checkpoint files from a text timeline output", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "media-ocr-resume-output-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prior = join(dir, "prior");
+  const out = join(dir, "new");
+  const video = join(dir, "video.mp4");
+  mkdirSync(prior);
+  writeFileSync(video, "will not be probed for invalid output");
+  writeFileSync(join(prior, "result.json"), "{}");
+  writeFileSync(join(prior, "frames.jsonl"), "");
+  const captions = join(prior, "captions.json");
+  writeFileSync(captions, '{"complete":false}');
+
+  const result = python([
+    SCRIPT, video, "--captions", "--crop", "0,0.5,1,0.5",
+    "--resume", prior, "--out", out, "--text-out", captions,
+  ]);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /--text-out must be outside the previous OCR run/);
+  assert.equal(readFileSync(captions, "utf8"), '{"complete":false}');
+});
 
 test("OCR sample times cover a source range and explicit source seconds stay exact", () => {
   const result = python([
@@ -366,6 +468,8 @@ test("OCR --snap-fps snaps caption timestamps to frame grid and --text-out write
     [video, "--close-gap", "0.05"],
     [video, "--captions", "--crop", "0,0.7,1,0.17", "--close-gap", "-0.1"],
     [video, "--text-out", textOut],
+    [video, "--captions", "--crop", "0,0.7,1,0.17", "--text-out", textOut, "--preset", ""],
+    [video, "--captions", "--crop", "0,0.7,1,0.17", "--text-out", textOut, "--preset", "clean-caption"],
   ]) {
     const r = python([SCRIPT, ...bad, "--dry-run"]);
     assert.equal(r.status, 2, r.stderr);
@@ -380,10 +484,14 @@ test("OCR --snap-fps snaps caption timestamps to frame grid and --text-out write
       "caps = [{'from': 0.01, 'to': 0.012, 'text': 'tiny', 'score': 0.9}, {'from': 0.04, 'to': 0.51, 'text': 'it was strange', 'score': 0.99}, {'from': 0.54, 'to': 1.0, 'text': 'under the bed', 'score': 0.99}, {'from': 1.25, 'to': 1.8, 'text': 'after pause', 'score': 0.99}]",
       "snapped = m['close_caption_gaps'](m['snap_captions'](caps, 30), 0.07)",
       "out = Path(sys.argv[2])",
-      "out_plain = Path(sys.argv[3])",
       "m['write_text_timeline'](out, snapped, 'zack-d-films')",
-      "m['write_text_timeline'](out_plain, snapped, '')",
-      "print(json.dumps({'snapped': snapped, 'doc': json.loads(out.read_text(encoding='utf-8')), 'plain': json.loads(out_plain.read_text(encoding='utf-8'))}))",
+      "rejected = []",
+      "for bad_preset in ('', 'clean-caption', 'custom-sub'):",
+      "  try:",
+      "    m['write_text_timeline'](Path(sys.argv[3]), snapped, bad_preset)",
+      "  except ValueError as err:",
+      "    rejected.append(str(err))",
+      "print(json.dumps({'snapped': snapped, 'doc': json.loads(out.read_text(encoding='utf-8')), 'rejected': rejected}))",
     ].join("\n"),
     SCRIPT,
     textOut,
@@ -403,11 +511,6 @@ test("OCR --snap-fps snaps caption timestamps to frame grid and --text-out write
       { from: res.snapped[2].from, to: res.snapped[2].to, text: "after pause" },
     ],
   });
-  assert.deepEqual(res.plain, {
-    items: [
-      { kind: "text", from: res.snapped[0].from, to: res.snapped[0].to, text: "it was strange" },
-      { kind: "text", from: res.snapped[1].from, to: res.snapped[1].to, text: "under the bed" },
-      { kind: "text", from: res.snapped[2].from, to: res.snapped[2].to, text: "after pause" },
-    ],
-  });
+  assert.equal(res.rejected.length, 3);
+  for (const msg of res.rejected) assert.match(msg, /unsupported subtitle preset/);
 });

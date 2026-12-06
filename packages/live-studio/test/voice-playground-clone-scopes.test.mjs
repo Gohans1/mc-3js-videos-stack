@@ -6,11 +6,32 @@ import { join } from "node:path";
 import { openSharedArchive } from "../src/voice-playground-archive.mjs";
 import { createCloneLibrary } from "../src/voice-playground-clone-library.mjs";
 
-test("retrying a shared clone replaces stale previews and fees in both libraries even when the cloud URL stays the same", async () => {
+test.each([
+  "separate retry refreshes",
+  "one shared retry refresh",
+  "new preview without a retry",
+  "new signed preview at the same timestamp",
+])("both Clone libraries adopt the confirmed preview and fee (%s)", async (scenario) => {
   const root = mkdtempSync(join(tmpdir(), "clone-shared-retry-"));
   const globalStore = openSharedArchive(join(root, "global")),
     projectStore = openSharedArchive(join(root, "project"));
   let version = 1;
+  const changedPath = scenario === "new preview without a retry";
+  const sameTime = scenario === "new signed preview at the same timestamp";
+  const external = changedPath || sameTime;
+  const cloud = () => ({
+    voices: [
+      {
+        id: "shared",
+        status: "done",
+        sample_audio_url: changedPath
+          ? `https://fixture.invalid/preview-${version}.wav`
+          : `https://fixture.invalid/preview.wav${sameTime ? `?take=${version}` : ""}`,
+        ...(sameTime ? { updated_at: "2026-12-01T00:00:00Z" } : {}),
+        credits_deducted: version * 10,
+      },
+    ],
+  });
   const make = (scope, store) =>
     createCloneLibrary({
       dir: join(root, scope),
@@ -24,16 +45,7 @@ test("retrying a shared clone replaces stale previews and fees in both libraries
           return { status: "processing" };
         }
         if (init.method === "POST") return { id: "shared", status: "done", credits_deducted: 10 };
-        return {
-          voices: [
-            {
-              id: "shared",
-              status: "done",
-              sample_audio_url: "https://fixture.invalid/preview.wav",
-              credits_deducted: version * 10,
-            },
-          ],
-        };
+        return cloud();
       },
       probe: async () => ({ hasAudio: true, durationSeconds: 12 }),
       archiveSample: async () => {
@@ -53,11 +65,24 @@ test("retrying a shared clone replaces stale previews and fees in both libraries
     await project.refresh(prepared.id);
     const copied = await project.copyTo(prepared.id, global);
     global.patch(copied.id, { name: "My global alias", favorite: true });
-    await project.retry(prepared.id);
-    expect(global.get(copied.id)).toMatchObject({ phase: "processing", previewStale: true });
-    expect(global.get(copied.id).creditsDeducted).toBeUndefined();
-    await global.refresh(copied.id);
-    await project.refresh(prepared.id);
+    if (external) {
+      version = 2;
+      await global.refresh(copied.id);
+      expect(project.get(prepared.id)).toMatchObject({ phase: "ready", previewStale: true });
+      await project.observeAll(cloud().voices);
+    } else {
+      await project.retry(prepared.id);
+      expect(global.get(copied.id)).toMatchObject({ phase: "processing", previewStale: true });
+      expect(global.get(copied.id).creditsDeducted).toBeUndefined();
+    }
+    if (scenario === "one shared retry refresh") {
+      const runs = project.captureRuns();
+      const { voices } = cloud();
+      await Promise.all([project.observeAll(voices, runs), global.observeAll(voices, runs)]);
+    } else if (!external) {
+      await global.refresh(copied.id);
+      await project.refresh(prepared.id);
+    }
     for (const [library, id, folder] of [
       [project, prepared.id, "project"],
       [global, copied.id, "global"],
@@ -68,7 +93,10 @@ test("retrying a shared clone replaces stale previews and fees in both libraries
         "preview 2",
       );
     }
-    expect(global.get(copied.id)).toMatchObject({ displayName: "My global alias", favorite: true });
+    expect(global.get(copied.id)).toMatchObject({
+      displayName: "My global alias",
+      favorite: true,
+    });
   } finally {
     projectStore.close();
     globalStore.close();

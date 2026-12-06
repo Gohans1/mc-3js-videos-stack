@@ -15,7 +15,8 @@ const keep = (raw: InOut | null) => {
   set({ inOut: r });
   if (r) stored.set(KEY, JSON.stringify(r), sessionStorage);
   else stored.remove(KEY, sessionStorage);
-  S.dirty = true;
+  S.timelineDirty = true;
+  S.tracksDirty = true;
   if (r)
     say(`In to Out: ${rangeText(r)}. A note written inside it is about all of it. Alt+X clears it`);
 };
@@ -37,10 +38,11 @@ export const restoreInOut = () => {
 export const setIn = () => {
   const t = S.t,
     b = get().inOut?.[1] ?? DURATION;
+  if (t >= DURATION) return;
   keep([t, t < b ? b : DURATION]);
 };
 export const setOut = () => {
-  const t = S.t,
+  const t = Math.min(S.t, DURATION),
     a = get().inOut?.[0] ?? 0;
   if (t <= 0) return;
   keep([t > a ? a : 0, t]);
@@ -59,14 +61,13 @@ export const inOutByClip = () => {
         .map((it) => [it.from, it.to]),
     ],
     i = shotPick ?? shotIndex(S.t);
-  keep(
-    spans.length
-      ? [
-          Math.min(...spans.map((s) => s[0])),
-          Math.min(DURATION, Math.max(...spans.map((s) => s[1]))),
-        ]
-      : [SHOTS[i].t, shotEnd(i)],
-  );
+  if (!spans.length) {
+    keep([SHOTS[i].t, shotEnd(i)]);
+    return;
+  }
+  const from = Math.min(...spans.map((s) => s[0])),
+    to = Math.min(DURATION, Math.max(...spans.map((s) => s[1])));
+  if (from < to) keep([from, to]);
 };
 export const inOutAt = (t: number) => {
   const r = get().inOut;

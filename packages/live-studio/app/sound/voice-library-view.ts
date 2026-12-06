@@ -1,5 +1,11 @@
 import type { SharedVoiceEntry } from "../../src/voice-library.mjs";
-import { words } from "../core/search";
+import {
+  type AudioSearchDocument,
+  compareNaturalFast,
+  searchAudioDocuments,
+  tokenizeAudioText,
+  warmAudioSearchIndex,
+} from "./audio-search";
 
 const ALL = "all" as const;
 
@@ -102,8 +108,6 @@ const VALUE_TITLES: Record<string, string> = {
   newest: "Newest",
   name: "Name (A–Z)",
 };
-
-const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 const SLUG_UPPER = new Set([
   "ai",
@@ -265,23 +269,51 @@ export interface VoiceUseCaseIndex {
   categoryLeaves: VoiceNavLeaf[];
 }
 
+const EMPTY_VOICE_IDS = new Set<string>();
+
+export const EMPTY_VOICE_USE_CASE_INDEX: VoiceUseCaseIndex = {
+  matchingIds: EMPTY_VOICE_IDS,
+  total: 0,
+  categoryLeaves: [],
+};
+
+const useCaseIndexMeta = new WeakMap<
+  VoiceUseCaseIndex,
+  {
+    voices: readonly SharedVoiceEntry[];
+    matched: readonly SharedVoiceEntry[];
+    scores: ReadonlyMap<string, number> | null;
+  }
+>();
+
 export const buildVoiceUseCaseIndex = (
   voices: readonly SharedVoiceEntry[],
   filters: VoiceFilters | VoiceV4Mode = "v4",
   query = "",
 ): VoiceUseCaseIndex => {
+  if (!voices.length) return EMPTY_VOICE_USE_CASE_INDEX;
   const resolved = resolveFilters(filters);
-  const wantWords = words(query);
-  const rawQuery = query.trim().toLowerCase();
+  const scores = searchVoices(voices, query);
+  const ordered = sortedVoices(voices, "usage1y");
   const matchingIds = new Set<string>();
   const counts = new Map<string, number>();
+  const matched: SharedVoiceEntry[] = [];
 
-  for (const v of voices) {
+  for (let i = 0; i < ordered.length; i++) {
+    const v = ordered[i]!;
     if (!matchesVoiceFilters(v, resolved)) continue;
-    if (wantWords.length && !matchesVoiceQuery(v, wantWords, rawQuery)) continue;
+    if (scores && !scores.has(v.id)) continue;
+    matched.push(v);
     matchingIds.add(v.id);
     const uc = normUseCase(v.useCase);
     counts.set(uc, (counts.get(uc) ?? 0) + 1);
+  }
+
+  if (scores && matched.length > 1) {
+    matched.sort(
+      (a, b) =>
+        (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || SORT_COMPARATORS.usage1y(a, b),
+    );
   }
 
   const categoryLeaves: VoiceNavLeaf[] = [];
@@ -294,11 +326,13 @@ export const buildVoiceUseCaseIndex = (
   }
   const extra = [...counts.keys()]
     .filter((k) => !seen.has(k))
-    .sort((a, b) => COLLATOR.compare(a, b));
+    .sort((a, b) => compareNaturalFast(a, b));
   for (const uc of extra) {
     categoryLeaves.push({ id: uc, title: voiceLeafTitle(uc), count: counts.get(uc)! });
   }
-  return { matchingIds, total: matchingIds.size, categoryLeaves };
+  const result: VoiceUseCaseIndex = { matchingIds, total: matchingIds.size, categoryLeaves };
+  useCaseIndexMeta.set(result, { voices, matched, scores });
+  return result;
 };
 
 export const voiceLeavesWithFavs = (
@@ -336,7 +370,7 @@ const finalizeFacet = (map: Map<string, number>, selected: string): VoiceFacetOp
     title: voiceTitle(id),
     count,
   }));
-  out.sort((a, b) => b.count - a.count || COLLATOR.compare(a.title, b.title));
+  out.sort((a, b) => b.count - a.count || compareNaturalFast(a.title, b.title));
   return out;
 };
 
@@ -364,8 +398,7 @@ export const voiceFacetOptions = (
   query = "",
 ): VoiceFacetSummary => {
   const favSet = leaf === "fav" ? favVoiceSet(effectFavs) : null;
-  const wantWords = words(query);
-  const rawQuery = query.trim().toLowerCase();
+  const scores = searchVoices(voices, query);
   const catMap = new Map<string, number>();
   const genMap = new Map<string, number>();
   const ageMap = new Map<string, number>();
@@ -380,7 +413,8 @@ export const voiceFacetOptions = (
   let standardCount = 0;
   let freeCount = 0;
 
-  for (const v of voices) {
+  for (let i = 0; i < voices.length; i++) {
+    const v = voices[i]!;
     if (leaf !== ALL) {
       if (favSet) {
         if (!favSet.has(v.id)) continue;
@@ -388,7 +422,7 @@ export const voiceFacetOptions = (
         continue;
       }
     }
-    if (wantWords.length && !matchesVoiceQuery(v, wantWords, rawQuery)) continue;
+    if (scores && !scores.has(v.id)) continue;
 
     const mCat = filters.category === ALL || v.category === filters.category;
     const mGen = filters.gender === ALL || v.gender === filters.gender;
@@ -563,27 +597,63 @@ export const voiceEmptyState = ({
   };
 };
 
-const tokenCache = new WeakMap<SharedVoiceEntry, readonly string[]>();
+const extractVoiceSearchDoc = (v: SharedVoiceEntry): AudioSearchDocument => {
+  const uc = normUseCase(v.useCase);
+  const ucTitle = voiceLeafTitle(uc);
+  const tags: string[] = [];
+  const pushTag = (raw: string | undefined, titled?: string) => {
+    const val = raw?.trim();
+    if (!val) return;
+    tags.push(val);
+    if (titled && titled.toLowerCase() !== val.toLowerCase()) tags.push(titled);
+  };
+  pushTag(v.category, v.category ? voiceTitle(v.category) : undefined);
+  pushTag(v.descriptive, v.descriptive ? voiceTitle(v.descriptive) : undefined);
+  if (ucTitle && ucTitle.toLowerCase() !== uc.toLowerCase()) tags.push(ucTitle);
 
-const tokensOf = (v: SharedVoiceEntry): readonly string[] => {
-  const hit = tokenCache.get(v);
-  if (hit) return hit;
-  const tokens = words(
-    `${v.name} ${v.id} ${v.category} ${v.accent} ${v.descriptive} ${voiceLeafTitle(normUseCase(v.useCase))} ${v.gender} ${v.age} ${v.description}`,
-  );
-  tokenCache.set(v, tokens);
-  return tokens;
+  const sourceParts: string[] = [];
+  for (const val of [v.accent, v.gender, v.age]) {
+    const trimmed = val?.trim();
+    if (!trimmed) continue;
+    sourceParts.push(trimmed);
+    const titled = voiceTitle(trimmed);
+    if (titled.toLowerCase() !== trimmed.toLowerCase()) sourceParts.push(titled);
+  }
+  return {
+    title: v.name,
+    id: v.id,
+    category: uc,
+    tags,
+    description: v.description,
+    source: sourceParts.join(" "),
+  };
 };
 
-const matchesVoiceQuery = (
-  v: SharedVoiceEntry,
-  wantWords: readonly string[],
-  rawQuery: string,
-): boolean => {
-  if (!wantWords.length) return true;
-  if (rawQuery.length >= 4 && v.id.toLowerCase().includes(rawQuery)) return true;
-  const have = tokensOf(v);
-  return wantWords.every((w) => have.some((h) => h.startsWith(w)));
+const searchVoices = (
+  voices: readonly SharedVoiceEntry[],
+  query: string,
+): ReadonlyMap<string, number> | null => {
+  const trimmed = query.trim();
+  if (!tokenizeAudioText(trimmed).length) return null;
+  const hits = searchAudioDocuments(voices, trimmed, extractVoiceSearchDoc);
+  const scores = new Map<string, number>();
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i]!;
+    scores.set(h.item.id, h.score);
+  }
+  const rawIdQuery = trimmed.toLowerCase();
+  if (rawIdQuery.length >= 4 && !/\s/.test(rawIdQuery)) {
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i]!;
+      const vid = v.id.toLowerCase();
+      if (vid === rawIdQuery) {
+        scores.set(v.id, Math.max(scores.get(v.id) ?? 0, 100));
+      } else if (vid.includes(rawIdQuery) && !scores.has(v.id)) {
+        scores.set(v.id, vid.startsWith(rawIdQuery) ? 24 : 12);
+      }
+    }
+  }
+  return scores;
 };
 
 export const warmVoiceSearchTokens = (
@@ -593,8 +663,8 @@ export const warmVoiceSearchTokens = (
 ): number => {
   const start = Math.max(0, startIndex);
   const end = Math.min(voices.length, start + Math.max(1, batchSize));
-  for (let i = start; i < end; i++) {
-    tokensOf(voices[i]);
+  if (end >= voices.length && voices.length > 0) {
+    warmAudioSearchIndex(voices, extractVoiceSearchDoc);
   }
   return end;
 };
@@ -606,21 +676,21 @@ const SORT_COMPARATORS: Record<VoiceSortKey, (a: SharedVoiceEntry, b: SharedVoic
     usage1y: (a, b) =>
       nval(b.usage1y) - nval(a.usage1y) ||
       nval(b.likes) - nval(a.likes) ||
-      COLLATOR.compare(a.name ?? "", b.name ?? ""),
+      compareNaturalFast(a.name ?? "", b.name ?? ""),
     trending: (a, b) =>
       nval(b.usage7d) - nval(a.usage7d) ||
       nval(b.usage1y) - nval(a.usage1y) ||
-      COLLATOR.compare(a.name ?? "", b.name ?? ""),
+      compareNaturalFast(a.name ?? "", b.name ?? ""),
     clones: (a, b) =>
       nval(b.clones) - nval(a.clones) ||
       nval(b.usage1y) - nval(a.usage1y) ||
-      COLLATOR.compare(a.name ?? "", b.name ?? ""),
+      compareNaturalFast(a.name ?? "", b.name ?? ""),
     newest: (a, b) =>
       nval(b.addedAt) - nval(a.addedAt) ||
       nval(b.usage1y) - nval(a.usage1y) ||
-      COLLATOR.compare(a.name ?? "", b.name ?? ""),
+      compareNaturalFast(a.name ?? "", b.name ?? ""),
     name: (a, b) =>
-      COLLATOR.compare(a.name ?? "", b.name ?? "") || nval(b.usage1y) - nval(a.usage1y),
+      compareNaturalFast(a.name ?? "", b.name ?? "") || nval(b.usage1y) - nval(a.usage1y),
   };
 
 const sortCache = new WeakMap<
@@ -645,6 +715,50 @@ const sortedVoices = (
   return sorted;
 };
 
+export const selectVoicesFromIndex = (
+  voices: readonly SharedVoiceEntry[],
+  index: VoiceUseCaseIndex,
+  leaf: string,
+  sort: VoiceSortKey,
+  effectFavs: readonly string[],
+): readonly SharedVoiceEntry[] => {
+  if (!voices.length || index.total === 0) return [];
+  const meta = useCaseIndexMeta.get(index);
+  const favSet = leaf === "fav" ? favVoiceSet(effectFavs) : null;
+  if (favSet && favSet.size === 0) return [];
+
+  if (meta && meta.voices === voices) {
+    const base = meta.matched;
+    let scoped: readonly SharedVoiceEntry[];
+    if (leaf === ALL) {
+      scoped = base;
+    } else if (favSet) {
+      scoped = base.filter((v) => favSet.has(v.id));
+    } else {
+      scoped = base.filter((v) => normUseCase(v.useCase) === leaf);
+    }
+    if (!scoped.length || sort === "usage1y" || !(sort in SORT_COMPARATORS)) return scoped;
+    const comparator = SORT_COMPARATORS[sort];
+    if (meta.scores) {
+      const scores = meta.scores;
+      return scoped
+        .slice()
+        .sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || comparator(a, b));
+    }
+    if (scoped.length <= 2000) return scoped.slice().sort(comparator);
+    const scopedSet = new Set(scoped);
+    return sortedVoices(voices, sort).filter((v) => scopedSet.has(v));
+  }
+
+  const ordered = sortedVoices(voices, sort);
+  return ordered.filter((v) => {
+    if (!index.matchingIds.has(v.id)) return false;
+    if (leaf === ALL) return true;
+    if (favSet) return favSet.has(v.id);
+    return normUseCase(v.useCase) === leaf;
+  });
+};
+
 export const filterAndSortVoices = (
   voices: readonly SharedVoiceEntry[],
   leaf: string,
@@ -654,22 +768,30 @@ export const filterAndSortVoices = (
 ): SharedVoiceEntry[] => {
   if (!voices.length) return [];
   const favSet = leaf === "fav" ? favVoiceSet(effectFavs) : null;
-  const wantWords = words(query);
-  const rawQuery = query.trim().toLowerCase();
+  if (favSet && favSet.size === 0) return [];
+  const scores = searchVoices(voices, query);
   const ordered = sortedVoices(voices, filters.sort);
+  const out: SharedVoiceEntry[] = [];
 
-  return ordered.filter((v) => {
-    if (!matchesVoiceFilters(v, filters)) return false;
+  for (let i = 0; i < ordered.length; i++) {
+    const v = ordered[i]!;
+    if (!matchesVoiceFilters(v, filters)) continue;
     if (leaf !== ALL) {
       if (favSet) {
-        if (!favSet.has(v.id)) return false;
+        if (!favSet.has(v.id)) continue;
       } else if (normUseCase(v.useCase) !== leaf) {
-        return false;
+        continue;
       }
     }
-    if (!wantWords.length) return true;
-    return matchesVoiceQuery(v, wantWords, rawQuery);
-  });
+    if (scores && !scores.has(v.id)) continue;
+    out.push(v);
+  }
+  if (scores && out.length > 1) {
+    const comparator =
+      filters.sort in SORT_COMPARATORS ? SORT_COMPARATORS[filters.sort] : SORT_COMPARATORS.usage1y;
+    out.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || comparator(a, b));
+  }
+  return out;
 };
 
 export const formatCompactCount = (n: number): string => {

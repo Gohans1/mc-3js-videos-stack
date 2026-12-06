@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { findPops, findSlides, report } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { post } from "./lab";
-import { inside } from "./target";
+import { inside, pairOf } from "./target";
 
 const FPS = 30;
 const SIDES = ["L", "R"];
@@ -121,7 +121,7 @@ export const popsCheck =
     if (!scene || !camera)
       return ["ERROR --check pops requires draw.tools.scene and draw.tools.camera on the film"];
 
-    const labelled = new Map(objects.map(([o, label]) => [o, label]));
+    const labelled = new Map(objects.map((entry) => pairOf(entry)));
     const actors = new Map();
     const ownerOf = (o) => {
       let named = null;

@@ -9,6 +9,7 @@ import { ANIMS } from "../../packages/film-stage/src/animate";
 import { TEXT_IN, TEXT_OUT } from "../../packages/film-stage/src/titles";
 import { TRANSITIONS } from "../../packages/film-stage/src/transitions";
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
+import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 import {
   allEntries,
@@ -4128,6 +4129,100 @@ console.log(JSON.stringify({
     expect(output.dirs).toEqual([join(folder, "mc-sound")]);
     expect(output.entries.map((entry: Entry) => entry.id)).toEqual(["shared-stone"]);
     expect(output.studio.map((entry: { name: string }) => entry.name)).toEqual(["shared-stone"]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("find filters sounds by --min-rating and always surfaces creator notes and star ratings", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "find-kit-notes-"));
+  try {
+    const kit = openSoundKit(join(folder, "core.json"));
+    kit.setItem({
+      id: "whoosh-five",
+      category: "whoosh",
+      status: "core",
+      rating: 5,
+      note: "best whip for fast scene cuts",
+    });
+    kit.setItem({
+      id: "whoosh-three",
+      category: "whoosh",
+      status: "core",
+      rating: 3,
+      note: "soft transition swoosh",
+    });
+    kit.setItem({
+      id: "pop-inbox",
+      category: "pop-ui",
+      status: "inbox",
+      note: "maybe use for sticker pop",
+    });
+    const given: Entry[] = [
+      { ...e("whoosh-five", "Fast Whip Whoosh", "sharp air swipe", "sfx", "transitions"), secs: 0.4 },
+      { ...e("whoosh-three", "Soft Air Whoosh", "gentle swipe", "sfx", "transitions"), secs: 0.6 },
+      { ...e("pop-inbox", "Crisp UI Pop", "short pop", "sfx", "clicks"), secs: 0.2 },
+    ];
+    const noOpenFilm = async () => ({ hits: [], categories: [], notes: [] });
+
+    const filtered = await findRun(
+      ["--min-rating", "4"],
+      given,
+      undefined,
+      undefined,
+      noStars,
+      noOpenFilm,
+      kit,
+    );
+    expect(filtered).toContain("whoosh-five");
+    expect(filtered).toContain("5/5★");
+    expect(filtered).toContain("note: best whip for fast scene cuts");
+    expect(filtered).not.toContain("whoosh-three");
+    expect(filtered).not.toContain("pop-inbox");
+
+    const allSearch = await findRun(
+      ["pop", "--kind", "sfx"],
+      given,
+      undefined,
+      undefined,
+      noStars,
+      noOpenFilm,
+      kit,
+    );
+    expect(allSearch).toContain("pop-inbox");
+    expect(allSearch).toContain("note: maybe use for sticker pop");
+
+    const shown = await findRun(
+      ["--show", "whoosh-five"],
+      given,
+      undefined,
+      undefined,
+      noStars,
+      noOpenFilm,
+      kit,
+    );
+    expect(shown).toContain("core kit: whoosh · 5/5★");
+    expect(shown).toContain("creator note: best whip for fast scene cuts");
+
+    const asJson = JSON.parse(
+      await findRun(
+        ["whoosh", "--min-rating", "4", "--json"],
+        given,
+        undefined,
+        undefined,
+        noStars,
+        noOpenFilm,
+        kit,
+      ),
+    );
+    expect(asJson.keyword.results).toHaveLength(1);
+    expect(asJson.keyword.results[0].id).toBe("whoosh-five");
+    expect(asJson.keyword.results[0].kitRating).toBe(5);
+    expect(asJson.keyword.results[0].kitNote).toBe("best whip for fast scene cuts");
+
+    await expect(
+      findRun(["--min-rating", "6"], given, undefined, undefined, noStars, noOpenFilm, kit),
+    ).rejects.toThrow(/0 to 5/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

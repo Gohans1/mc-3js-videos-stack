@@ -1,12 +1,16 @@
 import { zValidator } from "@hono/zod-validator";
 
+import { createBrotliJsonSlot } from "./json-slot.mjs";
 import { findSimilarSounds, recommendCoreSounds } from "./sound-kit-similar.mjs";
 import {
+  collectAllKitTags,
+  isSafeCustomViewId,
   isSafeSoundId,
   KIT_CATEGORIES,
   KIT_CATEGORY_IDS,
   KitAbInputSchema,
   KitBatchInputSchema,
+  KitCustomViewInputSchema,
   KitItemInputSchema,
   KitRestoreInputSchema,
   KitUseInputSchema,
@@ -17,7 +21,7 @@ import {
 
 export const mountSoundKit = (
   app,
-  { film, soundKit, soundKitSemanticDb, send, fresh, safeErr },
+  { film, soundKit, soundKitSemanticDb, favorites, send, fresh, safeErr },
 ) => {
   const errStatus = (e) => {
     if (e instanceof SoundKitCorruptError) return 409;
@@ -30,18 +34,62 @@ export const mountSoundKit = (
     return 500;
   };
 
+  const kitSlot = createBrotliJsonSlot();
   app.get("/api/sound-kit", (c) => {
-    const { state, warning } = soundKit.shownWithWarning();
-    const safeWarning = warning
-      ? safeErr(new Error(warning), "sound-kit file doesn't parse; showing empty kit until fixed")
-      : null;
-    return fresh(c, {
-      categories: KIT_CATEGORIES,
-      reasons: TASTE_REASONS,
-      summary: summarizeSoundKit(state),
-      ...(safeWarning ? { warning: safeWarning } : {}),
-      state,
-    });
+    const stamp = typeof soundKit.stamp === "function" ? soundKit.stamp() : null;
+    const buildPayload = () => {
+      const { state, warning } = soundKit.shownWithWarning();
+      const safeWarning = warning
+        ? safeErr(new Error(warning), "sound-kit file doesn't parse; showing empty kit until fixed")
+        : null;
+      return {
+        categories: KIT_CATEGORIES,
+        reasons: TASTE_REASONS,
+        allTags: collectAllKitTags(state),
+        summary: summarizeSoundKit(state),
+        ...(safeWarning ? { warning: safeWarning } : {}),
+        state,
+      };
+    };
+    if (stamp !== null) {
+      return kitSlot(
+        c,
+        (entry) => entry.stamp === stamp,
+        () => Buffer.from(JSON.stringify(buildPayload())),
+        { stamp },
+      );
+    }
+    const rawStr = JSON.stringify(buildPayload());
+    return kitSlot(
+      c,
+      (entry) => entry.rawStr === rawStr,
+      () => Buffer.from(rawStr),
+      { rawStr },
+    );
+  });
+
+  app.post("/api/sound-kit/views", zValidator("json", KitCustomViewInputSchema), (c) => {
+    try {
+      const next = soundKit.saveCustomView(c.req.valid("json"));
+      send("sound-kit");
+      return c.json(next);
+    } catch (e) {
+      return c.json({ error: safeErr(e, "Could not save custom view") }, errStatus(e));
+    }
+  });
+
+  app.delete("/api/sound-kit/views/:id", (c) => {
+    const id = c.req.param("id");
+    if (!isSafeCustomViewId(id)) return c.json({ error: "Invalid view id" }, 400);
+    try {
+      const before = soundKit.read();
+      const existed = (before.customViews ?? []).some((v) => v.id === id);
+      const next = soundKit.deleteCustomView(id);
+      if (existed) send("sound-kit");
+      return c.json(next);
+    } catch (e) {
+      return c.json({ error: safeErr(e, "Could not delete custom view") }, errStatus(e));
+    }
   });
 
   app.post("/api/sound-kit/item", zValidator("json", KitItemInputSchema), (c) => {
@@ -71,6 +119,7 @@ export const mountSoundKit = (
     try {
       const before = soundKit.read();
       const existed = Object.hasOwn(before.items, id) || before.abSlots.includes(id);
+      if (before.items[id]?.tier === 1) favorites.importKitStars(before);
       const next = soundKit.removeItem(id);
       if (existed) send("sound-kit");
       return c.json(next);
@@ -102,7 +151,9 @@ export const mountSoundKit = (
 
   app.post("/api/sound-kit/restore", zValidator("json", KitRestoreInputSchema), (c) => {
     try {
-      const next = soundKit.restoreSnapshot(c.req.valid("json"));
+      const body = c.req.valid("json");
+      if (Object.keys(body.items).length) favorites.importKitStars(soundKit.read());
+      const next = soundKit.restoreSnapshot(body);
       send("sound-kit");
       return c.json(next);
     } catch (e) {
@@ -182,6 +233,14 @@ export const mountSoundKit = (
     if (durMin !== undefined && durMax !== undefined && durMin > durMax) {
       return c.json({ error: "durMin must be <= durMax" }, 400);
     }
+    const rawMinRating = c.req.query("minRating")?.trim();
+    let minRating;
+    if (rawMinRating) {
+      if (!/^[0-5]$/.test(rawMinRating)) {
+        return c.json({ error: "Invalid minRating (must be integer 0..5)" }, 400);
+      }
+      minRating = Number(rawMinRating);
+    }
     const recentRaw = c.req.query("recent")?.trim() ?? "";
     const recentIds = recentRaw
       ? recentRaw
@@ -191,11 +250,13 @@ export const mountSoundKit = (
       : [];
     const library = film.sound?.library?.() ?? [];
     const result = recommendCoreSounds(soundKit.shown(), library, {
+      favoriteIds: new Set(favorites.shown().sounds),
       category: cat || null,
       query,
       topN,
       durMin,
       durMax,
+      ...(minRating !== undefined ? { minRating } : {}),
       ...(refSound ? { refSound } : {}),
       recentIds,
       ...(soundKitSemanticDb ? { semanticDb: soundKitSemanticDb } : {}),

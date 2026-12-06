@@ -55,7 +55,15 @@ interface InternalFogInput {
   density: number;
 }
 
+type PracticalBucketKey = `${"point" | "spot"}:${0 | 1}`;
+
+const PRACTICAL_POOL_CHUNK = 4;
+
+const practicalBucketKey = (kind: "point" | "spot", castShadow: boolean): PracticalBucketKey =>
+  `${kind}:${castShadow ? 1 : 0}`;
+
 interface InternalLightingRig extends LightingRig {
+  _practicalPool?: Map<PracticalBucketKey, PracticalHandle[]>;
   _syncBg?: (bg: THREE.ColorRepresentation | null) => void;
   _syncFog?: (fog: InternalFogInput) => void;
   _syncShadow?: (extent: number, near?: number, far?: number, keyDistance?: number) => void;
@@ -178,6 +186,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   scene.add(key, key.target, fill, fill.target, rim, rim.target, hemisphere, ambient);
 
   const practicals = new Map<string, PracticalHandle>();
+  const practicalPool = new Map<PracticalBucketKey, PracticalHandle[]>();
   const initialBg = scene.background;
   const initialFog = scene.fog;
   let ownedBg: THREE.Color | null = null;
@@ -198,6 +207,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     hemisphere,
     ambient,
     practicals,
+    _practicalPool: practicalPool,
     _syncBg(bg: THREE.ColorRepresentation | null) {
       if (bg !== null) {
         if (!ownedBg) ownedBg = new THREE.Color(bg);
@@ -210,17 +220,26 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     },
     _syncFog(fog: InternalFogInput) {
       if (fog.mode === "none") {
-        scene.fog = null;
-        ownedFog = null;
+        if (ownedFog instanceof THREE.Fog) {
+          ownedFog.near = 1e9;
+          ownedFog.far = 1e10;
+          scene.fog = ownedFog;
+        } else if (ownedFog instanceof THREE.FogExp2) {
+          ownedFog.density = 0;
+          scene.fog = ownedFog;
+        } else {
+          scene.fog = null;
+        }
         return;
       }
       if (fog.mode === "linear") {
         const fogNear = nonNegFinite(fog.near, DEFAULT_LIGHTS.fog.near);
         const fogFar = Math.max(fogNear + 0.01, nonNegFinite(fog.far, DEFAULT_LIGHTS.fog.far));
-        if (ownedFog instanceof THREE.Fog && scene.fog === ownedFog) {
+        if (ownedFog instanceof THREE.Fog) {
           ownedFog.color.set(fog.color);
           ownedFog.near = fogNear;
           ownedFog.far = fogFar;
+          if (scene.fog !== ownedFog) scene.fog = ownedFog;
         } else {
           ownedFog = new THREE.Fog(fog.color, fogNear, fogFar);
           scene.fog = ownedFog;
@@ -228,9 +247,10 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         return;
       }
       const density = nonNegFinite(fog.density, DEFAULT_LIGHTS.fog.density);
-      if (ownedFog instanceof THREE.FogExp2 && scene.fog === ownedFog) {
+      if (ownedFog instanceof THREE.FogExp2) {
         ownedFog.color.set(fog.color);
         ownedFog.density = density;
+        if (scene.fog !== ownedFog) scene.fog = ownedFog;
       } else {
         ownedFog = new THREE.FogExp2(fog.color, density);
         scene.fog = ownedFog;
@@ -262,12 +282,17 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const handle of practicals.values()) {
+      const disposePractical = (handle: PracticalHandle) => {
         scene.remove(handle.light);
         if (handle.target) scene.remove(handle.target);
         handle.light.dispose();
-      }
+      };
+      for (const handle of practicals.values()) disposePractical(handle);
       practicals.clear();
+      for (const bucket of practicalPool.values()) {
+        for (const handle of bucket) disposePractical(handle);
+      }
+      practicalPool.clear();
       key.shadow.map?.dispose();
       key.dispose();
       fill.dispose();
@@ -284,38 +309,85 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   return rig;
 }
 
-function removePractical(
-  scene: THREE.Scene,
+function retirePractical(
   practicals: Map<string, PracticalHandle>,
+  pool: Map<PracticalBucketKey, PracticalHandle[]>,
   id: string,
 ): void {
   const existing = practicals.get(id);
   if (!existing) return;
-  scene.remove(existing.light);
-  if (existing.target) scene.remove(existing.target);
-  existing.light.dispose();
+  existing.light.visible = true;
+  existing.light.intensity = 0;
+  existing.light.shadow.intensity = 0;
+  existing.light.shadow.autoUpdate = false;
+  existing.light.shadow.needsUpdate = false;
+  const key = practicalBucketKey(existing.kind, existing.light.castShadow);
+  let bucket = pool.get(key);
+  if (!bucket) {
+    bucket = [];
+    pool.set(key, bucket);
+  }
+  bucket.push(existing);
   practicals.delete(id);
+}
+
+function allocatePractical(
+  scene: THREE.Scene,
+  kind: "point" | "spot",
+  wantsShadow: boolean,
+): PracticalHandle {
+  let handle: PracticalHandle;
+  if (kind === "spot") {
+    const spot = new THREE.SpotLight(0xffffff, 0, 0, degToRad(45));
+    scene.add(spot, spot.target);
+    handle = { kind: "spot", light: spot, target: spot.target };
+  } else {
+    const point = new THREE.PointLight(0xffffff, 0, 0, 2);
+    scene.add(point);
+    handle = { kind: "point", light: point };
+  }
+  handle.light.visible = true;
+  handle.light.intensity = 0;
+  handle.light.castShadow = wantsShadow;
+  handle.light.shadow.mapSize.set(1024, 1024);
+  handle.light.shadow.bias = -0.0004;
+  handle.light.shadow.normalBias = 0.02;
+  handle.light.shadow.intensity = 0;
+  handle.light.shadow.autoUpdate = false;
+  handle.light.shadow.needsUpdate = false;
+  return handle;
 }
 
 function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: number): void {
   const { scene, practicals } = rig;
+  const internal = rig as InternalLightingRig;
+  const pool = (internal._practicalPool ??= new Map<PracticalBucketKey, PracticalHandle[]>());
   if (items.length === 0) {
     if (practicals.size > 0) {
-      for (const id of practicals.keys()) removePractical(scene, practicals, id);
+      for (const id of Array.from(practicals.keys())) retirePractical(practicals, pool, id);
     }
     return;
   }
 
-  const wanted = new Set(items.map((p) => p.id));
-  for (const id of practicals.keys()) {
-    if (!wanted.has(id)) removePractical(scene, practicals, id);
+  const wantedBuckets = new Map<string, PracticalBucketKey>();
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i];
+    wantedBuckets.set(p.id, practicalBucketKey(p.kind, p.castShadow === true));
+  }
+  for (const [id, handle] of Array.from(practicals.entries())) {
+    const nextBucket = wantedBuckets.get(id);
+    if (!nextBucket || practicalBucketKey(handle.kind, handle.light.castShadow) !== nextBucket) {
+      retirePractical(practicals, pool, id);
+    }
   }
 
   for (let i = 0; i < items.length; i++) {
     const p = items[i];
+    const wantsShadow = p.castShadow === true;
+    const bucketKey = practicalBucketKey(p.kind, wantsShadow);
     let handle = practicals.get(p.id);
-    if (handle && handle.kind !== p.kind) {
-      removePractical(scene, practicals, p.id);
+    if (handle && practicalBucketKey(handle.kind, handle.light.castShadow) !== bucketKey) {
+      retirePractical(practicals, pool, p.id);
       handle = undefined;
     }
     const pDistance = nonNegFinite(p.distance);
@@ -323,23 +395,36 @@ function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: n
     const pAngle = degToRad(clamp(finiteOr(p.angle, 45), 1, 89));
     const pPenumbra = clamp(finiteOr(p.penumbra, 0.3), 0, 1);
     if (!handle) {
-      if (p.kind === "spot") {
-        const spot = new THREE.SpotLight(p.color, 0, pDistance, pAngle);
-        scene.add(spot, spot.target);
-        handle = { kind: "spot", light: spot, target: spot.target };
-      } else {
-        const point = new THREE.PointLight(p.color, 0, pDistance, pDecay);
-        scene.add(point);
-        handle = { kind: "point", light: point };
+      handle = pool.get(bucketKey)?.pop();
+      if (!handle) {
+        handle = allocatePractical(scene, p.kind, wantsShadow);
+        const chunk = bucketKey === "point:1" ? 1 : PRACTICAL_POOL_CHUNK;
+        if (chunk > 1) {
+          let bucket = pool.get(bucketKey);
+          if (!bucket) {
+            bucket = [];
+            pool.set(bucketKey, bucket);
+          }
+          for (let extra = 1; extra < chunk; extra++) {
+            bucket.push(allocatePractical(scene, p.kind, wantsShadow));
+          }
+        }
       }
       practicals.set(p.id, handle);
     }
 
+    handle.light.visible = true;
     handle.light.color.set(p.color);
     writeVec3(handle.light.position, p.at);
-    handle.light.intensity = nonNegFinite(practicalIntensityAt(p, t, i));
+    const nextIntensity = nonNegFinite(practicalIntensityAt(p, t, i));
+    handle.light.intensity = nextIntensity;
     handle.light.distance = pDistance;
     handle.light.decay = pDecay;
+    handle.light.castShadow = wantsShadow;
+    const activeShadow = wantsShadow && nextIntensity > 1e-4;
+    handle.light.shadow.intensity = activeShadow ? 1 : 0;
+    handle.light.shadow.autoUpdate = activeShadow;
+    handle.light.shadow.needsUpdate = activeShadow;
 
     if (handle.kind === "spot") {
       const spot = handle.light as THREE.SpotLight;
@@ -356,22 +441,27 @@ export function applyLightingRig(rig: LightingRig, sample: LightsState, t = 0): 
   const internal = rig as InternalLightingRig;
   const target: Vec3 = sample.target ?? rig.defaultTarget;
 
-  rig.key.visible = sample.key.enabled;
+  const keyIntensity = sample.key.enabled ? nonNegFinite(sample.key.intensity) : 0;
+  const keyShadow = sample.key.enabled && sample.key.castShadow && keyIntensity > 1e-4;
+  rig.key.visible = true;
   rig.key.color.set(sample.key.color);
-  rig.key.intensity = sample.key.enabled ? nonNegFinite(sample.key.intensity) : 0;
-  rig.key.castShadow = sample.key.enabled && sample.key.castShadow;
+  rig.key.intensity = keyIntensity;
+  rig.key.castShadow = true;
+  rig.key.shadow.intensity = keyShadow ? 1 : 0;
+  rig.key.shadow.autoUpdate = keyShadow;
+  rig.key.shadow.needsUpdate = keyShadow;
   rig.key.shadow.radius = nonNegFinite(sample.key.shadowRadius, DEFAULT_LIGHTS.key.shadowRadius);
   placeDirectional(rig.key, target, sample.key.azimuth, sample.key.elevation, rig.distance);
   internal._syncShadow?.(sample.key.shadowExtent ?? rig.shadowExtent);
 
   const negScale = sample.fill.negativeFill ? 0.15 : 1;
   const bounceScale = sample.fill.negativeFill ? 0.45 : 1;
-  rig.fill.visible = sample.fill.enabled;
+  rig.fill.visible = true;
   rig.fill.color.set(sample.fill.color);
   rig.fill.intensity = sample.fill.enabled ? nonNegFinite(sample.fill.intensity) * negScale : 0;
   placeDirectional(rig.fill, target, sample.fill.azimuth, sample.fill.elevation, rig.distance);
 
-  rig.rim.visible = sample.rim.enabled;
+  rig.rim.visible = true;
   rig.rim.color.set(sample.rim.color);
   rig.rim.intensity = sample.rim.enabled ? nonNegFinite(sample.rim.intensity) : 0;
   placeDirectional(rig.rim, target, sample.rim.azimuth, sample.rim.elevation, rig.distance);
@@ -478,10 +568,15 @@ export function applySetLight(
 
   const keyIntensityRaw = nonNegFinite(spec.key?.intensity, DEFAULT_LIGHTS.key.intensity);
   const keyEnabled = spec.key?.enabled ?? keyIntensityRaw > 0;
-  rig.key.visible = keyEnabled;
+  const keyIntensity = keyEnabled ? keyIntensityRaw : 0;
+  const keyShadow = keyEnabled && (spec.key?.castShadow ?? true) && keyIntensity > 1e-4;
+  rig.key.visible = true;
   rig.key.color.set(spec.key?.color ?? DEFAULT_LIGHTS.key.color);
-  rig.key.intensity = keyEnabled ? keyIntensityRaw : 0;
-  rig.key.castShadow = keyEnabled && (spec.key?.castShadow ?? true);
+  rig.key.intensity = keyIntensity;
+  rig.key.castShadow = true;
+  rig.key.shadow.intensity = keyShadow ? 1 : 0;
+  rig.key.shadow.autoUpdate = keyShadow;
+  rig.key.shadow.needsUpdate = keyShadow;
   rig.key.shadow.radius = nonNegFinite(spec.key?.shadowRadius, DEFAULT_LIGHTS.key.shadowRadius);
   placeDirectionalBySpec(
     rig.key,
@@ -503,7 +598,7 @@ export function applySetLight(
     const fillIntensityRaw = nonNegFinite(spec.fill.intensity, DEFAULT_LIGHTS.fill.intensity);
     const fillEnabled = spec.fill.enabled ?? fillIntensityRaw > 0;
     const negScale = spec.fill.negativeFill ? 0.15 : 1;
-    rig.fill.visible = fillEnabled;
+    rig.fill.visible = true;
     rig.fill.color.set(spec.fill.color ?? DEFAULT_LIGHTS.fill.color);
     rig.fill.intensity = fillEnabled ? fillIntensityRaw * negScale : 0;
     placeDirectionalBySpec(
@@ -515,7 +610,7 @@ export function applySetLight(
       rig.distance,
     );
   } else {
-    rig.fill.visible = false;
+    rig.fill.visible = true;
     rig.fill.intensity = 0;
   }
 
@@ -535,7 +630,7 @@ export function applySetLight(
     hasRim ? DEFAULT_LIGHTS.rim.intensity : 0,
   );
   const rimEnabled = hasRim && (spec.rim?.enabled ?? rimIntensityRaw > 0);
-  rig.rim.visible = rimEnabled;
+  rig.rim.visible = true;
   rig.rim.color.set(spec.rim?.color ?? DEFAULT_LIGHTS.rim.color);
   rig.rim.intensity = rimEnabled ? rimIntensityRaw : 0;
   if (rimMode === "camera-back" && eye) {
@@ -679,6 +774,8 @@ export function createGodraysPass(
         state.enabled &&
         typedLight.visible &&
         typedLight.castShadow &&
+        typedLight.shadow.intensity > 0 &&
+        typedLight.intensity > 0 &&
         state.weight > 0 &&
         state.density > 0,
       );

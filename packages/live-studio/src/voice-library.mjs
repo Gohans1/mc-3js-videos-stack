@@ -297,6 +297,31 @@ const fetchSharedPage = async ({
   throw new Error(`Shared voices exhausted retries on page ${page}`);
 };
 
+const metaPathOf = (file) => `${resolve(file)}.meta.json`;
+
+const extractCatalogMeta = (catalog, st) => ({
+  version: 1,
+  size: st.size,
+  mtimeMs: st.mtimeMs,
+  syncedAt: catalog.syncedAt,
+  totalScanned: catalog.totalScanned,
+  totalEnglish: catalog.totalEnglish,
+  totalEnglishV4: catalog.totalEnglishV4,
+  truncated: Boolean(catalog.truncated),
+  source: catalog.source,
+});
+
+const writeMetaSidecar = (file, catalog) => {
+  try {
+    const st = statSync(file);
+    const meta = extractCatalogMeta(catalog, st);
+    writeJsonAtomic(metaPathOf(file), meta);
+    return meta;
+  } catch {
+    return null;
+  }
+};
+
 const writeJsonAtomic = (file, value) => {
   const target = resolve(file);
   const part = `${target}.${process.pid}.${Date.now()}.${++tmpSeq}.part`;
@@ -409,6 +434,7 @@ export const syncVoiceCatalog = async (opts = {}) => {
     voices,
   };
   writeJsonAtomic(cacheFile, catalog);
+  writeMetaSidecar(cacheFile, catalog);
   return catalog;
 };
 
@@ -428,22 +454,20 @@ export const openVoiceLibrary = (opts = {}) => {
   const cacheFile = resolve(opts.cacheFile ?? defaultVoiceCacheFile(opts.project));
   const autoSync = opts.autoSync ?? true;
   let diskCache = null;
+  let metaCache = null;
   let syncState = { phase: "idle" };
   let warmAttempted = false;
-  let payloadMemo = null;
 
   const hasKey = () => Boolean(resolveProviderConfig(opts, env).apiKey);
 
-  const readDisk = () => {
+  const parseDiskCatalog = () => {
     try {
       if (!existsSync(cacheFile)) {
         diskCache = null;
+        metaCache = null;
         return null;
       }
       const st = statSync(cacheFile);
-      if (diskCache && diskCache.mtimeMs === st.mtimeMs && diskCache.size === st.size) {
-        return diskCache.catalog;
-      }
       const parsed = JSON.parse(readFileSync(cacheFile, "utf8"));
       if (
         !parsed ||
@@ -451,6 +475,7 @@ export const openVoiceLibrary = (opts = {}) => {
         !Array.isArray(parsed.voices)
       ) {
         diskCache = null;
+        metaCache = null;
         return null;
       }
       let voices = parsed.voices;
@@ -484,16 +509,94 @@ export const openVoiceLibrary = (opts = {}) => {
         source: typeof parsed.source === "string" ? parsed.source : null,
         voices,
       };
-      diskCache = { mtimeMs: st.mtimeMs, size: st.size, catalog };
-      return catalog;
+      const meta = extractCatalogMeta(catalog, st);
+      metaCache = { mtimeMs: st.mtimeMs, size: st.size, meta };
+      try {
+        writeJsonAtomic(metaPathOf(cacheFile), meta);
+      } catch {}
+      return { st, catalog };
     } catch {
       diskCache = null;
+      metaCache = null;
+      return null;
+    }
+  };
+
+  const readMeta = () => {
+    try {
+      if (!existsSync(cacheFile)) {
+        diskCache = null;
+        metaCache = null;
+        return null;
+      }
+      const st = statSync(cacheFile);
+      if (metaCache && metaCache.mtimeMs === st.mtimeMs && metaCache.size === st.size) {
+        return metaCache.meta;
+      }
+      if (diskCache && diskCache.mtimeMs === st.mtimeMs && diskCache.size === st.size) {
+        const meta = extractCatalogMeta(diskCache.catalog, st);
+        metaCache = { mtimeMs: st.mtimeMs, size: st.size, meta };
+        return meta;
+      }
+      const sidecar = metaPathOf(cacheFile);
+      if (existsSync(sidecar)) {
+        try {
+          const parsed = JSON.parse(readFileSync(sidecar, "utf8"));
+          if (
+            parsed &&
+            parsed.version === 1 &&
+            parsed.size === st.size &&
+            parsed.mtimeMs === st.mtimeMs
+          ) {
+            const meta = {
+              version: 1,
+              size: st.size,
+              mtimeMs: st.mtimeMs,
+              syncedAt: typeof parsed.syncedAt === "string" ? parsed.syncedAt : null,
+              totalScanned: nonNegInt(parsed.totalScanned),
+              totalEnglish: nonNegInt(parsed.totalEnglish),
+              totalEnglishV4: nonNegInt(parsed.totalEnglishV4),
+              truncated: Boolean(parsed.truncated),
+              source: typeof parsed.source === "string" ? parsed.source : null,
+            };
+            metaCache = { mtimeMs: st.mtimeMs, size: st.size, meta };
+            return meta;
+          }
+        } catch {}
+      }
+      const parsed = parseDiskCatalog();
+      return parsed ? metaCache.meta : null;
+    } catch {
+      diskCache = null;
+      metaCache = null;
+      return null;
+    }
+  };
+
+  const readDisk = () => {
+    try {
+      if (!existsSync(cacheFile)) {
+        diskCache = null;
+        metaCache = null;
+        return null;
+      }
+      const st = statSync(cacheFile);
+      if (diskCache && diskCache.mtimeMs === st.mtimeMs && diskCache.size === st.size) {
+        return diskCache.catalog;
+      }
+      const parsed = parseDiskCatalog();
+      if (!parsed) return null;
+      diskCache = { mtimeMs: parsed.st.mtimeMs, size: parsed.st.size, catalog: parsed.catalog };
+      return parsed.catalog;
+    } catch {
+      diskCache = null;
+      metaCache = null;
       return null;
     }
   };
 
   const state = () => {
-    const disk = readDisk();
+    const disk = readMeta();
     if (syncState.phase === "syncing") {
       return {
         status: "syncing",
@@ -560,15 +663,14 @@ export const openVoiceLibrary = (opts = {}) => {
         syncState = { phase: "ready" };
         warmAttempted = false;
         diskCache = null;
-        payloadMemo = null;
-        readDisk();
+        metaCache = null;
+        readMeta();
         emit();
         return catalog;
       })
       .catch((err) => {
         const { apiKey } = resolveProviderConfig(opts, env);
         syncState = { phase: "error", error: sanitizeError(err, apiKey) };
-        payloadMemo = null;
         emit();
         throw err;
       });
@@ -577,7 +679,7 @@ export const openVoiceLibrary = (opts = {}) => {
   };
 
   const ensureWarm = () => {
-    const disk = readDisk();
+    const disk = readMeta();
     if (disk) return false;
     if (!autoSync || syncState.phase === "syncing" || warmAttempted || syncState.phase === "error" || !hasKey())
       return false;
@@ -589,14 +691,13 @@ export const openVoiceLibrary = (opts = {}) => {
   const waitForSync = () =>
     syncState.phase === "syncing" ? syncState.promise : Promise.resolve(readDisk() ?? EMPTY_CATALOG);
 
-  const payloadJson = () => {
-    const disk = readDisk() ?? EMPTY_CATALOG;
+  const payloadKey = () => {
     const s = state();
     const key = [
       s.status,
       s.syncedAt ?? "",
-      diskCache?.mtimeMs ?? 0,
-      diskCache?.size ?? 0,
+      metaCache?.mtimeMs ?? 0,
+      metaCache?.size ?? 0,
       s.pagesLoaded,
       s.totalScanned,
       s.totalEnglish,
@@ -605,11 +706,27 @@ export const openVoiceLibrary = (opts = {}) => {
       s.hasKey ? 1 : 0,
       s.error ?? "",
     ].join("|");
-    if (payloadMemo?.key === key) return payloadMemo.json;
-    const json = JSON.stringify({ ...s, voices: disk.voices });
-    payloadMemo = { key, json };
-    return json;
+    return { state: s, key };
   };
+
+  const payloadBuffer = () => {
+    const s = state();
+    let voices = EMPTY_CATALOG.voices;
+    if (
+      diskCache &&
+      metaCache &&
+      diskCache.mtimeMs === metaCache.mtimeMs &&
+      diskCache.size === metaCache.size
+    ) {
+      voices = diskCache.catalog.voices;
+    } else {
+      const parsed = parseDiskCatalog();
+      if (parsed) voices = parsed.catalog.voices;
+    }
+    return Buffer.from(JSON.stringify({ ...s, voices }));
+  };
+
+  const payloadJson = () => payloadBuffer().toString("utf8");
 
   return {
     cacheFile,
@@ -619,6 +736,8 @@ export const openVoiceLibrary = (opts = {}) => {
     ensureWarm,
     sync,
     waitForSync,
+    payloadKey,
+    payloadBuffer,
     payloadJson,
   };
 };

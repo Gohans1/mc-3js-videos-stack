@@ -16,16 +16,8 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { createActivity } from "./activity.mjs";
-import { createApi } from "./api.mjs";
-import { createCliRunner } from "./cli-runner.ts";
 import { cliArgs } from "./cli.mjs";
-import { openFavorites } from "./favorites.mjs";
-import { openFilm } from "./film.mjs";
-import { openLessonFiles } from "./lesson-files.mjs";
 import { buildPage } from "./page.mjs";
-import { openSoundKit } from "./sound-kit.mjs";
-import { openVoiceLibrary } from "./voice-library.mjs";
-import { openVoicePlayground } from "./voice-playground.mjs";
 
 const HELP = `The studio for one film: a live preview the creator watches and edits, with the timeline, notes and render. Run
 inside the film (or set LIVE_PROJECT); package.json's studio script carries the film's port.
@@ -551,6 +543,27 @@ async function main() {
     return runDetach(PROJECT, work, studioJson, studioLog, portArg, PORT, LAN);
   }
 
+  const modulesPromise = Promise.all([
+    import("./film.mjs"),
+    import("./api.mjs"),
+    import("./cli-runner.ts"),
+    import("./favorites.mjs"),
+    import("./lesson-files.mjs"),
+    import("./sound-kit.mjs"),
+    import("./voice-library.mjs"),
+    import("./voice-playground.mjs"),
+  ]);
+  const [
+    { openFilm },
+    { createApi },
+    { createCliRunner },
+    { openFavorites },
+    { openLessonFiles },
+    { openSoundKit },
+    { openVoiceLibrary },
+    { openVoicePlayground },
+  ] = await modulesPromise;
+
   const events = new Set();
   const send = (event, data = "") => {
     for (const page of events) page.writeSSE({ event, data: String(data) });
@@ -580,7 +593,8 @@ async function main() {
   } catch {}
 
   let broken = false;
-  const page = await buildPage(film, {
+  let stopped = false;
+  const pagePromise = buildPage(film, {
     onChange: (files) => {
       const own = film.ownWrites(),
         others = files.filter((f) => !own.includes(resolve(f)));
@@ -664,6 +678,7 @@ async function main() {
     onEvent: (payload) => send("voice-playground", JSON.stringify(payload)),
     onVoiceChanged: () => send("voice"),
   });
+  const page = await pagePromise;
   const api = createApi(film, {
     page,
     events,
@@ -683,10 +698,12 @@ async function main() {
       rmSync(studioJsonPath, { force: true });
     }
   };
-  const stopSoundKitWatch = soundKit.watch(() => send("sound-kit"));
+  let stopSoundKitWatch = () => {};
   const stopCli = () => {
+    stopped = true;
     stopSoundKitWatch();
     cliRunner.stopActive();
+    void page.close();
   };
   process.once("exit", () => {
     stopCli();
@@ -700,22 +717,6 @@ async function main() {
       process.exit(0);
     });
   }
-  film.start();
-  const watchLessons = (store, scope, label) =>
-    store.watch((paths) => {
-      send("lessons");
-      const keys = paths.map((p) => `${scope}:${p}`);
-      activity.add({
-        say:
-          paths.length === 1
-            ? `Changed the ${label} lesson ${paths[0]}`
-            : `Changed ${paths.length} ${label} lessons: ${paths.slice(0, 4).join(", ")}${paths.length > 4 ? ", …" : ""}`,
-        lessons: keys.slice(0, 20),
-      });
-    });
-  watchLessons(projectLessons, "film", "film");
-  if (resolve(projectLessons.dir) !== resolve(globalLessons.dir))
-    watchLessons(globalLessons, "all", "global");
 
   const serve = {
     port: PORT,
@@ -746,13 +747,12 @@ async function main() {
     Bun.serve({ ...serve, hostname: "::1" });
   } catch {}
   console.log(`live at http://localhost:${PORT}`);
-  const tailscale = await tailscaleLink(film, PORT);
-  await writeStudioInfo(studioJsonPath, {
+  const baseStudioInfo = {
     port: PORT,
     project: film.PROJECT,
     pid: process.pid,
-    ...(tailscale.length ? { tailscale } : {}),
-  });
+  };
+  await writeStudioInfo(studioJsonPath, baseStudioInfo);
   if (LAN)
     for (const nets of Object.values(networkInterfaces()))
       for (const n of nets)
@@ -760,6 +760,59 @@ async function main() {
           console.log(
             `no password: anyone on this network can open http://${n.address}:${PORT} and change the notes. tailscale serve is the safe way to a phone`,
           );
+  setTimeout(() => {
+    if (stopped) return;
+    try {
+      voicePlayground.resumeDubbingObservations();
+    } catch (error) {
+      console.warn("Dubbing observation recovery:", error.message);
+    }
+    stopSoundKitWatch = soundKit.watch(() => send("sound-kit"));
+    film.start();
+    setTimeout(() => {
+      if (stopped) return;
+      const warmHeaders = { "accept-encoding": "br" };
+      for (const path of [
+        "/api/sound?used=1",
+        "/api/sound?library=1",
+        "/api/cli/catalog",
+        "/api/sound-kit",
+        "/api/notes",
+        "/api/film.json",
+        "/api/cam",
+        "/api/shots",
+        "/api/text",
+        "/api/timing",
+        "/api/keys",
+        "/api/favorites",
+        "/api/voice",
+        "/api/openfilm",
+      ]) {
+        void Promise.resolve(api.request(path, { headers: warmHeaders })).catch(() => {});
+      }
+    }, 10);
+    const watchLessons = (store, scope, label) =>
+      store.watch((paths) => {
+        send("lessons");
+        const keys = paths.map((p) => `${scope}:${p}`);
+        activity.add({
+          say:
+            paths.length === 1
+              ? `Changed the ${label} lesson ${paths[0]}`
+              : `Changed ${paths.length} ${label} lessons: ${paths.slice(0, 4).join(", ")}${paths.length > 4 ? ", …" : ""}`,
+          lessons: keys.slice(0, 20),
+        });
+      });
+    watchLessons(projectLessons, "film", "film");
+    if (resolve(projectLessons.dir) !== resolve(globalLessons.dir))
+      watchLessons(globalLessons, "all", "global");
+    void tailscaleLink(film, PORT).then(async (tailscale) => {
+      if (stopped || !tailscale.length) return;
+      try {
+        await writeStudioInfo(studioJsonPath, { ...baseStudioInfo, tailscale });
+      } catch {}
+    });
+  }, 40);
 }
 
 if (import.meta.main) {

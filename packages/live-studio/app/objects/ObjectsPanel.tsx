@@ -15,12 +15,11 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  type PointerEvent as ReactPointerEvent,
   lazy,
+  type PointerEvent as ReactPointerEvent,
   Suspense,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
@@ -46,6 +45,7 @@ import { TabStage } from "../components/Motion";
 import { NumberField } from "../components/NumberField";
 import { SearchBox } from "../components/SearchBox";
 import { Tip } from "../components/Tip";
+import { VirtualList } from "../components/VirtualList";
 import { engine } from "../core/engine";
 import { matcher } from "../core/search";
 import { S } from "../core/state";
@@ -53,6 +53,7 @@ import { useStudio } from "../core/store";
 import { FPS, stamp } from "../core/time";
 import { keyNav } from "../keys/keynav";
 import { seek } from "../playback/transport";
+import { AssetFolders } from "../sound/AssetFolders";
 import {
   canPlace,
   clearClip,
@@ -87,23 +88,54 @@ const LIBRARY_VIEWS = [
 
 type Item = { what: string; kind: "block" | "mob" | "custom"; title: string };
 let catalog: Promise<Item[]> | null = null;
+const MAX_ICONS = 256;
 const icons = new Map<string, string | null>();
-let iconQueue = Promise.resolve();
-const iconOf = (what: string) => {
-  if (icons.has(what)) return Promise.resolve(icons.get(what)!);
-  const job = iconQueue
-    .then(
-      () =>
-        tools()
-          ?.icon(what, 64)
-          .catch(() => null) ?? null,
-    )
-    .then((u) => {
-      icons.set(what, u);
-      return u;
-    });
-  iconQueue = job.then(() => undefined);
-  return job;
+type IconTask = { what: string; live: boolean; resolve: (u: string | null) => void };
+const iconPending: IconTask[] = [];
+let iconDraining = false;
+
+const touchIcon = (what: string) => {
+  if (!icons.has(what)) return undefined;
+  const url = icons.get(what)!;
+  icons.delete(what);
+  icons.set(what, url);
+  return url;
+};
+
+const putIcon = (what: string, url: string | null) => {
+  icons.delete(what);
+  if (icons.size >= MAX_ICONS) {
+    const oldest = icons.keys().next().value;
+    if (oldest !== undefined) icons.delete(oldest);
+  }
+  icons.set(what, url);
+};
+
+const drainIcons = () => {
+  if (iconDraining) return;
+  iconDraining = true;
+  void (async () => {
+    try {
+      await Promise.resolve();
+      while (iconPending.length) {
+        const task = iconPending.shift()!;
+        if (!task.live) continue;
+        const cached = touchIcon(task.what);
+        if (cached !== undefined) {
+          task.resolve(cached);
+          continue;
+        }
+        const url =
+          (await tools()
+            ?.icon(task.what, 64)
+            .catch(() => null)) ?? null;
+        putIcon(task.what, url);
+        if (task.live) task.resolve(url);
+      }
+    } finally {
+      iconDraining = false;
+    }
+  })();
 };
 
 const r = (x: number, d: number) => +x.toFixed(d);
@@ -514,25 +546,18 @@ function ClipRow({ name, clips }: { name: string; clips: string[] }) {
 }
 
 function Icon({ item }: { item: Item }) {
-  const [url, setUrl] = useState<string | null | undefined>(() => icons.get(item.what));
-  const ref = useRef<HTMLSpanElement>(null);
+  const [url, setUrl] = useState<string | null | undefined>(() => touchIcon(item.what));
   useEffect(() => {
-    if (item.kind === "mob" || url !== undefined || !ref.current) return;
-    let live = true;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      iconOf(item.what).then((u) => live && setUrl(u));
-    });
-    io.observe(ref.current);
+    if (item.kind === "mob" || url !== undefined) return;
+    const task: IconTask = { what: item.what, live: true, resolve: setUrl };
+    iconPending.push(task);
+    drainIcons();
     return () => {
-      live = false;
-      io.disconnect();
+      task.live = false;
     };
   }, [item.kind, item.what, url]);
   return (
     <span
-      ref={ref}
       aria-hidden
       className="bg-background text-muted-foreground grid size-9 flex-none place-items-center rounded-md"
     >
@@ -544,6 +569,58 @@ function Icon({ item }: { item: Item }) {
         <Box className="size-4" />
       )}
     </span>
+  );
+}
+
+const OBJECT_ROW_PX = 44;
+const objectItemKey = (item: Item) => item.what;
+const startRowCarry = (what: string) => (e: ReactPointerEvent) => {
+  if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+  e.preventDefault();
+  getSelection()?.removeAllRanges();
+  const x0 = e.clientX,
+    y0 = e.clientY;
+  const stop = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", stop);
+    removeEventListener("pointercancel", stop);
+  };
+  const move = (ev: PointerEvent) => {
+    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    stop();
+    engine.startObjectCarry(what, ev);
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", stop);
+  addEventListener("pointercancel", stop);
+};
+
+function renderObjectRow(x: Item) {
+  return (
+    <div
+      onPointerDown={startRowCarry(x.what)}
+      onDragStart={(e) => e.preventDefault()}
+      className="group hover:bg-card flex h-11 cursor-grab touch-none items-center gap-2 rounded-lg px-1 transition-colors duration-150 select-none active:cursor-grabbing"
+    >
+      <Icon item={x} />
+      <span className="flex min-w-0 flex-1 flex-col py-1">
+        <span className="text-ui truncate first-letter:uppercase">{x.title}</span>
+        <span translate="no" className="text-muted-foreground truncate text-xs">
+          {x.what}
+        </span>
+      </span>
+      <Tip label="Add in the middle of the view">
+        <Button
+          variant="quiet"
+          size="icon-lg"
+          className="flex-none pointer-coarse:size-10"
+          aria-label={`Add ${titleOf(x.what)}`}
+          onClick={() => engine.addObjectInFront(x.what)}
+        >
+          <Plus />
+        </Button>
+      </Tip>
+    </div>
   );
 }
 
@@ -572,7 +649,7 @@ function InFilm() {
     names = Object.keys(placedData());
   if (!names.length) return null;
   return (
-    <section aria-label="In this film" className="flex flex-col gap-1.5">
+    <section aria-label="In this film" className="flex flex-none flex-col gap-1.5">
       <h3 className="text-label px-0.5 text-xs font-semibold">In this film ({names.length})</h3>
       <div className="flex flex-wrap gap-1">
         {names.map((n) => (
@@ -600,7 +677,7 @@ function ObjectLibrary({ side, placeable }: { side: boolean; placeable: boolean 
   const kinds = placeable ? KINDS : KINDS.filter(({ id }) => id === "global" || id === "film");
   const kind = kinds.some(({ id }) => id === pick) ? pick : "film";
   const scope = kind === "global" || kind === "film" ? kind : null;
-  const props = usePropCatalog();
+  const props = usePropCatalog(scope !== null);
   useEffect(() => {
     if (!ready || !placeable || !tools()) return;
     catalog ??= tools()!.catalog();
@@ -627,37 +704,17 @@ function ObjectLibrary({ side, placeable }: { side: boolean; placeable: boolean 
     setKind(next);
     setLimit(CAP);
   };
-  const press = (what: string) => (e: ReactPointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-    e.preventDefault();
-    getSelection()?.removeAllRanges();
-    const x0 = e.clientX,
-      y0 = e.clientY;
-    const stop = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", stop);
-      removeEventListener("pointercancel", stop);
-    };
-    const move = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
-      stop();
-      engine.startObjectCarry(what, ev);
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", stop);
-    addEventListener("pointercancel", stop);
-  };
   return (
     <section
       aria-label="Object library"
-      className={cn("flex gap-2", side ? "items-start" : "flex-col")}
+      className={cn("flex gap-2", side ? "min-h-0 flex-1 items-stretch" : "flex-col")}
     >
       <Segmented
         label="Kind"
         vertical={side}
         value={kind}
         onChange={pickKind}
-        className={cn(side && "sticky top-0 w-27")}
+        className={cn(side && "w-27 flex-none self-start")}
         items={kinds.map((k) => ({
           id: k.id,
           title: (
@@ -672,21 +729,33 @@ function ObjectLibrary({ side, placeable }: { side: boolean; placeable: boolean 
           ),
         }))}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <SearchBox
-          name="object-search"
-          value={q}
-          onChange={(value) => {
-            setQ(value);
-            setLimit(CAP);
-          }}
-          label="Search objects"
-          placeholder={
-            total === undefined ? "Search objects…" : "Search " + total + " " + meta.one + "s…"
-          }
-        />
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-1.5", side && "min-h-0")}>
+        <div className="flex flex-none items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <SearchBox
+              name="object-search"
+              value={q}
+              onChange={(value) => {
+                setQ(value);
+                setLimit(CAP);
+              }}
+              label="Search objects"
+              placeholder={
+                total === undefined ? "Search objects…" : "Search " + total + " " + meta.one + "s…"
+              }
+            />
+          </div>
+          <AssetFolders
+            label="Open asset folders"
+            ids={
+              scope
+                ? ["props-project", "props-global"]
+                : ["assets-project", "assets-global", "props-project", "props-global"]
+            }
+          />
+        </div>
         {!scope && (
-          <p className="text-muted-foreground px-0.5 text-xs">
+          <p className="text-muted-foreground flex-none px-0.5 text-xs">
             Drag onto the picture, or click + to add it in the middle of the view.
           </p>
         )}
@@ -696,79 +765,75 @@ function ObjectLibrary({ side, placeable }: { side: boolean; placeable: boolean 
           axis="y"
           distance={6}
           duration={150}
+          className={cn("flex flex-col", side && "min-h-0 flex-1")}
         >
-          <ul className="flex flex-col">
-            {scope && <PropRows entries={found[scope]} scope={scope} visible={limit} />}
-            {!scope &&
-              shown.slice(0, CAP).map((x) => (
-                <li
-                  key={x.what}
-                  onPointerDown={press(x.what)}
-                  onDragStart={(e) => e.preventDefault()}
-                  className="group hover:bg-card flex min-h-11 cursor-grab touch-none items-center gap-2 rounded-lg px-1 transition-colors duration-150 select-none active:cursor-grabbing"
-                >
-                  <Icon item={x} />
-                  <span className="flex min-w-0 flex-1 flex-col py-1">
-                    <span className="text-ui truncate first-letter:uppercase">{x.title}</span>
-                    <span translate="no" className="text-muted-foreground truncate text-xs">
-                      {x.what}
-                    </span>
-                  </span>
-                  <Tip label="Add in the middle of the view">
-                    <Button
-                      variant="quiet"
-                      size="icon-lg"
-                      className="flex-none pointer-coarse:size-10"
-                      aria-label={`Add ${titleOf(x.what)}`}
-                      onClick={() => engine.addObjectInFront(x.what)}
-                    >
-                      <Plus />
-                    </Button>
-                  </Tip>
-                </li>
-              ))}
-            {scope && found[scope].length > limit && (
-              <li className="py-2">
-                <Button variant="secondary" size="sm" onClick={() => setLimit(limit + CAP)}>
-                  Show more
-                </Button>
-              </li>
-            )}
-            {!scope && items && shown.length > CAP && (
-              <li className="text-muted-foreground px-1 py-2 text-xs">
-                Showing {CAP} of {shown.length}. Type to narrow it down.
-              </li>
-            )}
-            {scope && props.status === "error" && (
-              <li role="status" className="text-muted-foreground py-2">
-                Could not load props.
-              </li>
-            )}
-            {scope && props.status === "loading" && (
-              <li role="status" className="text-muted-foreground py-2">
-                Loading props…
-              </li>
-            )}
-            {((scope && props.status === "ready" && !found[scope].length) ||
-              (!scope && items && !shown.length)) && (
-              <li className="text-ui text-muted-foreground flex flex-col items-start gap-1.5 px-1 py-2">
-                {scope
-                  ? typed
-                    ? "No props match “" + q.trim() + "”"
-                    : "Add props to " + (scope === "global" ? "vault/props/" : "src/props/")
-                  : !items?.length
-                    ? "Couldn't list the film's blocks and mobs"
-                    : typed
-                      ? `No ${meta.one}s match "${q.trim()}"`
-                      : `This film has no ${meta.one}s`}
-                {elsewhere.map((k) => (
-                  <Button key={k.id} variant="secondary" size="md" onClick={() => pickKind(k.id)}>
-                    {found[k.id].length} in {k.title}
+          {!scope && shown.length > 0 ? (
+            <VirtualList
+              items={shown}
+              getKey={objectItemKey}
+              estimateSize={OBJECT_ROW_PX}
+              overscan={4}
+              measure={false}
+              role="list"
+              ariaLabel={meta.title}
+              resetKey={`${kind}\0${q}`}
+              data-arrow-scroll
+              className={
+                side
+                  ? "scroll-fade min-h-0 flex-1"
+                  : "scroll-fade h-[min(70vh,28rem)] min-h-64 flex-none"
+              }
+              renderItem={renderObjectRow}
+            />
+          ) : (
+            <ul
+              className={cn(
+                "flex flex-col",
+                side && "scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain",
+              )}
+            >
+              {scope && <PropRows entries={found[scope]} scope={scope} visible={limit} />}
+              {scope && found[scope].length > limit && (
+                <li className="py-2">
+                  <Button variant="secondary" size="sm" onClick={() => setLimit(limit + CAP)}>
+                    Show more
                   </Button>
-                ))}
-              </li>
-            )}
-          </ul>
+                </li>
+              )}
+              {scope && props.status === "error" && (
+                <li role="status" className="text-muted-foreground flex items-center gap-2 py-2">
+                  <span>Could not load props.</span>
+                  <Button variant="secondary" size="sm" onClick={props.refresh}>
+                    Retry
+                  </Button>
+                </li>
+              )}
+              {scope && props.status === "loading" && (
+                <li role="status" className="text-muted-foreground py-2">
+                  Loading props…
+                </li>
+              )}
+              {((scope && props.status === "ready" && !found[scope].length) ||
+                (!scope && items && !shown.length)) && (
+                <li className="text-ui text-muted-foreground flex flex-col items-start gap-1.5 px-1 py-2">
+                  {scope
+                    ? typed
+                      ? "No props match “" + q.trim() + "”"
+                      : "Add props to " + (scope === "global" ? "vault/props/" : "src/props/")
+                    : !items?.length
+                      ? "Couldn't list the film's blocks and mobs"
+                      : typed
+                        ? `No ${meta.one}s match "${q.trim()}"`
+                        : `This film has no ${meta.one}s`}
+                  {elsewhere.map((k) => (
+                    <Button key={k.id} variant="secondary" size="md" onClick={() => pickKind(k.id)}>
+                      {found[k.id].length} in {k.title}
+                    </Button>
+                  ))}
+                </li>
+              )}
+            </ul>
+          )}
         </TabStage>
       </div>
     </section>
@@ -801,14 +866,18 @@ export function ObjectsPanel({ part = "all" }: { part?: "all" | "object" | "libr
         contract).
       </EmptyCard>
     );
+  const side = part === "library";
   const assets = (
     <div
-      data-arrow-scroll
-      className="scroll-fade flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain px-3 pt-1 pb-3 *:shrink-0"
+      data-arrow-scroll={!side || undefined}
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-3 px-3 pt-1 pb-3",
+        side ? "overflow-hidden" : "scroll-fade overflow-auto overscroll-contain *:shrink-0",
+      )}
     >
       {placeable && part !== "library" && <ObjectInspector />}
       {placeable && part !== "object" && <InFilm />}
-      {part !== "object" && <ObjectLibrary side={part === "library"} placeable={placeable} />}
+      {part !== "object" && <ObjectLibrary side={side} placeable={placeable} />}
     </div>
   );
   if (part === "object") return assets;

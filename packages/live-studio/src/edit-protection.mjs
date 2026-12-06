@@ -1,7 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
 import { applyEdits, changes, equalJson, overlapping, pointer } from "./merge-edits.mjs";
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 
@@ -91,7 +99,7 @@ const readDiskDoc = (project, rel) => {
     const r = relative(root, target);
     if (!r || r.split(/[\\/]/)[0] === ".." || isAbsolute(r) || !existsSync(target))
       return undefined;
-    return JSON.parse(readFileSync(target, "utf8"));
+    return parseFileJson(readFileSync(target, "utf8"));
   } catch {
     return undefined;
   }
@@ -100,11 +108,15 @@ const readDiskDoc = (project, rel) => {
 export const openEditProtection = (
   project,
   rel,
-  { orderedRows = false, normalize = (data) => data } = {},
+  { orderedRows = false, mergeMode = orderedRows, normalize = (data) => data } = {},
 ) => {
   const folder = join(project, ".studio/collaboration");
   const key = createHash("sha256").update(rel).digest("hex");
   const file = join(folder, `${key}.json`);
+  const fileStamp = () => {
+    const st = statSync(file, { throwIfNoEntry: false });
+    return st?.isFile() ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+  };
   const readState = () => ({
     guards: [],
     notices: [],
@@ -114,11 +126,13 @@ export const openEditProtection = (
     ...(existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}),
   });
   let state = readState();
+  let lastStamp = fileStamp();
   const save = () => {
     mkdirSync(folder, { recursive: true });
     withFileLockSync(file, () => {
       atomicWriteSync(file, JSON.stringify(state));
     });
+    lastStamp = fileStamp();
   };
   const acknowledge = () => {
     const last = state.notices?.at(-1);
@@ -199,7 +213,7 @@ export const openEditProtection = (
       save();
     },
     protect(base, data, actor) {
-      const edited = changes(base, data, [], orderedRows);
+      const edited = changes(base, data, [], mergeMode);
       const prefix = (a, b) => a.every((v, i) => b[i] === v);
       state.guards = state.guards.flatMap((g) => {
         const related = edited.filter((e) => overlapping(g.path, e.path));
@@ -243,8 +257,12 @@ export const openEditProtection = (
       });
       return out;
     },
+    stamp: fileStamp,
     reload() {
-      if (existsSync(file)) state = readState();
+      const nextStamp = fileStamp();
+      if (nextStamp === lastStamp) return;
+      lastStamp = nextStamp;
+      if (nextStamp !== "missing") state = readState();
     },
     reset(version, data) {
       state.guards =
@@ -265,7 +283,7 @@ export const resetProtectedFiles = (project, names) => {
     const content = existsSync(join(project, rel)) ? readFileSync(join(project, rel)) : null;
     let data;
     try {
-      data = content ? JSON.parse(content.toString("utf8")) : undefined;
+      data = content ? parseFileJson(content.toString("utf8")) : undefined;
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
     }
@@ -296,7 +314,7 @@ export const warnProtectedEdits = (project) => {
       ];
       const labels = (notice.retained ?? []).map((p) => formatProtectedPointer(p, candidateDocs));
       console.error(
-        `Studio retained human edits in ${notice.file}: ${labels.join(", ")}. Read the file again; use collab read/write to intentionally revise protected fields.`,
+        `Studio retained human edits in ${notice.file}: ${labels.join(", ")}. Continue edits to other files. Use collab read/write if you need to revise these fields.`,
       );
     }
   }

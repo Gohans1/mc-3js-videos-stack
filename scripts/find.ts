@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { FIT_NO, FIT_YES, jevJudge as judgeBy } from "../packages/clip-catalog/jev";
 import { type ShakeName, SHAKES } from "../packages/film-kit/src/handheld";
 import { PRIME_LENSES } from "../packages/film-kit/src/lens";
@@ -53,11 +54,15 @@ import {
   matchesMcPackSource,
   type McAssetItem,
 } from "../packages/mc-assets/src/catalog.ts";
+import type { BiomeEnvironment } from "../packages/mc-assets/src/environment";
+import type { MinecraftRecipe } from "../packages/mc-assets/src/recipes";
 import { readAssetCatalog } from "./openfilm/catalog.mjs";
 import { facePreview } from "./search/face-preview";
 import { faceAliases, faceDetails, faceEntries, faceEntry, type FaceResult, foldFaceWords } from "./search/faces";
 import { openFilmCategory, type OpenFilmLookup, openFilmSearch } from "./search/openfilm";
 import { displayAbout, dualSearchOutput } from "./search/output";
+import { recipeDetails, recipeEntries } from "./search/recipes";
+import { biomeDetails, biomeEntries, particleDetails, particleEntries } from "./search/vanilla-effects";
 import { assetFile, assetKey } from "./semantic/catalog";
 import { EXTERNAL, LOCAL, ROOT, vaultPath } from "./vault.mjs";
 
@@ -73,6 +78,10 @@ export type Entry = {
   note?: string;
   fav?: boolean;
   kitCategory?: string;
+  kitRating?: number;
+  kitDisplayName?: string;
+  kitTags?: string[];
+  kitNote?: string;
   kitBanned?: boolean;
   data?: Detail;
   semantic?: {
@@ -83,6 +92,8 @@ export type Entry = {
   };
 };
 type Detail = {
+  biome?: BiomeEnvironment;
+  recipe?: MinecraftRecipe;
   aliases?: string[];
   format?: string;
   group?: string;
@@ -124,6 +135,10 @@ const isObjectKind = (k: string) => (OBJECT_KINDS as readonly string[]).includes
 
 const USE: Record<string, string> = {
   face: "toon expression, ramp, or manga mark: bun run find --show <face/id>; timeline face.json (core --ref film)",
+  particle: "in src/scene.ts, use mc-assets/particles; bun run find --show particle/<id> for a call and setup",
+  biome: "in src/scene.ts, use mc-assets/environment and mc-assets/sky; bun run find --show biome/<id> for colors and weather",
+  recipe:
+    "in src/scene.ts, use mc-assets/recipes; bun run find --show recipe/<id> for the inputs, result and scene call",
   sound:
     'audio.json sfx[] {"at","name","gain"} | beds[] {"name","from","to","gain","fadeIn","fadeOut"}',
   block:
@@ -248,6 +263,8 @@ const groupOf = (entry: Entry) => String(entry.data?.group ?? entry.cat);
 
 const KIND_WORDS: Record<string, string> = {
   face: "facial expression cartoon toon acting reaction",
+  particle: "minecraft particles",
+  biome: "minecraft biome scenery climate",
   bgm: "music song track score",
   sfx: "sound effect",
   mc: "minecraft sound",
@@ -332,12 +349,23 @@ const CAT_WORDS: Record<string, string> = {
 };
 
 const fieldWords = (x: Entry, withKind = true) => {
-  const head = words(`${x.id} ${x.title}`),
-    cat = words(`${x.cat} ${catLabel(x) === x.cat ? "" : catLabel(x)}`);
+  const head = words(`${x.id} ${x.title} ${x.kitDisplayName ?? ""}`),
+    cat = words(
+      `${x.cat} ${catLabel(x) === x.cat ? "" : catLabel(x)} ${(x.kitTags ?? []).join(" ")}`,
+    );
   const kind = withKind
     ? words(`${x.kind} ${KIND_WORDS[x.kind] ?? ""} ${CAT_WORDS[catKey(x)] ?? ""}`)
     : [];
-  return [...head, ...head, ...head, ...cat, ...cat, ...words(x.about), ...words(foldFaceWords(faceAliases(x).join(" "))), ...kind];
+  return [
+    ...head,
+    ...head,
+    ...head,
+    ...cat,
+    ...cat,
+    ...words(`${x.about} ${x.kitNote ?? ""}`),
+    ...words(foldFaceWords(faceAliases(x).join(" "))),
+    ...kind,
+  ];
 };
 
 export function kindFilter(asked: string[], pool: Entry[]) {
@@ -428,6 +456,9 @@ const KIND_ALIAS: Record<string, string> = Object.fromEntries(
     subtitle: "text",
     typeface: "font",
     expression: "face",
+    particles: "particle",
+    biomes: "biome",
+    recipes: "recipe",
     camera: "anim",
     animation: "anim",
     move: "anim",
@@ -781,12 +812,23 @@ const foldSoundEntries = <T extends Entry>(
     const kitCategory = first.kitBanned
       ? undefined
       : (first.kitCategory ?? takes.find((take) => take.kitCategory)?.kitCategory);
+    const maxRating = first.kitBanned
+      ? 0
+      : Math.max(0, ...takes.map((take) => take.kitRating ?? 0));
+    const kitNote = first.kitNote ?? takes.find((take) => take.kitNote)?.kitNote;
+    const kitDisplayName =
+      first.kitDisplayName ?? takes.find((take) => take.kitDisplayName)?.kitDisplayName;
+    const kitTags = [...new Set(takes.flatMap((take) => take.kitTags ?? []))];
     return {
       ...first,
       takes: Math.max(names.length, ...takes.map((take) => take.takes ?? 1)),
       data: { ...first.data, takes: names },
       ...(takes.some((take) => take.fav) && { fav: true }),
       ...(kitCategory && { kitCategory }),
+      ...(maxRating > 0 && { kitRating: maxRating }),
+      ...(kitDisplayName && { kitDisplayName }),
+      ...(kitTags.length > 0 && { kitTags }),
+      ...(kitNote && { kitNote }),
     };
   });
 
@@ -1297,6 +1339,7 @@ export const allEntries = (
   });
   return [
     ...presetEntries(),
+    ...particleEntries(),
     ...soundEntries([...own, ...vault], fold, duration).map((x) =>
       mine.has(x.id) ? { ...x, src: "this-film" } : x,
     ),
@@ -1311,7 +1354,7 @@ function readPickedSet(filmRoot?: string): Set<string> {
   const p = join(filmRoot, "pack/picks.json");
   if (!existsSync(p)) return out;
   try {
-    const picks = JSON.parse(readFileSync(p, "utf8"));
+    const picks = parseFileJson(readFileSync(p, "utf8"));
     if (!Array.isArray(picks)) return out;
     for (const row of picks) {
       const ns = typeof row?.namespace === "string" ? row.namespace : "";
@@ -1511,7 +1554,9 @@ const line = (x: Entry, lead = "") => {
   const tags = [
     x.fav && "starred",
     x.kitCategory && `kit:${x.kitCategory}`,
+    x.kitRating && `${x.kitRating}/5★`,
     x.kitBanned && "kit:ban",
+    ...(x.kitTags ?? []).map((t) => `#${t}`),
     x.src,
     synth && "made in code",
     x.note,
@@ -1519,12 +1564,17 @@ const line = (x: Entry, lead = "") => {
     .filter(Boolean)
     .join(", ");
   const variantCount = Array.isArray(x.data?.variants) ? x.data.variants.length : 0;
+  const shownTitle =
+    x.kitDisplayName && x.kitDisplayName !== x.title
+      ? `${x.kitDisplayName} (${x.title})`
+      : x.title;
   return [
     `${lead}${x.kind}${x.cat ? `/${x.cat}` : ""}`,
     `${x.id}${(x.takes ?? 1) > 1 ? ` (${x.takes} takes)` : ""}`,
     x.secs ? `${x.secs.toFixed(1)}s` : "",
-    `${x.title}${variantCount > 1 ? ` (+${variantCount - 1} variants)` : ""}${about && about !== x.title ? ` — ${about}` : ""}`,
+    `${shownTitle}${variantCount > 1 ? ` (+${variantCount - 1} variants)` : ""}${about && about !== x.title ? ` — ${about}` : ""}`,
     tags ? `[${tags}]` : "",
+    x.kitNote ? `note: ${x.kitNote}` : "",
   ]
     .filter(Boolean)
     .join("  ");
@@ -1534,7 +1584,19 @@ const POOL = 250;
 const FITS_MAX = 12;
 const LIST_ALL = 200;
 const TIMING = ["transition-ease", "anim-curve"];
-const jevText = (x: Entry) => `${x.kind} ${x.cat}: ${x.title}. ${x.about}`.trim();
+const jevText = (x: Entry) => {
+  const title =
+    x.kitDisplayName && x.kitDisplayName !== x.title
+      ? `${x.kitDisplayName} (${x.title})`
+      : x.title;
+  const extras = [
+    x.kitTags?.length ? `Tags: ${x.kitTags.join(", ")}.` : "",
+    x.kitNote ? `Note: ${x.kitNote}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `${x.kind} ${x.cat}: ${title}. ${x.about}${extras ? ` ${extras}` : ""}`.trim();
+};
 export const jevJudge = (scene: string, pool: Entry[], show: number): Promise<Voted[]> =>
   judgeBy(
     {
@@ -1552,13 +1614,17 @@ const HELP = `Usage: bun run find <words> [options]     (works from a film folde
        bun run find --show <id[,id]>      files/licence, settings, and timeline placement or source adaptation
 
 Finds what a film can name: vault sounds, mocap clips, native/imported transitions, effects, stickers, templates,
-camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, camera eases, and toon faces.
+camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, camera eases, toon faces,
+and vanilla Minecraft particles, biomes, and recipes.
 One line per hit: kind/category  id-to-write  length  title —
 description  [source], then where that id goes in the film's src/timeline and what to try next.
 
 Options:
   --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease; asset (editable source);
                    face: actor expressions, intensity ramps, and manga marks (face/anger, face/ramp, face/mark)
+                   particle: one particle (particle/spawn) or an event (particle/event); --show prints the call
+                   biome: vanilla biomes from the local vault (biome/overworld, biome/the-nether, biome/the-end)
+                   recipe: local vanilla crafting and cooking (opt-in); --show prints ingredients and a scene call
                    3D assets (opt-in): block, item, mob, prop or object (all four; alias 3d); each with /<namespace-or-scope> (block/decor, prop/global)
                    transition, text, look/filter and shape/sticker include native and imported visuals;
                    effect and template select imported visuals (asset/<category> also works)
@@ -1581,7 +1647,9 @@ Options:
                    one (--fav horror). Lists live in favorites/<list>.json, for every film; an answer names the others.
                    When the creator says "use my favourites", add --fav to every search. --favorites, --starred work too
   --kit [cat]      only approved Core Sound Kit sounds (sound-kit/core.json; rows tagged kit:<cat>): all categories or one
-                   (${KIT_CATEGORY_IDS.join(", ")}). Manage with bun run sound:kit or Studio's Audio Kit tab
+                   (${KIT_CATEGORY_IDS.join(", ")}). Manage with bun run sound:kit or Studio's Audio Core Kit sidebar
+  --min-rating <N> only sounds rated at least N stars (0-5) by the creator in sound-kit/core.json; creator notes and ratings
+                   are always shown on sound rows and --show
   --include-banned include sounds marked ban in sound-kit/core.json (excluded from normal sound searches by default)
   --star <id[,id]> star for the creator, when asked (--unstar takes it off); into a named list: --star boom --fav horror
                    (a new name makes the list). An id in several kinds needs --kind
@@ -1649,6 +1717,12 @@ Examples:
   bun run find --show text/in/fade
   bun run find mad --kind face --offline
   bun run find --show face/angry,face/ramp/anger,face/mark/question
+  bun run find smoke --kind particle --offline
+  bun run find --show particle/item,particle/event/block-break
+  bun run find snow --kind biome --offline
+  bun run find --show biome/snowy_plains
+  bun run find "iron ingot" --kind recipe/smelting --offline
+  bun run find --show recipe/wooden_pickaxe
   bun run find --jev --kind mocap "he searches the floor for something hidden"
   bun run find sit --from stand --to sitFloor
   bun run find --show dissolve`;
@@ -1895,6 +1969,10 @@ const OWN: Record<string, string> = {
     "a block/prop model: add blockstate+model JSON to packages/mc-assets/pack/assets/gohans/ and register in packages/mc-assets/src/pack.ts, or custom TypeScript/GLB in src/props/",
   item: "a custom item: add blockstate/model JSON or custom Mesh/GLB helper in src/props/ attached to player.handR",
   mob: "Minecraft entity models are mirrored by mc:mobs; custom animated rigs go in src/props/",
+  particle:
+    'a custom burst in src/scene.ts: use fx.burst or fx.emitter from "mc-assets/particles" to combine spawns, or "film-stage/particles" for a film-specific look',
+  biome:
+    'an authored climate in src/scene.ts: read a base with biomeEnvironment from "mc-assets/environment", then pass it with your overrides to createMinecraftSky and createMinecraftWeather',
   prop: "put reusable TypeScript/GLB props in vault/props/ (Global) or film-only props in src/props/",
 };
 const ownOf = (kind: string) =>
@@ -1922,6 +2000,9 @@ function detail(x: Entry): string[] {
 function details(x: Entry): string[] {
   const face = faceEntry(x);
   if (face) return faceDetails(x, face);
+  if (x.kind === "particle" && typeof x.data?.example === "string") return particleDetails(x);
+  if (x.kind === "biome" && x.data?.biome) return biomeDetails(x.data.biome);
+  if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
   const d = x.data ?? {},
     side = x.kind.split("-")[1] ?? "in";
   const info = assetInfo(x);
@@ -1943,6 +2024,14 @@ function details(x: Entry): string[] {
   if (d.license) out.push(`licence: ${d.license}${licenceUrl ? `  ${licenceUrl}` : ""}`);
   if (d.licenseUrl && d.url && d.url !== d.licenseUrl) out.push(`source: ${d.url}`);
   if (SOUND.includes(x.kind)) {
+    if (x.kitDisplayName) out.push(`display name: ${x.kitDisplayName}`);
+    if (x.kitCategory || x.kitRating) {
+      out.push(
+        `core kit: ${[x.kitCategory, x.kitRating ? `${x.kitRating}/5★` : ""].filter(Boolean).join(" · ")}`,
+      );
+    }
+    if (x.kitTags?.length) out.push(`creator tags: ${x.kitTags.join(", ")}`);
+    if (x.kitNote) out.push(`creator note: ${x.kitNote}`);
     const takes = d.takes ?? [];
     if (takes.length > 1)
       out.push(`takes: ${takes.join(", ")} (vary a repeated sound across them)`);
@@ -2452,6 +2541,7 @@ const OPTIONS: Record<string, string | null> = {
   "--provider": "--provider auto|gemini|openrouter",
   "--fav": null,
   "--kit": null,
+  "--min-rating": "--min-rating 4",
   "--include-banned": null,
   "--star": "--star dissolve",
   "--unstar": "--unstar dissolve",
@@ -2544,6 +2634,8 @@ const OPTION_ALIAS: Record<string, string> = {
   "--stars": "--fav",
   "--liked": "--fav",
   "--core-kit": "--kit",
+  "--min-stars": "--min-rating",
+  "--min-star": "--min-rating",
   "--unrenderable": "--broken",
 };
 const isOption = (a: string) => /^--?[a-z]/i.test(a);
@@ -2900,6 +2992,42 @@ export async function run(
     const b = k.split("/")[0]!;
     return KIND_ALIAS[stem(b)] ?? b;
   };
+  const selectedIds = ["--show", "--star", "--unstar"].flatMap((flag) => list(set.get(flag)) ?? []);
+  const requiresBiomes =
+    asked?.some((k) => resolveKindBase(k) === "biome") ||
+    selectedIds.some((id) => /^biome\//i.test(id));
+  let biomes: Entry[] = [];
+  if (!given && (requiresBiomes || !asked)) {
+    const archive = join(resolvedVault, "jar/client_assets.zip");
+    try {
+      biomes = await biomeEntries(archive);
+    } catch (err) {
+      const message = `Could not index biomes in ${archive}: ${err instanceof Error ? err.message : err}. Run bun run setup:vault.`;
+      if (requiresBiomes) throw new FindError(message);
+      notes.push(message);
+    }
+    if (requiresBiomes && !biomes.length)
+      throw new FindError(`No vanilla biome definitions in ${archive}. Run bun run setup:vault.`);
+  }
+  const recipeId = (id: string) => /^recipe\//i.test(id);
+  const requiresRecipes =
+    asked?.some((k) => resolveKindBase(k) === "recipe") || selectedIds.some(recipeId);
+  const hasSavedRecipes =
+    !asked && set.has("--fav") && stars.shown().effects.some((id) => id.startsWith("recipe:"));
+  let recipes: Entry[] = [];
+  if (!given && (requiresRecipes || hasSavedRecipes)) {
+    const archive = join(resolvedVault, "jar/client_assets.zip");
+    try {
+      recipes = await recipeEntries(archive);
+    } catch (err) {
+      const message = `Could not index recipes in ${archive}: ${err instanceof Error ? err.message : err}. Run bun run setup:vault.`;
+      if (requiresRecipes) throw new FindError(message);
+      notes.push(message);
+    }
+    if (requiresRecipes && !recipes.length)
+      throw new FindError(`No supported vanilla recipes in ${archive}. Run bun run setup:vault.`);
+  }
+  const localEntries = (fold: boolean) => [...allEntries(fold), ...biomes, ...recipes];
   const wantsObjects =
     Boolean(
       asked?.some((k) => {
@@ -2919,28 +3047,54 @@ export async function run(
     throw new FindError(
       "--variants and --broken apply only to 3D object kinds (block, item, mob, prop, object)",
     );
-  if ((set.has("--kit") || set.has("--include-banned")) && wantsObjects && !wantsNonObjects)
+  if (
+    (set.has("--kit") || set.has("--min-rating") || set.has("--include-banned")) &&
+    wantsObjects &&
+    !wantsNonObjects
+  )
     throw new FindError(
-      `${set.has("--kit") ? "--kit" : "--include-banned"} filters sounds only; 3D object kinds (block, item, mob, prop, object) have none`,
+      `${set.has("--kit") ? "--kit" : set.has("--min-rating") ? "--min-rating" : "--include-banned"} filters sounds only; 3D object kinds (block, item, mob, prop, object) have none`,
     );
+  const rawMinRating = set.get("--min-rating");
+  let minRating: number | undefined;
+  if (rawMinRating !== undefined) {
+    if (!/^[0-5]$/.test(rawMinRating.trim())) {
+      throw new FindError(`--min-rating must be an integer from 0 to 5, got "${rawMinRating}"`);
+    }
+    minRating = Number(rawMinRating.trim());
+  }
   const kitState = soundKit.shown();
-  const kitCoreMap = new Map<string, string>();
-  const kitBannedSet = new Set<string>();
+  const kitItemMap = new Map<string, (typeof kitState.items)[string]>();
   for (const item of Object.values(kitState.items)) {
-    if (item.status === "core") kitCoreMap.set(item.id, item.category);
-    else if (item.status === "ban") kitBannedSet.add(item.id);
+    kitItemMap.set(item.id, item);
   }
   const applySoundKit = (xs: Entry[], includeBanned = set.has("--include-banned")) => {
     const out: Entry[] = [];
     for (const x of xs) {
       if (SOUND.includes(x.kind)) {
-        const banned = kitBannedSet.has(x.id);
+        const ki = kitItemMap.get(x.id);
+        const banned = ki?.status === "ban";
         if (banned && !includeBanned) continue;
-        const kc = kitCoreMap.get(x.id);
-        if ((kc && x.kitCategory !== kc) || (banned && !x.kitBanned)) {
+        const kc = ki?.status === "core" ? ki.category : undefined;
+        const kr = !banned && ki && (ki.rating ?? 0) > 0 ? ki.rating : undefined;
+        const kdn = ki?.displayName?.trim() || undefined;
+        const kt = ki?.tags?.length ? ki.tags : undefined;
+        const kn = ki?.note?.trim() || undefined;
+        if (
+          (kc && x.kitCategory !== kc) ||
+          (kr !== undefined && x.kitRating !== kr) ||
+          (kdn && x.kitDisplayName !== kdn) ||
+          (kt && JSON.stringify(x.kitTags ?? []) !== JSON.stringify(kt)) ||
+          (kn && x.kitNote !== kn) ||
+          (banned && !x.kitBanned)
+        ) {
           out.push({
             ...x,
             ...(kc ? { kitCategory: kc } : {}),
+            ...(kr !== undefined ? { kitRating: kr } : {}),
+            ...(kdn ? { kitDisplayName: kdn } : {}),
+            ...(kt ? { kitTags: kt } : {}),
+            ...(kn ? { kitNote: kn } : {}),
             ...(banned ? { kitBanned: true } : {}),
           });
         } else {
@@ -2953,14 +3107,14 @@ export async function run(
     return out;
   };
   const entriesOf = (fold = false, includeBanned = set.has("--include-banned")) =>
-    applySoundKit(markStarred(given ?? allEntries(fold), stars.shown()), includeBanned);
+    applySoundKit(markStarred(given ?? localEntries(fold), stars.shown()), includeBanned);
   const poolOf = async (fold = false, includeBanned = set.has("--include-banned")) => {
     if (given) return applySoundKit(markStarred(given, stars.shown()), includeBanned);
     if (wantsObjects && !wantsNonObjects)
       return applySoundKit(markStarred(await loadObjects(), stars.shown()), includeBanned);
     if (wantsObjects && wantsNonObjects)
       return applySoundKit(
-        markStarred([...allEntries(fold), ...(await loadObjects())], stars.shown()),
+        markStarred([...localEntries(fold), ...(await loadObjects())], stars.shown()),
         includeBanned,
       );
     if (
@@ -2969,10 +3123,10 @@ export async function run(
       stars.shown().effects.some((id) => /^(?:block|item|mob|prop):/i.test(id))
     )
       return applySoundKit(
-        markStarred([...allEntries(fold), ...(await loadObjects())], stars.shown()),
+        markStarred([...localEntries(fold), ...(await loadObjects())], stars.shown()),
         includeBanned,
       );
-    return applySoundKit(markStarred(allEntries(fold), stars.shown()), includeBanned);
+    return entriesOf(fold, includeBanned);
   };
   const useKit = set.has("--kit"),
     kitCat = set.get("--kit") ?? "all",
@@ -3159,9 +3313,14 @@ export async function run(
           : `--jev over ${clipCats.join(",")} filters mocap clips by the body; ask the other kinds in a call of their own`,
       );
     }
-    const soundOnly = ["--origin", "--license", "--edition", "--kit", "--include-banned"].filter(
-      (o) => set.has(o),
-    );
+    const soundOnly = [
+      "--origin",
+      "--license",
+      "--edition",
+      "--kit",
+      "--min-rating",
+      "--include-banned",
+    ].filter((o) => set.has(o));
     if (soundOnly.length)
       throw new FindError(
         `${soundOnly.join(" ")} filter${soundOnly.length > 1 ? "" : "s"} sounds; mocap clips have none: drop ${soundOnly.length > 1 ? "them" : "it"} (clips filter by --source and --dur)`,
@@ -3265,8 +3424,8 @@ export async function run(
     !query &&
     !kinds &&
     !sources &&
-    !["--origin", "--edition", "--license", "--dur", "--fav", "--kit", "--group"].some((o) =>
-      set.has(o),
+    !["--origin", "--edition", "--license", "--dur", "--fav", "--kit", "--min-rating", "--group"].some(
+      (o) => set.has(o),
     )
   ) {
     if (argv.length)
@@ -3349,9 +3508,13 @@ export async function run(
       (!dur || inRange(x.secs, dur)),
   );
   const favFiltered = fav ? unstarred.filter((x) => x.fav) : unstarred;
-  const entries = useKit
+  const kitFiltered = useKit
     ? favFiltered.filter((x) => x.kitCategory && (kitCat === "all" || x.kitCategory === kitCat))
     : favFiltered;
+  const entries =
+    minRating !== undefined
+      ? kitFiltered.filter((x) => SOUND.includes(x.kind) && (x.kitRating ?? 0) >= minRating)
+      : kitFiltered;
   const filter = [
     group && `--group ${qArg(group)}`,
     sources && `--source ${sources.join(",")}`,
@@ -3361,6 +3524,7 @@ export async function run(
     dur && `--dur ${set.get("--dur")}`,
     fav && favArg,
     useKit && kitArg,
+    minRating !== undefined && `--min-rating ${minRating}`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -3442,9 +3606,13 @@ export async function run(
     set.has("--broken") || !wantsObjects
       ? rawCandidates
       : rawCandidates.filter((x) => x.data?.renderable !== false);
-  const inKinds = foldSoundEntries(
+  const rawInKinds = foldSoundEntries(
     !set.has("--variants") && wantsObjects ? foldObjectEntries(candidates) : candidates,
   );
+  const inKinds =
+    !query && (useKit || minRating !== undefined)
+      ? rawInKinds.toSorted((a, b) => (b.kitRating ?? 0) - (a.kitRating ?? 0))
+      : rawInKinds;
   const candidateSounds = groupBy(
     candidates.filter((x) => SOUND.includes(x.kind)),
     (x) => soundKey(x),
@@ -3456,7 +3624,7 @@ export async function run(
   }
   const readAs = (text: string) => asRead(kf?.read, text);
   const kindNames = kinds?.map((k) => k.split("/")[0]!);
-  const narrowing = `${sources ? ` --source ${sources.join(",")}` : ""}${group ? ` --group ${qArg(group)}` : ""}${origin ? ` --origin ${origin}` : ""}${edition ? ` --edition ${edition}` : ""}${license ? ` --license ${license}` : ""}${dur ? ` --dur ${set.get("--dur")}` : ""}${fav ? ` ${favArg}` : ""}${useKit ? ` ${kitArg}` : ""}${set.has("--include-banned") ? " --include-banned" : ""}`;
+  const narrowing = `${sources ? ` --source ${sources.join(",")}` : ""}${group ? ` --group ${qArg(group)}` : ""}${origin ? ` --origin ${origin}` : ""}${edition ? ` --edition ${edition}` : ""}${license ? ` --license ${license}` : ""}${dur ? ` --dur ${set.get("--dur")}` : ""}${fav ? ` ${favArg}` : ""}${useKit ? ` ${kitArg}` : ""}${minRating !== undefined ? ` --min-rating ${minRating}` : ""}${set.has("--include-banned") ? " --include-banned" : ""}`;
   const filters = `${kinds ? ` --kind ${qArg(kinds.join(","))}` : ""}${narrowing}${set.has("--variants") ? " --variants" : ""}${set.has("--broken") ? " --broken" : ""}`;
   const filtersFor = (xs: Entry[], terse = false, familyMembers = candidateSounds) => {
     const members = xs.flatMap((x) =>

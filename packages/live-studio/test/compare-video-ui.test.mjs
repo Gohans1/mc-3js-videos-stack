@@ -96,15 +96,18 @@ import { get, set, setPref } from "/core/store.ts";
 import { attachInk, drawInk, inkMarks, setInk } from "/notes/ink.ts";
 import {
   cancelNote,
+  changeNote,
   drawnNotes,
   drawPins,
   editOldNote,
   ensureNote,
   flushNotes,
+  goToNote,
   loadNotes,
   nowPicture,
   openNote,
   openNoteInCompareVideo,
+  removeNote,
   returnFromNote,
   saveNote,
   setDraft,
@@ -117,15 +120,17 @@ import {
   handleCompareVideoError,
   loadCompareVideos,
   probeCompareVideoPath,
+  retryCompareVideo,
   selectCompareVideo,
   setCompareVideoAudio,
   setCompareVideoMode,
   syncCompareVideoElement,
   toggleCompareVideoMode,
 } from "/picture/compare-video.ts";
+import { staleFilmView } from "/picture/filmcam.ts";
 import { flyFree, setFree } from "/picture/freecam.ts";
 import { attachPicture, fit } from "/picture/pointer.ts";
-import { render, renderFilmFrame } from "/picture/render.ts";
+import { readSceneFrame, render, renderFilmFrame } from "/picture/render.ts";
 import { seek, setPlaying, shuttleOn, tick } from "/playback/transport.ts";
 import { Settings } from "/shell/Settings.tsx";
 import { Transport } from "/shell/Transport.tsx";
@@ -262,12 +267,18 @@ window.__CMP_TEST__ = {
   shuttleOn,
   tick,
   drawPins,
+  readSceneFrame,
+  renderFilmFrame,
   drawInk: () => drawInk(drawnNotes),
   inkMarks: () => inkMarks,
   setInk,
   nowPicture,
+  staleFilmView,
+  changeNote,
   ensureNote,
   editOldNote,
+  goToNote,
+  removeNote,
   openNote,
   openNoteInCompareVideo,
   returnFromNote,
@@ -281,6 +292,7 @@ window.__CMP_TEST__ = {
   handleCompareVideoError,
   loadCompareVideos,
   probeCompareVideoPath,
+  retryCompareVideo,
   selectCompareVideo,
   setCompareVideoAudio,
   setCompareVideoMode,
@@ -522,6 +534,861 @@ beforeEach(async () => {
 afterEach(async () => {
   expect(await page.evaluate("window.errors")).toEqual([]);
 });
+
+test.each(["video", "proof", "retry"])(
+  "an explicit Compare selection wins over a pending recorded-video lookup (%s)",
+  async (target) => {
+    const path = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const a = "renders/reference/v1_sbs.mp4";
+    const b = "renders/draft_video.mp4";
+    const original = window.fetch;
+    const data = await original("/api/compare-videos").then((response) => response.json());
+    const catalog = u.get().compareCatalog;
+    const previous = u.get().compareVideo;
+    const reply = Promise.withResolvers();
+    window.fetch = (url, options) =>
+      url === "/api/compare-videos" ? reply.promise : original(url, options);
+    try {
+      const target = ${JSON.stringify(target)};
+      u.setCompareVideoMode(true, b);
+      u.set({ compareCatalog: { ...catalog, status: "loading", videos: catalog.videos.filter((v) => v.path !== a) } });
+      let refreshing;
+      if (target === "proof") u.goToNote({ id: "recorded-proof", text: "Original proof", t: 0.6,
+        compareVideo: { path: a, category: "compare", layout: "hstack" } }, true, "before");
+      else if (target === "retry") {
+        u.set({ compareVideo: { status: "error", path: a, error: "Unavailable" } });
+        refreshing = u.retryCompareVideo();
+      }
+      else {
+        u.setCompareVideoMode(true, a);
+        refreshing = u.loadCompareVideos();
+      }
+      u.selectCompareVideo(b);
+      const video = u.S.el.compareVideo;
+      const load = video.load;
+      let reloads = 0;
+      if (target === "retry") video.load = () => { reloads++; };
+      try {
+        reply.resolve(Response.json(data));
+        await refreshing;
+        const deadline = performance.now() + 2500;
+        while (u.get().compareCatalog.status !== "ready" && performance.now() < deadline) {
+          await new Promise((done) => setTimeout(done, 10));
+        }
+        return { path: u.get().compareVideo.path, status: u.get().compareCatalog.status, reloads };
+      } finally {
+        video.load = load;
+      }
+    } finally {
+      window.fetch = original;
+      u.setCompareVideoMode(false);
+      u.set({ compareCatalog: catalog, compareVideo: previous });
+    }
+  })()`);
+    expect(path).toEqual({ path: "renders/draft_video.mp4", status: "ready", reloads: 0 });
+  },
+);
+
+test("a permanent rejection keeps the local note and lets another desktop note send", async () => {
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const original = window.fetch;
+    const submitted = [];
+    const notes = ["first", "second"].map((id) => ({ note: { id, t: 1, text: id } }));
+    localStorage.setItem("unsentNotes", JSON.stringify(notes));
+    window.fetch = async (url, init) => {
+      if (url !== "/api/notes" || init?.method !== "POST") return original(url, init);
+      const { note } = JSON.parse(init.body);
+      submitted.push(note.id);
+      return note.id === "first" ? new Response(null, { status: 400 }) : Response.json({ ok: true });
+    };
+    try {
+      const flushing = u.flushNotes();
+      await Promise.race([flushing, new Promise((done) => setTimeout(done, 100))]);
+      await u.flushNotes();
+      return { submitted, kept: JSON.parse(localStorage.getItem("unsentNotes") ?? "[]"), saved: u.get().saved };
+    } finally {
+      localStorage.removeItem("unsentNotes");
+      await u.flushNotes();
+      window.fetch = original;
+    }
+  })()`);
+  expect(result.submitted).toEqual(["first", "second"]);
+  expect(result.kept).toHaveLength(1);
+  expect(result.kept[0].note.text).toBe("first");
+  expect(result.saved).toBe("pending");
+});
+
+test.each(["before", "after", "corrected after Undo"])(
+  "deleting and restoring a note preserves the latest draft (%s)",
+  async (timing) => {
+    const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const note = { id: "rejectededit", t: 0.5, time: "0:00.5", shot: 0, text: "Original text" };
+    const original = window.fetch;
+    const posted = [];
+    const sent = Promise.withResolvers();
+    const reject = Promise.withResolvers();
+    const timing = ${JSON.stringify(timing)};
+    const corrected = timing === "corrected after Undo";
+    const beforeRejection = timing !== "after";
+    if (!beforeRejection) reject.resolve();
+    let current = note;
+    window.fetch = async (url, init) => {
+      if (url === "/api/notes") return Response.json(current ? [current] : []);
+      if (url === "/api/notes/" + note.id) {
+        const body = JSON.parse(init.body);
+        posted.push(body);
+        if (body.remove || body.restore) {
+          current = body.remove ? null : note;
+          return Response.json({ ok: true });
+        }
+        if (body.text === "Corrected edit") {
+          current = { ...current, text: body.text };
+          return Response.json({ ok: true });
+        }
+        sent.resolve();
+        await reject.promise;
+        return new Response(null, { status: 413 });
+      }
+      return original(url, init);
+    };
+    try {
+      await u.loadNotes();
+      await u.editOldNote(u.get().notes[0]);
+      u.setDraft("Rejected edit");
+      await u.saveNote();
+      const flushing = u.flushNotes();
+      await (beforeRejection ? sent.promise : flushing);
+      u.removeNote(u.get().notes[0]);
+      if (!corrected) {
+        reject.resolve();
+        await flushing;
+      }
+      const done = () => !current && !u.get().notes.length;
+      const deadline = performance.now() + 2500;
+      const undo = () => [...document.querySelectorAll('[data-slot="toast"]')]
+        .find((el) => el.textContent.includes("deleted"))?.querySelector('[data-slot="toast-action"]');
+      while (((!corrected && !done()) || !undo()) && performance.now() < deadline) {
+        await new Promise((wake) => setTimeout(wake, 10));
+      }
+      const removed = !u.get().notes.length;
+      undo()?.click();
+      if (corrected) {
+        await u.editOldNote(u.get().notes[0]);
+        u.setDraft("Corrected edit");
+        await u.saveNote();
+        reject.resolve();
+        await flushing;
+        while (u.get().saved !== null && performance.now() < deadline) {
+          await new Promise((wake) => setTimeout(wake, 10));
+        }
+      }
+      await new Promise((wake) => setTimeout(wake, 0));
+      await u.loadNotes();
+      return { removed, posted, server: current?.text, draft: u.get().notes[0]?.text };
+    } finally {
+      reject.resolve();
+      window.fetch = original;
+      localStorage.removeItem("unsentEdits");
+      await u.flushNotes();
+      await u.loadNotes();
+    }
+  })()`);
+    const corrected = timing === "corrected after Undo";
+    const posted = [{ text: "Rejected edit" }, { remove: true }, { restore: true }];
+    if (corrected) posted.push({ text: "Corrected edit" });
+    expect(result).toEqual({
+      removed: true,
+      posted,
+      server: corrected ? "Corrected edit" : "Original text",
+      draft: corrected ? "Corrected edit" : "Rejected edit",
+    });
+  },
+);
+
+test.each(["older read", "rejected edit", "pending rejection"])(
+  "desktop notes reconcile the latest text (%s)",
+  async (scenario) => {
+    const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const old = { id: "orderednote", t: 0.5, time: "0:00.5", shot: 0, text: "Before" };
+    const olderRead = ${JSON.stringify(scenario)} === "older read";
+    const pendingRejection = ${JSON.stringify(scenario)} === "pending rejection";
+    const gate = Promise.withResolvers();
+    const sent = Promise.withResolvers();
+    const reject = Promise.withResolvers();
+    if (!pendingRejection) reject.resolve();
+    const original = window.fetch;
+    const writes = [];
+    let current = old;
+    let delay = false;
+    window.fetch = async (url, init) => {
+      if (url === "/api/notes") {
+        if (delay) { delay = false; return gate.promise; }
+        return Response.json([current]);
+      }
+      if (url === "/api/notes/" + old.id && init?.method === "POST") {
+        const body = JSON.parse(init.body);
+        writes.push(body);
+        if (body.text === "Rejected text") {
+          sent.resolve();
+          await reject.promise;
+          return new Response(null, { status: 413 });
+        }
+        current = { ...current, ...body };
+        return Response.json({ ok: true });
+      }
+      return original(url, init);
+    };
+    const write = async (text) => {
+      await u.editOldNote(u.get().notes[0]);
+      u.setDraft(text);
+      await u.saveNote();
+      await u.flushNotes();
+    };
+    try {
+      await u.loadNotes();
+      if (olderRead) {
+        delay = true;
+        const read = u.loadNotes();
+        await write("Latest text");
+        gate.resolve(Response.json([old]));
+        await read;
+      } else {
+        const rejected = write("Rejected text");
+        await (pendingRejection ? sent.promise : rejected);
+        u.changeNote(old.id, { remember: "all" });
+        await write("Latest text");
+        reject.resolve();
+        await rejected;
+      }
+      return { writes, disk: current.text, local: u.get().notes[0]?.text, status: u.get().saved };
+    } finally {
+      gate.resolve(Response.json([old]));
+      reject.resolve();
+      localStorage.removeItem("unsentEdits");
+      await u.flushNotes();
+      window.fetch = original;
+      await u.loadNotes();
+    }
+  })()`);
+    const writes =
+      scenario === "older read"
+        ? [{ text: "Latest text" }]
+        : [{ text: "Rejected text" }, { remember: "all" }, { text: "Latest text" }];
+    expect(result).toEqual({ writes, disk: "Latest text", local: "Latest text", status: null });
+  },
+);
+
+test.each(["before", "after"])(
+  "a correction submitted %s a reply rejection reaches the server",
+  async (timing) => {
+    const result = await page.evaluate(`(async () => {
+      const u = window.__CMP_TEST__;
+      const id = "correctedreply" + ${JSON.stringify(timing)};
+      const endpoint = "/api/notes/" + id;
+      const real = window.fetch;
+      const json = (body) => ({
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      });
+      const note = { id, t: 0.5, time: "0:00.5", shot: 0, text: "Original text" };
+      if (!(await real("/api/notes", json({note}))).ok) throw Error("Fixture note failed");
+      await u.loadNotes();
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const statuses = [];
+      window.fetch = async (url, init) => {
+        if (url !== endpoint) return real(url, init);
+        if (JSON.parse(init.body).again === "Rejected reply") {
+          entered.resolve();
+          await release.promise;
+          statuses.push(413);
+          return new Response(null, { status: 413 });
+        }
+        const response = await real(url, init);
+        statuses.push(response.status);
+        return response;
+      };
+      const until = async (ready) => {
+        const deadline = performance.now() + 2500;
+        while (!ready() && performance.now() < deadline)
+          await new Promise((wake) => setTimeout(wake, 10));
+      };
+      try {
+        u.changeNote(id, { again: "Rejected reply" });
+        await entered.promise;
+        if (${JSON.stringify(timing)} === "after") {
+          release.resolve();
+          await until(() => u.get().saved === "pending");
+        }
+        u.changeNote(id, { again: "Corrected reply" });
+        release.resolve();
+        await until(() => u.get().saved !== "busy");
+        const saved = (await real("/api/notes").then((res) => res.json())).find((note) => note.id === id);
+        return { statuses, replies: saved.asks?.map((ask) => ask.text), status: u.get().saved };
+      } finally {
+        release.resolve();
+        window.fetch = real;
+        await real(endpoint, json({ remove: true }));
+        await u.loadNotes();
+      }
+    })()`);
+    expect(result).toEqual({ statuses: [413, 200], replies: ["Corrected reply"], status: null });
+  },
+);
+
+test("Undo displays an unsent note once while creation is still in flight", async () => {
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const id = "undounsentcreation";
+    const note = { id, t: 0.5, time: "0:00.5", shot: 0, text: "Saved while offline" };
+    localStorage.setItem("unsentNotes", JSON.stringify([{note}]));
+    const real = window.fetch;
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    window.fetch = async (url, init) => {
+      if (url === "/api/notes" && init?.method === "POST" && JSON.parse(init.body).note?.id === id) {
+        entered.resolve();
+        await release.promise;
+      }
+      return real(url, init);
+    };
+    const pending = u.flushNotes();
+    const disk = async () => (await real("/api/notes").then((res) => res.json()))
+      .filter((note) => note.id === id).map((note) => note.text);
+    try {
+      await entered.promise;
+      await u.loadNotes();
+      u.removeNote(u.get().notes.find((note) => note.id === id));
+      const undo = () => [...document.querySelectorAll('[data-slot="toast"]')]
+        .find((el) => el.textContent.includes("deleted"))?.querySelector('[data-slot="toast-action"]');
+      const deadline = performance.now() + 2500;
+      while (!undo() && performance.now() < deadline) await new Promise((wake) => setTimeout(wake, 10));
+      undo()?.click();
+      await u.loadNotes();
+      const shown = u.get().notes.filter((note) => note.id === id).map((note) => note.text);
+      const before = await disk();
+      release.resolve();
+      await pending;
+      return { shown, before, saved: await disk() };
+    } finally {
+      release.resolve();
+      await pending;
+      window.fetch = real;
+      await real("/api/notes/" + id, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ remove: true }),
+      });
+      await u.loadNotes();
+    }
+  })()`);
+  expect(result).toEqual({
+    shown: ["Saved while offline"],
+    before: [],
+    saved: ["Saved while offline"],
+  });
+});
+
+test("deleting and undoing a stale note view preserves another editor's newer text", async () => {
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const id = "concurrentundo";
+    const endpoint = "/api/notes/" + id;
+    const post = (url, body) => fetch(url, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const note = { id, t: 0.5, time: "0:00.5", shot: 0, text: "Initial text" };
+    if (!(await post("/api/notes", { note })).ok) throw Error("Fixture note failed");
+    await u.loadNotes();
+    try {
+      if (!(await post(endpoint, { text: "New text from another editor" })).ok)
+        throw Error("Second editor could not save");
+      const shown = u.get().notes.find((entry) => entry.id === id);
+      u.removeNote(shown);
+      const deadline = performance.now() + 2500;
+      const wait = () => new Promise((wake) => setTimeout(wake, 10));
+      const undo = () => [...document.querySelectorAll('[data-slot="toast"]')]
+        .find((el) => el.textContent.includes("deleted"))?.querySelector('[data-slot="toast-action"]');
+      while ((!undo() || u.get().saved !== null) && performance.now() < deadline) await wait();
+      undo()?.click();
+      while (u.get().saved !== null && performance.now() < deadline) await wait();
+      const saved = (await fetch("/api/notes").then((res) => res.json())).find((entry) => entry.id === id);
+      return { shown: shown.text, saved: saved?.text, prior: saved?.edits?.map((edit) => edit.was) };
+    } finally {
+      await post(endpoint, { remove: true });
+      await u.loadNotes();
+    }
+  })()`);
+  expect(result).toEqual({
+    shown: "Initial text",
+    saved: "New text from another editor",
+    prior: ["Initial text"],
+  });
+});
+
+test.each(["before", "after", "with queued edits"])(
+  "Undo %s a saved reply preserves its single copy and the order of edits",
+  async (timing) => {
+    const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const id = "replynote" + ${JSON.stringify(timing)}.replaceAll(" ", "");
+    const original = window.fetch;
+    const post = (url, body) => original(url, { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const endpoint = "/api/notes/" + id;
+    const start = await post("/api/notes", { note: { id, text: "Review note", t: 0.5, time: "0:00.5", shot: 0 } });
+    if (!start.ok) throw Error("Could not prepare the note");
+    await u.loadNotes();
+    const acceptedReply = Promise.withResolvers();
+    const responseHeld = Promise.withResolvers();
+    const deleted = Promise.withResolvers();
+    const restored = Promise.withResolvers();
+    const ops = [];
+    const timing = ${JSON.stringify(timing)};
+    const queuedEdits = timing === "with queued edits";
+    const current = () => u.get().notes.find((note) => note.id === id);
+    window.fetch = async (url, init) => {
+      if (url !== endpoint || init?.method !== "POST") return original(url, init);
+      const op = JSON.parse(init.body);
+      ops.push(op);
+      const response = await original(url, init);
+      if (!response.ok) throw Error("Actual Notes API rejected " + JSON.stringify(op));
+      if (op.again && ops.length === 1) {
+        acceptedReply.resolve();
+        await responseHeld.promise;
+      }
+      if (op.remove) deleted.resolve();
+      if (op.restore) restored.resolve();
+      return response;
+    };
+    try {
+      u.changeNote(id, { again: "Keep this reply once" });
+      await acceptedReply.promise;
+      if (queuedEdits) {
+        await u.editOldNote(current());
+        u.setDraft("Edit queued before deletion");
+        await u.saveNote();
+      }
+      u.removeNote(current());
+      if (timing === "after") {
+        responseHeld.resolve();
+        await deleted.promise;
+      }
+      const deadline = performance.now() + 2500;
+      const undo = () => [...document.querySelectorAll('[data-slot="toast"]')]
+        .find((el) => el.textContent.includes("deleted"))?.querySelector('[data-slot="toast-action"]');
+      while (!undo() && performance.now() < deadline) await new Promise((wake) => setTimeout(wake, 10));
+      undo()?.click();
+      if (queuedEdits) {
+        await u.editOldNote(current());
+        u.setDraft("Latest edit entered after Undo");
+        await u.saveNote();
+      }
+      responseHeld.resolve();
+      await restored.promise;
+      while (u.get().saved !== null && performance.now() < deadline) await new Promise((wake) => setTimeout(wake, 10));
+      const notes = await original("/api/notes").then((response) => response.json());
+      const saved = notes.find((note) => note.id === id);
+      return { ops, text: saved?.text, replies: saved?.asks?.map((ask) => ask.text) };
+    } finally {
+      responseHeld.resolve();
+      window.fetch = original;
+      await post(endpoint, { remove: true });
+      await u.loadNotes();
+    }
+  })()`);
+    const ops = [{ again: "Keep this reply once" }, { remove: true }, { restore: true }];
+    if (timing === "with queued edits") {
+      ops.push({ text: "Edit queued before deletion" }, { text: "Latest edit entered after Undo" });
+    }
+    expect(result).toEqual({
+      ops,
+      text: timing === "with queued edits" ? "Latest edit entered after Undo" : "Review note",
+      replies: ["Keep this reply once"],
+    });
+  },
+);
+
+test.each(["response lost", "reload before write", "reload after write"])(
+  "a reply survives one interruption and remains distinct from an identical later reply (%s)",
+  async (interruption) => {
+    const id = "replyreceipt" + interruption.replaceAll(" ", "");
+    try {
+      const before = await page.evaluate(`(async () => {
+        const u = window.__CMP_TEST__;
+        const id = ${JSON.stringify(id)};
+        const situation = ${JSON.stringify(interruption)};
+        const original = window.fetch;
+        const endpoint = "/api/notes/" + id;
+        const reply = "Keep each intentionally sent reply";
+        const start = await original("/api/notes", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ note: { id, text: "Original text", t: 0.5, time: "0:00.5", shot: 0 } }),
+        });
+        if (!start.ok) throw Error("Could not prepare the note");
+        await u.loadNotes();
+        const held = Promise.withResolvers();
+        const current = () => u.get().notes.find((note) => note.id === id);
+        let interrupted = false;
+        window.fetch = async (url, init) => {
+          if (url !== endpoint || !JSON.parse(init.body ?? "{}").again || interrupted)
+            return original(url, init);
+          interrupted = true;
+          if (situation !== "reload before write") {
+            const response = await original(url, init);
+            if (!response.ok) throw Error("Could not send reply");
+          }
+          held.resolve();
+          if (situation === "response lost") throw TypeError("Response lost");
+          return new Promise(() => {});
+        };
+        u.changeNote(id, { again: reply });
+        await held.promise;
+        const deadline = performance.now() + 2500;
+        const poll = () => new Promise((wake) => setTimeout(wake, 10));
+        if (situation === "response lost") {
+          while (u.get().saved !== "fail" && performance.now() < deadline) await poll();
+          await u.loadNotes();
+          const displayed = current()?.asks?.length;
+          await u.flushNotes();
+          while (u.get().saved !== null && performance.now() < deadline) await poll();
+          window.fetch = original;
+          return { displayed };
+        }
+        await u.editOldNote(current());
+        u.setDraft("Locally saved text after Undo");
+        await u.saveNote();
+        u.removeNote(current());
+        const undo = () => [...document.querySelectorAll('[data-slot="toast"]')]
+          .find((el) => el.textContent.includes("deleted"))?.querySelector('[data-slot="toast-action"]');
+        while (!undo() && performance.now() < deadline) await poll();
+        undo()?.click();
+        return { displayed: current()?.text };
+      })()`);
+      if (interruption === "response lost") expect(before.displayed).toBe(1);
+      else {
+        expect(before.displayed).toBe("Locally saved text after Undo");
+        await page.navigate(vite.resolvedUrls.local[0]);
+        await waitUntil("window.__CMP_TEST__?.S.el?.canvas", 10000);
+        await page.evaluate("window.__CMP_TEST__.init()");
+      }
+      const result = await page.evaluate(`(async () => {
+        const u = window.__CMP_TEST__;
+        const id = ${JSON.stringify(id)};
+        const read = async () => (await fetch("/api/notes").then((r) => r.json()))
+          .find((note) => note.id === id);
+        await u.flushNotes();
+        await u.loadNotes();
+        const first = await read();
+        u.changeNote(id, { again: "Keep each intentionally sent reply" });
+        const deadline = performance.now() + 2500;
+        while (u.get().saved !== null && performance.now() < deadline)
+          await new Promise((wake) => setTimeout(wake, 10));
+        const last = await read();
+        return { replies: first?.asks?.map((ask) => ask.text),
+          text: first?.text, laterReplies: last?.asks?.map((ask) => ask.text) };
+      })()`);
+      const reply = "Keep each intentionally sent reply";
+      expect(result).toEqual({
+        replies: [reply],
+        text: interruption === "response lost" ? "Original text" : "Locally saved text after Undo",
+        laterReplies: [reply, reply],
+      });
+    } finally {
+      await page.evaluate(`fetch("/api/notes/" + ${JSON.stringify(id)}, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ remove: true }),
+      })`);
+    }
+  },
+  25000,
+);
+
+test.each([
+  ["Free", false],
+  ["Free", true],
+  ["Film", true],
+  ["scene read", true],
+  ["two scene reads", true],
+  ["color script", true],
+])(
+  "entering Free during a %s note capture keeps the visible Film pose (draw already started: %s)",
+  async (mode, drawFirst) => {
+    const modes = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    u.setFree(false);
+    const tools = u.S.tools;
+    const freeCapture = ${JSON.stringify(mode)} === "Free";
+    const before = {p: tools.camera.position.clone(), l: tools.look.clone(), fov: tools.camera.fov};
+    tools.camera.position.set(0, 2, 10);
+    tools.look.set(0, 2, 2);
+    tools.camera.fov = 50;
+    const original = u.S.render;
+    const previousRender = original.renderFrame;
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    original.renderFrame = async (at) => {
+      original(at);
+      if (at === 0.5) {
+        tools.camera.position.set(1, 3, 9);
+        tools.look.set(1, 3, 5);
+        tools.camera.fov = 40;
+      }
+      if (at !== 1 || (freeCapture ? !tools.free.on || tools.free.p.x !== 1 : tools.free.on)) return;
+      if (${drawFirst}) {
+        tools.camera.position.set(4, 5, 6);
+        tools.look.set(7, 8, 9);
+        tools.camera.fov = 30;
+      }
+      entered.resolve();
+      await resume.promise;
+    };
+    try {
+      const mode = ${JSON.stringify(mode)};
+      if (mode === "two scene reads") await u.readSceneFrame(0.5, () => {});
+      const picture = mode === "scene read" || mode === "two scene reads" ? u.readSceneFrame(1, () => {})
+        : mode === "color script" ? u.renderFilmFrame(1)
+        : u.nowPicture({
+          id: "camera-intent", t: 1, freeCam: freeCapture,
+          ...(freeCapture ? { cam: { world: { p: [1, 3, 4], l: [0, 0, 0], fov: 30 } } } : {}),
+        });
+      await entered.promise;
+      u.setFree(true, true);
+      resume.resolve();
+      await picture;
+      return { selected: u.get().free, renderer: tools.free.on,
+        p: tools.free.p.toArray(), l: tools.free.l.toArray(), fov: tools.free.fov };
+    } finally {
+      resume.resolve();
+      if (previousRender) original.renderFrame = previousRender;
+      else delete original.renderFrame;
+      u.setFree(false);
+      tools.camera.position.copy(before.p);
+      tools.look.copy(before.l);
+      tools.camera.fov = before.fov;
+    }
+  })()`);
+    expect(modes).toEqual({ selected: true, renderer: true, p: [0, 2, 10], l: [0, 2, 2], fov: 50 });
+  },
+);
+
+test.each([false, true])(
+  "correcting a desktop draft resubmits it when its creation is rejected (edit before response: %s)",
+  async (editBeforeResponse) => {
+    const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const original = window.fetch;
+    const note = { id: "rejectednote", t: 1, text: "needs correction", time: "00:01", shot: 1 };
+    const submitted = [];
+    const sent = Promise.withResolvers();
+    const reject = Promise.withResolvers();
+    if (!${editBeforeResponse}) reject.resolve();
+    localStorage.setItem("unsentNotes", JSON.stringify([{ note }]));
+    window.fetch = async (url, init) => {
+      if (url === "/api/notes/rejectednote" && init?.method === "POST") return new Response(null, { status: 200 });
+      if (url !== "/api/notes" || init?.method !== "POST") return original(url, init);
+      const { note } = JSON.parse(init.body);
+      submitted.push(note.text);
+      if (note.text === "needs correction") {
+        sent.resolve();
+        await reject.promise;
+      }
+      return new Response(null, { status: note.text === "needs correction" ? 400 : 200 });
+    };
+    try {
+      const flushing = u.flushNotes();
+      await (${editBeforeResponse} ? sent.promise : flushing);
+      await u.loadNotes();
+      await u.editOldNote(u.get().notes.find((n) => n.id === note.id));
+      u.setDraft("corrected text");
+      await u.saveNote();
+      reject.resolve();
+      await flushing;
+      await u.flushNotes();
+      return { submitted, status: u.get().saved, kept: localStorage.getItem("unsentNotes") };
+    } finally {
+      reject.resolve();
+      localStorage.removeItem("unsentNotes");
+      await u.loadNotes();
+      window.fetch = original;
+    }
+  })()`);
+    expect(result).toEqual({
+      submitted: ["needs correction", "corrected text"],
+      status: null,
+      kept: "[]",
+    });
+  },
+);
+
+test("an alternate camera note captures at the playhead with the film preview visible", async () => {
+  await page.evaluate(`(() => {
+    const u = window.__CMP_TEST__;
+    u.seek(1);
+    u.setFree(true);
+    u.set({ filmView: "s" });
+  })()`);
+  await waitUntil("window.__CMP_TEST__.S.el.filmview.clientWidth > 0");
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const draw = u.S.render;
+    const previous = draw.renderFrame;
+    const sampled = [];
+    draw.renderFrame = async (at) => { sampled.push([at, u.S.tools.free.fov]); draw(at); };
+    try {
+      u.staleFilmView();
+      const at = u.S.t;
+      const capture = await u.nowPicture({ id: "playhead-camera-note", t: at, freeCam: true,
+        cam: { world: { p: [1, 3, 4], l: [0, 0, 0], fov: 30 } } });
+      return { captured: capture?.startsWith("data:image/jpeg"), at, sampled };
+    } finally {
+      if (previous) draw.renderFrame = previous;
+      else delete draw.renderFrame;
+      u.setFree(false);
+      u.set({ filmView: "m" });
+    }
+  })()`);
+  expect(result.captured).toBe(true);
+  expect(result.sampled).toContainEqual([result.at, 30]);
+});
+
+test("the Top camera control works while capturing a Film note", async () => {
+  await page.evaluate(`window.__CMP_TEST__.flyFree({ p: [2, 3, 4], l: [0, 0, 0], fov: 50 })`);
+  await waitUntil(
+    `Boolean([...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Top"))`,
+  );
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const top = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Top");
+    const draw = u.S.render;
+    const previous = draw.renderFrame;
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    draw.renderFrame = async (at) => { entered.resolve(); await resume.promise; draw(at); };
+    try {
+      const capture = u.nowPicture({ id: "film-note-during-free-input", t: 1, freeCam: false });
+      await entered.promise;
+      const held = !u.S.tools.free.on && u.get().free;
+      const revision = u.get().freePoseRev;
+      top.click();
+      resume.resolve();
+      await capture;
+      return { held, applied: u.get().freePoseRev > revision };
+    } finally {
+      resume.resolve();
+      if (previous) draw.renderFrame = previous;
+      else delete draw.renderFrame;
+      u.setFree(false);
+    }
+  })()`);
+  expect(result).toEqual({ held: true, applied: true });
+});
+
+test("returning from Compare restores the selected camera instead of a temporary note view", async () => {
+  const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    u.setFree(false);
+    const previous = u.get().compareVideo;
+    const draw = u.S.render;
+    const previousDraw = draw.renderFrame;
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    draw.renderFrame = async (at) => {
+      entered.resolve();
+      await resume.promise;
+      draw(at);
+    };
+    try {
+      const capture = u.nowPicture({ id: "bookmarked-camera-note", t: 1, freeCam: true,
+        cam: { world: { p: [4, 5, 6], l: [0, 0, 0], fov: 30 } } });
+      await entered.promise;
+      u.openNoteInCompareVideo({ t: 0.5, compareVideo: { path: "renders/reference/v1_sbs.mp4" } });
+      const bookmarked = u.get().noteReturn?.free;
+      resume.resolve();
+      await capture;
+      const returned = u.returnFromNote();
+      return { bookmarked, returned, selected: u.get().free, renderer: u.S.tools.free.on };
+    } finally {
+      resume.resolve();
+      if (previousDraw) draw.renderFrame = previousDraw;
+      else delete draw.renderFrame;
+      u.setCompareVideoMode(false);
+      u.set({ compareVideo: previous, noteReturn: null });
+      u.setFree(false);
+    }
+  })()`);
+  expect(result).toEqual({ bookmarked: false, returned: true, selected: false, renderer: false });
+});
+
+test.each(["drag", "save note"])(
+  "the selected camera owns the stage during an alternate capture (%s)",
+  async (action) => {
+    const result = await page.evaluate(`(async () => {
+    const u = window.__CMP_TEST__;
+    const action = ${JSON.stringify(action)};
+    u.setFree(false);
+    if (action === "save note") {
+      await u.ensureNote();
+      u.setDraft("Note using the selected film camera");
+    }
+    const draw = u.S.render;
+    const previousDraw = draw.renderFrame;
+    const originalFetch = window.fetch;
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const posted = Promise.withResolvers();
+    draw.renderFrame = async (at) => {
+      if (u.S.tools.free.on && u.S.tools.free.p.x === 4) {
+        entered.resolve();
+        await resume.promise;
+      }
+      draw(at);
+    };
+    window.fetch = (url, init) => {
+      if (url === "/api/notes" && init?.method === "POST") {
+        posted.resolve(JSON.parse(init.body).note);
+        return Promise.resolve(Response.json({ ok: true }));
+      }
+      return originalFetch(url, init);
+    };
+    try {
+      const capture = u.nowPicture({ id: action, t: 1, freeCam: true,
+        cam: { world: { p: [4, 5, 6], l: [0, 0, 0], fov: 30 } } });
+      await entered.promise;
+      if (action === "drag") {
+        const canvas = u.S.el.canvas;
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        for (const [type, dx, buttons] of [["pointerdown", 0, 1], ["pointermove", 55, 1], ["pointerup", 55, 0]]) {
+          canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: 41, pointerType: "mouse", button: 0, buttons, bubbles: true,
+            clientX: Math.round(left + width / 2) + dx, clientY: Math.round(top + height / 2),
+          }));
+        }
+        resume.resolve();
+        await capture;
+        return { selected: u.get().free, renderer: u.S.tools.free.on };
+      }
+      const saving = u.saveNote();
+      resume.resolve();
+      await Promise.all([capture, saving]);
+      const note = await posted.promise;
+      return { free: !!note.freeCam, p: note.cam.world.p };
+    } finally {
+      resume.resolve();
+      window.fetch = originalFetch;
+      if (previousDraw) draw.renderFrame = previousDraw;
+      else delete draw.renderFrame;
+      u.setFree(false);
+      if (action === "save note") await u.loadNotes();
+    }
+  })()`);
+    expect(result).toEqual(
+      action === "drag" ? { selected: true, renderer: true } : { free: false, p: [0, 0, 0] },
+    );
+  },
+);
 
 test("opening a note before the compare catalog loads probes only its recorded video", async () => {
   compareProbeRequests.length = 0;
@@ -845,6 +1712,74 @@ test("switches REF and Studio sound without moving the picture on a windowed com
   }
 }, 30000);
 
+test("Compare resumes REF audio without chasing a small clock drift and still seeks on request", async () => {
+  const ref = "references/compare-resume.mp4";
+  const picture = "renders/reference/resume_sbs.mp4";
+  mkdirSync(join(dir, "references"), { recursive: true });
+  for (const path of [ref, picture])
+    makeTwoPanelMp4(join(dir, path), { width: 320, height: 180, duration: 8 });
+  writeRenderEvidence(join(dir, picture), { compareLayout: "hstack", compareReference: ref });
+  try {
+    await page.evaluate(`(async () => {
+      const u = window.__CMP_TEST__;
+      await u.loadCompareVideos();
+      u.setCompareVideoMode(true, '${picture}');
+      u.setCompareVideoAudio('reference');
+      u.seek(2);
+    })()`);
+    const u = "window.__CMP_TEST__";
+    const audio = `${u}.S.el.compareReferenceAudio`;
+    const video = `${u}.S.el.compareVideo`;
+    await waitUntil(
+      `${u}.get().compareReferenceAudioStatus?.state === 'ready' && ${audio}.readyState >= 3 && !${audio}.seeking && ${video}.readyState >= 3 && !${video}.seeking`,
+    );
+    await clickButton("Play");
+    await waitUntil(`!${video}.paused`);
+    await page.evaluate(`${u}.tick()`);
+    await waitUntil(`!${audio}.paused`);
+    await clickButton("Pause");
+    await page.evaluate(`(() => {
+      const ref = ${audio};
+      ref.addEventListener('seeked', event => event.stopImmediatePropagation(), { once: true, capture: true });
+      ref.currentTime = ${video}.currentTime - 0.17;
+    })()`);
+    await waitUntil(`!${audio}.seeking && ${audio}.readyState >= 3`);
+    const refStart = await page.evaluate(`${audio}.currentTime`);
+    await page.evaluate(`(() => {
+      const u = window.__CMP_TEST__;
+      const ref = u.S.el.compareReferenceAudio;
+      const currentTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+      window.compareResumeSeeks = [];
+      Object.defineProperty(ref, 'currentTime', {
+        configurable: true,
+        get() { return currentTime.get.call(this); },
+        set(time) { window.compareResumeSeeks.push(time); currentTime.set.call(this, time); },
+      });
+      const tick = () => { u.tick(); window.compareResumeFrame = requestAnimationFrame(tick); };
+      window.compareResumeFrame = requestAnimationFrame(tick);
+    })()`);
+    await clickButton("Play");
+    await waitUntil(`${audio}.currentTime >= ${refStart + 0.45} && !${audio}.paused`);
+    expect(await page.evaluate("window.compareResumeSeeks")).toEqual([]);
+    expect(
+      await page.evaluate(`Math.abs(${audio}.currentTime - ${video}.currentTime)`),
+    ).toBeLessThan(0.27);
+    await page.evaluate(`${u}.seek(5)`);
+    await waitUntil(`!${audio}.seeking && Math.abs(${audio}.currentTime - 5) < 0.2`);
+    expect(await page.evaluate("window.compareResumeSeeks")).toEqual([5]);
+  } finally {
+    await page.evaluate(`(() => {
+      const u = window.__CMP_TEST__;
+      cancelAnimationFrame(window.compareResumeFrame);
+      if (u.S.el.compareReferenceAudio) delete u.S.el.compareReferenceAudio.currentTime;
+      u.setPlaying(false);
+      u.setCompareVideoMode(false);
+    })()`);
+    for (const path of [ref, picture, picture + ".review.json"]) rmSync(join(dir, path));
+    await page.evaluate("window.__CMP_TEST__.loadCompareVideos()");
+  }
+}, 30000);
+
 test("keeps REF silent when the chosen clip's reference has no audio", async () => {
   const path = "references/ref_silent.mp4";
   mkdirSync(join(dir, "references"), { recursive: true });
@@ -1112,7 +2047,9 @@ test("captures drafted compare video pixels offscreen after switching dropdown a
     u.setDraft("Offscreen fallback capture after switch");
     u.selectCompareVideo('renders/draft_video.mp4');
   })()`);
-  await waitUntil("window.__CMP_TEST__.get().compareVideo.meta?.path === 'renders/draft_video.mp4'");
+  await waitUntil(
+    "window.__CMP_TEST__.get().compareVideo.meta?.path === 'renders/draft_video.mp4'",
+  );
 
   await page.evaluate(`window.__CMP_TEST__.setCompareVideoMode(false)`);
   await waitUntil("window.__CMP_TEST__.get().compareVideoMode === false");

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
+import { favoriteLists, openFavorites } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { type Entry, run as findRun } from "../find";
 import { runSoundKitCli } from "../sound-kit";
@@ -109,6 +110,7 @@ const SAMPLE_LIBRARY = SAMPLE_ENTRIES.filter((x) => x.kind !== "mocap").map((x) 
 test("sound:kit add, set, list, stats, and remove manage kit items", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sound-kit-cli-crud-"));
   const kitFile = join(dir, "core.json");
+  const favoritesFile = join(dir, "favorites.json");
   try {
     await runSoundKitCli(
       [
@@ -127,24 +129,34 @@ test("sound:kit add, set, list, stats, and remove manage kit items", async () =>
       { kitFile, library: SAMPLE_LIBRARY },
     );
 
-    await runSoundKitCli(
-      ["set", "whoosh-fast-air", "--status", "core", "--tier", "1", "--tags", ""],
-      { kitFile, library: SAMPLE_LIBRARY },
-    );
+    await runSoundKitCli(["set", "whoosh-fast-air", "--status", "core", "--tags", ""], {
+      kitFile,
+      library: SAMPLE_LIBRARY,
+    });
     expect(openSoundKit(kitFile).read().items["whoosh-fast-air"]?.tags).toEqual([]);
-    expect(openSoundKit(kitFile).read().items["whoosh-fast-air"]?.tier).toBe(1);
+    openFavorites(favoritesFile).set({ kind: "sounds", id: "whoosh-fast-air", on: true });
 
     const listText = await runSoundKitCli(["list", "--category", "whoosh", "--status", "core"], {
       kitFile,
       library: SAMPLE_LIBRARY,
     });
     expect(listText).toContain("whoosh-fast-air");
+    expect(listText).toContain("★ whoosh-fast-air");
     expect(listText).not.toContain("whoosh-sword-foil");
 
     const listJson = JSON.parse(
       await runSoundKitCli(["list", "--json"], { kitFile, library: SAMPLE_LIBRARY }),
     );
     expect(listJson.items).toHaveLength(2);
+    expect(
+      listJson.items.find((item: { id: string }) => item.id === "whoosh-fast-air"),
+    ).toMatchObject({
+      favorite: true,
+    });
+    await assert.rejects(
+      runSoundKitCli(["set", "whoosh-fast-air", "--tier", "1"], { kitFile, favoritesFile }),
+      /Unknown option "--tier"/,
+    );
 
     const outStats = await runSoundKitCli(["stats"], { kitFile, library: SAMPLE_LIBRARY });
     expect(outStats).toContain("whoosh");

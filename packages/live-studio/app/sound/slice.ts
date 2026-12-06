@@ -8,7 +8,7 @@ export interface ClipRef {
 
 export interface SoundRevealRequest {
   names: string[];
-  target: "auto" | "all" | "kit";
+  target: "auto" | "all" | "kit" | "voice";
   category?: KitCategoryId;
   seq: number;
 }

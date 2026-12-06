@@ -4,18 +4,15 @@ import {
   ArrowUp,
   ArrowUpDown,
   Camera,
-  Check,
   ChevronLeft,
   ChevronRight,
   Columns3,
   GripVertical,
-  MessageCircleQuestion,
   MoreHorizontal,
   PanelRightOpen,
   Pencil,
   RotateCcw,
   Trash2,
-  Undo2,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -56,15 +53,17 @@ import { useVirtualTable, VirtualList } from "../components/VirtualList";
 import { PHONE } from "../core/device";
 import { get, say, useStudio } from "../core/store";
 import { stamp } from "../core/time";
+import { FixScores } from "./FixScores";
 import { type AnimatedEntry, useExitedNotes, useNoteMotion } from "./note-action-motion";
 import { noteActionTarget, noteShotTitle } from "./note-card-meta";
 import {
   BeforeAfterPair,
+  CheckResponseButton,
+  CheckResponseForm,
   Empty,
   ExpandableNoteText,
   formatShortDate,
   hasSelectedText,
-  InlineFeedbackBox,
   NoteCardActions,
   NoteCardStatus,
   NoteExitSlot,
@@ -78,6 +77,7 @@ import {
   NoteThumb,
   NoteTimeChip,
   openNoteRow,
+  StudioNoteTimelinePosition,
   useNoteFilterScopeKey,
 } from "./note-parts";
 import {
@@ -95,17 +95,18 @@ import {
   type TableSortKey,
 } from "./note-views-model";
 import {
-  approveNote,
   clearNoteFilters,
   editOldNote,
   goToNote,
   noteMedia,
   noteNum,
   originOf,
+  releaseNote,
   removeNote,
   reopenNote,
   reviewNote,
 } from "./notes";
+import { NoteFixingTimer } from "./NoteWorkTime";
 import type { NoteState, NoteStatusFilter } from "./slice";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -113,7 +114,7 @@ const noteKey = (item: PlacedWithState) => item.n.id;
 const rowKey = (row: { key: string }) => row.key;
 const galleryRowKey = (row: AnimatedEntry<PlacedWithState>[]) => row.map(rowKey).join(":");
 
-const cueTextClass = (kind: NoteInlineCue["kind"]) =>
+const cueTextClass = (kind: Exclude<NoteInlineCue["kind"], "scored">) =>
   kind === "ask"
     ? "text-ai-text"
     : kind === "needs-work"
@@ -178,16 +179,20 @@ function CompactNoteBody({
           className="mt-0.5"
         />
       </div>
-      {inlineCue && (
-        <p
-          className={cn(
-            "text-ui max-w-[65ch] leading-normal text-pretty wrap-anywhere select-text",
-            cueTextClass(inlineCue.kind),
-          )}
-          title={`${inlineCue.label}: ${inlineCue.text}`}
-        >
-          {inlineCue.label}: {inlineCue.text}
-        </p>
+      {inlineCue?.kind === "scored" ? (
+        <FixScores initial={inlineCue.initial} self={inlineCue.self} />
+      ) : (
+        inlineCue && (
+          <p
+            className={cn(
+              "text-ui max-w-[65ch] leading-normal text-pretty wrap-anywhere select-text",
+              cueTextClass(inlineCue.kind),
+            )}
+            title={`${inlineCue.label}: ${inlineCue.text}`}
+          >
+            {inlineCue.label}: {inlineCue.text}
+          </p>
+        )
       )}
     </>
   );
@@ -219,15 +224,9 @@ function BoardCard({
   const skipMoveFocusRef = useRef(false);
   const moveTargets = draggable
     ? ([
-        boardTransition(state, "done", asking) === "approve" && {
-          id: "done",
-          label: "Move to Done (Approve)",
-          run: () => approveNote(n),
-          opensReply: false,
-        },
         boardTransition(state, "open", asking) === "feedback" && {
           id: "open-feedback",
-          label: `Move to To fix (${asking ? "Answer" : "Needs work"})`,
+          label: "Move to To fix (Answer)",
           run: () => setReplyId(n.id),
           opensReply: true,
         },
@@ -245,6 +244,7 @@ function BoardCard({
       }>)
     : [];
   const nNum = noteNum(n.id);
+  const canDrag = moveTargets.length > 0;
   const { ref: cardRef, noteAttr } = useNoteMotion<HTMLDivElement>(n.id, state);
   return (
     <Card
@@ -253,9 +253,9 @@ function BoardCard({
       tone={asking ? "ai" : state}
       data-note={noteAttr}
       data-ai-lit={lit || undefined}
-      draggable={draggable}
+      draggable={canDrag}
       onDragStart={(e) => {
-        if (!draggable) return;
+        if (!canDrag) return;
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", n.id);
         onDragStartNote(item);
@@ -267,10 +267,10 @@ function BoardCard({
           <div
             className={cn(
               "flex flex-wrap items-center gap-1.5",
-              draggable && "cursor-grab active:cursor-grabbing",
+              canDrag && "cursor-grab active:cursor-grabbing",
             )}
           >
-            {draggable && (
+            {canDrag && (
               <GripVertical
                 aria-hidden
                 className="text-muted-foreground/75 -ms-0.5 size-3.5 shrink-0"
@@ -278,8 +278,14 @@ function BoardCard({
             )}
             <NoteNumber id={n.id} />
             {(showStatus || (needsWork && !n.asks?.length)) && (
-              <NoteCardStatus state={state} asking={asking} needsWork={needsWork} />
+              <NoteCardStatus
+                state={state}
+                asking={asking}
+                needsWork={needsWork}
+                reference={n.purpose === "reference"}
+              />
             )}
+            {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             <NoteTimeChip note={n} t={t} />
             <span
               className={cn(
@@ -375,7 +381,7 @@ function BoardCard({
 const BOARD_COL_CLS =
   "w-[84%] min-w-[min(14rem,100%)] @[480px]:w-72 @[860px]:w-auto @[860px]:min-w-[min(15rem,100%)] @[860px]:flex-1";
 
-type BoardDropId = "check" | "asking" | "open" | "done";
+type BoardDropId = Exclude<NoteStatusFilter, "all">;
 
 function BoardColumnList({
   items,
@@ -444,8 +450,7 @@ function BoardColumnList({
 }
 
 type BoardDragState =
-  | { kind: "idle" }
-  | { kind: "dragging"; item: PlacedWithState; over: BoardDropId | null };
+  { kind: "idle" } | { kind: "dragging"; item: PlacedWithState; over: BoardDropId | null };
 
 export function NoteBoardView({
   items,
@@ -464,11 +469,13 @@ export function NoteBoardView({
   const statusColumns = useMemo(() => {
     const checkItems: PlacedWithState[] = [];
     const askingItems: PlacedWithState[] = [];
+    const fixingItems: PlacedWithState[] = [];
     const openItems: PlacedWithState[] = [];
     const doneItems: PlacedWithState[] = [];
     for (const it of items) {
       if (isNoteAsking(it.n, it.state)) askingItems.push(it);
       else if (it.state === "check") checkItems.push(it);
+      else if (it.state === "fixing") fixingItems.push(it);
       else if (it.state === "open") openItems.push(it);
       else doneItems.push(it);
     }
@@ -488,6 +495,13 @@ export function NoteBoardView({
         items: askingItems,
       },
       {
+        id: "fixing" as const,
+        state: "fixing" as NoteState,
+        asking: false,
+        label: STATE_META.fixing.label,
+        items: fixingItems,
+      },
+      {
         id: "open" as const,
         state: "open" as NoteState,
         asking: false,
@@ -503,7 +517,7 @@ export function NoteBoardView({
       },
     ];
     if (statusFilter === "all") {
-      return defs.filter((c) => c.id !== "asking" || c.items.length > 0);
+      return defs.filter((c) => (c.id !== "asking" && c.id !== "fixing") || c.items.length > 0);
     }
     return defs.filter((c) => c.id === statusFilter);
   }, [items, statusFilter]);
@@ -581,13 +595,12 @@ export function NoteBoardView({
         item.state === "open"
           ? "To fix notes move to To check after the AI fixes them"
           : item.n.fixes?.at(-1)?.ask
-            ? "Answer the AI’s question before approving"
+            ? "Answer the AI’s question before moving it"
             : "This status move isn’t available",
       );
       return;
     }
-    if (tx === "approve") approveNote(item.n);
-    else if (tx === "reopen") reopenNote(item.n);
+    if (tx === "reopen") reopenNote(item.n);
     else if (tx === "feedback") setReplyId(item.n.id);
   };
 
@@ -733,7 +746,7 @@ export function NoteBoardView({
                           ? "AI fixes waiting review land here"
                           : col.id === "open"
                             ? "Nothing waiting to fix"
-                            : "Approved notes land here"
+                            : "Fixes rated 9 or 10 land here"
                     }
                     draggable
                     replyId={replyId}
@@ -940,7 +953,6 @@ function NoteTableRow({
 }) {
   const { n, t, state } = item;
   const shot = noteShotTitle(n.shot, n.shotName);
-  const fix = n.fixes?.at(-1);
   const asking = isNoteAsking(n, state);
   const inlineCue = getNoteInlineCue(n, state);
   const needsWork = inlineCue?.kind === "needs-work";
@@ -948,7 +960,7 @@ function NoteTableRow({
   const lit = useLit(`note:${n.id}`);
   const { firstLine, extraLines } = splitNoteHeadline(n.text);
 
-  const statusText = noteStatusLabel(state, asking, needsWork);
+  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose === "reference");
   const statusToneClass = noteStatusTextClass(state, asking, needsWork);
   const target = noteActionTarget(noteNum(n.id), stamp(t));
   const { ref: rowMotionRef, noteAttr } = useNoteMotion<HTMLTableRowElement>(n.id, state);
@@ -966,7 +978,10 @@ function NoteTableRow({
       {...focusProps}
     >
       <TableCell className="align-middle whitespace-nowrap">
-        <NoteTimeChip note={n} t={t} />
+        <div className="flex items-center gap-1">
+          <NoteTimeChip note={n} t={t} />
+          {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
+        </div>
       </TableCell>
       <TableCell className="hidden align-middle whitespace-nowrap @[520px]:table-cell">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
@@ -999,7 +1014,7 @@ function NoteTableRow({
             className="max-w-full"
           />
           <NoteTags note={n} className="mt-1 @[760px]:hidden" />
-          {replying && <InlineFeedbackBox note={n} ask={!!fix?.ask} onDone={onDoneReply} />}
+          {replying && <CheckResponseForm note={n} onDone={onDoneReply} />}
         </div>
       </TableCell>
       <TableCell className="hidden align-middle whitespace-nowrap @[600px]:table-cell">
@@ -1020,72 +1035,19 @@ function NoteTableRow({
       </TableCell>
       <TableCell className="text-end align-middle whitespace-nowrap">
         <div className="inline-flex items-center justify-end gap-0.5 pe-1">
-          {state === "check" && !fix?.ask && (
+          {state === "check" && (
             <>
               <span className="@[520px]:hidden">
-                <Tip label="Approve fix">
-                  <Button
-                    variant="approve"
-                    size="icon-sm"
-                    aria-label={`Approve note ${target}`}
-                    onClick={() => approveNote(n)}
-                  >
-                    <Check aria-hidden />
-                  </Button>
-                </Tip>
-              </span>
-              <span className="hidden @[520px]:inline-flex">
-                <Button
-                  variant="approve"
-                  size="sm"
-                  aria-label={`Approve note ${target}`}
-                  onClick={() => approveNote(n)}
-                >
-                  <Check aria-hidden data-icon="inline-start" />
-                  Approve
-                </Button>
-              </span>
-              <Tip label="Needs work — send back to AI">
-                <Button
-                  variant={replying ? "lit" : "subtle"}
+                <CheckResponseButton
+                  note={n}
+                  expanded={replying}
+                  onToggle={onToggleReply}
                   size="icon-sm"
-                  aria-label={`Needs work ${target}`}
-                  aria-expanded={replying}
-                  onClick={onToggleReply}
-                >
-                  <Undo2 aria-hidden />
-                </Button>
-              </Tip>
-            </>
-          )}
-          {state === "check" && fix?.ask && (
-            <>
-              <span className="@[520px]:hidden">
-                <Tip label="Answer AI question">
-                  <Button
-                    variant={replying ? "lit" : "ai"}
-                    size="icon-sm"
-                    aria-label={`Answer AI question ${target}`}
-                    aria-expanded={replying}
-                    onClick={onToggleReply}
-                  >
-                    <MessageCircleQuestion aria-hidden />
-                  </Button>
-                </Tip>
+                  iconOnly
+                />
               </span>
               <span className="hidden @[520px]:inline-flex">
-                <Tip label="Answer AI question">
-                  <Button
-                    variant={replying ? "lit" : "ai"}
-                    size="sm"
-                    aria-label={`Answer AI question ${target}`}
-                    aria-expanded={replying}
-                    onClick={onToggleReply}
-                  >
-                    <MessageCircleQuestion aria-hidden data-icon="inline-start" />
-                    Answer
-                  </Button>
-                </Tip>
+                <CheckResponseButton note={n} expanded={replying} onToggle={onToggleReply} />
               </span>
             </>
           )}
@@ -1169,6 +1131,12 @@ function NoteTableRow({
                   <Camera aria-hidden />
                   Jump to {stamp(t)}
                 </DropdownMenuItem>
+                {state === "fixing" && (
+                  <DropdownMenuItem onClick={() => releaseNote(n)}>
+                    <RotateCcw aria-hidden />
+                    Release claim
+                  </DropdownMenuItem>
+                )}
                 {state === "open" && (
                   <>
                     <DropdownMenuSeparator />
@@ -1309,13 +1277,12 @@ function NoteListRow({
   const { n, t, state } = item;
   const lit = useLit(`note:${n.id}`);
   const shot = noteShotTitle(n.shot, n.shotName);
-  const fix = n.fixes?.at(-1);
   const asking = isNoteAsking(n, state);
   const needsWork = isCreatorNeedsWork(n, state);
   const inlineCue = getNoteInlineCue(n, state);
   const replying = replyId === n.id;
   const { firstLine, extraLines } = splitNoteHeadline(n.text);
-  const statusText = noteStatusLabel(state, asking, needsWork);
+  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose === "reference");
   const target = noteActionTarget(noteNum(n.id), stamp(t));
   const { ref: rowRef, noteAttr } = useNoteMotion<HTMLDivElement>(n.id, state);
 
@@ -1378,30 +1345,14 @@ function NoteListRow({
             {shot.primary}
           </span>
           <div className="border-hairline-subtle bg-surface-subtle group-focus-within/row:border-hairline group-focus-within/row:bg-hairline-subtle group-hover/row:border-hairline group-hover/row:bg-hairline-subtle flex shrink-0 items-center gap-0.5 rounded-md border px-0.5 py-0.5 opacity-85 transition-colors duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
-            {state === "check" && !fix?.ask && (
-              <Tip label="Approve fix">
-                <Button
-                  variant="approve"
-                  size="icon-sm"
-                  aria-label={`Approve note ${target}`}
-                  onClick={() => approveNote(n)}
-                >
-                  <Check aria-hidden />
-                </Button>
-              </Tip>
-            )}
             {state === "check" && (
-              <Tip label={asking ? "Answer AI question" : "Needs work — send back to AI"}>
-                <Button
-                  variant={replying ? "lit" : asking ? "ai" : "subtle"}
-                  size="icon-sm"
-                  aria-label={asking ? `Answer AI question ${target}` : `Needs work ${target}`}
-                  aria-expanded={replying}
-                  onClick={() => setReplyId(replying ? null : n.id)}
-                >
-                  {asking ? <MessageCircleQuestion aria-hidden /> : <Undo2 aria-hidden />}
-                </Button>
-              </Tip>
+              <CheckResponseButton
+                note={n}
+                expanded={replying}
+                onToggle={() => setReplyId(replying ? null : n.id)}
+                size="icon-sm"
+                iconOnly
+              />
             )}
             {state === "done" && (
               <Tip label="Reopen note">
@@ -1410,6 +1361,18 @@ function NoteListRow({
                   size="icon-sm"
                   aria-label={`Reopen note ${target}`}
                   onClick={() => reopenNote(n)}
+                >
+                  <RotateCcw aria-hidden />
+                </Button>
+              </Tip>
+            )}
+            {state === "fixing" && (
+              <Tip label="Release claim">
+                <Button
+                  variant="subtle"
+                  size="icon-sm"
+                  aria-label={`Release note ${target}`}
+                  onClick={() => releaseNote(n)}
                 >
                   <RotateCcw aria-hidden />
                 </Button>
@@ -1450,14 +1413,15 @@ function NoteListRow({
               </Tip>
             )}
           </div>
-          <div className="flex min-w-16 shrink-0 justify-end">
+          <div className="flex min-w-16 shrink-0 items-center justify-end gap-1">
+            {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             <NoteTimeChip note={n} t={t} />
           </div>
         </div>
       </div>
       {replying && (
         <div className="mt-1.5 ps-6 pb-1">
-          <InlineFeedbackBox note={n} ask={!!fix?.ask} onDone={() => setReplyId(null)} />
+          <CheckResponseForm note={n} onDone={() => setReplyId(null)} />
         </div>
       )}
     </div>
@@ -1490,6 +1454,7 @@ export function NoteListView({ items }: { items: readonly PlacedWithState[] }) {
     }[] = [
       { key: "head:check", state: "check", bucket: checkReady },
       { key: "head:asking", state: "check", asking: true, bucket: checkAsking },
+      { key: "head:fixing", state: "fixing", bucket: items.filter((it) => it.state === "fixing") },
       { key: "head:open", state: "open", bucket: openItems },
       { key: "head:done", state: "done", bucket: doneItems },
     ];
@@ -1660,11 +1625,13 @@ function GalleryCard({
         )}
         <span
           className={cn(
-            "text-picture bg-scrim-strong pointer-events-none absolute left-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums",
+            "text-picture bg-scrim-strong absolute left-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums",
             media.after ? "bottom-1.5" : "top-1.5",
           )}
         >
-          {stamp(t)}
+          <StudioNoteTimelinePosition note={n} t={t}>
+            {stamp(t)}
+          </StudioNoteTimelinePosition>
         </span>
       </div>
       <CardContent className="flex flex-1 flex-col">
@@ -1678,10 +1645,11 @@ function GalleryCard({
                   "truncate text-xs font-medium",
                   noteStatusTextClass(state, asking, needsWork),
                 )}
-                title={noteStatusLabel(state, asking, needsWork)}
+                title={noteStatusLabel(state, asking, needsWork, n.purpose === "reference")}
               >
-                {noteStatusLabel(state, asking, needsWork)}
+                {noteStatusLabel(state, asking, needsWork, n.purpose === "reference")}
               </span>
+              {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             </div>
           </div>
           <div className="flex min-w-0 items-center justify-between gap-2">

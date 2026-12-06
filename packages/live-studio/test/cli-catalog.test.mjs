@@ -2014,6 +2014,23 @@ describe("cli-catalog resolver rules", () => {
     );
   });
 
+  test("builds commands for claiming, releasing, and listing active note work", () => {
+    for (const subcommand of ["claim", "release"]) {
+      const invocation = buildCliInvocation(
+        { commandId: "note", subcommandPath: [subcommand], args: { id: "3" } },
+        BASE_CONTEXT,
+      );
+      expect(invocation.validationErrors).toEqual([]);
+      expect(invocation.argvTokens).toEqual([subcommand, "3"]);
+    }
+    const active = buildCliInvocation(
+      { commandId: "notes", flags: { "--state": "fixing" } },
+      BASE_CONTEXT,
+    );
+    expect(active.validationErrors).toEqual([]);
+    expect(active.argvTokens).toEqual(["--state", "fixing"]);
+  });
+
   test("exposes note ask, find, eval:load, catalog:eval, and catalog:check flags cleanly", () => {
     const noteAsk = buildCliInvocation(
       {

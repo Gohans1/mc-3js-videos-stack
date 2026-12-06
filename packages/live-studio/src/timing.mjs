@@ -17,7 +17,7 @@ export const visibleSourceRange = (clock, from, to) => {
     for (const s of [...clock.segments].sort((a, b) => a.sourceFrom - b.sourceFrom))
       if (s.kind === "play" && !s.blank) {
         const last = ranges.at(-1);
-        if (last?.to === s.sourceFrom) last.to = s.sourceTo;
+        if (last && last.to >= s.sourceFrom) last.to = Math.max(last.to, s.sourceTo);
         else ranges.push({ from: s.sourceFrom, to: s.sourceTo });
       }
     sourceRanges.set(clock, ranges);
@@ -201,9 +201,27 @@ const distance = (s, time) => {
   return Math.abs(k) < 1e-10 ? time * s.rate0 : (s.rate0 * Math.expm1(k * time)) / k;
 };
 
+const playOrder = new WeakMap();
+const orderedPlays = (segments) => {
+  if (!playOrder.has(segments)) {
+    const plays = segments.filter((s) => s.kind === "play" && !s.blank);
+    const ordered = plays.every(
+      (s, i) =>
+        !i || (s.sourceFrom >= plays[i - 1].sourceFrom && s.sourceTo >= plays[i - 1].sourceTo),
+    );
+    playOrder.set(segments, ordered ? plays : null);
+  }
+  return playOrder.get(segments);
+};
+
 export const playRanges = (clock, from, to) => {
+  const indexed = !Number.isNaN(from) && !Number.isNaN(to) ? orderedPlays(clock.segments) : null;
+  const segments = indexed ?? clock.segments;
+  const first = indexed ? sourceIndex(indexed, from) : 0;
   const ranges = [];
-  for (const s of clock.segments) {
+  for (let i = first; i < segments.length; i++) {
+    const s = segments[i];
+    if (indexed && s.sourceFrom >= to) break;
     if (s.kind !== "play" || s.blank) continue;
     const a = Math.max(from, s.sourceFrom),
       b = Math.min(to, s.sourceTo);

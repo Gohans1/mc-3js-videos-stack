@@ -106,6 +106,7 @@ const createR2FixtureFilm = () => {
         {
           id: "txt-0",
           kind: "text",
+          preset: null,
           track: 0,
           from: 0.5,
           to: 2.5,
@@ -116,6 +117,7 @@ const createR2FixtureFilm = () => {
         {
           id: "txt-1",
           kind: "text",
+          preset: null,
           track: 0,
           from: 3.0,
           to: 5.0,
@@ -157,7 +159,7 @@ const createR2FixtureFilm = () => {
   writeFileSync(
     join(dir, "src/timeline/audio.json"),
     JSON.stringify({
-      tracks: [{ id: "trk-bgm", name: "BGM", role: "bgm" }, { id: "trk-empty", name: "Empty", role: "sfx" }],
+      tracks: [{ id: "trk-bgm", name: "BGM", role: "bgm" }, { id: "trk-empty", name: "Empty", role: "custom" }],
       beds: [
         {
           id: "bgm-1",

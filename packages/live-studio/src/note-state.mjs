@@ -1,6 +1,9 @@
 import { MAX_FOV, MIN_FOV } from "film-kit/lens";
 
-export const STATES = ["open", "check", "done"];
+import { applyNoteReview } from "./note-review.ts";
+import { noteWorkElapsedMs } from "./note-work.ts";
+
+export const STATES = ["open", "fixing", "check", "done"];
 export const noteState = (n) => (STATES.includes(n.state) ? n.state : n.done ? "done" : "open");
 export const wholeNote = (n) =>
   n !== null &&
@@ -13,9 +16,33 @@ export const wholeNote = (n) =>
 
 const to = (n, state) => {
   n.state = state;
-  n.done = state !== "open";
+  n.done = state === "check" || state === "done";
+  if (state !== "fixing") delete n.claimedAt;
 };
 const lastFix = (n) => n.fixes?.at(-1);
+const referenceFixIssue =
+  "this reference cue guides matching the source and cannot be marked fixed";
+
+export const fixIssue = (n, fix) => {
+  if (n.purpose === "reference") return referenceFixIssue;
+  const rating = fix?.rating;
+  if (fix?.ask) {
+    if (rating !== undefined) return "an AI question takes no self-score";
+    if (typeof fix.what !== "string" || !fix.what.trim()) return "a question needs words";
+  } else if (rating === undefined) {
+    return "a fix needs an AI self-score (use --rating 0–10)";
+  } else if (!Number.isInteger(rating) || rating < 0 || rating > 10) {
+    return "the AI self-score must be a whole number from 0 to 10";
+  }
+  const state = noteState(n);
+  if (state === "done")
+    return "this note is done, closed by the creator: it is yours again only when they reopen it";
+  if (state === "check") return "this note waits for the creator's check or answer";
+  if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
+    return "claim this note first (bun run note claim ID)";
+  if (fix?.claimedAt !== undefined && fix.claimedAt !== n.claimedAt)
+    return "this note's claim changed; read it again";
+};
 
 const cleanFixCam = (cam) => {
   if (!cam || typeof cam !== "object" || !Array.isArray(cam.p) || !Array.isArray(cam.l))
@@ -43,36 +70,59 @@ const cleanFixCam = (cam) => {
   return out;
 };
 
+const appendFix = (n, fix, at) => {
+  const entry = { what: typeof fix.what === "string" ? fix.what : "", at };
+  if (fix.rating !== undefined) entry.rating = fix.rating;
+  if (fix.checkpoint !== undefined) entry.checkpoint = fix.checkpoint;
+  if (fix.ask) entry.ask = true;
+  if (!fix.ask && noteState(n) === "fixing") {
+    const elapsedMs = noteWorkElapsedMs(n.claimedAt, Date.parse(at));
+    if (elapsedMs !== undefined) entry.work = { startedAt: n.claimedAt, elapsedMs };
+  }
+  if (typeof fix.after === "string" && fix.after.trim()) entry.after = fix.after.trim();
+  if (typeof fix.noAfterReason === "string" && fix.noAfterReason.trim())
+    entry.noAfterReason = fix.noAfterReason.trim();
+  if (typeof fix.t === "number" && Number.isFinite(fix.t) && fix.t >= 0)
+    entry.t = +fix.t.toFixed(3);
+  const cam = cleanFixCam(fix.cam);
+  if (cam) entry.cam = cam;
+  n.fixes = [...(n.fixes ?? []), entry];
+  to(n, "check");
+};
+
 const STEPS = {
-  fix: (n, fix, at) => {
-    if (typeof fix?.what !== "string" || !fix.what.trim()) return "a fix says what changed";
-    if (noteState(n) === "done")
-      return "this note is done, closed by the creator: it is yours again only when they reopen it";
-    const entry = { what: fix.what, at };
-    if (fix.checkpoint !== undefined) entry.checkpoint = fix.checkpoint;
-    if (fix.ask) entry.ask = true;
-    if (typeof fix.after === "string" && fix.after.trim()) entry.after = fix.after.trim();
-    if (typeof fix.noAfterReason === "string" && fix.noAfterReason.trim())
-      entry.noAfterReason = fix.noAfterReason.trim();
-    if (typeof fix.t === "number" && Number.isFinite(fix.t) && fix.t >= 0)
-      entry.t = +fix.t.toFixed(3);
-    const cam = cleanFixCam(fix.cam);
-    if (cam) entry.cam = cam;
-    n.fixes = [...(n.fixes ?? []), entry];
-    to(n, "check");
+  claim: (n, claim, at) => {
+    if (claim !== true) return "claim must be true";
+    if (n.purpose === "reference") return "a reference cue cannot be claimed for repair";
+    const state = noteState(n);
+    if (state === "fixing") return "this note is already being fixed";
+    if (state !== "open") return "only an open note can be claimed";
+    n.claimedAt = at;
+    to(n, "fixing");
   },
-  done: (n, done, at) =>
-    !done
-      ? to(n, "open")
-      : noteState(n) === "done"
-        ? undefined
-        : STEPS.fix(n, { what: "marked done" }, at),
+  release: (n, release) => {
+    if (release !== true) return "release must be true";
+    if (noteState(n) !== "fixing") return "this note has no active claim";
+    to(n, "open");
+  },
+  fix: (n, fix, at) => {
+    const why = fixIssue(n, fix);
+    if (why) return why;
+    appendFix(n, fix, at);
+  },
+  done: (n, done, at) => {
+    if (!done) return to(n, "open");
+    if (noteState(n) === "done") return;
+    if (n.purpose === "reference") return referenceFixIssue;
+    appendFix(n, { what: "marked done" }, at);
+  },
   approve: (n, _, at) => {
     if (noteState(n) !== "check") return "nothing to approve: the AI has not answered this note";
     if (lastFix(n)?.ask) return "the AI asked a question here: answer it (again) instead";
     n.approved = at;
     to(n, "done");
   },
+  review: applyNoteReview,
   again: (n, text, at) => {
     if (typeof text !== "string" || !text.trim()) return "again takes the creator's words";
     n.asks = [...(n.asks ?? []), { text, at }];
@@ -114,10 +164,13 @@ export const noteThread = (n, { rewordings = false } = {}) => [
       at: f.at ?? "",
       ask: !!f.ask,
       checkpoint: f.checkpoint,
+      ...(f.rating !== undefined ? { rating: f.rating } : {}),
       ...(f.after ? { after: f.after } : {}),
       ...(f.noAfterReason ? { noAfterReason: f.noAfterReason } : {}),
       ...(typeof f.t === "number" ? { t: f.t } : {}),
       ...(f.cam ? { cam: f.cam } : {}),
+      ...(f.review ? { review: f.review } : {}),
+      ...(f.work ? { work: f.work } : {}),
     })),
     ...(n.asks ?? []).map((a) => ({ by: "creator", text: a.text, at: a.at })),
     ...(rewordings

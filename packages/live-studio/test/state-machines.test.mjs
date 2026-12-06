@@ -2,16 +2,19 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { evalSum, IDLE_FIELD_MODE, stepNumberField } from "../app/components/NumberField.tsx";
+import { readPrefs } from "../app/core/prefs.ts";
 import {
   CLEAR_PICKS,
   hasAnySelection,
   pruneFreezeSelection,
   pruneShotSelection,
+  toggleShotPick,
   transitionSelection,
 } from "../app/core/selection.ts";
 import { IDLE_INK_GESTURE, stepInk } from "../app/notes/ink-gesture.ts";
 import { isComposeDirty, normalizeStoredCompose } from "../app/notes/slice.ts";
 import { IDLE_VIEWPORT_GESTURE, stepViewport } from "../app/picture/gesture.ts";
+import { resolvePreviewScale } from "../app/picture/preview-model.ts";
 import { freezesOf } from "../src/timing.mjs";
 
 const DIRTY_SELECTION = {
@@ -123,6 +126,122 @@ describe("transitionSelection", () => {
     assert.equal(multi.camKey, null);
     assert.deepEqual(multi.camPicks, [3, 4]);
     assert.deepEqual(multi.shotPicks, [1, 2]);
+  });
+
+  test("toggleShotPick toggles, deduplicates, and sorts shot indices", () => {
+    assert.deepEqual(toggleShotPick([2, 0], 1), [0, 1, 2]);
+    assert.deepEqual(toggleShotPick([0, 1, 2], 1), [0, 2]);
+    assert.deepEqual(toggleShotPick([2, 2], 2), []);
+  });
+
+  test("camKeys with multi-selected shots preserves speed, anim, adjust, and light tabs", () => {
+    for (const keptSide of ["speed", "anim", "adjust", "light"]) {
+      assert.deepEqual(
+        applyPick(
+          { ...DIRTY_SELECTION, side: keptSide },
+          { kind: "camKeys", indices: [], shots: [0, 1, 2] },
+        ),
+        { ...CLEAR_PICKS, shotPicks: [0, 1, 2], side: keptSide },
+      );
+    }
+  });
+
+  test("defaults keep linkage and mainMagnet off, previewResolution at half, and livePreviewMode at draft", () => {
+    const prefs = readPrefs();
+    assert.equal(prefs.linkage, false);
+    assert.equal(prefs.mainMagnet, false);
+    assert.equal(prefs.previewResolution, "half");
+    assert.equal(prefs.livePreviewMode, "draft");
+  });
+
+  test("resolvePreviewScale caps playback/scrub scale in draft mode and forces full scale in full mode", () => {
+    assert.equal(
+      resolvePreviewScale({
+        resolution: "half",
+        reducedOnPlay: true,
+        playing: false,
+        scrubbing: false,
+        playbackScale: 0.5,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      0.5,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        mode: "draft",
+        resolution: "half",
+        reducedOnPlay: true,
+        playing: true,
+        scrubbing: false,
+        playbackScale: 0.35,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      0.35,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        mode: "full",
+        resolution: "half",
+        reducedOnPlay: true,
+        playing: true,
+        scrubbing: false,
+        playbackScale: 0.35,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      1,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        mode: "full",
+        resolution: "quarter",
+        reducedOnPlay: true,
+        playing: false,
+        scrubbing: true,
+        playbackScale: 0.5,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      1,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        resolution: "quarter",
+        reducedOnPlay: true,
+        playing: true,
+        scrubbing: false,
+        playbackScale: 0.5,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      0.25,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        resolution: "full",
+        reducedOnPlay: false,
+        playing: true,
+        scrubbing: false,
+        playbackScale: 0.5,
+        scrubScale: 0.5,
+        phone: false,
+      }),
+      1,
+    );
+    assert.equal(
+      resolvePreviewScale({
+        resolution: "quarter",
+        reducedOnPlay: true,
+        playing: false,
+        scrubbing: false,
+        playbackScale: 0.5,
+        scrubScale: 0.5,
+        phone: true,
+      }),
+      1,
+    );
   });
 
   test("clips preserves voiceChanger and audioSpeed for a single clip and resets to sound for multi-clip", () => {

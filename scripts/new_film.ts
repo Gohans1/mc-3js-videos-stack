@@ -19,7 +19,8 @@ const FILMS = join(ROOT, "films");
 const HELP = `A new film from templates/film, from the repo root: copies the template into films/<name>, connects it to the studio
 (package.json link and scripts, bun install), links the vault into it and builds its empty picks zip.
   bun run new-film <name> [studio port] [--ratio 16:9|9:16]   name: lowercase-with-dashes; port: studio's (default one above films' highest)
-Example: bun run new-film cave-escape 47920 --ratio 9:16
+Example: bun run new-film cave-escape 47920
+The template opens with a portrait Zack D-style technique demo. Use --ratio 16:9 for a wide film.
 Requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
 The film name must also be unused by any existing workspace package.
 Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
@@ -208,7 +209,7 @@ function main() {
   run("bun", [join(studio, "init.mjs"), film], ROOT);
   run("bun", ["scripts/link.ts", name], ROOT);
   console.log(`\nfilms/${name} created, dependencies installed and vault linked (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
-The scene has not been opened yet; read CAPABILITIES.md for the full package/acting/VFX/skill atlas, check the scene, and open the URL Studio prints.
+Read CAPABILITIES.md for the runnable demos and the package/acting/VFX/skill atlas.
 next: cd films/${name}, read CAPABILITIES.md, run bun run check, then bun run studio --detach (check with --status, stop with --stop)`);
 }
 

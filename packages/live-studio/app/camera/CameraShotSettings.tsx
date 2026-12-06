@@ -109,10 +109,12 @@ export function CameraShotSettings({ shot }: { shot: number }) {
   const rig = row.camera ?? {},
     shutter = row.shutter ?? {};
   const effectiveRail = activeCameraRig(shot)?.rail;
-  const camera = (part: Partial<CameraRig>) =>
+  const camera = (part: Partial<CameraRig>) => {
+    if (get().cameraTrackLocked) return;
     shotsDoc.edit((rows) => {
       if (rows[shot]?.id === row.id) rows[shot].camera = { ...rows[shot].camera, ...part };
     });
+  };
   const updateShutter = (part: Partial<Shutter>) =>
     shotsDoc.edit((rows) => {
       if (rows[shot]?.id === row.id) rows[shot].shutter = { ...rows[shot].shutter, ...part };

@@ -9,7 +9,7 @@ function Card({
   ...props
 }: React.ComponentProps<"div"> & {
   size?: "default" | "sm";
-  tone?: "default" | "check" | "ai" | "open" | "done" | "selected";
+  tone?: "default" | "check" | "fixing" | "ai" | "open" | "done" | "selected";
 }) {
   return (
     <div
@@ -19,6 +19,7 @@ function Card({
       className={cn(
         "group/card bg-backdrop/85 text-card-foreground hover:bg-backdrop/95 ring-hairline hover:ring-hairline-strong data-[tone=ai]:border-s-ai/85 data-[tone=ai]:bg-backdrop/90 data-[tone=check]:bg-warn-card data-[tone=check]:hover:bg-warn-card-hover data-[tone=check]:border-s-warn/80 data-[tone=done]:border-s-ok/40 data-[tone=done]:text-foreground/78 data-[tone=open]:border-s-primary/70 data-[tone=done]:hover:border-s-ok/65 data-[tone=done]:bg-surface-subtle/50 data-[tone=done]:ring-hairline-subtle data-[tone=done]:hover:bg-card/55 data-[tone=done]:hover:ring-hairline data-[tone=selected]:ring-primary/70 flex flex-col gap-(--card-spacing) overflow-hidden rounded-lg border-s-2 border-s-transparent py-(--card-spacing) text-xs/relaxed ring-1 transition-[background-color,border-color,box-shadow,opacity] duration-150 ease-out [--card-spacing:--spacing(4)] has-[>[data-slot=card-media]:first-child]:pt-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] motion-reduce:transition-none *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
         className,
+        "data-[tone=fixing]:border-s-note-fixing/70",
       )}
       {...props}
     />

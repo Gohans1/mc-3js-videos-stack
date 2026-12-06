@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { FONTS, resolveTextItem, TEXT_PRESETS } from "film-stage/titles-catalog";
+import {
+  FONTS,
+  PRESET_LOCKED_STYLE_KEYS,
+  resolveTextItem,
+  TEXT_PRESETS,
+} from "film-stage/titles-catalog";
 import { graphemes } from "film-stage/titles-text";
 
 import { heardLength } from "../film.mjs";
@@ -437,7 +442,14 @@ export const registerR2GraphicsTextCommands = (registry) => {
       doc.items ??= [];
 
       if (params.applyToDefaults) {
-        doc.defaults = { ...doc.defaults, ...structuredClone(found.style) };
+        if (found.source === "builtin") {
+          doc.preset = name;
+          if (doc.defaults) {
+            for (const k of PRESET_LOCKED_STYLE_KEYS) delete doc.defaults[k];
+          }
+        } else {
+          doc.defaults = { ...doc.defaults, ...structuredClone(found.style) };
+        }
         await ctx.write("text", got.version, doc);
         return { changed: ["text"], result: { name, source: found.source, defaults: doc.defaults } };
       }
@@ -445,7 +457,19 @@ export const registerR2GraphicsTextCommands = (registry) => {
       const targets = await selectTargetIndices(doc.items, params, ctx);
       for (const idx of targets) {
         const cur = doc.items[idx];
-        doc.items[idx] = { ...cur, ...structuredClone(found.style) };
+        if (found.source === "builtin") {
+          const next = { ...cur, preset: name };
+          for (const k of PRESET_LOCKED_STYLE_KEYS) delete next[k];
+          doc.items[idx] = next;
+        } else {
+          const styleCopy = structuredClone(found.style);
+          const hasLocked = PRESET_LOCKED_STYLE_KEYS.some((k) => styleCopy[k] !== undefined);
+          doc.items[idx] = {
+            ...cur,
+            ...styleCopy,
+            ...(hasLocked && styleCopy.preset === undefined ? { preset: null } : {}),
+          };
+        }
       }
       await ctx.write("text", got.version, doc);
       return {
@@ -502,11 +526,15 @@ export const registerR2GraphicsTextCommands = (registry) => {
       let style = null;
       let runs = null;
 
+      let presetSource = null;
+      let presetName = null;
       if (params.preset !== undefined) {
         const name = sanitizeName(params.preset, "text preset name");
         const found = resolveTextPresetStyle(name, ctx.projectDir, params.dir);
         if (!found) throw new OpError(`Text preset "${name}" not found`, "NOT_FOUND");
         style = found.style;
+        presetSource = found.source;
+        presetName = name;
       } else if (params.fromId !== undefined || params.fromIndex !== undefined) {
         const srcIdx = findSingleIndex(items, { id: params.fromId, index: params.fromIndex });
         style = extractStyleFields(items[srcIdx]);
@@ -530,11 +558,24 @@ export const registerR2GraphicsTextCommands = (registry) => {
         ctx,
       );
       for (const ti of targets) {
-        items[ti] = {
-          ...items[ti],
-          ...structuredClone(style),
-          ...(runs ? { runs: structuredClone(runs) } : {}),
-        };
+        if (presetSource === "builtin" && presetName) {
+          const next = {
+            ...items[ti],
+            preset: presetName,
+            ...(runs ? { runs: structuredClone(runs) } : {}),
+          };
+          for (const k of PRESET_LOCKED_STYLE_KEYS) delete next[k];
+          items[ti] = next;
+        } else {
+          const styleCopy = structuredClone(style);
+          const hasLocked = PRESET_LOCKED_STYLE_KEYS.some((k) => styleCopy[k] !== undefined);
+          items[ti] = {
+            ...items[ti],
+            ...styleCopy,
+            ...(hasLocked && styleCopy.preset === undefined ? { preset: null } : {}),
+            ...(runs ? { runs: structuredClone(runs) } : {}),
+          };
+        }
       }
       await ctx.write("text", got.version, doc);
       return { changed: ["text"], result: { updated: targets.length, indices: targets } };

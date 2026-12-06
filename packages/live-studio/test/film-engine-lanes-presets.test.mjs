@@ -97,7 +97,7 @@ test("text.fromVoice creates contiguous half-open [from, to) captions with prev.
     const run = async (id, params) =>
       registry.execute(id, params, await createEngineContext({ projectDir: dir, offline: true }));
 
-    expect((await run("text.defaults.set", { preset: "doc-sub", defaults: { size: 54, bold: true } })).ok).toBe(true);
+    expect((await run("text.defaults.set", { preset: "zack-d-films", defaults: { size: 54, y: 0.78 } })).ok).toBe(true);
     const fv = await run("text.fromVoice", { maxWords: 4, maxChars: 24 });
     expect(fv.ok).toBe(true);
     expect(fv.result.items.length).toBeGreaterThanOrEqual(3);
@@ -106,7 +106,7 @@ test("text.fromVoice creates contiguous half-open [from, to) captions with prev.
     }
 
     expect((await run("text.safeArea.set", { safeArea: { left: 0.08, right: 0.08, bottom: 0.1 } })).ok).toBe(true);
-    expect((await run("text.edit", { index: 0, color: "#ffd700" })).ok).toBe(true);
+    expect((await run("text.edit", { index: 0, preset: null, color: "#ffd700" })).ok).toBe(true);
     expect((await run("text.style.copy", { fromIndex: 0, toIndices: [1] })).ok).toBe(true);
     const listed = await run("text.list", {});
     expect(listed.result.items[1].color).toBe("#ffd700");

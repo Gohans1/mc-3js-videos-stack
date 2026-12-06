@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -11,7 +11,7 @@ import { filmPlugin } from "../src/vite_film.mjs";
 const STUDIO = resolve(import.meta.dir, "..");
 
 const ENTRY = `
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { EDIT } from "film/edit";
 import { cameraAt } from "film-stage/camera";
 import { createRoot } from "react-dom/client";
@@ -20,14 +20,15 @@ import "/index.css";
 import { TooltipProvider } from "/components/ui/tooltip.tsx";
 import { Toaster } from "/components/ui/toast.tsx";
 import { registerEngine } from "/core/engine.ts";
-import { flushDocs, redo, setAutoSave, undo } from "/core/doc.ts";
+import { flushDocs, isAutoSave, redo, revertDocs, setAutoSave, undo, warnBeforeLeaving } from "/core/doc.ts";
 import { setFilmSource, SHOTS_OUT } from "/core/filmMeta.ts";
 import { S, wake } from "/core/state.ts";
 import { get, invalidatePictures, set, setPref, useStudio } from "/core/store.ts";
 import { refreshTimedDocs } from "/core/timed-doc.ts";
-import { addKeyHere, applyPinnedFraming, cameraKeySampleTime, keys as camKeys, loadCam, matchAllInShot, opticsOfKey, removeKey, retime, rollCut, setKey, setLens, splitShot } from "/camera/cam.ts";
+import { addKeyHere, applyPinnedFraming, cameraKeySampleTime, keys as camKeys, loadCam, matchAllInShot, mergeShotBefore, opticsOfKey, removeKey, retime, rollCut, setKey, setLens, splitShot } from "/camera/cam.ts";
 import { shownShot } from "/camera/anim.ts";
 import { camLine } from "/camera/camline.ts";
+import { attachCamRow } from "/camera/camrow.ts";
 import { plotCameraGraph, scaleGraphValues } from "/camera/camera-graph.ts";
 import { sampleEditedPath } from "/camera/campath.ts";
 import { applyCameraPick, fitCameraBox, startCameraPick } from "/camera/camera-framing.ts";
@@ -40,10 +41,19 @@ import { readFocusUiState } from "/camera/OpticsWidgets.tsx";
 import { NoteThumb } from "/notes/note-parts.tsx";
 import { noteFreeView } from "/notes/note-card-meta.ts";
 import { freeDoc } from "/picture/FreeCamLens.tsx";
+import { holdFilmCamera } from "/picture/film-camera.ts";
+import { finalCanvas, readSceneFrame, render as renderStudio, setFinal } from "/picture/render.ts";
 import { Stage } from "/picture/Stage.tsx";
 import { attachInk } from "/notes/ink.ts";
 import { cancelNote, ensureNote, goToNote, nowPicture, openNote, returnFromNote, saveNote, setDraft } from "/notes/notes.ts";
-import { seekExact } from "/playback/transport.ts";
+import { loadWholeMix, MIX_URL, seekExact, setPlaying, tick } from "/playback/transport.ts";
+import { laneLayout } from "/sound/lane-layout.ts";
+import { attachLanes, clipAtPointer } from "/sound/lanes.ts";
+import { readMeter } from "/sound/meter.ts";
+import { AuditionDock } from "/sound/AuditionDock.tsx";
+import { VoiceAssets, voiceAssetEntries } from "/sound/VoiceAssets.tsx";
+import { clipOf, editSource, ensureSoundLibrary, itemOf, lanes, loadSound, sourceLanes } from "/sound/sound.ts";
+import { getSoundKitSnapshot } from "/sound/sound-kit-client.ts";
 import {
   applyFreeToKeyframe,
   axisView,
@@ -78,9 +88,12 @@ import { Settings } from "/shell/Settings.tsx";
 import { Transport } from "/shell/Transport.tsx";
 import { useStudioHotkeys } from "/shell/useStudioHotkeys.ts";
 import { TimelinePanel } from "/timeline/TimelinePanel.tsx";
+import { bladeLine } from "/timeline/blade.ts";
 import { SpeedCurve } from "/timeline/SpeedCurve.tsx";
 import { copy, cut, paste } from "/timeline/clipboard.ts";
-import { attachTimeline, drawTimelineActivity, drawTimelines, marks, refreshTimes } from "/timeline/timeline.ts";
+import { splitHere, trimSelected } from "/timeline/cut.ts";
+import { addFreeze, setShotSpeed, timingDoc } from "/timeline/timing.ts";
+import { attachTimeline, drawTimelineActivity, drawTimelines, marks, refreshTimes, view } from "/timeline/timeline.ts";
 import { cameraTimesAt, setTiming, timing, timingClock } from "../src/timing-state.mjs";
 import { warp } from "../src/warp.mjs";
 
@@ -100,6 +113,11 @@ let aiSpans = [];
 let savedNotes = [];
 let easeTemplates = [];
 let finalToggles = 0;
+let dragSoundPrefs;
+let soundVersion = 0;
+let soundFixture = { beds: [], sfx: [], tracks: [] };
+let timingVersion = 0;
+let timingFixture = {};
 const origFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
@@ -116,6 +134,9 @@ globalThis.fetch = async (input, init) => {
       } else if (name === "shots") {
         shotsData = data;
         versions.shots = "sv" + ++shotsVer;
+      } else if (name === "sound") {
+        soundFixture = data;
+        versions.sound = "s" + ++soundVersion;
       } else {
         return new Response(null, { status: 400 });
       }
@@ -149,6 +170,13 @@ globalThis.fetch = async (input, init) => {
     return new Response(JSON.stringify({ version: "sv" + shotsVer, data: shotsData }), {
       headers: { "Content-Type": "application/json" },
     });
+  }
+  if (path === "/api/timing") {
+    if (init?.method === "POST") {
+      timingFixture = JSON.parse(String(init.body)).data;
+      timingVersion++;
+    }
+    return Response.json({ version: "timing-" + timingVersion, data: timingFixture });
   }
   if (path === "/api/ease-templates" && init?.method === "POST") {
     const body = JSON.parse(String(init.body || "{}"));
@@ -203,6 +231,40 @@ globalThis.fetch = async (input, init) => {
     }
     return Response.json({ version: "p" + propVersion, data: propData });
   }
+  if (path === "/api/sound-kit") {
+    return Response.json({
+      state: {
+        version: 1,
+        items: {
+          "tail-tone": {
+            id: "tail-tone",
+            category: "foley-core",
+            status: "core",
+            tags: [],
+            note: "",
+            elo: 1500,
+            wins: 0,
+            losses: 0,
+            picks: 0,
+          },
+        },
+        abSlots: [],
+        decisions: [],
+      },
+    });
+  }
+  if (path === "/api/voice/library") {
+    return Response.json({ totalEnglishV4: 0 });
+  }
+  if (path === "/api/sound") {
+    if (init?.method === "POST") {
+      soundFixture = JSON.parse(String(init.body)).data;
+      soundVersion++;
+    }
+    return Response.json({
+      version: "s" + soundVersion, data: soundFixture, library: [{ name: "tail-tone", seconds: 2 }], live: true,
+    });
+  }
   return origFetch(input, init);
 };
 
@@ -255,7 +317,8 @@ S.tools = {
   look: new Vector3(0, 1, 0),
 };
 registerEngine({
-  render: async (t, readFrame) => {
+  render: async (t, readFrame, recordedView) => {
+    if (recordedView !== undefined) return renderStudio(t, readFrame, recordedView);
     await (S.render?.renderFrame ? S.render.renderFrame(t) : S.render?.(t));
     readFrame?.();
   },
@@ -284,11 +347,25 @@ registerEngine({
 });
 marks.ai = () => aiSpans;
 
+const LiteNoteThumb = lazy(async () => {
+  const [{ NoteThumb }, { lite }] = await Promise.all([
+    import("/lite/NoteCardParts.tsx"),
+    import("/lite/store.ts"),
+  ]);
+  window.__UX_LITE__ = lite;
+  return { default: NoteThumb };
+});
+
+const SoundLibrary = lazy(() => import("/sound/SoundPanel.tsx").then((m) => ({ default: m.SoundPanel })));
+
 function FixtureApp() {
   useStudioHotkeys();
   const review = useStudio((s) => s.review);
   const uxThumbNote = useStudio((s) => s.uxThumbNote);
+  const uxLiteThumb = useStudio((s) => s.uxLiteThumb);
   const uxSpeedCurve = useStudio((s) => s.uxSpeedCurve);
+  const uxVoice = useStudio((s) => s.uxVoice);
+  const uxSoundLibrary = useStudio((s) => s.uxSoundLibrary);
   const el = useRef({});
   const bind = (k) => (node) => {
     if (node) el.current[k] = node;
@@ -318,8 +395,16 @@ function FixtureApp() {
             className="bg-background col-start-2 row-span-3 row-start-1 flex min-h-0 flex-col overflow-hidden rounded-lg"
           >
             {uxThumbNote && (
-              <div className="border-hairline border-b p-2">
-                <NoteThumb note={uxThumbNote} t={uxThumbNote.t} shotFull="Shot 0 · Intro" />
+              <div
+                className={uxLiteThumb ? "absolute top-2 left-2 z-10 p-2" : "border-hairline border-b p-2"}
+              >
+                {uxLiteThumb ? (
+                  <Suspense fallback={null}>
+                    <LiteNoteThumb note={uxThumbNote} />
+                  </Suspense>
+                ) : (
+                  <NoteThumb note={uxThumbNote} t={uxThumbNote.t} shotFull="Shot 0 · Intro" />
+                )}
               </div>
             )}
             {uxSpeedCurve && (
@@ -338,7 +423,22 @@ function FixtureApp() {
                 />
               </div>
             )}
-            <CamPanel />
+            {uxVoice ? (
+              <>
+                <VoiceAssets entries={voiceAssetEntries([uxVoice], [], "", null)} reveal={null} />
+                <AuditionDock
+                  libraryItems={[uxVoice]} voices={[]} voiceTakes={[]}
+                  expandedGroup={{ key: uxVoice.name, primary: uxVoice, variants: [uxVoice] }}
+                  variantCursor={{}} copiedId={null}
+                  onSelectVariant={() => {}} onAdvanceVariant={() => {}}
+                  onCopyVoiceId={() => {}} onClearExpanded={() => {}}
+                />
+              </>
+            ) : uxSoundLibrary ? (
+              <Suspense fallback={null}>
+                <SoundLibrary part="library" />
+              </Suspense>
+            ) : <CamPanel />}
           </div>
           <TimelinePanel bind={bind} />
           <Settings />
@@ -351,13 +451,80 @@ function FixtureApp() {
 }
 
 createRoot(document.getElementById("view")).render(<FixtureApp />);
+window.addEventListener("beforeunload", warnBeforeLeaving);
 
 window.__UX_TEST__ = {
+  renderStudio,
   S,
   get,
   set,
   wake,
   seekExact,
+  setPlaying,
+  setFree,
+  setFinal,
+  finalCanvas,
+  readSceneFrame,
+  holdFilmCamera,
+  loadWholeMix,
+  MIX_URL,
+  tick,
+  clipOf,
+  clipAtPointer,
+  bladeLine,
+  isAutoSave,
+  readMeter,
+  attachCameraRow: () => {
+    if (window.__camRowAttached) return;
+    attachCamRow();
+    window.__camRowAttached = true;
+  },
+  cameraStartsLocked: get().cameraTrackLocked,
+  addFreeze,
+  timingDoc, setShotSpeed,
+  sourceLanes,
+  loadSound,
+  ensureSoundLibrary,
+  getSoundKitSnapshot,
+  editSource,
+  itemOf,
+  flushDocs,
+  revertDocs,
+  setSoundFixture: async (sfx, tracks = [{ id: "t1", name: "SFX" }], extra = {}) => {
+    soundFixture = { beds: [], sfx, tracks, ...extra };
+    soundVersion++;
+    await loadSound({ usedOnly: true });
+  },
+  soundPositions: () => ({
+    tracks: lanes.tracks.map(track => track.id),
+    roles: lanes.tracks.map(track => track.role ?? null),
+    clips: lanes.sfx.map(({ id, at, length, track }) => ({ id, at, length, track })),
+  }),
+  audioPoint: (time, index) => {
+    const rect = S.el.lanes.getBoundingClientRect();
+    const row = laneLayout(lanes).rows[index];
+    const { a, v } = view();
+    return { x: rect.left + (time - a) / v * rect.width, y: rect.top + row.top + row.height / 2 };
+  },
+  view,
+  drawTimelines,
+  timelineMarks: marks,
+  prepareSoundDrag: (patch) => {
+    dragSoundPrefs = { autoSave: isAutoSave(), magnet: get().magnet, span: get().span, cam: get().cam };
+    setAutoSave(false);
+    set({ cam: true, span: 10, magnet: false, ...patch });
+    S.el.lanes.closest("[data-tracks-scroll]").scrollTop = 0;
+    drawTimelines();
+  },
+  resetSoundDrag: async () => {
+    await revertDocs();
+    soundFixture = { beds: [], sfx: [], tracks: [] };
+    soundVersion++;
+    await loadSound({ usedOnly: true });
+    setAutoSave(dragSoundPrefs.autoSave);
+    set({ magnet: dragSoundPrefs.magnet, cam: dragSoundPrefs.cam, span: dragSoundPrefs.span,
+      sound: false, liveLanes: false, clips: [], clip: null });
+  },
   camLine,
   noteFreeView,
   saveNote,
@@ -384,6 +551,7 @@ window.__UX_TEST__ = {
     if (!window.__tlAttached && S.el.ruler && S.el.detail) {
       window.__tlAttached = true;
       attachTimeline();
+      attachLanes();
       if (S.el.canvas) {
         const origCap = S.el.canvas.setPointerCapture.bind(S.el.canvas);
         const origRel = S.el.canvas.releasePointerCapture.bind(S.el.canvas);
@@ -441,8 +609,10 @@ window.__UX_TEST__ = {
   copy,
   cut,
   paste,
+  splitHere,
+  trimAudioLeft: () => trimSelected("left"),
   matchAllInShot,
-  splitShot, retime, rollCut, opticsOfKey, startCameraPick, applyCameraPick, addKeyHere, cameraAt, cameraTimesAt, plotCameraGraph, scaleGraphValues, sampleEditedPath, fitCameraBox, setLens, shownShot, cameraKeySampleTime, editOpticsLane, opticsOutputsAt, applyPinnedFraming,
+  splitShot, mergeShotBefore, retime, rollCut, opticsOfKey, startCameraPick, applyCameraPick, addKeyHere, cameraAt, cameraTimesAt, plotCameraGraph, scaleGraphValues, sampleEditedPath, fitCameraBox, setLens, shownShot, cameraKeySampleTime, editOpticsLane, opticsOutputsAt, applyPinnedFraming,
   sourceCamKeys: () => EDIT.cam,
   freeDoc,
   readFocusUiState,
@@ -496,8 +666,8 @@ let dir;
 let vite;
 let page;
 
-const waitUntil = async (expr) => {
-  const end = Date.now() + 3000;
+const waitUntil = async (expr, timeoutMs = 3000) => {
+  const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     if (await page.evaluate(`Boolean(${expr})`)) return;
     await Bun.sleep(20);
@@ -516,13 +686,30 @@ beforeAll(async () => {
   dir = mkdtempSync(join(cache, "studio-ui-ux-"));
   const src = join(dir, "src");
   const timingFile = join(dir, "timing.json");
+  const toneFile = join(dir, "tail-tone.wav");
+  const tone = Bun.spawnSync([
+    "ffmpeg",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=d=2",
+    toneFile,
+  ]);
+  if (tone.exitCode !== 0) throw new Error(tone.stderr.toString());
+  const toneBytes = readFileSync(toneFile);
   writeFileSync(timingFile, "{}");
   mkdirSync(src, { recursive: true });
   writeFileSync(
     join(src, "scene.ts"),
     `export const SHOTS = [{ t: 0, name: "Intro" }], SHOTS_OUT = SHOTS, DURATION = 10;
      export const applyEdit = () => {};
-     export const buildScene = async () => Object.assign(() => ({}), { tools: { free: { on: false } } });`,
+     export const buildScene = async () => {
+       await window.finalBuild?.();
+       return Object.assign(() => ({}), { tools: { free: { on: false } } });
+     };`,
   );
   writeFileSync(
     join(src, "edit.ts"),
@@ -551,8 +738,40 @@ beforeAll(async () => {
           if (id.replaceAll("\\", "/") === entry) return ENTRY;
           if (id === "\0ux-worklet") return 'export default "/unused-worklet.js"';
         },
+        transform(code, id) {
+          const path = id.replaceAll("\\", "/");
+          if (path.endsWith("/app/sound/SoundPanel.tsx")) {
+            const library = "function Library({ side }: { side: boolean }) {";
+            return (
+              'import { Profiler as KitProfiler } from "react";\n' +
+              code
+                .replace(
+                  library,
+                  library +
+                    "\nif (window.uxAudioLibraryRenders !== undefined) window.uxAudioLibraryRenders++;",
+                )
+                .replace(
+                  /<SoundKitWorkbench[\s\S]*?\/>/g,
+                  (kit) =>
+                    '<KitProfiler id="sound kit" onRender={() => { if (window.uxSoundKitRenders !== undefined) window.uxSoundKitRenders++; }}>' +
+                    kit +
+                    "</KitProfiler>",
+                )
+            );
+          }
+          if (!path.endsWith("/app/timeline/TimelinePanel.tsx")) return;
+          return 'import { Profiler as TrackProfiler } from "react";\n' + code.replace(
+            "<TrackHeads />",
+            '<TrackProfiler id="audio tracks" onRender={() => { if (window.uxTrackHeadCommits !== undefined) window.uxTrackHeadCommits++; }}><TrackHeads /></TrackProfiler>',
+          );
+        },
         configureServer(server) {
           server.middlewares.use(async (req, res, next) => {
+            if (req.url?.startsWith("/api/sfx/tail-tone.wav")) {
+              res.setHeader("Content-Type", "audio/wav");
+              res.end(toneBytes);
+              return;
+            }
             if (req.url?.startsWith("/api/note-img/")) {
               res.setHeader("Content-Type", "image/png");
               res.end(
@@ -619,12 +838,14 @@ beforeEach(async () => {
       aiActivity: true,
       camKey: null,
       camPicks: [],
+      cameraTrackLocked: false,
       keyPicks: [],
       object: null,
       text: false,
       modal: null,
       pickFocus: null,
       uxThumbNote: null,
+      uxLiteThumb: false,
       uxSpeedCurve: null,
     });
     u.S.t = 0;
@@ -638,7 +859,1357 @@ afterEach(async () => {
   expect(await page.evaluate("window.errors")).toEqual([]);
 });
 
-test("StageNoteComposer embeds Note tools, Cancel, and Add note on the stage, submits or cancels directly, and wraps inside a 9:16 frame", async () => {
+test("playback moves the timeline playhead without repainting stationary track content", async () => {
+  const result = await page.evaluate(`(() => {
+    const { S, get, set, drawTimelines, timelineMarks } = window.__UX_TEST__;
+    const span = get().span;
+    let paints = 0;
+    const paintCamera = timelineMarks.cam;
+    timelineMarks.cam = () => { paints++; paintCamera(); };
+    try {
+      set({ span: 100 });
+      drawTimelines();
+      const before = S.el.playhead.style.translate;
+      S.t = 1;
+      drawTimelines("playback");
+      const positionChanged = S.el.playhead.style.translate !== before;
+      const stationaryPaints = paints;
+      set({ span: 2 });
+      S.t = 4;
+      drawTimelines("playback");
+      return { positionChanged, stationaryPaints, movedViewPaints: paints - stationaryPaints };
+    } finally {
+      timelineMarks.cam = paintCamera;
+      set({ span });
+      S.t = 0;
+      drawTimelines();
+    }
+  })()`);
+  expect(result).toEqual({ positionChanged: true, stationaryPaints: 1, movedViewPaints: 1 });
+});
+
+test("the detail track retains its pixels during playback and restores them after the canvas is reset", async () => {
+  const result = await page.evaluate(`(async () => {
+    const { S, get, set, drawTimelines, timelineMarks } = window.__UX_TEST__;
+    const { span } = get();
+    const detail = S.el.detail;
+    const context = detail.getContext("2d");
+    const { drawImage, fillRect, clearRect } = context;
+    const previousNotes = timelineMarks.notes;
+    let writes = 0;
+    context.drawImage = function (...args) { writes++; return drawImage.apply(this, args); };
+    context.fillRect = function (...args) { writes++; return fillRect.apply(this, args); };
+    context.clearRect = function (...args) { writes++; return clearRect.apply(this, args); };
+    try {
+      const notes = [{ t: 1.5, to: 2.25, done: false, check: false }];
+      timelineMarks.notes = () => notes;
+      set({ span: 10 });
+      S.t = 0.25;
+      drawTimelines();
+      const initial = detail.toDataURL();
+      writes = 0;
+      for (let i = 1; i <= 12; i++) {
+        S.t = 0.25 + i / 1000;
+        drawTimelines("playback");
+      }
+      const playbackWrites = writes;
+      const stationaryPixels = detail.toDataURL() === initial;
+
+      set({ span: 3 });
+      drawTimelines();
+      const zoomed = detail.toDataURL();
+      detail.width = 0;
+      drawTimelines();
+      const resizedPixels = detail.toDataURL() === zoomed;
+
+      const replacement = detail.cloneNode(false);
+      detail.replaceWith(replacement);
+      S.el.detail = replacement;
+      let replacementPixels;
+      try {
+        drawTimelines();
+        replacementPixels = replacement.toDataURL() === zoomed;
+      } finally {
+        replacement.replaceWith(detail);
+        S.el.detail = detail;
+      }
+      drawTimelines();
+
+      detail.width = detail.width;
+      const contextWasCleared = detail.toDataURL() !== zoomed;
+      detail.dispatchEvent(new Event("contextrestored"));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const contextRestoredPixels = detail.toDataURL() === zoomed;
+      return {
+        playbackWrites, stationaryPixels, zoomChangedPixels: zoomed !== initial,
+        resizedPixels, replacementPixels, contextWasCleared, contextRestoredPixels,
+      };
+    } finally {
+      context.drawImage = drawImage;
+      context.fillRect = fillRect;
+      context.clearRect = clearRect;
+      timelineMarks.notes = previousNotes;
+      set({ span });
+      S.t = 0;
+      drawTimelines();
+    }
+  })()`);
+  expect(result).toEqual({
+    playbackWrites: 0,
+    stationaryPixels: true,
+    zoomChangedPixels: true,
+    resizedPixels: true,
+    replacementPixels: true,
+    contextWasCleared: true,
+    contextRestoredPixels: true,
+  });
+});
+
+test("Final quality recovers from a build failure and can be turned off during retry", async () => {
+  const result = await page.evaluate(`(async () => {
+    const { get, finalCanvas, setFinal } = window.__UX_TEST__;
+    window.finalBuild = async () => { throw new Error("Fixture renderer unavailable"); };
+    const escapedFailure = await setFinal(true).then(() => false, () => true);
+    const failure = { escapedFailure, selected: get().final, message: get().status, canvas: !!finalCanvas() };
+
+    const retry = Promise.withResolvers();
+    window.finalBuild = () => retry.promise;
+    const second = setFinal(true);
+    await setFinal(false);
+    delete window.finalBuild;
+    retry.resolve();
+    await second;
+    const cancelled = { selected: get().final, canvas: !!finalCanvas() };
+    await setFinal(true);
+    const enabled = { selected: get().final, canvas: !!finalCanvas() };
+    await setFinal(false);
+    window.__UX_TEST__.S.finalRenderer = { kind: "idle" };
+    return { failure, cancelled, enabled };
+  })()`);
+  expect(result.failure).toMatchObject({ escapedFailure: false, selected: false, canvas: false });
+  expect(result.failure.message).toContain("Fixture renderer unavailable");
+  expect(result.cancelled).toEqual({ selected: false, canvas: false });
+  expect(result.enabled).toEqual({ selected: true, canvas: true });
+});
+
+test("a missing replacement mix stops retrying without publishing old download progress", async () => {
+  const result = await page.evaluate(`(async () => {
+    const { get, loadWholeMix, MIX_URL } = window.__UX_TEST__;
+    const original = window.fetch;
+    let signal;
+    let stream;
+    let requests = 0;
+    window.fetch = async (input, init) => {
+      if (input !== MIX_URL) return original(input, init);
+      requests++;
+      if (requests === 1) {
+        signal = init?.signal;
+        return new Response(new ReadableStream({ start(controller) { stream = controller; } }), {
+          headers: { "content-length": "2" },
+        });
+      }
+      if (requests === 2) return new Response(null, { status: 404 });
+      return new Response(Uint8Array.of(0));
+    };
+    try {
+      const first = loadWholeMix();
+      const replacement = loadWholeMix();
+      await Promise.resolve();
+      stream.enqueue(Uint8Array.of(0));
+      stream.close();
+      await first;
+      await replacement;
+      return { aborted: signal?.aborted, requests, status: get().status };
+    } finally {
+      window.fetch = original;
+    }
+  })()`);
+  expect(result.aborted).toBe(true);
+  expect(result.requests).toBe(2);
+  expect(result.status).toContain("No sound mix");
+});
+
+test("film samples keep their camera through a toggle and nested export hold", async () => {
+  const free = await page.evaluate(`(async () => {
+    const { S, get, set, setFree, readSceneFrame, holdFilmCamera } = window.__UX_TEST__;
+    const renderer = S.render;
+    const entered = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    let sampled;
+    S.tools.free.on = false;
+    set({ free: false });
+    S.render = { async renderFrame() {
+      entered.resolve();
+      await finish.promise;
+      sampled = S.tools.free.on;
+    } };
+    const finishExport = holdFilmCamera(S.tools.free);
+    try {
+      const sampling = readSceneFrame(S.t, () => {});
+      await entered.promise;
+      setFree(true);
+      finish.resolve();
+      await sampling;
+      const duringExport = S.tools.free.on;
+      finishExport();
+      return { sampled, duringExport, engine: S.tools.free.on, selected: get().free };
+    } finally {
+      S.render = renderer;
+      S.tools.free.on = false;
+      set({ free: false });
+    }
+  })()`);
+  expect(free).toEqual({ sampled: false, duringExport: false, engine: true, selected: true });
+});
+
+test("a delayed used-library fallback cannot turn sound back on after a newer 404", async () => {
+  const enabled = await page.evaluate(`(async () => {
+    const { get, loadSound, setSoundFixture } = window.__UX_TEST__;
+    await setSoundFixture([]);
+    const original = window.fetch;
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const data = {
+      beds: [],
+      sfx: [{ name: "unknown-sound", at: 1, length: 1, gain: 0, track: "t1" }],
+      tracks: [{ id: "t1", name: "SFX" }],
+    };
+    window.fetch = async (url, init) => {
+      if (url === "/api/sound") return new Response(null, { status: 404 });
+      if (url === "/api/sound?lanes=1") return Response.json({ version: "lanes-v3", data, live: true });
+      if (url === "/api/sound?used=1") {
+        started.resolve();
+        await finish.promise;
+        return Response.json({ version: "used-v3", data, library: [], live: true });
+      }
+      return original(url, init);
+    };
+    try {
+      const lanes = loadSound({ lanesOnly: true });
+      await started.promise;
+      await loadSound();
+      const afterRemoval = get().sound;
+      finish.resolve();
+      await lanes;
+      return { afterRemoval, afterFallback: get().sound };
+    } finally {
+      finish.resolve();
+      window.fetch = original;
+    }
+  })()`);
+  expect(enabled).toEqual({ afterRemoval: false, afterFallback: false });
+});
+
+test("a lanes-only update does not discard an independent sound-library response", async () => {
+  const library = await page.evaluate(`(async () => {
+    const { get, itemOf, loadSound, setSoundFixture } = window.__UX_TEST__;
+    await setSoundFixture([]);
+    const original = window.fetch;
+    const full = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    window.fetch = async (url, init) => {
+      if (url === "/api/sound") {
+        started.resolve();
+        return full.promise;
+      }
+      if (url === "/api/sound?lanes=1") {
+        return Response.json({ version: "lanes-v3", data: { beds: [], sfx: [], tracks: [] }, live: false });
+      }
+      return original(url, init);
+    };
+    try {
+      const refreshLibrary = loadSound();
+      await started.promise;
+      await loadSound({ lanesOnly: true });
+      full.resolve(Response.json({
+        version: "full-v2",
+        data: { beds: [], sfx: [], tracks: [] },
+        library: [{ name: "new-sound", seconds: 3 }],
+        live: true,
+      }));
+      await refreshLibrary;
+      return { seconds: itemOf("new-sound")?.seconds, live: get().liveLanes };
+    } finally {
+      window.fetch = original;
+    }
+  })()`);
+  expect(library).toEqual({ seconds: 3, live: false });
+});
+
+test("the newest complete sound library wins after an intervening used-only response", async () => {
+  await page.navigate(vite.resolvedUrls.local[0]);
+  await waitUntil("window.__UX_TEST__ && window.__UX_TEST__.S.el?.detail");
+  await page.evaluate("window.__UX_TEST__.attachAndDrawTimeline()");
+  const seen = await page.evaluate(`(async () => {
+    const { loadSound, itemOf } = window.__UX_TEST__;
+    const original = window.fetch;
+    const firstFull = Promise.withResolvers();
+    const secondFull = Promise.withResolvers();
+    const data = { beds: [], sfx: [], tracks: [] };
+    const payload = (name) => Response.json({
+      version: name, data, live: true, library: [{ name, seconds: 5 }],
+    });
+    let fullCalls = 0;
+    window.fetch = (url, init) => {
+      if (url === "/api/sound") return (++fullCalls === 1 ? firstFull : secondFull).promise;
+      if (url === "/api/sound?used=1") return Promise.resolve(payload("partial"));
+      return original(url, init);
+    };
+    try {
+      const first = loadSound();
+      const second = loadSound();
+      await loadSound({ usedOnly: true });
+      firstFull.resolve(payload("full-a"));
+      await first;
+      secondFull.resolve(payload("full-b"));
+      await second;
+      return { first: Boolean(itemOf("full-a")), second: Boolean(itemOf("full-b")) };
+    } finally {
+      window.fetch = original;
+    }
+  })()`);
+  expect(seen).toEqual({ first: false, second: true });
+  await page.navigate(vite.resolvedUrls.local[0]);
+  await waitUntil("window.__UX_TEST__ && window.__UX_TEST__.S.el?.detail");
+  await page.evaluate("window.__UX_TEST__.attachAndDrawTimeline()");
+});
+
+test("the complete library from a post-save reconciliation replaces the earlier catalog", async () => {
+  const seen = await page.evaluate(`(async () => {
+    const { loadSound, setSoundFixture, editSource, flushDocs, itemOf } = window.__UX_TEST__;
+    const original = window.fetch;
+    const delayed = Promise.withResolvers();
+    const data = { beds: [], sfx: [], tracks: [{ id: "t1", name: "SFX", role: "sfx" }] };
+    const payload = (name) => Response.json({
+      version: name, data, live: true, library: [{ name, seconds: 5 }],
+    });
+    let reads = 0;
+    await setSoundFixture([]);
+    window.fetch = async (url, init) => {
+      if (url !== "/api/sound") return original(url, init);
+      if (init?.method === "POST") {
+        return Response.json({ version: "saved", data: JSON.parse(init.body).data });
+      }
+      if (++reads === 1) return delayed.promise;
+      return payload(reads === 2 ? "before-save" : "after-save");
+    };
+    try {
+      const first = loadSound();
+      await loadSound();
+      editSource((sound) => { sound.tracks[0].name = "Changed"; });
+      await flushDocs(["sound"]);
+      delayed.resolve(payload("original-request"));
+      await first;
+      return { reads, previous: Boolean(itemOf("before-save")), fresh: Boolean(itemOf("after-save")) };
+    } finally {
+      window.fetch = original;
+    }
+  })()`);
+  expect(seen).toEqual({ reads: 3, previous: false, fresh: true });
+});
+
+test("A and V return to the timeline cursor without opening Compare Video", async () => {
+  const press = (key, code) =>
+    page.evaluate(`document.body.dispatchEvent(new KeyboardEvent("keydown", {
+      key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, bubbles: true,
+    }))`);
+  for (const [key, code] of [
+    ["v", "KeyV"],
+    ["a", "KeyA"],
+  ]) {
+    await press("c", "KeyC");
+    await waitUntil("window.__UX_TEST__.get().blade");
+    await press(key, code);
+    await waitUntil(
+      "!window.__UX_TEST__.get().blade && !window.__UX_TEST__.get().compareVideoMode",
+    );
+  }
+});
+
+test("left and right arrows move selected timeline keyframes together without seeking", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.loadCameraFixture();
+    u.set({ camKey: null, camPicks: [1, 2] });
+    u.seekExact(4);
+    document.activeElement?.blur();
+  })()`);
+  await page.press("ArrowRight");
+  const moved = await page.evaluate(`(() => {
+    const u = window.__UX_TEST__;
+    return { times: u.camKeys().map(k => k.t), playhead: u.S.t };
+  })()`);
+  expect(moved.playhead).toBe(4);
+  expect(moved.times[1] - 3).toBeCloseTo(moved.times[2] - 6, 5);
+  expect(moved.times[1]).toBeGreaterThan(3);
+  await page.press("ArrowLeft");
+  expect(await page.evaluate("window.__UX_TEST__.camKeys().map(k => k.t)")).toEqual([0, 3, 6]);
+});
+
+test("Camera starts locked and unlocking the track allows keyframe edits", async () => {
+  expect(await page.evaluate("window.__UX_TEST__.cameraStartsLocked")).toBe(true);
+  const oldTiming = await page.evaluate("window.__UX_TEST__.get().timing");
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.loadCameraFixture();
+    u.set({ cameraTrackLocked: true, camPicks: [1, 2], timing: true });
+    document.activeElement?.blur();
+  })()`);
+  try {
+    await page.press("ArrowRight");
+    const positions = "window.__UX_TEST__.camKeys().map(k => k.t)";
+    expect(await page.evaluate(positions)).toEqual([0, 3, 6]);
+    const locked = await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      const freeze = document.querySelector('button[aria-label^="Freeze:"]');
+      const before = u.timingDoc.snapshot();
+      u.addFreeze();
+      return { disabled: freeze.disabled, timingUnchanged: before === u.timingDoc.snapshot() };
+    })()`);
+    expect(locked).toEqual({ disabled: true, timingUnchanged: true });
+    await page.click('button[aria-label="Unlock Camera track"]');
+    await page.evaluate(`(() => {
+      window.__UX_TEST__.set({ camKey: null, camPicks: [1, 2], timing: ${oldTiming} });
+      document.activeElement?.blur();
+    })()`);
+    await page.press("ArrowRight");
+    expect((await page.evaluate(positions))[1]).toBeGreaterThan(3);
+    await page.press("ArrowLeft");
+    expect(await page.evaluate(positions)).toEqual([0, 3, 6]);
+  } finally {
+    await page.evaluate(
+      `window.__UX_TEST__.set({ cameraTrackLocked: false, camKey: null, camPicks: [], timing: ${oldTiming} })`,
+    );
+  }
+});
+
+test("the audio tracks directly follow Camera above less-used timeline rows", async () => {
+  const order = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    const { cam, sound } = u.get();
+    u.set({ cam: true, sound: true });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const { camrow, lanes, detail } = u.S.el;
+    const scroller = camrow.closest("[data-tracks-scroll]");
+    const rowIndex = canvas => [...scroller.children].findIndex(row => row.contains(canvas));
+    const result = [rowIndex(camrow), rowIndex(lanes), rowIndex(detail)];
+    u.set({ cam, sound });
+    return result;
+  })()`);
+  expect(order).toEqual([0, 1, 2]);
+});
+
+test("a camera key and sound clip nudge together past the picture edge with one undo", async () => {
+  const autoSave = await page.evaluate("window.__UX_TEST__.isAutoSave()");
+  const positions = `(() => {
+    const u = window.__UX_TEST__;
+    return {
+      camera: u.camKeys()[1].t,
+      audio: u.clipOf({ list: "sfx", i: 0 }).at,
+      playhead: u.S.t,
+    };
+  })()`;
+  try {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.loadCameraFixture();
+      u.setAutoSave(false);
+      await u.setSoundFixture([{ name: "tail-tone", at: 9.98, length: 2, gain: 0, track: "t1" }]);
+      u.set({ camKey: 1, span: 6, clips: [{ list: "sfx", i: 0 }] });
+      u.seekExact(10.5);
+      document.activeElement?.blur();
+    })()`);
+    const pictureEndX = await page.evaluate("window.__UX_TEST__.audioPoint(10, 0).x");
+    await page.press("ArrowRight");
+    expect(await page.evaluate(positions)).toEqual({
+      camera: 3.033,
+      audio: 10.013,
+      playhead: 10.5,
+    });
+    expect(await page.evaluate("window.__UX_TEST__.audioPoint(10, 0).x")).toBeCloseTo(
+      pictureEndX,
+      4,
+    );
+    await page.evaluate("window.__UX_TEST__.undo()");
+    expect(await page.evaluate(positions)).toEqual({ camera: 3, audio: 9.98, playhead: 10.5 });
+  } finally {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.revertDocs();
+      await u.setSoundFixture([]);
+      u.set({ sound: false, liveLanes: false, clips: [], camKey: null });
+      u.setAutoSave(${autoSave});
+    })()`);
+  }
+});
+
+const dragSound = async (from, to, during) => {
+  const [start, end] = await page.evaluate(
+    `[window.__UX_TEST__.audioPoint(${from.join(",")}), window.__UX_TEST__.audioPoint(${to.join(",")})]`,
+  );
+  const dispatch = (type, point, buttons) =>
+    page.cdp("Input.dispatchMouseEvent", {
+      type,
+      ...point,
+      button: "left",
+      buttons,
+      clickCount: 1,
+    });
+  await dispatch("mousePressed", start, 1);
+  try {
+    await dispatch("mouseMoved", end, 1);
+    await page.evaluate(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+    );
+    return await page.evaluate(during);
+  } finally {
+    await dispatch("mouseReleased", end, 0);
+  }
+};
+
+test("moving audio within its track leaves the track controls steady", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture(
+      [{ id: "clip", name: "tail-tone", at: 2, length: 2, gain: 0, track: "t1" }],
+      [{ id: "t1", name: "Voice for drag", role: "voice" }],
+    );
+    u.seekExact(0);
+    u.prepareSoundDrag({ clips: [{ list: "sfx", i: 0 }] });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.uxTrackHeadCommits = 0;
+  })()`);
+  try {
+    const during = await dragSound(
+      [3, 0],
+      [4, 0],
+      `({ time: window.__UX_TEST__.soundPositions().clips[0].at, commits: window.uxTrackHeadCommits })`,
+    );
+    expect(during.time).toBeGreaterThan(2.5);
+    expect(during.commits).toBe(0);
+
+    await page.evaluate(`window.__UX_TEST__.editSource((sound) => {
+      sound.tracks[0].name = "Renamed voice";
+      sound.tracks[0].lock = true;
+    })`);
+    await waitUntil(`document.querySelector('[aria-label="Lock Renamed voice"]')?.getAttribute("aria-pressed") === "true"`);
+    expect(await page.evaluate("window.uxTrackHeadCommits")).toBeGreaterThan(0);
+  } finally {
+    await page.evaluate(`(async () => {
+      delete window.uxTrackHeadCommits;
+      await window.__UX_TEST__.resetSoundDrag();
+    })()`);
+  }
+});
+
+test("moving a clip leaves Audio Library steady and its usage count stays live", async () => {
+  const card = '[data-sound-group="name:tail-tone"]';
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture(
+      [{ id: "clip", name: "tail-tone", at: 2, length: 2, gain: 0, track: "t1" }],
+      [{ id: "t1", name: "Voice for audio library", role: "voice" }],
+    );
+    u.seekExact(0);
+    u.prepareSoundDrag({ clips: [{ list: "sfx", i: 0 }], uxSoundLibrary: true });
+  })()`);
+  try {
+    await waitUntil(`document.querySelector(${JSON.stringify(card)})?.dataset.timelineSelected === "true"`);
+    await waitUntil(`window.__UX_TEST__.getSoundKitSnapshot().loaded`);
+    await page.evaluate(`(async () => {
+      await window.__UX_TEST__.ensureSoundLibrary();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    })()`);
+    await waitUntil(`Array.from(document.querySelectorAll('nav[aria-label="Audio categories"] button, [aria-label="Audio section"] button')).some(el => el.textContent?.includes("Voices") && el.textContent?.includes("0"))`);
+    await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.uxAudioLibraryRenders = 0;
+      resolve();
+    })))`);
+    const during = await dragSound(
+      [3, 0],
+      [4, 0],
+      `({ time: window.__UX_TEST__.soundPositions().clips[0].at, commits: window.uxAudioLibraryRenders })`,
+    );
+    expect(during.time).toBeGreaterThan(2.5);
+    expect(during.commits).toBe(0);
+
+    await page.evaluate(`window.__UX_TEST__.editSource((sound) => {
+      sound.sfx.push({ ...sound.sfx[0], at: 7, id: "second" });
+    })`);
+    const selectUses = card + ' [aria-label="Select the 2 clips of Tail Tone"]';
+    await waitUntil(`Boolean(document.querySelector(${JSON.stringify(selectUses)}))`);
+    expect(await page.evaluate("window.uxAudioLibraryRenders")).toBeGreaterThan(0);
+    await page.click(selectUses);
+    expect(await page.evaluate(`window.__UX_TEST__.get().clips`)).toEqual([
+      { list: "sfx", i: 0 },
+      { list: "sfx", i: 1 },
+    ]);
+
+    await page.evaluate(`Array.from(document.querySelectorAll('[data-sidebar-kit-section] button')).find(el => el.textContent?.includes("All categories"))?.click()`);
+    const kitSelectTwo = '[data-sound-kit] [aria-label="Select the 2 clips of Tail Tone"]';
+    await waitUntil(`Boolean(document.querySelector(${JSON.stringify(kitSelectTwo)}))`);
+    await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.uxSoundKitRenders = 0;
+      resolve();
+    })))`);
+    const duringKit = await dragSound(
+      [4, 0],
+      [5, 0],
+      `({ time: window.__UX_TEST__.soundPositions().clips[0].at, commits: window.uxSoundKitRenders })`,
+    );
+    expect(duringKit.time).toBeGreaterThan(3.5);
+    expect(duringKit.commits).toBe(0);
+
+    await page.evaluate(`window.__UX_TEST__.editSource((sound) => {
+      sound.sfx.push({ ...sound.sfx[0], at: 0, id: "third" });
+    })`);
+    const kitSelectThree = '[data-sound-kit] [aria-label="Select the 3 clips of Tail Tone"]';
+    await waitUntil(`Boolean(document.querySelector(${JSON.stringify(kitSelectThree)}))`);
+    expect(await page.evaluate("window.uxSoundKitRenders")).toBeGreaterThan(0);
+
+    await page.evaluate(`Array.from(document.querySelectorAll('nav[aria-label="Audio categories"] button')).find(el => el.textContent?.includes("Sound effects"))?.click()`);
+    await waitUntil(`Boolean(document.querySelector(${JSON.stringify(card)}))`);
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.revertDocs();
+      u.S.voice = {
+        lines: [{ text: "hello world", s: 0, e: 1.5, words: [{ w: "hello", s: 0, e: 0.7 }, { w: "world", s: 0.7, e: 1.5 }] }],
+        peaks: [],
+        step: 0.05,
+      };
+      await u.setSoundFixture(
+        [{ id: "nar", name: "tail-tone", at: 2, length: 2, gain: 0, track: "t1" }],
+        [{ id: "t1", name: "Voice for narration", role: "voice" }],
+        { narration: "tail-tone" },
+      );
+      u.set({ clips: [{ list: "sfx", i: 0 }], clip: { list: "sfx", i: 0 } });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      window.uxAudioLibraryRenders = 0;
+    })()`);
+    const duringNarration = await dragSound(
+      [3, 0],
+      [4, 0],
+      `({ voiceStart: window.__UX_TEST__.S.voiceOut[0]?.s, commits: window.uxAudioLibraryRenders })`,
+    );
+    expect(duringNarration.voiceStart).toBeGreaterThan(2.5);
+    expect(duringNarration.commits).toBe(0);
+  } finally {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      delete window.uxAudioLibraryRenders;
+      delete window.uxSoundKitRenders;
+      u.S.voice = { lines: [], peaks: [], step: 0.05 };
+      sessionStorage.removeItem("studio-audio-mode");
+      u.set({ uxSoundLibrary: false });
+      await u.resetSoundDrag();
+    })()`);
+  }
+});
+
+test.each([
+  ["from the playhead", "voice", 3],
+  ["from a Custom track", "custom", 0],
+])(
+  "dragging four aligned voice clips down %s leaves the first audio track open",
+  async (_, firstRole, time) => {
+    const before = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    const tracks = Array.from({ length: 4 }, (_, i) => ({
+      id: "t" + (i + 1), name: "Take " + (i + 1),
+      ...(i === 0 ? { role: ${JSON.stringify(firstRole)} } : {}),
+    }));
+    const clips = tracks.map((track, i) => ({
+      id: "take-" + i, name: "tail-tone", at: 2, length: 2, gain: 0, dialogue: true, track: track.id,
+    }));
+    await u.setSoundFixture(clips, tracks);
+    u.seekExact(${time});
+    u.prepareSoundDrag({ clips: clips.map((_, i) => ({ list: "sfx", i })) });
+    return u.soundPositions();
+  })()`);
+    try {
+      const moving = await dragSound([3, 0], [3, 1], "window.__UX_TEST__.soundPositions()");
+      expect(moving.clips.map((clip) => clip.track)).toEqual(moving.tracks.slice(1));
+      const placed = await page.evaluate("window.__UX_TEST__.soundPositions()");
+      expect(placed.tracks.slice(0, 4)).toEqual(before.tracks);
+      expect(placed.roles[0]).toBe(firstRole);
+      expect(placed.clips.map((clip) => clip.track)).toEqual(placed.tracks.slice(1));
+      expect(placed.clips.map(({ track: _track, ...clip }) => clip)).toEqual(
+        before.clips.map(({ track: _track, ...clip }) => clip),
+      );
+    } finally {
+      await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+    }
+  },
+);
+
+test("touching unselected audio clips have visible borders at each cut", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([2, 3, 4].map(at => ({
+      id: "part-" + at, name: "tail-tone", at, length: 1, gain: 0, dialogue: true, track: "t1",
+    })), [{ id: "t1", name: "Voice", role: "voice" }]);
+    u.seekExact(0);
+    u.prepareSoundDrag({ clips: [], clip: null });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  })()`);
+  try {
+    const edges = await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      u.attachAndDrawTimeline();
+      const canvas = u.S.el.lanes;
+      const rect = canvas.getBoundingClientRect();
+      const ctx = canvas.getContext("2d");
+      return [3, 4].map(time => {
+        const point = u.audioPoint(time, 0);
+        const brightness = (offset) => {
+          const x = (point.x - rect.left + offset) * devicePixelRatio;
+          const y = (point.y - rect.top - 7) * devicePixelRatio;
+          const [r, g, b] = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+          return r + g + b;
+        };
+        return Math.max(brightness(-1), brightness(0), brightness(1)) - brightness(-5);
+      });
+    })()`);
+    for (const difference of edges) expect(difference).toBeGreaterThan(45);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test("a five-second clip stays in place when dragged into a three-second gap", async () => {
+  const before = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([
+      { id: "left", name: "tail-tone", at: 0, length: 3, gain: 0, track: "t1" },
+      { id: "right", name: "tail-tone", at: 6, length: 3, gain: 0, track: "t1" },
+      { id: "moving", name: "tail-tone", at: 2, length: 5, gain: 0, track: "t2" },
+    ], [{ id: "t1", name: "Voice", role: "voice" }, { id: "t2", name: "Voice 2", role: "voice" }]);
+    u.seekExact(0);
+    u.prepareSoundDrag({ clips: [], clip: null });
+    return u.soundPositions();
+  })()`);
+  try {
+    const moving = await dragSound([4.5, 1], [5.5, 0], "window.__UX_TEST__.soundPositions()");
+    expect(moving).toEqual(before);
+    expect(await page.evaluate("window.__UX_TEST__.soundPositions()")).toEqual(before);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test.each([
+  ["left", -1],
+  ["right", 1],
+])(
+  "dragging an audio clip at the %s edge keeps it under the pointer as the timeline scrolls",
+  async (_, direction) => {
+    const points = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    const at = ${direction < 0 ? 2.25 : 5.25};
+    await u.setSoundFixture(
+      [{ id: "moving", name: "tail-tone", at, length: 0.5, gain: 0, dialogue: true, track: "t1" }],
+      [{ id: "t1", name: "Voice", role: "voice" }],
+    );
+    u.seekExact(${direction < 0 ? 3 : 5});
+    u.prepareSoundDrag({ span: 2, clips: [], clip: null });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    u.S.el.lanes.scrollIntoView({ block: "nearest" });
+    u.attachAndDrawTimeline();
+    const start = u.audioPoint(at + 0.25, 0);
+    start.y -= 12;
+    const rect = u.S.el.lanes.getBoundingClientRect();
+    const target = document.elementFromPoint(start.x, start.y);
+    const clip = u.clipAtPointer({ clientX: start.x, clientY: start.y });
+    const x = ${direction < 0 ? "rect.left + 4" : "rect.right - 4"};
+    return { start, edge: { x, y: start.y }, ratio: (x - rect.left) / rect.width, a: u.view().a, at,
+      hit: target === u.S.el.lanes && clip?.i === 0 };
+  })()`);
+    const mouse = (type, point, buttons) =>
+      page.cdp("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    const read = `(() => {
+    const u = window.__UX_TEST__;
+    const { a, v } = u.view();
+    const at = u.soundPositions().clips[0].at;
+    return { a, at, grip: (at + 0.25 - a) / v };
+  })()`;
+    try {
+      expect(points.hit).toBe(true);
+      await mouse("mousePressed", points.start, 1);
+      let held;
+      try {
+        await mouse("mouseMoved", points.edge, 1);
+        await waitUntil(
+          `(${direction}) * (window.__UX_TEST__.soundPositions().clips[0].at - ${points.at}) > 0.08`,
+        );
+        await waitUntil(`(${direction}) * (window.__UX_TEST__.view().a - ${points.a}) > 0.12`);
+        held = await page.evaluate(read);
+        expect(held.grip).toBeCloseTo(points.ratio, 2);
+        if (direction < 0) {
+          await waitUntil("window.__UX_TEST__.view().a === 0");
+          const atStart = await page.evaluate(read);
+          expect(atStart.at).toBe(0);
+        }
+      } finally {
+        await mouse("mouseReleased", points.edge, 0);
+      }
+      const released = await page.evaluate(read);
+      if (direction < 0) expect([released.a, released.at]).toEqual([0, 0]);
+      else {
+        expect(released.grip).toBeCloseTo(points.ratio, 2);
+        expect(released.a).toBeCloseTo(held.a, 1);
+      }
+      await page.evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+      );
+      expect(await page.evaluate(read)).toEqual(released);
+    } finally {
+      await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+    }
+  },
+);
+
+test("dragging a Camera key scrolls the timeline and Escape cancels both the drag and scroll", async () => {
+  const points = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.loadCameraFixture();
+    u.seekExact(3.5);
+    u.prepareSoundDrag({ span: 2, cameraTrackLocked: false });
+    u.attachCameraRow();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    u.S.el.camrow.scrollIntoView({ block: "nearest" });
+    u.attachAndDrawTimeline();
+    const rect = u.S.el.camrow.getBoundingClientRect(), { a, v } = u.view();
+    const start = { x: rect.left + ((3 - a) / v) * rect.width, y: rect.top + rect.height / 2 };
+    return { start, edge: { x: rect.left + 4, y: start.y }, a };
+  })()`);
+  const mouse = (type, point, buttons) =>
+    page.cdp("Input.dispatchMouseEvent", {
+      type,
+      ...point,
+      button: "left",
+      buttons,
+      clickCount: 1,
+    });
+  const read = `(() => {
+    const u = window.__UX_TEST__;
+    return { a: u.view().a, t: u.camKeys()[1].t };
+  })()`;
+  try {
+    await mouse("mousePressed", points.start, 1);
+    try {
+      await mouse("mouseMoved", points.edge, 1);
+      await waitUntil(`${points.a} - window.__UX_TEST__.view().a > 0.12`);
+      const held = await page.evaluate(read);
+      expect(Math.abs(held.t - held.a)).toBeLessThan(0.04);
+      await page.press("Escape");
+      const cancelled = await page.evaluate(read);
+      expect(cancelled.t).toBe(3);
+      await page.evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+      );
+      expect(await page.evaluate(read)).toEqual(cancelled);
+    } finally {
+      await mouse("mouseReleased", points.edge, 0);
+    }
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test("manual panning continues from the viewport held by a nudge", async () => {
+  const wheel = (deltaX) =>
+    page.evaluate(`window.__UX_TEST__.S.el.ruler.dispatchEvent(new WheelEvent(
+    "wheel", { deltaX: ${deltaX}, bubbles: true, cancelable: true },
+  ))`);
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([{ name: "tail-tone", at: 5, length: 2, gain: 0, track: "t1" }]);
+    u.seekExact(0);
+    u.prepareSoundDrag({ span: 6, clips: [{ list: "sfx", i: 0 }] });
+    document.activeElement?.blur();
+  })()`);
+  try {
+    await wheel(500);
+    const position = "window.__UX_TEST__.audioPoint(5, 0).x";
+    const before = await page.evaluate(position);
+    await page.press("ArrowRight");
+    expect(await page.evaluate(position)).toBeCloseTo(before, 4);
+    await wheel(50);
+    expect(await page.evaluate(position)).toBeCloseTo(before - 50, 0);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test.each([
+  ["ruler", -1],
+  ["lanes", 1],
+])("dragging the playhead at the edge scrolls the %s until release", async (row, direction) => {
+  const points = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([], [{ id: "t1", name: "Voice", role: "voice" }]);
+    u.seekExact(5);
+    u.prepareSoundDrag({ span: 2 });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    u.S.el.${row}.scrollIntoView({ block: "nearest" });
+    u.attachAndDrawTimeline();
+    const rect = u.S.el.${row}.getBoundingClientRect();
+    const y = ${row === "lanes" ? "u.audioPoint(u.S.t, 0).y" : "rect.top + 10"};
+    const { a, v } = u.view();
+    return {
+      start: { x: rect.left + (u.S.t - a) / v * rect.width, y },
+      edge: { x: ${direction < 0 ? "rect.left - 15" : "rect.right - 3"}, y },
+      firstVisible: u.view().a,
+    };
+  })()`);
+  const mouse = (type, point, buttons) =>
+    page.cdp("Input.dispatchMouseEvent", {
+      type,
+      ...point,
+      button: "left",
+      buttons,
+      clickCount: 1,
+    });
+  const read = `(() => {
+    const u = window.__UX_TEST__;
+    u.attachAndDrawTimeline();
+    const { a, v } = u.view();
+    return { a, t: u.S.t, position: (u.S.t - a) / v, visible: !u.S.el.playhead.hidden };
+  })()`;
+  try {
+    await mouse("mousePressed", points.start, 1);
+    try {
+      expect(
+        await page.evaluate(`(() => {
+        const u = window.__UX_TEST__;
+        return { held: !!u.S.dragging, hit: document.elementFromPoint(${points.start.x}, ${points.start.y}) === u.S.el.${row} };
+      })()`),
+      ).toEqual({ held: true, hit: true });
+      await mouse("mouseMoved", points.edge, 1);
+      await waitUntil(
+        `(${direction}) * (window.__UX_TEST__.view().a - ${points.firstVisible}) > 0.08`,
+      );
+      const held = await page.evaluate(read);
+      expect(held.visible).toBe(true);
+      expect(held.position).toBeCloseTo(direction < 0 ? 0 : 1, 1);
+      await waitUntil(`(${direction}) * (window.__UX_TEST__.S.t - ${held.t}) > 0.04`);
+    } finally {
+      await mouse("mouseReleased", points.edge, 0);
+    }
+    const released = await page.evaluate(read);
+    expect(released.position).toBeCloseTo(direction < 0 ? 0 : 1, 1);
+    await page.evaluate(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+    );
+    expect(await page.evaluate(read)).toEqual(released);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test.each([
+  ["K", ["k"]],
+  ["Space", ["Space", "Space"]],
+])("%s Pause remains in effect when releasing the playhead", async (_, keys) => {
+  const point = await page.evaluate(`(() => {
+    const u = window.__UX_TEST__;
+    u.seekExact(4);
+    u.setPlaying(true);
+    document.activeElement?.blur();
+    const rect = u.S.el.ruler.getBoundingClientRect();
+    const { a, v } = u.view();
+    return { x: rect.left + (u.S.t - a) / v * rect.width, y: rect.top + 10 };
+  })()`);
+  await page.cdp("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    ...point,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  try {
+    expect(
+      await page.evaluate("!!window.__UX_TEST__.S.dragging && !window.__UX_TEST__.S.playing"),
+    ).toBe(true);
+    for (const key of keys) await page.press(key);
+    expect(await page.evaluate("window.__UX_TEST__.S.playing")).toBe(false);
+  } finally {
+    await page.cdp("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      ...point,
+      button: "left",
+      buttons: 0,
+      clickCount: 1,
+    });
+  }
+  try {
+    expect(await page.evaluate("window.__UX_TEST__.S.playing")).toBe(false);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.setPlaying(false)");
+  }
+});
+
+test("timeline zoom centers on the playhead and supports a subframe ruler cut", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([{ name: "tail-tone", at: 3.5, length: 2, gain: 0, track: "t1" }]);
+    u.prepareSoundDrag({ span: 5, clips: [{ list: "sfx", i: 0 }] });
+    u.seekExact(9.9);
+    u.view();
+    u.seekExact(0);
+    u.view();
+    u.seekExact(4);
+  })()`);
+  try {
+    const target = 4.04;
+    const zoomed = await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      const ruler = u.S.el.ruler;
+      ruler.dispatchEvent(new WheelEvent('wheel', { deltaX: ruler.clientWidth, bubbles: true, cancelable: true }));
+      const pannedStart = u.view().a;
+      const ctx = ruler.getContext('2d');
+      const fillText = ctx.fillText;
+      let labels = [];
+      ctx.fillText = (label, ...args) => {
+        labels.push(label);
+        fillText.call(ctx, label, ...args);
+      };
+      try {
+        for (let i = 0; i < 17; i++) {
+          labels = [];
+          ruler.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+        }
+        const { a, v } = u.view();
+        const r = ruler.getBoundingClientRect();
+        return { pannedStart, span: v, centre: a + v / 2, labels, x: r.left + (${target} - a) / v * r.width, y: r.top + r.height / 2 };
+      } finally {
+        ctx.fillText = fillText;
+      }
+    })()`);
+    expect(zoomed.pannedStart).toBeGreaterThan(4);
+    expect(zoomed.span).toBeCloseTo(5 / 1.2 ** 17, 8);
+    expect(zoomed.centre).toBeCloseTo(4, 8);
+    expect(zoomed.labels).toContain("00:04.0200");
+    expect(zoomed.labels).toContain("00:04.0400");
+
+    await page.click(zoomed.x, zoomed.y);
+    expect(await page.evaluate("window.__UX_TEST__.S.t")).toBeCloseTo(target, 3);
+    await page.click('button[aria-label^="Split at the playhead"]');
+    const starts = await page.evaluate("window.__UX_TEST__.sourceLanes().sfx.map(clip => clip.at)");
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toBeCloseTo(target, 3);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test.each([
+  ["blade", 8],
+  ["playhead", 13],
+  ["blade", 13],
+  ["playhead", 32],
+  ["blade", 32],
+])("audio splits between frames with the %s after %i zoom steps", async (tool, zoomSteps) => {
+  const cut = 3.3122;
+  const tolerance = zoomSteps === 32 ? 0.00001 : 0.001;
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture(
+      [{ name: "tail-tone", at: 3.3, start: 0.1, length: 0.0244, gain: 0, dialogue: true, track: "t1" }],
+      [{ id: "t1", name: "Voice", role: "voice" }],
+    );
+    u.set({ status: "" });
+    u.seekExact(${zoomSteps === 32 ? 3.31 : 3.28});
+    u.prepareSoundDrag({ span: 5, magnet: true, cameraTrackLocked: true, blade: ${tool === "blade"}, clips: [{ list: "sfx", i: 0 }] });
+    const ruler = u.S.el.ruler;
+    for (let i = 0; i < ${zoomSteps}; i++)
+      ruler.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+  })()`);
+  try {
+    const point = await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      if (${tool === "blade"}) return u.audioPoint(${cut}, 0);
+      const { a, v } = u.view();
+      const rect = u.S.el.ruler.getBoundingClientRect();
+      return { x: rect.left + (${cut} - a) / v * rect.width, y: rect.top + rect.height / 2 };
+    })()`);
+    if (tool === "blade") {
+      await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      const guide = await page.evaluate("window.__UX_TEST__.bladeLine");
+      expect(guide.row).toBe("lanes");
+      expect(Math.abs(guide.t - cut)).toBeLessThan(tolerance);
+    }
+    await page.click(point.x, point.y);
+    if (tool === "playhead") {
+      expect(Math.abs((await page.evaluate("window.__UX_TEST__.S.t")) - cut)).toBeLessThan(
+        tolerance,
+      );
+      await page.click('button[aria-label^="Split at the playhead"]');
+    }
+    const clips = await page.evaluate("window.__UX_TEST__.sourceLanes().sfx");
+    expect(clips).toHaveLength(2);
+    expect(Math.abs(clips[1].at - cut)).toBeLessThan(tolerance);
+    expect(clips[0].at + clips[0].length).toBeCloseTo(clips[1].at, 5);
+    expect(clips[1].at + clips[1].length).toBeCloseTo(3.3244, 5);
+    expect(clips[1].start).toBeCloseTo(0.1 + clips[1].at - 3.3, 5);
+  } finally {
+    await page.evaluate(`window.__UX_TEST__.set({ blade: false })`);
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test("leaving Studio is blocked while an audio edit still needs confirmation", async () => {
+  const attemptLeave = `window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`;
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([{ name: "tail-tone", at: 3, length: 2, gain: 0, track: "t1" }]);
+    u.prepareSoundDrag({ clips: [{ list: "sfx", i: 0 }] });
+    u.seekExact(4);
+  })()`);
+  try {
+    expect(await page.evaluate(attemptLeave)).toBe(true);
+    await page.click('button[aria-label^="Split at the playhead"]');
+    expect(await page.evaluate(attemptLeave)).toBe(false);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+  expect(await page.evaluate(attemptLeave)).toBe(true);
+});
+
+test("nudging a clip stops at the sound document's save limit", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([{ name: "tail-tone", at: 3599.99, length: 2, gain: 0, track: "t1" }]);
+    u.seekExact(3599);
+    u.prepareSoundDrag({ span: 6, clips: [{ list: "sfx", i: 0 }] });
+    document.activeElement?.blur();
+  })()`);
+  try {
+    await page.press("ArrowRight");
+    expect(await page.evaluate("window.__UX_TEST__.soundPositions().clips[0].at")).toBe(3600);
+    await page.press("ArrowRight");
+    expect(await page.evaluate("window.__UX_TEST__.soundPositions().clips[0].at")).toBe(3600);
+  } finally {
+    await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+  }
+});
+
+test("a nudge at the save limit stays valid when the audio clock is retimed", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    u.refreshProjection({ speeds: [{ from: 0, to: 1, rate: 1.5 }] });
+    await u.setSoundFixture([{ name: "tail-tone", at: 3599.99, length: 2, gain: 0, track: "t1" }]);
+    u.seekExact(3599);
+    u.prepareSoundDrag({ span: 6, clips: [{ list: "sfx", i: 0 }] });
+    document.activeElement?.blur();
+  })()`);
+  try {
+    await page.press("ArrowRight");
+    const sourceAt = await page.evaluate("window.__UX_TEST__.sourceLanes().sfx[0].at");
+    expect(sourceAt).toBeGreaterThan(3599.99);
+    expect(sourceAt).toBeLessThanOrEqual(3600);
+  } finally {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.resetSoundDrag();
+      u.refreshProjection({});
+    })()`);
+  }
+});
+
+test.each(["paste", "splitHere", "trimAudioLeft"])(
+  "%s past the sound save limit keeps the original clip",
+  async (action) => {
+    await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([{ name: "tail-tone", at: 3599.99, length: 2, gain: 0, track: "t1" }]);
+    u.prepareSoundDrag({ span: 6, clips: [{ list: "sfx", i: 0 }] });
+    u.copy();
+    u.seekExact(3601);
+  })()`);
+    try {
+      await page.evaluate(`window.__UX_TEST__[${JSON.stringify(action)}]()`);
+      expect(
+        await page.evaluate(
+          "window.__UX_TEST__.sourceLanes().sfx.map(clip => [clip.at, clip.length])",
+        ),
+      ).toEqual([[3599.99, 2]]);
+      expect(await page.evaluate("window.__UX_TEST__.S.t")).toBe(3601);
+    } finally {
+      await page.evaluate("window.__UX_TEST__.resetSoundDrag()");
+    }
+  },
+);
+
+test("a vertical audio drop preserves an exact retimed source timestamp", async () => {
+  const clipMiddle = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    u.refreshProjection({ speeds: [{ from: 0, to: 1, rate: 1.5 }] });
+    await u.setSoundFixture(
+      [{ name: "tail-tone", at: 3600, length: 2, gain: 0, track: "t1" }],
+      [{ id: "t1", name: "Voice", role: "voice" }, { id: "t2", name: "Voice 2", role: "voice" }],
+    );
+    u.seekExact(3599);
+    u.prepareSoundDrag({ clips: [{ list: "sfx", i: 0 }] });
+    return u.soundPositions().clips[0].at + 1;
+  })()`);
+  const source =
+    "(() => { const { at, track } = window.__UX_TEST__.sourceLanes().sfx[0]; return { at, track }; })()";
+  try {
+    await dragSound([clipMiddle, 0], [clipMiddle, 1], source);
+    expect(await page.evaluate(source)).toEqual({ at: 3600, track: "t2" });
+  } finally {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.resetSoundDrag();
+      u.refreshProjection({});
+    })()`);
+  }
+});
+
+test("a stale selected clip leaves the timeline usable after the clip disappeared", async () => {
+  await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    await u.setSoundFixture([]);
+    const stale = { list: "sfx", i: 1 };
+    u.set({ clip: stale, clips: [stale] });
+    await new Promise(requestAnimationFrame);
+  })()`);
+  expect(await page.evaluate("window.__UX_TEST__.S.el.timeline?.isConnected")).toBe(true);
+  await page.evaluate(
+    `window.__UX_TEST__.set({ clip: null, clips: [], sound: false, liveLanes: false })`,
+  );
+});
+
+test("Voice assets, the audition dock, and timeline playback take turns using audio", async () => {
+  const card = '[aria-label="Voice files and recordings"] button[aria-pressed]';
+  const dock = '[aria-label="Active audio preview"] button';
+  const ready = await page.evaluate("window.__UX_TEST__.get().ready");
+  await page.evaluate(`(() => {
+    const u = window.__UX_TEST__;
+    u.set({ ready: true, uxVoice: { name: "tail-tone", title: "Voice take", seconds: 2, audioAssetKind: "voice" } });
+    u.seekExact(0);
+    u.S.el.audio.preload = "auto";
+    u.S.el.audio.src = "/api/sfx/tail-tone.wav";
+    u.S.el.audio.load();
+  })()`);
+  try {
+    await waitUntil("window.__UX_TEST__.S.el.audio.readyState >= 2");
+    await page.click('button[aria-label="Play"]');
+    await waitUntil("!window.__UX_TEST__.S.el.audio.paused");
+    await page.click(card);
+    await waitUntil(`document.querySelector(${JSON.stringify(card)})?.ariaPressed === 'true'`);
+    expect(
+      await page.evaluate("window.__UX_TEST__.S.el.audio.paused && !window.__UX_TEST__.S.playing"),
+    ).toBe(true);
+    await page.click('button[aria-label="Play"]');
+    await waitUntil("!window.__UX_TEST__.S.el.audio.paused");
+    expect(
+      await page.evaluate(`document.querySelector(${JSON.stringify(card)})?.ariaPressed`),
+    ).toBe("false");
+    await page.click(`${dock}[aria-label^="Preview"]`);
+    await waitUntil(`document.querySelector(${JSON.stringify(card)})?.ariaPressed === 'true'`);
+    expect(
+      await page.evaluate("window.__UX_TEST__.S.el.audio.paused && !window.__UX_TEST__.S.playing"),
+    ).toBe(true);
+    await page.click('canvas[aria-label^="Time ruler"]');
+    await waitUntil(`document.querySelector(${JSON.stringify(card)})?.ariaPressed === 'false'`);
+  } finally {
+    await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      u.setPlaying(false);
+      u.S.el.audio.removeAttribute("src");
+      u.S.el.audio.load();
+      u.S.el.audio.preload = "none";
+      u.set({ ready: ${ready}, uxVoice: null });
+    })()`);
+  }
+});
+
+test("playing from a buffered edit point does not seek the mix again", async () => {
+  const ready = await page.evaluate("window.__UX_TEST__.get().ready");
+  const mix = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    u.set({ ready: true });
+    const audio = u.S.el.audio;
+    const url = URL.createObjectURL(await (await fetch("/api/sfx/tail-tone.wav")).blob());
+    audio.preload = "auto";
+    audio.src = url;
+    audio.load();
+    return url;
+  })()`);
+  try {
+    await waitUntil("window.__UX_TEST__.S.el.audio.readyState >= 3");
+    await page.evaluate("window.__UX_TEST__.seekExact(0.401)");
+    await waitUntil(`(() => {
+      const { audio } = window.__UX_TEST__.S.el;
+      return !audio.seeking && audio.readyState >= 3 && Math.abs(audio.currentTime - 0.401) < 0.00005;
+    })()`);
+    await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      u.mixSeekedOnPlay = null;
+      const audio = u.S.el.audio;
+      const bufferedAt = audio.currentTime;
+      audio.addEventListener("seeking", () => {
+        u.mixSeekedOnPlay = { bufferedAt, currentTime: audio.currentTime, playhead: u.S.t };
+      }, { once: true });
+    })()`);
+    await page.click('button[aria-label="Play"]');
+    await waitUntil("window.__UX_TEST__.S.el.audio.currentTime > 0.5");
+    expect(await page.evaluate("window.__UX_TEST__.mixSeekedOnPlay")).toBeNull();
+  } finally {
+    await page.evaluate(`(() => {
+      const u = window.__UX_TEST__;
+      u.setPlaying(false);
+      u.S.el.audio.removeAttribute("src");
+      u.S.el.audio.load();
+      u.S.el.audio.preload = "none";
+      URL.revokeObjectURL(${JSON.stringify(mix)});
+      u.set({ ready: ${ready} });
+    })()`);
+  }
+});
+
+test("Live Studio plays an audio clip after the last picture when the mix has ended", async () => {
+  try {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      await u.setSoundFixture([{ name: "tail-tone", at: 11, length: 2, gain: 0, track: "t1" }]);
+      const audio = u.S.el.audio;
+      audio.preload = "metadata";
+      audio.src = "/api/sfx/tail-tone.wav";
+      audio.load();
+      u.seekExact(11.25);
+      document.activeElement?.blur();
+    })()`);
+    await waitUntil("window.__UX_TEST__.S.el.audio.duration === 2");
+    expect(await page.evaluate("window.__UX_TEST__.S.t")).toBe(11.25);
+    await page.press("Space");
+    await waitUntil(
+      "window.__UX_TEST__.S.playing && window.__UX_TEST__.readMeter(0).peak[0] > -55",
+    );
+    await page.evaluate("window.__UX_TEST__.tick()");
+    expect(await page.evaluate("window.__UX_TEST__.S.t")).toBeGreaterThan(11.25);
+  } finally {
+    await page.evaluate(`(async () => {
+      const u = window.__UX_TEST__;
+      u.setPlaying(false);
+      u.S.el.audio.removeAttribute("src");
+      u.S.el.audio.load();
+      u.S.el.audio.preload = "none";
+      await u.setSoundFixture([]);
+      u.set({ sound: false, liveLanes: false });
+    })()`);
+  }
+});
+
+test("StageNoteComposer keeps feedback controls on stage and drawing tools separate inside a 9:16 frame", async () => {
   const compose = {
     kind: "create",
     t: 2,
@@ -652,17 +2223,20 @@ test("StageNoteComposer embeds Note tools, Cancel, and Add note on the stage, su
     `window.__UX_TEST__.set({ composeState: { status: "create-editing", compose: ${JSON.stringify(compose)}, draft: "", refs: [] } })`,
   );
   await waitUntil(
-    `document.querySelector('[data-stage-compose]') && document.querySelector('[data-stage-compose] [role="toolbar"][aria-label="Note tools"]')`,
+    `document.querySelector('[data-stage-compose] [role="group"][aria-label="Feedback topics"]') && document.querySelector('[role="toolbar"][aria-label="Note tools"]')`,
   );
 
   const initial = await page.evaluate(`(() => {
     const card = document.querySelector('[data-stage-compose]');
-    const bar = card.querySelector('[role="toolbar"][aria-label="Note tools"]');
+    const topics = card.querySelector('[role="group"][aria-label="Feedback topics"]');
+    const tools = document.querySelector('[role="toolbar"][aria-label="Note tools"]');
     const btns = [...card.querySelectorAll('button')];
     const cancel = btns.find((b) => b.textContent.trim() === 'Cancel');
     const submit = btns.find((b) => b.textContent.trim() === 'Add note');
     return {
-      hasToolbar: Boolean(bar),
+      hasTopics: Boolean(topics),
+      toolsOutsideComposer: !card.contains(tools),
+      toolsHiddenAtRest: getComputedStyle(tools.parentElement).pointerEvents === 'none',
       hasTextarea: Boolean(card.querySelector('textarea[name="note"]')),
       hasCancel: Boolean(cancel),
       hasSubmit: Boolean(submit),
@@ -671,13 +2245,21 @@ test("StageNoteComposer embeds Note tools, Cancel, and Add note on the stage, su
     };
   })()`);
   expect(initial).toEqual({
-    hasToolbar: true,
+    hasTopics: true,
+    toolsOutsideComposer: true,
+    toolsHiddenAtRest: true,
     hasTextarea: true,
     hasCancel: true,
     hasSubmit: true,
     cancelDisabled: false,
     submitDisabled: true,
   });
+  await page.evaluate(
+    `document.querySelector('[role="toolbar"][aria-label="Note tools"] button').focus()`,
+  );
+  await waitUntil(
+    `getComputedStyle(document.querySelector('[role="toolbar"][aria-label="Note tools"]').parentElement).pointerEvents === 'auto'`,
+  );
 
   await page.evaluate(`window.__UX_TEST__.setStageBox(315, 560)`);
   await Bun.sleep(60);
@@ -2362,6 +3944,70 @@ test("camera Add leaves an unrelated source frame untouched during a detached Fr
   expect(got).toEqual({ source: [0, 4], advised: true });
 });
 
+test("splitting and speeding up a moving shot preserves the following camera path and stage", async () => {
+  const result = await page.evaluate(`(async () => {
+    const u = window.__UX_TEST__;
+    const prior = u.S.tools.cameraSample;
+    const wasTiming = u.get().timing;
+    await u.timingDoc.load();
+    u.set({ timing: true });
+    await u.loadShots([{ id: 'smile', t: 0, name: 'He smiled' }, { id: 'next', t: 6 }]);
+    await u.setCamData([
+      { t: 0, p: [0, 2, 6], l: [0, 1, 0] },
+      { t: 2, p: [2, 3, 4], l: [1, 1, 0] },
+      { t: 4, p: [3, 2, 2], l: [1, 2, 0], ease: 'inout' },
+      { t: 5.999, p: [4, 1, 1], l: [1, 2, 1] },
+      { t: 6, p: [8, 2, 6], l: [4, 1, 0], cut: true },
+    ], 1);
+    const sample = (t) => {
+      const { world, camera } = u.cameraTimesAt(t);
+      const { p, l, fov } = u.cameraAt(camera, u.sourceCamKeys()).base;
+      return { world, p: p.toArray(), l: l.toArray(), fov };
+    };
+    u.S.tools.cameraSample = () => u.cameraAt(u.cameraTimesAt(u.S.t).camera, u.sourceCamKeys()).sample;
+    try {
+      u.setShotSpeed(0, { rate: 1.1 });
+      const before = [3, 3.31 / 1.1, 4.5 / 1.1, 6 / 1.1 + 0.1].map(sample);
+      const originalKeys = JSON.stringify(u.sourceCamKeys());
+      u.seekExact(3);
+      u.splitShot();
+      u.setShotSpeed(0, { rate: 2 });
+      const shots = u.shotsData();
+      const outcome = {
+        stage: shots[1]?.stageId ?? shots[1]?.id,
+        hasDistinctId: shots[0]?.id !== shots[1]?.id,
+        cut: u.shotTimes()[1],
+        speed: u.timingDoc.data?.speeds?.map(s => ({ ...s, from: +s.from.toFixed(6), to: +s.to.toFixed(6) })),
+        before,
+        after: [1.65, 1.65 + 0.01 / 1.1, 1.65 + 1.2 / 1.1, 1.65 + 2.7 / 1.1 + 0.1].map(sample),
+      };
+      u.mergeShotBefore(1, -1);
+      return { ...outcome, mergedShots: u.shotsData().map(s => s.id), sameKeys: JSON.stringify(u.sourceCamKeys()) === originalKeys };
+    } finally {
+      u.S.tools.cameraSample = prior;
+      u.timingDoc.edit(data => { data.speeds = []; });
+      await u.loadShots();
+      u.set({ timing: wasTiming });
+    }
+  })()`);
+  expect(result.stage).toBe("smile");
+  expect(result.hasDistinctId).toBe(true);
+  expect(result.cut).toBeCloseTo(1.65, 8);
+  expect(result.speed).toEqual([
+    { from: 0, to: 3.3, rate: 2 },
+    { from: 3.3, to: 6, rate: 1.1 },
+  ]);
+  expect(result.mergedShots).toEqual(["smile", "next"]);
+  expect(result.sameKeys).toBe(true);
+  for (const [i, expected] of result.before.entries()) {
+    const actual = result.after[i];
+    expect(actual.world).toBeCloseTo(expected.world, 8);
+    for (const [j, value] of [...expected.p, ...expected.l, expected.fov].entries()) {
+      expect([...actual.p, ...actual.l, actual.fov][j]).toBeCloseTo(value, 8);
+    }
+  }
+});
+
 test("Split and Merge preserve the authored keys next to an existing camera cut", async () => {
   await page.evaluate(`(async () => {
     const u = window.__UX_TEST__;
@@ -2670,6 +4316,19 @@ test("cutting a mixed camera selection preserves the hard cut excluded from the 
     [3, true],
     [7, false],
   ]);
+});
+
+test("Studio Settings keep review dots off until enabled", async () => {
+  const selector = '[data-slot="field"]:has([for="showReviewPins"]) [role="switch"]';
+  const toggle = `document.querySelector(${JSON.stringify(selector)})`;
+  await page.evaluate("window.__UX_TEST__.set({ settingsOpen: true })");
+  await waitUntil(`${toggle}?.getClientRects().length`);
+  expect(await page.evaluate(`${toggle}.getAttribute("aria-checked")`)).toBe("false");
+  await page.evaluate(`${toggle}.click()`);
+  await waitUntil(`${toggle}.getAttribute("aria-checked") === "true"`);
+  expect(await page.evaluate('localStorage.getItem("showReviewPins")')).toBe("on");
+  await page.evaluate(`${toggle}.click()`);
+  await page.evaluate("window.__UX_TEST__.set({ settingsOpen: false })");
 });
 
 test("Free camera exposes FOV, Roll, Sway settings in CamPanel and Settings and preserves Adjust grades", async () => {
@@ -3015,7 +4674,7 @@ test("pin capture keeps the Final frame pose and skips a preview that moved duri
         }
         await new Promise(resolve => { window.__releasePin = resolve; });
       };
-      if (final) u.S.finalRender = { tools: { free: finalFree }, renderFrame: render };
+      if (final) u.S.finalRenderer = { kind: "ready", draw: { tools: { free: finalFree }, renderFrame: render } };
       else live.renderFrame = render;
       u.set({ final, compareGrid: true });
       [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Pin ' + label).click();
@@ -3024,7 +4683,7 @@ test("pin capture keeps the Final frame pose and skips a preview that moved duri
     window.__clearPin = () => {
       window.__releasePin?.();
       delete live.renderFrame;
-      u.S.finalRender = null;
+      u.S.finalRenderer = { kind: "idle" };
       u.freecam.setFree(false);
       u.set({ final: false, compareGrid: false, pinnedAngles: [null, null, null, null] });
       for (const name of ['__armPin', '__clearPin', '__pinFrame', '__releasePin']) delete window[name];
@@ -3532,16 +5191,12 @@ test("NoteThumb hover shows Before and After side-by-side and clicking Before/Af
   await waitUntil(`window.__UX_TEST__.S.t === 2 && window.__UX_TEST__.get().free === true`);
   expect(await page.evaluate(`window.__UX_TEST__.S.tools.free.p.toArray()`)).toEqual([1, 2, 3]);
 
-  if (
-    !(await page.evaluate(
-      `Boolean(document.querySelector('[data-note-preview="ba1"] button[aria-label*="after frame"]'))`,
-    ))
-  ) {
-    await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: tx, y: ty });
-    await waitUntil(
-      `document.querySelector('[data-note-preview="ba1"] button[aria-label*="after frame"]')`,
-    );
-  }
+  await waitUntil(`!document.querySelector('[data-note-preview="ba1"]')`);
+  await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+  await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: tx, y: ty });
+  await waitUntil(
+    `document.querySelector('[data-note-preview="ba1"] button[aria-label*="after frame"]')`,
+  );
   await page.evaluate(
     `document.querySelector('[data-note-preview="ba1"] button[aria-label*="after frame"]').click()`,
   );
@@ -3563,6 +5218,91 @@ test("NoteThumb hover shows Before and After side-by-side and clicking Before/Af
     window.__UX_TEST__.set({ uxThumbNote: null, free: false });
     window.__UX_TEST__.S.tools.free.on = false;
   })()`);
+});
+
+test("Lite note thumbnail jumps to the note and its magnifier opens proof without seeking", async () => {
+  const hover = `document.querySelector('[data-note-preview="liteproof"]')`;
+  const dialog = `document.querySelector('[role="dialog"][data-open]')`;
+  const send = (type, point, button = "left") =>
+    page.cdp("Input.dispatchMouseEvent", {
+      type,
+      ...point,
+      ...(type === "mouseMoved" ? {} : { button, clickCount: 1 }),
+    });
+  const click = async (point, button) => {
+    await send("mouseMoved", point);
+    await send("mousePressed", point, button);
+    await send("mouseReleased", point, button);
+  };
+
+  const path = "renders/reference/ref_vs_draft.mp4";
+  await page.evaluate(`window.__UX_TEST__.set({
+    uxLiteThumb: true,
+    uxThumbNote: {
+      id: 'liteproof', t: 2, text: 'Move statue right', state: 'check',
+      compareVideo: { path: '${path}', startSec: 0, layout: 'hstack' },
+      img: 'notes/img/liteproof.jpg',
+      fixes: [{ at: '2026-11-18T10:05:00Z', after: 'notes/img/liteproof_fix0.png', t: 4 }],
+    },
+  })`);
+  const thumb = `document.querySelector('img[src="/api/note-img/liteproof.jpg"]')?.closest('button')`;
+  await waitUntil(thumb, 12000);
+  await page.evaluate(`(() => {
+    const lite = window.__UX_LITE__;
+    const path = '${path}';
+    const current = 'renders/draft.mp4';
+    lite.store.setState({
+      catalog: { status: 'ready', videos: [{ path }, { path: current }], canBuild: { ref: null, ours: null } },
+      video: { status: 'loading', path: current, reloadSeq: 0 },
+    });
+    window.__UX_LITE_SEEKS = [];
+    lite.setSeekHandler((t, changed) => window.__UX_LITE_SEEKS.push([t, changed, lite.store.getState().video.path]));
+  })()`);
+  const thumbPoint = await page.evaluate(`(() => {
+    const r = ${thumb}.getBoundingClientRect();
+    return { x: r.left + r.width / 3, y: r.top + r.height / 2 };
+  })()`);
+  const stagePoint = await page.evaluate(`(() => {
+    const r = window.__UX_TEST__.S.el.canvas.getBoundingClientRect();
+    return { x: r.left + r.width / 3, y: r.top + r.height * 0.75 };
+  })()`);
+
+  await send("mouseMoved", thumbPoint);
+  await waitUntil(hover);
+  await click(thumbPoint);
+  expect(
+    await page.evaluate(`({ seeks: window.__UX_LITE_SEEKS, dialog: Boolean(${dialog}) })`),
+  ).toEqual({
+    seeks: [[2, true, path]],
+    dialog: false,
+  });
+  await waitUntil(`!${hover}`);
+
+  await send("mouseMoved", { x: 8, y: 8 });
+  await send("mouseMoved", thumbPoint);
+  await waitUntil(
+    `${hover}?.querySelector('button[aria-label="Jump to after frame at 00:04.000"]')`,
+  );
+  const magnifier = `document.querySelector('button[aria-label^="Enlarge preview"]')`;
+  const zoomPoint = await page.evaluate(`(() => {
+    const r = ${magnifier}.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await click(zoomPoint);
+  await waitUntil(`${dialog} && !${hover}`);
+  expect(await page.evaluate(`window.__UX_LITE_SEEKS.length`)).toBe(1);
+  await click({ x: 8, y: 8 });
+  await waitUntil(`!${dialog}`);
+  await Bun.sleep(350);
+  expect(await page.evaluate(`Boolean(${hover})`)).toBe(false);
+  await click(stagePoint, "right");
+  await waitUntil(`!${hover} && window.__UX_TEST__.get().composeState.status !== 'closed'`);
+  await page.evaluate(`window.__UX_TEST__.cancelNote()`);
+
+  await send("mouseMoved", thumbPoint);
+  await waitUntil(hover);
+  await click({ x: 8, y: 8 });
+  await waitUntil(`!${hover}`);
 });
 
 test("Transport buttons have visible resting surface+border and bright active toggle fill", async () => {
@@ -4227,22 +5967,24 @@ test("Pressing M on desktop opens floating StageNoteComposer anchored on the sta
 
 test("Pre-entry Free Cam FOV syncs with film FOV, ignores stale home.fov after homed/here, removes duplicate Reset all, and freeDoc.restore clears touched flags", async () => {
   await page.evaluate(`window.__UX_TEST__.loadCameraFixture()`);
-  await page.evaluate(`(() => {
+  await page.evaluate(`(async () => {
     const u = window.__UX_TEST__;
     u.freecam.resetFreeLensAll();
     u.S.tools.home = { p: [0, 2, 6], l: [0, 1, 0], fov: 60 };
     u.S.tools.camera.fov = 55;
     u.freecam.setFree(false);
+    await u.renderStudio(u.S.t);
     // Re-enter with here=true: must ignore home.fov (60) and use filmFov (55)
     u.freecam.setFree(true, true);
   })()`);
   expect(await page.evaluate(`window.__UX_TEST__.S.tools.free.fov`)).toBe(55);
   expect(await page.evaluate(`window.__UX_TEST__.freecam.defaultFreeFov()`)).toBe(55);
 
-  await page.evaluate(`(() => {
+  await page.evaluate(`(async () => {
     const u = window.__UX_TEST__;
     u.freecam.setFree(false);
     u.S.tools.camera.fov = 55;
+    await u.renderStudio(u.S.t);
   })()`);
   await waitUntil(
     `window.__UX_TEST__.get().free === false && document.querySelector('[role="radiogroup"][aria-label="Camera workspace"] button[aria-checked="true"]')?.textContent?.trim() === 'Film cam'`,
@@ -4658,7 +6400,7 @@ test("Pre-entry Free Cam FOV, focal length, and Reset disabled state update on t
     { id: "k0", t: 0, p: [0, 2, 6], l: [0, 1, 0], fov: 45 },
     { id: "k1", t: 3, p: [2, 2, 6], l: [0, 1, 0], fov: 28 },
   ], 1)`);
-  const origCheck = await page.evaluate(`(() => {
+  const origCheck = await page.evaluate(`(async () => {
     const u = window.__UX_TEST__;
     window.__origRenderForFov = u.S.render;
     u.S.tools.home = undefined;
@@ -4667,7 +6409,7 @@ test("Pre-entry Free Cam FOV, focal length, and Reset disabled state update on t
     u.S.render = Object.assign((t) => {
       u.S.tools.camera.fov = t < 1.5 ? 45 : 28;
     }, { eases: window.__origRenderForFov.eases });
-    u.S.render(3);
+    await u.renderStudio(3);
     const tab = [...document.querySelectorAll('[role="radiogroup"][aria-label="Camera workspace"] button')].find((b) => b.textContent?.trim() === 'Free cam');
     tab?.click();
     return true;

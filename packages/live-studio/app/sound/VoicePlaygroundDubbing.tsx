@@ -8,7 +8,7 @@ import {
   Pause,
   Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -28,8 +28,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import {
   DUBBING_MODELS,
+  DUBBING_SOURCE_EXTENSIONS,
   DUBBING_TARGET_LANGUAGES,
   DubbingInput,
+  matchesDubbingSourceFile,
 } from "../../src/voice-playground-dubbing-contract";
 import type { DubbingJob, DubbingSource } from "../../src/voice-playground-dubbing.mjs";
 import { S } from "../core/state";
@@ -61,6 +63,15 @@ import { VoicePlaygroundVoicePicker } from "./VoicePlaygroundVoicePicker";
 
 type Settings = NonNullable<ComposerDraft["dubbing"]>;
 type SavedSource = { scope: DubbingScope; source: DubbingSource };
+const readUploadReceipt = (key: string): SavedSource | null => {
+  try {
+    const raw = localStorage.getItem(key);
+    const saved: SavedSource | null = raw ? JSON.parse(raw) : null;
+    return saved?.source?.id ? saved : null;
+  } catch {
+    return null;
+  }
+};
 type Operation = "idle" | "uploading" | "copying" | "quoting" | "submitting";
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 const languageOptions = [...new Set(["en", "vi", ...DUBBING_TARGET_LANGUAGES, "mi", "tl"])].map(
@@ -129,10 +140,12 @@ export function VoicePlaygroundDubbing({
   pg: VoicePlaygroundClientState;
   entries: readonly UnifiedPlaygroundEntry[];
 }) {
+  const scope = pg.scope ?? "project",
+    receiptKey = `voice-playground:dubbing-upload:${globalThis.location?.origin ?? "studio"}:${S.film}:${scope}`;
   const errorRef = useRef<HTMLDivElement>(null);
   const id = useId(),
     fileInput = useRef<HTMLInputElement>(null),
-    uploadController = useRef<AbortController | null>(null),
+    draftOperation = useRef<AbortController | null>(null),
     preview = useRef<HTMLMediaElement | null>(null);
   const attachPreview = useCallback((node: HTMLMediaElement | null) => {
     if (preview.current && preview.current !== node) releaseNativeAudition(preview.current);
@@ -145,20 +158,21 @@ export function VoicePlaygroundDubbing({
     | { kind: "quoting" }
     | { kind: "submitting" };
   type DubbingQuoteState =
-    | { status: "none" }
-    | { status: "quoted"; job: DubbingJob; key: string; consent: boolean };
+    { status: "none" } | { status: "quoted"; job: DubbingJob; key: string; consent: boolean };
   type SourceState =
     | { status: "empty"; checkedId: string }
     | { status: "ready"; saved: SavedSource; replacing: boolean };
 
   const [sourceState, setSourceState] = useState<SourceState>({ status: "empty", checkedId: "" }),
-    [receipt, setReceipt] = useState<SavedSource | null>(null),
+    [receiptState, setReceiptState] = useState<{ key: string; source: SavedSource } | null>(null),
     [activity, setActivity] = useState<DubbingActivity>({ kind: "idle" }),
     [error, setError] = useState(""),
     [sourceTab, setSourceTab] = useState("upload"),
     [recordingUid, setRecordingUid] = useState("");
   const [quoteState, setQuoteState] = useState<DubbingQuoteState>({ status: "none" }),
     [now, setNow] = useState(Date.now);
+  const savedReceipt = useMemo(() => readUploadReceipt(receiptKey), [receiptKey]);
+  const receipt = receiptState?.key === receiptKey ? receiptState.source : savedReceipt;
   const sourceCheckSeqRef = useRef(0);
   const source = sourceState.status === "ready" ? sourceState.saved : null;
   const replacingSource = sourceState.status === "ready" && sourceState.replacing;
@@ -181,8 +195,6 @@ export function VoicePlaygroundDubbing({
     voiceName: pg.draft.voiceName,
     ...pg.draft.dubbing,
   };
-  const scope = pg.scope ?? "project",
-    receiptKey = `voice-playground:dubbing-upload:${globalThis.location?.origin ?? "studio"}:${S.film}:${scope}`;
   const busy = activity.kind !== "idle",
     quote = quoteState.status === "quoted" ? quoteState.job : null,
     quoteValid =
@@ -209,7 +221,7 @@ export function VoicePlaygroundDubbing({
     setError("");
   };
   const remember = (saved: SavedSource) => {
-    setReceipt(saved);
+    setReceiptState({ key: receiptKey, source: saved });
     try {
       localStorage.setItem(receiptKey, JSON.stringify(saved));
     } catch {
@@ -236,20 +248,48 @@ export function VoicePlaygroundDubbing({
   }, [activity.kind]);
   useEffect(
     () => () => {
-      uploadController.current?.abort();
+      const controller = draftOperation.current;
+      draftOperation.current = null;
+      controller?.abort();
     },
     [],
   );
+  const startDraftOperation = ({ pinSettings = false } = {}) => {
+    draftOperation.current?.abort();
+    const controller = new AbortController();
+    draftOperation.current = controller;
+    const initial = getPlaygroundSnapshot();
+    const isCurrent = () => draftOperation.current === controller;
+    return {
+      signal: controller.signal,
+      ownsDraft: () => {
+        const live = getPlaygroundSnapshot();
+        return (
+          isCurrent() &&
+          live.scope === initial.scope &&
+          live.activeSubTab === initial.activeSubTab &&
+          live.draft.mode === initial.draft.mode &&
+          live.draft.templateId === initial.draft.templateId &&
+          live.draft.templateScope === initial.draft.templateScope &&
+          live.draft.dubbing?.sourceId === initial.draft.dubbing?.sourceId &&
+          live.draft.dubbingSourceScope === initial.draft.dubbingSourceScope &&
+          (!pinSettings || live.draft === initial.draft)
+        );
+      },
+      finish: () => {
+        if (!isCurrent()) return false;
+        draftOperation.current = null;
+        setActivity({ kind: "idle" });
+        return true;
+      },
+    };
+  };
   const sourceId = pg.draft.dubbing?.sourceId,
     requestedScope = pg.draft.dubbingSourceScope ?? pg.draft.templateScope ?? scope;
   useEffect(() => {
     const controller = new AbortController();
     const checkSeq = ++sourceCheckSeqRef.current;
-    let saved: SavedSource | null = null;
-    try {
-      const raw = localStorage.getItem(receiptKey);
-      if (raw) saved = JSON.parse(raw);
-    } catch {}
+    const saved = readUploadReceipt(receiptKey);
     const requestedId = sourceId || saved?.source?.id;
     const sourceScope = sourceId ? requestedScope : (saved?.scope ?? requestedScope);
     if (requestedId) {
@@ -261,7 +301,8 @@ export function VoicePlaygroundDubbing({
         .then(({ source: found }) => {
           if (controller.signal.aborted || checkSeq !== sourceCheckSeqRef.current) return;
           const value = { source: found, scope: sourceScope };
-          setReceipt(value);
+          if (!saved || (saved.scope === sourceScope && saved.source.id === found.id))
+            setReceiptState({ key: receiptKey, source: value });
           if (found.phase === "prepared") {
             setSourceState({ status: "ready", saved: value, replacing: false });
             if (!sourceId)
@@ -292,44 +333,41 @@ export function VoicePlaygroundDubbing({
   }, [sourceId, requestedScope, receiptKey]);
   const upload = async (file: File) => {
     sourceCheckSeqRef.current += 1;
-    const controller = new AbortController();
-    uploadController.current = controller;
+    const work = startDraftOperation();
     const t = Date.now();
     setActivity({ kind: "uploading", startedAt: t });
     setError("");
     setNow(t);
     clearQuote();
-    const same =
-      receipt?.scope === scope &&
-      receipt.source.filename === file.name &&
-      receipt.source.bytes === file.size &&
-      receipt.source.lastModified === file.lastModified;
+    const same = receipt?.scope === scope && matchesDubbingSourceFile(receipt.source, file);
     try {
       const staged = await stageDubbingUpload(file, scope, {
         sourceId: same ? receipt.source.id : undefined,
-        signal: controller.signal,
-        onProgress: (source) => remember({ source, scope }),
+        signal: work.signal,
+        onProgress: (source) => {
+          if (work.ownsDraft()) remember({ source, scope });
+        },
       });
-      setActivity({ kind: "idle" });
-      ready({ source: staged, scope });
+      if (!work.signal.aborted && work.ownsDraft()) ready({ source: staged, scope });
     } catch (cause) {
-      setActivity({ kind: "idle" });
-      setError(
-        controller.signal.aborted
-          ? "Upload paused. Choose the same original file to continue from its saved parts."
-          : cause instanceof TypeError
-            ? "Couldn't reach Studio. Reconnect and choose the same file to resume the upload."
-            : cause instanceof Error
-              ? cause.message
-              : "Upload interrupted. Choose the same original file to resume.",
-      );
+      if (work.ownsDraft())
+        setError(
+          work.signal.aborted
+            ? "Upload paused. Choose the same original file to continue from its saved parts."
+            : cause instanceof TypeError
+              ? "Couldn't reach Studio. Reconnect and choose the same file to resume the upload."
+              : cause instanceof Error
+                ? cause.message
+                : "Upload interrupted. Choose the same original file to resume.",
+        );
     } finally {
-      if (fileInput.current) fileInput.current.value = "";
+      if (work.finish() && fileInput.current) fileInput.current.value = "";
     }
   };
   const reuse = async (asset: "audio" | "source") => {
-    if (!selectedRecording) return;
+    if (!selectedRecording || busy) return;
     sourceCheckSeqRef.current += 1;
+    const work = startDraftOperation();
     const t = Date.now();
     setActivity({ kind: "copying", startedAt: t });
     setError("");
@@ -339,17 +377,24 @@ export function VoicePlaygroundDubbing({
         selectedRecording.playgroundItem ??
         selectedRecording.sourceRecording ??
         (await archiveFilmTake(selectedRecording, scope));
+      if (!work.ownsDraft()) return;
       if (!item) throw Error("Save this film take as a recording before using it as a source.");
       const sourceScope = item.scope ?? "project",
-        { source } = await dubbingPost<{ source: DubbingSource }>("sources", sourceScope, {
-          itemId: item.id,
-          asset,
-        });
-      setActivity({ kind: "idle" });
-      ready({ source, scope: sourceScope });
+        { source } = await dubbingPost<{ source: DubbingSource }>(
+          "sources",
+          sourceScope,
+          {
+            itemId: item.id,
+            asset,
+          },
+          work.signal,
+        );
+      if (work.ownsDraft()) ready({ source, scope: sourceScope });
     } catch (cause) {
-      setActivity({ kind: "idle" });
-      setError(cause instanceof Error ? cause.message : "Unable to reuse the saved recording");
+      if (work.ownsDraft())
+        setError(cause instanceof Error ? cause.message : "Unable to reuse the saved recording");
+    } finally {
+      work.finish();
     }
   };
   const chooseVoice = (voice: PickedVoice) => {
@@ -384,37 +429,46 @@ export function VoicePlaygroundDubbing({
   const prepare = async () => {
     if (busy || !source || source.source.phase !== "prepared") return;
     clearQuote();
+    const work = startDraftOperation({ pinSettings: true });
     setActivity({ kind: "quoting" });
     setError("");
     try {
-      let nextSourceId = source.source.id;
+      let copiedSource: DubbingSource | undefined;
       if (source.scope !== scope) {
-        const copied = await dubbingPost<{ source: DubbingSource }>("sources", scope, {
-          sourceId: nextSourceId,
-          sourceScope: source.scope,
-        });
-        nextSourceId = copied.source.id;
-        ready({ source: copied.source, scope });
+        const copied = await dubbingPost<{ source: DubbingSource }>(
+          "sources",
+          scope,
+          {
+            sourceId: source.source.id,
+            sourceScope: source.scope,
+          },
+          work.signal,
+        );
+        if (!work.ownsDraft()) return;
+        copiedSource = copied.source;
       }
-      const input = { ...settings, sourceId: nextSourceId },
+      const input = { ...settings, sourceId: copiedSource?.id ?? source.source.id },
         parsed = DubbingInput.safeParse(input);
       if (!parsed.success)
         throw Error(
           parsed.error.issues[0]?.message || "Check the source, languages and target voice.",
         );
-      const { job } = await dubbingPost<{ job: DubbingJob }>("", scope, parsed.data);
-      setComposerDraft({ dubbing: input, dubbingSourceScope: scope });
+      const { job } = await dubbingPost<{ job: DubbingJob }>("", scope, parsed.data, work.signal);
       acceptDubbingJob(job);
+      if (!work.ownsDraft()) return;
+      if (copiedSource) ready({ source: copiedSource, scope });
+      setComposerDraft({ dubbing: input, dubbingSourceScope: scope });
       setQuoteState({ status: "quoted", job, key: jsonKey(input), consent: false });
-      setActivity({ kind: "idle" });
     } catch (cause) {
+      if (!work.ownsDraft()) return;
       clearQuote();
-      setActivity({ kind: "idle" });
       setError(
         cause instanceof Error
           ? cause.message
           : "Unable to prepare a quote. Check the source and voice.",
       );
+    } finally {
+      work.finish();
     }
   };
   const submit = async () => {
@@ -530,7 +584,9 @@ export function VoicePlaygroundDubbing({
               )}
               {showSourcePicker && (
                 <div id={`${id}-replacement-source`} className="flex flex-col gap-3">
-                  {staged && <p className="text-muted-foreground text-sm">Choose a replacement source.</p>}
+                  {staged && (
+                    <p className="text-muted-foreground text-sm">Choose a replacement source.</p>
+                  )}
                   <ToggleGroup
                     variant="pick"
                     size="lg"
@@ -558,7 +614,7 @@ export function VoicePlaygroundDubbing({
                         type="file"
                         id={`${id}-file`}
                         aria-label="Upload original Dubbing source"
-                        accept=".mp3,.wav,.aac,.m4a,.mp4,.mov"
+                        accept={DUBBING_SOURCE_EXTENSIONS.join(",")}
                         disabled={busy}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
@@ -637,7 +693,7 @@ export function VoicePlaygroundDubbing({
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => uploadController.current?.abort()}
+                      onClick={() => draftOperation.current?.abort()}
                     >
                       <Pause />
                       Pause upload

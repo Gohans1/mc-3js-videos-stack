@@ -23,6 +23,8 @@ const toggleVariants = cva(
           "studio-press text-label hover:text-foreground hover:bg-surface-subtle aria-pressed:bg-warn/[0.16] aria-pressed:text-warn-text aria-pressed:ring-warn/45 aria-pressed:hover:bg-warn/[0.16] aria-pressed:hover:text-warn-text shrink-0 cursor-pointer gap-1 font-medium ring-1 ring-transparent aria-pressed:font-semibold aria-pressed:shadow-xs aria-pressed:ring-1",
         "status-asking":
           "studio-press text-label hover:text-foreground hover:bg-surface-subtle aria-pressed:bg-ai/[0.16] aria-pressed:text-ai-text aria-pressed:ring-ai/45 aria-pressed:hover:bg-ai/[0.16] aria-pressed:hover:text-ai-text shrink-0 cursor-pointer gap-1 font-medium ring-1 ring-transparent aria-pressed:font-semibold aria-pressed:shadow-xs aria-pressed:ring-1",
+        "status-fixing":
+          "studio-press text-label hover:text-foreground hover:bg-surface-subtle aria-pressed:bg-note-fixing/16 aria-pressed:text-note-fixing aria-pressed:ring-note-fixing/45 aria-pressed:hover:bg-note-fixing/16 aria-pressed:hover:text-note-fixing shrink-0 cursor-pointer gap-1 font-medium ring-1 ring-transparent aria-pressed:font-semibold aria-pressed:shadow-xs aria-pressed:ring-1",
         "status-open":
           "studio-press text-label hover:text-foreground hover:bg-surface-subtle aria-pressed:bg-primary/[0.16] aria-pressed:text-primary-text aria-pressed:ring-primary/45 aria-pressed:hover:bg-primary/[0.16] aria-pressed:hover:text-primary-text shrink-0 cursor-pointer gap-1 font-medium ring-1 ring-transparent aria-pressed:font-semibold aria-pressed:shadow-xs aria-pressed:ring-1",
         "status-done":

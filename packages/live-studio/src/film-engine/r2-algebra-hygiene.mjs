@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { extname, join } from "node:path";
 
+import { DEFAULT_TEXT_PRESET, PRESET_LOCKED_STYLE_KEYS } from "film-stage/titles-catalog";
+
 import { sizeOf } from "../frame.ts";
 import { equalJson } from "../merge-edits.mjs";
 import { atomicWriteJsonSync, atomicWriteSync, withFileLockSync } from "../safe-fs.mjs";
@@ -1889,6 +1891,13 @@ export const registerR2AlgebraHygieneCommands = (registry) => {
             : {}),
         };
         delete entry.duration;
+        const effKind = entry.kind ?? (entry.preset || doc.preset ? "text" : doc.defaults?.kind);
+        if (effKind === "text" && entry.preset === undefined && !doc.preset && entry.read !== false && !entry.at) {
+          const hasLocked = PRESET_LOCKED_STYLE_KEYS.some(
+            (k) => entry[k] !== undefined || doc.defaults?.[k] !== undefined,
+          );
+          entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
+        }
         doc.items.push(entry);
       }
       await ctx.write("text", got.version, doc);

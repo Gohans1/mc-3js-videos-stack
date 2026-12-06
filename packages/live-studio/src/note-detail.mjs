@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
+import { parseFileJson } from "./file-json.ts";
+import {
+  activeNoteWorkElapsedMs,
+  approvalReviewLine,
+  formattedNoteWork,
+  noteFeedbackTags,
+} from "./note-feedback-format.mjs";
 import { noteLessonFormat, toLearn } from "./note-format.mjs";
 import { noteState, noteThread, WORD_NEAR } from "./note-state.mjs";
+import { formatNoteWorkTime } from "./note-work.ts";
 
 const shortTimestamp = (at) => {
   if (typeof at === "number" && Number.isFinite(at)) {
@@ -20,6 +28,7 @@ export const noteDetailFormat = ({
   config,
   topics,
   currentVersion,
+  reportAt = Date.now(),
 }) => {
   const posix = (rel) => join(ROOT, rel).replaceAll("\\", "/");
   const pct = (x) => `${Math.round(x * 100) + 0}%`;
@@ -32,11 +41,11 @@ export const noteDetailFormat = ({
   };
   const filmHasVoice = (() => {
     try {
-      const vm = JSON.parse(readFileSync(join(ROOT, "renders/live/voice_map.json"), "utf8"));
+      const vm = parseFileJson(readFileSync(join(ROOT, "renders/live/voice_map.json"), "utf8"));
       if (Array.isArray(vm?.lines) && vm.lines.length > 0) return true;
     } catch {}
     try {
-      const edit = JSON.parse(readFileSync(join(ROOT, "src/edit.json"), "utf8"));
+      const edit = parseFileJson(readFileSync(join(ROOT, "src/edit.json"), "utf8"));
       if (Array.isArray(edit?.voice?.lines) && edit.voice.lines.length > 0) return true;
     } catch {}
     return false;
@@ -76,7 +85,7 @@ export const noteDetailFormat = ({
       }
     } catch {}
     try {
-      const beats = JSON.parse(readFileSync(join(ROOT, "src/edit.json"), "utf8")).beats;
+      const beats = parseFileJson(readFileSync(join(ROOT, "src/edit.json"), "utf8")).beats;
       if (beats && typeof beats === "object") {
         out.beats = Object.entries(beats)
           .filter(([, b]) => b.at - 1.5 <= t && t <= b.at + (b.dur || 0) + 1.5)
@@ -147,7 +156,12 @@ export const noteDetailFormat = ({
     return `arrow at ${m.t}s: tail ${where(m.pts[0], hit(0))}, head ${where(m.pts[m.pts.length - 1], hit(1))}`;
   };
 
-  const STATE_HEAD = { open: "", check: " (WAITS FOR THE CREATOR'S CHECK)", done: " (DONE)" };
+  const STATE_HEAD = {
+    open: "",
+    fixing: " (FIXING)",
+    check: " (WAITS FOR THE CREATOR'S CHECK)",
+    done: " (DONE)",
+  };
   const BACK_HEAD = {
     plain: " (BACK TO YOU)",
     reworded: " (BACK TO YOU: the creator reworded it after your answer)",
@@ -158,6 +172,7 @@ export const noteDetailFormat = ({
 
   return (n, showCam, lessons) => {
     const lines = [];
+    const tags = noteFeedbackTags(n);
     const c = n.context,
       thread = noteThread(n, { rewordings: true });
     const sceneClock =
@@ -168,9 +183,15 @@ export const noteDetailFormat = ({
         ? ` (scene ${stamp(n.srcT)})`
         : "";
     lines.push(
-      `\n## #${n.n} ${n.id} ${n.time}${sceneClock}${n.frame == null ? "" : ` frame ${n.frame},`} shot ${n.shot}${n.shotName ? `: ${n.shotName}` : ""}${stateHead(n, thread)}`,
+      `\n## #${n.n} ${n.id} ${n.time}${sceneClock}${n.frame == null ? "" : ` frame ${n.frame}`}${n.shot == null ? "" : `${n.frame == null ? "" : ","} shot ${n.shot}${n.shotName ? `: ${n.shotName}` : ""}`}${tags.length ? ` [${tags.join(", ")}]` : ""}${stateHead(n, thread)}`,
     );
     lines.push(`NOTE: ${n.text}`);
+    const elapsedMs = activeNoteWorkElapsedMs(n, reportAt);
+    if (elapsedMs !== undefined) {
+      lines.push(
+        `work in progress: ${formatNoteWorkTime(elapsedMs)} · since ${shortTimestamp(n.claimedAt)}`,
+      );
+    }
     if (n.pin)
       lines.push(
         `tap: ${pct(n.pin.x)} across, ${pct(n.pin.y)} down, on "${n.pin.what ?? "?"}"${n.pin.world ? `, world ${list(n.pin.world)}` : ""}`,
@@ -182,7 +203,7 @@ export const noteDetailFormat = ({
     let v;
     if (c) {
       const s = c.shot;
-      lines.push(`in shot: ${s.into}s of ${s.from}-${s.to}s`);
+      if (s) lines.push(`in shot: ${s.into}s of ${s.from}-${s.to}s`);
       if (c.playing)
         lines.push(`pressed while PLAYING at ${c.rate ?? 1}x: it may be about a moment earlier`);
       if (c.muted) lines.push("heard: the studio was MUTED");
@@ -190,7 +211,7 @@ export const noteDetailFormat = ({
       if (c.view?.phone)
         lines.push(`seen on a phone${c.view.screen ? `, screen ${c.view.screen.join("x")}` : ""}`);
       v = c.voice ?? {};
-    } else v = workedOut(n);
+    } else v = n.compareVideo?.category === "reference" ? {} : workedOut(n);
     const suffix = c ? "" : " (today's edit)";
     if (v.word && (v.wordAt == null || Math.abs(v.wordAt - n.t) <= WORD_NEAR))
       lines.push(
@@ -227,7 +248,13 @@ export const noteDetailFormat = ({
         Number.isFinite(n.compareVideo.startSec) && n.compareVideo.startSec > 0
           ? `, start ${n.compareVideo.startSec}s`
           : "";
-      lines.push(`seen in compare video: ${n.compareVideo.path} (${layoutLabel}${startPart})`);
+      const durationPart =
+        Number.isFinite(n.compareVideo.duration) && n.compareVideo.duration > 0
+          ? `, duration ${n.compareVideo.duration}s`
+          : "";
+      lines.push(
+        `seen in compare video: ${n.compareVideo.path} (${layoutLabel}${startPart}${durationPart})`,
+      );
     }
     const writtenAt = shortTimestamp(n.at);
     if (n.version) {
@@ -250,9 +277,15 @@ export const noteDetailFormat = ({
             ? `creator answered: ${m.text}`
             : m.ask
               ? `you asked: ${m.text}`
-              : `tried: ${m.text} (${m.checkpoint})`,
+              : m.rating !== undefined
+                ? `AI self-score ${m.rating}/10${m.text ? ` · ${m.text}` : ""}${m.checkpoint ? ` (${m.checkpoint})` : ""}`
+                : `tried: ${m.text} (${m.checkpoint})`,
       );
       if (m.by === "ai") {
+        const work = formattedNoteWork(m.work);
+        if (work) lines.push(`work: ${work}`);
+        const approval = approvalReviewLine(m.review);
+        if (approval) lines.push(approval);
         if (m.after) lines.push(`after picture: ${posix(m.after)}`);
         if (m.noAfterReason) lines.push(`no after picture reason: ${m.noAfterReason}`);
         if (m.t != null || m.cam) {

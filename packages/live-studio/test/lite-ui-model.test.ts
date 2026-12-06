@@ -257,6 +257,38 @@ describe("shotAtTime and buildNotePayload", () => {
     expect(inkTimes(annotated)).toEqual([6.25, 7.5]);
     expect(inkWords(annotated)).toContain("box 00:06.250: REF · left");
   });
+
+  it("keeps a raw reference note on its own timeline", () => {
+    const compareVideo = {
+      path: "references/ref.mp4",
+      category: "reference",
+      layout: "single",
+      duration: 49.5,
+    } as const;
+    for (const t of [6.25, 47.926]) {
+      const note = buildNotePayload({
+        t,
+        shots,
+        duration: 18.201,
+        text: "Reference cue",
+        pin: null,
+        compareVideo,
+        marks: [],
+        wasPlaying: false,
+        rate: 1,
+        muted: false,
+        volume: 1,
+        canvasSize: null,
+        screenSize: [1920, 1080],
+      });
+      expect(wholeNote(note)).toBe(true);
+      expect(note.t).toBe(t);
+      expect(note.compareVideo).toEqual(compareVideo);
+      expect(note.shot).toBeNull();
+      expect(note.shotName).toBeUndefined();
+      expect(note.context).not.toHaveProperty("shot");
+    }
+  });
 });
 
 describe("filterAndGroupNotes, thread summary, media & helpers", () => {
@@ -273,7 +305,7 @@ describe("filterAndGroupNotes, thread summary, media & helpers", () => {
     ...extra,
   });
 
-  it("partitions open, ready check, asking, and done notes with scrubber marks", () => {
+  it("partitions open, fixing, ready check, asking, and done notes with scrubber marks", () => {
     const notes: Note[] = [
       mk("n1", 5, { state: "open" }),
       mk("n2", 2, {
@@ -287,18 +319,21 @@ describe("filterAndGroupNotes, thread summary, media & helpers", () => {
         fixes: [{ what: "Clarify?", at: "2026-01-01T01:00:00.000Z", ask: true }],
       }),
       mk("n4", 1, { state: "done", done: true, approved: "2026-01-01T02:00:00.000Z" }),
+      mk("n5", 4, { state: "fixing", claimedAt: "2026-01-01T02:01:00.000Z" }),
     ];
 
     const grouped = filterAndGroupNotes(notes);
-    expect(grouped.counts).toEqual({ all: 4, check: 1, asking: 1, open: 1, done: 1 });
+    expect(grouped.counts).toEqual({ all: 5, check: 1, asking: 1, fixing: 1, open: 1, done: 1 });
     expect(grouped.check.map((n) => n.id)).toEqual(["n2"]);
     expect(grouped.asking.map((n) => n.id)).toEqual(["n3"]);
     expect(grouped.open.map((n) => n.id)).toEqual(["n1"]);
+    expect(grouped.fixing.map((n) => n.id)).toEqual(["n5"]);
     expect(grouped.done.map((n) => n.id)).toEqual(["n4"]);
     expect(grouped.marks.map((m) => ({ t: m.t, done: m.done, check: m.check, asking: m.asking }))).toEqual([
       { t: 1, done: true, check: false, asking: false },
       { t: 2, done: false, check: true, asking: false },
       { t: 3, done: false, check: true, asking: true },
+      { t: 4, done: false, check: false, asking: false },
       { t: 5, done: false, check: false, asking: false },
     ]);
     expect(isNoteAsking(notes[2], "check")).toBe(true);
@@ -406,7 +441,7 @@ describe("LitePlaybackClock", () => {
     expect(clockInst.t).toBe(5.25);
   });
 
-  it("cycles playback rate and preserves it across clip metadata reloads", () => {
+  it("sets playback rate and preserves it across clip metadata reloads", () => {
     const clockInst = new LitePlaybackClock();
     const fakeVideo = {
       readyState: 4,
@@ -420,8 +455,7 @@ describe("LitePlaybackClock", () => {
 
     clockInst.attach(fakeVideo);
     expect(clockInst.rate).toBe(1);
-    const next = clockInst.cycleRate();
-    expect(next).toBe(1.25);
+    clockInst.setRate(1.25);
     expect(fakeVideo.playbackRate).toBe(1.25);
 
     fakeVideo.playbackRate = 1;

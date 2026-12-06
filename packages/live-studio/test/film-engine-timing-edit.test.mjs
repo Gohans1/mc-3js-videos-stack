@@ -51,8 +51,8 @@ const makeTempFilm = () => {
     join(dir, "src/timeline/text.json"),
     JSON.stringify({
       items: [
-        { id: "t0", kind: "text", from: 1, to: 4, text: "First caption", size: 64, color: "#ffffff" },
-        { id: "t1", kind: "text", from: 7, to: 11, text: "Second caption", size: 48, color: "#000000" },
+        { id: "t0", kind: "text", preset: null, from: 1, to: 4, text: "First caption", size: 64, color: "#ffffff" },
+        { id: "t1", kind: "text", preset: null, from: 7, to: 11, text: "Second caption", size: 48, color: "#000000" },
       ],
     }),
   );
@@ -250,9 +250,9 @@ test("edit.slipPreview is a non-mutating dry-run oracle and slip, slide, roll, d
       join(dir, "src/timeline/text.json"),
       JSON.stringify({
         items: [
-          { id: "u1", kind: "text", track: 0, from: 5, to: 8, text: "Later" },
-          { id: "u0", kind: "text", track: 0, from: 1, to: 3, text: "Early" },
-          { id: "u2", kind: "text", track: 1, from: 2, to: 6, text: "Other track" },
+          { id: "u1", kind: "text", preset: "zack-d-films", track: 0, from: 5, to: 8, text: "Later" },
+          { id: "u0", kind: "text", preset: "zack-d-films", track: 0, from: 1, to: 3, text: "Early" },
+          { id: "u2", kind: "text", preset: "zack-d-films", track: 1, from: 2, to: 6, text: "Other track" },
         ],
       }),
     );

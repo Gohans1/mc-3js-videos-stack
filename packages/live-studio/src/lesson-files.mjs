@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   watch as fsWatch,
   writeFileSync,
@@ -21,28 +22,49 @@ const plain = (raw) => (raw.startsWith(BOM) ? raw.slice(1) : raw).replace(/\r\n/
 
 export const openLessonFiles = (dir = LESSONS) => {
   const seen = new Map();
+  const fileCache = new Map();
   const fileOf = (path) => {
     if (typeof path !== "string" || !NAME.test(path)) return null;
     const file = join(dir, path),
       r = relative(dir, file);
     return r && !r.startsWith("..") && !isAbsolute(r) ? file : null;
   };
-  const list = () =>
-    existsSync(dir)
-      ? readdirSync(dir, { recursive: true, withFileTypes: true })
-          .filter((f) => f.isFile() && f.name.endsWith(".md"))
-          .map((f) => {
-            const file = join(f.parentPath, f.name),
-              raw = readFileSync(file);
-            return {
-              path: relative(dir, file).replaceAll("\\", "/"),
-              tag: tagOf(raw),
-              text: plain(raw.toString("utf8")),
-            };
-          })
-          .filter((f) => NAME.test(f.path))
-          .toSorted((a, b) => (a.path < b.path ? -1 : 1))
-      : [];
+  const readEntry = (file, path) => {
+    const st = statSync(file, { throwIfNoEntry: false });
+    if (!st?.isFile()) {
+      fileCache.delete(path);
+      return null;
+    }
+    const stamp = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+    const hit = fileCache.get(path);
+    if (hit && hit.stamp === stamp) return hit.entry;
+    const raw = readFileSync(file);
+    const entry = {
+      path,
+      tag: tagOf(raw),
+      text: plain(raw.toString("utf8")),
+    };
+    fileCache.set(path, { stamp, entry });
+    return entry;
+  };
+  const list = () => {
+    if (!existsSync(dir)) return [];
+    const active = new Set();
+    const entries = [];
+    for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!f.isFile() || !f.name.endsWith(".md")) continue;
+      const file = join(f.parentPath, f.name);
+      const path = relative(dir, file).replaceAll("\\", "/");
+      if (!NAME.test(path)) continue;
+      active.add(path);
+      const entry = readEntry(file, path);
+      if (entry) entries.push(entry);
+    }
+    for (const k of fileCache.keys()) {
+      if (!active.has(k)) fileCache.delete(k);
+    }
+    return entries.toSorted((a, b) => (a.path < b.path ? -1 : 1));
+  };
   const write = (path, text, base) => {
     const file = fileOf(path);
     if (!file)

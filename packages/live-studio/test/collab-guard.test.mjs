@@ -204,6 +204,34 @@ test("collab.mjs --help explains optional --film, --silent JSON piping, and stdi
   assert.match(res.stdout, /write cam <file\|->/);
 });
 
+test("collab read falls back to locked offline mode when Studio is stopped or studio.json is stale", (t) => {
+  const dir = makeDir(t, "collab-offline-");
+  mkdirSync(join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "renders/live"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
+  const read = () =>
+    spawnSync(process.execPath, [COLLAB, "read", "sound"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 5000,
+    });
+  const missing = read();
+  assert.equal(missing.status, 0, missing.stderr);
+  const missingPayload = JSON.parse(missing.stdout);
+  assert.equal(missingPayload.version, null);
+  assert.equal(missingPayload.data, null);
+
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const port = server.port;
+  server.stop(true);
+  writeFileSync(join(dir, "renders/live/studio.json"), JSON.stringify({ project: dir, port }));
+  const stale = read();
+  assert.equal(stale.status, 0, stale.stderr);
+  const stalePayload = JSON.parse(stale.stdout);
+  assert.equal(stalePayload.version, null);
+  assert.equal(stalePayload.data, null);
+});
+
 test("collab.mjs reads without stderr warning spam, writes via stdin '-', and preserves file-path writes", async (t) => {
   const dir = makeDir(t, "collab-e2e-");
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
@@ -293,13 +321,13 @@ test("collab.mjs reads without stderr warning spam, writes via stdin '-', and pr
     const payloadFile = join(dir, "payload.json");
     writeFileSync(
       payloadFile,
-      JSON.stringify({
-        base: afterStdin.version,
+      `\uFEFF${JSON.stringify({
+        version: afterStdin.version,
         data: [
           { ...afterStdin.data[0], fov: 75 },
           { ...afterStdin.data[1], fov: 65 },
         ],
-      }),
+      })}`,
     );
     const writeFile = await runCollab(["--film", dir, "write", "cam", payloadFile], {
       cwd: tmpdir(),

@@ -6,6 +6,20 @@ export const SAFE_MEDIA_FILE =
   /^[A-Za-z0-9_-]{1,120}\.(mp3|wav|ogg|m4a|webm|flac|aac|mp4|mov|aiff|aif|opus|avi)$/;
 export const SAFE_REMOTE_ID_RE = /^(?!\.\.?$)[A-Za-z0-9._-]{1,200}$/;
 
+export const providerAssetPath = (url) => {
+  if (!url) return undefined;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return undefined;
+  }
+};
+
+export const providerAssetIdentity = (url) => {
+  const asset = url && URL.parse(url);
+  return asset ? `${asset.origin}${asset.pathname}` : undefined;
+};
+
 export const recordingRootId = (item) => item.version?.rootId ?? item.retry?.rootId ?? item.id;
 export const recordingAudioFiles = (item) => [
   ...new Map(
@@ -17,6 +31,7 @@ export const recordingAudioFiles = (item) => [
 export const hasUnverifiedZeroCharge = (item) =>
   item?.creditsDeducted === 0 &&
   (item.connection ?? "genvoice") === "genvoice" &&
+  !(item.kind === "dubbing" && item.dubbing?.taskId) &&
   !item.creditsReported &&
   !item.creditsSource &&
   item.sttResult?.creditsDeducted !== 0 &&

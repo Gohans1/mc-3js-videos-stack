@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
+import { stripFileBom } from "./src/file-json.ts";
 import { openTimelineClient, TimelineClientError } from "./src/timeline-client.mjs";
 
 const HELP = `Read and update Studio documents without undoing the creator's edits (uses running Studio or lock-protected offline fallback).
@@ -43,7 +44,7 @@ const usageFail = (message) => {
 };
 
 const readInputText = (input) =>
-  input === "-" ? readFileSync(0, "utf8") : readFileSync(resolve(input), "utf8");
+  stripFileBom(readFileSync(input === "-" ? 0 : resolve(input), "utf8"));
 
 const parseWriteInput = (rawText) => {
   let body;
@@ -266,6 +267,11 @@ try {
     } else {
       console.error(`collab: ${error.message}`);
     }
+    process.exitCode = 1;
+  } else if (error?.code === "ENOENT" || error?.code === "ECONNREFUSED") {
+    console.error(
+      "collab: Studio is unavailable for this film. Run bun run studio --detach from the film directory.",
+    );
     process.exitCode = 1;
   } else {
     console.error(`collab: ${error.message}`);

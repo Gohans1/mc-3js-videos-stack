@@ -75,34 +75,37 @@ test("Dubbing resumes the documented chunk session without uploading confirmed c
   }
 });
 
-test("a lost Dubbing completion response leaves an uncertain checkpoint and never repeats the charge", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dub-uncertain-")),
-    file = join(root, "scene.wav");
-  writeFileSync(file, "abc");
-  let checkpoint = {},
-    completions = 0;
-  const request = async (path) => {
-    if (path.endsWith("/init")) return { data: { upload_id: "session", chunk_size: 10 } };
-    if (path.endsWith("/chunk")) return { data: { ok: true } };
-    completions++;
-    throw new Error("Response lost after submission");
-  };
-  const options = {
-    request,
-    save: async (next) => {
-      checkpoint = structuredClone(next);
-    },
-  };
-  try {
-    await expect(uploadDubbingSource(file, parameters, { ...options, checkpoint })).rejects.toThrow(
-      "Response lost",
-    );
-    expect(checkpoint.phase).toBe("uncertain");
-    await expect(uploadDubbingSource(file, parameters, { ...options, checkpoint })).rejects.toThrow(
-      /history/i,
-    );
-    expect(completions).toBe(1);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+test.each([undefined, 408])(
+  "a lost Dubbing completion response (%s) leaves an uncertain checkpoint and never repeats the charge",
+  async (status) => {
+    const root = mkdtempSync(join(tmpdir(), "dub-uncertain-")),
+      file = join(root, "scene.wav");
+    writeFileSync(file, "abc");
+    let checkpoint = {},
+      completions = 0;
+    const request = async (path) => {
+      if (path.endsWith("/init")) return { data: { upload_id: "session", chunk_size: 10 } };
+      if (path.endsWith("/chunk")) return { data: { ok: true } };
+      completions++;
+      throw Object.assign(new Error("Response lost after submission"), { status });
+    };
+    const options = {
+      request,
+      save: async (next) => {
+        checkpoint = structuredClone(next);
+      },
+    };
+    try {
+      await expect(
+        uploadDubbingSource(file, parameters, { ...options, checkpoint }),
+      ).rejects.toThrow("Response lost");
+      expect(checkpoint.phase).toBe("uncertain");
+      await expect(
+        uploadDubbingSource(file, parameters, { ...options, checkpoint }),
+      ).rejects.toThrow(/history/i);
+      expect(completions).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

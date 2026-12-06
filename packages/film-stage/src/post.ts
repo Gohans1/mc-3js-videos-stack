@@ -38,6 +38,7 @@ export interface FilmRendererOptions {
   antialias?: boolean;
   powerPreference?: WebGLPowerPreference;
   preserveDrawingBuffer?: boolean;
+  checkShaderErrors?: boolean;
   pixelRatio?: number;
   shadowMap?: boolean;
   localClippingEnabled?: boolean;
@@ -57,6 +58,7 @@ export function createFilmRenderer(
     powerPreference: opts.powerPreference ?? "high-performance",
     preserveDrawingBuffer: opts.preserveDrawingBuffer ?? true,
   });
+  renderer.debug.checkShaderErrors = opts.checkShaderErrors ?? false;
   if (opts.pixelRatio !== undefined) renderer.setPixelRatio(opts.pixelRatio);
   renderer.setSize(W, H, false);
   renderer.shadowMap.enabled = opts.shadowMap ?? true;
@@ -412,7 +414,8 @@ export function createPostPipeline(
 
   const composer = new EffectComposer(renderer, {
     frameBufferType: THREE.HalfFloatType,
-    multisampling: config.multisampling,
+    multisampling:
+      opts.multisampling === undefined && config.draft && config.smaa ? 0 : config.multisampling,
   });
   if (opts.width !== undefined || opts.height !== undefined) {
     composer.setSize(initialW, initialH, false);
@@ -755,7 +758,16 @@ export function createPostPipeline(
     syncCamera(cam ?? composerCamera, renderOpts);
     syncDither();
     if (renderOpts?.clear !== false) renderer.clear();
-    composer.render(renderOpts?.deltaTime ?? 0);
+    const prevAutoUpdate = scene.matrixWorldAutoUpdate;
+    if (prevAutoUpdate) {
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
+    }
+    try {
+      composer.render(renderOpts?.deltaTime ?? 0);
+    } finally {
+      scene.matrixWorldAutoUpdate = prevAutoUpdate;
+    }
   };
 
   const setSize = (w: number, h: number) => {

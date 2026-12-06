@@ -4,7 +4,7 @@ import type { makePlayer } from "./player";
 import { EXPRESSIONS, type ExpressionName, FEELINGS } from "./toon-expressions";
 import { clamp, clamp01, cubic, type G, lerp, type P, quad, ribbon, roundRect, smoothstep } from "./toon-geom";
 import { MARKS, MOUTHS, SHAPES } from "./toon-shapes";
-import type { Brow, CuteRange, Eye, Face, FaceSpec, Layer, Mark, Mouth, SideSpec, ToonStyle } from "./toon-types";
+import type { Brow, CuteRange, Extras, Eye, Face, FaceSpec, Layer, Mark, Mouth, SideSpec, ToonStyle } from "./toon-types";
 
 export { EXPRESSION_GROUPS, EXPRESSIONS, FEELINGS, isToonFaceName } from "./toon-expressions";
 export type { ExpressionGroup, ExpressionName, FeelingName } from "./toon-expressions";
@@ -31,7 +31,107 @@ const REST = {
   } as Mouth,
 };
 
-const clone = <T>(o: T): T => structuredClone(o);
+const cloneBrow = (b: Brow): Brow => ({
+  y: b.y,
+  tilt: b.tilt,
+  curve: b.curve,
+  x: b.x,
+  len: b.len,
+  thick: b.thick,
+});
+
+const cloneEye = (e: Eye): Eye => ({
+  open: e.open,
+  low: e.low,
+  look: [e.look[0], e.look[1]],
+  pupil: e.pupil,
+  size: e.size,
+  tilt: e.tilt,
+  closed: e.closed,
+  shine: e.shine,
+  wet: e.wet,
+  shape: e.shape,
+});
+
+const cloneMouth = (m: Mouth): Mouth => ({
+  x: m.x,
+  y: m.y,
+  width: m.width,
+  curve: m.curve,
+  open: m.open,
+  teeth: m.teeth,
+  lower: m.lower,
+  tongue: m.tongue,
+  skew: m.skew,
+  round: m.round,
+  shape: m.shape,
+});
+
+const cloneFace = (f: Face): Face => ({
+  brows: { L: cloneBrow(f.brows.L), R: cloneBrow(f.brows.R) },
+  eyes: { L: cloneEye(f.eyes.L), R: cloneEye(f.eyes.R) },
+  mouth: cloneMouth(f.mouth),
+  extras: { ...f.extras },
+});
+
+const sameBrow = (a: Brow, b: Brow) =>
+  a.y === b.y &&
+  a.tilt === b.tilt &&
+  a.curve === b.curve &&
+  a.x === b.x &&
+  a.len === b.len &&
+  a.thick === b.thick;
+
+const sameEye = (a: Eye, b: Eye) =>
+  a.open === b.open &&
+  a.low === b.low &&
+  a.look[0] === b.look[0] &&
+  a.look[1] === b.look[1] &&
+  a.pupil === b.pupil &&
+  a.size === b.size &&
+  a.tilt === b.tilt &&
+  a.closed === b.closed &&
+  a.shine === b.shine &&
+  a.wet === b.wet &&
+  a.shape === b.shape;
+
+const sameMouth = (a: Mouth, b: Mouth) =>
+  a.x === b.x &&
+  a.y === b.y &&
+  a.width === b.width &&
+  a.curve === b.curve &&
+  a.open === b.open &&
+  a.teeth === b.teeth &&
+  a.lower === b.lower &&
+  a.tongue === b.tongue &&
+  a.skew === b.skew &&
+  a.round === b.round &&
+  a.shape === b.shape;
+
+const sameExtras = (a: Extras, b: Extras) => {
+  let countA = 0;
+  for (const k in a) {
+    if (a[k] === undefined) continue;
+    countA++;
+    if (a[k] !== b[k]) return false;
+  }
+  let countB = 0;
+  for (const k in b) {
+    if (b[k] === undefined) continue;
+    countB++;
+  }
+  return countA === countB;
+};
+
+const sameFace = (a: Face, b: Face, extrasA: Extras = a.extras) =>
+  sameBrow(a.brows.L, b.brows.L) &&
+  sameBrow(a.brows.R, b.brows.R) &&
+  sameEye(a.eyes.L, b.eyes.L) &&
+  sameEye(a.eyes.R, b.eyes.R) &&
+  sameMouth(a.mouth, b.mouth) &&
+  sameExtras(extrasA, b.extras);
+
+const EMPTY_EXTRAS: Extras = {};
 
 const check = (part: string, given: object, rest: object) => {
   for (const k of Object.keys(given))
@@ -48,19 +148,26 @@ const onSide = (face: Face, side: "L" | "R", spec: SideSpec) => {
   }
   if (spec.eye) {
     check("eye", spec.eye, REST.eye);
-    Object.assign(face.eyes[side], clone(spec.eye));
+    const eye = face.eyes[side];
+    Object.assign(eye, spec.eye);
+    if (spec.eye.look) eye.look = [spec.eye.look[0], spec.eye.look[1]];
   }
 };
 
 const SPEC_KEYS = ["from", "brow", "eye", "mouth", "extras", "L", "R"];
+const resolvedExpressions = new Map<string, Face>();
 
 export function resolveFace(spec: string | FaceSpec | Face = {}, depth = 0): Face {
   if (typeof spec === "string") {
+    const cached = resolvedExpressions.get(spec);
+    if (cached) return cloneFace(cached);
     if (!Object.hasOwn(EXPRESSIONS, spec))
       throw new Error(`toon face: no expression "${spec}" (${Object.keys(EXPRESSIONS).join(", ")})`);
-    return resolveFace(EXPRESSIONS[spec]!, depth);
+    const resolved = resolveFace(EXPRESSIONS[spec]!, depth);
+    resolvedExpressions.set(spec, cloneFace(resolved));
+    return resolved;
   }
-  if ("brows" in spec) return clone(spec);
+  if ("brows" in spec) return cloneFace(spec);
   if (depth > 8) throw new Error(`toon face: "from" chain deeper than 8 (a loop?)`);
   for (const k of Object.keys(spec))
     if (!SPEC_KEYS.includes(k))
@@ -68,9 +175,9 @@ export function resolveFace(spec: string | FaceSpec | Face = {}, depth = 0): Fac
   const face: Face = spec.from
     ? resolveFace(spec.from, depth + 1)
     : {
-        brows: { L: clone(REST.brow), R: clone(REST.brow) },
-        eyes: { L: clone(REST.eye), R: clone(REST.eye) },
-        mouth: clone(REST.mouth),
+        brows: { L: cloneBrow(REST.brow), R: cloneBrow(REST.brow) },
+        eyes: { L: cloneEye(REST.eye), R: cloneEye(REST.eye) },
+        mouth: cloneMouth(REST.mouth),
         extras: {},
       };
   for (const side of ["L", "R"] as const) onSide(face, side, spec);
@@ -161,7 +268,7 @@ export function feel(name: string, intensity: Intensity = 1, from: string | Face
 const OPEN_EYE_GLYPHS = new Set(["heart", "star", "gem", "spiral", "dot"]);
 
 export const withBlink = (face: Face, k: number, line = 0.05): Face => {
-  const out = clone(face);
+  const out = cloneFace(face);
   const t = clamp01(k);
   for (const e of [out.eyes.L, out.eyes.R]) {
     if (e.shape === "wince" || e.shape === "x") continue;
@@ -181,8 +288,8 @@ const GAME_MOUTH = { width: 2.4, open: 1.5, tongue: 0.55 };
 
 export const talk = (face: Face, [w = 0, h = 0, teeth = 0, tongue = 0]: number[]): Face => {
   const open = h > 0.02;
-  if (!open && w <= 0) return clone(face);
-  const out = clone(face);
+  if (!open && w <= 0) return cloneFace(face);
+  const out = cloneFace(face);
   Object.assign(out.mouth, {
     width: w / GAME_MOUTH.width,
     open: open ? h / GAME_MOUTH.open : 0,
@@ -456,7 +563,7 @@ function drawMouth(g: G, m: Mouth, S: ToonStyle) {
 }
 
 export function cuteFace(face: Face, c: CuteRange, restTilt = TOON.brow.tilt): Face {
-  const f = clone(face);
+  const f = cloneFace(face);
   for (const b of [f.brows.L, f.brows.R]) {
     b.tilt = clamp(restTilt + b.tilt, c.browTilt[0], c.browTilt[1]) - restTilt;
     b.curve = Math.max(c.browCurve, b.curve);
@@ -719,7 +826,7 @@ export function wearToonFace(
     return showMarks ? resolved : { ...resolved, extras: {} };
   };
   let current = resolveClean(face);
-  let drawn = JSON.stringify(current);
+  let lastName: string | null = typeof face === "string" ? face : null;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = S.size;
   const g = canvas.getContext("2d")!;
@@ -792,12 +899,21 @@ export function wearToonFace(
     texture,
     style: S,
     get face() {
-      return clone(current);
+      return cloneFace(current);
     },
     set(next) {
+      if (typeof next === "string" && next === lastName) return;
+      if (typeof next === "object" && "brows" in next) {
+        if (sameFace(next, current, showMarks ? next.extras : EMPTY_EXTRAS)) {
+          lastName = null;
+          return;
+        }
+      }
       const resolved = resolveClean(next);
-      const key = JSON.stringify(resolved);
-      if (key === drawn) return;
+      if (sameFace(resolved, current)) {
+        lastName = typeof next === "string" ? next : null;
+        return;
+      }
       try {
         hasMarks = paint(resolved);
       } catch (error) {
@@ -806,7 +922,7 @@ export function wearToonFace(
       }
       marks.visible = (isVisible?.() ?? true) && hasMarks;
       current = resolved;
-      drawn = key;
+      lastName = typeof next === "string" ? next : null;
       texture.needsUpdate = true;
       haloTexture.needsUpdate = true;
     },

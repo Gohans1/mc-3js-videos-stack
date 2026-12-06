@@ -1,5 +1,5 @@
 import { ChevronDown, Globe, Search, Sparkles, Star, User } from "lucide-react";
-import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
+import type { SharedVoiceEntry } from "../../src/voice-library.mjs";
 import { providerLanguageOptions } from "../../src/voice-playground-providers.mjs";
 import type { PlaygroundConnection, PlaygroundVoiceOption } from "../../src/voice-playground.mjs";
 import { useStudio } from "../core/store";
@@ -26,6 +27,7 @@ import { useVoiceLibrary } from "./voice-library-client";
 import {
   buildVoiceUseCaseIndex,
   DEFAULT_VOICE_FILTERS,
+  EMPTY_VOICE_FACETS,
   filterAndSortVoices,
   isVoiceStarId,
   VOICE_STAR_PREFIX,
@@ -163,6 +165,7 @@ export function VoicePlaygroundVoicePicker({
   );
   const tab = favoritesOnly ? "quick" : browseTab;
   const [q, setQ] = useState("");
+  const deferredQ = useDeferredValue(q);
   const searchInput = useRef<HTMLInputElement>(null);
   const [requestedCloudProvider, setCloudProvider] = useState<PlaygroundProvider>(
     allowedProviders.includes(selectedProvider) ? selectedProvider : "elevenlabs",
@@ -240,19 +243,43 @@ export function VoicePlaygroundVoicePicker({
   );
   const nowPlaying = useSyncExternalStore(subscribeAudition, listening, listening);
 
+  const voiceLibById = useMemo(() => {
+    const map = new Map<string, SharedVoiceEntry>();
+    for (const voice of voiceLib.voices) {
+      if (!map.has(voice.id)) map.set(voice.id, voice);
+    }
+    return map;
+  }, [voiceLib.voices]);
+
   const castOptions = useMemo<PlaygroundVoiceOption[]>(() => {
-    const byId = new Map<string, PlaygroundVoiceOption>();
-    for (const v of [
-      ...savedVoices,
-      ...sharedSearch.voices,
-      ...voiceLib.voices.map((voice) => ({ ...voice, provider: "elevenlabs" as const })),
-      ...defaultVoices,
-    ])
-      if (!byId.has(castingAuditionId(v))) byId.set(castingAuditionId(v), v);
+    const primaryById = new Map<string, PlaygroundVoiceOption>();
+    for (const v of savedVoices) {
+      const key = castingAuditionId(v);
+      if (!primaryById.has(key)) primaryById.set(key, v);
+    }
+    for (const v of sharedSearch.voices) {
+      const key = castingAuditionId(v);
+      if (!primaryById.has(key)) primaryById.set(key, v);
+    }
+    const defaultById = new Map<string, PlaygroundVoiceOption>();
+    for (const v of defaultVoices) {
+      const key = castingAuditionId(v);
+      if (!defaultById.has(key)) defaultById.set(key, v);
+    }
     return activeFilmVoices(currentTakes, currentUsage ?? []).map(
       ({ voiceId: id, voiceName, provider: engine, connection }) => {
         const provider = engine === "google" ? undefined : engine;
-        const cat = byId.get(castingAuditionId({ id, provider, connection }));
+        const key = castingAuditionId({ id, provider, connection });
+        let cat = primaryById.get(key);
+        if (
+          !cat &&
+          (!connection || connection === "genvoice") &&
+          (!provider || provider === "elevenlabs")
+        ) {
+          const libVoice = voiceLibById.get(id);
+          if (libVoice) cat = { ...libVoice, provider: "elevenlabs" as const };
+        }
+        cat ??= defaultById.get(key);
         return cat
           ? { ...cat, source: "film" as const }
           : {
@@ -268,7 +295,7 @@ export function VoicePlaygroundVoicePicker({
   }, [
     savedVoices,
     sharedSearch.voices,
-    voiceLib.voices,
+    voiceLibById,
     defaultVoices,
     currentTakes,
     currentUsage,
@@ -281,47 +308,59 @@ export function VoicePlaygroundVoicePicker({
     if (!favIds.size && !savedVoices.length) return [];
     const seen = new Set<string>();
     const merged: PlaygroundVoiceOption[] = [];
-    for (const v of [
-      ...savedVoices,
-      ...voiceLib.voices.map((voice) => ({ ...voice, provider: "elevenlabs" as const })),
-      ...defaultVoices,
-      ...sharedSearch.voices,
-    ]) {
-      if (
-        ((connection === "genvoice" &&
-          (v.provider ?? "elevenlabs") === "elevenlabs" &&
-          favIds.has(v.id)) ||
-          savedVoices.includes(v)) &&
-        (("connection" in v ? v.connection : undefined) ?? "genvoice") === connection &&
-        !seen.has(`${v.provider ?? "elevenlabs"}:${v.id}`)
-      ) {
-        seen.add(`${v.provider ?? "elevenlabs"}:${v.id}`);
-        merged.push(v);
+    const pushIfNew = (v: PlaygroundVoiceOption) => {
+      if ((v.connection ?? "genvoice") !== connection) return;
+      const key = `${v.provider ?? "elevenlabs"}:${v.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      merged.push(v);
+    };
+    for (const v of savedVoices) pushIfNew(v);
+    if (connection === "genvoice" && favIds.size) {
+      for (const id of favIds) {
+        const libVoice = voiceLibById.get(id);
+        if (libVoice) pushIfNew({ ...libVoice, provider: "elevenlabs" as const });
+      }
+      for (const v of defaultVoices) {
+        if ((v.provider ?? "elevenlabs") === "elevenlabs" && favIds.has(v.id)) pushIfNew(v);
+      }
+      for (const v of sharedSearch.voices) {
+        if ((v.provider ?? "elevenlabs") === "elevenlabs" && favIds.has(v.id)) pushIfNew(v);
       }
     }
     return merged;
-  }, [connection, effectFavs, voiceLib.voices, defaultVoices, savedVoices, sharedSearch.voices]);
+  }, [connection, effectFavs, voiceLibById, defaultVoices, savedVoices, sharedSearch.voices]);
 
   const catalogFacets = useMemo(
-    () => voiceFacetOptions(voiceLib.voices, catalogRole, catalogFilters, effectFavs, q),
-    [voiceLib.voices, catalogRole, catalogFilters, effectFavs, q],
+    () =>
+      tab === "catalog"
+        ? voiceFacetOptions(voiceLib.voices, catalogRole, catalogFilters, effectFavs, deferredQ)
+        : EMPTY_VOICE_FACETS,
+    [tab, voiceLib.voices, catalogRole, catalogFilters, effectFavs, deferredQ],
   );
   const catalogRoles = useMemo(
-    () => [
-      { value: ALL, label: "Any role" },
-      ...buildVoiceUseCaseIndex(voiceLib.voices, "all").categoryLeaves.map((leaf) => ({
-        value: leaf.id,
-        label: leaf.title,
-      })),
-    ],
-    [voiceLib.voices],
+    () =>
+      tab === "catalog"
+        ? [
+            { value: ALL, label: "Any role" },
+            ...buildVoiceUseCaseIndex(voiceLib.voices, "all").categoryLeaves.map((leaf) => ({
+              value: leaf.id,
+              label: leaf.title,
+            })),
+          ]
+        : [{ value: ALL, label: "Any role" }],
+    [tab, voiceLib.voices],
   );
   const catalogMatches = useMemo(() => {
     if (tab !== "catalog") return [];
-    return filterAndSortVoices(voiceLib.voices, catalogRole, q, catalogFilters, effectFavs).filter(
-      (voice) => !onlyFavorites || isFavorite(voice),
-    );
-  }, [tab, voiceLib.voices, catalogRole, q, catalogFilters, effectFavs, onlyFavorites, isFavorite]);
+    return filterAndSortVoices(
+      voiceLib.voices,
+      catalogRole,
+      deferredQ,
+      catalogFilters,
+      effectFavs,
+    ).filter((voice) => !onlyFavorites || isFavorite(voice));
+  }, [tab, voiceLib.voices, catalogRole, deferredQ, catalogFilters, effectFavs, onlyFavorites, isFavorite]);
   const filteredCatalog = catalogMatches.slice(0, catalogLimit);
 
   const quickFiltered = useMemo(() => {
@@ -333,9 +372,9 @@ export function VoicePlaygroundVoicePicker({
             (direct || allowedProviders.includes(voice.provider ?? "elevenlabs")) &&
             (!prebuiltOnly || defaultVoices.some((preset) => preset.id === voice.id)),
         ),
-        prebuiltOnly && /^(vi|vi-vn|vietnamese|tiếng việt|en|en-us|english)$/i.test(q.trim())
+        prebuiltOnly && /^(vi|vi-vn|vietnamese|tiếng việt|en|en-us|english)$/i.test(deferredQ.trim())
           ? ""
-          : q,
+          : deferredQ,
         DEFAULT_VOICE_FILTERS,
       );
     const [owned, cast, starred, defaults] = uniqueCastingGroups([
@@ -347,7 +386,7 @@ export function VoicePlaygroundVoicePicker({
     return { owned: owned!, cast: cast!, starred: starred!, defaults: defaults! };
   }, [
     ownOptions,
-    q,
+    deferredQ,
     castOptions,
     starredOptions,
     defaultVoices,

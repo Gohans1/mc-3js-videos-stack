@@ -100,7 +100,7 @@ const makeTempFilm = () => {
   writeFileSync(join(dir, "src/timeline/timing.json"), JSON.stringify({ speeds: [], freezes: [], velocity: [] }));
   writeFileSync(
     join(dir, "src/timeline/text.json"),
-    JSON.stringify({ items: [{ id: "tx0", kind: "text", from: 1, to: 6, text: "Hello" }] }),
+    JSON.stringify({ preset: "zack-d-films", items: [{ id: "tx0", kind: "text", from: 1, to: 6, text: "Hello" }] }),
   );
   writeFileSync(
     join(dir, "src/timeline/lights.json"),

@@ -159,14 +159,16 @@ export function createPlaygroundClones({
     copyCloneToScope,
     listVoiceFavorites,
     setVoiceFavorite,
-    observeCloneList: (voices) => getLibrary().observeAll(voices),
+    observeCloneList: (voices, runs) => getLibrary().observeAll(voices, runs),
     refreshClones: async ({ includeGlobal = false } = {}) => {
+      const library = getLibrary();
+      const runs = library.captureRuns();
       const data = await request("/minimax/voices");
       if (!Array.isArray(data.voices)) throw new Error("GenVoice returned no clone list");
       await Promise.all([
-        getLibrary().observeAll(data.voices),
+        library.observeAll(data.voices, runs),
         ...(includeGlobal && scope === "project"
-          ? [getController().forScope("global").observeCloneList(data.voices)]
+          ? [getController().forScope("global").observeCloneList(data.voices, runs)]
           : []),
       ]);
       return listClones({ includeGlobal });

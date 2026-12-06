@@ -12,12 +12,15 @@ import {
 } from "../app/sound/library-view";
 import {
   buildVoiceLeaves,
+  buildVoiceUseCaseIndex,
   captureVoiceRowAnchor,
   DEFAULT_VOICE_FILTERS,
+  EMPTY_VOICE_USE_CASE_INDEX,
   filterAndSortVoices,
   formatCompactCount,
   hasActiveVoiceFilters,
   resolveVoiceRowOffset,
+  selectVoicesFromIndex,
   stickyVoiceRowKeys,
   VOICE_GRID_GAP_PX,
   VOICE_GRID_MAX_COLS,
@@ -618,6 +621,40 @@ describe("voice-library-view", () => {
     expect(voiceDisplayName("Jake - Crisp & Clear")).toBe("Jake — Crisp & Clear");
     expect(voiceoverDisplayText("Bare concrete... on every side.")).toBe(
       "Bare concrete… on every side.",
+    );
+  });
+
+  test("selectVoicesFromIndex matches filterAndSortVoices across all sort keys, leaves, filters, and queries", () => {
+    const favorites = [voiceStarId("v_clara"), voiceStarId("v_seff")];
+    const sorts = ["usage1y", "trending", "clones", "newest", "name"];
+    const leaves = [ALL, "fav", "narrative_story", "conversational", "other"];
+    const cases = [
+      { filters: DEFAULT_VOICE_FILTERS, query: "" },
+      { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all" }, query: "" },
+      { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all", gender: "male" }, query: "narr" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "clar brit" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "v_seff" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "zzzz_nomatch" },
+    ];
+
+    for (const { filters, query } of cases) {
+      const index = buildVoiceUseCaseIndex(SAMPLE_VOICES, filters, query);
+      for (const sort of sorts) {
+        const sortedFilters = { ...filters, sort };
+        for (const leaf of leaves) {
+          const expected = filterAndSortVoices(SAMPLE_VOICES, leaf, query, sortedFilters, favorites).map(
+            (x) => x.id,
+          );
+          const actual = selectVoicesFromIndex(SAMPLE_VOICES, index, leaf, sort, favorites).map(
+            (x) => x.id,
+          );
+          expect(actual).toEqual(expected);
+        }
+      }
+    }
+
+    expect(selectVoicesFromIndex(SAMPLE_VOICES, EMPTY_VOICE_USE_CASE_INDEX, ALL, "usage1y", [])).toEqual(
+      [],
     );
   });
 });

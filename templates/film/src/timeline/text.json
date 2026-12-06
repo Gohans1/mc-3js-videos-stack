@@ -1,1 +1,123 @@
-{"items": []}
+{
+  "preset": "zack-d-films",
+  "defaults": { "y": 0.762 },
+  "items": [
+    {
+      "id": "phrase-1",
+      "kind": "text",
+      "text": "The tank stopped filling.",
+      "from": 0.14,
+      "to": 1.42,
+      "size": 72,
+      "x": 0.47
+    },
+    {
+      "id": "phrase-2",
+      "kind": "text",
+      "text": "With the supply on.",
+      "from": 1.66,
+      "to": 2.793
+    },
+    {
+      "id": "phrase-3",
+      "kind": "text",
+      "text": "As the water rose,",
+      "from": 3.22,
+      "to": 4.521
+    },
+    {
+      "id": "phrase-4",
+      "kind": "text",
+      "text": "so did this float.",
+      "from": 4.62,
+      "to": 5.947
+    },
+    {
+      "id": "phrase-5",
+      "kind": "text",
+      "text": "It lifted the lever.",
+      "from": 7.24,
+      "to": 8.55
+    },
+    {
+      "id": "phrase-6",
+      "kind": "text",
+      "text": "Which raised the plug.",
+      "from": 8.84,
+      "to": 10.066
+    },
+    {
+      "id": "phrase-7",
+      "kind": "text",
+      "text": "The plug sealed it.",
+      "from": 10.5,
+      "to": 11.759
+    },
+    {
+      "id": "phrase-8",
+      "kind": "text",
+      "text": "So the flow stopped.",
+      "from": 12.3,
+      "to": 13.787
+    },
+    {
+      "id": "phrase-9",
+      "kind": "text",
+      "text": "No switch needed.",
+      "from": 16.06,
+      "to": 17.13
+    },
+    {
+      "id": "lever-label",
+      "kind": "text",
+      "preset": null,
+      "text": "FLOAT ARM",
+      "from": 7.4,
+      "to": 9.6,
+      "at": [
+        3.77,
+        1.42,
+        3.95
+      ],
+      "font": "mono",
+      "weight": 600,
+      "spacing": 0.06,
+      "line": 1.35,
+      "color": "#FFFFFF",
+      "size": 37,
+      "x": 0.5,
+      "y": 0.5,
+      "align": "center",
+      "background": {
+        "color": "#142939",
+        "opacity": 0.84
+      }
+    },
+    {
+      "id": "seal-label",
+      "kind": "text",
+      "preset": null,
+      "text": "INLET SEAL",
+      "from": 10.65,
+      "to": 12.2,
+      "at": [
+        4.88,
+        1.94,
+        3.9
+      ],
+      "font": "mono",
+      "weight": 600,
+      "spacing": 0.06,
+      "line": 1.35,
+      "color": "#FFFFFF",
+      "size": 37,
+      "x": 0.5,
+      "y": 0.5,
+      "align": "center",
+      "background": {
+        "color": "#142939",
+        "opacity": 0.84
+      }
+    }
+  ]
+}

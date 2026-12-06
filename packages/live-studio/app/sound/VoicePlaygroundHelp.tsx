@@ -30,7 +30,7 @@ const tasks = [
   },
   {
     name: "Edit a section",
-    text: "Choose Edit a section on a recording to open the waveform. Local timing, pitch and volume changes are free; regenerating a phrase uses the recording’s speech service and may incur a charge. Every saved edit creates a new version.",
+    text: "Choose Edit a section, then drag on the waveform to select or trim. Double-click to listen, use Playhead to seek, or turn on Loop section to repeat the exact selection. The spectrogram follows the waveform as you zoom or pan. Local edits are free and save as a new version. Regenerating a phrase may incur a charge.",
   },
   {
     name: "Dubbing & recovery",
@@ -72,7 +72,8 @@ export function VoicePlaygroundHelp() {
                   .catch(() =>
                     setCopyState({
                       status: "error",
-                      message: "Select and copy the command above. Clipboard access is unavailable.",
+                      message:
+                        "Select and copy the command above. Clipboard access is unavailable.",
                     }),
                   )
               }

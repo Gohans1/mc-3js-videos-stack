@@ -96,13 +96,10 @@ class LensEffect extends Effect {
 
 class DetailEffect extends Effect {
   // 7 is postprocessing's smallest Gaussian that blurs: its 5 keeps only the centre tap (GaussKernel trims edgeBias 2 a side)
-  private blur = [
-    new GaussianBlurPass({ kernelSize: 7 }),
-    new GaussianBlurPass({ kernelSize: 35, resolutionScale: 0.5 }),
-  ];
-  private targets = [0, 1].map(
-    () => new WebGLRenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType }),
-  );
+  private blur: [GaussianBlurPass | null, GaussianBlurPass | null] = [null, null];
+  private targets: [WebGLRenderTarget | null, WebGLRenderTarget | null] = [null, null];
+  private initArgs: [WebGLRenderer, boolean, TextureDataType] | null = null;
+  private size: [number, number] | null = null;
   strength = [0, 0, 0, 0];
 
   constructor() {
@@ -139,30 +136,53 @@ class DetailEffect extends Effect {
         ]),
       },
     );
-    this.uniforms.get("fine")!.value = this.targets[0].texture;
-    this.uniforms.get("broad")!.value = this.targets[1].texture;
+  }
+
+  private ensureSlot(index: 0 | 1) {
+    if (this.targets[index] && this.blur[index]) return;
+    const target = new WebGLRenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType });
+    const pass =
+      index === 0
+        ? new GaussianBlurPass({ kernelSize: 7 })
+        : new GaussianBlurPass({ kernelSize: 35, resolutionScale: 0.5 });
+    if (this.initArgs) pass.initialize(...this.initArgs);
+    if (this.size) {
+      pass.setSize(...this.size);
+      target.setSize(...this.size);
+    }
+    this.targets[index] = target;
+    this.blur[index] = pass;
+    this.uniforms.get(index === 0 ? "fine" : "broad")!.value = target.texture;
   }
 
   override initialize(renderer: WebGLRenderer, alpha: boolean, frameBufferType: TextureDataType) {
-    this.blur.forEach((pass) => pass.initialize(renderer, alpha, frameBufferType));
+    this.initArgs = [renderer, alpha, frameBufferType];
+    this.blur.forEach((pass) => pass?.initialize(renderer, alpha, frameBufferType));
   }
   override setSize(width: number, height: number) {
-    this.blur.forEach((pass) => pass.setSize(width, height));
-    this.targets.forEach((target) => target.setSize(width, height));
+    this.size = [width, height];
+    this.blur.forEach((pass) => pass?.setSize(width, height));
+    this.targets.forEach((target) => target?.setSize(width, height));
   }
   override update(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget) {
     this.uniforms.get("sharpen")!.value = this.strength[0];
     this.uniforms.get("clarity")!.value = this.strength[1];
     this.uniforms.get("halation")!.value = this.strength[2];
     this.uniforms.get("soften")!.value = this.strength[3];
-    if (this.strength[0] || this.strength[3])
-      this.blur[0].render(renderer, inputBuffer, this.targets[0]);
-    if (this.strength[1] || this.strength[2])
-      this.blur[1].render(renderer, inputBuffer, this.targets[1]);
+    if (this.strength[0] || this.strength[3]) {
+      this.ensureSlot(0);
+      this.blur[0]!.render(renderer, inputBuffer, this.targets[0]!);
+    }
+    if (this.strength[1] || this.strength[2]) {
+      this.ensureSlot(1);
+      this.blur[1]!.render(renderer, inputBuffer, this.targets[1]!);
+    }
   }
   override dispose() {
-    this.blur.forEach((pass) => pass.dispose());
-    this.targets.forEach((target) => target.dispose());
+    this.blur.forEach((pass) => pass?.dispose());
+    this.targets.forEach((target) => target?.dispose());
+    this.blur = [null, null];
+    this.targets = [null, null];
     super.dispose();
   }
 }
@@ -263,6 +283,7 @@ function makeGradeStage(
     pass.enabled = false;
   });
   const cache = new Map<number, { key: string; texture: LookupTexture }>();
+  let userDither = 0;
   const apply = (shot: number, settings: Grade | undefined, t: number, bypass = false) => {
     const resolved = resolveGrade(settings);
     const basic = resolved.basic ?? {};
@@ -276,7 +297,11 @@ function makeGradeStage(
     lensPass.enabled = active && !!(basic.fringe || basic.fisheye);
     customPass.enabled = active && useCustom;
     colorPass.enabled = finishPass.enabled = active;
-    if (!active) return;
+    if (!active) {
+      userDither = 0;
+      dither.amount = 0;
+      return;
+    }
     const colorBasic = Object.fromEntries(
       Object.entries(basic).filter(([id]) => !FINISH_KEYS.has(id)),
     );
@@ -296,11 +321,16 @@ function makeGradeStage(
     vignette.darkness = (basic.vignette ?? 0) >= 0 ? 1 : 0;
     vignette.blendMode.opacity.value = Math.abs(basic.vignette ?? 0) / 100;
     noise.blendMode.opacity.value = ((basic.particles ?? 0) / 100) * 0.35;
-    dither.amount = basic.dither ?? 0;
+    userDither = basic.dither ?? 0;
+    dither.amount = userDither;
     // Quantize grain to 24fps so multi-sample temporal accumulation in final renders preserves film grain instead of averaging it away.
     (finishPass.fullscreenMaterial as EffectMaterial).time = Math.floor(t * 24) / 24;
   };
   apply.passes = passes;
+  apply.finishPass = finishPass;
+  apply.syncScreenDither = (isScreen: boolean, fallbackAmount: number) => {
+    dither.amount = userDither > 0 ? userDither : isScreen ? fallbackAmount : 0;
+  };
   apply.dispose = () => {
     cache.forEach(({ texture }) => texture.dispose());
     identity.dispose();
@@ -312,10 +342,11 @@ function makeGradeStage(
 export function makeAdjustments(
   composer: EffectComposer,
   camera: Camera,
-  opts?: { tailDithered?: boolean },
+  opts?: { tailDithered?: boolean; stageDither?: number },
 ) {
   const tail = composer.passes.at(-1)!;
   const tailDithered = opts?.tailDithered === true;
+  const stageDither = opts?.stageDither ?? (tail instanceof EffectPass ? 50 : 0);
   const imported = new Map<string, LookupTexture>(),
     loading = new Map<string, Promise<void>>();
   const stages: ReturnType<typeof makeGradeStage>[] = [];
@@ -360,10 +391,12 @@ export function makeAdjustments(
     active = screen !== tail;
     screen.renderToScreen = true;
     // The 8-bit picture bands smooth light (CAMBI ~20 on a lit floor) unless the screen pass dithers; a setter recompiles
-    for (const pass of passes) {
-      if (!(pass instanceof EffectPass)) continue;
-      const wantDither = pass === screen && !(tailDithered && pass === tail);
-      if (pass.dithering !== wantDither) pass.dithering = wantDither;
+    for (const stage of stages) {
+      stage.syncScreenDither(stage.finishPass === screen, stageDither);
+    }
+    if (tail instanceof EffectPass && !tailDithered) {
+      const wantDither = tail === screen;
+      if (tail.dithering !== wantDither) tail.dithering = wantDither;
     }
   };
   apply.isActive = () => active;
@@ -386,32 +419,57 @@ class FramebufferEffect extends TextureEffect {
 export const hasGradeEffect = (g?: Grade | null) => !!g && hasActiveGrade(resolveGrade(g));
 
 export function makeLayerAdjustments(renderer: WebGLRenderer) {
-  const size = renderer.getDrawingBufferSize(new Vector2());
-  const texture = new FramebufferTexture(size.x, size.y);
-  const camera = new PerspectiveCamera(),
-    composer = new EffectComposer(renderer, { depthBuffer: false, frameBufferType: HalfFloatType });
-  composer.addPass(new EffectPass(camera, new FramebufferEffect(texture)));
-  const apply = makeAdjustments(composer, camera);
+  const bufferSize = new Vector2();
+  const logicalSize = new Vector2();
+  let state: {
+    texture: FramebufferTexture;
+    composer: EffectComposer;
+    apply: ReturnType<typeof makeAdjustments>;
+  } | null = null;
+  const ensure = () => {
+    if (state) return state;
+    renderer.getDrawingBufferSize(bufferSize);
+    const texture = new FramebufferTexture(Math.max(1, bufferSize.x), Math.max(1, bufferSize.y));
+    const camera = new PerspectiveCamera();
+    const composer = new EffectComposer(renderer, {
+      depthBuffer: false,
+      frameBufferType: HalfFloatType,
+    });
+    composer.addPass(new EffectPass(camera, new FramebufferEffect(texture)));
+    const apply = makeAdjustments(composer, camera, { tailDithered: true, stageDither: 25 });
+    apply(0, undefined, 0, true);
+    state = { texture, composer, apply };
+    return state;
+  };
   const draw = (layers: { grade: Grade }[], t: number, bypass = false) => {
     if (bypass || !layers.some(({ grade: g }) => hasGradeEffect(g))) return;
-    renderer.getDrawingBufferSize(size);
-    if (texture.image.width !== size.x || texture.image.height !== size.y) {
+    const { texture, composer, apply } = ensure();
+    renderer.getDrawingBufferSize(bufferSize);
+    if (texture.image.width !== bufferSize.x || texture.image.height !== bufferSize.y) {
       texture.dispose();
-      texture.image.width = size.x;
-      texture.image.height = size.y;
+      texture.image.width = bufferSize.x;
+      texture.image.height = bufferSize.y;
       texture.needsUpdate = true;
-      composer.setSize(size.x, size.y, false);
+      renderer.getSize(logicalSize);
+      composer.setSize(logicalSize.x, logicalSize.y, false);
     }
     renderer.setRenderTarget(null);
     renderer.copyFramebufferToTexture(texture);
     apply(-1, layers[0].grade, t, false, layers.slice(1));
     composer.render(0);
   };
-  draw.prepare = apply.prepare;
+  draw.prepare = (settings: (Grade | undefined)[]) => {
+    if (!settings.some((g) => hasGradeEffect(g) || Boolean(resolveGrade(g).lut?.url))) {
+      return Promise.resolve();
+    }
+    return ensure().apply.prepare(settings);
+  };
   draw.dispose = () => {
-    apply.dispose();
-    composer.dispose();
-    texture.dispose();
+    if (!state) return;
+    state.apply.dispose();
+    state.composer.dispose();
+    state.texture.dispose();
+    state = null;
   };
   return draw;
 }

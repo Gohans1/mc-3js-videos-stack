@@ -45,13 +45,19 @@ import { HelpTip } from "../components/HelpTip";
 import { TabStage } from "../components/Motion";
 import { Tip } from "../components/Tip";
 import { AWAY } from "../core/device";
-import { setAutoSave } from "../core/doc";
+import { setAudioAutoSave, setAutoSave } from "../core/doc";
 import { engine } from "../core/engine";
-import { FLY_SPEED } from "../core/prefs";
+import {
+  FLY_SPEED,
+  LIVE_PREVIEW_MODES,
+  type LivePreviewMode,
+  PREVIEW_RESOLUTIONS,
+  type PreviewResolution,
+} from "../core/prefs";
 import { S } from "../core/state";
 import { set, setPref, useStudio } from "../core/store";
 import { FPS, rangeText } from "../core/time";
-import { copyAll } from "../notes/notes";
+import { copyAll, drawPins } from "../notes/notes";
 import { choose, pinPick, setGain, whereNext } from "../options/options";
 import { setCompareVideoMode } from "../picture/compare-video";
 import { GUIDE_MODES, type GuideMode } from "../picture/director-eye";
@@ -62,6 +68,7 @@ import { jumpShot, seek, setPlaying } from "../playback/transport";
 import { resumeAudio } from "../sound/clock";
 import { zoomSpan } from "../timeline/timeline";
 import { DirectorEyeSettings } from "./DirectorEyeSettings";
+import { RestoreDraftCopyButton } from "./PendingChangesBar";
 import { Speed } from "./Speed";
 
 type SettingsTabId = "view" | "camera" | "ai" | "render";
@@ -367,8 +374,10 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
             <Kbd>→</Kbd>
           </>
         ),
-        description: "Live 3D: 1 frame. Compare: 5 seconds. Shift: 5 frames.",
-        search: "arrow left right 1 frame shift 5 frames step compare skip seek seconds",
+        description:
+          "Move selected timeline items by 1 frame. With nothing selected, step the playhead. Compare: skip 5 seconds. Shift: step 5 frames.",
+        search:
+          "arrow left right nudge selected timeline items 1 frame shift 5 frames step compare skip seek seconds",
       },
       {
         keys: (
@@ -387,7 +396,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
             <Kbd>End</Kbd>
           </>
         ),
-        description: "start, end of the film",
+        description: "start, end of playback (including any audio tail)",
         search: "home end start end film",
       },
       {
@@ -529,12 +538,6 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
         search: "shift+\\ snapshot picture compare",
       },
       {
-        keys: <Kbd>V</Kbd>,
-        description:
-          "toggle Compare video mode (watch REF | OURS or rendered video, click to pin, drag to draw)",
-        search: "v compare video side by side sbs ref ours render pin draw",
-      },
-      {
         keys: (
           <>
             <Kbd>Shift</Kbd>
@@ -568,6 +571,16 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
         search: "m add note marker",
       },
       {
+        keys: <><Kbd>Q</Kbd> <Kbd>W</Kbd> <Kbd>E</Kbd> <Kbd>R</Kbd> <Kbd>T</Kbd></>,
+        description: "tag acting, camera movement, focus / blur, emotion, or transition in a new note (S tags SFX)",
+        search: "feedback note topic rating sfx acting camera blur emotion transition",
+      },
+      {
+        keys: <><Kbd>1</Kbd>–<Kbd>9</Kbd> <Kbd>0</Kbd></>,
+        description: "rate a new note out of 10 (0 means 10) before typing",
+        search: "0 1 2 3 4 5 6 7 8 9 feedback rating",
+      },
+      {
         keys: (
           <>
             <Kbd>Shift</Kbd>
@@ -585,11 +598,11 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       {
         keys: (
           <>
-            <Kbd>1</Kbd>–<Kbd>4</Kbd>
+            <Kbd>2</Kbd>–<Kbd>4</Kbd>
           </>
         ),
-        description: "with the Draw tools showing: Pen, Arrow, Box, Path",
-        search: "1 2 3 4 draw tools pen arrow box path",
+        description: "with the Draw tools showing: Arrow, Box, Path",
+        search: "2 3 4 draw tools arrow box path",
       },
       {
         keys: (
@@ -655,9 +668,14 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
         search: "b c blade split mode click clip camera row cut",
       },
       {
-        keys: <Kbd>A</Kbd>,
+        keys: (
+          <>
+            <Kbd>V</Kbd>
+            <Kbd>A</Kbd>
+          </>
+        ),
         description: "select mode again (or Esc)",
-        search: "a select mode esc",
+        search: "v a select cursor mode esc",
       },
       {
         keys: (
@@ -860,11 +878,11 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       {
         keys: (
           <>
-            <Kbd>0</Kbd>–<Kbd>9</Kbd>
+            <Kbd>0</Kbd>, <Kbd>2</Kbd>–<Kbd>9</Kbd>
           </>
         ),
         description: "pick an alternative",
-        search: "0 9 number pick alternative option",
+        search: "0 2 9 number pick alternative option",
       },
     ],
   },
@@ -1011,10 +1029,14 @@ export function Settings() {
       scopes: x.scopes,
       meter: x.meter,
       ratio: x.ratio,
+      livePreviewMode: x.livePreviewMode,
+      previewResolution: x.previewResolution,
       aiActivity: x.aiActivity,
       noteNotify: x.noteNotify,
+      showReviewPins: x.showReviewPins,
       activityChime: x.activityChime,
       manualConfirm: x.manualConfirm,
+      audioAutoSave: x.audioAutoSave,
     })),
   );
   const step = (d: number) => seek(S.t + d);
@@ -1168,6 +1190,87 @@ export function Settings() {
                   <span className="text-foreground text-sm whitespace-nowrap">Speed</span>
                   <Speed />
                 </Row>
+                <div className="contents pointer-coarse:hidden">
+                  <Row>
+                    <span className="text-foreground flex items-center gap-1.5 text-sm whitespace-nowrap">
+                      Live preview
+                      <HelpTip label="Live preview">
+                        Draft skips heavy GPU effects during playback for smooth FPS and shows the
+                        full look when paused. Full keeps all live effects and full resolution while
+                        playing. Final video renders are always full quality. Kept in this browser.
+                      </HelpTip>
+                    </span>
+                    <ToggleGroup
+                      value={[s.livePreviewMode]}
+                      onValueChange={(v: string[]) => {
+                        if (v[0]) setPref("livePreviewMode", v[0] as LivePreviewMode);
+                      }}
+                      aria-label="Live preview"
+                      spacing={0.5}
+                      variant="segment"
+                      size="sm"
+                    >
+                      {LIVE_PREVIEW_MODES.map((m) => (
+                        <ToggleGroupItem key={m} value={m}>
+                          {m === "draft" ? "Draft" : "Full"}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Row>
+                  <Row className={cn(s.livePreviewMode === "full" && "opacity-60")}>
+                    <div className="flex min-w-0 flex-col">
+                      <span className="text-foreground flex items-center gap-1.5 text-sm whitespace-nowrap">
+                        Preview resolution
+                        <HelpTip label="Preview resolution">
+                          {`Applies in Draft mode. Renders the live viewport at 1/4 (${frameSize(240).join("×")}), 1/2 (${frameSize(480).join("×")}) or Full (${frameSize(960).join("×")}). 1/2 is the default so multi-light scenes stay smooth. Full live preview, Final quality (Shift+G), stills and video renders always use full resolution. Kept in this browser.`}
+                        </HelpTip>
+                      </span>
+                      {s.livePreviewMode === "full" && (
+                        <span className="text-label text-ui">Applies in Draft mode</span>
+                      )}
+                    </div>
+                    {s.livePreviewMode === "full" ? (
+                      <Tip label="Applies in Draft mode — Full live preview always uses full resolution">
+                        <span className="inline-flex">
+                          <ToggleGroup
+                            value={[s.previewResolution]}
+                            disabled
+                            onValueChange={(v: string[]) => {
+                              if (v[0]) setPref("previewResolution", v[0] as PreviewResolution);
+                            }}
+                            aria-label="Preview resolution"
+                            spacing={0.5}
+                            variant="segment"
+                            size="sm"
+                          >
+                            {PREVIEW_RESOLUTIONS.map((r) => (
+                              <ToggleGroupItem key={r} value={r}>
+                                {r === "quarter" ? "1/4" : r === "half" ? "1/2" : "Full"}
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                        </span>
+                      </Tip>
+                    ) : (
+                      <ToggleGroup
+                        value={[s.previewResolution]}
+                        onValueChange={(v: string[]) => {
+                          if (v[0]) setPref("previewResolution", v[0] as PreviewResolution);
+                        }}
+                        aria-label="Preview resolution"
+                        spacing={0.5}
+                        variant="segment"
+                        size="sm"
+                      >
+                        {PREVIEW_RESOLUTIONS.map((r) => (
+                          <ToggleGroupItem key={r} value={r}>
+                            {r === "quarter" ? "1/4" : r === "half" ? "1/2" : "Full"}
+                          </ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                    )}
+                  </Row>
+                </div>
                 <Row>
                   <span className="text-foreground flex items-center gap-1.5 text-sm whitespace-nowrap">
                     Aspect ratio
@@ -1220,6 +1323,15 @@ export function Settings() {
               </SettingCard>
 
               <SettingCard title="Overlays & Scopes" icon={Layers} accent="primary" rows>
+                <SwitchRow
+                  id="showReviewPins"
+                  label="Review dots on video"
+                  checked={s.showReviewPins}
+                  onChange={(on) => {
+                    setPref("showReviewPins", on);
+                    drawPins();
+                  }}
+                />
                 <SwitchRow
                   id="captions"
                   label="Captions"
@@ -1427,8 +1539,30 @@ export function Settings() {
                     setPref("manualConfirm", on);
                     setAutoSave(!on);
                   }}
-                  help="Hold timeline, camera, object, sound, and adjustment tweaks in preview until you click Confirm or Revert, so the AI isn't blocked by unconfirmed experiments."
+                  help="Hold timeline edits in preview until you click Confirm or Revert. Independent edits to other timelines can continue."
                 />
+                {s.manualConfirm && (
+                  <SwitchRow
+                    id="audio-auto-save"
+                    label="Auto-save audio"
+                    description="Save Voice and other audio edits as you work. Other timelines still require confirmation."
+                    checked={s.audioAutoSave}
+                    onChange={(on) => {
+                      setPref("audioAutoSave", on);
+                      setAudioAutoSave(on);
+                    }}
+                  />
+                )}
+                <Row>
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="text-foreground text-sm">Timeline draft</span>
+                    <HelpTip label="Restore a timeline draft copy">
+                      Open a JSON file downloaded with Copy. Restored edits stay in preview until
+                      you confirm them.
+                    </HelpTip>
+                  </span>
+                  <RestoreDraftCopyButton />
+                </Row>
                 <Row>
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
                     <span className="text-foreground text-sm">All open notes</span>

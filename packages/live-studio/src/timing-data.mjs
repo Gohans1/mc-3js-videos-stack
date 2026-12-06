@@ -147,6 +147,132 @@ const unprojectCameraRows = (rows, clock, previous, previousClock) => {
   return result.sort(orderCameraRows);
 };
 
+const clonePlain = (v) => {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) {
+    const out = [];
+    for (let i = 0; i < v.length; i++) out.push(clonePlain(v[i]));
+    return out;
+  }
+  const out = {};
+  for (const k in v) out[k] = clonePlain(v[k]);
+  return out;
+};
+
+const isIdentityClock = (clock) =>
+  clock.duration === clock.sourceDuration &&
+  !clock.segments.some(
+    (s) =>
+      s.blank || s.kind !== "play" || s.rate0 !== 1 || s.rate1 !== 1 || s.from !== s.sourceFrom,
+  );
+
+const cloneSoundClip = (clip, skipTiming = false) => {
+  const out = {};
+  for (const k in clip) {
+    if (skipTiming && k === "__timing") continue;
+    const v = clip[k];
+    out[k] = v !== null && typeof v === "object" ? clonePlain(v) : v;
+  }
+  return out;
+};
+
+const mapSoundClip = (clip, list, clock, inverse, durations) => {
+  const meta = clip.__timing,
+    original = meta?.source;
+  const c = cloneSoundClip(clip, inverse);
+  const time = inverse ? clock.sourceAt : clock.outputAt;
+  const a = list === "beds" ? c.from : c.at;
+  const length =
+    list === "beds"
+      ? c.to - a
+      : (c.length ?? ((durations[c.name] ?? 0) - (c.start ?? 0)) / (c.rate ?? 1));
+  const oldFrom = original && (list === "beds" ? original.from : original.at),
+    oldTo = original && oldFrom + meta.duration;
+  const b = a + Math.max(0, length);
+  if (!inverse) {
+    const span = soundSpan(clock, a, b);
+    const restore = (t) => (span.torn ? span.from + (t - a) : time(t));
+    if (c.gainKeys) c.gainKeys = c.gainKeys.map((k) => ({ ...k, t: restore(a + k.t) - span.from }));
+    if (c.beats) c.beats = c.beats.map((t) => restore(a + t) - span.from);
+    if (c.fadeIn !== undefined) c.fadeIn = restore(a + c.fadeIn) - span.from;
+    if (c.fadeOut !== undefined) c.fadeOut = span.to - restore(b - c.fadeOut);
+    if (list === "beds") {
+      c.from = span.from;
+      c.to = span.to;
+    } else {
+      c.at = span.from;
+      if (length > 0 || c.length !== undefined) c.length = span.to - span.from;
+      else if (!clock.visible(a) || durations[c.name] !== undefined) c.length = 0;
+    }
+    const timeline = span.torn
+      ? b > a
+        ? [
+            {
+              kind: "play",
+              sourceFrom: 0,
+              sourceTo: b - a,
+              from: 0,
+              to: b - a,
+              rate0: 1,
+              rate1: 1,
+            },
+          ]
+        : []
+      : clipTiming(clock, a, b);
+    c.__timing = { source: cloneSoundClip(clip, false), duration: length, timeline };
+    return c;
+  }
+  const origSpan = original && soundSpan(clock, oldFrom, oldTo);
+  const from = original && Math.abs(a - origSpan.from) < 1e-9 ? oldFrom : time(a, "after");
+  let to = original && Math.abs(b - origSpan.to) < 1e-9 ? oldTo : time(b, "before");
+  const checkSpan = to > from ? soundSpan(clock, from, to) : null;
+  const tornOut =
+    b > a &&
+    (!checkSpan || Math.abs(checkSpan.from - a) > 1e-7 || Math.abs(checkSpan.to - b) > 1e-7);
+  if (tornOut) to = from + (b - a);
+  const restore = (t, source) => {
+    if (original && Number.isFinite(source)) {
+      const expected = origSpan.torn ? origSpan.from + (source - oldFrom) : clock.outputAt(source);
+      if (Math.abs(t - expected) < 1e-9) return source;
+    }
+    return tornOut ? from + (t - a) : time(t, "after");
+  };
+  if (c.gainKeys)
+    c.gainKeys = c.gainKeys.map((k, i) => ({
+      ...k,
+      t: restore(a + k.t, oldFrom + original?.gainKeys?.[i]?.t) - from,
+    }));
+  if (c.beats)
+    c.beats = c.beats.map((t, i) => restore(a + t, oldFrom + original?.beats?.[i]) - from);
+  if (c.fadeIn !== undefined)
+    c.fadeIn = restore(a + c.fadeIn, oldFrom + original?.fadeIn) - from;
+  if (c.fadeOut !== undefined)
+    c.fadeOut = to - restore(b - c.fadeOut, oldTo - original?.fadeOut);
+  if (list === "beds") {
+    c.from = from;
+    c.to = to;
+  } else {
+    c.at = from;
+    if (length > 0 || c.length !== undefined) c.length = to - from;
+  }
+  if (!original) return c;
+  const ratio = (original.rate ?? 1) / (c.rate ?? 1);
+  if (ratio !== 1) {
+    if (list === "beds") c.to = from + meta.duration * ratio;
+    else c.length = meta.duration * ratio;
+    if (c.gainKeys && original.gainKeys)
+      c.gainKeys = c.gainKeys.map((k, i) => ({ ...k, t: original.gainKeys[i].t * ratio }));
+    if (original.beats) c.beats = original.beats.map((t) => t * ratio);
+    if (original.fadeIn !== undefined) c.fadeIn = original.fadeIn * ratio;
+    if (original.fadeOut !== undefined) c.fadeOut = original.fadeOut * ratio;
+  } else if ((c.start ?? 0) !== (original.start ?? 0) && (from !== oldFrom || to !== oldTo)) {
+    c.start = (original.start ?? 0) + (c.reverse ? oldTo - to : from - oldFrom) * (c.rate ?? 1);
+  }
+  if (list === "sfx" && original.length === undefined && from === oldFrom && to === oldTo)
+    delete c.length;
+  return c;
+};
+
 export const mapTimeline = (
   name,
   data,
@@ -157,20 +283,41 @@ export const mapTimeline = (
   previousClock = clock,
 ) => {
   if (data === null) return null;
-  if (name === "sound" && clock.forClip) {
-    const result = structuredClone(data);
-    for (const list of ["beds", "sfx"])
-      result[list] = data[list].map(
-        (clip, i) =>
-          mapTimeline(
-            name,
-            { beds: [], sfx: [], [list]: [clip] },
-            clock.forClip(clip, list, data),
-            inverse,
-            previous && { beds: [], sfx: [], [list]: [previous[list][i]] },
-            durations,
-          )[list][0],
-      );
+  if (name === "sound") {
+    const hasForClip = typeof clock.forClip === "function";
+    const identityCache = new Map();
+    const clockIdentity = (cl) => {
+      let cached = identityCache.get(cl);
+      if (cached === undefined) {
+        cached = isIdentityClock(cl);
+        identityCache.set(cl, cached);
+      }
+      return cached;
+    };
+    const result = {};
+    for (const k in data) {
+      if (k === "beds" || k === "sfx") {
+        const items = data[k];
+        if (!Array.isArray(items)) {
+          result[k] = items;
+          continue;
+        }
+        const outList = [];
+        for (let i = 0; i < items.length; i++) {
+          const clip = items[i];
+          const clipClock = hasForClip ? clock.forClip(clip, k, data) : clock;
+          outList.push(
+            clockIdentity(clipClock)
+              ? cloneSoundClip(clip, inverse)
+              : mapSoundClip(clip, k, clipClock, inverse, durations),
+          );
+        }
+        result[k] = outList;
+      } else {
+        const v = data[k];
+        result[k] = v !== null && typeof v === "object" ? clonePlain(v) : v;
+      }
+    }
     return result;
   }
   const out = structuredClone(data),
@@ -324,114 +471,6 @@ export const mapTimeline = (
       }
       delete item.__timing;
     }
-  }
-  if (
-    name === "sound" &&
-    (clock.duration !== clock.sourceDuration ||
-      clock.segments.some(
-        (s) =>
-          s.blank || s.kind !== "play" || s.rate0 !== 1 || s.rate1 !== 1 || s.from !== s.sourceFrom,
-      ))
-  ) {
-    for (const list of ["beds", "sfx"])
-      for (const [index, c] of out[list].entries()) {
-        const meta = c.__timing,
-          original = meta?.source;
-        const a = list === "beds" ? c.from : c.at;
-        const length =
-          list === "beds"
-            ? c.to - a
-            : (c.length ?? ((durations[c.name] ?? 0) - (c.start ?? 0)) / (c.rate ?? 1));
-        const oldFrom = original && (list === "beds" ? original.from : original.at),
-          oldTo = original && oldFrom + meta.duration;
-        const b = a + Math.max(0, length);
-        if (!inverse) {
-          const span = soundSpan(clock, a, b);
-          const restore = (t) => (span.torn ? span.from + (t - a) : time(t));
-          if (c.gainKeys)
-            c.gainKeys = c.gainKeys.map((k) => ({ ...k, t: restore(a + k.t) - span.from }));
-          if (c.beats) c.beats = c.beats.map((t) => restore(a + t) - span.from);
-          if (c.fadeIn !== undefined) c.fadeIn = restore(a + c.fadeIn) - span.from;
-          if (c.fadeOut !== undefined) c.fadeOut = span.to - restore(b - c.fadeOut);
-          if (list === "beds") {
-            c.from = span.from;
-            c.to = span.to;
-          } else {
-            c.at = span.from;
-            if (length > 0 || c.length !== undefined) c.length = span.to - span.from;
-            else if (!clock.visible(a) || durations[c.name] !== undefined) c.length = 0;
-          }
-          const timeline = span.torn
-            ? b > a
-              ? [
-                  {
-                    kind: "play",
-                    sourceFrom: 0,
-                    sourceTo: b - a,
-                    from: 0,
-                    to: b - a,
-                    rate0: 1,
-                    rate1: 1,
-                  },
-                ]
-              : []
-            : clipTiming(clock, a, b);
-          c.__timing = { source: structuredClone(data[list][index]), duration: length, timeline };
-          continue;
-        }
-        const origSpan = original && soundSpan(clock, oldFrom, oldTo);
-        const from = original && Math.abs(a - origSpan.from) < 1e-9 ? oldFrom : time(a, "after");
-        let to = original && Math.abs(b - origSpan.to) < 1e-9 ? oldTo : time(b, "before");
-        const checkSpan = to > from ? soundSpan(clock, from, to) : null;
-        const tornOut =
-          b > a &&
-          (!checkSpan || Math.abs(checkSpan.from - a) > 1e-7 || Math.abs(checkSpan.to - b) > 1e-7);
-        if (tornOut) to = from + (b - a);
-        const restore = (t, source) => {
-          if (original && Number.isFinite(source)) {
-            const expected = origSpan.torn
-              ? origSpan.from + (source - oldFrom)
-              : clock.outputAt(source);
-            if (Math.abs(t - expected) < 1e-9) return source;
-          }
-          return tornOut ? from + (t - a) : time(t, "after");
-        };
-        if (c.gainKeys)
-          c.gainKeys = c.gainKeys.map((k, i) => ({
-            ...k,
-            t: restore(a + k.t, oldFrom + original?.gainKeys?.[i]?.t) - from,
-          }));
-        if (c.beats)
-          c.beats = c.beats.map((t, i) => restore(a + t, oldFrom + original?.beats?.[i]) - from);
-        if (c.fadeIn !== undefined)
-          c.fadeIn = restore(a + c.fadeIn, oldFrom + original?.fadeIn) - from;
-        if (c.fadeOut !== undefined)
-          c.fadeOut = to - restore(b - c.fadeOut, oldTo - original?.fadeOut);
-        if (list === "beds") {
-          c.from = from;
-          c.to = to;
-        } else {
-          c.at = from;
-          if (length > 0 || c.length !== undefined) c.length = to - from;
-        }
-        delete c.__timing;
-        if (!original) continue;
-        const ratio = (original.rate ?? 1) / (c.rate ?? 1);
-        if (ratio !== 1) {
-          if (list === "beds") c.to = from + meta.duration * ratio;
-          else c.length = meta.duration * ratio;
-          if (c.gainKeys && original.gainKeys)
-            c.gainKeys = c.gainKeys.map((k, i) => ({ ...k, t: original.gainKeys[i].t * ratio }));
-          if (original.beats) c.beats = original.beats.map((t) => t * ratio);
-          if (original.fadeIn !== undefined) c.fadeIn = original.fadeIn * ratio;
-          if (original.fadeOut !== undefined) c.fadeOut = original.fadeOut * ratio;
-        } else if ((c.start ?? 0) !== (original.start ?? 0) && (from !== oldFrom || to !== oldTo)) {
-          c.start =
-            (original.start ?? 0) + (c.reverse ? oldTo - to : from - oldFrom) * (c.rate ?? 1);
-        }
-        if (list === "sfx" && original.length === undefined && from === oldFrom && to === oldTo)
-          delete c.length;
-      }
   }
   return out;
 };

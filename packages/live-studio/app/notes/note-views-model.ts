@@ -1,3 +1,4 @@
+import { isCreatorNeedsWork, summarizeNoteThread } from "../../src/note-thread";
 import { noteShotTitle } from "./note-card-meta";
 import type { Placed } from "./notes";
 import type {
@@ -36,25 +37,36 @@ export type PlacedWithState = Placed & { state: NoteState };
 export const isNoteAsking = (n: Pick<Note, "fixes">, state: NoteState): boolean =>
   state === "check" && Boolean(n.fixes?.at(-1)?.ask);
 
+export const isFixAwaitingReview = (n: Pick<Note, "fixes">, state: NoteState): boolean => {
+  const fix = n.fixes?.at(-1);
+  return state === "check" && Boolean(fix && !fix.ask && !fix.review);
+};
+const waitingOrder = (p: Placed, state = p.n.state) =>
+  state && isFixAwaitingReview(p.n, state) ? 0 : 1;
+const compareReviewPriority = (a: PlacedWithState, b: PlacedWithState) =>
+  waitingOrder(a, a.state) - waitingOrder(b, b.state);
+
 export const STATE_META: Record<
   NoteState,
-  { label: string; order: number; tone: "warn" | "primary" | "ok" }
+  { label: string; order: number; tone: "warn" | "note-fixing" | "primary" | "ok" }
 > = {
   check: { label: "To check", order: 0, tone: "warn" },
-  open: { label: "To fix", order: 1, tone: "primary" },
-  done: { label: "Done", order: 2, tone: "ok" },
+  fixing: { label: "Fixing", order: 1, tone: "note-fixing" },
+  open: { label: "To fix", order: 2, tone: "primary" },
+  done: { label: "Done", order: 3, tone: "ok" },
 };
 
 export const combineFilteredNotes = (
   shown: {
     check: readonly Placed[];
+    fixing?: readonly Placed[];
     open: readonly Placed[];
     done: readonly Placed[];
   },
   status: NoteStatusFilter = "all",
 ): PlacedWithState[] => [
   ...(status === "all"
-    ? shown.check.map((p) => ({ ...p, state: "check" as const }))
+    ? shown.check.map((p) => ({ ...p, state: "check" as const })).toSorted(compareReviewPriority)
     : status === "asking"
       ? shown.check
           .filter((p) => Boolean(p.n.fixes?.at(-1)?.ask))
@@ -64,6 +76,9 @@ export const combineFilteredNotes = (
             .filter((p) => !p.n.fixes?.at(-1)?.ask)
             .map((p) => ({ ...p, state: "check" as const }))
         : []),
+  ...(status === "all" || status === "fixing"
+    ? (shown.fixing ?? []).map((p) => ({ ...p, state: "fixing" as const }))
+    : []),
   ...(status === "all" || status === "open"
     ? shown.open.map((p) => ({ ...p, state: "open" as const }))
     : []),
@@ -72,21 +87,20 @@ export const combineFilteredNotes = (
     : []),
 ];
 
-export type BoardTransition = "approve" | "feedback" | "reopen";
+export type BoardTransition = "feedback" | "reopen";
 export const boardTransition = (
   from: NoteState,
   to: NoteState,
   hasAsk: boolean,
 ): BoardTransition | null => {
   if (from === to) return null;
-  if (from === "check" && to === "done" && !hasAsk) return "approve";
-  if (from === "check" && to === "open") return "feedback";
+  if (from === "check" && to === "open" && hasAsk) return "feedback";
   if (from === "done" && to === "open") return "reopen";
   return null;
 };
 
 export interface ShotGroup {
-  shot: number;
+  shot: number | null;
   title: string;
   subtitle: string | null;
   items: PlacedWithState[];
@@ -96,7 +110,7 @@ export const groupNotesByShot = (
   items: readonly PlacedWithState[],
   preserveOrder = false,
 ): ShotGroup[] => {
-  const byShot = new Map<number, ShotGroup>();
+  const byShot = new Map<number | null, ShotGroup>();
   for (const item of items) {
     const { shot, shotName } = item.n;
     let group = byShot.get(shot);
@@ -108,7 +122,7 @@ export const groupNotesByShot = (
     group.items.push(item);
   }
   return [...byShot.values()]
-    .toSorted((a, b) => a.shot - b.shot)
+    .toSorted((a, b) => (a.shot ?? Infinity) - (b.shot ?? Infinity))
     .map((g) => ({ ...g, items: preserveOrder ? g.items : g.items.toSorted((a, b) => a.t - b.t) }));
 };
 
@@ -125,14 +139,14 @@ export const sortTableItems = (
     let cmp = 0;
     if (key === "time") cmp = a.t - b.t;
     else if (key === "status") cmp = STATE_META[a.state].order - STATE_META[b.state].order;
-    else if (key === "shot") cmp = a.n.shot - b.n.shot || a.t - b.t;
+    else if (key === "shot") cmp = (a.n.shot ?? Infinity) - (b.n.shot ?? Infinity) || a.t - b.t;
     else if (key === "text") cmp = (a.n.text || "").localeCompare(b.n.text || "");
     else {
       const ta = Date.parse(a.n.at || "") || 0;
       const tb = Date.parse(b.n.at || "") || 0;
       cmp = ta - tb;
     }
-    return (cmp || a.t - b.t || a.n.id.localeCompare(b.n.id)) * sign;
+    return compareReviewPriority(a, b) || (cmp || a.t - b.t || a.n.id.localeCompare(b.n.id)) * sign;
   });
 };
 
@@ -144,7 +158,7 @@ export interface TimelineItem {
 }
 
 export interface TimelineLane {
-  shot: number;
+  shot: number | null;
   title: string;
   subtitle: string | null;
   items: TimelineItem[];
@@ -155,7 +169,7 @@ export const buildTimelineLanes = (
   filmDuration: number,
 ): { duration: number; lanes: TimelineLane[] } => {
   let maxSec = Math.max(filmDuration || 0, 1);
-  const byShot = new Map<number, TimelineLane>();
+  const byShot = new Map<number | null, TimelineLane>();
 
   for (const p of items) {
     const startSec = Math.max(0, p.span ? p.span[0] : p.t);
@@ -171,7 +185,7 @@ export const buildTimelineLanes = (
   }
 
   const lanes = [...byShot.values()]
-    .toSorted((a, b) => a.shot - b.shot)
+    .toSorted((a, b) => (a.shot ?? Infinity) - (b.shot ?? Infinity))
     .map((lane) => ({
       ...lane,
       items: lane.items.toSorted((a, b) => a.startSec - b.startSec),
@@ -273,7 +287,7 @@ export const splitNoteHeadline = (text: string): { firstLine: string; extraLines
 export const calendarStatusBreakdown = (
   items: readonly PlacedWithState[],
 ): Record<NoteState, number> => {
-  const counts: Record<NoteState, number> = { check: 0, open: 0, done: 0 };
+  const counts: Record<NoteState, number> = { check: 0, fixing: 0, open: 0, done: 0 };
   for (const item of items) counts[item.state]++;
   return counts;
 };
@@ -281,12 +295,13 @@ export const calendarStatusBreakdown = (
 export interface SemanticCounts {
   check: number;
   asking: number;
+  fixing: number;
   open: number;
   done: number;
 }
 
 export const countSemanticNotes = (items: readonly PlacedWithState[]): SemanticCounts => {
-  const out: SemanticCounts = { check: 0, asking: 0, open: 0, done: 0 };
+  const out: SemanticCounts = { check: 0, asking: 0, fixing: 0, open: 0, done: 0 };
   for (const item of items) {
     if (isNoteAsking(item.n, item.state)) out.asking++;
     else out[item.state]++;
@@ -365,6 +380,7 @@ export interface ChartBucket {
   subtitle?: string;
   check: number;
   asking: number;
+  fixing: number;
   open: number;
   done: number;
   total: number;
@@ -381,13 +397,14 @@ export interface ChartStats {
 }
 
 export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats => {
-  const counts: Record<NoteState, number> = { check: 0, open: 0, done: 0 };
+  const counts: Record<NoteState, number> = { check: 0, fixing: 0, open: 0, done: 0 };
   let asks = 0;
   const readyCheckItems: PlacedWithState[] = [];
   const askingItems: PlacedWithState[] = [];
+  const fixingItems: PlacedWithState[] = [];
   const openItems: PlacedWithState[] = [];
   const doneItems: PlacedWithState[] = [];
-  const shotMap = new Map<number, ChartBucket>();
+  const shotMap = new Map<number | null, ChartBucket>();
   const dayMap = new Map<string, ChartBucket>();
 
   for (const item of items) {
@@ -401,6 +418,8 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
       readyCheckItems.push(item);
     } else if (s === "open") {
       openItems.push(item);
+    } else if (s === "fixing") {
+      fixingItems.push(item);
     } else {
       doneItems.push(item);
     }
@@ -414,6 +433,7 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
         subtitle: meta.secondary ?? undefined,
         check: 0,
         asking: 0,
+        fixing: 0,
         open: 0,
         done: 0,
         total: 0,
@@ -434,6 +454,7 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
         label: dk === "unknown" ? "No date" : dk.slice(5),
         check: 0,
         asking: 0,
+        fixing: 0,
         open: 0,
         done: 0,
         total: 0,
@@ -454,6 +475,7 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
       label: STATE_META.check.label,
       check: readyCheck,
       asking: 0,
+      fixing: 0,
       open: 0,
       done: 0,
       total: readyCheck,
@@ -466,6 +488,7 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
             label: "AI asks",
             check: 0,
             asking: asks,
+            fixing: 0,
             open: 0,
             done: 0,
             total: asks,
@@ -474,10 +497,22 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
         ]
       : []),
     {
+      key: "status:fixing",
+      label: STATE_META.fixing.label,
+      check: 0,
+      asking: 0,
+      fixing: counts.fixing,
+      open: 0,
+      done: 0,
+      total: counts.fixing,
+      items: fixingItems,
+    },
+    {
       key: "status:open",
       label: STATE_META.open.label,
       check: 0,
       asking: 0,
+      fixing: 0,
       open: counts.open,
       done: 0,
       total: counts.open,
@@ -488,6 +523,7 @@ export const buildChartStats = (items: readonly PlacedWithState[]): ChartStats =
       label: STATE_META.done.label,
       check: 0,
       asking: 0,
+      fixing: 0,
       open: 0,
       done: counts.done,
       total: counts.done,
@@ -513,6 +549,7 @@ export const buildDonutBuckets = (
     label: `Other (${tail.length} shots)`,
     check: 0,
     asking: 0,
+    fixing: 0,
     open: 0,
     done: 0,
     total: 0,
@@ -521,6 +558,7 @@ export const buildDonutBuckets = (
   for (const b of tail) {
     other.check += b.check;
     other.asking += b.asking;
+    other.fixing += b.fixing;
     other.open += b.open;
     other.done += b.done;
     other.total += b.total;
@@ -529,24 +567,13 @@ export const buildDonutBuckets = (
   return [...head, other];
 };
 
-export interface NotePriorEntry {
-  by: "creator" | "ai";
-  text: string;
-  at: string;
-  ask?: boolean;
-  checkpoint?: string;
-  reworded?: boolean;
-}
-
-export interface NoteThreadSummary {
-  activeFix: Fix | null;
-  activeAsk: { text: string; at?: string } | null;
-  prior: NotePriorEntry[];
-}
+export { isCreatorNeedsWork, summarizeNoteThread } from "../../src/note-thread";
+export type { NotePriorEntry } from "../../src/note-thread";
+export type NoteThreadSummary = import("../../src/note-thread").NoteThreadSummary<Fix>;
 
 export type NoteActivitySource = Pick<
   Note,
-  "at" | "fixes" | "asks" | "edits" | "approved" | "learned"
+  "at" | "fixes" | "asks" | "edits" | "approved" | "learned" | "claimedAt"
 >;
 
 export const latestNoteActivityMs = (note: NoteActivitySource): number => {
@@ -557,6 +584,7 @@ export const latestNoteActivityMs = (note: NoteActivitySource): number => {
     if (Number.isFinite(ms) && ms > latest) latest = ms;
   };
   bump(note.at);
+  bump(note.claimedAt);
   bump(note.approved);
   bump(note.learned?.at);
   for (const f of note.fixes ?? []) bump(f.at);
@@ -567,57 +595,6 @@ export const latestNoteActivityMs = (note: NoteActivitySource): number => {
 
 export type NoteThreadSource = Pick<Note, "fixes" | "asks" | "edits">;
 
-export const summarizeNoteThread = (
-  note: NoteThreadSource,
-  state: NoteState,
-): NoteThreadSummary => {
-  const fixes = note.fixes ?? [];
-  const asks = note.asks ?? [];
-  const edits = note.edits ?? [];
-  const lastFix = fixes.at(-1) ?? null;
-  const lastAsk = asks.at(-1) ?? null;
-
-  let activeAsk: { text: string; at?: string } | null = null;
-  let activeFix: Fix | null = null;
-
-  if (state === "open") {
-    if (lastAsk && (!lastFix || (lastAsk.at ?? "") >= (lastFix.at ?? ""))) {
-      activeAsk = lastAsk;
-    } else if (lastFix) {
-      activeFix = lastFix;
-    }
-  } else {
-    activeFix = lastFix;
-  }
-
-  const prior: NotePriorEntry[] = [
-    ...fixes
-      .filter((f) => f !== activeFix)
-      .map((f): NotePriorEntry => ({
-        by: "ai",
-        text: f.what,
-        at: f.at ?? "",
-        ask: !!f.ask,
-        checkpoint: f.checkpoint,
-      })),
-    ...asks
-      .filter((a) => a !== activeAsk)
-      .map((a): NotePriorEntry => ({
-        by: "creator",
-        text: a.text,
-        at: a.at ?? "",
-      })),
-    ...edits.map((e): NotePriorEntry => ({
-      by: "creator",
-      text: e.was,
-      at: e.at ?? "",
-      reworded: true,
-    })),
-  ].toSorted((a, b) => (a.at > b.at ? 1 : a.at < b.at ? -1 : 0));
-
-  return { activeFix, activeAsk, prior };
-};
-
 export interface NoteFacetMeta {
   id: NoteFacet;
   label: string;
@@ -626,7 +603,7 @@ export interface NoteFacetMeta {
 
 export const NOTE_FACETS: readonly NoteFacetMeta[] = [
   { id: "needsWork", label: "Sent back (Needs work)", group: "thread" },
-  { id: "readyFix", label: "Fix ready to approve", group: "thread" },
+  { id: "readyFix", label: "Fix awaiting a rating", group: "thread" },
   { id: "asking", label: "AI is asking", group: "thread" },
   { id: "learned", label: "Rule / Learned", group: "thread" },
   { id: "drawn", label: "Drawn on", group: "media" },
@@ -634,9 +611,6 @@ export const NOTE_FACETS: readonly NoteFacetMeta[] = [
   { id: "refs", label: "Has images", group: "media" },
   { id: "freeCam", label: "Free cam", group: "media" },
 ];
-
-export const isCreatorNeedsWork = (note: NoteThreadSource, state: NoteState): boolean =>
-  state === "open" && summarizeNoteThread(note, state).activeAsk !== null;
 
 const FACET_TEST: Record<NoteFacet, (item: PlacedWithState) => boolean> = {
   needsWork: (it) => isCreatorNeedsWork(it.n, it.state),
@@ -659,8 +633,11 @@ export const matchesNoteFilters = (
     shotOf?: (p: Placed) => number;
   },
 ): boolean => {
-  const itemShot = opts.shotOf ? opts.shotOf(item) : item.n.shot;
-  if (opts.scope === "shot" && itemShot !== opts.currentShot) return false;
+  if (opts.scope === "shot") {
+    if (item.n.shot == null) return false;
+    const itemShot = opts.shotOf ? opts.shotOf(item) : item.n.shot;
+    if (itemShot !== opts.currentShot) return false;
+  }
   if (opts.shot !== null && item.n.shot !== opts.shot) return false;
   for (const facet of opts.facets) {
     if (!FACET_TEST[facet](item)) return false;
@@ -701,6 +678,7 @@ export const formatShotOptionLabel = (shot: number, name?: string): string => {
 export const buildShotFilterOptions = (items: readonly Placed[]): ShotFilterOption[] => {
   const map = new Map<number, { name?: string; count: number }>();
   for (const p of items) {
+    if (p.n.shot == null) continue;
     const cur = map.get(p.n.shot);
     if (cur) {
       cur.count++;
@@ -719,24 +697,27 @@ export const buildShotFilterOptions = (items: readonly Placed[]): ShotFilterOpti
 };
 
 export const sortPlacedNotes = <T extends Placed>(items: readonly T[], sort: NoteSort): T[] => {
-  if (sort === "film") return items.toSorted((a, b) => a.t - b.t);
+  const review = (a: T, b: T) => waitingOrder(a) - waitingOrder(b);
+  if (sort === "film") return items.toSorted((a, b) => review(a, b) || a.t - b.t);
   if (sort === "activity") {
     return items.toSorted(
-      (a, b) => latestNoteActivityMs(b.n) - latestNoteActivityMs(a.n) || a.t - b.t,
+      (a, b) => review(a, b) || latestNoteActivityMs(b.n) - latestNoteActivityMs(a.n) || a.t - b.t,
     );
   }
   const dir = sort === "newest" ? -1 : 1;
-  return items.toSorted((a, b) =>
-    a.n.at === b.n.at ? a.t - b.t : (a.n.at < b.n.at ? -1 : 1) * dir,
+  return items.toSorted(
+    (a, b) => review(a, b) || (a.n.at === b.n.at ? a.t - b.t : (a.n.at < b.n.at ? -1 : 1) * dir),
   );
 };
 
-export interface NoteInlineCue {
-  kind: "ask" | "needs-work" | "fixed" | "learned";
-  shortLabel: string;
-  label: string;
-  text: string;
-}
+export type NoteInlineCue =
+  | { kind: "scored"; initial?: number; self: number }
+  | {
+      kind: "ask" | "needs-work" | "fixed" | "learned";
+      shortLabel: string;
+      label: string;
+      text: string;
+    };
 
 export const getNoteInlineCue = (n: Note, state: NoteState): NoteInlineCue | null => {
   const { activeAsk, activeFix } = summarizeNoteThread(n, state);
@@ -750,6 +731,9 @@ export const getNoteInlineCue = (n: Note, state: NoteState): NoteInlineCue | nul
       label: "Needs work",
       text: activeAsk.text || "(no words)",
     };
+  }
+  if (state === "check" && activeFix?.rating !== undefined) {
+    return { kind: "scored", initial: n.rating, self: activeFix.rating };
   }
   if (state === "check" && activeFix?.what) {
     return { kind: "fixed", shortLabel: "Fixed", label: "AI says fixed", text: activeFix.what };

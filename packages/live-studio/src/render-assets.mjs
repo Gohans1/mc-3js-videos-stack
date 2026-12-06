@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 
-import { openFilmAssetFile } from "./openfilm.mjs";
+import { openFilmAssetFile } from "./openfilm-assets.mjs";
 
 export const publicRenderAsset = (project, path) => {
   const root = join(project, "assets/public");

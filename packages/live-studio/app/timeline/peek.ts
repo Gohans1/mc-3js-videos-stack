@@ -1,10 +1,10 @@
-import { DURATION } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get, say, setPref } from "../core/store";
-import { FPS } from "../core/time";
+import { AUDIO_TIME_STEP } from "../core/time";
 import { resumeAudio } from "../sound/clock";
 import { skimSound } from "../sound/skim";
-import { timeAt } from "./timeline";
+import { studioPlaybackEnd } from "../sound/sound";
+import { fineTimelineZoom, getCachedRect, timeAt, timelineCursorTime } from "./timeline";
 
 let peek: { t: number; at: number } | null = null;
 
@@ -55,30 +55,39 @@ export const attachPreviewAxis = () => {
   const rows = [ruler, camrow, textrow, detail, keyrows, lanes];
   const scroller = detail.closest<HTMLElement>("[data-tracks-scroll]")!;
   timeline.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || e.buttons || !allowed()) return end();
     const target = e.target as Element | null;
-    const dr = detail.getBoundingClientRect();
-    const inGap =
-      !!target &&
-      scroller.contains(target) &&
-      !target.closest("button, input, canvas, [role=separator]") &&
-      dr.width > 0 &&
-      e.clientX >= dr.left &&
-      e.clientX <= dr.right;
-    const c =
+    let c: Element | null =
       rows.find((r) => r === e.target) ??
       (target instanceof HTMLCanvasElement && target.hasAttribute("data-timeline-row")
         ? target
-        : inGap
-          ? detail
-          : null);
-    if (!c || e.pointerType !== "mouse" || e.buttons || !allowed()) return end();
-    const r = c.getBoundingClientRect(),
+        : null);
+    if (!c) {
+      const dr = getCachedRect(detail);
+      if (
+        !!target &&
+        scroller.contains(target) &&
+        !target.closest("button, input, canvas, [role=separator]") &&
+        dr.width > 0 &&
+        e.clientX >= dr.left &&
+        e.clientX <= dr.right
+      ) {
+        c = detail;
+      }
+    }
+    if (!c) return end();
+    const r = getCachedRect(c),
       x = Math.max(0, Math.min(r.width, e.clientX - r.left));
-    const t = Math.max(0, Math.min(DURATION - 0.01, Math.round(timeAt(x, r.width) * FPS) / FPS));
-    const box = timeline.getBoundingClientRect(),
-      top = ruler.getBoundingClientRect().top;
+    const fine = fineTimelineZoom();
+    const endInset = fine ? AUDIO_TIME_STEP : 0.01;
+    const t = Math.max(
+      0,
+      Math.min(studioPlaybackEnd() - endInset, timelineCursorTime(timeAt(x, r.width), fine)),
+    );
+    const box = getCachedRect(timeline),
+      top = getCachedRect(ruler).top;
     line.style.top = `${top - box.top}px`;
-    line.style.height = `${scroller.getBoundingClientRect().bottom - top}px`;
+    line.style.height = `${getCachedRect(scroller).bottom - top}px`;
     line.style.translate = `${r.left + x - box.left}px`;
     line.hidden = false;
     if (peek?.t !== t) {

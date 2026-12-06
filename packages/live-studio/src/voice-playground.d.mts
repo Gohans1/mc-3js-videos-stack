@@ -679,6 +679,7 @@ export interface VoicePlaygroundController extends CloneController, DubbingContr
     options?: { runId?: string; signal?: AbortSignal; deadline?: number },
   ): Promise<{ batchId: string; jobs: PlaygroundJob[] }>;
   getSpeechRun(id: string): { id: string; batchId?: string; jobs: PlaygroundJob[] } | null;
+  listSpeechRuns(idPrefix: string): { id: string; batchId?: string; jobs: PlaygroundJob[] }[];
   getSpeechReceipt(id: string): {
     jobId: string;
     remoteTaskId: string;

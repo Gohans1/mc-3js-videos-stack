@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 
 import { Tip } from "../components/Tip";
 import { useStudio } from "../core/store";
-import { clearInk, INK_KEYS, setInk, undoInk } from "./ink";
+import { hasFeedback } from "./feedback";
+import { clearInk, inkShortcut, setInk, undoInk } from "./ink";
 import { modKeyLabel } from "./note-card-meta";
 import { cancelNote, saveNote } from "./notes";
 import {
@@ -16,6 +17,7 @@ import {
   isComposeDirty,
   noteComposeOf,
   noteDraftOf,
+  noteFeedbackOf,
   noteRefsOf,
   noteSavingOf,
 } from "./slice";
@@ -42,29 +44,33 @@ export const TOOLS: [InkKind, string, ReactNode, string][] = [
   ],
 ];
 
-export const ToolKey = ({ id, subtle = false }: { id: InkKind; subtle?: boolean }) =>
-  subtle ? (
+export const ToolKey = ({ id, subtle = false }: { id: InkKind; subtle?: boolean }) => {
+  const key = inkShortcut(id);
+  if (!key) return null;
+  return subtle ? (
     <span
       aria-hidden
       className="text-muted-foreground text-tag ms-0.5 font-mono leading-none font-medium tabular-nums pointer-coarse:hidden"
     >
-      {INK_KEYS.indexOf(id) + 1}
+      {key}
     </span>
   ) : (
     <Kbd aria-hidden className="ms-0.5 pointer-coarse:hidden">
-      {INK_KEYS.indexOf(id) + 1}
+      {key}
     </Kbd>
   );
+};
 
 export function StageNoteActions({ className }: { className?: string }) {
   const compose = useStudio(noteComposeOf),
     draft = useStudio(noteDraftOf),
     drawn = useStudio((s) => !!s.inkSaid),
     hasRefs = useStudio((s) => noteRefsOf(s).length > 0),
+    hasFields = useStudio((s) => hasFeedback(noteFeedbackOf(s))),
     saving = useStudio(noteSavingOf);
   if (!compose) return null;
   const isEdit = compose.kind === "edit";
-  const dirty = isComposeDirty(compose, draft, drawn || hasRefs);
+  const dirty = isComposeDirty(compose, draft, drawn || hasRefs || hasFields);
   return (
     <div className={cn("flex items-center gap-1", className)}>
       <Button
@@ -108,7 +114,7 @@ export function InkBar() {
           size="md"
           className="h-9 pointer-coarse:h-11"
           aria-pressed={ink === id}
-          title={`${help} (${INK_KEYS.indexOf(id) + 1})`}
+          title={inkShortcut(id) ? `${help} (${inkShortcut(id)})` : help}
           onClick={() => setInk(id)}
         >
           {icon}

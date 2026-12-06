@@ -69,7 +69,7 @@ function TableRow({
   tone = "default",
   ...props
 }: React.ComponentProps<"tr"> & {
-  tone?: "default" | "open" | "check" | "ai" | "done";
+  tone?: "default" | "open" | "fixing" | "check" | "ai" | "done";
 }) {
   return (
     <tr
@@ -77,6 +77,7 @@ function TableRow({
       data-tone={tone}
       className={cn(
         "data-[tone=done]:text-foreground/78 data-[tone=ai]:hover:bg-ai/[0.04] data-[tone=check]:bg-warn-card/45 data-[tone=check]:hover:bg-warn-card-hover/65 border-hairline-subtle hover:bg-surface-subtle has-aria-expanded:bg-surface-subtle data-[state=selected]:bg-surface-selected data-[tone=done]:hover:bg-surface-subtle data-[tone=open]:hover:bg-surface-subtle border-b transition-colors duration-150 data-[tone=done]:bg-transparent motion-reduce:transition-none data-[tone=ai]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--ai)] data-[tone=check]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--warn)] data-[tone=done]:[&>td:first-child]:shadow-[inset_2px_0_0_color-mix(in_oklab,var(--ok)_42%,transparent)] data-[tone=open]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--primary)]",
+        "data-[tone=fixing]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--note-fixing)]",
         className,
       )}
       {...props}

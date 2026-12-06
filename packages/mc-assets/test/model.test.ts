@@ -471,6 +471,30 @@ describe("blockModel and itemModel", () => {
     await expect(blockModel([], ":stone", {}, { renderer: noShadowRenderer })).rejects.toThrow();
   });
 
+  test("a model ID with an explicit namespace and an empty path never reaches the renderer", async () => {
+    const { renderer, calls } = makeFakeRenderer();
+    for (const namespace of ["", "minecraft", "mods", "gohans_1", "pack.with.dots"]) {
+      for (const padding of ["", " ", "\t"]) {
+        await expect(
+          blockModel(
+            [],
+            `${padding}block:${namespace}:${padding}`,
+            {},
+            {
+              renderer,
+            },
+          ),
+        ).rejects.toThrow(/valid block id/);
+        await expect(
+          itemModel([], `${padding}item:${namespace}:${padding}`, 0.5, {
+            renderer,
+          }),
+        ).rejects.toThrow(/valid item id/);
+      }
+    }
+    expect(Object.values(calls).flat()).toEqual([]);
+  });
+
   test("itemModel uses parseItemDefinition for 1.21.4+ bare/composite items, falls back on missing sentinel, and resolves explicit '/' paths directly", async () => {
     const composite = makeFakeRenderer({
       itemParts: [
@@ -651,6 +675,16 @@ describe("blockModel and itemModel", () => {
         expect(sz.y, `${id} height`).toBeGreaterThan(0.1);
         expect(sz.z, `${id} depth`).toBeGreaterThan(0.01);
       }
+
+      const apple = await itemModel(sources as never, "minecraft:apple", 0.42, {
+        renderer: core,
+        components: { "minecraft:enchantment_glint_override": true },
+      });
+      let glint = false;
+      apple.traverse((object) => {
+        glint ||= object.userData.glint === true;
+      });
+      expect(glint).toBe(true);
 
       const mug = await itemModel(sources as never, "testmod:legacy_mug", 0.5, { renderer: core });
       expect(hasMissing(mug)).toBe(false);

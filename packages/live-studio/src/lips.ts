@@ -33,7 +33,7 @@ const build = (edit: LipsEdit, who: string): Cue[] => {
         s: m.at + s,
         e: m.cues[i + 1] ? m.at + m.cues[i + 1][0] : Infinity,
       }));
-      return { text: m.id, s: words[0].s, e: words.at(-1).e, words };
+      return { text: m.id, s: words[0].s, e: Infinity, words };
     });
   const spans = narrationLines(lines, edit.audio, Infinity, true)
     .flatMap((l) => l.words)

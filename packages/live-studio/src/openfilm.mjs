@@ -4,7 +4,6 @@ import { dirname, extname, join } from "node:path";
 
 import * as z from "zod";
 
-import { safePath } from "../../../scripts/openfilm/catalog.mjs";
 import { expandTemplate, makeCube, nativeCatalog } from "../../../scripts/openfilm/native.mjs";
 import { LOCAL } from "../../../scripts/vault.mjs";
 import { resolveOpenFilmRecipe } from "../../film-stage/src/openfilm-recipes.ts";
@@ -16,7 +15,9 @@ import { placeTransition } from "./asset-timelines.mjs";
 import { projectClock } from "./project-clock.mjs";
 import { mapTimeline } from "./timing-data.mjs";
 
-export const OPENFILM_FILE = "src/timeline/openfilm.json";
+import { OPENFILM_FILE, openFilmAssetFile } from "./openfilm-assets.mjs";
+export { OPENFILM_FILE, openFilmAssetFile };
+
 export const OpenFilmUse = OpenFilmLayerShape.omit({ id: true })
   .partial({ from: true, to: true })
   .extend({ shot: z.int().positive().optional() });
@@ -260,15 +261,6 @@ export function openOpenFilm(project, conf = {}, options = {}) {
     edit,
   };
 }
-
-const libraryPrefix = "/_openfilm/library/";
-export const openFilmAssetFile = (path) =>
-  path.startsWith(libraryPrefix)
-    ? safePath(
-        join(LOCAL, "openfilm/library"),
-        decodeURIComponent(path.slice(libraryPrefix.length)),
-      )
-    : null;
 
 export function openFilmResource(req, observeAsset) {
   const url = new URL(req.url);

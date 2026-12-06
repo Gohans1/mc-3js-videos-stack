@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { transitionCutSeconds } from "../src/film.mjs";
 import {
   cutItems,
   latestStudy,
@@ -12,7 +21,6 @@ import {
   referenceVideo,
   unstudiedWarning,
 } from "../src/ref-cuts.mjs";
-import { transitionCutSeconds } from "../src/film.mjs";
 
 const study = (dir, name, run, cuts, when) => {
   const folder = join(dir, "renders/reference", name, run);
@@ -127,6 +135,29 @@ test("a sound file that is a reference's own audio, byte for byte, is named by t
   );
 });
 
+test("dangling reference entries preserve both match and no-match results across file sizes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ref-dangling-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  for (const size of [1, 16, 4096]) {
+    for (const links of [1, 3]) {
+      const project = join(root, `${size}-${links}`);
+      const references = join(project, "references");
+      const source = join(project, "source.wav");
+      const bytes = Buffer.alloc(size, 17);
+      mkdirSync(references, { recursive: true });
+      writeFileSync(source, bytes);
+      writeFileSync(join(references, "01-same-size.wav"), Buffer.alloc(size, 42));
+      for (let link = 0; link < links; link++) {
+        symlinkSync(join(project, "missing"), join(references, `00-broken-${link}`), linkType);
+      }
+      assert.equal(referenceCopy(project, source), null);
+      writeFileSync(join(references, "99-match.wav"), bytes);
+      assert.equal(referenceCopy(project, source), "references/99-match.wav");
+    }
+  }
+});
+
 test("cuts are matched to the reference's, and one inside a whip of it is a look, not a fault", () => {
   const study = {
     fps: 30,
@@ -152,7 +183,13 @@ test("camera cuts at shots.json transition boundaries are not flagged as extra c
   const dir = mkdtempSync(join(tmpdir(), "ref-cuts-tr-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   study(dir, "ref", "run-1", [cut(4.0)], new Date());
-  const warning = refCutsWarning(dir, "src/timeline/cam.json", [4.0, 12.38, 20.35], 25, [12.38, 20.35]);
+  const warning = refCutsWarning(
+    dir,
+    "src/timeline/cam.json",
+    [4.0, 12.38, 20.35],
+    25,
+    [12.38, 20.35],
+  );
   assert.equal(warning, "");
   const mixed = refCutsWarning(dir, "src/timeline/cam.json", [4.0, 8.5, 12.38], 25, [12.38]);
   assert.match(mixed, /cuts at 8\.5 s/);

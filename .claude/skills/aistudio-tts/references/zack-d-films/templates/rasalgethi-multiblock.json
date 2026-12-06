@@ -1,0 +1,36 @@
+{
+  "temperature": 0.65,
+  "voices": ["Rasalgethi", "Rasalgethi"],
+  "blocks": [
+    {
+      "speaker": 1,
+      "style": "clear, normal everyday storytelling, light bright tone, unhurried pace, gently drawing out emphasized words",
+      "text": "Replace with Beat 1 (Hook, ~10-16 words). Adapt total blocks (4-7 blocks for standard 75-140w Shorts) to your script's natural story/scene beats — never split mid-sentence just to force 6 blocks. Place 1-2 CAPITALIZED stress words per sentence with ... right after (WORD...) to draw out the vowel, and use zero chuckles or hype. (For verbatim ref-script auditions, keep every ref word exact and apply only beat splits + CAPS + ... — never inject extra pivots.)"
+    },
+    {
+      "speaker": 2,
+      "style": "clear conversational explainer, relaxed unhurried pace, clear emphasis",
+      "text": "Replace with Beat 2 (Setup / Practical Turn, ~8-15 words). On clean-room rewritten scripts, optional spoken pivots like Instead -- work well; use WORD... or a light clause pause ... before a short turn (keep ... WORD reserved for the final Beat 6 payoff)."
+    },
+    {
+      "speaker": 1,
+      "style": "calm factual storytelling, unhurried pace, leaning slightly into and holding key words",
+      "text": "Replace with Beat 3 (Cause & Action, ~18-26 words). On rewritten scripts you may open with an everyday pivot like See,; place 1-2 CAPITALIZED + ... action/state words per sentence so Rasalgethi lingers naturally without rushing."
+    },
+    {
+      "speaker": 2,
+      "style": "clear conversational narrator, measured unhurried pace, subtle lingering weight on contrast words",
+      "text": "Replace with Beat 4 (Contrast / Paradox, ~14-22 words). On rewritten scripts an optional pivot like Wait -- or Still, sets up the turn; capitalize 1-2 contrast anchors per sentence (no excitement or theatrics)."
+    },
+    {
+      "speaker": 1,
+      "style": "plain clear explanation, unhurried pace, gently drawing out key stressed words",
+      "text": "Replace with Beat 5 (Mechanism, ~22-32 words). Combine a stressed anchor (CAPITALIZED + ...) with a concrete everyday image so cadence stays calm and conversational."
+    },
+    {
+      "speaker": 2,
+      "style": "calm grounded closing, clear normal voice, unhurried, lingering slightly on the final stressed words, clean downward ending",
+      "text": "Replace with Beat 6 (Payoff / Twist, ~20-32 words). Place ... right before the final CAPITALIZED reveal word (... WORD) and land calmly downward without whispering or over-acting."
+    }
+  ]
+}

@@ -229,7 +229,11 @@ function makePackFixture() {
   mkdirSync(join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/boat"), { recursive: true });
   writeFileSync(
     join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/_list.json"),
-    JSON.stringify({ files: ["armadillo.json"], directories: ["boat"] }),
+    JSON.stringify({ files: ["armadillo.json", "boat.json"], directories: ["boat"] }),
+  );
+  writeFileSync(
+    join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/boat.json"),
+    JSON.stringify({ layers: { water_patch: { render: "water_mask" } } }),
   );
   writeFileSync(
     join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft/boat/_list.json"),
@@ -312,6 +316,7 @@ test("mc catalog indexes gohans, vanilla, modded, resource-pack overrides, items
     { name: "peek", length: 2.5, loop: false },
   ]);
   expect(cat.items.some((x) => x.id === "mob:boat/oak")).toBe(true);
+  expect(cat.items.find((x) => x.id === "mob:boat")?.renderable).toBe(false);
 
   const warm = loadWarmMcCache(vaultRoot);
   expect(warm).not.toBeNull();

@@ -1,5 +1,5 @@
 import { ArrowRight, CircleSlash, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -7,6 +7,7 @@ import { hasSpeedCuts, sampleSpeedCurve, smoothSpeedCurve } from "../../src/spee
 import { timing, timingClock } from "../../src/timing-state.mjs";
 import { freezesOf } from "../../src/timing.mjs";
 import { shownShot } from "../camera/anim";
+import { setCameraTrackLocked } from "../camera/cam";
 import { CameraEasePanel } from "../camera/SpeedPanel";
 import {
   FieldRow,
@@ -20,12 +21,11 @@ import {
 import { TabStage } from "../components/Motion";
 import { S } from "../core/state";
 import { useStudio } from "../core/store";
-import { useFrame } from "../core/useFrame";
 import { SpeedCurve } from "./SpeedCurve";
 import {
   removeFreeze,
   setFreezeDuration,
-  setShotSpeed,
+  setShotsSpeed,
   shotSpeed,
   shotVelocity,
   sourceShot,
@@ -103,12 +103,14 @@ const flat: Curve = [
 ];
 const sameCurve = (a: Curve, b: Curve | undefined) =>
   !!b && a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
-export function CurvePicture({ curve }: { curve: Curve }) {
-  const smooth = smoothSpeedCurve(curve);
-  const points = Array.from(
-    { length: 65 },
-    (_, i) => `${4 + (i / 64) * 40},${24 - Math.log10(sampleSpeedCurve(smooth, i / 64)) * 18}`,
-  ).join(" ");
+export const CurvePicture = memo(function CurvePicture({ curve }: { curve: Curve }) {
+  const points = useMemo(() => {
+    const smooth = smoothSpeedCurve(curve);
+    return Array.from(
+      { length: 65 },
+      (_, i) => `${4 + (i / 64) * 40},${24 - Math.log10(sampleSpeedCurve(smooth, i / 64)) * 18}`,
+    ).join(" ");
+  }, [curve]);
   return (
     <svg aria-hidden viewBox="0 0 48 48" className="size-full">
       <path d="M4 24H44" className="stroke-raised-4" strokeDasharray="2 2" />
@@ -121,9 +123,18 @@ export function CurvePicture({ curve }: { curve: Curve }) {
       />
     </svg>
   );
-}
+});
 export function FilmSpeedPanel() {
   const enabled = useStudio((s) => s.timing);
+  const cameraLocked = useStudio((s) => s.cameraTrackLocked);
+  if (cameraLocked)
+    return (
+      <Section title="Picture timing">
+        <Button variant="secondary" size="sm" onClick={() => setCameraTrackLocked(false)}>
+          Unlock Camera track
+        </Button>
+      </Section>
+    );
   if (!enabled)
     return (
       <div
@@ -135,12 +146,27 @@ export function FilmSpeedPanel() {
     );
   return <TimingSpeedPanel />;
 }
+const shotSpeedsAt = (shots: readonly number[], _timingRev: number, _shotsRev: number) =>
+  shots.map((s) => shotSpeed(s));
+
 function TimingSpeedPanel() {
   const freezePick = useStudio((s) => s.freezePick),
-    saved = useStudio((s) => s.timingSaved);
-  useStudio((s) => s.timingRev);
-  useStudio((s) => s.shotPick);
-  useFrame();
+    saved = useStudio((s) => s.timingSaved),
+    timingRev = useStudio((s) => s.timingRev),
+    shotsRev = useStudio((s) => s.shotsRev),
+    shotPick = useStudio((s) => s.shotPick),
+    shotPicks = useStudio((s) => s.shotPicks);
+  const hasExplicitShot = shotPicks.length > 0 || shotPick !== null;
+  const [liveShot, setLiveShot] = useState(() => shownShot());
+  useEffect(() => {
+    if (hasExplicitShot) return;
+    const sync = () => {
+      const next = shownShot();
+      setLiveShot((cur) => (cur === next ? cur : next));
+    };
+    sync();
+    return S.watch("time", sync);
+  }, [hasExplicitShot]);
   const [tab, setTab] = useState<"standard" | "curve" | "velocity" | "camera">("standard");
   const speedPreview = useRef<string | null>(null);
   const speedDoc = {
@@ -150,6 +176,17 @@ function TimingSpeedPanel() {
       speedPreview.current = null;
     },
   };
+  const rawShots = useMemo(() => {
+    if (shotPicks.length > 0) return [...new Set(shotPicks)].sort((a, b) => a - b);
+    if (shotPick !== null) return [shotPick];
+    return [liveShot];
+  }, [shotPick, shotPicks, liveShot]);
+  const shot = rawShots[0] ?? liveShot;
+  const speeds = useMemo(
+    () => shotSpeedsAt(rawShots, timingRev, shotsRev),
+    [rawShots, timingRev, shotsRev],
+  );
+  const speed = speeds[0];
   const freezes = freezesOf(timing);
   const freeze = freezePick === null ? null : freezes[freezePick];
   if (freeze && !freeze.blank)
@@ -190,24 +227,40 @@ function TimingSpeedPanel() {
         </Section>
       </div>
     );
-  const shot = shownShot(),
-    speed = shotSpeed(shot),
-    [from, to] = sourceShot(shot);
-  const rate = speed?.rate ?? 1,
-    curve = shotVelocity(shot) ? undefined : speed?.curve;
-  if (to <= from)
+  const shotRanges = rawShots
+    .map((s, idx) => ({ shot: s, range: sourceShot(s), speed: speeds[idx] }))
+    .filter(({ range: [a, b] }) => b > a);
+  if (!shotRanges.length)
     return (
       <p className="text-ui text-muted-foreground px-3">
         Select a clip on the Camera track to change its speed.
       </p>
     );
-  const duration = timingClock.outputAt(to, "before") - timingClock.outputAt(from);
-  const held = freezes.reduce(
-    (sum, f) =>
-      sum +
-      (!f.blank && f.at > from && f.at < to
-        ? f.duration + (f.padBefore ?? 0) + (f.padAfter ?? 0)
-        : 0),
+  const activeShots = shotRanges.map((r) => r.shot);
+  const multiShot = activeShots.length > 1;
+  const [from, to] = shotRanges[0]!.range;
+  const anySpeed = shotRanges.some((r) => Boolean(r.speed));
+  const rate = speed?.rate ?? 1;
+  const mixedRates =
+    multiShot &&
+    shotRanges.some((r) => Boolean(r.speed?.curve) || Math.abs((r.speed?.rate ?? 1) - rate) > 1e-4);
+  const curve = shotVelocity(shot) ? undefined : speed?.curve;
+  const totalSource = shotRanges.reduce((sum, { range: [a, b] }) => sum + (b - a), 0);
+  const duration = shotRanges.reduce(
+    (sum, { range: [a, b] }) => sum + (timingClock.outputAt(b, "before") - timingClock.outputAt(a)),
+    0,
+  );
+  const held = shotRanges.reduce(
+    (outer, { range: [a, b] }) =>
+      outer +
+      freezes.reduce(
+        (sum, f) =>
+          sum +
+          (!f.blank && f.at > a && f.at < b
+            ? f.duration + (f.padBefore ?? 0) + (f.padAfter ?? 0)
+            : 0),
+        0,
+      ),
     0,
   );
   const matched = presets.find((p) => sameCurve(p.curve, curve))?.title;
@@ -232,17 +285,22 @@ function TimingSpeedPanel() {
       <TabStage activeKey={tab} order={["standard", "curve", "velocity", "camera"]}>
         {tab === "standard" && (
           <Section
-            title="Speed"
+            title={multiShot ? `Speed · ${activeShots.length} shots` : "Speed"}
             right={
               <Reset
-                label="Reset speed"
-                disabled={!speed}
-                onClick={() => setShotSpeed(shot, null)}
+                label={multiShot ? `Reset speed on ${activeShots.length} shots` : "Reset speed"}
+                disabled={!anySpeed}
+                onClick={() => setShotsSpeed(activeShots, null)}
               />
             }
           >
+            {mixedRates && (
+              <p className="text-muted-foreground text-xs">
+                Mixed speeds across {activeShots.length} shots — moving the slider sets all of them.
+              </p>
+            )}
             <SliderRow
-              label="Shot speed"
+              label={multiShot ? `Speed (${activeShots.length} shots)` : "Shot speed"}
               value={rate}
               min={0.1}
               max={10}
@@ -250,26 +308,25 @@ function TimingSpeedPanel() {
               digits={2}
               unit="×"
               doc={speedDoc}
-              preview={(v) => {
-                if (speedPreview.current) timingDoc.restore(speedPreview.current);
-                setShotSpeed(shot, { rate: v }, true);
-              }}
-              save={(v) => setShotSpeed(shot, { rate: v })}
+              preview={(v) =>
+                setShotsSpeed(activeShots, { rate: v }, true, speedPreview.current ?? undefined)
+              }
+              save={(v) => setShotsSpeed(activeShots, { rate: v })}
             />
-            <FieldRow label="Duration">
-              <span className="text-ui tabular-nums">{(to - from).toFixed(2)}s</span>
+            <FieldRow label={multiShot ? "Total duration" : "Duration"}>
+              <span className="text-ui tabular-nums">{totalSource.toFixed(2)}s</span>
               <ArrowRight className="text-muted-foreground mx-2 size-4 flex-1" />
               <ValueBox
-                name="Shot duration"
+                name={multiShot ? "Selected shots duration" : "Shot duration"}
                 value={duration}
                 step={1 / 30}
                 digits={2}
                 unit="s"
-                min={(to - from) / 10 + held}
-                max={(to - from) * 10 + held}
+                min={totalSource / 10 + held}
+                max={totalSource * 10 + held}
                 onSave={(v) =>
-                  setShotSpeed(shot, {
-                    rate: Math.max(0.1, Math.min(10, (to - from) / (v - held))),
+                  setShotsSpeed(activeShots, {
+                    rate: Math.max(0.1, Math.min(10, totalSource / (v - held))),
                   })
                 }
               />
@@ -278,12 +335,16 @@ function TimingSpeedPanel() {
         )}
         {tab === "curve" && (
           <Section
-            title="Curve"
+            title={multiShot ? `Curve · ${activeShots.length} shots` : "Curve"}
             right={
               <Reset
-                label="Reset speed curve"
-                disabled={!speed}
-                onClick={() => setShotSpeed(shot, null)}
+                label={
+                  multiShot
+                    ? `Reset speed curve on ${activeShots.length} shots`
+                    : "Reset speed curve"
+                }
+                disabled={!anySpeed}
+                onClick={() => setShotsSpeed(activeShots, null)}
               />
             }
           >
@@ -296,7 +357,7 @@ function TimingSpeedPanel() {
                 const isCut = hasSpeedCuts(speed);
                 const selected =
                   p.title === "None"
-                    ? !speed || !!shotVelocity(shot)
+                    ? !anySpeed || !!shotVelocity(shot)
                     : p.title === "Custom"
                       ? !!curve && (!matched || isCut)
                       : matched === p.title && !isCut;
@@ -308,8 +369,8 @@ function TimingSpeedPanel() {
                       aria-pressed={selected}
                       onClick={() => {
                         if (p.title === "Custom" && speed?.curve) return;
-                        setShotSpeed(
-                          shot,
+                        setShotsSpeed(
+                          activeShots,
                           p.curve ? smoothSpeedCurve(structuredClone(p.curve)) : null,
                         );
                       }}
@@ -331,20 +392,20 @@ function TimingSpeedPanel() {
             {curve && (
               <div className="bg-curve-bg my-2 overflow-hidden rounded-md">
                 <p className="text-ui flex justify-between border-b px-3 py-2 tabular-nums">
-                  <span>Duration</span>
+                  <span>{multiShot ? `Duration (${activeShots.length} shots)` : "Duration"}</span>
                   <span>
-                    {(to - from).toFixed(2)}s → {duration.toFixed(2)}s
+                    {totalSource.toFixed(2)}s → {duration.toFixed(2)}s
                   </span>
                 </p>
                 <SpeedCurve
-                  key={shot}
+                  key={activeShots.join(",")}
                   value={curve}
                   handles={speed?.handles}
                   cuts={speed?.cuts}
                   playhead={(timingClock.sourceAt(S.t) - from) / (to - from)}
                   doc={timingDoc}
-                  preview={(next) => setShotSpeed(shot, next, true)}
-                  save={(next) => setShotSpeed(shot, next)}
+                  preview={(next, snap) => setShotsSpeed(activeShots, next, true, snap)}
+                  save={(next) => setShotsSpeed(activeShots, next)}
                 />
               </div>
             )}

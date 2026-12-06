@@ -23,6 +23,7 @@ import {
   resolveClipMenuRevealCounts,
   resolveLibraryRevealPlan,
   searchPlaceholder,
+  shuffleLibraryGroups,
   siblingsOf,
   sortLibraryItems,
   soundCardDetail,
@@ -216,6 +217,15 @@ describe("buildNavTree, stepNavHeader & filtering/sorting", () => {
       ["alternate"],
     );
     assert.equal(result.tree[0].leaves.find((leaf) => leaf.id === "timeline").count, 1);
+    const selectedMusic = timelineLibraryView(
+      catalog.tree,
+      items.filter((item) => used.has(item.name)),
+      query,
+      true,
+      ["music"],
+    );
+    assert.deepEqual(selectedMusic.shown, []);
+    assert.equal(selectedMusic.tree[0].leaves.find((leaf) => leaf.id === "timeline").count, 0);
     assert.equal(catalog.activeSource, ALL);
     assert.equal(catalog.activeOrigin, ALL);
   });
@@ -236,6 +246,7 @@ describe("buildNavTree, stepNavHeader & filtering/sorting", () => {
           count: 7,
           leaves: [
             ["fav", 2],
+            ["kit", 0],
             ["voice", 4],
             ["film", 1],
             ["timeline", 0],
@@ -296,6 +307,7 @@ describe("buildNavTree, stepNavHeader & filtering/sorting", () => {
       sfxView.tree.find((g) => g.id === "yours").leaves.map((l) => [l.id, l.count]),
       [
         ["fav", 0],
+        ["kit", 0],
         ["voice", 4],
         ["film", 1],
         ["timeline", 0],
@@ -516,6 +528,79 @@ describe("buildNavTree, stepNavHeader & filtering/sorting", () => {
     });
     assert.equal(synthInFoley.activeOrigin, "synth");
     assert.deepEqual(synthInFoley.shown, []);
+  });
+
+  test("category counts match visible sound families with search, type and source combined", () => {
+    const items = [
+      {
+        name: "paper-hit",
+        title: "Paper hit",
+        category: "foley",
+        family: "paper",
+        source: "mixkit",
+      },
+      {
+        name: "paper-hit-2",
+        title: "Paper hit 2",
+        category: "foley",
+        family: "paper",
+        source: "mixkit",
+      },
+      {
+        name: "paper-click",
+        title: "Paper click",
+        category: "clicks",
+        source: "mixkit",
+        origin: "synth",
+      },
+      { name: "paper-sweep", title: "Paper sweep", category: "transitions", source: "pixabay" },
+      { name: "water-splash", title: "Water splash", category: "foley", source: "mixkit" },
+      {
+        name: "paper-beat",
+        title: "Paper beat",
+        kind: "bgm",
+        category: "electronic",
+        source: "mixkit",
+      },
+      {
+        name: "paper-song",
+        title: "Paper song",
+        kind: "bgm",
+        category: "electronic",
+        source: "pixabay",
+      },
+    ].map((item) => ({ ...item, seconds: 1 }));
+    const options = { items, favs: [], kindOf: (item) => item.kind ?? "sfx" };
+    const view = filterAndSortLibrary({
+      ...options,
+      nav: { group: "sfx", leaf: "all" },
+      origin: "real",
+      source: "mixkit",
+      query: "paper",
+    });
+    assert.equal(groupLibraryFamilies(view.shown).length, 1);
+    assert.equal(view.tree.find((section) => section.id === "bgm").count, 1);
+    const sfx = view.tree.find((section) => section.id === "sfx");
+    assert.equal(sfx.count, 1);
+    assert.deepEqual(
+      sfx.leaves.map(({ id, count }) => [id, count]),
+      [
+        ["all", 1],
+        ["clicks", 0],
+        ["foley", 1],
+        ["transitions", 0],
+      ],
+    );
+
+    const empty = filterAndSortLibrary({
+      ...options,
+      nav: { group: "sfx", leaf: "foley" },
+      source: "all",
+      query: "not present",
+    });
+    assert.deepEqual(empty.activeNav, { group: "sfx", leaf: "foley" });
+    assert.deepEqual(empty.shown, []);
+    assert.equal(empty.tree.find((section) => section.id === "sfx").count, 0);
   });
 
   test("formatAuditionTime handles 00:00 start, sub-second SFX decimals, and unknown pre-metadata duration; Yours count deduplicates starred film sounds", () => {
@@ -740,6 +825,9 @@ describe("buildNavTree, stepNavHeader & filtering/sorting", () => {
       kindOf: (x) => x.kind ?? "sfx",
     });
     assert.equal(moddedFootsteps.activeEdition, "modded");
+    const modded = moddedFootsteps.tree.find((section) => section.id === "mc");
+    assert.equal(modded.count, 2);
+    assert.equal(modded.leaves.find((leaf) => leaf.id === "footsteps").count, 1);
     assert.deepEqual(
       moddedFootsteps.shown.map((x) => x.name),
       ["mc-presence-footsteps-bluntwood-walk-1", "mc-presence-footsteps-bluntwood-walk-2"],
@@ -1037,5 +1125,100 @@ test("resolveLibraryRevealPlan routes Voiceover to voice leaf, strips narration 
   assert.deepEqual(resolveClipMenuRevealCounts(["bgm-fun", "sfx-boom"], "ref-vox"), {
     kitCount: 2,
     allCount: 2,
+  });
+});
+
+describe("shuffleLibraryGroups", () => {
+  test("shuffles deterministically per seed without mutating input and stays stable when items change", () => {
+    const groups = Array.from({ length: 24 }, (_, i) => ({
+      key: `family:sound-${String(i).padStart(2, "0")}`,
+      primary: { name: `sound-${i}` },
+      variants: [{ name: `sound-${i}` }],
+    }));
+    const originalKeys = groups.map((g) => g.key);
+
+    const shuffledA = shuffleLibraryGroups(groups, 101);
+    const shuffledARepeat = shuffleLibraryGroups(groups, 101);
+    const shuffledB = shuffleLibraryGroups(groups, 202);
+
+    assert.deepEqual(
+      groups.map((g) => g.key),
+      originalKeys,
+      "must not mutate input array",
+    );
+    assert.deepEqual(
+      shuffledA.map((g) => g.key),
+      shuffledARepeat.map((g) => g.key),
+      "same seed must produce identical order",
+    );
+    assert.equal(shuffledA.length, groups.length);
+    assert.deepEqual(shuffledA.map((g) => g.key).sort(), [...originalKeys].sort());
+    assert.notDeepEqual(
+      shuffledA.map((g) => g.key),
+      originalKeys,
+      "shuffled order should differ from A-Z input",
+    );
+    assert.notDeepEqual(
+      shuffledA.map((g) => g.key),
+      shuffledB.map((g) => g.key),
+      "different seeds should produce different orders",
+    );
+
+    const removedKey = shuffledA[0].key;
+    const withoutFirst = shuffleLibraryGroups(
+      groups.filter((g) => g.key !== removedKey),
+      101,
+    );
+    assert.deepEqual(
+      withoutFirst.map((g) => g.key),
+      shuffledA.slice(1).map((g) => g.key),
+      "removing one item must preserve the relative shuffled order of all remaining items",
+    );
+
+    assert.deepEqual(shuffleLibraryGroups([], 101), []);
+    assert.deepEqual(shuffleLibraryGroups([groups[0]], 101), [groups[0]]);
+  });
+});
+
+describe("Yours > Core Kit leaf", () => {
+  test("lists approved Core Kit sounds under Yours with accurate count, heading, placeholder, and filtering", () => {
+    const view = filterAndSortLibrary({
+      items: SAMPLE,
+      favs: ["mixkit-168"],
+      coreKitIds: ["mixkit-168", "bgm-deep-urban", "missing-id"],
+      nav: { group: "yours", leaf: "kit" },
+      source: ALL,
+      query: "",
+      kindOf: (x) => x.kind ?? "sfx",
+    });
+
+    const yours = view.tree.find((s) => s.id === "yours");
+    const kitLeaf = yours.leaves.find((l) => l.id === "kit");
+    assert.equal(kitLeaf.title, "Core Kit");
+    assert.equal(kitLeaf.count, 2);
+    assert.deepEqual(
+      view.shown.map((x) => x.name),
+      ["bgm-deep-urban", "mixkit-168"],
+    );
+    assert.equal(categoryHeading({ group: "yours", leaf: "kit" }), "Core Kit");
+    assert.equal(searchPlaceholder({ group: "yours", leaf: "kit" }), "Search Core Kit");
+
+    const filtered = filterAndSortLibrary({
+      items: SAMPLE,
+      favs: ["mixkit-168"],
+      coreKitIds: ["mixkit-168", "bgm-deep-urban"],
+      nav: { group: "yours", leaf: "kit" },
+      source: ALL,
+      query: "sweep",
+      kindOf: (x) => x.kind ?? "sfx",
+    });
+    assert.equal(
+      filtered.tree.find((s) => s.id === "yours").leaves.find((l) => l.id === "kit").count,
+      1,
+    );
+    assert.deepEqual(
+      filtered.shown.map((x) => x.name),
+      ["mixkit-168"],
+    );
   });
 });

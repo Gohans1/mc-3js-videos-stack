@@ -31,20 +31,23 @@ import {
   applyEasyEase,
   canDeleteCameraKey,
   canMatchCameraKey,
+  canMergeShotBefore,
   holdAfter,
   isHardCut,
   keys,
+  mergeShotBefore,
   movable,
   removeKey,
   seekCameraKey,
+  setCameraTrackLocked,
   setCameraKeyMatchSpeed,
   setKey,
   setKeyLocked,
   shotOfCut,
   splitShot,
 } from "./cam";
-import { SHOT_NAME_ID } from "./CamPanel";
 import { cameraKeyAtPointer, cutAtPointer, shotAtPointer } from "./camrow";
+import { SHOT_NAME_ID } from "./shots";
 import { setTransition, TRANSITION_DRAG, transitionOf } from "./transitions";
 
 const openTab = (i: number, side: "cam" | "anim" | "transition", slot?: Slot) => {
@@ -63,6 +66,7 @@ type CameraContextTarget =
 
 export function CameraTrack({ bind, shown }: { bind: Bind; shown: boolean }) {
   const data = useStudio((s) => s.shots),
+    locked = useStudio((s) => s.cameraTrackLocked),
     sound = useStudio((s) => s.sound),
     timing = useStudio((s) => s.timing);
   const [contextTarget, setContextTarget] = useState<CameraContextTarget>({ kind: "none" });
@@ -82,6 +86,7 @@ export function CameraTrack({ bind, shown }: { bind: Bind; shown: boolean }) {
       <ContextMenuTrigger
         className={cn(!shown && "hidden")}
         onContextMenu={(e) => {
+          if (locked) return;
           const i = cameraKeyAtPointer(e);
           if (i >= 0) {
             setContextTarget({ kind: "key", index: i });
@@ -102,12 +107,14 @@ export function CameraTrack({ bind, shown }: { bind: Bind; shown: boolean }) {
           aria-label="Camera track: diamonds are keyframes, circles match speed, and double bars are hard cuts within a shot. Click a shot or keyframe to edit it. Drag to retime movable keyframes or roll shot boundaries. Right-click for more. The yellow shape is camera speed"
           className="block h-12 w-full touch-none"
           onDragOver={(e) => {
+            if (locked) return;
             if (e.dataTransfer.types.includes(TRANSITION_DRAG) && cutAtPointer(e) > 0) {
               e.preventDefault();
               e.dataTransfer.dropEffect = "copy";
             }
           }}
           onDrop={(e) => {
+            if (locked) return;
             const fx = e.dataTransfer.getData(TRANSITION_DRAG),
               cut = cutAtPointer(e);
             if (fx && cut > 0) {
@@ -118,7 +125,9 @@ export function CameraTrack({ bind, shown }: { bind: Bind; shown: boolean }) {
         />
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-52">
-        {key ? (
+        {locked ? (
+          <ContextMenuItem onClick={() => setCameraTrackLocked(false)}>Unlock Camera track</ContextMenuItem>
+        ) : key ? (
           <>
             <ContextMenuGroup>
               <ContextMenuLabel>
@@ -212,7 +221,7 @@ export function CameraTrack({ bind, shown }: { bind: Bind; shown: boolean }) {
             <ContextMenuItem disabled={!timing} onClick={addFreeze}>
               Freeze at playhead
             </ContextMenuItem>
-            <ContextMenuItem disabled={!canDeleteCameraKey(cut)} onClick={() => removeKey(cut)}>
+            <ContextMenuItem disabled={!canMergeShotBefore(shot, cut)} onClick={() => mergeShotBefore(shot, cut)}>
               Merge with shot before
             </ContextMenuItem>
             <ContextMenuItem

@@ -4,7 +4,7 @@
 
 ## Review Guide
 
-Với scene có REF khớp, chạy [recipe Compare](../../compare-video/references/stills-field-audit.md#recipe) ngay khi render xong. Render với ít nhất 8 shutter samples khi cần soi motion blur. Lệnh `bun run reference frames` đóng gói REF trái, OURS phải, timecode phim ở 15 fps và tối đa 450 JPEG mỗi list (20 giây ra khoảng 300 ảnh).
+Với scene có REF khớp, chạy [recipe Compare](../../compare-video/references/stills-field-audit.md#recipe) ngay khi render xong. Render với ít nhất 8 shutter samples khi cần soi motion blur. Lệnh `bun run reference frames <ref> <render> --batch-size 150` đóng gói REF trái, OURS phải, timecode phim ở 15 fps.
 
 Gửi từng list qua `ask.ts --batch --files-from` với `gemini-4-hydrogen`, `--thinking High`, `--media High` và `--tool search=off`. Dùng prompt tổng quát để quét nhanh, hoặc [tách mỗi field cần soi kỹ thành một lượt](../../compare-video/references/stills-field-audit.md#prompt-template) trên cùng bộ ảnh.
 

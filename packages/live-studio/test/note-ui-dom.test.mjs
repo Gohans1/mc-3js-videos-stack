@@ -9,6 +9,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { createServer as createViteServer } from "vite";
 
+import { applyNoteReview } from "../src/note-review.ts";
+import { applyChange } from "../src/note-state.mjs";
 import { filmPlugin } from "../src/vite_film.mjs";
 
 const STUDIO_DIR = join(import.meta.dirname, "..");
@@ -84,6 +86,7 @@ let currentNumbers = { ...BASE_FIXTURE_NUMBERS };
 const HARNESS_CODE = `
 import { createElement, lazy, Suspense, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { PerspectiveCamera, Vector3 } from "three";
 import "/index.css";
 import { TooltipProvider } from "/components/ui/tooltip.tsx";
 import { Toaster } from "/components/ui/toast.tsx";
@@ -101,9 +104,10 @@ import { S } from "/core/state.ts";
 import { get, set, studio, useStudio } from "/core/store.ts";
 import { Compose } from "/notes/Compose.tsx";
 import { NoteList } from "/notes/NoteList.tsx";
-import { changeNote, loadNotes, reviewNote, setReview, followNoteLinks } from "/notes/notes.ts";
+import { changeNote, drawPins, loadNotes, reviewNote, setReview, followNoteLinks } from "/notes/notes.ts";
 import { RefSketchBoard } from "/notes/RefSketch.tsx";
 import { ReviewRoom } from "/notes/ReviewRoom.tsx";
+import { render as renderStudio } from "/picture/render.ts";
 
 const Library = lazy(() => import("/shell/Side.tsx").then(({ Library }) => ({ default: Library })));
 onEvent("notes", () => loadNotes({ notify: true }));
@@ -140,12 +144,16 @@ function Harness() {
     S,
     engine,
     registerEngine,
+    renderStudio,
+    PerspectiveCamera,
+    Vector3,
     get,
     set,
     studio,
     loadNotes,
     loadText: () => { setTiming({}, 12); return loadText(); },
     changeNote,
+    drawPins,
     reviewNote,
     setReview,
     setTiming,
@@ -185,6 +193,7 @@ function Harness() {
           <>
             <NoteList composeDock />
             {review && <ReviewRoom />}
+            <Toaster />
           </>
         )}
       </div>
@@ -388,7 +397,27 @@ describe("notes UI mounted Chrome DOM interactions", () => {
           const id = url.pathname.startsWith("/api/notes/")
             ? url.pathname.slice("/api/notes/".length)
             : null;
-          if (id && body && "approve" in body) {
+          if (id && body && "review" in body) {
+            const note = currentNotes.find((n) => n.id === id);
+            const next = structuredClone(note);
+            const error = next
+              ? applyNoteReview(next, body.review, "2026-11-15T12:00:00.000Z")
+              : "No note";
+            if (error) {
+              res.writeHead(409, { "content-type": "application/json" });
+              res.end(JSON.stringify({ error }));
+              return;
+            }
+            currentNotes = currentNotes.map((n) => (n.id === id ? next : n));
+          } else if (id && body && ("again" in body || "release" in body)) {
+            const note = currentNotes.find((n) => n.id === id);
+            const result = note ? applyChange(note, body, "2026-11-15T12:00:00.000Z") : { ok: false, why: "No note" };
+            if (!result.ok) {
+              res.writeHead(409, { "content-type": "application/json" });
+              res.end(JSON.stringify({ error: result.why }));
+              return;
+            }
+          } else if (id && body && "approve" in body) {
             currentNotes = currentNotes.map((n) =>
               n.id === id
                 ? { ...n, state: "done", done: true, approved: "2026-11-15T12:00:00.000Z" }
@@ -401,7 +430,7 @@ describe("notes UI mounted Chrome DOM interactions", () => {
           }
           res.writeHead(200, { "content-type": "application/json" });
           res.end(JSON.stringify({ ok: true }));
-          if (body && "approve" in body) sendNotes();
+          if (body && ("approve" in body || "review" in body)) sendNotes();
         });
         return;
       }
@@ -555,24 +584,27 @@ describe("notes UI mounted Chrome DOM interactions", () => {
 
   test("Review keeps an unsent reply on the note it was written for", async () => {
     await webview.evaluate(
-      `window.__DOM_TEST__.set({ review: true, reviewTab: "check", reviewPick: "n-check" })`,
+      `window.__DOM_TEST__.set({ review: true, reviewTab: "asking", reviewPick: "n-ask" })`,
     );
     await waitUntil(`document.querySelector('textarea[name="reply"]')`, "reply box opened");
     await webview.evaluate(`(() => {
       const reply = document.querySelector('textarea[name="reply"]');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(reply, "Keep the softer lighting");
       reply.dispatchEvent(new Event("input", { bubbles: true }));
-      [...document.querySelectorAll('[role="radio"]')].find((button) => button.textContent.includes("AI asks")).click();
+      [...document.querySelectorAll('[role="radio"]')].find((button) => button.textContent.includes("To fix")).click();
     })()`);
-    await waitUntil(`document.querySelector('[data-review-row="n-ask"]')`, "question selected");
+    await waitUntil(`document.querySelector('[data-review-row="n-open"]')`, "open note selected");
     assert.equal(
       await webview.evaluate(`document.querySelector('textarea[name="reply"]').value`),
       "",
     );
     await webview.evaluate(
-      `[...document.querySelectorAll('[role="radio"]')].find((button) => button.textContent.includes("To check")).click()`,
+      `[...document.querySelectorAll('[role="radio"]')].find((button) => button.textContent.includes("AI asks")).click()`,
     );
-    await waitUntil(`document.querySelector('[data-review-row="n-check"]')`, "fix selected again");
+    await waitUntil(
+      `document.querySelector('[data-review-row="n-ask"]')`,
+      "question selected again",
+    );
     assert.equal(
       await webview.evaluate(`document.querySelector('textarea[name="reply"]').value`),
       "Keep the softer lighting",
@@ -587,11 +619,17 @@ describe("notes UI mounted Chrome DOM interactions", () => {
     await webview.evaluate(
       `document.querySelector('button[aria-label="Edit note #1 at 00:04.000"]').click()`,
     );
-    await waitUntil(`window.__DOM_TEST__.get().composeState.compose?.id === "n-check"`, "Compose edit check");
+    await waitUntil(
+      `window.__DOM_TEST__.get().composeState.compose?.id === "n-check"`,
+      "Compose edit check",
+    );
     await waitUntil(`document.querySelector('textarea')`, "Compose textarea");
     await webview.evaluate(`document.querySelector('textarea').focus()`);
     await webview.press("Escape");
-    await waitUntil(`window.__DOM_TEST__.get().composeState.status === "closed"`, "Compose Escape close");
+    await waitUntil(
+      `window.__DOM_TEST__.get().composeState.status === "closed"`,
+      "Compose Escape close",
+    );
 
     await webview.evaluate(
       `[...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('Done'))?.click()`,
@@ -603,27 +641,43 @@ describe("notes UI mounted Chrome DOM interactions", () => {
     await webview.evaluate(
       `document.querySelector('button[aria-label="Edit note #4 at 00:07.000"]').click()`,
     );
-    await waitUntil(`window.__DOM_TEST__.get().composeState.compose?.id === "n-done"`, "Compose edit done");
+    await waitUntil(
+      `window.__DOM_TEST__.get().composeState.compose?.id === "n-done"`,
+      "Compose edit done",
+    );
     await webview.evaluate(`document.querySelector('textarea')?.focus()`);
     await webview.press("Escape");
-    await waitUntil(`window.__DOM_TEST__.get().composeState.status === "closed"`, "Compose Done Escape close");
+    await waitUntil(
+      `window.__DOM_TEST__.get().composeState.status === "closed"`,
+      "Compose Done Escape close",
+    );
   }, 20000);
 
   test("Board keyboard Move transitions state and Calendar formats human day aria-labels", async () => {
     await webview.evaluate(`document.querySelector('[data-note-view-tab="board"]').click()`);
     await waitUntil(
-      `document.querySelector('button[aria-label="Move note #1 to column"]')`,
+      `document.querySelector('button[aria-label="Move note #2 to column"]')`,
       "Board Move trigger",
     );
     await webview.evaluate(
-      `document.querySelector('button[aria-label="Move note #1 to column"]').focus()`,
+      `document.querySelector('button[aria-label="Move note #2 to column"]').focus()`,
     );
     await webview.press("Enter");
     await waitUntil(`document.querySelector('[role="menu"]')`, "Board Move menu open");
     await webview.press("Enter");
     await waitUntil(
-      `window.__DOM_TEST__.get().notes.find((n) => n.id === "n-check")?.done === true`,
-      "Board Move Approve applied",
+      `document.activeElement === document.querySelector('textarea[name="feedback-n-ask"]')`,
+      "Board focuses the answer form",
+    );
+    await webview.evaluate(`(() => {
+      const answer = document.activeElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(answer, "Keep the dolly speed");
+      answer.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await webview.press("Enter");
+    await waitUntil(
+      `window.__DOM_TEST__.get().notes.find((n) => n.id === "n-ask")?.state === "open"`,
+      "Board Move returns the answered note to To fix",
     );
 
     await webview.evaluate(`window.__DOM_TEST__.set({ noteView: "calendar" })`);
@@ -881,28 +935,22 @@ describe("notes UI mounted Chrome DOM interactions", () => {
     );
 
     await waitUntil(
-      `document.querySelector('[aria-label="Review notes"] button kbd')`,
-      "Approval shortcut available",
+      `document.querySelector('[aria-label="Review notes"] [data-fix-review]')`,
+      "Rating form available for the pending fix",
     );
     const reviewStats = JSON.parse(
       await webview.evaluate(`JSON.stringify((() => {
         const room = document.querySelector('[aria-label="Review notes"]');
         const alerts = [...(room?.querySelectorAll('[data-slot="alert"]') ?? [])].length;
         const fixMentions = (room?.textContent ?? "").split("Reduced key gain to 0.72").length - 1;
-        const shortcut = [...(room?.querySelectorAll("button kbd") ?? [])].find((el) => el.textContent === "A");
-        const approve = shortcut?.closest("button");
-        const shortcutColor = shortcut ? getComputedStyle(shortcut).color : null;
-        const buttonColor = approve ? getComputedStyle(approve).color : null;
-        return { alerts, fixMentions, shortcutColor, buttonColor };
+        const ratings = room.querySelectorAll('[data-fix-review] button[aria-pressed]').length;
+        const sendDisabled = room.querySelector('button[aria-label="Send fix review"]').disabled;
+        return { alerts, fixMentions, ratings, sendDisabled };
       })())`),
     );
     assert.equal(reviewStats.alerts, 0, "No top summary alert when Compare/Pictures are absent");
-    assert.ok(reviewStats.shortcutColor, "Approval shortcut renders");
-    assert.equal(
-      reviewStats.shortcutColor,
-      reviewStats.buttonColor,
-      "Approval shortcut inherits the readable button foreground",
-    );
+    assert.equal(reviewStats.ratings, 10);
+    assert.equal(reviewStats.sendDisabled, true);
     assert.equal(
       reviewStats.fixMentions,
       1,
@@ -927,6 +975,228 @@ describe("notes UI mounted Chrome DOM interactions", () => {
       "Focus restored to Review room trigger after setReview(false)",
     );
   }, 15000);
+
+  test("Review Room keeps the previous JPEG on capture failure and drops captures after closing", async () => {
+    const result = await webview.evaluate(`(async () => {
+      const { engine, get, registerEngine, S, setReview } = window.__DOM_TEST__;
+      const { nowPicture } = await import("/notes/notes.ts");
+      const note = get().notes.find(({ id }) => id === "n-check");
+      const previousEngine = { ...engine };
+      const previousRender = S.render;
+      const previousCanvas = S.el.canvas;
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 540;
+      const context = canvas.getContext("2d");
+      const started = Promise.withResolvers();
+      const finish = Promise.withResolvers();
+      let captures = 0;
+      let fail = false;
+      let hold = false;
+      S.el.canvas = canvas;
+      S.render = () => {};
+      registerEngine({
+        finalCanvas: () => null,
+        render: async (_time, read) => {
+          if (!read) return;
+          captures++;
+          if (fail) throw new Error("Fixture capture failed");
+          if (hold) {
+            started.resolve();
+            await finish.promise;
+          }
+          context.fillStyle = captures === 1 ? "#deb280" : "#347a78";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          read();
+        },
+      });
+      try {
+        setReview(true, null, undefined, false);
+        const first = await nowPicture(note);
+        const current = await nowPicture(note);
+        const recentHit = Boolean(first?.startsWith("data:image/jpeg;") && current === first && captures === 1);
+        fail = true;
+        const fallback = await nowPicture({ ...note, pin: { x: 0.5, y: 0.5 } });
+        fail = false;
+
+        hold = true;
+        const inFlight = nowPicture({ ...note, pin: { x: 0.7, y: 0.5 } });
+        await started.promise;
+        const queued = nowPicture({ ...note, id: "queued-proof" });
+        setReview(false);
+        finish.resolve();
+        const closed = (await Promise.all([inFlight, queued])).map(Boolean);
+        const capturesWhenClosed = captures;
+
+        hold = false;
+        setReview(true, null, undefined, false);
+        const reopened = await nowPicture(note);
+        return {
+          recentHit, fallbackKept: fallback === first, closed, capturesWhenClosed,
+          freshAfterReopen: Boolean(reopened?.startsWith("data:image/jpeg;") && reopened !== first),
+        };
+      } finally {
+        finish.resolve();
+        setReview(false);
+        registerEngine(previousEngine);
+        S.el.canvas = previousCanvas;
+        S.render = previousRender;
+      }
+    })()`);
+    assert.deepEqual(result, {
+      recentHit: true,
+      fallbackKept: true,
+      closed: [false, false],
+      capturesWhenClosed: 3,
+      freshAfterReopen: true,
+    });
+  }, 15000);
+
+  test("typing after New note keeps the first character in the text field", async () => {
+    await webview.evaluate(`document.querySelector('button[aria-label="New note"]').click()`);
+    await waitUntil(
+      `document.activeElement?.matches('textarea[name="note"]')`,
+      "Note textarea focused",
+    );
+    await webview.press("c");
+    await webview.press("h");
+    assert.equal(await webview.evaluate(`document.activeElement.value`), "ch");
+  });
+
+  test("keeps typed review feedback when the server rejects a stale fix", async () => {
+    const card = `document.querySelector('[data-note="n-check"]')`;
+    await waitUntil(`${card}?.querySelector('form')`, "Pending fix rating form");
+    await webview.evaluate(`${card}.querySelector('button[aria-label="8 out of 10"]').click()`);
+    await webview.evaluate(`${card}.querySelector('summary').click()`);
+    await webview.evaluate(
+      `${card}.querySelector('textarea[aria-label="Fix review details"]').focus()`,
+    );
+    await webview.press("x");
+    await webview.press("y");
+    const note = currentNotes.find(({ id }) => id === "n-check");
+    note.fixes.push({ what: "Published another fix", at: "2026-11-16T12:00:00.000Z" });
+    await webview.evaluate(`${card}.querySelector('button[aria-label="Send fix review"]').click()`);
+    await waitUntil(
+      `document.body.textContent.includes('Copy your text before closing')`,
+      "Stale review keeps a copyable draft",
+    );
+    assert.match(
+      await webview.evaluate(`document.body.innerText`),
+      /Copy your text before closing\.\s+xy/,
+    );
+    await webview.evaluate(
+      `document.querySelector('[aria-label="Notifications"] button[aria-label="Close"]')?.click()`,
+    );
+  });
+
+  test("AI self-scores use the same severity colors on cards and video markers", async () => {
+    const scoredNote = currentNotes.find(({ id }) => id === "n-check");
+    scoredNote.rating = 10;
+    const cases = [
+      [0, "destructive-text"],
+      [4, "destructive-text"],
+      [5, "warn-text"],
+      [8, "warn-text"],
+      [9, "ok-text"],
+      [10, "ok-text"],
+    ];
+    for (const [rating, color] of cases) {
+      scoredNote.fixes[0].rating = rating;
+      const actual = await webview.evaluate(`(async () => {
+        const studio = window.__DOM_TEST__;
+        const box = document.createElement('div');
+        const expected = document.createElement('span');
+        expected.style.color = 'var(--${color})';
+        box.append(expected);
+        document.body.append(box);
+        const previousPins = studio.S.el.pins;
+        const previousTime = studio.S.t;
+        try {
+          await studio.loadNotes();
+          await new Promise(requestAnimationFrame);
+          const scores = document.querySelector('[data-note="n-check"]');
+          const self = [...scores.querySelectorAll('strong')].find(
+            (item) => item.parentElement.textContent.includes('AI self-score')
+          );
+          studio.S.el.pins = box;
+          studio.S.t = 4;
+          studio.drawPins();
+          const stageScore = box.querySelector('.pin-frame > span > span');
+          return [
+            self?.textContent, self && getComputedStyle(self).color,
+            stageScore?.textContent, stageScore && getComputedStyle(stageScore).color,
+            getComputedStyle(expected).color,
+          ];
+        } finally {
+          studio.S.t = -1;
+          studio.drawPins();
+          studio.S.t = previousTime;
+          studio.S.el.pins = previousPins;
+          box.remove();
+        }
+      })()`);
+      const expected = actual[4];
+      assert.deepEqual(actual.slice(0, 4), [`${rating}/10`, expected, `${rating}/10`, expected]);
+    }
+  });
+
+  test("a note shows a static position within its own recorded video", async () => {
+    const note = currentNotes.find(({ id }) => id === "n-check");
+    note.t = 33;
+    note.compareVideo = {
+      path: "renders/span_30-85.mp4",
+      category: "render",
+      layout: "single",
+      startSec: 30,
+      duration: 55,
+    };
+    await webview.evaluate(`window.__DOM_TEST__.loadNotes()`);
+    const timeline = `document.querySelector('[data-note="n-check"] [aria-label="Video position 00:03.000 of 00:55.000"]')`;
+    await waitUntil(timeline, "recorded video position");
+    const position = await webview.evaluate(`(() => {
+      const track = ${timeline};
+      const width = track.getBoundingClientRect().width;
+      const mark = track.lastElementChild.getBoundingClientRect();
+      return {
+        fraction: (mark.left + mark.width / 2 - track.getBoundingClientRect().left) / width,
+        interactive: track.matches('button,input,[role="slider"],[tabindex]'),
+      };
+    })()`);
+    assert.ok(Math.abs(position.fraction - 3 / 55) < 0.01, JSON.stringify(position));
+    assert.equal(position.interactive, false);
+  });
+
+  test("Fixing shows a live timer and a completed fix shows its stored duration", async () => {
+    const note = currentNotes.find(({ id }) => id === "n-open");
+    const startedAt = new Date(Date.now() - 4500).toISOString();
+    Object.assign(note, { state: "fixing", claimedAt: startedAt });
+    const card = `document.querySelector('[data-note="n-open"]')`;
+    const timer = `${card}?.querySelector('[role="timer"]')`;
+    await webview.evaluate(`window.__DOM_TEST__.loadNotes()`);
+    await waitUntil(
+      `${timer} && ${card}.textContent.includes('Fixing')`,
+      "fixing status and timer",
+    );
+    const initial = await webview.evaluate(`${timer}.textContent`);
+    await waitUntil(
+      `${timer} && ${timer}.textContent !== ${JSON.stringify(initial)}`,
+      "timer tick",
+    );
+    await webview.evaluate(`document.querySelector('[data-status-filter="fixing"]').click()`);
+    await waitUntil(`${card} && !document.querySelector('[data-note="n-check"]')`, "Fixing filter");
+
+    delete note.claimedAt;
+    note.state = "check";
+    note.fixes = [
+      { at: new Date().toISOString(), what: "Fixed it", work: { startedAt, elapsedMs: 83000 } },
+    ];
+    await webview.evaluate(`window.__DOM_TEST__.loadNotes()`);
+    await webview.evaluate(`document.querySelector('[data-status-filter="check"]').click()`);
+    await waitUntil(
+      `${card}?.textContent.includes('1:23') && !${timer}`,
+      "stored finished duration",
+    );
+  });
 
   test("cramped docked Compose sets inert on NoteList, anchors to bottom, and restores focus on Escape", async () => {
     try {
@@ -1713,7 +1983,10 @@ describe("notes UI mounted Chrome DOM interactions", () => {
       "Needs work feedback visible inside Compose edit",
     );
     await webview.press("Escape");
-    await waitUntil(`window.__DOM_TEST__.get().composeState.status === "closed"`, "Escape closes Compose edit");
+    await waitUntil(
+      `window.__DOM_TEST__.get().composeState.status === "closed"`,
+      "Escape closes Compose edit",
+    );
   }, 15000);
 
   test("DialogContent font='md' propagates Inter font to RefSketch dialog title and restores focus", async () => {
@@ -1800,7 +2073,9 @@ describe("notes UI mounted Chrome DOM interactions", () => {
       assert.equal(parsedNarrow.openBtnOpacity, 1, "NoteOpenButton visible without hover");
 
       await webview.resize(1280, 800);
-      await webview.evaluate(`window.__DOM_TEST__.set({ noteView: "list", composeState: { status: "closed" } })`);
+      await webview.evaluate(
+        `window.__DOM_TEST__.set({ noteView: "list", composeState: { status: "closed" } })`,
+      );
       await waitUntil(
         `document.querySelector('[aria-label="Notes list"] [data-note] p > span')`,
         "Desktop List row rendered",
@@ -2066,6 +2341,16 @@ describe("notes UI mounted Chrome DOM interactions", () => {
     })()`,
       "the notice lives inside the reserved activity rail",
     );
+    const compactControlsFit = await webview.evaluate(`(() => {
+      const notice = document.querySelector('[aria-label="Studio activity"] [data-slot="toast"]');
+      const bounds = notice.getBoundingClientRect();
+      const controls = [...notice.querySelectorAll('[data-slot="toast-action"], [data-slot="toast-close"]')];
+      return controls.length === 2 && controls.every((control) => {
+        const rect = control.getBoundingClientRect();
+        return rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5;
+      });
+    })()`);
+    assert.equal(compactControlsFit, true, "The activity toast keeps both controls inside its card");
     await waitUntil(`${notesTab}.hasAttribute('data-ai-lit')`, "inactive Notes tab lights up");
     assert.deepEqual(
       await webview.evaluate(
@@ -2499,7 +2784,7 @@ describe("notes UI mounted Chrome DOM interactions", () => {
       await webview.resize(1280, 800);
       await webview.evaluate(`(async () => {
         const d = window.__DOM_TEST__;
-        const vec = (x, y, z) => ({ x, y, z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } });
+        const vec = (x, y, z) => new d.Vector3(x, y, z);
         window.__ORIG_S_STATE__ = {
           el: d.S.el,
           render: d.S.render,
@@ -2511,7 +2796,8 @@ describe("notes UI mounted Chrome DOM interactions", () => {
         canvas.height = 36;
         const g = canvas.getContext('2d');
         d.S.el = { ...d.S.el, canvas };
-        d.S.tools = { free: { on: false, p: vec(0, 2, 6), l: vec(0, 1, 0), fov: 50, roll: 0, wave: 0 } };
+        d.S.tools = { camera: new d.PerspectiveCamera(), look: vec(0, 1, 0),
+          free: { on: false, p: vec(0, 2, 6), l: vec(0, 1, 0), fov: 50, roll: 0, wave: 0 } };
         d.S.render = Object.assign(async () => {
           if (d.S.tools.free.p.x >= 10) {
             await new Promise((resolve) => {
@@ -2526,8 +2812,10 @@ describe("notes UI mounted Chrome DOM interactions", () => {
           g.fillStyle = '#10b981';
           g.fillRect(0, 0, 64, 36);
         }, { eases: {} });
+        d.S.render.renderFrame = d.S.render;
         d.registerEngine({
-          render: async (t, readFrame) => {
+          render: async (t, readFrame, recordedView) => {
+            if (recordedView !== undefined) return d.renderStudio(t, readFrame, recordedView);
             await d.S.render(t);
             readFrame?.();
           },
@@ -2599,7 +2887,7 @@ describe("notes UI mounted Chrome DOM interactions", () => {
     }
   }, 20000);
 
-  test("Stage-anchored compose hides sidebar dock while Approve and Delete play inert non-duplicate exit transitions", async () => {
+  test("Stage-anchored compose hides sidebar dock while rating and deleting play inert non-duplicate exit transitions", async () => {
     await webview.evaluate(`window.__DOM_TEST__.set({
       composeState: {
         status: "create-editing",
@@ -2633,36 +2921,52 @@ describe("notes UI mounted Chrome DOM interactions", () => {
 
     await webview.evaluate(`window.__DOM_TEST__.set({ noteView: "cards", noteStatus: "check" })`);
     await waitUntil(
-      `document.querySelector('button[aria-label="Approve note #1 at 00:04.000"]')`,
-      "Approve button visible in Cards To check",
+      `document.querySelector('[data-note="n-check"] button[aria-label="9 out of 10"]')`,
+      "Rating visible in Cards To check",
     );
     await webview.evaluate(
-      `document.querySelector('button[aria-label="Approve note #1 at 00:04.000"]').click()`,
+      `document.querySelector('[data-note="n-check"] button[aria-label="9 out of 10"]').click()`,
     );
-    await waitUntil(
-      `document.querySelector('[data-exiting-note="n-check"]')`,
-      "Approve starts NoteExitSlot transition",
+    assert.equal(
+      await webview.evaluate(`window.__DOM_TEST__.get().notes.find(n => n.id === 'n-check').state`),
+      "check",
+      "Selecting a score does not send it",
     );
-    const approveGhost = JSON.parse(
-      await webview.evaluate(`JSON.stringify((() => {
-        const ghost = document.querySelector('[data-exiting-note="n-check"]');
-        return {
-          inert: ghost?.inert === true,
-          ariaHidden: ghost?.getAttribute('aria-hidden'),
-          duplicateLiveAttr: Boolean(ghost?.querySelector('[data-note="n-check"]')),
-          liveCheckCards: document.querySelectorAll('[data-note="n-check"]').length,
-        };
-      })())`),
+    const captureExit = (id, trigger) => webview.evaluate(`new Promise((resolve, reject) => {
+      const live = '[data-note="${id}"]';
+      const observer = new MutationObserver(() => {
+        const ghost = document.querySelector('[data-exiting-note="${id}"]');
+        if (!ghost) return;
+        observer.disconnect();
+        clearTimeout(timeout);
+        resolve({
+          inert: ghost.inert === true,
+          ariaHidden: ghost.getAttribute('aria-hidden'),
+          duplicateLiveAttr: Boolean(ghost.querySelector(live)),
+          liveCards: document.querySelectorAll(live).length,
+        });
+      });
+      const timeout = setTimeout(() => {
+        observer.disconnect();
+        reject(new Error('Note ${id} did not start its exit transition'));
+      }, 5000);
+      observer.observe(document.querySelector('[aria-label="Notes"]'), { childList: true, subtree: true });
+      document.querySelector(live).querySelector(${JSON.stringify(trigger)}).click();
+    })`);
+    const ratedExit = await captureExit(
+      "n-check",
+      'button[aria-label="Send fix review"]',
     );
-    assert.deepEqual(approveGhost, {
+    const expectedExit = {
       inert: true,
       ariaHidden: "true",
       duplicateLiveAttr: false,
-      liveCheckCards: 0,
-    });
+      liveCards: 0,
+    };
+    assert.deepEqual(ratedExit, expectedExit);
     await waitUntil(
       `!document.querySelector('[data-exiting-note="n-check"]')`,
-      "Approve exit slot unmounts after WAAPI exit completes",
+      "Rated fix exit slot unmounts after WAAPI exit completes",
     );
 
     await webview.evaluate(`window.__DOM_TEST__.set({ noteStatus: "open" })`);
@@ -2670,18 +2974,8 @@ describe("notes UI mounted Chrome DOM interactions", () => {
       `document.querySelector('[data-note="n-open"] button[aria-label^="Delete note"]')`,
       "Delete button visible on open card",
     );
-    await webview.evaluate(
-      `document.querySelector('[data-note="n-open"] button[aria-label^="Delete note"]').click()`,
-    );
-    await waitUntil(
-      `document.querySelector('[data-exiting-note="n-open"]')`,
-      "Delete starts NoteExitSlot transition",
-    );
-    assert.equal(
-      await webview.evaluate(`document.querySelectorAll('[data-note="n-open"]').length`),
-      0,
-      "Live data-note cleared immediately while ghost animates out",
-    );
+    const deletedExit = await captureExit("n-open", 'button[aria-label^="Delete note"]');
+    assert.deepEqual(deletedExit, expectedExit);
     await waitUntil(
       `!document.querySelector('[data-exiting-note="n-open"]')`,
       "Delete exit slot unmounts cleanly after exit completes",

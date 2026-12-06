@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  buildClipAlternativeOrder,
   buildKitRows,
+  buildLibraryVoteRows,
   buildPopularPool,
+  collectAvailableTags,
   computeCategoryCounts,
+  countCustomViewRows,
+  groupKitRows,
   inferClipKitCategory,
+  inferLibraryKitCategory,
   isKitHotkeyBlockedTarget,
+  isKitRowDragStartTarget,
   isSoundKitModalFallbackTarget,
   nextFocusAfterTriage,
   notePlaceholderForCategory,
@@ -112,7 +119,6 @@ const KIT_STATE = {
       id: "whoosh-v2-core",
       category: "whoosh",
       status: "core",
-      tier: 1,
       tags: ["tight", "whip"],
       note: "go-to camera whip",
       elo: 1450,
@@ -468,7 +474,46 @@ describe("buildKitRows and computeCategoryCounts", () => {
     expect(coreRows[0]?.variantIds).toEqual(["whoosh-v2-core", "whoosh-v1-raw"]);
   });
 
-  test("core tab enforces independent tie-breakers: tier > elo > picks > id, and flags missing library items", () => {
+  test("a grouped Popular Pool card uses the already starred variant", () => {
+    const rows = buildKitRows({
+      library: [
+        {
+          name: "card-fan-1",
+          title: "Card Fan",
+          family: "card-fan",
+          variant: 1,
+          seconds: 1,
+          kind: "sfx",
+          category: "foley",
+          source: "mixkit",
+        },
+        {
+          name: "card-fan-2",
+          title: "Card Fan",
+          family: "card-fan",
+          variant: 2,
+          seconds: 1,
+          kind: "sfx",
+          category: "foley",
+          source: "mixkit",
+        },
+      ],
+      kitState: { version: 1, items: {}, abSlots: [], decisions: [] },
+      tab: "popular",
+      category: "all",
+      query: "",
+      tag: "",
+      poolScope: "all",
+      includeMc: false,
+      narrationName: null,
+      favoriteIds: new Set(["card-fan-2"]),
+    });
+    expect(rows.map(({ id, favoriteId }) => [id, favoriteId])).toEqual([
+      ["card-fan-1", "card-fan-2"],
+    ]);
+  });
+
+  test("core tab orders Favorites before Elo, picks and ID, and flags missing library items", () => {
     const core = buildKitRows({
       library: LIBRARY,
       kitState: KIT_STATE,
@@ -478,6 +523,7 @@ describe("buildKitRows and computeCategoryCounts", () => {
       tag: "",
       includeMc: false,
       narrationName: null,
+      favoriteIds: new Set(["whoosh-v2-core"]),
     });
     expect(core.map((r) => r.id)).toEqual([
       "whoosh-v2-core",
@@ -654,5 +700,460 @@ describe("triage navigation, A/B slots, category metadata, and keyboard guards",
     expect(isSoundKitModalFallbackTarget(withMatch(["input"]))).toBe(false);
     expect(isSoundKitModalFallbackTarget(withMatch(["textarea"]))).toBe(false);
     expect(isSoundKitModalFallbackTarget(withMatch(["contenteditable"]))).toBe(false);
+  });
+
+  test("inferLibraryKitCategory maps Minecraft and library categories cleanly with fallbacks", () => {
+    expect(
+      inferLibraryKitCategory(
+        { name: "mc-cave-ambience", kind: "mc", category: "ambience", seconds: 8 },
+        "mc",
+      ),
+    ).toBe("ambience");
+    expect(
+      inferLibraryKitCategory(
+        { name: "mc-sword-sweep", kind: "mc", category: "combat", seconds: 0.4 },
+        "mc",
+      ),
+    ).toBe("impact");
+    expect(
+      inferLibraryKitCategory(
+        { name: "mc-beacon-activate", kind: "mc", category: "magic", seconds: 1.2 },
+        "mc",
+      ),
+    ).toBe("pop-ui");
+    expect(
+      inferLibraryKitCategory(
+        { name: "mc-allay-death", kind: "mc", category: "mobs", seconds: 2.1 },
+        "mc",
+      ),
+    ).toBe("foley-core");
+    expect(
+      inferLibraryKitCategory(
+        { name: "bgm-chill-01", kind: "bgm", category: "electronic", seconds: 120 },
+        "bgm",
+      ),
+    ).toBe("bgm");
+  });
+
+  test("buildLibraryVoteRows preserves shuffled/input order for active sounds and sinks passed and banned items to the bottom", () => {
+    const mcAllay = {
+      name: "mc-allay-death-1",
+      title: "Allay · Death",
+      kind: "mc",
+      category: "mobs",
+      source: "minecraft",
+      seconds: 3,
+      family: "mc-allay-death",
+      variant: 1,
+    };
+    const mcAllay2 = {
+      ...mcAllay,
+      name: "mc-allay-death-2",
+      variant: 2,
+    };
+    const mcZombie = {
+      name: "mc-zombie-hurt",
+      title: "Zombie · Hurt",
+      kind: "mc",
+      category: "mobs",
+      source: "minecraft",
+      seconds: 1,
+    };
+    const mcBeacon = {
+      name: "mc-beacon-power",
+      title: "Beacon · Power",
+      kind: "mc",
+      category: "magic",
+      source: "minecraft",
+      seconds: 2,
+    };
+    const mcBat = {
+      name: "mc-bat-idle",
+      title: "Bat · Idle",
+      kind: "mc",
+      category: "mobs",
+      source: "minecraft",
+      seconds: 1.5,
+    };
+    const groups = [
+      { key: "name:mc-zombie-hurt", primary: mcZombie, variants: [mcZombie] },
+      { key: "family:mc-allay-death", primary: mcAllay, variants: [mcAllay, mcAllay2] },
+      { key: "name:mc-beacon-power", primary: mcBeacon, variants: [mcBeacon] },
+      { key: "name:mc-bat-idle", primary: mcBat, variants: [mcBat] },
+    ];
+    const kitState = {
+      version: 1,
+      abSlots: ["mc-beacon-power"],
+      decisions: [],
+      items: {
+        "mc-allay-death-1": {
+          id: "mc-allay-death-1",
+          category: "foley-core",
+          status: "pass",
+          tier: 0,
+          tags: [],
+          note: "",
+          elo: 1500,
+          wins: 0,
+          losses: 0,
+          picks: 0,
+          addedBy: "human",
+          updatedAt: "2026-12-01T10:00:00Z",
+        },
+        "mc-zombie-hurt": {
+          id: "mc-zombie-hurt",
+          category: "foley-core",
+          status: "ban",
+          tier: 0,
+          tags: [],
+          note: "",
+          elo: 1500,
+          wins: 0,
+          losses: 0,
+          picks: 0,
+          addedBy: "human",
+          updatedAt: "2026-12-01T10:01:00Z",
+        },
+        "mc-beacon-power": {
+          id: "mc-beacon-power",
+          category: "pop-ui",
+          status: "core",
+          tier: 1,
+          tags: ["sparkle"],
+          note: "nice",
+          elo: 1550,
+          wins: 1,
+          losses: 0,
+          picks: 2,
+          addedBy: "human",
+          updatedAt: "2026-12-01T09:00:00Z",
+        },
+      },
+    };
+
+    const rows = buildLibraryVoteRows({
+      groups,
+      kitState,
+      kindOf: (x) => x.kind ?? "sfx",
+      favoriteIds: new Set(["mc-allay-death-2"]),
+    });
+
+    expect(rows.map((r) => r.id)).toEqual([
+      "mc-beacon-power",
+      "mc-bat-idle",
+      "mc-allay-death-1",
+      "mc-zombie-hurt",
+    ]);
+    expect(rows[0]?.status).toBe("core");
+    expect(rows[0]?.abIndex).toBe(0);
+    expect(rows[1]?.status).toBeNull();
+    expect(rows[1]?.category).toBe("foley-core");
+    expect(rows[2]?.status).toBe("pass");
+    expect(rows[2]?.variantCount).toBe(2);
+    expect(rows[2]?.favoriteId).toBe("mc-allay-death-2");
+    expect(rows[3]?.status).toBe("ban");
+  });
+
+  test("isKitRowDragStartTarget allows card body and row title focus button while blocking action controls", () => {
+    const fakeTarget = (matches) => ({
+      closest: (sel) => (matches.some((m) => sel.includes(m)) ? {} : null),
+    });
+
+    expect(isKitRowDragStartTarget(null)).toBe(false);
+    expect(isKitRowDragStartTarget(fakeTarget([]))).toBe(true);
+    expect(isKitRowDragStartTarget(fakeTarget(["button", "data-kit-row-focus"]))).toBe(true);
+    expect(isKitRowDragStartTarget(fakeTarget(["button"]))).toBe(false);
+    expect(isKitRowDragStartTarget(fakeTarget(["input"]))).toBe(false);
+    expect(isKitRowDragStartTarget(fakeTarget(["textarea"]))).toBe(false);
+    expect(isKitRowDragStartTarget(fakeTarget(["menuitem"]))).toBe(false);
+    expect(isKitRowDragStartTarget(fakeTarget(["slider"]))).toBe(false);
+  });
+
+  test("core tab sorts higher star ratings first (5 down to 0) ahead of Favorites and Elo", () => {
+    const ratedState = {
+      version: 1,
+      abSlots: [],
+      decisions: [],
+      items: {
+        "whoosh-v1-raw": {
+          id: "whoosh-v1-raw",
+          category: "whoosh",
+          status: "core",
+          tags: [],
+          note: "",
+          rating: 2,
+          elo: 1800,
+          wins: 5,
+          losses: 0,
+          picks: 10,
+          addedBy: "human",
+          updatedAt: "2026-12-01T10:00:00Z",
+        },
+        "whoosh-v2-core": {
+          id: "whoosh-v2-core",
+          category: "whoosh",
+          status: "core",
+          tags: [],
+          note: "",
+          rating: 5,
+          elo: 1500,
+          wins: 0,
+          losses: 0,
+          picks: 0,
+          addedBy: "human",
+          updatedAt: "2026-12-01T10:00:00Z",
+        },
+        "pop-clean-click": {
+          id: "pop-clean-click",
+          category: "pop-ui",
+          status: "core",
+          tags: [],
+          note: "",
+          rating: 4,
+          elo: 1500,
+          wins: 0,
+          losses: 0,
+          picks: 0,
+          addedBy: "human",
+          updatedAt: "2026-12-01T10:00:00Z",
+        },
+      },
+    };
+
+    const rows = buildKitRows({
+      library: LIBRARY,
+      kitState: ratedState,
+      tab: "core",
+      category: "all",
+      query: "",
+      tag: "",
+      includeMc: false,
+      narrationName: "narration-guide",
+      favoriteIds: new Set(["whoosh-v1-raw"]),
+    });
+
+    expect(rows.map((r) => [r.id, r.rating])).toEqual([
+      ["whoosh-v2-core", 5],
+      ["pop-clean-click", 4],
+      ["whoosh-v1-raw", 2],
+    ]);
+  });
+
+  test("buildClipAlternativeOrder supports unlimited options, dedupes, and keeps slot order stable across switches", () => {
+    const ten = Array.from({ length: 10 }, (_, idx) => `whoosh-${idx + 1}`);
+    const initial = buildClipAlternativeOrder(ten[0], [ten[0], ...ten.slice(1), ten[3]]);
+    expect(initial).toEqual(ten);
+
+    const switched = buildClipAlternativeOrder(
+      ten[4],
+      ten.filter((id) => id !== ten[4]),
+      initial,
+    );
+    expect(switched).toEqual(ten);
+
+    const trimmedAndAdded = buildClipAlternativeOrder(
+      ten[4],
+      ["whoosh-1", "whoosh-11"],
+      switched,
+    );
+    expect(trimmedAndAdded).toEqual(["whoosh-1", "whoosh-5", "whoosh-11"]);
+  });
+
+  test("displayName rename, custom multi-tag search, sortBy modes, groupKitRows, countCustomViewRows, and collectAvailableTags", () => {
+    const richState = {
+      version: 1,
+      abSlots: [],
+      decisions: [],
+      customViews: [
+        {
+          id: "view-signature",
+          name: "Signature Moves",
+          icon: "🌪️",
+          scope: "core",
+          tags: ["zack-cut"],
+          categories: [],
+          sources: [],
+          minRating: 4,
+          groupMode: "none",
+          sortBy: "stars-desc",
+          createdAt: "2026-12-01T00:00:00Z",
+          updatedAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+      items: {
+        "whoosh-v2-core": {
+          id: "whoosh-v2-core",
+          displayName: "Zack Hero Whip",
+          category: "whoosh",
+          status: "core",
+          rating: 5,
+          tags: ["zack-cut", "transition"],
+          note: "opener",
+          elo: 1520,
+          wins: 2,
+          losses: 0,
+          picks: 12,
+          lastUsedAt: "2026-12-02T01:00:00Z",
+          addedBy: "human",
+          updatedAt: "2026-12-02T01:00:00Z",
+        },
+        "pop-clean-click": {
+          id: "pop-clean-click",
+          displayName: "",
+          category: "pop-ui",
+          status: "core",
+          rating: 2,
+          tags: ["badge"],
+          note: "note mentions zack hero whip",
+          elo: 1700,
+          wins: 5,
+          losses: 0,
+          picks: 3,
+          lastUsedAt: "2026-12-01T01:00:00Z",
+          addedBy: "human",
+          updatedAt: "2026-12-01T01:00:00Z",
+        },
+        "bgm-tense-pulse": {
+          id: "bgm-tense-pulse",
+          displayName: "Alpha Bed",
+          category: "bgm",
+          status: "core",
+          rating: 4,
+          tags: [],
+          note: "",
+          elo: 1480,
+          wins: 0,
+          losses: 0,
+          picks: 20,
+          lastUsedAt: "2026-12-02T05:00:00Z",
+          addedBy: "human",
+          updatedAt: "2026-12-02T05:00:00Z",
+        },
+      },
+    };
+
+    const renamedSearch = buildKitRows({
+      library: LIBRARY,
+      kitState: richState,
+      tab: "core",
+      category: "all",
+      query: "Zack Hero Whip",
+      tag: "",
+      includeMc: false,
+      narrationName: null,
+    });
+    expect(renamedSearch[0].id).toBe("whoosh-v2-core");
+    expect(renamedSearch[0].title).toBe("Zack Hero Whip");
+    expect(renamedSearch[0].displayName).toBe("Zack Hero Whip");
+    expect(renamedSearch[0].originalTitle).toBe("Fast Air Whoosh 2");
+
+    const originalSearch = buildKitRows({
+      library: LIBRARY,
+      kitState: richState,
+      tab: "core",
+      category: "all",
+      query: "Fast Air Whoosh",
+      tag: "",
+      includeMc: false,
+      narrationName: null,
+    });
+    expect(originalSearch.map((r) => r.id)).toEqual(["whoosh-v2-core"]);
+
+    const tagSearch = buildKitRows({
+      library: LIBRARY,
+      kitState: richState,
+      tab: "core",
+      category: "all",
+      query: "zack-cut",
+      tag: "",
+      includeMc: false,
+      narrationName: null,
+    });
+    expect(tagSearch.map((r) => r.id)).toEqual(["whoosh-v2-core"]);
+
+    const baseOpts = {
+      library: LIBRARY,
+      kitState: richState,
+      tab: "core",
+      category: "all",
+      query: "",
+      tag: "",
+      includeMc: false,
+      narrationName: null,
+    };
+    expect(buildKitRows({ ...baseOpts, sortBy: "stars-desc" }).map((r) => r.id)).toEqual([
+      "whoosh-v2-core",
+      "bgm-tense-pulse",
+      "pop-clean-click",
+    ]);
+    expect(buildKitRows({ ...baseOpts, sortBy: "stars-asc" }).map((r) => r.id)).toEqual([
+      "pop-clean-click",
+      "bgm-tense-pulse",
+      "whoosh-v2-core",
+    ]);
+    expect(buildKitRows({ ...baseOpts, sortBy: "name-asc" }).map((r) => r.id)).toEqual([
+      "bgm-tense-pulse",
+      "pop-clean-click",
+      "whoosh-v2-core",
+    ]);
+    expect(buildKitRows({ ...baseOpts, sortBy: "used" }).map((r) => r.id)).toEqual([
+      "bgm-tense-pulse",
+      "whoosh-v2-core",
+      "pop-clean-click",
+    ]);
+    expect(buildKitRows({ ...baseOpts, sortBy: "elo" }).map((r) => r.id)).toEqual([
+      "pop-clean-click",
+      "whoosh-v2-core",
+      "bgm-tense-pulse",
+    ]);
+
+    const coreRows = buildKitRows(baseOpts);
+    const flatGroups = groupKitRows(coreRows, { mode: "none" });
+    expect(flatGroups.length).toBe(1);
+    expect(flatGroups[0].rows.length).toBe(3);
+
+    const selectedVsOther = groupKitRows(coreRows, {
+      mode: "selected-vs-other",
+      selectedTags: ["transition"],
+      selectedCategories: ["whoosh"],
+    });
+    expect(selectedVsOther.map((g) => [g.key, g.label, g.isOther ?? false, g.rows.map((r) => r.id)])).toEqual([
+      ["__selected__", "Whoosh + Transition", false, ["whoosh-v2-core"]],
+      ["__other__", "Other", true, ["bgm-tense-pulse", "pop-clean-click"]],
+    ]);
+
+    const byTag = groupKitRows(coreRows, { mode: "by-tag" });
+    expect(byTag.map((g) => [g.label, g.isOther ?? false, g.rows.map((r) => r.id)])).toEqual([
+      ["Badge", false, ["pop-clean-click"]],
+      ["Zack Cut", false, ["whoosh-v2-core"]],
+      ["Other", true, ["bgm-tense-pulse"]],
+    ]);
+
+    const byCat = groupKitRows(coreRows, { mode: "by-category" });
+    expect(byCat.map((g) => [g.label, g.rows.map((r) => r.id)])).toEqual([
+      ["BGM", ["bgm-tense-pulse"]],
+      ["Whoosh", ["whoosh-v2-core"]],
+      ["Pop & UI", ["pop-clean-click"]],
+    ]);
+
+    const strictView = richState.customViews[0];
+    expect(countCustomViewRows(strictView, LIBRARY, richState)).toBe(1);
+
+    const focusView = {
+      ...strictView,
+      id: "view-focus",
+      minRating: 0,
+      groupMode: "selected-vs-other",
+    };
+    expect(countCustomViewRows(focusView, LIBRARY, richState)).toBe(3);
+
+    const availableTags = collectAvailableTags(richState, LIBRARY);
+    expect(availableTags).toContain("zack-cut");
+    expect(availableTags).toContain("badge");
+    expect(availableTags).toContain("whoosh");
+    expect(availableTags).toContain("animal");
+    expect(availableTags).not.toContain("short");
+    expect(availableTags).not.toContain("medium");
+    expect(availableTags).not.toContain("long");
   });
 });

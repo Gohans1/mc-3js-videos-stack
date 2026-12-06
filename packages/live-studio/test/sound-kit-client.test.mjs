@@ -211,6 +211,7 @@ describe("createSoundKitController live video preview and restore safety", () =>
     expect(h.getLanes().beds[0].try).toBeUndefined();
     expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
     expect(h.controller.getSnapshot().videoPreview.originalClipName).toBe("bgm-orig");
+    expect(h.controller.getSnapshot().videoPreview.originalClipTry).toEqual(["alt-1"]);
     expect(h.controller.getSnapshot().videoPreviewPendingId).toBeNull();
     expect(h.getPlaying()).toBe(true);
 

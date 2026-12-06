@@ -18,6 +18,8 @@ __pycache__/
 # Built from the vault's mod jars by bun run link (mc-assets/pick.py): their licences, not ours to republish
 /assets/public/picked.zip
 voice/takes/*.mp3
+!voice/takes/float-valve-narrator.mp3
+!voice/takes/float-valve-alex.mp3
 voice/takes/*.wav
 voice/takes/.request_ids.json
 voice/try/

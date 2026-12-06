@@ -267,6 +267,28 @@ test("tailscaleHostsForPort, isKnownHost, and isStudioProcessCmdline validate ho
   assert.equal(isStudioProcessCmdline("notepad.exe", 4321), false);
 });
 
+test("Studio process matching preserves apostrophes, explicit arguments and the expected port", () => {
+  for (const folder of ["O'Brien", "D'Artagnan", "O'Brien Studio"]) {
+    const executable = `C:\\Users\\${folder}\\bun.exe`;
+    const script = `C:\\Users\\${folder}\\films\\live.mjs`;
+    for (const port of [4321, 5432, 63000]) {
+      for (const prefix of [[], ["run"]]) {
+        const flags = [String(port), "--lan"];
+        const windows = [`"${executable}"`, ...prefix, `"${script}"`, ...flags].join(" ");
+        const linux = ["/usr/bin/bun", ...prefix, `/home/${folder}/my films/live.mjs`, ...flags];
+        const commands = [windows, linux];
+        if (!folder.includes(" ")) commands.push([executable, ...prefix, script, ...flags].join(" "));
+        for (const command of commands) {
+          assert.equal(isStudioProcessCmdline(command, port), true);
+          assert.equal(isStudioProcessCmdline(command, port + 1), false);
+          const status = Array.isArray(command) ? [...command, "--status"] : `${command} --status`;
+          assert.equal(isStudioProcessCmdline(status, port), false);
+        }
+      }
+    }
+  }
+});
+
 test("live.mjs --detach, --status, dynamic .live_hosts over HTTP, and --stop work end-to-end safely", async (t) => {
   const dir = makeTempDemoFilm("live-detach-");
   const otherDir = makeTempDemoFilm("live-other-");

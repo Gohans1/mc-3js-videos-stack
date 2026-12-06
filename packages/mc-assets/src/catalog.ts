@@ -974,6 +974,17 @@ export function scanVaultMobs(vaultRoot: string): McAssetItem[] {
     .filter((f) => typeof f === "string" && f.endsWith(".json"))
     .map((f) => {
       const rel = f.replaceAll("\\", "/").slice(0, -5);
+      let brokenReason: string | undefined;
+      const file = join(modelsDir, f);
+      if (existsSync(file)) {
+        try {
+          const { layers } = JSON.parse(readFileSync(file, "utf8"));
+          if (layers && !Object.hasOwn(layers, "main"))
+            brokenReason = "auxiliary entity model with no main render layer";
+        } catch {
+          brokenReason = "could not read entity model JSON";
+        }
+      }
       let clips: MobClipInfo[] = [];
       const animPath = join(animDir, `${rel}.json`);
       if (existsSync(animPath)) {
@@ -998,7 +1009,8 @@ export function scanVaultMobs(vaultRoot: string): McAssetItem[] {
         edition: "vanilla" as const,
         type: "mob" as const,
         license: "minecraft",
-        renderable: true,
+        renderable: !brokenReason,
+        ...(brokenReason && { brokenReason }),
         ...(clips.length ? { clips } : {}),
       };
     });

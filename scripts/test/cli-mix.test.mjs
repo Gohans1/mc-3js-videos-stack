@@ -127,17 +127,31 @@ const setupFilm = (t, prefix, files = {}) => {
 const runMix = (cwd, args = [], input) =>
   spawnSync("python", [MIX, ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
 
+test("mix reads film JSON saved with a Windows UTF-8 BOM", (t) => {
+  const withBom = (data) => `\uFEFF${JSON.stringify(data)}`;
+  const dir = setupFilm(t, "mix-bom-", {
+    pkg: withBom({ "live-studio": { timingTimeline: "src/timeline/timing.json" } }),
+    edit: withBom({ end: 1 }),
+    audio: withBom({ beds: [], sfx: [{ name: "note", at: 0, gain: 0 }] }),
+    timing: withBom({}),
+  });
+  makeWav(join(dir, "sound/sfx/note.wav"));
+  const result = runMix(dir, ["--raw", "sound/out.wav"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(join(dir, "sound/out.wav")).subarray(0, 4).toString(), "RIFF");
+});
+
 test("match-ref rejects a reversed cue window before loading an audio model or writing reports", (t) => {
   const dir = setupFilm(t, "match-ref-invalid-");
   makeWav(join(dir, "sound/sfx/ref.wav"));
   makeWav(join(dir, "sound/sfx/candidate.wav"));
   writeFileSync(
     join(dir, "match.json"),
-    JSON.stringify({
+    `\uFEFF${JSON.stringify({
       reference: "sound/sfx/ref.wav",
       pools: { clicks: ["sound/sfx/candidate.wav"] },
       cues: [{ id: "click", pool: "clicks", from: 0.4, to: 0.2, at: 1 }],
-    }),
+    })}`,
   );
   const result = runMix(dir, ["match-ref", "match.json"]);
   assert.equal(result.status, 2, result.stdout + result.stderr);
@@ -992,6 +1006,32 @@ test("muxes silent video into renders/draft.mp4 and renders/final.mp4, creates r
     );
   }
   assert.equal(srv.events.at(-1).level, "ok");
+});
+
+test("mix renders dense gain automation and preserves the difference between keyframe volumes", (t) => {
+  const dir = setupFilm(t, "mix-dense-gain-", {
+    audio: {
+      voice: false,
+      beds: [],
+      sfx: [
+        {
+          name: "tone",
+          at: 0,
+          length: 1.5,
+          gain: 0,
+          gainKeys: Array.from({ length: 140 }, (_, i) => ({
+            t: i / 100,
+            gain: i % 2 === 0 ? 0 : -18,
+          })),
+        },
+      ],
+    },
+  });
+  makeWav(join(dir, "sound/sfx/tone.wav"), { freq: 800, dur: 1.5 });
+  const result = runMix(dir, ["--raw", "sound/out.wav"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const samples = readSamples(join(dir, "sound/out.wav"));
+  assert.ok(sliceRms(samples, 0.999, 1.001) > 4 * sliceRms(samples, 1.009, 1.011));
 });
 
 test("renders timing freeze, muted track, choices, gainKeys step, and --live-lanes", (t) => {

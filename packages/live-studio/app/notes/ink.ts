@@ -63,7 +63,7 @@ export const clearInk = () => {
 let resetActiveInk = () => {};
 export const setInk = (tool: InkKind | null) => {
   if (tool && get().compareVideoMode && (!activeCompareVideo() || get().compareVideo.status === "error")) {
-    say("Load a compare video or switch to Live 3D (V) before drawing", 3500);
+    say("Load a compare video or click Compare to return to Live 3D before drawing", 3500);
     return;
   }
   if (!tool) resetActiveInk();
@@ -73,7 +73,9 @@ export const setInk = (tool: InkKind | null) => {
 };
 compareHooks.clearInk = () => setInk(null);
 
-export const INK_KEYS: InkKind[] = ["pen", "arrow", "box", "path"];
+export const INK_KEYS: Partial<Record<string, InkKind>> = { 2: "arrow", 3: "box", 4: "path" };
+export const inkShortcut = (tool: InkKind) =>
+  Object.keys(INK_KEYS).find((key) => INK_KEYS[key] === tool);
 export const toolsOpen = (s: {
   ink: InkKind | null;
   composeState: NoteComposeState;

@@ -357,6 +357,7 @@ test("velocity and text timelines welcome Cinetic accents, annotation shapes, vo
     items: [
       {
         kind: "text",
+        preset: null,
         from: 0,
         to: 3,
         text: "ACT I",
@@ -373,13 +374,13 @@ test("velocity and text timelines welcome Cinetic accents, annotation shapes, vo
   assert.equal(TextTimeline.safeParse({ items: [{ kind: "", from: 0, to: 2 }] }).success, false);
   assert.equal(
     TextTimeline.safeParse({
-      items: [{ kind: "text", from: 0, to: 2, in: { fx: "inkIn", stagger: 1.4 } }],
+      items: [{ kind: "text", preset: null, from: 0, to: 2, in: { fx: "inkIn", stagger: 1.4 } }],
     }).success,
     false,
   );
   const held = (hold) =>
     TextTimeline.safeParse({
-      items: [{ kind: "text", from: 0, to: 2, in: { fx: "counter", len: 1, hold } }],
+      items: [{ kind: "text", preset: null, from: 0, to: 2, in: { fx: "counter", len: 1, hold } }],
     }).success;
   assert.equal(held(2), true);
   assert.equal(held(0), false);
@@ -782,6 +783,12 @@ test("checkFilm resolves object-labeled focus targets via findTarget and reports
     checkFilm(film(), draw({ scene: sceneObj, objects: [[chest, "Chest"]] }), [camKey]),
     [],
   );
+  assert.deepEqual(
+    checkFilm(film(), draw({ scene: sceneObj, objects: [chest] }), [
+      { ...camKey, focus: "ChestNode" },
+    ]),
+    [],
+  );
   assert.match(
     checkFilm(
       film(),
@@ -856,22 +863,29 @@ test("SoundTimeline beds and sfx accept optional boolean muted and reject non-bo
   );
 });
 
-test("TextTimeline accepts document preset/defaults, inherited kind, stroke join/miterLimit, weight, shadow object, and safeArea overrides", () => {
+test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles while allowing layout tweaks and preset: null non-subtitle graphics", () => {
   assert.equal(
     TextTimeline.safeParse({
       preset: "zack-d-films",
-      defaults: { color: "#FFFFFF" },
+      defaults: { y: 0.762 },
       items: [
+        { from: 0, to: 1.5, text: "it was strange", x: 0.48, size: 72, safeArea: { bottom: 0.18 } },
+        { from: 1.5, to: 2.5, text: "edge", safeArea: false },
         {
-          from: 0,
-          to: 1.5,
-          text: "it was strange",
+          kind: "text",
+          preset: null,
+          from: 2.5,
+          to: 4.0,
+          text: "FLOAT ARM",
+          at: [1, 2, 3],
+          font: "mono",
           weight: 700,
           stroke: { color: "#000000", width: 4, join: "miter", miterLimit: 4 },
           shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
-          safeArea: { bottom: 0.18 },
+          background: { color: "#142939", opacity: 0.84 },
         },
-        { from: 1.5, to: 2.5, text: "edge", safeArea: false, shadow: false, stroke: null },
+        { kind: "text", preset: null, from: 4.0, to: 5.0, text: "MISSING", shadow: false, stroke: null },
+        { kind: "arrow", from: 4.0, to: 5.0, color: "#ffdc53" },
       ],
     }).success,
     true,
@@ -884,9 +898,59 @@ test("TextTimeline accepts document preset/defaults, inherited kind, stroke join
   );
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
-      items: [{ from: 0, to: 1, text: "bad join", stroke: { join: "sharp" } }],
+      items: [{ kind: "text", from: 0, to: 1, text: "un-preset subtitle", font: "dm-sans", size: 78 }],
     }).success,
     false,
+  );
+  for (const bad of ["clean-caption", "doc-lower-third", "my-custom-sub"]) {
+    assert.equal(
+      TextTimeline.safeParse({ preset: bad, items: [{ from: 0, to: 1, text: "hi" }] }).success,
+      false,
+    );
+    assert.equal(
+      TextTimeline.safeParse({
+        items: [{ kind: "text", preset: bad, from: 0, to: 1, text: "hi" }],
+      }).success,
+      false,
+    );
+  }
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      defaults: { color: "#FFEEAA" },
+      items: [{ from: 0, to: 1, text: "hi" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      items: [{ from: 0, to: 1, text: "hi", font: "manrope" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      items: [{ from: 0, to: 1, text: "hi", stroke: { color: "#111", width: 9 } }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [
+        { kind: "text", preset: null, from: 0, to: 1, text: "bad join", stroke: { join: "sharp" } },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      items: [
+        { kind: "text", from: 0, to: 1, text: "3D label", at: [0, 1, 2], font: "mono" },
+        { kind: "text", from: 0, to: 1, text: "decor", read: false, font: "mono" },
+      ],
+    }).success,
+    true,
   );
 });

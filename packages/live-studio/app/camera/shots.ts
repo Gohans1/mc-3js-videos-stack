@@ -17,11 +17,14 @@ import { refreshTimes } from "../timeline/timeline";
 import type { ShotHit } from "./shot-hits";
 import { transitionOf, transitionSpan } from "./transitions";
 
+export const SHOT_NAME_ID = "shot-name";
+
 type AxisPoint = [number, number, number];
 export type ContinuityAxis = [AxisPoint, AxisPoint];
 
 export interface ShotRow {
   id?: string;
+  stageId?: string;
   t: number;
   cameraClock?: "scene" | "output";
   camera?: CameraRig;

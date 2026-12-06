@@ -29,6 +29,7 @@ export const useStoredSize = (key: string) => {
 
 interface Props {
   label: string;
+  controls?: string;
   across: boolean;
   size: number | null;
   measure: () => number;
@@ -45,6 +46,7 @@ interface Props {
 
 export function Splitter({
   label,
+  controls,
   across,
   size,
   measure,
@@ -87,13 +89,14 @@ export function Splitter({
     if (fold && next === 0 && current >= lo) setLast(Math.round(current));
     set(next);
   };
-  const now = size ?? measured ?? measure();
+  const now = size ?? measured ?? lo;
   return (
     <div
       ref={barRef}
       role="separator"
       tabIndex={0}
       aria-label={label}
+      aria-controls={controls}
       aria-orientation={across ? "horizontal" : "vertical"}
       aria-valuemin={fold ? 0 : lo}
       aria-valuemax={hi}

@@ -12,7 +12,7 @@ Use timecoded stills for the visual breakdown and inspect the source audio local
 Run external AI review when delegated.
 
 1. Map the reference locally with `bun run reference study references/ref.mp4` or `reference inspect`. Use the cut and beat estimates to choose useful windows.
-2. Use the [single-source stills recipe](../compare-video/references/stills-field-audit.md#single-source-stills) to package each reference window at 15 fps, up to 450 JPEGs per list. Use one fresh chat per list with Hydrogen High / High media and Search off. Keep the raw window reports.
+2. Use the [single-source stills recipe](../compare-video/references/stills-field-audit.md#single-source-stills) to package each reference window at 15 fps. Start with 150 JPEGs per list. Use one fresh chat per list with Hydrogen High / High media and Search off. Keep the raw window reports.
 3. Ask for the visual report below. Merge windows by the burned film clock, deduplicate events, and mark unreviewed gaps pending. For overload or truncation, retry shorter windows on the same model. If the daily quota runs out, save the reports and image lists for resuming pending windows after the quota recovers.
 4. Verify ambiguous events on source frames with `sheet` or native frame extraction. Listen to the original audio for cue timing, sound bridges, voice, and rhythm. Use `earshot`, FFmpeg `ebur128` and `silencedetect`, and `reference study` for corroboration. Combine the verified visual and audio evidence in the final breakdown.
 

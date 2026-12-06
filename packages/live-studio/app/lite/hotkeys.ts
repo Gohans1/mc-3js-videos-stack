@@ -1,3 +1,5 @@
+import { type FeedbackShortcut, feedbackShortcut } from "../notes/feedback.ts";
+
 export interface LiteHotkeyEventLike {
   key: string;
   shiftKey: boolean;
@@ -5,6 +7,8 @@ export interface LiteHotkeyEventLike {
   metaKey: boolean;
   altKey: boolean;
   defaultPrevented: boolean;
+  isComposing?: boolean;
+  repeat?: boolean;
   target: unknown;
   preventDefault: () => void;
 }
@@ -17,6 +21,7 @@ export interface LiteHotkeyDeps {
   seekEnd: () => void;
   toggleMute: () => void;
   openNewNote: () => void;
+  applyFeedbackShortcut: (shortcut: FeedbackShortcut, repeat: boolean) => boolean;
   toggleDraw: () => void;
   refresh: () => void;
   jumpNote: (dir: -1 | 1) => void;
@@ -26,6 +31,7 @@ export interface LiteHotkeyDeps {
   stopDraw: () => void;
   canUndoInk: () => boolean;
   undoInk: () => void;
+  returnFromNote: () => boolean;
 }
 
 interface TargetElementLike {
@@ -99,7 +105,9 @@ const isInteractiveControl = (target: unknown): boolean => {
   if (!el) return false;
   const tag = el.tagName?.toUpperCase();
   if (tag === "BUTTON" || tag === "A") return true;
-  return Boolean(el.closest?.('button, a, [role="slider"]'));
+  return Boolean(
+    el.closest?.("button, a") || (isSliderTarget(target) && !el.closest?.("[data-lite-playhead]")),
+  );
 };
 
 const isSliderTarget = (target: unknown): boolean => {
@@ -129,10 +137,20 @@ export const handleLiteKeydown = (e: LiteHotkeyEventLike, deps: LiteHotkeyDeps):
 
   if (isEditableTarget(e.target) || isDialogOrPopupOpen(e.target)) return false;
 
+  const feedback = feedbackShortcut(e);
+  if (feedback && deps.applyFeedbackShortcut(feedback, Boolean(e.repeat))) {
+    e.preventDefault();
+    return true;
+  }
+
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
     if (deps.canUndoInk()) {
       e.preventDefault();
       deps.undoInk();
+      return true;
+    }
+    if (deps.returnFromNote()) {
+      e.preventDefault();
       return true;
     }
     return false;

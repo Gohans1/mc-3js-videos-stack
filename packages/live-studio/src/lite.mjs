@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { cliArgs } from "./cli.mjs";
+import { parseFileJson } from "./file-json.ts";
 
 const HELP = `Live Studio Lite for one film: lightweight desktop & mobile video review & notes with zero file watchers and zero Three.js.
 Run inside the film (or set LIVE_PROJECT). Defaults to the film's studio port + 1000 (fallback 5321).
@@ -50,7 +51,7 @@ export const sameProjectPath = (a, b) => {
 
 export const defaultLitePort = (projectDir) => {
   try {
-    const pkg = JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8"));
+    const pkg = parseFileJson(readFileSync(join(projectDir, "package.json"), "utf8"));
     const match = /live\.mjs\s+(\d+)/.exec(pkg?.scripts?.studio ?? "");
     if (match) {
       const candidate = Number(match[1]) + 1000;
@@ -683,14 +684,19 @@ async function main() {
   } catch {}
 
   console.log(`studio:lite live at http://localhost:${PORT}${page.cached ? " (cached)" : ""}`);
-  const tailscale = await tailscaleLink(hosts, PORT);
-  await writeStudioInfo(infoFile, {
+  const baseInfo = {
     port: PORT,
     project: PROJECT,
     pid: process.pid,
     mode: "lite",
-    ...(tailscale.length ? { tailscale } : {}),
-  });
+  };
+  await writeStudioInfo(infoFile, baseInfo);
+  setTimeout(() => {
+    const warmHeaders = { "accept-encoding": "br" };
+    for (const path of ["/api/notes", "/api/compare-videos", "/api/film.json"]) {
+      void Promise.resolve(api.request(path, { headers: warmHeaders })).catch(() => {});
+    }
+  }, 40);
   if (LAN) {
     for (const nets of Object.values(networkInterfaces())) {
       for (const n of nets ?? []) {
@@ -702,6 +708,12 @@ async function main() {
       }
     }
   }
+  void tailscaleLink(hosts, PORT).then(async (tailscale) => {
+    if (!tailscale.length) return;
+    try {
+      await writeStudioInfo(infoFile, { ...baseInfo, tailscale });
+    } catch {}
+  });
 }
 
 if (import.meta.main) {

@@ -23,11 +23,53 @@ import {
   verifyDeliveredVideoTokens,
   verifyVideoChipTokens,
 } from "./lib";
-import { TEXT, URLS } from "./page-map";
+import { MAP, TEXT, URLS } from "./page-map";
 import { shouldMigrateChromeDesktop } from "./win32";
 
 // Each case spawns a fresh `bun ask.ts`; on a loaded Windows machine one cold start alone can take ~5 s.
 const CLI_TIMEOUT_MS = 60_000;
+
+test("the Run/Stop accessible button name tolerates keyboard badges and spacing", () => {
+  const [candidate] = MAP.runButton.candidates;
+  if (
+    !candidate ||
+    !("role" in candidate) ||
+    candidate.role !== "button" ||
+    typeof candidate.name !== "object"
+  )
+    throw new Error("Expected the first Run/Stop locator to use the button's accessible name");
+  const matches = new RegExp(candidate.name.re, candidate.name.flags);
+  const shortcuts = {
+    Run: [
+      "Ctrl + Enter",
+      "⌘ + Return",
+      "Cmd + Return",
+      "Meta Enter",
+      "Alt + Enter",
+      "Shift + Enter",
+      "Enter",
+      "Return",
+      "keyboard_return",
+    ],
+    Stop: ["Esc", "Ctrl + Enter", "⌘ + Return", "Cmd + Return", "Meta Enter", "keyboard_return"],
+  };
+  for (const [state, labels] of Object.entries(shortcuts)) {
+    expect(state).toMatch(matches);
+    for (const spacing of [" ", "  ", "\u00a0"]) {
+      for (const label of labels) expect(`${state}${spacing}${label}`).toMatch(matches);
+    }
+  }
+  for (const other of [
+    "Run settings",
+    "Run again",
+    "Stop recording",
+    "Rerun",
+    "Stop sharing",
+    "Ask AI",
+  ]) {
+    expect(other).not.toMatch(matches);
+  }
+});
 
 // AI Studio rewrites clip times when it saves them (0m2s comes back as 2s), so times compare as seconds.
 test("toSeconds reads every spelling the video dialog accepts or writes back", () => {
@@ -522,10 +564,10 @@ test(
 test(
   "studio.ts accepts --help after a subcommand and exits 0",
   () => {
-    const res = Bun.spawnSync(
-      ["bun", resolve(import.meta.dir, "studio.ts"), "chrome", "--help"],
-      { stdout: "pipe", stderr: "pipe" },
-    );
+    const res = Bun.spawnSync(["bun", resolve(import.meta.dir, "studio.ts"), "chrome", "--help"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     expect(res.exitCode).toBe(0);
     expect(res.stderr.toString()).toContain("chrome [--show | --keepalive]");
   },
@@ -550,7 +592,10 @@ test("useTab normalizes mixed-case labels to lowercase and mergeTabEntry preserv
 });
 
 test("summarizeAttachments collapses large file lists instead of dumping hundreds of names on one line", () => {
-  const files = Array.from({ length: 120 }, (_, i) => `/tmp/f${String(i + 1).padStart(6, "0")}.jpg`);
+  const files = Array.from(
+    { length: 120 },
+    (_, i) => `/tmp/f${String(i + 1).padStart(6, "0")}.jpg`,
+  );
   const bytes = new Map(files.map((f) => [f, 100_000]));
   const summary = summarizeAttachments(files, bytes);
   expect(summary).toContain("120 file(s)");
@@ -574,7 +619,9 @@ test("reachedNavigationTarget refuses stale AI Studio pages and accepts exact de
   expect(reachedNavigationTarget(URLS.library, URLS.library)).toBe(true);
   expect(reachedNavigationTarget(`${chatB}?foo=1`, chatB)).toBe(true);
   expect(reachedNavigationTarget(newPro, newPro)).toBe(true);
-  expect(reachedNavigationTarget("https://aistudio.google.com/prompts/new_chat", newPro)).toBe(true);
+  expect(reachedNavigationTarget("https://aistudio.google.com/prompts/new_chat", newPro)).toBe(
+    true,
+  );
 });
 
 test("batchProgressExpr preserves TEXT.chipReady case-insensitive flags", () => {

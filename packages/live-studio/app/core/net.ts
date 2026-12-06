@@ -90,9 +90,9 @@ export const getFile = (url: string, retry: RetryMode = "persistent") => {
   prefetched.delete(url);
   return fetchFile(url, hit?.request ?? takeBootPrefetch(url), retry);
 };
-export const postJson = (url: string, body: unknown) =>
+export const postJson = (url: string, body: unknown, headers?: Record<string, string>) =>
   fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });

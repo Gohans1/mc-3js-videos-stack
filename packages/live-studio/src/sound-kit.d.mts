@@ -4,6 +4,9 @@ export type KitCategoryId =
   "bgm" | "whoosh" | "pop-ui" | "impact" | "riser" | "ambience" | "foley-core" | "comedy-glitch";
 export type KitStatus = "inbox" | "core" | "pass" | "ban";
 export type KitActor = "human" | "ai";
+export type KitSortBy = "stars-desc" | "stars-asc" | "name-asc" | "recent" | "used" | "elo";
+export type KitGroupMode = "none" | "selected-vs-other" | "by-tag" | "by-category";
+export type KitCustomViewScope = "core" | "popular" | "all";
 
 export interface KitCategoryMeta {
   id: KitCategoryId;
@@ -16,10 +19,12 @@ export interface KitItem {
   id: string;
   category: KitCategoryId;
   status: KitStatus;
+  rating: number;
+  displayName?: string;
   tags: string[];
   note: string;
   addedBy: KitActor;
-  tier: 0 | 1;
+  tier?: 0 | 1;
   elo: number;
   wins: number;
   losses: number;
@@ -32,13 +37,42 @@ export interface KitItemInput {
   id: string;
   category: KitCategoryId;
   status?: KitStatus;
+  rating?: number;
+  displayName?: string;
   tags?: string[];
   note?: string;
-  tier?: 0 | 1;
   addedBy?: KitActor;
 }
 
 export type KitItemParsed = KitItemInput;
+
+export interface KitCustomView {
+  id: string;
+  name: string;
+  icon: string;
+  scope: KitCustomViewScope;
+  tags: string[];
+  categories: string[];
+  sources: string[];
+  minRating: number;
+  groupMode: KitGroupMode;
+  sortBy: KitSortBy;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KitCustomViewInput {
+  id?: string;
+  name: string;
+  icon?: string;
+  scope?: KitCustomViewScope;
+  tags?: string[];
+  categories?: string[];
+  sources?: string[];
+  minRating?: number;
+  groupMode?: KitGroupMode;
+  sortBy?: KitSortBy;
+}
 
 export interface KitDecision {
   winner: string;
@@ -54,6 +88,7 @@ export interface SoundKitState {
   items: Record<string, KitItem>;
   abSlots: string[];
   decisions: KitDecision[];
+  customViews?: KitCustomView[];
 }
 
 export interface SoundKitSummary {
@@ -88,6 +123,7 @@ export interface KitRestoreInput {
   items?: Record<string, KitItem | null>;
   abSlots?: string[];
   decisions?: KitDecision[];
+  customViews?: KitCustomView[];
 }
 
 export interface SoundKitStore {
@@ -107,14 +143,18 @@ export interface SoundKitStore {
   updateAb(payload: { slots?: string[]; resolve?: KitAbResolveInput }): SoundKitState;
   recordUse(input: KitUseInput): SoundKitState;
   restoreSnapshot(input: KitRestoreInput): SoundKitState;
+  saveCustomView(input: KitCustomViewInput): SoundKitState;
+  deleteCustomView(id: string): SoundKitState;
   watch(onChange: () => void): () => void;
 }
 
 export declare class SoundKitCorruptError extends Error {}
 export declare const SOUND_KIT_DIR: string;
 export declare const SOUND_KIT_FILE: string;
+export declare function withFileLock<T>(file: string, fn: () => T): T;
 export declare const SOUND_ID_RE: RegExp;
 export declare function isSafeSoundId(value: unknown): value is string;
+export declare function isSafeCustomViewId(value: unknown): value is string;
 export declare const KIT_CATEGORIES: readonly KitCategoryMeta[];
 export declare const KIT_CATEGORY_IDS: readonly KitCategoryId[];
 export declare const KIT_STATUSES: readonly KitStatus[];
@@ -122,8 +162,16 @@ export declare const TASTE_REASONS: readonly string[];
 export declare const KitCategorySchema: z.ZodType<KitCategoryId>;
 export declare const KitStatusSchema: z.ZodType<KitStatus>;
 export declare const KitActorSchema: z.ZodType<KitActor>;
+export declare const KitSortBySchema: z.ZodType<KitSortBy>;
+export declare const KitGroupModeSchema: z.ZodType<KitGroupMode>;
+export declare const KitCustomViewScopeSchema: z.ZodType<KitCustomViewScope>;
 export declare const KitItemSchema: z.ZodType<KitItem>;
 export declare const KitItemInputSchema: z.ZodType<KitItemParsed, KitItemInput>;
+export declare const KitCustomViewSchema: z.ZodType<KitCustomView>;
+export declare const KitCustomViewInputSchema: z.ZodType<
+  Omit<KitCustomView, "id" | "createdAt" | "updatedAt"> & { id?: string },
+  KitCustomViewInput
+>;
 export declare const KitBatchInputSchema: z.ZodType<
   { items: KitItemParsed[]; skipExisting: boolean },
   { items: KitItemInput[]; skipExisting?: boolean }
@@ -171,8 +219,10 @@ export declare const KitRestoreInputSchema: z.ZodType<
     items: Record<string, KitItem | null>;
     abSlots?: string[];
     decisions?: KitDecision[];
+    customViews?: KitCustomView[];
   },
   KitRestoreInput
 >;
+export declare function collectAllKitTags(state: SoundKitState): string[];
 export declare function summarizeSoundKit(state: SoundKitState): SoundKitSummary;
 export declare function openSoundKit(file?: string): SoundKitStore;

@@ -6,6 +6,7 @@ import {
   DubbingHistoryQuery,
   DubbingInput,
   DubbingLink,
+  DubbingRetry,
   DubbingSourceInput,
 } from "./voice-playground-dubbing-contract.ts";
 
@@ -80,7 +81,9 @@ export function dubbingRoutes() {
     });
     if (!parsed.success)
       return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid history page" }, 400);
-    return c.json(await c.get("playground").listCloudDubbing(parsed.data));
+    return c.json(
+      await c.get("playground").listCloudDubbing({ ...parsed.data, signal: c.req.raw.signal }),
+    );
   });
   app.post("/import", async (c) =>
     c.json(
@@ -158,16 +161,17 @@ export function dubbingRoutes() {
         }),
     }),
   );
-  app.post("/:id/retry", async (c) =>
-    c.json(
+  app.post("/:id/retry", async (c) => {
+    const input = c.req.raw.body ? await readInput(c, DubbingRetry) : {};
+    return c.json(
       {
         job: await c
           .get("playground")
-          .retryDubbing(c.req.param("id"), { signal: c.req.raw.signal }),
+          .retryDubbing(c.req.param("id"), { ...input, signal: c.req.raw.signal }),
       },
       202,
-    ),
-  );
+    );
+  });
   app.delete("/:id/cloud", async (c) =>
     c.json({ job: await c.get("playground").deleteCloudDubbing(c.req.param("id")) }),
   );
