@@ -22,8 +22,10 @@ const GROUPS = [
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
+      film:
+        "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff), inspect, scopes, and domain shortcuts (--help)",
       collab:
-        "read protected Studio edits; write or write-many intentional AI changes with an explicit current base (--help)",
+        "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
       history:
         "named versions and autosaves for one film; restore with a recovery version kept first (--help)",
       check:
@@ -309,6 +311,7 @@ if (film) {
     textTimeline: "titles and on-screen text",
     adjustmentTimeline: "colour and look layers",
     timingTimeline: "speed ramps, freezes, velocity",
+    markersTimeline: "point and range markers",
   };
   const files = [
     [

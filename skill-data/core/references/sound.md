@@ -9,7 +9,8 @@ Choose steps for the current change; reuse available sounds instead of searching
 | Pick from human-curated Core Sound Kit | bun run sound:kit recommend --category <cat> --q "<words>" --top 5; bun run find --kit [cat] restricts search to approved Core Kit sounds |
 | Find sounds and inspect sources | bun run find (excludes banned kit items unless --include-banned); --kind sfx, bgm, mc or sound; --show <id> includes file, license and recipe |
 | Find/download missing CC0 Freesound audio | bun run sfx:get in a film; find searches online, then pin selected IDs in sound/sfx_list.json and download |
-| Place, read, edit or remove cues | bun run asset; use find IDs to place, and the returned target to edit that cue |
+| Place, read, edit or remove cues | bun run asset (or bun run film audio.* for direct clip/track/mix/DSP edits); use find IDs to place, and the returned target to edit that cue |
+| Programmatic audio, ducking & sync | bun run film audio inspect\|track.*\|clip.*\|gainKeys.*\|duck\|autoMatch\|beats.snap\|remix\|sync; edits audio.json cleanly via TimelineClient |
 | Judge candidates, clean regions or differences | earshot is a separate CLI; read earshot <command> -h |
 | Build soundtrack or mux video | bun run mix in a film; outputs sound/mix.wav and a video with sound |
 | Measure masking, gain, mono and silence | bun run listen in a film; level measurements do not identify a sound |
@@ -109,6 +110,22 @@ When placing common beds or accents, query `sound:kit recommend` first and read 
 Cue --to is playback end, separate from source trim. Linked holds may have no exact source-time equivalent; asset rejects such edits before writing, while --ref contract explains independent audio clocks or output-time mixing.
 
 Custom JSON edits and other mixers/mastering/mux tools remain valid; connect their output to preview and verify parts the built-ins cannot inspect. Gain/bed/SFX changes can reuse pictures; narration, lip sync or pacing changes that affect pictures need rerendering.
+
+## Film CLI audio commands (`bun run film audio`)
+
+All `audio.*` commands validate against `SoundTimeline`, preserve `looseObject` custom fields, support `--dry-run`/`--diff`, and run inside JSONL `--atomic` batches.
+
+| Command | Action |
+| --- | --- |
+| `bun run film audio inspect` | Inspect tracks, beds, sfx, mix settings, and spaces (`track=`, `list=`, `id=`, `from=`, `to=`, `search=`) |
+| `bun run film audio track.{add,edit,remove}` | Manage named `tracks[]` (`role`, `gain`, `mute`, `solo`, `pan`, `filters`, `color`, `lock`, `reassignTo=`) |
+| `bun run film audio clip.{add,edit,move,trim,split,remove}` | Add, edit, move across time/tracks, trim (updating `start` and `gainKeys`), split, or remove `beds`/`sfx` clips |
+| `bun run film audio gainKeys.{set,thin,clear}` | Upsert volume keyframes, thin collinear points (`minTimeS=`, `minDelta=`), or clear automation |
+| `bun run film audio duck` | Auto-generate thinned, clip-clamped ducking `gainKeys` under `against=` (`voice_map.json`, WAV RMS VAD, or clip id) or explicit `intervals=` (`reduceDb=`, `fadeS=`) |
+| `bun run film audio autoMatch` | Measure BS.1770 integrated LUFS (`ffmpeg ebur128` or pure-JS fallback) and adjust clip gain toward `targetLufs=` / `role=` under `ceiling=` |
+| `bun run film audio beats.snap` | Snap `sound`, `cam`, or `markers` timestamps (`doc=`) to nearest detected beat within `maxShiftMs=` |
+| `bun run film audio remix` | Beat-aware music retiming to target `duration=`/`seconds=` with equal-power crossfades (`mode=clips\|plan`) |
+| `bun run film audio sync` | Align a clip via GCC-PHAT correlation against `ref=`/`refPath=` or align to a spoken word (`toWord=`, `occurrence=`, `anchor=start\|attack\|peak\|end`) in `voice_map.json` |
 
 ## Load earshot when needed
 

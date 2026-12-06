@@ -28,6 +28,7 @@
   "type": "module",
   "scripts": {
     "assets:semantic": "bun scripts/asset-search.ts",
+    "film": "bun packages/live-studio/film.mjs",
     "history": "bun packages/live-studio/history.mjs",
     "collab": "bun packages/live-studio/collab.mjs",
     "help": "bun packages/live-studio/help.mjs",
