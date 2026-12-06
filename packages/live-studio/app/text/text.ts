@@ -73,6 +73,7 @@ const changed = () => {
 };
 const doc = createTimedDoc<TextFile>("text", {
   label: "text",
+  recoveryKey: "studio.draft:text",
   changed,
   received: (before, after) =>
     lightItems(

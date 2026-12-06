@@ -22,7 +22,7 @@ import {
 import { type Velocity, velocityCurve } from "../../src/velocity.mjs";
 import { warp } from "../../src/warp.mjs";
 import { lightEdit } from "../activity/activity";
-import { createDoc } from "../core/doc";
+import { type ChangeMeta, createDoc } from "../core/doc";
 import { DURATION, SHOTS } from "../core/filmMeta";
 import { pruneFreezeSelection, transitionSelection } from "../core/selection";
 import { S } from "../core/state";
@@ -32,12 +32,13 @@ import { seek, setPlaying } from "../playback/transport";
 import { refreshTimes } from "./timeline";
 
 let loaded = false;
-const changed = () => {
+const changed = (meta?: ChangeMeta) => {
   const before = timingClock,
     was = S.t;
   const keepFrame = loaded;
   loaded = true;
-  if (S.playing) setPlaying(false);
+  const external = meta?.external ?? false;
+  if (!external && S.playing) setPlaying(false);
   setTiming(timingDoc.data ?? {});
   refreshTimes();
   refreshTimedDocs();
@@ -47,10 +48,19 @@ const changed = () => {
     timingRev: state.timingRev + 1,
     ...pruneFreezeSelection(state.freezePick, freezesOf(timing)),
   });
-  if (S.el) seek(Math.min(DURATION, keepFrame ? remapOutputTime(before, timingClock, was) : was));
+  if (external) {
+    const limit = Math.max(0, DURATION - 0.01);
+    if (DURATION > 0 && was > limit) {
+      if (S.el) seek(limit);
+      else S.t = limit;
+    }
+  } else if (S.el) {
+    seek(Math.min(DURATION, keepFrame ? remapOutputTime(before, timingClock, was) : was));
+  }
 };
 export const timingDoc = createDoc<Timing>("timing", {
   label: "timing",
+  recoveryKey: "studio.draft:timing",
   changed,
   received: () => lightEdit("speed"),
   saved: (timingSaved) => set({ timingSaved }),

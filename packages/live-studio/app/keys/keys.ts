@@ -243,6 +243,7 @@ const ensureFiles = () => {
         ...x,
         doc: createTimedDoc<object>(`keys/${f}`, {
           label: x.file.split("/").pop()!,
+          recoveryKey: `studio.draft:keys/${f}`,
           changed: (previous) => changed(f, previous),
           received: (before, after) => {
             if (!get().aiActivity) return;

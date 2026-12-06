@@ -201,6 +201,7 @@ const changed = (previous?: TimedProjection<CamKey[]>) => {
 };
 const doc = createTimedDoc<CamKey[]>("cam", {
   label: "camera",
+  recoveryKey: "studio.draft:cam",
   changed,
   received: () => lightEdit("cam"),
   saved: (camSaved) => set({ camSaved }),

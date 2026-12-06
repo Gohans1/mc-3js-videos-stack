@@ -1,47 +1,60 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 
 import { AdjustmentTimeline, ShotsTimeline, SoundTimeline, TextTimeline } from "./contract.ts";
 import { projectClock } from "./project-clock.mjs";
 import { openSound } from "./sound.mjs";
-import { openTimelineFile } from "./timeline_file.mjs";
+import { openTimelineClientSync, TimelineClientError } from "./timeline-client.mjs";
 import { mapTimeline } from "./timing-data.mjs";
 import { effectLength, effectSpan, transitionAvailable } from "./timing-effects.mjs";
 import { warp } from "./warp.mjs";
 
 export const NATIVE_LANES = {
-  text: { key: "textTimeline", schema: TextTimeline, clock: "text", map: "text" },
+  text: { key: "textTimeline", doc: "text", schema: TextTimeline, clock: "text", map: "text" },
   adjustment: {
     key: "adjustmentTimeline",
+    doc: "adjustment",
     schema: AdjustmentTimeline,
     clock: "adjustment",
     map: "adjustment",
   },
-  transitions: { key: "shotsTimeline", schema: ShotsTimeline, clock: "picture" },
-  audio: { key: "soundTimeline", schema: SoundTimeline },
+  transitions: { key: "shotsTimeline", doc: "shots", schema: ShotsTimeline, clock: "picture" },
+  audio: { key: "soundTimeline", doc: "sound", schema: SoundTimeline },
 };
 
 export function nativeLane(project, conf, name, options = {}) {
   const spec = NATIVE_LANES[name];
   if (!spec || !conf[spec.key])
     throw new Error(`No ${name} lane configured in the film's live-studio settings`);
-  const lane = openTimelineFile(project, conf[spec.key], spec.schema);
+  const actor = options.actor ?? "agent";
+  const client = openTimelineClientSync(project, { actor, conf });
+  const lane = client.openFile(client.resolveDoc(spec.doc));
   const clockFor = (kind, fallback = 0) => projectClock(project, conf, kind, fallback, options);
   const sound =
     name === "audio" ? openSound(project, { ...conf, sfx: conf.sfx ?? "sound/sfx" }) : null;
-  const read = () =>
-    lane.read() ?? {
-      version: "missing",
-      data: name === "transitions" ? [] : name === "audio" ? { beds: [], sfx: [] } : { items: [] },
-    };
+  const read = () => {
+    const current = client.read(spec.doc);
+    if (!current.exists) {
+      return {
+        version: "missing",
+        data:
+          name === "transitions" ? [] : name === "audio" ? { beds: [], sfx: [] } : { items: [] },
+      };
+    }
+    return { version: current.version, data: current.data };
+  };
   const write = (version, data) => {
-    const problem = lane.check(version, data);
-    if (problem) throw new Error(JSON.stringify(problem));
-    mkdirSync(dirname(lane.FILE), { recursive: true });
-    const result = lane.write(version, data);
-    if (result.conflict || result.problems) throw new Error(JSON.stringify(result));
-    return result;
+    try {
+      const base = version === "missing" ? null : version;
+      const saved = client.write(spec.doc, base, data, { reason: `asset:${name}` });
+      return { version: saved.version, data: saved.data, retained: saved.retained };
+    } catch (error) {
+      if (error instanceof TimelineClientError) {
+        if (error.conflict) throw new Error(JSON.stringify({ conflict: true }), { cause: error });
+        if (error.problems)
+          throw new Error(JSON.stringify({ problems: error.problems }), { cause: error });
+      }
+      throw error;
+    }
   };
   const audioClock = () => {
     const clocks = Object.fromEntries(

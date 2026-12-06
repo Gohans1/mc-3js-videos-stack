@@ -20,7 +20,14 @@ import { Activity, createActivity } from "./activity.mjs";
 import { CLI_CATEGORIES, CLI_COMMANDS } from "./cli-catalog.ts";
 import { CliRunHttpError, createCliRunner, scanCliContext } from "./cli-runner.ts";
 import { CliTemplateUpsertSchema, openCliTemplates } from "./cli-templates.ts";
-import { mountCollaboration } from "./collaboration-api.mjs";
+import { createDraftTracker, mountCollaboration } from "./collaboration-api.mjs";
+import { openEventJournal } from "./edit-protection.mjs";
+import {
+  atomicWriteManySync,
+  backupBeforeSchemaUpgrade,
+  SchemaVersionTooNewError,
+  withFileLockSync,
+} from "./safe-fs.mjs";
 import {
   isValidCompareVideoPath,
   listCompareVideos,
@@ -219,8 +226,11 @@ export const createApi = (
     cliTemplates,
     cliContextOpts,
     propVault = PROP_VAULT,
+    writeManyFiles = atomicWriteManySync,
   },
 ) => {
+  const drafts = createDraftTracker();
+  const journal = film?.PROJECT ? openEventJournal(film.PROJECT) : null;
   const portsService = ports ?? createPortsService({ repoRoot: film?.PROJECT, selfPort: port });
   const runner = cliRunner ?? createCliRunner(film, cliContextOpts);
   const templates = cliTemplates ?? openCliTemplates();
@@ -509,7 +519,7 @@ export const createApi = (
     (c) => {
       try {
         const { base, data } = c.req.valid("json"),
-          result = openfilm.write(base, data);
+          result = openfilm.write(base, data, { actor: "person" });
         return result.conflict
           ? c.json(result, 409)
           : result.problems
@@ -606,6 +616,7 @@ export const createApi = (
   app.get("/api/events", (c) =>
     streamSSE(c, async (stream) => {
       // Hono tells only the listeners it already has when a page leaves, so listen before the first write can wait on it
+      const clientId = c.req.query("clientId")?.trim() || null;
       const gone = new Promise((done) => {
         stream.onAbort(done);
         if (stream.aborted) done();
@@ -616,6 +627,8 @@ export const createApi = (
       await gone;
       clearInterval(alive);
       events.delete(stream);
+      if (clientId) drafts.clear(clientId);
+      if (events.size === 0) drafts.clearAll();
     }),
   );
   const jsonBodyLimit = (maxSize, label) =>
@@ -1489,14 +1502,46 @@ export const createApi = (
       ["adjustment", film.adjustment],
       ["openfilm", openfilm],
       ["timing", film.timing],
+      ["markers", film.markers],
       ...keyFiles.map((k, i) => [`keys/${i}`, k]),
     ]);
     if (byName.has(name)) return byName.get(name);
     const matches = keyFiles.filter((k) => k?.edit && k.edit === name);
     return matches.length === 1 ? matches[0] : undefined;
   };
-  mountCollaboration(app, named);
+  const bridgeDocList = () => {
+    const keyFiles = film.keyFiles ?? [];
+    return [
+      "sound",
+      "cam",
+      "lights",
+      "shots",
+      "text",
+      "adjustment",
+      "openfilm",
+      "timing",
+      "markers",
+      ...keyFiles.map((k, i) => ({ name: `keys/${i}`, edit: k?.edit })),
+    ];
+  };
+  mountCollaboration(app, named, {
+    project: film?.PROJECT ?? null,
+    port,
+    listDocs: bridgeDocList,
+    drafts,
+    journal,
+  });
   mountHistory(app, film);
+  const withSortedLocksSync = (paths, fn) => {
+    const unique = [...new Set(paths.map((p) => resolve(p)))].sort((a, b) =>
+      (process.platform === "win32" ? a.toLowerCase() : a).localeCompare(
+        process.platform === "win32" ? b.toLowerCase() : b,
+      ),
+    );
+    const step = (idx) =>
+      idx >= unique.length ? fn() : withFileLockSync(unique[idx], () => step(idx + 1));
+    return step(0);
+  };
   app.post("/api/together", zValidator("json", TogetherSave), (c) => {
     const { files: rawFiles, actor } = c.req.valid("json");
     const files = rawFiles.map((f) => ({ ...f, file: named(f.name) }));
@@ -1513,14 +1558,107 @@ export const createApi = (
       seenFiles.add(fileId);
     }
     const isAgent = actor === "agent";
-    const writeOpts = isAgent ? { actor: "agent" } : undefined;
-    const nos = files.map((f) => {
-      if (isAgent) {
-        const current = f.file.read();
-        if (current && current.version !== f.base) return { conflict: true };
+    const writeOpts = { actor: isAgent ? "agent" : "person" };
+    const transactional = files.every(
+      (f) =>
+        typeof f.file.FILE === "string" &&
+        typeof f.file.prepareWrite === "function" &&
+        typeof f.file.commitPrepared === "function",
+    );
+    if (transactional) {
+      return withSortedLocksSync(
+        files.map((f) => f.file.FILE),
+        () => {
+          let prepared;
+          try {
+            prepared = files.map((f) => {
+              if (isAgent) {
+                const current = f.file.read();
+                const missing = !current || current.version === "missing";
+                if (!missing && current.version !== f.base) return { conflict: true };
+              }
+              return f.file.prepareWrite(f.base, f.data, writeOpts);
+            });
+          } catch (error) {
+            if (error instanceof SchemaVersionTooNewError) {
+              return c.json(
+                {
+                  error: error.message,
+                  code: error.code,
+                  found: error.found,
+                  supported: error.supported,
+                },
+                422,
+              );
+            }
+            throw error;
+          }
+          if (prepared.some((p) => p?.conflict))
+            return isAgent ? c.json({ conflict: true }, 409) : c.body(null, 409);
+          if (prepared.some((p) => p?.problems))
+            return c.json({ problems: prepared.flatMap((p) => p?.problems ?? []) }, 400);
+          for (let i = 0; i < files.length; i++) {
+            if (prepared[i].upgradeFrom !== null && prepared[i].upgradeFrom !== undefined) {
+              backupBeforeSchemaUpgrade(files[i].file.FILE, prepared[i].upgradeFrom);
+            }
+          }
+          try {
+            writeManyFiles(
+              files.map((f, i) => ({ path: f.file.FILE, content: prepared[i].text })),
+            );
+          } catch (error) {
+            return c.json(
+              {
+                error: error.message,
+                rolledBack: Boolean(error.rolledBack),
+              },
+              500,
+            );
+          }
+          const saved = files.map((f, i) => ({
+            name: f.name,
+            ...f.file.commitPrepared(prepared[i]),
+          }));
+          if (journal) {
+            journal.append({
+              type: "write-many",
+              doc: files.map((f) => f.name).join(","),
+              actor: isAgent ? "agent" : "person",
+              summary: `Updated ${files.length} timelines`,
+            });
+          }
+          return c.json({
+            versions: Object.fromEntries(saved.map((f) => [f.name, f.version])),
+            files: Object.fromEntries(saved.map((f) => [f.name, f.data])),
+            retained: saved.flatMap((f) => f.retained ?? []),
+          });
+        },
+      );
+    }
+    let nos;
+    try {
+      nos = files.map((f) => {
+        if (isAgent) {
+          const current = f.file.read();
+          const missing = !current || current.version === "missing";
+          if (!missing && current.version !== f.base) return { conflict: true };
+        }
+        return f.file.check(f.base, f.data, writeOpts);
+      });
+    } catch (error) {
+      if (error instanceof SchemaVersionTooNewError) {
+        return c.json(
+          {
+            error: error.message,
+            code: error.code,
+            found: error.found,
+            supported: error.supported,
+          },
+          422,
+        );
       }
-      return f.file.check(f.base, f.data);
-    });
+      throw error;
+    }
     if (nos.some((no) => no?.conflict))
       return isAgent ? c.json({ conflict: true }, 409) : c.body(null, 409);
     if (nos.some(Boolean))

@@ -431,6 +431,7 @@ export const StudioConfig = z.looseObject({
   adjustmentTimeline: filePath,
   openfilmTimeline: filePath,
   timingTimeline: filePath,
+  markersTimeline: filePath,
   keyFiles: z.record(z.string(), z.string()).optional(),
   sfx: filePath,
   sound: z.array(z.string()).optional(),
@@ -1283,6 +1284,32 @@ export const OpenFilmLayer = OpenFilmLayerShape.refine((v) => v.to > v.from, "to
 export const OpenFilmTimeline = z
   .object({ items: z.array(OpenFilmLayer) })
   .refine((v) => new Set(v.items.map((x) => x.id)).size === v.items.length, "ids must differ");
+
+export const MarkerKind = z.enum(["comment", "chapter", "segmentation", "webLink", "flashCue"]);
+export const MarkerItem = z
+  .looseObject({
+    id: z.string().min(1),
+    t: secs,
+    duration: z.number().nonnegative().optional(),
+    to: secs.optional(),
+    name: z.string().optional(),
+    comment: z.string().optional(),
+    kind: MarkerKind.optional(),
+    color: z.string().min(1).optional(),
+    author: z.string().optional(),
+    url: z.string().optional(),
+    target: z.string().optional(),
+    frameTarget: z.string().optional(),
+    cuePointType: z.string().optional(),
+    cuePointParams: z.record(z.string(), z.string()).optional(),
+    tags: z.array(z.string()).optional(),
+  })
+  .refine((m: any) => m.to === undefined || m.to >= m.t, "marker to must be >= t");
+export const MarkersTimeline = z
+  .looseObject({
+    items: z.array(MarkerItem),
+  })
+  .refine((doc: any) => unique(doc.items.map((it: any) => it.id)), "marker ids must differ");
 
 const hasT = (k: any) => !!k && typeof k === "object" && !Array.isArray(k) && "t" in k;
 const badTimes = (v: any, path: (string | number)[] = []): (string | number)[][] =>

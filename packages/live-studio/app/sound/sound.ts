@@ -210,6 +210,7 @@ const doc = createTimedDoc<Lanes>(
   "sound",
   {
     label: "audio",
+    recoveryKey: "studio.draft:sound",
     changed,
     tidy: (l) => {
       lanes = l;

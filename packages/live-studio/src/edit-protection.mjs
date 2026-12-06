@@ -1,16 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { applyEdits, changes, equalJson, overlapping, pointer } from "./merge-edits.mjs";
+import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
+
+const MAX_ANCESTOR_VERSIONS = 128;
+const MAX_JOURNAL_EVENTS = 500;
 
 const noticeKey = (notice) => (notice ? (notice.id ?? notice.at ?? "__legacy__") : null);
 export const COLLAB_SNAPSHOTS = Symbol("collab.snapshots");
@@ -120,8 +116,9 @@ export const openEditProtection = (
   let state = readState();
   const save = () => {
     mkdirSync(folder, { recursive: true });
-    writeFileSync(`${file}.new`, JSON.stringify(state));
-    renameSync(`${file}.new`, file);
+    withFileLockSync(file, () => {
+      atomicWriteSync(file, JSON.stringify(state));
+    });
   };
   const acknowledge = () => {
     const last = state.notices?.at(-1);
@@ -137,7 +134,10 @@ export const openEditProtection = (
       ...(bad.length ? { problems: bad } : {}),
     };
     mkdirSync(folder, { recursive: true });
-    appendFileSync(join(folder, "notices.jsonl"), JSON.stringify(notice) + "\n");
+    const noticesFile = join(folder, "notices.jsonl");
+    withFileLockSync(noticesFile, () => {
+      appendFileSync(noticesFile, JSON.stringify(notice) + "\n");
+    });
     state.notices = [...(state.notices ?? []), notice].slice(-20);
     save();
   };
@@ -155,11 +155,14 @@ export const openEditProtection = (
       if (state.latest?.version === version) return;
       state.latest = { version, data: structuredClone(data) };
       if (!state.versions.some((v) => v.version === version)) state.versions.push(state.latest);
-      state.versions = state.versions.slice(-32);
+      state.versions = state.versions.slice(-MAX_ANCESTOR_VERSIONS);
       if (orderedRows || state.guards.length || existsSync(file)) save();
     },
     base: (version) => state.versions.find((v) => v.version === version),
-    rowSnapshots: () => [state.latest?.data, ...state.versions.toReversed().map((v) => v.data)],
+    rowSnapshots: () => [
+      state.latest?.data,
+      ...state.versions.slice(-32).toReversed().map((v) => v.data),
+    ],
     hasUnmatchedRow: (ids) =>
       state.guards.some(({ path }) => path[0]?.startsWith("@") && !ids.has(path[0].slice(1))),
     upgradeRows() {
@@ -182,7 +185,7 @@ export const openEditProtection = (
       const before = ancestors[0];
       if (
         !guard.whole &&
-        versions.length < 32 &&
+        versions.length < MAX_ANCESTOR_VERSIONS &&
         equalJson(guard.value, latest.data) &&
         Array.isArray(before) &&
         before.every((row) => typeof row?.id === "string") &&
@@ -297,4 +300,92 @@ export const warnProtectedEdits = (project) => {
       );
     }
   }
+};
+
+export const openEventJournal = (project) => {
+  const folder = join(resolve(project), ".studio/collaboration");
+  const file = join(folder, "events.jsonl");
+
+  const readAll = () => {
+    if (!existsSync(file)) return [];
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    const out = [];
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const parsed = JSON.parse(line);
+        if (parsed && typeof parsed === "object" && typeof parsed.seq === "number") {
+          out.push(parsed);
+        }
+      } catch {}
+    }
+    return out;
+  };
+
+  const writeAll = (entries) => {
+    mkdirSync(folder, { recursive: true });
+    const content = entries.length ? entries.map((e) => JSON.stringify(e)).join("\n") + "\n" : "";
+    atomicWriteSync(file, content);
+  };
+
+  const sameSignature = (a, b) =>
+    a.type === b.type &&
+    (a.doc ?? null) === (b.doc ?? null) &&
+    (a.actor ?? null) === (b.actor ?? null) &&
+    (a.command ?? null) === (b.command ?? null) &&
+    (a.summary ?? null) === (b.summary ?? null) &&
+    equalJson(a.details ?? null, b.details ?? null);
+
+  return {
+    file,
+    append(entry) {
+      const clean = {
+        type: String(entry?.type || "event"),
+        ...(entry?.doc !== undefined ? { doc: entry.doc } : {}),
+        ...(entry?.actor !== undefined ? { actor: entry.actor } : {}),
+        ...(entry?.command !== undefined ? { command: entry.command } : {}),
+        ...(entry?.summary !== undefined ? { summary: entry.summary } : {}),
+        ...(entry?.details !== undefined ? { details: entry.details } : {}),
+      };
+      return withFileLockSync(file, () => {
+        const all = readAll();
+        const now = new Date().toISOString();
+        const tail = all.at(-1);
+        if (tail && sameSignature(tail, clean)) {
+          tail.count = (tail.count ?? 1) + 1;
+          tail.lastAt = now;
+          writeAll(all.slice(-MAX_JOURNAL_EVENTS));
+          return tail;
+        }
+        const next = {
+          seq: (tail?.seq ?? 0) + 1,
+          at: now,
+          ...clean,
+          count: 1,
+        };
+        all.push(next);
+        writeAll(all.slice(-MAX_JOURNAL_EVENTS));
+        return next;
+      });
+    },
+    list(since = 0) {
+      const cursor = Math.max(0, Math.floor(Number(since) || 0));
+      const all = readAll();
+      const events = cursor > 0 ? all.filter((e) => e.seq > cursor) : all;
+      return {
+        events,
+        head: all.at(-1)?.seq ?? 0,
+        total: all.length,
+      };
+    },
+    count() {
+      return readAll().length;
+    },
+    clear() {
+      withFileLockSync(file, () => {
+        writeAll([]);
+      });
+      return { ok: true, cleared: true };
+    },
+  };
 };

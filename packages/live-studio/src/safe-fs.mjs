@@ -1,0 +1,597 @@
+import { createHash, randomBytes } from "node:crypto";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { hostname } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+
+import { compactJson } from "./compact-json.mjs";
+import { assertInsideDir } from "./voice-map.mjs";
+
+export const CURRENT_TIMELINE_SCHEMA_VERSION = 1;
+
+const RETRYABLE_FS_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const SNAPSHOT_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
+const RETRY_WAIT = new Int32Array(new SharedArrayBuffer(4));
+const HELD_SYNC_LOCKS = new Map();
+let tmpCounter = 0;
+
+export class SchemaVersionTooNewError extends Error {
+  constructor(filePath, found, supported) {
+    super(
+      `Timeline schema version ${found} in ${filePath || "document"} is newer than supported version ${supported}; refusing to overwrite or drop unknown fields`,
+    );
+    this.name = "SchemaVersionTooNewError";
+    this.code = "SCHEMA_VERSION_TOO_NEW";
+    this.filePath = filePath;
+    this.found = found;
+    this.supported = supported;
+  }
+}
+
+export class FileLockTimeoutError extends Error {
+  constructor(lockPath, timeoutMs, owner = null) {
+    const holder = owner?.pid ? ` (held by pid ${owner.pid})` : "";
+    super(`Timed out after ${timeoutMs}ms waiting for lock ${lockPath}${holder}`);
+    this.name = "FileLockTimeoutError";
+    this.code = "LOCK_TIMEOUT";
+    this.lockPath = lockPath;
+    this.timeoutMs = timeoutMs;
+    this.owner = owner;
+  }
+}
+
+const normalizeKey = (p) => {
+  const abs = resolve(p);
+  return process.platform === "win32" ? abs.toLowerCase() : abs;
+};
+
+const sleepSync = (ms) => {
+  const wait = Math.max(1, Math.min(5000, Math.round(ms)));
+  Atomics.wait(RETRY_WAIT, 0, 0, wait);
+};
+
+const sleepAsync = (ms) => new Promise((done) => setTimeout(done, Math.max(1, Math.round(ms))));
+
+const fsyncParentDirSync = (dirPath) => {
+  if (process.platform === "win32") return;
+  let fd;
+  try {
+    fd = openSync(dirPath, "r");
+    fsyncSync(fd);
+  } catch {
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+    }
+  }
+};
+
+const renameWithRetrySync = (src, dest, { maxRetries = 12, baseDelayMs = 15, _rename } = {}) => {
+  const doRename = _rename ?? renameSync;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      doRename(src, dest);
+      return;
+    } catch (error) {
+      if (RETRYABLE_FS_CODES.has(error?.code) && attempt < maxRetries) {
+        sleepSync(Math.min(100, baseDelayMs * (attempt + 1)));
+        continue;
+      }
+      throw error;
+    }
+  }
+};
+
+const writeTempFileSync = (filePath, content) => {
+  const target = resolve(filePath);
+  const dir = dirname(target);
+  mkdirSync(dir, { recursive: true });
+  const rand = randomBytes(4).toString("hex");
+  const tmpPath = join(dir, `.${basename(target)}.tmp.${process.pid}.${++tmpCounter}.${rand}`);
+  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
+  let fd;
+  try {
+    fd = openSync(tmpPath, "wx", 0o666);
+    writeFileSync(fd, buf);
+    fsyncSync(fd);
+  } catch (error) {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+      fd = undefined;
+    }
+    rmSync(tmpPath, { force: true });
+    throw error;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+    }
+  }
+  return tmpPath;
+};
+
+export const atomicWriteSync = (filePath, content, opts = {}) => {
+  const target = resolve(filePath);
+  const tmpPath = writeTempFileSync(target, content);
+  try {
+    renameWithRetrySync(tmpPath, target, opts);
+    fsyncParentDirSync(dirname(target));
+  } catch (error) {
+    rmSync(tmpPath, { force: true });
+    throw error;
+  }
+};
+
+export const atomicWriteJsonSync = (
+  filePath,
+  data,
+  { compact = true, indent = 2, ...opts } = {},
+) => {
+  const text = (compact ? compactJson(data) : JSON.stringify(data, null, indent)) + "\n";
+  atomicWriteSync(filePath, text, opts);
+  return text;
+};
+
+export const atomicWriteManySync = (entries, opts = {}) => {
+  if (!Array.isArray(entries) || !entries.length) {
+    throw new Error("atomicWriteManySync requires a non-empty array of entries");
+  }
+  const normalized = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const rawPath = entry?.path ?? entry?.filePath;
+    if (typeof rawPath !== "string" || !rawPath) {
+      throw new Error("atomicWriteManySync entry requires a path");
+    }
+    const target = resolve(rawPath);
+    const key = normalizeKey(target);
+    if (seen.has(key)) throw new Error(`Duplicate target path in atomicWriteManySync: ${target}`);
+    seen.add(key);
+    normalized.push({ target, content: entry.content });
+  }
+
+  const backups = normalized.map(({ target }) => {
+    if (!existsSync(target)) return { target, existed: false, content: null };
+    return { target, existed: true, content: readFileSync(target) };
+  });
+
+  const staged = [];
+  try {
+    for (const { target, content } of normalized) {
+      staged.push({ target, tmpPath: writeTempFileSync(target, content) });
+    }
+  } catch (error) {
+    for (const item of staged) rmSync(item.tmpPath, { force: true });
+    throw error;
+  }
+
+  const committed = [];
+  try {
+    for (let i = 0; i < staged.length; i++) {
+      const { target, tmpPath } = staged[i];
+      renameWithRetrySync(tmpPath, target, opts);
+      committed.push(i);
+    }
+  } catch (error) {
+    for (const item of staged) rmSync(item.tmpPath, { force: true });
+    const rollbackErrors = [];
+    for (let i = committed.length - 1; i >= 0; i--) {
+      const backup = backups[committed[i]];
+      try {
+        if (backup.existed) atomicWriteSync(backup.target, backup.content);
+        else rmSync(backup.target, { force: true });
+      } catch (rbErr) {
+        rollbackErrors.push(`${backup.target}: ${rbErr.message}`);
+      }
+    }
+    const wrapped = new Error(
+      `Transactional multi-file write failed (${error.message}); rolled back ${committed.length} file(s)${rollbackErrors.length ? `; rollback errors: ${rollbackErrors.join("; ")}` : ""}`,
+      { cause: error },
+    );
+    wrapped.code = error?.code ?? "ATOMIC_WRITE_MANY_FAILED";
+    wrapped.rolledBack = rollbackErrors.length === 0;
+    wrapped.rollbackErrors = rollbackErrors;
+    throw wrapped;
+  }
+
+  const dirs = new Set(normalized.map((item) => dirname(item.target)));
+  for (const dir of dirs) fsyncParentDirSync(dir);
+  return { written: normalized.map((item) => item.target) };
+};
+
+export const lockPathFor = (targetPath) => {
+  const target = resolve(targetPath);
+  const rawStem = basename(target).replace(/[^A-Za-z0-9._-]/g, "_") || "file";
+  const stem =
+    rawStem.length > 48
+      ? `${rawStem.slice(0, 39)}_${createHash("sha256").update(target).digest("hex").slice(0, 8)}`
+      : rawStem;
+  return join(dirname(target), `.${stem}.lock`);
+};
+
+export const isProcessAlive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+};
+
+const readLockOwner = (lockPath) => {
+  try {
+    const raw = readFileSync(lockPath, "utf8");
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const isLockStale = (lockPath, staleMs, corruptGraceMs) => {
+  let st;
+  try {
+    st = statSync(lockPath);
+  } catch {
+    return false;
+  }
+  const ageMs = Date.now() - st.mtimeMs;
+  const owner = readLockOwner(lockPath);
+  if (!owner) return ageMs >= corruptGraceMs;
+  const localHost = hostname();
+  if (
+    typeof owner.pid === "number" &&
+    (!owner.host || owner.host === localHost) &&
+    !isProcessAlive(owner.pid)
+  ) {
+    return true;
+  }
+  if (owner.startedAt) {
+    const started = Date.parse(owner.startedAt);
+    if (Number.isFinite(started) && Date.now() - started >= staleMs) return true;
+  }
+  return ageMs >= staleMs;
+};
+
+const tryAcquireLock = (lockPath, token, targetPath) => {
+  mkdirSync(dirname(lockPath), { recursive: true });
+  let fd;
+  let created = false;
+  try {
+    fd = openSync(lockPath, "wx", 0o666);
+    created = true;
+    const payload = JSON.stringify({
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      host: hostname(),
+      target: basename(targetPath),
+      token,
+    });
+    writeFileSync(fd, payload + "\n");
+    return true;
+  } catch (error) {
+    if (error?.code === "EEXIST") return false;
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+      fd = undefined;
+    }
+    if (created) {
+      try {
+        rmSync(lockPath, { force: true });
+      } catch {}
+    }
+    throw error;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+    }
+  }
+};
+
+const releaseLock = (lockPath, token) => {
+  try {
+    const owner = readLockOwner(lockPath);
+    if (!owner || owner.token !== token) return;
+    rmSync(lockPath, { force: true });
+  } catch {}
+};
+
+const tryCleanStaleLock = (lockPath, staleMs, corruptGraceMs) => {
+  if (!isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
+  try {
+    rmSync(lockPath, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const withFileLockSync = (targetPath, fn, opts = {}) => {
+  const lockPath = lockPathFor(targetPath);
+  const key = normalizeKey(lockPath);
+  const heldCount = HELD_SYNC_LOCKS.get(key) ?? 0;
+  if (heldCount > 0) {
+    HELD_SYNC_LOCKS.set(key, heldCount + 1);
+    try {
+      return fn();
+    } finally {
+      HELD_SYNC_LOCKS.set(key, heldCount);
+    }
+  }
+
+  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const staleMs = opts.staleMs ?? 30_000;
+  const corruptGraceMs = opts.corruptGraceMs ?? 500;
+  const pollMinMs = opts.pollMinMs ?? 10;
+  const pollMaxMs = opts.pollMaxMs ?? 100;
+  const noticeAfterMs = opts.noticeAfterMs ?? 750;
+  const quiet = opts.quiet ?? false;
+  const token = randomBytes(6).toString("hex");
+  const start = Date.now();
+  let delay = pollMinMs;
+  let noticed = false;
+
+  while (!tryAcquireLock(lockPath, token, targetPath)) {
+    if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+    const elapsed = Date.now() - start;
+    if (elapsed >= timeoutMs) {
+      throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));
+    }
+    if (!quiet && !noticed && elapsed >= noticeAfterMs) {
+      noticed = true;
+      const owner = readLockOwner(lockPath);
+      const who = owner?.pid ? ` (pid ${owner.pid})` : "";
+      process.stderr.write(`Waiting for lock on ${basename(targetPath)}${who}...\n`);
+    }
+    sleepSync(Math.min(delay, Math.max(1, timeoutMs - elapsed)));
+    delay = Math.min(pollMaxMs, Math.round(delay * 1.5));
+  }
+
+  HELD_SYNC_LOCKS.set(key, 1);
+  try {
+    return fn();
+  } finally {
+    HELD_SYNC_LOCKS.delete(key);
+    releaseLock(lockPath, token);
+  }
+};
+
+export const withFileLock = async (targetPath, fn, opts = {}) => {
+  const lockPath = lockPathFor(targetPath);
+  const key = normalizeKey(lockPath);
+  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const staleMs = opts.staleMs ?? 30_000;
+  const corruptGraceMs = opts.corruptGraceMs ?? 500;
+  const pollMinMs = opts.pollMinMs ?? 10;
+  const pollMaxMs = opts.pollMaxMs ?? 100;
+  const noticeAfterMs = opts.noticeAfterMs ?? 750;
+  const quiet = opts.quiet ?? false;
+  const token = randomBytes(6).toString("hex");
+  const start = Date.now();
+  let delay = pollMinMs;
+  let noticed = false;
+
+  while (!tryAcquireLock(lockPath, token, targetPath)) {
+    if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+    const elapsed = Date.now() - start;
+    if (elapsed >= timeoutMs) {
+      throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));
+    }
+    if (!quiet && !noticed && elapsed >= noticeAfterMs) {
+      noticed = true;
+      const owner = readLockOwner(lockPath);
+      const who = owner?.pid ? ` (pid ${owner.pid})` : "";
+      process.stderr.write(`Waiting for lock on ${basename(targetPath)}${who}...\n`);
+    }
+    await sleepAsync(Math.min(delay, Math.max(1, timeoutMs - elapsed)));
+    delay = Math.min(pollMaxMs, Math.round(delay * 1.5));
+  }
+
+  const prevCount = HELD_SYNC_LOCKS.get(key) ?? 0;
+  HELD_SYNC_LOCKS.set(key, prevCount + 1);
+  try {
+    return await fn();
+  } finally {
+    const nextCount = (HELD_SYNC_LOCKS.get(key) ?? 1) - 1;
+    if (nextCount <= 0) HELD_SYNC_LOCKS.delete(key);
+    else HELD_SYNC_LOCKS.set(key, nextCount);
+    releaseLock(lockPath, token);
+  }
+};
+
+export const checkSchemaVersion = (
+  data,
+  { current = CURRENT_TIMELINE_SCHEMA_VERSION, filePath = "" } = {},
+) => {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return { status: "unversioned", version: null, supported: current };
+  }
+  const version = data.$schemaVersion;
+  if (version === undefined) {
+    return { status: "unversioned", version: null, supported: current };
+  }
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    throw new Error(
+      `Invalid $schemaVersion ${JSON.stringify(version)} in ${filePath || "document"}; expected a positive integer`,
+    );
+  }
+  if (version > current) {
+    throw new SchemaVersionTooNewError(filePath, version, current);
+  }
+  if (version < current) {
+    return { status: "upgrade", version, supported: current };
+  }
+  return { status: "current", version, supported: current };
+};
+
+export const backupBeforeSchemaUpgrade = (filePath, fromVersion = 0) => {
+  const target = resolve(filePath);
+  const tag = Number.isInteger(fromVersion) && fromVersion >= 0 ? `v${fromVersion}` : "v0";
+  const bakPath = `${target}.${tag}.bak`;
+  if (!existsSync(target) || existsSync(bakPath)) {
+    return { created: false, path: bakPath };
+  }
+  atomicWriteSync(bakPath, readFileSync(target));
+  return { created: true, path: bakPath };
+};
+
+const recoveryDirOf = (projectDir) => join(resolve(projectDir), ".studio", "recovery");
+
+const makeSnapshotId = () => {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return `${stamp}-${randomBytes(4).toString("hex")}`;
+};
+
+export const createRecoverySnapshot = (
+  projectDir,
+  reason,
+  relPaths,
+  { maxSnapshots = 30 } = {},
+) => {
+  const root = resolve(projectDir);
+  const dir = recoveryDirOf(root);
+  mkdirSync(dir, { recursive: true });
+  const uniqueRels = [...new Set((relPaths ?? []).filter((r) => typeof r === "string" && r))];
+  const files = uniqueRels.map((rel) => {
+    const abs = assertInsideDir(root, rel, "Recovery target");
+    const normRel = relative(root, abs).replaceAll("\\", "/");
+    if (!existsSync(abs)) {
+      return { rel: normRel, existed: false, sha256: null, content: null };
+    }
+    const raw = readFileSync(abs, "utf8");
+    return {
+      rel: normRel,
+      existed: true,
+      sha256: createHash("sha256").update(raw).digest("hex"),
+      content: raw,
+    };
+  });
+  const id = makeSnapshotId();
+  const createdAt = new Date().toISOString();
+  const snapshot = {
+    id,
+    createdAt,
+    reason: String(reason || "manual"),
+    files,
+  };
+  const snapPath = join(dir, `${id}.json`);
+  atomicWriteJsonSync(snapPath, snapshot, { compact: false });
+  if (Number.isInteger(maxSnapshots) && maxSnapshots > 0) {
+    pruneRecoverySnapshots(root, maxSnapshots);
+  }
+  return {
+    id,
+    createdAt,
+    reason: snapshot.reason,
+    files: files.map(({ rel, existed, sha256 }) => ({ rel, existed, sha256 })),
+    path: snapPath,
+  };
+};
+
+export const listRecoverySnapshots = (projectDir) => {
+  const dir = recoveryDirOf(projectDir);
+  if (!existsSync(dir)) return [];
+  const entries = readdirSync(dir)
+    .filter((name) => name.endsWith(".json") && !name.startsWith("."))
+    .sort()
+    .reverse();
+  const out = [];
+  for (const name of entries) {
+    try {
+      const snap = JSON.parse(readFileSync(join(dir, name), "utf8"));
+      if (!snap || typeof snap.id !== "string" || !Array.isArray(snap.files)) continue;
+      out.push({
+        id: snap.id,
+        createdAt: snap.createdAt ?? null,
+        reason: snap.reason ?? "",
+        files: snap.files.map(({ rel, existed, sha256 }) => ({ rel, existed, sha256 })),
+      });
+    } catch {}
+  }
+  out.sort((a, b) => String(b.createdAt ?? b.id).localeCompare(String(a.createdAt ?? a.id)));
+  return out;
+};
+
+export const restoreRecoverySnapshot = (projectDir, id, { createBackup = true } = {}) => {
+  if (typeof id !== "string" || !SNAPSHOT_ID_RE.test(id)) {
+    throw new Error(`Invalid recovery snapshot id: ${JSON.stringify(id)}`);
+  }
+  const root = resolve(projectDir);
+  const snapPath = assertInsideDir(root, join(".studio", "recovery", `${id}.json`), "Snapshot");
+  if (!existsSync(snapPath)) {
+    throw new Error(`Recovery snapshot not found: ${id}`);
+  }
+  const snap = JSON.parse(readFileSync(snapPath, "utf8"));
+  if (!snap || !Array.isArray(snap.files)) {
+    throw new Error(`Malformed recovery snapshot: ${id}`);
+  }
+  const targets = snap.files.map((entry) => ({
+    rel: entry.rel,
+    abs: assertInsideDir(root, entry.rel, "Recovery file"),
+    existed: Boolean(entry.existed),
+    content: entry.content,
+  }));
+  const backup = createBackup
+    ? createRecoverySnapshot(
+        root,
+        `before-restore:${id}`,
+        targets.map((t) => t.rel),
+      )
+    : null;
+
+  const toWrite = targets
+    .filter((t) => t.existed && typeof t.content === "string")
+    .map((t) => ({ path: t.abs, content: t.content }));
+  const toRemove = targets.filter((t) => !t.existed);
+
+  if (toWrite.length) atomicWriteManySync(toWrite);
+  for (const item of toRemove) rmSync(item.abs, { force: true });
+
+  return {
+    id,
+    restored: targets.map((t) => t.rel),
+    backupId: backup?.id ?? null,
+  };
+};
+
+export const pruneRecoverySnapshots = (projectDir, keep = 20) => {
+  const safeKeep = Math.max(0, Math.floor(Number(keep) || 0));
+  const dir = recoveryDirOf(projectDir);
+  if (!existsSync(dir)) return { kept: 0, removed: 0, removedIds: [] };
+  const all = listRecoverySnapshots(projectDir);
+  const toRemove = all.slice(safeKeep);
+  const removedIds = [];
+  for (const snap of toRemove) {
+    if (!SNAPSHOT_ID_RE.test(snap.id)) continue;
+    try {
+      rmSync(join(dir, `${snap.id}.json`), { force: true });
+      removedIds.push(snap.id);
+    } catch {}
+  }
+  return {
+    kept: Math.min(all.length, safeKeep),
+    removed: removedIds.length,
+    removedIds,
+  };
+};

@@ -25,6 +25,7 @@ import {
   Edit,
   keyFileSchema,
   LightsTimeline,
+  MarkersTimeline,
   OpenFilmTimeline,
   problems,
   ShotsTimeline,
@@ -146,6 +147,11 @@ export const contractFiles = (project) => {
       ? own("openfilmTimeline", OpenFilmTimeline)
       : textOf(OPENFILM_FILE) !== undefined
         ? [[OPENFILM_FILE, [OpenFilmTimeline, textOf(OPENFILM_FILE)]]]
+        : []),
+    ...(conf.markersTimeline
+      ? own("markersTimeline", MarkersTimeline)
+      : textOf("src/timeline/markers.json") !== undefined
+        ? [["src/timeline/markers.json", [MarkersTimeline, textOf("src/timeline/markers.json")]]]
         : []),
     ...Object.entries(conf.keyFiles ?? {}).map(([rel, edit]) => {
       return [rel, [keyFileSchema(rowsOf(edit), edit), textOf(rel)]];
@@ -272,6 +278,8 @@ export const openFilm = (projectDir, { send, activity }) => {
       : null;
   const timingRel = pkg["live-studio"]?.timingTimeline,
     timing = timingRel ? openTimelineFile(PROJECT, timingRel, TimingTimeline) : null;
+  const markersRel = pkg["live-studio"]?.markersTimeline ?? "src/timeline/markers.json",
+    markers = openTimelineFile(PROJECT, markersRel, MarkersTimeline);
   const openfilm = openOpenFilm(PROJECT, pkg["live-studio"]);
   const editable = [
     sound,
@@ -281,6 +289,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     text,
     adjustment,
     timing,
+    markers,
     openfilm,
     ...keyFiles,
   ].filter(Boolean);
@@ -676,9 +685,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     };
     lifecycle = run;
     history.start();
-    for (const file of [sound, cam, lights, shots, text, adjustment, timing, ...keyFiles].filter(
-      Boolean,
-    )) {
+    for (const file of editable) {
       if (!existsSync(dirname(file.FILE))) continue;
       watch(
         dirname(file.FILE),
@@ -747,7 +754,7 @@ export const openFilm = (projectDir, { send, activity }) => {
           announce(file, surface, message);
           after?.();
         },
-        { acceptMissing: event === "openfilm" },
+        { acceptMissing: event === "openfilm" || event === "markers" },
       );
     timeline(cam, "cam", "cam", "Edited the camera keys");
     timeline(lights, "lights", "light", "Edited the lighting keys");
@@ -762,6 +769,7 @@ export const openFilm = (projectDir, { send, activity }) => {
       undefined,
       remix,
     );
+    timeline(markers, "markers", "markers", "Edited the markers");
     timeline(openfilm, "openfilm", "openfilm", "Edited the overlay layers");
     keyFiles.forEach((file, i) =>
       timeline(file, "keys", "keys", `Edited the keys in ${basename(file.FILE)}`, i),
@@ -1070,6 +1078,7 @@ export const openFilm = (projectDir, { send, activity }) => {
     adjustment,
     openfilm,
     timing,
+    markers,
     keyFiles,
     ownWrites,
     handEdited,
