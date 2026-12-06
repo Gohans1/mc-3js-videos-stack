@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "maxNewFileLoc": 500,
+  "files": {
+    ".claude/skills/channel-dna/scripts/channel-dna.test.ts": {
+      "loc": 2355
+    },
+    "packages/live-studio/test/activity.test.mjs": {
+      "realTimeWait": 3
+    },
+    "packages/live-studio/test/asset-preview.test.mjs": {
+      "loc": 550
+    },
+    "packages/live-studio/test/check.test.mjs": {
+      "loc": 649
+    },
+    "packages/live-studio/test/cli-catalog.test.mjs": {
+      "loc": 535
+    },
+    "packages/live-studio/test/cli-runtime.test.mjs": {
+      "loc": 750,
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/contact.test.mjs": {
+      "tautological": 1
+    },
+    "packages/live-studio/test/doc.test.mjs": {
+      "loc": 669,
+      "mockChoreography": 2
+    },
+    "packages/live-studio/test/envelope.test.mjs": {
+      "tautological": 3
+    },
+    "packages/live-studio/test/history.test.mjs": {
+      "sourceGrep": 6,
+      "realTimeWait": 3
+    },
+    "packages/live-studio/test/lesson-files.test.mjs": {
+      "realTimeWait": 4
+    },
+    "packages/live-studio/test/lessons.test.mjs": {
+      "realTimeWait": 2,
+      "skipOnlyTodo": 2
+    },
+    "packages/live-studio/test/note-cli.test.mjs": {
+      "loc": 526
+    },
+    "packages/live-studio/test/note-frame.test.mjs": {
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/note-provenance-collab.test.mjs": {
+      "loc": 535
+    },
+    "packages/live-studio/test/notes.test.mjs": {
+      "loc": 509,
+      "realTimeWait": 5
+    },
+    "packages/live-studio/test/page.test.mjs": {
+      "sourceGrep": 1,
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/render-cli.test.mjs": {
+      "loc": 728
+    },
+    "packages/live-studio/test/render-probe-cache.test.mjs": {
+      "loc": 735
+    },
+    "packages/live-studio/test/sound-cache-and-meter.test.mjs": {
+      "loc": 527,
+      "tautological": 1
+    },
+    "packages/live-studio/test/sound-kit.test.mjs": {
+      "loc": 699,
+      "realTimeWait": 2
+    },
+    "packages/live-studio/test/studio-notes-ux.test.mjs": {
+      "loc": 948
+    },
+    "packages/live-studio/test/studio-ui-ux.test.mjs": {
+      "loc": 887
+    },
+    "packages/live-studio/test/voice-playground-api.test.mjs": {
+      "loc": 748
+    },
+    "scripts/test/film-bootstrap.test.mjs": {
+      "sourceGrep": 1
+    }
+  }
+}

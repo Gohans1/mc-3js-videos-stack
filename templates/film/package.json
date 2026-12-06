@@ -58,6 +58,7 @@
     "test:parallel": "bun node_modules/live-studio/wrong-place.mjs test:parallel",
     "ci": "bun node_modules/live-studio/wrong-place.mjs ci",
     "comments": "bun node_modules/live-studio/wrong-place.mjs comments",
+    "test:guard": "bun node_modules/live-studio/wrong-place.mjs test:guard",
     "doctor": "bun node_modules/live-studio/wrong-place.mjs doctor",
     "verify": "bun node_modules/live-studio/wrong-place.mjs verify",
     "lint": "bun node_modules/live-studio/wrong-place.mjs lint",
@@ -105,7 +106,11 @@
       "src/timeline/fx.json": "fx"
     },
     "requiredKeyRows": {
-      "face": [["steve"]],
+      "face": [
+        [
+          "steve"
+        ]
+      ],
       "steve": [
         [
           "moves"
