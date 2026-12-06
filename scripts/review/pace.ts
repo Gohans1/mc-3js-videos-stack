@@ -26,7 +26,7 @@ Measures only: exit 0 once measured, whatever it finds (a long hold can be the p
 Why these numbers: bun run skills get core --ref review.`;
 
 export const CHANGED = 24;
-export const SHARE = 1 / 3;
+const SHARE = 1 / 3;
 const FPS = 10;
 
 type Word = { w: string; s: number; e: number };

@@ -693,7 +693,7 @@ export const voiceDetailLine = (v: SharedVoiceEntry): string => {
 export const VOICE_GRID_MIN_CARD_PX = 310;
 export const VOICE_GRID_GAP_PX = 8;
 // shortcut: capped at 6 columns to match static grid-cols-1..6 classes (extend lookup alongside if widened)
-export const VOICE_GRID_MAX_COLS = 6;
+const VOICE_GRID_MAX_COLS = 6;
 
 export interface VoiceScrollAnchor {
   voiceIndex: number;

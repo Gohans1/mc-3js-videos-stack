@@ -26,15 +26,15 @@ Rejects ports already assigned to another film; an unrelated running service can
 If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
 next: cd films/<name>, read CAPABILITIES.md (full package, acting, VFX and skill atlas), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
 
-export const VALID_RATIOS = ["16:9", "9:16"] as const;
+const VALID_RATIOS = ["16:9", "9:16"] as const;
 export type FilmRatio = (typeof VALID_RATIOS)[number];
-export const TEMPLATE_SKIP_NAMES = ["node_modules", "renders", "__pycache__"] as const;
+const TEMPLATE_SKIP_NAMES = ["node_modules", "renders", "__pycache__"] as const;
 
-export function shouldCopyTemplateEntry(srcPath: string): boolean {
+function shouldCopyTemplateEntry(srcPath: string): boolean {
   return !(TEMPLATE_SKIP_NAMES as readonly string[]).includes(basename(srcPath));
 }
 
-export function validateRatio(raw: string | undefined): FilmRatio | null {
+function validateRatio(raw: string | undefined): FilmRatio | null {
   if (!raw) return null;
   return (VALID_RATIOS as readonly string[]).includes(raw) ? (raw as FilmRatio) : null;
 }
@@ -81,7 +81,7 @@ export type TailscaleRunner = (
   opts: { encoding: "utf8"; windowsHide: boolean; timeout: number },
 ) => { status: number | null; stdout?: string; error?: Error };
 
-export function detectTailscaleHost(runCmd: TailscaleRunner = spawnSync): string | null {
+function detectTailscaleHost(runCmd: TailscaleRunner = spawnSync): string | null {
   try {
     const r = runCmd("tailscale", ["status", "--json"], {
       encoding: "utf8",

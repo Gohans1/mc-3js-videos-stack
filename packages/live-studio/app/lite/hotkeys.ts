@@ -1,4 +1,4 @@
-export interface LiteHotkeyEventLike {
+interface LiteHotkeyEventLike {
   key: string;
   shiftKey: boolean;
   ctrlKey: boolean;
@@ -109,7 +109,7 @@ const isSliderTarget = (target: unknown): boolean => {
 
 const FRAME_STEP = 1 / 30;
 
-export const handleLiteKeydown = (e: LiteHotkeyEventLike, deps: LiteHotkeyDeps): boolean => {
+const handleLiteKeydown = (e: LiteHotkeyEventLike, deps: LiteHotkeyDeps): boolean => {
   if (e.defaultPrevented) return false;
 
   if (e.key === "Escape") {

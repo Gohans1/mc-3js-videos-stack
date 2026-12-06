@@ -448,7 +448,7 @@ export const isKitRowFocusTarget = (target: EventTarget | ElementLike | null): b
   return false;
 };
 
-export const isKitHotkeyBlockedTarget = (target: EventTarget | ElementLike | null): boolean => {
+const isKitHotkeyBlockedTarget = (target: EventTarget | ElementLike | null): boolean => {
   if (!target || typeof target !== "object") return false;
   const el = target as ElementLike;
   const tag = String(el.tagName ?? "").toUpperCase();

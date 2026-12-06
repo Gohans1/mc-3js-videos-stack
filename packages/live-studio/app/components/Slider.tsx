@@ -58,7 +58,7 @@ type SliderDragState =
   | { kind: "idle" }
   | { kind: "dragging"; pointerId: number; changed: boolean; anchor: SliderAnchor | null };
 
-export function createSliderDrag({
+function createSliderDrag({
   getCurrent,
   onCommit,
 }: {

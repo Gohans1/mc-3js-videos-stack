@@ -27,7 +27,7 @@ export interface DeckMotion {
   exitFrame: (key: string) => { opacity: string; left: number } | undefined;
 }
 
-export interface ClipRectLike {
+interface ClipRectLike {
   left: number;
   top: number;
   right: number;
@@ -36,10 +36,7 @@ export interface ClipRectLike {
   height: number;
 }
 
-export function computeDeckClipBounds(
-  snapshotRect: ClipRectLike,
-  liveRect: ClipRectLike,
-): ClipRectLike {
+function computeDeckClipBounds(snapshotRect: ClipRectLike, liveRect: ClipRectLike): ClipRectLike {
   const hasLiveRect = liveRect.width > 0 && liveRect.height > 0;
   if (!hasLiveRect) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   const left = Math.max(snapshotRect.left, liveRect.left);
@@ -59,7 +56,7 @@ export function computeDeckClipBounds(
   };
 }
 
-export function selectVisibleOutgoing<T extends { rect: ClipRectLike }>(
+function selectVisibleOutgoing<T extends { rect: ClipRectLike }>(
   outgoing: readonly T[],
   clip: ClipRectLike,
 ): T[] {

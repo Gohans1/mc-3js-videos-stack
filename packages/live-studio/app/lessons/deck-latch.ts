@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 
 import { prefersReduced } from "../components/Motion";
 
-export const DECK_SHRINK_LATCH_MS = 240;
+const DECK_SHRINK_LATCH_MS = 240;
 
-export interface DeckShrinkLatchState {
+interface DeckShrinkLatchState {
   desiredW: number;
   trailKey: string;
   active: boolean;
@@ -17,7 +17,7 @@ export interface DeckShrinkLatch {
   seq: number;
 }
 
-export function nextDeckShrinkLatch({
+function nextDeckShrinkLatch({
   prev,
   next,
   current,

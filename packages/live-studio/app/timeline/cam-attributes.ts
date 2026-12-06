@@ -1,4 +1,4 @@
-export interface OpticsSummaryKey {
+interface OpticsSummaryKey {
   mm?: number;
   fov?: number;
   fstop?: number;
@@ -22,7 +22,7 @@ export const focusLabel = (f: unknown): string | null =>
             : "Surface"
           : null;
 
-export const handheldLabel = (v: unknown): string | null => {
+const handheldLabel = (v: unknown): string | null => {
   if (v === undefined) return null;
   if (v === false) return "off";
   if (typeof v === "string") {

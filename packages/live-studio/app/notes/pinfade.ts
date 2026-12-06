@@ -1,6 +1,6 @@
-export const NOTE_FADE = 3;
+const NOTE_FADE = 3;
 
-export const pinFade = (at: number, t: number, rate = 1) => {
+const pinFade = (at: number, t: number, rate = 1) => {
   const d = t - at,
     span = NOTE_FADE * rate;
   return d < -0.05 || d > span ? 0 : Math.min(1, 1 - d / span);

@@ -14,7 +14,7 @@ In a film folder its name is kept too. Reports may already be resolved: verify c
 
 type Gap = { at: string; need: string; did: string; cmd?: string; film?: string };
 
-export class GapError extends Error {}
+class GapError extends Error {}
 
 const read = (file: string): { gaps: Gap[]; separator: string } => {
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";

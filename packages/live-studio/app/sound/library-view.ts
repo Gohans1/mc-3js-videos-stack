@@ -452,7 +452,7 @@ export const indexTimelineSounds = (
   return sounds;
 };
 
-export const buildNavTree = (
+const buildNavTree = (
   items: readonly LibraryItem[],
   favs: readonly string[],
   kindOf: (item: LibraryItem) => SoundKind,
@@ -554,7 +554,7 @@ export const stepNavHeader = (
   return { nav: { group: clicked, leaf: ALL }, open: singleOpen };
 };
 
-export const originOptions = (items: readonly LibraryItem[]): OriginOption[] => {
+const originOptions = (items: readonly LibraryItem[]): OriginOption[] => {
   if (!items.length) return [];
   const real = new Set<string>();
   const synth = new Set<string>();
@@ -574,7 +574,7 @@ export const originOptions = (items: readonly LibraryItem[]): OriginOption[] => 
   ];
 };
 
-export const editionOptions = (items: readonly LibraryItem[]): EditionOption[] => {
+const editionOptions = (items: readonly LibraryItem[]): EditionOption[] => {
   if (!items.length) return [];
   const vanilla = new Set<string>();
   const modded = new Set<string>();
@@ -589,10 +589,7 @@ export const editionOptions = (items: readonly LibraryItem[]): EditionOption[] =
   ];
 };
 
-export const sourceOptions = (
-  items: readonly LibraryItem[],
-  activeSource = ALL,
-): SourceOption[] => {
+const sourceOptions = (items: readonly LibraryItem[], activeSource = ALL): SourceOption[] => {
   const bySource = new Map<string, Set<string>>();
   for (const x of items) {
     const s = sourceOf(x);

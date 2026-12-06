@@ -26,7 +26,7 @@ export type NoteView = (typeof NOTE_VIEWS)[number];
 export const PRIMARY_NOTE_VIEWS = ["cards", "list", "board", "gallery"] as const;
 export const EXTRA_NOTE_VIEWS = ["table", "timeline", "calendar", "feed", "chart"] as const;
 export type ExtraNoteView = (typeof EXTRA_NOTE_VIEWS)[number];
-export const isExtraNoteView = (v: NoteView): v is ExtraNoteView =>
+const isExtraNoteView = (v: NoteView): v is ExtraNoteView =>
   (EXTRA_NOTE_VIEWS as readonly string[]).includes(v);
 export const isOverflowNoteView = (v: NoteView, upright = false): boolean =>
   isExtraNoteView(v) || (upright && v === "gallery");

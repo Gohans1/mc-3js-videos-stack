@@ -21,7 +21,7 @@ import { crc32 } from "node:zlib";
 import yauzl from "yauzl";
 import yazl from "yazl";
 
-export const SOUND_DIRS = ["sound", "sfx", "openfilm", "mc-sound"];
+const SOUND_DIRS = ["sound", "sfx", "openfilm", "mc-sound"];
 export const CORE_DIRS = [
   "packs",
   "motion",
@@ -35,7 +35,7 @@ export const CORE_DIRS = [
 ];
 export const CORE_FILES = ["packs_index.json", "packs_check.json", "favorites.json"];
 export const HEAVY_DIRS = ["sound", "openfilm", "references"];
-export const VAULT_PARTS = {
+const VAULT_PARTS = {
   core: { dirs: CORE_DIRS, files: CORE_FILES },
   heavy: { dirs: HEAVY_DIRS, files: [] },
   all: { dirs: [...CORE_DIRS, ...HEAVY_DIRS], files: CORE_FILES },

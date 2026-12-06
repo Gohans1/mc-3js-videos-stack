@@ -46,9 +46,9 @@ import {
   resolvePendingInputs,
 } from "./model";
 
-export type CliCompactTab = "builder" | "output";
+type CliCompactTab = "builder" | "output";
 
-export function nextCompactTabForChange(input: {
+function nextCompactTabForChange(input: {
   currentTab: CliCompactTab;
   prevRunId: string | undefined;
   nextRunId: string | undefined;

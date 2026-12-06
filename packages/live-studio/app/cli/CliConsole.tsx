@@ -32,7 +32,7 @@ export function formatDurationMs(ms: number): string {
   return `${mins}m ${String(secs).padStart(2, "0")}s`;
 }
 
-export function formatByteSize(bytes: number): string {
+function formatByteSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -119,7 +119,7 @@ export function CliRunStatusBadge({
   );
 }
 
-export function buildVerbatimCopyText(run: CliRunSnapshot | null): string {
+function buildVerbatimCopyText(run: CliRunSnapshot | null): string {
   if (!run) return "";
   const raw = run.output.map((item) => item.chunk).join("");
   return [raw, run.error].filter(Boolean).join("\n");

@@ -55,7 +55,14 @@ import {
 } from "../packages/mc-assets/src/catalog.ts";
 import { readAssetCatalog } from "./openfilm/catalog.mjs";
 import { facePreview } from "./search/face-preview";
-import { faceAliases, faceDetails, faceEntries, faceEntry, type FaceResult, foldFaceWords } from "./search/faces";
+import {
+  faceAliases,
+  faceDetails,
+  faceEntries,
+  faceEntry,
+  type FaceResult,
+  foldFaceWords,
+} from "./search/faces";
 import { openFilmCategory, type OpenFilmLookup, openFilmSearch } from "./search/openfilm";
 import { displayAbout, dualSearchOutput } from "./search/output";
 import { assetFile, assetKey } from "./semantic/catalog";
@@ -337,7 +344,16 @@ const fieldWords = (x: Entry, withKind = true) => {
   const kind = withKind
     ? words(`${x.kind} ${KIND_WORDS[x.kind] ?? ""} ${CAT_WORDS[catKey(x)] ?? ""}`)
     : [];
-  return [...head, ...head, ...head, ...cat, ...cat, ...words(x.about), ...words(foldFaceWords(faceAliases(x).join(" "))), ...kind];
+  return [
+    ...head,
+    ...head,
+    ...head,
+    ...cat,
+    ...cat,
+    ...words(x.about),
+    ...words(foldFaceWords(faceAliases(x).join(" "))),
+    ...kind,
+  ];
 };
 
 export function kindFilter(asked: string[], pool: Entry[]) {
@@ -665,13 +681,18 @@ export const keywordSearch = (entries: Entry[], query: string, kinds?: string[])
   const foreign = isForeign(query);
   const faceWords = foldFaceWords(query);
   const accentedWords = (value: string) =>
-    (value.toLowerCase().normalize("NFC").match(/\p{L}+/gu) ?? []).filter(
-      (word) => foldFaceWords(word) !== word,
-    );
+    (
+      value
+        .toLowerCase()
+        .normalize("NFC")
+        .match(/\p{L}+/gu) ?? []
+    ).filter((word) => foldFaceWords(word) !== word);
   const localizedWords = new Set(foreign ? accentedWords(query) : []);
   const localizedFaces = (pool: Entry[]) =>
     pool.filter((entry) =>
-      faceAliases(entry).some((alias) => accentedWords(alias).some((word) => localizedWords.has(word))),
+      faceAliases(entry).some((alias) =>
+        accentedWords(alias).some((word) => localizedWords.has(word)),
+      ),
     );
   const options = { ownOnly: Boolean(kinds?.length) };
   const localizedHits = foreign ? rank(localizedFaces(entries), faceWords, options) : [];
@@ -691,12 +712,15 @@ export const keywordSearch = (entries: Entry[], query: string, kinds?: string[])
     const own = kinds?.length
       ? new Set(pool.flatMap((entry) => fieldWords(entry, false)))
       : undefined;
-    const said = plain(matchQuery).filter((word) => !kindSaid.has(stem(word)) || own?.has(stem(word)));
+    const said = plain(matchQuery).filter(
+      (word) => !kindSaid.has(stem(word)) || own?.has(stem(word)),
+    );
     return { said, asks: said.length ? said.join(" ") : matchQuery };
   };
-  const rankIn = (pool: Entry[]) => foreign
-    ? rank(localizedFaces(pool), faceWords, options)
-    : rank(pool, asksOf(pool).asks, options);
+  const rankIn = (pool: Entry[]) =>
+    foreign
+      ? rank(localizedFaces(pool), faceWords, options)
+      : rank(pool, asksOf(pool).asks, options);
   const { said, asks } = asksOf(entries);
   const ranked = foreign ? localizedHits : rank(entries, asks, options);
   const typed = [...new Set(plain(asks))].filter(
@@ -713,9 +737,9 @@ export const keywordSearch = (entries: Entry[], query: string, kinds?: string[])
       ? -2
       : exactFaceAlias(entry)
         ? -1
-      : (entry.kind === "mocap" && (entry.secs ?? 1) < 0.1 ? 2 : 0) +
-        (prefersFaces && entry.kind !== "face" ? 1 : 0) +
-        (named.length && !named.includes(top(entry.kind)) ? 1 : 0);
+        : (entry.kind === "mocap" && (entry.secs ?? 1) < 0.1 ? 2 : 0) +
+          (prefersFaces && entry.kind !== "face" ? 1 : 0) +
+          (named.length && !named.includes(top(entry.kind)) ? 1 : 0);
   const wordMatches = ranked.toSorted((a, b) => first(a) - first(b));
   return {
     foreign: foreign && !localized,
@@ -844,7 +868,7 @@ type Review = {
 const SCREEN: { fights: string[]; broken: Record<string, [number, string]> } = JSON.parse(
   readFileSync(join(ROOT, "packages/clip-catalog/screen.json"), "utf8"),
 );
-export const isFight = (ref: string) => {
+const isFight = (ref: string) => {
   const name = ref.split("/").at(-1)!;
   return [...name.matchAll(/(?<![A-Za-z])[A-Za-z]|(?<=[a-z])[A-Z]/g)].some((m) =>
     SCREEN.fights.some((w) => name.slice(m.index).toLowerCase().startsWith(w)),
@@ -1081,7 +1105,7 @@ export function presetEntries(): Entry[] {
   ];
 }
 
-export function easeAbout(f: (t: number) => number, job?: string): string {
+function easeAbout(f: (t: number) => number, job?: string): string {
   const y = Array.from({ length: 101 }, (_, i) => f(i / 100));
   const step = y.slice(1).map((v, i) => v - y[i]!);
   const top = Math.max(...step),
@@ -2305,7 +2329,11 @@ function star(
   ].join("\n");
 }
 
-async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult[]) => Promise<string>) {
+async function show(
+  ids: string[],
+  pool: Entry[],
+  preview?: (recipes: FaceResult[]) => Promise<string>,
+) {
   const faces = new Map<string, FaceResult>();
   const sourceOnly = ids.every((id) =>
     pool.some((x) => x.kind === "asset" && matchesAssetId(x, id)),
@@ -3043,11 +3071,14 @@ export async function run(
     );
     const kf = asked ? kindFilter(asked, scoped) : undefined;
     if (kf?.bad.length) throw new FindError(kf.bad.join("\n"));
-    return asRead(kf?.read, await show(
-      showIds,
-      kf ? scoped.filter(kf.test) : scoped,
-      given ? undefined : (faces) => facePreview(faces, filmConfig(process.cwd()).chrome),
-    ));
+    return asRead(
+      kf?.read,
+      await show(
+        showIds,
+        kf ? scoped.filter(kf.test) : scoped,
+        given ? undefined : (faces) => facePreview(faces, filmConfig(process.cwd()).chrome),
+      ),
+    );
   }
   if (starring) {
     const extra = [

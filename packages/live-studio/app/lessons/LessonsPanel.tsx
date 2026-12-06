@@ -53,8 +53,7 @@ import {
   type LessonTrail,
 } from "./tree";
 
-export const isDeckBoundaryKey = (key: string): boolean =>
-  key === "ArrowLeft" || key === "ArrowRight";
+const isDeckBoundaryKey = (key: string): boolean => key === "ArrowLeft" || key === "ArrowRight";
 
 const useFresh = () =>
   useEffect(() => {
@@ -135,17 +134,8 @@ function LessonDeckPanel({
   dock = "start",
 }: LessonsPanelProps & { active: boolean }) {
   useFresh();
-  const {
-      files,
-      loadState,
-      folder,
-      open,
-      seen,
-      edits,
-      scopeFilter,
-      projectDir,
-      aiNotice,
-    } = useLessons((s) => s),
+  const { files, loadState, folder, open, seen, edits, scopeFilter, projectDir, aiNotice } =
+      useLessons((s) => s),
     lit = useActivity((s) => s.lit);
   const loaded = loadState === "ready" || loadState === "refresh-failed";
   const loadFailed = loadState === "failed" || loadState === "refresh-failed";
@@ -623,9 +613,7 @@ function LessonDeckPanel({
             naming={naming}
             setNaming={(val) =>
               setCreateDraft((d) =>
-                d
-                  ? { ...d, name: val }
-                  : { name: val, depth: 0, scope: "film", submitted: false },
+                d ? { ...d, name: val } : { name: val, depth: 0, scope: "film", submitted: false },
               )
             }
             submitted={submitted}

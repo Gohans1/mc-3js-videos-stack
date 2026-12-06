@@ -43,7 +43,7 @@ export const signalNoteAction = (id: string, kind: NoteMotionKind) => {
   pending.set(id, { kind, at: now });
 };
 
-export const peekNoteAction = (id: string): PendingSignal | null => {
+const peekNoteAction = (id: string): PendingSignal | null => {
   const now = performance.now();
   const s = pending.get(id);
   if (!s) return null;
