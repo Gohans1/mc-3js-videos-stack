@@ -23,7 +23,7 @@ const GROUPS = [
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
       film:
-        "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff), inspect, scopes, and domain shortcuts (--help)",
+        "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
       collab:
         "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
       history:

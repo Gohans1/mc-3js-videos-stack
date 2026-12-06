@@ -486,7 +486,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "film",
     category: "daily",
     summary:
-      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff), inspect, scopes, and domain shortcuts.",
+      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts.",
     runner: "bun-file",
     target: "packages/live-studio/film.mjs",
     cwdModes: ["root", "film"],
@@ -525,6 +525,21 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "--keep-going",
         flag: "--keep-going",
         label: "Continue batch execution on line error",
+        type: "boolean",
+        tier: "advanced",
+      },
+      {
+        key: "--expected-revision",
+        flag: "--expected-revision",
+        label: "Expected project revision (CAS SHA-256)",
+        type: "string",
+        tier: "advanced",
+        hint: "Reject stale writes with REVISION_CONFLICT when the timeline revision changed",
+      },
+      {
+        key: "--no-wait",
+        flag: "--no-wait",
+        label: "Skip waiting on async background work",
         type: "boolean",
         tier: "advanced",
       },
@@ -603,9 +618,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "inspect",
         inheritFlags: true,
         label: "inspect",
-        summary: "Inspect summary, all, <doc>, clocks, locks, or media/schema health.",
+        summary:
+          "Inspect summary, all, <doc>, clocks, locks, health, gaps, overlaps, flashFrames, schema, or revision.",
         args: [
-          { key: "target", label: "Target (summary|all|<doc>|clocks|locks|health)", type: "string" },
+          {
+            key: "target",
+            label:
+              "Target (summary|all|<doc>|clocks|locks|health|gaps|overlaps|flashFrames|schema|revision)",
+            type: "string",
+          },
           {
             key: "params",
             label: "Filters",
@@ -684,8 +705,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         inheritFlags: true,
         label: "scopes",
         summary:
-          "Measure headless waveform, RGB parade, 256-bin histogram, and YUV vectorscope (works standalone outside a film dir).",
-        args: [{ key: "path", label: "Image or video path", type: "string", required: true }],
+          "Measure headless waveform (luma/yc), parade (rgb/yuv), histogram, vectorscope (YUV/HLS), tonal zones, clipping grid, or multi-frame consistency (standalone outside a film dir).",
+        args: [{ key: "path", label: "Image, video path, or 'consistency'", type: "string", required: true }],
         flags: [
           { key: "--at", flag: "--at", label: "Video timestamp (s)", type: "number" },
           { key: "--crop", flag: "--crop", label: "Crop x,y,w,h", type: "string" },
@@ -695,7 +716,32 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ],
         meta: { effect: "read" },
       },
-      ...["cam", "shots", "timing", "edit", "audio", "text", "lights", "adjust", "keys", "markers", "openfilm", "presets"].map(
+      ...[
+        "cam",
+        "shots",
+        "timing",
+        "edit",
+        "clip",
+        "timeline",
+        "trim",
+        "sequence",
+        "audio",
+        "voice",
+        "script",
+        "text",
+        "lights",
+        "adjust",
+        "keys",
+        "markers",
+        "openfilm",
+        "presets",
+        "project",
+        "metadata",
+        "colors",
+        "perf",
+        "jobs",
+        "export",
+      ].map(
         (domain): CliSubcommand => ({
           id: domain,
           inheritFlags: true,

@@ -16,6 +16,13 @@ import {
 } from "./src/film-engine/args.mjs";
 import { registerCamShotsCommands } from "./src/film-engine/cam-shots.mjs";
 import { registerInspectCommands } from "./src/film-engine/inspect.mjs";
+import { registerR2AlgebraHygieneCommands } from "./src/film-engine/r2-algebra-hygiene.mjs";
+import { registerR2AudioExtrasCommands } from "./src/film-engine/r2-audio-extras.mjs";
+import { registerR2ColorLutCommands } from "./src/film-engine/r2-color-luts.mjs";
+import { registerR2CurvesCameraCommands } from "./src/film-engine/r2-curves-camera.mjs";
+import { registerR2GraphicsTextCommands } from "./src/film-engine/r2-graphics-text.mjs";
+import { registerR2MarkersProjectCommands } from "./src/film-engine/r2-markers-project.mjs";
+import { registerR2VoiceScriptCommands } from "./src/film-engine/r2-voice-script.mjs";
 import {
   CommandRegistry,
   createEngineContext,
@@ -32,29 +39,31 @@ const HELP = `AI-first film timeline engine & CLI. Works inside a film folder or
 Usage:
   bun run film commands [filter] [--json]
   bun run film describe <id> [--film P] [--json]
-  bun run film exec <id> [JSON | key=value ...] [--film P] [--input file|-] [--dry-run] [--diff] [--offline] [--compact]
-  bun run film run <script.jsonl|-> [--film P] [--dry-run] [--diff] [--atomic] [--keep-going] [--offline] [--compact]
+  bun run film exec <id> [JSON | key=value ...] [--film P] [--input file|-] [--dry-run] [--diff] [--expected-revision SHA] [--no-wait] [--offline] [--compact]
+  bun run film run <script.jsonl|-> [--film P] [--dry-run] [--diff] [--atomic] [--keep-going] [--expected-revision SHA] [--no-wait] [--offline] [--compact]
 
 Domain shortcuts:
-  bun run film inspect [summary|all|<doc>|clocks|locks|health] [--from T --to T --shot N --track ID --id ID --search Q --allow-offline]
+  bun run film inspect [summary|all|<doc>|clocks|locks|health|gaps|overlaps|flashFrames|schema|revision] [--from T --to T --shot N --track ID --id ID --search Q --allow-offline]
   bun run film diff [doc] [--base <version|recoveryId>]
   bun run film events [list|clear] [--since N]
   bun run film recover [list|snapshot|restore <id>|undo|prune]
-  bun run film scopes <image|video> [--at T --crop x,y,w,h --cols 32 --compare <ref>]
-  bun run film <cam|shots|timing|edit|audio|text|lights|adjust|openfilm|keys|markers|presets> <action> [key=value ... | '{...}']
+  bun run film scopes [read|consistency] <image|video> [--at T --crop x,y,w,h --cols 32 --compare <ref>]
+  bun run film <cam|shots|timing|edit|clip|timeline|trim|sequence|audio|voice|script|text|lights|adjust|openfilm|keys|markers|presets|project|metadata|colors|perf|jobs|export> <action> [key=value ... | '{...}']
 
 Global options (accepted anywhere):
-  --film <dir>     Film project directory (default: LIVE_PROJECT or cwd)
-  --input <file|-> Read base JSON params from file or stdin
-  --dry-run        Validate, stage, and preview changes without writing to disk
-  --diff           Include structural diffs in output
-  --atomic         Stage all JSONL batch commands in memory and commit in one atomic writeMany
-  --keep-going     Continue batch execution after a line fails (ignored on commit in --atomic)
-  --offline        Bypass running Studio HTTP bridge and operate directly on locked files
-  --allow-offline  Permit missing/offline media in inspect.health
-  --compact        Single-line compact JSON output
-  --json           Structured JSON output
-  -h, --help       Show help`;
+  --film <dir>               Film project directory (default: LIVE_PROJECT or cwd)
+  --input <file|->           Read base JSON params from file or stdin
+  --dry-run                  Validate, stage, and preview changes without writing to disk
+  --diff                     Include structural diffs in output
+  --atomic                   Stage all JSONL batch commands in memory and commit in one atomic writeMany
+  --keep-going               Continue batch execution after a line fails (ignored on commit in --atomic)
+  --expected-revision <sha>  Optimistic CAS revision guard (rejects stale writes with REVISION_CONFLICT)
+  --no-wait                  Do not wait for async background operations where supported
+  --offline                  Bypass running Studio HTTP bridge and operate directly on locked files
+  --allow-offline            Permit missing/offline media in inspect.health
+  --compact                  Single-line compact JSON output
+  --json                     Structured JSON output
+  -h, --help                 Show help`;
 
 const isFilmDir = (dir) => {
   if (existsSync(join(dir, "src/scene.ts"))) return true;
@@ -96,6 +105,13 @@ export const buildFilmRegistry = async () => {
   registerSceneLanesCommands(registry);
   await loadOptionalPlugin("src/film-engine/audio.mjs", "registerAudioCommands", registry);
   await loadOptionalPlugin("src/film-engine/scopes.mjs", "registerScopesCommands", registry);
+  registerR2AlgebraHygieneCommands(registry);
+  registerR2AudioExtrasCommands(registry);
+  registerR2VoiceScriptCommands(registry);
+  registerR2ColorLutCommands(registry);
+  registerR2CurvesCameraCommands(registry);
+  registerR2GraphicsTextCommands(registry);
+  registerR2MarkersProjectCommands(registry);
   return registry;
 };
 
@@ -164,6 +180,18 @@ const resolveShortcut = (registry, positionals) => {
       throw new UsageError("scopes.read is not available in this build");
     }
     const first = rest[0];
+    if (first === "consistency") {
+      if (!registry.has("scopes.consistency")) {
+        throw new UsageError("scopes.consistency is not available in this build");
+      }
+      const p = rest[1];
+      const hasPath = p && !isParamToken(p);
+      return {
+        id: "scopes.consistency",
+        tokens: hasPath ? rest.slice(2) : rest.slice(1),
+        presetParams: hasPath ? { path: p } : {},
+      };
+    }
     if (first === "read") {
       const p = rest[1];
       const hasPath = p && !isParamToken(p);
@@ -177,6 +205,18 @@ const resolveShortcut = (registry, positionals) => {
       return { id: "scopes.read", tokens: rest.slice(1), presetParams: { path: first } };
     }
     return { id: "scopes.read", tokens: rest, presetParams: {} };
+  }
+
+  if (domain === "perf" && (!rest[0] || isParamToken(rest[0]))) {
+    return { id: "perf.stats", tokens: rest, presetParams: {} };
+  }
+
+  if (domain === "jobs" && (!rest[0] || isParamToken(rest[0]))) {
+    return { id: "jobs.list", tokens: rest, presetParams: {} };
+  }
+
+  if (domain === "colors" && (!rest[0] || isParamToken(rest[0]))) {
+    return { id: "colors.list", tokens: rest, presetParams: {} };
   }
 
   if (domain === "keys" && rest.length >= 2 && !isParamToken(rest[0]) && !isParamToken(rest[1])) {
@@ -258,11 +298,12 @@ export const runFilmCli = async (
     return EXIT_OK;
   }
 
+  const isStandaloneScopeCmd = (id) => id === "scopes.read" || id === "scopes.consistency";
+
   const runSingleCommand = async (id, tokens, presetParams = {}) => {
-    const projectDir =
-      id === "scopes.read"
-        ? resolve(flags.film ?? process.env.LIVE_PROJECT ?? process.cwd())
-        : requireFilmDir(flags);
+    const projectDir = isStandaloneScopeCmd(id)
+      ? resolve(flags.film ?? process.env.LIVE_PROJECT ?? process.cwd())
+      : requireFilmDir(flags);
     const parsedTokens = parseParams(tokens, {
       inputFile: flags.input,
       readStdin,
@@ -271,10 +312,12 @@ export const runFilmCli = async (
     const params = { ...presetParams, ...parsedTokens };
     const ctx = await createEngineContext({
       projectDir,
-      offline: flags.offline || (id === "scopes.read" && !isFilmDir(projectDir)),
+      offline: flags.offline || (isStandaloneScopeCmd(id) && !isFilmDir(projectDir)),
       dryRun: flags.dryRun,
       wantDiff: flags.diff,
       allowOffline: flags.allowOffline,
+      expectedRevision: flags.expectedRevision,
+      noWait: Boolean(flags.noWait),
     });
     const out = await registry.execute(id, params, ctx);
     writeJson(out, { compact: flags.compact });
@@ -299,10 +342,14 @@ export const runFilmCli = async (
       dryRun: flags.dryRun,
       wantDiff: flags.diff,
       allowOffline: flags.allowOffline,
+      expectedRevision: flags.expectedRevision,
+      noWait: Boolean(flags.noWait),
     });
     const out = await runBatch(registry, stripBom(raw), ctx, {
       atomic: flags.atomic,
       keepGoing: flags.keepGoing,
+      expectedRevision: flags.expectedRevision,
+      noWait: Boolean(flags.noWait),
     });
     writeJson(out, { compact: flags.compact });
     return out.ok ? EXIT_OK : EXIT_ERROR;

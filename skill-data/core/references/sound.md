@@ -10,7 +10,7 @@ Choose steps for the current change; reuse available sounds instead of searching
 | Find sounds and inspect sources | bun run find (excludes banned kit items unless --include-banned); --kind sfx, bgm, mc or sound; --show <id> includes file, license and recipe |
 | Find/download missing CC0 Freesound audio | bun run sfx:get in a film; find searches online, then pin selected IDs in sound/sfx_list.json and download |
 | Place, read, edit or remove cues | bun run asset (or bun run film audio.* for direct clip/track/mix/DSP edits); use find IDs to place, and the returned target to edit that cue |
-| Programmatic audio, ducking & sync | bun run film audio inspect\|track.*\|clip.*\|gainKeys.*\|duck\|autoMatch\|beats.snap\|remix\|sync; edits audio.json cleanly via TimelineClient |
+| Programmatic audio, ducking & sync | bun run film audio inspect\|track.*\|clip.*\|gainKeys.*\|peak\|gain\|mix.normalize\|essential.*\|duck\|autoMatch\|beats.snap\|remix\|sync (plus bun run film voice inspect\|search\|removePauses\|removeFillers\|cut\|lift\|speaker.rename); edits audio/timing cleanly via TimelineClient |
 | Judge candidates, clean regions or differences | earshot is a separate CLI; read earshot <command> -h |
 | Build soundtrack or mux video | bun run mix in a film; outputs sound/mix.wav and a video with sound |
 | Measure masking, gain, mono and silence | bun run listen in a film; level measurements do not identify a sound |
@@ -123,6 +123,11 @@ All `audio.*` commands validate against `SoundTimeline`, preserve `looseObject` 
 | `bun run film audio gainKeys.{set,thin,clear}` | Upsert volume keyframes, thin collinear points (`minTimeS=`, `minDelta=`), or clear automation |
 | `bun run film audio duck` | Auto-generate thinned, clip-clamped ducking `gainKeys` under `against=` (`voice_map.json`, WAV RMS VAD, or clip id) or explicit `intervals=` (`reduceDb=`, `fadeS=`) |
 | `bun run film audio autoMatch` | Measure BS.1770 integrated LUFS (`ffmpeg ebur128` or pure-JS fallback) and adjust clip gain toward `targetLufs=` / `role=` under `ceiling=` |
+| `bun run film audio peak` | Read-only peak dBFS, true-peak dBTP, integrated/short-term LUFS, and LRA per clip, track, or span |
+| `bun run film audio gain` | Set, adjust, or peak-normalize clip gains (`mode=set\|adjust\|normalizeMax\|normalizeAll`; `normalizeMax` preserves relative mix ratios) |
+| `bun run film audio mix.normalize` | Sample pre-limiter mix peak and converge `audio.json` `lufs` and `drive` within true-peak ceiling |
+| `bun run film audio essential.{presets,apply,save,delete}` | Manage and apply Essential Sound filter recipes (`dialogue.podcast`, `sfx.punch`, `bgm.warm-bed`, etc.) strictly matching `mix.py` `ALLOWED_AUDIO_FILTER` |
+| `bun run film voice` & `script` | Inspect/search `voice_map.json`, remove pauses/fillers or cut/lift words (`voice.*`), and align narration coverage/cues/shots (`script.coverage\|cues\|toShots`) |
 | `bun run film audio beats.snap` | Snap `sound`, `cam`, or `markers` timestamps (`doc=`) to nearest detected beat within `maxShiftMs=` |
 | `bun run film audio remix` | Beat-aware music retiming to target `duration=`/`seconds=` with equal-power crossfades (`mode=clips\|plan`) |
 | `bun run film audio sync` | Align a clip via GCC-PHAT correlation against `ref=`/`refPath=` or align to a spoken word (`toWord=`, `occurrence=`, `anchor=start\|attack\|peak\|end`) in `voice_map.json` |
