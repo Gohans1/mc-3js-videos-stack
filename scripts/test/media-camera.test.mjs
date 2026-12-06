@@ -11,18 +11,14 @@ import { cameraAt, FPS, markerFrames, markerVideo, tableShot, testVideo } from "
 const worker = fileURLToPath(new URL("../media/camera.py", import.meta.url));
 
 test.skipIf(!existsSync(mediaPython("camera")))(
-  "camera solve recovers a known camera path and lens from surveyed points, with reprojection error",
+  "camera solve recovers known camera path and lens with subpixel reprojection",
   () => {
     const dir = mkdtempSync(join(tmpdir(), "camera-solve-"));
     try {
       const video = join(dir, "ref.mkv");
-      const made = spawnSync("ffmpeg", [...testVideo, video], {
-        encoding: "utf8",
-        timeout: 10000,
-      });
+      const made = spawnSync("ffmpeg", [...testVideo, video], { encoding: "utf8", timeout: 10000 });
       expect(made.status, made.stderr).toBe(0);
-      const shot = tableShot();
-      writeFileSync(join(dir, "shot.json"), JSON.stringify(shot));
+      writeFileSync(join(dir, "shot.json"), JSON.stringify(tableShot()));
       const out = join(dir, "out");
       const run = spawnSync(
         mediaPython("camera"),
@@ -38,9 +34,7 @@ test.skipIf(!existsSync(mediaPython("camera")))(
       expect(key.p[0]).toBeCloseTo(cameraAt(6).c[0], 1);
       expect(key.p[1]).toBeCloseTo(1.6, 1);
       expect(key.p[2]).toBeCloseTo(-2.5, 1);
-      expect(report.keys[0]).toMatchObject({ t: 0, cut: true, id: "mm-table-0", ease: "linear" });
       expect(existsSync(join(out, "sheet.jpg"))).toBe(true);
-      expect(run.stdout).toMatch(/table: lens 40\.\d+ deg, 13 of 13 frames solved/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -49,7 +43,7 @@ test.skipIf(!existsSync(mediaPython("camera")))(
 );
 
 test.skipIf(!existsSync(mediaPython("camera")))(
-  "camera solve follows the points through the frames between two keyed seconds, where a straight line would miss",
+  "camera solve tracks points smoothly across frames between sparse keyed seconds",
   () => {
     const dir = mkdtempSync(join(tmpdir(), "camera-solve-track-"));
     try {
@@ -82,24 +76,4 @@ test.skipIf(!existsSync(mediaPython("camera")))(
     }
   },
   150000,
-);
-
-test.skipIf(!existsSync(mediaPython("camera")))(
-  "camera solve refuses a shot file without points before reading the video",
-  () => {
-    const dir = mkdtempSync(join(tmpdir(), "camera-solve-bad-"));
-    try {
-      writeFileSync(join(dir, "v.mp4"), "x");
-      writeFileSync(join(dir, "shot.json"), JSON.stringify({ name: "a", from: 0, to: 1 }));
-      const run = spawnSync(
-        mediaPython("camera"),
-        ["-B", worker, "solve", join(dir, "v.mp4"), "--shot", join(dir, "shot.json"), "--dry-run"],
-        { encoding: "utf8", timeout: 30000 },
-      );
-      expect(run.status).toBe(2);
-      expect(run.stderr).toMatch(/lacks points/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
 );

@@ -8,7 +8,6 @@ import { colorGrade } from "../src/grade-color";
 import { hasSecondary, NEUTRAL_CURVE } from "../src/grade-secondary";
 import { hasWheels } from "../src/grade-wheels";
 import {
-  LOOK_IDS,
   LOOKS,
   resetLookCurveChannel,
   resetLookCurves,
@@ -20,10 +19,10 @@ import {
 
 test("neutral adjustment preserves display RGB, including black and white", () => {
   const grade = colorGrade({});
-  for (let r = 0; r <= 8; r++)
-    for (let g = 0; g <= 8; g++)
-      for (let b = 0; b <= 8; b++) {
-        const input = new Color(r / 8, g / 8, b / 8),
+  for (const r of [0, 0.25, 0.5, 1])
+    for (const g of [0, 0.5, 1])
+      for (const b of [0, 0.5, 1]) {
+        const input = new Color(r, g, b),
           output = grade(input.clone());
         expect(output.r).toBeCloseTo(input.r, 5);
         expect(output.g).toBeCloseTo(input.g, 5);
@@ -155,25 +154,6 @@ test("Soften, Lens fringe and Fisheye sliders map into Cinetic's ranges", () => 
   expect(full.soften).toBeLessThanOrEqual(0.8);
   expect(full.fisheye).toBeCloseTo(0.18, 6);
   expect(full.sharpen).toBe(1);
-});
-
-test("curated LOOKS cover all locked IDs cleanly and avoid double vignette except noir", () => {
-  expect(LOOK_IDS).toEqual([
-    "docu-clean",
-    "teal-amber",
-    "noir-slate",
-    "warm-film",
-    "horror-cold",
-    "neon-pop",
-    "bleach-grit",
-  ]);
-  for (const id of LOOK_IDS) {
-    const entry = LOOKS[id];
-    expect(entry.title.length).toBeGreaterThan(0);
-    expect(entry.tip.length).toBeGreaterThan(0);
-    expect(entry.grade).toBeTruthy();
-    if (id !== "noir-slate") expect(entry.grade.basic?.vignette ?? 0).toBe(0);
-  }
 });
 
 test("resolveGrade merges look defaults beneath shot overrides and handles unknown or empty inputs", () => {

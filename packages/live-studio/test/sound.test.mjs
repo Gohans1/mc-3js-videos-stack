@@ -19,18 +19,18 @@ import { compactJson } from "../src/timeline_file.mjs";
 const dir = mkdtempSync(join(tmpdir(), "studio-sound-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-test("runtime sound discovery excludes the raw download and backup root", () => {
-  const repo = mkdtempSync(join(dir, "local-runtime-"));
-  mkdirSync(join(repo, "films/demo"), { recursive: true });
-  mkdirSync(join(repo, "vault/sound"), { recursive: true });
-  mkdirSync(join(repo, "archive/mc-sound"), { recursive: true });
-  writeFileSync(
-    join(repo, "vault.json"),
-    JSON.stringify({ root: "./vault", externalRoot: "./archive" }),
-  );
-  assert.deepEqual(findVaults(join(repo, "films/demo"), {}), [join(repo, "vault/sound")]);
-});
-
+const sub = (prefix, ...subdirs) => {
+  const root = mkdtempSync(join(dir, prefix));
+  for (const d of subdirs) mkdirSync(join(root, d), { recursive: true });
+  return root;
+};
+const ff = (...args) => {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], {
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(r.status, 0, r.stderr);
+};
 const wav = (file, rate = 8000) => {
   const n = rate * 2,
     data = Buffer.alloc(n * 2);
@@ -51,101 +51,128 @@ const wav = (file, rate = 8000) => {
   h.writeUInt32LE(data.length, 40);
   writeFileSync(file, Buffer.concat([h, data]));
 };
-
-test("invalid cached vault durations fall back to the actual audio file", () => {
-  const project = mkdtempSync(join(dir, "invalid-peak-seconds-"));
-  mkdirSync(join(project, "vault"));
-  wav(join(project, "vault/tap.wav"));
-  writeFileSync(join(project, "vault/PEAKS.json"), JSON.stringify({ tap: { seconds: "0.5" } }));
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound",
-    soundVault: "vault",
-  });
-  assert.equal(sound.library().find((item) => item.name === "tap").seconds, 2);
-});
-
-test("audio probing rejects float16 WAV and accepts supported floating point audio", () => {
-  const bad = join(dir, "invalid-float16.wav");
-  wav(bad);
-  const bytes = readFileSync(bad);
-  bytes.writeUInt16LE(3, 20);
-  writeFileSync(bad, bytes);
-  assert.equal(probeAudio(bad), null);
-  const good = join(dir, "valid-float32.wav");
-  const made = spawnSync(
-    "ffmpeg",
-    ["-v", "error", "-f", "lavfi", "-i", "sine=d=0.5", "-c:a", "pcm_f32le", good],
-    { encoding: "utf8", timeout: 10000 },
+const ogg = (file, seconds = 0.5, freq = 440) =>
+  ff(
+    "-f",
+    "lavfi",
+    "-i",
+    `sine=frequency=${freq}:sample_rate=44100:duration=${seconds}`,
+    "-af",
+    "volume=12dB",
+    "-c:a",
+    "libvorbis",
+    file,
   );
-  assert.equal(made.status, 0, made.stderr);
-  assert.ok(probeAudio(good)?.seconds > 0);
+
+test("runtime sound discovery excludes raw download/backup roots, ignores invalid PEAKS, and handles null metadata", () => {
+  const repo = sub("local-runtime-", "films/demo", "vault/sound", "archive/mc-sound");
+  writeFileSync(
+    join(repo, "vault.json"),
+    JSON.stringify({ root: "./vault", externalRoot: "./archive" }),
+  );
+  assert.deepEqual(findVaults(join(repo, "films/demo"), {}), [join(repo, "vault/sound")]);
+
+  const badPeaks = sub("invalid-peak-", "vault");
+  wav(join(badPeaks, "vault/tap.wav"));
+  writeFileSync(join(badPeaks, "vault/PEAKS.json"), JSON.stringify({ tap: { seconds: "0.5" } }));
+  assert.equal(
+    openSound(badPeaks, { soundTimeline: "audio.json", sfx: "sound", soundVault: "vault" })
+      .library()
+      .find((i) => i.name === "tap").seconds,
+    2,
+  );
+
+  const nullMeta = sub("null-meta-", "sound/sfx");
+  wav(join(nullMeta, "sound/sfx/tap.wav"));
+  writeFileSync(join(nullMeta, "sound/sfx/SOURCES.json"), "null");
+  assert.equal(
+    openSound(nullMeta, { soundTimeline: "audio.json", sfx: "sound/sfx", soundVault: false })
+      .library()
+      .find((i) => i.name === "tap").seconds,
+    2,
+  );
 });
 
-test("null optional sound metadata leaves local audio usable", () => {
-  const project = mkdtempSync(join(dir, "null-metadata-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
-  wav(join(project, "sound/sfx/tap.wav"));
-  writeFileSync(join(project, "sound/sfx/SOURCES.json"), "null");
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound/sfx",
-    soundVault: false,
-  });
-  assert.equal(sound.library().find((item) => item.name === "tap").seconds, 2);
-});
+test("WAV/PCM probing rejects float16, zero-channel, zero-rate, and partial-frame chunks; supports float32, compressed WAV, and stereo transients", () => {
+  const badF16 = join(dir, "invalid-float16.wav");
+  wav(badF16);
+  const f16 = readFileSync(badF16);
+  f16.writeUInt16LE(3, 20);
+  writeFileSync(badF16, f16);
+  assert.equal(probeAudio(badF16), null);
 
-test("a WAV's length comes from its header and its level curve follows the sound", () => {
-  const f = join(dir, "two.wav");
-  wav(f);
-  assert.equal(wavInfo(f).seconds, 2);
-  const { step, peaks } = wavPeaks(f);
+  const goodF32 = join(dir, "valid-float32.wav");
+  ff("-f", "lavfi", "-i", "sine=d=0.5", "-c:a", "pcm_f32le", goodF32);
+  assert.ok(probeAudio(goodF32)?.seconds > 0);
+
+  const two = join(dir, "two.wav");
+  wav(two);
+  assert.equal(wavInfo(two).seconds, 2);
+  const { step, peaks } = wavPeaks(two);
   assert.equal(peaks.length, Math.round(2 / step));
   assert.equal(peaks[10], 0);
   assert.equal(peaks.at(-10), 0.5);
+
+  const stereo = join(dir, "stereo.wav");
+  wav(stereo, 48000);
+  const sb = readFileSync(stereo);
+  sb.writeUInt16LE(2, 22);
+  sb.writeUInt32LE(48000 * 4, 28);
+  sb.writeUInt16LE(4, 32);
+  sb.fill(0, 44);
+  sb.writeInt16LE(24576, 44 + 4 + 2);
+  writeFileSync(stereo, sb);
+  assert.equal(wavPeaks(stereo).peaks[0], 0.75);
+
+  const zeroCh = join(dir, "zero-ch.wav");
+  wav(zeroCh, 8000);
+  const zc = readFileSync(zeroCh);
+  zc.writeUInt16LE(0, 22);
+  writeFileSync(zeroCh, zc);
+  assert.equal(wavInfo(zeroCh), null);
+  const subProc = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      `import { wavPeaks } from ${JSON.stringify(join(import.meta.dirname, "../src/sound.mjs"))}; console.log(JSON.stringify(wavPeaks(${JSON.stringify(zeroCh)})));`,
+    ],
+    { encoding: "utf8", timeout: 1500 },
+  );
+  assert.equal(subProc.status, 0, `wavPeaks hung/crashed: ${subProc.stderr || subProc.signal}`);
+  assert.equal(JSON.parse(subProc.stdout.trim()), null);
+
+  const zeroRate = join(dir, "zero-rate.wav");
+  wav(zeroRate, 8000);
+  const zr = readFileSync(zeroRate);
+  zr.writeUInt32LE(0, 24);
+  writeFileSync(zeroRate, zr);
+  assert.equal(wavInfo(zeroRate), null);
+  assert.equal(wavPeaks(zeroRate), null);
+
+  const comp = sub("compressed-wav-", "sound");
+  for (const codec of ["adpcm_ima_wav", "pcm_mulaw"])
+    ff("-f", "lavfi", "-i", "sine=d=1", "-c:a", codec, join(comp, `sound/${codec}.wav`));
+  const cs = openSound(comp, { soundTimeline: "audio.json", sfx: "sound", soundVault: false });
+  for (const name of ["adpcm_ima_wav", "pcm_mulaw"])
+    assert.ok(Math.abs(cs.library().find((x) => x.name === name).seconds - 1) < 0.1);
+
+  const partial = join(dir, "partial.wav");
+  wav(partial);
+  const pd = readFileSync(partial).subarray(0, 45);
+  pd.writeUInt32LE(37, 4);
+  pd.writeUInt32LE(1, 40);
+  writeFileSync(partial, pd);
+  assert.equal(wavInfo(partial).seconds, 0);
 });
 
-test("waveform peaks include right-channel transients between sampled positions", () => {
-  const f = join(dir, "stereo.wav");
-  wav(f, 48000);
-  const bytes = readFileSync(f);
-  bytes.writeUInt16LE(2, 22);
-  bytes.writeUInt32LE(48000 * 4, 28);
-  bytes.writeUInt16LE(4, 32);
-  bytes.fill(0, 44);
-  bytes.writeInt16LE(24576, 44 + 4 + 2);
-  writeFileSync(f, bytes);
-  assert.equal(wavPeaks(f).peaks[0], 0.75);
-});
-
-test("narration uses the same library, waveform and source lookup as ordinary audio clips", () => {
-  const project = mkdtempSync(join(dir, "narration-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
-  mkdirSync(join(project, "assets/voice"), { recursive: true });
-  wav(join(project, "assets/voice/take.wav"));
-  writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound/sfx",
-    soundSources: { narration: "assets/voice/take.wav" },
-  });
-  assert.equal(sound.fileOf("narration"), join(project, "assets/voice/take.wav"));
-  assert.equal(sound.library().find((s) => s.name === "narration").seconds, 2);
-  assert.equal(sound.peaks("narration").peaks.at(-1), 0.5);
-  assert.equal(sound.fileOf("../assets/voice/take"), null);
-});
-
-test("the studio writes the lanes as the films' timeline writer does: short entries on one line", () => {
-  const data = {
-    beds: [{ name: "hum", from: 0, to: 9, gain: 2, fadeIn: 0.5, fadeOut: 1 }],
-    sfx: Array.from({ length: 3 }, (_, i) => ({ at: i, name: "tap", gain: -3 })),
-  };
+test("compactJson matches timeline_fmt.py formatting, and openSound handles narration, versioned saves, and ownWrite", () => {
+  const sfx = Array.from({ length: 3 }, (_, i) => ({ at: i, name: "tap", gain: -3 }));
   assert.equal(
-    compactJson({ sfx: data.sfx.slice(0, 1) }),
+    compactJson({ sfx: sfx.slice(0, 1) }),
     '{"sfx": [{"at": 0, "name": "tap", "gain": -3}]}',
   );
   const lines = compactJson({
-    ...data,
+    beds: [{ name: "hum", from: 0, to: 9, gain: 2, fadeIn: 0.5, fadeOut: 1 }],
     sfx: Array.from({ length: 9 }, (_, i) => ({ at: i, name: "tap", gain: -3 })),
   }).split("\n");
   assert.equal(lines[0], "{");
@@ -154,22 +181,17 @@ test("the studio writes the lanes as the films' timeline writer does: short entr
     lines.find((l) => l.includes('"at": 4')).trim(),
     '{"at": 4, "name": "tap", "gain": -3},',
   );
-});
-
-test("a film's lanes as timeline_fmt.py wrote them come back unchanged but for whole-number floats (2.0 reads 2)", () => {
   const text = readFileSync(join(import.meta.dirname, "fixtures/timeline/audio.json"), "utf8");
-  assert.equal(compactJson(JSON.parse(text)) + "\n", text.replace(/(\d)\.0(?=[,\]}\s])/g, "$1"));
-});
+  assert.equal(`${compactJson(JSON.parse(text))}\n`, text.replace(/(\d)\.0(?=[,\]}\s])/g, "$1"));
 
-test("a save made on an old version is refused, a bad one is named, a good one is written", () => {
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-  wav(join(dir, "sound/sfx/tap.wav"));
+  const project = sub("save-narration-", "sound/sfx", "assets/voice", "src/timeline");
+  wav(join(project, "assets/voice/take.wav"));
+  wav(join(project, "sound/sfx/tap.wav"));
   writeFileSync(
-    join(dir, "sound/sfx/SOURCES.json"),
+    join(project, "sound/sfx/SOURCES.json"),
     JSON.stringify({ tap: { title: "A tap", license: "CC0 1.0", kind: "bgm", role: "whoosh" } }),
   );
-  const file = join(dir, "src/timeline/audio.json");
+  const file = join(project, "src/timeline/audio.json");
   writeFileSync(
     file,
     JSON.stringify({
@@ -178,9 +200,19 @@ test("a save made on an old version is refused, a bad one is named, a good one i
       sfx: [{ at: 1, name: "tap", gain: 0, try: ["knock"] }],
     }),
   );
-  const s = openSound(dir, { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx" });
+  const s = openSound(project, {
+    soundTimeline: "src/timeline/audio.json",
+    sfx: "sound/sfx",
+    soundSources: { narration: "assets/voice/take.wav" },
+  });
+  assert.equal(s.fileOf("narration"), join(project, "assets/voice/take.wav"));
+  assert.equal(s.library().find((i) => i.name === "narration").seconds, 2);
+  assert.equal(s.peaks("narration").peaks.at(-1), 0.5);
+  assert.equal(s.fileOf("../assets/voice/take"), null);
+
   const { version, data } = s.read();
-  assert.deepEqual(s.library(), [
+  assert.deepEqual(
+    s.library().find((i) => i.name === "tap"),
     {
       name: "tap",
       seconds: 2,
@@ -191,14 +223,13 @@ test("a save made on an old version is refused, a bad one is named, a good one i
       kind: "bgm",
       role: "whoosh",
     },
-  ]);
+  );
   assert.match(
     s.write(version, { ...data, sfx: [{ at: -1, name: "tap", gain: 0 }] }).problems.join(),
     /sfx/,
   );
   data.sfx[0].at = 2.5;
-  const ok = s.write(version, data);
-  assert.ok(ok.version);
+  assert.ok(s.write(version, data).version);
   assert.ok(s.ownWrite());
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).sfx[0], {
     at: 2.5,
@@ -206,20 +237,24 @@ test("a save made on an old version is refused, a bad one is named, a good one i
     gain: 0,
     try: ["knock"],
   });
-  assert.ok(s.write(version, data).version, "known-base repeated saves converge");
+  assert.ok(s.write(version, data).version);
   assert.deepEqual(s.write("unknown", data), { conflict: true });
   writeFileSync(file, readFileSync(file, "utf8").replace("2.5", "3"));
   assert.ok(!s.ownWrite());
   assert.equal(s.fileOf("../x"), null);
-  assert.equal(openSound(dir, {}), null);
+  assert.equal(openSound(project, {}), null);
 });
 
-test("shared vault folders define kind and category automatically while film files override by name", () => {
-  const repo = mkdtempSync(join(dir, "vault-repo-"));
+test("shared vault folders, file precedence, and mc-sound ogg/PEAKS metadata resolve and override cleanly", () => {
+  const repo = sub(
+    "vault-repo-",
+    "vault/sound/bgm/electronic",
+    "vault/sound/sfx/transitions",
+    "vault/sound/sfx/footsteps",
+    "films/demo/sound/sfx/doors",
+    "films/demo/assets/public/agent",
+  );
   writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
-  mkdirSync(join(repo, "vault/sound/bgm/electronic"), { recursive: true });
-  mkdirSync(join(repo, "vault/sound/sfx/transitions"), { recursive: true });
-  mkdirSync(join(repo, "vault/sound/sfx/footsteps"), { recursive: true });
   wav(join(repo, "vault/sound/bgm/electronic/bgm-pulse.wav"), 4000);
   wav(join(repo, "vault/sound/sfx/transitions/mixkit-168.wav"), 8000);
   wav(join(repo, "vault/sound/sfx/footsteps/gravel.wav"), 8000);
@@ -236,9 +271,7 @@ test("shared vault folders define kind and category automatically while film fil
       },
     }),
   );
-
   const film = join(repo, "films/demo");
-  mkdirSync(join(film, "sound/sfx/doors"), { recursive: true });
   wav(join(film, "sound/sfx/doors/creak.wav"), 8000);
   wav(join(film, "sound/sfx/mixkit-168.wav"), 16000);
   writeFileSync(
@@ -252,223 +285,79 @@ test("shared vault folders define kind and category automatically while film fil
 
   const s = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
   const byName = Object.fromEntries(s.library().map((x) => [x.name, x]));
-
-  assert.equal(byName["bgm-pulse"].kind, "bgm");
-  assert.equal(byName["bgm-pulse"].category, "electronic");
-  assert.equal(byName["bgm-pulse"].source, "incompetech");
-  assert.equal(byName["bgm-pulse"].origin, "real");
-
-  assert.equal(byName.gravel.kind, "sfx");
-  assert.equal(byName.gravel.category, "footsteps");
-  assert.equal(byName.gravel.source, "vault");
-  assert.equal(byName.gravel.origin, undefined);
-
-  assert.equal(byName.creak.category, "doors");
-  assert.equal(byName.creak.source, undefined);
-
+  assert.deepEqual(
+    [
+      byName["bgm-pulse"].kind,
+      byName["bgm-pulse"].category,
+      byName["bgm-pulse"].source,
+      byName["bgm-pulse"].origin,
+    ],
+    ["bgm", "electronic", "incompetech", "real"],
+  );
+  assert.deepEqual(
+    [byName.gravel.kind, byName.gravel.category, byName.gravel.source, byName.gravel.origin],
+    ["sfx", "footsteps", "vault", undefined],
+  );
+  assert.deepEqual([byName.creak.category, byName.creak.source], ["doors", undefined]);
   assert.equal(s.fileOf("mixkit-168"), join(film, "sound/sfx/mixkit-168.wav"));
-  assert.equal(byName["mixkit-168"].title, "Custom film whoosh");
-  assert.equal(byName["mixkit-168"].role, "riser");
-  assert.equal(byName["mixkit-168"].origin, "synth");
-  assert.equal(s.fileOf("sfx/footsteps/gravel"), null);
-  assert.equal(s.fileOf("."), null);
-  assert.equal(s.fileOf(".."), null);
-  assert.equal(s.fileOf(".hidden"), null);
+  assert.deepEqual(
+    [byName["mixkit-168"].title, byName["mixkit-168"].role, byName["mixkit-168"].origin],
+    ["Custom film whoosh", "riser", "synth"],
+  );
+  for (const bad of ["sfx/footsteps/gravel", ".", "..", ".hidden"])
+    assert.equal(s.fileOf(bad), null);
   assert.equal(s.peaks("gravel").peaks.at(-1), 0.5);
-
-  mkdirSync(join(film, "assets/public/agent"), { recursive: true });
   wav(join(film, "assets/public/agent/full_voice.wav"), 8000);
   assert.equal(s.fileOf("narration"), join(film, "assets/public/agent/full_voice.wav"));
+
+  const rootPref = sub("root-prec-", "sound/z");
+  wav(join(rootPref, "sound/z/tap.wav"));
+  ff("-f", "lavfi", "-i", "sine=d=1", join(rootPref, "sound/tap.wav"));
+  const sr = openSound(rootPref, { soundTimeline: "audio.json", sfx: "sound", soundVault: false });
+  assert.equal(sr.fileOf("tap"), join(rootPref, "sound/tap.wav"));
+  assert.equal(sr.library().find((x) => x.name === "tap").seconds, 1);
+
+  const nestPref = sub("nest-prec-", "sound/a", "sound/z");
+  wav(join(nestPref, "sound/a/tap.wav"));
+  ff("-f", "lavfi", "-i", "sine=d=3", "-c:a", "libvorbis", join(nestPref, "sound/z/tap.ogg"));
+  const sn = openSound(nestPref, { soundTimeline: "audio.json", sfx: "sound", soundVault: false });
+  assert.equal(sn.fileOf("tap"), join(nestPref, "sound/a/tap.wav"));
+  assert.equal(sn.library().find((x) => x.name === "tap").seconds, 2);
 });
 
-const ogg = (file, seconds = 0.5, freq = 440) => {
-  const r = spawnSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      `sine=frequency=${freq}:sample_rate=44100:duration=${seconds}`,
-      "-af",
-      "volume=12dB",
-      "-c:a",
-      "libvorbis",
-      file,
-    ],
-    { encoding: "utf8" },
+test("oggInfo, PEAKS.json, hot-discovery, BOM stripping, Ogg serial verification, and async peaks work", async () => {
+  const repo = sub(
+    "mc-ogg-",
+    "vault/mc-sound/mc/footsteps",
+    "vault/mc-sound/bgm/boss",
+    "films/demo/sound/sfx",
   );
-  assert.equal(r.status, 0, r.stderr);
-};
-
-test("oggInfo reads duration and sample rate from Ogg Vorbis headers, and openSound merges vault/mc-sound with PEAKS.json and family metadata", () => {
-  const repo = mkdtempSync(join(dir, "mc-ogg-repo-"));
-  writeFileSync(join(repo, "vault.json"), JSON.stringify({ root: "./vault" }));
-  mkdirSync(join(repo, "vault/mc-sound/mc/footsteps"), { recursive: true });
-  mkdirSync(join(repo, "vault/mc-sound/bgm/boss"), { recursive: true });
-
+  writeFileSync(join(repo, "vault.json"), "\uFEFF" + JSON.stringify({ root: "./vault" }));
   const step1 = join(repo, "vault/mc-sound/mc/footsteps/mc-step-stone-1.ogg");
-  const step2 = join(repo, "vault/mc-sound/mc/footsteps/mc-step-stone-2.ogg");
   const boss = join(repo, "vault/mc-sound/bgm/boss/bgm-wither-storm-theme.ogg");
   ogg(step1, 0.35, 330);
-  ogg(step2, 0.4, 370);
   ogg(boss, 1.2, 220);
 
   const info = oggInfo(step1);
-  assert.equal(info.rate, 44100);
-  assert.equal(info.channels, 1);
+  assert.deepEqual([info.rate, info.channels], [44100, 1]);
   assert.ok(Math.abs(info.seconds - 0.35) < 0.05);
 
-  writeFileSync(
-    join(repo, "vault/mc-sound/SOURCES.json"),
-    JSON.stringify({
-      "mc-step-stone-1": {
-        title: "Stone · Step",
-        license: "Minecraft 26.3 Assets",
-        source: "minecraft",
-        kind: "mc",
-        origin: "real",
-        family: "mc-step-stone",
-        variant: 1,
-      },
-      "mc-step-stone-2": {
-        title: "Stone · Step",
-        license: "Minecraft 26.3 Assets",
-        source: "minecraft",
-        kind: "mc",
-        origin: "real",
-        family: "mc-step-stone",
-        variant: 2,
-      },
-      "bgm-wither-storm-theme": {
-        title: "Theme — Cracker's Wither Storm",
-        license: "MIT",
-        source: "wither-storm",
-        kind: "bgm",
-        origin: "real",
-      },
-    }),
-  );
-  writeFileSync(
-    join(repo, "vault/mc-sound/PEAKS.json"),
-    JSON.stringify({
-      "mc-step-stone-1": { seconds: 0.35, step: 0.02, peaks: [0.42, 0.45, 0.41] },
-      "mc-step-stone-2": { seconds: 0.4, step: 0.02, peaks: [0.38, 0.44, 0.39] },
-      "bgm-wither-storm-theme": { seconds: 1.2, step: 0.02, peaks: [0.6, 0.62, 0.58] },
-    }),
-  );
+  const chained = join(repo, "chained.ogg");
+  const validBytes = readFileSync(step1);
+  const fakePage = Buffer.alloc(32);
+  fakePage.write("OggS", 0);
+  fakePage.writeBigInt64LE(44100n * 999n, 6);
+  fakePage.writeUInt32LE((validBytes.readUInt32LE(14) ^ 0xdeadbeef) >>> 0, 14);
+  writeFileSync(chained, Buffer.concat([validBytes, fakePage]));
+  assert.ok(Math.abs(oggInfo(chained).seconds - 0.35) < 0.06);
 
   const film = join(repo, "films/demo");
-  mkdirSync(join(film, "sound/sfx"), { recursive: true });
-  ogg(join(film, "sound/sfx/custom-hit.ogg"), 0.25, 520);
+  ogg(join(film, "sound/sfx/hit.ogg"), 0.35, 520);
   writeFileSync(join(film, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
 
   const s = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
-  const byName = Object.fromEntries(s.library().map((x) => [x.name, x]));
+  assert.equal(s.fileOf("mc-step-stone-1"), step1);
 
-  assert.equal(byName["mc-step-stone-1"].kind, "mc");
-  assert.equal(byName["mc-step-stone-1"].category, "footsteps");
-  assert.equal(byName["mc-step-stone-1"].source, "minecraft");
-  assert.equal(byName["mc-step-stone-1"].family, "mc-step-stone");
-  assert.equal(byName["mc-step-stone-1"].variant, 1);
-  assert.equal(byName["mc-step-stone-1"].seconds, 0.35);
-  assert.deepEqual(s.peaks("mc-step-stone-1"), { step: 0.02, peaks: [0.42, 0.45, 0.41] });
-
-  assert.equal(byName["bgm-wither-storm-theme"].kind, "bgm");
-  assert.equal(byName["bgm-wither-storm-theme"].category, "boss");
-
-  assert.ok(Math.abs(byName["custom-hit"].seconds - 0.25) < 0.05);
-  assert.ok(s.peaks("custom-hit").peaks.some((p) => p > 0.2));
-});
-
-test("wavInfo and wavPeaks reject zero-channel, zero-rate and truncated-chunk WAVs without hanging", () => {
-  const zeroCh = join(dir, "zero-ch.wav");
-  wav(zeroCh, 8000);
-  const b1 = readFileSync(zeroCh);
-  b1.writeUInt16LE(0, 22);
-  writeFileSync(zeroCh, b1);
-
-  assert.equal(wavInfo(zeroCh), null);
-  const sub = spawnSync(
-    process.execPath,
-    [
-      "-e",
-      `import { wavPeaks } from ${JSON.stringify(join(import.meta.dirname, "../src/sound.mjs"))}; console.log(JSON.stringify(wavPeaks(${JSON.stringify(zeroCh)})));`,
-    ],
-    { encoding: "utf8", timeout: 1500 },
-  );
-  assert.equal(sub.status, 0, `wavPeaks timed out or crashed: ${sub.stderr || sub.signal}`);
-  assert.equal(JSON.parse(sub.stdout.trim()), null);
-
-  const zeroRate = join(dir, "zero-rate.wav");
-  wav(zeroRate, 8000);
-  const b2 = readFileSync(zeroRate);
-  b2.writeUInt32LE(0, 24);
-  writeFileSync(zeroRate, b2);
-  assert.equal(wavInfo(zeroRate), null);
-  assert.equal(wavPeaks(zeroRate), null);
-});
-
-test("openSound rejects out-of-root soundSources, symlinked local audio, and non-http source URLs", () => {
-  const outside = mkdtempSync(join(dir, "outside-secret-"));
-  const secretWav = join(outside, "secret.wav");
-  wav(secretWav, 8000);
-
-  const project = mkdtempSync(join(dir, "confined-film-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
-  wav(join(project, "sound/sfx/clean.wav"), 8000);
-  writeFileSync(
-    join(project, "sound/sfx/SOURCES.json"),
-    JSON.stringify({
-      clean: { title: "Clean", license: "CC0", url: "javascript:alert(1)" },
-    }),
-  );
-  writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
-
-  let symCreated = false;
-  try {
-    symlinkSync(secretWav, join(project, "sound/sfx/linked.wav"));
-    symCreated = true;
-  } catch {
-    symCreated = false;
-  }
-
-  const s = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound/sfx",
-    soundVault: false,
-    soundSources: { escaped: "../outside-secret/secret.wav", abs: secretWav },
-  });
-
-  assert.equal(s.fileOf("escaped"), null);
-  assert.equal(s.fileOf("abs"), null);
-  if (symCreated) {
-    assert.equal(s.fileOf("linked"), null);
-    assert.equal(
-      s.library().some((x) => x.name === "linked"),
-      false,
-    );
-  }
-  const cleanItem = s.library().find((x) => x.name === "clean");
-  assert.equal(cleanItem.url, undefined);
-});
-
-test("openSound hot-discovers newly materialized vault/mc-sound without restart, strips UTF-8 BOMs, forwards digits in audioPeaks, and verifies Ogg serial numbers", () => {
-  const repo = mkdtempSync(join(dir, "hot-vault-repo-"));
-  writeFileSync(join(repo, "vault.json"), "\uFEFF" + JSON.stringify({ root: "./vault" }));
-  const film = join(repo, "films/demo");
-  mkdirSync(join(film, "sound/sfx"), { recursive: true });
-  writeFileSync(join(film, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
-
-  const s = openSound(film, { soundTimeline: "audio.json", sfx: "sound/sfx" });
-  assert.deepEqual(s.library(), []);
-  assert.equal(s.fileOf("mc-step-stone-1"), null);
-
-  mkdirSync(join(repo, "vault/mc-sound/mc/footsteps"), { recursive: true });
-  const step1 = join(repo, "vault/mc-sound/mc/footsteps/mc-step-stone-1.ogg");
-  ogg(step1, 0.3, 330);
   writeFileSync(
     join(repo, "vault/mc-sound/SOURCES.json"),
     "\uFEFF" +
@@ -479,6 +368,15 @@ test("openSound hot-discovers newly materialized vault/mc-sound without restart,
           source: "minecraft",
           kind: "mc",
           origin: "real",
+          family: "mc-step-stone",
+          variant: 1,
+        },
+        "bgm-wither-storm-theme": {
+          title: "Theme",
+          license: "MIT",
+          source: "wither-storm",
+          kind: "bgm",
+          origin: "real",
         },
       }),
   );
@@ -486,29 +384,32 @@ test("openSound hot-discovers newly materialized vault/mc-sound without restart,
     join(repo, "vault/mc-sound/PEAKS.json"),
     "\uFEFF" +
       JSON.stringify({
-        "mc-step-stone-1": { seconds: 0.3, step: 0.02, peaks: [0.4, 0.5] },
+        "mc-step-stone-1": { seconds: 0.35, step: 0.02, peaks: [0.42, 0.45, 0.41] },
+        "bgm-wither-storm-theme": { seconds: 1.2, step: 0.02, peaks: [0.6, 0.62, 0.58] },
       }),
   );
-
-  const lib = s.library();
-  assert.equal(lib.length, 1);
-  assert.equal(lib[0].name, "mc-step-stone-1");
-  assert.equal(lib[0].title, "Stone · Step");
-  assert.equal(s.fileOf("mc-step-stone-1"), step1);
-  assert.deepEqual(s.peaks("mc-step-stone-1"), { step: 0.02, peaks: [0.4, 0.5] });
-
+  const byName = Object.fromEntries(s.library().map((x) => [x.name, x]));
+  assert.deepEqual(
+    [
+      byName["mc-step-stone-1"].kind,
+      byName["mc-step-stone-1"].category,
+      byName["mc-step-stone-1"].family,
+      byName["mc-step-stone-1"].variant,
+    ],
+    ["mc", "footsteps", "mc-step-stone", 1],
+  );
+  assert.deepEqual(s.peaks("mc-step-stone-1"), { step: 0.02, peaks: [0.42, 0.45, 0.41] });
+  assert.deepEqual(
+    [byName["bgm-wither-storm-theme"].kind, byName["bgm-wither-storm-theme"].category],
+    ["bgm", "boss"],
+  );
   const coarse = audioPeaks(step1, 0.05, 1);
   assert.ok(coarse.peaks.every((p) => Math.round(p * 10) === p * 10));
 
-  const chained = join(repo, "chained.ogg");
-  const validBytes = readFileSync(step1);
-  const fakePage = Buffer.alloc(32);
-  fakePage.write("OggS", 0);
-  fakePage[4] = 0;
-  fakePage.writeBigInt64LE(44100n * 999n, 6);
-  fakePage.writeUInt32LE((validBytes.readUInt32LE(14) ^ 0xdeadbeef) >>> 0, 14);
-  writeFileSync(chained, Buffer.concat([validBytes, fakePage]));
-  assert.ok(Math.abs(oggInfo(chained).seconds - 0.3) < 0.06);
+  const [r1, r2] = await Promise.all([s.peaksAsync("hit"), s.peaksAsync("hit")]);
+  assert.ok(r1 && r1.peaks.some((v) => v > 0.2));
+  assert.deepEqual(r1, r2);
+  assert.equal(await s.peaksAsync("missing"), null);
 
   for (const rel of ["../src/sound.mjs", "../src/api.mjs", "../render.mjs"]) {
     const raw = readFileSync(join(import.meta.dirname, rel));
@@ -520,153 +421,53 @@ test("openSound hot-discovers newly materialized vault/mc-sound without restart,
   }
 });
 
-test("openSound rejects out-of-root soundTimeline paths", () => {
-  const outside = mkdtempSync(join(dir, "outside-timeline-"));
+test("openSound rejects out-of-root soundSources, soundTimeline, soundVault traversal, symlinks, and non-http source URLs", () => {
+  const outside = sub("outside-secret-");
+  const secretWav = join(outside, "secret.wav");
+  wav(secretWav, 8000);
   writeFileSync(join(outside, "escaped.json"), JSON.stringify({ beds: [], sfx: [] }));
 
-  const project = mkdtempSync(join(dir, "isolated-film-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
-
-  assert.throws(
-    () =>
-      openSound(project, {
-        soundTimeline: "../outside-timeline/escaped.json",
-        sfx: "sound/sfx",
-        soundVault: false,
-      }),
-    /escapes|inside/i,
+  const project = sub("confined-film-", "sound/sfx");
+  wav(join(project, "sound/sfx/clean.wav"), 8000);
+  writeFileSync(
+    join(project, "sound/sfx/SOURCES.json"),
+    JSON.stringify({ clean: { title: "Clean", license: "CC0", url: "javascript:alert(1)" } }),
   );
-});
-
-test("openSound rejects uncontained string soundVault traversal", () => {
-  const outside = mkdtempSync(join(dir, "outside-vault-"));
-  wav(join(outside, "host_secret.wav"), 8000);
-
-  const project = mkdtempSync(join(dir, "isolated-vault-film-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
   writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
-
-  assert.throws(
-    () =>
-      openSound(project, {
-        soundTimeline: "audio.json",
-        sfx: "sound/sfx",
-        soundVault: outside,
-      }),
-    /escapes|inside/i,
-  );
-});
-
-test("peaksAsync decodes local ogg peaks asynchronously and coalesces concurrent calls", async () => {
-  const project = mkdtempSync(join(dir, "async-ogg-film-"));
-  mkdirSync(join(project, "sound/sfx"), { recursive: true });
-  ogg(join(project, "sound/sfx/hit.ogg"), 0.35, 440);
-  writeFileSync(join(project, "audio.json"), JSON.stringify({ beds: [], sfx: [] }));
+  let sym = false;
+  try {
+    symlinkSync(secretWav, join(project, "sound/sfx/linked.wav"));
+    sym = true;
+  } catch {}
 
   const s = openSound(project, {
     soundTimeline: "audio.json",
     sfx: "sound/sfx",
     soundVault: false,
+    soundSources: { escaped: "../outside-secret/secret.wav", abs: secretWav },
   });
-  assert.equal(typeof s.peaksAsync, "function");
-  const p1 = s.peaksAsync("hit");
-  const p2 = s.peaksAsync("hit");
-  const [r1, r2] = await Promise.all([p1, p2]);
-  assert.ok(r1 && r1.peaks.some((v) => v > 0.2));
-  assert.deepEqual(r1, r2);
-  assert.equal(await s.peaksAsync("missing"), null);
-});
-
-test("the library describes the root WAV selected over nested duplicates", (t) => {
-  const project = mkdtempSync(join(tmpdir(), "sound-root-precedence-"));
-  t.after(() => rmSync(project, { recursive: true, force: true }));
-  mkdirSync(join(project, "sound/z"), { recursive: true });
-  wav(join(project, "sound/z/tap.wav"));
-  const made = spawnSync(
-    "ffmpeg",
-    ["-v", "error", "-f", "lavfi", "-i", "sine=d=1", join(project, "sound/tap.wav")],
-    { encoding: "utf8", timeout: 10000 },
-  );
-  assert.equal(made.status, 0, made.stderr);
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound",
-    soundVault: false,
-  });
-  assert.equal(sound.fileOf("tap"), join(project, "sound/tap.wav"));
-  assert.equal(sound.library().find((x) => x.name === "tap").seconds, 1);
-});
-
-test("nested duplicate WAV takes precedence over OGG as in the Python mixer", (t) => {
-  const project = mkdtempSync(join(tmpdir(), "sound-nested-precedence-"));
-  t.after(() => rmSync(project, { recursive: true, force: true }));
-  mkdirSync(join(project, "sound/a"), { recursive: true });
-  mkdirSync(join(project, "sound/z"), { recursive: true });
-  wav(join(project, "sound/a/tap.wav"));
-  const made = spawnSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=d=3",
-      "-c:a",
-      "libvorbis",
-      join(project, "sound/z/tap.ogg"),
-    ],
-    { encoding: "utf8", timeout: 10000 },
-  );
-  assert.equal(made.status, 0, made.stderr);
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound",
-    soundVault: false,
-  });
-  assert.equal(sound.fileOf("tap"), join(project, "sound/a/tap.wav"));
-  assert.equal(sound.library().find((x) => x.name === "tap").seconds, 2);
-});
-
-test("valid compressed WAV duration is probed instead of being classified as corrupt", (t) => {
-  const project = mkdtempSync(join(tmpdir(), "sound-compressed-wav-"));
-  t.after(() => rmSync(project, { recursive: true, force: true }));
-  mkdirSync(join(project, "sound"));
-  for (const codec of ["adpcm_ima_wav", "pcm_mulaw"]) {
-    const made = spawnSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-f",
-        "lavfi",
-        "-i",
-        "sine=d=1",
-        "-c:a",
-        codec,
-        join(project, `sound/${codec}.wav`),
-      ],
-      { encoding: "utf8", timeout: 10000 },
+  assert.equal(s.fileOf("escaped"), null);
+  assert.equal(s.fileOf("abs"), null);
+  if (sym) {
+    assert.equal(s.fileOf("linked"), null);
+    assert.equal(
+      s.library().some((x) => x.name === "linked"),
+      false,
     );
-    assert.equal(made.status, 0, made.stderr);
   }
-  const sound = openSound(project, {
-    soundTimeline: "audio.json",
-    sfx: "sound",
-    soundVault: false,
-  });
-  for (const name of ["adpcm_ima_wav", "pcm_mulaw"])
-    assert.ok(Math.abs(sound.library().find((x) => x.name === name).seconds - 1) < 0.1);
-});
-
-test("PCM duration counts complete sample frames instead of undecodable partial bytes", (t) => {
-  const project = mkdtempSync(join(tmpdir(), "sound-partial-frame-"));
-  t.after(() => rmSync(project, { recursive: true, force: true }));
-  const file = join(project, "partial.wav");
-  wav(file);
-  const data = readFileSync(file).subarray(0, 45);
-  data.writeUInt32LE(37, 4);
-  data.writeUInt32LE(1, 40);
-  writeFileSync(file, data);
-  assert.equal(wavInfo(file).seconds, 0);
+  assert.equal(s.library().find((x) => x.name === "clean").url, undefined);
+  assert.throws(
+    () =>
+      openSound(project, {
+        soundTimeline: "../outside-secret/escaped.json",
+        sfx: "sound/sfx",
+        soundVault: false,
+      }),
+    /escapes|inside/i,
+  );
+  assert.throws(
+    () =>
+      openSound(project, { soundTimeline: "audio.json", sfx: "sound/sfx", soundVault: outside }),
+    /escapes|inside/i,
+  );
 });

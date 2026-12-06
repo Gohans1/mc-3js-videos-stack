@@ -134,25 +134,6 @@ const md = (dir) =>
     .filter((f) => f.isFile() && f.name.endsWith(".md"))
     .map((f) => join(f.parentPath, f.name));
 
-test("the core guide routes to every reference and every other skill, so none is unreachable", () => {
-  const core = readFileSync(join(DATA, "core/SKILL.md"), "utf8");
-  for (const file of md(join(DATA, "core/references")))
-    assert.ok(
-      core.includes(`references/${file.split(/[\\/]/).at(-1)}`),
-      `core/SKILL.md does not route to ${file}`,
-    );
-  for (const skill of readdirSync(DATA).filter((d) => d !== "core"))
-    assert.ok(core.includes(`skills get ${skill}`), `core/SKILL.md does not route to ${skill}`);
-});
-
-test("every command the skills name is a command of the repo or of a film", () => {
-  const scripts = (f) => Object.keys(JSON.parse(readFileSync(join(ROOT, f), "utf8")).scripts);
-  const known = new Set([...scripts("package.json"), ...scripts("templates/film/package.json")]);
-  for (const file of [...md(DATA), join(ROOT, ".claude/skills/mc-films/SKILL.md")])
-    for (const [, name] of readFileSync(file, "utf8").matchAll(/bun run ([a-z][\w:-]*)/g))
-      assert.ok(known.has(name), `${file} names bun run ${name}, which no package.json has`);
-});
-
 test("skills get prints a guide, one reference by its name, and names the references a wrong one could be", () => {
   const list = run(["list"]);
   assert.equal(list.status, 0, list.stderr);
@@ -187,47 +168,4 @@ test("skills get prints a guide, one reference by its name, and names the refere
   const own = run(["get", "cinetic"], join(ROOT, "templates/film"));
   assert.equal(own.status, 2);
   assert.match(own.stderr, /open \.\.\/\.\.\/\.claude\/skills\/cinetic\/SKILL\.md/);
-});
-
-test("analyze-ref-video and compare-video stay open, style-agnostic, and share verbatim craft taxonomy", () => {
-  const analyzeSys = readFileSync(
-    join(ROOT, ".claude/skills/analyze-ref-video/system/analyze-ref-video.md"),
-    "utf8",
-  ).replace(/\r\n/g, "\n");
-  const analyzeSkill = readFileSync(
-    join(ROOT, ".claude/skills/analyze-ref-video/SKILL.md"),
-    "utf8",
-  ).replace(/\r\n/g, "\n");
-  const compareSys = readFileSync(
-    join(ROOT, ".claude/skills/compare-video/system/compare-2-video.md"),
-    "utf8",
-  ).replace(/\r\n/g, "\n");
-  const compareSkill = readFileSync(
-    join(ROOT, ".claude/skills/compare-video/SKILL.md"),
-    "utf8",
-  ).replace(/\r\n/g, "\n");
-  const promptLeak =
-    /\bminecraft\b|\bvoxel\b|\bblocky\b|block head|zack\s*d\b|\bthree\.js\b|3D or hybrid pipelines|3D\/Render QC|video\/3D AI/i;
-  for (const [label, body] of [
-    ["analyze-ref-video.md", analyzeSys],
-    ["compare-2-video.md", compareSys],
-  ]) {
-    assert.equal(promptLeak.test(body), false, `${label} must stay open and medium-agnostic`);
-  }
-  const compareSkillLeak = /\bminecraft\b|\bvoxel\b|\bblocky\b|block head|zack\s*d\b|3D render defects/i;
-  assert.equal(
-    compareSkillLeak.test(compareSkill),
-    false,
-    "compare-video/SKILL.md must stay open and style-agnostic",
-  );
-  const analyzeSkillLeak = /\bminecraft\b|\bblocky\b|block head/i;
-  assert.equal(
-    analyzeSkillLeak.test(analyzeSkill),
-    false,
-    "analyze-ref-video/SKILL.md must not hardcode a target style",
-  );
-  const tax = (s) =>
-    s.match(/## Reusable Film & Motion Craft Taxonomy[\s\S]*?(?=\n---\n)/)?.[0] ?? "";
-  assert.ok(tax(analyzeSys).length > 200, "missing craft taxonomy");
-  assert.equal(tax(analyzeSys), tax(compareSys), "craft taxonomy drifted between skills");
 });

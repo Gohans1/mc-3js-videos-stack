@@ -21,7 +21,7 @@ import {
   stripInvalidMatchSpeed,
 } from "../app/camera/camera-edit.ts";
 import { mergeShotHits, repartitionAdjacentHits, splitShotHits } from "../app/camera/shot-hits.ts";
-import { formatOpticsAttributes, formatSpeedAttributes } from "../app/timeline/cam-attributes.ts";
+import { focusLimits } from "../app/picture/hud.ts";
 import { CamTimeline, problems, ShotsTimeline } from "../src/contract.ts";
 import { compactJson, openTimelineFile } from "../src/timeline_file.mjs";
 
@@ -126,49 +126,6 @@ test("repartitionAdjacentHits migrates shot hits across moved cut boundaries cle
     { t: 2.5, amount: 0.7 },
     { t: 4.1, amount: 0.5 },
   ]);
-});
-
-test("formatOpticsAttributes renders handheld preset, kind, and off forms accurately", () => {
-  assert.equal(
-    formatOpticsAttributes({
-      mm: 85,
-      fstop: 2,
-      focus: "Steve.head",
-      handheld: { kind: "THE_CLOSEUP", amount: 0.4 },
-    }),
-    "85mm, f/2, focus Steve.head, handheld THE_CLOSEUP, no roll, the film's sway",
-  );
-  assert.equal(
-    formatOpticsAttributes({
-      fov: 50,
-      fstop: 0,
-      focus: { target: "desk", offset: [0, 0.2, 0] },
-      handheld: { preset: "HANDYCAM_RUN" },
-      roll: Math.PI / 18,
-      wave: 0.5,
-    }),
-    "FOV 50°, sharp, focus desk, handheld HANDYCAM_RUN, roll 10°, sway 0.5×",
-  );
-  assert.equal(
-    formatOpticsAttributes({ handheld: false }),
-    "the film's lens, handheld off, no roll, the film's sway",
-  );
-  assert.equal(
-    formatOpticsAttributes({ handheld: "none" }),
-    "the film's lens, handheld off, no roll, the film's sway",
-  );
-  assert.equal(
-    formatOpticsAttributes({ handheld: { preset: "THE_CLOSEUP", amount: 0 } }),
-    "the film's lens, handheld off, no roll, the film's sway",
-  );
-  assert.equal(
-    formatOpticsAttributes({ handheld: { kind: "HANDYCAM_RUN", amount: 1e-7 } }),
-    "the film's lens, handheld off, no roll, the film's sway",
-  );
-  assert.equal(
-    formatOpticsAttributes({ bob: 0.4 }),
-    "the film's lens, no roll, the film's sway, bob 0.4×",
-  );
 });
 
 test("extended engine camera keys and shot impact hits pass timeline contracts cleanly", () => {
@@ -366,12 +323,6 @@ test("createHoldCameraKey strips matchSpeed and marks the new key as hold", () =
   assert.equal("locked" in held, false);
 });
 
-test("formatSpeedAttributes appends Match speed only when enabled", () => {
-  assert.equal(formatSpeedAttributes({ matchSpeed: true }, "Smooth"), "Smooth · Match speed");
-  assert.equal(formatSpeedAttributes({}, "Ease Out"), "Ease Out");
-  assert.equal(formatSpeedAttributes({ matchSpeed: false }, "Linear"), "Linear");
-});
-
 test("joinableCameraKeysInShot selects only unlocked non-hold interior keys in the active shot", () => {
   const rows = [
     key(0, { id: "s0-0" }),
@@ -405,4 +356,17 @@ test("readFocusUiState recognizes point focus specs instead of falling back to a
   assert.equal(uiState.mode, "point");
   assert.deepEqual(uiState.point, [1, 2, 3]);
   assert.equal(uiState.label, "Wall");
+});
+
+test("one-pixel focus limits match the lens blur at near and far planes", () => {
+  const mm = 50,
+    fstop = 4,
+    focus = 5;
+  const { near, far, hyperfocal } = focusLimits(mm, fstop, focus);
+  const blur = (distance) =>
+    ((((mm ** 2 / fstop) * Math.abs(distance - focus)) / distance / (focus * 1000 - mm)) * 1920) /
+    36;
+  assert.ok(Math.abs(blur(near) - 1) < 1e-10);
+  assert.ok(Math.abs(blur(far) - 1) < 1e-10);
+  assert.equal(focusLimits(mm, fstop, hyperfocal).far, Infinity);
 });

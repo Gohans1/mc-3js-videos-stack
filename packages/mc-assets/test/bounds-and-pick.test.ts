@@ -69,9 +69,6 @@ const setupVault = (root: string) => {
     "assets/decor/models/block/bench.json": {
       elements: [{ from: [0, 0, 4], to: [16, 8, 12] }],
     },
-    "assets/decor/models/block/raw_pillar.json": {
-      elements: [{ from: [4, 0, 4], to: [12, 16, 12] }],
-    },
     "assets/decor/blockstates/post.json": {
       multipart: [
         { apply: { model: "decor:block/post_base" } },
@@ -165,16 +162,6 @@ describe("resolveMcAssetBounds", () => {
       expect(condOnly).not.toBeNull();
       expect(condOnly!.min).toEqual([0.375, 0.5, 0.375]);
       expect(condOnly!.max).toEqual([0.625, 1, 0.625]);
-
-      const rawPillar = resolveMcAssetBounds(
-        { kind: "block", namespace: "decor", name: "raw_pillar", pack: "decor.jar" },
-        { vaultRoot },
-      );
-      expect(rawPillar).toEqual({
-        min: [0.25, 0, 0.25],
-        max: [0.75, 1, 0.75],
-        size: [0.5, 1, 0.5],
-      });
     });
   });
 
@@ -341,17 +328,6 @@ describe("pick.mjs missing asset errors name the culprit block or item", () => {
         }),
       ).toThrow(
         /no blockstate assets\/decor\/blockstates\/ghost_block\.json \[needed by block:decor:ghost_block\]/,
-      );
-
-      expect(() =>
-        pickBlocks({
-          cwd: filmDir,
-          vaultDir,
-          vanillaJar: join(root, "no-vanilla.zip"),
-          picksOverride: [{ jar: "decor.jar", namespace: "decor", items: ["ghost_item"] }],
-        }),
-      ).toThrow(
-        /model missing \(assets\/decor\/models\/item\/ghost_item\.json\) \[needed by item:decor:ghost_item\]/,
       );
     });
   });

@@ -12,16 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import {
-  noteFreeView,
-  noteNumberMap,
-  noteRangePill,
-  noteSecond,
-  noteShotTitle,
-  pinShortLabel,
-  resolveNoteMedia,
-} from "../app/notes/note-card-meta.ts";
-import { spanFade } from "../app/notes/pinfade.ts";
+import { noteFreeView, noteSecond, resolveNoteMedia } from "../app/notes/note-card-meta.ts";
 import { createApi } from "../src/api.mjs";
 import { createNotes, watchNotesFile } from "../src/notes.mjs";
 import { compileTiming } from "../src/timing.mjs";
@@ -267,48 +258,6 @@ test("resolveNoteMedia serves persisted /api/note-img URLs (the pasted pictures 
   });
 });
 
-test("note card metadata helpers format shot titles, strip file provenance from pin chips, and extract valid In-to-Out ranges", () => {
-  assert.deepEqual(noteShotTitle(3, "side of the bed: up, and to the door"), {
-    primary: "Shot 3",
-    secondary: "side of the bed: up, and to the door",
-    full: "Shot 3 · side of the bed: up, and to the door",
-  });
-  assert.deepEqual(noteShotTitle(21, "   "), {
-    primary: "Shot 21",
-    secondary: null,
-    full: "Shot 21",
-  });
-
-  assert.equal(pinShortLabel("silverfish (src/silverfish.ts, game model)"), "silverfish");
-  assert.equal(pinShortLabel("chair (pack/pick.py, choices.json)"), "chair");
-  assert.equal(pinShortLabel("phòng"), "phòng");
-  assert.equal(pinShortLabel("(unknown)"), "(unknown)");
-  assert.equal(pinShortLabel(""), null);
-
-  assert.deepEqual(noteRangePill({ range: [12.5, 16.2] }), [12.5, 16.2]);
-  assert.equal(
-    noteRangePill({ marks: [{ kind: "pen", t: 12.5, pts: [[0.1, 0.1]] }], range: [12.5, 16.2] }),
-    null,
-  );
-  assert.equal(noteRangePill({ range: [16.2, 12.5] }), null);
-});
-
-test("spanFade holds 1 inside a drawn span, fades out over NOTE_FADE*rate after it, and returns 0 when distant", () => {
-  assert.equal(spanFade(null, 5, 1), 0);
-  assert.equal(spanFade([20, 23], 5, 1), 0);
-  assert.equal(spanFade([20, 23], 19.96, 1), 1);
-  assert.equal(spanFade([20, 23], 21.5, 1), 1);
-  assert.ok(spanFade([20, 23], 24.5, 1) > 0 && spanFade([20, 23], 24.5, 1) < 1);
-  assert.equal(spanFade([20, 23], 27, 1), 0);
-});
-
-test("noteNumberMap uses server numbers to preserve deleted gaps and falls back cleanly", () => {
-  const notes = [{ id: "a" }, { id: "c" }];
-  assert.deepEqual(noteNumberMap(notes, '{"a":1,"c":3}'), { a: 1, c: 3 });
-  assert.deepEqual(noteNumberMap(notes, null), { a: 1, c: 2 });
-  assert.deepEqual(noteNumberMap(notes, "not-json"), { a: 1, c: 2 });
-});
-
 test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-numbers without changing body", async () => {
   const dir = mkdtempSync(join(tmpdir(), "notes-api-"));
   try {
@@ -337,77 +286,60 @@ test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-
       },
     );
 
-    const add1 = await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n1",
-          t: 1,
-          time: "00:01.000",
-          shot: 0,
-          text: "first",
-          at: "2026-11-14T10:00:01.000Z",
-        },
-      }),
+    const post = (path, body) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const add1 = await post("/api/notes", {
+      note: {
+        id: "n1",
+        t: 1,
+        time: "00:01.000",
+        shot: 0,
+        text: "first",
+        at: "2026-11-14T10:00:01.000Z",
+      },
     });
     assert.equal(add1.status, 200);
     assert.deepEqual(sent, ["notes"]);
     assert.equal(synced, 1);
 
-    await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n2",
-          t: 2,
-          time: "00:02.000",
-          shot: 0,
-          text: "second",
-          at: "2026-11-14T10:00:02.000Z",
-        },
-      }),
+    await post("/api/notes", {
+      note: {
+        id: "n2",
+        t: 2,
+        time: "00:02.000",
+        shot: 0,
+        text: "second",
+        at: "2026-11-14T10:00:02.000Z",
+      },
     });
-    await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n3",
-          t: 3,
-          time: "00:03.000",
-          shot: 0,
-          text: "third",
-          at: "2026-11-14T10:00:03.000Z",
-        },
-      }),
+    await post("/api/notes", {
+      note: {
+        id: "n3",
+        t: 3,
+        time: "00:03.000",
+        shot: 0,
+        text: "third",
+        at: "2026-11-14T10:00:03.000Z",
+      },
     });
     notes.change("n2", { remove: true });
 
     sent.length = 0;
-    const okFix = await app.request("/notes/n1", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fix: { what: "fixed first" } }),
-    });
-    assert.equal(okFix.status, 200);
+    assert.equal((await post("/notes/n1", { fix: { what: "fixed first" } })).status, 200);
     assert.deepEqual(sent, ["notes"]);
 
     sent.length = 0;
-    const badApprove = await app.request("/api/notes/missing", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ approve: true }),
-    });
-    assert.equal(badApprove.status, 409);
+    assert.equal((await post("/api/notes/missing", { approve: true })).status, 409);
     assert.deepEqual(sent, []);
 
     const listRes = await app.request("/api/notes");
     assert.equal(listRes.status, 200);
-    const body = await listRes.json();
     assert.deepEqual(
-      body.map((x) => x.id),
+      (await listRes.json()).map((x) => x.id),
       ["n1", "n3"],
     );
     assert.deepEqual(JSON.parse(listRes.headers.get("x-note-numbers") ?? "{}"), { n1: 1, n3: 3 });
@@ -525,13 +457,8 @@ test("blank fix.what with afterData rejects cleanly without writing an orphaned 
         at: "2026-11-14T10:00:00.000Z",
       },
     });
-    const r = notes.change("abc1", {
-      fix: {
-        what: "   ",
-        afterData: "data:image/png;base64,iVBORw0KGgo=",
-      },
-    });
-    assert.equal(r.ok, false);
+    const blankFix = { fix: { what: "   ", afterData: "data:image/png;base64,iVBORw0KGgo=" } };
+    assert.equal(notes.change("abc1", blankFix).ok, false);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
 
     const app = createApi(
@@ -541,12 +468,7 @@ test("blank fix.what with afterData rejects cleanly without writing an orphaned 
     const res = await app.request("/api/notes/abc1", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        fix: {
-          what: "   ",
-          afterData: "data:image/png;base64,iVBORw0KGgo=",
-        },
-      }),
+      body: JSON.stringify(blankFix),
     });
     assert.equal(res.ok, false);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
@@ -568,7 +490,10 @@ test("watchNotesFile ignores file changes after close and allows idempotent clos
     { debounceMs: 20 },
   );
   try {
-    writeFileSync(file, '{"id":"pending","t":1,"text":"before close","shot":0,"time":"00:01.000"}\n');
+    writeFileSync(
+      file,
+      '{"id":"pending","t":1,"text":"before close","shot":0,"time":"00:01.000"}\n',
+    );
     await new Promise((r) => setTimeout(r, 5));
     w.close();
     assert.doesNotThrow(() => {

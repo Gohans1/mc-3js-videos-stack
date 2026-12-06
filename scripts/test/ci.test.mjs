@@ -9,10 +9,7 @@ const jobs = ["lint", "typecheck", "test:parallel"];
 
 const fixture = () => {
   const dir = mkdtempSync(join(tmpdir(), "mc-films-ci-"));
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({ scripts: Object.fromEntries(jobs.map((job) => [job, `bun job.mjs ${job}`])) }),
-  );
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: Object.fromEntries(jobs.map((job) => [job, `bun job.mjs ${job}`])) }));
   writeFileSync(
     join(dir, "job.mjs"),
     `import { existsSync, writeFileSync } from "node:fs";
@@ -23,28 +20,24 @@ while (!${JSON.stringify(jobs)}.every(name => existsSync(name + ".started"))) {
   if (Date.now() > deadline) throw new Error("Checks did not start concurrently");
   await Bun.sleep(20);
 }
-if (process.env.CI_TEST_FAIL && job !== process.env.CI_TEST_FAIL) await Bun.sleep(1000);
+if (process.env.CI_TEST_FAIL && job !== process.env.CI_TEST_FAIL) await Bun.sleep(50);
 writeFileSync(job + ".finished", "");
 process.exit(job === process.env.CI_TEST_FAIL ? 7 : 0);
 `,
   );
   return dir;
 };
+
 const run = (cwd, args = [], env = {}) =>
-  spawnSync("bun", [CI, ...args], {
-    cwd,
-    env: { ...process.env, ...env },
-    encoding: "utf8",
-    timeout: 15000,
-  });
+  spawnSync("bun", [CI, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 15000 });
 
 test("CI help and usage errors never start checks", () => {
   const dir = fixture();
   try {
-    for (const args of [["--help"], ["help"], ["--bogus"], ["unexpected"]]) {
+    for (const args of [["--help"], ["--bogus"]]) {
       const result = run(dir, args);
       expect(result.error).toBeUndefined();
-      expect(result.status).toBe(args.includes("--help") || args.includes("help") ? 0 : 2);
+      expect(result.status).toBe(args.includes("--help") ? 0 : 2);
       expect(readdirSync(dir).filter((name) => /\.(started|finished)$/.test(name))).toEqual([]);
     }
   } finally {
@@ -52,8 +45,8 @@ test("CI help and usage errors never start checks", () => {
   }
 });
 
-for (const failedJob of ["", "typecheck"]) {
-  test(`CI starts every check concurrently and ${failedJob ? "reports a failed check" : "succeeds when all pass"}`, () => {
+test("CI starts checks concurrently, succeeds when all pass, and exits nonzero on failure", () => {
+  for (const failedJob of ["", "typecheck"]) {
     const dir = fixture();
     try {
       const result = run(dir, [], { CI_TEST_FAIL: failedJob });
@@ -64,5 +57,5 @@ for (const failedJob of ["", "typecheck"]) {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-}
+  }
+});

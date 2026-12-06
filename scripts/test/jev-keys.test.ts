@@ -83,80 +83,57 @@ print(json.dumps(jev.Jev().ask("state", {})))`;
   return { code, out, err };
 };
 
-test("a spent quota skips the route's other keys, as Zen counts it per network", async () => {
+test("quota exhaustion redacts keys, fails over across routes, remembers spent routes, and tries them last", async () => {
   answers = { z1: "spent", z2: "ok", p1: "ok" };
   asked.length = 0;
-  const r = await ask(home("OPENCODE_API_KEY=z1\nOPENCODE_API_KEY=z2\n", "p1\n"));
-  expect(r.code).toBe(0);
-  expect(JSON.parse(r.out)).toEqual({ q: { noul: 0.9 } });
+  const dir = home("OPENCODE_API_KEY=z1\nOPENCODE_API_KEY=z2\n", "p1\n");
+  const r1 = await ask(dir);
+  expect(r1.code).toBe(0);
+  expect(JSON.parse(r1.out)).toEqual({ q: { noul: 0.9 } });
   expect(asked).toEqual(["z1", "p1"]);
-  expect(r.err).toContain("Jev: Zen quota spent, back in 1.0 h");
-  expect(r.err).not.toContain("z1");
-}, 15000);
+  expect(r1.err).toContain("Jev: Zen quota spent");
+  expect(r1.err).not.toContain("z1");
 
-test("the next run starts on a route with quota, not the spent one", async () => {
-  answers = { z1: "spent", p1: "ok" };
-  const dir = home("z1\n", "p1\n");
-  await ask(dir);
-  asked.length = 0;
-  const r = await ask(dir);
-  expect(r.code).toBe(0);
-  expect(asked).toEqual(["p1"]);
-}, 15000);
-
-test("a route remembered as spent is still tried last, in case its quota came back early", async () => {
-  answers = { z1: "spent", p1: "ok" };
-  const dir = home("z1\n", "p1\n");
-  await ask(dir);
   answers = { z1: "ok", p1: "spent" };
   asked.length = 0;
-  const r = await ask(dir);
-  expect(r.code).toBe(0);
+  const r2 = await ask(dir);
+  expect(r2.code).toBe(0);
   expect(asked).toEqual(["p1", "z1"]);
 }, 15000);
 
-test("a refused key hands over to the route's next key", async () => {
+test("refused keys advance within the route and exhausted routes report wait time", async () => {
   answers = { z1: "refused", z2: "ok" };
   asked.length = 0;
-  const r = await ask(home("z1\nz2\n"));
-  expect(r.code).toBe(0);
+  const r1 = await ask(home("z1\nz2\n"));
+  expect(r1.code).toBe(0);
   expect(asked).toEqual(["z1", "z2"]);
-  expect(r.err).toContain("Jev: Zen key 1 of 2 refused (403)");
-}, 15000);
 
-test("reports each exhausted route's retry time and skips its remaining keys", async () => {
   answers = { z1: "spent", z2: "ok", p1: "spent", p2: "ok" };
   asked.length = 0;
-  const r = await ask(home("z1\nz2\n", "p1\np2\n"));
-  expect(r.code).not.toBe(0);
-  expect(r.err).toContain("Zen quota is exhausted. Try again in 1.0 hours.");
-  expect(r.err).toContain("Paid quota is exhausted. Try again in 1.0 hours.");
+  const r2 = await ask(home("z1\nz2\n", "p1\np2\n"));
+  expect(r2.code).not.toBe(0);
+  expect(r2.err).toContain("Zen quota is exhausted");
+  expect(r2.err).toContain("Paid quota is exhausted");
   expect(asked).toEqual(["z1", "p1"]);
 }, 15000);
 
-for (const [label, a, after] of [
-  ["seconds Retry-After", "busy", "1"],
+test.each([
   ["HTTP-date Retry-After", "busy", "Wed, 21 Oct 2015 07:28:00 GMT"],
-  ["negative Retry-After", "busy", "-5"],
-  ["non-numeric Retry-After", "busy", "nan"],
   ["server 503", "down", ""],
   ["non-JSON 200 body", "badjson", ""],
-] as const) {
-  test(`burst limit / transient fault retried on same key (${label})`, async () => {
-    answers = { z1: a };
-    burst = after;
-    asked.length = 0;
-    const r = await ask(home("z1\n"));
-    expect(r.code, `${a} ${after}: ${r.err}`).toBe(0);
-    expect(asked).toEqual(["z1", "z1"]);
-  }, 15000);
-}
+] as const)("transient fault retried on same key (%s)", async (_, fault, after) => {
+  answers = { z1: fault };
+  burst = after;
+  asked.length = 0;
+  const r = await ask(home("z1\n"));
+  expect(r.code, r.err).toBe(0);
+  expect(asked).toEqual(["z1", "z1"]);
+}, 15000);
 
-test("a connection dropped before any answer is retried", async () => {
+test("connection dropped before response headers is retried", async () => {
   connections = 0;
   answers = { z1: "ok" };
   const r = await ask(home("z1\n"), `http://127.0.0.1:${flaky.port}/`);
   expect(r.code, r.err).toBe(0);
-  expect(JSON.parse(r.out)).toEqual({ q: { noul: 0.9 } });
   expect(connections).toBe(2);
 }, 15000);

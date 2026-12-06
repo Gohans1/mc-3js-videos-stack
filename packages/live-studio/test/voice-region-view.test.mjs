@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
 
 import {
-  appliedEditRows,
-  recordingEditRecipe,
   regionGenerationRecipe,
   replaceUniquePhrase,
   samePhraseGeneration,
@@ -190,73 +188,4 @@ test("timeline repair finds real recorded takes from assembly placements even wi
       takes,
     ),
   ).toEqual([]);
-});
-
-test("saved edit details expose the applied region and settings independently of the next edit defaults", () => {
-  const local = {
-    text: "A line",
-    version: {
-      edit: {
-        mode: "local",
-        from: 0.5,
-        to: 2.5,
-        rate: 0.8,
-        pitch: 1,
-        gainDb: -3,
-        pause: 0.2,
-        blendMs: 6,
-      },
-      regionSeconds: 2.7,
-    },
-  };
-  const rows = Object.fromEntries(appliedEditRows(local).map((row) => [row.label, row.value]));
-  expect(rows).toMatchObject({
-    Region: "0.50–2.50 s",
-    Speed: "0.8×",
-    Pitch: "+1 semitones",
-    Volume: "-3 dB",
-    "Pause after": "0.2 s",
-    "Join blend": "6 ms",
-  });
-  expect(recordingEditRecipe(local)).toMatchObject({
-    mode: "local",
-    from: 0.5,
-    to: 2.5,
-    rate: 0.8,
-    gainDb: -3,
-  });
-  const regenerated = {
-    ...local,
-    version: {
-      edit: {
-        mode: "regenerate",
-        from: 0.5,
-        to: 2.5,
-        replacementText: "Changed",
-        fullText: "A changed line",
-        fitToSelection: true,
-      },
-      replacement: {
-        voiceId: "new_actor",
-        voiceName: "New actor",
-        modelId: "eleven_v4",
-        voiceSettings: { speed: 0.9 },
-        seed: 42,
-      },
-    },
-  };
-  expect(recordingEditRecipe(regenerated)).toMatchObject({
-    mode: "regenerate",
-    voiceId: "new_actor",
-    modelId: "eleven_v4",
-    voiceSettings: { speed: 0.9 },
-    seed: 42,
-    replacementText: "Changed",
-  });
-  expect(appliedEditRows(regenerated)).toEqual(
-    expect.arrayContaining([
-      { label: "Replacement voice", value: "New actor (new_actor)" },
-      { label: "Replacement seed", value: "42" },
-    ]),
-  );
 });

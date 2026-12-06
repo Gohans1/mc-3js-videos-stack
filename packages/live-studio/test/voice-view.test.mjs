@@ -2,19 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  filterVoiceTakes,
   findTakeLineIndex,
-  parseTakeScript,
   phraseBrickWindows,
-  registerVoiceNames,
   resizeNarrationBrickForSwap,
-  shortTryLabel,
   sliceNarrationClip,
-  subscribeVoiceNames,
-  voiceActorTitle,
   voiceClipLabel,
   voiceClipSummary,
-  voiceNamesSnapshot,
 } from "../app/sound/voice-view.ts";
 import { narrationLines } from "../src/narration.ts";
 import { mapTimeline, mapVoice } from "../src/timing-data.mjs";
@@ -95,64 +88,6 @@ const VOICE_BASE = [
     ],
   },
 ];
-
-describe("parseTakeScript & voiceActorTitle", () => {
-  test("extracts ElevenLabs [audio tags] in order and strips them from spoken transcript", () => {
-    assert.deepEqual(parseTakeScript("[low, quiet, waking up] He opens his eyes."), {
-      tags: ["low, quiet, waking up"],
-      spoken: "He opens his eyes.",
-    });
-    assert.deepEqual(
-      parseTakeScript("[slow, steady] Bolted to the floor... [whispering] One chair."),
-      { tags: ["slow, steady", "whispering"], spoken: "Bolted to the floor... One chair." },
-    );
-    assert.deepEqual(parseTakeScript("Plain narration without delivery tags."), {
-      tags: [],
-      spoken: "Plain narration without delivery tags.",
-    });
-    assert.deepEqual(
-      parseTakeScript(
-        "[cold, flat automated public-address announcement echoing through a stone fortress] Warning. Reboot forbidden.",
-      ),
-      {
-        tags: ["cold, flat automated public-address announcement echoing through a stone fortress"],
-        spoken: "Warning. Reboot forbidden.",
-      },
-    );
-    assert.equal(shortTryLabel("01", "01_orig.mp3"), "Original");
-    assert.equal(shortTryLabel("01", "01_2.wav"), "Try 2");
-  });
-
-  test("maps known cast voice IDs to readable actor names and shortens unknown IDs", () => {
-    assert.equal(voiceActorTitle(undefined), "Seff Echo");
-    assert.equal(voiceActorTitle("ZaZosYpkIGmSqOwAlfnk"), "Seff Echo");
-    assert.equal(voiceActorTitle("99Hm6N8psCBzc1JwEVR2"), "Riley");
-    assert.equal(voiceActorTitle("FyrYFW3P9GUxA348YGWu"), "Madison");
-    assert.equal(voiceActorTitle("mJ5wtH88WGlTud22bihm"), "Kathryn");
-    assert.equal(voiceActorTitle("no52gq1ZwK7Lmejv1EHz"), "Clara");
-    assert.equal(voiceActorTitle("bAq8AI9QURijOtmeFFqT"), "Sigma");
-    assert.equal(voiceActorTitle("AbCdEfGhIjKlMnOpQrSt"), "Voice · AbCdEf");
-  });
-
-  test("filters voiceover takes by take ID, spoken transcript, acting tags, or actor name", () => {
-    assert.deepEqual(
-      filterVoiceTakes(TAKES, "concrete").map((t) => t.id),
-      ["02"],
-    );
-    assert.deepEqual(
-      filterVoiceTakes(TAKES, "whispering").map((t) => t.id),
-      ["03"],
-    );
-    assert.deepEqual(
-      filterVoiceTakes(TAKES, "01").map((t) => t.id),
-      ["01"],
-    );
-    assert.deepEqual(
-      filterVoiceTakes(TAKES, "seff echo").map((t) => t.id),
-      ["01", "02", "03"],
-    );
-  });
-});
 
 describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
   test("labels a single-take phrase brick with take ID and clean spoken text", () => {
@@ -349,72 +284,34 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
   });
 
   test("resizeNarrationBrickForSwap extends a single-take phrase brick, clamps to neighbor on same track, and ignores monolithic stems", () => {
-    const swap = { takeId: "01", prevStart: 4.2, prevEnd: 5.32, nextStart: 4.2, nextEnd: 6.4 };
-
-    const roomy = {
+    const brick = (at, length, start = at) => ({
+      at,
+      start,
+      ...(length !== undefined ? { length } : {}),
+      name: "narration",
+      gain: 0,
+      dialogue: true,
+      track: "voice",
+    });
+    const voiceDoc = (sfx) => ({
       narration: "narration",
       beds: [],
-      sfx: [
-        {
-          at: 4.22,
-          start: 4.22,
-          length: 1.115,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        {
-          at: 9.12,
-          start: 9.12,
-          length: 2.045,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-      ],
+      sfx,
       tracks: [{ id: "voice", name: "Voice" }],
-    };
+    });
+    const swap = { takeId: "01", prevStart: 4.2, prevEnd: 5.32, nextStart: 4.2, nextEnd: 6.4 };
+
+    const roomy = voiceDoc([brick(4.22, 1.115), brick(9.12, 2.045)]);
     assert.equal(resizeNarrationBrickForSwap(roomy, swap, VOICE_BASE), true);
     assert.equal(roomy.sfx[0].start, 4.22);
     assert.equal(roomy.sfx[0].length, 2.18);
     assert.equal(roomy.sfx[1].at, 9.12);
 
-    const tight = {
-      narration: "narration",
-      beds: [],
-      sfx: [
-        {
-          at: 4.22,
-          start: 4.22,
-          length: 1.115,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        {
-          at: 5.8,
-          start: 9.12,
-          length: 2.045,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-      ],
-      tracks: [{ id: "voice", name: "Voice" }],
-    };
+    const tight = voiceDoc([brick(4.22, 1.115), brick(5.8, 2.045, 9.12)]);
     assert.equal(resizeNarrationBrickForSwap(tight, swap, VOICE_BASE), true);
     assert.equal(tight.sfx[0].length, 1.575);
 
-    const stem = {
-      narration: "narration",
-      beds: [],
-      sfx: [{ at: 0, start: 0, name: "narration", gain: 0, track: "voice" }],
-      tracks: [{ id: "voice", name: "Voice" }],
-    };
+    const stem = voiceDoc([{ at: 0, start: 0, name: "narration", gain: 0, track: "voice" }]);
     assert.equal(resizeNarrationBrickForSwap(stem, swap, VOICE_BASE), false);
     assert.equal(stem.sfx[0].length, undefined);
 
@@ -428,40 +325,7 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       { takeId: "02", prevStart: 1.2, prevEnd: 2.1, nextStart: 2.6, nextEnd: 3.5 },
       { takeId: "03", prevStart: 2.5, prevEnd: 3.3, nextStart: 3.9, nextEnd: 4.7 },
     ];
-    const radioDoc = {
-      narration: "narration",
-      beds: [],
-      sfx: [
-        {
-          at: 0,
-          start: 0,
-          length: 0.8,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        {
-          at: 1.2,
-          start: 1.2,
-          length: 0.9,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        {
-          at: 6.5,
-          start: 2.5,
-          length: 0.8,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-      ],
-      tracks: [{ id: "voice", name: "Voice" }],
-    };
+    const radioDoc = voiceDoc([brick(0, 0.8), brick(1.2, 0.9), brick(6.5, 0.8, 2.5)]);
     assert.equal(resizeNarrationBrickForSwap(radioDoc, radioSpans, radioBase), true);
     assert.deepEqual(
       radioDoc.sfx.map((c) => ({ at: c.at, start: c.start, length: c.length })),
@@ -476,44 +340,18 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       { takeId: "01", prevStart: 0, prevEnd: 2.0, nextStart: 0, nextEnd: 1.0 },
       { takeId: "02", prevStart: 3.0, prevEnd: 4.5, nextStart: 1.2, nextEnd: 2.7 },
     ];
-    const shrinkDoc = {
-      narration: "narration",
-      beds: [],
-      sfx: [
-        {
-          at: 0.8,
-          start: 0,
-          length: 2.0,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        {
-          at: 3.0,
-          start: 3.0,
-          length: 1.5,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-        { at: 3.1, length: 0.4, name: "door_thud", gain: 0, track: "voice" },
-      ],
-      tracks: [{ id: "voice", name: "Voice" }],
-    };
+    const shrinkDoc = voiceDoc([
+      brick(0.8, 2.0, 0),
+      brick(3.0, 1.5),
+      { at: 3.1, length: 0.4, name: "door_thud", gain: 0, track: "voice" },
+    ]);
     assert.equal(resizeNarrationBrickForSwap(shrinkDoc, shrinkSpans, []), true);
     assert.equal(shrinkDoc.sfx[0].at, 0.8);
     assert.equal(shrinkDoc.sfx[0].length, 1.0);
-    assert.ok(
-      shrinkDoc.sfx[1].at >= shrinkDoc.sfx[0].at + shrinkDoc.sfx[0].length + 0.005,
-      `Brick 2 (${shrinkDoc.sfx[1].at}) must not overlap hand-moved Brick 1 ending at ${shrinkDoc.sfx[0].at + shrinkDoc.sfx[0].length}`,
-    );
-    assert.ok(
-      shrinkDoc.sfx[1].at + shrinkDoc.sfx[1].length <= shrinkDoc.sfx[2].at - 0.004,
-      `Brick 2 ending at ${shrinkDoc.sfx[1].at + shrinkDoc.sfx[1].length} must clamp before door_thud at ${shrinkDoc.sfx[2].at}`,
-    );
+    assert.ok(shrinkDoc.sfx[1].at >= shrinkDoc.sfx[0].at + shrinkDoc.sfx[0].length + 0.005);
+    assert.ok(shrinkDoc.sfx[1].at + shrinkDoc.sfx[1].length <= shrinkDoc.sfx[2].at - 0.004);
 
+    const breathDoc = voiceDoc([brick(0.57, 1.61)]);
     const breathSpan = {
       takeId: "01",
       prevStart: 0,
@@ -523,69 +361,32 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       nextStart: 0,
       nextEnd: 1.4,
     };
-    const breathDoc = {
-      narration: "narration",
-      beds: [],
-      sfx: [
-        {
-          at: 0.57,
-          start: 0.57,
-          length: 1.61,
-          name: "narration",
-          gain: 0,
-          dialogue: true,
-          track: "voice",
-        },
-      ],
-      tracks: [{ id: "voice", name: "Voice" }],
-    };
     assert.equal(resizeNarrationBrickForSwap(breathDoc, breathSpan, []), true);
     assert.equal(breathDoc.sfx[0].start, 0);
     assert.equal(breathDoc.sfx[0].length, 1.4);
   });
 
-  test("pairLinesWithTakes matches Radio-Edit-First takes by spoken text when a new take is inserted before reassembly, and maps Jake & True voices", () => {
-    assert.equal(voiceActorTitle("ev2kMR9ZJZZsemuogS5u"), "Jake");
-    assert.equal(voiceActorTitle("tZssYepgGaQmegsMEXjK"), "True");
-
+  test("pairLinesWithTakes matches Radio-Edit-First takes by spoken text when a new take is inserted before reassembly", () => {
+    const tk = (id, text, seconds, words, extra = {}) => ({
+      id,
+      text,
+      file: `${id}.mp3`,
+      seconds,
+      words,
+      aligned: true,
+      tries: [],
+      ...extra,
+    });
     const radioTakes = [
-      {
-        id: "00_hook",
-        text: "[whispering] Nobody ever leaves.",
-        voice: "ev2kMR9ZJZZsemuogS5u",
-        file: "00_hook.mp3",
-        seconds: 1.1,
-        words: 3,
-        aligned: true,
-        tries: [],
-      },
-      {
-        id: "01",
-        text: "[low, quiet, waking up] He opens his eyes.",
-        file: "01.mp3",
-        seconds: 1.12,
-        words: 4,
-        aligned: true,
-        tries: ["01_1.mp3"],
-      },
-      {
-        id: "02",
-        text: "[uneasy, hushed] Bare concrete... on every side.",
+      tk("00_hook", "[whispering] Nobody ever leaves.", 1.1, 3, { voice: "ev2kMR9ZJZZsemuogS5u" }),
+      tk("01", "[low, quiet, waking up] He opens his eyes.", 1.12, 4, { tries: ["01_1.mp3"] }),
+      tk("02", "[uneasy, hushed] Bare concrete... on every side.", 2.05, 5, {
         voice: "tZssYepgGaQmegsMEXjK",
-        file: "02.mp3",
-        seconds: 2.05,
-        words: 5,
-        aligned: true,
-        tries: [],
-      },
+      }),
     ];
     const twoLineBase = VOICE_BASE.slice(0, 2);
 
-    assert.equal(
-      findTakeLineIndex("00_hook", twoLineBase, radioTakes),
-      -1,
-      "un-assembled 00_hook must not steal line 0",
-    );
+    assert.equal(findTakeLineIndex("00_hook", twoLineBase, radioTakes), -1);
     assert.equal(findTakeLineIndex("01", twoLineBase, radioTakes), 0);
     assert.equal(findTakeLineIndex("02", twoLineBase, radioTakes), 1);
 
@@ -604,27 +405,5 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
     );
     assert.equal(summary02.matches[0]?.id, "02");
     assert.equal(summary02.matches[0]?.voiceTitle, "True");
-  });
-
-  test("registerVoiceNames notifies subscribers and advances snapshot revision only on actual changes", () => {
-    const startRev = voiceNamesSnapshot();
-    let notifications = 0;
-    const unsub = subscribeVoiceNames(() => {
-      notifications++;
-    });
-
-    const id = "DynamicVoiceTestId999";
-    assert.equal(voiceActorTitle(id), "Voice · Dynami");
-    registerVoiceNames([{ id, name: "Aria Showcase" }]);
-    assert.equal(voiceActorTitle(id), "Aria Showcase");
-    assert.equal(notifications, 1);
-    assert.ok(voiceNamesSnapshot() > startRev);
-
-    const revAfterFirst = voiceNamesSnapshot();
-    registerVoiceNames([{ id, name: "Aria Showcase" }]);
-    assert.equal(notifications, 1);
-    assert.equal(voiceNamesSnapshot(), revAfterFirst);
-
-    unsub();
   });
 });

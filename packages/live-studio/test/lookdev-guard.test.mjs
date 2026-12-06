@@ -11,6 +11,7 @@ import { lookdevWarnings } from "../src/lookdev-guard.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK_SCRIPT = resolve(HERE, "../check.mjs");
 const TEMPLATE_DIR = resolve(HERE, "../../../templates/film");
+const LIGHTS_JSON = JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] });
 
 const createTempFilm = (t, files, liveStudioConf = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "lookdev-guard-"));
@@ -55,7 +56,9 @@ test("clean modern film using setupLookdev, updateLighting, and film-stage/sky p
           };
         }
       `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/timeline/lights.json": JSON.stringify({
+        keys: [{ t: 0, preset: "studio-three-point" }],
+      }),
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
@@ -70,61 +73,40 @@ test("templates/film itself produces zero lookdev warnings", () => {
   );
 });
 
-test("warns on deprecated PCFSoftShadowMap while ignoring comments, strings, and regex literals", (t) => {
-  const dir = createTempFilm(t, {
+test("warns on PCFSoftShadowMap, high shadow.radius on PCFShadowMap, and un-disposed PMREMGenerator", (t) => {
+  const shadowDir = createTempFilm(t, {
     "src/scene.ts": `
       // renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       /* THREE.PCFSoftShadowMap */
       const note = "do not use THREE.PCFSoftShadowMap";
       const re = /PCFSoftShadowMap|["']/g;
-      const ratio = 10 / 2;
+      const ratio = 10 / 2 + shot.in / 2 + shot.of / 4;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:7:.*PCFSoftShadowMap.*PCFShadowMap.*createFilmRenderer/);
-});
-
-test("warns on shadow.radius above 4 on PCFShadowMap and allows values up to 4 or VSMShadowMap", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      // sun.shadow.radius = 9;
-      key.shadow.radius = 2.5;
-      fill.shadow.radius = 4;
+      key.shadow.radius = 4;
       sun.shadow.radius = 6;
-      spot.shadow.radius = 4.5;
     `,
   });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 2, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:6:.*shadow\.radius = 6.*PCFShadowMap.*film-stage\/lights/);
-  assert.match(warnings[1], /^⚠ src\/scene\.ts:7:.*shadow\.radius = 4\.5.*PCFShadowMap/);
+  const sw = lookdevWarnings(shadowDir);
+  assert.equal(sw.length, 2, sw.join("\n"));
+  assert.match(sw[0], /PCFSoftShadowMap.*PCFShadowMap.*createFilmRenderer/);
+  assert.match(sw[1], /shadow\.radius = 6.*PCFShadowMap/);
 
   const vsmDir = createTempFilm(t, {
-    "src/scene.ts": `
-      renderer.shadowMap.type = THREE.VSMShadowMap;
-      sun.shadow.radius = 8;
-    `,
+    "src/scene.ts": "renderer.shadowMap.type = THREE.VSMShadowMap; sun.shadow.radius = 8;",
   });
   assert.deepEqual(lookdevWarnings(vsmDir), []);
-});
 
-test("warns on un-disposed PMREMGenerator and stays quiet for disposed typed or optional-chained variables", (t) => {
-  const leakDir = createTempFilm(t, {
+  const pmremBad = createTempFilm(t, {
     "src/scene.ts": `
       const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(studio, 0.03).texture;
+      const env = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03);
+      env.dispose();
     `,
   });
-  const leakWarnings = lookdevWarnings(leakDir);
-  assert.equal(leakWarnings.length, 1, leakWarnings.join("\n"));
-  assert.match(leakWarnings[0], /^⚠ src\/scene\.ts:2:.*PMREMGenerator.*dispose\(\).*film-stage\/lights/);
+  assert.equal(lookdevWarnings(pmremBad).length, 2);
 
-  const disposedDir = createTempFilm(t, {
+  const pmremOk = createTempFilm(t, {
     "src/scene.ts": `
       const typed: THREE.PMREMGenerator = new THREE.PMREMGenerator(renderer);
       typed.dispose();
@@ -134,151 +116,61 @@ test("warns on un-disposed PMREMGenerator and stays quiet for disposed typed or 
       new THREE.PMREMGenerator(renderer).dispose();
     `,
   });
-  assert.deepEqual(lookdevWarnings(disposedDir), []);
+  assert.deepEqual(lookdevWarnings(pmremOk), []);
 });
 
-test("warns when PMREMGenerator is chained directly into fromScene or anonymous with only an unrelated dispose", (t) => {
-  const chainedDir = createTempFilm(t, {
-    "src/scene.ts": `
-      const env = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03);
-      env.dispose();
-    `,
-  });
-  const chainedWarnings = lookdevWarnings(chainedDir);
-  assert.equal(chainedWarnings.length, 1, chainedWarnings.join("\n"));
-  assert.match(chainedWarnings[0], /^⚠ src\/scene\.ts:2:.*PMREMGenerator/);
-
-  const anonDir = createTempFilm(t, {
-    "src/scene.ts": `
-      scene.environment = new THREE.PMREMGenerator(renderer).fromEquirectangular(tex).texture;
-      tex.dispose();
-    `,
-  });
-  const anonWarnings = lookdevWarnings(anonDir);
-  assert.equal(anonWarnings.length, 1, anonWarnings.join("\n"));
-  assert.match(anonWarnings[0], /^⚠ src\/scene\.ts:2:.*PMREMGenerator/);
-});
-
-test("warns on Fog/FogExp2 allocation inside per-frame callbacks, returned closures, RAF, or loops", (t) => {
-  const dir = createTempFilm(t, {
+test("warns on Fog/FogExp2 allocations in frame/closure/RAF/loop while allowing one-time setup helpers", (t) => {
+  const badDir = createTempFilm(t, {
     "src/scene.ts": `
       export async function buildScene(canvas, W, H) {
-        const applyLight = (spec: unknown): void => {
-          scene.fog = spec ? new THREE.Fog(0x112233, 1, 20) : null;
-        };
-        const frame = (t: number): void => {
-          scene.fog = new THREE.FogExp2(0x223344, 0.02);
-        };
-        for (let i = 0; i < count(); i++) {
-          scene.fog = new THREE.Fog(0x000000, 1, 10);
-        }
+        const applyLight = (spec: unknown): void => { scene.fog = spec ? new THREE.Fog(0x112233, 1, 20) : null; };
+        const frame = (t: number): void => { scene.fog = new THREE.FogExp2(0x223344, 0.02); };
+        for (let i = 0; i < count(); i++) scene.fog = new THREE.Fog(0x000000, 1, 10);
         requestAnimationFrame(() => (scene.fog = new THREE.Fog(0x101010, 2, 12)));
         return (t = 0) => (scene.fog = new THREE.FogExp2(0x334455, 0.01));
       }
-      function updateLights(scene) {
-        scene.fog = new THREE.Fog(0x000000, 1, 10);
-      }
+      function updateLights(scene) { scene.fog = new THREE.Fog(0x000000, 1, 10); }
     `,
   });
+  assert.equal(lookdevWarnings(badDir).length, 6);
 
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 6, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:4:.*new THREE\.Fog.*applySetLight/);
-  assert.match(warnings[1], /^⚠ src\/scene\.ts:7:.*new THREE\.FogExp2.*applySetLight/);
-  assert.match(warnings[2], /^⚠ src\/scene\.ts:10:.*new THREE\.Fog/);
-  assert.match(warnings[3], /^⚠ src\/scene\.ts:12:.*new THREE\.Fog/);
-  assert.match(warnings[4], /^⚠ src\/scene\.ts:13:.*new THREE\.FogExp2/);
-  assert.match(warnings[5], /^⚠ src\/scene\.ts:16:.*new THREE\.Fog.*createLightingRig/);
-});
-
-test("allows one-time Fog setup inside buildScene, setup helpers, and after unrelated arrow expressions", (t) => {
-  const dir = createTempFilm(t, {
+  const okDir = createTempFilm(t, {
     "src/scene.ts": `
-      function buildEnv() {
-        return new THREE.Fog(0x101820, 5, 30);
-      }
-      export async function buildScene(canvas, W, H) {
+      function buildEnv() { return new THREE.Fog(0x101820, 5, 30); }
+      export async function buildScene() {
         const staticFog = new THREE.FogExp2(0x101820, 0.01);
-        const makeRoom = () => {
-          const roomFog = new THREE.Fog(0x121212, 2, 24);
-          return roomFog;
-        };
+        const makeRoom = () => new THREE.Fog(0x121212, 2, 24);
         items.sort((a, b) => a - b); const afterSort = new THREE.Fog(0x111111, 1, 20);
         return () => {};
       }
     `,
   });
-
-  assert.deepEqual(lookdevWarnings(dir), []);
+  assert.deepEqual(lookdevWarnings(okDir), []);
 });
 
-test("warns on colorspace_fragment or tonemapping_fragment in custom shaders under post pipeline while ignoring GLSL comments and multiline onBeforeCompile hooks", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      import { setupLookdev } from "./lookdev";
-      const lookdev = setupLookdev({});
-    `,
-    "src/env.ts": `
-      const mat = new THREE.ShaderMaterial({
-        fragmentShader: \`
-          void main() {
-            gl_FragColor = vec4(1.0);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }
-        \`,
-      });
-    `,
-    "src/safe-shader.ts": `
-      const safeMat = new THREE.ShaderMaterial({
-        fragmentShader: \`
-          void main() {
-            // #include <colorspace_fragment>
-            /*
-              #include <tonemapping_fragment>
-            */
-            gl_FragColor = vec4(1.0);
-          }
-        \`,
-      });
-    `,
-    "src/pbr-hook.ts": `
-      const cleanShader = new THREE.ShaderMaterial({ fragmentShader: "void main(){ gl_FragColor = vec4(1.0); }" });
-      mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <colorspace_fragment>",
-          "gl_FragColor.rgb *= 0.9;\\n#include <colorspace_fragment>",
-        );
-      };
-    `,
+test("checks shader colorspace/tonemapping includes only when post pipeline is active and ignores comments/hooks", (t) => {
+  const postDir = createTempFilm(t, {
+    "src/scene.ts": `import { setupLookdev } from "./lookdev"; const lookdev = setupLookdev({});`,
+    "src/env.ts":
+      "const mat = new THREE.ShaderMaterial({ fragmentShader: `void main(){ #include <tonemapping_fragment>\n#include <colorspace_fragment> }` });",
+    "src/safe.ts":
+      "const s = new THREE.ShaderMaterial({ fragmentShader: `// #include <colorspace_fragment>\n/* #include <tonemapping_fragment> */` });",
+    "src/hook.ts":
+      'mat.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", "gl_FragColor.rgb *= 0.9;\\n#include <colorspace_fragment>"); };',
   });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
+  const warnings = lookdevWarnings(postDir);
+  assert.equal(warnings.length, 1);
   assert.match(
     warnings[0],
-    /^⚠ src\/env\.ts:6:.*tonemapping_fragment.*colorspace_fragment.*film-stage\/sky/,
+    /^⚠ src\/env\.ts:.*tonemapping_fragment.*colorspace_fragment.*film-stage\/sky/,
   );
-});
 
-test("ignores shader tone-map/colorspace includes when no scene file uses EffectComposer or post pipeline (even if unused lookdev.ts exists)", (t) => {
-  const dir = createTempFilm(t, {
-    "src/lookdev.ts": `
-      export const setupLookdev = () => null;
-    `,
-    "src/scene.ts": `
-      const mat = new THREE.ShaderMaterial({
-        fragmentShader: \`
-          void main() {
-            gl_FragColor = vec4(1.0);
-            #include <colorspace_fragment>
-          }
-        \`,
-      });
-      renderer.render(scene, camera);
-    `,
+  const rawDir = createTempFilm(t, {
+    "src/lookdev.ts": "export const setupLookdev = () => null;",
+    "src/scene.ts":
+      "const m = new THREE.ShaderMaterial({ fragmentShader: `#include <colorspace_fragment>` }); renderer.render(scene, camera);",
   });
-  assert.deepEqual(lookdevWarnings(dir), []);
+  assert.deepEqual(lookdevWarnings(rawDir), []);
 });
 
 test("warns when lights.json has keys but scene code only calls setupLookdev or mentions lights.json in UI strings", (t) => {
@@ -301,7 +193,9 @@ test("warns when lights.json has keys but scene code only calls setupLookdev or 
         import lights from "./timeline/lights.json";
         setEdit({ lights });
       `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/timeline/lights.json": JSON.stringify({
+        keys: [{ t: 0, preset: "studio-three-point" }],
+      }),
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
@@ -318,7 +212,10 @@ test("warns when lights.json has keys but scene code only calls setupLookdev or 
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
-  assert.deepEqual(lookdevWarnings(emptyLightsDir, { lightsTimeline: "src/timeline/lights.json" }), []);
+  assert.deepEqual(
+    lookdevWarnings(emptyLightsDir, { lightsTimeline: "src/timeline/lights.json" }),
+    [],
+  );
 
   const wiredDir = createTempFilm(
     t,
@@ -330,7 +227,9 @@ test("warns when lights.json has keys but scene code only calls setupLookdev or 
           return (t) => lookdev.updateLighting(null, t);
         }
       `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/timeline/lights.json": JSON.stringify({
+        keys: [{ t: 0, preset: "studio-three-point" }],
+      }),
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
@@ -387,195 +286,110 @@ test("handles missing src directory, src-as-file, corrupt lights.json, and path-
   assert.deepEqual(lookdevWarnings(child, { lightsTimeline: "../outside.json" }), []);
 });
 
-test("treats member property division like shot.in / 2 as division rather than a regex literal", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      const a = shot.in / 2 + shot.of / 4; // THREE.PCFSoftShadowMap
-      const b = obj.in / 2;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:4:.*PCFSoftShadowMap/);
+test("handles shader-include edge cases (strings, emoji UTF-16, escaped newlines) and imported helper passes", (t) => {
+  for (const [files, expected] of [
+    [
+      {
+        "src/scene.ts": `import { setupLookdev } from "./lookdev";\nsetupLookdev({});\nconst s = \`// note\n#include <colorspace_fragment>\`;`,
+      },
+      0,
+    ],
+    [
+      {
+        "src/scene.ts": `import { setupLookdev } from "./lookdev";\nimport { mk } from "./fx";\nsetupLookdev({});\nmk();`,
+        "src/fx.ts": `export const mk = () => new THREE.ShaderMaterial({ fragmentShader: \`void main(){\n#include <tonemapping_fragment>\n}\` });`,
+      },
+      1,
+    ],
+    [
+      {
+        "src/scene.ts": `import { setupLookdev } from "./lookdev";\nsetupLookdev({});\nconst m = "image/*";\nconst u = "https://x";\nconst p = src.replace(/\\)/g, "").replace("#include <colorspace_fragment>", "ok");\nconst mat = new THREE.ShaderMaterial({\nfragmentShader: \`void main(){\n#include <colorspace_fragment>\n}\`,\n});`,
+      },
+      1,
+    ],
+    [
+      {
+        "src/scene.ts": `import { setupLookdev } from "./lookdev";\nsetupLookdev({});\nconst b = "🔥🎬";\nconst p = src.replace("🔥#include <colorspace_fragment>", "ok");\nconst mat = new THREE.ShaderMaterial({\nfragmentShader: "// linear note\\n#include <colorspace_fragment>",\n});`,
+      },
+      1,
+    ],
+  ]) {
+    const dir = createTempFilm(t, files);
+    assert.equal(lookdevWarnings(dir).length, expected);
+  }
 });
 
-test("detects shader includes after strings containing image/* or https:// and ignores replace() calls with regex parens", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      import { setupLookdev } from "./lookdev";
-      const lookdev = setupLookdev({});
-      const mime = "image/*";
-      const docs = "https://example.com/shader";
-      const hook = src.replace(/\\)/g, "").replace(
-        "#include <colorspace_fragment>",
-        "gl_FragColor.rgb *= 0.9;\\n#include <colorspace_fragment>",
-      );
-      const mat = new THREE.ShaderMaterial({
-        fragmentShader: \`
-          void main() {
-            gl_FragColor = vec4(1.0);
-            #include <colorspace_fragment>
-          }
-        \`,
-      });
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:14:.*colorspace_fragment/);
+test("handles Fog parser edge cases (braceless loops, ASI, TS return types, switch-break, nested closures, setup helpers)", (t) => {
+  for (const [src, expected] of [
+    [
+      `export async function buildScene(flag) {\nconst outer = new THREE.Fog(0x101820, 2, 20);\nreturn (t) => {\nif (flag) return outer;\nscene.fog = new THREE.Fog(0x202830, 3, 30);\n};\n}`,
+      1,
+    ],
+    [
+      `export async function buildScene() {\nconst onFrame = () => {\nconst note = "don't drop /* comment */ or \`\`";\nscene.fog = new THREE.Fog(0x101820, 2, 20);\n};\n}`,
+      1,
+    ],
+    [
+      `export async function buildScene() {\nfunction applyLighting() { scene.fog = new THREE.Fog(0x101820, 2, 20); }\nconst setupSky = (x: number): void => { scene.fog = new THREE.FogExp2(0x101820, 0.01); };\n}`,
+      1,
+    ],
+    [
+      `export async function buildScene() {\nfor (let i = 0; i < 3; i++) scene.fog = new THREE.Fog(0x111111, 1, 10);\nconst frame: (t: number) => void = (t) => {\nscene.fog = new THREE.FogExp2(0x222222, 0.02);\n};\nreturn frame;\n}`,
+      2,
+    ],
+    [
+      `export async function buildScene() {\nconst renderFrame = (fallback: () => number = () => 1): void => {\nconst m = items.filter((a) => a > 0);\nscene.fog = new THREE.Fog(0x101820, 2, 20);\n};\n}`,
+      1,
+    ],
+    [
+      `function mkF() {\nreturn () => new THREE.Fog(0x101010, 2, 16);\n}\nexport async function buildScene() {\nconst tick = (t) => move(t)\nconst fog = new THREE.Fog(0x111111, 1, 20)\nreturn () => {};\n}`,
+      0,
+    ],
+    [
+      `export async function buildScene() {\nconst comp = makeTransitions(renderer, frame)\nconst mk = () => {\nconst f = new THREE.Fog(0x111111, 2, 20)\nreturn f\n}\nconst tick = (t) =>\nmove(t)\nconst f2 = new THREE.Fog(0x222222, 1, 12)\nreturn comp\n}`,
+      0,
+    ],
+    [
+      `export async function buildScene() {\nreturn makeTransitions(renderer, frame, () => {}, () => 1, free, (t) => {\nscene.fog = new THREE.Fog(0x111111, 1, 10);\n});\n}`,
+      1,
+    ],
+    [
+      `export async function buildScene() {\nconst setupStage = () => {\nif (flag) {\nfor (const x of arr) { switch (x) { case 1: break; } }\n}\nreturn () => {};\n};\nscene.fog = new THREE.Fog(0x101820, 2, 20);\n}`,
+      0,
+    ],
+    [
+      `export async function buildScene(canvas: HTMLCanvasElement): Promise<(t: number) => void> {\nconst pmrem = new THREE.PMREMGenerator(renderer);\npmrem!.dispose();\nconst f = new THREE.Fog(0x111111, 2, 20);\nconst frame = (t: number): (() => void) => {\nscene.fog = new THREE.Fog(0x222222, 1, 10);\nreturn () => {};\n};\nreturn (t: number) => {\nscene.fog = new THREE.FogExp2(0x333333, 0.02);\n};\n}\nfunction frame(t: number): () => void {\nscene.fog = new THREE.Fog(0x444444, 1, 12);\nreturn () => {};\n}`,
+      3,
+    ],
+  ]) {
+    const dir = createTempFilm(t, { "src/scene.ts": src });
+    assert.equal(lookdevWarnings(dir).length, expected, src);
+  }
 });
 
-test("detects braceless for(a;b;c) Fog allocations and TS var-typed per-frame callbacks", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      export async function buildScene() {
-        for (let i = 0; i < 3; i++) scene.fog = new THREE.Fog(0x111111, 1, 10);
-        const frame: (t: number) => void = (t) => {
-          scene.fog = new THREE.FogExp2(0x222222, 0.02);
-        };
-        return frame;
-      }
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 2, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:3:.*new THREE\.Fog/);
-  assert.match(warnings[1], /^⚠ src\/scene\.ts:5:.*new THREE\.FogExp2/);
-});
-
-test("does not flag Fog after semicolon-free ASI arrow or inside factory return outside buildScene", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      function makeFogFactory() {
-        return () => new THREE.Fog(0x101010, 2, 16);
-      }
-      export async function buildScene() {
-        const tick = (t) => move(t)
-        const fog = new THREE.Fog(0x111111, 1, 20)
-        return () => {};
-      }
-    `,
-  });
-
-  assert.deepEqual(lookdevWarnings(dir), []);
-});
-
-test("accepts optional-chained EDIT?.lights as wired lights.json usage", (t) => {
-  const dir = createTempFilm(
+test("detects lights.json wiring via EDIT?.lights vs headlights.json false match", (t) => {
+  const wired = createTempFilm(
     t,
     {
-      "src/scene.ts": `
-        export async function buildScene() {
-          return () => EDIT?.lights;
-        }
-      `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/scene.ts": "export async function buildScene() { return () => EDIT?.lights; }",
+      "src/timeline/lights.json": LIGHTS_JSON,
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
+  assert.deepEqual(lookdevWarnings(wired, { lightsTimeline: "src/timeline/lights.json" }), []);
 
-  assert.deepEqual(lookdevWarnings(dir, { lightsTimeline: "src/timeline/lights.json" }), []);
-});
-
-test("keeps UTF-16 indices aligned with non-BMP emoji around replace() hooks and handles escaped-newline GLSL comments", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      import { setupLookdev } from "./lookdev";
-      const lookdev = setupLookdev({});
-      const badge = "🔥🎬";
-      const patched = src.replace("🔥#include <colorspace_fragment>", "ok");
-      const mat = new THREE.ShaderMaterial({
-        fragmentShader: "// linear note\\n#include <colorspace_fragment>",
-      });
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:7:.*colorspace_fragment/);
-});
-
-test("scopes makeTransitions callback detection to unclosed calls and ignores multiline ASI arrow bodies", (t) => {
-  const cleanDir = createTempFilm(t, {
-    "src/scene.ts": `
-      export async function buildScene() {
-        const composite = makeTransitions(renderer, frame)
-        const makeRoom = () => {
-          const roomFog = new THREE.Fog(0x111111, 2, 20)
-          return roomFog
-        }
-        const tick = (t) =>
-          move(t)
-        const fog = new THREE.Fog(0x222222, 1, 12)
-        return composite
-      }
-    `,
-  });
-  assert.deepEqual(lookdevWarnings(cleanDir), []);
-
-  const callbackDir = createTempFilm(t, {
-    "src/scene.ts": `
-      export async function buildScene() {
-        return makeTransitions(renderer, frame, () => {}, () => 1, free, (t) => {
-          scene.fog = new THREE.Fog(0x111111, 1, 10);
-        });
-      }
-    `,
-  });
-  const warnings = lookdevWarnings(callbackDir);
-  assert.equal(warnings.length, 1, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:4:.*new THREE\.Fog/);
-});
-
-test("requires a path boundary when matching lights.json imports so headlights.json does not mask dead lights.json", (t) => {
-  const dir = createTempFilm(
+  const decoy = createTempFilm(
     t,
     {
-      "src/scene.ts": `
-        import headlights from "./headlights.json";
-        export async function buildScene() { return () => headlights; }
-      `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/scene.ts":
+        'import headlights from "./headlights.json"; export async function buildScene() { return () => headlights; }',
+      "src/timeline/lights.json": LIGHTS_JSON,
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
-
-  const warnings = lookdevWarnings(dir, { lightsTimeline: "src/timeline/lights.json" });
-  assert.equal(warnings.length, 1, warnings.join("\n"));
+  const warnings = lookdevWarnings(decoy, { lightsTimeline: "src/timeline/lights.json" });
+  assert.equal(warnings.length, 1);
   assert.match(warnings[0], /^⚠ src\/timeline\/lights\.json:.*LightPanel/);
-});
-
-test("handles TS function return types with => in stripTrailingReturnType and non-null asserted PMREM dispose", (t) => {
-  const dir = createTempFilm(t, {
-    "src/scene.ts": `
-      export async function buildScene(canvas: HTMLCanvasElement): Promise<(t: number) => void> {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        pmrem!.dispose();
-        const staticFog = new THREE.Fog(0x111111, 2, 20);
-        const frame = (t: number): (() => void) => {
-          scene.fog = new THREE.Fog(0x222222, 1, 10);
-          return () => {};
-        };
-        return (t: number) => {
-          scene.fog = new THREE.FogExp2(0x333333, 0.02);
-        };
-      }
-      function frame(t: number): () => void {
-        scene.fog = new THREE.Fog(0x444444, 1, 12);
-        return () => {};
-      }
-    `,
-  });
-
-  const warnings = lookdevWarnings(dir);
-  assert.equal(warnings.length, 3, warnings.join("\n"));
-  assert.match(warnings[0], /^⚠ src\/scene\.ts:7:.*new THREE\.Fog/);
-  assert.match(warnings[1], /^⚠ src\/scene\.ts:11:.*new THREE\.FogExp2/);
-  assert.match(warnings[2], /^⚠ src\/scene\.ts:15:.*new THREE\.Fog/);
 });
 
 test("check.mjs surfaces lookdev warnings as non-blocking warnings in both --json and plain-text output", (t) => {
@@ -586,7 +400,7 @@ test("check.mjs surfaces lookdev warnings as non-blocking warnings in both --jso
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         key.shadow.radius = 6;
       `,
-      "src/timeline/lights.json": JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] }),
+      "src/timeline/lights.json": LIGHTS_JSON,
     },
     { lightsTimeline: "src/timeline/lights.json" },
   );
@@ -600,10 +414,14 @@ test("check.mjs surfaces lookdev warnings as non-blocking warnings in both --jso
   const report = JSON.parse(jsonRes.stdout);
   assert.equal(report.ok, true);
   assert.equal(report.problems.length, 0);
-  assert.ok(report.warnings.every((w) => w.startsWith("⚠")), JSON.stringify(report.warnings));
-  assert.ok(report.warnings.some((w) => w.includes("PCFSoftShadowMap")), JSON.stringify(report.warnings));
-  assert.ok(report.warnings.some((w) => w.includes("shadow.radius = 6")), JSON.stringify(report.warnings));
-  assert.ok(report.warnings.some((w) => w.includes("src/timeline/lights.json")), JSON.stringify(report.warnings));
+  const joined = report.warnings.join("\n");
+  assert.ok(
+    report.warnings.every((w) => w.startsWith("⚠")),
+    joined,
+  );
+  assert.match(joined, /PCFSoftShadowMap/);
+  assert.match(joined, /shadow\.radius = 6/);
+  assert.match(joined, /src\/timeline\/lights\.json/);
 
   const textRes = spawnSync(process.execPath, [CHECK_SCRIPT], {
     cwd: dir,

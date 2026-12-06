@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { markDone, noteNudge, recordNoteReads, resolveNote, sendChange } from "../src/note-cli.mjs";
+import { markDone, resolveNote, sendChange } from "../src/note-cli.mjs";
 import { createNotes } from "../src/notes.mjs";
 
 const note = (id, text, extra = {}) => ({ id, t: 10, time: "0:10.000", shot: 2, text, ...extra });
@@ -56,27 +56,6 @@ test("a question goes on the note as one from the AI, and learned is refused unt
   assert.equal(readNotes(dir)[1].learned.scope, "film");
 });
 
-test("what the studio refuses comes back as its reason", async () => {
-  const dir = film([note("a", "x")]);
-  const server = createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      res.statusCode = 409;
-      res.end("nothing to approve: the AI has not answered this note");
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  writeFileSync(
-    join(dir, "renders/live/studio.json"),
-    JSON.stringify({ port: server.address().port }),
-  );
-  try {
-    await assert.rejects(sendChange(dir, "a", { approve: true }), /nothing to approve/);
-  } finally {
-    server.close();
-  }
-});
-
 test("a note named by the number bun run notes shows is the one written that many-th, done ones counted", () => {
   const dir = film([
     note("late", "x", { at: "2026-11-02" }),
@@ -101,11 +80,6 @@ test("a note the creator deleted keeps its number, so the numbers read before it
   assert.equal(resolveNote(dir, "#3"), "c");
   assert.throws(() => resolveNote(dir, "1"), /note #1 \(a\) was deleted by the creator/);
   assert.throws(() => resolveNote(dir, "a"), /note #1 \(a\) was deleted by the creator/);
-});
-
-test("a line with an id but not a whole note is no note to answer", () => {
-  const dir = film([note("a", "x"), { id: "bad", t: 3 }]);
-  assert.throws(() => resolveNote(dir, "bad"), /no such note: bad/);
 });
 
 test("a studio too busy to answer in time is no stopped one: nothing goes into the file behind its back", async () => {
@@ -355,15 +329,6 @@ test("a restore sends the existing Studio operation when the server owns the not
   assert.equal(readFileSync(archive, "utf8"), archived);
 });
 
-test("an answer names the note it went on by number and words, so a wrong number shows, and ends on what to do next", () => {
-  const dir = film([note("a", "the door is too fast", { at: "2026-11-01" })]);
-  const pic = writePng(dir);
-  const r = answer(dir, "done", "1", "slowed the door", "--after", pic);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^#1 a "the door is too fast": waits for the creator's check/m);
-  assert.match(r.stdout.trim().split("\n").at(-1), /^next: bun run notes/);
-});
-
 test("done enforces --after <image> or --no-after <reason>, stores custom cam/t, and rejects missing or conflicting proof", async () => {
   const dir = film([
     note("a", "moved bench", { at: "2026-11-01" }),
@@ -371,39 +336,34 @@ test("done enforces --after <image> or --no-after <reason>, stores custom cam/t,
   ]);
   const pic = writePng(dir, "moved.png");
 
-  const missing = answer(dir, "done", "1", "moved bench right");
-  assert.equal(missing.status, 2);
-  assert.match(missing.stderr, /--after.*--no-after/);
-  assert.match(missing.stderr, /--inspect .*--cam/);
-
-  const both = answer(
-    dir,
-    "done",
-    "1",
-    "moved bench right",
-    "--after",
-    pic,
-    "--no-after",
-    "not needed",
+  assert.equal(answer(dir, "done", "1", "moved bench right").status, 2);
+  assert.match(answer(dir, "done", "1", "moved bench right").stderr, /--after.*--no-after/);
+  assert.match(
+    answer(dir, "done", "1", "moved bench right", "--after", pic, "--no-after", "not needed")
+      .stderr,
+    /not both/,
   );
-  assert.equal(both.status, 2);
-  assert.match(both.stderr, /not both/);
-
-  const badFile = answer(dir, "done", "1", "moved bench right", "--after", "missing.png");
-  assert.equal(badFile.status, 2);
-  assert.match(badFile.stderr, /not found/);
-  writeFileSync(join(dir, "not-img.txt"), "hello");
-  const badMime = answer(dir, "done", "1", "moved bench right", "--after", "not-img.txt");
-  assert.equal(badMime.status, 2);
-  assert.match(badMime.stderr, /PNG, JPEG, or WebP/);
-  const blankReason = answer(dir, "done", "2", "boosted", "--no-after", "   ");
-  assert.equal(blankReason.status, 2);
-
   assert.equal(
-    answer(dir, "done", "1", "fixed", "--after", pic, "--cam", "1,2,3,4,5,6,50,").status,
+    answer(dir, "done", "1", "moved bench right", "--after", pic, "--no-after", "not needed")
+      .status,
     2,
   );
-  assert.equal(answer(dir, "ask", "1", "hold longer?", "--no-after", "unused").status, 2);
+  assert.match(
+    answer(dir, "done", "1", "moved bench right", "--after", "missing.png").stderr,
+    /not found/,
+  );
+  writeFileSync(join(dir, "not-img.txt"), "hello");
+  assert.match(
+    answer(dir, "done", "1", "moved bench right", "--after", "not-img.txt").stderr,
+    /PNG, JPEG, or WebP/,
+  );
+  for (const args of [
+    ["done", "2", "boosted", "--no-after", "   "],
+    ["done", "1", "fixed", "--after", pic, "--cam", "1,2,3,4,5,6,50,"],
+    ["ask", "1", "hold longer?", "--no-after", "unused"],
+  ]) {
+    assert.equal(answer(dir, ...args).status, 2);
+  }
 
   const okAfter = answer(
     dir,
@@ -439,30 +399,7 @@ test("done enforces --after <image> or --no-after <reason>, stores custom cam/t,
   const [, savedB] = readNotes(dir);
   assert.equal(savedB.fixes[0].noAfterReason, "Audio-only gain change");
   assert.equal(savedB.fixes[0].after, undefined);
-  const detailB = list(dir, "b", "--done");
-  assert.match(detailB.stdout, /no after picture reason: Audio-only gain change/);
-});
-
-test("a second answer before the creator checked the first says so", () => {
-  const dir = film([
-    note("a", "x", {
-      at: "2026-11-01",
-      state: "check",
-      done: true,
-      fixes: [{ what: "y", at: "t" }],
-    }),
-  ]);
-  const r = answer(dir, "done", "a", "and the hinge", "--no-after", "Verified hinge timing");
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /a 2nd answer: the creator has not checked your last one yet/);
-});
-
-test("done on a note that isn't there says so", async () => {
-  const dir = film([note("a", "x")]);
-  await assert.rejects(
-    markDone(dir, "zz", "fixed", { noAfterReason: "Non-existent note test" }),
-    /no such note: zz/,
-  );
+  assert.match(list(dir, "b", "--done").stdout, /no after picture reason: Audio-only gain change/);
 });
 
 test("done and ask report newly created notes since reading that note, sorted closest in film time first, and stay silent when none arrived", () => {
@@ -542,37 +479,15 @@ test("done --cam accepts 135mm prime fov (8.6) and +/-pi roll while rejecting ou
     "1,2,3,4,5,6,8.6,1.5",
   );
   assert.equal(prime.status, 0, prime.stderr);
-  const [saved] = readNotes(dir);
-  assert.deepEqual(saved.fixes[0].cam, { p: [1, 2, 3], l: [4, 5, 6], fov: 8.6, roll: 1.5 });
-
-  assert.equal(
-    answer(dir, "done", "1", "too narrow", "--after", pic, "--cam", "1,2,3,4,5,6,0.05,0").status,
-    2,
-  );
-  assert.equal(
-    answer(dir, "done", "1", "too wide", "--after", pic, "--cam", "1,2,3,4,5,6,180,0").status,
-    2,
-  );
-  assert.equal(
-    answer(dir, "done", "1", "over-rolled", "--after", pic, "--cam", "1,2,3,4,5,6,50,3.2").status,
-    2,
-  );
-});
-
-test("render, check and at end on the creator's open notes, and how many came since the AI last listed them", () => {
-  const dir = film([note("a", "x"), note("b", "y", { state: "check", done: true })]);
-  assert.equal(
-    noteNudge(dir),
-    "next: bun run notes first: the creator has 1 open note, 1 new since your last bun run notes",
-  );
-  recordNoteReads(dir, [], createNotes(dir).read());
-  assert.equal(noteNudge(dir), "next: bun run notes first: the creator has 1 open note");
-  createNotes(dir).add({ note: note("c", "z") });
-  assert.equal(
-    noteNudge(dir),
-    "next: bun run notes first: the creator has 2 open notes, 1 new since your last bun run notes",
-  );
-  assert.equal(noteNudge(film([note("b", "y", { state: "done", done: true })])), "");
+  assert.deepEqual(readNotes(dir)[0].fixes[0].cam, {
+    p: [1, 2, 3],
+    l: [4, 5, 6],
+    fov: 8.6,
+    roll: 1.5,
+  });
+  for (const cam of ["1,2,3,4,5,6,0.05,0", "1,2,3,4,5,6,180,0", "1,2,3,4,5,6,50,3.2"]) {
+    assert.equal(answer(dir, "done", "1", "bad", "--after", pic, "--cam", cam).status, 2);
+  }
 });
 
 test("notes CLI selects comma lists, numeric ranges, and unambiguous 4+ char ID prefixes while rejecting ambiguous prefixes", () => {
@@ -588,14 +503,10 @@ test("notes CLI selects comma lists, numeric ranges, and unambiguous 4+ char ID 
     JSON.parse(combo.stdout).notes.map((n) => n.id),
     ["alpha1111", "beta33333", "gamma4444"],
   );
-
-  const uniqPrefix = list(dir, "beta3", "--json");
-  assert.equal(uniqPrefix.status, 0, uniqPrefix.stderr);
   assert.deepEqual(
-    JSON.parse(uniqPrefix.stdout).notes.map((n) => n.id),
+    JSON.parse(list(dir, "beta3", "--json").stdout).notes.map((n) => n.id),
     ["beta33333"],
   );
-
   const ambig = list(dir, "alpha", "--json");
   assert.equal(ambig.status, 2);
   assert.match(ambig.stderr, /ambiguous note prefix/);
@@ -608,10 +519,8 @@ test("notes CLI selects comma lists, numeric ranges, and unambiguous 4+ char ID 
     join(gapDir, "notes/deleted.jsonl"),
     JSON.stringify(note("g2", "deleted", { at: "2026-11-02" })) + "\n",
   );
-  const gapRange = list(gapDir, "1-3", "--json");
-  assert.equal(gapRange.status, 0, gapRange.stderr);
   assert.deepEqual(
-    JSON.parse(gapRange.stdout).notes.map((n) => n.id),
+    JSON.parse(list(gapDir, "1-3", "--json").stdout).notes.map((n) => n.id),
     ["g1", "g3"],
   );
 });

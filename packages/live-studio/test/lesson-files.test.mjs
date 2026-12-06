@@ -65,18 +65,41 @@ test("a new file is made only where none is, and only inside the lessons folder 
     assert.ok(files.write(bad, "x", null).error, bad);
 });
 
+function createWatchWaiter(files) {
+  const seen = [];
+  const waiters = new Set();
+  const stop = files.watch((paths) => {
+    seen.push(paths.toSorted());
+    for (const fn of waiters) fn();
+  });
+  const waitCount = (n, timeoutMs = 2500) =>
+    new Promise((resolve, reject) => {
+      if (seen.length >= n) return resolve();
+      const timer = setTimeout(() => {
+        waiters.delete(onWatch);
+        reject(new Error(`Timed out waiting for ${n} watch events (got ${seen.length})`));
+      }, timeoutMs);
+      const onWatch = () => {
+        if (seen.length < n) return;
+        clearTimeout(timer);
+        waiters.delete(onWatch);
+        resolve();
+      };
+      waiters.add(onWatch);
+    });
+  return { seen, stop, waitCount };
+}
+
 test("edits made outside the studio are told together once they settle; the studio's own save is not", async () => {
   const dir = shelf({ "walk.md": "# Walk\n" });
-  const files = openLessonFiles(dir),
-    seen = [];
-  const stop = files.watch((paths) => seen.push(paths.toSorted()));
+  const files = openLessonFiles(dir);
+  const { seen, stop, waitCount } = createWatchWaiter(files);
   try {
     files.write("walk.md", "# Walk, mine\n", files.list()[0].tag);
     writeFileSync(join(dir, "craft/hands.md"), "# Hands\n");
     writeFileSync(join(dir, "craft/hands.md"), "# Hands\n\n## Grip\n");
     writeFileSync(join(dir, "feet.md"), "# Feet\n");
-    for (let i = 0; i < 40 && !seen.length; i++) await new Promise((r) => setTimeout(r, 50));
-    await new Promise((r) => setTimeout(r, 400));
+    await waitCount(1);
     assert.deepEqual(seen, [["craft/hands.md", "feet.md"]]);
   } finally {
     stop();
@@ -85,23 +108,20 @@ test("edits made outside the studio are told together once they settle; the stud
 
 test("an edit back to the studio's own save is told; a rewrite of the same words is not", async () => {
   const dir = shelf({ "walk.md": "# Walk\n" });
-  const files = openLessonFiles(dir),
-    seen = [];
-  const stop = files.watch((paths) => seen.push(paths));
-  const settle = async (n) => {
-    for (let i = 0; i < 40 && seen.length < n; i++) await new Promise((r) => setTimeout(r, 50));
-    await new Promise((r) => setTimeout(r, 400));
-  };
+  const files = openLessonFiles(dir);
+  const { seen, stop, waitCount } = createWatchWaiter(files);
   try {
     writeFileSync(join(dir, "walk.md"), "# Walk\n");
     files.write("walk.md", "# Walk, mine\n", files.list()[0].tag);
-    await settle(0);
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(seen.length, 0);
+
     writeFileSync(join(dir, "walk.md"), "# Walk, the AI's\n");
-    await settle(1);
+    await waitCount(1);
     writeFileSync(join(dir, "walk.md"), "# Walk, mine\n");
-    await settle(2);
+    await waitCount(2);
     writeFileSync(join(dir, "walk.md"), "# Walk, mine\n");
-    await settle(0);
+    await new Promise((r) => setTimeout(r, 220));
     assert.deepEqual(seen, [["walk.md"], ["walk.md"]]);
   } finally {
     stop();
@@ -110,8 +130,7 @@ test("an edit back to the studio's own save is told; a rewrite of the same words
 
 test("remove deletes matching lesson files cleanly, guards stale versions, prunes empty dirs, and skips watch echo", async () => {
   const dir = shelf({ "walk.md": "# Walk\n", "craft/hands.md": "# Hands\n" });
-  const files = openLessonFiles(dir),
-    seen = [];
+  const files = openLessonFiles(dir);
   const list = files.list(),
     hands = list.find((f) => f.path === "craft/hands.md"),
     walk = list.find((f) => f.path === "walk.md");
@@ -126,13 +145,13 @@ test("remove deletes matching lesson files cleanly, guards stale versions, prune
   });
   assert.equal(existsSync(join(dir, "walk.md")), true);
 
-  const stop = files.watch((paths) => seen.push(paths));
+  const { seen, stop } = createWatchWaiter(files);
   try {
     assert.deepEqual(files.remove("craft/hands.md", hands.tag), { removed: true });
     assert.equal(existsSync(join(dir, "craft/hands.md")), false);
     assert.equal(existsSync(join(dir, "craft")), false);
     assert.deepEqual(files.remove("craft/hands.md", hands.tag), { removed: false, missing: true });
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 220));
     assert.deepEqual(seen, []);
   } finally {
     stop();
@@ -143,19 +162,17 @@ test("watch starts reporting even when the lessons folder is created later by th
   const root = mkdtempSync(join(tmpdir(), "late-lessons-"));
   const dir = join(root, "lessons");
   const files = openLessonFiles(dir);
-  const seen = [];
-  const stop = files.watch((paths) => seen.push(paths));
+  const { seen, stop, waitCount } = createWatchWaiter(files);
   try {
     assert.deepEqual(files.list(), []);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "cam.md"), "# Cam\n");
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline && !seen.length) await new Promise((r) => setTimeout(r, 40));
+    await waitCount(1);
     assert.deepEqual(seen, [["cam.md"]]);
 
     const saved = files.write("local.md", "# Local\n", null);
     assert.ok(saved.tag);
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 220));
     assert.deepEqual(seen, [["cam.md"]]);
   } finally {
     stop();

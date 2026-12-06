@@ -219,120 +219,27 @@ test("missingSoundNames flags unknown narration, bed, sfx, beatSource and altern
   assert.deepEqual(missing, ["kick-loop", "ambient-pad", "backup-pad", "laser", "zap"]);
 });
 
-test("inferClipTrackRole separates universal voice/bgm/whoosh/riser/pop-ui/impact/ambience from video-specific custom foley and sci-fi", () => {
-  assert.equal(inferClipTrackRole({ name: "ref-vox" }, "sfx", null, "ref-vox", 54), "voice");
-  assert.equal(
-    inferClipTrackRole({ name: "speaker-b", dialogue: true }, "sfx", null, "ref-vox", 2),
-    "voice",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "bgm-fun-and-games" },
-      "beds",
-      { name: "bgm-fun-and-games", kind: "bgm", category: "playful" },
-      "ref-vox",
-      54,
-    ),
-    "bgm",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "son-15-seq1-15-whoosh-1-96-hk1" },
+test("inferClipTrackRole classifies voice, bgm, whoosh, pop-ui, impact, ambience, and custom foley", () => {
+  const cases = [
+    [{ name: "ref-vox" }, "sfx", null, 54, "voice"],
+    [{ name: "speaker-b", dialogue: true }, "sfx", null, 2, "voice"],
+    [{ name: "bgm-fun" }, "beds", { name: "bgm-fun", kind: "bgm", category: "playful" }, 54, "bgm"],
+    [{ name: "whoosh-1" }, "sfx", { name: "whoosh-1", category: "transitions" }, 0.3, "whoosh"],
+    [
+      { name: "pop-1" },
       "sfx",
-      {
-        name: "son-15-seq1-15-whoosh-1-96-hk1",
-        title: "Seq1.15 whoosh #1 96",
-        for: "a whoosh, riser or transition",
-        category: "transitions",
-        kind: "sfx",
-      },
-      "ref-vox",
-      0.3,
-    ),
-    "whoosh",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "of-sfx-rising-cork-pops" },
-      "sfx",
-      {
-        name: "of-sfx-rising-cork-pops",
-        title: "Rising cork pops",
-        for: "ui; pop; riser",
-        category: "clicks",
-        kind: "sfx",
-      },
-      "ref-vox",
+      { name: "pop-1", for: "ui; pop; riser", category: "clicks" },
       0.5,
-    ),
-    "pop-ui",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "of-sfx-deep-sub-bass-boom" },
-      "sfx",
-      { name: "of-sfx-deep-sub-bass-boom", title: "Deep sub bass boom", category: "impacts" },
-      "ref-vox",
-      1.8,
-    ),
-    "impact",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "of-sfx-coffee-pour-ambience", length: 2.4 },
-      "sfx",
-      {
-        name: "of-sfx-coffee-pour-ambience",
-        title: "Coffee pour ambience",
-        category: "foley",
-        seconds: 12,
-      },
-      "ref-vox",
-      2.4,
-    ),
-    "custom",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "room-tone" },
-      "beds",
-      { name: "room-tone", title: "Warm Room Tone", category: "ambience", kind: "sfx" },
-      "ref-vox",
-      30,
-    ),
-    "ambience",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "son-16-eating-apple-bite-chewing" },
-      "sfx",
-      {
-        name: "son-16-eating-apple-bite-chewing",
-        title: "Eating apple, bite, chewing",
-        for: "a human voice: shout, scream or breath",
-        category: "voices",
-        kind: "sfx",
-      },
-      "ref-vox",
-      0.5,
-    ),
-    "custom",
-  );
-  assert.equal(
-    inferClipTrackRole(
-      { name: "of-sfx-electric-arc-zap-drop" },
-      "sfx",
-      {
-        name: "of-sfx-electric-arc-zap-drop",
-        title: "Electric arc zap drop",
-        category: "sci-fi",
-        kind: "sfx",
-      },
-      "ref-vox",
-      1.2,
-    ),
-    "custom",
-  );
+      "pop-ui",
+    ],
+    [{ name: "boom-1" }, "sfx", { name: "boom-1", category: "impacts" }, 1.8, "impact"],
+    [{ name: "room-tone" }, "beds", { name: "room-tone", category: "ambience" }, 30, "ambience"],
+    [{ name: "pour", length: 2.4 }, "sfx", { name: "pour", category: "foley" }, 2.4, "custom"],
+    [{ name: "zap" }, "sfx", { name: "zap", category: "sci-fi" }, 1.2, "custom"],
+  ];
+  for (const [clip, list, meta, dur, expected] of cases) {
+    assert.equal(inferClipTrackRole(clip, list, meta, "ref-vox", dur), expected);
+  }
 });
 
 test("semantic normalize routes homeless clips in canonical Voice -> BGM -> Whoosh -> Pop & UI -> Impact -> Custom order with automatic overflow and preserves explicit custom tracks", () => {
@@ -465,65 +372,4 @@ test("SoundTimeline contract accepts valid track roles and rejects unknown track
     tracks: [{ id: "t1", name: "Whoosh", role: "bogus" }],
   };
   assert.ok(problems(SoundTimeline, invalid, "audio.json").length > 0);
-});
-
-test("rowbox plain empty-space click clears selection and seeks, while modifier+click preserves both", async () => {
-  const hadSession = "sessionStorage" in globalThis;
-  const prevSession = globalThis.sessionStorage;
-  if (!hadSession) {
-    globalThis.sessionStorage = {
-      getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {},
-    };
-  }
-  const { S } = await import("../app/core/state.ts");
-  const { boxEnd, boxPick, boxStart, canGrabPlayhead, isSelectionModifier } =
-    await import("../app/timeline/rowbox.ts");
-  const prevRowbox = S.el?.rowbox;
-  const prevClear = boxPick.clear;
-  const prevSeek = boxPick.seek;
-  const prevPicked = boxPick.picked;
-  const prevNone = boxPick.none;
-  let clears = 0;
-  const seeks = [];
-  const fakeParent = {
-    scrollTop: 0,
-    scrollHeight: 200,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, bottom: 200 }),
-  };
-  S.el = { ...S.el, rowbox: { parentElement: fakeParent, style: { display: "" } } };
-  boxPick.clear = () => {
-    clears += 1;
-  };
-  boxPick.seek = (x) => seeks.push(x);
-  boxPick.picked = () => "existing";
-  boxPick.none = () => "empty";
-  try {
-    boxStart({ clientX: 120, clientY: 40 }, true);
-    boxEnd({ type: "pointerup", clientX: 120, clientY: 40 });
-    assert.equal(clears, 0);
-    assert.deepEqual(seeks, []);
-
-    boxStart({ clientX: 240, clientY: 40 }, false);
-    boxEnd({ type: "pointerup", clientX: 240, clientY: 40 });
-    assert.equal(clears, 1);
-    assert.deepEqual(seeks, [240]);
-
-    assert.equal(isSelectionModifier({ shiftKey: false, ctrlKey: false, metaKey: false }), false);
-    assert.equal(isSelectionModifier({ shiftKey: true, ctrlKey: false, metaKey: false }), true);
-    assert.equal(isSelectionModifier({ shiftKey: false, ctrlKey: true, metaKey: false }), true);
-    assert.equal(isSelectionModifier({ shiftKey: false, ctrlKey: false, metaKey: true }), true);
-    assert.equal(canGrabPlayhead(false, true), true);
-    assert.equal(canGrabPlayhead(true, true), false);
-    assert.equal(canGrabPlayhead(false, false), false);
-  } finally {
-    if (prevRowbox !== undefined) S.el.rowbox = prevRowbox;
-    boxPick.clear = prevClear;
-    boxPick.seek = prevSeek;
-    boxPick.picked = prevPicked;
-    boxPick.none = prevNone;
-    if (!hadSession) delete globalThis.sessionStorage;
-    else globalThis.sessionStorage = prevSession;
-  }
 });

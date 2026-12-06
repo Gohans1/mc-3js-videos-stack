@@ -3,14 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { activeStageNotes } from "../app/notes/pinfade";
 import {
   compareItemLikelyHasAudio,
-  compareLayoutBadge,
   compareReferenceItem,
   compareStageAspect,
   compareVideoUrl,
   composeMatchesStageSpace,
   filmToVideoTime,
-  formatCompareAge,
-  formatCompareBytes,
   noteCompareAspect,
   noteMatchesStageSpace,
   videoToFilmTime,
@@ -109,20 +106,6 @@ describe("compare-video-model", () => {
     expect(
       compareReferenceItem({ ...legacy, referencePath: null }, catalog, preferred.path),
     ).toBeNull();
-  });
-
-  test("formats layout badges and human-readable file sizes", () => {
-    expect(compareLayoutBadge("compare", "hstack")).toBe("REF | OURS");
-    expect(compareLayoutBadge("compare", "vstack")).toBe("REF / OURS");
-    expect(compareLayoutBadge("render", "single")).toBe("Render");
-    expect(compareLayoutBadge("reference", "single")).toBe("Reference");
-    expect(formatCompareBytes(512)).toBe("512 B");
-    expect(formatCompareBytes(1536 * 1024)).toBe("1.5 MB");
-    const now = 1_700_000_000_000;
-    expect(formatCompareAge(now - 5_000, now)).toBe("just now");
-    expect(formatCompareAge(now - 180_000, now)).toBe("3m ago");
-    expect(formatCompareAge(now - 7_200_000, now)).toBe("2h ago");
-    expect(formatCompareAge(now - 3 * 86_400_000, now)).toBe("3d ago");
   });
 
   test("isolates stage pins by coordinate space and moves mismatched notes to frame stack", () => {

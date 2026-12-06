@@ -63,23 +63,17 @@ function installSoundGlobals(fetchImpl) {
     },
     pan: { value: 0 },
   });
-
   class FakeGainNode {
     constructor() {
       Object.assign(this, mkNode());
     }
   }
-
   const mediaElementSources = new WeakSet();
   class FakeAudioContext {
-    constructor() {
-      this.currentTime = 1;
-      this.sampleRate = 48000;
-      this.destination = mkNode();
-      this.audioWorklet = {
-        addModule: () => addModuleGate,
-      };
-    }
+    currentTime = 1;
+    sampleRate = 48000;
+    destination = mkNode();
+    audioWorklet = { addModule: () => addModuleGate };
     resume() {
       return Promise.resolve();
     }
@@ -100,12 +94,8 @@ function installSoundGlobals(fetchImpl) {
     }
     createMediaElementSource(el) {
       if (el && typeof el === "object") {
-        if (mediaElementSources.has(el)) {
-          throw new DOMException(
-            "HTMLMediaElement already connected previously to a different MediaElementSourceNode.",
-            "InvalidStateError",
-          );
-        }
+        if (mediaElementSources.has(el))
+          throw new DOMException("already connected", "InvalidStateError");
         mediaElementSources.add(el);
       }
       return mkNode();
@@ -122,19 +112,18 @@ function installSoundGlobals(fetchImpl) {
           return this;
         },
         disconnect() {},
-        start(_when, offset) {
+        start(_w, offset) {
           this.startOffset = offset;
         },
         stop() {},
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, new Set());
-          listeners.get(type).add(fn);
+        addEventListener(t, fn) {
+          (listeners.get(t) ?? listeners.set(t, new Set()).get(t)).add(fn);
         },
-        removeEventListener(type, fn) {
-          listeners.get(type)?.delete(fn);
+        removeEventListener(t, fn) {
+          listeners.get(t)?.delete(fn);
         },
         emitEnded() {
-          for (const fn of Array.from(listeners.get("ended") ?? [])) fn();
+          for (const fn of listeners.get("ended") ?? []) fn();
         },
       };
       createdSources.push(src);
@@ -152,59 +141,50 @@ function installSoundGlobals(fetchImpl) {
       });
     }
   }
-
-  globalThis.window = globalThis;
-  globalThis.addEventListener = globalThis.addEventListener ?? (() => {});
-  globalThis.removeEventListener = globalThis.removeEventListener ?? (() => {});
-  globalThis.Audio = class {
-    src = "";
-    preload = "";
-    addEventListener() {}
-    removeEventListener() {}
-    pause() {}
-    play() {
-      return Promise.resolve();
-    }
-  };
-  globalThis.EventSource = class {
-    addEventListener() {}
-    removeEventListener() {}
-  };
-  globalThis.document = {
-    hidden: false,
-    addEventListener() {},
-    removeEventListener() {},
-    createElement: () => ({ canPlayType: () => "probably", style: {} }),
-    querySelector: () => null,
-    documentElement: { style: { setProperty() {} } },
-  };
-  globalThis.matchMedia = () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
+  const noopEv = { addEventListener() {}, removeEventListener() {} };
+  Object.assign(globalThis, {
+    window: globalThis,
+    addEventListener: globalThis.addEventListener ?? (() => {}),
+    removeEventListener: globalThis.removeEventListener ?? (() => {}),
+    Audio: class {
+      src = "";
+      preload = "";
+      addEventListener() {}
+      removeEventListener() {}
+      pause() {}
+      play() {
+        return Promise.resolve();
+      }
+    },
+    EventSource: class {
+      addEventListener() {}
+      removeEventListener() {}
+    },
+    document: {
+      hidden: false,
+      ...noopEv,
+      createElement: () => ({ canPlayType: () => "probably", style: {} }),
+      querySelector: () => null,
+      documentElement: { style: { setProperty() {} } },
+    },
+    matchMedia: () => ({ matches: false, ...noopEv }),
+    innerWidth: 1440,
+    innerHeight: 900,
+    sessionStorage: storage(),
+    localStorage: storage(),
+    location: new URL("http://localhost:4173/"),
+    GainNode: FakeGainNode,
+    AudioContext: FakeAudioContext,
+    OfflineAudioContext: FakeAudioContext,
+    AudioWorkletNode: class {
+      constructor() {
+        Object.assign(this, mkNode());
+        this.port = { onmessage: null, postMessage() {}, ...noopEv, start() {} };
+      }
+    },
+    __STUDIO_BOOT: { features: { sound: true, cam: true }, tags: {}, small: false },
+    fetch: fetchImpl,
   });
-  globalThis.innerWidth = 1440;
-  globalThis.innerHeight = 900;
-  globalThis.sessionStorage = storage();
-  globalThis.localStorage = storage();
-  globalThis.location = new URL("http://localhost:4173/");
-  globalThis.GainNode = FakeGainNode;
-  globalThis.AudioContext = FakeAudioContext;
-  globalThis.OfflineAudioContext = FakeAudioContext;
-  globalThis.AudioWorkletNode = class {
-    constructor() {
-      Object.assign(this, mkNode());
-      this.port = {
-        onmessage: null,
-        postMessage() {},
-        addEventListener() {},
-        removeEventListener() {},
-        start() {},
-      };
-    }
-  };
-  globalThis.__STUDIO_BOOT = { features: { sound: true, cam: true }, tags: {}, small: false };
-  globalThis.fetch = fetchImpl;
 
   return {
     setAddModulePromise: (p) => {
@@ -324,7 +304,7 @@ test("the live mixer warms opening sounds first and skips raw downloads for proc
     });
 
     await opening.promise;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 6; i++) await Promise.resolve();
     assert.deepEqual(processed, ["opening"]);
     assert.deepEqual(raw, ["/api/sfx/shotgun.wav"]);
 
@@ -411,49 +391,43 @@ test("loadSound retains decoded SFX cache on ?used=1 -> full library transition 
     variant: "v2",
     contentId: "id-b",
   };
-
   let soundQueryCount = 0;
+  const jsonRes = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   const env = installSoundGlobals(async (input) => {
     const url = typeof input === "string" ? input : input.url;
     if (url.startsWith("/api/sound?used=1")) {
       soundQueryCount++;
-      return new Response(
-        JSON.stringify({
-          version: "v1",
-          live: true,
-          data: { beds: [], sfx: [{ at: 0.5, name: "sfx_a", gain: 0, try: ["sfx_b"] }] },
-          library: [itemA],
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      return jsonRes({
+        version: "v1",
+        live: true,
+        data: { beds: [], sfx: [{ at: 0.5, name: "sfx_a", gain: 0, try: ["sfx_b"] }] },
+        library: [itemA],
+      });
     }
     if (url === "/api/sound" || url.startsWith("/api/sound?v=")) {
       soundQueryCount++;
-      return new Response(
-        JSON.stringify({
-          version: "v1",
-          live: true,
-          data: { beds: [], sfx: [{ at: 0.5, name: "sfx_a", gain: 0, try: ["sfx_b"] }] },
-          library: [itemA, itemB],
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      return jsonRes({
+        version: "v1",
+        live: true,
+        data: { beds: [], sfx: [{ at: 0.5, name: "sfx_a", gain: 0, try: ["sfx_b"] }] },
+        library: [itemA, itemB],
+      });
     }
     if (url.startsWith("/api/sfx/")) {
       wavFetches.push(url);
       return new Response(new Uint8Array(64), { status: 200 });
     }
-    if (url === "/api/mix.wav") {
-      return new Response(new Uint8Array(64), { status: 200 });
-    }
+    if (url === "/api/mix.wav") return new Response(new Uint8Array(64), { status: 200 });
     return new Response("null", { status: 200 });
   });
 
   try {
-    const mod = await loadSoundBundle();
-    const { state, store, mixer, meter, sound, options, audioMeter } = mod;
+    const { state, store, mixer, meter, sound, options, audioMeter } = await loadSoundBundle();
     state.S.el = { audio: { currentSrc: "/api/mix.wav", muted: false, volume: 1 } };
-
     let releaseWorklet;
     env.setAddModulePromise(
       new Promise((res) => {
@@ -462,15 +436,20 @@ test("loadSound retains decoded SFX cache on ?used=1 -> full library transition 
     );
 
     let audioWakes = 0;
+    let onNextWake = null;
+    const waitWake = () =>
+      new Promise((res) => {
+        onNextWake = res;
+      });
     const offWake = state.onWake("audio", () => {
       audioWakes++;
+      onNextWake?.();
+      onNextWake = null;
     });
 
     await sound.loadSound({ usedOnly: true, initial: true });
-    assert.ok(soundQueryCount >= 1);
-    assert.ok(await mixer.decoded("sfx_a"));
-    const fetchesAfterUsed = wavFetches.filter((u) => u.includes("sfx_a")).length;
-    assert.equal(fetchesAfterUsed, 1);
+    assert.ok(soundQueryCount >= 1 && (await mixer.decoded("sfx_a")));
+    assert.equal(wavFetches.filter((u) => u.includes("sfx_a")).length, 1);
 
     await sound.loadSound();
     assert.ok(await mixer.decoded("sfx_a"));
@@ -478,26 +457,31 @@ test("loadSound retains decoded SFX cache on ?used=1 -> full library transition 
 
     const meterStartPromise = meter.startMeter();
     const wakesBeforeWorkletResolve = audioWakes;
+    const workletWake = waitWake();
     releaseWorklet();
     await meterStartPromise;
-    await new Promise((r) => setTimeout(r, 10));
+    await workletWake;
     assert.ok(
       audioWakes > wakesBeforeWorkletResolve,
-      "connectMeter must wake audio when loudness worklet finishes loading",
+      "connectMeter must wake audio when worklet loads",
     );
 
-    for (let i = 0; i < 20 && !store.get().groups.some((g) => g.name === "sfx_a"); i++) {
-      await new Promise((r) => setTimeout(r, 15));
+    if (!store.get().groups.some((g) => g.name === "sfx_a")) {
+      await new Promise((res) => {
+        const unsub = store.studio.subscribe((s) => {
+          if (s.groups.some((g) => g.name === "sfx_a")) {
+            unsub();
+            res();
+          }
+        });
+      });
     }
-    assert.ok(
-      store.get().groups.some((g) => g.name === "sfx_a"),
-      "expected lane group sfx_a",
-    );
     state.S.playing = false;
     const wakesBeforeAudition = audioWakes;
     const srcCountBeforeAudition = env.sources.length;
+    const auditionWake = waitWake();
     options.choose("sfx_a", 0);
-    await new Promise((r) => setTimeout(r, 20));
+    await auditionWake;
     assert.ok(audioWakes > wakesBeforeAudition, "paused audition must wake audio");
     assert.ok(mixer.hasPreviewSounding(), "hasPreviewSounding must be true during audition");
     assert.equal(audioMeter.meterKeepRunning(false, 1000, 0, -Infinity), true);

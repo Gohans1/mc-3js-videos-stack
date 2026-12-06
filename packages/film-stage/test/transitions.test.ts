@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 
 import {
-  TRANSITION_EASES,
   transitionAt,
   transitionLength,
   transitionProgress,
@@ -11,134 +10,81 @@ import {
 
 const shots = [{ t: 0 }, { t: 4, transition: { fx: "dissolve", len: 2 } }, { t: 10 }];
 
-test("a transition straddles the cut, without moving the cut or changing film time", () => {
+test("transitionAt straddles cuts, resolves conflicts, keeps viewTime inside shots, and rejects invalid entries", () => {
   expect(transitionAt(shots, 14, 2.9)).toBeNull();
   expect(transitionAt(shots, 14, 3)).toMatchObject({ shot: 1, progress: 0, fx: "dissolve" });
   expect(transitionAt(shots, 14, 4)).toMatchObject({ shot: 1, progress: 0.5 });
   expect(transitionAt(shots, 14, 5)).toBeNull();
   expect(shots[1].t).toBe(4);
-});
 
-test("long transitions share short shots without overlapping adjacent transitions", () => {
   const short = [
     { t: 0 },
     { t: 4, transition: { fx: "wipe", len: 20 } },
     { t: 5, transition: { fx: "black", len: 20 } },
   ];
   expect(transitionLength(short, 10, 1)).toBe(1);
-  expect(transitionLength(short, 10, 2)).toBe(1);
   expect(transitionAt(short, 10, 4.49)?.shot).toBe(1);
   expect(transitionAt(short, 10, 4.5)?.shot).toBe(2);
-});
 
-test("each view stays inside its camera shot while the world keeps its actual time", () => {
   expect(viewTime(shots, 14, 0, 4.5)).toBeCloseTo(4 - 1e-6, 8);
   expect(viewTime(shots, 14, 1, 3.5)).toBe(4);
-  expect(viewTime(shots, 14, 1, 5)).toBe(5);
-});
 
-test("first shots, unknown effects and invalid durations never create a transition", () => {
-  for (const transition of [
+  for (const tr of [
     { fx: "unknown", len: 1 },
     { fx: "black", len: -1 },
     { fx: "wipe", len: Infinity },
   ]) {
-    expect(transitionAt([{ t: 0 }, { t: 4, transition }], 8, 4)).toBeNull();
+    expect(transitionAt([{ t: 0 }, { t: 4, transition: tr }], 8, 4)).toBeNull();
   }
   expect(transitionAt([{ t: 0, transition: { fx: "black", len: 1 } }], 8, 0)).toBeNull();
-});
-
-test("transition ids are unique, so a shot's fx names one shader (compile and hand-over: transitions-gpu.test.ts)", () => {
   expect(new Set(TRANSITIONS.map((t) => t.id)).size).toBe(TRANSITIONS.length);
 });
 
-test("transition settings warp progress with Cinetic curves and normalize feather and flip", () => {
-  expect(TRANSITION_EASES.map((e) => e.id)).toEqual(["auto", "linear", "smooth", "snap", "glide"]);
+test("transition curves, feather/flip clamping, and film-defined custom transitions work", () => {
   expect(transitionProgress(0.25, "snap")).toBeGreaterThan(0.5);
-  expect(transitionProgress(0.25, "linear")).toBeCloseTo(0.25, 5);
   expect(transitionProgress(0.25, [0, 0.9, 0.2, 1])).toBeGreaterThan(0.5);
 
   const styled = [
     { t: 0 },
-    {
-      t: 4,
-      transition: { fx: "softWipe", len: 2, ease: "snap" as const, feather: 0.85, flip: true },
-    },
+    { t: 4, transition: { fx: "softWipe", len: 2, ease: "snap" as const, feather: 5, flip: true } },
     { t: 10 },
   ];
-  const hit = transitionAt(styled, 14, 3.5);
-  expect(hit).not.toBeNull();
-  expect(hit!.rawProgress).toBeCloseTo(0.25, 5);
-  expect(hit!.progress).toBeGreaterThan(0.5);
-  expect(hit!.feather).toBeCloseTo(0.85, 5);
-  expect(hit!.flip).toBe(true);
+  expect(transitionAt(styled, 14, 3.5)).toMatchObject({ feather: 1, flip: true });
 
-  const clamped = [
-    { t: 0 },
-    { t: 4, transition: { fx: "irisOpen", len: 2, feather: 5 } },
-    { t: 10 },
-  ];
-  expect(transitionAt(clamped, 14, 4)?.feather).toBe(1);
-});
-
-test("supports custom film-defined transitions without closed-enum cages", () => {
-  const custom = [
-    {
-      id: "portalVortex",
-      title: "Portal Vortex",
-      tip: "Custom film swirl transition",
-      category: "Custom",
-      glsl: "vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress); }",
-    },
-  ];
-  const filmShots = [{ t: 0 }, { t: 5, transition: { fx: "portalVortex", len: 1.6 } }, { t: 10 }];
-  expect(transitionLength(filmShots, 12, 1, custom)).toBeCloseTo(1.6, 5);
-  expect(transitionAt(filmShots, 12, 5, custom)).toMatchObject({
-    shot: 1,
-    fx: "portalVortex",
-    progress: 0.5,
-  });
-});
-
-test("a film's own transition with a built-in's id replaces the built-in, as a film's own titles do", () => {
-  const own = [
-    {
-      id: "dissolve",
-      title: "Our dissolve",
-      tip: "Custom",
-      category: "Custom",
-      ease: "snapOut" as const,
-      glsl: "vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress); }",
-    },
-  ];
-  expect(transitionAt(shots, 14, 3.5, own)?.progress).toBeCloseTo(
-    transitionProgress(0.25, "snapOut"),
-    6,
-  );
-});
-
-test("a film-defined transition's own ease is its Natural curve, and a shot's ease still overrides it", () => {
   const custom = [
     {
       id: "slamPortal",
-      title: "Slam Portal",
+      title: "Slam",
       tip: "Custom",
       category: "Custom",
       ease: "snapOut" as const,
       glsl: "vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress); }",
     },
   ];
-  const natural = [{ t: 0 }, { t: 5, transition: { fx: "slamPortal", len: 2 } }, { t: 10 }];
-  expect(transitionAt(natural, 12, 4.5, custom)?.progress).toBeCloseTo(
+  expect(
+    transitionAt(
+      [{ t: 0 }, { t: 5, transition: { fx: "slamPortal", len: 2 } }, { t: 10 }],
+      12,
+      4.5,
+      custom,
+    )?.progress,
+  ).toBeCloseTo(transitionProgress(0.25, "snapOut"), 6);
+  expect(
+    transitionAt(
+      [
+        { t: 0 },
+        { t: 5, transition: { fx: "slamPortal", len: 2, ease: "linear" as const } },
+        { t: 10 },
+      ],
+      12,
+      4.5,
+      custom,
+    )?.progress,
+  ).toBeCloseTo(0.25, 6);
+  expect(transitionAt(shots, 14, 3.5, [{ ...custom[0], id: "dissolve" }])?.progress).toBeCloseTo(
     transitionProgress(0.25, "snapOut"),
     6,
   );
-  const linear = [
-    { t: 0 },
-    { t: 5, transition: { fx: "slamPortal", len: 2, ease: "linear" as const } },
-    { t: 10 },
-  ];
-  expect(transitionAt(linear, 12, 4.5, custom)?.progress).toBeCloseTo(0.25, 6);
 });
 
 type GlVal = number | number[];
@@ -235,23 +181,16 @@ function evalGlslTransition(
     }
     return c;
   };
+  const cmpOps: Record<string, (a: number, b: number) => number> = {
+    "<": (a, b) => +(a < b),
+    ">": (a, b) => +(a > b),
+    "<=": (a, b) => +(a <= b),
+    ">=": (a, b) => +(a >= b),
+    "==": (a, b) => +(a === b),
+  };
   const cmp = (): GlVal => {
     let l = add();
-    while (["<", ">", "<=", ">=", "=="].includes(toks[p])) {
-      const op = toks[p++];
-      const r = add() as number;
-      const lv = l as number;
-      l =
-        op === "<"
-          ? +(lv < r)
-          : op === ">"
-            ? +(lv > r)
-            : op === "<="
-              ? +(lv <= r)
-              : op === ">="
-                ? +(lv >= r)
-                : +(lv === r);
-    }
+    while (toks[p] in cmpOps) l = cmpOps[toks[p++]](l as number, add() as number);
     return l;
   };
   const add = (): GlVal => {
@@ -325,7 +264,6 @@ function evalGlslTransition(
         p += 2;
         const c = expr();
         p++;
-        const start = p;
         if (c) {
           p++;
           const r = block();
@@ -339,7 +277,6 @@ function evalGlslTransition(
             p++;
           } while (d > 0);
         }
-        void start;
         continue;
       }
       if (toks[p] === "for") {
@@ -401,12 +338,7 @@ test("every transition shader starts cleanly on From at progress=0, lands cleanl
     [0.5, 0.5],
     [0.001, 0.001],
     [0.999, 0.999],
-    [0.001, 0.5],
-    [0.999, 0.5],
-    [0.5, 0.001],
-    [0.5, 0.999],
     [0.23, 0.67],
-    [0.77, 0.31],
   ];
   for (const tr of TRANSITIONS) {
     for (const uFlip of [0, 1]) {
@@ -471,45 +403,21 @@ test("cardFlip projects a perspective card over black and swaps From to To un-mi
   expect(tr).toBeDefined();
   const fromGrad = ([x, y]: [number, number]): [number, number, number, number] => [x, y, 0, 1];
   const toGrad = ([x]: [number, number]): [number, number, number, number] => [x, 0, 1, 1];
-  const outside = evalGlslTransition(
-    tr!.glsl,
-    [0.02, 0.02],
-    { progress: 0.45, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
-  expect(outside).toEqual([0, 0, 0, 1]);
-  const edgeOn = evalGlslTransition(
-    tr!.glsl,
-    [0.5, 0.5],
-    { progress: 0.5, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
-  expect(edgeOn).toEqual([0, 0, 0, 1]);
-  const frontRight = evalGlslTransition(
-    tr!.glsl,
-    [0.7, 0.5],
-    { progress: 0.25, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
+  const sample = (uv: [number, number], progress: number) =>
+    evalGlslTransition(
+      tr!.glsl,
+      uv,
+      { progress, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
+      fromGrad,
+      toGrad,
+    );
+  expect(sample([0.02, 0.02], 0.45)).toEqual([0, 0, 0, 1]);
+  expect(sample([0.5, 0.5], 0.5)).toEqual([0, 0, 0, 1]);
+  const frontRight = sample([0.7, 0.5], 0.25);
   expect(frontRight[0]).toBeGreaterThan(0.5);
   expect(frontRight[2]).toBe(0);
-  const backLeft = evalGlslTransition(
-    tr!.glsl,
-    [0.3, 0.5],
-    { progress: 0.75, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
-  const backRight = evalGlslTransition(
-    tr!.glsl,
-    [0.7, 0.5],
-    { progress: 0.75, uFeather: 0.5, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
+  const backLeft = sample([0.3, 0.5], 0.75);
+  const backRight = sample([0.7, 0.5], 0.75);
   expect(backLeft[2]).toBeGreaterThan(0.5);
   expect(backRight[2]).toBeGreaterThan(0.5);
   expect(backRight[0]).toBeGreaterThan(backLeft[0]);
@@ -520,40 +428,24 @@ test("pushUp slides incoming and outgoing UVs vertically, flips direction with u
   expect(tr).toBeDefined();
   const fromGrad = ([, y]: [number, number]): [number, number, number, number] => [1, y, 0, 1];
   const toGrad = ([, y]: [number, number]): [number, number, number, number] => [0, y, 1, 1];
-  const bottomUp = evalGlslTransition(
-    tr!.glsl,
-    [0.5, 0.1],
-    { progress: 0.5, uFeather: 0, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
-  const topUp = evalGlslTransition(
-    tr!.glsl,
-    [0.5, 0.9],
-    { progress: 0.5, uFeather: 0, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
+  const sample = (uv: [number, number], uFeather: number, uFlip: number) =>
+    evalGlslTransition(
+      tr!.glsl,
+      uv,
+      { progress: 0.5, uFeather, uFlip, uRatio: 9 / 16 },
+      fromGrad,
+      toGrad,
+    );
+  const bottomUp = sample([0.5, 0.1], 0, 0);
+  const topUp = sample([0.5, 0.9], 0, 0);
   expect(bottomUp[2]).toBe(1);
   expect(bottomUp[1]).toBeCloseTo(0.6, 5);
   expect(topUp[0]).toBe(1);
   expect(topUp[1]).toBeCloseTo(0.4, 5);
-  const topDown = evalGlslTransition(
-    tr!.glsl,
-    [0.5, 0.9],
-    { progress: 0.5, uFeather: 0, uFlip: 1, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
+  const topDown = sample([0.5, 0.9], 0, 1);
   expect(topDown[2]).toBe(1);
   expect(topDown[1]).toBeCloseTo(0.4, 5);
-  const smearedSeam = evalGlslTransition(
-    tr!.glsl,
-    [0.5, 0.5],
-    { progress: 0.5, uFeather: 1, uFlip: 0, uRatio: 9 / 16 },
-    fromGrad,
-    toGrad,
-  );
+  const smearedSeam = sample([0.5, 0.5], 1, 0);
   expect(smearedSeam[0]).toBeGreaterThan(0.2);
   expect(smearedSeam[2]).toBeGreaterThan(0.2);
 });

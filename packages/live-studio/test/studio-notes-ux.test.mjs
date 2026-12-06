@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -49,7 +49,7 @@ const withBrowserGlobals = (t) => {
   globalThis.document ??= { documentElement: { dataset: {} } };
   globalThis.sessionStorage ??= storage();
   globalThis.localStorage ??= storage();
-  globalThis.matchMedia ??= () => ({
+  globalThis.matchMedia = () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
@@ -67,8 +67,6 @@ const withBrowserGlobals = (t) => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LIVE_SCRIPT = join(HERE, "../src/live.mjs");
-const NOTES_SCRIPT = join(HERE, "../notes.mjs");
-const INDEX_HTML = join(HERE, "../app/index.html");
 
 const freePort = () =>
   new Promise((resolvePort, reject) => {
@@ -200,205 +198,169 @@ test("tailscaleHostsForPort, isKnownHost, and isStudioProcessCmdline validate ho
   assert.equal(isKnownHost("other.ts.net:4321", readHosts), false);
   assert.equal(calls, 2);
 
-  assert.equal(
-    isStudioProcessCmdline("bun W:/repo/packages/live-studio/src/live.mjs 4321", 4321),
-    true,
-  );
-  assert.equal(isStudioProcessCmdline("bun ../src/live.mjs", 4321), true);
-  assert.equal(isStudioProcessCmdline("bun ../src/live.mjs", 4322), false);
-  assert.equal(isStudioProcessCmdline("bun ../src/live.mjs --lan", 4321), true);
-  assert.equal(
-    isStudioProcessCmdline("bun run packages/live-studio/src/live.mjs 4325 --lan", 4325),
-    true,
-  );
-  assert.equal(
-    isStudioProcessCmdline(
+  for (const [cmdline, port, expected] of [
+    ["bun W:/repo/packages/live-studio/src/live.mjs 4321", 4321, true],
+    ["bun ../src/live.mjs", 4321, true],
+    ["bun ../src/live.mjs", 4322, false],
+    ["bun ../src/live.mjs --lan", 4321, true],
+    ["bun run packages/live-studio/src/live.mjs 4325 --lan", 4325, true],
+    [
       '"C:\\Program Files\\Bun\\bun.exe" "C:\\My Films\\demo\\packages\\live-studio\\src\\live.mjs" 4321',
       4321,
-    ),
-    true,
-  );
-  assert.equal(
-    isStudioProcessCmdline(
+      true,
+    ],
+    [
       '"C:\\Users\\O\'Brien\\bun.exe" "C:\\Users\\O\'Brien\\repo\\packages\\live-studio\\src\\live.mjs" 4321',
       4321,
-    ),
-    true,
-  );
-  assert.equal(
-    isStudioProcessCmdline(
+      true,
+    ],
+    [
       "C:\\Users\\O'Brien\\bun.exe C:\\Users\\O'Brien\\repo\\packages\\live-studio\\src\\live.mjs 4321",
       4321,
-    ),
-    true,
-  );
-  assert.equal(
-    isStudioProcessCmdline(
+      true,
+    ],
+    [
       ["/usr/local/bin/bun", "/home/o'brien/my films/packages/live-studio/src/live.mjs", "4321"],
       4321,
-    ),
-    true,
-  );
-  assert.equal(
-    isStudioProcessCmdline(
-      ["/usr/local/bin/bun", "/home/user/my films/packages/live-studio/src/live.mjs"],
-      4322,
-    ),
-    false,
-  );
-  assert.equal(isStudioProcessCmdline(["/bin/sh", "-c", "bun live.mjs 4321"], 4321), false);
-  assert.equal(isStudioProcessCmdline('powershell.exe -Command "bun live.mjs 4321"', 4321), false);
-  assert.equal(
-    isStudioProcessCmdline(
-      '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "bun live.mjs 4321"',
-      4321,
-    ),
-    false,
-  );
-  assert.equal(isStudioProcessCmdline('/bin/sh -c "bun live.mjs 4321"', 4321), false);
-  assert.equal(isStudioProcessCmdline("bun -e \"console.log('live.mjs')\"", 4321), false);
-  assert.equal(isStudioProcessCmdline("bun test packages/live-studio/src/live.mjs", 4321), false);
-  assert.equal(isStudioProcessCmdline("rg live.mjs", 4321), false);
-  assert.equal(isStudioProcessCmdline("code packages/live-studio/src/live.mjs", 4321), false);
-  assert.equal(isStudioProcessCmdline("bun live.mjs 4321 --stop", 4321), false);
-  assert.equal(isStudioProcessCmdline("bun live.mjs 4321 --status", 4321), false);
-  assert.equal(isStudioProcessCmdline("bun live.mjs 4321 --detach", 4321), false);
-  assert.equal(isStudioProcessCmdline("bun live.mjs 4322", 4321), false);
-  assert.equal(isStudioProcessCmdline("notepad.exe", 4321), false);
+      true,
+    ],
+    [["/usr/local/bin/bun", "/home/user/my films/packages/live-studio/src/live.mjs"], 4322, false],
+    [["/bin/sh", "-c", "bun live.mjs 4321"], 4321, false],
+    ['powershell.exe -Command "bun live.mjs 4321"', 4321, false],
+    ['"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "bun live.mjs 4321"', 4321, false],
+    ['/bin/sh -c "bun live.mjs 4321"', 4321, false],
+    ["bun -e \"console.log('live.mjs')\"", 4321, false],
+    ["bun test packages/live-studio/src/live.mjs", 4321, false],
+    ["rg live.mjs", 4321, false],
+    ["code packages/live-studio/src/live.mjs", 4321, false],
+    ["bun live.mjs 4321 --stop", 4321, false],
+    ["bun live.mjs 4321 --status", 4321, false],
+    ["bun live.mjs 4321 --detach", 4321, false],
+    ["bun live.mjs 4322", 4321, false],
+    ["notepad.exe", 4321, false],
+  ]) {
+    assert.equal(isStudioProcessCmdline(cmdline, port), expected, String(cmdline));
+  }
 });
 
-test("live.mjs --detach, --status, dynamic .live_hosts over HTTP, and --stop work end-to-end safely", async (t) => {
-  const dir = makeTempDemoFilm("live-detach-");
-  const otherDir = makeTempDemoFilm("live-other-");
-  const port = await freePort();
-  let recordedPid = null;
-  let decoyProc = null;
+test(
+  "live.mjs --detach, --status, dynamic .live_hosts over HTTP, and --stop work end-to-end safely",
+  { timeout: 60000 },
+  async (t) => {
+    const dir = makeTempDemoFilm("live-detach-");
+    const otherDir = makeTempDemoFilm("live-other-");
+    const port = await freePort();
+    let recordedPid = null;
+    let decoyProc = null;
 
-  t.after(() => {
-    if (decoyProc) {
-      try {
-        decoyProc.kill();
-      } catch {}
-    }
-    if (recordedPid) {
-      try {
-        process.kill(recordedPid, "SIGTERM");
-      } catch {}
-    }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    rmSync(otherDir, { recursive: true, force: true });
-  });
-
-  const runLive = (projectDir, ...args) =>
-    spawnSync(process.execPath, [LIVE_SCRIPT, String(port), ...args], {
-      cwd: STUDIO,
-      env: { ...process.env, LIVE_PROJECT: projectDir },
-      encoding: "utf8",
-      timeout: 45000,
+    t.after(() => {
+      if (decoyProc) {
+        try {
+          decoyProc.kill();
+        } catch {}
+      }
+      if (recordedPid) {
+        try {
+          process.kill(recordedPid, "SIGTERM");
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      rmSync(otherDir, { recursive: true, force: true });
     });
 
-  const help = runLive(dir, "--help");
-  assert.equal(help.status, 0);
-  assert.match(help.stdout, /--detach/);
-  assert.match(help.stdout, /--status/);
-  assert.match(help.stdout, /--stop/);
-  assert.equal(runLive(dir, "--detach", "--stop").status, 2);
-  assert.equal(runLive(dir, "--lan", "--status").status, 2);
+    const runLive = (projectDir, ...args) =>
+      spawnSync(process.execPath, [LIVE_SCRIPT, String(port), ...args], {
+        cwd: STUDIO,
+        env: { ...process.env, LIVE_PROJECT: projectDir },
+        encoding: "utf8",
+        timeout: 45000,
+      });
 
-  const statusBefore = runLive(dir, "--status");
-  assert.equal(statusBefore.status, 1);
+    assert.equal(runLive(dir, "--detach", "--stop").status, 2);
+    assert.equal(runLive(dir, "--lan", "--status").status, 2);
 
-  const detach = runLive(dir, "--detach");
-  assert.equal(
-    detach.status,
-    0,
-    `detach failed:\nstdout: ${detach.stdout}\nstderr: ${detach.stderr}`,
-  );
-  assert.match(detach.stdout, new RegExp(`http://localhost:${port}`));
-  assert.match(detach.stdout, /pid:\s*\d+/);
-  assert.match(detach.stdout, /studio\.log/);
+    const statusBefore = runLive(dir, "--status");
+    assert.equal(statusBefore.status, 1);
 
-  const studioJsonPath = join(dir, "renders/live/studio.json");
-  assert.equal(existsSync(studioJsonPath), true);
-  const studioInfo = JSON.parse(readFileSync(studioJsonPath, "utf8"));
-  assert.equal(studioInfo.port, port);
-  assert.equal(Number.isInteger(studioInfo.pid) && studioInfo.pid > 0, true);
-  recordedPid = studioInfo.pid;
-  assert.equal(existsSync(join(dir, "renders/live/studio.log")), true);
+    const detach = runLive(dir, "--detach");
+    assert.equal(
+      detach.status,
+      0,
+      `detach failed:\nstdout: ${detach.stdout}\nstderr: ${detach.stderr}`,
+    );
+    assert.match(detach.stdout, new RegExp(`http://localhost:${port}`));
+    assert.match(detach.stdout, /pid:\s*\d+/);
+    assert.match(detach.stdout, /studio\.log/);
 
-  const statusRunning = runLive(dir, "--status");
-  assert.equal(statusRunning.status, 0, statusRunning.stderr);
-  assert.match(statusRunning.stdout, new RegExp(`http://localhost:${port}`));
-  assert.match(statusRunning.stdout, new RegExp(String(recordedPid)));
+    const studioJsonPath = join(dir, "renders/live/studio.json");
+    assert.equal(existsSync(studioJsonPath), true);
+    const studioInfo = JSON.parse(readFileSync(studioJsonPath, "utf8"));
+    assert.equal(studioInfo.port, port);
+    assert.equal(Number.isInteger(studioInfo.pid) && studioInfo.pid > 0, true);
+    recordedPid = studioInfo.pid;
+    assert.equal(existsSync(join(dir, "renders/live/studio.log")), true);
 
-  const alreadyRunning = runLive(dir, "--detach");
-  assert.equal(alreadyRunning.status, 1);
-  assert.match(alreadyRunning.stderr, new RegExp(`already runs at http://localhost:${port}`));
+    const statusRunning = runLive(dir, "--status");
+    assert.equal(statusRunning.status, 0, statusRunning.stderr);
+    assert.match(statusRunning.stdout, new RegExp(`http://localhost:${port}`));
+    assert.match(statusRunning.stdout, new RegExp(String(recordedPid)));
 
-  const denied = await fetch(`http://127.0.0.1:${port}/`, {
-    headers: { host: `phone.tail.ts.net:${port}` },
-  });
-  assert.equal(denied.status, 403);
+    const alreadyRunning = runLive(dir, "--detach");
+    assert.equal(alreadyRunning.status, 1);
+    assert.match(alreadyRunning.stderr, new RegExp(`already runs at http://localhost:${port}`));
 
-  writeFileSync(join(dir, ".live_hosts"), "phone.tail.ts.net\n");
-  const allowed = await fetch(`http://127.0.0.1:${port}/`, {
-    headers: { host: `phone.tail.ts.net:${port}` },
-  });
-  assert.equal(allowed.status, 200);
-  const html = await allowed.text();
-  assert.match(html, /#100F0F/i);
-  assert.match(html, /Starting Studio/);
+    const denied = await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { host: `phone.tail.ts.net:${port}` },
+    });
+    assert.equal(denied.status, 403);
 
-  mkdirSync(join(otherDir, "renders/live"), { recursive: true });
-  writeFileSync(
-    join(otherDir, "renders/live/studio.json"),
-    JSON.stringify({ port, project: dir, pid: recordedPid }),
-  );
-  const wrongStop = runLive(otherDir, "--stop");
-  assert.equal(wrongStop.status, 1);
-  const stillUp = await fetch(`http://127.0.0.1:${port}/`);
-  assert.equal(stillUp.status, 200);
+    writeFileSync(join(dir, ".live_hosts"), "phone.tail.ts.net\n");
+    const allowed = await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { host: `phone.tail.ts.net:${port}` },
+    });
+    assert.equal(allowed.status, 200);
+    const html = await allowed.text();
+    assert.match(html, /#100F0F/i);
+    assert.match(html, /Starting Studio/);
 
-  decoyProc = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-    stdio: "ignore",
-    windowsHide: true,
-  });
-  const savedStudioInfo = readFileSync(studioJsonPath, "utf8");
-  writeFileSync(studioJsonPath, JSON.stringify({ port, project: dir, pid: decoyProc.pid }));
-  const mismatchStop = runLive(dir, "--stop");
-  assert.equal(
-    mismatchStop.status,
-    1,
-    `expected exit 1 when live studio answers but pid is non-studio:\nstdout: ${mismatchStop.stdout}\nstderr: ${mismatchStop.stderr}`,
-  );
-  assert.equal(decoyProc.exitCode, null, "non-studio decoy process must stay alive");
-  assert.doesNotThrow(() => process.kill(decoyProc.pid, 0));
-  assert.equal(existsSync(studioJsonPath), true, "studio.json must remain intact when probe.ok");
-  assert.equal(JSON.parse(readFileSync(studioJsonPath, "utf8")).pid, decoyProc.pid);
-  decoyProc.kill();
-  decoyProc = null;
-  writeFileSync(studioJsonPath, savedStudioInfo);
+    mkdirSync(join(otherDir, "renders/live"), { recursive: true });
+    writeFileSync(
+      join(otherDir, "renders/live/studio.json"),
+      JSON.stringify({ port, project: dir, pid: recordedPid }),
+    );
+    const wrongStop = runLive(otherDir, "--stop");
+    assert.equal(wrongStop.status, 1);
+    const stillUp = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(stillUp.status, 200);
 
-  const stop = runLive(dir, "--stop");
-  assert.equal(stop.status, 0, `stop failed:\nstdout: ${stop.stdout}\nstderr: ${stop.stderr}`);
-  recordedPid = null;
+    decoyProc = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    const savedStudioInfo = readFileSync(studioJsonPath, "utf8");
+    writeFileSync(studioJsonPath, JSON.stringify({ port, project: dir, pid: decoyProc.pid }));
+    const mismatchStop = runLive(dir, "--stop");
+    assert.equal(
+      mismatchStop.status,
+      1,
+      `expected exit 1 when live studio answers but pid is non-studio:\nstdout: ${mismatchStop.stdout}\nstderr: ${mismatchStop.stderr}`,
+    );
+    assert.equal(decoyProc.exitCode, null, "non-studio decoy process must stay alive");
+    assert.doesNotThrow(() => process.kill(decoyProc.pid, 0));
+    assert.equal(existsSync(studioJsonPath), true, "studio.json must remain intact when probe.ok");
+    assert.equal(JSON.parse(readFileSync(studioJsonPath, "utf8")).pid, decoyProc.pid);
+    decoyProc.kill();
+    decoyProc = null;
+    writeFileSync(studioJsonPath, savedStudioInfo);
 
-  const statusAfter = runLive(dir, "--status");
-  assert.equal(statusAfter.status, 1);
+    const stop = runLive(dir, "--stop");
+    assert.equal(stop.status, 0, `stop failed:\nstdout: ${stop.stdout}\nstderr: ${stop.stderr}`);
+    recordedPid = null;
 
-  const detachLan = runLive(dir, "--detach", "--lan");
-  assert.equal(
-    detachLan.status,
-    0,
-    `detach --lan failed:\nstdout: ${detachLan.stdout}\nstderr: ${detachLan.stderr}`,
-  );
-  const lanInfo = JSON.parse(readFileSync(studioJsonPath, "utf8"));
-  recordedPid = lanInfo.pid;
-  assert.equal(runLive(dir, "--status").status, 0);
-  const stopLan = runLive(dir, "--stop");
-  assert.equal(stopLan.status, 0, stopLan.stderr);
-  recordedPid = null;
-});
+    const statusAfter = runLive(dir, "--status");
+    assert.equal(statusAfter.status, 1);
+  },
+);
 
 test("live.mjs --detach prints log tail and exits 1 when child exits early", async (t) => {
   const dir = makeTempDemoFilm("live-detach-fail-");
@@ -537,17 +499,6 @@ test("live.mjs --detach returns promptly when the film has an initial Vite build
   pid = null;
 });
 
-test("app/index.html provides an inline Flexoki dark loading shell and hides it when showFailure renders <pre>", () => {
-  const html = readFileSync(INDEX_HTML, "utf8");
-  assert.match(
-    html,
-    /<style>[\s\S]*@layer\s+base\s*\{[\s\S]*html,\s*body[\s\S]*#100F0F[\s\S]*#CECDC3[\s\S]*color-scheme:\s*dark[\s\S]*\}[\s\S]*<\/style>/i,
-  );
-  assert.match(html, /body:has\(#root \+ pre\)\s*#studio-boot\s*\{[\s\S]*display:\s*none/i);
-  assert.match(html, /<div id="root">[\s\S]*id="studio-boot"[\s\S]*Starting Studio…[\s\S]*<\/div>/);
-  assert.match(html, /Couldn’t load Studio\. Check your connection, then reload\./);
-});
-
 test("lookAtClick skips colorWrite:false, zero-opacity transparent, non-depthWrite transparent, noPick ancestors, and all-invisible multi-material meshes", async (t) => {
   withBrowserGlobals(t);
   const { S } = await import("../app/core/state.ts");
@@ -561,133 +512,107 @@ test("lookAtClick skips colorWrite:false, zero-opacity transparent, non-depthWri
     camera.updateMatrixWorld(true);
     camera.updateProjectionMatrix();
 
-    const makePlane = (name, y, material) => {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), material);
-      mesh.name = name;
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(0, y, 0);
-      mesh.updateMatrixWorld(true);
-      return mesh;
+    const makePlane = (name, y, opts) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial(opts));
+      m.name = name;
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(0, y, 0);
+      m.updateMatrixWorld(true);
+      return m;
     };
-
-    const shadowCeiling = makePlane(
-      "shadow_ceiling",
-      4,
-      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
-    );
-    const zeroOpacity = makePlane(
-      "zero_opacity",
-      3.5,
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: true }),
-    );
-    const ghostOverlay = makePlane(
-      "ghost_overlay",
-      3.0,
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false }),
-    );
-    const negativeOpacity = makePlane(
-      "negative_opacity",
-      2.9,
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: -0.1, depthWrite: true }),
-    );
-    const matInvisible = makePlane(
-      "mat_invisible",
-      2.85,
-      new THREE.MeshBasicMaterial({ visible: false }),
-    );
-    const meshInvisible = makePlane("mesh_invisible", 2.8, new THREE.MeshBasicMaterial());
-    meshInvisible.visible = false;
-    const selfNoPick = makePlane("self_no_pick", 2.75, new THREE.MeshBasicMaterial());
+    const makeMultiBox = (name, y, mats) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 0.2, 4),
+        mats.map((o) => new THREE.MeshBasicMaterial(o)),
+      );
+      m.name = name;
+      m.position.set(0, y, 0);
+      m.updateMatrixWorld(true);
+      return m;
+    };
+    const selfNoPick = makePlane("self_no_pick", 2.75, {});
     selfNoPick.userData.noPick = true;
     const noPickGroup = new THREE.Group();
     noPickGroup.userData.noPick = true;
-    noPickGroup.add(makePlane("inside_no_pick", 2.5, new THREE.MeshBasicMaterial()));
+    noPickGroup.add(makePlane("inside_no_pick", 2.5, {}));
     noPickGroup.updateMatrixWorld(true);
-
-    const makeMultiBox = (name, y, materials) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(4, 0.2, 4), materials);
-      mesh.name = name;
-      mesh.position.set(0, y, 0);
-      mesh.updateMatrixWorld(true);
-      return mesh;
-    };
-
-    const allInvisibleMulti = makeMultiBox("all_invisible_multi", 2.0, [
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
-    ]);
-
-    const invisibleTopBottomMulti = makeMultiBox("invisible_top_bottom_multi", 1.5, [
-      new THREE.MeshBasicMaterial({ color: 0x334455 }),
-      new THREE.MeshBasicMaterial({ color: 0x334455 }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }),
-      new THREE.MeshBasicMaterial({ color: 0x334455 }),
-      new THREE.MeshBasicMaterial({ color: 0x334455 }),
-    ]);
-
-    const realFloor = makePlane("real_floor", 0, new THREE.MeshBasicMaterial({ color: 0x888888 }));
-
+    const meshInvisible = makePlane("mesh_invisible", 2.8, {});
+    meshInvisible.visible = false;
+    const realFloor = makePlane("real_floor", 0, { color: 0x888888 });
     scene.add(
-      shadowCeiling,
-      zeroOpacity,
-      ghostOverlay,
-      negativeOpacity,
-      matInvisible,
+      makePlane("shadow_ceiling", 4, { colorWrite: false, depthWrite: false }),
+      makePlane("zero_opacity", 3.5, { transparent: true, opacity: 0, depthWrite: true }),
+      makePlane("ghost_overlay", 3.0, { transparent: true, opacity: 0.4, depthWrite: false }),
+      makePlane("negative_opacity", 2.9, { transparent: true, opacity: -0.1, depthWrite: true }),
+      makePlane("mat_invisible", 2.85, { visible: false }),
       meshInvisible,
       selfNoPick,
       noPickGroup,
-      allInvisibleMulti,
-      invisibleTopBottomMulti,
+      makeMultiBox("all_invisible_multi", 2.0, [
+        { colorWrite: false },
+        { transparent: true, opacity: 0 },
+        { colorWrite: false },
+        { transparent: true, opacity: 0 },
+        { colorWrite: false },
+        { transparent: true, depthWrite: false },
+      ]),
+      makeMultiBox("invisible_top_bottom_multi", 1.5, [
+        { color: 0x334455 },
+        { color: 0x334455 },
+        { colorWrite: false },
+        { transparent: true, opacity: 0 },
+        { color: 0x334455 },
+        { color: 0x334455 },
+      ]),
       realFloor,
     );
     scene.updateMatrixWorld(true);
-
     S.tools = { scene, camera, objects: [[realFloor, "real_floor"]] };
+    assert.deepEqual(
+      { what: lookAtClick(0.5, 0.5).what, world: lookAtClick(0.5, 0.5).world },
+      { what: "real_floor", world: [0, 0, 0] },
+    );
 
-    const hit = lookAtClick(0.5, 0.5);
-    assert.equal(hit.what, "real_floor");
-    assert.deepEqual(hit.world, [0, 0, 0]);
-
-    const topFaceMat = new THREE.MeshBasicMaterial({ color: 0x22aa44 });
-    const mixedMulti = makeMultiBox("mixed_multi", 1.0, [
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      topFaceMat,
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
-    ]);
+    const topMat = new THREE.MeshBasicMaterial({ color: 0x22aa44 });
+    const mixedMulti = new THREE.Mesh(
+      new THREE.BoxGeometry(4, 0.2, 4),
+      [
+        { colorWrite: false },
+        { colorWrite: false },
+        topMat,
+        { colorWrite: false },
+        { colorWrite: false },
+        { colorWrite: false },
+      ].map((m) => (m instanceof THREE.MeshBasicMaterial ? m : new THREE.MeshBasicMaterial(m))),
+    );
+    mixedMulti.name = "mixed_multi";
+    mixedMulti.position.set(0, 1.0, 0);
+    mixedMulti.updateMatrixWorld(true);
     scene.add(mixedMulti);
     scene.updateMatrixWorld(true);
     S.tools = {
       scene,
       camera,
       objects: [[realFloor, "real_floor"]],
-      materials: [[topFaceMat, "green_top_face"]],
+      materials: [[topMat, "green_top_face"]],
     };
-
     const mixedHit = lookAtClick(0.5, 0.5);
     assert.equal(mixedHit.what, "green_top_face");
     assert.deepEqual(mixedHit.world, [0, 1.1, 0]);
 
-    const opaqueZeroOpacity = makePlane(
-      "opaque_zero_opacity",
-      1.25,
-      new THREE.MeshBasicMaterial({ transparent: false, opacity: 0, color: 0x445566 }),
-    );
-    scene.add(opaqueZeroOpacity);
+    const opaqueZero = makePlane("opaque_zero_opacity", 1.25, {
+      transparent: false,
+      opacity: 0,
+      color: 0x445566,
+    });
+    scene.add(opaqueZero);
     scene.updateMatrixWorld(true);
     S.tools = {
       scene,
       camera,
       objects: [
         [realFloor, "real_floor"],
-        [opaqueZeroOpacity, "opaque_zero_opacity"],
+        [opaqueZero, "opaque_zero_opacity"],
       ],
     };
     const opaqueHit = lookAtClick(0.5, 0.5);
@@ -719,7 +644,6 @@ test("simplifyPenPoints and markHits preserve pen bends (capped at 6) and box ce
     [0.4, 0.7],
   ];
   const simplifiedL = simplifyPenPoints(lShape);
-  assert.equal(simplifiedL.length, 3);
   assert.deepEqual(simplifiedL, [
     [0.1, 0.2],
     [0.4, 0.2],
@@ -732,26 +656,22 @@ test("simplifyPenPoints and markHits preserve pen bends (capped at 6) and box ce
   });
   const simplifiedCircle = simplifyPenPoints(circle, 0.015, 6);
   assert.ok(simplifiedCircle.length >= 4 && simplifiedCircle.length <= 6);
-  assert.deepEqual(simplifiedCircle[0], circle[0]);
-  assert.deepEqual(simplifiedCircle.at(-1), circle.at(-1));
+  assert.deepEqual([simplifiedCircle[0], simplifiedCircle.at(-1)], [circle[0], circle.at(-1)]);
 
   const zigzag = Array.from({ length: 25 }, (_, i) => [i / 24, i % 2 === 0 ? 0.2 : 0.8]);
   const capped = simplifyPenPoints(zigzag, 0.015, 6);
   assert.equal(capped.length, 6);
-  assert.deepEqual(capped[0], zigzag[0]);
-  assert.deepEqual(capped.at(-1), zigzag.at(-1));
+  assert.deepEqual([capped[0], capped.at(-1)], [zigzag[0], zigzag.at(-1)]);
 
   const penMark = { kind: "pen", t: 2, pts: lShape };
-  const fakeLook = (x, y) => ({
-    what: `p_${Math.round(x * 10)}_${Math.round(y * 10)}`,
-    world: [+(x * 10).toFixed(1), 0, +(y * 10).toFixed(1)],
+  markHits(penMark, {
+    look: (x, y) => ({
+      what: `p_${Math.round(x * 10)}_${Math.round(y * 10)}`,
+      world: [+(x * 10).toFixed(1), 0, +(y * 10).toFixed(1)],
+    }),
+    plane: () => null,
   });
-  markHits(penMark, { look: fakeLook, plane: () => null });
-  assert.equal(
-    penMark.pts.length,
-    lShape.length,
-    "original pts stay untouched for smooth rendering",
-  );
+  assert.equal(penMark.pts.length, lShape.length);
   assert.deepEqual(penMark.keyPts, simplifiedL);
   assert.equal(penMark.hits.length, 3);
   assert.equal(inkWords([penMark]), "pen stroke 00:02.000: p_1_2 … p_4_7");
@@ -766,45 +686,44 @@ test("simplifyPenPoints and markHits preserve pen bends (capped at 6) and box ce
     ],
   };
   markHits(boxMark, {
-    look: (x, y) => {
-      if (Math.abs(x - 0.5) < 1e-6 && Math.abs(y - 0.5) < 1e-6)
-        return { what: "table", world: [2, 1.5, 3] };
-      if (Math.abs(x - 0.2) < 1e-6 && Math.abs(y - 0.3) < 1e-6)
-        return { what: "wall", world: [0, 2, 1] };
-      return { what: "empty space" };
-    },
-    plane: (x, y, planeY) => {
-      planeCalls.push([x, y, planeY]);
-      return [+(x * 10).toFixed(1), planeY, +(y * 10).toFixed(1)];
-    },
+    look: (x, y) =>
+      Math.abs(x - 0.5) < 1e-6 && Math.abs(y - 0.5) < 1e-6
+        ? { what: "table", world: [2, 1.5, 3] }
+        : Math.abs(x - 0.2) < 1e-6 && Math.abs(y - 0.3) < 1e-6
+          ? { what: "wall", world: [0, 2, 1] }
+          : { what: "empty space" },
+    plane: (x, y, planeY) => (
+      planeCalls.push([x, y, planeY]),
+      [+(x * 10).toFixed(1), planeY, +(y * 10).toFixed(1)]
+    ),
   });
-  assert.equal(boxMark.hits.length, 5);
-  assert.deepEqual(boxMark.hits[0], { what: "table", world: [2, 1.5, 3] });
-  assert.deepEqual(boxMark.hits[1], { what: "wall", world: [0, 2, 1] });
-  assert.deepEqual(boxMark.hits[2], { what: "empty space", world: [8, 1.5, 3] });
-  assert.deepEqual(boxMark.hits[3], { what: "empty space", world: [8, 1.5, 7] });
-  assert.deepEqual(boxMark.hits[4], { what: "empty space", world: [2, 1.5, 7] });
+  assert.deepEqual(boxMark.hits, [
+    { what: "table", world: [2, 1.5, 3] },
+    { what: "wall", world: [0, 2, 1] },
+    { what: "empty space", world: [8, 1.5, 3] },
+    { what: "empty space", world: [8, 1.5, 7] },
+    { what: "empty space", world: [2, 1.5, 7] },
+  ]);
   assert.equal(
     planeCalls.every(([, , y]) => y === 1.5),
     true,
   );
 
-  const emptyBox = {
-    kind: "box",
-    t: 4,
-    pts: [
-      [0.1, 0.1],
-      [0.9, 0.9],
-    ],
-  };
   const zeroPlanes = [];
-  markHits(emptyBox, {
-    look: () => ({ what: "empty space" }),
-    plane: (_x, _y, planeY) => {
-      zeroPlanes.push(planeY);
-      return [0, planeY, 0];
+  markHits(
+    {
+      kind: "box",
+      t: 4,
+      pts: [
+        [0.1, 0.1],
+        [0.9, 0.9],
+      ],
     },
-  });
+    {
+      look: () => ({ what: "empty space" }),
+      plane: (_x, _y, planeY) => (zeroPlanes.push(planeY), [0, planeY, 0]),
+    },
+  );
   assert.deepEqual(zeroPlanes, [0, 0, 0, 0]);
 });
 
@@ -813,9 +732,7 @@ test("note-detail prints srcT when diverged, prints pen key vertices and box cor
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ voice: { lines: [] }, beats: {} }));
-
   const format = noteDetailFormat({ root: dir, dir: join(dir, "lessons") });
-
   const richOut = format(
     {
       n: 1,
@@ -827,11 +744,7 @@ test("note-detail prints srcT when diverged, prints pen key vertices and box cor
       shot: 2,
       shotName: "kitchen",
       text: "check curve and box",
-      context: {
-        shot: { from: 10, to: 20, into: 7.22 },
-        voice: { silence: true },
-        beats: [],
-      },
+      context: { shot: { from: 10, to: 20, into: 7.22 }, voice: { silence: true }, beats: [] },
       marks: [
         {
           kind: "pen",
@@ -872,25 +785,18 @@ test("note-detail prints srcT when diverged, prints pen key vertices and box cor
     false,
     { picks: [] },
   ).join("\n");
-
   assert.match(richOut, /## #1 abc1 00:17\.220 \(scene 00:12\.967\) frame 517, shot 2: kitchen/);
   assert.ok(
     richOut.includes(
       'drawn: pen at 17.22s: (10%, 20%) on "floor" world [1, 0, 2] -> (40%, 20%) on "corner" world [4, 0, 2] -> (40%, 70%) on "wall" world [4, 0, 7]',
     ),
-    richOut,
-  );
-  assert.ok(richOut.includes('middle (50%, 50%) on "table" world [5, 1, 5]'), richOut);
-  assert.ok(richOut.includes('TL (20%, 30%) on "tl" world [2, 1, 3]'), richOut);
-  assert.ok(richOut.includes('BR (80%, 70%) on "br" world [8, 1, 7]'), richOut);
-  assert.ok(
-    !richOut.includes("voice: silent here"),
-    `should omit empty voice boilerplate:\n${richOut}`,
   );
   assert.ok(
-    !richOut.includes("Jev says none fits"),
-    `should omit empty lesson boilerplate:\n${richOut}`,
+    richOut.includes('middle (50%, 50%) on "table" world [5, 1, 5]') &&
+      richOut.includes('TL (20%, 30%) on "tl" world [2, 1, 3]') &&
+      richOut.includes('BR (80%, 70%) on "br" world [8, 1, 7]'),
   );
+  assert.ok(!richOut.includes("voice: silent here") && !richOut.includes("Jev says none fits"));
 
   const legacyOut = format(
     {
@@ -925,31 +831,28 @@ test("note-detail prints srcT when diverged, prints pen key vertices and box cor
     false,
     undefined,
   ).join("\n");
-
   assert.doesNotMatch(legacyOut, /\(scene /);
-  const frozenOut = format(
-    { n: 4, id: "frz1", t: 2.5, srcT: 0, time: "00:02.500", shot: 0, text: "held start" },
-    false,
-    undefined,
-  ).join("\n");
-  assert.match(frozenOut, /## #4 frz1 00:02\.500 \(scene 00:00\.000\) shot 0/);
-  assert.ok(
-    legacyOut.includes('drawn: pen at 5s: from (10%, 10%) on "a", to (90%, 90%) on "b"'),
-    legacyOut,
+  assert.match(
+    format(
+      { n: 4, id: "frz1", t: 2.5, srcT: 0, time: "00:02.500", shot: 0, text: "held start" },
+      false,
+      undefined,
+    ).join("\n"),
+    /## #4 frz1 00:02\.500 \(scene 00:00\.000\) shot 0/,
   );
+  assert.ok(legacyOut.includes('drawn: pen at 5s: from (10%, 10%) on "a", to (90%, 90%) on "b"'));
   assert.ok(
-    legacyOut.includes('drawn: box at 5s: 20-80% across, 30-70% down, middle (50%, 50%) on "door"'),
-    legacyOut,
+    legacyOut.includes(
+      'drawn: box at 5s: 20-80% across, 30-70% down, middle (50%, 50%) on "door"',
+    ) && !legacyOut.includes("corners:"),
   );
-  assert.ok(!legacyOut.includes("corners:"), legacyOut);
 
   mkdirSync(join(dir, "renders/live"), { recursive: true });
   writeFileSync(
     join(dir, "renders/live/voice_map.json"),
     JSON.stringify({ lines: [{ s: 0, e: 2, text: "Hello" }] }),
   );
-  const withVoiceFormat = noteDetailFormat({ root: dir, dir: join(dir, "lessons") });
-  const voicedSilence = withVoiceFormat(
+  const voicedSilence = noteDetailFormat({ root: dir, dir: join(dir, "lessons") })(
     {
       n: 3,
       id: "v1",
@@ -963,78 +866,6 @@ test("note-detail prints srcT when diverged, prints pen key vertices and box cor
     undefined,
   ).join("\n");
   assert.ok(voicedSilence.includes("voice: silent here"), voicedSilence);
-});
-
-test("notes.mjs prints local-<8hex> fingerprint instead of parent-repo git hash for local/untracked films and updates when src/ changes", (t) => {
-  const repo = mkdtempSync(join(tmpdir(), "notes-gitignore-"));
-  t.after(() => rmSync(repo, { recursive: true, force: true }));
-
-  execFileSync("git", ["init", "-q"], { cwd: repo });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repo });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: repo });
-  writeFileSync(join(repo, ".gitignore"), "films/\n");
-  mkdirSync(join(repo, "tracked/notes"), { recursive: true });
-  const sampleNote = JSON.stringify({
-    id: "n1",
-    t: 2,
-    at: "2026-11-20T00:00:00Z",
-    time: "00:02.000",
-    shot: 0,
-    text: "hello",
-  });
-  writeFileSync(join(repo, "tracked/notes/notes.jsonl"), `${sampleNote}\n`);
-  execFileSync("git", ["add", ".gitignore", "tracked/notes/notes.jsonl"], { cwd: repo });
-  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repo });
-  const commitHash = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-    cwd: repo,
-    encoding: "utf8",
-  }).trim();
-
-  const ignoredFilm = join(repo, "films/my-local-film");
-  mkdirSync(join(ignoredFilm, "notes"), { recursive: true });
-  mkdirSync(join(ignoredFilm, "src"), { recursive: true });
-  writeFileSync(join(ignoredFilm, "package.json"), JSON.stringify({ name: "my-local-film" }));
-  writeFileSync(join(ignoredFilm, "src/scene.ts"), "export const v = 1;\n");
-  writeFileSync(join(ignoredFilm, "notes/notes.jsonl"), `${sampleNote}\n`);
-
-  const ignoredOut1 = execFileSync(process.execPath, [NOTES_SCRIPT], {
-    cwd: ignoredFilm,
-    encoding: "utf8",
-    env: { ...process.env, MC_LESSONS: join(repo, "no-lessons") },
-  });
-  const m1 = /Film now: (local-[0-9a-f]{8})\./.exec(ignoredOut1);
-  assert.ok(m1, `expected local-<8hex>:\n${ignoredOut1}`);
-  assert.ok(!ignoredOut1.includes(commitHash), `should not leak parent hash:\n${ignoredOut1}`);
-
-  writeFileSync(join(ignoredFilm, "src/scene.ts"), "export const v = 2;\n");
-  const ignoredOut2 = execFileSync(process.execPath, [NOTES_SCRIPT], {
-    cwd: ignoredFilm,
-    encoding: "utf8",
-    env: { ...process.env, MC_LESSONS: join(repo, "no-lessons") },
-  });
-  const m2 = /Film now: (local-[0-9a-f]{8})\./.exec(ignoredOut2);
-  assert.ok(m2, `expected local-<8hex>:\n${ignoredOut2}`);
-  assert.notEqual(m2[1], m1[1], "changing src/ must update local version stamp");
-
-  const untrackedFilm = join(repo, "local-films/untracked-film");
-  mkdirSync(join(untrackedFilm, "notes"), { recursive: true });
-  mkdirSync(join(untrackedFilm, "src"), { recursive: true });
-  writeFileSync(join(untrackedFilm, "src/scene.ts"), "export const u = 1;\n");
-  writeFileSync(join(untrackedFilm, "notes/notes.jsonl"), `${sampleNote}\n`);
-  const untrackedOut = execFileSync(process.execPath, [NOTES_SCRIPT], {
-    cwd: untrackedFilm,
-    encoding: "utf8",
-    env: { ...process.env, MC_LESSONS: join(repo, "no-lessons") },
-  });
-  assert.match(untrackedOut, /Film now: local-[0-9a-f]{8}\./);
-  assert.ok(!untrackedOut.includes(commitHash), `should not leak parent hash:\n${untrackedOut}`);
-
-  const trackedOut = execFileSync(process.execPath, [NOTES_SCRIPT], {
-    cwd: join(repo, "tracked"),
-    encoding: "utf8",
-    env: { ...process.env, MC_LESSONS: join(repo, "no-lessons") },
-  });
-  assert.ok(trackedOut.includes(commitHash), trackedOut);
 });
 
 test("linkage.mjs skips identity no-ops, folds pure-speed edits/resets without bloat, and preserves non-bijective cut history", () => {

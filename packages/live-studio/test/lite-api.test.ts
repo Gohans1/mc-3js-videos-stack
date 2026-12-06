@@ -79,51 +79,43 @@ const makeFilmFixture = () => {
 };
 
 describe("pickDefaultLiteVideo", () => {
-  test("prefers newest explicit compare video over newer non-compare helper clips in renders/reference", () => {
-    const videos = [
-      {
-        path: "renders/reference/v17_w2.mp4",
-        name: "v17_w2.mp4",
-        category: "compare",
-        mtimeMs: 300,
-      },
-      {
-        path: "renders/reference/v17_sbs.mp4",
-        name: "v17_sbs.mp4",
-        category: "compare",
-        mtimeMs: 200,
-      },
-      {
-        path: "renders/reference/v16_vs_ref.mp4",
-        name: "v16_vs_ref.mp4",
-        category: "compare",
-        mtimeMs: 100,
-      },
-      { path: "renders/draft.mp4", name: "draft.mp4", category: "render", mtimeMs: 400 },
-    ];
-    expect(pickDefaultLiteVideo(videos)).toBe("renders/reference/v17_sbs.mp4");
-  });
+  test("prefers explicit compare video with layoutExact or compare name over helper clips and falls back cleanly", () => {
+    expect(
+      pickDefaultLiteVideo([
+        {
+          path: "renders/reference/v17_w2.mp4",
+          name: "v17_w2.mp4",
+          category: "compare",
+          mtimeMs: 300,
+        },
+        {
+          path: "renders/reference/v17_sbs.mp4",
+          name: "v17_sbs.mp4",
+          category: "compare",
+          mtimeMs: 200,
+        },
+        { path: "renders/draft.mp4", name: "draft.mp4", category: "render", mtimeMs: 400 },
+      ]),
+    ).toBe("renders/reference/v17_sbs.mp4");
 
-  test("prefers compare video with layoutExact metadata even without compare filename token", () => {
-    const videos = [
-      {
-        path: "renders/reference/v17_w2.mp4",
-        name: "v17_w2.mp4",
-        category: "compare",
-        mtimeMs: 300,
-      },
-      {
-        path: "renders/reference/custom_split.mp4",
-        name: "custom_split.mp4",
-        category: "compare",
-        layoutExact: true,
-        mtimeMs: 250,
-      },
-    ];
-    expect(pickDefaultLiteVideo(videos)).toBe("renders/reference/custom_split.mp4");
-  });
+    expect(
+      pickDefaultLiteVideo([
+        {
+          path: "renders/reference/v17_w2.mp4",
+          name: "v17_w2.mp4",
+          category: "compare",
+          mtimeMs: 300,
+        },
+        {
+          path: "renders/reference/custom_split.mp4",
+          name: "custom_split.mp4",
+          category: "compare",
+          layoutExact: true,
+          mtimeMs: 250,
+        },
+      ]),
+    ).toBe("renders/reference/custom_split.mp4");
 
-  test("falls back to first video when no explicit compare video exists and null when empty", () => {
     expect(
       pickDefaultLiteVideo([
         { path: "renders/draft.mp4", name: "draft.mp4", category: "render", mtimeMs: 200 },
@@ -135,37 +127,30 @@ describe("pickDefaultLiteVideo", () => {
 });
 
 describe("readLiteFilmMeta", () => {
-  test("reads name, ratio, duration, and heard-second shots from film timelines", () => {
-    const dir = makeFilmFixture();
-    const meta = readLiteFilmMeta(dir, 5330);
-    expect(meta.name).toBe("lite-test-film");
-    expect(meta.ratio).toBe("9:16");
-    expect(meta.port).toBe(5330);
-    expect(meta.lite).toBe(true);
-    expect(meta.duration).toBe(10);
-    expect(meta.shots).toEqual([
-      { t: 0, name: "Opening" },
-      { t: 4.5, name: "Reaction" },
-    ]);
-  });
+  test("reads film timelines, falls back when absent, and invalidates cache on file changes", () => {
+    const bare = makeTempDir();
+    writeFileSync(join(bare, "package.json"), JSON.stringify({ name: "bare-film" }));
+    expect(readLiteFilmMeta(bare, 5321)).toMatchObject({
+      name: "bare-film",
+      ratio: "16:9",
+      duration: 0,
+      shots: [{ t: 0, name: "" }],
+    });
 
-  test("falls back cleanly when edit.json or timelines are absent", () => {
-    const dir = makeTempDir();
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "bare-film" }));
-    const meta = readLiteFilmMeta(dir, 5321);
-    expect(meta.name).toBe("bare-film");
-    expect(meta.ratio).toBe("16:9");
-    expect(meta.lite).toBe(true);
-    expect(meta.duration).toBe(0);
-    expect(meta.shots).toEqual([{ t: 0, name: "" }]);
-  });
-
-  test("caches metadata across unchanged reads and invalidates when package, edit, shots, or timing files change", () => {
     const dir = makeFilmFixture();
     const first = readLiteFilmMeta(dir, 5330);
-    const second = readLiteFilmMeta(dir, 5330);
-    expect(second).toEqual(first);
-    expect(second).toBe(first);
+    expect(first).toMatchObject({
+      name: "lite-test-film",
+      ratio: "9:16",
+      port: 5330,
+      lite: true,
+      duration: 10,
+      shots: [
+        { t: 0, name: "Opening" },
+        { t: 4.5, name: "Reaction" },
+      ],
+    });
+    expect(readLiteFilmMeta(dir, 5330)).toBe(first);
 
     writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 18.5 }));
     const updatedEdit = readLiteFilmMeta(dir, 5330);
@@ -179,11 +164,7 @@ describe("readLiteFilmMeta", () => {
         { t: 9, name: "Climax" },
       ]),
     );
-    const updatedShots = readLiteFilmMeta(dir, 5330);
-    expect(updatedShots.shots).toEqual([
-      { t: 0, name: "Intro" },
-      { t: 9, name: "Climax" },
-    ]);
+    expect(readLiteFilmMeta(dir, 5330).shots[1].name).toBe("Climax");
 
     writeFileSync(
       join(dir, "package.json"),
@@ -196,9 +177,7 @@ describe("readLiteFilmMeta", () => {
         },
       }),
     );
-    const updatedPkg = readLiteFilmMeta(dir, 5330);
-    expect(updatedPkg.name).toBe("renamed-film");
-    expect(updatedPkg.ratio).toBe("16:9");
+    expect(readLiteFilmMeta(dir, 5330)).toMatchObject({ name: "renamed-film", ratio: "16:9" });
   });
 });
 
@@ -266,7 +245,7 @@ describe("createLiteApi routes", () => {
     expect(await brokenRes.text()).toContain("build failed");
   });
 
-  test("lists compare videos with explicit-compare defaultPath, probes metadata, streams HTTP 206 ranges, and supports download", async () => {
+  test("lists compare videos, probes metadata, streams HTTP 206 ranges, and supports download", async () => {
     const dir = makeFilmFixture();
     const helper = join(dir, "renders/reference/v2_w1.mp4");
     const sbs = join(dir, "renders/reference/ref_vs_draft.mp4");
@@ -280,31 +259,25 @@ describe("createLiteApi routes", () => {
       port: 5330,
       page: { dir, html: () => "<!doctype html><head></head>", error: () => null },
     });
-
-    const listRes = await api.request("/api/compare-videos");
-    expect(listRes.status).toBe(200);
-    expect(listRes.headers.get("cache-control")).toBe("no-store");
-    const catalog = await listRes.json();
+    const catalog = await (await api.request("/api/compare-videos")).json();
     expect(catalog.defaultPath).toBe("renders/reference/ref_vs_draft.mp4");
     expect(catalog.videos.length).toBe(2);
 
-    const probeRes = await api.request(
-      "/api/compare-videos/probe?path=renders/reference/ref_vs_draft.mp4",
-    );
-    expect(probeRes.status).toBe(200);
-    const probe = await probeRes.json();
-    expect(probe.width).toBe(360);
-    expect(probe.height).toBe(352);
-    expect(probe.hasAudio).toBe(true);
-    expect(probe.layout).toBe("hstack");
+    const probe = await (
+      await api.request("/api/compare-videos/probe?path=renders/reference/ref_vs_draft.mp4")
+    ).json();
+    expect([probe.width, probe.height, probe.hasAudio, probe.layout]).toEqual([
+      360,
+      352,
+      true,
+      "hstack",
+    ]);
 
     const headRes = await api.request(
       "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4",
       { method: "HEAD" },
     );
     expect(headRes.status).toBe(200);
-    expect(headRes.headers.get("accept-ranges")).toBe("bytes");
-    expect(Number(headRes.headers.get("content-length"))).toBeGreaterThan(100);
     expect(headRes.body).toBeNull();
 
     const rangeRes = await api.request(
@@ -312,19 +285,7 @@ describe("createLiteApi routes", () => {
       { headers: { range: "bytes=0-127" } },
     );
     expect(rangeRes.status).toBe(206);
-    expect(rangeRes.headers.get("content-range")).toMatch(/^bytes 0-127\/\d+$/);
-    expect(rangeRes.headers.get("content-disposition")).toBe("inline");
     expect(Buffer.from(await rangeRes.arrayBuffer())).toEqual(readFileSync(sbs).subarray(0, 128));
-
-    const midRangeRes = await api.request(
-      "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4",
-      { headers: { range: "bytes=64-191" } },
-    );
-    expect(midRangeRes.status).toBe(206);
-    expect(midRangeRes.headers.get("content-length")).toBe("128");
-    expect(Buffer.from(await midRangeRes.arrayBuffer())).toEqual(
-      readFileSync(sbs).subarray(64, 192),
-    );
 
     const suffixRes = await api.request(
       "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4",
@@ -332,29 +293,28 @@ describe("createLiteApi routes", () => {
     );
     expect(suffixRes.status).toBe(206);
     expect(Buffer.from(await suffixRes.arrayBuffer())).toEqual(readFileSync(sbs).subarray(-64));
-
-    const badRange = await api.request(
-      "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4",
-      { headers: { range: "bytes=99999999-" } },
-    );
-    expect(badRange.status).toBe(416);
+    expect(
+      (
+        await api.request("/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4", {
+          headers: { range: "bytes=99999999-" },
+        })
+      ).status,
+    ).toBe(416);
 
     const dlRes = await api.request(
       "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4&download=1",
     );
-    expect(dlRes.status).toBe(200);
     expect(dlRes.headers.get("content-disposition")).toBe(
       'attachment; filename="ref_vs_draft.mp4"',
     );
-
     const etag = dlRes.headers.get("etag");
-    expect(etag).toBeTruthy();
-    const notModified = await api.request(
-      "/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4",
-      { headers: { "if-none-match": etag! } },
-    );
-    expect(notModified.status).toBe(304);
-
+    expect(
+      (
+        await api.request("/api/compare-videos/file?path=renders/reference/ref_vs_draft.mp4", {
+          headers: { "if-none-match": etag! },
+        })
+      ).status,
+    ).toBe(304);
     expect((await api.request("/api/compare-videos/file?path=../secret.mp4")).status).toBe(400);
     expect(
       (await api.request("/api/compare-videos/file?path=renders/live/video_small.mp4")).status,

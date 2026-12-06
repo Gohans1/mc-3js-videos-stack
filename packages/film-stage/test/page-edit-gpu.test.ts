@@ -18,14 +18,17 @@ test("picking respects visible children, background images, pseudo elements and 
   }
 }, 30000);
 
-test("a full-size local HTML overlay shares inspection and human edits with the final composite", async () => {
-  const html = readFileSync(
+const customTitleHtml = () =>
+  readFileSync(
     join(
       import.meta.dir,
       "../../live-studio/test/fixtures/direct-edit-film/assets/public/custom-title.html",
     ),
     "utf8",
   );
+
+test("a full-size local HTML overlay shares inspection, human edits, and resolution scaling", async () => {
+  const html = customTitleHtml();
   const page = await openPage(join(import.meta.dir, "gpu/page-edit.ts"), (req) =>
     new URL(req.url).pathname === "/editable.html"
       ? new Response(html, { headers: { "content-type": "text/html" } })
@@ -37,25 +40,6 @@ test("a full-size local HTML overlay shares inspection and human edits with the 
       width: 1920,
       text: "AI made this ",
     });
-  } finally {
-    page.close();
-  }
-}, 30000);
-
-test("a local page keeps its authored layout when the video resolution changes", async () => {
-  const html = readFileSync(
-    join(
-      import.meta.dir,
-      "../../live-studio/test/fixtures/direct-edit-film/assets/public/custom-title.html",
-    ),
-    "utf8",
-  );
-  const page = await openPage(join(import.meta.dir, "gpu/page-edit.ts"), (req) =>
-    new URL(req.url).pathname === "/editable.html"
-      ? new Response(html, { headers: { "content-type": "text/html" } })
-      : undefined,
-  );
-  try {
     const preview = await page.run<{ rect: number[] }>("overlayProbe(1920)");
     const draft = await page.run<{ rect: number[] }>("overlayProbe(960)");
     expect(draft.rect).toEqual(preview.rect);

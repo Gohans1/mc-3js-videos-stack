@@ -793,24 +793,19 @@ Object.assign(window, {
     return result;
   },
 
-  testSkyEnvironmentSpecular() {
+  testEnvironmentSpecular() {
     const renderer = sharedRenderer;
     renderer.setSize(W, H, false);
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 
-    const skyEnv = createSkyEnvironment(renderer, { preset: "daylight" });
-    scene.environment = skyEnv.texture;
-    scene.environmentIntensity = 1.0;
-
     const sphereGeo = new THREE.SphereGeometry(1.1, 24, 16);
     const sphereMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       metalness: 1.0,
-      roughness: 0.12,
+      roughness: 0.14,
     });
-    const sphere = new THREE.Mesh(sphereGeo, sphereMat);
-    scene.add(sphere);
+    scene.add(new THREE.Mesh(sphereGeo, sphereMat));
 
     const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
     cam.position.set(0, 0.2, 3.2);
@@ -819,21 +814,44 @@ Object.assign(window, {
 
     const pipeline = createPostPipeline(renderer, scene, cam, {
       profile: "outdoor-natural",
+      bloom: false,
       draft: true,
     });
+
+    const skyEnv = createSkyEnvironment(renderer, { preset: "daylight" });
+    scene.environment = skyEnv.texture;
     pipeline.render(cam);
+    const rgbSky = readRgb(renderer, W, H);
 
-    const rgb = readRgb(renderer, W, H);
+    const studioEnv = createEnvironment(renderer, { preset: "studio" });
+    scene.environment = studioEnv.texture;
+    pipeline.render(cam);
+    const rgbStudio = readRgb(renderer, W, H);
+
+    const roomEnv = createEnvironment(renderer, { preset: "room" });
+    scene.environment = roomEnv.texture;
+    pipeline.render(cam);
+    const rgbRoom = readRgb(renderer, W, H);
+
     const glErrors = drainGlErrors(renderer);
-
+    scene.environment = null;
     pipeline.dispose();
     skyEnv.dispose();
+    studioEnv.dispose();
+    roomEnv.dispose();
     sphereGeo.dispose();
     sphereMat.dispose();
     scene.clear();
-    const disposeGlErrors = drainGlErrors(renderer);
 
-    return { w: W, h: H, rgb, glErrors, disposeGlErrors };
+    return {
+      w: W,
+      h: H,
+      rgbSky,
+      rgbStudio,
+      rgbRoom,
+      glErrors,
+      disposeGlErrors: drainGlErrors(renderer),
+    };
   },
 
   testProductionOrthoWithFog() {
@@ -888,26 +906,26 @@ Object.assign(window, {
     };
   },
 
-  testXrayClippingAndMultiConv() {
+  testXrayClippingMultiConvAndSkinned() {
     const renderer = sharedRenderer;
     renderer.setSize(W, H, false);
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 
     const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
-    cam.position.set(0, 0.8, 3.4);
-    cam.lookAt(0, 0.8, 0);
+    cam.position.set(0, 1.0, 3.6);
+    cam.lookAt(0, 1.0, 0);
     cam.updateMatrixWorld();
 
-    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.8);
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.0);
     const xrayMat = createXRayMaterial({
       preset: "xray-cyan",
-      intensity: 2.0,
+      intensity: 2.2,
       clippingPlanes: [clipPlane],
     });
     const sphereGeo = new THREE.SphereGeometry(0.85, 24, 16);
     const sphere = new THREE.Mesh(sphereGeo, xrayMat);
-    sphere.position.set(0, 0.8, 0);
+    sphere.position.set(0, 1.0, 0);
     scene.add(sphere);
 
     const vhs1 = createScreenEffect("vhs-crt", { intensity: 0.25, grain: 0, tracking: 0 });
@@ -918,23 +936,50 @@ Object.assign(window, {
       draft: true,
       afterToneMap: [vhs1.effect, vhs2.effect],
     });
-
     const tail = pipeline.composer.passes.at(-1) as EffectPass;
     pipeline.adjust(0, {}, 0.5, true);
     const ditherZeroTailFlag = tail.dithering;
     pipeline.render(cam);
+    const rgbSphere = readRgb(renderer, W, H);
+    scene.remove(sphere);
 
-    const rgb = readRgb(renderer, W, H);
+    const cylGeo = new THREE.CylinderGeometry(0.45, 0.45, 2.0, 20, 8);
+    const pos = cylGeo.attributes.position;
+    const skinIndices = new Uint16Array(pos.count * 4);
+    const skinWeights = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.min(1, Math.max(0, (pos.getY(i) + 1.0) / 2.0));
+      skinIndices[i * 4 + 1] = 1;
+      skinWeights[i * 4] = 1 - t;
+      skinWeights[i * 4 + 1] = t;
+    }
+    cylGeo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndices, 4));
+    cylGeo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeights, 4));
+    const rootBone = new THREE.Bone();
+    const tipBone = new THREE.Bone();
+    tipBone.position.set(0, 1.0, 0);
+    tipBone.rotation.z = 0.55;
+    rootBone.add(tipBone);
+    const skeleton = new THREE.Skeleton([rootBone, tipBone]);
+    const skinned = new THREE.SkinnedMesh(cylGeo, xrayMat);
+    skinned.position.set(0, 1.0, 0);
+    skinned.add(rootBone);
+    skinned.bind(skeleton);
+    scene.add(skinned);
+    pipeline.render(cam);
+    const rgbSkinned = readRgb(renderer, W, H);
     const glErrors = drainGlErrors(renderer);
 
     pipeline.dispose();
     vhs1.dispose();
     vhs2.dispose();
     sphereGeo.dispose();
+    cylGeo.dispose();
     xrayMat.dispose();
+    skeleton.dispose();
     scene.clear();
 
-    return { w: W, h: H, rgb, glErrors, ditherZeroTailFlag };
+    return { w: W, h: H, rgbSphere, rgbSkinned, glErrors, ditherZeroTailFlag };
   },
 
   testHiDpiN8ao() {
@@ -1080,55 +1125,6 @@ Object.assign(window, {
     scene.clear();
 
     return { w: W, h: H, rgbOff, rgbOn, glErrors };
-  },
-
-  testCreateEnvironmentStudioAndRoom() {
-    const renderer = sharedRenderer;
-    renderer.setSize(W, H, false);
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x000000);
-
-    const sphereGeo = new THREE.SphereGeometry(1.1, 24, 16);
-    const sphereMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      metalness: 1.0,
-      roughness: 0.14,
-    });
-    const sphere = new THREE.Mesh(sphereGeo, sphereMat);
-    scene.add(sphere);
-
-    const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
-    cam.position.set(0, 0.2, 3.2);
-    cam.lookAt(0, 0, 0);
-    cam.updateMatrixWorld();
-
-    const pipeline = createPostPipeline(renderer, scene, cam, {
-      profile: "cinematic",
-      bloom: false,
-      draft: true,
-    });
-
-    const studioEnv = createEnvironment(renderer, { preset: "studio" });
-    scene.environment = studioEnv.texture;
-    pipeline.render(cam);
-    const rgbStudio = readRgb(renderer, W, H);
-
-    const roomEnv = createEnvironment(renderer, { preset: "room" });
-    scene.environment = roomEnv.texture;
-    pipeline.render(cam);
-    const rgbRoom = readRgb(renderer, W, H);
-
-    const glErrors = drainGlErrors(renderer);
-    scene.environment = null;
-    pipeline.dispose();
-    studioEnv.dispose();
-    roomEnv.dispose();
-    sphereGeo.dispose();
-    sphereMat.dispose();
-    scene.clear();
-    const disposeGlErrors = drainGlErrors(renderer);
-
-    return { w: W, h: H, rgbStudio, rgbRoom, glErrors, disposeGlErrors };
   },
 
   testOrthoInitLazyGodraysAndAoCarryover() {
@@ -1293,69 +1289,5 @@ Object.assign(window, {
     scene.clear();
 
     return { w: W, h: H, rgb, glErrors, toneAfterToneMapping };
-  },
-
-  testXraySkinnedMeshWithClipping() {
-    const renderer = sharedRenderer;
-    renderer.setSize(W, H, false);
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x000000);
-
-    const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
-    cam.position.set(0, 1.0, 3.6);
-    cam.lookAt(0, 1.0, 0);
-    cam.updateMatrixWorld();
-
-    const cylGeo = new THREE.CylinderGeometry(0.45, 0.45, 2.0, 20, 8);
-    const pos = cylGeo.attributes.position;
-    const skinIndices = new Uint16Array(pos.count * 4);
-    const skinWeights = new Float32Array(pos.count * 4);
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      const t = Math.min(1, Math.max(0, (y + 1.0) / 2.0));
-      skinIndices[i * 4] = 0;
-      skinIndices[i * 4 + 1] = 1;
-      skinWeights[i * 4] = 1 - t;
-      skinWeights[i * 4 + 1] = t;
-    }
-    cylGeo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndices, 4));
-    cylGeo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeights, 4));
-
-    const rootBone = new THREE.Bone();
-    const tipBone = new THREE.Bone();
-    tipBone.position.set(0, 1.0, 0);
-    tipBone.rotation.z = 0.55;
-    rootBone.add(tipBone);
-    const skeleton = new THREE.Skeleton([rootBone, tipBone]);
-
-    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.0);
-    const xrayMat = createXRayMaterial({
-      preset: "xray-cyan",
-      intensity: 2.2,
-      clippingPlanes: [clipPlane],
-    });
-
-    const skinned = new THREE.SkinnedMesh(cylGeo, xrayMat);
-    skinned.position.set(0, 1.0, 0);
-    skinned.add(rootBone);
-    skinned.bind(skeleton);
-    scene.add(skinned);
-
-    const pipeline = createPostPipeline(renderer, scene, cam, {
-      profile: "explainer-clean",
-      draft: true,
-    });
-    pipeline.render(cam);
-
-    const rgb = readRgb(renderer, W, H);
-    const glErrors = drainGlErrors(renderer);
-
-    pipeline.dispose();
-    cylGeo.dispose();
-    xrayMat.dispose();
-    skeleton.dispose();
-    scene.clear();
-
-    return { w: W, h: H, rgb, glErrors };
   },
 });
