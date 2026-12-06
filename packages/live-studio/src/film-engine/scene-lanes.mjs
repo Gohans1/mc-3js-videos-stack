@@ -10,6 +10,7 @@ import { keyRows, rowAt } from "../contract-keys.ts";
 import { isPlainObject, OpError, stripBom, UsageError } from "./args.mjs";
 import { resolveDocName } from "./registry.mjs";
 import { atomicWriteSync } from "../safe-fs.mjs";
+import { assertInsideDir } from "../voice-map.mjs";
 import { warp } from "../warp.mjs";
 
 const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
@@ -140,10 +141,47 @@ const parseSrt = (srtText) => {
   return out;
 };
 
-const buildVoiceCaptions = (words, { maxWords = 6, maxChars = 36, minDur = 0.4, maxDur = 4.0, gapThreshold = 0.35 }) => {
+const wrapWordsToLines = (wordList, maxCharsPerLine) => {
+  if (!maxCharsPerLine || maxCharsPerLine <= 0) return [wordList.map((x) => x.w).join(" ")];
+  const linesOut = [];
+  let line = "";
+  for (const w of wordList) {
+    const token = String(w.w ?? "");
+    if (!line) {
+      line = token;
+    } else if (line.length + 1 + token.length <= maxCharsPerLine) {
+      line += ` ${token}`;
+    } else {
+      linesOut.push(line);
+      line = token;
+    }
+  }
+  if (line) linesOut.push(line);
+  return linesOut;
+};
+
+const buildVoiceCaptions = (
+  words,
+  {
+    maxWords = 6,
+    maxChars = 36,
+    minDur = 0.4,
+    maxDur = 4.0,
+    gapThreshold = 0.35,
+    maxLines = 2,
+    maxCharsPerLine,
+    breakOnSpeaker = true,
+    breakAtSentence = true,
+    gapFrames = 0,
+    fps = 30,
+  },
+) => {
   if (!words.length) return [];
   const groups = [];
   let cur = [];
+  const hasPerLine = typeof maxCharsPerLine === "number" && maxCharsPerLine > 0;
+  const lineLimit = Math.max(1, Math.floor(maxLines || 1));
+  const effMaxChars = hasPerLine ? Math.max(maxChars, lineLimit * maxCharsPerLine) : maxChars;
 
   const flush = () => {
     if (cur.length) {
@@ -155,30 +193,45 @@ const buildVoiceCaptions = (words, { maxWords = 6, maxChars = 36, minDur = 0.4, 
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     const prev = cur.at(-1);
-    const candidateText = [...cur, w].map((x) => x.w).join(" ");
+    const candidate = [...cur, w];
+    const candidateText = candidate.map((x) => x.w).join(" ");
     const span = cur.length ? w.e - cur[0].s : w.e - w.s;
     const gap = prev ? w.s - prev.e : 0;
+    const speakerChanged =
+      breakOnSpeaker &&
+      prev &&
+      (prev.speaker !== undefined || w.speaker !== undefined) &&
+      prev.speaker !== w.speaker;
+    const lineOverflow =
+      hasPerLine && wrapWordsToLines(candidate, maxCharsPerLine).length > lineLimit;
 
     if (
       cur.length > 0 &&
-      (cur.length >= maxWords ||
-        candidateText.length > maxChars ||
+      (speakerChanged ||
+        lineOverflow ||
+        cur.length >= maxWords ||
+        candidateText.length > effMaxChars ||
         span > maxDur ||
         gap > gapThreshold)
     ) {
       flush();
     }
     cur.push(w);
-    if (/[.!?…]["')\]]*$/.test(w.w)) flush();
+    if (breakAtSentence && /[.!?…]["')\]]*$/.test(w.w)) flush();
   }
   flush();
 
   const captions = groups.map((ws) => {
     const from = round6(ws[0].s);
     const to = round6(Math.max(from + minDur, ws.at(-1).e));
-    return { from, to, text: ws.map((x) => x.w).join(" ") };
+    const text = hasPerLine
+      ? wrapWordsToLines(ws, maxCharsPerLine).join("\n")
+      : ws.map((x) => x.w).join(" ");
+    const speaker = ws.find((x) => x.speaker !== undefined)?.speaker;
+    return { from, to, text, ...(speaker !== undefined ? { speaker } : {}) };
   });
 
+  const gapSec = gapFrames > 0 && fps > 0 ? gapFrames / fps : 0;
   for (let i = 0; i < captions.length - 1; i++) {
     const curCap = captions[i];
     const nextCap = captions[i + 1];
@@ -186,7 +239,10 @@ const buildVoiceCaptions = (words, { maxWords = 6, maxChars = 36, minDur = 0.4, 
       nextCap.from = round6(curCap.from + Math.max(0.05, minDur));
       if (nextCap.to <= nextCap.from) nextCap.to = round6(nextCap.from + minDur);
     }
-    curCap.to = nextCap.from;
+    curCap.to =
+      gapSec > 0
+        ? round6(Math.max(curCap.from + 0.01, nextCap.from - gapSec))
+        : nextCap.from;
   }
 
   return captions;
@@ -204,15 +260,32 @@ const MARKER_PRESET_COLORS = new Map([
   ["purple", "#8b5cf6"],
 ]);
 
+const expandHexColor = (hex) => {
+  if (typeof hex !== "string") return hex;
+  const h = hex.trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(h)) {
+    return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`;
+  }
+  return h;
+};
+
 const normalizeMarkerColor = (color) => {
   if (color === undefined) return undefined;
   if (typeof color !== "string") throw new UsageError("Marker color must be a string");
   const lower = color.trim().toLowerCase();
   if (MARKER_PRESET_COLORS.has(lower)) return MARKER_PRESET_COLORS.get(lower);
-  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())) return color.trim();
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())) return expandHexColor(color.trim());
   throw new UsageError(
     `Invalid marker color "${color}": use #RRGGBB or one of [${[...MARKER_PRESET_COLORS.keys()].join(", ")}]`,
   );
+};
+
+const tryNormalizeMarkerColor = (color) => {
+  if (typeof color !== "string") return undefined;
+  const lower = color.trim().toLowerCase();
+  if (MARKER_PRESET_COLORS.has(lower)) return MARKER_PRESET_COLORS.get(lower);
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())) return expandHexColor(color.trim());
+  return lower;
 };
 
 const csvCellSafe = (val) => {
@@ -571,7 +644,7 @@ export const registerSceneLanesCommands = (registry) => {
   registry.register({
     id: "text.fromVoice",
     namespace: "text",
-    summary: "Generate contiguous half-open [from, to) captions from voice_map.json with prev.to === next.from",
+    summary: "Generate contiguous half-open [from, to) captions from voice_map.json with line wrapping and speaker styling",
     effect: "write",
     params: {
       voiceMapPath: { type: "string" },
@@ -580,15 +653,22 @@ export const registerSceneLanesCommands = (registry) => {
       preset: { type: "string" },
       maxWords: { type: "number", default: 6 },
       maxChars: { type: "number", default: 36 },
+      maxLines: { type: "number", default: 2 },
+      maxCharsPerLine: { type: "number" },
+      breakOnSpeaker: { type: "boolean", default: true },
+      breakAtSentence: { type: "boolean", default: true },
+      gapFrames: { type: "number", default: 0 },
+      fps: { type: "number", default: 30 },
       minDur: { type: "number", default: 0.4 },
       maxDur: { type: "number", default: 4.0 },
       gapThreshold: { type: "number", default: 0.35 },
       replace: { type: "boolean", default: true },
       style: { type: "object" },
+      speakerStyles: { type: "object" },
     },
     async run(params, ctx) {
       const vmPath = params.voiceMapPath
-        ? resolve(ctx.projectDir, params.voiceMapPath)
+        ? assertInsideDir(ctx.projectDir, params.voiceMapPath, "voiceMapPath")
         : join(ctx.projectDir, "renders/live/voice_map.json");
       if (!existsSync(vmPath)) {
         throw new OpError(`voice_map.json not found at "${vmPath}"`, "NOT_FOUND");
@@ -597,7 +677,14 @@ export const registerSceneLanesCommands = (registry) => {
       const bundle = await ctx.loadTimingBundle();
       const voiceWarp = bundle.edit.voice?.warp ?? [];
       const rawWords = Array.isArray(vm.lines)
-        ? vm.lines.flatMap((l) => (Array.isArray(l.words) ? l.words : []))
+        ? vm.lines.flatMap((l) =>
+            Array.isArray(l.words)
+              ? l.words.map((w) => ({
+                  ...w,
+                  speaker: w?.speaker ?? l?.speaker,
+                }))
+              : [],
+          )
         : Array.isArray(vm.words)
           ? vm.words
           : [];
@@ -607,6 +694,7 @@ export const registerSceneLanesCommands = (registry) => {
           w: w.w,
           s: warp(voiceWarp, w.s, 0, 1),
           e: warp(voiceWarp, w.e, 0, 1),
+          ...(w.speaker !== undefined ? { speaker: w.speaker } : {}),
         }));
       if (!words.length) {
         throw new OpError("No aligned words found in voice_map.json", "EMPTY");
@@ -615,6 +703,12 @@ export const registerSceneLanesCommands = (registry) => {
       const captions = buildVoiceCaptions(words, {
         maxWords: params.maxWords,
         maxChars: params.maxChars,
+        maxLines: params.maxLines,
+        maxCharsPerLine: params.maxCharsPerLine,
+        breakOnSpeaker: params.breakOnSpeaker,
+        breakAtSentence: params.breakAtSentence,
+        gapFrames: params.gapFrames,
+        fps: params.fps,
         minDur: params.minDur,
         maxDur: params.maxDur,
         gapThreshold: params.gapThreshold,
@@ -623,15 +717,23 @@ export const registerSceneLanesCommands = (registry) => {
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
       const hasInherited = Boolean(doc.preset || doc.defaults?.kind || params.preset || params.kind);
-      const created = captions.map((c) => ({
-        ...(params.style ? structuredClone(params.style) : {}),
-        ...(params.kind ? { kind: params.kind } : !hasInherited ? { kind: "text" } : {}),
-        ...(params.preset ? { preset: params.preset } : {}),
-        track: params.track,
-        from: c.from,
-        to: c.to,
-        text: c.text,
-      }));
+      const created = captions.map((c) => {
+        const spStyle =
+          c.speaker !== undefined && isPlainObject(params.speakerStyles?.[c.speaker])
+            ? structuredClone(params.speakerStyles[c.speaker])
+            : null;
+        return {
+          ...(params.style ? structuredClone(params.style) : {}),
+          ...spStyle,
+          ...(params.kind ? { kind: params.kind } : !hasInherited && !spStyle?.kind ? { kind: "text" } : {}),
+          ...(params.preset ? { preset: params.preset } : {}),
+          track: params.track,
+          from: c.from,
+          to: c.to,
+          text: c.text,
+          ...(c.speaker !== undefined ? { speaker: c.speaker } : {}),
+        };
+      });
       const baseItems = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)
         : (doc.items ?? []);
@@ -1629,13 +1731,15 @@ export const registerSceneLanesCommands = (registry) => {
   registry.register({
     id: "markers.list",
     namespace: "markers",
-    summary: "List point and range markers in markers.json",
+    summary: "List point and range markers in markers.json with color and kind filters",
     effect: "read",
     params: {
       from: { type: "time" },
       to: { type: "time" },
       kind: { type: "string", enum: MARKER_KINDS },
+      kinds: { type: "array" },
       color: { type: "string" },
+      colors: { type: "array" },
       search: { type: "string" },
       clock: { type: "string", default: "scene" },
     },
@@ -1646,15 +1750,27 @@ export const registerSceneLanesCommands = (registry) => {
         params.from !== undefined ? await ctx.resolveTime(params.from, params.clock) : -Infinity;
       const to =
         params.to !== undefined ? await ctx.resolveTime(params.to, params.clock) : Infinity;
-      const colorFilter = params.color ? normalizeMarkerColor(params.color) : undefined;
+      const kindSet = new Set([
+        ...(params.kind ? [params.kind] : []),
+        ...(Array.isArray(params.kinds) ? params.kinds : []),
+      ]);
+      const colorSet = new Set(
+        [
+          ...(params.color ? [params.color] : []),
+          ...(Array.isArray(params.colors) ? params.colors : []),
+        ].map((c) => normalizeMarkerColor(c).toLowerCase()),
+      );
       const filtered = items
         .map((m, index) => ({ index, ...m }))
         .filter((m) => {
           const mf = m.from ?? m.t ?? 0;
           const mt = m.to ?? (m.duration !== undefined ? mf + m.duration : mf);
           if (mt < from - 1e-9 || mf > to + 1e-9) return false;
-          if (params.kind && m.kind !== params.kind) return false;
-          if (colorFilter && m.color?.toLowerCase() !== colorFilter.toLowerCase()) return false;
+          if (kindSet.size && !kindSet.has(m.kind ?? "comment")) return false;
+          if (colorSet.size) {
+            const norm = tryNormalizeMarkerColor(m.color);
+            if (!norm || !colorSet.has(norm.toLowerCase())) return false;
+          }
           if (
             params.search &&
             !`${m.name ?? ""} ${m.comment ?? ""} ${m.author ?? ""} ${m.url ?? ""}`

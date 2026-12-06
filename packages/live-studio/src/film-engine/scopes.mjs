@@ -2,10 +2,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { compareScopes, computeScopesFromRgba } from "../scopes-math.ts";
+import { compareScopes, computeScopesConsistency, computeScopesFromRgba } from "../scopes-math.ts";
 
 const MAX_FRAME_BUFFER = 64 * 1024 * 1024;
 const FFMPEG_TIMEOUT_MS = 30_000;
+const MAX_CONSISTENCY_FRAMES = 120;
 
 export const parseCropSpec = (rawCrop) => {
   if (rawCrop === undefined || rawCrop === null || rawCrop === "") return null;
@@ -76,6 +77,24 @@ export const probeMediaDimensions = (filePath) => {
   return { width, height };
 };
 
+export const probeMediaDuration = (filePath) => {
+  const res = spawnSync(
+    "ffprobe",
+    ["-v", "error", "-show_entries", "format=duration", "-of", "json", filePath],
+    { encoding: "utf8", timeout: 10_000, windowsHide: true },
+  );
+  if (res.status !== 0) {
+    const detail = String(res.stderr || "").trim();
+    throw new Error(`ffprobe duration failed on "${filePath}": ${detail || `exit ${res.status}`}`);
+  }
+  const parsed = JSON.parse(res.stdout);
+  const dur = Number(parsed?.format?.duration);
+  if (!Number.isFinite(dur) || dur <= 0) {
+    throw new Error(`No valid media duration found in "${filePath}"`);
+  }
+  return dur;
+};
+
 export const decodeFrameRgba = (filePath, { at, crop } = {}) => {
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {
     throw new Error(`Media file not found: "${filePath}"`);
@@ -138,6 +157,9 @@ export const readScopesFromMedia = (filePath, opts = {}) => {
     vectorSize: opts.vectorSize,
     peakCount: opts.peakCount,
     skinToleranceDeg: opts.skinToleranceDeg,
+    waveformMode: opts.waveformMode,
+    paradeMode: opts.paradeMode,
+    includeHls: opts.includeHls,
   });
   return {
     width: frame.width,
@@ -182,6 +204,23 @@ export const registerScopesCommands = (registry) => {
         description: "Optional reference crop box x,y,w,h or { x, y, w, h }",
       },
       decimate: { type: "boolean", required: false, description: "Decimate large frames to <=480x270 (default true)" },
+      waveformMode: {
+        type: "string",
+        enum: ["luma", "yc", "ycNoChroma"],
+        default: "luma",
+        description: "Waveform mode: luma, yc, or ycNoChroma",
+      },
+      paradeMode: {
+        type: "string",
+        enum: ["rgb", "yuv", "rgbWhite"],
+        default: "rgb",
+        description: "Parade mode: rgb, yuv, or rgbWhite",
+      },
+      includeHls: {
+        type: "boolean",
+        default: false,
+        description: "Include HLS vectorscope hue/saturation summary",
+      },
     },
     enabled() {
       return { ok: true };
@@ -196,11 +235,17 @@ export const registerScopesCommands = (registry) => {
       const at = toNumberOrUndefined(params?.at, "at");
       const cols = toNumberOrUndefined(params?.cols, "cols");
       const decimate = params?.decimate === undefined ? true : Boolean(params.decimate);
+      const waveformMode = params?.waveformMode ?? "luma";
+      const paradeMode = params?.paradeMode ?? "rgb";
+      const includeHls = params?.includeHls === true;
       const ours = readScopesFromMedia(absPath, {
         at,
         crop: params?.crop,
         cols,
         decimate,
+        waveformMode,
+        paradeMode,
+        includeHls,
       });
 
       const result = {
@@ -219,6 +264,9 @@ export const registerScopesCommands = (registry) => {
           crop: params?.refCrop,
           cols,
           decimate,
+          waveformMode,
+          paradeMode,
+          includeHls,
         });
         result.reference = {
           path: absRef,
@@ -232,6 +280,115 @@ export const registerScopesCommands = (registry) => {
       return {
         changed: [],
         result,
+      };
+    },
+  });
+
+  registry.register({
+    id: "scopes.consistency",
+    namespace: "scopes",
+    summary:
+      "Measure multi-frame temporal exposure, white-balance, saturation drift, flicker, and cut-boundary jumps",
+    effect: "read",
+    params: {
+      path: { type: "string", required: false, description: "Video file path" },
+      file: { type: "string", required: false, description: "Alias for path" },
+      video: { type: "string", required: false, description: "Alias for path" },
+      frames: { type: "array", required: false, description: "Explicit frame timestamps in seconds" },
+      from: { type: "number", required: false, description: "Start time in seconds" },
+      to: { type: "number", required: false, description: "End time in seconds" },
+      step: { type: "number", required: false, description: "Sampling interval in seconds" },
+      cuts: { type: "array", required: false, description: "Optional cut timestamps in seconds to check for jumps" },
+      crop: {
+        type: ["string", "object"],
+        required: false,
+        description: "Optional crop box x,y,w,h or { x, y, w, h }",
+      },
+      cols: { type: "number", required: false, description: "Waveform/parade column buckets (default 16)" },
+      decimate: { type: "boolean", required: false, description: "Decimate large frames to <=480x270 (default true)" },
+      includeHls: { type: "boolean", default: false, description: "Include HLS vectorscope per frame" },
+    },
+    enabled() {
+      return { ok: true };
+    },
+    async run(params, ctx) {
+      const baseDir = ctx?.projectDir ?? process.cwd();
+      const rawPath = params?.path ?? params?.file ?? params?.video;
+      if (typeof rawPath !== "string" || !rawPath.trim()) {
+        throw new Error('scopes.consistency requires "path" (video file)');
+      }
+      const absPath = resolve(baseDir, rawPath);
+      if (!existsSync(absPath) || !statSync(absPath).isFile()) {
+        throw new Error(`Media file not found: "${absPath}"`);
+      }
+
+      let times = [];
+      if (Array.isArray(params?.frames) && params.frames.length > 0) {
+        times = params.frames.map((v, i) => {
+          const n = Number(v);
+          if (!Number.isFinite(n) || n < 0) {
+            throw new Error(`Invalid frames[${i}]: expected non-negative finite seconds, got ${JSON.stringify(v)}`);
+          }
+          return n;
+        });
+      } else {
+        const dur = probeMediaDuration(absPath);
+        const from = toNumberOrUndefined(params?.from, "from") ?? 0;
+        const to = toNumberOrUndefined(params?.to, "to") ?? Math.max(0, dur - 0.05);
+        if (from < 0 || to < from) {
+          throw new Error(`Invalid sampling range [${from}, ${to}]`);
+        }
+        const rawStep = toNumberOrUndefined(params?.step, "step");
+        const span = Math.max(0, to - from);
+        const step = rawStep !== undefined ? rawStep : span > 0 ? Math.max(0.25, span / 8) : 1;
+        if (!Number.isFinite(step) || step <= 0) {
+          throw new Error(`Invalid step: expected positive finite seconds, got ${step}`);
+        }
+        for (let t = from; t <= to + 1e-6; t += step) {
+          times.push(Math.round(t * 10_000) / 10_000);
+          if (times.length > MAX_CONSISTENCY_FRAMES) {
+            throw new Error(
+              `scopes.consistency sampling exceeds max ${MAX_CONSISTENCY_FRAMES} frames; increase step or narrow [from, to]`,
+            );
+          }
+        }
+      }
+      if (times.length > MAX_CONSISTENCY_FRAMES) {
+        throw new Error(`scopes.consistency supports at most ${MAX_CONSISTENCY_FRAMES} frames per call`);
+      }
+
+      const cuts = Array.isArray(params?.cuts)
+        ? params.cuts.map((v, i) => {
+            const n = Number(v);
+            if (!Number.isFinite(n) || n < 0) {
+              throw new Error(`Invalid cuts[${i}]: expected non-negative finite seconds, got ${JSON.stringify(v)}`);
+            }
+            return n;
+          })
+        : [];
+
+      const cols = toNumberOrUndefined(params?.cols, "cols") ?? 16;
+      const decimate = params?.decimate === undefined ? true : Boolean(params.decimate);
+      const includeHls = params?.includeHls === true;
+
+      const entries = times.map((t) => {
+        const decoded = readScopesFromMedia(absPath, {
+          at: t,
+          crop: params?.crop,
+          cols,
+          decimate,
+          includeHls,
+        });
+        return { t, scopes: decoded.scopes };
+      });
+
+      const report = computeScopesConsistency(entries, cuts);
+      return {
+        changed: [],
+        result: {
+          path: absPath,
+          ...report,
+        },
       };
     },
   });

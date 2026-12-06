@@ -5,7 +5,75 @@ import { easeOf } from "film-stage/camera-meta";
 import { isPlainObject, OpError, parseTimeValue, UsageError } from "./args.mjs";
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
+const round4 = (n) => Math.round(n * 10_000) / 10_000;
 const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
+
+export const CURVE_MODES = ["linear", "hold", "autoBezier", "continuousBezier", "cubic"];
+
+export const resolveCurveMode = ({ mode, ease, inInfluence, outInfluence }) => {
+  if (inInfluence !== undefined) {
+    if (typeof inInfluence !== "number" || !Number.isFinite(inInfluence) || inInfluence < 0 || inInfluence > 1) {
+      throw new UsageError(`inInfluence must be a finite number in [0, 1], got ${JSON.stringify(inInfluence)}`);
+    }
+  }
+  if (outInfluence !== undefined) {
+    if (typeof outInfluence !== "number" || !Number.isFinite(outInfluence) || outInfluence < 0 || outInfluence > 1) {
+      throw new UsageError(`outInfluence must be a finite number in [0, 1], got ${JSON.stringify(outInfluence)}`);
+    }
+  }
+  if (Array.isArray(ease)) {
+    if (
+      ease.length !== 4 ||
+      ease.some((v) => typeof v !== "number" || !Number.isFinite(v)) ||
+      ease[0] < 0 ||
+      ease[0] > 1 ||
+      ease[2] < 0 ||
+      ease[2] > 1
+    ) {
+      throw new UsageError("Cubic ease must be [x1, y1, x2, y2] with x1, x2 in [0, 1]");
+    }
+  }
+  const hasInfluence = inInfluence !== undefined || outInfluence !== undefined;
+  const influenceCubic = () => [
+    round4(outInfluence ?? 0.3333),
+    0,
+    round4(1 - (inInfluence ?? 0.3333)),
+    1,
+  ];
+
+  if (mode === "linear") {
+    return { ease: "linear", motion: "linear" };
+  }
+  if (mode === "hold") {
+    return { motion: "hold" };
+  }
+  if (mode === "cubic") {
+    return { ease: Array.isArray(ease) ? [...ease] : influenceCubic() };
+  }
+  if (mode === "autoBezier") {
+    return {
+      ease: Array.isArray(ease) ? [...ease] : influenceCubic(),
+      motion: "smooth",
+    };
+  }
+  if (mode === "continuousBezier") {
+    return {
+      ease: Array.isArray(ease) ? [...ease] : influenceCubic(),
+      motion: "smooth",
+      matchSpeed: true,
+    };
+  }
+  if (mode !== undefined) {
+    throw new UsageError(`Unknown curve mode "${mode}"; expected one of [${CURVE_MODES.join(", ")}]`);
+  }
+  if (ease !== undefined) {
+    return { ease: Array.isArray(ease) ? [...ease] : ease };
+  }
+  if (hasInfluence) {
+    return { ease: influenceCubic() };
+  }
+  return {};
+};
 
 export const sortCamKeys = (keys) =>
   [...keys].sort((a, b) => a.t - b.t || Number(!!a.cut) - Number(!!b.cut));
@@ -671,13 +739,21 @@ export const registerCamShotsCommands = (registry) => {
   registry.register({
     id: "cam.ease",
     namespace: "cam",
-    summary: "Set easing curve or channel eases on a camera keyframe",
+    summary:
+      "Set easing curve, interpolation mode (linear|hold|autoBezier|continuousBezier|cubic), influence, or channel eases on one or many camera keyframes",
     effect: "write",
     params: {
       id: { type: "string" },
       index: { type: "number" },
       at: { type: "time" },
+      ids: { type: "array" },
+      indices: { type: "array" },
+      from: { type: "time" },
+      to: { type: "time" },
+      mode: { type: "string", enum: CURVE_MODES },
       ease: { type: ["string", "array"] },
+      inInfluence: { type: "number" },
+      outInfluence: { type: "number" },
       easeChannels: { type: "object" },
       matchSpeed: { type: "boolean" },
       clock: { type: "string", default: "scene" },
@@ -685,18 +761,91 @@ export const registerCamShotsCommands = (registry) => {
     async run(params, ctx) {
       const got = await ctx.readOrDefault("cam");
       const rows = Array.isArray(got.data) ? structuredClone(got.data) : [];
-      const idx = await findRowIndex(rows, params, ctx);
-      const updated = {
-        ...rows[idx],
-        ...(params.ease !== undefined ? { ease: params.ease } : {}),
-        ...(params.easeChannels !== undefined
-          ? { easeChannels: deepMerge(rows[idx].easeChannels ?? {}, params.easeChannels) }
-          : {}),
-        ...(params.matchSpeed !== undefined ? { matchSpeed: params.matchSpeed } : {}),
+      const resolved = resolveCurveMode(params);
+      const isBulk =
+        params.ids !== undefined ||
+        params.indices !== undefined ||
+        params.from !== undefined ||
+        params.to !== undefined;
+
+      let targetIndices = [];
+      if (isBulk) {
+        const idxSet = new Set();
+        if (Array.isArray(params.ids)) {
+          for (const id of params.ids) {
+            const idx = rows.findIndex((r) => r.id === id);
+            if (idx < 0) throw new OpError(`Camera key "${id}" not found`, "NOT_FOUND");
+            idxSet.add(idx);
+          }
+        }
+        if (Array.isArray(params.indices)) {
+          for (const index of params.indices) {
+            if (!Number.isInteger(index) || index < 0 || index >= rows.length) {
+              throw new OpError(`Camera index ${index} out of bounds`, "NOT_FOUND");
+            }
+            idxSet.add(index);
+          }
+        }
+        if (params.from !== undefined || params.to !== undefined) {
+          const from =
+            params.from !== undefined ? await ctx.resolveTime(params.from, params.clock) : -Infinity;
+          const to =
+            params.to !== undefined ? await ctx.resolveTime(params.to, params.clock) : Infinity;
+          for (let i = 0; i < rows.length; i++) {
+            if (rows[i].t >= from - 1e-9 && rows[i].t <= to + 1e-9) idxSet.add(i);
+          }
+        }
+        targetIndices = [...idxSet].sort((a, b) => a - b);
+      } else {
+        const idx = await findRowIndex(rows, params, ctx);
+        targetIndices = [idx];
+      }
+
+      const updatedKeys = [];
+      for (const idx of targetIndices) {
+        const cur = rows[idx];
+        const nextKey = {
+          ...cur,
+          ...(resolved.ease !== undefined ? { ease: structuredClone(resolved.ease) } : {}),
+          ...(resolved.motion !== undefined ? { motion: resolved.motion } : {}),
+          ...(params.easeChannels !== undefined
+            ? { easeChannels: deepMerge(cur.easeChannels ?? {}, params.easeChannels) }
+            : {}),
+          ...(params.matchSpeed !== undefined
+            ? { matchSpeed: params.matchSpeed }
+            : resolved.matchSpeed !== undefined
+              ? { matchSpeed: resolved.matchSpeed }
+              : {}),
+        };
+        rows[idx] = nextKey;
+        updatedKeys.push(nextKey);
+      }
+
+      if (targetIndices.length > 0) {
+        await ctx.write("cam", got.version, rows);
+      }
+
+      if (!isBulk) {
+        const updated = updatedKeys[0];
+        return {
+          changed: ["cam"],
+          result: {
+            id: updated.id ?? null,
+            key: updated,
+            updatedCount: 1,
+            updatedIds: updated.id ? [updated.id] : [],
+          },
+        };
+      }
+
+      return {
+        changed: targetIndices.length ? ["cam"] : [],
+        result: {
+          updatedCount: updatedKeys.length,
+          updatedIds: updatedKeys.map((k) => k.id).filter(Boolean),
+          keys: updatedKeys,
+        },
       };
-      rows[idx] = updated;
-      await ctx.write("cam", got.version, rows);
-      return { changed: ["cam"], result: { id: updated.id ?? null, key: updated } };
     },
   });
 

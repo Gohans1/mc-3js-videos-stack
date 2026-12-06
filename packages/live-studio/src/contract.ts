@@ -1204,6 +1204,17 @@ const TextStyleFields = {
   out: TextFx.optional(),
   read: z.boolean().optional(),
 };
+const TextRun = z
+  .looseObject({
+    start: z.number().int().nonnegative(),
+    end: z.number().int().positive(),
+    color: z.string().min(1).optional(),
+    weight: z.number().min(100).max(1000).optional(),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    size: z.number().positive().optional(),
+  })
+  .refine((r: any) => r.end > r.start, "run end must follow start");
 const TextItem = z
   .looseObject({
     ...TextStyleFields,
@@ -1213,7 +1224,21 @@ const TextItem = z
     track: z.number().int().nonnegative().optional(),
     text: z.string().optional(),
   })
-  .refine((it: any) => it.to > it.from, "to must come after from");
+  .refine((it: any) => it.to > it.from, "to must come after from")
+  .superRefine((it: any, ctx) => {
+    if (it.runs !== undefined) {
+      const parsed = z.array(TextRun).safeParse(it.runs);
+      if (!parsed.success) {
+        for (const iss of parsed.error.issues) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["runs", ...iss.path],
+            message: iss.message,
+          });
+        }
+      }
+    }
+  });
 export const TextTimeline = z
   .looseObject({
     preset: z.string().min(1).optional(),
@@ -1239,13 +1264,31 @@ export const TextTimeline = z
     });
   });
 
-export const OpenFilmLayerShape = z.object({
+export const OpenFilmLayerShape = z.looseObject({
   elements: z.array(PageElementOverride).optional(),
   id: z.string().min(1),
   asset: z.string().min(1),
   from: secs,
   to: secs,
   track: z.int().nonnegative().optional(),
+  enabled: z.boolean().optional(),
+  responsiveTime: z
+    .looseObject({
+      intro: z.number().nonnegative().optional(),
+      outro: z.number().nonnegative().optional(),
+    })
+    .optional(),
+  pin: z
+    .looseObject({
+      edge: z.string().min(1).optional(),
+      target: z.string().min(1).optional(),
+      offset: z
+        .union([z.number().finite(), z.tuple([z.number().finite(), z.number().finite()])])
+        .optional(),
+    })
+    .optional(),
+  label: z.string().optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
   x: z.number().finite().optional(),
   y: z.number().finite().optional(),
   size: z.number().positive().max(4).optional(),
@@ -1282,7 +1325,7 @@ export const OpenFilmLayerShape = z.object({
 });
 export const OpenFilmLayer = OpenFilmLayerShape.refine((v) => v.to > v.from, "to must follow from");
 export const OpenFilmTimeline = z
-  .object({ items: z.array(OpenFilmLayer) })
+  .looseObject({ items: z.array(OpenFilmLayer) })
   .refine((v) => new Set(v.items.map((x) => x.id)).size === v.items.length, "ids must differ");
 
 export const MarkerKind = z.enum(["comment", "chapter", "segmentation", "webLink", "flashCue"]);

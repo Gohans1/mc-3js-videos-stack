@@ -3,6 +3,17 @@ export const VECTOR_EXTENT = 0.6;
 export const DEFAULT_MAX_WIDTH = 480;
 export const DEFAULT_MAX_HEIGHT = 270;
 
+export type WaveformMode = "luma" | "yc" | "ycNoChroma";
+export type ParadeMode = "rgb" | "yuv" | "rgbWhite";
+
+export const RED_ANGLE_BT709_DEG = (() => {
+  const y = 0.2126;
+  const cb = (0 - y) / 1.8556;
+  const cr = (1 - y) / 1.5748;
+  const deg = (Math.atan2(cr, cb) * 180) / Math.PI;
+  return deg < 0 ? deg + 360 : deg;
+})();
+
 export interface ScopesOptions {
   cols?: number;
   vectorSize?: number;
@@ -15,6 +26,9 @@ export interface ScopesOptions {
   maxWidth?: number;
   maxHeight?: number;
   decimate?: boolean;
+  waveformMode?: WaveformMode;
+  paradeMode?: ParadeMode;
+  includeHls?: boolean;
 }
 
 export interface ColumnStats {
@@ -82,6 +96,45 @@ export interface VectorscopeStats {
   saturationStats: SaturationStats;
 }
 
+export interface VectorscopeHlsCluster {
+  x: number;
+  y: number;
+  hueDeg: number;
+  saturationPct: number;
+  angleDeg: number;
+  radius: number;
+  share: number;
+  count: number;
+}
+
+export interface VectorscopeHlsStats {
+  meanAngleDeg: number;
+  meanHueDeg: number;
+  meanRadius: number;
+  meanSaturationPct: number;
+  peakClusters: VectorscopeHlsCluster[];
+  hueHistogram: number[];
+}
+
+export interface TonalZones {
+  shadowsPct: number;
+  midtonesPct: number;
+  highlightsPct: number;
+  contrastRatio: number;
+  p10Ire: number;
+  p90Ire: number;
+  spreadIre: number;
+}
+
+export interface ClippingGridCell {
+  row: number;
+  col: number;
+  belowBlackPct: number;
+  aboveWhitePct: number;
+  meanLumaIre: number;
+  samples: number;
+}
+
 export interface ScopesReport {
   dimensions: {
     width: number;
@@ -92,11 +145,18 @@ export interface ScopesReport {
   };
   waveform: {
     cols: number;
+    mode: WaveformMode;
+    paradeMode: ParadeMode;
     luma: Array<ColumnStats | null>;
+    chroma?: Array<ColumnStats | null>;
     parade: {
       r: Array<ColumnStats | null>;
       g: Array<ColumnStats | null>;
       b: Array<ColumnStats | null>;
+      luma?: Array<ColumnStats | null>;
+      y?: Array<ColumnStats | null>;
+      cb?: Array<ColumnStats | null>;
+      cr?: Array<ColumnStats | null>;
     };
   };
   histogram: {
@@ -106,6 +166,7 @@ export interface ScopesReport {
     luma: HistogramStats;
   };
   vectorscope: VectorscopeStats;
+  vectorscopeHls?: VectorscopeHlsStats;
   channels: {
     r: ChannelLevel;
     g: ChannelLevel;
@@ -116,6 +177,52 @@ export interface ScopesReport {
     blackPct: number;
     whitePct: number;
   };
+  tonalZones: TonalZones;
+  clippingGrid: ClippingGridCell[][];
+}
+
+export type ScopesConsistencyVerdict = "stable" | "minor-drift" | "drift" | "flicker";
+
+export interface ScopesConsistencyFrame {
+  t: number;
+  lumaMean: number;
+  rMean: number;
+  gMean: number;
+  bMean: number;
+  saturationMean: number;
+  meanAngleDeg: number;
+  cbMean: number;
+  crMean: number;
+  blackPct: number;
+  whitePct: number;
+  tonalZones: TonalZones;
+}
+
+export interface ScopesConsistencyCutJump {
+  cutAt: number;
+  beforeT: number;
+  afterT: number;
+  lumaDelta: number;
+  hueDeltaDeg: number;
+  saturationDelta: number;
+  rDelta: number;
+  gDelta: number;
+  bDelta: number;
+  verdict: ScopeComparisonVerdict;
+  issues: string[];
+}
+
+export interface ScopesConsistencyReport {
+  frameCount: number;
+  maxLumaDrift: number;
+  maxRgbDrift: number;
+  maxSaturationDrift: number;
+  maxHueDriftDeg: number;
+  flickerScore: number;
+  frames: ScopesConsistencyFrame[];
+  cutJumps: ScopesConsistencyCutJump[];
+  verdict: ScopesConsistencyVerdict;
+  issues: string[];
 }
 
 export type ScopeComparisonVerdict = "match" | "close" | "drift" | "mismatch";
@@ -153,6 +260,31 @@ const shortestAngleDiff = (a: number, b: number): number => {
   if (d < -180) d += 360;
   return d;
 };
+
+const srgbByteToLinear = (v: number): number => {
+  const s = clamp(v / 255, 0, 1);
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+
+const rgbToHsl = (r255: number, g255: number, b255: number): [number, number, number] => {
+  const r = r255 / 255;
+  const g = g255 / 255;
+  const b = b255 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) * 0.5;
+  const d = max - min;
+  if (d < 1e-12) return [0, 0, l];
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+  else if (max === g) h = ((b - r) / d + 2) / 6;
+  else h = ((r - g) / d + 4) / 6;
+  return [h, clamp(s, 0, 1), clamp(l, 0, 1)];
+};
+
+const VALID_WAVEFORM_MODES = new Set<WaveformMode>(["luma", "yc", "ycNoChroma"]);
+const VALID_PARADE_MODES = new Set<ParadeMode>(["rgb", "yuv", "rgbWhite"]);
 
 const percentileFromBins = (bins: Uint32Array, total: number, q: number): number => {
   if (total <= 0) return 0;
@@ -308,6 +440,15 @@ export const computeScopesFromRgba = (
   const minSkinChromaPct = clamp(opts.minSkinChromaPct ?? 2, 0, 100);
   const blackThreshold = opts.blackThreshold ?? 1.5;
   const whiteThreshold = opts.whiteThreshold ?? 253.5;
+  const waveformMode: WaveformMode = opts.waveformMode ?? "luma";
+  if (!VALID_WAVEFORM_MODES.has(waveformMode)) {
+    throw new Error(`Invalid waveformMode "${String(waveformMode)}": expected luma, yc, or ycNoChroma`);
+  }
+  const paradeMode: ParadeMode = opts.paradeMode ?? "rgb";
+  if (!VALID_PARADE_MODES.has(paradeMode)) {
+    throw new Error(`Invalid paradeMode "${String(paradeMode)}": expected rgb, yuv, or rgbWhite`);
+  }
+  const includeHls = opts.includeHls === true;
 
   const histR = new Uint32Array(256);
   const histG = new Uint32Array(256);
@@ -315,15 +456,36 @@ export const computeScopesFromRgba = (
   const histY = new Uint32Array(256);
 
   const colLuma = new Uint32Array(cols * 256);
+  const colChroma = waveformMode === "yc" ? new Uint32Array(cols * 256) : null;
+  const colChromaCounts = waveformMode === "yc" ? new Uint32Array(cols) : null;
   const colR = new Uint32Array(cols * 256);
   const colG = new Uint32Array(cols * 256);
   const colB = new Uint32Array(cols * 256);
+  const colCb = paradeMode === "yuv" ? new Uint32Array(cols * 256) : null;
+  const colCr = paradeMode === "yuv" ? new Uint32Array(cols * 256) : null;
   const colCounts = new Uint32Array(cols);
 
   const vCounts = new Uint32Array(vectorSize * vectorSize);
   const vCbSum = new Float64Array(vectorSize * vectorSize);
   const vCrSum = new Float64Array(vectorSize * vectorSize);
+  const hlsCounts = includeHls ? new Uint32Array(vectorSize * vectorSize) : null;
+  const hlsXSum = includeHls ? new Float64Array(vectorSize * vectorSize) : null;
+  const hlsYSum = includeHls ? new Float64Array(vectorSize * vectorSize) : null;
+  const hlsHueHist = includeHls ? new Uint32Array(12) : null;
   const satValues = new Float32Array(sampleCount);
+
+  const gridCounts = new Uint32Array(9);
+  const gridBelow = new Uint32Array(9);
+  const gridAbove = new Uint32Array(9);
+  const gridLumaSum = new Float64Array(9);
+
+  let shadowCount = 0;
+  let midtoneCount = 0;
+  let highlightCount = 0;
+
+  let hlsXTotal = 0;
+  let hlsYTotal = 0;
+  let hlsSatTotal = 0;
 
   const sums = [0, 0, 0, 0];
   const sumSqs = [0, 0, 0, 0];
@@ -344,9 +506,12 @@ export const computeScopesFromRgba = (
   let sampleIdx = 0;
   for (let sy = 0; sy < sampledHeight; sy++) {
     const y = shouldDecimate ? Math.floor((sy * height) / sampledHeight) : sy;
+    const gr = Math.min(2, Math.floor((sy * 3) / sampledHeight));
     const rowOff = y * width * 4;
     for (let sx = 0; sx < sampledWidth; sx++) {
       const x = shouldDecimate ? Math.floor((sx * width) / sampledWidth) : sx;
+      const gc = Math.min(2, Math.floor((sx * 3) / sampledWidth));
+      const gIdx = gr * 3 + gc;
       const idx = rowOff + x * 4;
       const r = rgba[idx]!;
       const g = rgba[idx + 1]!;
@@ -358,6 +523,15 @@ export const computeScopesFromRgba = (
       histG[g]!++;
       histB[b]!++;
       histY[lumaBin]!++;
+
+      if (luma < 85) shadowCount++;
+      else if (luma <= 170) midtoneCount++;
+      else highlightCount++;
+
+      gridCounts[gIdx]!++;
+      gridLumaSum[gIdx]! += luma;
+      if (luma < blackThreshold) gridBelow[gIdx]!++;
+      if (luma > whiteThreshold) gridAbove[gIdx]!++;
 
       const col = Math.min(cols - 1, Math.floor((sx * cols) / sampledWidth));
       const cOff = col * 256;
@@ -383,6 +557,22 @@ export const computeScopesFromRgba = (
       cbTotal += cb;
       crTotal += cr;
 
+      if (colChroma && colChromaCounts) {
+        const amp = Math.hypot(cb, cr) * 255;
+        const hiBin = clamp(Math.round(luma + amp), 0, 255);
+        const loBin = clamp(Math.round(luma - amp), 0, 255);
+        colChroma[cOff + hiBin]!++;
+        colChroma[cOff + loBin]!++;
+        colChromaCounts[col]! += 2;
+      }
+
+      if (colCb && colCr) {
+        const cbBin = clamp(Math.round((cb + 0.5) * 255), 0, 255);
+        const crBin = clamp(Math.round((cr + 0.5) * 255), 0, 255);
+        colCb[cOff + cbBin]!++;
+        colCr[cOff + crBin]!++;
+      }
+
       const satPct = (Math.hypot(cb, cr) / 0.5) * 100;
       satValues[sampleIdx++] = satPct;
       satSum += satPct;
@@ -403,20 +593,51 @@ export const computeScopesFromRgba = (
       vCounts[vk]!++;
       vCbSum[vk]! += cb;
       vCrSum[vk]! += cr;
+
+      if (hlsCounts && hlsXSum && hlsYSum && hlsHueHist) {
+        const [hueUnit, hlsSat] = rgbToHsl(r, g, b);
+        const radAngle = ((RED_ANGLE_BT709_DEG + hueUnit * 360) * Math.PI) / 180;
+        const rad = hlsSat * 0.5;
+        const hx = rad * Math.cos(radAngle);
+        const hy = rad * Math.sin(radAngle);
+        hlsXTotal += hx;
+        hlsYTotal += hy;
+        hlsSatTotal += hlsSat * 100;
+        if (hlsSat >= 0.02) {
+          const hBin = Math.min(11, Math.floor(hueUnit * 12));
+          hlsHueHist[hBin]!++;
+        }
+        const hgx = clamp(Math.floor(((hx + VECTOR_EXTENT) / (2 * VECTOR_EXTENT)) * vectorSize), 0, vectorSize - 1);
+        const hgy = clamp(Math.floor(((VECTOR_EXTENT - hy) / (2 * VECTOR_EXTENT)) * vectorSize), 0, vectorSize - 1);
+        const hgk = hgy * vectorSize + hgx;
+        hlsCounts[hgk]!++;
+        hlsXSum[hgk]! += hx;
+        hlsYSum[hgk]! += hy;
+      }
     }
   }
 
   const waveLuma: Array<ColumnStats | null> = [];
+  const waveChroma: Array<ColumnStats | null> | undefined = colChroma ? [] : undefined;
   const paradeR: Array<ColumnStats | null> = [];
   const paradeG: Array<ColumnStats | null> = [];
   const paradeB: Array<ColumnStats | null> = [];
+  const paradeCb: Array<ColumnStats | null> | undefined = colCb ? [] : undefined;
+  const paradeCr: Array<ColumnStats | null> | undefined = colCr ? [] : undefined;
   for (let col = 0; col < cols; col++) {
     const cnt = colCounts[col]!;
     const off = col * 256;
     waveLuma.push(summarizeColumnBins(colLuma, off, cnt));
+    if (waveChroma && colChroma && colChromaCounts) {
+      waveChroma.push(summarizeColumnBins(colChroma, off, colChromaCounts[col]!));
+    }
     paradeR.push(summarizeColumnBins(colR, off, cnt));
     paradeG.push(summarizeColumnBins(colG, off, cnt));
     paradeB.push(summarizeColumnBins(colB, off, cnt));
+    if (paradeCb && paradeCr && colCb && colCr) {
+      paradeCb.push(summarizeColumnBins(colCb, off, cnt));
+      paradeCr.push(summarizeColumnBins(colCr, off, cnt));
+    }
   }
 
   const hR = summarizeBins(histR, sampleCount, sums[0]!, sumSqs[0]!, below[0]!, above[0]!, mins[0]!, maxs[0]!);
@@ -456,6 +677,81 @@ export const computeScopesFromRgba = (
   satValues.sort();
   const satAt = (q: number) => satValues[clamp(Math.round(q * (sampleCount - 1)), 0, sampleCount - 1)]!;
 
+  const lumaChan = channelLevelFromHistogram(hY);
+  const contrastRatio = round2((srgbByteToLinear(hY.p90) + 0.05) / (srgbByteToLinear(hY.p10) + 0.05));
+  const tonalZones: TonalZones = {
+    shadowsPct: round2((shadowCount / sampleCount) * 100),
+    midtonesPct: round2((midtoneCount / sampleCount) * 100),
+    highlightsPct: round2((highlightCount / sampleCount) * 100),
+    contrastRatio,
+    p10Ire: lumaChan.p10,
+    p90Ire: lumaChan.p90,
+    spreadIre: round2(lumaChan.p90 - lumaChan.p10),
+  };
+
+  const clippingGrid: ClippingGridCell[][] = [];
+  for (let r = 0; r < 3; r++) {
+    const rowCells: ClippingGridCell[] = [];
+    for (let c = 0; c < 3; c++) {
+      const gi = r * 3 + c;
+      const cnt = gridCounts[gi]!;
+      const denom = Math.max(1, cnt);
+      rowCells.push({
+        row: r,
+        col: c,
+        belowBlackPct: cnt > 0 ? round4((gridBelow[gi]! / denom) * 100) : 0,
+        aboveWhitePct: cnt > 0 ? round4((gridAbove[gi]! / denom) * 100) : 0,
+        meanLumaIre: cnt > 0 ? round2((gridLumaSum[gi]! / denom / 255) * 100) : 0,
+        samples: cnt,
+      });
+    }
+    clippingGrid.push(rowCells);
+  }
+
+  let vectorscopeHls: VectorscopeHlsStats | undefined;
+  if (hlsCounts && hlsXSum && hlsYSum && hlsHueHist) {
+    const hlsOccupied: Array<{ idx: number; count: number }> = [];
+    for (let i = 0; i < hlsCounts.length; i++) {
+      const count = hlsCounts[i]!;
+      if (count > 0 && count / sampleCount >= minPeakShare) {
+        hlsOccupied.push({ idx: i, count });
+      }
+    }
+    hlsOccupied.sort((a, b) => b.count - a.count || a.idx - b.idx);
+    const hlsClusters: VectorscopeHlsCluster[] = hlsOccupied.slice(0, peakCount).map(({ idx, count }) => {
+      const x = idx % vectorSize;
+      const y = Math.floor(idx / vectorSize);
+      const cx = hlsXSum[idx]! / count;
+      const cy = hlsYSum[idx]! / count;
+      const deg = angleDeg(cx, cy);
+      const radPct = (Math.hypot(cx, cy) / 0.5) * 100;
+      const hueDeg = ((deg - RED_ANGLE_BT709_DEG) % 360 + 360) % 360;
+      return {
+        x,
+        y,
+        hueDeg: round2(radPct < 0.01 ? 0 : hueDeg),
+        saturationPct: round2(radPct),
+        angleDeg: round2(deg),
+        radius: round2(radPct),
+        share: round4(count / sampleCount),
+        count,
+      };
+    });
+    const meanHx = hlsXTotal / sampleCount;
+    const meanHy = hlsYTotal / sampleCount;
+    const meanAng = angleDeg(meanHx, meanHy);
+    const meanRadPct = (Math.hypot(meanHx, meanHy) / 0.5) * 100;
+    const meanHue = meanRadPct < 0.01 ? 0 : ((meanAng - RED_ANGLE_BT709_DEG) % 360 + 360) % 360;
+    vectorscopeHls = {
+      meanAngleDeg: round2(meanAng),
+      meanHueDeg: round2(meanHue),
+      meanRadius: round2(meanRadPct),
+      meanSaturationPct: round2(hlsSatTotal / sampleCount),
+      peakClusters: hlsClusters,
+      hueHistogram: Array.from(hlsHueHist, (c) => round2((c / sampleCount) * 100)),
+    };
+  }
+
   return {
     dimensions: {
       width,
@@ -466,11 +762,16 @@ export const computeScopesFromRgba = (
     },
     waveform: {
       cols,
+      mode: waveformMode,
+      paradeMode,
       luma: waveLuma,
+      ...(waveChroma ? { chroma: waveChroma } : {}),
       parade: {
         r: paradeR,
         g: paradeG,
         b: paradeB,
+        ...(paradeMode === "rgbWhite" ? { luma: waveLuma } : {}),
+        ...(paradeMode === "yuv" && paradeCb && paradeCr ? { y: waveLuma, cb: paradeCb, cr: paradeCr } : {}),
       },
     },
     histogram: {
@@ -496,16 +797,19 @@ export const computeScopesFromRgba = (
         p95: round2(satAt(0.95)),
       },
     },
+    ...(vectorscopeHls ? { vectorscopeHls } : {}),
     channels: {
       r: channelLevelFromHistogram(hR),
       g: channelLevelFromHistogram(hG),
       b: channelLevelFromHistogram(hB),
-      luma: channelLevelFromHistogram(hY),
+      luma: lumaChan,
     },
     clipping: {
       blackPct: hY.belowBlackPct,
       whitePct: hY.aboveWhitePct,
     },
+    tonalZones,
+    clippingGrid,
   };
 };
 
@@ -583,6 +887,159 @@ export const compareScopes = (ours: ScopesReport, ref: ScopesReport): ScopesComp
       whitePct,
     },
     skinToneDeltaPct,
+    verdict,
+    issues,
+  };
+};
+
+export const computeScopesConsistency = (
+  entries: Array<{ t: number; scopes: ScopesReport }>,
+  cuts: number[] = [],
+): ScopesConsistencyReport => {
+  const sorted = [...entries].sort((a, b) => a.t - b.t);
+  const frames: ScopesConsistencyFrame[] = sorted.map(({ t, scopes }) => ({
+    t: round4(t),
+    lumaMean: scopes.channels.luma.mean,
+    rMean: scopes.channels.r.mean,
+    gMean: scopes.channels.g.mean,
+    bMean: scopes.channels.b.mean,
+    saturationMean: scopes.vectorscope.saturationStats.mean,
+    meanAngleDeg: scopes.vectorscope.meanAngleDeg,
+    cbMean: scopes.vectorscope.cbMean,
+    crMean: scopes.vectorscope.crMean,
+    blackPct: scopes.clipping.blackPct,
+    whitePct: scopes.clipping.whitePct,
+    tonalZones: scopes.tonalZones,
+  }));
+
+  if (frames.length <= 1) {
+    return {
+      frameCount: frames.length,
+      maxLumaDrift: 0,
+      maxRgbDrift: 0,
+      maxSaturationDrift: 0,
+      maxHueDriftDeg: 0,
+      flickerScore: 0,
+      frames,
+      cutJumps: [],
+      verdict: "stable",
+      issues: [],
+    };
+  }
+
+  let minL = Infinity;
+  let maxL = -Infinity;
+  let minR = Infinity;
+  let maxR = -Infinity;
+  let minG = Infinity;
+  let maxG = -Infinity;
+  let minB = Infinity;
+  let maxB = -Infinity;
+  let minSat = Infinity;
+  let maxSat = -Infinity;
+
+  for (const f of frames) {
+    if (f.lumaMean < minL) minL = f.lumaMean;
+    if (f.lumaMean > maxL) maxL = f.lumaMean;
+    if (f.rMean < minR) minR = f.rMean;
+    if (f.rMean > maxR) maxR = f.rMean;
+    if (f.gMean < minG) minG = f.gMean;
+    if (f.gMean > maxG) maxG = f.gMean;
+    if (f.bMean < minB) minB = f.bMean;
+    if (f.bMean > maxB) maxB = f.bMean;
+    if (f.saturationMean < minSat) minSat = f.saturationMean;
+    if (f.saturationMean > maxSat) maxSat = f.saturationMean;
+  }
+
+  const chromaticFrames = frames.filter((f) => f.saturationMean >= 1);
+  let maxHueDriftDeg = 0;
+  for (let i = 0; i < chromaticFrames.length; i++) {
+    for (let j = i + 1; j < chromaticFrames.length; j++) {
+      const diff = Math.abs(shortestAngleDiff(chromaticFrames[i]!.meanAngleDeg, chromaticFrames[j]!.meanAngleDeg));
+      if (diff > maxHueDriftDeg) maxHueDriftDeg = diff;
+    }
+  }
+
+  const lumaDiffs: number[] = [];
+  let absStepSum = 0;
+  let reversalEnergy = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const d = frames[i]!.lumaMean - frames[i - 1]!.lumaMean;
+    lumaDiffs.push(d);
+    absStepSum += Math.abs(d);
+    if (i >= 2) {
+      const prev = lumaDiffs[i - 2]!;
+      if (prev * d < 0) {
+        reversalEnergy += Math.min(Math.abs(prev), Math.abs(d));
+      }
+    }
+  }
+  const meanStep = absStepSum / Math.max(1, lumaDiffs.length);
+  const meanReversal = frames.length >= 3 ? reversalEnergy / (frames.length - 2) : 0;
+  const flickerScore = round2(meanStep + meanReversal);
+
+  const maxLumaDrift = round2(maxL - minL);
+  const maxRgbDrift = round2(Math.max(maxR - minR, maxG - minG, maxB - minB));
+  const maxSaturationDrift = round2(maxSat - minSat);
+  const maxHue = round2(maxHueDriftDeg);
+
+  const cutJumps: ScopesConsistencyCutJump[] = [];
+  const validCuts = [...new Set(cuts.filter((c) => Number.isFinite(c)))].sort((a, b) => a - b);
+  for (const cutAt of validCuts) {
+    let beforeIdx = -1;
+    let afterIdx = -1;
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i]!.t < cutAt - 1e-6) beforeIdx = i;
+      if (afterIdx < 0 && sorted[i]!.t >= cutAt - 1e-6) afterIdx = i;
+    }
+    if (beforeIdx >= 0 && afterIdx >= 0 && beforeIdx !== afterIdx) {
+      const cmp = compareScopes(sorted[afterIdx]!.scopes, sorted[beforeIdx]!.scopes);
+      cutJumps.push({
+        cutAt: round4(cutAt),
+        beforeT: round4(sorted[beforeIdx]!.t),
+        afterT: round4(sorted[afterIdx]!.t),
+        lumaDelta: cmp.lumaDelta,
+        hueDeltaDeg: cmp.hueDeltaDeg,
+        saturationDelta: cmp.saturationDelta,
+        rDelta: cmp.rDelta,
+        gDelta: cmp.gDelta,
+        bDelta: cmp.bDelta,
+        verdict: cmp.verdict,
+        issues: cmp.issues,
+      });
+    }
+  }
+
+  const issues: string[] = [];
+  if (maxLumaDrift > 4) issues.push(`luma drifts ${maxLumaDrift} IRE across sampled frames`);
+  if (maxRgbDrift > 5) issues.push(`RGB channel balance drifts up to ${maxRgbDrift} IRE`);
+  if (maxHue > 10) issues.push(`mean hue shifts up to ${maxHue} deg`);
+  if (maxSaturationDrift > 8) issues.push(`saturation drifts ${maxSaturationDrift}%`);
+  if (flickerScore > 4) issues.push(`temporal flicker score ${flickerScore}`);
+  for (const cj of cutJumps) {
+    if (cj.verdict === "drift" || cj.verdict === "mismatch") {
+      issues.push(`cut at ${cj.cutAt}s shows ${cj.verdict} (luma ${cj.lumaDelta} IRE, hue ${cj.hueDeltaDeg} deg)`);
+    }
+  }
+
+  let verdict: ScopesConsistencyVerdict = "stable";
+  if (flickerScore > 6 && meanReversal > 2) {
+    verdict = "flicker";
+  } else if (maxLumaDrift > 8 || maxHue > 18 || maxRgbDrift > 10 || maxSaturationDrift > 16 || cutJumps.some((c) => c.verdict === "mismatch")) {
+    verdict = "drift";
+  } else if (maxLumaDrift > 2.5 || maxHue > 6 || maxRgbDrift > 3.5 || maxSaturationDrift > 5 || flickerScore > 2 || cutJumps.some((c) => c.verdict === "drift")) {
+    verdict = "minor-drift";
+  }
+
+  return {
+    frameCount: frames.length,
+    maxLumaDrift,
+    maxRgbDrift,
+    maxSaturationDrift,
+    maxHueDriftDeg: maxHue,
+    flickerScore,
+    frames,
+    cutJumps,
     verdict,
     issues,
   };
