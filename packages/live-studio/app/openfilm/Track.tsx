@@ -1,19 +1,50 @@
 import type { OpenFilmItem } from "film-stage/openfilm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+
+import { DURATION } from "../core/filmMeta";
+import { CLEAR_PICKS } from "../core/selection";
 import { S } from "../core/state";
 import { get, say, set } from "../core/store";
 import { FPS, makeSnapper } from "../core/time";
 import { seek, setPlaying } from "../playback/transport";
 import { sized, tone, UI_FONT } from "../timeline/canvas";
+import {
+  ContextSpeedSection,
+  neighborMaxEnd,
+  scaleSpanBySpeed,
+} from "../timeline/ContextSpeedSection";
 import { beginTimelineBlockDrag, marks, timeAt, timelineWheel, view } from "../timeline/timeline";
 import { onShownResize } from "../timeline/visible";
 import { saveOpenFilm, useOpenFilm } from "./state";
+
+type OverlayMenuBase = {
+  id: string;
+  from: number;
+  to: number;
+  maxEnd: number;
+  factor: number;
+};
 
 export function OpenFilmTrack() {
   const doc = useOpenFilm((s) => s.doc),
     selected = useOpenFilm((s) => (s.selection.kind === "none" ? null : s.selection.id));
   const canvas = useRef<HTMLCanvasElement>(null);
+  const hitRef = useRef<((e: { clientX: number; clientY: number }) => OpenFilmItem | null) | null>(
+    null,
+  );
+  const [menuBase, setMenuBase] = useState<OverlayMenuBase | null>(null);
+
   useEffect(() => {
     const c = canvas.current;
     if (!c || !doc.data.items.length) return;
@@ -50,16 +81,21 @@ export function OpenFilmTrack() {
         boxes.push({ item: it, x, y, w: width });
       }
     };
-    const point = (e: PointerEvent) => ({
+    const point = (e: { clientX: number; clientY: number }) => ({
       x: e.clientX - c.getBoundingClientRect().left,
       y: e.clientY - c.getBoundingClientRect().top,
     });
+    const hitBox = (e: { clientX: number; clientY: number }) => {
+      const p = point(e);
+      return [...boxes]
+        .reverse()
+        .find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + 22);
+    };
+    hitRef.current = (e) => hitBox(e)?.item ?? null;
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
       const p = point(e),
-        box = [...boxes]
-          .reverse()
-          .find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + 22);
+        box = hitBox(e);
       setPlaying(false);
       if (!box) {
         seek(Math.max(0, timeAt(p.x, c.clientWidth)));
@@ -111,8 +147,8 @@ export function OpenFilmTrack() {
       gesture = null;
       void saveOpenFilm(draft)
         .then(() => {
-          set({ lib: "openfilm", side: "openfilm" });
           useOpenFilm.setState({ selection: { kind: "item", id } });
+          set({ ...CLEAR_PICKS, side: "speed" });
         })
         .catch((e) => say(e.message));
     };
@@ -134,6 +170,7 @@ export function OpenFilmTrack() {
     draw();
     return () => {
       cancel();
+      hitRef.current = null;
       marks.openfilm = () => {};
       offResize();
       c.removeEventListener("pointerdown", down);
@@ -144,7 +181,25 @@ export function OpenFilmTrack() {
       c.removeEventListener("wheel", timelineWheel);
     };
   }, [doc, selected]);
+
   if (!doc.data.items.length) return null;
+
+  const activeItem = menuBase
+    ? doc.data.items.find((it) => it.id === menuBase.id) ?? null
+    : null;
+
+  const commitOverlayFactor = (factor: number) => {
+    if (!menuBase || !activeItem) return;
+    const clamped = Math.max(0.1, Math.min(10, factor));
+    const scaled = scaleSpanBySpeed(menuBase.from, menuBase.to, clamped, menuBase.maxEnd, 1 / FPS);
+    setMenuBase((prev) => (prev ? { ...prev, factor: clamped } : prev));
+    void saveOpenFilm(
+      doc.data.items.map((it) =>
+        it.id === activeItem.id ? { ...it, from: scaled.from, to: scaled.to } : it,
+      ),
+    ).catch((err) => say(err instanceof Error ? err.message : String(err)));
+  };
+
   return (
     <div className="col-span-2 mt-1 grid grid-cols-subgrid">
       <button
@@ -153,41 +208,104 @@ export function OpenFilmTrack() {
       >
         Overlays
       </button>
-      <canvas
-        ref={canvas}
-        tabIndex={0}
-        aria-label="Overlay layers: click to edit, drag to move, drag either edge to trim"
-        className="focus-visible:ring-ring block w-full touch-none outline-none focus-visible:ring-2"
-        onKeyDown={(e) => {
-          if (!selected) return;
-          if (e.key === "Delete" || e.key === "Backspace") {
-            e.preventDefault();
-            e.stopPropagation();
-            void saveOpenFilm(doc.data.items.filter((it) => it.id !== selected)).catch((err) =>
-              say(err.message),
+      <ContextMenu>
+        <ContextMenuTrigger
+          className="min-w-0"
+          onContextMenu={(e) => {
+            const hitItem = hitRef.current?.(e) ?? null;
+            if (!hitItem) {
+              setMenuBase(null);
+              return;
+            }
+            useOpenFilm.setState({ selection: { kind: "item", id: hitItem.id } });
+            set({ ...CLEAR_PICKS, side: "speed" });
+            const others = doc.data.items.filter(
+              (o) => o.id !== hitItem.id && (o.track ?? 0) === (hitItem.track ?? 0),
             );
-          } else if (
-            (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
-            !e.altKey &&
-            !e.ctrlKey &&
-            !e.metaKey &&
-            !e.shiftKey
-          ) {
-            e.preventDefault();
-            e.stopPropagation();
-            const items = useOpenFilm.getState().doc.data.items;
-            const item = items.find((it) => it.id === selected);
-            if (!item) return;
-            const delta = Math.max(-item.from, (e.key === "ArrowLeft" ? -1 : 1) / FPS);
-            if (delta)
-              void saveOpenFilm(
-                items.map((it) =>
-                  it === item ? { ...it, from: it.from + delta, to: it.to + delta } : it,
-                ),
-              ).catch((err) => say(err.message));
-          }
-        }}
-      />
+            setMenuBase({
+              id: hitItem.id,
+              from: hitItem.from,
+              to: hitItem.to,
+              maxEnd: neighborMaxEnd(
+                hitItem.from,
+                hitItem.to,
+                others,
+                Math.max(DURATION, hitItem.to + 30),
+              ),
+              factor: 1,
+            });
+          }}
+        >
+          <canvas
+            ref={canvas}
+            tabIndex={0}
+            aria-label="Overlay layers: click to edit, drag to move, drag either edge to trim"
+            className="focus-visible:ring-ring block w-full touch-none outline-none focus-visible:ring-2"
+            onKeyDown={(e) => {
+              if (!selected) return;
+              if (e.key === "Delete" || e.key === "Backspace") {
+                e.preventDefault();
+                e.stopPropagation();
+                void saveOpenFilm(doc.data.items.filter((it) => it.id !== selected)).catch((err) =>
+                  say(err.message),
+                );
+              } else if (
+                (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+                !e.altKey &&
+                !e.ctrlKey &&
+                !e.metaKey &&
+                !e.shiftKey
+              ) {
+                e.preventDefault();
+                e.stopPropagation();
+                const items = useOpenFilm.getState().doc.data.items;
+                const item = items.find((it) => it.id === selected);
+                if (!item) return;
+                const delta = Math.max(-item.from, (e.key === "ArrowLeft" ? -1 : 1) / FPS);
+                if (delta)
+                  void saveOpenFilm(
+                    items.map((it) =>
+                      it === item ? { ...it, from: it.from + delta, to: it.to + delta } : it,
+                    ),
+                  ).catch((err) => say(err.message));
+              }
+            }}
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent className="min-w-60">
+          {!menuBase || !activeItem ? (
+            <ContextMenuGroup>
+              <ContextMenuLabel>No overlay here</ContextMenuLabel>
+            </ContextMenuGroup>
+          ) : (
+            <>
+              <ContextMenuGroup>
+                <ContextMenuLabel>{activeItem.asset.split("/").pop() ?? activeItem.asset}</ContextMenuLabel>
+              </ContextMenuGroup>
+              <ContextSpeedSection
+                key={activeItem.id}
+                label="Block speed"
+                value={menuBase.factor}
+                durationPreview={{
+                  from: menuBase.to - menuBase.from,
+                  to: activeItem.to - activeItem.from,
+                }}
+                onCommit={commitOverlayFactor}
+              />
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                onClick={() =>
+                  void saveOpenFilm(doc.data.items.filter((it) => it.id !== activeItem.id)).catch(
+                    (err) => say(err instanceof Error ? err.message : String(err)),
+                  )
+                }
+              >
+                Delete<ContextMenuShortcut>Del</ContextMenuShortcut>
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
     </div>
   );
 }

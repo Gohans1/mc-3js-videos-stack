@@ -2,6 +2,7 @@ import { ArrowRight, CircleSlash, SlidersHorizontal, Trash2 } from "lucide-react
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { hasSpeedCuts, sampleSpeedCurve, smoothSpeedCurve } from "../../src/speed-curve.mjs";
 import { timing, timingClock } from "../../src/timing-state.mjs";
@@ -21,9 +22,11 @@ import {
 import { TabStage } from "../components/Motion";
 import { S } from "../core/state";
 import { useStudio } from "../core/store";
+import { type BatchSpeedMode, SPEED_PRESETS } from "./ContextSpeedSection";
 import { SpeedCurve } from "./SpeedCurve";
 import {
   removeFreeze,
+  scaleShotsSpeed,
   setFreezeDuration,
   setShotsSpeed,
   shotSpeed,
@@ -168,12 +171,15 @@ function TimingSpeedPanel() {
     return S.watch("time", sync);
   }, [hasExplicitShot]);
   const [tab, setTab] = useState<"standard" | "curve" | "velocity" | "camera">("standard");
+  const [batchMode, setBatchMode] = useState<BatchSpeedMode>("set");
+  const [scaleDraft, setScaleDraft] = useState(1);
   const speedPreview = useRef<string | null>(null);
   const speedDoc = {
     snapshot: () => (speedPreview.current = timingDoc.snapshot()),
     restore: (snap: string) => {
       timingDoc.restore(snap);
       speedPreview.current = null;
+      setScaleDraft(1);
     },
   };
   const rawShots = useMemo(() => {
@@ -181,6 +187,12 @@ function TimingSpeedPanel() {
     if (shotPick !== null) return [shotPick];
     return [liveShot];
   }, [shotPick, shotPicks, liveShot]);
+  const rawShotsKey = rawShots.join(",");
+  const [lastShotsKey, setLastShotsKey] = useState(rawShotsKey);
+  if (lastShotsKey !== rawShotsKey) {
+    setLastShotsKey(rawShotsKey);
+    setScaleDraft(1);
+  }
   const shot = rawShots[0] ?? liveShot;
   const speeds = useMemo(
     () => shotSpeedsAt(rawShots, timingRev, shotsRev),
@@ -290,29 +302,99 @@ function TimingSpeedPanel() {
               <Reset
                 label={multiShot ? `Reset speed on ${activeShots.length} shots` : "Reset speed"}
                 disabled={!anySpeed}
-                onClick={() => setShotsSpeed(activeShots, null)}
+                onClick={() => {
+                  setScaleDraft(1);
+                  setShotsSpeed(activeShots, null);
+                }}
               />
             }
           >
-            {mixedRates && (
+            {multiShot && (
+              <Segmented
+                label="Multi-shot speed mode"
+                value={batchMode}
+                onChange={(next) => {
+                  setBatchMode(next);
+                  setScaleDraft(1);
+                }}
+                items={[
+                  { id: "set", title: "Set" },
+                  { id: "scale", title: "Scale ×" },
+                ]}
+              />
+            )}
+            {mixedRates && batchMode === "set" && (
               <p className="text-muted-foreground text-xs">
-                Mixed speeds across {activeShots.length} shots — moving the slider sets all of them.
+                Mixed speeds across {activeShots.length} shots — Set overwrites all; use Scale × to
+                preserve relative pace.
               </p>
             )}
-            <SliderRow
-              label={multiShot ? `Speed (${activeShots.length} shots)` : "Shot speed"}
-              value={rate}
-              min={0.1}
-              max={10}
-              step={0.01}
-              digits={2}
-              unit="×"
-              doc={speedDoc}
-              preview={(v) =>
-                setShotsSpeed(activeShots, { rate: v }, true, speedPreview.current ?? undefined)
-              }
-              save={(v) => setShotsSpeed(activeShots, { rate: v })}
-            />
+            <div className="grid grid-cols-6 gap-1">
+              {SPEED_PRESETS.map((preset) => {
+                const isScale = multiShot && batchMode === "scale";
+                const active = isScale
+                  ? Math.abs(scaleDraft - preset) < 0.01
+                  : !mixedRates && Math.abs(rate - preset) < 0.01;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (isScale) {
+                        scaleShotsSpeed(activeShots, preset);
+                        setScaleDraft(1);
+                      } else {
+                        setShotsSpeed(activeShots, Math.abs(preset - 1) < 1e-4 ? null : { rate: preset });
+                      }
+                    }}
+                    className={cn(
+                      "focus-visible:ring-ring flex h-7 cursor-pointer items-center justify-center rounded-md border text-xs font-medium tabular-nums transition-colors outline-none focus-visible:ring-2",
+                      active
+                        ? "border-primary/50 bg-tint text-primary-text"
+                        : "border-hairline bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                    )}
+                  >
+                    {isScale ? `×${preset}` : `${preset}x`}
+                  </button>
+                );
+              })}
+            </div>
+            {multiShot && batchMode === "scale" ? (
+              <SliderRow
+                label={`Scale speed (${activeShots.length} shots)`}
+                value={scaleDraft}
+                min={0.1}
+                max={10}
+                step={0.01}
+                digits={2}
+                unit="×"
+                doc={speedDoc}
+                preview={(v) => {
+                  setScaleDraft(v);
+                  scaleShotsSpeed(activeShots, v, true, speedPreview.current ?? undefined);
+                }}
+                save={(v) => {
+                  scaleShotsSpeed(activeShots, v);
+                  setScaleDraft(1);
+                }}
+              />
+            ) : (
+              <SliderRow
+                label={multiShot ? `Speed (${activeShots.length} shots)` : "Shot speed"}
+                value={rate}
+                min={0.1}
+                max={10}
+                step={0.01}
+                digits={2}
+                unit="×"
+                doc={speedDoc}
+                preview={(v) =>
+                  setShotsSpeed(activeShots, { rate: v }, true, speedPreview.current ?? undefined)
+                }
+                save={(v) => setShotsSpeed(activeShots, Math.abs(v - 1) < 1e-4 ? null : { rate: v })}
+              />
+            )}
             <FieldRow label={multiShot ? "Total duration" : "Duration"}>
               <span className="text-ui tabular-nums">{totalSource.toFixed(2)}s</span>
               <ArrowRight className="text-muted-foreground mx-2 size-4 flex-1" />

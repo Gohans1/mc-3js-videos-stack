@@ -1,6 +1,6 @@
 import { MAX_FILM_SECONDS } from "../../src/contract-keys";
 import { equalJson } from "../../src/merge-edits.mjs";
-import { narrationLines } from "../../src/narration.ts";
+import { narrationLines, voiceDuckSpans } from "../../src/narration.ts";
 import type { KitCategoryId } from "../../src/sound-kit-classify.d.mts";
 import { mapVoice } from "../../src/timing-data.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
@@ -17,9 +17,14 @@ import { createTimedDoc } from "../core/timed-doc";
 import { lanePick } from "../options/options";
 import { filmFeatures } from "../picture/frame";
 import { pauseForAudition } from "../playback/transport";
+import {
+  type BatchAudioClipInput,
+  type BatchSpeedMode,
+  planBatchAudioRetime,
+} from "../timeline/speed-batch";
 import { marks, refreshVoiceTimes, scheduleTimelineDraw } from "../timeline/timeline";
 import { createAuditionController } from "./audition-controller";
-import { type BeatMarkers, beatMarks } from "./beat-marks";
+import { type BeatMarkers, beatMarks, reverseBeats } from "./beat-marks";
 import { type GainClip } from "./gain";
 import type { Role } from "./hit";
 import type { ReverbSpec, ShotSpace } from "./ir";
@@ -27,7 +32,14 @@ import { computeJCutStart, computeLCutEnd, DEFAULT_JL_CUT_SEC } from "./jlcut";
 import { compareVariants } from "./library-view";
 import { measureFinal } from "./meter";
 import { forgetSounds, rememberFailedAudioRead, replan, setLive } from "./mixer";
-import { type AudioProcessing, retime, retimedLength, sourceRoom, trimSource } from "./retime";
+import {
+  type AudioProcessing,
+  projectedRetimedLength,
+  retime,
+  retimedLength,
+  sourceRoom,
+  trimSource,
+} from "./retime";
 import { prepareSceneTargets, sceneCameraPoseAt, sceneTargetAt } from "./scene-spatial";
 import { type ClipRef, type SoundRevealRequest } from "./slice";
 import type { SpatialSpec } from "./spatial";
@@ -274,7 +286,9 @@ const changed = (_previous?: unknown, isPreview = false) => {
   set({
     soundRev: get().soundRev + 1,
     voiceClips: !!lanes?.narration,
-    ...(clip !== get().clip || clips.length !== selected.length || clips.some((ref, i) => ref !== selected[i])
+    ...(clip !== get().clip ||
+    clips.length !== selected.length ||
+    clips.some((ref, i) => ref !== selected[i])
       ? { clips, clip }
       : {}),
     ...(solo.length !== get().solo.length && { solo }),
@@ -604,7 +618,7 @@ export const loadSound = async (opts?: {
     span,
     voice: () =>
       mapVoice(
-        narrationLines(S.voiceBase, doc.source, seconds(lanes?.narration ?? ""), true),
+        voiceDuckSpans(S.voiceBase, doc.source, seconds, isVoiceAssetName),
         clockForTimeline("voice"),
       ),
     prepareTargets: prepareSceneTargets,
@@ -878,7 +892,8 @@ export type CopiedClip = { list: ClipRef["list"]; x: Bed | OneShot };
 export const pasteClips = (items: CopiedClip[], d: number) => {
   if (!lanes || !items.length) return;
   const outside = items.some(({ x, list }) => {
-    if (list !== "beds") return roundAudioTime(Math.max(0, (x as OneShot).at + d)) > audioSaveEnd(x);
+    if (list !== "beds")
+      return roundAudioTime(Math.max(0, (x as OneShot).at + d)) > audioSaveEnd(x);
     const bed = x as Bed;
     const from = roundAudioTime(Math.max(0, bed.from + d));
     return from + (bed.to - bed.from) > audioSaveEnd(bed);
@@ -1138,6 +1153,126 @@ export const setRate = (c: ClipRef, rate: number) => {
       length = retime(entry, to - from, rate);
     if (c.list === "beds") (entry as Bed).to = from + length;
     else (entry as OneShot).length = length;
+  });
+};
+
+export const setClipsRate = (
+  cs: readonly ClipRef[],
+  value: number,
+  opts: { mode?: BatchSpeedMode; ripple?: boolean } = {},
+): { changed: number; skippedLocked: number; blocked?: string } => {
+  if (!lanes || !cs.length) return { changed: 0, skippedLocked: 0 };
+  const mode = opts.mode ?? "set";
+  const ripple = Boolean(opts.ripple);
+  const keyOfRef = (r: ClipRef) => `${r.list}:${r.i}`;
+  const selectedKeys = new Set(cs.map(keyOfRef));
+  const refByKey = new Map<string, ClipRef>();
+  const allRefs = refs(lanes);
+  const inputs: BatchAudioClipInput[] = [];
+  for (const r of allRefs) {
+    const entry = clipOf(r);
+    if (!entry) continue;
+    const k = keyOfRef(r);
+    const [from, to] = span(r);
+    refByKey.set(k, r);
+    inputs.push({
+      id: k,
+      track: entry.track ?? "",
+      from,
+      to,
+      rate: entry.rate ?? 1,
+      selected: selectedKeys.has(k),
+      locked: locked(r),
+    });
+  }
+  const plan = planBatchAudioRetime(inputs, {
+    mode,
+    value,
+    ripple,
+    lengthOf: (clip, nextRate, nextFrom) => {
+      const ref = refByKey.get(clip.id);
+      const entry = ref ? clipOf(ref) : null;
+      if (!entry) return ((clip.to - clip.from) * clip.rate) / nextRate;
+      return projectedRetimedLength(
+        entry,
+        clip.from,
+        clip.to - clip.from,
+        nextRate,
+        nextFrom,
+        clockOf(entry),
+      );
+    },
+  });
+  if (!plan.ok) {
+    say(plan.reason);
+    return { changed: 0, skippedLocked: plan.skippedLocked, blocked: plan.reason };
+  }
+  if (!plan.changes.length) {
+    if (plan.skippedLocked > 0) {
+      say("Selected audio tracks are locked. Unlock them in the track header to edit");
+    }
+    return { changed: 0, skippedLocked: plan.skippedLocked };
+  }
+  const changeByKey = new Map(plan.changes.map((ch) => [ch.id, ch]));
+  const shiftByKey = new Map(plan.shiftedTrailing.map((sh) => [sh.id, sh.delta]));
+  edit((l) => {
+    for (const [k, ch] of changeByKey) {
+      const ref = refByKey.get(k);
+      if (!ref) continue;
+      const entry = l[ref.list][ref.i];
+      if (!entry) continue;
+      const [oldFrom, oldTo] = spanIn(l, ref);
+      const retimedScalar = retime(entry, oldTo - oldFrom, ch.nextRate);
+      const nextFrom = roundAudioTime(ch.nextFrom);
+      const nextLen = entry.__timing
+        ? roundAudioTime(Math.max(1 / FPS, ch.nextTo - ch.nextFrom))
+        : retimedScalar;
+      if (ref.list === "beds") {
+        const bed = entry as Bed;
+        bed.from = nextFrom;
+        bed.to = roundAudioTime(nextFrom + nextLen);
+      } else {
+        const sfx = entry as OneShot;
+        sfx.at = nextFrom;
+        sfx.length = nextLen;
+      }
+    }
+    for (const [k, delta] of shiftByKey) {
+      const ref = refByKey.get(k);
+      if (!ref) continue;
+      const entry = l[ref.list][ref.i];
+      if (!entry) continue;
+      if (ref.list === "beds") {
+        const bed = entry as Bed;
+        bed.from = roundAudioTime(Math.max(0, bed.from + delta));
+        bed.to = roundAudioTime(Math.max(bed.from + 1 / FPS, bed.to + delta));
+      } else {
+        const sfx = entry as OneShot;
+        sfx.at = roundAudioTime(Math.max(0, sfx.at + delta));
+      }
+    }
+  });
+  return { changed: plan.changes.length, skippedLocked: plan.skippedLocked };
+};
+
+export const setClipsAudioProcessing = (
+  cs: readonly ClipRef[],
+  patch: { changePitch?: boolean; pitch?: number; reverse?: boolean },
+) => {
+  const editable = cs.filter((c) => clipOf(c) && !locked(c));
+  if (!editable.length) return;
+  edit((l) => {
+    for (const c of editable) {
+      const entry = l[c.list][c.i];
+      if (!entry) continue;
+      if (patch.changePitch !== undefined) entry.changePitch = patch.changePitch;
+      if (patch.pitch !== undefined) entry.pitch = patch.pitch;
+      if (patch.reverse !== undefined && Boolean(entry.reverse) !== patch.reverse) {
+        const [from, to] = spanIn(l, c);
+        reverseBeats(entry, to - from);
+        entry.reverse = patch.reverse;
+      }
+    }
   });
 };
 
@@ -1417,9 +1552,7 @@ export const swapSounds = (cs: readonly ClipRef[], name: string): number => {
 
 export const varyFamilyTakes = (cs: readonly ClipRef[], variants: readonly string[]): number => {
   if (variants.length < 2) return 0;
-  const ok = cs
-    .filter((c) => clipOf(c) && !locked(c))
-    .sort((a, b) => span(a)[0] - span(b)[0]);
+  const ok = cs.filter((c) => clipOf(c) && !locked(c)).sort((a, b) => span(a)[0] - span(b)[0]);
   if (!ok.length) return 0;
   const firstCurrent = clipOf(ok[0]!)?.name;
   const startOffset = firstCurrent === variants[0] ? 1 : 0;

@@ -228,6 +228,12 @@ const spotAt = (x: number, y: number, touch: boolean) => {
   }
   return best;
 };
+export const keyAtPointer = (e: { clientX: number; clientY: number }): KeyRef[] => {
+  const c = S.el?.keyrows;
+  if (!c) return [];
+  const r = c.getBoundingClientRect();
+  return spotAt(e.clientX - r.left, e.clientY - r.top, false)?.refs ?? [];
+};
 const keysInBox = (b: { x0: number; x1: number; y0: number; y1: number }) => {
   const r = S.el.keyrows.getBoundingClientRect();
   if (!r.height) return [];

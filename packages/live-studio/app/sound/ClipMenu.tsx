@@ -14,8 +14,13 @@ import { S } from "../core/state";
 import { get, useStudio } from "../core/store";
 import { askPaste, copyAttrs, hasAttrs } from "../timeline/attributes";
 import { copy, cut, hasCopy, paste } from "../timeline/clipboard";
+import {
+  type BatchSpeedMode,
+  ContextSpeedSection,
+} from "../timeline/ContextSpeedSection";
 import { clipAtPointer } from "./lanes";
 import { resolveClipMenuRevealCounts } from "./library-view";
+import { retimedLength } from "./retime";
 import type { ClipRef } from "./slice";
 import {
   allClipsMuted,
@@ -24,6 +29,7 @@ import {
   audibleName,
   clipCutBounds,
   clipOf,
+  clockOf,
   closeGapBeforeClip,
   gapBeforeClip,
   isVoiceAssetName,
@@ -35,6 +41,8 @@ import {
   removeClips,
   revealSoundInAudio,
   setClips,
+  setClipsRate,
+  setRate,
   span,
   splitClips,
   toggleMuteClips,
@@ -42,10 +50,23 @@ import {
 
 export function ClipMenu({ bind }: { bind: Bind }) {
   const picks = useStudio((s) => s.clips),
-    [contextClip, setContextClip] = useState<ClipRef | null>(null);
+    [contextClip, setContextClip] = useState<ClipRef | null>(null),
+    [draftRate, setDraftRate] = useState<number | null>(null),
+    [batchMode, setBatchMode] = useState<BatchSpeedMode>("set"),
+    [ripple, setRipple] = useState(false);
   useStudio((s) => s.soundRev);
   useStudio((s) => s.timingRev);
   const onClip = contextClip !== null;
+  const targetClips = picks.length > 0 ? picks : contextClip ? [contextClip] : [];
+  const editableClips = targetClips.filter((c) => clipOf(c) && !locked(c));
+  const multiClip = targetClips.length > 1;
+  const singleEntry = !multiClip && targetClips[0] ? clipOf(targetClips[0]) : null;
+  const [singleFrom, singleTo] = !multiClip && targetClips[0] ? span(targetClips[0]) : [0, 0];
+  const rates = editableClips.map((c) => clipOf(c)?.rate ?? 1);
+  const firstRate = rates[0] ?? clipOf(contextClip)?.rate ?? 1;
+  const mixedRates = rates.length > 1 && rates.some((r) => Math.abs(r - firstRate) > 0.005);
+  const lockedCount = targetClips.length - editableClips.length;
+
   const contextName = clipOf(contextClip)?.name;
   const canRevealVoice =
     contextClip &&
@@ -84,6 +105,7 @@ export function ClipMenu({ bind }: { bind: Bind }) {
         onContextMenu={(e) => {
           const r = clipAtPointer(e);
           setContextClip(r);
+          setDraftRate(null);
           if (r && !picked(r)) setClips([r]);
         }}
       >
@@ -93,11 +115,58 @@ export function ClipMenu({ bind }: { bind: Bind }) {
           className="block w-full touch-none"
         />
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-56">
+      <ContextMenuContent className="min-w-60">
         {!onClip ? (
           pasteItem
         ) : (
           <>
+            <ContextSpeedSection
+              key={targetClips.map((c) => `${c.list}:${c.i}`).join(",")}
+              label={multiClip ? `Clip speed (${targetClips.length})` : "Clip speed"}
+              value={multiClip && batchMode === "scale" ? 1 : firstRate}
+              mixed={multiClip && mixedRates}
+              mode={multiClip ? batchMode : undefined}
+              onModeChange={multiClip ? setBatchMode : undefined}
+              ripple={multiClip ? ripple : undefined}
+              onRippleChange={multiClip ? setRipple : undefined}
+              disabled={allLocked || editableClips.length === 0}
+              statusNote={
+                allLocked
+                  ? "Track is locked"
+                  : lockedCount > 0
+                    ? `Skipped ${lockedCount} locked clip${lockedCount > 1 ? "s" : ""}`
+                    : undefined
+              }
+              durationPreview={
+                singleEntry
+                  ? {
+                      from: singleTo - singleFrom,
+                      to:
+                        draftRate !== null
+                          ? retimedLength(
+                              singleEntry,
+                              singleTo - singleFrom,
+                              draftRate,
+                              singleFrom,
+                              clockOf(singleEntry),
+                            )
+                          : undefined,
+                    }
+                  : null
+              }
+              onPreview={(v) => setDraftRate(v)}
+              onCancel={() => setDraftRate(null)}
+              onCommit={(v) => {
+                setDraftRate(null);
+                if (!editableClips.length) return;
+                if (multiClip) {
+                  setClipsRate(editableClips, v, { mode: batchMode, ripple });
+                } else {
+                  setRate(editableClips[0]!, v);
+                }
+              }}
+            />
+            <ContextMenuSeparator />
             <ContextMenuItem onClick={copy}>
               Copy<ContextMenuShortcut>Ctrl+C</ContextMenuShortcut>
             </ContextMenuItem>

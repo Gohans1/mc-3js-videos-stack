@@ -192,6 +192,12 @@ const hit = (x: number, y: number, touch: boolean) => {
     ) ?? null
   );
 };
+export const textAtPointer = (e: { clientX: number; clientY: number }): number => {
+  const c = S.el?.textrow;
+  if (!c) return -1;
+  const r = c.getBoundingClientRect();
+  return hit(e.clientX - r.left, e.clientY - r.top, false)?.i ?? -1;
+};
 const itemsInBox = (m: { x0: number; x1: number; y0: number; y1: number }) => {
   const r = boxRect(S.el.textrow);
   if (!r.height) return [];

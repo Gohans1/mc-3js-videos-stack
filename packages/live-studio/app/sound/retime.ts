@@ -35,6 +35,24 @@ export const retimedLength = (
   return clock.outputAt(from + (meta.duration * (meta.source.rate ?? 1)) / rate, "before") - at;
 };
 
+export const projectedRetimedLength = (
+  c: AudioProcessing,
+  currentFrom: number,
+  length: number,
+  rate: number,
+  nextFrom: number,
+  clock: TimingClock,
+) => {
+  const meta = c.__timing;
+  if (!meta) return (length * (c.rate ?? 1)) / rate;
+  const moved = Math.abs(nextFrom - currentFrom) > 1e-6;
+  const from = moved
+    ? clock.sourceAt(nextFrom, "after")
+    : (meta.source.from ?? meta.source.at ?? clock.sourceAt(nextFrom, "after"));
+  const sourceDur = (meta.duration * (meta.source.rate ?? 1)) / rate;
+  return Math.max(0, clock.outputAt(from + sourceDur, "before") - nextFrom);
+};
+
 export const sourceTime = (c: AudioProcessing & { start?: number }, length: number, u: number) =>
   (c.start ?? 0) + (c.reverse ? length - u : u) * (c.rate ?? 1);
 

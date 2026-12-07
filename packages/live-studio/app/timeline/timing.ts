@@ -39,6 +39,7 @@ import { S } from "../core/state";
 import { get, say, set, setPref } from "../core/store";
 import { refreshTimedDocs } from "../core/timed-doc";
 import { seek, setPlaying } from "../playback/transport";
+import { scaleSpeedValue } from "./speed-batch";
 import { refreshTimes } from "./timeline";
 
 const sameVelocity = (a: ReturnType<typeof velocityAt>, b: ReturnType<typeof velocityAt>) =>
@@ -212,6 +213,39 @@ export const setShotSpeed = (
   preview = false,
   fromSnapshot?: string,
 ) => setShotsSpeed([i], speed, preview, fromSnapshot);
+
+export const scaleShotsSpeed = (
+  shots: readonly number[],
+  factor: number,
+  preview = false,
+  fromSnapshot?: string,
+) => {
+  if (cameraTimingLocked(preview)) return;
+  const ranges = [...new Set(shots)]
+    .sort((a, b) => a - b)
+    .map((i) => sourceShot(i))
+    .filter(([from, to]) => to > from);
+  if (!ranges.length) return;
+  changeTiming(
+    (data) => {
+      for (const [from, to] of ranges) {
+        const effect = data.speeds?.find((s) => s.from <= from && s.to >= to);
+        const current = effect ? speedRange(effect, from, to) : undefined;
+        const next = scaleSpeedValue(current, factor) as { rate: number } | SpeedCurveValue | null;
+        data.speeds = replaceSpeed(
+          data.speeds ?? [],
+          from,
+          to,
+          next ? structuredClone(next) : null,
+        );
+        data.velocity = withoutVelocity(data.velocity, from, to);
+      }
+    },
+    preview,
+    get().linkage,
+    fromSnapshot,
+  );
+};
 
 const withoutVelocity = (values: Velocity[] = [], from: number, to: number) =>
   values.flatMap((v) =>

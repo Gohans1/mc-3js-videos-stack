@@ -338,6 +338,7 @@ export const selectTarget = (target: SceneTarget | null, additive = false) => {
         ? before.filter((r) => !sameKey(r, ref))
         : [...before, ref]
       : [ref],
+    files[row.f]?.edit === S.tools?.placed?.key ? "objects" : "keys",
   );
 };
 let observedCanvas: HTMLCanvasElement | null = null;

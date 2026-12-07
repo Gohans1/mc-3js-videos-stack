@@ -7,7 +7,7 @@ import { clockForTimeline } from "../../src/timing-state.mjs";
 import { lightEdit } from "../activity/activity";
 import { together } from "../core/doc";
 import { getFile, prefetchFile } from "../core/net";
-import { transitionSelection } from "../core/selection";
+import { type Side, transitionSelection } from "../core/selection";
 import { S } from "../core/state";
 import { stored } from "../core/storage";
 import { get, invalidatePictures, say, set } from "../core/store";
@@ -305,7 +305,7 @@ export const loadKeys = async (which?: number) => {
   set({ keyFiles: files.map((x) => x.file) });
 };
 
-export const pickKeys = (refs: KeyRef[]) => {
+export const pickKeys = (refs: KeyRef[], side?: Side) => {
   const p = S.tools?.placed,
     pf = p ? files.findIndex((x) => x.edit === p.key) : -1;
   const own =
@@ -316,7 +316,7 @@ export const pickKeys = (refs: KeyRef[]) => {
     );
   set(
     transitionSelection(
-      { kind: "keys", refs, ownObject: own ? refs[0].path[0] : null },
+      { kind: "keys", refs, ownObject: own ? refs[0].path[0] : null, ...(side ? { side } : {}) },
       get().side,
     ),
   );

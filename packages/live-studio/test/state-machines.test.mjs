@@ -35,19 +35,19 @@ const DIRTY_SELECTION = {
 const applyPick = (state, action) => ({ ...state, ...transitionSelection(action, state.side) });
 
 describe("transitionSelection", () => {
-  test("shot clears competing tracks and defaults side to cam", () => {
+  test("shot clears competing tracks and defaults side to speed", () => {
     assert.deepEqual(applyPick(DIRTY_SELECTION, { kind: "shot", index: 4 }), {
       ...CLEAR_PICKS,
       shotPick: 4,
-      side: "cam",
+      side: "speed",
     });
   });
 
-  test("shot preserves speed, anim, and adjust inspector tabs or applies explicit side override", () => {
-    for (const keptSide of ["speed", "anim", "adjust"]) {
+  test("shot defaults to speed unless explicit side override is passed", () => {
+    for (const prevSide of ["speed", "anim", "adjust"]) {
       assert.deepEqual(
-        applyPick({ ...DIRTY_SELECTION, side: keptSide }, { kind: "shot", index: 3 }),
-        { ...CLEAR_PICKS, shotPick: 3, side: keptSide },
+        applyPick({ ...DIRTY_SELECTION, side: prevSide }, { kind: "shot", index: 3 }),
+        { ...CLEAR_PICKS, shotPick: 3, side: "speed" },
       );
     }
     assert.deepEqual(
@@ -90,7 +90,7 @@ describe("transitionSelection", () => {
     });
   });
 
-  test("across sets singular clip and camKey for single-item box picks and exits transition", () => {
+  test("across sets singular clip and camKey for single-item box picks and routes to speed", () => {
     const oneClip = { list: "sfx", i: 2 };
     const single = applyPick(
       { ...DIRTY_SELECTION, side: "transition" },
@@ -104,7 +104,7 @@ describe("transitionSelection", () => {
         clips: [oneClip],
       },
     );
-    assert.equal(single.side, "cam");
+    assert.equal(single.side, "speed");
     assert.deepEqual(single.clips, [oneClip]);
     assert.deepEqual(single.clip, oneClip);
     assert.equal(single.camKey, 3);
@@ -134,14 +134,14 @@ describe("transitionSelection", () => {
     assert.deepEqual(toggleShotPick([2, 2], 2), []);
   });
 
-  test("camKeys with multi-selected shots preserves speed, anim, adjust, and light tabs", () => {
-    for (const keptSide of ["speed", "anim", "adjust", "light"]) {
+  test("camKeys with multi-selected shots defaults side to speed", () => {
+    for (const prevSide of ["speed", "anim", "adjust", "light"]) {
       assert.deepEqual(
         applyPick(
-          { ...DIRTY_SELECTION, side: keptSide },
+          { ...DIRTY_SELECTION, side: prevSide },
           { kind: "camKeys", indices: [], shots: [0, 1, 2] },
         ),
-        { ...CLEAR_PICKS, shotPicks: [0, 1, 2], side: keptSide },
+        { ...CLEAR_PICKS, shotPicks: [0, 1, 2], side: "speed" },
       );
     }
   });
@@ -244,58 +244,67 @@ describe("transitionSelection", () => {
     );
   });
 
-  test("clips preserves voiceChanger and audioSpeed for a single clip and resets to sound for multi-clip", () => {
+  test("clips routes both single and multi-clip selections to audioSpeed", () => {
     const c0 = { list: "sfx", i: 0 },
       c1 = { list: "sfx", i: 1 };
-    for (const sub of ["voiceChanger", "audioSpeed"]) {
+    for (const prevSide of ["voiceChanger", "audioSpeed", "sound"]) {
       assert.deepEqual(
-        applyPick({ ...DIRTY_SELECTION, side: sub }, { kind: "clips", clips: [c0] }),
-        { ...CLEAR_PICKS, clips: [c0], clip: c0, side: sub },
+        applyPick({ ...DIRTY_SELECTION, side: prevSide }, { kind: "clips", clips: [c0] }),
+        { ...CLEAR_PICKS, clips: [c0], clip: c0, side: "audioSpeed" },
       );
       assert.deepEqual(
-        applyPick({ ...DIRTY_SELECTION, side: sub }, { kind: "clips", clips: [c0, c1] }),
-        { ...CLEAR_PICKS, clips: [c0, c1], clip: null, side: "sound" },
+        applyPick({ ...DIRTY_SELECTION, side: prevSide }, { kind: "clips", clips: [c0, c1] }),
+        { ...CLEAR_PICKS, clips: [c0, c1], clip: null, side: "audioSpeed" },
       );
     }
   });
 
-  test("layers routes side to adjust and clears competing tracks", () => {
+  test("layers routes side to speed and clears competing tracks", () => {
     assert.deepEqual(applyPick(DIRTY_SELECTION, { kind: "layers", ids: ["adj-1"] }), {
       ...CLEAR_PICKS,
       layerPicks: ["adj-1"],
-      side: "adjust",
+      side: "speed",
     });
   });
 
-  test("text preserves textAnim sub-tab or routes to text", () => {
+  test("text routes side to speed", () => {
     assert.deepEqual(
       applyPick({ ...DIRTY_SELECTION, side: "textAnim" }, { kind: "text", indices: [2] }),
-      { ...CLEAR_PICKS, textPicks: [2], side: "textAnim" },
+      { ...CLEAR_PICKS, textPicks: [2], side: "speed" },
     );
     assert.deepEqual(applyPick(DIRTY_SELECTION, { kind: "text", indices: [2] }), {
       ...CLEAR_PICKS,
       textPicks: [2],
-      side: "text",
+      side: "speed",
     });
   });
 
-  test("keys routes placed object keys to objects tab and generic key rows to keys tab", () => {
+  test("keys routes to speed by default and honors explicit side override", () => {
     const keyRef = { f: 0, path: ["lamp", "keys"], i: 1 };
     assert.deepEqual(
       applyPick(DIRTY_SELECTION, { kind: "keys", refs: [keyRef], ownObject: "lamp" }),
-      { ...CLEAR_PICKS, keyPicks: [keyRef], object: "lamp", side: "objects" },
+      { ...CLEAR_PICKS, keyPicks: [keyRef], object: "lamp", side: "speed" },
     );
     assert.deepEqual(
       applyPick(DIRTY_SELECTION, { kind: "keys", refs: [keyRef], ownObject: null }),
-      { ...CLEAR_PICKS, keyPicks: [keyRef], object: null, side: "keys" },
+      { ...CLEAR_PICKS, keyPicks: [keyRef], object: null, side: "speed" },
+    );
+    assert.deepEqual(
+      applyPick(DIRTY_SELECTION, {
+        kind: "keys",
+        refs: [keyRef],
+        ownObject: "lamp",
+        side: "objects",
+      }),
+      { ...CLEAR_PICKS, keyPicks: [keyRef], object: "lamp", side: "objects" },
     );
   });
 
-  test("object routes side to objects", () => {
+  test("object routes side to speed", () => {
     assert.deepEqual(applyPick(DIRTY_SELECTION, { kind: "object", name: "chest" }), {
       ...CLEAR_PICKS,
       object: "chest",
-      side: "objects",
+      side: "speed",
     });
   });
 
@@ -307,11 +316,11 @@ describe("transitionSelection", () => {
     });
   });
 
-  test("camKey clears cross-track picks and preserves speed or routes to cam", () => {
+  test("camKey clears cross-track picks and routes side to speed", () => {
     assert.deepEqual(applyPick(DIRTY_SELECTION, { kind: "camKey", index: 2 }), {
       ...CLEAR_PICKS,
       camKey: 2,
-      side: "cam",
+      side: "speed",
     });
     assert.deepEqual(
       applyPick({ ...DIRTY_SELECTION, side: "speed" }, { kind: "camKey", index: 2 }),

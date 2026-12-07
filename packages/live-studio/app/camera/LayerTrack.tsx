@@ -1,7 +1,17 @@
 import { Eye, EyeOff, Lock, LockOpen, SlidersHorizontal } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type MutableRefObject, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Toggle } from "@/components/ui/toggle";
 
 import { useActivity, useLit } from "../activity/activity";
@@ -16,6 +26,12 @@ import { seek, setPlaying } from "../playback/transport";
 import { allClips, beatTimes, span } from "../sound/sound";
 import { type Along, alongWith, inBox, pickAcross, picked } from "../timeline/across";
 import { sized, tone, UI_FONT } from "../timeline/canvas";
+import { ContextSpeedSection } from "../timeline/ContextSpeedSection";
+import {
+  applyLayerBatchSpeed,
+  type LayerSpanBaseline,
+  neighborMaxEnd,
+} from "../timeline/speed-batch";
 import { boxEnd, boxMove, boxStart } from "../timeline/rowbox";
 import { snapLine } from "../timeline/snapline";
 import {
@@ -38,6 +54,7 @@ import {
   layersDoc,
   layerTrack,
   pickLayers,
+  removeLayers,
   shiftLayers,
   splitLayers,
 } from "./layers";
@@ -70,7 +87,10 @@ type Gesture =
       snap: ReturnType<typeof makeSnapper>;
     };
 
-function attach(canvas: HTMLCanvasElement) {
+function attach(
+  canvas: HTMLCanvasElement,
+  hitRef: MutableRefObject<((e: { clientX: number; clientY: number }) => string | null) | null>,
+) {
   let boxes: Box[] = [],
     gesture: Gesture = { kind: "idle" };
   const draw = () => {
@@ -328,6 +348,10 @@ function attach(canvas: HTMLCanvasElement) {
   };
   const wheel = (e: WheelEvent) => timelineWheel(e);
   marks.layers = draw;
+  hitRef.current = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return hit(e.clientX - r.left, e.clientY - r.top)?.id ?? null;
+  };
   inBox.layers = (r) => {
     const c = canvas.getBoundingClientRect();
     return boxes
@@ -353,6 +377,7 @@ function attach(canvas: HTMLCanvasElement) {
     end(undefined, true);
     stopActivity();
     stopResize();
+    hitRef.current = null;
     marks.layers = () => {};
     inBox.layers = () => [];
     canvas.removeEventListener("pointerdown", down);
@@ -365,13 +390,71 @@ function attach(canvas: HTMLCanvasElement) {
   };
 }
 
+type LayerMenuBase = {
+  entries: LayerSpanBaseline[];
+  factor: number;
+};
+
 export function LayerTrack() {
   const ref = useRef<HTMLCanvasElement>(null),
-    enabled = useStudio((s) => s.layers);
+    hitRef = useRef<((e: { clientX: number; clientY: number }) => string | null) | null>(null),
+    previewSnapRef = useRef<string | null>(null),
+    preDragFactorRef = useRef(1),
+    enabled = useStudio((s) => s.layers),
+    layerPicks = useStudio((s) => s.layerPicks);
+  const [menuBase, setMenuBase] = useState<LayerMenuBase | null>(null);
+  const [ripple, setRipple] = useState(false);
   useStudio((s) => s.layersRev);
   const lit = useLit("tab:adjust"),
     lights = useActivity((state) => state.lit);
-  useEffect(() => attach(ref.current!), []);
+  useEffect(() => attach(ref.current!, hitRef), []);
+
+  const items = layerItems();
+  const entries = menuBase?.entries ?? [];
+  const editable = entries.filter((e) => !layerLocked(e.id));
+  const multi = entries.length > 1;
+  const firstEntry = entries[0];
+  const firstItem = firstEntry ? items.find((it) => it.id === firstEntry.id) : undefined;
+  const allLocked = entries.length > 0 && editable.length === 0;
+  const canSplit = entries.some((e) => {
+    const it = items.find((x) => x.id === e.id);
+    return it && !layerLocked(it.id) && S.t > it.from + 1 / FPS && S.t < it.to - 1 / FPS;
+  });
+
+  const clearPreview = (restoreFactor = false) => {
+    if (previewSnapRef.current !== null) {
+      layersDoc.restore(previewSnapRef.current);
+      previewSnapRef.current = null;
+      if (restoreFactor) {
+        setMenuBase((prev) => (prev ? { ...prev, factor: preDragFactorRef.current } : prev));
+      }
+    }
+  };
+
+  const applyFactor = (factor: number, livePreview: boolean) => {
+    if (!editable.length) return;
+    const clamped = Math.max(0.1, Math.min(10, factor));
+    const mutate = (f: { items: ReturnType<typeof layerItems> }) =>
+      applyLayerBatchSpeed(f.items, editable, clamped, {
+        ripple: multi && ripple,
+        timelineEnd: DURATION,
+        minLen: 1 / FPS,
+      });
+    if (livePreview) {
+      if (previewSnapRef.current === null) {
+        previewSnapRef.current = layersDoc.snapshot();
+        preDragFactorRef.current = menuBase?.factor ?? 1;
+      }
+      layersDoc.restore(previewSnapRef.current);
+      layersDoc.preview(mutate);
+      setMenuBase((prev) => (prev ? { ...prev, factor: clamped } : prev));
+      return;
+    }
+    clearPreview();
+    layersDoc.edit(mutate);
+    setMenuBase((prev) => (prev ? { ...prev, factor: clamped } : prev));
+  };
+
   return (
     <div className={`col-span-2 grid grid-cols-subgrid ${enabled ? "" : "hidden"}`}>
       <ul
@@ -436,24 +519,124 @@ export function LayerTrack() {
           );
         })}
       </ul>
-      <canvas
-        ref={ref}
-        data-timeline-row
-        aria-label="Adjustment layers: select, move or trim a shared grade"
-        className="block h-7 w-full touch-none"
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes("application/x-studio-adjustment")) {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (!open) clearPreview();
         }}
-        onDrop={(e) => {
-          if (!e.dataTransfer.types.includes("application/x-studio-adjustment")) return;
-          e.preventDefault();
-          const r = e.currentTarget.getBoundingClientRect();
-          addLayer(Math.max(0, timeAt(e.clientX - r.left, r.width)));
-        }}
-      />
+      >
+        <ContextMenuTrigger
+          className="min-w-0"
+          onContextMenu={(e) => {
+            clearPreview();
+            const id = hitRef.current?.(e) ?? null;
+            if (!id) {
+              setMenuBase(null);
+              return;
+            }
+            const already = get().layerPicks.includes(id);
+            if (!already) pickLayers([id]);
+            const targetIds = already ? get().layerPicks : [id];
+            const pickedSet = new Set(targetIds);
+            const all = layerItems();
+            const captured = targetIds.flatMap((tid) => {
+              const it = all.find((x) => x.id === tid);
+              if (!it) return [];
+              const others = all.filter((o) => !pickedSet.has(o.id) && o.track === it.track);
+              return [
+                {
+                  id: it.id,
+                  from: it.from,
+                  to: it.to,
+                  maxEnd: neighborMaxEnd(it.from, it.to, others, DURATION),
+                },
+              ];
+            });
+            setMenuBase({ entries: captured, factor: 1 });
+          }}
+        >
+          <canvas
+            ref={ref}
+            data-timeline-row
+            aria-label="Adjustment layers: select, move or trim a shared grade"
+            className="block h-7 w-full touch-none"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("application/x-studio-adjustment")) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+              }
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes("application/x-studio-adjustment")) return;
+              e.preventDefault();
+              const r = e.currentTarget.getBoundingClientRect();
+              addLayer(Math.max(0, timeAt(e.clientX - r.left, r.width)));
+            }}
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent className="min-w-60">
+          {!firstEntry || !firstItem ? (
+            <ContextMenuGroup>
+              <ContextMenuLabel>No adjustment layer here</ContextMenuLabel>
+            </ContextMenuGroup>
+          ) : (
+            <>
+              <ContextMenuGroup>
+                <ContextMenuLabel>
+                  {multi ? `${entries.length} adjustment layers` : firstItem.name}
+                </ContextMenuLabel>
+              </ContextMenuGroup>
+              <ContextSpeedSection
+                key={entries.map((e) => e.id).join(",")}
+                label={multi ? `Block speed (${entries.length})` : "Block speed"}
+                value={menuBase?.factor ?? 1}
+                ripple={multi ? ripple : undefined}
+                onRippleChange={multi ? setRipple : undefined}
+                disabled={allLocked}
+                statusNote={allLocked ? "Adjustment track is locked" : undefined}
+                statusAction={
+                  allLocked
+                    ? {
+                        label: `Unlock Adjustment ${firstItem.track + 1}`,
+                        onClick: () =>
+                          layersDoc.edit((f) => {
+                            f.tracks ??= {};
+                            f.tracks[firstItem.track] = {
+                              ...layerTrack(firstItem.track),
+                              lock: undefined,
+                            };
+                          }),
+                      }
+                    : undefined
+                }
+                durationPreview={
+                  !multi
+                    ? {
+                        from: firstEntry.to - firstEntry.from,
+                        to: firstItem.to - firstItem.from,
+                      }
+                    : null
+                }
+                onPreview={(v) => applyFactor(v, true)}
+                onCancel={() => clearPreview(true)}
+                onCommit={(v) => applyFactor(v, false)}
+              />
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                disabled={!canSplit}
+                onClick={() => splitLayers(layerPicks.length ? layerPicks : [firstEntry.id])}
+              >
+                Split at playhead<ContextMenuShortcut>Ctrl+B</ContextMenuShortcut>
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={allLocked}
+                onClick={() => removeLayers(layerPicks.length ? layerPicks : [firstEntry.id])}
+              >
+                Delete<ContextMenuShortcut>Del</ContextMenuShortcut>
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
     </div>
   );
 }

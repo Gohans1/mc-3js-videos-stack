@@ -1,26 +1,46 @@
 import { Lock, LockOpen } from "lucide-react";
-import { memo, useLayoutEffect } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 
+import { timing as timingData, timingClock } from "../../src/timing-state.mjs";
+import { freezesOf } from "../../src/timing.mjs";
 import { useLitAny } from "../activity/activity";
+import { shotSpan } from "../camera/anim";
 import { setCameraTrackLocked } from "../camera/cam";
 import { CameraTrack } from "../camera/CameraTrack";
 import { LayerTrack } from "../camera/LayerTrack";
 import { Splitter, useStoredSize } from "../components/Splitter";
 import { sanitizeStoredSize } from "../components/splitter-layout";
+import { shotIndex } from "../core/film";
+import { DURATION, SHOTS_OUT } from "../core/filmMeta";
 import type { Bind } from "../core/state";
+import { S } from "../core/state";
 import { useStudio } from "../core/store";
 import { KeyHeads } from "../keys/KeyHeads";
+import { KeyTrackMenu } from "../keys/KeyTrackMenu";
 import { OpenFilmTrack } from "../openfilm/Track";
+import { seek } from "../playback/transport";
 import { AudioMeter } from "../sound/AudioMeter";
 import { ClipMenu } from "../sound/ClipMenu";
 import { TrackHeads } from "../sound/TrackHeads";
 import { TextHeads } from "../text/TextHeads";
+import { TextTrackMenu } from "../text/TextTrackMenu";
+import { ContextSpeedSection } from "./ContextSpeedSection";
 import { ROW_MAX, ROW_MIN, rowLayout, RULER_H, setRowLayout } from "./rows";
-import { drawTimelines, invalidateRects } from "./timeline";
+import { drawTimelines, invalidateRects, timeAt } from "./timeline";
 import { TimelineBar } from "./TimelineBar";
+import { setShotsSpeed, shotSpeed, sourceShot, timingDoc } from "./timing";
 
 const clampRowHeight = (v: number | null, min: number, max: number) => {
   const s = sanitizeStoredSize(v, min, false);
@@ -32,8 +52,13 @@ export const TimelinePanel = memo(function TimelinePanel({ bind }: { bind: Bind 
     layers = useStudio((s) => s.layers),
     text = useStudio((s) => s.text),
     cam = useStudio((s) => s.cam),
+    timing = useStudio((s) => s.timing),
     cameraTrackLocked = useStudio((s) => s.cameraTrackLocked),
     keys = useStudio((s) => !!s.keyFiles?.length);
+  useStudio((s) => s.timingRev);
+  const [detailShot, setDetailShot] = useState(-1);
+  const [detailDraftRate, setDetailDraftRate] = useState<number | null>(null);
+  const detailPreviewSnap = useRef<string | null>(null);
   const cameraLit = useLitAny(["tab:cam", "tab:speed", "tab:transition"]);
   const voiceClips = useStudio((s) => s.voiceClips);
   const [rawShotsH, setShotsH] = useStoredSize("studio.row.shots"),
@@ -89,6 +114,32 @@ export const TimelinePanel = memo(function TimelinePanel({ bind }: { bind: Bind 
       max: ROW_MAX.action,
     },
   ];
+  const clearDetailPreview = () => {
+    setDetailDraftRate(null);
+    if (detailPreviewSnap.current !== null) {
+      timingDoc.restore(detailPreviewSnap.current);
+      detailPreviewSnap.current = null;
+    }
+  };
+  const detailShotSpeed = detailShot >= 0 ? shotSpeed(detailShot) : undefined;
+  const detailShotRate = detailShotSpeed?.rate ?? 1;
+  const detailShotHasCurve = Boolean(detailShotSpeed?.curve);
+  const [detailSrcFrom, detailSrcTo] = detailShot >= 0 ? sourceShot(detailShot) : [0, 0];
+  const detailOutLen =
+    detailSrcTo > detailSrcFrom
+      ? timingClock.outputAt(detailSrcTo, "before") - timingClock.outputAt(detailSrcFrom)
+      : 0;
+  const detailShotHeld =
+    detailSrcTo > detailSrcFrom
+      ? freezesOf(timingData).reduce(
+          (sum, f) =>
+            sum +
+            (!f.blank && f.at > detailSrcFrom && f.at < detailSrcTo
+              ? f.duration + (f.padBefore ?? 0) + (f.padAfter ?? 0)
+              : 0),
+          0,
+        )
+      : 0;
   return (
     <div
       ref={bind("timeline")}
@@ -172,31 +223,111 @@ export const TimelinePanel = memo(function TimelinePanel({ bind }: { bind: Bind 
                 </div>
               ))}
             </div>
-            <canvas
-              ref={bind("detail")}
-              title={`${voiceClips ? "Action" : "Voice and action"}: click to move the playhead there, drag to select, Ctrl+scroll to zoom`}
-              aria-label={`${voiceClips ? "Action row" : "Voice and action rows"}: click to move the playhead there, drag the playhead line to scrub, Ctrl+scroll to zoom`}
-              style={{ "--h": `${L.height}px` }}
-              className="block h-(--h) w-full touch-none"
-            />
+            <ContextMenu
+              onOpenChange={(open) => {
+                if (!open) clearDetailPreview();
+              }}
+            >
+              <ContextMenuTrigger
+                className="min-w-0"
+                onContextMenu={(e) => {
+                  clearDetailPreview();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const t = r.width ? timeAt(e.clientX - r.left, r.width) : 0;
+                  const s = SHOTS_OUT.length
+                    ? shotIndex(Math.max(0, Math.min(DURATION, t)))
+                    : -1;
+                  setDetailShot(s);
+                }}
+              >
+                <canvas
+                  ref={bind("detail")}
+                  title={`${voiceClips ? "Action" : "Voice and action"}: click to move the playhead there, drag to select, Ctrl+scroll to zoom`}
+                  aria-label={`${voiceClips ? "Action row" : "Voice and action rows"}: click to move the playhead there, drag the playhead line to scrub, Ctrl+scroll to zoom`}
+                  style={{ "--h": `${L.height}px` }}
+                  className="block h-(--h) w-full touch-none"
+                />
+              </ContextMenuTrigger>
+              <ContextMenuContent className="min-w-60">
+                {detailShot < 0 || !SHOTS_OUT[detailShot] ? (
+                  <ContextMenuGroup>
+                    <ContextMenuLabel>No shot here</ContextMenuLabel>
+                  </ContextMenuGroup>
+                ) : (
+                  <>
+                    <ContextMenuGroup>
+                      <ContextMenuLabel>
+                        Shot {detailShot}
+                        {S.comments[detailShot] ? ` · ${S.comments[detailShot]}` : ""}
+                      </ContextMenuLabel>
+                    </ContextMenuGroup>
+                    <ContextSpeedSection
+                      key={`detail:${detailShot}`}
+                      label="Shot speed"
+                      value={detailShotRate}
+                      badge={detailShotHasCurve ? "Curve" : undefined}
+                      disabled={cameraTrackLocked || !timing}
+                      statusNote={
+                        cameraTrackLocked
+                          ? "Camera track is locked"
+                          : !timing
+                            ? "Enable film timing to change shot speed"
+                            : detailShotHasCurve
+                              ? "Curve active — changing sets constant speed"
+                              : undefined
+                      }
+                      statusAction={
+                        cameraTrackLocked
+                          ? {
+                              label: "Unlock Camera track",
+                              onClick: () => setCameraTrackLocked(false),
+                            }
+                          : undefined
+                      }
+                      durationPreview={
+                        timing && detailSrcTo > detailSrcFrom
+                          ? {
+                              from: detailOutLen,
+                              to:
+                                detailDraftRate !== null
+                                  ? (detailSrcTo - detailSrcFrom) / detailDraftRate + detailShotHeld
+                                  : undefined,
+                            }
+                          : null
+                      }
+                      onPreview={(v) => {
+                        setDetailDraftRate(v);
+                        if (detailPreviewSnap.current === null)
+                          detailPreviewSnap.current = timingDoc.snapshot();
+                        setShotsSpeed([detailShot], { rate: v }, true, detailPreviewSnap.current);
+                      }}
+                      onCancel={clearDetailPreview}
+                      onCommit={(v) => {
+                        clearDetailPreview();
+                        setShotsSpeed(
+                          [detailShot],
+                          Math.abs(v - 1) < 1e-4 ? null : { rate: v },
+                        );
+                      }}
+                    />
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onClick={() => seek(shotSpan(detailShot)[0])}>
+                      Go to shot start
+                    </ContextMenuItem>
+                  </>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
           </div>
           <LayerTrack />
           <OpenFilmTrack />
           <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !text && "hidden")}>
             <TextHeads />
-            <canvas
-              ref={bind("textrow")}
-              aria-label="Text tracks: click an item to edit it, drag to move or retime it, drag its edges to trim, drag on empty space to select several"
-              className="block w-full touch-none"
-            />
+            <TextTrackMenu bind={bind} />
           </div>
           <div className={cn("col-span-2 mt-1 grid grid-cols-subgrid", !keys && "hidden")}>
             <KeyHeads />
-            <canvas
-              ref={bind("keyrows")}
-              aria-label="Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several"
-              className="block w-full cursor-default touch-none"
-            />
+            <KeyTrackMenu bind={bind} />
           </div>
           <div
             ref={bind("rowbox")}

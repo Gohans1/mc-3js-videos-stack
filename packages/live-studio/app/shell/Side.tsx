@@ -31,9 +31,18 @@ import { useActivity } from "../activity/activity";
 import { stopCliHotkeyPropagation, stopCliTabHotkeyPropagation } from "../cli/hotkeys";
 import { Segmented } from "../components/inspector";
 import { TabStage } from "../components/Motion";
+import {
+  type DetailsGroup as Group,
+  hasAnySelection,
+  resolveDetailsDefaultTab,
+  resolveExplicitDetailsGroup,
+  resolveNarrowTab,
+} from "../core/selection";
 import { set, studio, type StudioState, useStudio } from "../core/store";
 import { NoteStatusGlyph } from "../notes/note-parts";
 import { NoteList } from "../notes/NoteList";
+import { useOpenFilm } from "../openfilm/state";
+import type { BlockSpeedGroup } from "../timeline/BlockSpeedPanel";
 
 const AdjustLibrary = lazy(() =>
   import("../camera/AdjustLibrary").then((m) => ({ default: m.AdjustLibrary })),
@@ -103,6 +112,9 @@ const TextPanel = lazy(() => import("../text/TextPanel").then((m) => ({ default:
 const SpeedPanel = lazy(() =>
   import("../timeline/FilmSpeedPanel").then((m) => ({ default: m.FilmSpeedPanel })),
 );
+const BlockSpeedPanel = lazy(() =>
+  import("../timeline/BlockSpeedPanel").then((m) => ({ default: m.BlockSpeedPanel })),
+);
 
 type SideTab = StudioState["side"];
 type Lib = StudioState["lib"];
@@ -133,20 +145,47 @@ function TabUnderline({ inset = false, instant = false }: { inset?: boolean; ins
   );
 }
 
-const WIDE = matchMedia("(min-width: 1280px) and (min-height: 640px)");
+const WIDE =
+  typeof matchMedia === "function"
+    ? matchMedia("(min-width: 1280px) and (min-height: 640px)")
+    : null;
 export const useWide = () =>
   useSyncExternalStore(
     (f) => {
+      if (!WIDE) return () => {};
       WIDE.addEventListener("change", f);
       return () => WIDE.removeEventListener("change", f);
     },
-    () => WIDE.matches,
+    () => WIDE?.matches ?? true,
   );
 studio.subscribe((s, was) => {
   if (s.side !== was.side) {
     if (isCore(s.side) && s.lib !== s.side) set({ lib: s.side });
   } else if (s.lib !== was.lib) {
-    if (isCore(s.lib) && s.side !== s.lib) set({ side: s.lib });
+    if (
+      isCore(s.lib) &&
+      s.side !== s.lib &&
+      !(s.lib === "openfilm" && s.side === "speed" && useOpenFilm.getState().selection.kind !== "none")
+    ) {
+      set({ side: s.lib });
+    }
+  }
+  if (
+    s.side !== "openfilm" &&
+    hasAnySelection(s) &&
+    useOpenFilm.getState().selection.kind !== "none" &&
+    (s.layerPicks !== was.layerPicks ||
+      s.clips !== was.clips ||
+      s.textPicks !== was.textPicks ||
+      s.object !== was.object ||
+      s.keyPicks !== was.keyPicks ||
+      s.shotPick !== was.shotPick ||
+      s.shotPicks !== was.shotPicks ||
+      s.camKey !== was.camKey ||
+      s.camPicks !== was.camPicks ||
+      s.freezePick !== was.freezePick)
+  ) {
+    useOpenFilm.setState({ selection: { kind: "none" } });
   }
 });
 
@@ -432,11 +471,16 @@ export const Library = memo(function Library({ lessonsWidthPx }: { lessonsWidthP
   );
 });
 
-type Group =
-  "adjustment" | "sound" | "text" | "objects" | "keys" | "cam" | "transition" | "openfilm";
 const GROUPS: Record<Group, { id: SideTab; title: string }[]> = {
-  openfilm: [{ id: "openfilm", title: "Layer" }],
-  adjustment: [{ id: "adjust", title: "Adjustment" }],
+  across: [{ id: "speed", title: "Speed" }],
+  openfilm: [
+    { id: "openfilm", title: "Layer" },
+    { id: "speed", title: "Speed" },
+  ],
+  adjustment: [
+    { id: "adjust", title: "Adjustment" },
+    { id: "speed", title: "Speed" },
+  ],
   sound: [
     { id: "sound", title: "Basic" },
     { id: "voiceChanger", title: "Voice changer" },
@@ -445,9 +489,16 @@ const GROUPS: Record<Group, { id: SideTab; title: string }[]> = {
   text: [
     { id: "text", title: "Text" },
     { id: "textAnim", title: "Animation" },
+    { id: "speed", title: "Speed" },
   ],
-  objects: [{ id: "objects", title: "Object" }],
-  keys: [{ id: "keys", title: "Keyframes" }],
+  objects: [
+    { id: "objects", title: "Object" },
+    { id: "speed", title: "Speed" },
+  ],
+  keys: [
+    { id: "keys", title: "Keyframes" },
+    { id: "speed", title: "Speed" },
+  ],
   cam: [
     { id: "cam", title: "Camera" },
     { id: "light", title: "Light" },
@@ -457,27 +508,14 @@ const GROUPS: Record<Group, { id: SideTab; title: string }[]> = {
   ],
   transition: [{ id: "transition", title: "Transition" }],
 };
-const groupOf = (s: StudioState): Group =>
-  s.side === "openfilm"
-    ? "openfilm"
-    : s.layerPicks.length
-      ? "adjustment"
-      : s.clips.length
-        ? "sound"
-        : s.textPicks.length
-          ? "text"
-          : s.object
-            ? "objects"
-            : s.keyPicks.length
-              ? "keys"
-              : s.side === "transition"
-                ? "transition"
-                : "cam";
+
 const Details = memo(function Details() {
   const { sound, text, cam, lights, keys, placed } = useEditableParts(),
-    side = useStudio((s) => s.side);
+    side = useStudio((s) => s.side),
+    hasOpenFilmSelection = useOpenFilm((s) => s.selection.kind !== "none");
   const aiTab = useAiTabs();
   const has: Record<Group, boolean> = {
+    across: true,
     openfilm: true,
     cam: cam || lights,
     transition: cam,
@@ -487,11 +525,12 @@ const Details = memo(function Details() {
     objects: placed,
     keys,
   };
-  const picked = useStudio(groupOf),
+  const explicitGroup = useStudio(resolveExplicitDetailsGroup),
+    picked: Group = explicitGroup ?? (hasOpenFilmSelection ? "openfilm" : "cam"),
     group = has[picked] ? picked : (Object.keys(has) as Group[]).find((g) => has[g])!;
   const camTabs = cam ? GROUPS.cam : GROUPS.cam.filter((x) => x.id === "light");
   const list = group === "cam" ? camTabs : GROUPS[group],
-    defaultTab = group === "cam" && !cam && lights ? "light" : list[0].id,
+    defaultTab = resolveDetailsDefaultTab(group, cam, lights),
     value = list.some((x) => x.id === side) ? side : defaultTab;
   const showCam =
     value !== "openfilm" &&
@@ -564,8 +603,10 @@ const Details = memo(function Details() {
                   <LightPanel />
                 ) : value === "anim" ? (
                   <AnimPanel />
-                ) : (
+                ) : group === "cam" ? (
                   <SpeedPanel />
+                ) : (
+                  <BlockSpeedPanel group={group as BlockSpeedGroup} />
                 )}
               </Suspense>
             )}
@@ -578,7 +619,7 @@ const Details = memo(function Details() {
 
 function AudioTab() {
   const side = useStudio((s) => s.side),
-    part = side === "voiceChanger" || side === "audioSpeed" ? side : "sound";
+    part = side === "voiceChanger" || side === "sound" ? side : "audioSpeed";
   return (
     <>
       <Segmented
@@ -606,7 +647,7 @@ function AudioTab() {
 function TextTab() {
   const side = useStudio((s) => s.side),
     picked = useStudio((s) => s.textPicks.length > 0),
-    part = side === "textAnim" ? "textAnim" : "text";
+    part = side === "textAnim" || side === "text" ? side : "speed";
   return picked ? (
     <>
       <Segmented
@@ -622,7 +663,7 @@ function TextTab() {
         className="flex min-h-0 flex-1 flex-col"
       >
         <Suspense fallback={null}>
-          <TextPanel part={part} />
+          {part === "speed" ? <BlockSpeedPanel group="text" /> : <TextPanel part={part} />}
         </Suspense>
       </TabStage>
     </>
@@ -633,42 +674,150 @@ function TextTab() {
   );
 }
 
+function ObjectsTab() {
+  const side = useStudio((s) => s.side),
+    picked = useStudio((s) => Boolean(s.object)),
+    part = side === "objects" ? "objects" : "speed";
+  return picked ? (
+    <>
+      <Segmented
+        label="Object part"
+        className="mx-3 mb-2"
+        value={part}
+        onChange={(v) => set({ side: v })}
+        items={GROUPS.objects}
+      />
+      <TabStage
+        activeKey={part}
+        order={GROUPS.objects.map((x) => x.id)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <Suspense fallback={null}>
+          {part === "speed" ? <BlockSpeedPanel group="objects" /> : <ObjectsPanel />}
+        </Suspense>
+      </TabStage>
+    </>
+  ) : (
+    <ObjectsPanel />
+  );
+}
+
+function KeysTab() {
+  const side = useStudio((s) => s.side),
+    picked = useStudio((s) => s.keyPicks.length > 0),
+    part = side === "keys" ? "keys" : "speed";
+  return picked ? (
+    <>
+      <Segmented
+        label="Keyframe part"
+        className="mx-3 mb-2"
+        value={part}
+        onChange={(v) => set({ side: v })}
+        items={GROUPS.keys}
+      />
+      <TabStage
+        activeKey={part}
+        order={GROUPS.keys.map((x) => x.id)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <Suspense fallback={null}>
+          {part === "speed" ? <BlockSpeedPanel group="keys" /> : <KeyPanel />}
+        </Suspense>
+      </TabStage>
+    </>
+  ) : (
+    <KeyPanel />
+  );
+}
+
+function OpenFilmTab() {
+  const side = useStudio((s) => s.side),
+    picked = useOpenFilm((s) => s.selection.kind !== "none"),
+    part = side === "openfilm" ? "openfilm" : "speed";
+  return picked ? (
+    <>
+      <Segmented
+        label="Overlay part"
+        className="mx-3 mb-2"
+        value={part}
+        onChange={(v) => set({ side: v })}
+        items={GROUPS.openfilm}
+      />
+      <TabStage
+        activeKey={part}
+        order={GROUPS.openfilm.map((x) => x.id)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <Suspense fallback={null}>
+          {part === "speed" ? <BlockSpeedPanel group="openfilm" /> : <OpenFilmDetails />}
+        </Suspense>
+      </TabStage>
+    </>
+  ) : (
+    <OpenFilmLibrary />
+  );
+}
+
 function CameraTab() {
   const cam = useStudio((s) => s.cam),
-    lights = useStudio((s) => s.lights);
+    lights = useStudio((s) => s.lights),
+    across = useStudio((s) => resolveExplicitDetailsGroup(s) === "across");
   const camTabs = cam ? GROUPS.cam : GROUPS.cam.filter((x) => x.id === "light");
   const layer = useStudio((s) => s.layerPicks.length > 0);
   const side = useStudio((s) => s.side),
     part = layer
-      ? "adjust"
+      ? side === "adjust"
+        ? "adjust"
+        : "speed"
       : camTabs.some((x) => x.id === side)
         ? side
         : cam
-          ? "cam"
+          ? "speed"
           : lights
             ? "light"
             : "cam";
+  if (across) {
+    return (
+      <Suspense fallback={null}>
+        <BlockSpeedPanel group="across" />
+      </Suspense>
+    );
+  }
   return (
     <>
-      {!layer && camTabs.length > 1 && (
+      {layer ? (
         <Segmented
-          label="Camera part"
+          label="Adjustment part"
           className="mx-3 mb-2"
           value={part}
           onChange={(v) => set({ side: v })}
-          items={camTabs}
+          items={GROUPS.adjustment}
         />
+      ) : (
+        camTabs.length > 1 && (
+          <Segmented
+            label="Camera part"
+            className="mx-3 mb-2"
+            value={part}
+            onChange={(v) => set({ side: v })}
+            items={camTabs}
+          />
+        )
       )}
       <TabStage
         activeKey={part}
-        order={camTabs.map((x) => x.id)}
+        order={(layer ? GROUPS.adjustment : camTabs).map((x) => x.id)}
         className="flex min-h-0 flex-1 flex-col"
       >
         <Suspense fallback={null}>
           {part === "anim" ? (
             <AnimPanel />
           ) : part === "speed" ? (
-            <SpeedPanel />
+            layer ? (
+              <BlockSpeedPanel group="adjustment" />
+            ) : (
+              <SpeedPanel />
+            )
           ) : part === "adjust" ? (
             <AdjustPanel library />
           ) : part === "light" ? (
@@ -693,7 +842,9 @@ export const Side = memo(function Side({
 }) {
   const { sound, text, cam, lights, keys, placed } = useEditableParts(),
     { open, check, asking } = useNoteCounts(),
-    side = useStudio((s) => s.side);
+    side = useStudio((s) => s.side),
+    explicitGroup = useStudio(resolveExplicitDetailsGroup),
+    hasOpenFilmSelection = useOpenFilm((s) => s.selection.kind !== "none");
   const notesTone = check > 0 ? "check" : asking > 0 ? "ai" : "open";
   const layer = useStudio((s) => s.layerPicks.length > 0),
     aiTab = useAiTabs();
@@ -715,14 +866,9 @@ export const Side = memo(function Side({
   }, [wide, side, sound, text, cam, lights, keys, placed]);
   if (wide) return <Details />;
   const editable = sound || text || cam || lights || keys || placed;
-  const raw =
-    side === "light" || side === "anim" || side === "speed" || side === "adjust"
-      ? "cam"
-      : side === "textAnim"
-        ? "text"
-        : side === "voiceChanger" || side === "audioSpeed"
-          ? "sound"
-          : side;
+  const activeGroup: Group = explicitGroup ?? (hasOpenFilmSelection ? "openfilm" : "cam");
+  const isAcross = activeGroup === "across";
+  const raw = resolveNarrowTab(side, activeGroup);
   const shown =
     isCore(raw) ||
     raw === "objects" ||
@@ -733,7 +879,7 @@ export const Side = memo(function Side({
         : raw === "keys"
           ? keys
           : raw === "cam"
-            ? cam || lights
+            ? cam || lights || isAcross
             : cam);
   const value = shown ? raw : "notes";
   const sideOrder: SideTab[] = [
@@ -842,10 +988,10 @@ export const Side = memo(function Side({
             <Tabs.Tab
               value="cam"
               {...aiTab("cam", value, ["light", "speed", "adjust", "anim"])}
-              disabled={!cam && !lights}
+              disabled={!cam && !lights && !isAcross}
               className={tab}
             >
-              {layer ? "Adjustment" : !cam && lights ? "Light" : "Camera"}
+              {isAcross ? "Batch" : layer ? "Adjustment" : !cam && lights ? "Light" : "Camera"}
             </Tabs.Tab>
           </Tabs.List>
         </div>
@@ -867,8 +1013,8 @@ export const Side = memo(function Side({
             ) : value === "text" && text ? (
               <TextTab />
             ) : value === "objects" ? (
-              <ObjectsPanel />
-            ) : value === "cam" && (cam || lights) ? (
+              <ObjectsTab />
+            ) : value === "cam" && (cam || lights || isAcross) ? (
               <CameraTab />
             ) : value === "transition" && cam ? (
               <>
@@ -876,11 +1022,11 @@ export const Side = memo(function Side({
                 <TransitionPanel />
               </>
             ) : value === "keys" && keys ? (
-              <KeyPanel />
+              <KeysTab />
             ) : value === "film" ? (
               <OwnPanel />
             ) : value === "openfilm" ? (
-              <OpenFilmLibrary />
+              <OpenFilmTab />
             ) : value === "cli" ? (
               <Suspense fallback={null}>
                 <CliPanel />

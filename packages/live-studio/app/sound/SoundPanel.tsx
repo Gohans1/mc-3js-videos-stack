@@ -5212,6 +5212,11 @@ function ClipDetails({
               </Button>
             </Tip>
           </section>
+          {tab === "speed" && (
+            <Suspense fallback={null}>
+              <AudioSpeed clips={clips} />
+            </Suspense>
+          )}
           {sharedFamilyTakes.length >= 2 && (
             <div
               data-clip-takes

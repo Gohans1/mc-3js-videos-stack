@@ -31,7 +31,7 @@ export type SelectionAction =
   | { kind: "layers"; ids: string[] }
   | { kind: "adjustTarget"; target: GradeTarget }
   | { kind: "clips"; clips: ClipRef[] }
-  | { kind: "keys"; refs: KeyRef[]; ownObject: string | null }
+  | { kind: "keys"; refs: KeyRef[]; ownObject: string | null; side?: Side }
   | { kind: "text"; indices: number[] }
   | { kind: "object"; name: string | null }
   | {
@@ -90,7 +90,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
     case "camKey":
       return action.index === null
         ? { camKey: null, camPicks: [] }
-        : { ...CLEAR_PICKS, camKey: action.index, side: currentSide === "speed" ? "speed" : "cam" };
+        : { ...CLEAR_PICKS, camKey: action.index, side: "speed" };
     case "camKeys":
       if (!action.indices.length && !action.shots?.length)
         return { camKey: null, camPicks: [], shotPicks: [] };
@@ -98,13 +98,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         ...CLEAR_PICKS,
         ...cameraSelection(action.indices),
         shotPicks: action.shots ?? [],
-        side:
-          currentSide === "speed" ||
-          currentSide === "anim" ||
-          currentSide === "adjust" ||
-          currentSide === "light"
-            ? currentSide
-            : "cam",
+        side: "speed",
       };
     case "shot":
       return action.index === null
@@ -116,14 +110,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         : {
             ...CLEAR_PICKS,
             shotPick: action.index,
-            side:
-              action.side ??
-              (currentSide === "speed" ||
-              currentSide === "anim" ||
-              currentSide === "adjust" ||
-              currentSide === "light"
-                ? currentSide
-                : "cam"),
+            side: action.side ?? "speed",
           };
     case "clearShots":
       return {
@@ -139,7 +126,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         : { ...CLEAR_PICKS, freezePick: action.index, side: "speed" };
     case "layers":
       return action.ids.length
-        ? { ...CLEAR_PICKS, layerPicks: action.ids, side: "adjust" }
+        ? { ...CLEAR_PICKS, layerPicks: action.ids, side: "speed" }
         : { layerPicks: [] };
     case "adjustTarget":
       return typeof action.target === "string"
@@ -151,11 +138,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
             ...CLEAR_PICKS,
             clips: action.clips,
             clip: action.clips.length === 1 ? action.clips[0] : null,
-            side:
-              action.clips.length === 1 &&
-              (currentSide === "voiceChanger" || currentSide === "audioSpeed")
-                ? currentSide
-                : "sound",
+            side: "audioSpeed",
           }
         : { clips: [], clip: null };
     case "keys":
@@ -164,7 +147,7 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
             ...CLEAR_PICKS,
             keyPicks: action.refs,
             object: action.ownObject,
-            side: action.ownObject ? "objects" : "keys",
+            side: action.side ?? "speed",
           }
         : { keyPicks: [], object: null };
     case "text":
@@ -172,14 +155,35 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         ? {
             ...CLEAR_PICKS,
             textPicks: action.indices,
-            side: currentSide === "textAnim" ? "textAnim" : "text",
+            side: "speed",
           }
         : { textPicks: [] };
     case "object":
       return action.name !== null
-        ? { ...CLEAR_PICKS, object: action.name, side: "objects" }
+        ? { ...CLEAR_PICKS, object: action.name, side: "speed" }
         : { object: null };
-    case "across":
+    case "across": {
+      const hasItems =
+        action.layers.length > 0 ||
+        action.text.length > 0 ||
+        action.shots.length > 0 ||
+        action.cam.length > 0 ||
+        action.keys.length > 0 ||
+        action.clips.length > 0;
+      const audioOnly =
+        action.clips.length > 0 &&
+        !action.shots.length &&
+        !action.cam.length &&
+        !action.layers.length &&
+        !action.text.length &&
+        !action.keys.length;
+      const nextSide: Side | undefined = hasItems
+        ? audioOnly
+          ? "audioSpeed"
+          : "speed"
+        : currentSide === "transition"
+          ? "cam"
+          : undefined;
       return {
         ...CLEAR_PICKS,
         layerPicks: action.layers,
@@ -189,8 +193,9 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         keyPicks: action.keys,
         clips: action.clips,
         clip: action.clips.length === 1 ? action.clips[0] : null,
-        ...(currentSide === "transition" ? { side: "cam" as const } : {}),
+        ...(nextSide ? { side: nextSide } : {}),
       };
+    }
   }
 };
 
@@ -216,3 +221,112 @@ export const pruneFreezeSelection = (
   freezePick !== null && (!freezes[freezePick] || freezes[freezePick].blank)
     ? { freezePick: null }
     : {};
+
+export type DetailsGroup =
+  | "across"
+  | "adjustment"
+  | "sound"
+  | "text"
+  | "objects"
+  | "keys"
+  | "cam"
+  | "transition"
+  | "openfilm";
+
+export const resolveExplicitDetailsGroup = (
+  s: Pick<
+    StudioState,
+    | "side"
+    | "layerPicks"
+    | "clips"
+    | "textPicks"
+    | "object"
+    | "keyPicks"
+    | "shotPick"
+    | "shotPicks"
+    | "camKey"
+    | "camPicks"
+    | "freezePick"
+  >,
+): DetailsGroup | null => {
+  if (s.side === "openfilm") return "openfilm";
+  if (s.side === "transition") return "transition";
+  const hasAdj = s.layerPicks.length > 0;
+  const hasSound = s.clips.length > 0;
+  const hasText = s.textPicks.length > 0;
+  const hasObjOrKeys = Boolean(s.object) || s.keyPicks.length > 0;
+  const hasCam =
+    s.shotPick !== null ||
+    s.shotPicks.length > 0 ||
+    s.camKey !== null ||
+    s.camPicks.length > 0 ||
+    s.freezePick !== null;
+  const bucketCount =
+    (hasAdj ? 1 : 0) +
+    (hasSound ? 1 : 0) +
+    (hasText ? 1 : 0) +
+    (hasObjOrKeys ? 1 : 0) +
+    (hasCam ? 1 : 0);
+  if (bucketCount >= 2) return "across";
+  if (hasAdj) return "adjustment";
+  if (hasSound) return "sound";
+  if (hasText) return "text";
+  if (s.object) return "objects";
+  if (s.keyPicks.length) return "keys";
+  if (hasCam) return "cam";
+  return null;
+};
+
+export const resolveDetailsGroup = (
+  s: Pick<
+    StudioState,
+    | "side"
+    | "layerPicks"
+    | "clips"
+    | "textPicks"
+    | "object"
+    | "keyPicks"
+    | "shotPick"
+    | "shotPicks"
+    | "camKey"
+    | "camPicks"
+    | "freezePick"
+  >,
+  hasOpenFilmSelection: boolean,
+): DetailsGroup => resolveExplicitDetailsGroup(s) ?? (hasOpenFilmSelection ? "openfilm" : "cam");
+
+export const resolveDetailsDefaultTab = (
+  group: DetailsGroup,
+  cam: boolean,
+  lights: boolean,
+): Side => {
+  if (group === "sound") return "audioSpeed";
+  if (group === "cam") return cam ? "speed" : lights ? "light" : "cam";
+  if (group === "transition") return "transition";
+  return "speed";
+};
+
+export const resolveNarrowTab = (side: Side, group: DetailsGroup): Side => {
+  if (side === "speed") {
+    switch (group) {
+      case "text":
+        return "text";
+      case "objects":
+        return "objects";
+      case "keys":
+        return "keys";
+      case "openfilm":
+        return "openfilm";
+      case "sound":
+        return "sound";
+      case "transition":
+        return "transition";
+      default:
+        return "cam";
+    }
+  }
+  if (side === "light" || side === "anim" || side === "adjust") return "cam";
+  if (side === "textAnim") return "text";
+  if (side === "voiceChanger" || side === "audioSpeed") return "sound";
+  return side;
+};
