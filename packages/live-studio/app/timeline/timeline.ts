@@ -9,7 +9,7 @@ import { type Line, S, wake } from "../core/state";
 import { stored } from "../core/storage";
 import { get, invalidatePictures, say, set, setPref } from "../core/store";
 import { AUDIO_TIME_DIGITS, AUDIO_TIME_SCALE, FPS, pad, roundAudioTime, stamp } from "../core/time";
-import { seek, seekExact, setPlaying, stopAudioPreview } from "../playback/transport";
+import * as transport from "../playback/transport";
 import { skimSound } from "../sound/skim";
 import { studioPlaybackEnd } from "../sound/sound";
 import { FAST_WPM, SLOW_WPM } from "../sound/voice-view";
@@ -17,6 +17,15 @@ import { drawPlayhead, sized, tone, UI_FONT } from "./canvas";
 import { boxEnd, boxMove, boxPick, boxStart, canGrabPlayhead, isSelectionModifier } from "./rowbox";
 import { LANE_H, rows, SHOTS_STRIP, WORDS_H } from "./rows";
 import { invalidateShown, isElementShown, onShownResize } from "./visible";
+import {
+  cancelZoom,
+  createZoomState,
+  stepZoom,
+  wheelZoomFactor,
+  zoomAboutPlayhead,
+  zoomAtCursor,
+  zoomImmediate,
+} from "./zoom";
 
 const STILL = 6;
 const MIN_FRAME_PIXELS_FOR_SUBFRAME = 48;
@@ -41,31 +50,80 @@ let slid:
   | { kind: "pan"; c: number; t: number }
   | { kind: "edit"; c: number; t: number; span: number }
   | null = null;
-let pendingSpan: number | null = null;
-let pendingSpanBase = Number.NaN;
-let spanSyncFrame = 0;
+const zoomState = createZoomState();
+let animatedSpan: number | null = null;
+let animatedSpanBase = Number.NaN;
+let zoomFrame = 0;
+let zoomLastNow = 0;
+let zoomFineStart = false;
 let spanStoreTimer = 0;
 let spanToStore = "";
+const zoomSpanListeners = new Set<(span: number) => void>();
+
+export const subscribeZoomSpan = (fn: (span: number) => void) => {
+  zoomSpanListeners.add(fn);
+  return () => {
+    zoomSpanListeners.delete(fn);
+  };
+};
+
+const notifyZoomSpan = (span: number) => {
+  for (const fn of zoomSpanListeners) fn(span);
+};
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const stopZoomFrame = () => {
+  if (zoomFrame) {
+    cancelAnimationFrame(zoomFrame);
+    zoomFrame = 0;
+  }
+  zoomLastNow = 0;
+};
 
 const activeSpan = () => {
   const storeSpan = get().span;
-  if (pendingSpan !== null && storeSpan === pendingSpanBase) return pendingSpan;
-  if (pendingSpan !== null) {
-    pendingSpan = null;
-    if (spanSyncFrame) {
-      cancelAnimationFrame(spanSyncFrame);
-      spanSyncFrame = 0;
-    }
+  if (animatedSpan !== null && storeSpan === animatedSpanBase) return animatedSpan;
+  if (animatedSpan !== null) {
+    stopZoomFrame();
+    cancelZoom(zoomState);
+    animatedSpan = null;
   }
   return storeSpan;
 };
 
-const flushSpanToStore = () => {
-  spanSyncFrame = 0;
-  if (pendingSpan === null) return;
-  const next = pendingSpan;
-  pendingSpan = null;
-  if (get().span !== next) set({ span: next });
+const commitSettledSpan = (span: number) => {
+  animatedSpan = null;
+  animatedSpanBase = Number.NaN;
+  if (get().span !== span) set({ span });
+  scheduleSpanStorage(span);
+  notifyZoomSpan(span);
+  if (fineTimelineZoom(span) !== zoomFineStart) S.overlayDirty = true;
+};
+
+export const cancelZoomAnimation = () => {
+  if (!zoomState.active && !zoomFrame && animatedSpan === null) return;
+  stopZoomFrame();
+  cancelZoom(zoomState);
+  if (animatedSpan !== null) commitSettledSpan(animatedSpan);
+};
+
+let zoomCancelHooksBound = false;
+const ensureZoomCancelHooks = () => {
+  if (zoomCancelHooksBound) return;
+  zoomCancelHooksBound = true;
+  if (typeof transport.onSeek === "function") transport.onSeek(cancelZoomAnimation);
+  if (typeof S.watch === "function") {
+    S.watch("playing", () => {
+      if (S.playing) cancelZoomAnimation();
+    });
+    S.watch("time", () => {
+      if (!S.playing) cancelZoomAnimation();
+    });
+  }
 };
 
 const flushSpanStorage = () => {
@@ -108,7 +166,7 @@ export const fineTimelineZoom = (span = shown(), width = rulerWidth()) =>
   span < 6 / FPS || width >= span * FPS * MIN_FRAME_PIXELS_FOR_SUBFRAME;
 export const timelineCursorTime = (time: number, fine = fineTimelineZoom()) =>
   fine ? roundAudioTime(time) : Math.round(time * FPS) / FPS;
-export const seekOnTimeline = (time: number) => seekExact(timelineCursorTime(time));
+export const seekOnTimeline = (time: number) => transport.seekExact(timelineCursorTime(time));
 export const marks = {
   voice: (lines: Line[]) => mapVoice(lines, clockForTimeline("voice")),
   voiceLoaded: () => {},
@@ -382,6 +440,7 @@ export const beginTimelineBlockDrag = (
   width: number,
   replay: (event: PointerEvent) => void,
 ) => {
+  cancelZoomAnimation();
   holdView(true);
   const origin = timeAt(x, width);
   let pointer: PointerEvent | null = null;
@@ -407,12 +466,13 @@ export const beginTimelineBlockDrag = (
 };
 
 export const beginPlayheadScrub = (audition = false): PlayheadScrub => {
+  cancelZoomAnimation();
   const drag = { resume: S.playing };
   S.dragging = drag;
   S.scrubbing = true;
   holdView(true);
-  if (drag.resume) setPlaying(false);
-  else stopAudioPreview();
+  if (drag.resume) transport.setPlaying(false);
+  else transport.stopAudioPreview();
 
   let grip = 0;
   let ended = false;
@@ -420,7 +480,7 @@ export const beginPlayheadScrub = (audition = false): PlayheadScrub => {
     const time = timelineCursorTime(a + grip * v, fineTimelineZoom(v));
     const target = Math.max(a, Math.min(a + v, time));
     if (target === S.t) return;
-    seekExact(target);
+    transport.seekExact(target);
     if (audition) skimSound(S.t);
   };
   const scroll = timelineEdgeScroll(
@@ -454,7 +514,7 @@ export const beginPlayheadScrub = (audition = false): PlayheadScrub => {
     S.sceneDirty = true;
     wake("render");
     holdView(false);
-    if (drag.resume && !S.playing) setPlaying(true);
+    if (drag.resume && !S.playing) transport.setPlaying(true);
   };
   if (typeof window !== "undefined") {
     window.addEventListener("pointerup", end);
@@ -1315,37 +1375,183 @@ const flushTimelineDraw = (reason: "edit" | "playback" | "scheduled") => {
 
 export const drawTimelines = (reason: "edit" | "playback" = "edit") => flushTimelineDraw(reason);
 export const ZOOM_MIN = 0.04;
-export const zoomTo = (s: number) => {
-  const wasFine = fineTimelineZoom();
-  if (slid?.kind === "edit") slid = null;
-  const span = Math.max(ZOOM_MIN, Math.min(studioPlaybackEnd(), s));
-  if (typeof requestAnimationFrame === "function") {
-    pendingSpan = span;
-    pendingSpanBase = get().span;
-    if (!spanSyncFrame) spanSyncFrame = requestAnimationFrame(flushSpanToStore);
-    scheduleSpanStorage(span);
-    if (S.el?.ruler) drawRuler();
-    scheduleTimelineDraw();
-  } else {
-    set({ span });
-    stored.set("span", String(span), sessionStorage);
-    drawTimelines();
-  }
-  if (fineTimelineZoom(span) !== wasFine) S.overlayDirty = true;
+
+const timelineAxisWidth = () => {
+  const el = S.el?.detail ?? S.el?.ruler;
+  if (!el) return 0;
+  return typeof el.getBoundingClientRect === "function"
+    ? getCachedRect(el).width
+    : (el.clientWidth ?? 0);
 };
-export const zoomSpan = (k: number) => zoomTo(shown() * k);
-export const zoomToFit = () => zoomTo(studioPlaybackEnd());
+
+const zoomBounds = () => ({
+  width: timelineAxisWidth() || 1000,
+  duration: studioPlaybackEnd(),
+  minSpan: ZOOM_MIN,
+});
+
+const applyZoomViewport = (span: number, scroll: number, settled: boolean, duration: number) => {
+  if (settled && span >= duration - 1e-6) slid = null;
+  else slid = { kind: "pan", c: scroll + span / 2, t: S.t };
+  if (settled) {
+    commitSettledSpan(span);
+  } else {
+    animatedSpan = span;
+    animatedSpanBase = get().span;
+    notifyZoomSpan(span);
+  }
+};
+
+const tickZoom = (now: number) => {
+  zoomFrame = 0;
+  if (!zoomState.active) {
+    zoomLastNow = 0;
+    return;
+  }
+  const dt = zoomLastNow > 0 ? Math.max(1 / 240, (now - zoomLastNow) / 1000) : 1 / 60;
+  zoomLastNow = now;
+  const bounds = zoomBounds();
+  const res = stepZoom(zoomState, dt, bounds, prefersReducedMotion());
+  applyZoomViewport(res.span, res.scroll, res.settled, bounds.duration);
+  flushTimelineDraw("scheduled");
+  if (!res.settled) zoomFrame = requestAnimationFrame(tickZoom);
+  else zoomLastNow = 0;
+};
+
+const finishOrScheduleZoom = (
+  span: number,
+  scroll: number,
+  settled: boolean,
+  duration: number,
+) => {
+  ensureZoomCancelHooks();
+  if (settled) {
+    stopZoomFrame();
+    applyZoomViewport(span, scroll, true, duration);
+    if (typeof requestAnimationFrame === "function") {
+      if (S.el?.ruler) drawRuler();
+      scheduleTimelineDraw();
+    } else {
+      drawTimelines();
+    }
+    return;
+  }
+  animatedSpan = span;
+  animatedSpanBase = get().span;
+  if (!zoomFrame) {
+    zoomLastNow = performance.now();
+    zoomFrame = requestAnimationFrame(tickZoom);
+  }
+};
+
+const startCursorZoom = (ppsFactor: number, anchorNormX: number) => {
+  if (!zoomState.active && animatedSpan === null) zoomFineStart = fineTimelineZoom();
+  if (slid?.kind === "edit") slid = null;
+  const bounds = zoomBounds();
+  const cur = view();
+  const reduced = prefersReducedMotion() || typeof requestAnimationFrame !== "function";
+  const res = zoomAtCursor(zoomState, {
+    ppsFactor,
+    anchorNormX,
+    currentSpan: cur.v,
+    currentScroll: cur.a,
+    bounds,
+    reducedMotion: reduced,
+  });
+  finishOrScheduleZoom(res.span, res.scroll, res.settled, bounds.duration);
+};
+
+const startPlayheadZoom = (opts: {
+  ppsFactor?: number;
+  targetSpan?: number;
+  targetScroll?: number;
+}) => {
+  if (!zoomState.active && animatedSpan === null) zoomFineStart = fineTimelineZoom();
+  if (slid?.kind === "edit") slid = null;
+  const bounds = zoomBounds();
+  const cur = view();
+  const reduced = prefersReducedMotion() || typeof requestAnimationFrame !== "function";
+  const res = zoomAboutPlayhead(zoomState, {
+    ...opts,
+    playheadT: S.t,
+    currentSpan: cur.v,
+    currentScroll: cur.a,
+    bounds,
+    reducedMotion: reduced,
+  });
+  finishOrScheduleZoom(res.span, res.scroll, res.settled, bounds.duration);
+};
+
+export const zoomTo = (s: number, opts?: { immediate?: boolean }) => {
+  if (opts?.immediate) {
+    const wasFine = fineTimelineZoom();
+    stopZoomFrame();
+    cancelZoom(zoomState);
+    if (slid?.kind === "edit") slid = null;
+    const bounds = zoomBounds();
+    const span = Math.max(ZOOM_MIN, Math.min(bounds.duration, s));
+    const center = viewCentre();
+    const scroll =
+      span >= bounds.duration
+        ? 0
+        : Math.max(0, Math.min(bounds.duration - span, center - span / 2));
+    zoomImmediate(zoomState, { targetSpan: span, targetScroll: scroll, bounds });
+    animatedSpan = null;
+    animatedSpanBase = Number.NaN;
+    if (span >= bounds.duration - 1e-6) slid = null;
+    if (get().span !== span) set({ span });
+    if (typeof requestAnimationFrame === "function") {
+      scheduleSpanStorage(span);
+      if (S.el?.ruler) drawRuler();
+      scheduleTimelineDraw();
+    } else {
+      stored.set("span", String(span), sessionStorage);
+      drawTimelines();
+    }
+    notifyZoomSpan(span);
+    if (fineTimelineZoom(span) !== wasFine) S.overlayDirty = true;
+    return;
+  }
+  startPlayheadZoom({ targetSpan: s });
+};
+export const zoomSpan = (k: number) => {
+  if (!Number.isFinite(k) || k <= 0) return;
+  startPlayheadZoom({ ppsFactor: 1 / k });
+};
+export const zoomToFit = () =>
+  startPlayheadZoom({ targetSpan: studioPlaybackEnd(), targetScroll: 0 });
 export const toggleMagnet = () => {
   const on = !get().magnet;
   setPref("magnet", on);
   say(on ? "Auto snapping on" : "Auto snapping off");
 };
+
+const handledWheelEvents = new WeakSet<WheelEvent>();
+
 export const timelineWheel = (e: WheelEvent) => {
+  if (e.defaultPrevented || handledWheelEvents.has(e)) return;
   if (e.ctrlKey || e.metaKey) {
+    handledWheelEvents.add(e);
     e.preventDefault();
-    const span = shown() * (e.deltaY > 0 ? 1.2 : 1 / 1.2);
-    slid = null;
-    zoomTo(span);
+    if (!e.deltaY) return;
+    const factor = wheelZoomFactor(e.deltaY, e.deltaMode);
+    if (factor === 1) return;
+    const ruler = S.el?.ruler;
+    const axisEl =
+      ruler && (e.currentTarget === ruler || e.target === ruler)
+        ? ruler
+        : (S.el?.detail ?? ruler ?? (e.currentTarget instanceof Element ? e.currentTarget : null));
+    if (axisEl) {
+      const rect =
+        typeof axisEl.getBoundingClientRect === "function"
+          ? getCachedRect(axisEl)
+          : { left: 0, width: (axisEl as HTMLElement).clientWidth ?? 0 };
+      if (rect.width > 0 && e.clientX >= rect.left && e.clientX <= rect.left + rect.width) {
+        startCursorZoom(factor, (e.clientX - rect.left) / rect.width);
+        return;
+      }
+    }
+    startPlayheadZoom({ ppsFactor: factor });
     return;
   }
   const side =
@@ -1355,7 +1561,9 @@ export const timelineWheel = (e: WheelEvent) => {
         ? e.deltaX
         : 0;
   if (!side) return;
+  handledWheelEvents.add(e);
   e.preventDefault();
+  cancelZoomAnimation();
   const centre = viewCentre();
   const releasingEdit = slid?.kind === "edit";
   if (releasingEdit) slid = null;
@@ -1402,6 +1610,7 @@ const boxAt = (e: PointerEvent) => {
 };
 
 export const attachTimeline = () => {
+  ensureZoomCancelHooks();
   const { ruler, detail } = S.el,
     scroller = detail.closest<HTMLElement>("[data-tracks-scroll]");
   type ScrubGesture =
@@ -1500,7 +1709,7 @@ export const attachTimeline = () => {
         boxPick.seek(ev.clientX);
     });
   boxPick.seek = (x) => {
-    const r = detail.getBoundingClientRect();
+    const r = getCachedRect(detail);
     if (r.width) seekOnTimeline(timeAt(x - r.left, r.width));
   };
   scrub(ruler);
@@ -1514,6 +1723,7 @@ export const attachTimeline = () => {
   );
   for (const c of [ruler, detail]) c.addEventListener("wheel", timelineWheel, { passive: false });
   if (scroller) {
+    scroller.addEventListener("wheel", timelineWheel, { passive: false });
     const gapHit = (e: PointerEvent) => {
       if (
         !scroller.contains(e.target as Node) ||
@@ -1590,7 +1800,7 @@ export const attachTimeline = () => {
   if (S.el.detail) onShownResize(S.el.detail, drawTimelines);
   window.__editor ??= {
     boxes: () => boxes,
-    seek,
+    seek: transport.seek,
     duration: studioPlaybackEnd,
     clear: () => {
       selected = null;

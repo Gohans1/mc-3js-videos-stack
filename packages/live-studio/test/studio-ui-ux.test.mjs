@@ -1868,23 +1868,39 @@ test("timeline zoom centers on the playhead and supports a subframe ruler cut", 
   })()`);
   try {
     const target = 4.04;
-    const zoomed = await page.evaluate(`(() => {
+    const zoomed = await page.evaluate(`(async () => {
       const u = window.__UX_TEST__;
       const ruler = u.S.el.ruler;
       ruler.dispatchEvent(new WheelEvent('wheel', { deltaX: ruler.clientWidth, bubbles: true, cancelable: true }));
       const pannedStart = u.view().a;
+      for (let i = 0; i < 17; i++) {
+        ruler.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+      }
+      await new Promise((resolve) => {
+        let prevA = Number.NaN;
+        let prevV = Number.NaN;
+        let stable = 0;
+        const deadline = performance.now() + 2000;
+        const step = () => {
+          const { a, v } = u.view();
+          if (a === prevA && v === prevV) stable++;
+          else stable = 0;
+          prevA = a;
+          prevV = v;
+          if (stable >= 2 || performance.now() >= deadline) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
       const ctx = ruler.getContext('2d');
       const fillText = ctx.fillText;
-      let labels = [];
+      const labels = [];
       ctx.fillText = (label, ...args) => {
         labels.push(label);
         fillText.call(ctx, label, ...args);
       };
       try {
-        for (let i = 0; i < 17; i++) {
-          labels = [];
-          ruler.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
-        }
+        u.drawTimelines();
         const { a, v } = u.view();
         const r = ruler.getBoundingClientRect();
         return { pannedStart, span: v, centre: a + v / 2, labels, x: r.left + (${target} - a) / v * r.width, y: r.top + r.height / 2 };
@@ -1893,10 +1909,10 @@ test("timeline zoom centers on the playhead and supports a subframe ruler cut", 
       }
     })()`);
     expect(zoomed.pannedStart).toBeGreaterThan(4);
-    expect(zoomed.span).toBeCloseTo(5 / 1.2 ** 17, 8);
-    expect(zoomed.centre).toBeCloseTo(4, 8);
+    expect(zoomed.span).toBeCloseTo(Math.max(0.04, 5 / Math.exp(0.24) ** 17), 6);
+    expect(zoomed.centre).toBeCloseTo(4, 5);
     expect(zoomed.labels).toContain("00:04.0200");
-    expect(zoomed.labels).toContain("00:04.0400");
+    expect(zoomed.labels).toContain("00:04.0300");
 
     await page.click(zoomed.x, zoomed.y);
     expect(await page.evaluate("window.__UX_TEST__.S.t")).toBeCloseTo(target, 3);
@@ -1930,6 +1946,22 @@ test.each([
     const ruler = u.S.el.ruler;
     for (let i = 0; i < ${zoomSteps}; i++)
       ruler.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+    await new Promise((resolve) => {
+      let prevA = Number.NaN;
+      let prevV = Number.NaN;
+      let stable = 0;
+      const deadline = performance.now() + 2000;
+      const step = () => {
+        const { a, v } = u.view();
+        if (a === prevA && v === prevV) stable++;
+        else stable = 0;
+        prevA = a;
+        prevV = v;
+        if (stable >= 2 || performance.now() >= deadline) resolve();
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   })()`);
   try {
     const point = await page.evaluate(`(() => {

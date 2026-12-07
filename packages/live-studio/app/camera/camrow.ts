@@ -2,7 +2,7 @@ import { cameraMotionSpans, cameraTrackOptions } from "film-stage/camera";
 import { EDIT } from "film/edit";
 
 import type { CameraSpan } from "../../src/camera-clock.mjs";
-import { sampleCameraSpanSpeed } from "../../src/camera-speed.mjs";
+import { cameraSpeed } from "../../src/camera-speed.mjs";
 import { clockForTimeline, timing, timingClock } from "../../src/timing-state.mjs";
 import {
   compileTiming,
@@ -217,26 +217,22 @@ const shotAtX = (x: number, w: number) => {
     : shotIndex(t);
 };
 
+const MOTION_SPEED_SAMPLES = 64;
+
 const sampleSpanSpeed = (
-  w: number,
-  x0: number,
-  x1: number,
+  outFrom: number,
+  outTo: number,
   from: number,
   to: number,
   ease: (u: number) => number,
 ) => {
-  const { a, v } = view();
-  return sampleCameraSpanSpeed(
-    get().timing ? clockForTimeline("cam") : null,
-    a,
-    v,
-    w,
-    x0,
-    x1,
-    from,
-    to,
-    ease,
-  );
+  const clock = get().timing ? clockForTimeline("cam") : null;
+  const speed: number[] = [];
+  for (let j = 0; j <= MOTION_SPEED_SAMPLES; j++) {
+    const u = Math.max(1e-7, Math.min(j / MOTION_SPEED_SAMPLES, 1 - 1e-7));
+    speed.push(cameraSpeed(clock, from, to, ease, outFrom + u * (outTo - outFrom)));
+  }
+  return speed;
 };
 
 const paintSpeed = (
@@ -321,10 +317,10 @@ type CachedMotion = {
   camRev: number;
   camRef: CamKey[];
   segSig: string;
-  holds: { a: number; b: number }[];
+  holds: { outFrom: number; outTo: number }[];
   plotted: {
-    a: number;
-    b: number;
+    outFrom: number;
+    outTo: number;
     channel: string;
     length: number;
     speed: number[];
@@ -335,10 +331,10 @@ type CachedMotion = {
 let cachedMotionEnvKey = "";
 const motionCache = new Map<string, CachedMotion>();
 
-const motionEnvKey = (w: number, viewA: number, viewV: number) => {
+const motionEnvKey = () => {
   const state = get();
   const tools = S.tools;
-  return `${state.shotsRev}|${state.timingRev}|${state.keysRev}|${state.timing ? 1 : 0}|${S.timesRev}|${viewA}|${viewV}|${w}|${tools?.camera?.aspect ?? ""}|${tools?.resolveCameraAnchor ? 1 : 0}|${tools?.cameraRig ? 1 : 0}|${tools?.cameraRails ? 1 : 0}|${tools?.cameraProjection ? 1 : 0}`;
+  return `${state.shotsRev}|${state.timingRev}|${state.keysRev}|${state.timing ? 1 : 0}|${S.timesRev}|${tools?.camera?.aspect ?? ""}|${tools?.resolveCameraAnchor ? 1 : 0}|${tools?.cameraRig ? 1 : 0}|${tools?.cameraRails ? 1 : 0}|${tools?.cameraProjection ? 1 : 0}`;
 };
 
 const motionSegmentSignature = (
@@ -382,8 +378,7 @@ const drawMotion = (
   if (cx1 <= cx0) return;
   const top = PAD + HEAD + 3,
     floor = h - PAD - FOOT - BAND - 2;
-  const { a: viewA, v: viewV } = view();
-  const envKey = motionEnvKey(w, viewA, viewV);
+  const envKey = motionEnvKey();
   if (envKey !== cachedMotionEnvKey) {
     cachedMotionEnvKey = envKey;
     motionCache.clear();
@@ -405,26 +400,26 @@ const drawMotion = (
         resolveAnchor: S.tools?.resolveCameraAnchor,
         ...cameraTrackOptions(rig),
       });
-      const holdSpans: { a: number; b: number }[] = [];
+      const holdSpans: { outFrom: number; outTo: number }[] = [];
       const plotted: CachedMotion["plotted"] = [];
       for (const span of spans) {
         if (span.to <= span.from || span.to <= rawFrom || span.from >= rawTo) continue;
-        const a = X(project(Math.max(span.from, rawFrom), "after")),
-          b = X(project(Math.min(span.to, rawTo), "before"));
-        if (b <= a || b < 0 || a > w) continue;
+        const outFrom = project(Math.max(span.from, rawFrom), "after"),
+          outTo = project(Math.min(span.to, rawTo), "before");
+        if (outTo <= outFrom) continue;
         if (
           span.hold ||
           (span.length <= 1e-6 && holds(span.key0 as CamKey, span.key1 as CamKey))
         ) {
-          holdSpans.push({ a, b });
+          holdSpans.push({ outFrom, outTo });
           continue;
         }
         plotted.push({
-          a,
-          b,
+          outFrom,
+          outTo,
           channel: span.channel,
           length: span.length,
-          speed: sampleSpanSpeed(w, a, b, span.from, span.to, span.ease),
+          speed: sampleSpanSpeed(outFrom, outTo, span.from, span.to, span.ease),
         });
       }
       const peaks: Record<string, number> = {};
@@ -439,17 +434,23 @@ const drawMotion = (
     }
   }
   for (const hold of cached.holds) {
+    const a = X(hold.outFrom),
+      b = X(hold.outTo);
+    if (b <= a || b < 0 || a > w) continue;
     g.fillStyle = tone("muted-foreground");
-    g.fillRect(Math.max(cx0, hold.a), floor - 1, Math.min(cx1, hold.b) - Math.max(cx0, hold.a), 1);
-    if (hold.b - hold.a > 70) {
+    g.fillRect(Math.max(cx0, a), floor - 1, Math.min(cx1, b) - Math.max(cx0, a), 1);
+    if (b - a > 70) {
       g.font = `11px ${UI_FONT}`;
       g.fillStyle = tone("clip-video-text");
-      g.fillText("hold", Math.max(cx0, hold.a) + 10, (top + floor) / 2);
+      g.fillText("hold", Math.max(cx0, a) + 10, (top + floor) / 2);
     }
   }
   for (const item of cached.plotted) {
+    const a = X(item.outFrom),
+      b = X(item.outTo);
+    if (b <= a || b < 0 || a > w) continue;
     const scale = item.length > 0 ? item.length : 1;
-    paintSpeed(g, item.a, item.b, item.speed, scale, cached.peaks[item.channel], top, floor);
+    paintSpeed(g, a, b, item.speed, scale, cached.peaks[item.channel], top, floor);
   }
 };
 

@@ -19,7 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { type ComponentType, memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type ComponentType, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Slider } from "@/components/Slider";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,14 @@ import { canDelete, canSplit, deleteSelected, splitHere, trimSelected } from "./
 import { clearInOut } from "./inout";
 import { LinkageSettings } from "./LinkageSettings";
 import { togglePreviewAxis } from "./peek";
-import { toggleMagnet, ZOOM_MIN, zoomSpan, zoomTo, zoomToFit } from "./timeline";
+import {
+  subscribeZoomSpan,
+  toggleMagnet,
+  ZOOM_MIN,
+  zoomSpan,
+  zoomTo,
+  zoomToFit,
+} from "./timeline";
 import { addFreeze, toggleMainMagnet } from "./timing";
 
 function Tool({
@@ -78,8 +85,24 @@ function ZoomSlider() {
   const ZOOM_RANGE = Math.log(total / ZOOM_MIN);
   const span = useStudio((s) => Math.min(s.span, total)),
     at = ZOOM_RANGE > 0 ? Math.log(total / span) / ZOOM_RANGE : 0;
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ZOOM_RANGE <= 0) return;
+    const host = hostRef.current;
+    if (!host) return;
+    const thumb = host.querySelector<HTMLElement>('[data-slot="slider-thumb"]');
+    const range = host.querySelector<HTMLElement>('[data-slot="slider-range"]');
+    return subscribeZoomSpan((liveSpan) => {
+      const clamped = Math.max(ZOOM_MIN, Math.min(total, liveSpan));
+      const ratio = Math.max(0, Math.min(1, Math.log(total / clamped) / ZOOM_RANGE));
+      const pct = ratio * 100;
+      const pos = `calc(${pct}% + ${6 - (pct * 12) / 100}px)`;
+      if (thumb) thumb.style.setProperty("--thumb-pos", pos);
+      if (range) range.style.setProperty("--range-w", pct <= 0 ? "0px" : pos);
+    });
+  }, [total, ZOOM_RANGE]);
   return (
-    <div className="w-24 px-1.5 pointer-coarse:hidden">
+    <div ref={hostRef} className="w-24 px-1.5 pointer-coarse:hidden">
       <Slider
         aria-label="Timeline zoom"
         min={0}
@@ -87,7 +110,9 @@ function ZoomSlider() {
         step={0.01}
         value={at}
         onValueChange={(v: number | readonly number[]) =>
-          zoomTo(total / Math.exp((typeof v === "number" ? v : v[0]) * ZOOM_RANGE))
+          zoomTo(total / Math.exp((typeof v === "number" ? v : v[0]) * ZOOM_RANGE), {
+            immediate: true,
+          })
         }
       />
     </div>
