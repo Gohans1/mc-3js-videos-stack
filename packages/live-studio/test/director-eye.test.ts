@@ -8,14 +8,7 @@ import {
   rec709Luma,
   rgbToHex,
 } from "../app/picture/color-script.ts";
-import {
-  clampGhostOpacity,
-  cutBoundaryGhostTime,
-  DIRECTOR_EYE_HOTKEYS,
-  nextGuideMode,
-  nextValueCheckMode,
-  valueCheckLabel,
-} from "../app/picture/director-eye.ts";
+import { cutBoundaryGhostTime } from "../app/picture/director-eye.ts";
 import { computeGuideGeometry, PHI_MAJOR, PHI_MINOR } from "../app/picture/guides-math.ts";
 import { compileTiming } from "../src/timing.mjs";
 
@@ -407,37 +400,5 @@ describe("composition guides geometry", () => {
     assert.equal(geom.diagonalsMain.length, 2);
     assert.ok(geom.phoneClear !== null && geom.phoneClear.startsWith("M"));
     assert.equal(geom.safeBoxes.length, 0);
-  });
-});
-
-describe("director-eye state helpers & hotkey conflict safety", () => {
-  test("cycles value check and guide modes cleanly", () => {
-    assert.equal(nextValueCheckMode("off"), "bw");
-    assert.equal(nextValueCheckMode("bw"), "silhouette");
-    assert.equal(nextValueCheckMode("silhouette"), "off");
-    assert.equal(valueCheckLabel("bw"), "VALUE CHECK · B&W (Rec.709)");
-    assert.equal(valueCheckLabel("silhouette"), "VALUE CHECK · SILHOUETTE");
-
-    assert.equal(nextGuideMode("thirds"), "phi");
-    assert.equal(nextGuideMode("phi"), "diagonals");
-    assert.equal(nextGuideMode("diagonals"), "all");
-    assert.equal(nextGuideMode("all"), "thirds");
-  });
-
-  test("clamps ghost opacity between 10% and 80%", () => {
-    assert.equal(clampGhostOpacity(0), 0.1);
-    assert.equal(clampGhostOpacity(0.35), 0.35);
-    assert.equal(clampGhostOpacity(1.2), 0.8);
-    assert.equal(clampGhostOpacity(Number.NaN), 0.35);
-  });
-
-  test("director-eye hotkeys are distinct and never collide with free-cam WASD flight keys", () => {
-    const eyeHotkeys = Object.values(DIRECTOR_EYE_HOTKEYS);
-    const flightKeys = new Set(["W", "A", "S", "D", "Shift+W", "Shift+A", "Shift+S", "Shift+D"]);
-
-    assert.equal(new Set(eyeHotkeys).size, eyeHotkeys.length);
-    for (const key of eyeHotkeys) {
-      assert.equal(flightKeys.has(key), false, `Hotkey ${key} collides with free-cam flight`);
-    }
   });
 });

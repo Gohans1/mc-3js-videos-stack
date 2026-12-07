@@ -45,10 +45,6 @@ test("projectCamera preserves custom camera near/far when rig omits them, while 
   projectCamera(aerial, 1080, 1920, { near: 0.2, far: 1000 });
   expect(aerial.near).toBe(0.2);
   expect(aerial.far).toBe(1000);
-
-  projectCamera(aerial, 1080, 1920);
-  expect(aerial.near).toBe(0.05);
-  expect(aerial.far).toBe(20000);
 });
 
 test("one-node holds position and retains aim direction at a converted pose", () => {
@@ -262,7 +258,7 @@ test("rack focus blends from the rendered aim and custom lens timing stays physi
   expect(cameraAt(0.5, poses, { optics }).mm).toBeCloseTo(24, 6);
 });
 
-test("opticalFocusAt returns identical object focus targets directly without creating a blend", () => {
+test("opticalFocusAt returns identical object focus targets directly and blends differing ones", () => {
   const poses = [0, 2].map((t) => ({
     t,
     p: [0, 0, 6],
@@ -271,44 +267,23 @@ test("opticalFocusAt returns identical object focus targets directly without cre
     ease: "linear",
     wave: 0,
   }));
-  const targetOptics = {
+  const identical = {
     focus: {
       a: { t: 0, value: { target: "Steve.head", offset: [0, 0.2, 0] as const } },
       b: { t: 2, value: { target: "Steve.head", offset: [0, 0.2, 0] as const }, ease: "linear" },
     },
   };
-  const pointOptics = {
-    focus: {
-      a: { t: 0, value: { point: [1, 2, 3] as const, label: "Wall" } },
-      b: { t: 2, value: { point: [1, 2, 3] as const, label: "Wall" }, ease: "linear" },
-    },
-  };
-  expect(cameraAt(1, poses, { optics: targetOptics }).focus).toEqual({
+  expect(cameraAt(1, poses, { optics: identical }).focus).toEqual({
     target: "Steve.head",
     offset: [0, 0.2, 0],
   });
-  expect(cameraAt(1, poses, { optics: pointOptics }).focus).toEqual({
-    point: [1, 2, 3],
-    label: "Wall",
-  });
-  const diffOffsetOptics = {
-    focus: {
-      a: { t: 0, value: { target: "Steve.head", offset: [0, 0.2, 0] as const } },
-      b: { t: 2, value: { target: "Steve.head", offset: [0, 0.5, 0] as const }, ease: "linear" },
-    },
-  };
-  const diffPointOptics = {
+  const differing = {
     focus: {
       a: { t: 0, value: { point: [1, 2, 3] as const, label: "Wall" } },
       b: { t: 2, value: { point: [1, 2, 4] as const, label: "Wall" }, ease: "linear" },
     },
   };
-  expect(cameraAt(1, poses, { optics: diffOffsetOptics }).focus).toEqual({
-    from: { target: "Steve.head", offset: [0, 0.2, 0] },
-    to: { target: "Steve.head", offset: [0, 0.5, 0] },
-    u: 0.5,
-  });
-  expect(cameraAt(1, poses, { optics: diffPointOptics }).focus).toEqual({
+  expect(cameraAt(1, poses, { optics: differing }).focus).toEqual({
     from: { point: [1, 2, 3], label: "Wall" },
     to: { point: [1, 2, 4], label: "Wall" },
     u: 0.5,

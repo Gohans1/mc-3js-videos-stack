@@ -15,7 +15,7 @@ export interface ComposeExitSnapshot {
   refs: readonly RefPic[];
 }
 
-export interface ComposeRect {
+interface ComposeRect {
   left: number;
   top: number;
   width: number;
@@ -136,7 +136,7 @@ export function computeOriginVector({
   return { pctX: 50, pctY, tx: 0, ty, sc };
 }
 
-export const DOCK_CRAMPED_HEIGHT = 430;
+const DOCK_CRAMPED_HEIGHT = 430;
 
 export function isDockedSheetCramped({
   dock,
@@ -150,7 +150,7 @@ export function isDockedSheetCramped({
   return dock && !inline && panelHeight > 0 && panelHeight < DOCK_CRAMPED_HEIGHT;
 }
 
-export interface NoteFocusTarget {
+interface NoteFocusTarget {
   focus: () => boolean;
   blur: () => void;
 }
@@ -161,7 +161,7 @@ export const isStageAnchoredCompose = (
 ): boolean =>
   Boolean(!isPhone && compose?.kind === "create" && (compose.pin !== null || !!compose.anchor));
 
-export interface StageComposerBoxInput {
+interface StageComposerBoxInput {
   anchor: StageAnchor;
   stageRect: { left: number; top: number; width: number; height: number };
   viewSize: { width: number; height: number };
@@ -172,7 +172,7 @@ export interface StageComposerBoxInput {
   offset?: { dx: number; dy: number };
 }
 
-export interface StageComposerPlacement {
+interface StageComposerPlacement {
   left: number;
   top: number;
   originX: number;

@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "maxNewFileLoc": 500,
+  "files": {
+    ".claude/skills/aistudio-tts/scripts/gemini-api.test.ts": {
+      "loc": 779
+    },
+    ".claude/skills/channel-dna/scripts/channel-dna.test.ts": {
+      "loc": 2355
+    },
+    "packages/live-studio/test/activity.test.mjs": {
+      "realTimeWait": 3
+    },
+    "packages/live-studio/test/asset-preview.test.mjs": {
+      "loc": 550
+    },
+    "packages/live-studio/test/audio-search.test.mjs": {
+      "loc": 528
+    },
+    "packages/live-studio/test/bridge-collab.test.mjs": {
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/check.test.mjs": {
+      "loc": 731
+    },
+    "packages/live-studio/test/cli-catalog.test.mjs": {
+      "loc": 552
+    },
+    "packages/live-studio/test/cli-runtime.test.mjs": {
+      "loc": 750,
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/collaboration.test.mjs": {
+      "loc": 525
+    },
+    "packages/live-studio/test/compare-videos.test.mjs": {
+      "loc": 541
+    },
+    "packages/live-studio/test/contact.test.mjs": {
+      "tautological": 1
+    },
+    "packages/live-studio/test/contract.test.mjs": {
+      "loc": 626
+    },
+    "packages/live-studio/test/doc-collab-isolation.test.mjs": {
+      "loc": 844,
+      "realTimeWait": 1,
+      "mockChoreography": 8
+    },
+    "packages/live-studio/test/doc.test.mjs": {
+      "loc": 1173,
+      "mockChoreography": 2
+    },
+    "packages/live-studio/test/envelope.test.mjs": {
+      "tautological": 3
+    },
+    "packages/live-studio/test/film-cli-e2e.test.mjs": {
+      "loc": 539
+    },
+    "packages/live-studio/test/film-engine-audio.test.mjs": {
+      "loc": 701
+    },
+    "packages/live-studio/test/film.test.mjs": {
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/history.test.mjs": {
+      "sourceGrep": 6,
+      "realTimeWait": 3
+    },
+    "packages/live-studio/test/lesson-files.test.mjs": {
+      "realTimeWait": 4
+    },
+    "packages/live-studio/test/lessons-store.test.mjs": {
+      "loc": 534
+    },
+    "packages/live-studio/test/lessons.test.mjs": {
+      "realTimeWait": 2,
+      "skipOnlyTodo": 2
+    },
+    "packages/live-studio/test/lite-api.test.ts": {
+      "loc": 574
+    },
+    "packages/live-studio/test/lite-ui-model.test.ts": {
+      "loc": 636
+    },
+    "packages/live-studio/test/lite-ui-store.test.ts": {
+      "loc": 732
+    },
+    "packages/live-studio/test/live-gpu-draft.test.mjs": {
+      "loc": 508,
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/note-cli.test.mjs": {
+      "loc": 521
+    },
+    "packages/live-studio/test/note-frame.test.mjs": {
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/note-provenance-collab.test.mjs": {
+      "loc": 542
+    },
+    "packages/live-studio/test/notes.test.mjs": {
+      "loc": 694,
+      "realTimeWait": 5
+    },
+    "packages/live-studio/test/page.test.mjs": {
+      "sourceGrep": 1,
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/r2-algebra-hygiene.test.mjs": {
+      "loc": 648
+    },
+    "packages/live-studio/test/r2-film-cli-e2e.test.mjs": {
+      "loc": 571
+    },
+    "packages/live-studio/test/render-cli.test.mjs": {
+      "loc": 779
+    },
+    "packages/live-studio/test/render-probe-cache.test.mjs": {
+      "loc": 735
+    },
+    "packages/live-studio/test/safe-fs.test.mjs": {
+      "realTimeWait": 1
+    },
+    "packages/live-studio/test/sound-api.test.mjs": {
+      "loc": 594
+    },
+    "packages/live-studio/test/sound-cache-and-meter.test.mjs": {
+      "loc": 667,
+      "tautological": 1
+    },
+    "packages/live-studio/test/sound-jev-search.test.mjs": {
+      "loc": 706
+    },
+    "packages/live-studio/test/sound-kit.test.mjs": {
+      "loc": 881,
+      "realTimeWait": 2
+    },
+    "packages/live-studio/test/sound.test.mjs": {
+      "loc": 663
+    },
+    "packages/live-studio/test/studio-notes-ux.test.mjs": {
+      "loc": 976
+    },
+    "packages/live-studio/test/studio-ui-ux.test.mjs": {
+      "loc": 1113
+    },
+    "packages/live-studio/test/transport-stall.test.mjs": {
+      "loc": 647
+    },
+    "packages/live-studio/test/voice-map.test.mjs": {
+      "loc": 513
+    },
+    "packages/live-studio/test/voice-playground-api.test.mjs": {
+      "loc": 748
+    },
+    "packages/live-studio/test/voice-playground-clone-library.test.mjs": {
+      "loc": 651
+    },
+    "packages/live-studio/test/voice-playground-dubbing-api.test.mjs": {
+      "loc": 937
+    },
+    "packages/live-studio/test/voice-playground-dubbing-download.test.mjs": {
+      "loc": 563
+    },
+    "packages/live-studio/test/voice-playground-dubbing-jobs.test.mjs": {
+      "loc": 1146
+    },
+    "packages/live-studio/test/voice-playground-dubbing-scopes.test.mjs": {
+      "loc": 1889
+    },
+    "packages/live-studio/test/voice-region-waveform-dom.test.mjs": {
+      "loc": 769
+    },
+    "packages/script-desk/editor-dom.test.mjs": {
+      "testInLoop": 1
+    },
+    "scripts/test/film-bootstrap.test.mjs": {
+      "sourceGrep": 1
+    }
+  }
+}

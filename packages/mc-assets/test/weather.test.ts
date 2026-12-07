@@ -26,25 +26,20 @@ describe("weather columns (WeatherEffectRenderer.extractRenderState)", () => {
     expect(at(cols, 0, 0)).toMatchObject({ kind: "rain", bottom: 64, top: 80 });
   });
 
-  test("ground higher than camera plus radius leaves no column", () => {
+  test("rain columns stop at ground and follow biome precipitation", () => {
     expect(weatherColumns({ height: 90 }, camera, 0, { radius: 10 })).toHaveLength(0);
-  });
-
-  test("columns stop at the ground and reach the radius above the camera", () => {
     const cols = weatherColumns({ height: (x) => (x > 3 ? 72 : 50) }, camera, 0, { radius: 5 });
     expect(at(cols, 0, 0)).toMatchObject({ bottom: 65, top: 75 });
     expect(at(cols, 5, 0)).toMatchObject({ bottom: 72, top: 75 });
-  });
 
-  test("biomes without precipitation get no column, cold ones get snow", () => {
     expect(weatherColumns({ height: 64, precipitation: "none" }, camera, 0)).toHaveLength(0);
-    const cols = weatherColumns(
+    const mixed = weatherColumns(
       { height: 64, precipitation: (x) => (x < 0 ? "snow" : "rain") },
       camera,
       0,
     );
-    expect(at(cols, -3, 0).kind).toBe("snow");
-    expect(at(cols, 3, 0).kind).toBe("rain");
+    expect(at(mixed, -3, 0).kind).toBe("snow");
+    expect(at(mixed, 3, 0).kind).toBe("rain");
   });
 
   test("rain texture falls 3 to 4 thirty-seconds of a tile per tick", () => {
@@ -123,28 +118,14 @@ describe("rain splashes (ClientLevel.tickRainParticles)", () => {
     return sim.at(1 / 20)[0]?.particles.filter((p: Particle) => p.type !== "emitter") ?? [];
   };
 
-  test("a full storm throws 99 drops a tick on flat ground within ten blocks", () => {
-    const drops = run(flat);
-    expect(drops).toHaveLength(99);
-    expect(drops.every((p) => p.type === "rain" && p.y === 64)).toBe(true);
-  });
-
-  test("light rain throws a quarter as many per square of intensity", () => {
+  test("rain splashes scale with intensity squared and hiss smoke on hot blocks", () => {
+    const full = run(flat);
+    expect(full).toHaveLength(99);
+    expect(full.every((p) => p.type === "rain" && p.y === 64)).toBe(true);
     expect(run(flat, 0.5)).toHaveLength(24);
-  });
-
-  test("ground more than ten blocks below the camera stays dry", () => {
     expect(run({ height: 50 })).toHaveLength(0);
-  });
-
-  test("lava, magma and lit campfires hiss smoke instead", () => {
-    const drops = run({ height: 64, hot: () => true });
-    expect(drops.every((p) => p.type === "smoke")).toBe(true);
-  });
-
-  test("drops land on the top of short blocks", () => {
-    const drops = run({ height: 64, surface: () => 0.5 });
-    expect(drops.every((p) => p.y === 63.5)).toBe(true);
+    expect(run({ height: 64, hot: () => true }).every((p) => p.type === "smoke")).toBe(true);
+    expect(run({ height: 64, surface: () => 0.5 }).every((p) => p.y === 63.5)).toBe(true);
   });
 });
 

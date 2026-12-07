@@ -65,6 +65,7 @@
     "packages/mc-assets/src/model-bounds.ts": 2,
     "packages/mc-assets/src/placed.ts": 1,
     "packages/mc-assets/src/variants.ts": 1,
+    "packages/script-desk/src/styles.css": 1,
     "scripts/build_mc_sound_vault.mjs": 1,
     "scripts/build_sound_vault.mjs": 3,
     "scripts/evals/find/run.ts": 1,

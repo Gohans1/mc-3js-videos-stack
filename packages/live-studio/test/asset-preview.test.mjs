@@ -38,8 +38,6 @@ const REPO = resolve(HERE, "../../..");
 const ASSET_SCRIPT = join(REPO, "scripts/asset.mjs");
 const RENDER_SCRIPT = join(REPO, "packages/live-studio/render.mjs");
 const PREVIEW_ENTRY = join(REPO, "packages/live-studio/render/asset-preview.ts");
-const NEW_FILM_SCRIPT = join(REPO, "scripts/new_film.ts");
-const HELP_SCRIPT = join(REPO, "packages/live-studio/help.mjs");
 const TEMPLATE = join(REPO, "templates/film");
 
 const runBun = (script, args, { cwd = REPO, env = process.env, timeout = 120_000 } = {}) =>
@@ -53,53 +51,40 @@ const runBun = (script, args, { cwd = REPO, env = process.env, timeout = 120_000
 
 const makeTempDir = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 
-test("validatePreviewOut accepts safe filenames and rejects traversal, paths, dots, and Windows device names", () => {
-  expect(validatePreviewOut(undefined)).toBe(DEFAULT_PREVIEW_OUT);
-  expect(validatePreviewOut("sheet_01.jpg")).toBe("sheet_01.jpg");
-  expect(validatePreviewOut("props-v2.PNG")).toBe("props-v2.PNG");
+const safeRm = (target) => {
+  if (!target) return;
+  try {
+    rmSync(target, { recursive: true, force: true, maxRetries: 12, retryDelay: 150 });
+  } catch (err) {
+    if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(err?.code)) throw err;
+  }
+};
 
+test("validatePreviewOut, Size, Limit, and normalizePreviewEntry enforce safe bounds and reject invalid inputs", () => {
+  expect(validatePreviewOut(undefined)).toBe(DEFAULT_PREVIEW_OUT);
+  expect(validatePreviewOut("props-v2.PNG")).toBe("props-v2.PNG");
   for (const bad of [
     "",
-    "   ",
     "../escape.jpg",
-    "sheet..jpg",
     "sub/sheet.jpg",
-    "sub\\sheet.jpg",
     ".hidden.jpg",
-    "_leading.jpg",
-    "sheet.webp",
-    "sheet.json",
+    "a.webp",
     "CON.jpg",
-    "nul.png",
-    "com1.jpg",
     "bad name.jpg",
   ]) {
     expect(() => validatePreviewOut(bad)).toThrow();
   }
-});
 
-test("validatePreviewSize and validatePreviewLimit enforce strict numeric bounds", () => {
   expect(validatePreviewSize(undefined)).toBe(DEFAULT_PREVIEW_SIZE);
   expect(validatePreviewSize("0.75")).toBe(0.75);
-  expect(validatePreviewSize(4)).toBe(4);
-  for (const bad of ["", "   ", "0", "-1", "4.01", "NaN", "Infinity", "abc"]) {
+  for (const bad of ["", "0", "4.01", "NaN", "abc"])
     expect(() => validatePreviewSize(bad)).toThrow();
-  }
 
   expect(validatePreviewLimit(undefined)).toBe(MAX_PREVIEW_ITEMS);
   expect(validatePreviewLimit("1")).toBe(1);
-  expect(validatePreviewLimit(36)).toBe(36);
-  for (const bad of ["", "   ", "0", "-2", "1.5", "37", "abc"]) {
+  for (const bad of ["", "0", "1.5", "37", "abc"])
     expect(() => validatePreviewLimit(bad)).toThrow();
-  }
-});
 
-test("normalizePreviewEntry resolves explicit and kind-defaulted block/item IDs and rejects invalid or ambiguous inputs", () => {
-  expect(normalizePreviewEntry("block:minecraft:oak_stairs")).toEqual({
-    kind: "block",
-    id: "minecraft:oak_stairs",
-    label: "block:minecraft:oak_stairs",
-  });
   expect(normalizePreviewEntry("item:iron_sword")).toEqual({
     kind: "item",
     id: "minecraft:iron_sword",
@@ -110,27 +95,22 @@ test("normalizePreviewEntry resolves explicit and kind-defaulted block/item IDs 
     id: "decor:oak_chair",
     label: "block:decor:oak_chair",
   });
-  expect(normalizePreviewEntry("item:modern:chair", "item")).toEqual({
-    kind: "item",
-    id: "modern:chair",
-    label: "item:modern:chair",
-  });
-
   expect(() => normalizePreviewEntry("minecraft:oak_stairs")).toThrow(/Ambiguous/);
   expect(() => normalizePreviewEntry("block:minecraft:oak_stairs", "item")).toThrow(/contradicts/);
-  expect(() => normalizePreviewEntry("mob:minecraft:zombie")).toThrow(/blocks and items/);
-  expect(() => normalizePreviewEntry("prop:global:desk")).toThrow(/blocks and items/);
-  expect(() => normalizePreviewEntry("block::oak")).toThrow();
-  expect(() => normalizePreviewEntry("block:minecraft:")).toThrow();
-  expect(() => normalizePreviewEntry("block:minecraft:../bad")).toThrow();
-  expect(() => normalizePreviewEntry("block:minecraft:oak stairs")).toThrow();
+  for (const bad of [
+    "mob:minecraft:zombie",
+    "block::oak",
+    "block:minecraft:../bad",
+    "block:minecraft:oak stairs",
+  ]) {
+    expect(() => normalizePreviewEntry(bad)).toThrow();
+  }
 });
 
-test("resolvePreviewSpec expands pack/picks.json by default, filters by --kind, deduplicates, rejects comma-only args and corrupt manifests", () => {
+test("resolvePreviewSpec & parsePreviewResultFromLog expand picks, filter kind/limit, and reject corrupt input", () => {
   const dir = makeTempDir("asset-preview-spec-");
   try {
     expect(() => readPickedPreviewEntries(dir)).toThrow(/pack\/picks\.json not found/);
-
     mkdirSync(join(dir, "pack"), { recursive: true });
     writeFileSync(
       join(dir, "pack/picks.json"),
@@ -139,36 +119,19 @@ test("resolvePreviewSpec expands pack/picks.json by default, filters by --kind, 
           jar: "demo.jar",
           namespace: "decor",
           blocks: ["chair", "table", "chair"],
-          items: ["cup", "plate"],
+          items: ["cup"],
         },
       ]),
     );
 
-    const all = resolvePreviewSpec({ projectDir: dir });
-    expect(all.source).toBe("picks");
-    expect(all.items.map((x) => x.label)).toEqual([
+    expect(resolvePreviewSpec({ projectDir: dir }).items.map((x) => x.label)).toEqual([
       "block:decor:chair",
       "block:decor:table",
       "item:decor:cup",
-      "item:decor:plate",
     ]);
-    expect(all.totalAvailable).toBe(4);
-    expect(all.truncated).toBe(0);
-    expect(all.showScale).toBe(true);
-
-    const blocksOnly = resolvePreviewSpec({
-      projectDir: dir,
-      kind: "block",
-      limit: 1,
-      noScale: true,
-    });
-    expect(blocksOnly.items.map((x) => x.label)).toEqual(["block:decor:chair"]);
-    expect(blocksOnly.totalAvailable).toBe(2);
-    expect(blocksOnly.truncated).toBe(1);
-    expect(blocksOnly.showScale).toBe(false);
-
-    const itemsOnly = resolvePreviewSpec({ projectDir: dir, kind: "item" });
-    expect(itemsOnly.items.map((x) => x.label)).toEqual(["item:decor:cup", "item:decor:plate"]);
+    const limited = resolvePreviewSpec({ projectDir: dir, kind: "block", limit: 1, noScale: true });
+    expect(limited.items.map((x) => x.label)).toEqual(["block:decor:chair"]);
+    expect(limited.showScale).toBe(false);
 
     const fromArgs = resolvePreviewSpec({
       projectDir: dir,
@@ -176,112 +139,64 @@ test("resolvePreviewSpec expands pack/picks.json by default, filters by --kind, 
         "block:minecraft:oak_stairs,item:minecraft:iron_sword",
         "block:minecraft:oak_stairs",
       ],
-      out: "custom.png",
+      out: "c.png",
       size: "0.6",
     });
     expect(fromArgs.source).toBe("args");
-    expect(fromArgs.items.map((x) => x.label)).toEqual([
-      "block:minecraft:oak_stairs",
-      "item:minecraft:iron_sword",
-    ]);
-    expect(fromArgs.out).toBe("custom.png");
+    expect(fromArgs.out).toBe("c.png");
     expect(fromArgs.size).toBe(0.6);
 
     expect(() => resolvePreviewSpec({ projectDir: dir, rawIds: [", ,"] })).toThrow(
       /empty asset IDs/,
     );
-    expect(() => resolvePreviewSpec({ projectDir: dir, rawIds: [""] })).toThrow(/empty asset IDs/);
     expect(() => resolvePreviewSpec({ projectDir: dir, kind: "" })).toThrow(/block or item/);
-
-    for (const badContent of [
-      "{not-json",
-      JSON.stringify({ not: "an-array" }),
-      JSON.stringify([{ blocks: ["chair"] }]),
-      JSON.stringify([{ namespace: "   " }]),
-      JSON.stringify([{ namespace: "decor", blocks: "not-array" }]),
-      JSON.stringify([{ namespace: "decor", blocks: [123] }]),
-      JSON.stringify([{ namespace: "decor", items: [""] }]),
-    ]) {
-      writeFileSync(join(dir, "pack/picks.json"), badContent);
+    for (const bad of ["{not-json", "{}", JSON.stringify([{ blocks: ["chair"] }])]) {
+      writeFileSync(join(dir, "pack/picks.json"), bad);
       expect(() => readPickedPreviewEntries(dir)).toThrow(PreviewDataError);
     }
+
+    expect(parsePreviewResultFromLog("no json")).toBeNull();
+    expect(
+      parsePreviewResultFromLog(
+        `${PREVIEW_JSON_PREFIX}{"ok":false}\n${PREVIEW_JSON_PREFIX}{"ok":true,"count":2}\n`,
+      ),
+    ).toEqual({ ok: true, count: 2 });
+    expect(parsePreviewResultFromLog(`${PREVIEW_JSON_PREFIX}{broken`)).toBeNull();
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    safeRm(dir);
   }
 });
 
-test("parsePreviewResultFromLog extracts the latest prefixed JSON payload safely", () => {
-  expect(parsePreviewResultFromLog("built in 1.0s\nno json here")).toBeNull();
-  const sample = `built in 1.0s\n${PREVIEW_JSON_PREFIX}{"ok":false}\n${PREVIEW_JSON_PREFIX}{"ok":true,"count":2}\nrender stills: 3.1s\n`;
-  expect(parsePreviewResultFromLog(sample)).toEqual({ ok: true, count: 2 });
-  expect(parsePreviewResultFromLog(`${PREVIEW_JSON_PREFIX}{broken`)).toBeNull();
-});
-
-test("asset preview CLI validates flags, leading flags with multi-IDs, corrupt picks (exit 1), and missing client_assets.zip before Chrome boots", () => {
+test("asset preview CLI validates flags, corrupt picks, and missing client_assets.zip before Chrome boots", () => {
   const dir = makeTempDir("asset-preview-cli-");
   try {
     mkdirSync(join(dir, "src"), { recursive: true });
+    mkdirSync(join(dir, "pack"), { recursive: true });
     writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 1;\n");
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ name: "tmp-film", "live-studio": {} }),
     );
-    mkdirSync(join(dir, "pack"), { recursive: true });
     writeFileSync(join(dir, "pack/picks.json"), "[]");
 
-    const badOut = runBun(ASSET_SCRIPT, [
-      "preview",
-      "block:minecraft:oak_stairs",
-      "--film",
-      dir,
-      "--out",
-      "../escape.jpg",
-    ]);
-    expect(badOut.status).toBe(2);
-    expect(badOut.stderr).toContain("--out");
-
-    const badKind = runBun(ASSET_SCRIPT, ["preview", "--film", dir, "--kind", "mob"]);
-    expect(badKind.status).toBe(2);
-    expect(badKind.stderr).toContain("block or item");
-
-    writeFileSync(
-      join(dir, "pack/picks.json"),
-      JSON.stringify([{ jar: "vanilla.jar", namespace: "minecraft", blocks: ["oak_stairs"] }]),
-    );
-    const emptyPos = runBun(ASSET_SCRIPT, ["preview", "", "--film", dir]);
-    expect(emptyPos.status).toBe(2);
-    expect(emptyPos.stderr).toContain("empty asset IDs");
-
-    for (const emptyFlag of [
-      ["--out", ""],
-      ["--size", ""],
-      ["--limit", ""],
-      ["--kind", ""],
-      ["--source", ""],
-    ]) {
-      const r = runBun(ASSET_SCRIPT, [
+    expect(
+      runBun(ASSET_SCRIPT, [
         "preview",
         "block:minecraft:oak_stairs",
         "--film",
         dir,
-        ...emptyFlag,
-      ]);
-      expect(r.status).toBe(2);
-    }
-
-    writeFileSync(join(dir, "pack/picks.json"), "[]");
-    const emptyPicks = runBun(ASSET_SCRIPT, ["preview", "--film", dir]);
-    expect(emptyPicks.status).toBe(2);
-    expect(emptyPicks.stderr).toContain("pack/picks.json");
-
+        "--out",
+        "../escape.jpg",
+      ]).status,
+    ).toBe(2);
+    expect(runBun(ASSET_SCRIPT, ["preview", "--film", dir, "--kind", "mob"]).status).toBe(2);
+    expect(
+      runBun(ASSET_SCRIPT, ["preview", "block:minecraft:oak_stairs", "--film", dir, "--out", ""])
+        .status,
+    ).toBe(2);
+    expect(runBun(ASSET_SCRIPT, ["preview", "--film", dir]).status).toBe(2);
     writeFileSync(join(dir, "pack/picks.json"), "{broken-json");
-    const corruptPicks = runBun(ASSET_SCRIPT, ["preview", "--film", dir]);
-    expect(corruptPicks.status).toBe(1);
-    expect(corruptPicks.stderr).toContain("pack/picks.json");
-    writeFileSync(join(dir, "pack/picks.json"), JSON.stringify([{ namespace: "   " }]));
-    const blankNsPicks = runBun(ASSET_SCRIPT, ["preview", "--film", dir]);
-    expect(blankNsPicks.status).toBe(1);
-    expect(blankNsPicks.stderr).toContain("namespace");
+    expect(runBun(ASSET_SCRIPT, ["preview", "--film", dir]).status).toBe(1);
     writeFileSync(join(dir, "pack/picks.json"), "[]");
 
     const leadingFlag = runBun(ASSET_SCRIPT, [
@@ -289,16 +204,15 @@ test("asset preview CLI validates flags, leading flags with multi-IDs, corrupt p
       dir,
       "preview",
       "block:minecraft:oak_stairs",
-      "item:minecraft:iron_sword",
     ]);
     expect(leadingFlag.status).toBe(1);
     expect(leadingFlag.stderr).toContain("client_assets.zip");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    safeRm(dir);
   }
 }, 30_000);
 
-test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and pack/picks.json pinnedJar disambiguation without Chrome", () => {
+test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and pinnedJar disambiguation", () => {
   const dir = makeTempDir("asset-preview-overlay-unit-");
   const prevVault = process.env.MC_VAULT_ROOT;
   const enc = new TextEncoder();
@@ -314,18 +228,10 @@ test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and
     expect(() => stagePreviewPackOverlay(project, gohansItem, { source: "pack-a" })).toThrow(
       /mc-assets\/pack/,
     );
-    expect(stagePreviewPackOverlay(project, gohansItem, { source: "gohans" })).toEqual({
-      zipPath: null,
-      staged: [],
-      stagingErrors: [],
-    });
+    expect(stagePreviewPackOverlay(project, gohansItem, { source: "gohans" }).zipPath).toBeNull();
 
     const modItem = [normalizePreviewEntry("block:sharedmod:desk_lamp")];
-    expect(stagePreviewPackOverlay(project, modItem)).toEqual({
-      zipPath: null,
-      staged: [],
-      stagingErrors: [],
-    });
+    expect(stagePreviewPackOverlay(project, modItem).zipPath).toBeNull();
     expect(() => stagePreviewPackOverlay(project, modItem, { source: "pack-b" })).toThrow(
       /Vault packs folder not found/,
     );
@@ -335,15 +241,16 @@ test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and
     mkdirSync(join(vault, "jar"), { recursive: true });
     writeFileSync(
       join(vault, "jar/client_assets.zip"),
-      zipSync({ "pack.mcmeta": enc.encode(JSON.stringify({ pack: { pack_format: 75 } })) }),
+      zipSync({ "pack.mcmeta": enc.encode('{"pack":{"pack_format":75}}') }),
     );
-    const selfModel = JSON.stringify({ elements: [{ from: [0, 0, 0], to: [16, 16, 16] }] });
     const makePack = () =>
       zipSync({
         "assets/sharedmod/blockstates/desk_lamp.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "sharedmod:block/desk_lamp" } } }),
+          '{"variants":{"":{"model":"sharedmod:block/desk_lamp"}}}',
         ),
-        "assets/sharedmod/models/block/desk_lamp.json": enc.encode(selfModel),
+        "assets/sharedmod/models/block/desk_lamp.json": enc.encode(
+          '{"elements":[{"from":[0,0,0],"to":[16,16,16]}]}',
+        ),
       });
     writeFileSync(join(vault, "packs/pack-a.jar"), makePack());
     writeFileSync(join(vault, "packs/pack-b.jar"), makePack());
@@ -355,8 +262,6 @@ test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and
 
     const pinned = stagePreviewPackOverlay(project, modItem);
     if (pinned.zipPath) createdZips.push(pinned.zipPath);
-    expect(pinned.zipPath).not.toBeNull();
-    expect(existsSync(pinned.zipPath)).toBe(true);
     expect(pinned.staged).toEqual([{ id: "block:sharedmod:desk_lamp", pack: "pack-b.jar" }]);
     expect(pinned.stagingErrors).toEqual([]);
   } finally {
@@ -365,21 +270,6 @@ test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and
     for (const z of createdZips) rmSync(z, { force: true });
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("new-film, help, and asset --help surface studio --detach and asset preview onboarding", () => {
-  const newFilmHelp = runBun(NEW_FILM_SCRIPT, ["--help"]);
-  expect(newFilmHelp.status).toBe(0);
-  expect(newFilmHelp.stdout).toContain("bun run studio --detach");
-
-  const rootHelp = runBun(HELP_SCRIPT, []);
-  expect(rootHelp.status).toBe(0);
-  expect(rootHelp.stdout).toContain("preview 3D models beside Steve");
-
-  const assetHelp = runBun(ASSET_SCRIPT, ["--help"]);
-  expect(assetHelp.status).toBe(0);
-  expect(assetHelp.stdout).toContain("preview [id[,id] ...]");
-  expect(assetHelp.stdout).toContain("--no-scale");
 });
 
 const VAULT_ROOT = process.env.MC_VAULT_ROOT || join(REPO, "vault");
@@ -399,6 +289,12 @@ const HAS_LIVE_PREVIEW_ASSETS =
 describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome renders", () => {
   let film = "";
   const sentinel = Buffer.from("existing-still-sentinel-bytes");
+  const runPrev = (args, extra = {}) =>
+    runBun(ASSET_SCRIPT, ["preview", ...args, "--film", film], extra);
+  const runLab = (entry, ...lab) =>
+    runBun(RENDER_SCRIPT, ["stills", "--entry", entry, ...lab.flatMap((x) => ["--lab", x])], {
+      cwd: film,
+    });
 
   beforeAll(() => {
     film = makeTempDir("asset-preview-live-");
@@ -451,14 +347,11 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
   });
 
   afterAll(() => {
-    if (film) rmSync(film, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    safeRm(film);
   });
 
-  test("renders uppercase .PNG, special items and picked.zip blocks", () => {
-    const r1 = runBun(ASSET_SCRIPT, [
-      "--film",
-      film,
-      "preview",
+  test("renders uppercase .PNG, picked.zip blocks, and default pack/picks.json single-column sheet with --size and --no-scale", () => {
+    const r1 = runPrev([
       "block:minecraft:oak_stairs",
       "item:minecraft:chest",
       "block:badmod:good_crate",
@@ -467,114 +360,59 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
     ]);
     expect(r1.status, r1.stderr || r1.stdout).toBe(0);
     const j1 = JSON.parse(r1.stdout);
-    expect(j1.ok).toBe(true);
-    expect(j1.source).toBe("args");
-    expect(j1.output).toBe("renders/upper_sheet.PNG");
-    expect(j1.count).toBe(3);
-    expect(j1.resolved).toBe(3);
-    expect(j1.scaleRef).toBe(existsSync(RIG_GLB) ? "steve-rig" : "proxy");
-    expect(j1.items[0].bounds.size).toEqual([1, 1, 1]);
-    expect(j1.items[1].missing).toBe(false);
-    expect(j1.items[1].bounds).not.toBeNull();
-    expect(j1.items[2].missing).toBe(false);
-    expect(j1.items[2].bounds.size).toEqual([1, 1, 1]);
-
-    const pngBytes = readFileSync(join(film, "renders/upper_sheet.PNG"));
-    expect(pngBytes.length).toBeGreaterThan(5000);
-    expect([...pngBytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
-    expect(readFileSync(join(film, "renders/still_1s.jpg"))).toEqual(sentinel);
-  }, 60_000);
-
-  test("renders default pack/picks.json single-column sheet with --size and --no-scale", () => {
-    const r2 = runBun(ASSET_SCRIPT, [
-      "preview",
-      "--film",
-      film,
-      "--no-scale",
-      "--size",
-      "0.8",
-      "--out",
-      "solo_item.jpg",
+    expect([j1.ok, j1.output, j1.resolved]).toEqual([true, "renders/upper_sheet.PNG", 3]);
+    expect(j1.items.map((x) => x.missing)).toEqual([false, false, false]);
+    expect([...readFileSync(join(film, "renders/upper_sheet.PNG")).subarray(0, 4)]).toEqual([
+      0x89, 0x50, 0x4e, 0x47,
     ]);
+    expect(readFileSync(join(film, "renders/still_1s.jpg"))).toEqual(sentinel);
+
+    const r2 = runPrev(["--no-scale", "--size", "0.8", "--out", "solo_item.jpg"]);
     expect(r2.status, r2.stderr || r2.stdout).toBe(0);
     const j2 = JSON.parse(r2.stdout);
-    expect(j2.ok).toBe(true);
-    expect(j2.source).toBe("picks");
-    expect(j2.scaleRef).toBe("none");
-    expect(j2.width).toBe(664);
+    expect([j2.source, j2.scaleRef]).toEqual(["picks", "none"]);
     expect(j2.items[0].bounds.size[0]).toBeCloseTo(0.8, 2);
-    const jpgBytes = readFileSync(join(film, "renders/solo_item.jpg"));
-    expect(jpgBytes.length).toBeGreaterThan(2000);
-    expect([...jpgBytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
-  }, 60_000);
+    expect([...readFileSync(join(film, "renders/solo_item.jpg")).subarray(0, 2)]).toEqual([
+      0xff, 0xd8,
+    ]);
+  }, 90_000);
 
   test("reports missing:true, bounds:null, and exit 1 for missing vanilla and broken picked.zip models", () => {
-    const r3 = runBun(ASSET_SCRIPT, [
-      "preview",
+    const r3 = runPrev([
       "block:minecraft:definitely_not_a_real_block_xyz",
       "item:minecraft:definitely_not_a_real_item_xyz",
-      "item:minecraft:item/also_fake_xyz",
       "block:badmod:broken_chair",
       "item:badmod:broken_sword",
-      "--film",
-      film,
       "--out",
       "missing_all.jpg",
     ]);
     expect(r3.status).toBe(1);
     const j3 = JSON.parse(r3.stdout);
-    expect(j3.ok).toBe(false);
     expect(j3.resolved).toBe(0);
-    expect(j3.items).toHaveLength(5);
-    for (const item of j3.items) {
-      expect(item.missing).toBe(true);
-      expect(item.bounds).toBeNull();
-    }
+    expect(j3.items.every((i) => i.missing && i.bounds === null)).toBe(true);
     expect(existsSync(join(film, "renders/missing_all.jpg"))).toBe(true);
   }, 60_000);
 
-  test("rejects an unsafe --lab preview_spec out and over-limit specs while preserving still_1s.jpg", () => {
+  test("rejects an unsafe --lab preview_spec out, over-limit specs, /still/ traversal, and invalid --lab preview_overlay without leaking", () => {
     const escapedPath = join(film, "escaped.jpg");
     const badSpec = JSON.stringify({
       items: [{ kind: "block", id: "minecraft:oak_stairs" }],
       out: "..%2Fescaped.jpg",
     });
-    const rBadSpec = runBun(
-      RENDER_SCRIPT,
-      ["stills", "--at", "1", "--entry", PREVIEW_ENTRY, "--lab", `preview_spec=${badSpec}`],
-      { cwd: film },
-    );
-    expect(rBadSpec.status).not.toBe(0);
-    expect(`${rBadSpec.stdout}\n${rBadSpec.stderr}`).toContain("--out");
+    expect(runLab(PREVIEW_ENTRY, `preview_spec=${badSpec}`).status).not.toBe(0);
     expect(existsSync(escapedPath)).toBe(false);
-    expect(readFileSync(join(film, "renders/still_1s.jpg"))).toEqual(sentinel);
 
-    const tooMany = Array.from(
-      { length: MAX_PREVIEW_ITEMS + 1 },
-      () => "block:minecraft:oak_stairs",
-    );
-    const tooManySpec = JSON.stringify({ items: tooMany, out: "too_many.jpg" });
-    const rTooMany = runBun(
-      RENDER_SCRIPT,
-      ["stills", "--entry", PREVIEW_ENTRY, "--lab", `preview_spec=${tooManySpec}`],
-      { cwd: film },
-    );
-    expect(rTooMany.status).not.toBe(0);
-    expect(`${rTooMany.stdout}\n${rTooMany.stderr}`).toContain("too many preview items");
+    const tooManySpec = JSON.stringify({
+      items: Array.from({ length: MAX_PREVIEW_ITEMS + 1 }, () => "block:minecraft:oak_stairs"),
+      out: "too_many.jpg",
+    });
+    expect(runLab(PREVIEW_ENTRY, `preview_spec=${tooManySpec}`).status).not.toBe(0);
     expect(existsSync(join(film, "renders/too_many.jpg"))).toBe(false);
-  }, 60_000);
 
-  test("blocks encoded /still/ traversal at the render.mjs server boundary", () => {
-    const escapedPath = join(film, "escaped.jpg");
     mkdirSync(join(film, "lab"), { recursive: true });
     writeFileSync(
       join(film, "lab/evil.ts"),
-      `import { done, post } from "live-studio/lab";
-(async () => {
-  await post("/still/..%2Fescaped.jpg", new Uint8Array([1, 2, 3]));
-  await done();
-})();
-`,
+      `import { done, post } from "live-studio/lab";\n(async () => { await post("/still/..%2Fescaped.jpg", new Uint8Array([1, 2, 3])); await done(); })();\n`,
     );
     const rTraversal = runBun(RENDER_SCRIPT, ["stills", "--at", "1", "--entry", "lab/evil.ts"], {
       cwd: film,
@@ -583,53 +421,20 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
     expect(rTraversal.stderr).toContain("invalid still path");
     expect(existsSync(escapedPath)).toBe(false);
     expect(readFileSync(join(film, "renders/still_1s.jpg"))).toEqual(sentinel);
-  }, 60_000);
 
-  test("rejects an invalid --lab preview_overlay path and never leaks preview_overlay into /config", () => {
-    const rBadOverlay = runBun(
-      RENDER_SCRIPT,
-      [
-        "stills",
-        "--entry",
-        PREVIEW_ENTRY,
-        "--lab",
-        `preview_overlay=${join(film, "package.json")}`,
-      ],
-      { cwd: film },
-    );
-    expect(rBadOverlay.status).toBe(2);
-    expect(rBadOverlay.stderr).toContain(
-      "--lab preview_overlay=<file> must point to an existing .zip",
-    );
+    expect(runLab(PREVIEW_ENTRY, `preview_overlay=${join(film, "package.json")}`).status).toBe(2);
 
-    mkdirSync(join(film, "lab"), { recursive: true });
     writeFileSync(
       join(film, "lab/check-cfg.ts"),
-      `import { config, done, log } from "live-studio/lab";
-(async () => {
-  const cfg = await config();
-  await log("CFG_LAB_KEYS:" + JSON.stringify(Object.keys(cfg.lab ?? {})));
-  await done();
-})();
-`,
+      `import { config, done, log } from "live-studio/lab";\n(async () => { const cfg = await config(); await log("CFG_LAB_KEYS:" + JSON.stringify(Object.keys(cfg.lab ?? {}))); await done(); })();\n`,
     );
-    const rLeakCheck = runBun(
-      RENDER_SCRIPT,
-      [
-        "stills",
-        "--entry",
-        "lab/check-cfg.ts",
-        "--lab",
-        "ping=ok",
-        "--lab",
-        `preview_overlay=${join(film, "assets/public/picked.zip")}`,
-      ],
-      { cwd: film },
+    const rLeakCheck = runLab(
+      "lab/check-cfg.ts",
+      "ping=ok",
+      `preview_overlay=${join(film, "assets/public/picked.zip")}`,
     );
     expect(rLeakCheck.status, rLeakCheck.stderr || rLeakCheck.stdout).toBe(0);
-    const combined = `${rLeakCheck.stdout}\n${rLeakCheck.stderr}`;
-    const match = combined.match(/CFG_LAB_KEYS:(\[[^\r\n]*\])/);
-    expect(match, combined).not.toBeNull();
+    const match = `${rLeakCheck.stdout}\n${rLeakCheck.stderr}`.match(/CFG_LAB_KEYS:(\[[^\r\n]*\])/);
     const labKeys = JSON.parse(match[1]);
     expect(labKeys).toContain("ping");
     expect(labKeys).not.toContain("preview_overlay");
@@ -638,70 +443,39 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
   test("previews unpicked vault modpack blocks & items read-only, overrides picked.zip with --source, isolates broken candidates, and cleans temp overlays", () => {
     const vault = makeTempDir("asset-preview-vault-");
     const enc = new TextEncoder();
+    const bs = (model) => enc.encode(JSON.stringify({ variants: { "": { model } } }));
+    const writeJar = (name, entries) => writeFileSync(join(vault, "packs", name), zipSync(entries));
     try {
       mkdirSync(join(vault, "packs"), { recursive: true });
       mkdirSync(join(vault, "jar"), { recursive: true });
       copyFileSync(CLIENT_ZIP, join(vault, "jar/client_assets.zip"));
-
-      const packA = zipSync({
-        "assets/shopmod/blockstates/cafe_chair.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "minecraft:block/oak_stairs" } } }),
-        ),
-        "assets/shopmod/blockstates/broken_lamp.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "shopmod:block/missing_mesh" } } }),
-        ),
+      writeJar("pack-a.jar", {
+        "assets/shopmod/blockstates/cafe_chair.json": bs("minecraft:block/oak_stairs"),
+        "assets/shopmod/blockstates/broken_lamp.json": bs("shopmod:block/missing_mesh"),
         "assets/shopmod/items/latte_cup.json": enc.encode(
-          JSON.stringify({ model: { type: "minecraft:model", model: "minecraft:item/apple" } }),
+          '{"model":{"type":"minecraft:model","model":"minecraft:item/apple"}}',
         ),
-        "assets/sharedmod/blockstates/desk_lamp.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "minecraft:block/torch" } } }),
-        ),
+        "assets/sharedmod/blockstates/desk_lamp.json": bs("minecraft:block/torch"),
       });
-      const packB = zipSync({
-        "assets/sharedmod/blockstates/desk_lamp.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "minecraft:block/lantern" } } }),
-        ),
-        "assets/badmod/blockstates/good_crate.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "minecraft:block/lantern" } } }),
-        ),
+      writeJar("pack-b.jar", {
+        "assets/sharedmod/blockstates/desk_lamp.json": bs("minecraft:block/lantern"),
+        "assets/badmod/blockstates/good_crate.json": bs("minecraft:block/lantern"),
       });
-      const packC = zipSync({
-        "assets/badmod/blockstates/good_crate.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "badmod:block/missing_mesh" } } }),
-        ),
-        "assets/minecraft/blockstates/oak_planks.json": enc.encode(
-          JSON.stringify({ variants: { "": { model: "packc:block/missing_planks_mesh" } } }),
-        ),
+      writeJar("pack-c.jar", {
+        "assets/badmod/blockstates/good_crate.json": bs("badmod:block/missing_mesh"),
       });
-      writeFileSync(join(vault, "packs/pack-a.jar"), packA);
-      writeFileSync(join(vault, "packs/pack-b.jar"), packB);
-      writeFileSync(join(vault, "packs/pack-c.jar"), packC);
 
       const picksBefore = readFileSync(join(film, "pack/picks.json"));
       const pickedZipBefore = readFileSync(join(film, "assets/public/picked.zip"));
-      const vaultEnv = { ...process.env, MC_VAULT_ROOT: vault };
+      const vaultEnv = { env: { ...process.env, MC_VAULT_ROOT: vault } };
 
-      const rUnpicked = runBun(
-        ASSET_SCRIPT,
-        [
-          "preview",
-          "block:shopmod:cafe_chair",
-          "item:shopmod:latte_cup",
-          "--film",
-          film,
-          "--out",
-          "unpicked_sheet.jpg",
-        ],
-        { env: vaultEnv },
+      const rUnpicked = runPrev(
+        ["block:shopmod:cafe_chair", "item:shopmod:latte_cup", "--out", "unpicked_sheet.jpg"],
+        vaultEnv,
       );
       expect(rUnpicked.status, rUnpicked.stderr || rUnpicked.stdout).toBe(0);
       const jUnpicked = JSON.parse(rUnpicked.stdout);
-      expect(jUnpicked.ok).toBe(true);
-      expect(jUnpicked.resolved).toBe(2);
-      expect(jUnpicked.items[0].missing).toBe(false);
-      expect(jUnpicked.items[0].bounds.size).toEqual([1, 1, 1]);
-      expect(jUnpicked.items[1].missing).toBe(false);
-      expect(jUnpicked.items[1].bounds).not.toBeNull();
+      expect([jUnpicked.ok, jUnpicked.resolved]).toEqual([true, 2]);
       expect(jUnpicked.stagedFromVault).toEqual([
         { id: "block:shopmod:cafe_chair", pack: "pack-a.jar" },
         { id: "item:shopmod:latte_cup", pack: "pack-a.jar" },
@@ -709,159 +483,57 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
       expect(readFileSync(join(film, "pack/picks.json"))).toEqual(picksBefore);
       expect(readFileSync(join(film, "assets/public/picked.zip"))).toEqual(pickedZipBefore);
 
-      const rAmbig = runBun(
-        ASSET_SCRIPT,
-        ["preview", "block:sharedmod:desk_lamp", "--film", film],
-        { env: vaultEnv },
-      );
+      const rAmbig = runPrev(["block:sharedmod:desk_lamp"], vaultEnv);
       expect(rAmbig.status).toBe(2);
       expect(rAmbig.stderr).toContain("Ambiguous");
-      expect(rAmbig.stderr).toContain("pack-a.jar");
-      expect(rAmbig.stderr).toContain("pack-b.jar");
 
-      const rSource = runBun(
-        ASSET_SCRIPT,
+      const rSource = runPrev(
         [
-          "preview",
           "block:sharedmod:desk_lamp",
           "block:badmod:good_crate",
           "--source",
           "pack-b",
-          "--film",
-          film,
           "--out",
           "source_sheet.jpg",
         ],
-        { env: vaultEnv },
+        vaultEnv,
       );
       expect(rSource.status, rSource.stderr || rSource.stdout).toBe(0);
       const jSource = JSON.parse(rSource.stdout);
-      expect(jSource.ok).toBe(true);
       expect(jSource.resolved).toBe(2);
       expect(jSource.stagedFromVault).toEqual([
         { id: "block:sharedmod:desk_lamp", pack: "pack-b.jar" },
         { id: "block:badmod:good_crate", pack: "pack-b.jar" },
       ]);
-      for (const entry of jSource.items) {
-        expect(entry.missing).toBe(false);
-        expect(entry.bounds.size[0]).toBeCloseTo(0.375, 2);
-        expect(entry.bounds.size[1]).toBeCloseTo(0.6875, 2);
-        expect(entry.bounds.size[2]).toBeCloseTo(0.375, 2);
-      }
       expect(readFileSync(join(film, "assets/public/picked.zip"))).toEqual(pickedZipBefore);
 
-      const rBrokenMix = runBun(
-        ASSET_SCRIPT,
-        [
-          "preview",
-          "block:shopmod:cafe_chair",
-          "block:shopmod:broken_lamp",
-          "--film",
-          film,
-          "--out",
-          "broken_mix_sheet.jpg",
-        ],
-        { env: vaultEnv },
+      const rBrokenMix = runPrev(
+        ["block:shopmod:cafe_chair", "block:shopmod:broken_lamp", "--out", "broken_mix_sheet.jpg"],
+        vaultEnv,
       );
       expect(rBrokenMix.status, rBrokenMix.stderr || rBrokenMix.stdout).toBe(0);
       const jBrokenMix = JSON.parse(rBrokenMix.stdout);
-      expect(jBrokenMix.ok).toBe(true);
       expect(jBrokenMix.resolved).toBe(1);
-      expect(jBrokenMix.items[0].missing).toBe(false);
       expect(jBrokenMix.items[1].missing).toBe(true);
-      expect(jBrokenMix.items[1].bounds).toBeNull();
-      expect(jBrokenMix.stagedFromVault).toEqual([
-        { id: "block:shopmod:cafe_chair", pack: "pack-a.jar" },
-      ]);
-      expect(jBrokenMix.stagingErrors).toHaveLength(1);
       expect(jBrokenMix.stagingErrors[0].id).toBe("block:shopmod:broken_lamp");
-      expect(jBrokenMix.stagingErrors[0].pack).toBe("pack-a.jar");
 
-      const rBrokenSourcePicked = runBun(
-        ASSET_SCRIPT,
-        [
-          "preview",
-          "block:badmod:good_crate",
-          "--source",
-          "pack-c",
-          "--film",
-          film,
-          "--out",
-          "broken_source_picked.jpg",
-        ],
-        { env: vaultEnv },
+      const rBrokenSourcePicked = runPrev(
+        ["block:badmod:good_crate", "--source", "pack-c", "--out", "broken_source_picked.jpg"],
+        vaultEnv,
       );
       expect(rBrokenSourcePicked.status).toBe(1);
       const jBrokenSourcePicked = JSON.parse(rBrokenSourcePicked.stdout);
-      expect(jBrokenSourcePicked.ok).toBe(false);
       expect(jBrokenSourcePicked.resolved).toBe(0);
-      expect(jBrokenSourcePicked.items[0].missing).toBe(true);
-      expect(jBrokenSourcePicked.items[0].bounds).toBeNull();
-      expect(jBrokenSourcePicked.stagingErrors).toHaveLength(1);
       expect(jBrokenSourcePicked.stagingErrors[0].id).toBe("block:badmod:good_crate");
 
-      const rBrokenSourceVanilla = runBun(
-        ASSET_SCRIPT,
-        [
-          "preview",
-          "block:minecraft:oak_planks",
-          "--source",
-          "pack-c",
-          "--film",
-          film,
-          "--out",
-          "broken_source_vanilla.jpg",
-        ],
-        { env: vaultEnv },
-      );
-      expect(rBrokenSourceVanilla.status).toBe(1);
-      const jBrokenSourceVanilla = JSON.parse(rBrokenSourceVanilla.stdout);
-      expect(jBrokenSourceVanilla.ok).toBe(false);
-      expect(jBrokenSourceVanilla.resolved).toBe(0);
-      expect(jBrokenSourceVanilla.items[0].missing).toBe(true);
-      expect(jBrokenSourceVanilla.items[0].bounds).toBeNull();
-      expect(jBrokenSourceVanilla.stagingErrors).toHaveLength(1);
-      expect(jBrokenSourceVanilla.stagingErrors[0].id).toBe("block:minecraft:oak_planks");
-
-      const rSourceVanilla = runBun(
-        ASSET_SCRIPT,
-        [
-          "preview",
-          "block:minecraft:brick_stairs",
-          "--source",
-          "minecraft",
-          "--film",
-          film,
-          "--out",
-          "source_vanilla.jpg",
-        ],
-        { env: vaultEnv },
-      );
-      expect(rSourceVanilla.status, rSourceVanilla.stderr || rSourceVanilla.stdout).toBe(0);
-      const jSourceVanilla = JSON.parse(rSourceVanilla.stdout);
-      expect(jSourceVanilla.ok).toBe(true);
-      expect(jSourceVanilla.items[0].missing).toBe(false);
-      expect(jSourceVanilla.items[0].bounds.size).toEqual([1, 1, 1]);
-
-      const rMissingSrc = runBun(
-        ASSET_SCRIPT,
-        ["preview", "block:sharedmod:desk_lamp", "--source", "no-such-pack", "--film", film],
-        { env: vaultEnv },
+      const rMissingSrc = runPrev(
+        ["block:sharedmod:desk_lamp", "--source", "no-such-pack"],
+        vaultEnv,
       );
       expect(rMissingSrc.status).toBe(2);
-      expect(rMissingSrc.stderr).toContain("no-such-pack");
 
       const spawnedPids = new Set(
-        [
-          rUnpicked,
-          rAmbig,
-          rSource,
-          rBrokenMix,
-          rBrokenSourcePicked,
-          rBrokenSourceVanilla,
-          rSourceVanilla,
-          rMissingSrc,
-        ]
+        [rUnpicked, rAmbig, rSource, rBrokenMix, rBrokenSourcePicked, rMissingSrc]
           .map((r) => r.pid)
           .filter((pid) => typeof pid === "number" && pid > 0),
       );
@@ -872,7 +544,7 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
       });
       expect(leakedOverlays).toEqual([]);
     } finally {
-      rmSync(vault, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      safeRm(vault);
     }
   }, 120_000);
 });

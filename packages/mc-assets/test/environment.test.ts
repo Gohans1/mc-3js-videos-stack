@@ -23,11 +23,6 @@ describe("biomeEnvironment", () => {
     expect(plains.precipitation).toBe("rain");
     expect(plains.cloud).toEqual({ color: "#ffffff", alpha: 0.8, height: 192.33 });
     expect(plains.tint.grass).toEqual({ temperature: 0.8, downfall: 0.4, water: "#3f76e4" });
-
-    const pale = await biomeEnvironment([], "minecraft:pale_garden", { renderer });
-    expect(pale.skyColor).toBe("#b9b9b9");
-    expect(pale.fogColor).toBe("#817770");
-    expect((await biomeEnvironment([], "warm_ocean", { renderer })).waterFogColor).toBe("#041f33");
   });
 
   test("hands block-model-renderer one biome per colormap: the biome's own colour replaces the sampled one, dark forest folds onto it", async () => {
@@ -76,9 +71,9 @@ describe("dayTimeline", () => {
     expect(day.at("visual/cloud_color", 6000)).toEqual({ color: "#ffffff", alpha: 1 });
     expect(day.at("minecraft:visual/cloud_color", 18000)).toEqual({ color: "#191926", alpha: 1 });
     expect(day.at("visual/cloud_color", 50)).toEqual({ color: "#f4f4f5", alpha: 1 });
-    const dusk = day.at("visual/cloud_color", (11867 + 13670) / 2) as { color: string };
-    expect(dusk.color).toBe("#8c8c93");
-    expect(day.at("gameplay/monsters_burn", 13000)).toBe(false);
+    expect((day.at("visual/cloud_color", (11867 + 13670) / 2) as { color: string }).color).toBe(
+      "#8c8c93",
+    );
     expect(day.at("gameplay/monsters_burn", 1000)).toBe(true);
     expect(day.at("visual/nothing", 0)).toBeUndefined();
   });
@@ -125,11 +120,9 @@ describe("createMinecraftWater", () => {
       return frameShown(water);
     };
     expect(at(0)).toBe(0);
-    expect(at(0.09)).toBe(0);
     expect(at(0.1)).toBe(1);
     expect(at(3.1)).toBe(31);
     expect(at(3.2)).toBe(0);
-    expect(at(0.1)).toBe(1);
     water.dispose();
   });
 

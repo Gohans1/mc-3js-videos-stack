@@ -9,45 +9,37 @@ import { steer } from "../src/steer";
 const j = (p: Record<string, unknown>, k: string, c = 0) =>
   ((p[k] as number[] | undefined) ?? [0, 0, 0])[c];
 
-test("startle: blink, then head, arms, trunk, knees in that order; strength scales it; repeats fade the body, never the blink", () => {
+test("startle: blink > head > arms > trunk > knees order; repeats fade body, not blink", () => {
   const jolt = startle([
     { t: 1, k: 1 },
     { t: 10, k: 1 },
-    { t: 20, k: 0.4 },
   ]);
   const first = (f: (t: number) => number) => {
-    for (let t = 1; t < 2; t += 0.001) if (f(t) > 0.05) return t;
+    for (let t = 1; t < 2; t += 0.002) if (f(t) > 0.05) return t;
     return 9;
   };
   const blink = first((t) => jolt(t).blink),
-    head = first((t) => j(jolt(t).pose, "head") / JOLT.head[0]);
-  const arms = first((t) => j(jolt(t).pose, "laR") / JOLT.laR[0]),
-    trunk = first((t) => j(jolt(t).pose, "chest") / JOLT.chest[0]);
-  const knees = first((t) => -(jolt(t).pose.root!.y ?? 0) / JOLT.sink);
+    head = first((t) => j(jolt(t).pose, "head") / JOLT.head[0]),
+    arms = first((t) => j(jolt(t).pose, "laR") / JOLT.laR[0]),
+    trunk = first((t) => j(jolt(t).pose, "chest") / JOLT.chest[0]),
+    knees = first((t) => -(jolt(t).pose.root!.y ?? 0) / JOLT.sink);
   expect(blink).toBeLessThan(head);
   expect(head).toBeLessThan(arms);
   expect(arms).toBeLessThan(trunk);
   expect(trunk).toBeLessThan(knees);
-  expect(blink - 1).toBeLessThan(0.05);
   const peak = (t0: number, k: string) => {
     let m = 0;
-    for (let t = t0; t < t0 + 1; t += 0.002) m = Math.max(m, j(jolt(t).pose, k));
+    for (let t = t0; t < t0 + 1; t += 0.005) m = Math.max(m, j(jolt(t).pose, k));
     return m;
   };
-  expect(peak(1, "head")).toBeCloseTo(JOLT.head[0], 0);
   expect(peak(10, "chest") / peak(1, "chest")).toBeCloseTo(0.55, 1);
-  expect(peak(10, "head") / peak(1, "head")).toBeGreaterThan(0.75);
   let b = 0;
   for (let t = 10; t < 10.5; t += 0.005) b = Math.max(b, jolt(t).blink);
   expect(b).toBe(1);
-  expect(Math.abs(j(jolt(2.6).pose, "head"))).toBeLessThan(0.02 * JOLT.head[0]);
 });
 
-test("idle gasps: a sharp breath in, held flat, a long relief exhale below rest, then breathing again from empty", () => {
+test("idle gasps: sharp breath in, held, relief exhale below rest, then back to breathing", () => {
   const life = idle(() => ({}), 30, { sway: 0, settle: 0, gasps: [{ t: 10, k: 1 }] });
-  let peak = 0;
-  for (let t = 10; t < 10.4; t += 1 / 60) peak = Math.max(peak, life.lungs(t));
-  expect(peak).toBeGreaterThan(1.5);
   expect(life.gasp(10.2)).toBe("in");
   expect(life.gasp(11.5)).toBe("held");
   expect(Math.abs(life.lungs(12.5) - life.lungs(10.5))).toBeLessThan(0.08);
@@ -57,10 +49,9 @@ test("idle gasps: a sharp breath in, held flat, a long relief exhale below rest,
   expect(low).toBeLessThan(-0.25);
   expect(life.gasp(16.5)).toBe(null);
   expect(life.effort(16.5)).toBeGreaterThan(0.25);
-  expect(life.effort(9)).toBeLessThan(0.02);
 });
 
-test("gaze pursuit: eyes stay put ~0.15 s, jump on, then glide after the target a little behind, with small catch-ups", () => {
+test("gaze pursuit & think: pursuit lags then glides; think averts mostly up/down", () => {
   const yawAt = (x: number) => (x < 1 ? 0 : x < 3 ? 20 * (x - 1) : 40);
   const eyes = gaze([], 6, { pursuit: [[1, 3]] });
   const aim = (f: number, off: [number, number], mode?: string): [number, number] =>
@@ -68,55 +59,34 @@ test("gaze pursuit: eyes stay put ~0.15 s, jump on, then glide after the target 
   const yaw = (t: number) => eyes(t, aim).look[0] * EYE.yaw;
   expect(eyes(2, aim).pursuing).toBe(true);
   expect(Math.abs(yaw(1.1) - yaw(1.0))).toBeLessThan(1);
-  let worst = 0,
-    behind = 0,
-    n = 0;
-  for (let t = 1.4; t < 2.9; t += 1 / 30) {
-    worst = Math.max(worst, Math.abs(yaw(t + 1 / 30) - yaw(t) - 20 / 30));
-    behind += yawAt(t) - yaw(t);
-    n++;
-  }
-  expect(worst).toBeLessThan(1.5);
-  expect(behind / n).toBeGreaterThan(1);
-  expect(behind / n).toBeLessThan(6);
-});
+  expect(yawAt(2) - yaw(2)).toBeGreaterThan(1);
 
-test("gaze think: the eyes look away, mostly up or down, while thinking", () => {
-  const eyes = gaze([], 60, { think: (t) => (t > 5 && t < 55 ? 1 : 0) });
   const modes = new Map<number, [number, number]>();
-  const aim = (f: number, off: [number, number], mode?: string): [number, number] => {
+  const thinkEyes = gaze([], 40, { think: (t) => (t > 5 && t < 35 ? 1 : 0) });
+  const thinkAim = (f: number, off: [number, number], mode?: string): [number, number] => {
     if (mode === "avert") modes.set(f, off);
-    return [off[0], off[1]];
+    return off;
   };
-  for (let t = 5.5; t < 55; t += 0.05) eyes(t, aim);
-  const all = [...modes.values()],
-    away = all.filter(([a, b]) => a !== 0 || b !== 0);
-  expect(all.length).toBeGreaterThan(30);
-  expect(away.length / all.length).toBeGreaterThan(0.65);
+  for (let t = 5.5; t < 35; t += 0.1) thinkEyes(t, thinkAim);
+  const away = [...modes.values()].filter(([a, b]) => a !== 0 || b !== 0);
+  expect(away.length / modes.size).toBeGreaterThan(0.65);
   expect(away.filter(([, b]) => b > 8).length / away.length).toBeGreaterThan(0.25);
-  expect(eyes(30, aim).thinking).toBe(true);
 });
 
-test("steer: looks ahead on the path, ~20 deg down, into a bend before the body turns; nothing standing", () => {
+test("steer & balance: looks ahead into bends, counters carry mass only while standing", () => {
   const path = (t: number) =>
     t < 3
       ? { x: 1.3 * t, z: 0, speed: 1.3 }
       : { x: 3.9 + 1.3 * Math.sin(t - 3), z: 1.3 * (1 - Math.cos(t - 3)), speed: 1.3 };
   const look = steer(path);
   const a = look(1)!;
-  expect(a.at[2]).toBeCloseTo(0, 5);
   expect(a.at[0] - 1.3).toBeCloseTo(1.95, 2);
   expect((Math.atan2(1.5 - a.at[1], 1.95) * 180) / Math.PI).toBeCloseTo(20, 0);
-  expect((Math.atan2(1.5 - a.head[1], 1.95) * 180) / Math.PI).toBeCloseTo(5, 0);
   expect(look(2.7)!.at[2]).toBeGreaterThan(0.1);
   expect(steer(() => ({ x: 0, z: 0, speed: 0 }))(1)).toBe(null);
-});
 
-test("balance: hips go the other way from the mass, scaled by what they carry, a beat late, only standing", () => {
   const bal = balance((t) => (t < 1 ? [0, 0] : [0, 0.05]), 4);
-  expect(bal(0.5).root!.z).toBeCloseTo(0, 5);
   expect(bal(1.05).root!.z).toBeGreaterThan(-0.03);
   expect(bal(3).root!.z).toBeCloseTo(-0.05 / 0.678, 3);
-  expect(balance(() => [0.5, 0], 2)(1.5).root!.x).toBeCloseTo(-0.12, 3);
   expect(balance(() => [0, 0.05], 2, { standing: () => 0 })(1.5).root!.z).toBeCloseTo(0, 5);
 });

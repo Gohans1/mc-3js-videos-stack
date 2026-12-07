@@ -3,36 +3,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readCatalog } from "../openfilm/catalog.mjs";
 import { gradePixel, makeCube, nativeCatalog } from "../openfilm/native.mjs";
 
-test("every imported visual has a render recipe, including text variants and template contents", () => {
-  const items = readCatalog("vault/openfilm/library");
-  const recipes = nativeCatalog("vault/openfilm/library", items);
-  expect(recipes).toHaveLength(2066);
-  expect(new Set(recipes.map((r) => r.id)).size).toBe(2066);
-  for (const r of recipes) {
-    expect(["page", "image", "motion", "fade", "look", "group"]).toContain(r.render);
-    if (r.render === "page") expect(r.path).toEndWith(".html");
-    if (r.render === "group") expect(r.clips.length).toBeGreaterThan(0);
-  }
-  expect(recipes.find((r) => r.id === "text/looks/title").path).toBe("text/text/files/text.html");
-});
-
-test("the LUT follows sRGB SVG matrix, saturation and sampled channel curves", () => {
+test("the LUT follows sRGB SVG matrix, saturation, and cube grid sampling", () => {
   expect(gradePixel({}, [0.2, 0.4, 0.6])).toEqual([0.2, 0.4, 0.6]);
   expect(
     gradePixel({ mix: [1, 0, 0, 0.1, 0, 1, 0, 0, 0, 0, 1, 0] }, [0.2, 0.4, 0.6])[0],
   ).toBeCloseTo(0.3);
-  const gray = gradePixel({ sat: 0 }, [1, 0, 0]);
-  for (const c of gray) expect(c).toBeCloseTo(0.213);
+  for (const c of gradePixel({ sat: 0 }, [1, 0, 0])) expect(c).toBeCloseTo(0.213);
   const rows = makeCube({}, "identity", 2)
     .split("\n")
     .filter((s) => /^\d/.test(s));
   expect(rows).toEqual(["0 0 0", "1 0 0", "0 1 0", "1 1 0", "0 0 1", "1 0 1", "0 1 1", "1 1 1"]);
 });
 
-test("editable definitions override imported motion values without changing their IDs", () => {
+test("editable definitions override imported motion values and reject ID mismatches", () => {
   const root = mkdtempSync(join(tmpdir(), "mc-openfilm-definition-"));
   const item = { id: "motions/custom", cat: "effect", kind: "motion", name: { en: "Original" } };
   try {

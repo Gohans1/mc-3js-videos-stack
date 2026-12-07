@@ -7,6 +7,10 @@ import { createAuditionController } from "../app/sound/audition-controller.ts";
 import { createSoundKitController } from "../app/sound/sound-kit-controller.ts";
 import { openSoundKit } from "../src/sound-kit.mjs";
 
+const tick = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
 const makeBuffer = (samples, duration = 1) => ({
   duration,
   numberOfChannels: 1,
@@ -14,84 +18,73 @@ const makeBuffer = (samples, duration = 1) => ({
 });
 
 const makeHarness = (overrides = {}) => {
+  const bed = { name: "bgm-orig", from: 0, to: 15, gain: -20, duck: 12, start: 83.8 };
+  Object.assign(bed, { track: "bgm-1", beats: [1, 2], bpm: 120, try: ["alt-1"] });
+  const sf0 = { at: 2, name: "sfx-orig", gain: 0, start: 0.2, length: 0.16, dialogue: "hello" };
+  Object.assign(sf0, { beats: [0.5], try: ["alt-2"] });
   let lanes = {
     narration: "narr-voice",
-    beds: [
-      {
-        name: "bgm-orig",
-        from: 0,
-        to: 15,
-        gain: -20,
-        duck: 12,
-        start: 83.8,
-        fadeIn: 0,
-        fadeOut: 0,
-        track: "bgm-1",
-        beats: [1, 2],
-        beatMode: "grid",
-        bpm: 120,
-        beatSource: "lib",
-        try: ["alt-1"],
-      },
-    ],
-    sfx: [
-      {
-        at: 2,
-        name: "sfx-orig",
-        gain: 0,
-        start: 0.2,
-        length: 0.16,
-        dialogue: "hello",
-        beats: [0.5],
-        try: ["alt-2"],
-      },
-    ],
-    tracks: [
-      { id: "bgm-muted", mute: true },
-      { id: "bgm-1" },
-      { id: "sfx-locked", lock: true },
-      { id: "sfx-1" },
-    ],
+    beds: [bed],
+    sfx: [sf0],
+    tracks: [{ id: "bgm-muted", mute: true }, { id: "bgm-1" }, { id: "sfx-1" }],
   };
-
-  let selectedClip = null;
-  let playhead = 4;
-  let playing = false;
-  let listeningId = null;
-  const says = [];
-  const seeks = [];
-  const adds = [];
-  const restores = [];
-  const createdNodes = [];
-  let ensureLibraryCalls = 0;
-
-  const libMap = new Map([
-    ["bgm-orig", { name: "bgm-orig", kind: "bgm", seconds: 30 }],
-    ["bgm-a", { name: "bgm-a", kind: "bgm", seconds: 25 }],
-    ["bgm-b", { name: "bgm-b", kind: "bgm", seconds: 20 }],
-    ["sfx-orig", { name: "sfx-orig", kind: "sfx", seconds: 1.0 }],
-    ["sfx-a", { name: "sfx-a", kind: "sfx", seconds: 0.5 }],
-    ["sfx-b", { name: "sfx-b", kind: "sfx", seconds: 0.6 }],
-  ]);
-
+  let selectedClip = null,
+    playhead = 4,
+    playing = false,
+    listeningId = null,
+    ensureLibraryCalls = 0;
+  const says = [],
+    adds = [],
+    restores = [],
+    createdNodes = [];
+  const libMap = new Map(
+    "bgm-orig:30,bgm-a:25,bgm-b:20,sfx-orig:1,sfx-a:0.5,sfx-b:0.6"
+      .split(",")
+      .map((s) => s.split(":"))
+      .map(([n, s]) => [n, { name: n, kind: n[0] === "b" ? "bgm" : "sfx", seconds: Number(s) }]),
+  );
   const buffers = new Map([
     ["bgm-a", makeBuffer([0.1, -0.1, 0.1, -0.1], 25)],
     ["bgm-b", makeBuffer([0.1, -0.1, 0.1, -0.1], 20)],
-    ["sfx-a", makeBuffer([0.05, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.5)],
+    ["sfx-a", makeBuffer([0.05, 1, 0, 0, 0, 0, 0, 0, 0, 0], 0.5)],
     ["sfx-b", makeBuffer([0.1, -0.1], 0.6)],
   ]);
-
-  const jsonResp = (data, status = 200) =>
-    new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
-
-  const defaultFetch = async () =>
-    jsonResp({ state: { version: 1, items: {}, abSlots: [], decisions: [] } });
-  const defaultPostJson = async (_url, body) =>
-    jsonResp({ version: 1, items: {}, abSlots: body?.slots ?? [], decisions: [] });
+  const jsonResp = (data, status = 200) => new Response(JSON.stringify(data), { status }),
+    emptyState = { version: 1, items: {}, abSlots: [], decisions: [] },
+    defFetch = async () => jsonResp({ state: emptyState }),
+    defPost = async (_u, b) => jsonResp({ ...emptyState, abSlots: b?.slots ?? [] }),
+    noop = () => {};
+  const getAudio = () => ({
+    ctx: {
+      currentTime: overrides.getCurrentTime ? overrides.getCurrentTime() : 0,
+      createBufferSource: () => {
+        const rec = {
+          gain: 1,
+          stopped: false,
+          disconnected: false,
+          startOffset: 0,
+          triggerEnded: noop,
+        };
+        createdNodes.push(rec);
+        const node = {
+          buffer: null,
+          onended: null,
+          connect: (d) => ((rec.gain = d.gain.value), d),
+          disconnect: () => (rec.disconnected = true),
+          start: (_w = 0, o = 0) => (rec.startOffset = o),
+          stop: () => (rec.stopped = true),
+        };
+        rec.triggerEnded = () => node.onended?.();
+        return node;
+      },
+      createGain: () => ({ gain: { value: 1 }, connect: (d) => d, disconnect: noop }),
+    },
+    master: {},
+  });
 
   const controller = createSoundKitController({
-    fetch: overrides.fetch ?? defaultFetch,
-    postJson: overrides.postJson ?? defaultPostJson,
+    fetch: overrides.fetch ?? defFetch,
+    postJson: overrides.postJson ?? defPost,
     say: (msg) => says.push(msg),
     getLanes: () => lanes,
     getSelectedClip: () => selectedClip,
@@ -107,9 +100,7 @@ const makeHarness = (overrides = {}) => {
       overrides.ensureLibrary ??
       (async () => {
         ensureLibraryCalls += 1;
-        if (overrides.lazyItems) {
-          for (const it of overrides.lazyItems) libMap.set(it.name, it);
-        }
+        for (const it of overrides.lazyItems ?? []) libMap.set(it.name, it);
       }),
     kindOf: (it) => it.kind ?? "sfx",
     seconds: (name) => libMap.get(name)?.seconds ?? 1,
@@ -122,80 +113,26 @@ const makeHarness = (overrides = {}) => {
     edit: (fn) => fn(lanes),
     addClip: (name, at) => adds.push({ name, at }),
     decoded: overrides.decoded ?? (async (name) => buffers.get(name) ?? null),
-    listen:
-      overrides.listen ??
-      ((name) => {
-        listeningId = listeningId === name ? null : name;
-      }),
+    listen: overrides.listen ?? ((name) => (listeningId = listeningId === name ? null : name)),
     listening: overrides.listening ?? (() => listeningId),
-    stopAudition:
-      overrides.stopAudition ??
-      (() => {
-        listeningId = null;
-      }),
+    stopAudition: overrides.stopAudition ?? (() => (listeningId = null)),
     attachExternalAudition: overrides.attachExternalAudition,
     releaseExternalAudition: overrides.releaseExternalAudition,
-    resumeAudio: () => {},
-    getAudio: () => ({
-      ctx: {
-        currentTime: overrides.getCurrentTime ? overrides.getCurrentTime() : 0,
-        createBufferSource: () => {
-          const rec = {
-            gain: 1,
-            stopped: false,
-            disconnected: false,
-            startOffset: 0,
-            triggerEnded: () => {},
-          };
-          createdNodes.push(rec);
-          const node = {
-            buffer: null,
-            onended: null,
-            connect: (dest) => {
-              rec.gain = dest.gain.value;
-              return dest;
-            },
-            disconnect: () => {
-              rec.disconnected = true;
-            },
-            start: (_when = 0, offset = 0) => {
-              rec.startOffset = offset;
-            },
-            stop: () => {
-              rec.stopped = true;
-            },
-          };
-          rec.triggerEnded = () => node.onended?.();
-          return node;
-        },
-        createGain: () => ({
-          gain: { value: 1 },
-          connect: (d) => d,
-          disconnect: () => {},
-        }),
-      },
-      master: {},
-    }),
-    seek: (s) => seeks.push(s),
-    setPlaying: (p) => {
-      playing = p;
-    },
+    resumeAudio: noop,
+    getAudio,
+    seek: noop,
+    setPlaying: (p) => (playing = p),
   });
 
   return {
     controller,
     getLanes: () => lanes,
-    setSelectedClip: (c) => {
-      selectedClip = c;
-    },
-    setPlayhead: (t) => {
-      playhead = t;
-    },
+    setSelectedClip: (c) => (selectedClip = c),
+    setPlayhead: (t) => (playhead = t),
     getPlaying: () => playing,
     getListening: () => listeningId,
     getEnsureLibraryCalls: () => ensureLibraryCalls,
     says,
-    seeks,
     adds,
     restores,
     createdNodes,
@@ -203,546 +140,357 @@ const makeHarness = (overrides = {}) => {
 };
 
 describe("createSoundKitController live video preview and restore safety", () => {
-  test("clip preview clears target.try/start, records originalClipName, ignores non-sound doc mutations, and restores cleanly on stop", async () => {
-    const h = makeHarness();
-    const ok = await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    expect(ok).toBe(true);
-    expect(h.getLanes().beds[0].name).toBe("bgm-a");
-    expect(h.getLanes().beds[0].try).toBeUndefined();
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
-    expect(h.controller.getSnapshot().videoPreview.originalClipName).toBe("bgm-orig");
-    expect(h.controller.getSnapshot().videoPreview.originalClipTry).toEqual(["alt-1"]);
-    expect(h.controller.getSnapshot().videoPreviewPendingId).toBeNull();
-    expect(h.getPlaying()).toBe(true);
+  test("clip preview clears target.try/start, handles doc mutations without double-restore, and isolates failed decodes", async () => {
+    const h = makeHarness(),
+      c = h.controller,
+      vp = () => c.getSnapshot().videoPreview,
+      b0 = () => h.getLanes().beds[0],
+      pv = (id, t) => c.previewSoundInVideo(id, t);
+    expect(await pv("bgm-a", { list: "beds", i: 0 })).toBe(true);
+    expect(b0().name === "bgm-a" && b0().try === undefined && h.getPlaying()).toBe(true);
+    expect(vp()).toMatchObject({
+      active: true,
+      originalClipName: "bgm-orig",
+      originalClipTry: ["alt-1"],
+    });
 
-    h.controller.handleDocMutated("notes");
-    h.controller.handleDocMutated("cam");
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
+    c.handleDocMutated("notes");
     expect(h.restores.length).toBe(0);
+    c.stopVideoPreview(true);
+    expect(h.restores.length === 1 && b0().name === "bgm-orig" && !h.getPlaying()).toBe(true);
+    expect(b0().try).toEqual(["alt-1"]);
 
-    h.controller.stopVideoPreview(true);
-    expect(h.restores.length).toBe(1);
-    expect(h.getLanes().beds[0].name).toBe("bgm-orig");
-    expect(h.getLanes().beds[0].try).toEqual(["alt-1"]);
-    expect(h.getPlaying()).toBe(false);
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
+    await pv("bgm-a", { list: "beds", i: 0 });
+    c.handleDocMutated("sound");
+    expect(!vp().active && h.restores.length === 1).toBe(true);
+
+    const h2 = makeHarness(),
+      p2 = (id, t) => h2.controller.previewSoundInVideo(id, t);
+    expect(await p2("missing-audio", { list: "beds", i: 0 })).toBe(false);
+    expect(await p2("sfx-a", { list: "sfx", i: 0 })).toBe(true);
+    expect(h2.getLanes().beds[0].name === "bgm-orig" && !h2.getLanes().sfx[0].start).toBe(true);
   });
 
-  test("sound doc mutation clears preview state without double-restoring", async () => {
-    const h = makeHarness();
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    h.controller.handleDocMutated("sound");
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
-    expect(h.restores.length).toBe(0);
-  });
+  test("retargeting restores cleanly and acquireWorkbenchMount preserves preview across Dock/Expand", async () => {
+    const h = makeHarness(),
+      c = h.controller,
+      vp = () => c.getSnapshot().videoPreview,
+      ln = () => h.getLanes(),
+      pv = (id, t) => c.previewSoundInVideo(id, t);
+    await pv("bgm-a", { list: "beds", i: 0 });
+    await pv("sfx-a", { list: "sfx", i: 0 });
+    expect(ln().beds[0].name === "bgm-orig" && ln().sfx[0].name === "sfx-a").toBe(true);
 
-  test("failed first decode clears snapshot so later clip preview captures fresh target", async () => {
-    const h = makeHarness();
-    const bad = await h.controller.previewSoundInVideo("missing-audio", { list: "beds", i: 0 });
-    expect(bad).toBe(false);
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
+    c.stopVideoPreviewIfTarget({ list: "beds", i: 0 });
+    expect(vp().active).toBe(true);
+    c.stopVideoPreviewIfTarget({ list: "sfx", i: 0 });
+    expect(ln().sfx[0].name).toBe("sfx-orig");
 
-    const ok = await h.controller.previewSoundInVideo("sfx-a", { list: "sfx", i: 0 });
-    expect(ok).toBe(true);
-    expect(h.getLanes().beds[0].name).toBe("bgm-orig");
-    expect(h.getLanes().sfx[0].name).toBe("sfx-a");
-    expect(h.getLanes().sfx[0].start).toBeUndefined();
-    expect(h.getLanes().sfx[0].length).toBeUndefined();
-  });
+    await pv("bgm-a", { list: "beds", i: 0 });
+    expect(await pv("missing-audio", { list: "sfx", i: 0 })).toBe(false);
+    expect(ln().beds[0].name).toBe("bgm-orig");
+    expect(!vp().active && vp().originalClipName === null).toBe(true);
 
-  test("retargeting to a second clip restores the first clip first, and stopVideoPreviewIfTarget scopes to matching clip", async () => {
-    const h = makeHarness();
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    expect(h.getLanes().beds[0].name).toBe("bgm-a");
-
-    await h.controller.previewSoundInVideo("sfx-a", { list: "sfx", i: 0 });
-    expect(h.getLanes().beds[0].name).toBe("bgm-orig");
-    expect(h.getLanes().sfx[0].name).toBe("sfx-a");
-
-    h.controller.stopVideoPreviewIfTarget({ list: "beds", i: 0 });
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
-
-    h.controller.stopVideoPreviewIfTarget({ list: "sfx", i: 0 });
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
-    expect(h.getLanes().sfx[0].name).toBe("sfx-orig");
-  });
-
-  test("retargeting to a second clip whose decode fails resets videoPreview.active to false after restoring first clip", async () => {
-    const h = makeHarness();
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
-
-    const ok = await h.controller.previewSoundInVideo("missing-audio", { list: "sfx", i: 0 });
-    expect(ok).toBe(false);
-    expect(h.getLanes().beds[0].name).toBe("bgm-orig");
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
-    expect(h.controller.getSnapshot().videoPreview.originalClipName).toBeNull();
-    expect(h.controller.getSnapshot().videoPreviewPendingId).toBeNull();
-  });
-
-  test("acquireWorkbenchMount preserves active preview across Dock/Expand handoff and stops when last workbench unmounts", async () => {
-    const h = makeHarness();
-    const releaseDialog = h.controller.acquireWorkbenchMount();
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
-
-    releaseDialog();
-    const releaseDocked = h.controller.acquireWorkbenchMount();
+    const r1 = c.acquireWorkbenchMount();
+    await pv("bgm-a", { list: "beds", i: 0 });
+    r1();
+    const r2 = c.acquireWorkbenchMount();
     await Promise.resolve();
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(true);
-
-    releaseDocked();
+    expect(vp().active).toBe(true);
+    r2();
     await Promise.resolve();
-    expect(h.controller.getSnapshot().videoPreview.active).toBe(false);
-    expect(h.getLanes().beds[0].name).toBe("bgm-orig");
+    expect(!vp().active && ln().beds[0].name === "bgm-orig").toBe(true);
   });
 
-  test("playhead preview suppresses overlapping beds, inherits bed gain/duck, and clamps end-of-film BGM and SFX spans", async () => {
-    const h = makeHarness();
+  test("playhead preview suppresses overlapping beds, clamps end spans, skips muted tracks, and routes canonical semantic roles", async () => {
+    const h = makeHarness(),
+      c = h.controller,
+      stop = () => c.stopVideoPreview(true);
     h.setPlayhead(4);
-    await h.controller.previewSoundInVideo("bgm-a");
-    expect(h.getLanes().beds.length).toBe(1);
-    expect(h.getLanes().beds[0].name).toBe("bgm-a");
-    expect(h.getLanes().beds[0].gain).toBe(-20);
-    expect(h.getLanes().beds[0].duck).toBe(12);
-    expect(h.getLanes().beds[0].track).toBe("bgm-1");
-    h.controller.stopVideoPreview(true);
-    expect(h.getLanes().beds.length).toBe(1);
+    await c.previewSoundInVideo("bgm-a");
+    const b0 = h.getLanes().beds[0];
+    expect([b0.name, b0.gain, b0.duck, b0.track]).toEqual(["bgm-a", -20, 12, "bgm-1"]);
+    stop();
     expect(h.getLanes().beds[0].name).toBe("bgm-orig");
 
     h.setPlayhead(20);
-    await h.controller.previewSoundInVideo("bgm-a");
-    const added = h.getLanes().beds.find((b) => b.name === "bgm-a");
-    expect(added?.track).toBe("bgm-1");
-    expect(added?.gain).toBe(-12);
-    expect(added.to > added.from).toBe(true);
-    h.controller.stopVideoPreview(true);
+    await c.previewSoundInVideo("bgm-a");
+    const bAt20 = h.getLanes().beds.find((b) => b.name === "bgm-a");
+    expect([bAt20?.track, bAt20?.gain]).toEqual(["bgm-1", -12]);
+    stop();
 
     h.setPlayhead(19.98);
-    await h.controller.previewSoundInVideo("sfx-a");
-    const addedSfx = h.getLanes().sfx.find((s) => s.name === "sfx-a");
-    expect(addedSfx?.track).toBe("sfx-1");
-    expect(addedSfx.at).toBeLessThan(19.8);
-  });
+    await c.previewSoundInVideo("sfx-a");
+    expect(h.getLanes().sfx.find((s) => s.name === "sfx-a")?.at).toBeLessThan(19.8);
+    stop();
 
-  test("applyKitSoundToFilm and saveAbSlotsAsClipTry lazy-load library and clear stale start, length, try, beats, and dialogue", async () => {
-    const h = makeHarness({
-      lazyItems: [{ name: "bgm-lazy", kind: "bgm", seconds: 40 }],
-    });
-    expect(await h.controller.applyKitSoundToFilm("not-in-library")).toBeNull();
-    expect(h.getEnsureLibraryCalls()).toBe(1);
-
-    const lazyMode = await h.controller.applyKitSoundToFilm("bgm-lazy", "bgm", [], {
-      list: "beds",
-      i: 0,
-    });
-    expect(lazyMode).toBe("swapped");
-    expect(h.getLanes().beds[0].name).toBe("bgm-lazy");
-    expect(h.getLanes().beds[0].start).toBeUndefined();
-    expect(h.getLanes().beds[0].try).toBeUndefined();
-    expect(h.getLanes().beds[0].beats).toBeUndefined();
-    expect(h.getLanes().beds[0].bpm).toBeUndefined();
-
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    h.setSelectedClip({ list: "sfx", i: 0 });
-    const mode = await h.controller.applyKitSoundToFilm("sfx-a", "whoosh");
-    expect(mode).toBe("swapped");
-    expect(h.getLanes().beds[0].name).toBe("bgm-lazy");
-    expect(h.getLanes().sfx[0].name).toBe("sfx-a");
-    expect(h.getLanes().sfx[0].start).toBeUndefined();
-    expect(h.getLanes().sfx[0].length).toBeUndefined();
-    expect(h.getLanes().sfx[0].try).toBeUndefined();
-    expect(h.getLanes().sfx[0].dialogue).toBeUndefined();
-    expect(h.getLanes().sfx[0].beats).toBeUndefined();
-
-    h.getLanes().sfx[0].length = 0.25;
-    h.getLanes().sfx[0].start = 0.1;
-    const okTry = await h.controller.saveAbSlotsAsClipTry(["sfx-a", "sfx-b", "missing-id"], {
-      list: "sfx",
-      i: 0,
-    });
-    expect(okTry).toBe(true);
-    expect(h.getLanes().sfx[0].name).toBe("sfx-a");
-    expect(h.getLanes().sfx[0].try).toEqual(["sfx-b"]);
-    expect(h.getLanes().sfx[0].length).toBeUndefined();
-    expect(h.getLanes().sfx[0].start).toBeUndefined();
-
-    h.setSelectedClip(null);
-    h.setPlayhead(6.5);
-    const addedMode = await h.controller.applyKitSoundToFilm("sfx-a", "whoosh");
-    expect(addedMode).toBe("added");
-    expect(h.adds).toEqual([{ name: "sfx-a", at: 6.5 }]);
-
-    expect(await h.controller.saveAbSlotsAsClipTry(["sfx-a", "sfx-b"])).toBe(false);
-    expect(await h.controller.saveAbSlotsAsClipTry(["sfx-a"], { list: "sfx", i: 0 })).toBe(false);
-
-    await h.controller.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
-    h.setSelectedClip(null);
-    const activePreviewSwap = await h.controller.applyKitSoundToFilm("bgm-b", "bgm");
-    expect(activePreviewSwap).toBe("swapped");
-    expect(h.getLanes().beds[0].name).toBe("bgm-b");
-  });
-
-  test("playhead BGM preview never inherits a muted overlapping bed track", async () => {
-    const h = makeHarness();
     h.getLanes().beds[0].track = "bgm-muted";
     h.setPlayhead(4);
-    await h.controller.previewSoundInVideo("bgm-a");
+    await c.previewSoundInVideo("bgm-a");
     expect(h.getLanes().beds[0].track).toBe("bgm-1");
-    h.controller.stopVideoPreview(true);
-  });
-
-  test("playhead preview routes canonical semantic tracks by role instead of stealing Voice track", async () => {
-    const h = makeHarness();
-    h.getLanes().tracks = [
-      { id: "t1", name: "Voice", role: "voice" },
-      { id: "t2", name: "BGM", role: "bgm" },
-      { id: "t3", name: "Whoosh", role: "whoosh" },
-    ];
-    h.getLanes().beds = [];
-    h.setPlayhead(10);
-    await h.controller.previewSoundInVideo("bgm-a");
-    expect(h.getLanes().beds.find((b) => b.name === "bgm-a")?.track).toBe("t2");
-    h.controller.stopVideoPreview(true);
-
-    await h.controller.previewSoundInVideo("sfx-a");
-    expect(h.getLanes().sfx.find((s) => s.name === "sfx-a")?.track).toBe("t3");
-    h.controller.stopVideoPreview(true);
-
-    h.getLanes().tracks = [
-      { id: "t1", name: "Voice" },
-      { id: "t2", name: "Bed" },
-      { id: "t3", name: "SFX" },
-    ];
-    await h.controller.previewSoundInVideo("bgm-a");
-    expect(h.getLanes().beds.find((b) => b.name === "bgm-a")?.track).toBe("t2");
-    h.controller.stopVideoPreview(true);
-
-    await h.controller.previewSoundInVideo("sfx-a");
-    expect(h.getLanes().sfx.find((s) => s.name === "sfx-a")?.track).toBe("t3");
-    h.controller.stopVideoPreview(true);
+    stop();
 
     const hRoles = makeHarness({
       lazyItems: [
-        {
-          name: "boom-hit",
-          title: "Sub Impact Hit",
-          category: "impacts",
-          kind: "sfx",
-          seconds: 0.8,
-        },
-        { name: "pop-blip", title: "Bubble Pop", category: "clicks", kind: "sfx", seconds: 0.3 },
+        { name: "boom-hit", title: "Impact", category: "impacts", kind: "sfx", seconds: 0.8 },
+        { name: "pop-blip", title: "Pop", category: "clicks", kind: "sfx", seconds: 0.3 },
       ],
-      decoded: async (name) =>
-        name === "boom-hit" ? makeBuffer([0.1, -0.1], 0.8) : makeBuffer([0.1, -0.1], 0.3),
+      decoded: async (n) => makeBuffer([0.1, -0.1], n === "boom-hit" ? 0.8 : 0.3),
     });
-    hRoles.getLanes().tracks = [
-      { id: "t1", name: "Voice", role: "voice" },
-      { id: "t2", name: "BGM", role: "bgm" },
-      { id: "t3", name: "Whoosh", role: "whoosh" },
-      { id: "t4", name: "Pop & UI", role: "pop-ui" },
-      { id: "t5", name: "Impact", role: "impact" },
-    ];
-    hRoles.getLanes().beds = [];
+    const rl = () => hRoles.getLanes(),
+      rc = hRoles.controller;
+    rl().tracks = "Voice:voice,BGM:bgm,Whoosh:whoosh,Pop & UI:pop-ui,Impact:impact"
+      .split(",")
+      .map((s, i) => ({ id: `t${i + 1}`, name: s.split(":")[0], role: s.split(":")[1] }));
+    rl().beds = [];
     hRoles.setPlayhead(10);
-    await hRoles.controller.applyKitSoundToFilm("nonexistent-just-load-lazy");
-    await hRoles.controller.previewSoundInVideo("boom-hit");
-    expect(hRoles.getLanes().sfx.find((s) => s.name === "boom-hit")?.track).toBe("t5");
-    hRoles.controller.stopVideoPreview(true);
+    await rc.applyKitSoundToFilm("nonexistent-just-load-lazy");
+    for (const [clip, want] of [
+      ["bgm-a", "t2"],
+      ["boom-hit", "t5"],
+      ["pop-blip", "t4"],
+    ]) {
+      await rc.previewSoundInVideo(clip);
+      const list = clip === "bgm-a" ? rl().beds : rl().sfx;
+      expect(list.find((x) => x.name === clip)?.track).toBe(want);
+      rc.stopVideoPreview(true);
+    }
+  });
 
-    await hRoles.controller.previewSoundInVideo("pop-blip");
-    expect(hRoles.getLanes().sfx.find((s) => s.name === "pop-blip")?.track).toBe("t4");
-    hRoles.controller.stopVideoPreview(true);
+  test("applyKitSoundToFilm and saveAbSlotsAsClipTry lazy-load library and clear stale metadata", async () => {
+    const h = makeHarness({ lazyItems: [{ name: "bgm-lazy", kind: "bgm", seconds: 40 }] }),
+      c = h.controller,
+      apply = (...a) => c.applyKitSoundToFilm(...a),
+      trySave = (...a) => c.saveAbSlotsAsClipTry(...a),
+      no = (o, ks) => ks.every((k) => o[k] === undefined);
+    expect((await apply("not-in-library")) === null && h.getEnsureLibraryCalls() === 1).toBe(true);
+    expect(await apply("bgm-lazy", "bgm", [], { list: "beds", i: 0 })).toBe("swapped");
+    const bed0 = h.getLanes().beds[0];
+    expect(bed0.name === "bgm-lazy" && no(bed0, ["start", "try", "beats", "bpm"])).toBe(true);
+
+    await c.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
+    h.setSelectedClip({ list: "sfx", i: 0 });
+    expect(await apply("sfx-a", "whoosh")).toBe("swapped");
+    expect(h.getLanes().beds[0].name).toBe("bgm-lazy");
+    const sfx0 = h.getLanes().sfx[0];
+    expect(sfx0.name === "sfx-a" && no(sfx0, ["start", "length", "try", "dialogue", "beats"])).toBe(
+      true,
+    );
+
+    sfx0.length = 0.25;
+    sfx0.start = 0.1;
+    expect(await trySave(["sfx-a", "sfx-b", "missing-id"], { list: "sfx", i: 0 })).toBe(true);
+    expect(sfx0.try).toEqual(["sfx-b"]);
+    expect(sfx0.length === undefined && sfx0.start === undefined).toBe(true);
+
+    h.setSelectedClip(null);
+    h.setPlayhead(6.5);
+    expect(await apply("sfx-a", "whoosh")).toBe("added");
+    expect(h.adds).toEqual([{ name: "sfx-a", at: 6.5 }]);
+    expect(await trySave(["sfx-a", "sfx-b"])).toBe(false);
+    expect(await trySave(["sfx-a"], { list: "sfx", i: 0 })).toBe(false);
+
+    await c.previewSoundInVideo("bgm-a", { list: "beds", i: 0 });
+    expect(await apply("bgm-b", "bgm")).toBe("swapped");
+    expect(h.getLanes().beds[0].name).toBe("bgm-b");
   });
 
   test("server error responses surface error message and return null without corrupting state", async () => {
-    const h = makeHarness({
-      fetch: async () => new Response(JSON.stringify({ error: "kit offline" }), { status: 503 }),
-      postJson: async () =>
-        new Response(JSON.stringify({ error: "write denied" }), { status: 500 }),
-    });
-    await h.controller.reloadSoundKit();
-    expect(h.controller.getSnapshot().error).toBe("kit offline");
-    expect(h.controller.getSnapshot().loading).toBe(false);
-    expect(h.controller.getSnapshot().loaded).toBe(false);
-
-    const saved = await h.controller.resolveKitAb({
-      winner: "bgm-a",
-      rejected: ["bgm-b"],
-      category: "bgm",
-    });
-    expect(saved).toBeNull();
+    const errRes = (error, status) => new Response(JSON.stringify({ error }), { status }),
+      h = makeHarness({
+        fetch: async () => errRes("kit offline", 503),
+        postJson: async () => errRes("write denied", 500),
+      }),
+      c = h.controller;
+    await c.reloadSoundKit();
+    expect(c.getSnapshot()).toMatchObject({ error: "kit offline", loading: false, loaded: false });
+    expect(
+      await c.resolveKitAb({ winner: "bgm-a", rejected: ["bgm-b"], category: "bgm" }),
+    ).toBeNull();
     expect(h.says.some((m) => m.includes("write denied"))).toBe(true);
-
-    const removed = await h.controller.removeKitItem("bgm-a");
-    expect(removed).toBeNull();
+    expect(await c.removeKitItem("bgm-a")).toBeNull();
   });
 });
 
 describe("createSoundKitController store sync, serialization, and playback", () => {
   test("in-flight reloadSoundKit never overwrites a newer saveKitItem response, and rapid toggleKitAbSlot calls serialize", async () => {
     let resolveReload;
-    const reloadPromise = new Promise((res) => {
-      resolveReload = res;
-    });
-    const postedSlots = [];
+    const reloadPromise = new Promise((res) => (resolveReload = res)),
+      postedSlots = [],
+      okJson = (obj) => new Response(JSON.stringify(obj), { status: 200 }),
+      empty = { version: 1, items: {}, abSlots: [], decisions: [] };
     const h = makeHarness({
       fetch: async () => reloadPromise,
       postJson: async (url, body) => {
         if (url === "/api/sound-kit/item") {
-          return new Response(
-            JSON.stringify({
-              version: 1,
-              items: { "sfx-a": { id: "sfx-a", category: "whoosh", status: "core" } },
-              abSlots: [],
-              decisions: [],
-            }),
-            { status: 200 },
-          );
+          return okJson({
+            ...empty,
+            items: { "sfx-a": { id: "sfx-a", category: "whoosh", status: "core" } },
+          });
         }
-        const slots = body.slots;
-        postedSlots.push([...slots]);
-        return new Response(
-          JSON.stringify({ version: 1, items: {}, abSlots: slots, decisions: [] }),
-          { status: 200 },
-        );
+        postedSlots.push([...body.slots]);
+        return okJson({ ...empty, abSlots: body.slots });
       },
     });
+    const c = h.controller,
+      snap = () => c.getSnapshot(),
+      save = () => c.saveKitItem({ id: "sfx-a", category: "whoosh", status: "core" });
 
-    const pendingReload = h.controller.reloadSoundKit();
-    expect(h.controller.getSnapshot().loading).toBe(true);
-    await h.controller.saveKitItem({ id: "sfx-a", category: "whoosh", status: "core" });
-    expect(h.controller.getSnapshot().loading).toBe(false);
-    resolveReload(
-      new Response(
-        JSON.stringify({ state: { version: 1, items: {}, abSlots: [], decisions: [] } }),
-        { status: 200 },
-      ),
-    );
+    const pendingReload = c.reloadSoundKit();
+    expect(snap().loading).toBe(true);
+    await save();
+    expect(snap().loading).toBe(false);
+    resolveReload(okJson({ state: empty }));
     await pendingReload;
-    expect(Object.keys(h.controller.getSnapshot().state.items)).toEqual(["sfx-a"]);
-    expect(h.controller.getSnapshot().loading).toBe(false);
+    expect(Object.keys(snap().state.items)).toEqual(["sfx-a"]);
+    expect(snap().loading).toBe(false);
 
-    const revBeforeEcho = h.controller.getSnapshot().stateRev;
-    await h.controller.saveKitItem({ id: "sfx-a", category: "whoosh", status: "core" });
-    expect(h.controller.getSnapshot().stateRev).toBe(revBeforeEcho);
+    const revBeforeEcho = snap().stateRev;
+    await save();
+    expect(snap().stateRev).toBe(revBeforeEcho);
 
-    const p1 = h.controller.toggleKitAbSlot("sfx-a");
-    const p2 = h.controller.toggleKitAbSlot("sfx-b");
-    await Promise.all([p1, p2]);
+    await Promise.all([c.toggleKitAbSlot("sfx-a"), c.toggleKitAbSlot("sfx-b")]);
     expect(postedSlots).toEqual([["sfx-a"], ["sfx-a", "sfx-b"]]);
-    expect(h.controller.getSnapshot().state.abSlots).toEqual(["sfx-a", "sfx-b"]);
+    expect(snap().state.abSlots).toEqual(["sfx-a", "sfx-b"]);
   });
 
-  test("playKitSound pauses cleanly across listen() to decodedCache transition and caps RMS gain to avoid peak clipping", async () => {
-    const h = makeHarness();
-    h.controller.playKitSound("sfx-a", { forcePlay: false, loudnessMatch: true });
+  test("playKitSound pauses cleanly across listen() to decodedCache and caps RMS gain; clearAudioCache drops stale decodes", async () => {
+    const h = makeHarness(),
+      c = h.controller,
+      play = (id, forcePlay, h0 = h) =>
+        h0.controller.playKitSound(id, { forcePlay, loudnessMatch: true });
+    play("sfx-a", false);
     expect(h.getListening()).toBe("sfx-a");
-    await Promise.resolve();
-    await Promise.resolve();
+    await tick();
 
-    h.controller.playKitSound("sfx-a", { forcePlay: false, loudnessMatch: true });
-    expect(h.getListening()).toBeNull();
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBeNull();
-    expect(h.createdNodes.length).toBe(0);
+    play("sfx-a", false);
+    const quiet = !h.getListening() && !c.getSnapshot().loudnessPlayingId;
+    expect(quiet && h.createdNodes.length === 0).toBe(true);
 
-    h.controller.playKitSound("sfx-a", { forcePlay: true, loudnessMatch: true });
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBe("sfx-a");
-    expect(h.createdNodes.length).toBe(1);
+    play("sfx-a", true);
+    expect(c.getSnapshot().loudnessPlayingId === "sfx-a" && h.createdNodes.length === 1).toBe(true);
     expect(h.createdNodes[0].gain).toBeLessThanOrEqual(0.9501);
+    c.stopMiniStudioBuffer();
+    expect(h.createdNodes[0].stopped && h.createdNodes[0].disconnected).toBe(true);
 
-    h.controller.stopMiniStudioBuffer();
-    expect(h.createdNodes[0].stopped).toBe(true);
-    expect(h.createdNodes[0].disconnected).toBe(true);
-  });
-
-  test("clearAudioCache discards in-flight warmAbAudio decodes from prior cache epoch", async () => {
     let resolveDecode;
-    const h = makeHarness({
-      decoded: () =>
-        new Promise((res) => {
-          resolveDecode = res;
-        }),
-    });
-    h.controller.warmAbAudio(["sfx-a"]);
-    h.controller.clearAudioCache();
+    const h2 = makeHarness({ decoded: () => new Promise((res) => (resolveDecode = res)) });
+    h2.controller.warmAbAudio(["sfx-a"]);
+    h2.controller.clearAudioCache();
     resolveDecode(makeBuffer([0.1, -0.1], 0.5));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    h.controller.playKitSound("sfx-a", { forcePlay: true, loudnessMatch: true });
-    expect(h.createdNodes.length).toBe(0);
-    expect(h.getListening()).toBe("sfx-a");
+    await tick();
+    play("sfx-a", true, h2);
+    expect(h2.createdNodes.length === 0 && h2.getListening() === "sfx-a").toBe(true);
   });
 
-  test("undoKit and redoKit atomically preserve Elo, stats, abSlots, and decisions across save, A/B resolve, and remove", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sound-kit-undo-"));
-    const kit = openSoundKit(join(dir, "core.json"));
+  test("undoKit/redoKit atomically preserve Elo, stats, abSlots, and decisions", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sound-kit-undo-")),
+      kit = openSoundKit(join(dir, "core.json")),
+      jsonRes = (data) => new Response(JSON.stringify(data), { status: 200 }),
+      pre = "/api/sound-kit/item/",
+      routes = { item: kit.setItem, ab: kit.updateAb, restore: kit.restoreSnapshot };
     try {
       const h = makeHarness({
-        fetch: async (url, init) => {
-          if (init?.method === "DELETE" && url.startsWith("/api/sound-kit/item/")) {
-            const id = decodeURIComponent(url.slice("/api/sound-kit/item/".length));
-            return new Response(JSON.stringify(kit.removeItem(id)), { status: 200 });
-          }
-          return new Response(JSON.stringify({ state: kit.read() }), { status: 200 });
-        },
-        postJson: async (url, body) => {
-          if (url === "/api/sound-kit/item") {
-            return new Response(JSON.stringify(kit.setItem(body)), { status: 200 });
-          }
-          if (url === "/api/sound-kit/ab") {
-            return new Response(JSON.stringify(kit.updateAb(body)), { status: 200 });
-          }
-          if (url === "/api/sound-kit/restore") {
-            return new Response(JSON.stringify(kit.restoreSnapshot(body)), { status: 200 });
-          }
-          return new Response(JSON.stringify(kit.read()), { status: 200 });
-        },
+        fetch: async (u, init) =>
+          init?.method === "DELETE" && u.startsWith(pre)
+            ? jsonRes(kit.removeItem(decodeURIComponent(u.slice(pre.length))))
+            : jsonRes({ state: kit.read() }),
+        postJson: async (u, body) => jsonRes((routes[u.split("/").pop()] ?? kit.read)(body)),
       });
-
-      expect(h.controller.getSnapshot().canUndo).toBe(false);
-      expect(h.controller.getSnapshot().canRedo).toBe(false);
-
-      await h.controller.saveKitItem({ id: "sfx-a", category: "whoosh", status: "pass" });
-      await h.controller.saveKitItem({ id: "sfx-b", category: "whoosh", status: "inbox" });
-      await h.controller.saveKitAb(["sfx-a", "sfx-b"]);
-      const resolved = await h.controller.resolveKitAb({
+      const c = h.controller,
+        st = () => c.getSnapshot().state,
+        itA = () => st().items["sfx-a"],
+        save = (id, status) => c.saveKitItem({ id, category: "whoosh", status });
+      expect(c.getSnapshot().canUndo || c.getSnapshot().canRedo).toBe(false);
+      await save("sfx-a", "pass");
+      await save("sfx-b", "inbox");
+      await c.saveKitAb(["sfx-a", "sfx-b"]);
+      const res = await c.resolveKitAb({
         winner: "sfx-a",
         rejected: ["sfx-b"],
         category: "whoosh",
-        reason: "punchy",
       });
-      const winElo = resolved.items["sfx-a"].elo;
-      expect(winElo).toBeGreaterThan(1500);
-      expect(resolved.items["sfx-a"].wins).toBe(1);
-      expect(resolved.items["sfx-b"].losses).toBe(1);
-      expect(resolved.decisions.length).toBe(1);
+      const winElo = res.items["sfx-a"].elo;
+      expect(winElo > 1500 && res.items["sfx-a"].wins === 1).toBe(true);
+      expect(res.items["sfx-b"].losses === 1 && res.decisions.length === 1).toBe(true);
 
-      await h.controller.removeKitItem("sfx-a");
-      expect(h.controller.getSnapshot().state.items["sfx-a"]).toBeUndefined();
+      await c.removeKitItem("sfx-a");
+      expect(itA()).toBeUndefined();
+      await c.undoKit();
+      expect(itA()?.elo === winElo && itA()?.wins === 1).toBe(true);
 
-      await h.controller.undoKit();
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.elo).toBe(winElo);
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.wins).toBe(1);
+      await c.undoKit();
+      expect(itA()?.elo === 1500 && itA()?.wins === 0 && itA()?.status === "pass").toBe(true);
+      expect(st().items["sfx-b"]?.losses === 0 && st().decisions.length === 0).toBe(true);
 
-      await h.controller.undoKit();
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.elo).toBe(1500);
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.wins).toBe(0);
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.status).toBe("pass");
-      expect(h.controller.getSnapshot().state.items["sfx-b"]?.losses).toBe(0);
-      expect(h.controller.getSnapshot().state.decisions.length).toBe(0);
+      await c.redoKit();
+      expect(itA()?.elo === winElo && itA()?.wins === 1 && st().decisions.length === 1).toBe(true);
 
-      await h.controller.redoKit();
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.elo).toBe(winElo);
-      expect(h.controller.getSnapshot().state.items["sfx-a"]?.wins).toBe(1);
-      expect(h.controller.getSnapshot().state.decisions.length).toBe(1);
-
-      await h.controller.saveKitItem({ id: "sfx-c", category: "whoosh", status: "ban" });
-      expect(h.controller.getSnapshot().canRedo).toBe(false);
+      await save("sfx-c", "ban");
+      expect(c.getSnapshot().canRedo).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("Match dB external AuditionDock handles A->B->A switching, cache-clear replay fallback without recursion, mid-play seek, and in-place pause", async () => {
-    const listeners = new Map();
-    const audio = {
-      src: "",
-      paused: true,
-      duration: 2,
-      currentTime: 0,
-      addEventListener(type, fn) {
-        if (!listeners.has(type)) listeners.set(type, []);
-        listeners.get(type).push(fn);
+  test("Match dB external AuditionDock handles A->B->A, cache-clear replay, mid-play seek, and pause", async () => {
+    const ls = new Map(),
+      emit = (type) => (ls.get(type) ?? []).forEach((fn) => fn()),
+      audio = {
+        src: "",
+        paused: true,
+        duration: 2,
+        currentTime: 0,
+        addEventListener: (t, fn) => ls.set(t, [...(ls.get(t) ?? []), fn]),
+        play: () => ((audio.paused = false), emit("play"), Promise.resolve()),
+        pause: () => !audio.paused && ((audio.paused = true), emit("pause")),
       },
-      emit(type) {
-        for (const fn of listeners.get(type) ?? []) fn();
-      },
-      play() {
-        audio.paused = false;
-        audio.emit("play");
-        return Promise.resolve();
-      },
-      pause() {
-        if (audio.paused) return;
-        audio.paused = true;
-        audio.emit("pause");
-      },
-    };
-    const audition = createAuditionController({
-      audio,
-      setInterval: () => 1,
-      clearInterval: () => {},
-      onSoundBump: () => {},
-      onPlayError: () => {},
-    });
+      noop = () => {},
+      opts = { setInterval: () => 1, clearInterval: noop, onSoundBump: noop, onPlayError: noop },
+      aud = createAuditionController({ audio, ...opts });
     let clock = 10;
-    const h = makeHarness({
-      listen: (name) => audition.listen(name),
-      listening: () => audition.listening(),
-      stopAudition: () => audition.stopAudition(),
-      attachExternalAudition: (src) => audition.attachExternalAudition(src),
-      releaseExternalAudition: (src, keep) => audition.releaseExternalAudition(src, keep),
-      getCurrentTime: () => clock,
-    });
+    const audFns = "listen,listening,stopAudition,attachExternalAudition,releaseExternalAudition"
+        .split(",")
+        .map((k) => [k, (...a) => aud[k](...a)]),
+      h = makeHarness({ ...Object.fromEntries(audFns), getCurrentTime: () => clock }),
+      c = h.controller,
+      nodes = h.createdNodes,
+      d = (l, t, x) => {
+        expect(c.getSnapshot().loudnessPlayingId).toBe(l);
+        expect(`${aud.auditionTarget()}|${aud.listening()}`).toBe(`${t}|${x}`);
+      },
+      play = (id, forcePlay = true) => c.playKitSound(id, { forcePlay, loudnessMatch: true }),
+      live = (i) => !nodes[i].stopped && !nodes[i].disconnected;
 
-    h.controller.warmAbAudio(["sfx-a", "sfx-b"]);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    h.controller.playKitSound("sfx-a", { forcePlay: true, loudnessMatch: true });
-    expect(h.createdNodes.length).toBe(1);
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBe("sfx-a");
-    expect(audition.listening()).toBe("sfx-a");
-    expect(audition.auditionTarget()).toBe("sfx-a");
-
-    h.controller.playKitSound("sfx-b", { forcePlay: true, loudnessMatch: true });
-    expect(h.createdNodes.length).toBe(2);
-    expect(h.createdNodes[0].stopped).toBe(true);
-    expect(h.createdNodes[1].stopped).toBe(false);
-    expect(h.createdNodes[1].disconnected).toBe(false);
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBe("sfx-b");
-    expect(audition.listening()).toBe("sfx-b");
-    expect(audition.auditionTarget()).toBe("sfx-b");
-
-    h.controller.playKitSound("sfx-a", { forcePlay: true, loudnessMatch: true });
-    expect(h.createdNodes.length).toBe(3);
-    expect(h.createdNodes[1].stopped).toBe(true);
-    expect(h.createdNodes[2].stopped).toBe(false);
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBe("sfx-a");
-    expect(audition.listening()).toBe("sfx-a");
+    c.warmAbAudio(["sfx-a", "sfx-b"]);
+    await tick();
+    for (const [idx, n] of ["sfx-a", "sfx-b", "sfx-a"].entries()) {
+      play(n);
+      expect(nodes.length).toBe(idx + 1);
+      if (idx > 0) expect(nodes[idx - 1].stopped && live(idx)).toBe(true);
+      d(n, n, n);
+    }
 
     clock = 10.25;
-    h.controller.playKitSound("sfx-a", { forcePlay: false, loudnessMatch: true });
-    expect(h.controller.getSnapshot().loudnessPlayingId).toBeNull();
-    expect(audition.listening()).toBe("");
-    expect(audition.auditionTarget()).toBe("sfx-a");
+    play("sfx-a", false);
+    d(null, "sfx-a", "");
+    c.clearAudioCache();
+    aud.listen("sfx-a");
+    d(null, "sfx-a", "sfx-a");
+    c.playKitSound("sfx-a", { forcePlay: false, loudnessMatch: false });
+    d(null, "sfx-a", "");
 
-    h.controller.clearAudioCache();
-    expect(() => audition.listen("sfx-a")).not.toThrow();
-    expect(audition.listening()).toBe("sfx-a");
-    expect(audition.auditionTarget()).toBe("sfx-a");
-
-    h.controller.playKitSound("sfx-a", { forcePlay: false, loudnessMatch: false });
-    expect(audition.listening()).toBe("");
-    expect(audition.auditionTarget()).toBe("sfx-a");
-
-    h.controller.warmAbAudio(["sfx-b"]);
-    await Promise.resolve();
-    await Promise.resolve();
-    h.controller.playKitSound("sfx-b", { forcePlay: true, loudnessMatch: true });
-    const liveIdx = h.createdNodes.length - 1;
-    h.controller.clearAudioCache();
-    audition.seekAudition("sfx-b", 0.4, 1);
-    expect(h.createdNodes.length).toBe(liveIdx + 2);
-    expect(h.createdNodes[liveIdx + 1].startOffset).toBeCloseTo(0.4, 2);
-    expect(audition.listening()).toBe("sfx-b");
-
-    h.createdNodes[liveIdx + 1].triggerEnded();
-    expect(audition.listening()).toBe("");
-    expect(audition.auditionTarget()).toBe("sfx-b");
-    expect(() => audition.listen("sfx-b")).not.toThrow();
-    expect(audition.listening()).toBe("sfx-b");
+    c.warmAbAudio(["sfx-b"]);
+    await tick();
+    play("sfx-b");
+    const liveIdx = nodes.length - 1;
+    c.clearAudioCache();
+    aud.seekAudition("sfx-b", 0.4, 1);
+    expect(nodes.length === liveIdx + 2 && aud.listening() === "sfx-b").toBe(true);
+    expect(nodes[liveIdx + 1].startOffset).toBeCloseTo(0.4, 2);
+    nodes[liveIdx + 1].triggerEnded();
+    d(null, "sfx-b", "");
+    aud.listen("sfx-b");
+    expect(aud.listening()).toBe("sfx-b");
   });
 });

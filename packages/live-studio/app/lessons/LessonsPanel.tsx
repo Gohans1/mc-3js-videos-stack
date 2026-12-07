@@ -52,8 +52,7 @@ import {
   type LessonTrail,
 } from "./tree";
 
-export const isDeckBoundaryKey = (key: string): boolean =>
-  key === "ArrowLeft" || key === "ArrowRight";
+const isDeckBoundaryKey = (key: string): boolean => key === "ArrowLeft" || key === "ArrowRight";
 
 const useFresh = () =>
   useEffect(() => {

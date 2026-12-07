@@ -16,14 +16,14 @@ export interface CapturedNoteMedia {
   duration?: number;
 }
 
-export const videoCaptureSize = (video: HTMLVideoElement, maxLong = 1280): [number, number] => {
+const videoCaptureSize = (video: HTMLVideoElement, maxLong = 1280): [number, number] => {
   const vw = Math.max(1, video.videoWidth);
   const vh = Math.max(1, video.videoHeight);
   const scale = Math.min(1, maxLong / Math.max(vw, vh));
   return [Math.max(2, Math.round(vw * scale)), Math.max(2, Math.round(vh * scale))];
 };
 
-export const paintAnnotatedVideoFrame = (
+const paintAnnotatedVideoFrame = (
   video: HTMLVideoElement,
   pin: Pin | null | undefined,
   at: number,
@@ -55,7 +55,7 @@ export const paintAnnotatedVideoFrame = (
   return c.toDataURL("image/jpeg", 0.85);
 };
 
-export const paintPinCrop = (video: HTMLVideoElement, pin: Pin): string | null => {
+const paintPinCrop = (video: HTMLVideoElement, pin: Pin): string | null => {
   if (!video.videoWidth || !video.videoHeight || video.readyState < 2) return null;
   const vw = video.videoWidth;
   const vh = video.videoHeight;
@@ -240,7 +240,7 @@ export const captureNoteMedia = async (opts: {
   return { img, crop, strip: null, frames, dimensions, ...(duration ? { duration } : {}) };
 };
 
-export const toJpegDataUrl = (source: CanvasImageSource, w: number, h: number): string => {
+const toJpegDataUrl = (source: CanvasImageSource, w: number, h: number): string => {
   const k = Math.min(1, REF_SIDE / Math.max(1, w, h));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(w * k));

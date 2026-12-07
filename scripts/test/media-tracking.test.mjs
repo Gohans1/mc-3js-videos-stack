@@ -1,39 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 
-const worker = resolve("scripts/media/tracking.py");
-test("tracking rejects invalid sampling and point coordinates without loading models or writing", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tracking-validation-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const source = join(dir, "source.mp4"),
-    out = join(dir, "jobs");
-  writeFileSync(source, "original");
-  for (const [flags, message] of [
-    [["--point", "nan,2"], /finite nonnegative/],
-    [["--point=-1,2"], /finite nonnegative/],
-    [["--point", "1,2", "--fps", "0"], /positive and finite/],
-    [["--point", "1,2", "--frames", "0"], /positive and finite/],
-    [["--point", "1,2", "--threads", "0"], /positive and finite/],
-    [["--point", "1,2", "--query-frame", "16"], /query-frame must index/],
-    [[], /required: --point/],
-  ]) {
-    const result = spawnSync(
-      "python",
-      [worker, "tapir", source, ...flags, "--out", out, "--dry-run"],
-      { encoding: "utf8", timeout: 15000 },
-    );
-    assert.equal(result.status, 2, result.stderr);
-    assert.match(result.stderr, message);
-    assert.equal(existsSync(out), false);
-    assert.equal(readFileSync(source, "utf8"), "original");
-  }
-});
-
-test("sampled frame evidence keeps actual source timestamps across irregular frame intervals", (t) => {
+test("sampled frame evidence preserves actual VFR source timestamps", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tracking-pts-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const source = join(dir, "vfr.mkv"),

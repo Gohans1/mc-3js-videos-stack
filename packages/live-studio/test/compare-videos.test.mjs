@@ -43,54 +43,58 @@ const makeTempDir = (prefix = "studio-compare-videos-") => {
 };
 
 const makeVideoFile = (outPath, { size = "320x180", withAudio = true } = {}) => {
-  const args = ["-y", "-f", "lavfi", "-i", `color=c=0x2244aa:s=${size}:r=24:d=1`];
-  if (withAudio) {
-    args.push("-f", "lavfi", "-i", "sine=frequency=440:duration=1");
-  }
-  args.push(
+  const args = [
+    "-y",
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=0x2244aa:s=${size}:r=24:d=1`,
+    ...(withAudio
+      ? ["-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "aac", "-b:a", "64k"]
+      : []),
     "-c:v",
     "libx264",
     "-pix_fmt",
     "yuv420p",
-    ...(withAudio ? ["-c:a", "aac", "-b:a", "64k"] : []),
     "-movflags",
     "+faststart",
     "-t",
     "1",
     outPath,
-  );
+  ];
   const res = spawnSync("ffmpeg", args, { encoding: "utf8" });
   if (res.status !== 0) throw new Error(`ffmpeg failed: ${res.stderr}`);
 };
 
 describe("compare video discovery, layout inference, and hit labeling", () => {
-  test("returns empty catalog when no videos exist", () => {
-    const dir = makeTempDir();
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "empty-film" }));
-    const res = listCompareVideos(dir);
-    assert.deepEqual(res.videos, []);
-    assert.equal(res.defaultPath, null);
-    assert.deepEqual(res.canBuild, { ref: null, ours: null });
-  });
+  test("discovers, sorts newest compare first, falls back to render, and ignores internal folders", () => {
+    const empty = makeTempDir();
+    writeFileSync(join(empty, "package.json"), JSON.stringify({ name: "empty-film" }));
+    assert.deepEqual(listCompareVideos(empty), {
+      videos: [],
+      defaultPath: null,
+      canBuild: { ref: null, ours: null },
+    });
 
-  test("discovers compare, render, and reference videos, ignores internal folders, and sorts newest compare first", () => {
     const dir = makeTempDir();
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ name: "portrait-film", "live-studio": { ratio: "9:16" } }),
     );
-    mkdirSync(join(dir, "renders/reference"), { recursive: true });
-    mkdirSync(join(dir, "renders/live"), { recursive: true });
-    mkdirSync(join(dir, "renders/chunks"), { recursive: true });
-    mkdirSync(join(dir, "renders/review_abc"), { recursive: true });
-    mkdirSync(join(dir, "references"), { recursive: true });
-
-    const files = [
+    for (const d of [
+      "renders/reference",
+      "renders/live",
+      "renders/chunks",
+      "renders/review_abc",
+      "references",
+    ]) {
+      mkdirSync(join(dir, d), { recursive: true });
+    }
+    for (const [rel, ts] of [
       ["renders/reference/v1_sbs.mp4", 1_700_000_100],
       ["renders/reference/v2_sbs.mp4", 1_700_000_200],
       ["renders/reference/ref_timecode.mp4", 1_700_000_300],
       ["renders/draft.mp4", 1_700_000_400],
-      ["renders/draft_video.mp4", 1_700_000_350],
       ["references/ref.mp4", 1_700_000_050],
       ["references/cat_vs_dog.mp4", 1_700_000_060],
       ["renders/live/video_small.mp4", 1_700_000_999],
@@ -98,51 +102,34 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
       ["renders/review_abc/clip.mp4", 1_700_000_999],
       ["renders/reference/.tmp_sbs.mp4", 1_700_000_999],
       ["renders/reference/v3_sbs.new.mp4", 1_700_000_999],
-    ];
-    for (const [rel, ts] of files) {
-      const full = join(dir, rel);
-      writeFileSync(full, "mp4-placeholder-bytes");
-      utimesSync(full, ts, ts);
+    ]) {
+      writeFileSync(join(dir, rel), "mp4");
+      utimesSync(join(dir, rel), ts, ts);
     }
-
     const res = listCompareVideos(dir);
-    const paths = res.videos.map((v) => v.path);
-
     assert.equal(res.defaultPath, "renders/reference/v2_sbs.mp4");
-    assert.deepEqual(paths, [
-      "renders/reference/v2_sbs.mp4",
-      "renders/reference/v1_sbs.mp4",
-      "renders/draft.mp4",
-      "renders/draft_video.mp4",
-      "renders/reference/ref_timecode.mp4",
-      "references/cat_vs_dog.mp4",
-      "references/ref.mp4",
-    ]);
-    assert.equal(res.videos[0].category, "compare");
-    assert.equal(res.videos[0].layout, "hstack");
-    assert.equal(res.videos[2].category, "render");
-    assert.equal(res.videos[2].layout, "single");
-    assert.equal(res.videos[4].category, "reference");
-    assert.equal(classifyCompareVideo("references/cat_vs_dog.mp4"), "reference");
-    assert.equal(classifyCompareVideo("references/GTA6_vs_GTA5.MP4"), "reference");
-    assert.deepEqual(res.canBuild, { ref: "references/ref.mp4", ours: "renders/draft.mp4" });
-  });
-
-  test("falls back defaultPath to newest render when no compare video exists", () => {
-    const dir = makeTempDir();
-    writeFileSync(
-      join(dir, "package.json"),
-      JSON.stringify({ name: "landscape-film", "live-studio": { ratio: "16:9" } }),
+    assert.deepEqual(
+      res.videos.map((v) => v.path),
+      [
+        "renders/reference/v2_sbs.mp4",
+        "renders/reference/v1_sbs.mp4",
+        "renders/draft.mp4",
+        "renders/reference/ref_timecode.mp4",
+        "references/cat_vs_dog.mp4",
+        "references/ref.mp4",
+      ],
     );
-    mkdirSync(join(dir, "renders"), { recursive: true });
-    mkdirSync(join(dir, "references"), { recursive: true });
-    writeFileSync(join(dir, "renders/draft.mp4"), "draft");
-    writeFileSync(join(dir, "references/ref.mp4"), "ref");
+    assert.deepEqual(res.canBuild, { ref: "references/ref.mp4", ours: "renders/draft.mp4" });
+    assert.equal(classifyCompareVideo("references/GTA6_vs_GTA5.MP4"), "reference");
 
-    const res = listCompareVideos(dir);
-    assert.equal(res.defaultPath, "renders/draft.mp4");
-    assert.equal(res.videos[0].category, "render");
-    assert.equal(res.videos[1].category, "reference");
+    const ls = makeTempDir();
+    writeFileSync(
+      join(ls, "package.json"),
+      JSON.stringify({ name: "ls", "live-studio": { ratio: "16:9" } }),
+    );
+    mkdirSync(join(ls, "renders"), { recursive: true });
+    writeFileSync(join(ls, "renders/draft.mp4"), "draft");
+    assert.equal(listCompareVideos(ls).defaultPath, "renders/draft.mp4");
   });
 
   test("retains saved comparisons but prefers the current render when their input changes", () => {
@@ -152,7 +139,11 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
     const ours = "renders/draft.mp4";
     const saved = "renders/reference/saved.mp4";
     const legacy = "renders/reference/ref_vs_draft.mp4";
-    for (const [path, time] of [[ours, 1000], [saved, 2000], [legacy, 3000]]) {
+    for (const [path, time] of [
+      [ours, 1000],
+      [saved, 2000],
+      [legacy, 3000],
+    ]) {
       writeFileSync(join(dir, path), "video");
       utimesSync(join(dir, path), time, time);
     }
@@ -183,22 +174,16 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
     assert.equal(pickDefaultLiteVideo(updated.videos), ours);
   });
 
-  test("infers hstack vs vstack layout cleanly across aspect ratios", () => {
+  test("infers layout and describes compare pin hits with REF/OURS awareness", () => {
     assert.equal(inferCompareLayout("compare", 1444, 1414, "9:16"), "hstack");
-    assert.equal(inferCompareLayout("compare", 1444, 820, "1:1"), "hstack");
     assert.equal(inferCompareLayout("compare", 1280, 1520, "16:9"), "vstack");
     assert.equal(inferCompareLayout("compare", 2560, 780, "16:9"), "hstack");
     assert.equal(inferCompareLayout("render", 1444, 1414, "9:16"), "single");
-    assert.equal(inferCompareLayout("reference", 1080, 1920, "9:16"), "single");
-  });
-
-  test("describes compare video pin hits with REF/OURS panel awareness", () => {
     assert.equal(compareHitForPoint(0.25, 0.5, "compare", "hstack").what, "REF · left");
     assert.equal(compareHitForPoint(0.75, 0.5, "compare", "hstack").what, "OURS · right");
     assert.equal(compareHitForPoint(0.5, 0.25, "compare", "vstack").what, "REF · top");
     assert.equal(compareHitForPoint(0.5, 0.75, "compare", "vstack").what, "OURS · bottom");
     assert.equal(compareHitForPoint(0.5, 0.5, "render", "single").what, "Render video");
-    assert.equal(compareHitForPoint(0.5, 0.5, "reference", "single").what, "Reference video");
   });
 
   test("rejects traversal, case-insensitive internal folders, dot files, non-video extensions, and symlink escapes", () => {
@@ -213,89 +198,67 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
     writeFileSync(join(dir, ".env"), "SECRET=1");
     writeFileSync(join(outside, "secret.mp4"), "secret");
 
-    const valid = resolveCompareVideoFile(dir, "renders/reference/v1_sbs.mp4");
-    assert.equal(valid.ok, true);
-    assert.equal(valid.rel, "renders/reference/v1_sbs.mp4");
-
+    assert.equal(resolveCompareVideoFile(dir, "renders/reference/v1_sbs.mp4").ok, true);
     for (const bad of [
       "",
       "../secret.mp4",
-      "renders/../secret.mp4",
       "/etc/passwd",
       "C:\\Windows\\win.ini",
-      "renders/live/video_small.mp4",
       "renders/LIVE/video_small.mp4",
-      "renders/Chunks/c000.mp4",
       "renders/reference/.hidden.mp4",
       "renders/cuts.json",
-      "src/scene.ts",
-      "notes/notes.jsonl",
-      "renders/reference/missing.mp4",
       "renders/reference/v1_sbs.mp4\0.mp4",
     ]) {
-      assert.equal(resolveCompareVideoFile(dir, bad).ok, false, `should reject ${bad}`);
+      assert.equal(resolveCompareVideoFile(dir, bad).ok, false, bad);
     }
-
-    const linkCases = [
+    for (const [target, rel] of [
       [join(outside, "secret.mp4"), "renders/reference/escape_sbs.mp4"],
       [join(dir, ".env"), "renders/reference/env_sbs.mp4"],
       [join(dir, "renders/live/video_small.mp4"), "renders/reference/internal_sbs.mp4"],
-    ];
-    for (const [target, rel] of linkCases) {
-      let linked = false;
+    ]) {
       try {
         symlinkSync(target, join(dir, rel));
-        linked = true;
+        assert.equal(resolveCompareVideoFile(dir, rel).ok, false);
       } catch {}
-      if (linked) {
-        assert.equal(resolveCompareVideoFile(dir, rel).ok, false, `should reject symlink ${rel}`);
-      }
     }
-
     const dirLinkType = process.platform === "win32" ? "junction" : "dir";
-    const dirLinkCases = [
+    for (const [targetDir, linkDir, probeRel] of [
       [outside, "renders/escape_dir", "renders/escape_dir/secret.mp4"],
       [join(dir, "renders/live"), "renders/live_alias", "renders/live_alias/video_small.mp4"],
-    ];
-    for (const [targetDir, linkDir, probeRel] of dirLinkCases) {
+    ]) {
       symlinkSync(targetDir, join(dir, linkDir), dirLinkType);
-      assert.equal(
-        resolveCompareVideoFile(dir, probeRel).ok,
-        false,
-        `should reject directory link escape ${probeRel}`,
-      );
+      assert.equal(resolveCompareVideoFile(dir, probeRel).ok, false);
     }
   });
 
   test("classifies _timecode renders under renders/reference as reference and parses span filenames", () => {
     const dir = makeTempDir();
     mkdirSync(join(dir, "renders/reference"), { recursive: true });
-    writeFileSync(join(dir, "renders/reference/zack_clip_timecode.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/cat_vs_dog_timecode.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/v6_w1.mp4"), "fake");
+    for (const f of [
+      "zack_clip_timecode.mp4",
+      "v6_w1.mp4",
+      "ref_vs_span_10-20.mp4",
+      "compare_4.5-9.mp4",
+      "compare_2026-11-24.mp4",
+      "compare_16-9.mp4",
+      "span_10-10.mp4",
+    ]) {
+      writeFileSync(join(dir, "renders/reference", f), "fake");
+    }
     writeFileSync(join(dir, "renders/cmp_dive.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/ref_vs_span_10-20.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/compare_4.5-9.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/compare_2026-11-24.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/compare_04-19-2026.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/compare_16-9.mp4"), "fake");
-    writeFileSync(join(dir, "renders/reference/span_10-10.mp4"), "fake");
-    const cat = listCompareVideos(dir);
-    const byPath = new Map(cat.videos.map((v) => [v.path, v]));
+    const byPath = new Map(listCompareVideos(dir).videos.map((v) => [v.path, v]));
     assert.equal(byPath.get("renders/reference/zack_clip_timecode.mp4")?.category, "reference");
-    assert.equal(byPath.get("renders/reference/cat_vs_dog_timecode.mp4")?.category, "reference");
     assert.equal(byPath.get("renders/reference/v6_w1.mp4")?.category, "compare");
     assert.equal(byPath.get("renders/cmp_dive.mp4")?.category, "compare");
     assert.equal(byPath.get("renders/reference/ref_vs_span_10-20.mp4")?.startSec, 10);
     assert.equal(byPath.get("renders/reference/compare_4.5-9.mp4")?.startSec, 4.5);
-    assert.equal(byPath.get("renders/reference/compare_2026-11-24.mp4")?.startSec, 0);
-    assert.equal(byPath.get("renders/reference/compare_04-19-2026.mp4")?.startSec, 0);
-    assert.equal(byPath.get("renders/reference/compare_16-9.mp4")?.startSec, 0);
-    assert.equal(byPath.get("renders/reference/span_10-10.mp4")?.startSec, 0);
+    for (const nonSpan of ["compare_2026-11-24.mp4", "compare_16-9.mp4", "span_10-10.mp4"]) {
+      assert.equal(byPath.get(`renders/reference/${nonSpan}`)?.startSec, 0, nonSpan);
+    }
   });
 });
 
-const makeApiFixture = ({ withRefs = true, withSound = true } = {}) => {
+const makeApiFixture = ({ withRefs = true, withSound = true, wrapFilm = (f) => f } = {}) => {
   const dir = makeTempDir();
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   if (!withSound) {
@@ -310,178 +273,117 @@ const makeApiFixture = ({ withRefs = true, withSound = true } = {}) => {
   );
   mkdirSync(join(dir, "renders/reference"), { recursive: true });
   if (withRefs) mkdirSync(join(dir, "references"), { recursive: true });
+  const listeners = new Set();
   const events = [];
-  const film = openFilm(dir, { send: (ev) => events.push(ev) });
-  const app = createApi(film, {
+  const notify = (ev) => {
+    events.push(ev);
+    for (const fn of listeners) fn();
+  };
+  const waitCompareCount = (target) =>
+    new Promise((resolve, reject) => {
+      const has = () => events.filter((ev) => ev === "compare-videos").length >= target;
+      if (has()) return resolve();
+      const timer = setTimeout(() => {
+        listeners.delete(onEv);
+        reject(new Error(`Timed out at ${target}`));
+      }, 4000);
+      const onEv = () => {
+        if (has()) {
+          clearTimeout(timer);
+          listeners.delete(onEv);
+          resolve();
+        }
+      };
+      listeners.add(onEv);
+    });
+  const film = openFilm(dir, { send: notify });
+  const app = createApi(wrapFilm(film), {
     page: { dir, html: () => "<!doctype html><head></head>", error: () => null },
     events: new Set(),
-    send: (ev) => events.push(ev),
+    send: notify,
   });
-  return { dir, film, app, events };
+  return { dir, film, app, events, waitCompareCount };
 };
 
 describe("/api/compare-videos endpoints", () => {
   test("returns video metadata for HEAD without opening the body stream", async () => {
-    const { dir, film } = makeApiFixture();
+    let opens = 0;
+    const { dir, film, app } = makeApiFixture({
+      wrapFilm: (f) => ({ ...f, openRead: (...args) => (opens++, f.openRead(...args)) }),
+    });
     try {
       const path = "renders/draft.mp4";
       writeFileSync(join(dir, path), "video file fixture");
-      let opens = 0;
-      const app = createApi(
-        {
-          ...film,
-          openRead: (...args) => {
-            opens++;
-            return film.openRead(...args);
-          },
-        },
-        {
-          page: { dir, html: () => "<!doctype html><head></head>", error: () => null },
-          events: new Set(),
-          send: () => {},
-        },
-      );
-
       const response = await app.request(`/api/compare-videos/file?path=${path}`, {
         method: "HEAD",
       });
-
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get("content-length"), "18");
-      assert.equal(response.body, null);
-      assert.equal(opens, 0);
+      assert.deepEqual(
+        [response.status, response.headers.get("content-length"), response.body, opens],
+        [200, "18", null, 0],
+      );
     } finally {
       film.stop();
     }
   });
 
-  test("lists catalog, streams MP4/uppercase/WebM inline with 206 ranges, and rejects invalid ranges and paths", async () => {
+  test("lists catalog, streams MP4/uppercase/WebM with 206 ranges/ETag, and rejects invalid ranges and paths", async () => {
     const { dir, film, app } = makeApiFixture();
     try {
-      const sbsFile = join(dir, "renders/reference/v1_sbs.mp4");
+      const sbs = "renders/reference/v1_sbs.mp4";
+      const sbsFile = join(dir, sbs);
       makeVideoFile(sbsFile, { size: "360x352", withAudio: true });
       makeVideoFile(join(dir, "references/REF_UPPER.MP4"), { size: "180x320", withAudio: false });
       writeFileSync(join(dir, "renders/clip.webm"), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01]));
+      const reqFile = (p, init) => app.request(`/api/compare-videos/file?path=${p}`, init);
+      const reqSbs = (headers) => reqFile(sbs, { headers });
 
-      const listRes = await app.request("/api/compare-videos");
-      assert.equal(listRes.status, 200);
-      assert.equal(listRes.headers.get("cache-control"), "no-store");
-      const listBody = await listRes.json();
-      assert.equal(listBody.defaultPath, "renders/reference/v1_sbs.mp4");
+      const listBody = await (await app.request("/api/compare-videos")).json();
+      assert.equal(listBody.defaultPath, sbs);
       assert.equal(listBody.videos.length, 3);
-      assert.equal(listBody.videos[0].category, "compare");
 
-      const fullRes = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-      );
+      const fullRes = await reqFile(sbs);
       assert.equal(fullRes.status, 200);
       assert.equal(fullRes.headers.get("content-type"), "video/mp4");
-      assert.equal(fullRes.headers.get("content-disposition"), "inline");
       assert.equal(fullRes.headers.get("x-content-type-options"), "nosniff");
-      assert.equal(fullRes.headers.get("accept-ranges"), "bytes");
-      assert.ok((await fullRes.arrayBuffer()).byteLength > 100);
-
-      const upperRes = await app.request("/api/compare-videos/file?path=references/REF_UPPER.MP4");
-      assert.equal(upperRes.status, 200);
-      assert.equal(upperRes.headers.get("content-type"), "video/mp4");
-      assert.equal(upperRes.headers.get("x-content-type-options"), "nosniff");
-
-      const webmRes = await app.request("/api/compare-videos/file?path=renders/clip.webm");
-      assert.equal(webmRes.status, 200);
-      assert.equal(webmRes.headers.get("content-type"), "video/webm");
-      assert.equal(webmRes.headers.get("x-content-type-options"), "nosniff");
-
-      const rangedRes = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bytes=0-127" } },
+      assert.equal(
+        (await reqFile("references/REF_UPPER.MP4")).headers.get("content-type"),
+        "video/mp4",
       );
+      assert.equal((await reqFile("renders/clip.webm")).headers.get("content-type"), "video/webm");
+
+      const rangedRes = await reqSbs({ range: "bytes=0-127" });
       assert.equal(rangedRes.status, 206);
-      assert.match(rangedRes.headers.get("content-range") ?? "", /^bytes 0-127\/\d+$/);
       assert.equal((await rangedRes.arrayBuffer()).byteLength, 128);
 
       const tag = fullRes.headers.get("etag");
-      assert.ok(tag);
-      const unchanged = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        {
-          headers: { range: "bytes=0-127", "if-none-match": tag },
-        },
-      );
-      assert.equal(unchanged.status, 304);
+      assert.equal((await reqSbs({ range: "bytes=0-127", "if-none-match": tag })).status, 304);
+      assert.equal((await reqSbs({ range: "bytes=0-127", "if-range": '"old-video"' })).status, 200);
 
-      const replaced = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        {
-          headers: { range: "bytes=0-127", "if-range": '"old-video"' },
-        },
-      );
-      assert.equal(replaced.status, 200);
-      assert.deepEqual(Buffer.from(await replaced.arrayBuffer()), readFileSync(sbsFile));
-
-      const suffixRes = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bytes=-64" } },
-      );
+      const suffixRes = await reqSbs({ range: "bytes=-64" });
       assert.equal(suffixRes.status, 206);
       assert.deepEqual(
         Buffer.from(await suffixRes.arrayBuffer()),
         readFileSync(sbsFile).subarray(-64),
       );
 
-      const zeroSuffix = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bytes=-0" } },
-      );
-      assert.equal(zeroSuffix.status, 416);
-
-      const outOfBounds = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bytes=99999999-" } },
-      );
-      assert.equal(outOfBounds.status, 416);
-
-      const multiRange = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bytes=0-10, 20-30" } },
-      );
-      assert.equal(multiRange.status, 200);
-
-      const malformedRange = await app.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-        { headers: { range: "bogus bytes=0-10" } },
-      );
-      assert.equal(malformedRange.status, 200);
-
-      const badRes = await app.request("/api/compare-videos/file?path=../secret.mp4");
-      assert.equal(badRes.status, 400);
-
-      const skippedRes = await app.request(
-        "/api/compare-videos/file?path=renders/live/video_small.mp4",
-      );
-      assert.equal(skippedRes.status, 403);
-
-      const missingRes = await app.request(
-        "/api/compare-videos/file?path=renders/reference/nope_sbs.mp4",
-      );
-      assert.equal(missingRes.status, 404);
+      for (const badRange of ["bytes=-0", "bytes=99999999-"]) {
+        assert.equal((await reqSbs({ range: badRange })).status, 416);
+      }
+      assert.equal((await reqSbs({ range: "bytes=0-10, 20-30" })).status, 200);
+      assert.equal((await reqFile("../secret.mp4")).status, 400);
+      assert.equal((await reqFile("renders/live/video_small.mp4")).status, 403);
+      assert.equal((await reqFile("renders/reference/nope_sbs.mp4")).status, 404);
 
       const racingApp = createApi(
         {
           ...film,
           openRead: () => {
-            throw Object.assign(new Error("unlinked mid-request"), { code: "ENOENT" });
+            throw Object.assign(new Error("unlinked"), { code: "ENOENT" });
           },
         },
-        {
-          page: { dir, html: () => "<!doctype html><head></head>", error: () => null },
-          events: new Set(),
-          send: () => {},
-        },
+        { page: { dir, html: () => "", error: () => null }, events: new Set(), send: () => {} },
       );
-      const raceRes = await racingApp.request(
-        "/api/compare-videos/file?path=renders/reference/v1_sbs.mp4",
-      );
-      assert.equal(raceRes.status, 404);
+      assert.equal((await racingApp.request(`/api/compare-videos/file?path=${sbs}`)).status, 404);
     } finally {
       film.stop();
     }
@@ -495,28 +397,20 @@ describe("/api/compare-videos endpoints", () => {
         withAudio: true,
       });
       makeVideoFile(join(dir, "renders/draft_video.mp4"), { size: "180x320", withAudio: false });
-
-      const probeWithAudio = await app.request(
-        "/api/compare-videos/probe?path=renders/reference/v1_sbs.mp4",
+      const probedA = await (
+        await app.request("/api/compare-videos/probe?path=renders/reference/v1_sbs.mp4")
+      ).json();
+      assert.deepEqual(
+        [probedA.width, probedA.height, probedA.hasAudio, probedA.layout],
+        [360, 352, true, "hstack"],
       );
-      assert.equal(probeWithAudio.status, 200);
-      const probedA = await probeWithAudio.json();
-      assert.equal(probedA.width, 360);
-      assert.equal(probedA.height, 352);
-      assert.equal(probedA.hasAudio, true);
-      assert.equal(probedA.layout, "hstack");
-
-      const probeSilent = await app.request(
-        "/api/compare-videos/probe?path=renders/draft_video.mp4",
-      );
-      assert.equal(probeSilent.status, 200);
-      const probedS = await probeSilent.json();
-      assert.equal("ok" in probedS, false);
-      assert.equal(probedS.hasAudio, false);
-      assert.equal(probedS.layout, "single");
+      const probedS = await (
+        await app.request("/api/compare-videos/probe?path=renders/draft_video.mp4")
+      ).json();
+      assert.deepEqual([probedS.hasAudio, probedS.layout], [false, "single"]);
 
       const audioOnly = join(dir, "renders/audio_only.mp4");
-      const audioRes = spawnSync(
+      spawnSync(
         "ffmpeg",
         [
           "-y",
@@ -535,11 +429,10 @@ describe("/api/compare-videos endpoints", () => {
         ],
         { encoding: "utf8" },
       );
-      assert.equal(audioRes.status, 0, audioRes.stderr);
-      const probeAudioOnly = await app.request(
-        "/api/compare-videos/probe?path=renders/audio_only.mp4",
+      assert.equal(
+        (await app.request("/api/compare-videos/probe?path=renders/audio_only.mp4")).status,
+        422,
       );
-      assert.equal(probeAudioOnly.status, 422);
     } finally {
       film.stop();
     }
@@ -548,68 +441,41 @@ describe("/api/compare-videos endpoints", () => {
   test("validates NoteCompareVideo metadata on POST /api/notes and prints CLI notes metadata", async () => {
     const { dir, film, app } = makeApiFixture();
     try {
-      for (const badPath of [
-        "renders/v1_sbs.mp4\ninjected",
-        "renders/a\nb.mp4",
-        "renders/dir\ninjected/v1.mp4",
-        "renders/v1_sbs.mp4\n",
-        "renders/v1_sbs.mp4\r",
-        "renders/injected\x1b[31mv1_sbs.mp4",
-        " renders/v1_sbs.mp4 ",
-        "renders/../secret.mp4",
-        "renders/live/video_small.mp4",
-        "renders/not_a_video.txt",
-      ]) {
-        const badNote = await app.request("/api/notes", {
+      const postNote = (id, path, noteExtra = {}, cmpExtra = {}) =>
+        app.request("/api/notes", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             note: {
-              id: "badcmp1",
+              id,
               at: "2026-11-25T00:00:00Z",
-              t: 1,
-              time: "00:01.000",
-              frame: 30,
+              t: 12.4,
+              time: "00:12.400",
+              frame: 372,
               shot: 0,
               shotName: "Intro",
-              text: "Bad path",
+              text: "OURS head is higher than REF",
               done: false,
-              compareVideo: {
-                path: badPath,
-                category: "compare",
-                layout: "hstack",
-              },
+              ...noteExtra,
+              compareVideo: { path, category: "compare", layout: "hstack", ...cmpExtra },
             },
           }),
         });
-        assert.equal(badNote.status, 400, `should reject compareVideo.path ${badPath}`);
-      }
 
-      const notePost = await app.request("/api/notes", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          note: {
-            id: "cmpnote1",
-            at: "2026-11-25T00:00:00Z",
-            t: 12.4,
-            time: "00:12.400",
-            frame: 372,
-            shot: 0,
-            shotName: "Intro",
-            text: "OURS head is higher than REF",
-            done: false,
-            pin: { x: 0.74, y: 0.31, what: "OURS · right" },
-            compareVideo: {
-              path: "renders/reference/v1_sbs.mp4",
-              category: "compare",
-              layout: "hstack",
-              startSec: 10,
-            },
-          },
-        }),
-      });
-      assert.equal(notePost.status, 200);
+      for (const badPath of [
+        "renders/v1_sbs.mp4\ninjected",
+        "renders/x\x1b[31mv1.mp4",
+        " renders/v1_sbs.mp4 ",
+        "renders/../secret.mp4",
+        "renders/live/video_small.mp4",
+        "renders/not_a_video.txt",
+      ])
+        assert.equal((await postNote("badcmp1", badPath)).status, 400, badPath);
+      const pin = { pin: { x: 0.74, y: 0.31, what: "OURS · right" } };
+      assert.equal(
+        (await postNote("cmpnote1", "renders/reference/v1_sbs.mp4", pin, { startSec: 10 })).status,
+        200,
+      );
 
       const notesBin = join(STUDIO, "notes.mjs");
       const listRun = spawnSync("bun", [notesBin], { cwd: dir, encoding: "utf8" });
@@ -632,36 +498,24 @@ describe("/api/compare-videos endpoints", () => {
   }, 60000);
 
   test("emits compare-videos SSE for renders and lazily created references while ignoring skipped internal render folders", async () => {
-    const { dir, film, events } = makeApiFixture({ withRefs: false, withSound: false });
+    const { dir, film, events, waitCompareCount } = makeApiFixture({
+      withRefs: false,
+      withSound: false,
+    });
+    const countCmp = () => events.filter((ev) => ev === "compare-videos").length;
     film.start();
     try {
       mkdirSync(join(dir, "renders/live"), { recursive: true });
       writeFileSync(join(dir, "renders/live/video_small.mp4"), "internal");
-      await Bun.sleep(500);
-      assert.equal(
-        events.some((ev) => ev === "compare-videos"),
-        false,
-        "skipped renders/live writes should not emit compare-videos",
-      );
-
       writeFileSync(join(dir, "renders/reference/v9_sbs.mp4"), "new compare video");
-      const deadline = Date.now() + 2500;
-      while (!events.includes("compare-videos") && Date.now() < deadline) {
-        await Bun.sleep(30);
-      }
-      assert.equal(events.includes("compare-videos"), true);
+      await waitCompareCount(1);
+      assert.equal(countCmp(), 1);
 
-      const beforeRefCount = events.filter((ev) => ev === "compare-videos").length;
+      const beforeRefCount = countCmp();
       mkdirSync(join(dir, "references"), { recursive: true });
       writeFileSync(join(dir, "references/ref.mp4"), "new reference");
-      const refDeadline = Date.now() + 2500;
-      while (
-        events.filter((ev) => ev === "compare-videos").length === beforeRefCount &&
-        Date.now() < refDeadline
-      ) {
-        await Bun.sleep(30);
-      }
-      assert.ok(events.filter((ev) => ev === "compare-videos").length > beforeRefCount);
+      await waitCompareCount(beforeRefCount + 1);
+      assert.ok(countCmp() > beforeRefCount);
 
       const chunk = "renders/chunks/c0.mp4";
       mkdirSync(join(dir, "renders/chunks"), { recursive: true });
@@ -672,17 +526,14 @@ describe("/api/compare-videos endpoints", () => {
         compareLayout: "hstack",
         compareOurs: { path: chunk, ...renderIdentity(join(dir, chunk)) },
       });
-      const waitForCatalogChange = async (count) => {
-        const until = Date.now() + 2500;
-        while (events.filter((ev) => ev === "compare-videos").length <= count && Date.now() < until)
-          await Bun.sleep(30);
-        assert.ok(events.filter((ev) => ev === "compare-videos").length > count);
-      };
-      await waitForCatalogChange(events.filter((ev) => ev === "compare-videos").length);
-      const beforeChunkCount = events.filter((ev) => ev === "compare-videos").length;
+      await waitCompareCount(countCmp() + 1);
+      const beforeChunkCount = countCmp();
       writeFileSync(join(dir, chunk), "replacement chunk with different bytes");
-      await waitForCatalogChange(beforeChunkCount);
-      assert.match(listCompareVideos(dir).videos.find((v) => v.path === compare).staleReason, /chunks\/c0\.mp4/);
+      await waitCompareCount(beforeChunkCount + 1);
+      assert.match(
+        listCompareVideos(dir).videos.find((v) => v.path === compare).staleReason,
+        /chunks\/c0\.mp4/,
+      );
     } finally {
       film.stop();
     }

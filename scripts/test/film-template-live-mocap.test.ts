@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 
 import { makePerformance } from "../../packages/mc-actor/src/perform";
 
@@ -34,7 +35,7 @@ test("a failed mocap edit leaves the picture usable and a new edit can recover",
     return {};
   });
 
-  await expect(moves.prepare(broken)).rejects.toThrow("Mocap animation was not found");
+  await assert.rejects(moves.prepare(broken), /Mocap animation was not found/);
   await moves.prepare(broken);
   expect(bodyAt(moves.read(broken), 0, moves.clips).at).toEqual([0, 0, 0]);
 

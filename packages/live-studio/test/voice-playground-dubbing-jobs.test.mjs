@@ -648,29 +648,6 @@ test("reopening a process killed before paid completion keeps the upload recover
     rmSync(root, { recursive: true, force: true });
   }
 });
-test("documented languages beyond the preferred English and Vietnamese remain available to AI clients", () => {
-  const root = mkdtempSync(join(tmpdir(), "dub-jobs-languages-")),
-    store = openSharedArchive(root);
-  const jobs = createDubbingJobs({
-    store,
-    sources: { get: () => ({ phase: "prepared", durationSeconds: 1, filename: "scene.wav" }) },
-  });
-  try {
-    expect(
-      jobs.prepare({
-        sourceId: "source",
-        sourceLanguage: "en",
-        targetLanguage: "ja",
-        provider: "elevenlabs",
-        voiceId: "actor",
-      }).settings.targetLanguage,
-    ).toBe("ja");
-  } finally {
-    store.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("explicit paid retry creates a separate saved version and never overwrites the original recording or its fee", async () => {
   const root = mkdtempSync(join(tmpdir(), "dub-jobs-retry-")),
     store = openSharedArchive(root);

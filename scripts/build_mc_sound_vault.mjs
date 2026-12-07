@@ -313,7 +313,7 @@ export function classifyMcSound(source, relNoExt) {
   return "blocks";
 }
 
-export function captionsOf(soundsJson, lang, ns, into = new Map()) {
+function captionsOf(soundsJson, lang, ns, into = new Map()) {
   for (const ev of Object.values(soundsJson ?? {})) {
     const text = ev?.subtitle && lang[ev.subtitle];
     if (typeof text !== "string" || !Array.isArray(ev.sounds)) continue;

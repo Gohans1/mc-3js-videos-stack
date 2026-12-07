@@ -46,7 +46,7 @@ is set). Run inside the film. Credits are spent only with --yes; without it ever
 Takes of one voice go in story order so neighbours share prosody (previous/next text, request ids).
 Next: bun run voice:assemble lays the takes onto the film, then bun run voice:cues gives their heard seconds.`;
 
-export const DEFAULT_NARRATOR = "ZaZosYpkIGmSqOwAlfnk";
+const DEFAULT_NARRATOR = "ZaZosYpkIGmSqOwAlfnk";
 const TAKE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const STITCH_TTL_MS = 110 * 60_000; // < 2h ElevenLabs request_id expiry so expired IDs never suppress previous_text/next_text
 

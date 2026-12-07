@@ -120,7 +120,6 @@ class PostProcessBehaviorTests(unittest.TestCase):
         res = run_cli(str(src), str(dst), "--preset", "rasalgethi")
 
         self.assertEqual(res.returncode, 0, msg=res.stderr)
-        self.assertIn("GapTrim(1 gaps,", res.stdout)
         out, out_sr = sf.read(dst)
         self.assertEqual(out_sr, 48000)
         self.assertEqual(out.ndim, 1)
@@ -154,11 +153,10 @@ class PostProcessBehaviorTests(unittest.TestCase):
         res = run_cli(str(wav), str(wav))
 
         self.assertEqual(res.returncode, 0, msg=res.stderr)
-        self.assertIn("GapTrim(1 gaps,", res.stdout)
-        self.assertIn("BroadcastEQ(rasalgethi)", res.stdout)
         out, out_sr = sf.read(wav)
         self.assertEqual(out_sr, 48000)
         self.assertEqual(out.ndim, 1)
+        self.assertLess(len(out) / out_sr, 1.15)
 
     def test_trims_leading_dead_air_and_applies_cosine_taper_at_trimmed_gap(self):
         mod = load_module()

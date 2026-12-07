@@ -78,20 +78,23 @@ test("a missing prefetched file still returns its real 404 response", async () =
 
 test("a slow response is allowed to send its headers before a retry starts", async () => {
   const realTimer = globalThis.setTimeout;
+  const headerGate = Promise.withResolvers();
   const deadline = spyOn(globalThis, "setTimeout").mockImplementation((fn, ms, ...args) =>
-    realTimer(fn, ms === 15_000 ? 100 : ms, ...args),
+    realTimer(fn, ms === 15_000 ? 0 : ms, ...args),
   );
   let requests = 0;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch() {
-      if (++requests === 1) await Bun.sleep(180);
+      if (++requests === 1) await headerGate.promise;
       return Response.json({ available: true });
     },
   });
   try {
-    expect(await (await getFile(server.url.href)).json()).toEqual({ available: true });
+    const pending = getFile(server.url.href);
+    headerGate.resolve();
+    expect(await (await pending).json()).toEqual({ available: true });
     expect(requests).toBe(1);
   } finally {
     deadline.mockRestore();
@@ -102,6 +105,8 @@ test("a slow response is allowed to send its headers before a retry starts", asy
 test("a response that already sent data can finish a slow body", async () => {
   const realTimeout = AbortSignal.timeout.bind(AbortSignal);
   const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(100));
+  const firstChunkSent = Promise.withResolvers();
+  const bodyGate = Promise.withResolvers();
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -111,7 +116,8 @@ test("a response that already sent data can finish a slow body", async () => {
           async start(stream) {
             const bytes = new TextEncoder();
             stream.enqueue(bytes.encode('{"available":'));
-            await Bun.sleep(180);
+            firstChunkSent.resolve();
+            await bodyGate.promise;
             if (stream.desiredSize === null) return;
             stream.enqueue(bytes.encode("true}"));
             stream.close();
@@ -121,6 +127,8 @@ test("a response that already sent data can finish a slow body", async () => {
   });
   try {
     const response = await getFile(server.url.href);
+    await firstChunkSent.promise;
+    bodyGate.resolve();
     expect(await response.json()).toEqual({ available: true });
   } finally {
     timeout.mockRestore();

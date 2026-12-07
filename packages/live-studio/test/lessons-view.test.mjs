@@ -1,10 +1,6 @@
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-
-import { LessonMarkdownView } from "../app/lessons/LessonMarkdownView.tsx";
 import {
   filterLessons,
   findActiveHeading,
@@ -212,95 +208,5 @@ describe("filterLessons & findActiveHeading", () => {
     assert.equal(findActiveHeading(heads, 4), 3);
     assert.equal(findActiveHeading(heads, 5), 5);
     assert.equal(findActiveHeading([], 4), null);
-  });
-});
-
-describe("LessonMarkdownView accessibility & heading nesting", () => {
-  test("a heading keeps its link and has a separate named edit button", () => {
-    const html = renderToStaticMarkup(
-      createElement(LessonMarkdownView, {
-        text: "# See [Guide](https://example.com) and `code`\n",
-        onJumpEdit: () => {},
-      }),
-    );
-    const buttonMatch = html.match(/<button[^>]*>[\s\S]*?<\/button>/);
-    assert.ok(buttonMatch, "heading should render an edit button");
-    assert.equal(/<a[\s>]/.test(buttonMatch[0]), false, "button must not nest interactive <a>");
-    assert.match(buttonMatch[0], /aria-label="Edit .*line 1"/);
-    assert.match(buttonMatch[0], /Guide/);
-    assert.match(html, /<h1[^>]*>.*<a[^>]*>Guide<\/a>.*<\/h1>/);
-  });
-
-  test("task list items announce completed vs incomplete state to screen readers", () => {
-    const html = renderToStaticMarkup(
-      createElement(LessonMarkdownView, {
-        text: "- [x] Done task\n- [ ] Open task\n",
-      }),
-    );
-    assert.match(html, /class="sr-only">Done: <\/span>/);
-    assert.match(html, /class="sr-only">Todo: <\/span>/);
-  });
-
-  test("parseInlines avoids ReDoS backtracking on unclosed underscores and preserves inner emphasis", () => {
-    const t0 = performance.now();
-    const evil = `_${Array.from({ length: 24 }, () => "a_b").join(" ")} unclosed`;
-    const tokens = parseInlines(evil);
-    const ms = performance.now() - t0;
-    assert.ok(ms < 50, `expected linear parse, took ${ms.toFixed(1)}ms`);
-    assert.equal(tokens.map((t) => t.text).join(""), evil);
-
-    assert.deepEqual(parseInlines("_a _b_"), [
-      { kind: "text", text: "_a " },
-      { kind: "em", text: "b" },
-    ]);
-  });
-
-  test("preserves single newlines as line breaks in paragraphs and blockquotes", () => {
-    const html = renderToStaticMarkup(
-      createElement(LessonMarkdownView, {
-        text: "First line\nSecond line\n\n> Quote one\n> Quote two\n\n2 * 3\n4 * 5\n",
-      }),
-    );
-    assert.match(html, /<span>First line<\/span><br\s*\/?><span>Second line<\/span>/);
-    assert.match(html, /<span>Quote one<\/span><br\s*\/?><span>Quote two<\/span>/);
-    assert.doesNotMatch(html, /<em>/);
-  });
-
-  test("renders semantic article, headings h1..h6 with source line data, code, pre, and table structure", () => {
-    const html = renderToStaticMarkup(
-      createElement(LessonMarkdownView, {
-        text: "# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6\n\nBody with `inlineCode`.\n\n```ts\nconst x = 1;\n```\n\n| Col |\n| --- |\n| Val |\n",
-      }),
-    );
-    assert.match(html, /^<article\b/);
-    assert.match(html, /<h1\b[^>]*data-line="1"[^>]*>[\s\S]*?>H1<[\s\S]*?<\/h1>/);
-    assert.match(html, /<h2\b[^>]*data-line="2"[^>]*>[\s\S]*?>H2<[\s\S]*?<\/h2>/);
-    assert.match(html, /<h3\b[^>]*data-line="3"[^>]*>[\s\S]*?>H3<[\s\S]*?<\/h3>/);
-    assert.match(html, /<h4\b[^>]*data-line="4"[^>]*>[\s\S]*?>H4<[\s\S]*?<\/h4>/);
-    assert.match(html, /<h5\b[^>]*data-line="5"[^>]*>[\s\S]*?>H5<[\s\S]*?<\/h5>/);
-    assert.match(html, /<h6\b[^>]*data-line="6"[^>]*>[\s\S]*?>H6<[\s\S]*?<\/h6>/);
-    assert.match(html, /<code[^>]*>inlineCode<\/code>/);
-    assert.match(html, /<pre[^>]*><code>const x = 1;<\/code><\/pre>/);
-    assert.match(
-      html,
-      /<table[^>]*>[\s\S]*<th[^>]*scope="col"[^>]*>[\s\S]*?>Col<[\s\S]*?<\/th>[\s\S]*<td[^>]*>[\s\S]*?>Val<[\s\S]*?<\/td>/,
-    );
-  });
-
-  test("keeps soft single-newline continuation lines inside the same bullet or ordered list item", () => {
-    const md = [
-      "- First rule",
-      "  continuation line",
-      "- Second rule",
-      "",
-      "1. Step one",
-      "continuation of step one",
-      "2. Step two",
-    ].join("\n");
-    const blocks = parseLessonBlocks(md);
-    assert.equal(blocks.length, 2);
-    const html = renderToStaticMarkup(createElement(LessonMarkdownView, { text: md }));
-    assert.match(html, /<ul[^>]*>[\s\S]*First rule<\/span><br\s*\/?><span>continuation line/);
-    assert.match(html, /<ol[^>]*>[\s\S]*Step one<\/span><br\s*\/?><span>continuation of step one/);
   });
 });

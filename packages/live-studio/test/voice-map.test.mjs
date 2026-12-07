@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -28,14 +28,15 @@ import {
   writeVoiceMap,
 } from "../src/voice-map.mjs";
 
+const json = (file, value) => writeFileSync(file, JSON.stringify(value));
+const wordsJson = (words, extra = {}) => JSON.stringify({ ...extra, words });
 const writePcm16Wav = (file, samples, rate = 1000) => {
   const data = Buffer.alloc(samples.length * 2);
   samples.forEach((v, i) => data.writeInt16LE(v, i * 2));
   const h = Buffer.alloc(44);
   h.write("RIFF", 0);
   h.writeUInt32LE(36 + data.length, 4);
-  h.write("WAVE", 8);
-  h.write("fmt ", 12);
+  h.write("WAVEfmt ", 8);
   h.writeUInt32LE(16, 16);
   h.writeUInt16LE(1, 20);
   h.writeUInt16LE(1, 22);
@@ -47,6 +48,22 @@ const writePcm16Wav = (file, samples, rate = 1000) => {
   h.writeUInt32LE(data.length, 40);
   mkdirSync(resolve(file, ".."), { recursive: true });
   writeFileSync(file, Buffer.concat([h, data]));
+};
+
+const pyTouchSound =
+  'import sys, pathlib\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"RIFF")\nout.with_name("trials.json").write_text("{}")\n';
+const setupDemoFilm = (prefix, { pkg, soundPy = pyTouchSound, withVoiceTakes = true } = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  if (withVoiceTakes) mkdirSync(join(dir, "voice/takes"), { recursive: true });
+  writeFileSync(
+    join(dir, "src/timeline/audio.json"),
+    '{"narration":"narration","beds":[],"sfx":[]}\n',
+  );
+  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(dir, "sound.py"), soundPy);
+  return dir;
 };
 
 test("buildVoiceMap returns empty peaks and lines when full_voice.wav is absent", (t) => {
@@ -79,24 +96,19 @@ test("buildVoiceMap computes 0.04s WAV peaks, shifts word timings to take.t, and
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [
-        { id: "01", t: 2.0 },
-        { id: "02", t: 5.0 },
-      ],
-    }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: [
+      { id: "01", t: 2.0 },
+      { id: "02", t: 5.0 },
+    ],
+  });
   writeFileSync(join(dir, "voice/takes/01.mp3"), Buffer.from("ID3-dummy"));
   writeFileSync(
     join(dir, "voice/takes/01.mp3.words.json"),
-    JSON.stringify({
-      words: [
-        { w: "Cell", s: 0.12, e: 0.42 },
-        { w: "0412.", s: 0.45, e: 0.92 },
-      ],
-    }),
+    wordsJson([
+      { w: "Cell", s: 0.12, e: 0.42 },
+      { w: "0412.", s: 0.45, e: 0.92 },
+    ]),
   );
   const samples = [...Array(40).fill(0), ...Array(40).fill(16384), ...Array(10).fill(-8192)];
   writePcm16Wav(join(dir, "assets/public/agent/full_voice.wav"), samples, 1000);
@@ -118,35 +130,25 @@ test("buildVoiceMap computes 0.04s WAV peaks, shifts word timings to take.t, and
 });
 
 test("openFilm writes renders/live/voice_map.json natively with no voice_map.py in the film", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "studio-voicemap-native-"));
-  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  mkdirSync(join(dir, "voice/takes"), { recursive: true });
+  const dir = setupDemoFilm("studio-voicemap-native-", {
+    pkg: { "live-studio": { sound: ["sound.py", "src/timeline/audio.json"] } },
+    soundPy:
+      'import sys, pathlib\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"")\nout.with_name("trials.json").write_text("{}")\n',
+  });
   assert.equal(existsSync(join(dir, "voice_map.py")), false);
 
   const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
   edit.takes = [{ id: "01", t: 1.25 }];
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify(edit));
+  json(join(dir, "src/edit.json"), edit);
   writeFileSync(join(dir, "voice/takes/01.mp3"), Buffer.from("ID3-dummy"));
   writeFileSync(
     join(dir, "voice/takes/01.mp3.words.json"),
-    JSON.stringify({
-      words: [
-        { w: "Wake", s: 0.05, e: 0.35 },
-        { w: "up.", s: 0.4, e: 0.7 },
-      ],
-    }),
+    wordsJson([
+      { w: "Wake", s: 0.05, e: 0.35 },
+      { w: "up.", s: 0.4, e: 0.7 },
+    ]),
   );
   writePcm16Wav(join(dir, "assets/public/agent/full_voice.wav"), Array(80).fill(16384), 1000);
-  writeFileSync(join(dir, "src/timeline/audio.json"), '{"gain": 1}\n');
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({ "live-studio": { sound: ["sound.py", "src/timeline/audio.json"] } }),
-  );
-  writeFileSync(
-    join(dir, "sound.py"),
-    'import sys, pathlib\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"")\nout.with_name("trials.json").write_text("{}")\n',
-  );
 
   const events = new EventEmitter(),
     heard = [];
@@ -161,14 +163,9 @@ test("openFilm writes renders/live/voice_map.json natively with no voice_map.py 
     rmSync(dir, { recursive: true, force: true });
   });
 
-  await new Promise((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`No completed mix: ${heard.join(", ")}`)), 20000);
-    events.once("sound", () => {
-      clearTimeout(timer);
-      done();
-    });
-    film.start();
-  });
+  const mixed = once(events, "sound");
+  film.start();
+  await mixed;
 
   const mapPath = voiceMapOf(dir);
   assert.equal(existsSync(mapPath), true);
@@ -188,81 +185,61 @@ test("buildVoiceMap clamps start at 0 when take.t < firstWord.s, packs sequentia
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
   writePcm16Wav(join(dir, "assets/public/agent/full_voice.wav"), Array(100).fill(0), 1000);
 
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [
-        { id: "01", t: 0 },
-        { id: "../evil", t: 1.0 },
-        { id: "02", t: 3.0 },
-      ],
-    }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: [
+      { id: "01", t: 0 },
+      { id: "../evil", t: 1.0 },
+      { id: "02", t: 3.0 },
+    ],
+  });
   writeFileSync(join(dir, "voice/takes/01.mp3"), Buffer.from("ID3-01"));
   writeFileSync(
     join(dir, "voice/takes/01.mp3.words.json"),
-    JSON.stringify({
-      dur: 0.95,
-      words: [
+    wordsJson(
+      [
         { w: "Cold", s: 0.194, e: 0.5 },
         { w: "open.", s: 0.55, e: 0.9 },
       ],
-    }),
+      { dur: 0.95 },
+    ),
   );
   writeFileSync(
     join(dir, "voice/takes/02.mp3.words.json"),
-    JSON.stringify({
-      words: [{ w: "Ghost", s: 0.1, e: 0.5 }],
-    }),
+    wordsJson([{ w: "Ghost", s: 0.1, e: 0.5 }]),
   );
 
   const cold = buildVoiceMap(dir);
   assert.equal(cold.lines.length, 1);
-  assert.equal(
-    cold.lines[0].s,
-    0.194,
-    "cold-open take at t:0 must clamp start=0 so word 0 stays at 0.194s",
-  );
+  assert.equal(cold.lines[0].s, 0.194);
   assert.equal(cold.lines[0].e, 0.9);
 
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [{ id: "01" }, { id: "03" }],
-    }),
-  );
+  json(join(dir, "src/edit.json"), { takes: [{ id: "01" }, { id: "03" }] });
   writeFileSync(join(dir, "voice/takes/03.mp3"), Buffer.from("ID3-03"));
   writeFileSync(
     join(dir, "voice/takes/03.mp3.words.json"),
-    JSON.stringify({
-      dur: 1.2,
-      words: [
+    wordsJson(
+      [
         { w: "Second", s: 0.08, e: 0.6 },
         { w: "line.", s: 0.65, e: 1.1 },
       ],
-    }),
+      { dur: 1.2 },
+    ),
   );
   const packed = buildVoiceMap(dir);
   assert.equal(packed.lines.length, 2);
-  assert.equal(packed.lines[0].s, 0.194);
   assert.equal(packed.lines[1].s, 1.43);
   assert.equal(packed.lines[1].e, 2.45);
 
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [{ id: "01", t: 2.0 }],
-    }),
-  );
+  json(join(dir, "src/edit.json"), { takes: [{ id: "01", t: 2.0 }] });
   writeFileSync(
     join(dir, "voice/takes/01.mp3.words.json"),
-    JSON.stringify({
-      dur: 0.9,
-      words: [
+    wordsJson(
+      [
         { w: "0412", s: -1, e: -1 },
         { w: "Cell.", s: 0.2, e: 0.7 },
       ],
-    }),
+      { dur: 0.9 },
+    ),
   );
   const filtered = buildVoiceMap(dir);
   assert.equal(filtered.lines.length, 1);
@@ -270,33 +247,21 @@ test("buildVoiceMap clamps start at 0 when take.t < firstWord.s, packs sequentia
 });
 
 test("openFilm attaches full_voice.wav watcher when assembled after startup and does not emit premature sound event on useTry", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "studio-voice-late-"));
-  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  mkdirSync(join(dir, "voice/takes"), { recursive: true });
-  mkdirSync(join(dir, "voice/try"), { recursive: true });
-
-  const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
-  edit.takes = [{ id: "01", t: 1.0, text: "Hello." }];
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify(edit));
-  writeFileSync(
-    join(dir, "src/timeline/audio.json"),
-    '{"narration":"narration","beds":[],"sfx":[]}\n',
-  );
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({
+  const dir = setupDemoFilm("studio-voice-late-", {
+    pkg: {
       "live-studio": {
         sound: ["sound.py", "src/timeline/audio.json"],
         soundTimeline: "src/timeline/audio.json",
         soundSources: { narration: "assets/public/agent/full_voice.wav" },
       },
-    }),
-  );
-  writeFileSync(
-    join(dir, "sound.py"),
-    'import sys, time, pathlib\ntime.sleep(0.15)\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"RIFF")\nout.with_name("trials.json").write_text("{}")\n',
-  );
+    },
+    soundPy:
+      'import sys, time, pathlib\ntime.sleep(0.15)\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"RIFF")\nout.with_name("trials.json").write_text("{}")\n',
+  });
+  mkdirSync(join(dir, "voice/try"), { recursive: true });
+  const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
+  edit.takes = [{ id: "01", t: 1.0, text: "Hello." }];
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify(edit));
 
   const events = new EventEmitter(),
     heard = [];
@@ -311,19 +276,12 @@ test("openFilm attaches full_voice.wav watcher when assembled after startup and 
     rmSync(dir, { recursive: true, force: true });
   });
 
-  await new Promise((done, fail) => {
-    const timer = setTimeout(
-      () => fail(new Error(`Initial mix timed out: ${heard.join(", ")}`)),
-      20000,
-    );
-    events.once("sound", () => {
-      clearTimeout(timer);
-      done();
-    });
-    film.start();
-  });
+  const firstMix = once(events, "sound");
+  film.start();
+  await firstMix;
   heard.length = 0;
 
+  const lateReady = Promise.all([once(events, "voice"), once(events, "sound")]);
   writePcm16Wav(join(dir, "voice/takes/01.wav"), Array(1000).fill(12000), 1000);
   writeFileSync(
     join(dir, "voice/takes/01.wav.words.json"),
@@ -338,60 +296,34 @@ test("openFilm attaches full_voice.wav watcher when assembled after startup and 
   edit.voice = { lines: [[1.0, 1.7]], edits: {}, warp: [] };
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify(edit, null, 1) + "\n");
 
-  await new Promise((done, fail) => {
-    const timer = setTimeout(
-      () => fail(new Error(`Late assemble timed out: ${heard.join(", ")}`)),
-      20000,
-    );
-    const check = () => {
-      if (heard.includes("voice") && heard.includes("sound")) {
-        clearTimeout(timer);
-        done();
-      }
-    };
-    events.on("voice", check);
-    events.on("sound", check);
-  });
+  await lateReady;
   assert.equal(existsSync(voiceMapOf(dir)), true);
 
   heard.length = 0;
-  const soundDone = new Promise((done) => events.once("sound", done));
+  const soundDone = once(events, "sound");
   const res = await film.voice.useTry({ takeId: "01", tryFile: "01_alt.wav" });
   assert.equal(res.error, undefined);
-  assert.equal(
-    heard.includes("sound"),
-    false,
-    `expected no premature sound event before sound.py completes, got: ${heard.join(", ")}`,
-  );
+  assert.equal(heard.includes("sound"), false);
   assert.equal(heard.includes("sound-start"), true);
   await soundDone;
   assert.equal(heard.includes("sound"), true);
 });
 
 test("openFilm started before voice/ exists detects initial voice/takes creation without touching edit.json", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "studio-voice-cold-dir-"));
-  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-
-  const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
-  edit.takes = [{ id: "01", text: "Cold start take." }];
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify(edit));
-  writeFileSync(join(dir, "src/timeline/audio.json"), '{"beds":[],"sfx":[]}\n');
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({
+  const dir = setupDemoFilm("studio-voice-cold-dir-", {
+    withVoiceTakes: false,
+    pkg: {
       "live-studio": {
         sound: ["sound.py", "src/timeline/audio.json"],
         soundTimeline: "src/timeline/audio.json",
       },
-    }),
-  );
-  writeFileSync(
-    join(dir, "sound.py"),
-    'import sys, pathlib\nout = pathlib.Path(sys.argv[1])\nout.write_bytes(b"RIFF")\nout.with_name("trials.json").write_text("{}")\n',
-  );
-
+    },
+  });
+  const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
+  edit.takes = [{ id: "01", text: "Cold start take." }];
+  json(join(dir, "src/edit.json"), edit);
   assert.equal(existsSync(join(dir, "voice")), false);
+
   const events = new EventEmitter();
   const film = openFilm(dir, { send: (e) => events.emit(e) });
   t.after(() => {
@@ -399,25 +331,11 @@ test("openFilm started before voice/ exists detects initial voice/takes creation
     rmSync(dir, { recursive: true, force: true });
   });
 
-  await new Promise((done, fail) => {
-    const timer = setTimeout(() => fail(new Error("Initial mix timed out")), 20000);
-    events.once("sound", () => {
-      clearTimeout(timer);
-      done();
-    });
-    film.start();
-  });
+  const initialMix = once(events, "sound");
+  film.start();
+  await initialMix;
 
-  const voiceHeard = new Promise((done, fail) => {
-    const timer = setTimeout(
-      () => fail(new Error("Expected voice event when voice/ directory is created after startup")),
-      5000,
-    );
-    events.once("voice", () => {
-      clearTimeout(timer);
-      done();
-    });
-  });
+  const voiceHeard = once(events, "voice");
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
   writePcm16Wav(join(dir, "voice/takes/01.wav"), Array(800).fill(10000), 1000);
   await voiceHeard;
@@ -432,7 +350,7 @@ test("writeVoiceMap rejects out-of-root and junction-escaped output paths", (t) 
     rmSync(outside, { recursive: true, force: true });
   });
   mkdirSync(join(dir, "src"), { recursive: true });
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ takes: [] }));
+  json(join(dir, "src/edit.json"), { takes: [] });
 
   assert.throws(() => writeVoiceMap(dir, join(outside, "voice_map.json")), /inside|escapes/i);
   mkdirSync(join(dir, "renders"), { recursive: true });
@@ -457,14 +375,13 @@ test("takes with no word timings stop assembly once, naming every one and the co
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src"));
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({ takes: ["01", "02", "03"].map((id) => ({ id, text: "Hi." })) }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: ["01", "02", "03"].map((id) => ({ id, text: "Hi." })),
+  });
   for (const id of ["01", "02", "03"]) writeFileSync(join(dir, `voice/takes/${id}.mp3`), "mp3");
   writeFileSync(
     join(dir, "voice/takes/02.mp3.words.json"),
-    JSON.stringify({ dur: 1, words: [{ w: "Hi.", s: 0, e: 0.5 }] }),
+    wordsJson([{ w: "Hi.", s: 0, e: 0.5 }], { dur: 1 }),
   );
   assert.deepEqual(
     unalignedTakes(dir).map((x) => x.id),
@@ -494,17 +411,14 @@ test("voiceFileOf reads default src/timeline/audio.json narration key when sound
   const dir = mkdtempSync(join(tmpdir(), "voice-file-of-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  writeFileSync(join(dir, "src/timeline/audio.json"), JSON.stringify({ narration: "voice" }));
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({ "live-studio": { soundSources: { voice: "sound/voice_track.wav" } } }),
-  );
+  json(join(dir, "src/timeline/audio.json"), { narration: "voice" });
+  json(join(dir, "package.json"), {
+    "live-studio": { soundSources: { voice: "sound/voice_track.wav" } },
+  });
   assert.equal(voiceFileOf(dir), join(dir, "sound/voice_track.wav"));
-
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({ "live-studio": { soundSources: { voice: "../escaped/voice.wav" } } }),
-  );
+  json(join(dir, "package.json"), {
+    "live-studio": { soundSources: { voice: "../escaped/voice.wav" } },
+  });
   assert.equal(voiceFileOf(dir), resolve(dir, "../escaped/voice.wav"));
 });
 
@@ -517,30 +431,24 @@ test("takeAudios and planVoicePlacements enforce confinement and strict checks w
   });
   mkdirSync(join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
-
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [
-        { id: "02", text: "Second.", start: 4 },
-        { id: "01", text: "First.", start: 0 },
-      ],
-    }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: [
+      { id: "02", text: "Second.", start: 4 },
+      { id: "01", text: "First.", start: 0 },
+    ],
+  });
   writePcm16Wav(join(dir, "voice/takes/01.wav"), Array(800).fill(5000), 1000);
   writePcm16Wav(join(dir, "voice/takes/02.wav"), Array(800).fill(5000), 1000);
-
   writeFileSync(join(dir, "voice/takes/01.wav.words.json"), "null");
   writeFileSync(
     join(dir, "voice/takes/02.wav.words.json"),
-    JSON.stringify({ dur: 0.8, words: [{ w: "Second.", s: 0.1, e: 0.5 }] }),
+    wordsJson([{ w: "Second.", s: 0.1, e: 0.5 }], { dur: 0.8 }),
   );
   const older = new Date(Date.now() - 60_000);
   utimesSync(join(dir, "voice/takes/02.wav.words.json"), older, older);
 
-  const audios = takeAudios(dir);
   assert.deepEqual(
-    audios.map((x) => [x.id, x.aligned]),
+    takeAudios(dir).map((x) => [x.id, x.aligned]),
     [
       ["02", false],
       ["01", false],
@@ -550,50 +458,41 @@ test("takeAudios and planVoicePlacements enforce confinement and strict checks w
     unalignedTakes(dir).map((x) => x.id),
     ["02", "01"],
   );
-
-  const tolerant = planVoicePlacements(dir, { fallbackSecondsOf: () => 0.8 });
   assert.deepEqual(
-    tolerant.map((p) => p.id),
+    planVoicePlacements(dir, { fallbackSecondsOf: () => 0.8 }).map((p) => p.id),
     ["01", "02"],
   );
 
   const later = new Date(Date.now() + 60_000);
   writeFileSync(
     join(dir, "voice/takes/01.wav.words.json"),
-    JSON.stringify({ dur: 0.8, words: [{ w: "First.", s: 0.1, e: 0.6 }] }),
+    wordsJson([{ w: "First.", s: 0.1, e: 0.6 }], { dur: 0.8 }),
   );
   utimesSync(join(dir, "voice/takes/01.wav.words.json"), later, later);
   utimesSync(join(dir, "voice/takes/02.wav.words.json"), later, later);
-  const strictSorted = planVoicePlacements(dir, { strict: true });
   assert.deepEqual(
-    strictSorted.map((p) => [p.id, p.start]),
+    planVoicePlacements(dir, { strict: true }).map((p) => [p.id, p.start]),
     [
       ["01", 0],
       ["02", 4],
     ],
   );
 
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [
-        { id: "01", text: "First.", start: 0 },
-        { id: "02", text: "Overlap.", start: 0.2 },
-      ],
-    }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: [
+      { id: "01", text: "First.", start: 0 },
+      { id: "02", text: "Overlap.", start: 0.2 },
+    ],
+  });
   assert.equal(planVoicePlacements(dir).length, 2);
   assert.throws(() => planVoicePlacements(dir, { strict: true }), /Overlapping voice takes/i);
 
-  writeFileSync(
-    join(dir, "src/edit.json"),
-    JSON.stringify({
-      takes: [
-        { id: "01", text: "A." },
-        { id: "01", text: "B." },
-      ],
-    }),
-  );
+  json(join(dir, "src/edit.json"), {
+    takes: [
+      { id: "01", text: "A." },
+      { id: "01", text: "B." },
+    ],
+  });
   assert.throws(() => planVoicePlacements(dir, { strict: true }), /Duplicate take id "01"/);
 
   rmSync(join(dir, "voice/takes"), { recursive: true, force: true });

@@ -1,18 +1,22 @@
-import { compareHitForPoint, type CompareVideoCategory, type CompareVideoLayout } from "../../src/compare-video-meta.ts";
+import {
+  compareHitForPoint,
+  type CompareVideoCategory,
+  type CompareVideoLayout,
+} from "../../src/compare-video-meta.ts";
 import { SAME } from "../core/time.ts";
 import { IDLE_INK_GESTURE, type InkGesture, stepInk } from "../notes/ink-gesture.ts";
 import { shapeOf } from "../notes/shape.ts";
 import { markHitsForCompare } from "./model.ts";
 import type { InkKind, Mark, Pin } from "./types.ts";
 
-export interface StageRect {
+interface StageRect {
   left: number;
   top: number;
   width: number;
   height: number;
 }
 
-export interface StagePointerContext {
+interface StagePointerContext {
   category: CompareVideoCategory;
   layout: CompareVideoLayout;
   noteSaving: boolean;
@@ -179,7 +183,8 @@ export function createStagePointerHandler(deps: StagePointerDeps) {
           x: e.clientX,
           y: e.clientY,
         });
-        gesture = res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
+        gesture =
+          res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
         const live = deps.getLiveMark();
         if (res.effect === "move_stroke" && live) {
           const r = deps.getRect();
@@ -232,7 +237,8 @@ export function createStagePointerHandler(deps: StagePointerDeps) {
           buttons: e.buttons,
           tool,
         });
-        gesture = res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
+        gesture =
+          res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
         if (res.effect === "end_stroke") {
           const done = deps.getLiveMark();
           deps.setLiveMark(null);
@@ -301,7 +307,8 @@ export function createStagePointerHandler(deps: StagePointerDeps) {
         return;
       case "ink": {
         const res = stepInk(gesture.ink, { type: "cancel", id: e.pointerId });
-        gesture = res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
+        gesture =
+          res.gesture.kind === "idle" ? { kind: "idle" } : { kind: "ink", ink: res.gesture };
         if (res.effect === "drop") {
           deps.setLiveMark(null);
           deps.renderOverlays();

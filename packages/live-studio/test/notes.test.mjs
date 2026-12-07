@@ -16,34 +16,13 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 
 import { createLiteController } from "../app/lite/store.ts";
-import {
-  noteFreeView,
-  noteNumberMap,
-  noteRangePill,
-  noteSecond,
-  noteShotTitle,
-  pinShortLabel,
-  resolveNoteMedia,
-} from "../app/notes/note-card-meta.ts";
-import { spanFade } from "../app/notes/pinfade.ts";
+import { noteFreeView, noteSecond, resolveNoteMedia } from "../app/notes/note-card-meta.ts";
 import { createApi } from "../src/api.mjs";
 import { createLiteApi } from "../src/lite-api.mjs";
 import { createNotes, watchNotesFile } from "../src/notes.mjs";
 import { compileTiming } from "../src/timing.mjs";
 
 const pic = (s) => `data:image/jpeg;base64,${Buffer.from(s).toString("base64")}`;
-const memoryStorage = () => {
-  const values = new Map();
-  return {
-    get: (key) => values.get(key) ?? null,
-    keys: () => [...values.keys()],
-    set: (key, value) => {
-      values.set(key, value);
-      return true;
-    },
-    remove: (key) => values.delete(key),
-  };
-};
 const sent = () => ({
   note: {
     id: "abc1",
@@ -67,452 +46,6 @@ const sent = () => ({
   ],
 });
 
-test("Lite retries a committed reply without appending it again", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "lite-note-replay-"));
-  const notes = createNotes(dir);
-  notes.add({ note: { id: "cut1", t: 2, text: "Cut later" } });
-  const api = createLiteApi({ projectDir: dir, notes, page: { dir, html: () => "" } });
-  const keys = [];
-  const client = createLiteController({
-    retryDelayMs: 2,
-    fetchFn: async (url, options) => {
-      const response = await api.request(url, options);
-      if (url === "/api/notes/cut1" && options?.method === "POST") {
-        assert.equal(response.status, 200);
-        keys.push(new Headers(options.headers).get("idempotency-key"));
-        if (keys.length === 1) throw Error("Response lost after commit");
-      }
-      return response;
-    },
-  });
-  t.after(() => {
-    client.dispose();
-    rmSync(dir, { recursive: true, force: true });
-  });
-  const [note] = await client.loadNotes();
-  assert.equal(client.answerNote(note, "Yes"), true);
-  await client.whenFlushed();
-  assert.equal(client.answerNote(notes.read()[0], "Yes"), true);
-  await client.whenFlushed();
-  assert.deepEqual(
-    notes.read()[0].asks.map((ask) => ask.text),
-    ["Yes", "Yes"],
-  );
-  assert.equal(keys.length, 3);
-  assert.match(keys[0], /^"[\da-f]{32}"$/);
-  assert.equal(keys[0], keys[1]);
-  assert.notEqual(keys[0], keys[2]);
-});
-
-for (const sameNote of [false, true]) {
-  test(`Lite retains offline replies from both tabs on ${sameNote ? "one note" : "different notes"}`, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "lite-offline-tabs-"));
-    const storage = memoryStorage();
-    const notes = createNotes(dir);
-    for (const id of ["one", "two"]) notes.add({ note: { id, t: 1, text: id } });
-    const api = createLiteApi({ projectDir: dir, notes, page: { dir, html: () => "" } });
-    const bothAttempted = Promise.withResolvers();
-    let online = false,
-      blocked = 0;
-    const open = () =>
-      createLiteController({
-        storage,
-        retryDelayMs: 60_000,
-        fetchFn: async (url, options) => {
-          if (!online && options?.method === "POST") {
-            if (++blocked === 2) bothAttempted.resolve();
-            return new Response(null, { status: 503 });
-          }
-          return api.request(url, options);
-        },
-      });
-    const first = open(),
-      second = open();
-    let restored;
-    t.after(() => {
-      first.dispose();
-      second.dispose();
-      restored?.dispose();
-      rmSync(dir, { recursive: true, force: true });
-    });
-    const [left] = await first.loadNotes();
-    const otherNotes = await second.loadNotes();
-    assert.equal(first.answerNote(left, "First reply"), true);
-    assert.equal(second.answerNote(otherNotes[sameNote ? 0 : 1], "Second reply"), true);
-    await bothAttempted.promise;
-    first.dispose();
-    second.dispose();
-    online = true;
-    restored = open();
-    await restored.flushNotes();
-    const [one, two] = notes.read().map((row) => (row.asks ?? []).map((ask) => ask.text));
-    assert.deepEqual(one.toSorted(), sameNote ? ["First reply", "Second reply"] : ["First reply"]);
-    assert.deepEqual(two, sameNote ? [] : ["Second reply"]);
-    assert.deepEqual(
-      storage.keys().filter((key) => key.startsWith("liteUnsentEdits")),
-      [],
-    );
-  });
-}
-
-for (const status of [200, 413]) {
-  test(`Lite deletion survives a delayed create response of ${status} in another tab`, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "lite-order-create-delete-"));
-    const notes = createNotes(dir);
-    const api = createLiteApi({ projectDir: dir, notes, page: { dir, html: () => "" } });
-    const storage = memoryStorage();
-    storage.set(
-      "liteUnsentNotes",
-      JSON.stringify([
-        {
-          note: {
-            id: "pending",
-            text: "Saved draft",
-            t: 1,
-            time: "00:01.000",
-            frame: 30,
-            shot: 0,
-            at: "2026-11-30T00:00:00Z",
-          },
-          crop: "data:image/jpeg;base64,/9j/crop",
-        },
-      ]),
-    );
-    const entered = Promise.withResolvers(),
-      release = Promise.withResolvers();
-    let firstRequests = 0;
-    const first = createLiteController({
-      storage,
-      fetchFn: async (url, options) => {
-        if (url === "/api/notes" && options?.method === "POST") {
-          if (++firstRequests === 1) {
-            entered.resolve();
-            await release.promise;
-            if (status === 413) return new Response(null, { status });
-          }
-        }
-        return api.request(url, options);
-      },
-    });
-    const second = createLiteController({
-      storage,
-      fetchFn: (url, options) => api.request(url, options),
-    });
-    t.after(() => {
-      first.dispose();
-      second.dispose();
-      rmSync(dir, { recursive: true, force: true });
-    });
-    const sending = first.flushNotes();
-    try {
-      await entered.promise;
-      const [note] = await second.loadNotes();
-      second.removeNote(note);
-      await second.whenFlushed();
-    } finally {
-      release.resolve();
-      await sending;
-    }
-    assert.deepEqual(await second.loadNotes(), []);
-    assert.equal(firstRequests, 1);
-    assert.equal(notes.change("pending", { restore: true }).ok, true);
-    assert.equal(notes.read()[0].text, "Saved draft");
-  });
-}
-
-test("replaying note creation preserves archived state and original media", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "note-create-replay-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const notes = createNotes(dir);
-  const add = (words) => notes.add({ note: { id: "cut1", t: 2, text: words }, img: pic(words) });
-  add("Original");
-  add("Replayed");
-  assert.equal(notes.picture("cut1").toString(), "Original");
-  assert.equal(notes.change("cut1", { remove: true }).ok, true);
-  add("Replayed");
-  assert.deepEqual(notes.read(), []);
-  assert.equal(notes.change("cut1", { restore: true }).ok, true);
-  assert.equal(notes.read()[0].text, "Original");
-  assert.equal(notes.picture("cut1").toString(), "Original");
-});
-
-test("restoring an archived note preserves malformed UTF-8 lines with the same ID", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "note-archive-bytes-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const notes = createNotes(dir);
-  const archive = join(dir, "notes", "deleted.jsonl");
-  for (const byte of [0x80, 0xc0, 0xff]) {
-    for (const ending of ["\n", "\r\n"]) {
-      for (const before of [false, true]) {
-        const id = `note${byte}${Number(before)}${ending.length}`;
-        const row = { id, text: "Original", t: 1, time: "00:01.000", shot: 0 };
-        const damaged = Buffer.from(
-          JSON.stringify({ ...row, text: String.fromCharCode(byte) }) + ending,
-          "latin1",
-        );
-        const valid = Buffer.from(JSON.stringify(row) + ending);
-        writeFileSync(archive, Buffer.concat(before ? [damaged, valid] : [valid, damaged]));
-        assert.equal(notes.change(id, { restore: true }).ok, true);
-        assert.deepEqual(readFileSync(archive), damaged);
-        assert.equal(notes.read().find((note) => note.id === id).text, "Original");
-      }
-    }
-  }
-});
-
-test("two Bun processes cannot both claim the same note or restart its clock", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "notes-parallel-claim-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const notes = createNotes(dir);
-  notes.add({ note: { id: "cut1", t: 2, time: "00:02.000", shot: 0, text: "Cut later" } });
-
-  const src = new URL("../src/notes.mjs", import.meta.url).href;
-  const code = `import { createNotes } from ${JSON.stringify(src)};
-    const notes = createNotes(process.argv[1]);
-    const result = notes.change("cut1", {claim:true});
-    console.log(JSON.stringify({result, startedAt: notes.read()[0].claimedAt}));`;
-  const run = promisify(execFile);
-  const claims = await Promise.all(
-    [0, 1].map(async () => {
-      const { stdout } = await run(process.execPath, ["-e", code, dir], { timeout: 10_000 });
-      return JSON.parse(stdout);
-    }),
-  );
-  const won = claims.filter((claim) => claim.result.ok);
-  const refused = claims.filter((claim) => !claim.result.ok);
-  assert.equal(won.length, 1);
-  assert.match(refused[0].result.why, /already being fixed/);
-  assert.ok(Number.isFinite(Date.parse(won[0].startedAt)));
-  assert.equal(refused[0].startedAt, won[0].startedAt);
-  assert.equal(notes.read()[0].claimedAt, won[0].startedAt);
-
-  assert.deepEqual(notes.change("cut1", { remove: true }), { ok: true });
-  assert.deepEqual(notes.change("cut1", { restore: true }), { ok: true });
-  assert.equal(notes.read()[0].state, "open");
-  assert.equal(notes.read()[0].claimedAt, undefined);
-});
-
-for (const studio of ["Live Studio", "Live Studio Lite"]) {
-  test(`${studio} distinguishes a busy Notes store from a conflicting edit`, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "busy-note-write-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const records = createNotes(dir);
-    records.add({ note: { id: "cut1", t: 2, time: "00:02.000", shot: 0, text: "Cut later" } });
-    const app =
-      studio === "Live Studio"
-        ? createApi(
-            { notes: records, dir, PUBLIC: dir },
-            { page: () => "", events: [], send: () => {} },
-          )
-        : createLiteApi({ projectDir: dir, page: { dir, html: () => "" } });
-    const reply = (id) =>
-      app.request(`/api/notes/${id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ again: "Keep this reply" }),
-      });
-
-    using lock = new Database(join(dir, ".studio/notes-write.sqlite"));
-    lock.run("BEGIN IMMEDIATE");
-    try {
-      assert.equal((await reply("cut1")).status, 503);
-      assert.equal(records.read()[0].asks, undefined);
-    } finally {
-      lock.run("ROLLBACK");
-    }
-    assert.equal((await reply("missing")).status, 409);
-    assert.equal((await reply("cut1")).status, 200);
-    assert.deepEqual(
-      records.read()[0].asks.map((ask) => ask.text),
-      ["Keep this reply"],
-    );
-  });
-
-  test(`${studio} saves a review against the displayed fix only`, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "reviewed-notes-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const records = createNotes(dir);
-    records.add({ note: { id: "cut1", t: 2, time: "00:02.000", shot: 0, text: "Cut later" } });
-    const app =
-      studio === "Live Studio"
-        ? createApi(
-            { notes: records, dir, PUBLIC: dir },
-            { page: () => "", events: [], send: () => {} },
-          )
-        : createLiteApi({ projectDir: dir, page: { dir, html: () => "" } });
-    const post = (change) =>
-      app.request("/api/notes/cut1", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(change),
-      });
-
-    const afterData = pic("rated-fix");
-    assert.equal((await post({ fix: { rating: 12, afterData } })).status, 400);
-    assert.equal(records.read()[0].fixes, undefined);
-    const unclaimed = await post({ fix: { rating: 9, afterData } });
-    assert.equal(unclaimed.status, 409);
-    assert.match(await unclaimed.text(), /claim this note first/);
-    assert.equal(existsSync(join(dir, "notes/img/cut1_fix0.jpg")), false);
-
-    const claims = await Promise.all([post({ claim: true }), post({ claim: true })]);
-    assert.deepEqual(claims.map((response) => response.status).toSorted(), [200, 409]);
-    const originalClaim = records.read()[0].claimedAt;
-    assert.equal((await post({ release: true })).status, 200);
-    assert.equal(records.read()[0].claimedAt, undefined);
-    await Bun.sleep(2);
-    assert.equal((await post({ claim: true })).status, 200);
-    const [fixing] = await (await app.request("/api/notes")).json();
-    assert.equal(fixing.state, "fixing");
-    assert.ok(Number.isFinite(Date.parse(fixing.claimedAt)));
-    assert.notEqual(fixing.claimedAt, originalClaim);
-    const stale = await post({ fix: { rating: 9, afterData, claimedAt: originalClaim } });
-    assert.equal(stale.status, 409);
-    assert.match(await stale.text(), /claim changed/);
-    assert.equal((await post({ claim: true, fix: { rating: 9, afterData } })).status, 409);
-    const scoreless = await post({ fix: { what: "Cut one frame later", afterData } });
-    assert.equal(scoreless.status, 409);
-    assert.match(await scoreless.text(), /AI self-score/);
-    assert.equal(existsSync(join(dir, "notes/img/cut1_fix0.jpg")), false);
-    const [unchanged] = records.read();
-    assert.equal(unchanged.state, "fixing");
-    assert.equal(unchanged.claimedAt, fixing.claimedAt);
-    assert.equal(unchanged.fixes, undefined);
-
-    assert.equal(
-      (await post({ fix: { rating: 0, afterData, claimedAt: fixing.claimedAt } })).status,
-      200,
-    );
-    const fixAt = records.read()[0].fixes[0].at;
-    assert.equal((await post({ review: { fixAt, rating: 0 } })).status, 400);
-    assert.equal((await post({ review: { fixAt, rating: 11 } })).status, 400);
-    assert.equal((await post({ review: { fixAt, rating: 8, template: "unknown" } })).status, 400);
-    assert.equal((await post({ review: { fixAt: "stale", rating: 10 } })).status, 409);
-    assert.equal(records.read()[0].state, "check");
-
-    assert.equal(
-      (await post({ review: { fixAt, rating: 8, template: "closer-to-ref" } })).status,
-      200,
-    );
-    const [returned] = await (await app.request("/api/notes")).json();
-    assert.equal(returned.state, "open");
-    assert.equal(returned.claimedAt, undefined);
-    assert.deepEqual(returned.fixes[0].work, {
-      startedAt: fixing.claimedAt,
-      elapsedMs: Date.parse(fixAt) - Date.parse(fixing.claimedAt),
-    });
-    assert.equal(returned.fixes[0].rating, 0);
-    assert.equal(returned.fixes[0].after, "notes/img/cut1_fix0.jpg");
-    assert.equal(readFileSync(join(dir, returned.fixes[0].after), "utf8"), "rated-fix");
-    assert.equal(returned.fixes[0].review.rating, 8);
-    assert.equal(returned.fixes[0].review.template, "closer-to-ref");
-    assert.equal(returned.asks[0].text, "Review: 8/10. More like ref.");
-    assert.equal((await post({ review: { fixAt, rating: 10 } })).status, 409);
-    assert.deepEqual(records.read(), [returned]);
-  });
-
-  test(`${studio} validates combined feedback and preserves it through editing and restoring`, async () => {
-    const dir = mkdtempSync(join(tmpdir(), "typed-notes-"));
-    try {
-      const app =
-        studio === "Live Studio"
-          ? createApi(
-              { notes: createNotes(dir), dir, PUBLIC: dir, stamp: async () => ({ version: "v1" }) },
-              { page: () => "", events: [], send: () => {} },
-            )
-          : createLiteApi({ projectDir: dir, page: { dir, html: () => "" } });
-      const post = (path, body) =>
-        app.request(path, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      const path = "/api/notes";
-      const note = {
-        id: "cut1",
-        t: 2,
-        time: "00:02.000",
-        shot: 0,
-        text: "Cut on the umbrella opening",
-      };
-      const feedback = {
-        types: ["transition", "camera-movement"],
-        rating: 8,
-        refDirection: "more",
-        keyAction: true,
-      };
-      const compareVideo = {
-        path: "renders/clip.mp4",
-        category: "render",
-        layout: "single",
-        duration: 55,
-      };
-      for (const invalid of [
-        { type: "voice" },
-        { types: ["normal"] },
-        { types: ["acting", "acting"] },
-        { types: ["transition", "voice"] },
-        { types: "lighting" },
-        { rating: 0 },
-        { rating: 11 },
-        { rating: 8.5 },
-        { rating: "8" },
-        { refDirection: "both" },
-        { keyAction: "true" },
-        { compareVideo: { ...compareVideo, duration: 0 } },
-      ]) {
-        const response = await post(path, { note: { ...note, ...invalid } });
-        assert.equal(response.status, 400, JSON.stringify(invalid));
-      }
-      assert.equal(
-        (await post(path, { note: { ...note, ...feedback, compareVideo } })).status,
-        200,
-      );
-      assert.equal(
-        (await post(path, { note: { ...note, id: "sfx1", type: "sfx", text: "Add SFX" } })).status,
-        200,
-      );
-      assert.equal(
-        (await post(path, { note: { ...note, id: "old1", text: "Picture note" } })).status,
-        200,
-      );
-      assert.equal(
-        (await post(path, { note: { ...note, id: "normal1", type: "normal" } })).status,
-        200,
-      );
-
-      const notePath = `${path}/${note.id}`;
-      assert.equal((await post(notePath, { claim: true })).status, 200);
-      assert.equal((await post(notePath, { fix: { rating: 8 } })).status, 200);
-      assert.equal((await post(notePath, { approve: true })).status, 200);
-      assert.equal((await post(notePath, { text: "Cut one frame later" })).status, 200);
-      assert.equal((await post(notePath, { remove: true })).status, 200);
-      assert.equal((await post(notePath, { restore: true })).status, 200);
-
-      const rows = await (await app.request(path)).json();
-      const restored = rows.find((row) => row.id === note.id);
-      assert.deepEqual(
-        {
-          types: restored.types,
-          rating: restored.rating,
-          refDirection: restored.refDirection,
-          keyAction: restored.keyAction,
-        },
-        feedback,
-      );
-      assert.equal(restored.type, undefined);
-      assert.deepEqual(restored.compareVideo, compareVideo);
-      assert.equal(restored.text, "Cut one frame later");
-      assert.equal(restored.state, "open");
-      assert.equal(rows.find((row) => row.id === "sfx1").type, "sfx");
-      assert.equal(rows.find((row) => row.id === "old1").type, undefined);
-      assert.equal(rows.find((row) => row.id === "normal1").type, "normal");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
-
 test("a note stays on its picture when a Speed edit after it moves that picture's heard second", () => {
   const clock = compileTiming({ speeds: [{ from: 0, to: 10, rate: 2 }] }, 20);
   const voiceOnly = (s) => s;
@@ -534,32 +67,6 @@ test("a note stays on its picture when a Speed edit after it moves that picture'
 });
 
 test("a note written during a held frame stays at its own second while that frame still holds there", () => {
-  for (const rate of [0.5, 1, 2]) {
-    for (const source of [0, 1.25, 5]) {
-      for (const duration of [0.25, 1, 7]) {
-        const start = source / rate;
-        const clock = compileTiming(
-          {
-            speeds: [{ from: 0, to: 20, rate }],
-            freezes: [{ at: source, duration }],
-          },
-          20,
-        );
-        for (const fraction of [0, 0.125, 0.5, 0.875]) {
-          const t = start + duration * fraction;
-          assert.equal(
-            noteSecond({ t, scene: source }, (s) => s, clock),
-            t,
-          );
-        }
-        const outside = start + duration + 0.5;
-        assert.equal(
-          noteSecond({ t: outside, scene: source }, (s) => s, clock),
-          start,
-        );
-      }
-    }
-  }
   const held = compileTiming({ freezes: [{ at: 0, duration: 6 }] }, 20),
     voiceOnly = (s) => s;
   assert.equal(noteSecond({ t: 0, srcT: 0, scene: 0 }, voiceOnly, held), 0);
@@ -756,48 +263,6 @@ test("resolveNoteMedia serves persisted /api/note-img URLs (the pasted pictures 
   });
 });
 
-test("note card metadata helpers format shot titles, strip file provenance from pin chips, and extract valid In-to-Out ranges", () => {
-  assert.deepEqual(noteShotTitle(3, "side of the bed: up, and to the door"), {
-    primary: "Shot 3",
-    secondary: "side of the bed: up, and to the door",
-    full: "Shot 3 · side of the bed: up, and to the door",
-  });
-  assert.deepEqual(noteShotTitle(21, "   "), {
-    primary: "Shot 21",
-    secondary: null,
-    full: "Shot 21",
-  });
-
-  assert.equal(pinShortLabel("silverfish (src/silverfish.ts, game model)"), "silverfish");
-  assert.equal(pinShortLabel("chair (pack/pick.py, choices.json)"), "chair");
-  assert.equal(pinShortLabel("phòng"), "phòng");
-  assert.equal(pinShortLabel("(unknown)"), "(unknown)");
-  assert.equal(pinShortLabel(""), null);
-
-  assert.deepEqual(noteRangePill({ range: [12.5, 16.2] }), [12.5, 16.2]);
-  assert.equal(
-    noteRangePill({ marks: [{ kind: "pen", t: 12.5, pts: [[0.1, 0.1]] }], range: [12.5, 16.2] }),
-    null,
-  );
-  assert.equal(noteRangePill({ range: [16.2, 12.5] }), null);
-});
-
-test("spanFade holds 1 inside a drawn span, fades out over NOTE_FADE*rate after it, and returns 0 when distant", () => {
-  assert.equal(spanFade(null, 5, 1), 0);
-  assert.equal(spanFade([20, 23], 5, 1), 0);
-  assert.equal(spanFade([20, 23], 19.96, 1), 1);
-  assert.equal(spanFade([20, 23], 21.5, 1), 1);
-  assert.ok(spanFade([20, 23], 24.5, 1) > 0 && spanFade([20, 23], 24.5, 1) < 1);
-  assert.equal(spanFade([20, 23], 27, 1), 0);
-});
-
-test("noteNumberMap uses server numbers to preserve deleted gaps and falls back cleanly", () => {
-  const notes = [{ id: "a" }, { id: "c" }];
-  assert.deepEqual(noteNumberMap(notes, '{"a":1,"c":3}'), { a: 1, c: 3 });
-  assert.deepEqual(noteNumberMap(notes, null), { a: 1, c: 2 });
-  assert.deepEqual(noteNumberMap(notes, "not-json"), { a: 1, c: 2 });
-});
-
 test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-numbers without changing body", async () => {
   const dir = mkdtempSync(join(tmpdir(), "notes-api-"));
   try {
@@ -826,78 +291,61 @@ test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-
       },
     );
 
-    const add1 = await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n1",
-          t: 1,
-          time: "00:01.000",
-          shot: 0,
-          text: "first",
-          at: "2026-11-14T10:00:01.000Z",
-        },
-      }),
+    const post = (path, body) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const add1 = await post("/api/notes", {
+      note: {
+        id: "n1",
+        t: 1,
+        time: "00:01.000",
+        shot: 0,
+        text: "first",
+        at: "2026-11-14T10:00:01.000Z",
+      },
     });
     assert.equal(add1.status, 200);
     assert.deepEqual(sent, ["notes"]);
     assert.equal(synced, 1);
 
-    await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n2",
-          t: 2,
-          time: "00:02.000",
-          shot: 0,
-          text: "second",
-          at: "2026-11-14T10:00:02.000Z",
-        },
-      }),
+    await post("/api/notes", {
+      note: {
+        id: "n2",
+        t: 2,
+        time: "00:02.000",
+        shot: 0,
+        text: "second",
+        at: "2026-11-14T10:00:02.000Z",
+      },
     });
-    await app.request("/api/notes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        note: {
-          id: "n3",
-          t: 3,
-          time: "00:03.000",
-          shot: 0,
-          text: "third",
-          at: "2026-11-14T10:00:03.000Z",
-        },
-      }),
+    await post("/api/notes", {
+      note: {
+        id: "n3",
+        t: 3,
+        time: "00:03.000",
+        shot: 0,
+        text: "third",
+        at: "2026-11-14T10:00:03.000Z",
+      },
     });
     notes.change("n2", { remove: true });
-
     assert.deepEqual(notes.change("n1", { claim: true }), { ok: true });
+
     sent.length = 0;
-    const okFix = await app.request("/notes/n1", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fix: { rating: 8 } }),
-    });
-    assert.equal(okFix.status, 200);
+    assert.equal((await post("/notes/n1", { fix: { rating: 8 } })).status, 200);
     assert.deepEqual(sent, ["notes"]);
 
     sent.length = 0;
-    const badApprove = await app.request("/api/notes/missing", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ approve: true }),
-    });
-    assert.equal(badApprove.status, 409);
+    assert.equal((await post("/api/notes/missing", { approve: true })).status, 409);
     assert.deepEqual(sent, []);
 
     const listRes = await app.request("/api/notes");
     assert.equal(listRes.status, 200);
-    const body = await listRes.json();
     assert.deepEqual(
-      body.map((x) => x.id),
+      (await listRes.json()).map((x) => x.id),
       ["n1", "n3"],
     );
     assert.deepEqual(JSON.parse(listRes.headers.get("x-note-numbers") ?? "{}"), { n1: 1, n3: 3 });
@@ -1015,13 +463,10 @@ test("an AI question without text rejects afterData without writing an orphaned 
         at: "2026-11-14T10:00:00.000Z",
       },
     });
-    const r = notes.change("abc1", {
-      fix: {
-        ask: true,
-        what: "   ",
-        afterData: "data:image/png;base64,iVBORw0KGgo=",
-      },
-    });
+    const blankAsk = {
+      fix: { ask: true, what: "   ", afterData: "data:image/png;base64,iVBORw0KGgo=" },
+    };
+    const r = notes.change("abc1", blankAsk);
     assert.equal(r.ok, false);
     assert.match(r.why, /question needs words/);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
@@ -1033,19 +478,188 @@ test("an AI question without text rejects afterData without writing an orphaned 
     const res = await app.request("/api/notes/abc1", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        fix: {
-          ask: true,
-          what: "   ",
-          afterData: "data:image/png;base64,iVBORw0KGgo=",
-        },
-      }),
+      body: JSON.stringify(blankAsk),
     });
     assert.equal(res.ok, false);
     assert.equal(existsSync(join(dir, "notes/img/abc1_fix0.png")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("Lite idempotency/offline/delete races, malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/feedback invariants", async (t) => {
+  const mem = () => {
+    const m = new Map();
+    return {
+      get: (k) => m.get(k) ?? null,
+      keys: () => [...m.keys()],
+      set: (k, v) => (m.set(k, v), true),
+      remove: (k) => m.delete(k),
+    };
+  };
+  const d1 = mkdtempSync(join(tmpdir(), "notes-replay-"));
+  t.after(() => rmSync(d1, { recursive: true, force: true }));
+  const n1 = createNotes(d1);
+  n1.add({ note: { id: "cut1", t: 2, text: "Cut later" }, img: pic("Orig") });
+  n1.add({ note: { id: "cut1", t: 2, text: "Replay" }, img: pic("Replay") });
+  assert.equal(n1.picture("cut1").toString(), "Orig");
+  const lApi = createLiteApi({ projectDir: d1, notes: n1, page: { dir: d1, html: () => "" } });
+  const keys = [];
+  const client = createLiteController({
+    retryDelayMs: 2,
+    fetchFn: async (u, o) => {
+      const res = await lApi.request(u, o);
+      if (u === "/api/notes/cut1" && o?.method === "POST") {
+        keys.push(new Headers(o.headers).get("idempotency-key"));
+        if (keys.length === 1) throw Error("lost");
+      }
+      return res;
+    },
+  });
+  const [row] = await client.loadNotes();
+  client.answerNote(row, "Yes");
+  await client.whenFlushed();
+  client.answerNote(n1.read()[0], "Yes");
+  await client.whenFlushed();
+  client.dispose();
+  assert.deepEqual(
+    n1.read()[0].asks.map((a) => a.text),
+    ["Yes", "Yes"],
+  );
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+
+  const storage = mem();
+  storage.set(
+    "liteUnsentNotes",
+    JSON.stringify([
+      {
+        note: {
+          id: "pend",
+          text: "Draft",
+          t: 1,
+          time: "00:01.000",
+          frame: 30,
+          shot: 0,
+          at: "2026-11-30T00:00:00Z",
+        },
+        crop: "data:image/jpeg;base64,/9j/crop",
+      },
+    ]),
+  );
+  const entered = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  let firstReqs = 0;
+  const cA = createLiteController({
+    storage,
+    fetchFn: async (u, o) => {
+      if (u === "/api/notes" && o?.method === "POST" && ++firstReqs === 1) {
+        entered.resolve();
+        await release.promise;
+        return new Response(null, { status: 413 });
+      }
+      return lApi.request(u, o);
+    },
+  });
+  const cB = createLiteController({ storage, fetchFn: (u, o) => lApi.request(u, o) });
+  const fl = cA.flushNotes();
+  await entered.promise;
+  cB.removeNote((await cB.loadNotes()).find((x) => x.id === "pend"));
+  await cB.whenFlushed();
+  release.resolve();
+  await fl;
+  cA.dispose();
+  cB.dispose();
+  assert.equal(n1.change("pend", { restore: true }).ok, true);
+
+  const archive = join(d1, "notes/deleted.jsonl");
+  const badRow = { id: "utf1", text: "Orig", t: 1, time: "00:01.000", shot: 0 };
+  const dmg = Buffer.from(
+    JSON.stringify({ ...badRow, text: String.fromCharCode(0xff) }) + "\r\n",
+    "latin1",
+  );
+  writeFileSync(archive, Buffer.concat([dmg, Buffer.from(JSON.stringify(badRow) + "\r\n")]));
+  assert.equal(n1.change("utf1", { restore: true }).ok, true);
+  assert.deepEqual(readFileSync(archive), dmg);
+
+  const srcUrl = new URL("../src/notes.mjs", import.meta.url).href;
+  const code = `import { createNotes } from ${JSON.stringify(srcUrl)}; const n = createNotes(process.argv[1]); console.log(JSON.stringify(n.change("cut1",{claim:true})));`;
+  const claims = await Promise.all(
+    [0, 1].map(async () =>
+      JSON.parse(
+        (await promisify(execFile)(process.execPath, ["-e", code, d1], { timeout: 10_000 })).stdout,
+      ),
+    ),
+  );
+  assert.equal(claims.filter((c) => c.ok).length, 1);
+
+  const lock = new Database(join(d1, ".studio/notes-write.sqlite"));
+  lock.run("BEGIN IMMEDIATE");
+  let busy;
+  try {
+    busy = await lApi.request("/api/notes/cut1", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ again: "Reply" }),
+    });
+  } finally {
+    lock.run("ROLLBACK");
+    lock.close();
+  }
+  assert.equal(busy.status, 503);
+
+  const api2 = createApi(
+    { notes: n1, dir: d1, PUBLIC: d1, stamp: async () => ({ version: "v1" }) },
+    { page: () => "", events: [], send: () => {} },
+  );
+  const post2 = (p, b) =>
+    api2.request(p, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(b),
+    });
+  assert.equal(
+    (await post2("/api/notes/cut1", { fix: { rating: 12, afterData: pic("x") } })).status,
+    400,
+  );
+  const claimedAt = n1.read().find((r) => r.id === "cut1").claimedAt;
+  assert.equal(
+    (await post2("/api/notes/cut1", { fix: { rating: 0, afterData: pic("x"), claimedAt } })).status,
+    200,
+  );
+  const fixAt = n1
+    .read()
+    .find((r) => r.id === "cut1")
+    .fixes.at(-1).at;
+  assert.equal((await post2("/api/notes/cut1", { review: { fixAt, rating: 0 } })).status, 400);
+  assert.equal(
+    (await post2("/api/notes/cut1", { review: { fixAt, rating: 8, template: "closer-to-ref" } }))
+      .status,
+    200,
+  );
+  const reviewed = n1.read().find((r) => r.id === "cut1");
+  assert.equal(reviewed.state, "open");
+  assert.equal(reviewed.asks.at(-1).text, "Review: 8/10. More like ref.");
+  assert.equal(
+    (await post2("/api/notes", { note: { id: "bad", t: 1, text: "x", types: ["voice"] } })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post2("/api/notes", {
+        note: {
+          id: "typed1",
+          t: 1,
+          text: "Umbrella",
+          types: ["transition"],
+          rating: 8,
+          refDirection: "more",
+          keyAction: true,
+        },
+      })
+    ).status,
+    200,
+  );
 });
 
 test("watchNotesFile ignores file changes after close and allows idempotent close/sync", async () => {

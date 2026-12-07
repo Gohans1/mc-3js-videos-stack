@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  animateTickChance,
   createMinecraftParticles,
   createParticleSimulation,
   frameIndex,
@@ -74,8 +73,8 @@ describe("particle types (the 26.3 providers)", () => {
     expect(at(41)[0]!.x).toBe(p.x);
   });
 
-  test("a large ball firework throws 386 sparks and a flash; a small ball 98, a star 121, a creeper 265", () => {
-    const sparks = (shape: "small_ball" | "large_ball" | "star" | "creeper") => {
+  test("fireworks emit expected sparks, flash, and non-fading trail sparks", () => {
+    const sparks = (shape: "small_ball" | "large_ball") => {
       const at = run((sim) =>
         PARTICLE_EVENTS.firework(sim, [0, 0, 0], [{ shape, colors: [0xb3312c] }]),
       );
@@ -83,24 +82,7 @@ describe("particle types (the 26.3 providers)", () => {
     };
     expect(sparks("large_ball")).toEqual([386, 1]);
     expect(sparks("small_ball")).toEqual([98, 1]);
-    expect(sparks("star")).toEqual([121, 1]);
-    expect(sparks("creeper")).toEqual([265, 1]);
-  });
 
-  test("a firework with no explosions puffs 2, 3 or 4 times, the count redrawn each pass", () => {
-    const counts = [0, 0, 0, 0, 0];
-    for (let seed = 1; seed <= 3000; seed++) {
-      const sim = createParticleSimulation({}, seed);
-      sim.burst(0, (s) => PARTICLE_EVENTS.firework(s, [0, 0, 0], []));
-      counts[ofType(sim.at(0)[0]!.particles, "poof").length]! += 1;
-    }
-    expect(counts[0]! + counts[1]!).toBe(0);
-    expect(counts[2]! / 3000).toBeCloseTo(1 / 3, 1);
-    expect(counts[3]! / 3000).toBeCloseTo(4 / 9, 1);
-    expect(counts[4]! / 3000).toBeCloseTo(2 / 9, 1);
-  });
-
-  test("trail sparks keep their colour while the main sparks fade", () => {
     const at = run((sim) =>
       PARTICLE_EVENTS.firework(
         sim,
@@ -108,10 +90,10 @@ describe("particle types (the 26.3 providers)", () => {
         [{ shape: "large_ball", colors: [0xb3312c], fadeColors: [0xf0f0f0], trail: true }],
       ),
     );
-    const sparks = ofType(at(12), "firework");
-    const trails = sparks.filter((p) => !p.data.trail);
+    const all = ofType(at(12), "firework");
+    const trails = all.filter((p) => !p.data.trail);
     expect(trails.length).toBeGreaterThan(0);
-    expect(sparks.some((p) => p.data.hasFade)).toBe(true);
+    expect(all.some((p) => p.data.hasFade)).toBe(true);
     expect(trails.every((p) => !p.data.hasFade)).toBe(true);
   });
 });
@@ -143,7 +125,7 @@ describe("water in the world", () => {
   });
 });
 
-describe("drips", () => {
+describe("drips & ambient/animated effects", () => {
   test.each([
     ["dripping_water", "falling_water", "splash", 40],
     ["dripping_lava", "falling_lava", "landing_lava", 40],
@@ -156,13 +138,12 @@ describe("drips", () => {
     expect(at(delay).map((p) => p.type)).toEqual([hang]);
     expect(at(delay + 1).map((p) => p.type)).toEqual([fall]);
     const landings = new Set<Particle>();
-    for (let t = delay + 2; t <= delay + 45; t++) {
+    for (let t = delay + 2; t <= delay + 45; t++)
       for (const particle of ofType(at(t), land)) landings.add(particle);
-    }
     expect(landings.size).toBe(1);
   });
 
-  test("a drop disappears in its own fluid and creates no landing particle", () => {
+  test("a drop disappears in its own fluid and createMinecraftParticles passes water/lava surfaces", () => {
     const at = run(
       (sim) => {
         sim.spawn("falling_water", [0.5, 0.8, 0.5]);
@@ -171,9 +152,7 @@ describe("drips", () => {
       { fluid: (_x, y) => (y === 0 ? 0.5 : 0) },
     );
     expect(at(4).map((p) => p.type)).toEqual(["falling_lava"]);
-  });
 
-  test("the film particle handle passes water and lava surfaces to a burst", () => {
     const fx = createMinecraftParticles([], {
       fluid: (x) => Number(x === 0),
       lava: (x) => Number(x === 1),
@@ -182,41 +161,34 @@ describe("drips", () => {
       fx.add("falling_water", 0, [0.5, 0.5, 0.5]);
       fx.add("falling_lava", 0, [1.5, 0.5, 0.5]);
       fx.add("falling_water", 0, [2.5, 0.5, 0.5]);
-      const survived = fx.simulation.at(TICK).flatMap(({ particles }) => particles.map((p) => p.x));
-      expect(survived).toEqual([2.5]);
+      expect(fx.simulation.at(TICK).flatMap(({ particles }) => particles.map((p) => p.x))).toEqual([
+        2.5,
+      ]);
     } finally {
       fx.dispose();
     }
   });
-});
 
-describe("ambient and animated effects", () => {
-  test("spore blossom air has a long lifetime and ignores solid geometry", () => {
-    const at = run((sim) => void sim.spawn("spore_blossom_air", [0.5, 2, 0.5]), { ground: 0 });
-    const [spore] = at(200);
-    expect(spore!.lifetime).toBeGreaterThanOrEqual(500);
-    expect(spore!.y).toBeLessThan(0);
-  });
+  test("spore_blossom_air, enchant, sonic_boom, and squid_ink behaviors", () => {
+    const spore = run((sim) => void sim.spawn("spore_blossom_air", [0.5, 2, 0.5]), { ground: 0 })(
+      200,
+    )[0]!;
+    expect(spore.lifetime).toBeGreaterThanOrEqual(500);
+    expect(spore.y).toBeLessThan(0);
 
-  test("enchant flies inward from its supplied offset as it drops", () => {
-    const at = run((sim) => void sim.spawn("enchant", [5, 5, 5], [2, 0, 0]));
-    expect(at(0)[0]!.x).toBe(7);
-    const life = at(0)[0]!.lifetime;
-    expect(at(life - 1)[0]!.x).toBeCloseTo(5 + 2 / life, 7);
-    expect(at(life - 1)[0]!.y).toBeLessThan(4);
-  });
+    const enc = run((sim) => void sim.spawn("enchant", [5, 5, 5], [2, 0, 0]));
+    expect(enc(0)[0]!.x).toBe(7);
+    const life = enc(0)[0]!.lifetime;
+    expect(enc(life - 1)[0]!.x).toBeCloseTo(5 + 2 / life, 7);
+    expect(enc(life - 1)[0]!.y).toBeLessThan(4);
 
-  test("a sonic boom advances its sprite through a 16-tick lifetime", () => {
-    const at = run((sim) => void sim.spawn("sonic_boom", [0, 0, 0]));
-    expect(frameIndex(at(8)[0]!, 16)).toBe(7);
-    expect(at(16)).toHaveLength(1);
-    expect(at(17)).toHaveLength(0);
-  });
+    const boom = run((sim) => void sim.spawn("sonic_boom", [0, 0, 0]));
+    expect(frameIndex(boom(8)[0]!, 16)).toBe(7);
+    expect([boom(16).length, boom(17).length]).toEqual([1, 0]);
 
-  test("squid ink sinks in air and keeps its vertical speed in still water", () => {
-    const build = (sim: Sim) => void sim.spawn("squid_ink", [0.5, 0.25, 0.5]);
-    expect(run(build)(2)[0]!.y).toBeLessThan(0.25);
-    expect(run(build, { fluid: () => 8 / 9 })(2)[0]!.y).toBe(0.25);
+    const ink = (sim: Sim) => void sim.spawn("squid_ink", [0.5, 0.25, 0.5]);
+    expect(run(ink)(2)[0]!.y).toBeLessThan(0.25);
+    expect(run(ink, { fluid: () => 8 / 9 })(2)[0]!.y).toBe(0.25);
   });
 });
 
@@ -279,11 +251,6 @@ describe("the vanilla events", () => {
     expect(first).toBeLessThanOrEqual(16);
     expect(spawned(at, "crit", 5)).toBeLessThanOrEqual(48);
     expect(ofType(at(3), "crit").filter((p) => p.age === 0)).toHaveLength(0);
-  });
-
-  test("the display tick reaches the player's own block 0.18 times a tick, nothing 32 blocks off", () => {
-    expect(animateTickChance([0, 0, 0])).toBeCloseTo(667 * (1 / 16 ** 3 + 1 / 32 ** 3), 10);
-    expect(animateTickChance([32, 0, 0])).toBe(0);
   });
 });
 

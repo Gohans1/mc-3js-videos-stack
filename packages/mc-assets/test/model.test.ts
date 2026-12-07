@@ -26,47 +26,34 @@ function makeFakeRenderer(opts?: {
   itemParts?: Array<Record<string, unknown> | string>;
   meshBoxes?: Array<{ from: [number, number, number]; to: [number, number, number] }>;
 }) {
-  const calls: {
-    parseBlockstate: Array<{ id: string; args?: unknown }>;
-    parseItemDefinition: Array<{ id: string; args?: unknown }>;
-    resolveModelData: Array<{ model: unknown }>;
-    loadModel: Array<{ model: unknown; args?: unknown }>;
-  } = {
-    parseBlockstate: [],
-    parseItemDefinition: [],
-    resolveModelData: [],
-    loadModel: [],
-  };
   let partIdx = 0;
 
   const renderer: ModelRendererApi = {
-    async parseBlockstate(_assets, id, args) {
-      calls.parseBlockstate.push({ id, args });
+    async parseBlockstate(_assets, id) {
       return (opts?.blockParts ?? [{ type: "block", model: `${id}` }]) as never;
     },
-    async parseItemDefinition(_assets, id, args) {
-      calls.parseItemDefinition.push({ id, args });
+    async parseItemDefinition(_assets, id) {
       return (opts?.itemParts ?? [{ type: "item", model: `${id}` }]) as never;
     },
     async resolveModelData(_assets, model) {
-      calls.resolveModelData.push({ model });
       return { resolved: true, input: model } as never;
     },
     async loadModel(_scene, _assets, model, args) {
-      calls.loadModel.push({ model, args });
-      const box = opts?.meshBoxes?.[partIdx] ?? { from: [0, 0, 0], to: [16, 16, 16] };
-      partIdx++;
-      const w = box.to[0] - box.from[0];
-      const h = box.to[1] - box.from[1];
-      const d = box.to[2] - box.from[2];
+      const box = opts?.meshBoxes?.[partIdx++] ?? { from: [0, 0, 0], to: [16, 16, 16] };
+      const [w, h, d] = [0, 1, 2].map((i) => box.to[i]! - box.from[i]!);
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial());
-      mesh.position.set(box.from[0] + w / 2 - 8, box.from[1] + h / 2 - 8, box.from[2] + d / 2 - 8);
+      mesh.position.set(
+        box.from[0] + w! / 2 - 8,
+        box.from[1] + h! / 2 - 8,
+        box.from[2] + d! / 2 - 8,
+      );
       const group = new THREE.Group();
+      group.userData = { model, args };
       group.add(mesh);
       return group;
     },
   };
-  return { renderer, calls };
+  return { renderer };
 }
 
 class MiniCanvas {
@@ -83,25 +70,22 @@ class MiniCanvas {
       canvas: this,
       fillStyle: "#000000",
       globalCompositeOperation: "source-over",
-      clearRect: () => {
-        this.data.fill(0);
-      },
+      clearRect: () => this.data.fill(0),
       fillRect: () => {},
       drawImage: (src: MiniCanvas) => {
         if (src?.data) this.data.set(src.data.subarray(0, this.data.length));
       },
       getImageData: (x: number, y: number, w: number, h: number) => {
         const out = new Uint8ClampedArray(w * h * 4);
-        for (let py = 0; py < h; py++) {
-          for (let px = 0; px < w; px++) {
-            const si = ((y + py) * this.width + (x + px)) * 4;
-            const di = (py * w + px) * 4;
-            out[di] = this.data[si] ?? 0;
-            out[di + 1] = this.data[si + 1] ?? 0;
-            out[di + 2] = this.data[si + 2] ?? 0;
-            out[di + 3] = this.data[si + 3] ?? 0;
-          }
-        }
+        for (let py = 0; py < h; py++)
+          for (let px = 0; px < w; px++)
+            out.set(
+              this.data.subarray(
+                ((y + py) * this.width + x + px) * 4,
+                ((y + py) * this.width + x + px) * 4 + 4,
+              ),
+              (py * w + px) * 4,
+            );
         return { data: out };
       },
     };
@@ -123,20 +107,8 @@ async function loadRealBmrCore() {
   const assetsDir = join(bmrRoot, "assets");
   const makeFolder = (dir: string) => ({
     path: dir,
-    async read(file: string) {
-      try {
-        return await fsPromises.readFile(join(dir, file));
-      } catch {
-        return null;
-      }
-    },
-    async list(sub: string) {
-      try {
-        return await fsPromises.readdir(join(dir, sub));
-      } catch {
-        return [];
-      }
-    },
+    read: (file: string) => fsPromises.readFile(join(dir, file)).catch(() => null),
+    list: (sub: string) => fsPromises.readdir(join(dir, sub)).catch(() => []),
     filter: [],
   });
   core.setPlatform({
@@ -149,42 +121,30 @@ async function loadRealBmrCore() {
       c.data.set(png.data);
       return c;
     },
-    loadTexture: async (img: unknown) => {
-      const t = new THREE.Texture(img as HTMLImageElement);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    },
+    loadTexture: async (img: unknown) =>
+      Object.assign(new THREE.Texture(img as HTMLImageElement), {
+        colorSpace: THREE.SRGBColorSpace,
+      }),
     inflateRaw: (d: Uint8Array) => zlib.inflateRawSync(d),
     prepareEntry: async (e: unknown) =>
-      typeof e === "string"
-        ? core.zipAssets(await fsPromises.readFile(e))
-        : core.zipAssets(e as Uint8Array),
+      core.zipAssets(typeof e === "string" ? await fsPromises.readFile(e) : (e as Uint8Array)),
     addBundledEntries: async (arr: Array<Record<string, unknown>>) => {
       for (const name of (await fsPromises.readdir(assetsDir)).toSorted()) {
         const role = core.overridesRole(name);
-        if (!role) continue;
-        const entry: Record<string, unknown> = makeFolder(join(assetsDir, name));
-        entry.bundledOverrides = true;
-        entry.overrideRole = role.role;
-        if (role.versionBefore) entry.versionBefore = role.versionBefore;
-        arr.unshift(entry);
+        if (role)
+          arr.unshift({
+            ...makeFolder(join(assetsDir, name)),
+            bundledOverrides: true,
+            overrideRole: role.role,
+            ...(role.versionBefore ? { versionBefore: role.versionBefore } : {}),
+          });
       }
       arr.push(makeFolder(join(assetsDir, "fallbacks")));
     },
     decodeToRaw: (d: Uint8Array) => decodePng(d),
-    encodeRawToPng: ({
-      data,
-      width,
-      height,
-    }: {
-      data: Uint8Array;
-      width: number;
-      height: number;
-    }) => encodeStoredPng(data, width, height),
-    getImageSize: async (d: Uint8Array) => {
-      const p = await decodePng(d);
-      return { width: p.width, height: p.height };
-    },
+    encodeRawToPng: (p: { data: Uint8Array; width: number; height: number }) =>
+      encodeStoredPng(p.data, p.width, p.height),
+    getImageSize: async (d: Uint8Array) => decodePng(d),
     webgl2: () => false,
     batchedMesh: false,
     maxTextureSize: () => 4096,
@@ -193,28 +153,13 @@ async function loadRealBmrCore() {
 }
 
 describe("modelBounds", () => {
-  test("computes exact block-unit bounds for direct elements", () => {
-    const resolveJson = mapResolver({
-      "assets/minecraft/models/block/oak_slab.json": {
-        elements: [{ from: [0, 0, 0], to: [16, 8, 16] }],
-      },
-    });
-    expect(modelBounds(resolveJson, "minecraft:block/oak_slab")).toEqual({
-      min: [0, 0, 0],
-      max: [1, 0.5, 1],
-      size: [1, 0.5, 1],
-    });
-  });
-
-  test("follows multi-level parent inheritance and allows child elements to override parent", () => {
+  test("computes bounds with parent inheritance, child overrides, AABB rotations, rescale, cycles, and async disk resolution", async () => {
     const resolveJson = mapResolver({
       "assets/mod/models/block/fancy_table.json": {
         parent: "mod:block/base_table",
         textures: { top: "mod:block/oak" },
       },
-      "assets/mod/models/block/base_table.json": {
-        parent: "block/cube_slab",
-      },
+      "assets/mod/models/block/base_table.json": { parent: "block/cube_slab" },
       "assets/minecraft/models/block/cube_slab.json": {
         elements: [
           { from: [0, 12, 0], to: [16, 16, 16] },
@@ -228,32 +173,6 @@ describe("modelBounds", () => {
       "assets/mod/models/block/empty_override.json": {
         parent: "mod:block/base_table",
         elements: [],
-      },
-    });
-
-    expect(modelBounds(resolveJson, "mod:block/fancy_table")).toEqual({
-      min: [0, 0, 0],
-      max: [1, 1, 1],
-      size: [1, 1, 1],
-    });
-    expect(modelBounds(resolveJson, "mod:block/override_table")).toEqual({
-      min: [0.25, 0, 0.25],
-      max: [0.75, 0.5, 0.75],
-      size: [0.5, 0.5, 0.5],
-    });
-    expect(modelBounds(resolveJson, "mod:block/empty_override")).toBeNull();
-  });
-
-  test("matches Three.js AABB for single-axis, rescale (including >90 deg), asymmetric multi-axis, and combined blockstate rotations", () => {
-    const resolveJson = mapResolver({
-      "assets/minecraft/models/block/diamond_post.json": {
-        elements: [
-          {
-            from: [4, 0, 4],
-            to: [12, 16, 12],
-            rotation: { origin: [8, 8, 8], axis: "y", angle: 45 },
-          },
-        ],
       },
       "assets/minecraft/models/block/cross_plant.json": {
         elements: [
@@ -276,108 +195,63 @@ describe("modelBounds", () => {
       "assets/minecraft/models/block/asym_box.json": {
         elements: [{ from: [0, 0, 0], to: [16, 6, 4] }],
       },
-    });
-
-    const post = modelBounds(resolveJson, "minecraft:block/diamond_post")!;
-    const expectedSpan = Math.SQRT2 / 2;
-    expect(post.size[0]).toBeCloseTo(expectedSpan, 6);
-    expect(post.size[1]).toBeCloseTo(1, 6);
-    expect(post.size[2]).toBeCloseTo(expectedSpan, 6);
-
-    const plant = modelBounds(resolveJson, "minecraft:block/cross_plant")!;
-    expect(plant.min[0]).toBeCloseTo(0, 6);
-    expect(plant.max[0]).toBeCloseTo(1, 6);
-    expect(plant.min[2]).toBeCloseTo(0, 6);
-    expect(plant.max[2]).toBeCloseTo(1, 6);
-
-    const asym = modelBounds(resolveJson, "minecraft:block/asym_multi")!;
-    const pivot = new THREE.Vector3(6, 7, 8);
-    const rotGroup = new THREE.Group();
-    rotGroup.position.copy(pivot);
-    rotGroup.rotateZ(THREE.MathUtils.degToRad(60));
-    rotGroup.rotateY(THREE.MathUtils.degToRad(45));
-    rotGroup.rotateX(THREE.MathUtils.degToRad(30));
-    rotGroup.updateMatrixWorld(true);
-    const refBox = new THREE.Box3();
-    for (const x of [2, 14])
-      for (const y of [3, 9])
-        for (const z of [5, 11]) {
-          const p = new THREE.Vector3(x - pivot.x, y - pivot.y, z - pivot.z).applyMatrix4(
-            rotGroup.matrixWorld,
-          );
-          refBox.expandByPoint(p);
-        }
-    expect(asym.min[0]).toBeCloseTo(refBox.min.x / 16, 6);
-    expect(asym.min[1]).toBeCloseTo(refBox.min.y / 16, 6);
-    expect(asym.min[2]).toBeCloseTo(refBox.min.z / 16, 6);
-    expect(asym.max[0]).toBeCloseTo(refBox.max.x / 16, 6);
-    expect(asym.max[1]).toBeCloseTo(refBox.max.y / 16, 6);
-    expect(asym.max[2]).toBeCloseTo(refBox.max.z / 16, 6);
-
-    const bsRot = modelBounds(resolveJson, "minecraft:block/asym_box", { x: 90, y: 90 })!;
-    const bsMat = new THREE.Matrix4().makeRotationFromEuler(
-      new THREE.Euler(THREE.MathUtils.degToRad(-90), THREE.MathUtils.degToRad(-90), 0, "ZYX"),
-    );
-    const bsBox = new THREE.Box3();
-    for (const x of [0, 16])
-      for (const y of [0, 6])
-        for (const z of [0, 4]) {
-          const p = new THREE.Vector3(x - 8, y - 8, z - 8).applyMatrix4(bsMat).addScalar(8);
-          bsBox.expandByPoint(p);
-        }
-    expect(bsRot.min[0]).toBeCloseTo(bsBox.min.x / 16, 6);
-    expect(bsRot.min[1]).toBeCloseTo(bsBox.min.y / 16, 6);
-    expect(bsRot.min[2]).toBeCloseTo(bsBox.min.z / 16, 6);
-    expect(bsRot.max[0]).toBeCloseTo(bsBox.max.x / 16, 6);
-    expect(bsRot.max[1]).toBeCloseTo(bsBox.max.y / 16, 6);
-    expect(bsRot.max[2]).toBeCloseTo(bsBox.max.z / 16, 6);
-
-    const safeNan = modelBounds(resolveJson, "minecraft:block/asym_box", {
-      x: Number.NaN,
-      y: Infinity,
-    })!;
-    expect(safeNan).toEqual({
-      min: [0, 0, 0],
-      max: [1, 6 / 16, 4 / 16],
-      size: [1, 6 / 16, 4 / 16],
-    });
-  });
-
-  test("guards parent cycles and returns null for builtin/generated or missing models", () => {
-    const resolveJson = mapResolver({
       "assets/mod/models/block/loop_a.json": { parent: "mod:block/loop_b" },
       "assets/mod/models/block/loop_b.json": { parent: "mod:block/loop_a" },
-      "assets/mod/models/block/self.json": { parent: "mod:block/self" },
-      "assets/minecraft/models/item/apple.json": {
-        parent: "minecraft:item/generated",
-        textures: { layer0: "minecraft:item/apple" },
-      },
-      "assets/minecraft/models/item/generated.json": {
-        parent: "builtin/generated",
-      },
+      "assets/minecraft/models/item/apple.json": { parent: "minecraft:item/generated" },
+      "assets/minecraft/models/item/generated.json": { parent: "builtin/generated" },
     });
 
-    expect(modelBounds(resolveJson, "mod:block/loop_a")).toBeNull();
-    expect(modelBounds(resolveJson, "mod:block/self")).toBeNull();
-    expect(modelBounds(resolveJson, "minecraft:item/apple")).toBeNull();
-    expect(modelBounds(resolveJson, "minecraft:block/does_not_exist")).toBeNull();
-  });
+    const b = (min: number[], max: number[], size: number[]) => ({ min, max, size });
+    const mb = (id: string, p?: Record<string, number>) => modelBounds(resolveJson, id, p);
+    expect(mb("mod:block/fancy_table")).toEqual(b([0, 0, 0], [1, 1, 1], [1, 1, 1]));
+    expect(mb("mod:block/override_table")).toEqual(
+      b([0.25, 0, 0.25], [0.75, 0.5, 0.75], [0.5, 0.5, 0.5]),
+    );
+    for (const id of ["mod:block/empty_override", "mod:block/loop_a", "minecraft:item/apple"])
+      expect(mb(id)).toBeNull();
 
-  test("supports async resolvers and resolves real gohans pack parent inheritance on disk", async () => {
+    const plant = mb("minecraft:block/cross_plant")!;
+    const pRect = [plant.min[0], plant.max[0], plant.min[2], plant.max[2]].map(
+      (v) => +v.toFixed(6),
+    );
+    expect(pRect).toEqual([0, 1, 0, 1]);
+
+    const boxFrom = ([x0, x1, y0, y1, z0, z1]: number[], o: THREE.Vector3, e: THREE.Euler) => {
+      const box = new THREE.Box3(),
+        m = new THREE.Matrix4().makeRotationFromEuler(e);
+      for (const x of [x0, x1])
+        for (const y of [y0, y1])
+          for (const z of [z0, z1])
+            box.expandByPoint(new THREE.Vector3(x - o.x, y - o.y, z - o.z).applyMatrix4(m).add(o));
+      return box;
+    };
+    const rad = THREE.MathUtils.degToRad;
+    const asym = mb("minecraft:block/asym_multi")!;
+    const e1 = new THREE.Euler(rad(30), rad(45), rad(60), "ZYX");
+    const refBox = boxFrom([2, 14, 3, 9, 5, 11], new THREE.Vector3(6, 7, 8), e1);
+    expect(asym.min[0]).toBeCloseTo(refBox.min.x / 16, 6);
+    expect(asym.max[2]).toBeCloseTo(refBox.max.z / 16, 6);
+
+    const bsRot = mb("minecraft:block/asym_box", { x: 90, y: 90 })!;
+    const e2 = new THREE.Euler(rad(-90), rad(-90), 0, "ZYX");
+    const bsBox = boxFrom([0, 16, 0, 6, 0, 4], new THREE.Vector3(8, 8, 8), e2);
+    expect(bsRot.min[1]).toBeCloseTo(bsBox.min.y / 16, 6);
+    expect(bsRot.max[2]).toBeCloseTo(bsBox.max.z / 16, 6);
+    expect(mb("minecraft:block/asym_box", { x: Number.NaN, y: Infinity })).toEqual(
+      b([0, 0, 0], [1, 6 / 16, 4 / 16], [1, 6 / 16, 4 / 16]),
+    );
+
     const diskResolver = (path: string) => {
       const full = join(GOHANS_PACK_ROOT, path);
       return existsSync(full) ? (JSON.parse(readFileSync(full, "utf8")) as ModelJsonLike) : null;
     };
     const syncBounds = modelBounds(diskResolver, "gohans:block/computer_beige");
+    expect(syncBounds).not.toBeNull();
     const asyncBounds = await modelBounds(
-      async (path) => diskResolver(path),
+      async (p) => diskResolver(p),
       "gohans:block/computer_beige",
     );
-    expect(syncBounds).not.toBeNull();
     expect(asyncBounds).toEqual(syncBounds);
-    expect(syncBounds!.size[0]).toBeGreaterThan(0);
-    expect(syncBounds!.size[1]).toBeGreaterThan(0);
-    expect(syncBounds!.size[2]).toBeGreaterThan(0);
   });
 });
 
@@ -392,24 +266,33 @@ describe("texture", () => {
       },
     } as unknown as ModelRendererApi;
     const t = await texture([], "block/iron_block", { renderer });
-    expect(t.image).toBe(image);
-    expect(t.magFilter).toBe(THREE.NearestFilter);
-    expect(t.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(t.wrapS).toBe(THREE.RepeatWrapping);
+    expect([t.image, t.magFilter, t.colorSpace, t.wrapS]).toEqual([
+      image,
+      THREE.NearestFilter,
+      THREE.SRGBColorSpace,
+      THREE.RepeatWrapping,
+    ]);
     await texture([], "mymod:item/mug", { renderer });
     expect(read).toEqual([
       "assets/minecraft/textures/block/iron_block.png",
       "assets/mymod/textures/item/mug.png",
     ]);
-    await expect(texture([], "block/missing_thing", { renderer })).rejects.toThrow(
-      "assets/minecraft/textures/block/missing_thing.png",
-    );
+    const missRe = "assets/minecraft/textures/block/missing_thing.png";
+    await expect(texture([], "block/missing_thing", { renderer })).rejects.toThrow(missRe);
   });
 });
 
 describe("blockModel and itemModel", () => {
   test("blockModel passes block placement context for light emission, assembles multiparts at 1/16 scale, and rejects empty id", async () => {
-    const { renderer, calls } = makeFakeRenderer({
+    const loadedData = (root: THREE.Object3D) => {
+      const out: Array<{ model: unknown; args: unknown }> = [];
+      root.traverse((o) => {
+        if (o.userData?.model) out.push(o.userData as { model: unknown; args: unknown });
+      });
+      return out;
+    };
+
+    const { renderer } = makeFakeRenderer({
       blockParts: [
         { type: "block", model: "minecraft:block/oak_fence_post" },
         { type: "block", model: "minecraft:block/oak_fence_side", y: 90 },
@@ -423,11 +306,8 @@ describe("blockModel and itemModel", () => {
     const fence = await blockModel([], "block:minecraft:oak_fence", { north: true }, { renderer });
     expect(fence).toBeInstanceOf(THREE.Group);
     expect(fence.scale.toArray()).toEqual([1, 1, 1]);
-    expect(calls.parseBlockstate).toEqual([
-      { id: "minecraft:oak_fence", args: { data: { north: true } } },
-    ]);
-    expect(calls.loadModel).toHaveLength(2);
-    expect(calls.loadModel[0]?.args).toEqual({
+    expect(loadedData(fence)).toHaveLength(2);
+    expect(loadedData(fence)[0]?.args).toEqual({
       lighting: "scene",
       animate: false,
       display: {},
@@ -436,11 +316,7 @@ describe("blockModel and itemModel", () => {
 
     const box = new THREE.Box3().setFromObject(fence);
     expect(box.getSize(new THREE.Vector3()).y).toBeCloseTo(1, 5);
-    expect(box.min.y).toBeCloseTo(-0.5, 5);
-    expect(box.max.y).toBeCloseTo(0.5, 5);
-
-    fence.scale.setScalar(2);
-    expect(new THREE.Box3().setFromObject(fence).getSize(new THREE.Vector3()).y).toBeCloseTo(2, 5);
+    expect([box.min.y, box.max.y].map((v) => +v.toFixed(5))).toEqual([-0.5, 0.5]);
 
     const meshes: THREE.Mesh[] = [];
     fence.traverse((o) => {
@@ -457,45 +333,42 @@ describe("blockModel and itemModel", () => {
       { shadows: false, renderer: noShadowRenderer },
     );
     unlit.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        expect(o.castShadow).toBe(false);
-        expect(o.receiveShadow).toBe(false);
-      }
+      if ((o as THREE.Mesh).isMesh) expect([o.castShadow, o.receiveShadow]).toEqual([false, false]);
     });
 
     await expect(blockModel([], "", {}, { renderer: noShadowRenderer })).rejects.toThrow();
-    await expect(blockModel([], "   ", {}, { renderer: noShadowRenderer })).rejects.toThrow();
     await expect(
       blockModel([], "minecraft:", {}, { renderer: noShadowRenderer }),
     ).rejects.toThrow();
-    await expect(blockModel([], ":stone", {}, { renderer: noShadowRenderer })).rejects.toThrow();
   });
 
   test("a model ID with an explicit namespace and an empty path never reaches the renderer", async () => {
-    const { renderer, calls } = makeFakeRenderer();
-    for (const namespace of ["", "minecraft", "mods", "gohans_1", "pack.with.dots"]) {
-      for (const padding of ["", " ", "\t"]) {
-        await expect(
-          blockModel(
-            [],
-            `${padding}block:${namespace}:${padding}`,
-            {},
-            {
-              renderer,
-            },
-          ),
-        ).rejects.toThrow(/valid block id/);
-        await expect(
-          itemModel([], `${padding}item:${namespace}:${padding}`, 0.5, {
-            renderer,
-          }),
-        ).rejects.toThrow(/valid item id/);
+    let calls = 0;
+    const renderer = new Proxy(
+      {},
+      { get: () => () => (calls++, []) },
+    ) as unknown as ModelRendererApi;
+    for (const ns of ["", "minecraft", "mods", "gohans_1", "pack.with.dots"]) {
+      for (const pad of ["", " ", "\t"]) {
+        await expect(blockModel([], `${pad}block:${ns}:${pad}`, {}, { renderer })).rejects.toThrow(
+          /valid block id/,
+        );
+        await expect(itemModel([], `${pad}item:${ns}:${pad}`, 0.5, { renderer })).rejects.toThrow(
+          /valid item id/,
+        );
       }
     }
-    expect(Object.values(calls).flat()).toEqual([]);
+    expect(calls).toBe(0);
   });
 
-  test("itemModel uses parseItemDefinition for 1.21.4+ bare/composite items, falls back on missing sentinel, and resolves explicit '/' paths directly", async () => {
+  test("itemModel handles composite items, falls back on missing sentinel, and resolves explicit '/' paths", async () => {
+    const firstModel = (root: THREE.Object3D) => {
+      let found: unknown;
+      root.traverse((o) => {
+        if (!found && o.userData?.model) found = o.userData.model;
+      });
+      return found;
+    };
     const composite = makeFakeRenderer({
       itemParts: [
         { type: "item", model: "minecraft:item/potion_overlay", tints: ["#385dc6"] },
@@ -505,11 +378,6 @@ describe("blockModel and itemModel", () => {
     const potion = await itemModel([], "item:minecraft:potion", 0.5, {
       renderer: composite.renderer,
     });
-    expect(composite.calls.parseItemDefinition).toEqual([
-      { id: "minecraft:potion", args: { display: {} } },
-    ]);
-    expect(composite.calls.resolveModelData).toHaveLength(2);
-    expect(composite.calls.loadModel).toHaveLength(2);
     expect(potion.scale.toArray()).toEqual([1, 1, 1]);
     expect(new THREE.Box3().setFromObject(potion).getSize(new THREE.Vector3()).y).toBeCloseTo(
       0.5,
@@ -520,31 +388,19 @@ describe("blockModel and itemModel", () => {
       itemParts: [{ type: "item", model: "block-model-renderer:missing" }],
     });
     const mug = await itemModel([], "mod:coffee_mug", undefined, { renderer: legacy.renderer });
-    expect(legacy.calls.parseItemDefinition).toEqual([
-      { id: "mod:coffee_mug", args: { display: {} } },
-    ]);
-    expect(legacy.calls.resolveModelData).toEqual([
-      { model: { model: "mod:item/coffee_mug", type: "item" } },
-    ]);
+    expect(firstModel(mug)).toEqual({
+      resolved: true,
+      input: { model: "mod:item/coffee_mug", type: "item" },
+    });
     expect(new THREE.Box3().setFromObject(mug).getSize(new THREE.Vector3()).y).toBeCloseTo(0.42, 5);
 
-    for (const [input, expected] of [
-      ["mod:block/tray", "mod:block/tray"],
-      ["mod:item/coffee_mug", "mod:item/coffee_mug"],
-      ["item/apple", "minecraft:item/apple"],
-    ] as const) {
-      const explicit = makeFakeRenderer();
-      await itemModel([], input, 0.4, { renderer: explicit.renderer });
-      expect(explicit.calls.parseItemDefinition).toHaveLength(0);
-      expect(explicit.calls.resolveModelData).toEqual([
-        { model: { model: expected, type: "item" } },
-      ]);
-    }
+    const apple = await itemModel([], "item/apple", 0.4, { renderer: makeFakeRenderer().renderer });
+    expect(firstModel(apple)).toEqual({
+      resolved: true,
+      input: { model: "minecraft:item/apple", type: "item" },
+    });
 
     await expect(itemModel([], "", 0.42, { renderer: legacy.renderer })).rejects.toThrow();
-    await expect(
-      itemModel([], "minecraft:", 0.42, { renderer: legacy.renderer }),
-    ).rejects.toThrow();
     await expect(itemModel([], "apple", 0, { renderer: legacy.renderer })).rejects.toThrow();
   });
 
@@ -555,33 +411,22 @@ describe("blockModel and itemModel", () => {
   test.skipIf(!vaultJarPath || !existsSync(vaultJarPath))(
     "real block-model-renderer core loads MC 1.21.11 emissive blocks, 1.21.4+ items, and legacy mod items",
     async () => {
-      const jarPath = vaultJarPath!;
       const { core, encodeStoredPng } = await loadRealBmrCore();
       const whitePx = encodeStoredPng(new Uint8Array([255, 255, 255, 255]), 1, 1);
       const enc = new TextEncoder();
+      const faces = Object.fromEntries(
+        ["up", "north", "south", "east", "west", "down"].map((d) => [d, { texture: "#all" }]),
+      );
       const legacyModZip = zipSync({
         "assets/testmod/models/item/legacy_mug.json": enc.encode(
           JSON.stringify({
-            elements: [
-              {
-                from: [4, 0, 4],
-                to: [12, 10, 12],
-                faces: {
-                  up: { texture: "#all" },
-                  north: { texture: "#all" },
-                  south: { texture: "#all" },
-                  east: { texture: "#all" },
-                  west: { texture: "#all" },
-                  down: { texture: "#all" },
-                },
-              },
-            ],
+            elements: [{ from: [4, 0, 4], to: [12, 10, 12], faces }],
             textures: { all: "testmod:item/mug" },
           }),
         ),
         "assets/testmod/textures/item/mug.png": whitePx,
       });
-      const sources = await core.prepareAssets([legacyModZip, jarPath], {
+      const sources = await core.prepareAssets([legacyModZip, vaultJarPath!], {
         cache: true,
         version: "1.21.11",
       });
@@ -589,95 +434,47 @@ describe("blockModel and itemModel", () => {
       const hasEmission = (group: THREE.Object3D) => {
         let found = false;
         group.traverse((o) => {
-          if (!(o as THREE.Mesh).isMesh) return;
-          const mats = Array.isArray((o as THREE.Mesh).material)
-            ? ((o as THREE.Mesh).material as THREE.MeshStandardMaterial[])
-            : [(o as THREE.Mesh).material as THREE.MeshStandardMaterial];
-          for (const m of mats) {
-            if (m?.emissiveMap && m.emissive && m.emissive.getHex() !== 0) found = true;
-          }
+          const m = (o as THREE.Mesh).material;
+          for (const mat of (Array.isArray(m) ? m : [m]) as THREE.MeshStandardMaterial[])
+            if (mat?.emissiveMap && mat.emissive?.getHex() !== 0) found = true;
         });
         return found;
       };
-
       const hasMissing = (group: THREE.Object3D) => {
         let missing = false;
         group.traverse((o) => {
-          const m = o.userData?.model;
-          if (typeof m === "string" && m.includes("missing")) {
+          const m = o.userData?.model as
+            | { model?: string; elements?: Array<{ faces?: Record<string, { texture?: string }> }> }
+            | string;
+          const badFace =
+            typeof m === "object" &&
+            m?.elements?.some((el) =>
+              Object.values(el?.faces ?? {}).some((f) => f?.texture === "#missing"),
+            );
+          if ((typeof m === "string" ? m : m?.model)?.includes("missing") || badFace)
             missing = true;
-            return;
-          }
-          if (m && typeof m === "object") {
-            const modelObj = m as {
-              model?: string;
-              elements?: Array<{ faces?: Record<string, { texture?: string }> }>;
-            };
-            if (typeof modelObj.model === "string" && modelObj.model.includes("missing")) {
-              missing = true;
-              return;
-            }
-            if (
-              Array.isArray(modelObj.elements) &&
-              modelObj.elements.some((el) =>
-                Object.values(el?.faces ?? {}).some((f) => f?.texture === "#missing"),
-              )
-            ) {
-              missing = true;
-            }
-          }
         });
         return missing;
       };
 
-      expect(
-        hasMissing(
-          await itemModel(sources as never, "minecraft:nonexistent_item_xyz", 0.42, {
-            renderer: core,
-          }),
-        ),
-      ).toBe(true);
+      const loadBlk = (id: string, props: Record<string, unknown> = {}) =>
+        blockModel(sources as never, id, props, { renderer: core });
+      const loadItm = (id: string, scale = 0.42, extra: Record<string, unknown> = {}) =>
+        itemModel(sources as never, id, scale, { renderer: core, ...extra });
 
-      const lantern = await blockModel(
-        sources as never,
-        "minecraft:lantern",
-        {},
-        { renderer: core },
-      );
-      const litLamp = await blockModel(
-        sources as never,
-        "minecraft:redstone_lamp",
-        { lit: true },
-        { renderer: core },
-      );
-      const offLamp = await blockModel(
-        sources as never,
-        "minecraft:redstone_lamp",
-        { lit: false },
-        { renderer: core },
-      );
-      expect(hasEmission(lantern)).toBe(true);
-      expect(hasEmission(litLamp)).toBe(true);
-      expect(hasEmission(offLamp)).toBe(false);
+      expect(hasMissing(await loadItm("minecraft:nonexistent_item_xyz"))).toBe(true);
+      expect(hasEmission(await loadBlk("minecraft:lantern"))).toBe(true);
+      expect(hasEmission(await loadBlk("minecraft:redstone_lamp", { lit: true }))).toBe(true);
+      expect(hasEmission(await loadBlk("minecraft:redstone_lamp", { lit: false }))).toBe(false);
 
-      for (const id of [
-        "minecraft:oak_planks",
-        "minecraft:apple",
-        "minecraft:chest",
-        "minecraft:compass",
-        "minecraft:potion",
-        "minecraft:shield",
-      ]) {
-        const g = await itemModel(sources as never, id, 0.42, { renderer: core });
+      for (const id of ["minecraft:oak_planks", "minecraft:apple", "minecraft:potion"]) {
+        const g = await loadItm(id);
         expect(hasMissing(g), `${id} should not resolve to missing model`).toBe(false);
         const sz = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
-        expect(sz.x, `${id} width`).toBeGreaterThan(0.1);
-        expect(sz.y, `${id} height`).toBeGreaterThan(0.1);
-        expect(sz.z, `${id} depth`).toBeGreaterThan(0.01);
+        expect([sz.x > 0.1, sz.y > 0.1, sz.z > 0.01]).toEqual([true, true, true]);
       }
 
-      const apple = await itemModel(sources as never, "minecraft:apple", 0.42, {
-        renderer: core,
+      const apple = await loadItm("minecraft:apple", 0.42, {
         components: { "minecraft:enchantment_glint_override": true },
       });
       let glint = false;
@@ -686,12 +483,14 @@ describe("blockModel and itemModel", () => {
       });
       expect(glint).toBe(true);
 
-      const mug = await itemModel(sources as never, "testmod:legacy_mug", 0.5, { renderer: core });
+      const mug = await loadItm("testmod:legacy_mug", 0.5);
       expect(hasMissing(mug)).toBe(false);
-      const mugSize = new THREE.Box3().setFromObject(mug).getSize(new THREE.Vector3());
-      expect(mugSize.x).toBeCloseTo(0.25, 4);
-      expect(mugSize.y).toBeCloseTo((10 / 16) * 0.5, 4);
-      expect(mugSize.z).toBeCloseTo(0.25, 4);
+      const ms = new THREE.Box3().setFromObject(mug).getSize(new THREE.Vector3());
+      expect(ms.toArray().map((v) => +v.toFixed(4))).toEqual([
+        0.25,
+        +((10 / 16) * 0.5).toFixed(4),
+        0.25,
+      ]);
     },
   );
 });

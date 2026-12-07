@@ -4,20 +4,16 @@ import { clipNames, loadSource } from "../src/clips";
 
 afterEach(() => mock.restore());
 
-test("an unresponsive mocap download cannot hold scene rendering open", async () => {
+test("an unresponsive mocap download aborts via AbortSignal.timeout", async () => {
   const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-  spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(30));
+  spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(10));
   spyOn(globalThis, "fetch").mockImplementation(
     (_url, init) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
       }),
   );
-  const result = await Promise.race([
-    loadSource("mixamo/deadline").catch((error) => error.name),
-    Bun.sleep(300).then(() => "still waiting"),
-  ]);
-  expect(result).toBe("TimeoutError");
+  await expect(loadSource("mixamo/deadline")).rejects.toMatchObject({ name: "TimeoutError" });
 });
 
 test("a failed Mixamo download can be retried and concurrent callers share the retry", async () => {

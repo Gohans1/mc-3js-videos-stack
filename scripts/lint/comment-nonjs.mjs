@@ -212,7 +212,7 @@ export const stripPyFiles = (tasks, workRoot) => {
 
 const isCssIdent = (c) => /[A-Za-z0-9_-]/.test(c) || c.charCodeAt(0) >= 0x80;
 
-export const scanCssFile = (rawSrc, relFile = "") => {
+const scanCssFile = (rawSrc, relFile = "") => {
   const src = rawSrc.startsWith("\uFEFF") ? rawSrc.slice(1) : rawSrc;
   const lines = src.length === 0 ? [] : src.replace(/\r?\n$/, "").split(/\r?\n/);
   const starts = [0];

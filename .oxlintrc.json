@@ -6,7 +6,11 @@
     "reportUnusedDisableDirectives": "error"
   },
   "plugins": ["eslint", "typescript", "unicorn", "oxc"],
-  "jsPlugins": ["./scripts/lint/oxlint-no-comments.mjs"],
+  "jsPlugins": [
+    "./scripts/lint/oxlint-no-comments.mjs",
+    "./scripts/lint/oxlint-comment-guard.mjs",
+    "./scripts/lint/oxlint-test-guard.mjs"
+  ],
   "ignorePatterns": [
     "**/node_modules/**",
     "vault/**",
@@ -18,6 +22,22 @@
   ],
   "rules": {
     "mc-comments/no-comments": "error",
+    "mc-comment-guard/require-suppression-reason": [
+      "error",
+      {
+        "legacyMax": {
+          "packages/live-studio/app/ports/ports.ts": 1,
+          "packages/live-studio/app/notes/ReviewRoom.tsx": 1
+        }
+      }
+    ],
+    "mc-comment-guard/no-low-value-comments": "error",
+    "mc-test/no-source-grep": "error",
+    "mc-test/no-real-time-wait": "error",
+    "mc-test/no-tautological-test": "error",
+    "mc-test/no-unreasoned-skip": "error",
+    "mc-test/no-mock-choreography": "error",
+    "mc-test/no-test-in-loop": "error",
     "typescript/no-floating-promises": "off",
     "typescript/unbound-method": "off",
     "typescript/no-implied-eval": "off",

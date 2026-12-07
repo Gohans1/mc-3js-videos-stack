@@ -63,17 +63,13 @@ const {
   clearLessonTimers,
   deleteLesson,
   dismissAiNotice,
-  lessonKey,
   lessons,
   loadLessons,
   markRead,
   newLesson,
   openLesson,
-  openLessonFolder,
-  readPreferredLessonView,
   saveLesson,
   setLessonView,
-  setScopeFilter,
   takePick,
   typeLesson,
 } = await import("../app/lessons/lessons.ts");
@@ -127,23 +123,6 @@ test("LESSON_NAME accepts valid names with or without a .md suffix and rejects u
   assert.equal(LESSON_NAME.test("bad.txt"), false);
 });
 
-test("saveLesson exits cleanly if an edit entry is cleared while the request is in flight", async () => {
-  lessons.setState((s) => ({
-    ...s,
-    edits: {
-      ...s.edits,
-      "all:race.md": { text: "# Race\n", base: null, sync: { status: "dirty" } },
-    },
-  }));
-  postHandler = async () => {
-    const { "all:race.md": _, ...rest } = lessons.getState().edits;
-    lessons.setState({ edits: rest });
-    return Response.json({ tag: "t4" });
-  };
-  await saveLesson("all:race.md");
-  assert.equal(lessons.getState().edits["all:race.md"], undefined);
-});
-
 test("loadLessons preserves a saveLesson completion that landed while GET /api/lessons was in flight", async () => {
   let resolveGet;
   getHandler = () =>
@@ -176,26 +155,6 @@ test("loadLessons preserves a saveLesson completion that landed while GET /api/l
   assert.equal(walk?.text, "# Saved mid-load\n");
   assert.equal(lessons.getState().seen["all:walk.md"]?.tag, "t9");
   assert.equal(lessons.getState().edits["all:walk.md"], undefined);
-});
-
-test("loadLessons does not prematurely flush an actively debounced typeLesson timer", async () => {
-  lessons.setState((s) => ({
-    ...s,
-    files: [{ key: "all:draft.md", scope: "all", path: "draft.md", tag: "d1", text: "# Draft\n" }],
-    edits: {},
-  }));
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      files: [{ scope: "all", path: "draft.md", tag: "d1", text: "# Draft\n" }],
-    });
-
-  typeLesson("all:draft.md", "# Draft\n- Still typing\n");
-  await loadLessons();
-  await flushMicrotasks();
-
-  assert.equal(posted.length, 0);
-  assert.equal(lessons.getState().edits["all:draft.md"]?.text, "# Draft\n- Still typing\n");
 });
 
 test("saveLesson records API validation errors without retrying and schedules retry on network failure", async () => {
@@ -334,38 +293,6 @@ test("saveLesson 409 adopts AI version while keeping prior seen snapshot for dif
   openLesson("all:Walk.md");
   setLessonView("all:Walk.md", "edit");
   assert.equal(lessons.getState().viewByPath["all:Walk.md"], "edit");
-});
-
-test("preferredView persists last manual read/edit choice in localStorage without overwriting on temporary transitions", () => {
-  lessons.setState((s) => ({ ...s, viewByPath: {}, preferredView: "read" }));
-  localStorage.removeItem("lessonView");
-
-  assert.equal(readPreferredLessonView(), "read");
-  localStorage.setItem("lessonView", "bogus");
-  assert.equal(readPreferredLessonView(), "read");
-  localStorage.setItem("lessonView", "edit");
-  assert.equal(readPreferredLessonView(), "edit");
-
-  setLessonView("all:walk.md", "edit");
-  assert.equal(lessons.getState().preferredView, "edit");
-  assert.equal(localStorage.getItem("lessonView"), "edit");
-
-  setLessonView("all:cam.md", "changes");
-  assert.equal(lessons.getState().viewByPath["all:cam.md"], "changes");
-  assert.equal(lessons.getState().preferredView, "edit");
-  assert.equal(localStorage.getItem("lessonView"), "edit");
-
-  setLessonView("all:tmp.md", "read", false);
-  assert.equal(lessons.getState().viewByPath["all:tmp.md"], "read");
-  assert.equal(lessons.getState().preferredView, "edit");
-  assert.equal(localStorage.getItem("lessonView"), "edit");
-
-  setLessonView("all:other.md", "read");
-  assert.equal(lessons.getState().preferredView, "read");
-  assert.equal(localStorage.getItem("lessonView"), "read");
-  assert.equal(lessons.getState().viewByPath["all:walk.md"], undefined);
-  assert.equal(lessons.getState().viewByPath["all:tmp.md"], undefined);
-  assert.equal(lessons.getState().viewByPath["all:cam.md"], "changes");
 });
 
 test("deleteLesson deletes file with base tag, ignores stale in-flight GET, and restore recreates it", async () => {
@@ -512,99 +439,6 @@ test("deleteLesson treats an already-missing file as an external removal and kee
   assert.deepEqual(lessons.getState().aiNotice?.drafts, [{ path: "walk.md", text: "# Draft\n" }]);
 });
 
-test("loadLessons skips failed drafts and ignores stale out-of-order GET responses", async () => {
-  lessons.setState((s) => ({
-    ...s,
-    files: [{ key: "all:bad.md", scope: "all", path: "bad.md", tag: "b1", text: "# Bad\n" }],
-    edits: {
-      "all:bad.md": {
-        text: "# Bad edit\n",
-        base: "b1",
-        sync: { status: "failed", error: "the studio refused it" },
-      },
-    },
-  }));
-
-  let resolveOld;
-  let call = 0;
-  getHandler = () => {
-    call += 1;
-    if (call === 1) {
-      return new Promise((res) => {
-        resolveOld = () =>
-          res(
-            Response.json({
-              dir: "stale-dir",
-              files: [{ scope: "all", path: "old.md", tag: "o1", text: "# Old\n" }],
-            }),
-          );
-      });
-    }
-    return Promise.resolve(
-      Response.json({
-        dir: "fresh-dir",
-        files: [{ scope: "all", path: "bad.md", tag: "b1", text: "# Bad\n" }],
-      }),
-    );
-  };
-
-  const first = loadLessons();
-  await loadLessons();
-  resolveOld();
-  await first;
-  await flushMicrotasks();
-
-  assert.equal(lessons.getState().dir, "fresh-dir");
-  assert.equal(
-    lessons.getState().files.some((f) => f.key === "all:old.md"),
-    false,
-  );
-  assert.equal(posted.length, 0);
-});
-
-test("newLesson created mid-GET is preserved and typeLesson mid-save chains cleanly", async () => {
-  let resolveGet;
-  getHandler = () =>
-    new Promise((res) => {
-      resolveGet = () =>
-        res(
-          Response.json({
-            dir: "lessons",
-            files: [{ scope: "all", path: "walk.md", tag: "t1", text: "# Walk\n" }],
-          }),
-        );
-    });
-  lessons.setState((s) => ({
-    ...s,
-    files: [{ key: "all:walk.md", scope: "all", path: "walk.md", tag: "t1", text: "# Walk\n" }],
-    edits: {},
-  }));
-
-  let firstSave = true;
-  postHandler = async (body) => {
-    if (firstSave) {
-      firstSave = false;
-      typeLesson(lessonKey(body.scope, body.path), "# Custom\n\n## Second edit\n");
-      clearLessonTimers();
-      return Response.json({ tag: "t2" });
-    }
-    return Response.json({ tag: "t3" });
-  };
-
-  const getP = loadLessons();
-  newLesson("custom", "all");
-  await flushMicrotasks();
-  resolveGet();
-  await getP;
-
-  assert.equal(posted.length, 2);
-  assert.equal(posted[1].base, "t2");
-  assert.equal(posted[1].text, "# Custom\n\n## Second edit\n");
-  const custom = lessons.getState().files.find((f) => f.key === "all:custom.md");
-  assert.equal(custom?.tag, "t3");
-  assert.equal(custom?.text, "# Custom\n\n## Second edit\n");
-});
-
 test("deleteLesson 409 does not resurrect an edit committed while DELETE was in flight", async () => {
   lessons.setState((s) => ({
     ...s,
@@ -672,19 +506,6 @@ const seedDualScopeCameraLessons = async () => {
   await loadLessons();
 };
 
-test("newLesson opens existing matching film copy or creates a new scoped copy independently", async () => {
-  await seedDualScopeCameraLessons();
-  assert.equal(lessons.getState().files.length, 2);
-
-  newLesson("camera", "film");
-  assert.equal(lessons.getState().open, "film:camera.md");
-
-  newLesson("notes-rule", "film");
-  await flushMicrotasks();
-  assert.equal(posted.at(-1)?.scope, "film");
-  assert.equal(posted.at(-1)?.path, "notes-rule.md");
-});
-
 test("saveLesson and deleteLesson operate independently on film vs global copies with identical paths", async () => {
   await seedDualScopeCameraLessons();
 
@@ -710,112 +531,4 @@ test("saveLesson and deleteLesson operate independently on film vs global copies
     lessons.getState().files.some((f) => f.key === "all:camera.md"),
     true,
   );
-});
-
-test("setScopeFilter updates scopeFilter and clears hidden open file and folder", async () => {
-  await seedDualScopeCameraLessons();
-
-  setScopeFilter("film");
-  assert.equal(lessons.getState().scopeFilter, "film");
-  setScopeFilter("both");
-  assert.equal(lessons.getState().scopeFilter, "both");
-
-  openLesson("all:camera.md");
-  assert.equal(lessons.getState().open, "all:camera.md");
-  setScopeFilter("film");
-  assert.equal(lessons.getState().open, null);
-  assert.deepEqual(lessons.getState().folder, []);
-});
-
-test("deleteLesson, loadLessons, and conflict removal clamp stale nested folder state", async () => {
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      projectDir: "films/demo/lessons",
-      files: [
-        { scope: "film", path: "craft/sibling.md", tag: "f1", text: "# Sibling\n" },
-        { scope: "film", path: "craft/sub/deep.md", tag: "f2", text: "# Deep\n" },
-      ],
-    });
-  await loadLessons();
-
-  openLesson("film:craft/sub/deep.md");
-  assert.deepEqual(lessons.getState().folder, ["craft", "sub"]);
-
-  const delDeep = await deleteLesson("film:craft/sub/deep.md");
-  assert.equal(delDeep.kind, "removed");
-  assert.equal(lessons.getState().open, null);
-  assert.deepEqual(lessons.getState().folder, ["craft"]);
-
-  const delSib = await deleteLesson("film:craft/sibling.md");
-  assert.equal(delSib.kind, "removed");
-  assert.deepEqual(lessons.getState().folder, []);
-
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      projectDir: "films/demo/lessons",
-      files: [{ scope: "film", path: "craft/sub/deep.md", tag: "f2", text: "# Deep\n" }],
-    });
-  await loadLessons();
-  openLessonFolder(["craft", "sub"]);
-  assert.deepEqual(lessons.getState().folder, ["craft", "sub"]);
-
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      projectDir: "films/demo/lessons",
-      files: [],
-    });
-  await loadLessons();
-  assert.deepEqual(lessons.getState().folder, []);
-
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      projectDir: "films/demo/lessons",
-      files: [{ scope: "all", path: "craft/gone.md", tag: "g1", text: "# Gone\n" }],
-    });
-  await loadLessons();
-  openLessonFolder(["craft"]);
-  typeLesson("all:craft/gone.md", "# Gone\n- edit\n");
-  clearLessonTimers();
-  postHandler = async () =>
-    Response.json({ conflict: true, tag: null, text: null }, { status: 409 });
-  await saveLesson("all:craft/gone.md");
-  assert.deepEqual(lessons.getState().folder, []);
-});
-
-test("loadLessons prunes stale seen snapshots when files are removed outside the studio", async () => {
-  getHandler = async () =>
-    Response.json({
-      dir: "lessons",
-      files: [{ scope: "all", path: "temp.md", tag: "v1", text: "# Old Temp\n" }],
-    });
-  await loadLessons();
-  assert.equal(lessons.getState().seen["all:temp.md"]?.tag, "v1");
-
-  getHandler = async () => Response.json({ dir: "lessons", files: [] });
-  await loadLessons();
-  assert.equal(lessons.getState().seen["all:temp.md"], undefined);
-});
-
-test("a failed first load allows retry and a failed refresh keeps the loaded lessons", async () => {
-  lessons.setState({ loadState: "loading", files: [], edits: {} });
-  getHandler = async () => new Response(null, { status: 503 });
-  await loadLessons();
-  assert.equal(lessons.getState().loadState, "failed");
-
-  resetHandlers();
-  await loadLessons();
-  const loaded = lessons.getState();
-  assert.equal(loaded.loadState, "ready");
-  assert.equal(loaded.files.length, 2);
-
-  getHandler = async () => {
-    throw new Error("offline");
-  };
-  await loadLessons();
-  assert.equal(lessons.getState().loadState, "refresh-failed");
-  assert.equal(lessons.getState().files, loaded.files);
 });

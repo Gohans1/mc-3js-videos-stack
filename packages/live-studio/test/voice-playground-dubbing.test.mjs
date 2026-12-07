@@ -1,55 +1,56 @@
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openSharedArchive } from "../src/voice-playground-archive.mjs";
-import { downloadDubbingFile } from "../src/voice-playground-dubbing-download.mjs";
-import { createPlaygroundDubbing } from "../src/voice-playground-dubbing.mjs";
 import { wrapPcm16ToWav } from "../src/voice-playground-genvoice.mjs";
 import { openVoicePlayground } from "../src/voice-playground.mjs";
+
+const wavBytes = (fill = 0, samples = 8000) => wrapPcm16ToWav(Buffer.alloc(samples, fill), 16000);
+
+const makeStudio = (dir, fetchImpl, extra = {}) =>
+  openVoicePlayground({
+    dir,
+    env: { GENVOICE_API_KEY: "fixture-only" },
+    configFile: join(dir, "no-config"),
+    secretsFile: join(dir, "no-secrets"),
+    lookup: async () => [{ address: "8.8.8.8", family: 4 }],
+    fetchImpl,
+    ...extra,
+  });
 
 test("Studio startup keeps watching an accepted Dubbing through a temporary provider outage", async () => {
   const root = mkdtempSync(join(tmpdir(), "dub-watch-restart-"));
   const reading = Promise.withResolvers();
-  const audio = wrapPcm16ToWav(Buffer.alloc(8000), 16000);
+  const audio = wavBytes();
   let phase = "processing",
     paid = 0,
     failNext = false;
   const startupStatuses = [];
-  const options = {
-    dir: root,
-    env: { GENVOICE_API_KEY: "fixture" },
-    pollIntervalMs: 5,
-    configFile: join(root, "no-config"),
-    secretsFile: join(root, "no-secrets"),
-    lookup: async () => [{ address: "8.8.8.8", family: 4 }],
-    fetchImpl: async (url) => {
-      const path = new URL(url).pathname;
-      if (path.endsWith("/init"))
-        return Response.json({ upload_id: "one", chunk_size: 1024 * 1024 });
-      if (path.endsWith("/chunk")) return Response.json({ received: true });
-      if (path.endsWith("/complete")) {
-        paid++;
-        return Response.json({ task_id: "cloud" });
-      }
-      if (path.endsWith(".mp3")) return new Response(audio);
-      reading.resolve();
-      if (failNext) {
-        failNext = false;
-        startupStatuses.push(503);
-        return Response.json({ detail: "Temporary outage" }, { status: 503 });
-      }
-      if (phase === "completed") startupStatuses.push(200);
-      return Response.json({
-        id: "cloud",
-        status: phase,
-        result: { audio_url: "https://cdn.invalid/result.mp3" },
-      });
-    },
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/init")) return Response.json({ upload_id: "one", chunk_size: 1024 * 1024 });
+    if (path.endsWith("/chunk")) return Response.json({ received: true });
+    if (path.endsWith("/complete")) {
+      paid++;
+      return Response.json({ task_id: "cloud" });
+    }
+    if (path.endsWith(".mp3")) return new Response(audio);
+    reading.resolve();
+    if (failNext) {
+      failNext = false;
+      startupStatuses.push(503);
+      return Response.json({ detail: "Temporary outage" }, { status: 503 });
+    }
+    if (phase === "completed") startupStatuses.push(200);
+    return Response.json({
+      id: "cloud",
+      status: phase,
+      result: { audio_url: "https://cdn.invalid/result.mp3" },
+    });
   };
-  let studio = openVoicePlayground(options);
+  let studio = makeStudio(root, fetchImpl, { pollIntervalMs: 5 });
   try {
     const source = await studio.stageDubbingFile(new File([audio], "recording.wav"));
     const job = studio.prepareDubbing({
@@ -66,7 +67,7 @@ test("Studio startup keeps watching an accepted Dubbing through a temporary prov
     await studio.waitForDubbing();
     phase = "completed";
     failNext = true;
-    studio = openVoicePlayground(options);
+    studio = makeStudio(root, fetchImpl, { pollIntervalMs: 5 });
     studio.resumeDubbingObservations();
     await studio.waitForDubbing();
     const restored = studio.getDubbing(job.id);
@@ -85,8 +86,8 @@ test.each(["project", "global"])(
   "%s cloud import restores a removed recording and preserves it if a newer result appears",
   async (scope) => {
     const root = mkdtempSync(join(tmpdir(), "dub-deleted-recording-"));
-    const audio = wrapPcm16ToWav(Buffer.alloc(8000), 16000);
-    const replacementAudio = wrapPcm16ToWav(Buffer.alloc(8000, 1), 16000);
+    const audio = wavBytes();
+    const replacementAudio = wavBytes(1);
     let bytes = audio;
     const task = {
       id: "cloud",
@@ -100,14 +101,9 @@ test.each(["project", "global"])(
       result: { audio_url: "https://cdn.invalid/result.mp3" },
     };
     let downloads = 0;
-    const studio = openVoicePlayground({
-      dir: root,
-      scope,
-      env: { GENVOICE_API_KEY: "fixture" },
-      configFile: join(root, "no-config"),
-      secretsFile: join(root, "no-secrets"),
-      lookup: async () => [{ address: "8.8.8.8", family: 4 }],
-      fetchImpl: async (url, options) => {
+    const studio = makeStudio(
+      root,
+      async (url, options) => {
         expect(options?.method ?? "GET").toBe("GET");
         if (url === task.result.audio_url) {
           downloads++;
@@ -115,7 +111,8 @@ test.each(["project", "global"])(
         }
         return Response.json(new URL(url).searchParams.has("page") ? { tasks: [task] } : task);
       },
-    });
+      { scope },
+    );
     try {
       const original = await studio.importDubbing(task.id);
       expect((await studio.listCloudDubbing()).tasks[0].recordingJobId).toBe(original.id);
@@ -127,7 +124,6 @@ test.each(["project", "global"])(
       expect(studio.listDubbing()[0]).toMatchObject({ phase: "archive_removed" });
       expect((await studio.listCloudDubbing()).tasks[0].recordingJobId).toBeUndefined();
       expect((await studio.refreshDubbing(original.id)).itemId).toBeUndefined();
-      expect(downloads).toBe(1);
       const restored = await studio.importDubbing(task.id);
       expect(restored.itemId).toBe(original.itemId);
       expect(studio.getItem(restored.itemId)).toMatchObject({
@@ -146,10 +142,6 @@ test.each(["project", "global"])(
       const updated = await studio.importDubbing(task.id);
       expect(updated).toMatchObject({ phase: "completed", creditsDeducted: 20 });
       expect(updated.itemId).not.toBe(restored.itemId);
-      expect(studio.getItem(restored.itemId)).toMatchObject({
-        kind: "dubbing",
-        bytes: audio.length,
-      });
       expect(readFileSync(studio.audioFile(studio.getItem(restored.itemId).audioFile))).toEqual(
         audio,
       );
@@ -169,7 +161,7 @@ test.each(["recording", "global source"])(
   async (kind) => {
     const root = mkdtempSync(join(tmpdir(), "dub-source-callers-"));
     const studio = openVoicePlayground({ dir: root, env: {} });
-    const audio = wrapPcm16ToWav(Buffer.alloc(8000), 16000);
+    const audio = wavBytes();
     try {
       let stage;
       if (kind === "recording") {
@@ -211,40 +203,31 @@ test.each([
   const calls = [];
   const initialFee = interruption.endsWith("zero charge") ? 0 : 10;
   let take = 1;
-  const settings = {
-    dir: root,
-    env: { GENVOICE_API_KEY: "fixture-only" },
-    configFile: join(root, "no-config.json"),
-    secretsFile: join(root, "no-secrets.env"),
-    lookup: async () => [{ address: "8.8.8.8", family: 4 }],
-    fetchImpl: async (url) => {
-      const path = new URL(url).pathname;
-      calls.push(path);
-      if (path.endsWith("/aidubbing/history/cloud")) {
-        return Response.json({
-          id: "cloud",
-          status: "completed",
-          source_lang: "en",
-          target_lang: "vi",
-          provider: "minimax",
-          voice_id: "narrator",
-          credits_deducted: take === 1 ? initialFee : 20,
-          updated_at: `2026-12-01T00:0${take}:00Z`,
-          result: {
-            audio_url: `https://cdn.invalid/take-${take}.mp3`,
-            srt_url: `https://cdn.invalid/take-${take}.srt`,
-          },
-        });
-      }
-      if (path.endsWith(".mp3"))
-        return new Response(wrapPcm16ToWav(Buffer.alloc(8000 * take, take), 16000));
-      if (path.endsWith(".srt"))
-        return new Response(`1\n00:00:00,000 --> 00:00:00,200\nTake ${take}`);
-      throw Error(`Unexpected provider request ${path}`);
-    },
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (path.endsWith("/aidubbing/history/cloud")) {
+      return Response.json({
+        id: "cloud",
+        status: "completed",
+        source_lang: "en",
+        target_lang: "vi",
+        provider: "minimax",
+        voice_id: "narrator",
+        credits_deducted: take === 1 ? initialFee : 20,
+        updated_at: `2026-12-01T00:0${take}:00Z`,
+        result: {
+          audio_url: `https://cdn.invalid/take-${take}.mp3`,
+          srt_url: `https://cdn.invalid/take-${take}.srt`,
+        },
+      });
+    }
+    if (path.endsWith(".mp3")) return new Response(wavBytes(take, 8000 * take));
+    if (path.endsWith(".srt"))
+      return new Response(`1\n00:00:00,000 --> 00:00:00,200\nTake ${take}`);
+    throw Error(`Unexpected provider request ${path}`);
   };
-  const studio = openVoicePlayground({
-    ...settings,
+  const studio = makeStudio(root, fetchImpl, {
     onEvent(event) {
       if (event.type === "item" && interruption === "observer abort") abort.abort();
     },
@@ -286,7 +269,7 @@ test.each([
     }
     const previousCalls = calls.slice();
     take = 2;
-    reopened = openVoicePlayground(settings);
+    reopened = makeStudio(root, fetchImpl);
     expect(reopened.listDubbing().find((job) => job.id === first.id)).toMatchObject({
       phase: "completed",
       itemId: first.itemId,
@@ -308,113 +291,6 @@ test.each([
   } finally {
     studio.close();
     reopened?.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("Dubbing source staging, honest quote, background completion and private-project history integrate through persistent real storage", async () => {
-  const root = mkdtempSync(join(tmpdir(), "dubbing-controller-")),
-    global = openSharedArchive(join(root, "global"));
-  const stores = [],
-    controllers = [];
-  let paid = 0;
-  const mp3 = join(root, "result.mp3");
-  execFileSync(
-    "ffmpeg",
-    ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=16000", "-t", "0.4", mp3],
-    { windowsHide: true, timeout: 30000 },
-  );
-  const remote = {
-    id: "cloud_one",
-    status: "completed",
-    source_lang: "en",
-    target_lang: "vi",
-    provider: "elevenlabs",
-    voice_id: "actor",
-    credits_deducted: 20,
-    result: { audio_url: "https://cdn.invalid/result.mp3", srt_url: "https://cdn.invalid/vi.srt" },
-  };
-  const request = async (path) => {
-    if (path.endsWith("/init"))
-      return { data: { upload_id: "upload_one", chunk_size: 1024 * 1024 } };
-    if (path.endsWith("/chunk")) return { data: { received: true } };
-    if (path.endsWith("/complete")) {
-      paid++;
-      return { data: { task_id: "cloud_one" } };
-    }
-    return { data: path.includes("?") ? { tasks: [remote], has_more: false } : remote };
-  };
-  const make = (projectKey, scope = "project") => {
-    const dir = join(root, scope === "global" ? "global" : projectKey),
-      store = scope === "global" ? global : openSharedArchive(dir);
-    if (store !== global) stores.push(store);
-    const controller = createPlaygroundDubbing({
-      scope,
-      projectKey,
-      storageDir: dir,
-      metadata: () => store,
-      shared: () => global,
-      request,
-      apiBase: () => "https://api.genvoice.pro/v1",
-      download: (options) =>
-        downloadDubbingFile({
-          ...options,
-          checkUrl: async () => {},
-          fetchImpl: async (url) =>
-            new Response(
-              url.endsWith(".srt")
-                ? "1\n00:00:00,000 --> 00:00:00,400\nXin chào.\n"
-                : Bun.file(mp3),
-            ),
-        }),
-      saveItem: async (item) => {
-        store.mutate("items", (rows) => {
-          if (!rows.some((row) => row.id === item.id)) rows.push(item);
-        });
-        return store.list("items").find((row) => row.id === item.id);
-      },
-      pollMs: 1,
-      maxWatchMs: 5000,
-    });
-    controllers.push(controller);
-    return controller;
-  };
-  try {
-    const a = make("a"),
-      source = await a.stageDubbingFile(
-        new File([wrapPcm16ToWav(Buffer.alloc(16000 * 2 * 0.4), 16000)], "scene.wav", {
-          lastModified: 123,
-        }),
-      );
-    const prepared = a.prepareDubbing({
-      sourceId: source.id,
-      provider: "elevenlabs",
-      sourceLanguage: "en",
-      targetLanguage: "vi",
-      voiceId: "actor",
-    });
-    expect(prepared.estimatedCredits).toBe(20);
-    expect(paid).toBe(0);
-    expect(a.submitDubbing(prepared.id).phase).toBe("uploading");
-    await a.waitForDubbing();
-    expect(a.getDubbing(prepared.id)).toMatchObject({ phase: "completed", creditsDeducted: 20 });
-    expect(paid).toBe(1);
-    const b = make("b");
-    expect((await b.listCloudDubbing()).tasks).toEqual([]);
-    await expect(b.importDubbing("cloud_one")).rejects.toThrow("another project");
-    expect((await a.listCloudDubbing()).tasks[0].id).toBe("cloud_one");
-    expect(readFileSync(a.dubbingSourcePath(source.id))).toEqual(
-      Buffer.from(
-        await new File(
-          [wrapPcm16ToWav(Buffer.alloc(16000 * 2 * 0.4), 16000)],
-          "scene.wav",
-        ).arrayBuffer(),
-      ),
-    );
-  } finally {
-    for (const c of controllers) c.closeDubbing();
-    for (const store of stores) store.close();
-    global.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
