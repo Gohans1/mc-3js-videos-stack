@@ -961,3 +961,34 @@ test("listen failed builds close build.log on Windows and end the studio job wit
     `expected job fail events, got ${JSON.stringify(events)}`,
   );
 });
+
+test("listen routes import-voice and dialogue clips on untyped tracks into the voice stem", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-import-voice-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeWav(join(dir, "sound/sfx/import-voice-1-aabbcc.wav"), "0.3*sin(2*PI*220*t)", 1.5);
+  makeWav(join(dir, "sound/sfx/hit.wav"), "0.1*sin(2*PI*660*t)", 0.3);
+  writeFilm(dir, {
+    end: 2.5,
+    audio: {
+      narration: "narration",
+      voice: false,
+      tracks: [{ id: "t1", name: "Track 1" }],
+      beds: [],
+      sfx: [
+        { name: "import-voice-1-aabbcc", at: 0.2, length: 1.5, gain: 0, track: "t1" },
+        { name: "hit", at: 0.6, length: 0.3, gain: -8, track: "t1" },
+      ],
+    },
+  });
+  const run = runListen(dir, ["--at", "0.9"]);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.doesNotMatch(run.stdout, /0\.5-1\s+voice silent/);
+  assert.match(run.stdout, /voice\s+-\d+(?:\.\d+)?/);
+  const curve = JSON.parse(readFileSync(join(dir, "renders/listen_curve.json"), "utf8"));
+  const samples = Array.isArray(curve) ? curve : curve.samples;
+  const spokenBins = samples.filter(([t, v]) => t >= 0.4 && t <= 1.4 && v > -40);
+  assert.ok(
+    spokenBins.length > 0,
+    `expected audible voice stem curve, got ${JSON.stringify(curve)}`,
+  );
+});

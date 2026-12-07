@@ -915,25 +915,69 @@ _edit_end = E.get("end") if isinstance(E, dict) else None
 SOURCE_END = END = warped(_edit_end) if isinstance(_edit_end, (int, float)) and not isinstance(_edit_end, bool) else 0.0
 
 
+def _is_imported_voice_file(name):
+    try:
+        path = audio_file(name)
+    except (ValueError, OSError):
+        return False
+    parts = path.parts
+    return any(parts[i] == "voice" and parts[i + 1] == "imported" and parts[i + 2] == name for i in range(len(parts) - 3))
+
+
+def is_voice_clip(clip):
+    if not isinstance(clip, dict) or clip.get("_off") or clip.get("guide"):
+        return False
+    narr = A.get("narration")
+    if clip.get("_narration") or (narr and clip.get("name") == narr):
+        return True
+    if clip.get("dialogue") is True:
+        return True
+    tid = clip.get("track")
+    track = TRACKS.get(tid) if isinstance(tid, str) else None
+    if track and track.get("role") == "voice":
+        return True
+    name = clip.get("name")
+    return isinstance(name, str) and (name.startswith("import-voice-") or _is_imported_voice_file(name))
+
+
+def _clip_voice_intervals(clip, base_lines):
+    rate, start = float(clip.get("rate") or 1), float(clip.get("start") or 0)
+    available = max(0.0, (seconds(clip["name"]) - start) / rate)
+    if available <= 0:
+        return []
+    length = min(float(clip["length"]), available) if clip.get("length") is not None else available
+    if length <= 0:
+        return []
+    narr = A.get("narration")
+    is_narr = bool(clip.get("_narration") or (narr and clip.get("name") == narr))
+    if is_narr and base_lines:
+        end = start + length * rate
+        projected = []
+        for a, b in base_lines:
+            if b <= start or a >= end:
+                continue
+            a, b = max(start, a), min(end, b)
+            projected.append([clip["at"] + (end - b if clip.get("reverse") else a - start) / rate,
+                              clip["at"] + (end - a if clip.get("reverse") else b - start) / rate])
+        return projected
+    return [[float(clip["at"]), float(clip["at"]) + length]]
+
+
 def voice_intervals(clips=None):
     voice = E.get("voice") if isinstance(E, dict) and isinstance(E.get("voice"), dict) else {}
-    intervals = [[a, b] for a, b in voice.get("lines", [])]
-    if A.get("narration"):
-        projected = []
-        for clip in A["sfx"] if clips is None else clips:
-            if clip.get("_off") or not (clip.get("_narration") or clip["name"] == A["narration"]):
-                continue
-            rate, start = float(clip.get("rate") or 1), float(clip.get("start") or 0)
-            length = float(clip["length"]) if clip.get("length") is not None else (seconds(clip["name"]) - start) / rate
-            end = start + length * rate
-            for a, b in intervals:
-                if b <= start or a >= end:
-                    continue
-                a, b = max(start, a), min(end, b)
-                projected.append([clip["at"] + (end - b if clip.get("reverse") else a - start) / rate,
-                                  clip["at"] + (end - a if clip.get("reverse") else b - start) / rate])
-        intervals = projected
-    return intervals
+    base_lines = [[a, b] for a, b in voice.get("lines", [])]
+    if clips is not None:
+        out = []
+        for clip in clips:
+            if is_voice_clip(clip):
+                out.extend(_clip_voice_intervals(clip, base_lines))
+        return out
+    has_voice_file = A.get("voice") is True or (A.get("voice") is None and (ROOT / "assets/public/agent/full_voice.wav").is_file())
+    out = list(base_lines) if (not A.get("narration") and has_voice_file) else []
+    for clip in A.get("sfx") or []:
+        if is_voice_clip(clip):
+            out.extend(_clip_voice_intervals(clip, base_lines))
+    return out
 
 
 def prepare_timing(apply_choices=True, drop_off=True):
@@ -958,15 +1002,27 @@ def prepare_timing(apply_choices=True, drop_off=True):
     if not timing.get("layers") and not any(timing.get(k) for k in ("speeds", "freezes", "cuts", "gaps", "main", "layerKinds")):
         return
     no_len = {i for i, c in enumerate(A["sfx"]) if c.get("length") is None}
+    voice_sfx = [c for c in A["sfx"] if is_voice_clip(c)]
+    has_legacy_voice = not A.get("narration") and (
+        A.get("voice") is True or (A.get("voice") is None and (ROOT / "assets/public/agent/full_voice.wav").is_file())
+    )
+    voice_clips_payload = None
+    if voice_sfx:
+        voice_clips_payload = [
+            {"from": c["at"],
+             "to": c["at"] + (c["length"] if c.get("length") is not None else
+                               (seconds(c["name"]) - (c.get("start") or 0)) / (c.get("rate") or 1)),
+             "intervals": voice_intervals([c])}
+            for c in voice_sfx
+        ]
+        if has_legacy_voice:
+            legacy_lines = E.get("voice", {}).get("lines", []) if isinstance(E, dict) and isinstance(E.get("voice"), dict) else []
+            if legacy_lines:
+                voice_clips_payload.insert(0, {"from": 0.0, "to": SOURCE_END, "intervals": [[a, b] for a, b in legacy_lines]})
     payload = {"timing": timing, "duration": SOURCE_END, "audio": A,
                "durations": {c["name"]: seconds(c["name"]) for c in A["sfx"] if c.get("length") is None},
                "voiceIntervals": voice_intervals(),
-               "voiceClips": [{"from": c["at"],
-                               "to": c["at"] + (c["length"] if c.get("length") is not None else
-                                                 (seconds(c["name"]) - (c.get("start") or 0)) / (c.get("rate") or 1)),
-                               "intervals": voice_intervals([c])}
-                              for c in A["sfx"] if c.get("_narration") or c["name"] == A.get("narration")]
-                              if A.get("narration") else None}
+               "voiceClips": voice_clips_payload}
     cli = Path(__file__).resolve().parents[2] / "packages/live-studio/src/timing-audio-cli.mjs"
     runner = shutil.which("bun") or shutil.which("node") or "node"
     try:
@@ -1218,7 +1274,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         if b["to"] <= b["from"]:
             continue
         duck_db = float(b["duck"]) if b.get("duck") is not None else 0.0
-        duck = duck_expr(b["from"], b["to"], duck_db) if duck_db and (A.get("narration") or has_voice) else None
+        duck = duck_expr(b["from"], b["to"], duck_db) if duck_db else None
         mid_t = 0.5 * (float(b["from"]) + float(b["to"]))
         rev = resolve_clip_reverb(b.get("reverb"), _cam_source_time(mid_t), spaces, film_reverb)
         add(present(b["name"]), float(b["from"]), float(b["gain"]), float(b.get("start") or 0), float(b["to"] - b["from"]), float(b["fadeIn"]), float(b["fadeOut"]), loop=True, gain_keys=b.get("gainKeys"), processing=b, extra=[*_safe_filters(b.get("filters")), *track_chain(b), *([duck] if duck else []), *([pan_filter(float(b["pan"]))] if b.get("pan") else [])], reverb_spec=rev, spatial_spec=b.get("spatial"))

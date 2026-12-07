@@ -174,7 +174,13 @@ test("a text's own shadow is drawn at its colour, blur and offset in fractions o
         k in o
           ? o[k as string]
           : k === "fillText"
-            ? () => seen.push({ color: o.shadowColor, blur: o.shadowBlur, x: o.shadowOffsetX, y: o.shadowOffsetY })
+            ? () =>
+                seen.push({
+                  color: o.shadowColor,
+                  blur: o.shadowBlur,
+                  x: o.shadowOffsetX,
+                  y: o.shadowOffsetY,
+                })
             : () => {},
       set: (o, k, v) => ((o[k as string] = v), true),
     },
@@ -899,7 +905,10 @@ test("resolveTextItem merges document preset, layout defaults, and preset: null 
     defaults: { color: "#FFEEAA", stroke: { width: 6 } },
     items: [],
   };
-  const merged = resolveTextItem({ from: 0, to: 1, text: "test", stroke: { color: "#111111" } }, doc);
+  const merged = resolveTextItem(
+    { from: 0, to: 1, text: "test", stroke: { color: "#111111" } },
+    doc,
+  );
   expect(merged.kind).toBe("text");
   expect(merged.font).toBe("tahoma");
   expect(merged.weight).toBe(700);
@@ -908,7 +917,10 @@ test("resolveTextItem merges document preset, layout defaults, and preset: null 
   expect(merged.stroke).toEqual({ color: "#111111", width: 6, join: "miter", miterLimit: 4 });
   expect(merged.shadow).toEqual({ color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 });
 
-  const noShadow = resolveTextItem({ from: 0, to: 1, text: "clean", shadow: false, stroke: null }, doc);
+  const noShadow = resolveTextItem(
+    { from: 0, to: 1, text: "clean", shadow: false, stroke: null },
+    doc,
+  );
   expect(noShadow.shadow).toBe(false);
   expect(noShadow.stroke).toBeUndefined();
 
@@ -943,7 +955,10 @@ test("stroke width 0 skips strokeText and preserves fill shadow instead of drawi
   let strokeCalls = 0;
   let fillShadowColor = "";
   const ctx = new Proxy(
-    { lineWidth: 9, measureText: (s: string) => ({ width: s.length * 14 }) } as Record<string, unknown>,
+    { lineWidth: 9, measureText: (s: string) => ({ width: s.length * 14 }) } as Record<
+      string,
+      unknown
+    >,
     {
       get: (o, k) =>
         k in o
@@ -993,11 +1008,7 @@ test("zack-d-films seamlessGap closes 1-frame blank caption gaps cleanly while p
     { measureText: (s: string) => ({ width: s.length * 14 }) } as Record<string, unknown>,
     {
       get: (o, k) =>
-        k in o
-          ? o[k as string]
-          : k === "fillText"
-            ? (s: string) => drawn.push(s)
-            : () => {},
+        k in o ? o[k as string] : k === "fillText" ? (s: string) => drawn.push(s) : () => {},
       set: (o, k, v) => ((o[k as string] = v), true),
     },
   );
@@ -1227,4 +1238,127 @@ test("bridgeSeamlessGaps scans past intervening same-track labels at different p
   expect(bridged[1].to).toBe(2.0);
   expect(bridged[2].to).toBe(1.234);
   expect(bridged[3].to).toBe(1.8);
+});
+
+test("makeTitles highlights the active spoken word in #ffe475 across lines, redraws on word change, and respects overrides and existing runs", async () => {
+  const { DEFAULT_HIGHLIGHT_COLOR, applyWordHighlight } = await import("../src/titles");
+  expect(DEFAULT_HIGHLIGHT_COLOR).toBe("#ffe475");
+
+  const prevDoc = (globalThis as { document?: unknown }).document;
+  const painted: string[] = [];
+  let clearCount = 0;
+  const ctx = {
+    font: "",
+    letterSpacing: "",
+    textBaseline: "",
+    textAlign: "",
+    fillStyle: "",
+    strokeStyle: "",
+    globalAlpha: 1,
+    filter: "none",
+    shadowColor: "",
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    lineWidth: 1,
+    lineJoin: "",
+    lineCap: "",
+    miterLimit: 4,
+    setTransform() {},
+    clearRect() {
+      clearCount++;
+    },
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    strokeText() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    ellipse() {},
+    fillText(s: string) {
+      painted.push(`${this.fillStyle}:${s}`);
+    },
+    measureText(s: string) {
+      return { width: s.length * 12 };
+    },
+  };
+  (globalThis as { document?: unknown }).document = {
+    createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
+    fonts: { load: async () => {}, addEventListener() {} },
+  };
+  try {
+    const doc = {
+      preset: "zack-d-films",
+      items: [
+        {
+          from: 0,
+          to: 2,
+          text: "Why you\ncan't",
+          highlight: [
+            [0.5, 0],
+            [1.0, 1],
+            [1.5, 2],
+          ],
+        },
+      ],
+    };
+    const draw = makeTitles({ autoClear: true, render() {} }, 1080, 1920, { doc });
+
+    draw(doc, 0.2);
+    expect(painted).toEqual(["#FFFFFF:Why you", "#FFFFFF:can't"]);
+
+    painted.length = 0;
+    draw(doc, 0.5);
+    expect(painted).toEqual(["#ffe475:Why", "#FFFFFF: you", "#FFFFFF:can't"]);
+
+    painted.length = 0;
+    draw(doc, 1.0);
+    expect(painted).toEqual(["#FFFFFF:Why ", "#ffe475:you", "#FFFFFF:can't"]);
+
+    painted.length = 0;
+    draw(doc, 1.5);
+    expect(painted).toEqual(["#FFFFFF:Why you", "#ffe475:can't"]);
+
+    const clearsBefore = clearCount;
+    draw(doc, 1.6);
+    expect(clearCount).toBe(clearsBefore);
+
+    const custom = applyWordHighlight(
+      {
+        text: "Bold word",
+        highlightColor: "#ff6b6b",
+        runs: [{ start: 0, end: 4, bold: true }],
+        highlight: [
+          [0, 0],
+          [0.5, 99],
+        ],
+      },
+      0.1,
+    );
+    expect(custom.runs).toEqual([
+      { start: 0, end: 4, bold: true },
+      { start: 0, end: 4, color: "#ff6b6b" },
+    ]);
+    const outOfRange = applyWordHighlight(
+      {
+        text: "Bold word",
+        highlightColor: "#ff6b6b",
+        runs: [{ start: 0, end: 4, bold: true }],
+        highlight: [
+          [0, 0],
+          [0.5, 99],
+        ],
+      },
+      0.6,
+    );
+    expect(outOfRange.runs).toEqual([{ start: 0, end: 4, bold: true }]);
+  } finally {
+    (globalThis as { document?: unknown }).document = prevDoc;
+  }
 });

@@ -20,6 +20,7 @@ import * as THREE from "three";
 import { EASES, lmix } from "./camera";
 import {
   bridgeSeamlessGaps,
+  DEFAULT_HIGHLIGHT_COLOR,
   fontOf,
   FONTS,
   fontsFor,
@@ -79,12 +80,43 @@ const textSeed = (s) => {
 };
 
 const hasTextRuns = (it) => Array.isArray(it?.runs) && it.runs.length > 0;
+export const applyWordHighlight = (it, localT) => {
+  if (!Array.isArray(it?.highlight) || !it.highlight.length || typeof it.text !== "string")
+    return it;
+  let activeWord = -1;
+  let activeAt = -Infinity;
+  for (const cue of it.highlight) {
+    if (!Array.isArray(cue) || cue.length < 2) continue;
+    const [at, word] = cue;
+    if (!Number.isFinite(at) || !Number.isInteger(word)) continue;
+    if (at <= localT && at >= activeAt) {
+      activeAt = at;
+      activeWord = word;
+    }
+  }
+  if (activeWord < 0) return it;
+  const text = it.upper ? it.text.toUpperCase() : it.text;
+  let idx = 0;
+  for (const match of text.matchAll(/\S+/g)) {
+    if (idx === activeWord) {
+      const color =
+        typeof it.highlightColor === "string" && it.highlightColor
+          ? it.highlightColor
+          : DEFAULT_HIGHLIGHT_COLOR;
+      const run = { start: match.index, end: match.index + match[0].length, color };
+      return { ...it, runs: Array.isArray(it.runs) ? [...it.runs, run] : [run] };
+    }
+    idx++;
+  }
+  return it;
+};
 const splitTextByRuns = (s, baseOffset, runs, maxOffset = baseOffset + s.length) => {
   const endOffset = baseOffset + s.length;
   const clampMax = Math.min(endOffset, maxOffset);
   const cuts = new Set([baseOffset, endOffset]);
   for (const r of runs) {
-    if (!r || typeof r.start !== "number" || typeof r.end !== "number" || r.end <= r.start) continue;
+    if (!r || typeof r.start !== "number" || typeof r.end !== "number" || r.end <= r.start)
+      continue;
     const rs = Math.max(baseOffset, Math.min(clampMax, r.start));
     const re = Math.max(baseOffset, Math.min(clampMax, r.end));
     if (re > rs) {
@@ -709,9 +741,11 @@ const onScreen = (g, listOrDoc, t, W, H, camera, tracks, timeAt, cache, extra) =
     effTracks,
   );
   const out = [];
-  resolved.forEach((it, i) => {
-    const ph = phaseOf(it, timeAt ? timeAt(it) : t);
-    if (!ph || it.hidden || effTracks?.[it.track ?? 0]?.hidden) return;
+  resolved.forEach((rawIt, i) => {
+    const localT = timeAt ? timeAt(rawIt) : t;
+    const ph = phaseOf(rawIt, localT);
+    if (!ph || rawIt.hidden || effTracks?.[rawIt.track ?? 0]?.hidden) return;
+    const it = applyWordHighlight(rawIt, localT);
     const m = measure(g, it, W, H, camera, cache, extra);
     if (m) out.push({ it, i, ph, m });
   });
@@ -745,8 +779,12 @@ const visualKey = (now) => {
     const { it, ph, m } = now[n],
       st = it.stroke,
       bg = it.background;
-    const shKey = it.shadow && typeof it.shadow === "object" ? JSON.stringify(it.shadow) : String(it.shadow ?? "");
-    k += `${it.kind ?? "text"}|${it.text ?? ""}|${it.upper ? 1 : 0}|${it.font ?? ""}|${weightOf(it)}|${it.italic ? 1 : 0}|${it.size ?? ""}|${it.line ?? ""}|${it.spacing ?? ""}|${it.align ?? ""}|${it.color ?? ""}|${it.opacity ?? ""}|${it.scale ?? ""}|${it.rotate ?? ""}|${it.w ?? ""}|${it.h ?? ""}|${it.width ?? ""}|${shKey}|${st?.color ?? ""}|${st?.width ?? ""}|${st?.join ?? ""}|${st?.miterLimit ?? ""}|${bg ? `${bg.color ?? ""}:${bg.opacity ?? ""}` : ""}|${slotKey(it.in)}|${slotKey(it.out)}|${ph.in}|${ph.out}|${m.cx}|${m.cy}|${m.w}|${m.h}|${extraFieldsKey(it, KNOWN_ITEM_KEYS)}\n`;
+    const shKey =
+      it.shadow && typeof it.shadow === "object"
+        ? JSON.stringify(it.shadow)
+        : String(it.shadow ?? "");
+    const runsKey = hasTextRuns(it) ? JSON.stringify(it.runs) : "";
+    k += `${it.kind ?? "text"}|${it.text ?? ""}|${it.upper ? 1 : 0}|${it.font ?? ""}|${weightOf(it)}|${it.italic ? 1 : 0}|${it.size ?? ""}|${it.line ?? ""}|${it.spacing ?? ""}|${it.align ?? ""}|${it.color ?? ""}|${runsKey}|${it.opacity ?? ""}|${it.scale ?? ""}|${it.rotate ?? ""}|${it.w ?? ""}|${it.h ?? ""}|${it.width ?? ""}|${shKey}|${st?.color ?? ""}|${st?.width ?? ""}|${st?.join ?? ""}|${st?.miterLimit ?? ""}|${bg ? `${bg.color ?? ""}:${bg.opacity ?? ""}` : ""}|${slotKey(it.in)}|${slotKey(it.out)}|${ph.in}|${ph.out}|${m.cx}|${m.cy}|${m.w}|${m.h}|${extraFieldsKey(it, KNOWN_ITEM_KEYS)}\n`;
   }
   return k;
 };
@@ -760,7 +798,8 @@ const mergeVoices = (base, extra) => {
 export const preloadTitleFonts = (itemsOrDoc, fonts?) => {
   const weights = new Set([400, 700]);
   for (const it of resolveTextItems(itemsOrDoc)) {
-    if (typeof it.weight === "number" && Number.isFinite(it.weight)) weights.add(Math.round(it.weight));
+    if (typeof it.weight === "number" && Number.isFinite(it.weight))
+      weights.add(Math.round(it.weight));
   }
   const list = [...weights];
   return Promise.all(

@@ -145,6 +145,7 @@ export const TEXT_KEYS = [
   "spacing",
   "align",
   "color",
+  "highlightColor",
   "opacity",
   "scale",
   "rotate",
@@ -161,6 +162,7 @@ export const TEXT_KEYS = [
   "timebase",
   "track",
   "text",
+  "highlight",
 ];
 export const TEXT_SLOT_KEYS = ["in", "out"].flatMap((s) =>
   ["fx", "len", "ease", "stagger", "tint", "hold"].map((k) => `${s}.${k}`),

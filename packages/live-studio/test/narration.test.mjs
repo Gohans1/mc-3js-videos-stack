@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { narrationLines, seenSound } from "../src/narration.ts";
+import { narrationLines, seenSound, voiceDuckSpans } from "../src/narration.ts";
 
 const lines = [
   {
@@ -107,4 +107,33 @@ test("clip-level muted hides narration from audible ducking while keeping subtit
   assert.equal(audible.length, 1);
   assert.equal(audible[0].s, 10);
   assert.equal(seenSound(audio).sfx[0].muted, true);
+});
+
+test("voiceDuckSpans ducks under import-voice, dialogue, and voice-role clips while ignoring muted and guide clips", () => {
+  const audio = {
+    narration: "narration",
+    tracks: [
+      { id: "v", role: "voice" },
+      { id: "v-muted", role: "voice", mute: true },
+      { id: "t1" },
+    ],
+    sfx: [
+      { name: "import-voice-1-abc", at: 1, length: 1.5, track: "t1" },
+      { name: "custom-take", at: 4, length: 1, dialogue: true, track: "t1" },
+      { name: "role-take", at: 6.5, start: 0.5, rate: 2, track: "v" },
+      { name: "import-voice-muted", at: 9, length: 2, track: "t1", muted: true },
+      { name: "role-muted", at: 12, length: 2, track: "v-muted" },
+      { name: "import-voice-guide", at: 15, length: 2, track: "t1", guide: true },
+      { name: "whoosh", at: 2, length: 1, track: "t1" },
+    ],
+  };
+  const spans = voiceDuckSpans([], audio, (name) => (name === "role-take" ? 2.5 : 5));
+  assert.deepEqual(
+    spans.map((l) => [l.s, l.e]),
+    [
+      [1, 2.5],
+      [4, 5],
+      [6.5, 7.5],
+    ],
+  );
 });

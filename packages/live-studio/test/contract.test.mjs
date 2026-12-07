@@ -884,7 +884,15 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
           shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
           background: { color: "#142939", opacity: 0.84 },
         },
-        { kind: "text", preset: null, from: 4.0, to: 5.0, text: "MISSING", shadow: false, stroke: null },
+        {
+          kind: "text",
+          preset: null,
+          from: 4.0,
+          to: 5.0,
+          text: "MISSING",
+          shadow: false,
+          stroke: null,
+        },
         { kind: "arrow", from: 4.0, to: 5.0, color: "#ffdc53" },
       ],
     }).success,
@@ -898,7 +906,9 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
   );
   assert.equal(
     TextTimeline.safeParse({
-      items: [{ kind: "text", from: 0, to: 1, text: "un-preset subtitle", font: "dm-sans", size: 78 }],
+      items: [
+        { kind: "text", from: 0, to: 1, text: "un-preset subtitle", font: "dm-sans", size: 78 },
+      ],
     }).success,
     false,
   );
@@ -953,4 +963,48 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
     }).success,
     true,
   );
+});
+
+test("TextTimeline validates word highlight cues and allows highlightColor on zack-d-films", () => {
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "zack-d-films",
+      defaults: { highlightColor: "#ff6b6b" },
+      items: [
+        {
+          from: 0.1,
+          to: 1.2,
+          text: "Why you can't",
+          highlight: [
+            [0.1, 0],
+            [0.4, 1],
+            [0.4, 2],
+          ],
+          highlightColor: "#ffe475",
+        },
+      ],
+    }).success,
+    true,
+  );
+  for (const bad of [
+    { highlight: [[-0.1, 0]] },
+    { highlight: [[0.2, -1]] },
+    { highlight: [[0.2, 1.5]] },
+    {
+      highlight: [
+        [0.5, 0],
+        [0.4, 1],
+      ],
+    },
+    { highlight: [[0.2]] },
+    { highlightColor: "" },
+  ]) {
+    assert.equal(
+      TextTimeline.safeParse({
+        preset: "zack-d-films",
+        items: [{ from: 0, to: 1, text: "Why you", ...bad }],
+      }).success,
+      false,
+    );
+  }
 });

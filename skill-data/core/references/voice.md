@@ -138,6 +138,7 @@ bun run voice:align                          # word timings (whisperX, free) for
 bun run voice:lips                           # lip sync for takes a character says on screen ("by": "steve"); voice:gen runs it itself
 bun run voice:assemble                       # full_voice.wav, voice.lines, one Phrase Brick per take in audio.json
 bun run voice:cues                           # the heard second of every line, word and gap, and the pace
+bun run voice:cues --text                    # editable zack-d-films captions with active-word highlight (#ffe475), mapped to text.json (--no-highlight to omit)
 ```
 
 Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
@@ -148,7 +149,7 @@ To split an already aligned narration, run `voice:assemble --clips` once. Use `b
 
 To align audition WAVs before adding them to `edit.json`, use the interpreter configured in `WHISPERX_PYTHON`. From the repo root, run `<whisperx-python> scripts/voice/words.py --lang en <candidate.wav>`. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
 
-For imported voice clips, align a voice-only mix from heard second 0 with the same worker. It writes `mix.wav.words.json` with `words[].{w,s,e}`. Run `bun run voice:cues --text-from-heard <mix.wav.words.json>` from the film to get caption items mapped to the text layer, with the `zack-d-films` preset on each item. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
+For assembled narration, run `bun run voice:cues --text` from the film to print editable `zack-d-films` caption items with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; pass `--no-highlight` to omit), already mapped to the text layer. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
 
 ## Reading pace
 

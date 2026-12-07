@@ -4,6 +4,7 @@ export interface CaptionCue {
   s: number;
   e: number;
   text: string;
+  words: NarrationWord[];
 }
 
 export function cues(
@@ -19,4 +20,4 @@ export function cues(
   },
 ): CaptionCue[];
 
-export function srt(list: readonly CaptionCue[]): string;
+export function srt(list: readonly Pick<CaptionCue, "s" | "e" | "text">[]): string;

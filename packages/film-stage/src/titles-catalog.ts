@@ -142,6 +142,8 @@ export interface TextSafeArea {
   top?: number;
   bottom?: number;
 }
+export type TextWordHighlight = [at: number, word: number];
+export const DEFAULT_HIGHLIGHT_COLOR = "#ffe475";
 export interface TextStylePreset {
   id: string;
   title: string;
@@ -152,7 +154,7 @@ export const TEXT_PRESETS: readonly TextStylePreset[] = [
   {
     id: "zack-d-films",
     title: "Zack D. Films",
-    tip: "Pixel-matched 9:16 narration captions: Tahoma Bold 75px, 2px black miter outline, tight drop shadow, y=78.4%",
+    tip: "Pixel-matched 9:16 narration captions: Tahoma Bold 75px, 2px black miter outline, tight drop shadow, y=78.4%, active word highlight #ffe475",
     style: {
       kind: "text",
       font: "tahoma",
@@ -165,6 +167,7 @@ export const TEXT_PRESETS: readonly TextStylePreset[] = [
       y: 0.784,
       align: "center",
       color: "#FFFFFF",
+      highlightColor: DEFAULT_HIGHLIGHT_COLOR,
       stroke: { color: "#000000", width: 4, join: "miter", miterLimit: 4 },
       shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
       safeArea: { bottom: 0.18 },
@@ -225,11 +228,7 @@ const mergeStyleLayer = (
             : v;
     } else if (k === "safeArea") {
       out.safeArea =
-        v === false
-          ? false
-          : isObj(v) && isObj(out.safeArea)
-            ? { ...out.safeArea, ...v }
-            : v;
+        v === false ? false : isObj(v) && isObj(out.safeArea) ? { ...out.safeArea, ...v } : v;
     } else if (k === "in" || k === "out") {
       out[k] = v === null || (isObj(v) && v.fx === "none") ? undefined : v;
     } else {
@@ -984,6 +983,9 @@ export const TEXT_ITEM_KEYS = [
   "spacing",
   "align",
   "color",
+  "highlightColor",
+  "highlight",
+  "runs",
   "opacity",
   "scale",
   "rotate",

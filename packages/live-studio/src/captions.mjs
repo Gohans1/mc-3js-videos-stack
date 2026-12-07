@@ -107,6 +107,7 @@ export const cues = (
           ws.map((w) => w.w),
           chars,
         ) ?? ws.map((w) => w.w).join(" "),
+      words: ws.map(({ w, s: wsStart, e: wsEnd }) => ({ w, s: wsStart, e: wsEnd })),
     };
   });
 };

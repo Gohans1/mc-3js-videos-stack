@@ -1208,6 +1208,7 @@ const TextStyleFields = {
   spacing: z.number().finite().optional(),
   align: z.enum(["left", "center", "right"]).optional(),
   color: z.string().min(1).optional(),
+  highlightColor: z.string().min(1).optional(),
   opacity: unit.optional(),
   scale: z.number().positive().optional(),
   rotate: z.number().finite().optional(),
@@ -1231,6 +1232,7 @@ const TextRun = z
     size: z.number().positive().optional(),
   })
   .refine((r: any) => r.end > r.start, "run end must follow start");
+const TextHighlightCue = z.tuple([secs, z.number().int().nonnegative()]);
 const TextItem = z
   .looseObject({
     ...TextStyleFields,
@@ -1239,9 +1241,21 @@ const TextItem = z
     timebase: OverlayTimebase.optional(),
     track: z.number().int().nonnegative().optional(),
     text: z.string().optional(),
+    highlight: z.array(TextHighlightCue).optional(),
   })
   .refine((it: any) => it.to > it.from, "to must come after from")
   .superRefine((it: any, ctx) => {
+    if (Array.isArray(it.highlight)) {
+      for (let i = 1; i < it.highlight.length; i++) {
+        if (it.highlight[i][0] < it.highlight[i - 1][0]) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["highlight", i, 0],
+            message: "highlight times must be in non-decreasing order",
+          });
+        }
+      }
+    }
     if (it.runs !== undefined) {
       const parsed = z.array(TextRun).safeParse(it.runs);
       if (!parsed.success) {

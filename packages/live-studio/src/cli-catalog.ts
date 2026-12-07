@@ -728,7 +728,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "scopes",
         summary:
           "Measure headless waveform (luma/yc), parade (rgb/yuv), histogram, vectorscope (YUV/HLS), tonal zones, clipping grid, or multi-frame consistency (standalone outside a film dir).",
-        args: [{ key: "path", label: "Image, video path, or 'consistency'", type: "string", required: true }],
+        args: [
+          {
+            key: "path",
+            label: "Image, video path, or 'consistency'",
+            type: "string",
+            required: true,
+          },
+        ],
         flags: [
           { key: "--at", flag: "--at", label: "Video timestamp (s)", type: "number" },
           { key: "--crop", flag: "--crop", label: "Crop x,y,w,h", type: "string" },
@@ -763,24 +770,22 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         "perf",
         "jobs",
         "export",
-      ].map(
-        (domain): CliSubcommand => ({
-          id: domain,
-          inheritFlags: true,
-          label: domain,
-          summary: `Run ${domain}.* domain actions (use bun run film commands ${domain} for actions).`,
-          args: [
-            { key: "action", label: "Action", type: "string", required: true },
-            {
-              key: "params",
-              label: "Params (JSON or key=value)",
-              type: "string",
-              multi: true,
-              passthrough: true,
-            },
-          ],
-        }),
-      ),
+      ].map((domain): CliSubcommand => ({
+        id: domain,
+        inheritFlags: true,
+        label: domain,
+        summary: `Run ${domain}.* domain actions (use bun run film commands ${domain} for actions).`,
+        args: [
+          { key: "action", label: "Action", type: "string", required: true },
+          {
+            key: "params",
+            label: "Params (JSON or key=value)",
+            type: "string",
+            multi: true,
+            passthrough: true,
+          },
+        ],
+      })),
     ],
     meta: { effect: "write", cost: "free", speed: "instant", cancellable: false, helpMode: "flag" },
   },
@@ -2454,11 +2459,26 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         tier: "common",
       },
       {
+        key: "--text",
+        flag: "--text",
+        label: "Editable Captions from Assembled Narration",
+        type: "boolean",
+        tier: "common",
+        hint: "Print editable zack-d-films caption items with word-by-word highlight from assembled narration, mapped to the text timeline.",
+      },
+      {
         key: "--text-from-heard",
         flag: "--text-from-heard",
         label: "Aligned Words from Heard Mix",
         type: "string",
-        hint: "Path to .wav.words.json aligned from a voice-only mix starting at film second 0. Prints caption items as JSON.",
+        hint: "Path to .wav.words.json aligned from a voice-only mix starting at film second 0. Prints caption items with word-by-word highlight as JSON.",
+      },
+      {
+        key: "--no-highlight",
+        flag: "--no-highlight",
+        label: "Omit Active-Word Highlight",
+        type: "boolean",
+        hint: "With --text or --text-from-heard, omit per-word highlight cues.",
       },
     ],
     meta: {

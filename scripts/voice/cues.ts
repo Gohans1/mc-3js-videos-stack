@@ -305,7 +305,66 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
   };
 };
 
-function textFromHeard(film: string, path: string) {
+const buildWordHighlight = (words: readonly NarrationWord[]): [number, number][] => {
+  const out: [number, number][] = [];
+  let wordIdx = 0;
+  for (const entry of words) {
+    const tokens = entry.w.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) continue;
+    if (tokens.length === 1) {
+      out.push([entry.s, wordIdx]);
+    } else {
+      const span = Math.max(0, entry.e - entry.s);
+      for (let k = 0; k < tokens.length; k++) {
+        out.push([r3(entry.s + (span * k) / tokens.length), wordIdx + k]);
+      }
+    }
+    wordIdx += tokens.length;
+  }
+  return out;
+};
+
+function textClockFor(film: string) {
+  const edit = jsonFile(join(film, "src/edit.json"), film);
+  if (!Number.isFinite(edit?.end) || edit.end <= 0)
+    throw new Error("Set the film end in src/edit.json before exporting caption items.");
+  const conf = jsonFile(join(film, "package.json"), film)?.["live-studio"] ?? {};
+  const timingPath = conf.timingTimeline
+    ? assertInsideDir(film, conf.timingTimeline, "Timing timeline")
+    : null;
+  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {};
+  const sourceEnd = warp(edit.voice?.warp ?? [], edit.end, 0, 1);
+  return compileLayerTiming(timing, sourceEnd, "text");
+}
+
+function captionsToTextTimeline(
+  lines: readonly { words: readonly NarrationWord[]; until?: number }[],
+  clock: ReturnType<typeof compileLayerTiming>,
+  highlight: boolean,
+) {
+  const items = subtitleCues(lines, undefined, {
+    maxWords: 4,
+    maxPause: MIN_NARRATION_GAP,
+    min: 0.12,
+    gap: 0,
+  }).map(({ s, e, text, words }) => {
+    const item: Record<string, unknown> = {
+      kind: "text",
+      preset: DEFAULT_TEXT_PRESET,
+      from: s,
+      to: e,
+      text,
+    };
+    if (highlight) {
+      const cues = buildWordHighlight(words);
+      if (cues.length) item.highlight = cues;
+    }
+    return item;
+  });
+  return TextTimeline.parse(mapTimeline("text", { items }, clock, true));
+}
+
+function textFromHeard(film: string, path: string, highlight = true) {
   const words: NarrationWord[] = jsonFile(resolve(path), film)?.words;
   if (!Array.isArray(words) || !words.length)
     throw new Error("Expected a sidecar with words[].{w,s,e}");
@@ -324,29 +383,31 @@ function textFromHeard(film: string, path: string) {
       );
     }
   }
-  const edit = jsonFile(join(film, "src/edit.json"), film);
-  if (!Number.isFinite(edit?.end) || edit.end <= 0)
-    throw new Error("Set the film end in src/edit.json before exporting caption items.");
-  const conf = jsonFile(join(film, "package.json"), film)?.["live-studio"] ?? {};
-  const timingPath = conf.timingTimeline
-    ? assertInsideDir(film, conf.timingTimeline, "Timing timeline")
-    : null;
-  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {};
-  const sourceEnd = warp(edit.voice?.warp ?? [], edit.end, 0, 1);
-  const clock = compileLayerTiming(timing, sourceEnd, "text");
+  const clock = textClockFor(film);
   const latestWordEnd = words.reduce((end, word) => Math.max(end, word.e), 0);
   if (latestWordEnd > clock.duration + 0.001) {
     throw new Error(
       `Heard words end at ${latestWordEnd}s, beyond the text timeline's ${r3(clock.duration)}s. Check the source mix and text linkage.`,
     );
   }
-  const items = subtitleCues([{ words, until: clock.duration }], undefined, {
-    maxWords: 4,
-    maxPause: MIN_NARRATION_GAP,
-    min: 0.12,
-    gap: 0,
-  }).map(({ s, e, text }) => ({ kind: "text", preset: DEFAULT_TEXT_PRESET, from: s, to: e, text }));
-  return TextTimeline.parse(mapTimeline("text", { items }, clock, true));
+  return captionsToTextTimeline([{ words, until: clock.duration }], clock, highlight);
+}
+
+function textFromAssembled(film: string, highlight = true) {
+  const cues = buildVoiceCues(film);
+  const wordLines = cues.lines.filter((l) => l.words.length > 0);
+  if (!wordLines.length) {
+    throw new Error(
+      cues.audioFault ??
+        "no timed assembled narration words. Run voice:align and voice:assemble, or use --text-from-heard <mix.wav.words.json>.",
+    );
+  }
+  const clock = textClockFor(film);
+  return captionsToTextTimeline(
+    wordLines.map((l) => ({ words: l.words, until: clock.duration })),
+    clock,
+    highlight,
+  );
 }
 
 const HELP = `The heard second of every narration line, word and silent gap, after the Phrase Bricks in src/timeline/audio.json
@@ -354,21 +415,42 @@ and the Speed, Freeze and Cuts in src/timeline/timing.json: where to put a cut, 
 the film.
   bun run voice:cues          [NN] start -> end | text, then GAP lines
   bun run voice:cues --json   the same with every word's seconds
-  bun run voice:cues --text-from-heard <mix.wav.words.json>
-      Print editable caption items with the zack-d-films preset, mapped to the text timeline.
+  bun run voice:cues --text [--no-highlight]
+      Print editable caption items from assembled narration with the zack-d-films preset and active-word highlight (#ffe475), mapped to the text timeline.
+  bun run voice:cues --text-from-heard <mix.wav.words.json> [--no-highlight]
+      Print editable caption items with the zack-d-films preset and active-word highlight (#ffe475), mapped to the text timeline.
       Use words[].{w,s,e} from an aligned voice-only mix starting at film second 0.
-      This prints JSON. Merge the items into the current text document with collab read/write text.`;
+      Both caption flags print JSON. Merge the items into the current text document with collab read/write text.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const args = cliArgs(HELP, ["--json", "--text-from-heard <words.json>"], 0);
+  const args = cliArgs(
+    HELP,
+    ["--json", "--text", "--text-from-heard <words.json>", "--no-highlight"],
+    0,
+  );
   envTypos(["LIVE_PROJECT"]);
+  const textMode = args.includes("--text");
   const captionArg = args.indexOf("--text-from-heard");
-  const film = needFilm(process.env.LIVE_PROJECT, { warnProtected: captionArg < 0 });
+  const highlight = !args.includes("--no-highlight");
+  if (textMode && captionArg >= 0) {
+    console.error("Choose either --text or --text-from-heard, not both.");
+    process.exit(2);
+  }
+  const film = needFilm(process.env.LIVE_PROJECT, { warnProtected: !textMode && captionArg < 0 });
   if (captionArg >= 0) {
     try {
-      console.log(JSON.stringify(textFromHeard(film, args[captionArg + 1]!), null, 2));
+      console.log(JSON.stringify(textFromHeard(film, args[captionArg + 1]!, highlight), null, 2));
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+  if (textMode) {
+    try {
+      console.log(JSON.stringify(textFromAssembled(film, highlight), null, 2));
     } catch (e) {
       console.error((e as Error).message);
       process.exit(1);

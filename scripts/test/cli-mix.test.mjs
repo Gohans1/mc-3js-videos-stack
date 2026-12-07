@@ -1680,3 +1680,72 @@ test("per-clip muted silences only disabled clips on the same track and rejects 
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /muted must be boolean/);
 });
+
+test("beds[].duck automatically ducks under import-voice, dialogue, and voice-role clips without manual gainKeys", (t) => {
+  const dir = setupFilm(t, "mix-duck-import-voice-", {
+    edit: { end: 8, voice: { lines: [], warp: [] } },
+    audio: {
+      narration: "narration",
+      voice: false,
+      tracks: [
+        { id: "t1", name: "Imported" },
+        { id: "vrole", name: "Voice", role: "voice" },
+      ],
+      beds: [{ name: "bed", from: 0, to: 8, gain: 0, fadeIn: 0, fadeOut: 0, duck: 12 }],
+      sfx: [
+        {
+          name: "import-voice-1-aabbcc",
+          at: 1,
+          length: 1.5,
+          gain: -90,
+          track: "t1",
+        },
+        {
+          name: "custom-dialogue",
+          at: 4.5,
+          length: 1,
+          gain: -90,
+          dialogue: true,
+          track: "t1",
+        },
+        {
+          name: "ref-guide",
+          at: 6.5,
+          length: 1,
+          gain: -90,
+          guide: true,
+          track: "vrole",
+        },
+      ],
+    },
+  });
+  makeWav(join(dir, "sound/sfx/bed.wav"), { dur: 8, freq: 300 });
+  makeWav(join(dir, "sound/sfx/import-voice-1-aabbcc.wav"), { dur: 2, silence: true });
+  makeWav(join(dir, "sound/sfx/custom-dialogue.wav"), { dur: 2, silence: true });
+  makeWav(join(dir, "sound/sfx/ref-guide.wav"), { dur: 2, silence: true });
+
+  const mixed = runMix(dir, ["--raw", "sound/out.wav"]);
+  assert.equal(mixed.status, 0, mixed.stderr);
+  const samples = readSamples(join(dir, "sound/out.wav"));
+  const fullBefore = sliceRms(samples, 0.1, 0.4);
+  const duckedImport = sliceRms(samples, 1.4, 2.1);
+  const recoveredMid = sliceRms(samples, 3.6, 3.9);
+  const duckedDialogue = sliceRms(samples, 4.8, 5.2);
+  const guideUnducked = sliceRms(samples, 6.7, 7.2);
+  assert.ok(
+    duckedImport < fullBefore * 0.35,
+    `expected import-voice ducking: full=${fullBefore}, ducked=${duckedImport}`,
+  );
+  assert.ok(
+    recoveredMid > duckedImport * 2.5,
+    `expected bed recovery between clips: mid=${recoveredMid}, ducked=${duckedImport}`,
+  );
+  assert.ok(
+    duckedDialogue < fullBefore * 0.35,
+    `expected dialogue ducking: full=${fullBefore}, ducked=${duckedDialogue}`,
+  );
+  assert.ok(
+    guideUnducked > fullBefore * 0.85,
+    `guide clip must not duck bed: full=${fullBefore}, guide=${guideUnducked}`,
+  );
+});

@@ -244,10 +244,8 @@ const mapSoundClip = (clip, list, clock, inverse, durations) => {
     }));
   if (c.beats)
     c.beats = c.beats.map((t, i) => restore(a + t, oldFrom + original?.beats?.[i]) - from);
-  if (c.fadeIn !== undefined)
-    c.fadeIn = restore(a + c.fadeIn, oldFrom + original?.fadeIn) - from;
-  if (c.fadeOut !== undefined)
-    c.fadeOut = to - restore(b - c.fadeOut, oldTo - original?.fadeOut);
+  if (c.fadeIn !== undefined) c.fadeIn = restore(a + c.fadeIn, oldFrom + original?.fadeIn) - from;
+  if (c.fadeOut !== undefined) c.fadeOut = to - restore(b - c.fadeOut, oldTo - original?.fadeOut);
   if (list === "beds") {
     c.from = from;
     c.to = to;
@@ -407,6 +405,13 @@ export const mapTimeline = (
           item.in.len = span.torn ? item.in.len : forward(a + item.in.len, "after") - item.from;
         if (item.out?.len !== undefined)
           item.out.len = span.torn ? item.out.len : item.to - forward(b - item.out.len, "after");
+        if (Array.isArray(item.highlight)) {
+          const shift = item.from - a;
+          item.highlight = item.highlight.map(([at, word]) => [
+            span.torn ? at + shift : forward(at, "after"),
+            word,
+          ]);
+        }
         item.__timing = { source: structuredClone(data.items[index]) };
         continue;
       }
@@ -446,6 +451,25 @@ export const mapTimeline = (
             ? original.out.len
             : item.to - restore(b - item.out.len, original?.to - original?.out?.len, "after");
       }
+      if (Array.isArray(item.highlight)) {
+        const origHighlights = Array.isArray(original?.highlight) ? original.highlight : null;
+        item.highlight = item.highlight.map(([at, word], hi) => {
+          const origEntry = origHighlights?.[hi];
+          const origAt = Array.isArray(origEntry) ? origEntry[0] : NaN;
+          const origMapped = Number.isFinite(origAt)
+            ? origSpan?.torn
+              ? origAt + (origSpan.from - original.from)
+              : forward(origAt, "after")
+            : NaN;
+          const mappedAt =
+            Number.isFinite(origMapped) &&
+            Math.abs(at - origMapped) < 1e-9 &&
+            (!origSpan?.torn || item.from === original.from)
+              ? origAt
+              : restore(at, origAt, "after");
+          return [mappedAt, word];
+        });
+      }
       const input = data.items[index];
       const check = item.to > item.from ? overlaySpan(clock, basis, item.from, item.to) : null;
       const mismatch =
@@ -461,12 +485,22 @@ export const mapTimeline = (
           Math.abs(
             (check.torn ? item.out.len : check.to - forward(item.to - item.out.len, "after")) -
               input.out.len,
-          ) > 1e-7);
+          ) > 1e-7) ||
+        (Array.isArray(input.highlight) &&
+          input.highlight.some(([at], hi) => {
+            const mapped = item.highlight?.[hi]?.[0];
+            if (!Number.isFinite(mapped)) return true;
+            const roundTrip = check.torn
+              ? mapped + (check.from - item.from)
+              : forward(mapped, "after");
+            return Math.abs(roundTrip - at) > 1e-7;
+          }));
       if (b > a && mismatch) {
         item.from = a;
         item.to = b;
         if (input.in) item.in = structuredClone(input.in);
         if (input.out) item.out = structuredClone(input.out);
+        if (Array.isArray(input.highlight)) item.highlight = structuredClone(input.highlight);
         item.timebase = structuredClone(clock.timebase);
       }
       delete item.__timing;

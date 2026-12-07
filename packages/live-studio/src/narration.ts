@@ -23,8 +23,10 @@ export interface NarrationAudio {
     reverse?: boolean;
     track?: string;
     muted?: boolean;
+    dialogue?: boolean;
+    guide?: boolean;
   }[];
-  tracks?: { id: string; mute?: boolean }[];
+  tracks?: { id: string; mute?: boolean; role?: string }[];
 }
 
 export const narrationClipLength = (
@@ -66,6 +68,40 @@ export const narrationLines = (
         .sort((a, b) => a.s - b.s);
       const [s, e] = range(line.s, line.e);
       out.push({ text: words.length ? words.map((w) => w.w).join(" ") : line.text, s, e, words });
+    }
+  }
+  return out.sort((a, b) => a.s - b.s);
+};
+
+export const voiceDuckSpans = (
+  lines: NarrationLine[],
+  audio: NarrationAudio | null | undefined,
+  durationOf: (name: string) => number,
+  isVoiceAsset?: (name: string) => boolean,
+): NarrationLine[] => {
+  if (!audio) return lines;
+  const muted = new Set((audio.tracks ?? []).filter((t) => t.mute).map((t) => t.id));
+  const voiceTracks = new Set(
+    (audio.tracks ?? []).filter((t) => t.role === "voice").map((t) => t.id),
+  );
+  const out: NarrationLine[] = audio.narration ? [] : [...lines];
+  for (const clip of audio.sfx) {
+    if (clip.muted || clip.guide || muted.has(clip.track ?? "")) continue;
+    const isNarr = Boolean(audio.narration && clip.name === audio.narration);
+    const isVoice =
+      isNarr ||
+      clip.dialogue === true ||
+      voiceTracks.has(clip.track ?? "") ||
+      clip.name.startsWith("import-voice-") ||
+      Boolean(isVoiceAsset?.(clip.name));
+    if (!isVoice) continue;
+    const duration = durationOf(clip.name);
+    const length = narrationClipLength(clip, duration);
+    if (length <= 0 || !Number.isFinite(length)) continue;
+    if (isNarr && lines.length > 0) {
+      out.push(...narrationLines(lines, { ...audio, sfx: [clip] }, duration, true));
+    } else {
+      out.push({ text: "", s: clip.at, e: clip.at + length, words: [] });
     }
   }
   return out.sort((a, b) => a.s - b.s);

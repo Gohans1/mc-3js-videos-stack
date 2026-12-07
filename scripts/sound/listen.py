@@ -374,8 +374,7 @@ def stems(folder, source_bindings=None):
     sfx = [c for s in mix.A["sfx"] if (c := mix.chosen(s))]
 
     def spoken_clip(s):
-        track = mix.TRACKS.get(s.get("track")) if isinstance(s.get("track"), str) else None
-        return bool(s.get("_narration") or (narr and s.get("name") == narr) or (track and track.get("role") == "voice"))
+        return mix.is_voice_clip(s)
     voice, rest = folder / "voice.wav", folder / "rest.wav"
     with (folder / "build.log").open("w+", encoding="utf8", errors="replace") as log:
         sys.stdout.flush(), sys.stderr.flush()

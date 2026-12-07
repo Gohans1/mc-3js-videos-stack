@@ -87,11 +87,84 @@ test("voice:cues exports editable captions on the registered text clock from hea
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), {
     items: [
+      {
+        kind: "text",
+        preset: "zack-d-films",
+        text: "Look here.",
+        from: 1,
+        to: 1.6,
+        highlight: [
+          [1, 0],
+          [1.36, 1],
+        ],
+      },
+      {
+        kind: "text",
+        preset: "zack-d-films",
+        text: "Over there.",
+        from: 2.2,
+        to: 2.8,
+        highlight: [
+          [2.2, 0],
+          [2.5, 1],
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "src/timeline/text.json"), "utf8")), original);
+
+  const plain = runCli(["--text-from-heard", "voice/mix.wav.words.json", "--no-highlight"], dir);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.deepEqual(JSON.parse(plain.stdout), {
+    items: [
       { kind: "text", preset: "zack-d-films", text: "Look here.", from: 1, to: 1.6 },
       { kind: "text", preset: "zack-d-films", text: "Over there.", from: 2.2, to: 2.8 },
     ],
   });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "src/timeline/text.json"), "utf8")), original);
+});
+
+test("voice:cues --text exports highlighted captions directly from assembled narration and splits multi-token words", (t) => {
+  const { dir, put } = makeFilm(t, "text-from-assembled");
+  put("package.json", { "live-studio": { soundSources: { narr: "sound/narr.wav" } } });
+  writeFileSync(join(dir, "sound/narr.wav"), makeWav(6));
+  put("src/edit.json", { end: 6, takes: [], voice: { lines: [] } });
+  put("src/timeline/audio.json", {
+    narration: "narr",
+    beds: [],
+    sfx: [{ name: "narr", at: 0, length: 6, gain: 0 }],
+  });
+  put("renders/live/voice_map.json", {
+    lines: [
+      {
+        s: 0.2,
+        e: 1.1,
+        text: "Ice cream melts.",
+        words: [
+          { w: "Ice cream", s: 0.2, e: 0.6 },
+          { w: "melts.", s: 0.8, e: 1.1 },
+        ],
+      },
+    ],
+  });
+
+  const result = runCli(["--text"], dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    items: [
+      {
+        kind: "text",
+        preset: "zack-d-films",
+        text: "Ice cream melts.",
+        from: 0.2,
+        to: 1.1,
+        highlight: [
+          [0.2, 0],
+          [0.4, 1],
+          [0.8, 2],
+        ],
+      },
+    ],
+  });
 });
 
 test("voice:cues keeps coincident words together and leaves pauses between captions", (t) => {

@@ -18,6 +18,7 @@ import {
 } from "../src/shutter";
 import { renderCutTimes, timingClock } from "../src/timing-state.mjs";
 import { makeAccumulator } from "./accum";
+import { encodeChunkFrames } from "./encode";
 import { canvas as glCanvas, checkLog, config, done, log, post, still } from "./lab";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
@@ -442,36 +443,42 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     void post("/alive", String(f)).catch((error) => console.warn(error));
   };
   const encode = async (first, last, bitrate) => {
-    const output = new Output({
-      format: new Mp4OutputFormat({ fastStart: "in-memory" }),
-      target: new BufferTarget(),
-    });
-    const source = new VideoSampleSource({
-      codec: "avc",
+    const { buffer } = await encodeChunkFrames({
+      first,
+      last,
+      fps: FPS,
       bitrate,
-      hardwareAcceleration: "prefer-hardware",
       keyFrameInterval: cfg.clip.keyFrameInterval,
+      draw: (f) => draw(f, cfg.clip.samples),
+      createSample: (pic, opts) => new VideoSample(pic, opts),
+      createPipeline: ({ bitrate: rate, keyFrameInterval, hardwareAcceleration }) => {
+        const output = new Output({
+          format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+          target: new BufferTarget(),
+        });
+        const source = new VideoSampleSource({
+          codec: "avc",
+          bitrate: rate,
+          hardwareAcceleration,
+          keyFrameInterval,
+        });
+        output.addVideoTrack(source, { frameRate: FPS });
+        return {
+          start: () => output.start(),
+          add: (sample) => source.add(sample),
+          finalize: async () => {
+            await output.finalize();
+            return output.target.buffer;
+          },
+        };
+      },
+      onFrameDone: (f, elapsedMs) => {
+        cost.add(f / FPS, elapsedMs, drawn);
+        alive(f);
+      },
+      onWarn: (message) => log(message),
     });
-    output.addVideoTrack(source, { frameRate: FPS });
-    await output.start();
-    let mark = performance.now();
-    const pendingAdds: Promise<void>[] = [];
-    for (let f = first; f <= last; f++) {
-      const pic = await draw(f, cfg.clip.samples);
-      if (pendingAdds.length >= 3) await pendingAdds.shift();
-      const sample = new VideoSample(pic, {
-        timestamp: (f - first) / FPS,
-        duration: 1 / FPS,
-      });
-      pendingAdds.push(source.add(sample).finally(() => sample.close()));
-      const now = performance.now();
-      cost.add(f / FPS, now - mark, drawn);
-      mark = now;
-      alive(f);
-    }
-    await Promise.all(pendingAdds);
-    await output.finalize();
-    return output.target.buffer;
+    return buffer;
   };
   const encodeTo = async (path, name, first, last) => {
     try {
@@ -479,7 +486,11 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       return true;
     } catch (error) {
       const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;
-      await log(`ERROR ${name} (frames ${first}-${last}, ${range}): ${error?.stack ?? error}`);
+      const detail =
+        error instanceof Error
+          ? `${error.name}: ${error.message}${error.stack && !error.stack.includes(error.message) ? `\n${error.stack}` : ""}`
+          : String(error);
+      await log(`ERROR ${name} (frames ${first}-${last}, ${range}): ${detail}`);
       return false;
     }
   };

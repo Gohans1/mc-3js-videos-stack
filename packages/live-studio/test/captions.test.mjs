@@ -63,6 +63,15 @@ test("a short caption stays 5/6 s to be read, but leaves two frames before the n
 test("times go through the voice edit, so captions follow the voice as it is heard", () => {
   const c = cues([line("He opens his eyes.", 4, 0.5)], (s) => s + 10);
   assert.equal(c[0].s, 14);
+  assert.deepEqual(
+    c[0].words.map((w) => [w.w, w.s]),
+    [
+      ["He", 14],
+      ["opens", 14.5],
+      ["his", 15],
+      ["eyes.", 15.5],
+    ],
+  );
 });
 
 test("SubRip: numbered from 1, hours and a comma before the milliseconds, a blank line between captions", () => {
