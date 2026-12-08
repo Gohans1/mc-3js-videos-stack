@@ -11,6 +11,11 @@
 - t giao cho m toàn quyền repo
 - Research nếu cần và nhớ verify kĩ. 
 
+# Phong cách
+
+- Từ 2026-12-08 phim mới làm chân thực bằng templates/real-film, mốc tối thiểu là kênh Pastifact (nhìn như đời thật, không hoạt hình, không voxel).
+- Minecraft chỉ còn để bảo trì phim cũ.
+
 # Bản đồ
 
 | Đường dẫn                               | Nội dung                                                                                                        |
@@ -28,9 +33,11 @@
 | packages/mc-actor                       | Player, feet, mob, carry.                                                                                       |
 | packages/mc-assets                      | Pack, placed, screen, ink, variants.                                                                            |
 | packages/clip-catalog                   | Kho mocap.                                                                                                      |
+| packages/real-actor                     | Người thật cho real-film: nạp nhân vật, đổi anim UAL/Mixamo sang khung xương, bản ma nơ canh.                   |
 | templates/film                          | Phim mẫu kèm CAPABILITIES.md (bản đồ đầy đủ package exports, acting, VFX, CLI và skills); bun run new-film.    |
+| templates/real-film                     | Phim mẫu chân thực (HDRI, model GLB, PBR), không dùng vault Minecraft; bun run new-film <tên> --template real-film. |
 | films/                                  | Phim thật.                                                                                                      |
-| scripts/                                | Voice, sound, find, asset, review (reference, scenes, qc), media (công cụ local: bun run media list), vault.    |
+| scripts/                                | Voice, sound, find, asset, real-asset (model/HDRI/texture thật kèm sổ license), real-cast (đúc người MakeHuman qua Blender), review, media, vault. |
 | INSTALL.md                              | Cài đặt, kho, giấy phép.                                                                                        |
 
 ## Live-studio:lite

@@ -2,9 +2,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseFileJson } from "./src/file-json.ts";
 import { buildCliInvocation, CLI_COMMANDS } from "./src/cli-catalog.ts";
 import { cliArgs } from "./src/cli.mjs";
+import { parseFileJson } from "./src/file-json.ts";
 
 /** @type {[string, Record<string, string>][]} */
 const GROUPS = [
@@ -23,8 +23,7 @@ const GROUPS = [
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
-      film:
-        "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
+      film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
       collab:
         "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
       history:
@@ -37,6 +36,10 @@ const GROUPS = [
         "incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
       asset:
         "pick/unpick pack blocks & items, preview 3D models beside Steve, place/edit 2D lanes & placed objects, or copy Global props to src/props/",
+      "real-asset":
+        "photoreal assets: search/info/get Poly Haven models, HDRIs, textures, ambientCG materials/decals and CC Sketchfab GLBs into assets/public with SOURCES.json; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real), shelf searches it offline, get copies from it; credits prints attributions",
+      "real-cast":
+        "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list shows them all",
     },
   ],
   [
@@ -53,7 +56,8 @@ const GROUPS = [
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
       "voice:assemble": "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
-      "voice:cues": "heard narration times and gaps (--json for words); --text-from-heard exports editable caption items",
+      "voice:cues":
+        "heard narration times and gaps (--json for words); --text-from-heard exports editable caption items",
     },
   ],
   [
@@ -102,7 +106,7 @@ const GROUPS = [
     "Set up",
     {
       "new-film":
-        "create from the 9:16 technique template, install dependencies, link vault and build picks: bun run new-film <name> [port] [--ratio 16:9]; prepared vault required",
+        "create from the 9:16 technique template, install dependencies, link vault and build picks: bun run new-film <name> [port] [--ratio 16:9]; prepared vault required. --template real-film makes a photoreal starter with no vault (assets via bun run real-asset)",
       setup:
         "a new machine in one go: bun install, setup:vault, link (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault zips)",
       "pack:vault":
@@ -316,15 +320,34 @@ if (film) {
     timingTimeline: "speed ramps, freezes, velocity",
     markersTimeline: "point and range markers",
   };
+  const photoreal = conf.template === "real-film";
   const files = [
-    [
-      "CAPABILITIES.md",
-      "full atlas of package exports (film-stage, film-kit, mc-actor, mc-assets, live-studio), shaders, physics and skills (shared: ../../templates/film/CAPABILITIES.md)",
-    ],
-    [
-      "src/scene.ts",
-      "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",
-    ],
+    ...(photoreal
+      ? [
+          ["src/scene.ts", "the film's code: buildScene, draw(t)"],
+          [
+            "src/world.ts",
+            "the set: loadModel, standModel (any GLB to real height on y=0), loadHdriLightingAndBackdrop, and a person acting a clip (real-actor/person: loadPerson, loadMotions, actOut; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
+          ],
+          [
+            "src/lookdev.ts",
+            "renderer, sun rig and post pipeline; the lights.json ambient value is the HDRI light strength",
+          ],
+          [
+            "assets/public/",
+            "downloaded models, HDRIs and textures, each folder with its SOURCES.json license ledger (bun run real-asset); cast/ holds 6 Rocketbox people (MIT, the template lead is Male_Adult_08) and 10 MakeHuman ones (CC0); bun run real-cast for more, motion/ual1 46 CC0 clips",
+          ],
+        ]
+      : [
+          [
+            "CAPABILITIES.md",
+            "full atlas of package exports (film-stage, film-kit, mc-actor, mc-assets, live-studio), shaders, physics and skills (shared: ../../templates/film/CAPABILITIES.md)",
+          ],
+          [
+            "src/scene.ts",
+            "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",
+          ],
+        ]),
     ["src/edit.json", "narration takes and script, voice warp, beats, the film's own settings"],
     ...Object.entries(what).flatMap(([k, about]) => (conf[k] ? [[conf[k], about]] : [])),
     [
@@ -335,8 +358,12 @@ if (film) {
       f,
       `${name}: keyed rows (moves, poses, placed objects, values over time)`,
     ]),
-    ["pack/picks.json", "cherry-picked mod/RP blocks & items for assets/public/picked.zip"],
-    ["src/props/", "custom TypeScript/GLB props for this film"],
+    ...(photoreal
+      ? []
+      : [
+          ["pack/picks.json", "cherry-picked mod/RP blocks & items for assets/public/picked.zip"],
+          ["src/props/", "custom TypeScript/GLB props for this film"],
+        ]),
     ["renders/", "what render, sheet, framecheck write"],
     ["notes/", "the creator's notes (read them with bun run notes)"],
     [

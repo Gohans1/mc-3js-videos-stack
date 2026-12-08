@@ -15,8 +15,9 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 + Nhân vật, biểu cảm, hành động, tư thế
 ## Assets & set
 - đồ vật, môi trường, bối cảnh, bố cục, địa hình,quang cảnh, thời tiết, thời điểm, thời gian, sự vật, công trình, kiến trúc, hiệu ứng, dụng cụ, phương tiện, âm thanh, tiếng động, sfx, etc... Tất tần tật những gì mà khán giả có thể thấy và cảm nhận trên màn hình
-- Toàn bộ phải là vanilla minecraft(thường đã có code sẵn) rồi mới đến custom assets feel & vibe & texture & look like & etc...  Minecraft.
-- Người xem phải cảm nhận được giống y hệt 93-97% minecraft
+- Phim mới (templates/real-film) phải trông như đời thật (mốc tối thiểu: kênh Pastifact), không hoạt hình, không voxel. Ưu tiên asset thật có sẵn miễn phí (bun run real-asset) rồi mới tự làm.
+- Phim Minecraft cũ chỉ bảo trì, giữ nguyên phong cách Minecraft của chính phim đó.
+- Người lớn xem phải thấy thật, không nghĩ đây là phim cho trẻ con.
 
 ## Acting nhân vật
 - BIỂU CẢM và HÀNH ĐỘNG(tư thế) của nhân vật cực kì quan trọng, phải sống động, chân thực, thực tế giống y hệt ref
@@ -27,8 +28,9 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 + Vật lý phù hợp
 + Disney 12 principles of animation
 
-- Nhân vật Minecraft quá to và các bộ phận có thể chiếm nhiều khoảng trống trong khung hình -> điều chỉnh camera/angle/zoom/tỉ lệ/position/etc... cho phù hợp với khung hình giống ref
+- Nhân vật và các bộ phận có thể chiếm nhiều khoảng trống trong khung hình -> điều chỉnh camera/angle/zoom/tỉ lệ/position/etc... cho phù hợp với khung hình giống ref
 - Tay rất hay bị lỗi cong rồi kì quặc rồi bị xuyên đồ vật/công trình/cơ thể/etc...
+- Người phải là người thật trung bình (assets/public/cast, thêm bằng bun run real-cast), cử động bằng mocap thật (UAL, Mixamo qua real-actor) chứ không tự xoay khớp bằng tay. Cảnh đông người thì trộn nam nữ, tuổi, dáng, sắc tộc.
 - 
 
 ## Text & Voice

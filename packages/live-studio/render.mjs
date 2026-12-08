@@ -855,6 +855,9 @@ const computeBuildSig = () => {
   for (const pkg of ["film-stage", "film-kit", "mc-actor", "mc-assets"]) {
     hashTree(h, resolve(STUDIO, "..", pkg, "src"));
   }
+  const lockfile = resolve(STUDIO, "../../bun.lock");
+  if (existsSync(lockfile)) h.update(readFileSync(lockfile));
+  hashTree(h, resolve(STUDIO, "../../patches"), true);
   return h.digest("hex").slice(0, 24);
 };
 

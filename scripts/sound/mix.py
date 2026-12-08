@@ -1152,6 +1152,30 @@ def build(out, beds, sfx, voice=True, span=None, master=True, float_output=False
         _build(out, beds, sfx, voice, span, master, float_output, end, Path(folder), source_bindings, scene_samples)
 
 
+def _share_inputs(inputs, chains):
+    """Open each source file once and asplit it to every chain that uses it.
+
+    Windows caps a command line at 32,767 characters, so a film with hundreds of cues of the same few sounds fails
+    to start ffmpeg (WinError 206) if every cue repeats its `-i path`.
+    """
+    paths = [inputs[k + 1] for k in range(0, len(inputs), 2)]
+    order, uses = {}, {}
+    for k, p in enumerate(paths):
+        order.setdefault(p, len(order))
+        uses.setdefault(p, []).append(k)
+    splits, shared = [], list(chains)
+    for p, idx in order.items():
+        users = uses[p]
+        if len(users) == 1:
+            k = users[0]
+            shared[k] = f"[{idx}:a]" + shared[k][len(f"[{k}:a]"):]
+            continue
+        splits.append(f"[{idx}:a]asplit={len(users)}" + "".join(f"[s{k}]" for k in users))
+        for k in users:
+            shared[k] = f"[s{k}]" + shared[k][len(f"[{k}:a]"):]
+    return [arg for p in order for arg in ("-i", p)], splits + shared
+
+
 def _build(out, beds, sfx, voice, span, master, float_output, end, folder, source_bindings, scene_samples):
     from ir import resolve_clip_reverb
     from spatial import is_spatial_active
@@ -1290,6 +1314,8 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     if not chains:
         inputs.extend(["-f", "lavfi", "-t", str(end), "-i", "anullsrc=r=48000:cl=stereo"])
         chains.append("[0:a]anull[a0]")
+    else:
+        inputs, chains = _share_inputs(inputs, chains)
     drive_db = float(A.get("drive") or 0)
     graph = chains + [
         f"{''.join(f'[a{i}]' for i in range(len(chains)))}amix=inputs={len(chains)}:normalize=0,apad=whole_dur={end},asetpts=N/SR/TB,atrim=duration={end}"

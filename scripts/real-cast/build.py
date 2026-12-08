@@ -1,0 +1,193 @@
+import importlib
+import json
+import sys
+
+import bmesh
+import bpy
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+
+MPFB = "bl_ext.user_default.mpfb"
+CUTOUT_SUBDIRS = {"hair", "eyebrows", "eyelashes", "eyes"}
+
+
+def service(module, name):
+    return getattr(importlib.import_module(f"{MPFB}.services.{module}"), name)
+
+
+HumanService = service("humanservice", "HumanService")
+TargetService = service("targetservice", "TargetService")
+AssetService = service("assetservice", "AssetService")
+ExportService = service("exportservice", "ExportService")
+FaceService = service("faceservice", "FaceService")
+ObjectService = service("objectservice", "ObjectService")
+
+
+def asset(subdir, name, ext):
+    path = AssetService.find_asset_absolute_path(f"{name}.{ext}", asset_subdir=subdir)
+    if path is None:
+        raise SystemExit(f"CAST_MISSING {subdir}/{name}")
+    return path
+
+
+def header_of(path):
+    found = {"author": "unknown", "license": "unknown"}
+    with open(path, encoding="utf8", errors="replace") as header:
+        for line in header:
+            if not line.startswith("#"):
+                break
+            if "explicitly released as CC0" in line:
+                found["license"] = "CC0"
+            key, _, value = line[1:].strip().partition(" ")
+            key = key.rstrip(":")
+            if key in found:
+                found[key] = value.strip()
+    return found
+
+
+def opaque_except(cutouts):
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or mat in cutouts:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                for link in list(node.inputs["Alpha"].links):
+                    mat.node_tree.links.remove(link)
+                node.inputs["Alpha"].default_value = 1.0
+
+
+def cap_textures(skin_px=2048, other_px=1024):
+    skin = {
+        node.image
+        for mat in bpy.data.materials
+        if mat.use_nodes and mat.name.endswith(".body")
+        for node in mat.node_tree.nodes
+        if node.type == "TEX_IMAGE" and node.image
+    }
+    for image in bpy.data.images:
+        w, h = image.size
+        limit = skin_px if image in skin else other_px
+        if max(w, h) > limit:
+            k = limit / max(w, h)
+            image.scale(max(1, round(w * k)), max(1, round(h * k)))
+
+
+def world_shell(obj, graph):
+    evaluated = obj.evaluated_get(graph)
+    shell = bmesh.new()
+    shell.from_mesh(evaluated.to_mesh())
+    evaluated.to_mesh_clear()
+    shell.transform(obj.matrix_world)
+    rim_points = [v.co.copy() for v in shell.verts if any(e.is_boundary for e in v.link_edges)]
+    rim = KDTree(len(rim_points))
+    for i, co in enumerate(rim_points):
+        rim.insert(co, i)
+    rim.balance()
+    tree = BVHTree.FromBMesh(shell)
+    shell.free()
+    return tree, rim if rim_points else None
+
+
+def tuck_inner_layers(body, garments, reach=0.06, gap=0.008, hem=0.04, edge=0.01):
+    graph = bpy.context.evaluated_depsgraph_get()
+    layers = [body, *garments]
+    for i, inner in enumerate(layers[:-1]):
+        shells = [world_shell(outer, graph) for outer in layers[i + 1 :]]
+        to_world = inner.matrix_world
+        to_local = to_world.inverted()
+        hidden = set()
+        for v in inner.data.vertices:
+            at = to_world @ v.co
+            for tree, rim in shells:
+                loc, normal, _, _ = tree.find_nearest(at, reach)
+                if loc is None:
+                    continue
+                from_hem = rim.find(loc)[2] if rim else hem
+                if from_hem < edge:
+                    continue
+                if inner is not body and (at - loc).dot(normal) > -gap:
+                    at = loc - normal * gap
+                    v.co = to_local @ at
+                if from_hem >= hem:
+                    hidden.add(v.index)
+        covered = bmesh.new()
+        covered.from_mesh(inner.data)
+        bmesh.ops.delete(
+            covered,
+            geom=[f for f in covered.faces if all(v.index in hidden for v in f.verts)],
+            context="FACES_ONLY",
+        )
+        covered.to_mesh(inner.data)
+        covered.free()
+
+
+def build(spec, out):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    macro = TargetService.get_default_macro_info_dict()
+    for key, value in spec.get("macro", {}).items():
+        if key == "race":
+            macro["race"].update(value)
+        else:
+            macro[key] = value
+    body = HumanService.create_human(macro_detail_dict=macro)
+    HumanService.set_character_skin(asset("skins", spec["skin"], "mhmat"), body, skin_type="GAMEENGINE")
+    HumanService.add_builtin_rig(body, "mixamo")
+    layer = 0
+    pieces = []
+    cutouts = set()
+    for subdir, name in spec["assets"]:
+        source = asset(subdir, name, "mhclo")
+        piece = HumanService.add_mhclo_asset(
+            source,
+            body,
+            asset_type=subdir.capitalize(),
+            material_type="GAMEENGINE",
+            subdiv_levels=0,
+        )
+        made = header_of(source)
+        print(f"CAST_CREDIT {subdir}/{name}|{made['author']}|{made['license']}")
+        if subdir in CUTOUT_SUBDIRS:
+            cutouts.update(m for m in piece.data.materials if m)
+        if subdir == "clothes":
+            piece["layer"] = layer
+            pieces.append(piece)
+            layer += 1
+    TargetService.bake_targets(body)
+    tuck_inner_layers(body, pieces)
+    for pack, probe in (("faceunits01", "cheekPuff"), ("visemes02", "viseme_aa")):
+        if TargetService.target_full_path(probe) is None:
+            raise SystemExit(f"CAST_MISSING packs/{pack}")
+    FaceService.load_targets(
+        body, load_microsoft_visemes=False, load_meta_visemes=True, load_arkit_faceunits=True
+    )
+    FaceService.interpolate_targets(body)
+    opaque_except(cutouts)
+    cap_textures()
+    root = ExportService.create_character_copy(body, name_suffix="_export")
+    ExportService.bake_modifiers_remove_helpers(
+        ObjectService.find_object_of_type_amongst_nearest_relatives(root, "Basemesh"),
+        bake_masks=True,
+        bake_subdiv=True,
+        remove_helpers=True,
+        also_proxy=True,
+    )
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [root, *ObjectService.get_list_of_children(root)]:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = root
+    bpy.ops.export_scene.gltf(
+        filepath=out,
+        use_selection=True,
+        export_format="GLB",
+        export_animations=False,
+        export_image_format="JPEG",
+        export_jpeg_quality=88,
+        export_yup=True,
+        export_extras=True,
+    )
+    print(f"CAST_OK {out}")
+
+
+args = sys.argv[sys.argv.index("--") + 1 :]
+build(json.loads(args[0]), args[1])

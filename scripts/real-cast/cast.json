@@ -1,0 +1,518 @@
+{
+  "man_young": {
+    "who": "man, about 25, white, average build, blue shirt and jeans",
+    "macro": {
+      "gender": 1,
+      "age": 0.5,
+      "muscle": 0.5,
+      "weight": 0.55,
+      "height": 0.55,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "young_caucasian_male",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short02"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ],
+      [
+        "clothes",
+        "male_casualsuit01"
+      ]
+    ]
+  },
+  "man_middle": {
+    "who": "man, about 45, white, a little heavy, work overalls",
+    "macro": {
+      "gender": 1,
+      "age": 0.69,
+      "muscle": 0.5,
+      "weight": 0.68,
+      "height": 0.5,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "middleage_caucasian_male",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow002"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short04"
+      ],
+      [
+        "clothes",
+        "shoes05"
+      ],
+      [
+        "clothes",
+        "male_worksuit01"
+      ]
+    ]
+  },
+  "man_old": {
+    "who": "man, about 70, white, slim, suit",
+    "macro": {
+      "gender": 1,
+      "age": 0.875,
+      "muscle": 0.4,
+      "weight": 0.5,
+      "height": 0.48,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "old_caucasian_male",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow003"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short01"
+      ],
+      [
+        "clothes",
+        "shoes06"
+      ],
+      [
+        "clothes",
+        "male_elegantsuit01"
+      ]
+    ]
+  },
+  "man_black": {
+    "who": "man, about 30, Black, athletic, striped shirt and jeans",
+    "macro": {
+      "gender": 1,
+      "age": 0.55,
+      "muscle": 0.62,
+      "weight": 0.55,
+      "height": 0.6,
+      "race": {
+        "caucasian": 0,
+        "african": 1,
+        "asian": 0
+      }
+    },
+    "skin": "young_african_male",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short03"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ],
+      [
+        "clothes",
+        "male_casualsuit03"
+      ]
+    ]
+  },
+  "man_asian": {
+    "who": "man, about 45, East Asian, average build, jacket over shirt",
+    "macro": {
+      "gender": 1,
+      "age": 0.69,
+      "muscle": 0.5,
+      "weight": 0.55,
+      "height": 0.45,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_male",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short02"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ],
+      [
+        "clothes",
+        "male_casualsuit05"
+      ]
+    ]
+  },
+  "woman_young": {
+    "who": "woman, about 25, white, average build, knit sweater and trousers, ponytail",
+    "macro": {
+      "gender": 0,
+      "age": 0.5,
+      "muscle": 0.5,
+      "weight": 0.5,
+      "height": 0.5,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "young_caucasian_female",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "ponytail01"
+      ],
+      [
+        "clothes",
+        "toigo_ankle_boots_female"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "toigo_fisherman_sweater"
+      ]
+    ]
+  },
+  "woman_middle": {
+    "who": "woman, about 45, white, a little heavy, trouser suit, bob haircut",
+    "macro": {
+      "gender": 0,
+      "age": 0.69,
+      "muscle": 0.45,
+      "weight": 0.65,
+      "height": 0.45,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "middleage_caucasian_female",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "bob02"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ],
+      [
+        "clothes",
+        "toigo_female_suit"
+      ]
+    ]
+  },
+  "woman_old": {
+    "who": "woman, about 70, white, slim, sweater and long skirt, short hair",
+    "macro": {
+      "gender": 0,
+      "age": 0.875,
+      "muscle": 0.4,
+      "weight": 0.55,
+      "height": 0.42,
+      "race": {
+        "caucasian": 1,
+        "african": 0,
+        "asian": 0
+      }
+    },
+    "skin": "old_caucasian_female",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow005"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "bob01"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ],
+      [
+        "clothes",
+        "toigo_long_full_skirt"
+      ],
+      [
+        "clothes",
+        "toigo_fisherman_sweater"
+      ]
+    ]
+  },
+  "woman_black": {
+    "who": "woman, about 30, Black, athletic, white t-shirt and grey trousers, short afro",
+    "macro": {
+      "gender": 0,
+      "age": 0.55,
+      "muscle": 0.58,
+      "weight": 0.5,
+      "height": 0.55,
+      "race": {
+        "caucasian": 0,
+        "african": 1,
+        "asian": 0
+      }
+    },
+    "skin": "young_african_female",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "afro01"
+      ],
+      [
+        "clothes",
+        "shoes01"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "joepal_crude_t-shirt_female"
+      ]
+    ]
+  },
+  "woman_asian": {
+    "who": "woman, about 25, East Asian, slim, t-shirt and cargo trousers, long hair",
+    "macro": {
+      "gender": 0,
+      "age": 0.5,
+      "muscle": 0.45,
+      "weight": 0.45,
+      "height": 0.42,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_female",
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "long01"
+      ],
+      [
+        "clothes",
+        "toigo_ballet_flats"
+      ],
+      [
+        "clothes",
+        "cortu_cargo_pants"
+      ],
+      [
+        "clothes",
+        "joepal_crude_t-shirt_female"
+      ]
+    ]
+  }
+}

@@ -433,6 +433,7 @@ export const Choices = z.record(
 
 const filePath = z.string().min(1).optional();
 export const StudioConfig = z.looseObject({
+  template: z.enum(["film", "real-film"]).optional(),
   preload: z.array(z.string().min(1)).optional(),
   ratio: z.enum(RATIOS as unknown as [string, ...string[]]).optional(),
   soundSources: z.record(z.string().regex(/^\w[\w.-]*$/), z.string().min(1)).optional(),

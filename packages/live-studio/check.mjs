@@ -109,10 +109,7 @@ const jsonPlace = (rel) => {
   );
   return /(line \d+ column \d+)/.exec(r.stderr ?? "")?.[1];
 };
-const TEMPLATE = join(
-  dirname(realpathSync(fileURLToPath(import.meta.url))),
-  "../../templates/film",
-);
+const TEMPLATES = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "../../templates");
 const stop = (issue) => {
   if (json)
     console.log(
@@ -135,10 +132,11 @@ try {
 }
 if (!conf || typeof conf !== "object" || Array.isArray(conf))
   stop(
-    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. git restore package.json, or compare with ${join(TEMPLATE, "package.json").replaceAll("\\", "/")}`,
+    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. git restore package.json, or compare with ${join(TEMPLATES, "film/package.json").replaceAll("\\", "/")} (Minecraft) or ${join(TEMPLATES, "real-film/package.json").replaceAll("\\", "/")} (photoreal)`,
   );
 const confFaults = schemaProblems(StudioConfig, conf, "package.json");
 if (confFaults.length) stop(confFaults.map((p) => p.split("\n").slice(1).join("\n")).join("\n"));
+const TEMPLATE = join(TEMPLATES, conf.template ?? "film");
 const template = existsSync(join(TEMPLATE, "package.json"))
   ? (parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8"))["live-studio"] ?? {})
   : {};

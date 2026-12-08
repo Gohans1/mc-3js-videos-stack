@@ -5738,6 +5738,173 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
+    id: "real-asset",
+    label: "real-asset",
+    category: "daily",
+    summary:
+      "Search, inspect and download photoreal models, HDRIs and PBR textures (Poly Haven CC0, ambientCG CC0 materials/decals/atlases, Sketchfab CC0/BY/BY-SA via SKETCHFAB_API_TOKEN) into the film with a SOURCES.json license ledger.",
+    runner: "bun-script",
+    target: "real-asset",
+    cwdModes: ["root", "film"],
+    subcommandRequired: true,
+    flags: [
+      {
+        key: "--film",
+        flag: "--film",
+        label: "Film folder",
+        type: "choice",
+        choiceSource: "filmDirs",
+      },
+      { key: "--json", flag: "--json", label: "JSON output", type: "boolean" },
+    ],
+    meta: { effect: "read", cost: "free", speed: "short", cancellable: true, helpMode: "flag" },
+    subcommands: [
+      {
+        id: "search",
+        label: "search",
+        summary: "Ranked matches as source:id with license, author and real size",
+        inheritFlags: true,
+        args: [
+          {
+            key: "query",
+            label: "Words",
+            type: "string",
+            required: true,
+            placeholder: "oil barrel",
+          },
+        ],
+        flags: [
+          {
+            key: "--type",
+            flag: "--type",
+            label: "Asset type",
+            type: "enum",
+            options: ["model", "hdri", "texture"],
+          },
+          {
+            key: "--source",
+            flag: "--source",
+            label: "Source",
+            type: "enum",
+            options: ["polyhaven", "ambientcg", "sketchfab", "all"],
+          },
+          { key: "-n", flag: "-n", label: "Results per source (1-24)", type: "number" },
+        ],
+      },
+      {
+        id: "info",
+        label: "info",
+        summary: "License, author, size, polycount and resolutions of one asset",
+        inheritFlags: true,
+        args: [
+          {
+            key: "id",
+            label: "Asset id",
+            type: "string",
+            required: true,
+            placeholder: "polyhaven:Barrel_01",
+          },
+        ],
+      },
+      {
+        id: "get",
+        label: "get",
+        summary: "Download into assets/public/<dir>/ and record it in that folder's SOURCES.json",
+        inheritFlags: true,
+        args: [
+          {
+            key: "id",
+            label: "Asset id",
+            type: "string",
+            required: true,
+            placeholder: "polyhaven:Barrel_01",
+          },
+        ],
+        flags: [
+          {
+            key: "--res",
+            flag: "--res",
+            label: "Resolution",
+            type: "enum",
+            options: ["1k", "2k", "4k", "8k"],
+          },
+          { key: "--as", flag: "--as", label: "File or folder name", type: "string" },
+          { key: "--dir", flag: "--dir", label: "Folder under assets/public", type: "string" },
+          {
+            key: "--allow-share-alike",
+            flag: "--allow-share-alike",
+            label: "Allow a CC BY-SA model",
+            type: "boolean",
+          },
+        ],
+        meta: { effect: "write", speed: "long" },
+      },
+      {
+        id: "stock",
+        label: "stock",
+        summary:
+          "Fill the shared shelf (<externalRoot>/real, E:/mc_vault/real) from a JSON list of ids; resumable, no film touched",
+        inheritFlags: true,
+        args: [
+          {
+            key: "list",
+            label: "List file (JSON array of {id, res})",
+            type: "string",
+            required: true,
+            placeholder: "stock.json",
+          },
+        ],
+        meta: { effect: "write", speed: "long" },
+      },
+      {
+        id: "shelf",
+        label: "shelf",
+        summary: "What the shared shelf holds, offline; words filter it",
+        inheritFlags: true,
+        args: [{ key: "words", label: "Words", type: "string", multi: true, placeholder: "chair" }],
+      },
+      {
+        id: "credits",
+        label: "credits",
+        summary:
+          "Attribution lines (title, author, source, license link, changes) from every SOURCES.json under assets/public",
+        inheritFlags: true,
+      },
+    ],
+  },
+  {
+    id: "real-cast",
+    label: "real-cast",
+    category: "daily",
+    summary:
+      "Build realistic people (MakeHuman CC0 bodies, skins, hair and clothes via Blender + MPFB, or rocketbox:<Name> for 115 ready Microsoft Rocketbox people under MIT, many in work uniforms) as rigged Mixamo-skeleton GLBs with ARKit face shapes and visemes into assets/public/cast with a SOURCES.json ledger.",
+    runner: "bun-script",
+    target: "real-cast",
+    cwdModes: ["film"],
+    args: [
+      {
+        key: "names",
+        label: "People (empty: the whole recipe book)",
+        type: "string",
+        placeholder: "woman_young rocketbox:Police_Male_01",
+        multi: true,
+      },
+    ],
+    flags: [
+      { key: "--list", flag: "--list", label: "List the recipe book and Rocketbox people", type: "boolean" },
+      { key: "--recipe", flag: "--recipe", label: "Recipe book JSON", type: "string" },
+      {
+        key: "--film",
+        flag: "--film",
+        label: "Film folder",
+        type: "choice",
+        choiceSource: "filmDirs",
+      },
+      { key: "--json", flag: "--json", label: "JSON output", type: "boolean" },
+    ],
+    meta: { effect: "write", cost: "free", speed: "long", cancellable: true, helpMode: "flag" },
+  },
+  {
     id: "asset",
     label: "asset",
     category: "daily",
@@ -6282,7 +6449,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     id: "new-film",
     label: "new-film",
     category: "setup",
-    summary: "Scaffold films/<name> from templates/film, install links, and assign studio port.",
+    summary:
+      "Scaffold films/<name> from templates/film (Minecraft) or templates/real-film (photoreal), install links, and assign studio port.",
     runner: "bun-script",
     target: "new-film",
     cwdModes: ["root"],
@@ -6306,6 +6474,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         tier: "common",
         hint: "Set live-studio.ratio on creation (default 16:9; use 9:16 for Shorts).",
       },
+      {
+        key: "--template",
+        flag: "--template",
+        label: "Template",
+        type: "enum",
+        options: ["film", "real-film"],
+        tier: "common",
+        hint: "film: Minecraft blocks, mobs and vault (default). real-film: photoreal GLB/HDRI starter, no vault.",
+      },
     ],
     meta: {
       effect: "write",
@@ -6315,7 +6492,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       helpMode: "flag",
       confirm: {
         mode: "always",
-        message: "Creates a new film folder in films/ and runs studio init + vault link.",
+        message:
+          "Creates a new film folder in films/, installs it and, for the Minecraft template, links the vault.",
       },
     },
   },

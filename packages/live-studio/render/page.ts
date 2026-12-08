@@ -277,8 +277,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       let prevPose = null;
       let whipped = false;
       for (let k = 0; k < times.length; k++) {
-        for (const aperture of pupils) {
-          const options = aperture ? { aperture, layerTime: t } : { layerTime: t };
+        for (let p = 0; p < pupils.length; p++) {
+          const aperture = pupils[p];
+          const sample = { index: k * pupils.length + p, count: times.length * pupils.length };
+          const options = aperture ? { aperture, layerTime: t, sample } : { layerTime: t, sample };
           if (render.renderFrame) await render.renderFrame(times[k], options);
           else render(times[k], options);
           drawn++;
