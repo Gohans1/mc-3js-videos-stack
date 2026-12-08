@@ -10,6 +10,7 @@ ignorePatterns = [
   "**/timeline/*.json",
   "films/**",
   "templates/film/src/timeline/**",
+  "templates/real-film/src/timeline/**",
   "vault/**",
   "**/renders/**",
   "**/chunks/**",

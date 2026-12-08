@@ -102,6 +102,24 @@ test("link copies assets, refreshes untouched copies, guards modified files & ju
   assert.equal(readFileSync(join(col.root, "films/demo/assets/public/mc/keep.txt"), "utf8"), "user asset");
 });
 
+test("link leaves real-film films without Minecraft vault copies", (t) => {
+  const { root, run } = linkFixture(t);
+  mkdirSync(join(root, "films/photoreal"), { recursive: true });
+  writeFileSync(
+    join(root, "films/photoreal/package.json"),
+    JSON.stringify({ name: "photoreal", "live-studio": { template: "real-film" } }),
+  );
+
+  const all = run();
+  assert.equal(all.status, 0, all.stderr);
+  assert.equal(readFileSync(join(root, "films/demo/assets/public/mc/model.txt"), "utf8"), "local");
+  assert.equal(existsSync(join(root, "films/photoreal/assets/public/mc")), false);
+
+  const named = run(["photoreal"]);
+  assert.equal(named.status, 0, named.stderr);
+  assert.equal(existsSync(join(root, "films/photoreal/assets/public/mc")), false);
+});
+
 test("fetch_mixkit fails cleanly on 404 and overwrites invalid HTML responses with valid WAV", async (t) => {
   const f = linkFixture(t);
   let mode = "404";

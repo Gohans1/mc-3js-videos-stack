@@ -2,7 +2,7 @@
 import { AssetLoader, BasicAssetKey, Entities, EntityObject, Materials } from "minerender";
 import * as THREE from "three";
 
-import { centroidUv } from "./player";
+import { skinShading } from "./player";
 
 export async function loadMob(
   name,
@@ -42,7 +42,7 @@ export async function loadMob(
         if (!lit.has(m))
           lit.set(
             m,
-            centroidUv(
+            skinShading(
               new THREE.MeshLambertMaterial({
                 map: scroll?.material.map ?? m.map,
                 color: m.color,

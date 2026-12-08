@@ -1,0 +1,27 @@
+[
+ {
+  "t": 0,
+  "name": "The field",
+  "size": "wide (WS)",
+  "what": "barrel beside mossy rocks under open sky",
+  "id": "4315176f-8943-4733-9461-73af94392218"
+ },
+ {
+  "t": 4,
+  "name": "The barrel",
+  "size": "close-up (CU)",
+  "what": "rust and paint wear in sunlight",
+  "id": "8df1e001-a6fa-41fb-b83c-29d940fbfa8a"
+ },
+ {
+  "t": 7,
+  "name": "Low sky",
+  "size": "low angle",
+  "what": "rocks against the clouds",
+  "transition": {
+   "fx": "dissolve",
+   "len": 0.4
+  },
+  "id": "a6e4bea3-1293-42ba-a904-e1122c195a50"
+ }
+]

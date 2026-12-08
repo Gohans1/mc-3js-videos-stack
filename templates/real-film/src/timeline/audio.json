@@ -1,0 +1,19 @@
+{
+ "narration": "narration",
+ "voice": false,
+ "voiceGain": 0,
+ "beds": [
+  {
+   "name": "demo-meadow",
+   "from": 0,
+   "to": 10,
+   "start": 0.5,
+   "gain": -22,
+   "fadeIn": 0.3,
+   "fadeOut": 0.8
+  }
+ ],
+ "sfx": [],
+ "lufs": -14,
+ "drive": 3
+}

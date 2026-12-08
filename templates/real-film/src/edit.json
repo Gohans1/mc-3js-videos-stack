@@ -1,0 +1,13 @@
+{
+ "end": 10,
+ "voice": {
+  "edits": {},
+  "warp": [],
+  "lines": []
+ },
+ "takes": [],
+ "beats": {},
+ "look": {
+  "toneMapping": "agx"
+ }
+}

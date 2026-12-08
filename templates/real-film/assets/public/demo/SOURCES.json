@@ -1,0 +1,25 @@
+{
+  "sky.hdr": {
+    "title": "Kloofendal 48d Partly Cloudy, 1k",
+    "author": "Greg Zaal",
+    "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "barrel.glb": {
+    "title": "Barrel 01, 1k",
+    "url": "https://polyhaven.com/a/Barrel_01",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "glTF packed into one GLB with gltf-transform copy",
+    "author": "Jorge Camacho"
+  },
+  "rocks.glb": {
+    "title": "Rock Moss Set 01, 1k",
+    "url": "https://polyhaven.com/a/rock_moss_set_01",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "glTF packed into one GLB with gltf-transform copy",
+    "author": "Kless Gyzen"
+  }
+}

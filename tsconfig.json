@@ -28,6 +28,7 @@
     "packages/film-stage/src",
     "packages/mc-actor/src",
     "packages/mc-assets/src",
+    "packages/real-actor/src",
     "packages/film-kit-demo",
     "scripts"
   ],

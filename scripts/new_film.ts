@@ -16,19 +16,24 @@ import { checkVault } from "./vault.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FILMS = join(ROOT, "films");
-const HELP = `A new film from templates/film, from the repo root: copies the template into films/<name>, connects it to the studio
-(package.json link and scripts, bun install), links the vault into it and builds its empty picks zip.
-  bun run new-film <name> [studio port] [--ratio 16:9|9:16]   name: lowercase-with-dashes; port: studio's (default one above films' highest)
-Example: bun run new-film cave-escape 47920
-The template opens with a portrait Zack D-style technique demo. Use --ratio 16:9 for a wide film.
-Requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
+const HELP = `A new film from a template, from the repo root: copies templates/<template> into films/<name>, connects it to the studio
+(package.json link and scripts, bun install). The Minecraft template also links the vault into it and builds its empty picks zip.
+  bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film]
+  name: lowercase-with-dashes; port: studio's (default one above films' highest)
+  --template film       Minecraft film (default): mc-actor, mc-assets, block models, the Minecraft vault
+  --template real-film  realistic film: GLB models, HDRI light, no Minecraft code or vault links
+Example: bun run new-film cave-escape 47920 | bun run new-film river-crossing --template real-film
+Both templates open with a portrait demo. Use --ratio 16:9 for a wide film.
+The Minecraft template requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
 The film name must also be unused by any existing workspace package.
 Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
 If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
-next: cd films/<name>, read CAPABILITIES.md (full package, acting, VFX and skill atlas), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
+next: cd films/<name>, read CAPABILITIES.md (Minecraft) or src/world.ts (real-film), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
 
 const VALID_RATIOS = ["16:9", "9:16"] as const;
 export type FilmRatio = (typeof VALID_RATIOS)[number];
+const TEMPLATES = ["film", "real-film"] as const;
+export type FilmTemplate = (typeof TEMPLATES)[number];
 const TEMPLATE_SKIP_NAMES = ["node_modules", "renders", "__pycache__"] as const;
 
 function shouldCopyTemplateEntry(srcPath: string): boolean {
@@ -45,21 +50,28 @@ export function parseNewFilmArgs(argv: string[]): {
   portArg?: string;
   ratio?: string;
   duplicateRatio?: boolean;
+  template?: string;
+  duplicateTemplate?: boolean;
 } {
   const words: string[] = [];
-  let ratio: string | undefined;
-  let duplicateRatio = false;
+  const flags: { ratio?: string; template?: string } = {};
+  const duplicates = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--ratio") {
-      if (ratio !== undefined) duplicateRatio = true;
-      ratio = argv[++i];
+    const flag = argv[i] === "--ratio" ? "ratio" : argv[i] === "--template" ? "template" : null;
+    if (flag) {
+      if (flag in flags) duplicates.add(flag);
+      flags[flag] = argv[++i];
     } else {
       words.push(argv[i]!);
     }
   }
-  return duplicateRatio
-    ? { name: words[0], portArg: words[1], ratio, duplicateRatio }
-    : { name: words[0], portArg: words[1], ratio };
+  return {
+    name: words[0],
+    portArg: words[1],
+    ...flags,
+    ...(duplicates.has("ratio") ? { duplicateRatio: true } : {}),
+    ...(duplicates.has("template") ? { duplicateTemplate: true } : {}),
+  };
 }
 
 export function parseTailscaleDnsName(jsonText: string): string | null {
@@ -97,15 +109,22 @@ function detectTailscaleHost(runCmd: TailscaleRunner = spawnSync): string | null
 }
 
 function main() {
-  const argv = cliArgs(HELP, ["--ratio RATIO"], 2);
-  const { name, portArg, ratio: ratioArg, duplicateRatio } = parseNewFilmArgs(argv);
+  const argv = cliArgs(HELP, ["--ratio RATIO", "--template TEMPLATE"], 2);
+  const {
+    name,
+    portArg,
+    ratio: ratioArg,
+    duplicateRatio,
+    template: templateArg = "film",
+    duplicateTemplate,
+  } = parseNewFilmArgs(argv);
   if (
     !name ||
     !/^[a-z0-9][a-z0-9-]*$/.test(name) ||
     /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(name)
   ) {
     console.error(
-      `${name ? `"${name}" is no film name: lowercase letters, digits and dashes, no Windows device names, as cave-escape` : "which name?"}: bun run new-film <name> [studio port] [--ratio 16:9|9:16]`,
+      `${name ? `"${name}" is no film name: lowercase letters, digits and dashes, no Windows device names, as cave-escape` : "which name?"}: bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film]`,
     );
     process.exit(2);
   }
@@ -119,6 +138,18 @@ function main() {
     );
     process.exit(2);
   }
+  if (duplicateTemplate) {
+    console.error(
+      `--template was passed more than once; pass it once: --template ${TEMPLATES.join("|")}`,
+    );
+    process.exit(2);
+  }
+  if (!(TEMPLATES as readonly string[]).includes(templateArg)) {
+    console.error(`--template takes ${TEMPLATES.join(" or ")}, got ${JSON.stringify(templateArg)}`);
+    process.exit(2);
+  }
+  const template = templateArg as FilmTemplate;
+  const minecraft = template === "film";
   let ratio: FilmRatio | undefined;
   if (ratioArg !== undefined) {
     const valid = validateRatio(ratioArg);
@@ -131,7 +162,7 @@ function main() {
   const film = join(FILMS, name);
   if (existsSync(film)) {
     console.error(
-      `films/${name} exists already; it was not changed. Use another name. To finish an interrupted creation:\nnext: bun packages/live-studio/init.mjs films/${name}, then bun run link ${name}, then cd films/${name} and bun run studio --detach`,
+      `films/${name} exists already; it was not changed. Use another name. To finish an interrupted creation:\nnext: bun packages/live-studio/init.mjs films/${name}${minecraft ? `, then bun run link ${name}` : ""}, then cd films/${name} and bun run studio --detach`,
     );
     process.exit(1);
   }
@@ -167,14 +198,16 @@ function main() {
     );
     process.exit(2);
   }
-  try {
-    checkVault();
-  } catch (e) {
-    console.error(e instanceof Error ? e.message : e);
-    process.exit(1);
+  if (minecraft) {
+    try {
+      checkVault();
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    }
   }
 
-  cpSync(join(ROOT, "templates/film"), film, {
+  cpSync(join(ROOT, "templates", template), film, {
     recursive: true,
     filter: shouldCopyTemplateEntry,
   });
@@ -201,16 +234,18 @@ function main() {
     const r = spawnSync(cmd, args, { cwd, stdio: "inherit", windowsHide: true, timeout: 300_000 });
     if (r.error || r.status !== 0) {
       console.error(
-        `${cmd} ${args.join(" ")} failed in ${cwd}${r.error ? `: ${r.error.message}` : ""}. Film kept; fix the error.\nnext: bun packages/live-studio/init.mjs films/${name}, then bun run link ${name}`,
+        `${cmd} ${args.join(" ")} failed in ${cwd}${r.error ? `: ${r.error.message}` : ""}. Film kept; fix the error.\nnext: bun packages/live-studio/init.mjs films/${name}${minecraft ? `, then bun run link ${name}` : ""}`,
       );
       process.exit(1);
     }
   };
   run("bun", [join(studio, "init.mjs"), film], ROOT);
-  run("bun", ["scripts/link.ts", name], ROOT);
-  console.log(`\nfilms/${name} created, dependencies installed and vault linked (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
-Read CAPABILITIES.md for the runnable demos and the package/acting/VFX/skill atlas.
-next: cd films/${name}, read CAPABILITIES.md, run bun run check, then bun run studio --detach (check with --status, stop with --stop)`);
+  if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
+  const guide = minecraft
+    ? "read CAPABILITIES.md (package, acting, VFX and skill atlas)"
+    : "read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
+  console.log(`\nfilms/${name} created from templates/${template}, dependencies installed${minecraft ? " and vault linked" : ""} (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
+next: cd films/${name}, ${guide}, run bun run check, then bun run studio --detach (check with --status, stop with --stop)`);
 }
 
 if (import.meta.main) {

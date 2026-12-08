@@ -20,10 +20,6 @@ function makeFixture() {
     "scripts/link.ts",
     "scripts/vault.mjs",
     "packages/live-studio/init.mjs",
-    "packages/live-studio/src/cli.mjs",
-    "packages/live-studio/src/compact-json.mjs",
-    "packages/live-studio/src/edit-protection.mjs",
-    "packages/live-studio/src/merge-edits.mjs",
     "packages/mc-assets/pick.mjs",
     "packages/mc-assets/src/catalog.ts",
     "packages/mc-assets/src/picks-manifest.ts",
@@ -36,6 +32,11 @@ function makeFixture() {
   cpSync(join(REPO, "packages/live-studio/demo"), join(root, "packages/live-studio/demo"), { recursive: true });
   put(root, "package.json", { private: true, workspaces: ["packages/*", "films/*"] });
   put(root, "packages/live-studio/package.json", { name: "live-studio", type: "module" });
+  symlinkSync(
+    join(REPO, "packages/live-studio/src"),
+    join(root, "packages/live-studio/src"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
   symlinkSync(
     join(REPO, "packages/mc-assets/node_modules"),
     join(root, "packages/mc-assets/node_modules"),
@@ -55,6 +56,15 @@ function makeFixture() {
   for (const file of ["src/scene.ts", "src/edit.ts", "sound.py", ".gitignore"]) put(root, `templates/film/${file}`, "");
   put(root, "templates/film/src/edit.json", {});
   put(root, "templates/film/pack/picks.json", []);
+  put(root, "templates/real-film/package.json", {
+    name: "__NAME__",
+    type: "module",
+    dependencies: { "live-studio": "workspace:*" },
+    scripts: { studio: "bun node_modules/live-studio/src/live.mjs __PORT__" },
+    "live-studio": { template: "real-film", camTimeline: "src/timeline/cam.json" },
+  });
+  for (const file of ["src/scene.ts", "src/edit.ts", "sound.py", ".gitignore"]) put(root, `templates/real-film/${file}`, "");
+  put(root, "templates/real-film/src/edit.json", {});
   return root;
 }
 
@@ -80,6 +90,14 @@ test("parseNewFilmArgs and parseTailscaleDnsName reject duplicate ratios and uns
     ratio: "9:16",
   });
   expect(parseNewFilmArgs(["dup", "--ratio", "4:3", "--ratio", "9:16"]).duplicateRatio).toBe(true);
+  expect(parseNewFilmArgs(["real-one", "--template", "real-film"])).toEqual({
+    name: "real-one",
+    portArg: undefined,
+    template: "real-film",
+  });
+  expect(parseNewFilmArgs(["dup", "--template", "film", "--template", "real-film"]).duplicateTemplate).toBe(
+    true,
+  );
   expect(parseTailscaleDnsName(JSON.stringify({ Self: { DNSName: "Studio-PC.tail123.ts.net." } }))).toBe(
     "studio-pc.tail123.ts.net",
   );
@@ -102,7 +120,8 @@ test("new_film validates --ratio before copying, sets live-studio.ratio, and see
     });
   };
   try {
-    expect(runNew(["bad-ratio", "--ratio", "4:3"]).status).toBe(2);
+    const badRatio = runNew(["bad-ratio", "--ratio", "4:3"]);
+    expect(badRatio.status, badRatio.stderr).toBe(2);
     expect(existsSync(join(root, "films/bad-ratio"))).toBe(false);
 
     const fakeBin = makeFakeTailscaleBin(root, JSON.stringify({ Self: { DNSName: "Gohans-Box.tailabc.ts.net." } }));
@@ -119,4 +138,32 @@ test("new_film validates --ratio before copying, sets live-studio.ratio, and see
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 120_000);
+
+test("new_film --template real-film copies that template and skips the Minecraft vault", () => {
+  const root = makeFixture();
+  rmSync(join(root, "vault"), { recursive: true, force: true });
+  const runNew = (args) => {
+    const env = { ...process.env, MC_VAULT_EXTERNAL: join(root, "external") };
+    delete env.MC_VAULT_ROOT;
+    return spawnSync(process.execPath, [join(root, "scripts/new_film.ts"), ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 20_000,
+      env,
+    });
+  };
+  try {
+    const badTemplate = runNew(["bad-tpl", "--template", "cartoon"]);
+    expect(badTemplate.status, badTemplate.stderr).toBe(2);
+    expect(existsSync(join(root, "films/bad-tpl"))).toBe(false);
+
+    const r = runNew(["real-vid", "47930", "--template", "real-film"]);
+    expect(r.status, r.stderr).toBe(0);
+    const pkg = json(join(root, "films/real-vid/package.json"));
+    expect(pkg.name).toBe("real-vid");
+    expect(pkg["live-studio"]).toMatchObject({ template: "real-film" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 120_000);

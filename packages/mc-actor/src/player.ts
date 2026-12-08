@@ -628,17 +628,27 @@ const paintFacePixels = (ctx, basePixels, baseWidth, f) => {
     }
 };
 
-export const centroidUv = (m, actorHurt?: { value: number }) => {
+const SMOOTH_NORMAL = "vec3 normal = normalize( vNormal );";
+const finiteNormalChunk = () => {
+  const chunk = THREE.ShaderChunk.normal_fragment_begin;
+  if (!chunk.includes(SMOOTH_NORMAL))
+    throw new Error("skinShading: three's normal_fragment_begin no longer normalizes vNormal as expected; update the guard");
+  return chunk.replace(
+    SMOOTH_NORMAL,
+    "vec3 normal = dot( vNormal, vNormal ) > 1e-12 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );",
+  );
+};
+
+export const skinShading = (m, actorHurt?: { value: number }) => {
   const cen = (c) => c.replace(/varying vec2 (vMapUv|vEmissiveMapUv)/g, "centroid varying vec2 $1");
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace(
       "#include <uv_pars_vertex>",
       cen(THREE.ShaderChunk.uv_pars_vertex),
     );
-    s.fragmentShader = s.fragmentShader.replace(
-      "#include <uv_pars_fragment>",
-      cen(THREE.ShaderChunk.uv_pars_fragment),
-    );
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <uv_pars_fragment>", cen(THREE.ShaderChunk.uv_pars_fragment))
+      .replace("#include <normal_fragment_begin>", finiteNormalChunk());
     if (actorHurt) {
       s.uniforms.actorHurt = actorHurt;
       s.fragmentShader = s.fragmentShader
@@ -649,7 +659,7 @@ export const centroidUv = (m, actorHurt?: { value: number }) => {
         );
     }
   };
-  m.customProgramCacheKey = () => actorHurt ? "centroid-uv-hurt" : "centroid-uv";
+  m.customProgramCacheKey = () => actorHurt ? "skin-shading-hurt" : "skin-shading";
   return m;
 };
 
@@ -766,8 +776,8 @@ export async function makePlayer(
     emissiveMap: liveMap,
     emissiveIntensity: glow,
   };
-  const inner = centroidUv(new THREE.MeshStandardMaterial(look));
-  const outer = centroidUv(
+  const inner = skinShading(new THREE.MeshStandardMaterial(look));
+  const outer = skinShading(
     new THREE.MeshStandardMaterial({ ...look, alphaTest: 0.5, side: THREE.DoubleSide }),
   );
 

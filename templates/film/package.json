@@ -13,6 +13,7 @@
     "reference": "bun ../../scripts/review/reference.mjs",
     "openfilm": "bun ../../scripts/openfilm-use.mjs",
     "asset": "bun ../../scripts/asset.mjs",
+    "real-asset": "bun ../../scripts/real-asset.ts",
     "gap": "bun ../../scripts/gap.ts",
     "postinstall": "bun ../../packages/mc-assets/vendor.mjs",
     "studio": "bun node_modules/live-studio/src/live.mjs __PORT__",

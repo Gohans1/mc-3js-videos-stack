@@ -1,0 +1,11 @@
+{
+ "speeds": [],
+ "freezes": [],
+ "velocity": [],
+ "layerKinds": {
+  "audio": {
+   "base": {},
+   "changes": []
+  }
+ }
+}

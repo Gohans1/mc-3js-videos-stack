@@ -1,0 +1,130 @@
+{
+  "man_young.glb": {
+    "title": "man_young: man, about 25, white, average build, blue shirt and jeans",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_caucasian_male; eyes/high-poly, eyebrows/eyebrow001, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short02, clothes/shoes02, clothes/male_casualsuit01"
+  },
+  "man_middle.glb": {
+    "title": "man_middle: man, about 45, white, a little heavy, work overalls",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin middleage_caucasian_male; eyes/high-poly, eyebrows/eyebrow002, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short04, clothes/shoes05, clothes/male_worksuit01"
+  },
+  "man_old.glb": {
+    "title": "man_old: man, about 70, white, slim, suit",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin old_caucasian_male; eyes/high-poly, eyebrows/eyebrow003, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short01, clothes/shoes06, clothes/male_elegantsuit01"
+  },
+  "man_black.glb": {
+    "title": "man_black: man, about 30, Black, athletic, striped shirt and jeans",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_african_male; eyes/high-poly, eyebrows/eyebrow001, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short03, clothes/shoes02, clothes/male_casualsuit03"
+  },
+  "man_asian.glb": {
+    "title": "man_asian: man, about 45, East Asian, average build, jacket over shirt",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin middleage_asian_male; eyes/high-poly, eyebrows/eyebrow001, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short02, clothes/shoes02, clothes/male_casualsuit05"
+  },
+  "woman_young.glb": {
+    "title": "woman_young: woman, about 25, white, average build, knit sweater and trousers, ponytail",
+    "author": "MakeHuman community; clothes and hair by MRT (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_caucasian_female; eyes/high-poly, eyebrows/eyebrow004, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/ponytail01, clothes/toigo_ankle_boots_female, clothes/toigo_wool_pants, clothes/toigo_fisherman_sweater"
+  },
+  "woman_middle.glb": {
+    "title": "woman_middle: woman, about 45, white, a little heavy, trouser suit, bob haircut",
+    "author": "MakeHuman community; clothes and hair by MRT (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin middleage_caucasian_female; eyes/high-poly, eyebrows/eyebrow004, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/bob02, clothes/toigo_flats, clothes/toigo_female_suit"
+  },
+  "woman_old.glb": {
+    "title": "woman_old: woman, about 70, white, slim, sweater and long skirt, short hair",
+    "author": "MakeHuman community; clothes and hair by MRT (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin old_caucasian_female; eyes/high-poly, eyebrows/eyebrow005, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/bob01, clothes/toigo_flats, clothes/toigo_long_full_skirt, clothes/toigo_fisherman_sweater"
+  },
+  "woman_black.glb": {
+    "title": "woman_black: woman, about 30, Black, athletic, white t-shirt and grey trousers, short afro",
+    "author": "MakeHuman community; clothes and hair by MRT, Joel Palmius (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_african_female; eyes/high-poly, eyebrows/eyebrow004, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/afro01, clothes/shoes01, clothes/toigo_wool_pants, clothes/joepal_crude_t-shirt_female"
+  },
+  "woman_asian.glb": {
+    "title": "woman_asian: woman, about 25, East Asian, slim, t-shirt and cargo trousers, long hair",
+    "author": "MakeHuman community; clothes and hair by MRT, Joel Palmius (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_asian_female; eyes/high-poly, eyebrows/eyebrow004, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/long01, clothes/toigo_ballet_flats, clothes/cortu_cargo_pants, clothes/joepal_crude_t-shirt_female"
+  },
+  "Male_Adult_08.glb": {
+    "title": "Male_Adult_08: man, about 35, white, light blue shirt",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "Female_Adult_08.glb": {
+    "title": "Female_Adult_08: woman, about 30, white, long brown hair, grey T-shirt",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "Male_Adult_05.glb": {
+    "title": "Male_Adult_05: man, about 60, white, grey beard, work vest",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "Female_Adult_14.glb": {
+    "title": "Female_Adult_14: woman, about 50, white, short grey-brown hair, knit cardigan",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_14",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "Male_Adult_12.glb": {
+    "title": "Male_Adult_12: man, about 40, black, denim jacket",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "Female_Party_02.glb": {
+    "title": "Female_Party_02: woman, about 30, mixed race, curly hair, patterned dress",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Party_02",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  }
+}
