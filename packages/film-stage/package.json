@@ -13,6 +13,7 @@
     "./camera-meta": "./src/camera-meta.ts",
     "./lights": "./src/lights.ts",
     "./lights-meta": "./src/lights-meta.ts",
+    "./bounce": "./src/bounce.ts",
     "./sky": "./src/sky.ts",
     "./surfaces": "./src/surfaces.ts",
     "./particles": "./src/particles.ts",

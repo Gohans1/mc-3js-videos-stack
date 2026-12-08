@@ -1201,6 +1201,44 @@ export interface SceneProbeOptions {
   size?: number;
 }
 
+export interface SubFrameSample {
+  index: number;
+  count: number;
+}
+
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const _sunAim = new THREE.Vector3();
+const _sunSide = new THREE.Vector3();
+const _sunUp = new THREE.Vector3();
+
+export function softenSunShadow(
+  rig: LightingRig,
+  sample: SubFrameSample | undefined,
+  sunDiameterDeg: number,
+): void {
+  if (!sample || sample.count <= 1 || !(sunDiameterDeg > 0)) return;
+  const target = rig.key.target.position;
+  const distance = rig.key.position.distanceTo(target);
+  if (!(distance > 0)) return;
+  _sunAim.subVectors(rig.key.position, target).normalize();
+  _sunSide.set(0, 1, 0).cross(_sunAim);
+  if (_sunSide.lengthSq() < 1e-8) _sunSide.set(1, 0, 0);
+  _sunSide.normalize();
+  _sunUp.crossVectors(_sunAim, _sunSide);
+  const pairs = Math.floor(sample.count / 2);
+  const slot = sample.index - (sample.count % 2);
+  if (slot < 0) return;
+  const pair = Math.floor(slot / 2);
+  const side = slot % 2 === 0 ? 1 : -1;
+  const radius = Math.tan(degToRad(sunDiameterDeg / 2)) * Math.sqrt((pair + 0.5) / pairs) * side;
+  const angle = pair * GOLDEN_ANGLE;
+  _sunAim
+    .addScaledVector(_sunSide, Math.cos(angle) * radius)
+    .addScaledVector(_sunUp, Math.sin(angle) * radius)
+    .normalize();
+  rig.key.position.copy(target).addScaledVector(_sunAim, distance);
+}
+
 export function bakeSceneProbe(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,

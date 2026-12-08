@@ -1,5 +1,5 @@
 diff --git a/dist/N8AO.js b/dist/N8AO.js
-index a2a4d6dd..d96dc15a 100644
+index a2a4d6ddeb97c717e1f9f4175ba1bd1414bdad25..809b9aad24651567027b8a3a343be4ee1fefa23d 100644
 --- a/dist/N8AO.js
 +++ b/dist/N8AO.js
 @@ -1500,9 +1500,6 @@ const $ff9437d9c7577f11$export$156f6a58f569aa09 = $ff9437d9c7577f11$var$version
@@ -12,7 +12,17 @@ index a2a4d6dd..d96dc15a 100644
  } : class extends $5Whe3$WebGLRenderTarget {
      constructor(width = 1, height = 1, count = 1, options = {}){
          super(width, height, options);
-@@ -1877,43 +1874,68 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
+@@ -1693,6 +1690,9 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
+                 }
+             },
+             depthWrite: false,
++            // A full-screen copy must ignore depth: the target keeps stale depth from earlier
++            // passes, which can reject the copy and leave the frame black (same fix as n8ao 2.1.1).
++            depthTest: false,
+             vertexShader: `
+             varying vec2 vUv;
+             void main() {
+@@ -1877,43 +1877,68 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
          }
      }
      renderTransparency(renderer) {
@@ -113,7 +123,7 @@ index a2a4d6dd..d96dc15a 100644
      }
      configureSampleDependentPasses() {
          this.configureAOPass(this.configuration.depthBufferType, this.camera.isOrthographicCamera);
-@@ -2641,43 +2663,68 @@ class $05f6997e4b65da14$export$2d57db20b5eb5e0a extends (0, $5Whe3$Pass) {
+@@ -2641,43 +2666,68 @@ class $05f6997e4b65da14$export$2d57db20b5eb5e0a extends (0, $5Whe3$Pass) {
          }
      }
      renderTransparency(renderer) {
@@ -215,7 +225,7 @@ index a2a4d6dd..d96dc15a 100644
      configureSampleDependentPasses() {
          this.firstFrame();
 diff --git a/src/N8AOPass.js b/src/N8AOPass.js
-index 76280c21..8d18da3e 100644
+index 76280c2141fb4e8272ba283a8ea7120bd6a605c3..8d18da3e84c271083d6545dff3de418fb0cb8247 100644
 --- a/src/N8AOPass.js
 +++ b/src/N8AOPass.js
 @@ -380,52 +380,71 @@ class N8AOPass extends Pass {
@@ -327,10 +337,20 @@ index 76280c21..8d18da3e 100644
      configureSampleDependentPasses() {
          this.firstFrame();
 diff --git a/src/N8AOPostPass.js b/src/N8AOPostPass.js
-index 9a58e4d2..68ccd3fc 100644
+index 9a58e4d2cd1e7f50ef02f70373217d9d3fbac1b2..d032a8ee65276e1c63da24021edbf7b14cbb6b4d 100644
 --- a/src/N8AOPostPass.js
 +++ b/src/N8AOPostPass.js
-@@ -379,52 +379,71 @@ class N8AOPostPass extends Pass {
+@@ -176,6 +176,9 @@ class N8AOPostPass extends Pass {
+                 }
+             },
+             depthWrite: false,
++            // A full-screen copy must ignore depth: the target keeps stale depth from earlier
++            // passes, which can reject the copy and leave the frame black (same fix as n8ao 2.1.1).
++            depthTest: false,
+             vertexShader: `
+             varying vec2 vUv;
+             void main() {
+@@ -379,52 +382,71 @@ class N8AOPostPass extends Pass {
          }
      }
      renderTransparency(renderer) {
@@ -440,7 +460,7 @@ index 9a58e4d2..68ccd3fc 100644
      configureSampleDependentPasses() {
          this.configureAOPass(this.configuration.depthBufferType, this.camera.isOrthographicCamera);
 diff --git a/src/compat.js b/src/compat.js
-index 534b800c..4e534f84 100644
+index 534b800c2dcdf50513bd3378d1b26716067f66c3..4e534f84c3d2b5590de46272b8b51cb8f6026ad1 100644
 --- a/src/compat.js
 +++ b/src/compat.js
 @@ -11,9 +11,6 @@ export const WebGLMultipleRenderTargetsCompat =

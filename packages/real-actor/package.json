@@ -1,0 +1,20 @@
+{
+  "name": "real-actor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Realistic people for real-film films: MakeHuman (MPFB) cast loading, ARKit and viseme face shapes, and motion retargeting from UAL, Mixamo and other humanoid rigs",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./retarget": "./src/retarget.ts",
+    "./person": "./src/person.ts",
+    "./face": "./src/face.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/three": "catalog:",
+    "three": "catalog:"
+  }
+}
