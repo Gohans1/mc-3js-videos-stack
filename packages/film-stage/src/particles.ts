@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { mulberry32 } from "./random";
+
 export type ParticlePresetName =
   | "rain"
   | "snow"
@@ -188,16 +190,6 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-function createMulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function hash01(seed: number, a: number, b: number): number {
   let h = (seed ^ Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca77)) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
@@ -213,7 +205,7 @@ function buildParticleSpriteTexture(
   const data = new Uint8Array(size * size * 4);
   const octaves: { n: number; v: Float32Array }[] = [];
   if (kind === "puff") {
-    const rand = createMulberry32(seed + 101);
+    const rand = mulberry32(seed + 101);
     for (let o = 0; o < 3; o++) {
       const n = 4 << o;
       const v = new Float32Array((n + 1) * (n + 1));
@@ -344,7 +336,7 @@ export function createParticleField(opts: ParticleFieldOptions = {}): ParticleFi
   mesh.name = `particles-${presetName}`;
   mesh.frustumCulled = false;
 
-  const rand = createMulberry32(seed);
+  const rand = mulberry32(seed);
   const baseX = new Float32Array(maxCount);
   const baseY = new Float32Array(maxCount);
   const baseZ = new Float32Array(maxCount);
@@ -484,13 +476,7 @@ export function createParticleField(opts: ParticleFieldOptions = {}): ParticleFi
 }
 
 export type EmitterPresetName =
-  | "sparks"
-  | "dust-puff"
-  | "splash"
-  | "stream"
-  | "steam-jet"
-  | "debris"
-  | "confetti";
+  "sparks" | "dust-puff" | "splash" | "stream" | "steam-jet" | "debris" | "confetti";
 
 export type EmitterMode = "burst" | "stream";
 
@@ -704,19 +690,10 @@ const CONFETTI_PALETTE: readonly number[] = [
 
 function buildCrossedQuadGeometry(): THREE.BufferGeometry {
   const positions = new Float32Array([
-    -0.5, -0.5, 0,
-    0.5, -0.5, 0,
-    0.5, 0.5, 0,
-    -0.5, 0.5, 0,
-    0, -0.5, -0.5,
-    0, -0.5, 0.5,
-    0, 0.5, 0.5,
-    0, 0.5, -0.5,
+    -0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0, -0.5, -0.5, 0, -0.5, 0.5, 0, 0.5,
+    0.5, 0, 0.5, -0.5,
   ]);
-  const uvs = new Float32Array([
-    0, 0, 1, 0, 1, 1, 0, 1,
-    0, 0, 1, 0, 1, 1, 0, 1,
-  ]);
+  const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1]);
   const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -834,7 +811,7 @@ export function createParticleEmitter(opts: ParticleEmitterOptions = {}): Partic
     );
   }
 
-  const rand = createMulberry32(seed);
+  const rand = mulberry32(seed);
   const dirTheta = new Float32Array(maxCount);
   const dirPhi = new Float32Array(maxCount);
   const spdFrac = new Float32Array(maxCount);
@@ -853,9 +830,7 @@ export function createParticleEmitter(opts: ParticleEmitterOptions = {}): Partic
     spdFrac[i] = rand();
     lifeFrac[i] = 0.65 + rand() * 0.35;
     spawnFrac[i] =
-      mode === "stream"
-        ? (i * 0.6180339887498949 + rand() * (0.5 / maxCount)) % 1
-        : rand() * 0.08;
+      mode === "stream" ? (i * 0.6180339887498949 + rand() * (0.5 / maxCount)) % 1 : rand() * 0.08;
     sizeMul[i] = 0.65 + rand() * 0.7;
     const ax = rand() * 2 - 1;
     const ay = rand() * 2 - 1;
@@ -945,8 +920,7 @@ export function createParticleEmitter(opts: ParticleEmitterOptions = {}): Partic
       }
 
       const theta = cycle === 0 ? dirTheta[i] : hash01(seed, i, cycle * 3) * TAU;
-      const phi =
-        cycle === 0 ? dirPhi[i] : Math.sqrt(hash01(seed, i, cycle * 3 + 1)) * spread;
+      const phi = cycle === 0 ? dirPhi[i] : Math.sqrt(hash01(seed, i, cycle * 3 + 1)) * spread;
       const spd =
         speedMin +
         (cycle === 0 ? spdFrac[i] : hash01(seed, i, cycle * 3 + 2)) * (speedHi - speedMin);

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { mulberry32 } from "./random";
+
 export type Vec3Tuple = readonly [number, number, number];
 export type Vec2Tuple = readonly [number, number];
 
@@ -598,14 +600,81 @@ function periodicNoise(u: number, v: number, freq: number, seed: number): number
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
 
-const CLOUD_FACES: ReadonlyArray<readonly [number, number, number, readonly Vec3Tuple[], number]> = [
-  [1, 0, 0, [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], 0.9],
-  [-1, 0, 0, [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], 0.9],
-  [0, 1, 0, [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], 0.8],
-  [0, -1, 0, [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], 0.8],
-  [0, 0, 1, [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], 1.0],
-  [0, 0, -1, [[1, 0, 0], [1, 0, 1], [0, 0, 1], [0, 0, 0]], 0.7],
-];
+const CLOUD_FACES: ReadonlyArray<readonly [number, number, number, readonly Vec3Tuple[], number]> =
+  [
+    [
+      1,
+      0,
+      0,
+      [
+        [1, 0, 0],
+        [1, 1, 0],
+        [1, 1, 1],
+        [1, 0, 1],
+      ],
+      0.9,
+    ],
+    [
+      -1,
+      0,
+      0,
+      [
+        [0, 0, 1],
+        [0, 1, 1],
+        [0, 1, 0],
+        [0, 0, 0],
+      ],
+      0.9,
+    ],
+    [
+      0,
+      1,
+      0,
+      [
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 1, 1],
+        [0, 0, 1],
+      ],
+      0.8,
+    ],
+    [
+      0,
+      -1,
+      0,
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+        [1, 0, 0],
+      ],
+      0.8,
+    ],
+    [
+      0,
+      0,
+      1,
+      [
+        [0, 1, 0],
+        [0, 1, 1],
+        [1, 1, 1],
+        [1, 1, 0],
+      ],
+      1.0,
+    ],
+    [
+      0,
+      0,
+      -1,
+      [
+        [1, 0, 0],
+        [1, 0, 1],
+        [0, 0, 1],
+        [0, 0, 0],
+      ],
+      0.7,
+    ],
+  ];
 
 const _camPos = new THREE.Vector3();
 
@@ -659,7 +728,8 @@ export function createCloudLayer(opts: CloudLayerOptions = {}): CloudLayerHandle
   const cellOrigin: number[] = [];
   const index: number[] = [];
   const fade = Math.max(0, finiteOr(opts.fade, 0));
-  const repeat = (n: number) => (fade > 0 && n > 0 ? Math.max(1, Math.ceil((2 * fade) / (n * cell))) : 1);
+  const repeat = (n: number) =>
+    fade > 0 && n > 0 ? Math.max(1, Math.ceil((2 * fade) / (n * cell))) : 1;
   const nx = cols * repeat(cols);
   const nz = rows * repeat(rows);
   for (let z = 0; z < nz; z++)
@@ -702,7 +772,11 @@ export function createCloudLayer(opts: CloudLayerOptions = {}): CloudLayerHandle
     depthWrite: true,
     depthFunc: THREE.LessEqualDepth,
   });
-  const depthMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
+  const depthMaterial = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+    transparent: true,
+  });
   const wrapCells = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -720,7 +794,10 @@ export function createCloudLayer(opts: CloudLayerOptions = {}): CloudLayerHandle
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vCloudFade;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vCloudFade;");
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.a *= vCloudFade;",
+      );
   };
   for (const m of [depthMaterial, material]) {
     m.onBeforeCompile = wrapCells;
@@ -754,7 +831,8 @@ export function createCloudLayer(opts: CloudLayerOptions = {}): CloudLayerHandle
       mesh.position.z = _camPos.z;
       originX = finiteOr(followOpts.origin?.[0], 0);
       originZ = finiteOr(followOpts.origin?.[1], 0);
-      if (followOpts.y !== undefined && Number.isFinite(followOpts.y)) mesh.position.y = followOpts.y;
+      if (followOpts.y !== undefined && Number.isFinite(followOpts.y))
+        mesh.position.y = followOpts.y;
       sync();
     },
     update(t: number, wind: Vec2Tuple = [2, 0.5]) {
@@ -837,21 +915,11 @@ void main() {
   gl_FragColor = vec4(vColor * uBrightness, a);
 }`;
 
-function mulberry(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
   const count = Math.max(1, Math.round(finiteOr(opts.count, 1200)));
   const radius = Math.max(1, finiteOr(opts.radius, 400));
   const minY = Math.max(-1, Math.min(0.95, finiteOr(opts.minElevation, -1)));
-  const rand = mulberry(finiteOr(opts.seed, 1));
+  const rand = mulberry32(finiteOr(opts.seed, 1));
 
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);

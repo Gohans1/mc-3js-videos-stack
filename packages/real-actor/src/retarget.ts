@@ -7,6 +7,7 @@ export interface RetargetOptions {
   hips?: string;
   legs?: readonly (readonly [string, string, string])[];
   name?: string;
+  align?: ReadonlySet<string>;
 }
 
 interface Pair {
@@ -69,10 +70,16 @@ export function retargetClip(
     throw new Error(
       `only ${mapped.length} of ${Object.keys(names).length} bones match between ${source.name || "the source"} and ${target.name || "the target"}; is the bone map for this rig?`,
     );
+  const sources = new Set(mapped.map((m) => m.src));
+  const mappedParentOf = (o: THREE.Object3D) => {
+    let p = o.parent;
+    while (p && !sources.has(p)) p = p.parent;
+    return p;
+  };
   const pairs: Pair[] = mapped.map(({ src, dst }) => {
-    const child = mapped.find((m) => m.src.parent === src);
+    const child = mapped.find((m) => mappedParentOf(m.src) === src);
     const align = new THREE.Quaternion();
-    if (child) {
+    if (child && (!opts.align || opts.align.has(src.name))) {
       const srcDir = relativePos(source, child.src).sub(relativePos(source, src)).normalize();
       const dstDir = relativePos(target, child.dst).sub(relativePos(target, dst)).normalize();
       align.setFromUnitVectors(dstDir, srcDir);
@@ -100,6 +107,10 @@ export function retargetClip(
   const srcLeg = legs.reduce((sum, l) => sum + chainLength(source, l.src), 0);
   const dstLeg = legs.reduce((sum, l) => sum + chainLength(target, l.dst), 0);
   const travelScale = srcLeg > 0 && dstLeg > 0 ? dstLeg / srcLeg : 1;
+  const srcHipsRestY = srcHips ? relativePos(source, srcHips).y : 0;
+  const dstHipsRestY = dstHips ? relativePos(target, dstHips).y : 0;
+  const heightScale =
+    srcHipsRestY > 1e-4 && dstHipsRestY > 1e-4 ? dstHipsRestY / srcHipsRestY : travelScale;
 
   const frames = Math.max(2, Math.round(clip.duration * fps) + 1);
   const times = new Float32Array(frames);
@@ -131,7 +142,10 @@ export function retargetClip(
       pair.dst.quaternion.toArray(rotations[i]!, f * 4);
     });
     if (srcHips && dstHips && hipsTrack) {
-      relativePos(source, srcHips, travel).multiplyScalar(travelScale);
+      relativePos(source, srcHips, travel);
+      travel.x *= travelScale;
+      travel.y *= heightScale;
+      travel.z *= travelScale;
       const at = target.localToWorld(travel);
       dstHips.parent?.updateWorldMatrix(true, false);
       (dstHips.parent ?? target).worldToLocal(at).toArray(hipsTrack, f * 3);

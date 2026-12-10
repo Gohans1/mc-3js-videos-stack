@@ -187,8 +187,8 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
 
   const practicals = new Map<string, PracticalHandle>();
   const practicalPool = new Map<PracticalBucketKey, PracticalHandle[]>();
-  const initialBg = scene.background;
   const initialFog = scene.fog;
+  let savedBg: THREE.Scene["background"] = null;
   let ownedBg: THREE.Color | null = null;
   let ownedFog: THREE.Fog | THREE.FogExp2 | null = null;
   let activeExtent = shadowExtent;
@@ -210,12 +210,18 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     _practicalPool: practicalPool,
     _syncBg(bg: THREE.ColorRepresentation | null) {
       if (bg !== null) {
-        if (!ownedBg) ownedBg = new THREE.Color(bg);
-        else ownedBg.set(bg);
+        if (!ownedBg) {
+          savedBg = scene.background;
+          ownedBg = new THREE.Color(bg);
+        } else {
+          if (scene.background !== ownedBg) savedBg = scene.background;
+          ownedBg.set(bg);
+        }
         scene.background = ownedBg;
       } else if (ownedBg) {
-        if (scene.background === ownedBg) scene.background = initialBg;
+        if (scene.background === ownedBg) scene.background = savedBg;
         ownedBg = null;
+        savedBg = null;
       }
     },
     _syncFog(fog: InternalFogInput) {
@@ -300,9 +306,10 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
       hemisphere.dispose();
       ambient.dispose();
       scene.remove(key, key.target, fill, fill.target, rim, rim.target, hemisphere, ambient);
-      if (ownedBg && scene.background === ownedBg) scene.background = initialBg;
+      if (ownedBg && scene.background === ownedBg) scene.background = savedBg;
       scene.fog = initialFog;
       ownedBg = null;
+      savedBg = null;
       ownedFog = null;
     },
   };

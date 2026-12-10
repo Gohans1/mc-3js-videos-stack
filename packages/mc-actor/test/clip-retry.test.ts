@@ -99,10 +99,11 @@ test("a failed GLTF parse is retried once for concurrent callers using the downl
       if (parseReads === 1) return new Response(null, { status: 503 });
       return new Response(new Uint8Array(16));
     }
-    readPaths.push(String(input));
-    if (input === library) return Response.json(gltf);
-    if (input === `motion/ual1/${buffer}`) return new Response(new Uint8Array(16));
-    throw new Error(`unexpected request: ${input}`);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    readPaths.push(url);
+    if (url === library) return Response.json(gltf);
+    if (url === `motion/ual1/${buffer}`) return new Response(new Uint8Array(16));
+    throw new Error(`unexpected request: ${url}`);
   });
 
   const hasProgressEvent = "ProgressEvent" in globalThis;

@@ -1,15 +1,10 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
+import { mulberry32 } from "./random";
+
 export type WaterPresetName =
-  | "ocean"
-  | "lake"
-  | "pool"
-  | "dark-sea"
-  | "tropical"
-  | "river"
-  | "lava"
-  | "toxic";
+  "ocean" | "lake" | "pool" | "dark-sea" | "tropical" | "river" | "lava" | "toxic";
 
 export interface WaterPreset {
   readonly color: string;
@@ -476,18 +471,8 @@ export interface HazeLayerHandle {
   dispose: () => void;
 }
 
-function createMulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function buildWispTexture(seed: number, size: number): THREE.DataTexture {
-  const rand = createMulberry32(seed);
+  const rand = mulberry32(seed);
   const octaves: { n: number; v: Float32Array }[] = [];
   for (let o = 0; o < 4; o++) {
     const n = 4 << o;
@@ -572,7 +557,7 @@ export function createHazeLayer(opts: HazeLayerOptions = {}): HazeLayerHandle {
   const quad = new THREE.PlaneGeometry(1, 1);
   quad.rotateX(-Math.PI / 2);
 
-  const rand = createMulberry32(seed);
+  const rand = mulberry32(seed);
   for (let i = 0; i < count; i++) {
     const size = minSize + rand() * (maxSize - minSize);
     const x = (rand() - 0.5) * span;
@@ -891,11 +876,7 @@ export function createPhysicalMaterial(
 }
 
 export type XRayPresetName =
-  | "xray-cyan"
-  | "xray-amber"
-  | "xray-red"
-  | "hologram-green"
-  | "ghost-shell";
+  "xray-cyan" | "xray-amber" | "xray-red" | "hologram-green" | "ghost-shell";
 
 export interface XRayPreset {
   readonly rimColor: string;
@@ -1304,13 +1285,7 @@ export function createCausticsPlane(opts: CausticsPlaneOptions = {}): CausticsPl
   return { mesh, material, update, setIntensity, dispose };
 }
 
-export type FlamePresetName =
-  | "torch"
-  | "campfire"
-  | "candle"
-  | "burner"
-  | "thruster"
-  | "wildfire";
+export type FlamePresetName = "torch" | "campfire" | "candle" | "burner" | "thruster" | "wildfire";
 
 export interface FlamePreset {
   readonly coreColor: string;

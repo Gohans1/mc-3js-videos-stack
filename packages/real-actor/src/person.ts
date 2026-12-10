@@ -26,6 +26,7 @@ export const UE_TO_MIXAMO: BoneNames = {
   ...side("calf", "Leg"),
   ...side("foot", "Foot"),
   ...side("ball", "ToeBase"),
+  ...side("clavicle", "Shoulder"),
   ...side("upperarm", "Arm"),
   ...side("lowerarm", "ForeArm"),
   ...side("hand", "Hand"),
@@ -57,6 +58,7 @@ export const RIGIFY_TO_MIXAMO: BoneNames = {
   ...rigifySide("shin", "Leg"),
   ...rigifySide("foot", "Foot"),
   ...rigifySide("toe", "ToeBase"),
+  ...rigifySide("shoulder", "Shoulder"),
   ...rigifySide("upper_arm", "Arm"),
   ...rigifySide("forearm", "ForeArm"),
   ...rigifySide("hand", "Hand"),
@@ -73,9 +75,19 @@ export const MIXAMO_TO_MIXAMO: BoneNames = Object.fromEntries(
 
 export type MotionRig = "ue" | "rigify" | "mixamo";
 
+const LIMB_BONES = new Set(
+  Object.values(UE_TO_MIXAMO).filter((name) => /(?:UpLeg|Leg|Arm|Hand)/.test(name)),
+);
+const alignOf = (names: BoneNames) =>
+  new Set(
+    Object.entries(names)
+      .filter(([, target]) => LIMB_BONES.has(target))
+      .map(([src]) => src),
+  );
+
 const RIGS: Record<
   MotionRig,
-  { names: BoneNames; hips: string; legs: [string, string, string][] }
+  { names: BoneNames; hips: string; legs: [string, string, string][]; align: ReadonlySet<string> }
 > = {
   ue: {
     names: UE_TO_MIXAMO,
@@ -84,6 +96,7 @@ const RIGS: Record<
       ["thigh_l", "calf_l", "foot_l"],
       ["thigh_r", "calf_r", "foot_r"],
     ],
+    align: alignOf(UE_TO_MIXAMO),
   },
   rigify: {
     names: RIGIFY_TO_MIXAMO,
@@ -92,6 +105,7 @@ const RIGS: Record<
       ["DEF-thighL", "DEF-shinL", "DEF-footL"],
       ["DEF-thighR", "DEF-shinR", "DEF-footR"],
     ],
+    align: alignOf(RIGIFY_TO_MIXAMO),
   },
   mixamo: {
     names: MIXAMO_TO_MIXAMO,
@@ -100,6 +114,7 @@ const RIGS: Record<
       ["mixamorigLeftUpLeg", "mixamorigLeftLeg", "mixamorigLeftFoot"],
       ["mixamorigRightUpLeg", "mixamorigRightLeg", "mixamorigRightFoot"],
     ],
+    align: alignOf(MIXAMO_TO_MIXAMO),
   },
 };
 
@@ -121,8 +136,8 @@ export function motionFor(
   rig: MotionRig = motionRigOf(source),
   fps = 30,
 ): THREE.AnimationClip {
-  const { names, hips, legs } = RIGS[rig];
-  return retargetClip(clip, source, person, names, { fps, hips, legs });
+  const { names, hips, legs, align } = RIGS[rig];
+  return retargetClip(clip, source, person, names, { fps, hips, legs, align });
 }
 
 const CUTOUT = new Set(["Hair", "Eyebrows", "Eyelashes", "Eyes"]);
@@ -131,9 +146,57 @@ const FACE_PARTS = new Set([...CUTOUT, "Teeth", "Tongue"]);
 export interface PersonLook {
   mannequin?: boolean;
   mannequinColor?: THREE.ColorRepresentation;
+  hair?: THREE.ColorRepresentation;
+  dye?: Record<string, THREE.ColorRepresentation>;
+}
+
+const HAIR_PARTS = new Set(["Hair", "Eyebrows"]);
+
+function recolour(person: THREE.Object3D, look: PersonLook) {
+  const dyes = Object.entries(look.dye ?? {});
+  const used = new Set<string>();
+  const names = new Set<string>();
+  person.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const kind = o.userData.MhObjectType;
+    if (look.mannequin && (FACE_PARTS.has(kind) || kind === "Basemesh")) return;
+    const material = o.material as THREE.MeshStandardMaterial;
+    names.add(material.name);
+    const dye = dyes.find(([word]) => material.name.includes(word));
+    if (dye) {
+      used.add(dye[0]);
+      o.material = Object.assign(material.clone(), { map: null, color: new THREE.Color(dye[1]) });
+    } else if (!look.mannequin && look.hair !== undefined && HAIR_PARTS.has(kind))
+      o.material = Object.assign(material.clone(), { color: new THREE.Color(look.hair) });
+  });
+  const unused = dyes.map(([word]) => word).filter((word) => !used.has(word));
+  if (unused.length)
+    throw new Error(
+      `dye ${unused.join(", ")} matches no material of ${person.name || "this person"}; it has ${[...names].join(", ")}`,
+    );
 }
 
 export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THREE.Object3D {
+  let fromRecipe = false;
+  let hasHair = false;
+  person.traverse((o) => {
+    const kind = o.userData.MhObjectType;
+    if (kind !== undefined) fromRecipe = true;
+    if (o instanceof THREE.Mesh && kind === "Hair") hasHair = true;
+  });
+  if (look.hair !== undefined && look.mannequin)
+    throw new Error(
+      `hair cannot be used with mannequin on ${person.name || "this person"}: hair is hidden on mannequins`,
+    );
+  if (look.hair !== undefined && !fromRecipe && !hasHair)
+    throw new Error(
+      `hair cannot be used on ${person.name || "this person"}: it has no separate Hair mesh (hair is baked into the head texture)`,
+    );
+  const hasDye = Object.keys(look.dye ?? {}).length > 0;
+  if (look.mannequin && !fromRecipe && hasDye)
+    throw new Error(
+      `dye cannot be used with mannequin on ${person.name || "this person"}: all meshes turn to clay; use mannequinColor instead`,
+    );
   const clay = look.mannequin
     ? new THREE.MeshPhysicalMaterial({
         name: "mannequin",
@@ -144,17 +207,21 @@ export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THRE
         sheenColor: 0xffffff,
       })
     : undefined;
+  if (!look.mannequin || hasDye) recolour(person, look);
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
     const material = o.material as THREE.MeshStandardMaterial;
     const kind = o.userData.MhObjectType;
-    if (clay && FACE_PARTS.has(kind)) {
+    if (
+      clay &&
+      (FACE_PARTS.has(kind) || (!fromRecipe && (material.transparent || material.alphaHash)))
+    ) {
       o.visible = false;
       return;
     }
-    if (clay && kind === "Basemesh") {
+    if (clay && (kind === "Basemesh" || !fromRecipe)) {
       o.material = clay;
       return;
     }
@@ -174,8 +241,74 @@ export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THRE
   return person;
 }
 
+const RETRY_DELAYS_MS = [150, 400] as const;
+const TRANSIENT_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ConnectionRefused",
+  "FailedToOpenSocket",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+const TRANSIENT_MSG =
+  /\b(?:failed to fetch|fetch failed|network\s*error|load failed|unable to connect|connection reset|connection refused|socket hang up|socket closed|econnreset|econnrefused|etimedout|epipe|broken pipe|timed out|timeout)\b/i;
+
+function httpStatusOf(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const rec = err as { status?: unknown; response?: { status?: unknown }; message?: unknown };
+  if (typeof rec.response?.status === "number") return rec.response.status;
+  if (typeof rec.status === "number") return rec.status;
+  if (typeof rec.message === "string") {
+    const m = /\bresponded with (\d{3})\b/.exec(rec.message);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+function isTransientLoadError(err: unknown): boolean {
+  const status = httpStatusOf(err);
+  if (status !== null) return status >= 500 && status <= 599;
+  if (
+    !err ||
+    typeof err !== "object" ||
+    err instanceof SyntaxError ||
+    err instanceof RangeError ||
+    err instanceof ReferenceError
+  )
+    return false;
+  const rec = err as { code?: unknown; cause?: unknown; message?: unknown; name?: unknown };
+  if (rec.name === "AbortError") return false;
+  if (typeof rec.code === "string" && TRANSIENT_CODES.has(rec.code)) return true;
+  if (typeof rec.message === "string" && TRANSIENT_MSG.test(rec.message)) return true;
+  return rec.cause !== undefined && rec.cause !== err && isTransientLoadError(rec.cause);
+}
+
+async function retryLoad<T>(load: () => Promise<T>): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await load();
+    } catch (err) {
+      lastError = err;
+      if (attempt === RETRY_DELAYS_MS.length || !isTransientLoadError(err)) throw err;
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+  throw lastError;
+}
+
 export async function loadPerson(url: string, look: PersonLook = {}): Promise<THREE.Object3D> {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  const { scene } = await retryLoad(() =>
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url),
+  );
   scene.name = url
     .split("/")
     .pop()!
@@ -191,11 +324,15 @@ export interface MotionLibrary {
 
 export async function loadMotions(url: string): Promise<MotionLibrary> {
   const loaded = /\.fbx$/i.test(url)
-    ? await new FBXLoader().loadAsync(url).then((fbx) => ({ source: fbx, clips: fbx.animations }))
-    : await new GLTFLoader()
-        .setMeshoptDecoder(MeshoptDecoder)
-        .loadAsync(url)
-        .then((gltf) => ({ source: gltf.scene, clips: gltf.animations }));
+    ? await retryLoad(() =>
+        new FBXLoader().loadAsync(url).then((fbx) => ({ source: fbx, clips: fbx.animations })),
+      )
+    : await retryLoad(() =>
+        new GLTFLoader()
+          .setMeshoptDecoder(MeshoptDecoder)
+          .loadAsync(url)
+          .then((gltf) => ({ source: gltf.scene, clips: gltf.animations })),
+      );
   return { ...loaded, rig: motionRigOf(loaded.source) };
 }
 

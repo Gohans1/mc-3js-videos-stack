@@ -1,0 +1,592 @@
+import * as THREE from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+
+import { loadMotions, loadPerson, motionFor, type MotionLibrary, type PersonLook } from "./person";
+
+const HIPS = "mixamorigHips";
+const SOLES = { L: "Left", R: "Right" } as const;
+const TRAVELS = 0.1;
+
+export type Performer = THREE.Object3D & {
+  soleNow?: (side: "L" | "R", out: THREE.Vector3) => THREE.Vector3;
+};
+
+export interface ActSpec {
+  motion: MotionLibrary | THREE.AnimationClip;
+  clip?: string;
+  once?: boolean;
+  from?: number;
+  to?: number;
+  rate?: number;
+  speed?: number;
+}
+
+export type Place = [number, number] | [number, number, number];
+
+export interface Cue {
+  t: number;
+  at: Place;
+  act: string;
+  yaw?: number;
+  hide?: boolean;
+}
+
+export interface PerformOptions {
+  groundAt?: (x: number, z: number) => number;
+  fade?: number;
+  turn?: number;
+  seed?: number;
+}
+
+export interface ActFacts {
+  duration: number;
+  speed: number;
+  heading: number;
+  once: boolean;
+  turned: number;
+  carried: number;
+}
+
+type Twist = { times: ArrayLike<number>; yaws: Float32Array };
+const NO_TWIST: Twist = { times: [0], yaws: new Float32Array(1) };
+const TAKES_OUT_TURN = THREE.MathUtils.degToRad(15);
+const UPRIGHT = Math.PI / 4;
+type Carry = { times: ArrayLike<number>; offsets: Float32Array };
+const NO_CARRY: Carry = { times: [0], offsets: new Float32Array(2) };
+const CARRIES = 0.1;
+const LOOP_TURN = 15;
+const LOOP_RISE = 0.1;
+const UP = new THREE.Vector3(0, 1, 0);
+
+const people = new Map<string, Promise<THREE.Object3D>>();
+export async function castPerson(url: string, look: PersonLook = {}): Promise<Performer> {
+  const key = `${url}|${JSON.stringify(look)}`;
+  if (!people.has(key)) {
+    const pending = loadPerson(url, look).catch((e) => {
+      if (people.get(key) === pending) people.delete(key);
+      throw e;
+    });
+    people.set(key, pending);
+  }
+  return clone(await people.get(key)!);
+}
+
+const libraries = new Map<string, Promise<MotionLibrary>>();
+export const motionLibrary = (url: string) => {
+  if (!libraries.has(url)) {
+    const pending = loadMotions(url).catch((e) => {
+      if (libraries.get(url) === pending) libraries.delete(url);
+      throw e;
+    });
+    libraries.set(url, pending);
+  }
+  return libraries.get(url)!;
+};
+
+const smooth = (edge: number, x: number) =>
+  edge <= 0 ? 1 : THREE.MathUtils.smoothstep(x, 0, edge);
+const SPIN = Math.PI / 4;
+const turnTo = (a: number, b: number, u: number) =>
+  a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
+
+function playFrom(
+  clip: THREE.AnimationClip,
+  from: number,
+  to: number | undefined,
+  rate: number,
+  name: string,
+) {
+  if (!Number.isFinite(rate) || rate <= 0)
+    throw new Error(`act ${name}: rate must be positive, got ${rate}`);
+  if (!Number.isFinite(from) || from < 0 || (from > 0 && from >= clip.duration))
+    throw new Error(
+      `act ${name}: from (${from} s) must be at least 0 and less than clip duration (${clip.duration.toFixed(2)} s)`,
+    );
+  if (to !== undefined && (!Number.isFinite(to) || to <= from))
+    throw new Error(`act ${name}: to (${to} s) must be greater than from (${from} s)`);
+  const end = to === undefined ? clip.duration : Math.min(to, clip.duration);
+  if (!from && end === clip.duration && rate === 1) return clip;
+  for (const track of clip.tracks)
+    track
+      .trim(from, end)
+      .shift(-from)
+      .scale(1 / rate);
+  return clip.resetDuration();
+}
+
+function centerStart(
+  clip: THREE.AnimationClip,
+  personFromParent: THREE.Matrix4,
+  toPerson: THREE.Matrix3,
+) {
+  const track = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  if (!track || track.values.length < 3) return;
+  const v = track.values;
+  const start = new THREE.Vector3().fromArray(v, 0).applyMatrix4(personFromParent);
+  if (!start.x && !start.z) return;
+  const shift = new THREE.Vector3(start.x, 0, start.z).applyMatrix3(toPerson.clone().invert());
+  for (let f = 0; f < v.length; f += 3) {
+    v[f]! -= shift.x;
+    v[f + 1]! -= shift.y;
+    v[f + 2]! -= shift.z;
+  }
+}
+
+function wholeClipOf(person: THREE.Object3D, spec: ActSpec, name: string) {
+  if (spec.motion instanceof THREE.AnimationClip) return spec.motion.clone();
+  const lib = spec.motion;
+  const source = spec.clip ? lib.clips.find((c) => c.name === spec.clip) : lib.clips[0];
+  if (!source)
+    throw new Error(
+      `act ${name}: no clip ${spec.clip}; there are ${lib.clips.map((c) => c.name).join(", ")}`,
+    );
+  return motionFor(person, source, lib.source, lib.rig);
+}
+
+function takeOutTravel(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
+  const track = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  if (!track || track.values.length < 6) return new THREE.Vector3();
+  const v = track.values;
+  const n = v.length / 3;
+  const drift = new THREE.Vector3(
+    v[(n - 1) * 3]! - v[0]!,
+    v[(n - 1) * 3 + 1]! - v[1]!,
+    v[(n - 1) * 3 + 2]! - v[2]!,
+  );
+  const travel = drift.clone().applyMatrix3(toPerson);
+  if (Math.hypot(travel.x, travel.z) < 0.05) return new THREE.Vector3();
+  const horizontal = new THREE.Vector3(travel.x, 0, travel.z);
+  const strip = horizontal.clone().applyMatrix3(toPerson.clone().invert());
+  for (let f = 1; f < n; f++)
+    for (let c = 0; c < 3; c++) v[f * 3 + c]! -= (strip.getComponent(c) * f) / (n - 1);
+  return horizontal;
+}
+
+function measureTurn(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
+  const track = clip.tracks.find((t) => t.name === `${HIPS}.quaternion`);
+  if (!track || track.values.length < 4) return null;
+  const up = new THREE.Vector3(0, 1, 0).applyMatrix3(toPerson.clone().invert()).normalize();
+  const v = track.values;
+  const first = new THREE.Quaternion().fromArray(v, 0).invert();
+  const delta = new THREE.Quaternion();
+  const yaws = new Float32Array(track.times.length);
+  for (let f = 0; f < yaws.length; f++) {
+    delta.fromArray(v, f * 4).multiply(first);
+    const yaw = 2 * Math.atan2(delta.x * up.x + delta.y * up.y + delta.z * up.z, delta.w);
+    const last = f ? yaws[f - 1]! : 0;
+    yaws[f] = last + Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+  }
+  delta.fromArray(v, v.length - 4).multiply(first);
+  const endsUpright = up.clone().applyQuaternion(delta).angleTo(up) < UPRIGHT;
+  if (!endsUpright || Math.abs(yaws.at(-1)!) < TAKES_OUT_TURN) return null;
+  return { track, up, yaws };
+}
+
+function takeOutTurn(
+  clip: THREE.AnimationClip,
+  toPerson: THREE.Matrix3,
+  pivot: THREE.Vector3,
+): Twist {
+  const turn = measureTurn(clip, toPerson);
+  if (!turn) return NO_TWIST;
+  const { track, up, yaws } = turn;
+  const v = track.values;
+  const q = new THREE.Quaternion();
+  const delta = new THREE.Quaternion();
+  for (let f = 0; f < yaws.length; f++)
+    q.setFromAxisAngle(up, -yaws[f]!)
+      .multiply(delta.fromArray(v, f * 4))
+      .toArray(v, f * 4);
+  const twist = { times: track.times, yaws };
+  const place = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  const p = new THREE.Vector3();
+  if (place)
+    for (let f = 0; f < place.times.length; f++)
+      p.fromArray(place.values, f * 3)
+        .sub(pivot)
+        .applyAxisAngle(up, -twistAt(twist, place.times[f]!))
+        .add(pivot)
+        .toArray(place.values, f * 3);
+  return twist;
+}
+
+const keyAt = (times: ArrayLike<number>, t: number): [number, number] => {
+  if (t <= times[0]!) return [0, 0];
+  const i = Array.prototype.findLastIndex.call(times, (k: number) => k <= t);
+  if (i >= times.length - 1) return [times.length - 1, 0];
+  return [i, (t - times[i]!) / Math.max(times[i + 1]! - times[i]!, 1e-6)];
+};
+const valueAt = (
+  times: ArrayLike<number>,
+  values: Float32Array,
+  size: number,
+  k: number,
+  t: number,
+) => {
+  const [i, u] = keyAt(times, t);
+  const a = values[i * size + k]!;
+  return u ? a + (values[(i + 1) * size + k]! - a) * u : a;
+};
+const twistAt = ({ times, yaws }: Twist, t: number) => valueAt(times, yaws, 1, 0, t);
+const carryAt = ({ times, offsets }: Carry, t: number, out: THREE.Vector3) =>
+  out.set(valueAt(times, offsets, 2, 0, t), 0, valueAt(times, offsets, 2, 1, t));
+
+function takeOutCarry(clip: THREE.AnimationClip, toPerson: THREE.Matrix3): Carry {
+  const track = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  if (!track) return NO_CARRY;
+  const v = track.values;
+  const n = v.length / 3;
+  const start = new THREE.Vector3().fromArray(v, 0);
+  const d = new THREE.Vector3();
+  const offsets = new Float32Array(n * 2);
+  for (let f = 0; f < n; f++) {
+    d.fromArray(v, f * 3)
+      .sub(start)
+      .applyMatrix3(toPerson);
+    offsets[f * 2] = d.x;
+    offsets[f * 2 + 1] = d.z;
+  }
+  if (Math.hypot(offsets[n * 2 - 2]!, offsets[n * 2 - 1]!) < CARRIES) return NO_CARRY;
+  const fromPerson = toPerson.clone().invert();
+  for (let f = 0; f < n; f++) {
+    d.set(offsets[f * 2]!, 0, offsets[f * 2 + 1]!).applyMatrix3(fromPerson);
+    for (let c = 0; c < 3; c++) v[f * 3 + c]! -= d.getComponent(c);
+  }
+  return { times: track.times, offsets };
+}
+
+function loopGap(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
+  const turned = Math.max(
+    0,
+    ...clip.tracks
+      .filter((t) => t.name.endsWith(".quaternion"))
+      .map((t) =>
+        new THREE.Quaternion()
+          .fromArray(t.values, 0)
+          .angleTo(new THREE.Quaternion().fromArray(t.values, t.values.length - 4)),
+      ),
+  );
+  const place = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  const rise = place
+    ? new THREE.Vector3()
+        .fromArray(place.values, place.values.length - 3)
+        .sub(new THREE.Vector3().fromArray(place.values, 0))
+        .applyMatrix3(toPerson).y
+    : 0;
+  return { degrees: THREE.MathUtils.radToDeg(turned), rise };
+}
+
+export interface Footfall {
+  t: number;
+  foot: "L" | "R";
+  at: [number, number, number];
+}
+const FOOTFALL_HZ = 60;
+const FOOTFALL_LIFT = 0.06;
+const FOOTFALL_DOWN = 0.03;
+
+export function perform(
+  person: Performer,
+  acts: Record<string, ActSpec>,
+  cues: Cue[],
+  options: PerformOptions = {},
+) {
+  const { groundAt, fade = 0.25, turn = 0.35, seed = 0 } = options;
+  if (!cues.length) throw new Error("perform needs at least one cue");
+  for (const cue of cues)
+    if (!acts[cue.act])
+      throw new Error(
+        `cue at ${cue.t} s plays act ${cue.act}; the acts are ${Object.keys(acts).join(", ")}`,
+      );
+  const actWarnings: string[] = [];
+  for (let i = 1; i < cues.length; i++) {
+    const prev = cues[i - 1]!;
+    const cur = cues[i]!;
+    if (cur.t < prev.t)
+      actWarnings.push(
+        `cue "${cur.act}" at ${cur.t} s lands before previous "${prev.act}" at ${prev.t} s — check cue timing/order`,
+      );
+  }
+  const sorted = [...cues].sort((a, b) => a.t - b.t);
+
+  person.updateMatrixWorld(true);
+  const hips = person.getObjectByName(HIPS);
+  if (!hips?.parent) throw new Error(`perform needs a person with a ${HIPS} bone`);
+  const personFromParent = person.matrixWorld.clone().invert().multiply(hips.parent.matrixWorld);
+  const toPerson = new THREE.Matrix3().setFromMatrix4(personFromParent);
+  const personOrigin = new THREE.Vector3().applyMatrix4(personFromParent.clone().invert());
+
+  const mixer = new THREE.AnimationMixer(person);
+  const actions = new Map<string, THREE.AnimationAction>();
+  const facts: Record<string, ActFacts> = {};
+  const twists: Record<string, Twist> = {};
+  const carries: Record<string, Carry> = {};
+  for (const name of new Set(sorted.map((c) => c.act))) {
+    const spec = acts[name]!;
+    if (spec.speed !== undefined) {
+      if (!Number.isFinite(spec.speed) || spec.speed <= 0)
+        throw new Error(`act ${name}: speed must be positive, got ${spec.speed}`);
+      if (spec.once) throw new Error(`act ${name}: speed is only for looping acts, not once: true`);
+    }
+    const whole = wholeClipOf(person, spec, name);
+    const turns = Boolean(spec.once && measureTurn(whole, toPerson));
+    const clip = playFrom(whole, spec.from ?? 0, spec.to, spec.rate ?? 1, name);
+    centerStart(clip, personFromParent, toPerson);
+    const gap = loopGap(clip, toPerson);
+    if (
+      !spec.once &&
+      clip.duration >= 0.1 &&
+      (gap.degrees >= LOOP_TURN || Math.abs(gap.rise) >= LOOP_RISE)
+    )
+      actWarnings.push(
+        `act ${name}: its clip ends ${gap.degrees.toFixed(0)}° turned and ${Math.abs(gap.rise).toFixed(2)} m ${gap.rise < 0 ? "lower" : "higher"} than it starts, so every loop snaps back: give it once: true`,
+      );
+    const travel = spec.once ? new THREE.Vector3() : takeOutTravel(clip, toPerson);
+    twists[name] = turns ? takeOutTurn(clip, toPerson, personOrigin) : NO_TWIST;
+    carries[name] = spec.once ? takeOutCarry(clip, toPerson) : NO_CARRY;
+    const horiz = Math.hypot(travel.x, travel.z);
+    const measuredSpeed = clip.duration > 0 ? horiz / clip.duration : 0;
+    facts[name] = {
+      duration: clip.duration,
+      speed: spec.speed !== undefined ? spec.speed * (spec.rate ?? 1) : measuredSpeed,
+      heading: measuredSpeed >= TRAVELS ? Math.atan2(travel.x, travel.z) : 0,
+      once: Boolean(spec.once),
+      turned: twists[name].yaws.at(-1)!,
+      carried: carryAt(carries[name], clip.duration, new THREE.Vector3()).length(),
+    };
+    const action = mixer.clipAction(clip);
+    action.play();
+    action.weight = 0;
+    actions.set(name, action);
+  }
+
+  const placeOf = (at: Place) =>
+    at.length === 3
+      ? new THREE.Vector3(...at)
+      : new THREE.Vector3(at[0], groundAt?.(at[0], at[1]) ?? 0, at[1]);
+  type Leg = {
+    cue: Cue;
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    end: number;
+    played: number;
+    walked: number;
+    loopOrigin: number;
+    length: number;
+    yaw: number;
+  };
+  const legs: Leg[] = [];
+  let walked = 0;
+  let yaw = sorted[0]!.yaw ?? 0;
+  sorted.forEach((cue, i) => {
+    const next = sorted[i + 1];
+    const from = placeOf(cue.at);
+    const to = cue.hide || !next || next.hide ? from : placeOf(next.at);
+    const length = from.distanceTo(to);
+    const fact = facts[cue.act]!;
+    const played = next ? Math.min(Math.max(0, next.t - cue.t), fact.duration) : fact.duration;
+    if (cue.yaw !== undefined) yaw = cue.yaw;
+    else if (!cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01)
+      yaw = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading;
+    const prev = legs.at(-1);
+    const loopOrigin =
+      !cue.hide &&
+      prev &&
+      !prev.cue.hide &&
+      prev.cue.act === cue.act &&
+      !fact.once &&
+      length === 0 &&
+      prev.length === 0
+        ? prev.loopOrigin
+        : cue.t;
+    legs.push({ cue, from, to, end: next?.t ?? cue.t, played, walked, loopOrigin, length, yaw });
+    if (!cue.hide) {
+      walked += length;
+      yaw += twistAt(twists[cue.act]!, played);
+    }
+  });
+  const endYaw = (leg: Leg) => leg.yaw + twistAt(twists[leg.cue.act]!, leg.played);
+  const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
+    carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
+  const fix = (n: number) => n.toFixed(2);
+  const warnings = legs.flatMap((leg, i) => {
+    const { cue, length, end, played, yaw: facing } = leg;
+    if (cue.hide) return [];
+    const { speed: pace, once, carried, turned: clipTurn } = facts[cue.act]!;
+    const prev = i ? legs[i - 1] : undefined;
+    const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
+    const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
+    const spinWarning =
+      yawDelta > SPIN
+        ? [
+            `cue at ${cue.t} s: ${cue.act} turns ${THREE.MathUtils.radToDeg(yawDelta).toFixed(0)}° on the spot in ${turn} s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than ${THREE.MathUtils.radToDeg(SPIN).toFixed(0)}°`,
+          ]
+        : [];
+    if (once) {
+      const spins = !carried && !clipTurn ? spinWarning : [];
+      const next = legs[i + 1];
+      if (!next || next.cue.hide) return spins;
+      if (!carried)
+        return length < 0.01
+          ? spins
+          : [
+              ...spins,
+              `cue at ${cue.t} s: ${cue.act} plays once on the spot but this cue covers ${fix(length)} m, so the body slides there: put the next cue at the same place and leave it with a clip that travels`,
+            ];
+      const stop = carriedTo(leg, played, endYaw(leg), new THREE.Vector3());
+      if (Math.hypot(next.from.x - stop.x, next.from.z - stop.z) < CARRIES) return spins;
+      const moved = Math.hypot(stop.x - leg.from.x, stop.z - leg.from.z);
+      const place = `[${fix(stop.x)}, ${fix(stop.z)}]`;
+      return [
+        ...spins,
+        `cue at ${cue.t} s: ${cue.act} carries the person ${fix(moved)} m, to ${place}: put the next cue there (at: ${place}) or the body jumps back there when the next cue starts`,
+      ];
+    }
+    const travels = pace >= TRAVELS;
+    const spins = !travels ? spinWarning : [];
+    if (travels && length < 0.01)
+      return [
+        `cue at ${cue.t} s: ${cue.act} travels ${fix(pace)} m/s but this cue stays at one place, so it walks on the spot: end on an act that stays put (an idle) or give the cue somewhere to go`,
+      ];
+    if (!travels && length >= 0.01)
+      return [
+        ...spins,
+        `cue at ${cue.t} s: ${cue.act} stays on the spot but this cue covers ${fix(length)} m, so its feet slide: use a clip that travels (real-asset get without --in-place) or set speed: <m/s> on an in-place locomotion loop`,
+      ];
+    if (!travels) return spins;
+    const speed = length / Math.max(end - cue.t, 1e-6);
+    if (speed > pace / 1.3 && speed < pace * 1.3) return [];
+    return [
+      `cue at ${cue.t} s: ${cue.act} covers ${fix(length)} m in ${fix(end - cue.t)} s (${fix(speed)} m/s), its own pace is ${fix(pace)} m/s: give it ${fix(length / pace)} s`,
+    ];
+  });
+
+  const phase = seed ? (seed * 0.618034) % 1 : 0;
+  const clipTime = (leg: Leg, t: number, u: number) => {
+    const fact = facts[leg.cue.act]!;
+    if (fact.duration <= 0) return 0;
+    if (fact.once) return Math.min(t - leg.cue.t, fact.duration - 1e-4);
+    if (leg.length > 0 && fact.speed > 0)
+      return ((leg.walked + leg.length * u) / fact.speed) % fact.duration;
+    return (t - leg.loopOrigin + phase * fact.duration) % fact.duration;
+  };
+  const progress = (leg: Leg, t: number) =>
+    leg.end > leg.cue.t ? THREE.MathUtils.clamp((t - leg.cue.t) / (leg.end - leg.cue.t), 0, 1) : 1;
+
+  const here = new THREE.Vector3();
+  const at = (t: number) => {
+    const i = Math.max(
+      0,
+      legs.findLastIndex((l) => l.cue.t <= t),
+    );
+    const leg = legs[i]!;
+    const before = legs[i - 1];
+    const revealed = Boolean(before?.cue.hide);
+    person.visible = !leg.cue.hide;
+    const u = progress(leg, t);
+    const into = t - leg.cue.t;
+    const facing =
+      before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
+
+    for (const action of actions.values()) action.weight = 0;
+    const now = actions.get(leg.cue.act)!;
+    now.time = clipTime(leg, Math.max(t, leg.cue.t), u);
+    person.rotation.y = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, now.time));
+    if (!leg.cue.hide && facts[leg.cue.act]!.carried)
+      carriedTo(leg, now.time, person.rotation.y, here);
+    else here.lerpVectors(leg.from, leg.to, u);
+    if (
+      groundAt &&
+      leg.cue.at.length === 2 &&
+      (leg.cue.hide || sorted[i + 1]?.hide || sorted[i + 1]?.at.length !== 3)
+    )
+      here.y = groundAt(here.x, here.z);
+    person.position.copy(here);
+    const w =
+      !leg.cue.hide && before && !revealed && before.cue.act !== leg.cue.act
+        ? smooth(fade, into)
+        : 1;
+    now.weight = w;
+    if (w < 1) {
+      const was = actions.get(before!.cue.act)!;
+      was.time = clipTime(before!, leg.cue.t, 1);
+      was.weight = 1 - w;
+    }
+    mixer.update(0);
+    person.updateMatrixWorld(true);
+  };
+
+  const toes = Object.fromEntries(
+    Object.entries(SOLES).map(([side, name]) => [
+      side,
+      person.getObjectByName(`mixamorig${name}ToeBase`) ??
+        person.getObjectByName(`mixamorig${name}Foot`),
+    ]),
+  );
+  if (toes.L && toes.R)
+    person.soleNow = (side, out) => out.setFromMatrixPosition(toes[side]!.matrixWorld);
+
+  const footfalls = (from: number, to: number): Footfall[] => {
+    const frames = Math.max(0, Math.ceil((to - from) * FOOTFALL_HZ));
+    const sole = new THREE.Vector3();
+    const seen = (["L", "R"] as const).flatMap((foot) => (toes[foot] ? [foot] : []));
+    const samples = seen.map(
+      () => [] as { t: number; up: number; at: Footfall["at"]; shown: boolean }[],
+    );
+    for (let i = 0; i <= frames; i++) {
+      const t = from + i / FOOTFALL_HZ;
+      at(t);
+      seen.forEach((foot, n) => {
+        sole.setFromMatrixPosition(toes[foot]!.matrixWorld);
+        samples[n]!.push({
+          t,
+          up: sole.y - person.position.y,
+          at: [sole.x, sole.y, sole.z],
+          shown: person.visible,
+        });
+      });
+    }
+    at(from);
+    return seen
+      .flatMap((foot, n) => {
+        const visible = samples[n]!.filter((sample) => sample.shown);
+        if (!visible.length) return [];
+        const planted = Math.min(...visible.map((sample) => sample.up));
+        let lifted = false;
+        return samples[n]!.flatMap((sample): Footfall[] => {
+          if (!sample.shown) {
+            lifted = false;
+            return [];
+          }
+          if (sample.up > planted + FOOTFALL_LIFT) lifted = true;
+          else if (lifted && sample.up <= planted + FOOTFALL_DOWN) {
+            lifted = false;
+            return [{ t: Math.round(sample.t * 1000) / 1000, foot, at: sample.at }];
+          }
+          return [];
+        });
+      })
+      .sort((a, b) => a.t - b.t);
+  };
+
+  at(sorted[0]!.t);
+  return { person, facts, warnings: [...actWarnings, ...warnings], at, footfalls };
+}
+
+export function hold(
+  person: THREE.Object3D,
+  prop: THREE.Object3D,
+  boneName = "mixamorigRightHand",
+  position: [number, number, number] = [0, 0, 0],
+  rotation: [number, number, number] = [0, 0, 0],
+) {
+  const hand = person.getObjectByName(boneName);
+  if (!hand) throw new Error(`${person.name || "person"} has no bone ${boneName}`);
+  person.updateMatrixWorld(true);
+  const scale = hand.getWorldScale(new THREE.Vector3()).x;
+  prop.scale.divideScalar(scale);
+  prop.position.set(...position).divideScalar(scale);
+  prop.rotation.set(...rotation);
+  hand.add(prop);
+  return prop;
+}

@@ -70,4 +70,32 @@ describe("mouthFromCues turns Rhubarb mouth cues into visemes", () => {
     expect(mouth.viseme_SS).toBeGreaterThan(0);
     expect(mouth.viseme_aa! + mouth.viseme_SS!).toBeCloseTo(1);
   });
+
+  test("duplicate timestamps blend smoothly into the active cue without NaN", () => {
+    const dupes: [number, string][] = [
+      [0.5, "A"],
+      [1, "D"],
+      [1, "B"],
+      [2, "X"],
+    ];
+
+    const approaching = mouthFromCues(dupes, 0.99);
+    expect(approaching.viseme_PP).toBeGreaterThan(0);
+    expect(approaching.viseme_SS).toBeGreaterThan(0);
+    expect(approaching.viseme_aa).toBeUndefined();
+    expect(approaching.viseme_PP! + approaching.viseme_SS!).toBeCloseTo(1);
+
+    const exact = mouthFromCues(dupes, 1);
+    expect(exact).toEqual({ viseme_SS: 1 });
+    expect(Object.values(exact).every(Number.isFinite)).toBe(true);
+  });
+
+  test("subnormal cue spacing never divides by zero or jumps early", () => {
+    const tiny: [number, string][] = [
+      [0, "D"],
+      [Number.MIN_VALUE, "B"],
+    ];
+    expect(mouthFromCues(tiny, 0)).toEqual({ viseme_aa: 1 });
+    expect(mouthFromCues(tiny, Number.MIN_VALUE)).toEqual({ viseme_SS: 1 });
+  });
 });
