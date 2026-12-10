@@ -67,7 +67,14 @@ import { formatOpticsHud } from "./picture/hud";
 import { lookAtClick, lookOnPlane } from "./picture/look";
 import { attachPicture, fit } from "./picture/pointer";
 import { drawPreviewMonitor } from "./picture/preview-monitor";
-import { drawFinal, finalCanvas, render, renderFilmFrame, setFinal } from "./picture/render";
+import {
+  drawFinal,
+  finalCanvas,
+  precompileFirstFrame,
+  render,
+  renderFilmFrame,
+  setFinal,
+} from "./picture/render";
 import { measureScopes } from "./picture/scopes";
 import {
   loadMix,
@@ -477,6 +484,7 @@ export const start = async (el: Elements) => {
   });
   await earlySound;
   refreshTimes();
+  await precompileFirstFrame(S.t);
   if (!get().compareVideoMode) seek(S.t);
   else S.dirty = true;
   if (getLoopState().kind !== "running") await loop();

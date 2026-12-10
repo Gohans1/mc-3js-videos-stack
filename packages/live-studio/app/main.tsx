@@ -30,7 +30,6 @@ try {
   const bootModules = Promise.all([
     PHONE ? import("./PhoneApp") : import("./App"),
     import("./core/doc"),
-    import("./index.css"),
   ]);
   await afterPaint();
   const [{ App }, docs] = await bootModules;

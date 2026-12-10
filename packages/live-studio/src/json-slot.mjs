@@ -3,6 +3,7 @@ import { brotliCompress, brotliDecompress, constants as zlibConsts } from "node:
 
 const toBr = promisify(brotliCompress);
 const fromBr = promisify(brotliDecompress);
+const BROTLI_QUALITY = 5;
 
 export const pickEncoding = (raw) => {
   let hasGzip = false;
@@ -81,7 +82,6 @@ export const createBrotliJsonSlot = ({ noStore = false } = {}) => {
       const raw = buildRaw();
       rawHint = raw;
       const etag = `"${Bun.hash(raw).toString(16)}"`;
-      const brQuality = raw.length <= 1_048_576 ? 11 : 5;
       const next = {
         ...stamp,
         etag,
@@ -93,7 +93,7 @@ export const createBrotliJsonSlot = ({ noStore = false } = {}) => {
         brPromise: null,
       };
       next.brPromise = toBr(raw, {
-        params: { [zlibConsts.BROTLI_PARAM_QUALITY]: brQuality },
+        params: { [zlibConsts.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY },
       }).then(
         (br) => {
           next.br = br;

@@ -1,3 +1,4 @@
+import "./index.css";
 import { Pencil } from "lucide-react";
 import { useRef } from "react";
 

@@ -223,7 +223,7 @@ export const ScrubBar = memo(function ScrubBar() {
         onPointerMove={(e) => {
           const drag = draggingRef.current;
           if (!drag || drag.pointerId !== e.pointerId || !mayScrub(drag)) return;
-          playback.seekLocal(localAtPointer(e), { scrub: true });
+          playback.seekLocal(localAtPointer(e));
         }}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}

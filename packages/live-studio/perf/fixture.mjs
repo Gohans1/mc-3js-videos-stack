@@ -49,7 +49,9 @@ export function resolveChromePath() {
   throw new Error("No Chromium/Chrome executable found.");
 }
 
-export const FIXTURE_DIR = join(PERF_DIR, ".fixture", "empty-pot");
+export const DEFAULT_FIXTURE_FILM = "empty-pot";
+export const fixtureDir = (film = DEFAULT_FIXTURE_FILM) => join(PERF_DIR, ".fixture", film);
+export const FIXTURE_DIR = fixtureDir();
 const EXCLUDE_DIRS = new Set(["node_modules", "renders", ".studio", "logs", "__pycache__"]);
 const EXCLUDE_FILE_RE = /\.(?:sqlite-shm|sqlite-wal|tmp|lock)$/i;
 
@@ -85,7 +87,7 @@ function copyTree(srcDir, dstDir) {
   }
 }
 
-function ensureFixtureNodeModules(fixtureDir) {
+function ensureFixtureNodeModules(fixtureDir, packageRoots) {
   const nmDir = join(fixtureDir, "node_modules");
   mkdirSync(nmDir, { recursive: true });
   const bunStore = join(WORKTREE_ROOT, "node_modules", ".bun");
@@ -106,9 +108,18 @@ function ensureFixtureNodeModules(fixtureDir) {
     symlinkSync(targetPath, linkPath, "junction");
   };
 
-  for (const pkgName of ["live-studio", "film-stage", "film-kit", "mc-actor", "mc-assets"]) {
-    const target = join(WORKTREE_ROOT, "packages", pkgName);
-    if (existsSync(target)) linkJunction(join(nmDir, pkgName), target);
+  for (const pkgName of [
+    "live-studio",
+    "film-stage",
+    "film-kit",
+    "mc-actor",
+    "mc-assets",
+    "real-actor",
+  ]) {
+    const target = (pkgName === "live-studio" ? [WORKTREE_ROOT] : packageRoots)
+      .map((root) => join(root, "packages", pkgName))
+      .find((dir) => existsSync(dir));
+    if (target) linkJunction(join(nmDir, pkgName), target);
   }
 
   const catalogPkgs = [
@@ -135,8 +146,9 @@ function ensureFixtureNodeModules(fixtureDir) {
   }
 }
 
-export function prepareFixture({ resetMutable = false } = {}) {
-  const srcFilm = join(MAIN_REPO, "films", "empty-pot");
+export function prepareFixture({ resetMutable = false, film = DEFAULT_FIXTURE_FILM } = {}) {
+  const FIXTURE_DIR = fixtureDir(film);
+  const srcFilm = join(MAIN_REPO, "films", film);
   if (!existsSync(srcFilm)) {
     throw new Error(`Missing source film fixture: ${srcFilm}`);
   }
@@ -147,7 +159,10 @@ export function prepareFixture({ resetMutable = false } = {}) {
     rmSync(join(FIXTURE_DIR, "renders", "span_1-2.5.mp4"), { force: true });
   }
   copyTree(srcFilm, FIXTURE_DIR);
-  ensureFixtureNodeModules(FIXTURE_DIR);
+  ensureFixtureNodeModules(
+    FIXTURE_DIR,
+    film === DEFAULT_FIXTURE_FILM ? [WORKTREE_ROOT, MAIN_REPO] : [MAIN_REPO, WORKTREE_ROOT],
+  );
 
   const srcDraftVideo = join(MAIN_REPO, "films", "cant-sleep-at-night", "renders", "draft_video.mp4");
   const dstDraftVideo = join(FIXTURE_DIR, "renders", "draft_video.mp4");

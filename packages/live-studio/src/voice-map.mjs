@@ -73,9 +73,17 @@ const inside = (root, file) => {
   return Boolean(r) && !r.startsWith("..") && !isAbsolute(r);
 };
 
+export const containedRealpath = (path) => {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return realpathSync(path);
+  }
+};
+
 export const assertInsideDir = (baseDir, targetPath, label = "Path") => {
   const absBase = resolve(baseDir);
-  const realBase = existsSync(absBase) ? realpathSync(absBase) : absBase;
+  const realBase = existsSync(absBase) ? containedRealpath(absBase) : absBase;
   const absTarget = resolve(absBase, targetPath);
   const rootPrefix = inside(absBase, absTarget)
     ? absBase
@@ -99,7 +107,7 @@ export const assertInsideDir = (baseDir, targetPath, label = "Path") => {
     if (st.isSymbolicLink()) {
       throw new Error(`${label} cannot traverse symlink or junction: "${targetPath}"`);
     }
-    if (!inside(realBase, realpathSync(cur))) {
+    if (!inside(realBase, containedRealpath(cur))) {
       throw new Error(`${label} escapes film directory: "${targetPath}"`);
     }
   }
