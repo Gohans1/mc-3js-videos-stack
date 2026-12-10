@@ -20,7 +20,7 @@ def norm_token(text: str) -> str:
 
 
 def tokenize_words(text: str) -> list[str]:
-    """Split text into normalized word tokens (also splitting hyphens like WhisperX)."""
+    """Split text into normalized word tokens (also splitting hyphens, which the ASR may split)."""
     cleaned = text.replace("\u2019", "'").replace("\u2018", "'")
     parts = re.split(r"[\s\-—–/]+", cleaned)
     out: list[str] = []
@@ -98,7 +98,7 @@ def match_phrase_span(
     """Find the full sequential span (first_idx, last_idx) of `phrase` in `words`.
 
     Avoids the greedy single-word bug (where a repeated word ends a caption early)
-    and handles WhisperX compound splits/merges (e.g., 'mid-air' <-> 'midair').
+    and handles ASR compound splits/merges (e.g., 'mid-air' <-> 'midair').
     """
     target = tokenize_words(phrase)
     if not target or not words:
@@ -119,14 +119,14 @@ def match_phrase_span(
                 ti + 1 < len(target)
                 and _tokens_match(norm_w[wi], target[ti] + target[ti + 1])
             ):
-                # WhisperX merged 2 tokens ("midair" vs ["mid", "air"])
+                # ASR merged 2 tokens ("midair" vs ["mid", "air"])
                 wi += 1
                 ti += 2
             elif (
                 wi + 1 < hi
                 and _tokens_match(norm_w[wi] + norm_w[wi + 1], target[ti])
             ):
-                # WhisperX split 1 token (["mid", "air"] vs "midair")
+                # ASR split 1 token (["mid", "air"] vs "midair")
                 wi += 2
                 ti += 1
             else:

@@ -19,7 +19,8 @@ drop on the hero reveal, restraint everywhere else, a resolved logo, a tail into
 `<skill>` below is this folder. **Python:** `{{PY}}` below (and in every prompt template) is ONE interpreter that has
 numpy, scipy, soundfile and the earshot package: the earshot repo's venv
 (`<earshot repo>/.venv/Scripts/python.exe` on Windows, `<earshot repo>/.venv/bin/python` elsewhere), or
-any Python where `<python> -c "import earshot"` works. Bare `python` on Windows is often the Microsoft Store stub and
+any Python where `<python> -c "import earshot"` works. On this machine, bare `earshot` is installed on PATH and
+`~/.local/share/earshot-venv/Scripts/python.exe` is available for `{{PY}}`. Bare `python` on Windows is often the Microsoft Store stub and
 fails. Substitute the full path for `{{PY}}` when you run a command or hand a prompt to a sub-agent (the other
 placeholders are listed in `references/process.md`). Run the scripts with `-I` (isolated: downloaded files can never
 shadow a module); every script except `scripts/licences.py` (the licence policy module that audit.py and credits.py

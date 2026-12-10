@@ -107,7 +107,7 @@ Empirical visual medium, protagonist staging, bounded-set architecture, dominant
 
 ### 7.1 Optional Local Adapter: Minecraft 3D / `mc-films` Monorepo
 
-All imports, JSON fields, CLI commands, and Studio shortcuts below are verified verbatim against [templates/film/CAPABILITIES.md](../../../../templates/film/CAPABILITIES.md), workspace package source (`packages/film-stage/src/highlight.ts`, `packages/mc-actor/src/{player,carry}.ts`, `templates/film/src/{scene.ts,edit.json,timeline/lights.json}`), and `skill-data/core/references/{contract,film,render,review,sound,voice}.md`:
+All imports, JSON fields, CLI commands, and Studio shortcuts below are verified verbatim against [CAPABILITIES.md](../../../../CAPABILITIES.md), workspace package source (`packages/film-stage/src/highlight.ts`, `packages/mc-actor/src/{player,carry}.ts`, `templates/film/src/{scene.ts,edit.json,timeline/lights.json}`), and `skill-data/core/references/{contract,film,render,review,sound,voice}.md`:
 
 **New-Film ZDF Checklist (After `bun run new-film <slug>`):**
 1. **Study the starter in 9:16:** The Alex-and-float-valve scene provides a short visual hook, cutaway, phrase captions and a rim cue. List isolated examples using `bun run render stills --entry lab/showcase.ts --lab demo=list --keep`. The sample camera and audio cues are story data in the ordinary film timelines.

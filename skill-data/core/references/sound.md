@@ -188,7 +188,7 @@ Base audio judgments on measured results and relevant numbers; similarity scores
 
 mix limits drive then applies linear gain toward lufs, default -14 LUFS, with a pre-encode ceiling of -1.5 dBTP. If the target is unreachable, read the drive advice; above +12 warns because limiting can flatten hits.
 
-If the reference has a clear balance that fits the scene, compare the same phrase or action in the export. Without usable reference evidence, start with the voice about 15 LU above the combined music and effects. Below 8 LU, check for masking. Action sounds tied to the picture (steps, blocks, doors) are short hits, not beds: keep them about 10 LU under the voice, and listen flags QUIET past 14. Listen treats clips on tracks with role "voice" as narration. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
+If the reference has a clear balance that fits the scene, compare the same phrase or action in the export. Without usable reference evidence, start with the voice about 15 LU above the combined music and effects. Below 8 LU, check for masking. Action sounds tied to the picture (steps, blocks, doors) are short hits, not beds (a real-film person's step times come from `perform(...).footfalls(from, to)`, see `--ref film`): keep them about 10 LU under the voice, and listen flags QUIET past 14. Listen treats clips on tracks with role "voice" as narration. Listen to the export to confirm that the words remain audible and that each sound fits the scene.
 
 ## Sources and licenses
 

@@ -10,7 +10,7 @@ Voice Playground stores takes and templates in the repo's or film's voice/playgr
 | Existing Studio        | Pass --server URL for that Studio and --scope project or global; the CLI does not guess ports                                                             |
 | Standalone             | At the root pass --project films/<name>; older films without a script can run bun ../../scripts/voice/playground.mjs                                      |
 | Complete configuration | --input-file FILE accepts JSON; --json returns structured results; each command's --help points onward                                                    |
-| Generate voice         | generate tts, generate dialogue, generate voice-changer and transcribe send only with --yes; unavailable price information remains unknown                |
+| Generate voice         | Only after the creator allows voice for this film. generate tts, generate dialogue, generate voice-changer and transcribe send only with --yes; unavailable price information remains unknown |
 | Edit audio regions     | region info gives waveform/actual word times; region preview exports a free preview, region edit saves a new version. In Studio, drag to trim, zoom the waveform and spectrogram together, and loop the exact selected section. |
 | UI word selection      | Word range selects first then last word; Adjust these edits restores source parameters and the timeline names the active version                          |
 | Regenerate a sentence  | region edit in regenerate mode generates only replacement speech; realign with transcribe or voice:align because prior word/subtitle timing is removed    |
@@ -127,27 +127,28 @@ Choosing an upload saves its source for free before generating or saving a templ
 
 For free Gemini 3.8 Flash TTS narration and two-speaker dialogue via the logged-in Google AI Studio speech playground (exporting WAV takes directly into `voice/takes/`), see `.claude/skills/aistudio-tts/SKILL.md` (`speak` / `batch`), then run `voice:align`, `voice:lips`, `voice:assemble`, and `voice:cues` below.
 
-Inside a film, after writing the takes in `src/edit.json` `"takes"` (English Audio Tags in brackets, such as `[tense, hushed]`):
+Inside a film, after writing the takes in `src/edit.json` `"takes"`, each with the `"voice"` ID the creator chose (there is no default voice; English Audio Tags in brackets, such as `[tense, hushed]`):
 
 ```bash
-bun run voice:gen                            # a preview: which takes, the files they write, characters, voice; sends nothing
+bun run voice:gen                            # a preview: takes, files, chars, voice, and GenVoice credit balance; sends nothing
 bun run voice:gen --yes                      # every take with no audio yet, into voice/takes (spends credits)
 bun run voice:gen intro_2 --yes              # that take again, replacing its audio
 bun run voice:gen --try intro_2 --takes 3 --yes   # three new tries in voice/try/intro_2_<n>.mp3, the take kept
-bun run voice:align                          # word timings (whisperX, free) for takes without them; voice:gen runs it itself
+bun run voice:align                          # word timings (Cohere Transcribe 2 Nano, local, free) for takes without them; voice:gen runs it itself
+bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav   # cut interior pauses to 0.05 s (--lead 0.08, --tail 0.25 trim edges; speed/pitch untouched); writes take + words.json
 bun run voice:lips                           # lip sync for takes a character says on screen ("by": "steve"); voice:gen runs it itself
-bun run voice:assemble                       # full_voice.wav, voice.lines, one Phrase Brick per take in audio.json
+bun run voice:assemble [--gap 0.05]       # full_voice.wav, voice.lines, Phrase Bricks in audio.json (auto-enables audio.voice: true)
 bun run voice:cues                           # the heard second of every line, word and gap, and the pace
 bun run voice:cues --text                    # editable zack-d-films captions with active-word highlight (#ffe475), mapped to text.json (--no-highlight to omit)
 ```
 
-Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
+Never generate voice (any provider, free ones included) until the creator explicitly allows it for this film; until then only write takes and run previews. Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
 
-A Phrase Brick moved by hand in the studio is kept by `voice:assemble`; `--clips` rewrites it.
+A Phrase Brick moved by hand in the studio is kept by `voice:assemble`; `--clips` rewrites it, `--gap <sec>` (or `edit.voice.gap`) tightens pauses between multiple takes, and `voice:assemble` auto-enables `audio.voice: true`.
 
 To split an already aligned narration, run `voice:assemble --clips` once. Use `bun run collab read sound` and `bun run collab write sound <file>` to lay several Phrase Bricks over the same `full_voice.wav`: `start` is the source second, `at` the audio-lane second, `length` the played duration, and `rate` the playback rate. `voice:cues --json` reports the words after the clip trims, rates and timeline changes, so the bricks need no new audio files or ASR pass.
 
-To align audition WAVs before adding them to `edit.json`, use the interpreter configured in `WHISPERX_PYTHON`. From the repo root, run `<whisperx-python> scripts/voice/words.py --lang en <candidate.wav>`. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
+To align audio that is not a take of `edit.json` (audition WAVs, a file the creator handed over), run `bun run voice:align <path> [more paths] [--lang en]` in the film. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
 
 For assembled narration, run `bun run voice:cues --text` from the film to print editable `zack-d-films` caption items with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; pass `--no-highlight` to omit), already mapped to the text layer. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
 
@@ -163,7 +164,8 @@ For assembled narration, run `bun run voice:cues --text` from the film to print 
 
 - **AI Studio TTS (`gemini-3.8-flash-tts`)**: For audited voices, `style`/pace levers, `<...>` vocal tags, `/IPA/` pronunciation, and audition traps, read `.claude/skills/aistudio-tts/references/voice-casting-and-direction.md`.
 - **Contiguous vs multi-take**: For short films (`<= 60s`), generate the full script in one contiguous pass to keep timbre and pitch floor uniform, then slice into scene-anchored Phrase Bricks at true silent troughs (`<= -70 dBFS`) with `10–15ms` fades. For long-form (`> 60s`), use beat-anchored takes with one frozen `style` and `temperature`.
+- **Shorts pace by cutting pauses, never by speeding up**: The creator's hand-cut Shorts (doghouse-offset-door, cant-sleep-at-night) keep the reading speed and leave pauses of only 0.05 to 0.09 s. For a take the creator hands over, align it (`bun run voice:align <path>`), run `bun run voice:tighten <take> voice/takes/<id>.wav` (defaults: `--keep 0.05`, `--lead 0.08`, `--tail 0.25`; pass `<= 0` to disable edge trims; original file untouched), then `voice:assemble` and `bun run beats voice <words.json>` (accepts both `voice/takes/<id>.wav.words.json` and `voice:cues --json` / `voice_map.json` directly, and emits active-word `highlight` on generated captions) so every cue row follows the new word times. Do not raise `rate` to make narration faster: the creator hears it as a chipmunk voice.
 - **Keep Phrase Bricks natural**: Run `bun run voice:align` and `bun run voice:assemble --clips` once before splitting Phrase Bricks manually in `audio.json` (`--clips` resets manual brick splits and clip filters). Aim for `rate: 1.0`; keep formant-preserving Rubber Band R3 adjustments within `<= ±5%`, otherwise tighten the script and regenerate.
-- **Listen directly and protect tails**: Always listen directly to generated takes and `sound/mix.wav` (`read_file` on WAV)—metrics and WhisperX alone miss subtle slurs and truncated final syllables. Avoid aggressive tail silence-cropping (`trimTail`) without checking the last ~300ms RMS.
-- **WhisperX low-RAM fallback (Windows)**: If `bun run voice:align` fails on CPU with `mkl_malloc: failed to allocate memory`, run it with `WHISPER_DEVICE=cuda` and `WHISPER_COMPUTE_TYPE=int8`.
+- **Listen directly and protect tails**: Always listen directly to generated takes and `sound/mix.wav` (`read_file` on WAV)—metrics and ASR word timings alone miss subtle slurs and truncated final syllables. Avoid aggressive tail silence-cropping (`trimTail`) without checking the last ~300ms RMS.
+- **Word timing model**: `voice:align` runs Cohere Transcribe 2 Nano. Its word edges land within 50 ms of hand labels for 9 in 10 words, it writes no words over music or silence, and it hears only ar de el en es fr it ja ko nl pl pt vi zh (a take in another language fails with that list).
 - **Mix headroom**: Avoid stacking high `voiceGain` with high `drive` (which crushes master `PLR`); pull down and duck beds (`duck: 3–5`) to keep voice separation cleanly above 15 LU with healthy dynamics.

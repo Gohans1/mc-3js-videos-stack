@@ -1,6 +1,9 @@
 [install]
 minimumReleaseAge = 259200 # 3 days (seconds)
 
+[test]
+pathIgnorePatterns = ["vault/**", "films/**"]
+
 [fmt]
 printWidth = 100
 sortImports = true

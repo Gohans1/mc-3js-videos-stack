@@ -7,7 +7,7 @@ Covers:
     short-beat Jaccard guard, ROUGE-L F1), time-first SPS & WPM Flop cliff,
     Clean-Read TTS symbol check, opt-in --strict-word-delta, safe Markdown escaping.
   - alignment_core.py & audit_alignment.py: full-sequence caption matcher (no
-    repeated-word bug, WhisperX hyphen splits), opening attack, untagged vs
+    repeated-word bug, ASR hyphen splits), opening attack, untagged vs
     [SFX_BEAT] pause caps, closing tail & overflow, P3 anchor drift.
   - assemble_scene_locked.py: synthetic WAV assembly, true cosine fades, room-tone
     floor (no digital -inf zeros), tempo cap, _assembled.words.json round-trip.
@@ -252,7 +252,7 @@ class TestAlignmentAndAssembly(unittest.TestCase):
         ]
         # Repeated end word "her" MUST match indices (0, 5), NOT (0, 2)!
         self.assertEqual(match_phrase_span(words, "She saw her friend behind her"), (0, 5))
-        # Hyphenated "mid-air" MUST match WhisperX split ["mid", "air"]!
+        # Hyphenated "mid-air" MUST match an ASR split ["mid", "air"]!
         self.assertEqual(match_phrase_span(words, "in mid-air", start_idx=6), (6, 8))
 
     def test_alignment_audit_catches_dead_air_tail_and_drift(self):

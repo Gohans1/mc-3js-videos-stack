@@ -1,6 +1,6 @@
 # mc-3js-videos-stack
 
-Minecraft films built with Three.js. Shared code lives in packages/, films in films/, and the starter in templates/film/.
+Photoreal and Minecraft films built with Three.js. Shared code lives in packages/, films in films/, the photoreal starter for new films in templates/real-film/, and the legacy Minecraft starter in templates/film/.
 
 ## Get started
 

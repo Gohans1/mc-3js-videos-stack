@@ -143,7 +143,7 @@ pass so pitch floor and tone stay uniform; pass `--no-gap-trim` to
 - **Production film:** run `bun run voice:align` and `bun run voice:assemble`
   inside the film project.
 - **Isolated scratch preview (fixed MP4, read-only on `films/`):** align with
-  WhisperX (`scripts/voice/words.py` format), then run the optional hardened
+  `scripts/voice/words.py` (run by the `ASR_PYTHON` interpreter), then run the optional hardened
   scratch builder:
   ```bash
   python .claude/skills/rewrite-script/scripts/assemble_scene_locked.py \

@@ -44,9 +44,9 @@
 | Nhu cầu | Tình trạng và quyết định |
 | --- | --- |
 | Tai cho AI | Giữ earshot: tìm đoạn, nhận diện, so sánh, timeline và ảnh âm–hình; số đo mức âm không chứng minh âm gì hoặc hay dở |
-| Lời nói và mix | Đã có WhisperX, GenVoice, TTS, FFmpeg, librosa và Rubber Band; không cài thêm bộ ASR chỉ vì tên mới |
+| Lời nói và mix | Đã có Cohere Transcribe 2 Nano (thay hẳn WhisperX ngày 2026-12-09 sau khi đo: mốc chữ chuẩn hơn 2,5 lần, không bịa chữ trên tiếng ồn), GenVoice, TTS, FFmpeg, librosa và Rubber Band; không cài thêm bộ ASR chỉ vì tên mới |
 | Video tham khảo | Cây Desktop đã có reference inspect giữ frame, transcript và mốc nguồn; chưa nằm trong HEAD của worktree này |
-| Video không có caption | reference inspect hiện không chạy speech model; voice:align chỉ xử lý take phim, cần nối backend hiện có trước khi thêm whisper.cpp |
+| Video không có caption | reference inspect hiện không chạy speech model; voice:align chỉ xử lý take phim, cần nối backend hiện có (Cohere Transcribe 2 Nano) trước khi thêm bộ khác |
 | Khoảng thiếu rõ | OCR có vùng chữ và timestamp, downbeat, mô tả/định vị âm local, tracking footage ngoài và trao đổi timeline; mỗi món cần media đại diện để đánh giá |
 
 ## Các lựa chọn đã triển khai
@@ -78,7 +78,7 @@ Số sao và lịch sử dưới đây là ảnh chụp ngày 17/11/2026, không
 | [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO) | Pixar/Academy Software Foundation; 2.093 sao, commit code mới tháng 11 | CLI/API Windows CPU, Apache-2.0; giữ cho handoff NLE, adapter ngoài OTIO cần riêng và không tự dịch draw(t)/speed ramp/hiệu ứng |
 | [Foley](https://github.com/Soverance/Foley) | Soverance Studios; 3 sao, nhiều commit thực tháng 11, chưa release/cam kết hỗ trợ | CLI/MCP, SQLite và index tiếp tục được, Windows CPU; code MIT, CLAP Apache-2.0/PANNs CC-BY-4.0, đã nối CLI nhưng giữ tùy chọn khi cần catalog bền ngoài find + earshot |
 | [Chromaprint](https://github.com/acoustid/chromaprint) | Lukáš Lalinský/AcoustID; 1.427 sao, HEAD và release 1.6.2 ngày 15/10 | fpcalc Windows CPU dò bản nhạc gần trùng, LGPL-2.1 tùy dependency build; không tự có database tên bài và không chứng minh bản quyền |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | K2, Fangjun Kuang; 16.005 sao, hoạt động hằng ngày | CLI Windows CPU cho speech/VAD/diarization, runtime Apache-2.0 nhưng model riêng; đã nối Silero VAD CPU, không cài chồng thêm bộ ASR lên WhisperX/earshot |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | K2, Fangjun Kuang; 16.005 sao, hoạt động hằng ngày | CLI Windows CPU cho speech/VAD/diarization, runtime Apache-2.0 nhưng model riêng; đã nối Silero VAD CPU, không cài chồng thêm bộ ASR lên Cohere Transcribe 2 Nano/earshot |
 | [BWF MetaEdit](https://github.com/MediaArea/BWFMetaEdit) | MediaArea/RiceCapades, FADGI/Library of Congress; 72 sao, HEAD tháng 09 | CLI Windows CPU đọc metadata/checksum âm, code hướng public domain và notices riêng; dùng đọc/export trước, không tự sửa cả vault |
 
 ## Hoãn hoặc bỏ khỏi mặc định

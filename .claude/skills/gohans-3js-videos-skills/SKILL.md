@@ -32,6 +32,44 @@ Tất tần tật repo/tools/kiến thức/etc... Phục vụ cho làm videos 3j
 - khi dev muốn setup bắt đầu 1 project mới. Hỏi kĩ từng câu một nhu cầu của dev (kiểu grill-me) để chọn ra tech stack tương ứng
 - khi bạn chuẩn bị tự chế custom bất kì công nghệ nào mới trong project
 
+# Nguồn trong monorepo
+
+Đọc [AGENTS.md](../../../AGENTS.md), [cài đặt](../../../INSTALL.md), [bản đồ năng lực](../../../CAPABILITIES.md) và [hợp đồng Studio](../../../skill-data/core/references/contract.md) (`bun run skills get core --ref contract`) để dùng đúng đường dẫn, template và đồng hồ hiện hành.
+
+Các reference là danh mục nghiên cứu, không phải danh sách tính năng đã nối hoặc lệnh luôn đúng với phiên bản đang cài.
+
+# Overview
+
+- Phim 3js của dev nằm trong monorepo (https://github.com/Gohans1/mc-3js-videos-stack). Lệnh, đường dẫn, công cụ, cách tự kiểm: AGENTS.md root (và AGENTS.md của từng folder), không chép sang đây; skill này chỉ giữ luật chung và gu.
+- Skill này nằm trong monorepo (`.claude/skills/gohans-3js-videos-skills`, `~/.claude/skills` chỉ là link trỏ vào): đổi code làm skill sai thì sửa skill trong cùng commit.
+
+# Edit Videos Rules
+
+- làm video bằng 3js, WebGL
+
+## Live Preview (live-studio)
+
+- Tailscale: chạy bằng Terminal, không chạy bằng preview của harness
+
+## Render
+
+- chỉ khi nào dev bảo làm final thì mới thực sự render ra video chất lượng cao nhất(lâu) để đăng lên kênh, còn lại thì hãy tối ưu để có thể sửa linh hoạt, gọn, nhẹ, nhanh, cache, hiệu quả,etc... (CỰC KÌ QUAN TRỌNG) ví dụ như sửa cảnh nào thì chỉ render lại đúng cảnh đó, sửa âm thanh thì không xuất lại hình, ko tải tất cả mọi thứ từ đầu cồng kềnh overkill,etc... mà liên phải biết làm mọi thứ nhanh/tiện/tối ưu nhất có thể khi CHƯA CẦN phải render final
+
+### Blender
+
+- CẤM render TOÀN BỘ VIDEO bằng Blender (Cycle, Eeve) vì quá nặng, dev làm thuần video bằng 3js với các model .glb tương ứng đã dc tải về.
+- Các trường hợp cần dùng Blender mà bắt-buộc/đáng để/phải sử dụng (ví dụ: Render cảnh ngắn kịch tính; custom file .blend & .glb; thumbnail videos;etc...) thì cứ thoải mái (nhớ báo trước cho dev)
+
+## Verify/Review
+
+- Làm xong bất kì điều gì, từ nhỏ (1 item/vật dụng nhỏ) hay to (1 scene to) hãy tự mình review lại thật KĨ, chứng kiến tận mắt ở từng góc cạnh, bao quát tất cả,etc...
+- Khi chụp các frame để kiểm tra, hãy biết căn chụp thông minh hiệu quả để bắt được những khoảnh khắc dễ lỗi nhất. (0.16s - 0.25s / 1 frame) 4-6 fps với ảnh lưới
+
+### Human
+
+- Khi sửa những chi tiết cụ thể -> nói thẳng thời gian `mm:ss` của những chi tiết đó kèm công cụ/tools/repo/etc... Dc sử dụng trong chỗ đó để dev vào check cho nhanh
+- Dev chỉ check và feedback qua `live-studio` của phim, làm đến phần nào thì báo dev vào kiểm tra đến đó (vẫn tiếp tục công việc hiện tại)
+
 ## Lookdev, Lighting, Sky, Surfaces & Post (Canonical Stack)
 
 Khi dựng phim trong monorepo này, **KHÔNG copy boilerplate `scene.ts`/lighting/composer cũ từ `films/*`** và không tự viết tay `WebGLRenderer`, `EffectComposer`, `N8AOPostPass`, bầu trời hay mặt nước khi đã có sẵn trong `src/lookdev.ts` và `film-stage/*`:
@@ -55,10 +93,26 @@ Khi dựng phim trong monorepo này, **KHÔNG copy boilerplate `scene.ts`/lighti
 
 ## Voice
 
+- **CẤM tự ý tạo voice**: Mọi nguồn (ElevenLabs/GenVoice, AI Studio TTS, clone, voice changer, kể cả miễn phí) chỉ dc tạo khi dev đã cho phép rõ ràng cho đúng phim/đợt đó. Chưa dc phép thì chỉ soạn script/takes và chạy preview không gửi đi, rồi hỏi dev.
 - **Google AI Studio TTS (`gemini-3.8-flash-tts`)**: Dùng qua skill [aistudio-tts](../aistudio-tts/SKILL.md). Đọc ngay [voice-casting-and-direction.md](../aistudio-tts/references/voice-casting-and-direction.md) để tra list giọng đã test thực tế (`Koda`, `Cruz`, `Enzo`, `Rami`, `Ludo` + bẫy nhãn giới tính `Sami`/`Olin`), cách viết `style`, `<vocal tags>`, `|backchannel|`, `/IPA/` và các bài học sync/QA.
 - **ElevenLabs v4 (qua `genvoice.pro`)**: API/tham số/endpoint/etc... research nếu cần (`bun run skills get core --ref voice`).
   - **Audio Tags (`[...]`)**: Không giới hạn danh sách cố định ("There is no definitive ElevenLabs Audio Tags list"): tự chế bằng ngôn ngữ tự nhiên trong ngoặc vuông `[...]`, ví dụ `[out of breath after running up the stairs]`, `[nervous, trying to sound confident]` (English Audio Tags only). Khác với Gemini 3.8 tách riêng `style` + `<...>` vocal tags.
+- **Nhịp Shorts**: nói gần như liên tục, cắt khoảng nghỉ giữa các từ bằng `bun run voice:tighten`, cấm tăng tốc cả take. Khóa hình và tiếng theo từ bằng `bun run beats`.
+
+## Audio & SFX & BGM & etc...
+
+- Skill `earshot` và `real-sound`
+- Freesound CC0
+- Mixkit Free Sound Effects
+- Sonniss GDC Game Audio Archive
 
 ## Image
 
 Dùng `codex` CLI để tạo ảnh nếu cần
+
+# Inspired:
+
+- Pastifact (mốc chân thực tối thiểu cho phim real-film)
+- Fern: https://www.youtube.com/@fern-tv
+- Atrium: https://www.youtube.com/@AtriumExplores
+- Primal Space: https://www.youtube.com/@primalspace

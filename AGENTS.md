@@ -33,11 +33,12 @@
 | packages/mc-actor                       | Player, feet, mob, carry.                                                                                       |
 | packages/mc-assets                      | Pack, placed, screen, ink, variants.                                                                            |
 | packages/clip-catalog                   | Kho mocap.                                                                                                      |
-| packages/real-actor                     | Người thật cho real-film: nạp nhân vật, đổi anim UAL/Mixamo sang khung xương, bản ma nơ canh.                   |
-| templates/film                          | Phim mẫu kèm CAPABILITIES.md (bản đồ đầy đủ package exports, acting, VFX, CLI và skills); bun run new-film.    |
+| packages/real-actor                     | Người thật cho real-film: nạp nhân vật, `perform`, `face`, `dance-outro`, `clip-facts`, đổi anim UAL/Mixamo sang khung xương, bản ma nơ canh. |
+| templates/film                          | Phim mẫu Minecraft (chỉ bảo trì phim cũ); bun run new-film.                                                     |
+| CAPABILITIES.md                         | Bản đồ đầy đủ package exports, acting, VFX, CLI và skills (từ trong film: ../../CAPABILITIES.md).               |
 | templates/real-film                     | Phim mẫu chân thực (HDRI, model GLB, PBR), không dùng vault Minecraft; bun run new-film <tên> --template real-film. |
 | films/                                  | Phim thật.                                                                                                      |
-| scripts/                                | Voice, sound, find, asset, real-asset (model/HDRI/texture thật kèm sổ license), real-cast (đúc người MakeHuman qua Blender), review, media, vault. |
+| scripts/                                | Voice (`voice:tighten`), `beats`, sound, find, asset, `setup:real`, `real-asset` (Poly Haven/Sketchfab/ambientCG/Fab/Mixamo, `shelf`/`parts`/`sun` kèm sổ license), `real-cast` (Rocketbox & MakeHuman/MPFB kèm `--look`/`--assets`), review, media, vault. |
 | INSTALL.md                              | Cài đặt, kho, giấy phép.                                                                                        |
 
 ## Live-studio:lite
@@ -51,7 +52,7 @@
 - Tính năng/tools/kĩ thuật/etc... gì CLI không có -> thoải mái tự do sáng tạo custom
 
 # Skills for AI making vids
-- Đọc `CAPABILITIES.md` ngay ở thư mục gốc của film này để nắm đủ toàn bộ package exports (`film-stage`, `film-kit`, `mc-actor`, `mc-assets`, `live-studio`), shader, Rapier physics, CLI và repo skills trước khi tự code lại từ đầu
+- Đọc `CAPABILITIES.md` ở gốc repo (từ trong film: `../../CAPABILITIES.md`; phim real-film đọc thêm `bun run skills get core --ref film`) để nắm đủ toàn bộ package exports (`film-stage`, `film-kit`, `real-actor`, `mc-actor`, `mc-assets`, `live-studio`), shader, Rapier physics, CLI và repo skills trước khi tự code lại từ đầu
 - LUÔN LUÔN dùng SKILL(và CLI): `mc-films` (`../../.claude/skills/mc-films`, chạy `bun run skills get core` và `bun run help`)
 - LUÔN LUÔN đọc lessons/ global
 - Sound/âm-thanh/SFX/BGM/Voice/Audio/etc...: `earshot`; `real-sound`

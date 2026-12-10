@@ -56,6 +56,12 @@
       "rules": {
         "eslint/no-undef": "error"
       }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx,js,mjs}"],
+      "rules": {
+        "typescript/await-thenable": "off"
+      }
     }
   ]
 }

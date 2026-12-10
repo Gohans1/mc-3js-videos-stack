@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hardened Scene-Locked Scratch Audio & Preview Assembler for `rewrite-script`.
 
-Takes ONE contiguous post-processed TTS WAV + WhisperX word timestamps + either
+Takes ONE contiguous post-processed TTS WAV + scripts/voice/words.py word timestamps + either
 unified `beats.json` (preferred) or a legacy `plan.json`, and builds:
   - <out-prefix>_synced.wav           (48kHz mono, cosine fades, gentle room-tone floor)
   - <out-prefix>_assembled.words.json (exact scripts/voice/words.py format for audit_alignment.py)
@@ -484,7 +484,7 @@ def assemble(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Scene-locked scratch audio & preview assembler.")
     ap.add_argument("--wav", required=True, help="Post-processed contiguous TTS WAV")
-    ap.add_argument("--words", required=True, help="WhisperX aligned words.json for the TTS WAV")
+    ap.add_argument("--words", required=True, help="scripts/voice/words.py words.json for the TTS WAV")
     ap.add_argument("--beats", required=True, help="Unified beats.json")
     ap.add_argument("--out-prefix", required=True, help="Output file path prefix (in scratch/)")
     ap.add_argument("--max-tempo", type=float, default=1.08, help="Hard atempo ceiling (default 1.08)")

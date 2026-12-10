@@ -12,8 +12,8 @@ The CLI and live studio are starting tools for creating, previewing and receivin
 Run repo commands at the root and film commands in `films/<name>`:
 
 ```bash
-bun run studio --detach             # 1. live preview + timeline + notes (--status / --stop)
-bun run find <words>                # 2. discover sounds, mocap, faces (--kind face), 2D or 3D assets
+bun run studio:lite --detach        # 1. lightweight MP4 review + notes (--status / --stop; full 3D: studio --detach)
+bun run find <words>                # 2. discover sounds, faces (--kind face), 2D/3D (real-film Mixamo: real-asset shelf <words> --type motion)
 bun run check                       # 3. validate timelines/assets after any JSON edit
 bun run render stills --at 12,30      # 4. render stills and inspect the printed images
 bun run render clip                 # 5. draft video; then bun run mix renders/draft_video.mp4
@@ -46,7 +46,7 @@ Separate repo skills and docs (open directly; `skills get` does not serve them):
 
 | Need                                                     | Read                                                                          |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Full film package exports, acting modules, shaders, physics & skills | CAPABILITIES.md (in each new film root / templates/film/CAPABILITIES.md) |
+| Full film package exports, acting modules, shaders, physics & skills | CAPABILITIES.md at the repo root (from a film: ../../CAPABILITIES.md) |
 | Commands grouped by job; a film also prints its file map | bun run help                                                                  |
 | Where a command runs                                     | bun run help <command>                                                        |
 | All catalog IDs, including direct maintenance tools      | bun run help --json; bun run help direct for a text list                      |
@@ -62,11 +62,14 @@ Use the steps that serve the current scene or change. Measurements and presets s
 
 | Task                            | Command or file                                                                                                                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Find assets and presets         | bun run find <words> searches sounds, mocap, toon faces and 2D presets (+ OpenFilm). Use --kind face for actor expressions or --kind object for 3D. --json and --offline are available. |
+| Find assets and presets         | bun run find <words> searches sounds, MC mocap, toon faces and 2D presets (+ OpenFilm); real-film Mixamo mocap (1,632 clips) lives under bun run real-asset shelf <words> --type motion [--look]. Use --kind face for actor expressions or --kind object for 3D. --json and --offline are available. |
 | Keep an edit direction          | Film → Versions, or bun run history --film films/<name> --help                                                                                                                                                                                                            |
 | Discover, pick and place assets | bun run find --kind transition\|object; --show <id> inspects recipes/properties/clips; preview 3D picks/blocks/items beside a 1.875m Steve scale figure with bun run asset preview; place, pick/unpick or copy Global props with bun run asset --help; see --ref contract |
 | Build a custom scene or effect  | src/scene.ts; bun run skills get core --ref contract                                                                                                                                                                                                                      |
+| Check the film's code           | bun run typecheck inside the film checks its src, lab and tools against the package types (films made before 2026-12-10: copy tsconfig.json from templates/real-film) |
+| See what a local model holds    | bun run real-asset parts <file.glb\|.gltf\|.fbx>: part names as three.js gives them, sizes in metres, materials, bones, clips (motion/ual1 lists its 46 clips) |
 | Edit data                       | Timeline files named by the film's package.json; run bun run check after editing                                                                                                                                                                                          |
+| Lock picture and sound to words | bun run beats --help: rows in cam, shots, lights, audio and text name a script word ("cue" + "dt") and follow it; estimate times before a voice exists, bun run beats voice <words.json> re-snaps the whole film when the voice lands or is re-cut; scene code reads the same times with cue() from src/beats.ts |
 | Edit timelines via CLI          | bun run film commands / describe <id>; bun run film <cam\|shots\|timing\|edit\|clip\|timeline\|trim\|sequence\|audio\|voice\|script\|text\|lights\|adjust\|openfilm\|keys\|markers\|presets\|project\|metadata\|colors\|perf\|jobs\|export> <action> ... (incl. edit.{copy,paste,find}, text.{charStyle,audit}, adjust.{match,exportCube,lut}, audio.{peak,gain,essential.*}); --expected-revision guards CAS writes; batch JSONL via bun run film run <file\|-> --atomic --dry-run --diff; undo via bun run film recover undo |
 | Inspect one heard second        | bun run at 35.6; bun run render stills --at 35.6; open the printed image                                                                                                                                                                                                    |
 | Inspect motion                  | bun run render clip --span 40,44; open the video                                                                                                                                                                                                                            |
@@ -101,11 +104,12 @@ bun run at <heard-second> converts clocks and names the active files and rows. T
 | Task                             | Action                                                                                                                                                                               |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Read and locate a note           | bun run notes; bun run notes 3; bun run at '#3'                                                                                                                                      |
+| Wait for the next notes          | After handing over a draft, run bun run notes --wait 30 in the background: it ends when the creator writes a note or reopens one, so they never have to type "note" |
 | Start a repair                  | bun run note claim 3 before editing. Use bun run notes --state fixing to see active work, or bun run note release 3 to return the note to the queue. |
 | Report a verified fix            | Capture proof, then run bun run note done 3 --rating 9 --after <imgPath> [--cam ... --t ...]. For a non-visual fix, use --no-after "<reason>". |
 | Ask about a note                 | bun run note ask 3 "your question"                                                                                                                                                   |
 | Keep a requested lesson          | bun run skills get core --ref notes                                                                                                                                                  |
-| Produce the final when requested | bun run render final encodes the upload picture. Add --check-pops to scan for pops and foot slides before encoding. Run bun run mix renders/final_video.mp4, then bun run deliver. Review its audio findings against the encoded final and intended sound cues. |
+| Produce the final when requested | bun run render final encodes the upload picture. Add --check-pops to scan for pops and foot slides before encoding. Run bun run mix renders/final_video.mp4, then bun run deliver. Review its audio findings against the encoded final and intended sound cues. End the report with the upload credits (bun run real-asset credits --used) and three title options. |
 
 Never edit notes/notes.jsonl by hand. The final is renders/final.mp4; passing technical checks does not replace viewing/listening or mean it was uploaded.
 
@@ -113,7 +117,7 @@ Never edit notes/notes.jsonl by hand. The final is renders/final.mp4; passing te
 
 | Operation                                          | Check                                                                                       |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| voice:gen --yes                                    | Spends credits; omit --yes to preview, regenerate only the takes being changed              |
+| voice:gen --yes, any TTS/voice generation          | Only after the creator explicitly allows voice for this film; spends credits; omit --yes to preview, regenerate only the takes being changed |
 | find <words>                                       | May send query text to OpenFilm; --offline avoids network and failures keep keyword matches |
 | assets:semantic build --yes, find --semantic --yes | Sends media/query to Gemini or explicitly OpenRouter; plan and cached queries stay offline  |
 | find --jev                                         | External requests use quota or money; start with offline words when appropriate             |
@@ -127,6 +131,7 @@ Exit 0 means the command completed; 1 usually indicates a job/data failure, and 
 
 | Situation                                 | Continue with                                                                          |
 | ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| Narration gain seems to do nothing        | When the narration is an sfx row (audio.json "narration"), set that row's gain; voiceGain only moves full_voice.wav (bun run check warns) |
 | CLI lacks a capability                    | Use suitable code/tools, then bun run gap "<need>" --did "<outcome>" --cmd <command>   |
 | Still blocked                             | Record --did "stopped: <why>"; never invent a successful workaround                    |
 | Reading bun run gap                       | Historical reports may already be resolved; check current code before adding a command |
@@ -135,8 +140,10 @@ Exit 0 means the command completed; 1 usually indicates a job/data failure, and 
 | Vault audio changed but listen uses cache | bun run listen --fresh                                                                 |
 | Wrong directory                           | Move to the root or films/<name> as the error says                                     |
 | earshot unavailable                       | earshot doctor; read INSTALL.md                                                        |
+| A hook rejects the command                | Never pipe or redirect a film command (render, check, sheet, new-film, mix...): nothing in the line runs. Run it whole; narrow output with its own flags or --json |
 | Editing a file                            | The Edit tool, not sed -i or a python replace: a pattern that matches nothing changes nothing and says nothing |
 | A long Python job                         | python -u and write results as it goes, with a deadline; a timeout loses whatever was not written |
+| A one-off TypeScript probe                | Write it in the film's lab/ or tools/ and run it with bun: three, @gltf-transform and the packages resolve there and bun run typecheck covers it. A file in the scratchpad or scripts/ cannot import them |
 | A one-off Python script                   | uv run --no-project --with numpy python -I script.py states its packages; another tool's venv (earshot's) is its own |
 | Shortlisting pack assets                  | bun run asset pick <ids> --no-build as each is chosen, unpick the rejects, then bun run link <film> at the repo root builds once: pack/picks.json outlives a compacted context, a list in chat does not |
 
