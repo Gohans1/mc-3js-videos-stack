@@ -359,6 +359,9 @@ export const lockPathFor = (targetPath) => {
   return join(dirname(target), `.${stem}.lock`);
 };
 
+export const isLockOrTempFile = (path) =>
+  /^\..+\.(?:lock|tmp\.\d+\.\d+\.[0-9a-f]+)$/.test(basename(path));
+
 export const isProcessAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {

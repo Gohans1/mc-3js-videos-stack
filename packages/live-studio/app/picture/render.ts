@@ -200,6 +200,42 @@ const scheduleShaderPrewarm = (tools: typeof S.tools | undefined) => {
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(stepWarm, 0)));
   }
 };
+export const precompileFirstFrame = async (t: number, budgetMs = 5000) => {
+  const tools = S.tools;
+  const renderer = tools?.renderer as
+    | {
+        compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
+        getRenderTarget?: () => unknown;
+        setRenderTarget?: (target: unknown) => void;
+      }
+    | undefined;
+  if (PHONE || !tools?.scene || !tools.camera || typeof renderer?.compileAsync !== "function")
+    return;
+  guardComposerMatrixWorld(tools);
+  const composer = (tools as { composer?: { inputBuffer?: unknown } }).composer;
+  if (composer) {
+    compileWarmPoseOnly = true;
+    try {
+      await (S.render?.renderFrame ? S.render.renderFrame(t) : S.render?.(t));
+    } catch {
+    } finally {
+      compileWarmPoseOnly = false;
+    }
+  }
+  const prevTarget = renderer.getRenderTarget?.();
+  let compiled: Promise<unknown>;
+  try {
+    if (composer?.inputBuffer) renderer.setRenderTarget?.(composer.inputBuffer);
+    compiled = renderer.compileAsync(tools.scene, tools.camera).catch(() => {});
+  } catch {
+    return;
+  } finally {
+    if (prevTarget !== undefined) renderer.setRenderTarget?.(prevTarget);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([compiled, new Promise((done) => (timer = setTimeout(done, budgetMs)))]);
+  clearTimeout(timer);
+};
 const DRAFT_SETTLE_MS = 140;
 let draftSettleTimer: ReturnType<typeof setTimeout> | null = null;
 let draftSettleScale: number | null = null;

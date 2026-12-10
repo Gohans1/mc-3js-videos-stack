@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
@@ -6,6 +5,7 @@ import { join } from "node:path";
 const NOTE_THUMB_MAX_ENTRIES = 256;
 const NOTE_THUMB_MAX_BYTES = 16 * 1024 * 1024;
 const NOTE_THUMB_MAX_CONCURRENCY = 4;
+const NOTE_THUMB_MAX_PIXELS = 8192 * 8192;
 
 export const createNoteImageHandler = ({ baseDir, getPicture }) => {
   const noteThumbCache = new Map();
@@ -57,74 +57,28 @@ export const createNoteImageHandler = ({ baseDir, getPicture }) => {
   };
 
   const resizeNoteImage = (pic, ext, width) =>
-    withNoteThumbSlot(
-      () =>
-        new Promise((done) => {
-          const codec =
-            ext === "png"
-              ? ["png"]
-              : ext === "webp"
-                ? ["libwebp", "-q:v", "80"]
-                : ["mjpeg", "-q:v", "4"];
-          let settled = false;
-          const finish = (out) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            done(out);
-          };
-          const child = spawn(
-            "ffmpeg",
-            [
-              "-v",
-              "error",
-              "-i",
-              "pipe:0",
-              "-frames:v",
-              "1",
-              "-vf",
-              `scale=min(${width}\\,iw):-1`,
-              "-f",
-              "image2pipe",
-              "-vcodec",
-              ...codec,
-              "pipe:1",
-            ],
-            { stdio: ["pipe", "pipe", "ignore"], windowsHide: true },
-          );
-          const timer = setTimeout(() => {
-            child.kill();
-            finish(null);
-          }, 8000);
-          const chunks = [];
-          let total = 0;
-          child.stdout.on("data", (chunk) => {
-            total += chunk.length;
-            if (total > NOTE_THUMB_MAX_BYTES) {
-              child.kill();
-              finish(null);
-              return;
-            }
-            chunks.push(chunk);
-          });
-          child.once("error", () => finish(null));
-          child.once("close", (code) => {
-            if (code !== 0 || total === 0) {
-              finish(null);
-              return;
-            }
-            finish(Buffer.concat(chunks, total));
-          });
-          child.stdin.on("error", () => {});
-          child.stdin.end(pic);
-        }),
-    );
+    withNoteThumbSlot(async () => {
+      try {
+        const source = new Bun.Image(pic, { maxPixels: NOTE_THUMB_MAX_PIXELS });
+        const { width: w, height: h } = await source.metadata();
+        const outW = Math.min(width, w);
+        const image = source.resize(outW, Math.max(1, Math.round((h * outW) / w)));
+        return await (
+          ext === "png"
+            ? image.png()
+            : ext === "webp"
+              ? image.webp({ quality: 80 })
+              : image.jpeg({ quality: 85 })
+        ).bytes();
+      } catch {
+        return null;
+      }
+    });
 
   return async (c) => {
     const name = c.req.param("name");
     const ext = name.split(".").pop();
-    const contentType =
-      ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    const contentType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
     const rawW = c.req.query("w");
     const parsedW = rawW !== undefined && rawW !== "" ? Number.parseInt(rawW, 10) : NaN;
     const width =

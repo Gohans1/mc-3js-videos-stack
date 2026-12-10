@@ -261,6 +261,35 @@ test("Lite scrubbing responds only to the pointer that started the drag", async 
   expect(await page.evaluate(`${slider}.hasAttribute("data-dragging")`)).toBe(false);
 });
 
+test("Lite scrubbing sends each drag position to the video as soon as the last frame has landed", async () => {
+  const seekedAtOnce = await page.evaluate(`(async () => {
+    const track = document.querySelector('[data-lite-playhead]');
+    const video = document.querySelector('video');
+    const rect = track.getBoundingClientRect();
+    const pointer = (type, fraction) => track.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, button: 0, pointerId: 21, clientX: rect.left + rect.width * fraction,
+    }));
+    const landed = () => new Promise((done) => {
+      video.addEventListener("seeked", done, { once: true });
+      setTimeout(done, 3000);
+    });
+    let next = landed();
+    pointer("pointerdown", 0.2);
+    await next;
+    const results = [];
+    for (const fraction of [0.4, 0.6, 0.8]) {
+      const before = video.currentTime;
+      next = landed();
+      pointer("pointermove", fraction);
+      results.push(video.currentTime !== before);
+      await next;
+    }
+    pointer("pointerup", 0.8);
+    return results;
+  })()`);
+  expect(seekedAtOnce).toEqual([true, true, true]);
+});
+
 test("Lite remembers the chosen quality across videos and page reloads", async () => {
   const video = (path) => `document.querySelector('video[data-video-path="${path}"]')`;
   await chooseQuality("Original");

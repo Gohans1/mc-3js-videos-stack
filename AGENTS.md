@@ -28,6 +28,7 @@
 | .claude/skills/zack-d-films             | Playbook sản xuất Shorts 3D Minecraft theo DNA thực nghiệm của Zack D. Films.                                   |
 | skill-data/core                         | Guide CLI và quy trình; chạy bun run help và bun run skills get core trước khi tự viết lệnh thủ công.           |
 | packages/live-studio                    | Studio, timeline, ghi chú, render; cách dùng: bun run skills get core --ref contract.                           |
+| packages/live-studio/perf               | Đo tốc độ studio và studio:lite; đọc NOTES.md (số đo, đã làm, việc tiếp theo) trước khi tối ưu.                |
 | packages/film-stage                     | Camera, fade, animate, transitions, titles, grade, velocity.                                                    |
 | packages/film-kit                       | Thở, chớp mắt, liếc, giật mình, run tay.                                                                        |
 | packages/mc-actor                       | Player, feet, mob, carry.                                                                                       |

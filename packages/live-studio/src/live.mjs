@@ -770,26 +770,29 @@ async function main() {
     }
     stopSoundKitWatch = soundKit.watch(() => send("sound-kit"));
     film.start();
-    setTimeout(() => {
-      if (stopped) return;
+    setTimeout(async () => {
       const warmHeaders = { "accept-encoding": "br" };
       for (const path of [
+        "/api/notes",
+        "/api/timing",
+        "/api/shots",
+        "/api/cam",
+        "/api/text",
+        "/api/keys",
+        "/api/voice",
+        "/api/openfilm",
+        "/api/favorites",
         "/api/sound?used=1",
+        "/api/film.json",
         "/api/sound?library=1",
         "/api/cli/catalog",
         "/api/sound-kit",
-        "/api/notes",
-        "/api/film.json",
-        "/api/cam",
-        "/api/shots",
-        "/api/text",
-        "/api/timing",
-        "/api/keys",
-        "/api/favorites",
-        "/api/voice",
-        "/api/openfilm",
       ]) {
-        void Promise.resolve(api.request(path, { headers: warmHeaders })).catch(() => {});
+        if (stopped) return;
+        try {
+          await api.request(path, { headers: warmHeaders });
+        } catch {}
+        await new Promise((done) => setImmediate(done));
       }
     }, 10);
     const watchLessons = (store, scope, label) =>
