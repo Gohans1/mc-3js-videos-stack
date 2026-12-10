@@ -297,6 +297,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/real-cast/build.py",
       "scripts/real-cast/rocketbox.py",
       "packages/live-studio/src/page-build-cli.mjs",
+      "packages/live-studio/perf/edit-loop.mjs",
     ]);
     const ignoredDirs = new Set([
       "node_modules",
