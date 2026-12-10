@@ -1,0 +1,310 @@
+[
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/CandleSmoke01/CandleSmoke01-flipbooks.zip",
+    "to": "unity-vfx/CandleSmoke01-flipbooks.zip",
+    "size": 1673042,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Cloud01/Cloud01-flipbooks.zip",
+    "to": "unity-vfx/Cloud01-flipbooks.zip",
+    "size": 3007131,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Cloud02/Cloud02-flipbooks.zip",
+    "to": "unity-vfx/Cloud02-flipbooks.zip",
+    "size": 3433127,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Cloud03/Cloud03-flipbooks.zip",
+    "to": "unity-vfx/Cloud03-flipbooks.zip",
+    "size": 3334333,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Cloud04/Cloud04-flipbooks.zip",
+    "to": "unity-vfx/Cloud04-flipbooks.zip",
+    "size": 3432966,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/DiscSmoke01/DiscSmoke01-flipbooks.zip",
+    "to": "unity-vfx/DiscSmoke01-flipbooks.zip",
+    "size": 8506874,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion00/Explosion00-flipbooks.zip",
+    "to": "unity-vfx/Explosion00-flipbooks.zip",
+    "size": 3170716,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion01-light-nofire/Explosion01-light-nofire-flipbooks.zip",
+    "to": "unity-vfx/Explosion01-light-nofire-flipbooks.zip",
+    "size": 2630829,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion01-light/Explosion01-light-flipbooks.zip",
+    "to": "unity-vfx/Explosion01-light-flipbooks.zip",
+    "size": 2991968,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion01-nofire/Explosion01-nofire-flipbooks.zip",
+    "to": "unity-vfx/Explosion01-nofire-flipbooks.zip",
+    "size": 2666836,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion01/Explosion01-flipbooks.zip",
+    "to": "unity-vfx/Explosion01-flipbooks.zip",
+    "size": 3001400,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion02/Explosion02-flipbooks.zip",
+    "to": "unity-vfx/Explosion02-flipbooks.zip",
+    "size": 3630889,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion02HD/Explosion02HD-flipbooks.zip",
+    "to": "unity-vfx/Explosion02HD-flipbooks.zip",
+    "size": 15284536,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/FireBall01/FireBall01-flipbooks.zip",
+    "to": "unity-vfx/FireBall01-flipbooks.zip",
+    "size": 5891208,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/FireBall02/FireBall02-flipbooks.zip",
+    "to": "unity-vfx/FireBall02-flipbooks.zip",
+    "size": 5704761,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/FireBall03/FireBall03-flipbooks.zip",
+    "to": "unity-vfx/FireBall03-flipbooks.zip",
+    "size": 5068774,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/FireBall04/FireBall04-flipbooks.zip",
+    "to": "unity-vfx/FireBall04-flipbooks.zip",
+    "size": 4934289,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Flame02-temperature/Flame02-temperature-flipbooks.zip",
+    "to": "unity-vfx/Flame02-temperature-flipbooks.zip",
+    "size": 4320732,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Flame02/Flame02-flipbooks.zip",
+    "to": "unity-vfx/Flame02-flipbooks.zip",
+    "size": 8838111,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Flame03-hollow/Flame03-hollow-flipbooks.zip",
+    "to": "unity-vfx/Flame03-hollow-flipbooks.zip",
+    "size": 8984365,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/Flame03/Flame03-flipbooks.zip",
+    "to": "unity-vfx/Flame03-flipbooks.zip",
+    "size": 2509590,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/WispySmoke01/WispySmoke01-flipbooks.zip",
+    "to": "unity-vfx/WispySmoke01-flipbooks.zip",
+    "size": 4646205,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/WispySmoke02/WispySmoke02-flipbooks.zip",
+    "to": "unity-vfx/WispySmoke02-flipbooks.zip",
+    "size": 5001304,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/WispySmoke03/WispySmoke03-flipbooks.zip",
+    "to": "unity-vfx/WispySmoke03-flipbooks.zip",
+    "size": 3626957,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://unity3d.com/files/labs/downloads/vfx/assets01/WispySmoke03b/WispySmoke03b-flipbooks.zip",
+    "to": "unity-vfx/WispySmoke03b-flipbooks.zip",
+    "size": 3180122,
+    "license": "CC0 1.0",
+    "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/textures/waternormals.jpg",
+    "to": "misc/waternormals.jpg",
+    "size": 248813,
+    "license": "MIT",
+    "source": "https://github.com/mrdoob/three.js/blob/r180/examples/textures/waternormals.jpg"
+  },
+  {
+    "url": "https://naciscdn.org/naturalearth/50m/cultural/ne_50m_admin_0_countries.zip",
+    "to": "misc/ne_50m_admin_0_countries.zip",
+    "size": 799734,
+    "license": "Public domain",
+    "source": "https://www.naturalearthdata.com/about/terms-of-use/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_earth_daymap.jpg",
+    "to": "space/8k_earth_daymap.jpg",
+    "size": 4565076,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_earth_nightmap.jpg",
+    "to": "space/8k_earth_nightmap.jpg",
+    "size": 3144468,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg",
+    "to": "space/8k_earth_clouds.jpg",
+    "size": 11619184,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_earth_normal_map.tif",
+    "to": "space/2k_earth_normal_map.tif",
+    "size": 521376,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_earth_specular_map.tif",
+    "to": "space/2k_earth_specular_map.tif",
+    "size": 338524,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_moon.jpg",
+    "to": "space/8k_moon.jpg",
+    "size": 15030356,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_stars_milky_way.jpg",
+    "to": "space/8k_stars_milky_way.jpg",
+    "size": 1905513,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_sun.jpg",
+    "to": "space/8k_sun.jpg",
+    "size": 3696361,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_mars.jpg",
+    "to": "space/8k_mars.jpg",
+    "size": 8396951,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_jupiter.jpg",
+    "to": "space/8k_jupiter.jpg",
+    "size": 3080980,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_saturn.jpg",
+    "to": "space/8k_saturn.jpg",
+    "size": 1098204,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/8k_saturn_ring_alpha.png",
+    "to": "space/8k_saturn_ring_alpha.png",
+    "size": 64790,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_venus_surface.jpg",
+    "to": "space/2k_venus_surface.jpg",
+    "size": 885075,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg",
+    "to": "space/2k_venus_atmosphere.jpg",
+    "size": 229696,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_mercury.jpg",
+    "to": "space/2k_mercury.jpg",
+    "size": 872555,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg",
+    "to": "space/2k_uranus.jpg",
+    "size": 77751,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  },
+  {
+    "url": "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg",
+    "to": "space/2k_neptune.jpg",
+    "size": 241580,
+    "license": "CC BY 4.0 (Solar System Scope)",
+    "source": "https://www.solarsystemscope.com/textures/"
+  }
+]

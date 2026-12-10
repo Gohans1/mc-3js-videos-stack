@@ -97,6 +97,7 @@ def build(fbx, textures, out, poly):
         name = mixamo_name(bone.name)
         if name:
             bone.name = name
+    mapped = 0
     for mesh in keep:
         keys = mesh.data.shape_keys
         if keys is None:
@@ -105,8 +106,11 @@ def build(fbx, textures, out, poly):
             name = face_name(block.name)
             if name:
                 block.name = name
+                mapped += 1
             else:
                 mesh.shape_key_remove(block)
+    if mapped == 0:
+        raise SystemExit(f"CAST_NO_SHAPES no ARKit or viseme face shapes mapped in {fbx}")
     bpy.ops.object.select_all(action="DESELECT")
     for o in [rig, *keep]:
         o.select_set(True)

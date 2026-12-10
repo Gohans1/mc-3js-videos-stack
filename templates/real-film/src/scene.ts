@@ -1,24 +1,32 @@
-// @ts-nocheck
-import { animate, ANIMS } from "film-stage/animate";
+import { animate, ANIMS, type CameraOptics, type ShotAnim } from "film-stage/animate";
+import { keyOffSun } from "film-stage/assets";
 import {
   apertureOffset,
   applyCameraFeel,
   applyCameraRig,
   cameraAt,
+  type CameraOpticsTracks,
+  type CameraRig,
   cameraTrackOptions,
   EASES,
+  type FocusValue,
   lensAspect,
   mmOf,
   orientCamera,
   orthographicCamera,
   projectCamera,
+  type ResolveCameraAnchor,
   resolveFocusDistance,
+  type RigCamera,
+  type ShakeName,
 } from "film-stage/camera";
 import { blackAt, makeFade } from "film-stage/fade";
-import { activeAdjustments } from "film-stage/grade-layers";
+import type { Grade } from "film-stage/grade";
+import { activeAdjustments, type AdjustmentLayer } from "film-stage/grade-layers";
+import { lightsAt, type SubFrameSample } from "film-stage/lights";
 import { makeTitles } from "film-stage/titles";
-import { makeTransitions, viewTime } from "film-stage/transitions";
-import { makeVelocity } from "film-stage/velocity";
+import { makeTransitions, type ShotTransition, viewTime } from "film-stage/transitions";
+import { makeVelocity, type VelocityFrame } from "film-stage/velocity";
 import { findTarget } from "live-studio/targets";
 import * as THREE from "three";
 
@@ -26,13 +34,70 @@ import { EDIT, fromSource } from "./edit";
 import { setupLookdev } from "./lookdev";
 import { buildWorld, SET_TARGET } from "./world";
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+interface ShotEntry {
+  t: number;
+  size?: string;
+  what?: string;
+  name?: string;
+  hits?: { t: number; [key: string]: unknown }[];
+  adjust?: Grade;
+  camera?: CameraRig;
+  optics?: CameraOpticsTracks;
+  transition?: ShotTransition;
+  anim?: ShotAnim;
+  [key: string]: unknown;
+}
 
-export const SHOTS = [];
+type CameraAnchorSpec = Parameters<ResolveCameraAnchor>[0] & {
+  target?: string;
+  offset?: [number, number, number];
+  space?: string;
+};
+
+interface FrameClocks {
+  camera?: number;
+  sample?: SubFrameSample;
+  adjustments?: number;
+  layers?: number;
+  adjustmentsVisible?: boolean;
+  layersVisible?: boolean;
+  adjustmentTime?: (item: AdjustmentLayer) => number;
+  textTime?: (scene: { id?: string; from: number; to: number }) => number;
+  pictureVisible?: boolean;
+  aperture?: { x: number; y: number };
+  velocity?: VelocityFrame | null;
+  transitionVisible?: (cut: number) => boolean;
+}
+
+interface OpticsTelemetry {
+  shot?: number;
+  shotName?: string;
+  mm?: number;
+  fov?: number;
+  fstop?: number;
+  focusM?: number;
+  focusTarget?: string;
+  handheld?: ShakeName;
+  look?: string;
+  impulse?: number;
+}
+
+interface OpticsSource {
+  fstop?: number;
+  focus?: FocusValue;
+  handheld?: ShakeName;
+  optics?: CameraOptics;
+}
+
+type CamSample = ReturnType<typeof cameraAt> & { optics?: CameraOptics };
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+export const SHOTS: ShotEntry[] = [];
 export let DURATION = 0;
-export const SHOTS_OUT = [];
+export const SHOTS_OUT: ShotEntry[] = [];
 export const applyEdit = () => {
-  SHOTS.splice(0, SHOTS.length, ...EDIT.shots);
+  SHOTS.splice(0, SHOTS.length, ...(EDIT.shots as ShotEntry[]));
   SHOTS_OUT.length = SHOTS.length;
   SHOTS.forEach((s, i) => {
     SHOTS_OUT[i] = {
@@ -44,14 +109,20 @@ export const applyEdit = () => {
   DURATION = fromSource(EDIT.end);
 };
 applyEdit();
-const shotAt = (t) => SHOTS_OUT.filter((s) => t >= s.t).length - 1;
+const shotAt = (t: number) => SHOTS_OUT.filter((s) => t >= s.t).length - 1;
 
-export async function buildScene(canvas, W, H, draft = false) {
+export async function buildScene(
+  canvas: HTMLCanvasElement,
+  W: number,
+  H: number,
+  draft = false,
+  log: (...args: unknown[]) => void = console.warn,
+) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const perspective = new THREE.PerspectiveCamera(45, W / H, 0.05, 500);
   const parallel = orthographicCamera(45, W / H);
-  let camera = perspective;
+  let camera: RigCamera = perspective;
   scene.add(perspective, parallel);
 
   const lookdev = setupLookdev({
@@ -70,8 +141,18 @@ export async function buildScene(canvas, W, H, draft = false) {
   const { composer } = post;
 
   const world = await buildWorld(renderer);
-  scene.add(world.group, world.sky.dome);
-  scene.environment = world.sky.env;
+  const firstKey = EDIT.lights?.keys?.[0];
+  const keyOff = firstKey
+    ? keyOffSun(
+        world.sky.sun,
+        lightsAt(EDIT.lights, firstKey.t).key,
+        firstKey.id,
+        world.sky.sunGoes,
+      )
+    : undefined;
+  for (const warning of [...world.warnings, ...(keyOff ? [keyOff] : [])]) log(`WARN ${warning}`);
+  scene.add(world.group);
+  world.sky.apply(scene);
   const cameraGroups = { Field: world.group };
 
   const fade = makeFade(renderer);
@@ -80,10 +161,10 @@ export async function buildScene(canvas, W, H, draft = false) {
   await titles.ready;
   await Promise.all([
     post.adjust.prepare(SHOTS_OUT.map((s) => s.adjust)),
-    post.layerAdjust.prepare((EDIT.adjustments?.items ?? []).map((it) => it.grade)),
+    post.layerAdjust.prepare(((EDIT.adjustments?.items ?? []) as AdjustmentLayer[]).map((it) => it.grade)),
   ]);
 
-  const now = {};
+  const now: { cam?: CamSample; optics?: OpticsTelemetry } = {};
   const free = {
     on: false,
     previewEffects: false,
@@ -94,22 +175,17 @@ export async function buildScene(canvas, W, H, draft = false) {
     wave: 0,
     bob: 0,
     fstop: 0,
-    focus: undefined,
-    handheld: false,
+    focus: undefined as FocusValue | undefined,
+    handheld: false as ShakeName | boolean,
   };
   const lookAt = V(0, 0, 0),
     head = V(0, 0, 0);
   const velocityEffect = makeVelocity(renderer);
-  const opticsTelemetry = {};
-  const sceneObjects = [
-    [world.group, "Field"],
-    [world.rocks, "Rocks"],
-    [world.barrel, "Barrel"],
-    [world.person, "Person"],
-  ];
+  const opticsTelemetry: OpticsTelemetry = {};
+  const sceneObjects: [THREE.Object3D, string][] = [[world.group, "Field"], ...world.objects];
   const focusBox = new THREE.Box3();
   const focusVec = V(0, 0, 0);
-  const resolveFocusTarget = (name) => {
+  const resolveFocusTarget = (name: string) => {
     const obj = findTarget({ scene, objects: sceneObjects, bones: {} }, name);
     if (!obj) return null;
     obj.updateMatrixWorld(true);
@@ -118,8 +194,14 @@ export async function buildScene(canvas, W, H, draft = false) {
       !focusBox.isEmpty() ? focusBox.getCenter(focusVec) : obj.getWorldPosition(focusVec)
     ).clone();
   };
-  const syncOptics = (cam, shot, shotEntry, activeLayerLook, bypass) => {
-    const effectiveFstop = bypass ? 0 : cam.fstop;
+  const syncOptics = (
+    cam: OpticsSource,
+    shot: number,
+    shotEntry: ShotEntry | undefined,
+    activeLayerLook: string | undefined,
+    bypass: boolean,
+  ) => {
+    const effectiveFstop = bypass ? 0 : (cam.fstop ?? 0);
     const fallbackFocus = Math.max(0.05, camera.position.distanceTo(lookAt));
     const resolvedFocus = bypass
       ? {}
@@ -144,18 +226,18 @@ export async function buildScene(canvas, W, H, draft = false) {
     });
     return { effectiveFstop, focusM, fallbackFocus, renderedMm };
   };
-  const anchorObject = (anchor) =>
+  const anchorObject = (anchor: CameraAnchorSpec) =>
     typeof anchor.target === "string"
       ? findTarget({ scene, objects: sceneObjects, bones: {} }, anchor.target)
       : null;
-  const resolveCameraAnchor = (anchor) => {
+  const resolveCameraAnchor = (anchor: CameraAnchorSpec) => {
     const object = anchorObject(anchor);
     if (!object) return null;
     const point = new THREE.Vector3().fromArray(anchor.offset ?? [0, 0, 0]);
     if (anchor.space === "local") return object.localToWorld(point);
     return point.add(object.getWorldPosition(new THREE.Vector3()));
   };
-  const moveCameraAnchor = (anchor, point) => {
+  const moveCameraAnchor = (anchor: CameraAnchorSpec, point: [number, number, number]) => {
     const object = anchorObject(anchor);
     if (!object) return null;
     const offset = new THREE.Vector3().fromArray(point);
@@ -163,14 +245,14 @@ export async function buildScene(canvas, W, H, draft = false) {
     else offset.sub(object.getWorldPosition(new THREE.Vector3()));
     return { ...anchor, offset: offset.toArray(), fallback: point };
   };
-  const sampleTrack = (t, rig, optics) =>
+  const sampleTrack = (t: number, rig?: CameraRig, optics?: CameraOpticsTracks): CamSample =>
     cameraAt(t, EDIT.cam, {
       aspect: W / H,
       resolveAnchor: resolveCameraAnchor,
       ...cameraTrackOptions(rig),
       optics,
     });
-  let clocks,
+  let clocks: FrameClocks | undefined,
     editTime = 0,
     worldTime = 0;
   const cameraSample = () => {
@@ -192,25 +274,25 @@ export async function buildScene(canvas, W, H, draft = false) {
         : cam.focus;
     return { mm: cam.mm, focus };
   };
-  const riggedTrack = (time, i) => {
+  const riggedTrack = (time: number, i: number) => {
     const rig = SHOTS_OUT[i]?.camera;
     const cam = sampleTrack(time, rig, SHOTS_OUT[i]?.optics);
-    const bounds = [SHOTS_OUT[i]?.t ?? 0, SHOTS_OUT[i + 1]?.t ?? DURATION];
+    const bounds: [number, number] = [SHOTS_OUT[i]?.t ?? 0, SHOTS_OUT[i + 1]?.t ?? DURATION];
     applyCameraRig(cam, time, bounds, rig, (at) => sampleTrack(at, rig));
     return cam;
   };
-  const sampleCameraTrack = (times) =>
+  const sampleCameraTrack = (times: { world: number; camera: number }[]) =>
     times.map(
       ({ world, camera }) =>
         sampleTrack(camera, SHOTS_OUT[Math.max(0, shotAt(world))]?.camera).sample,
     );
-  const sampleCameraPath = (times) =>
+  const sampleCameraPath = (times: { world: number; camera: number }[]) =>
     times.map(({ world, camera }) => {
       const cam = riggedTrack(camera, Math.max(0, shotAt(world)));
       animate(cam, camera, SHOTS_OUT, DURATION, anims);
       return { p: cam.p, l: cam.l, fov: cam.fov, base: cam.base };
     });
-  const frame = (t, view) => {
+  const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);
     worldTime = t;
@@ -231,7 +313,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     camera.position.copy(cam.p);
     lookAt.copy(cam.l);
     camera.fov = cam.fov;
-    let freeFeel;
+    let freeFeel: ReturnType<typeof applyCameraFeel> | undefined;
     if (freeActive) {
       camera.fov = free.fov;
       camera.position.copy(free.p);
@@ -249,7 +331,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     orientCamera(
       camera,
       lookAt,
-      freeActive ? freeFeel.roll : scouting ? 0 : cam.roll,
+      freeFeel ? freeFeel.roll : scouting ? 0 : cam.roll,
       freeActive ? undefined : scouting ? undefined : rig,
     );
     projectCamera(
@@ -270,7 +352,7 @@ export async function buildScene(canvas, W, H, draft = false) {
           .reverse()
           .find((it) => it.grade?.enabled !== false && it.grade?.look)?.grade?.look
       : undefined;
-    const opticsSource = freeActive
+    const opticsSource: OpticsSource = freeFeel
       ? { fstop: free.fstop ?? 0, focus: free.focus, handheld: freeFeel.handheld }
       : cam;
     const { effectiveFstop, focusM, fallbackFocus, renderedMm } = syncOptics(
@@ -283,10 +365,10 @@ export async function buildScene(canvas, W, H, draft = false) {
     Object.assign(now, { optics: opticsTelemetry });
     renderer.clear();
     if (clocks?.pictureVisible !== false || scouting) {
-      const pupil = camera === perspective && clocks?.aperture;
+      const pupil = camera === perspective ? clocks?.aperture : undefined;
       if (pupil) {
         const offset = apertureOffset(
-          camera,
+          perspective,
           pupil,
           renderedMm,
           effectiveFstop,
@@ -327,17 +409,15 @@ export async function buildScene(canvas, W, H, draft = false) {
     },
     (cut) => clocks?.transitionVisible?.(cut) ?? true,
   );
-  const draw = Object.assign((t, nextClocks) => {
+  const drawFn = (t: number, nextClocks?: FrameClocks) => {
     clocks = nextClocks;
     editTime = clocks?.camera ?? t;
     composite(t);
-  }, composite);
-  const renderFrame = async (t: number, nextClocks?): Promise<void> => {
-    draw(t, nextClocks);
   };
-  draw.velocity = true;
-  draw.velocityEffects = velocityEffect.effects;
-  draw.describe = (t) => {
+  const renderFrame = async (t: number, nextClocks?: FrameClocks): Promise<void> => {
+    drawFn(t, nextClocks);
+  };
+  const describe = (t: number) => {
     const idx = Math.max(0, shotAt(t)),
       s = SHOTS_OUT[idx],
       shotLabel = [s?.size, s?.what ?? s?.name].filter(Boolean).join(" · "),
@@ -386,7 +466,7 @@ export async function buildScene(canvas, W, H, draft = false) {
       },
     ];
   };
-  draw.tools = {
+  const tools = {
     titles,
     clips: [],
     scene,
@@ -405,7 +485,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     optics: opticsTelemetry,
     cameraSample,
     cameraOpticsSample,
-    resizePreview(scale) {
+    resizePreview(scale: number) {
       renderer.setPixelRatio(scale);
       post.setSize(W, H);
     },
@@ -419,23 +499,25 @@ export async function buildScene(canvas, W, H, draft = false) {
     cameraGroups: Object.keys(cameraGroups),
     moveCameraAnchor,
     resolveCameraAnchor,
-    cameraAnchors: [
-      { target: "Barrel", label: "Barrel" },
-      { target: "Rocks", label: "Rocks" },
-      { target: "Person", label: "Person" },
-    ],
+    cameraAnchors: world.objects.map(([, label]) => ({ target: label, label })),
     lookdev,
     targets: [],
   };
-  draw.eases = EASES;
-  draw.anims = anims;
-  draw.adjustments = {
-    prepare: (grades) =>
-      Promise.all([post.adjust.prepare(grades), post.layerAdjust.prepare(grades)]),
-  };
-  const initCam = EDIT.cam?.length
-    ? sampleTrack(0)
-    : { p: camera.position, l: lookAt, fov: camera.fov };
+  const draw = Object.assign(drawFn, composite, {
+    renderFrame,
+    velocity: true,
+    velocityEffects: velocityEffect.effects,
+    describe,
+    tools,
+    eases: EASES,
+    anims,
+    adjustments: {
+      prepare: (grades: (Grade | undefined)[]) =>
+        Promise.all([post.adjust.prepare(grades), post.layerAdjust.prepare(grades)]),
+    },
+  });
+  const initCam: OpticsSource & { p: THREE.Vector3; l: THREE.Vector3; fov: number } =
+    EDIT.cam?.length ? sampleTrack(0) : { p: camera.position, l: lookAt, fov: camera.fov };
   camera.position.copy(initCam.p);
   lookAt.copy(initCam.l);
   camera.fov = initCam.fov;
@@ -449,5 +531,5 @@ export async function buildScene(canvas, W, H, draft = false) {
       .find((it) => it.grade?.enabled !== false && it.grade?.look)?.grade?.look,
     false,
   );
-  return Object.assign(draw, { renderFrame, tools: draw.tools });
+  return draw;
 }

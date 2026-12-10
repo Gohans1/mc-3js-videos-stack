@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -5,30 +6,123 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import sharp from "sharp";
+
+import { type HdriSun, hdrSun, keyEdit } from "../packages/film-stage/src/hdri-sun";
 import { cliArgs, needFilm, numberArg } from "../packages/live-studio/src/cli.mjs";
+import { type ClipFacts, factsLine, fbxClipFacts } from "../packages/real-actor/src/clip-facts";
+import { DANCE_OUTRO_CLIPS } from "../packages/real-actor/src/dance-outro";
+import { fbxPoseStrip } from "../packages/real-actor/src/pose-strip";
 import {
   ACG,
   ACG_FIELDS,
   ACG_TYPES,
   type AcgAsset,
   acgDownload,
+  acgKinds,
   acgMaps,
   acgTile,
 } from "./real-asset/ambientcg";
-import { textureMaps } from "./real-asset/polyhaven";
-import { EXTERNAL, ROOT } from "./vault.mjs";
+import { BrowserBlocked, openLoggedInTab, type Tab } from "./real-asset/browser";
+import {
+  FAB,
+  FAB_ID,
+  FAB_LICENSE,
+  FAB_LICENSE_URL,
+  fabBackfillMeta,
+  fabFetchInto,
+  type FabFile,
+  fabFile,
+  fabGltfFiles,
+  type FabListing,
+  fabListing,
+  fabLoadPath,
+  fabPicture,
+  fabShelfMeta,
+  fabType,
+  formatPiecePreview,
+  freeOffer,
+  gltfPieceLayout,
+  isMegascan,
+  MEGASCANS,
+  searchFab,
+} from "./real-asset/fab";
+import {
+  downloadBytes,
+  getJson as fetchJson,
+  HttpError,
+  searchSketchfabPages,
+  stockSketchfabEntry,
+} from "./real-asset/get-json";
+import {
+  extensionsUsed,
+  glbBounds,
+  METAL_ROUGH_CHANGE,
+  slimChange,
+  SLIMMED,
+  slimModel,
+  toMetalRough,
+  UNLIT,
+  UNLIT_NOTE,
+} from "./real-asset/glb";
+import {
+  checkLedgerSlot,
+  commitStageDir,
+  fabShelfFilesIfSatisfied,
+  liveFilmLicenses,
+  liveLedgerEntries,
+  prepareStageDir,
+  readLedger,
+  stageDirOf,
+  writeAtomic,
+  writeLedgerEntry,
+} from "./real-asset/ledger";
+import {
+  defaultRes,
+  formatList,
+  type ListItem,
+  listKind,
+  lowerRes,
+  matchScore,
+  queryWords,
+  RESOLUTIONS,
+  resolveSearchOptions,
+  upsertItem,
+  wordHits,
+} from "./real-asset/lists";
+import { cachedPicture, contactSheet, pickPicture, savePicture } from "./real-asset/look";
+import {
+  type ClipLedger,
+  exportMixamo,
+  heldMixamo,
+  MIXAMO,
+  MIXAMO_ID,
+  MIXAMO_LICENSE,
+  MIXAMO_LICENSE_URL,
+  mixamoFile,
+  searchMixamo,
+} from "./real-asset/mixamo";
+import { modelParts, partsText } from "./real-asset/parts";
+import { polyhavenTextureFile, textureMaps } from "./real-asset/polyhaven";
+import { megascanTile, surfaceOf } from "./real-asset/surface";
+import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
 
 Find and download photoreal assets into the film, with a license ledger. Run inside a film, or pass --film.
 Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
-atlases; no key) and Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local).
+atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
+glTF) and Mixamo (character motions, FBX). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
+REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
   bun run real-asset search "oil barrel" --type model
   bun run real-asset search "overcast field" --type hdri
@@ -39,57 +133,136 @@ atlases; no key) and Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local)
   bun run real-asset search "wallpaper" --type texture
   bun run real-asset get ambientcg:Carpet016 --res 2k
   bun run real-asset get sketchfab:7f9164e6018c4ec7a3585bbf6e6d70df --as hydrant
+  bun run real-asset search "mossy rock" --source fab
+  bun run real-asset get fab:<listing uid> --res 2k
+  bun run real-asset search "drunk walk" --source mixamo
+  bun run real-asset get mixamo:<uuid> --in-place
+  bun run real-asset shelf rock
+  bun run real-asset shelf "office chair" --look
+  bun run real-asset shelf sneak --type motion
+  bun run real-asset sun assets/public/hdri/kloofendal_48d_partly_cloudy_1k.hdr
+  bun run real-asset parts assets/public/models/street/street.glb
   bun run real-asset credits
 
-search <query>      Ranked matches. Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
+search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven, ambientCG) or rating (Fab). Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
                     materials, decals, atlases); Sketchfab lists only downloadable
-                    models under CC0, CC BY or CC BY-SA (commercial use allowed). Ids print as source:id.
-                    Without a Sketchfab token a model search falls back to Poly Haven only.
+                    models under CC0 or CC BY by default (add --allow-share-alike for CC BY-SA; commercial use allowed); Fab lists free listings with a
+                    glTF download (only Quixel Megascans, the listings get can read); Mixamo (only with --source
+                    mixamo) lists motions and whether an in-place
+                    version exists. Ids print as source:id.
+                    Without a Sketchfab token a model search leaves Sketchfab out.
 info <id>           License, author, real-world size, polycount and the resolutions on offer.
 get <id>            Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
                     Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
-                    Poly Haven HDRI: <dir>/<id>_<res>.hdr (loadHdriLightingAndBackdrop: image-based light + grounded backdrop).
-                    Poly Haven texture: <dir>/<id>/ diff (or one col_1, col_2... per colour variant), nor_gl, arm (AO/rough/metal)
-                    and disp JPGs for MeshStandardMaterial.
+                    Poly Haven HDRI: <dir>/<id>_<res>.hdr, with where its sun is (loadSky from film-stage/assets: image-based
+                    light plus a grounded, far or no backdrop).
+                    Poly Haven texture: <dir>/<id>/ diff (or one col_1, col_2... per colour variant: loadSurface variant N picks col_N), nor_gl, arm (AO/rough/metal)
+                    and disp JPGs, plus surface.json (each map's role and the tile's real size) for loadSurface.
                     ambientCG: <dir>/<id>/<id>_Color, _NormalGL, _Roughness and, when made, _AmbientOcclusion, _Metalness,
-                    _Opacity, _Displacement JPGs (the zip's DirectX normals and other engines' files are left out).
-                    Sketchfab: <dir>/<name>.glb. NonCommercial, NoDerivs, Standard and Editorial licenses are refused.
-                    CC BY-SA needs --allow-share-alike: whether a video using it must itself be CC BY-SA is unsettled.
-                    Files already on disk at the expected size are kept, so a rerun resumes an interrupted get.
+                    _Opacity, _Displacement JPGs and surface.json (the zip's DirectX normals and other engines' files are left out).
+                    Real sizes (a model's, a texture tile's) also go into SOURCES.json as "size".
+                    Sketchfab: <dir>/<name>.glb; spec/gloss materials (drawn white by three.js) are converted to
+                    metal/rough and SOURCES.json "changes" says so. NonCommercial, NoDerivs, Standard and Editorial licenses are refused.
+                    CC BY-SA needs --allow-share-alike: whether a video using it must itself be CC BY-SA is unsettled,
+                    and the Fab license forbids mixing it with Fab content, so get refuses one film holding both.
+                    Fab: <dir>/<dashed-lowercase-title>/ with the glTF, .bin and textures (default 2k); plants
+                    load standard/*_nonUE.gltf. Megascans surfaces and decals (listing type material, decal or atlas)
+                    go to the texture folder with surface.json (_B colour, _N OpenGL normal, _ORM ao/rough/metal, tile
+                    from the scan size); a decal's colour carries its cut-out, so loadSurface makes it a see-through
+                    layer for a plane laid on the surface it marks. A free listing not yet in the account's library is claimed first.
+                    Fab Standard License: the rendered video is fine, the raw files must never be committed or
+                    shared, so get refuses a folder git does not ignore (films/ is ignored, templates/ is not). Without the shelf drive a
+                    Fab get downloads the whole zip again.
+                    Mixamo: motion/mixamo/<name>_<id8>.fbx, kept once in the vault's motion/mixamo with its ledger
+                    (the travelling and the in-place version are separate files); move people with perform from
+                    real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
+                    looping travel clip under plain actOut jumps back each cycle). Same rule and the same git check: never share the raw FBX.
+                    Multi-file assets stage into <name>.part and rename into place once complete, before writing
+                    SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
                     A name already recorded for a different asset, or a file there that no ledger records, is refused;
-                    pick another with --as. The ledger entry is written before the download, so a rerun resumes.
+                    pick another with --as.
 stock <list.json>   Fill the shared shelf (<externalRoot>/real: original downloads shared by every film, on the
                     vault.json "externalRoot" drive or MC_VAULT_EXTERNAL) without touching a film:
-                    a JSON array of {"id": "polyhaven:<id>", "ambientcg:<id>" or "sketchfab:<uid>", "res"?: "1k"} or the same with
-                    {source, id, resolution}. Reruns skip files already shelved at the right size, so an interrupted
-                    stock resumes. get copies from the shelf when the file is there, and shelves what it downloads;
-                    with that drive unplugged, get downloads straight into the film.
-shelf [words]       What is on the shelf, offline: id, name, type, categories, real size, polycount; words filter it.
+                    a JSON array of {"id": "<source>:<id>", "res"?: "1k", "inplace"?: true, "shareAlike"?: true}
+                    ("shareAlike" lets a CC BY-SA Sketchfab model in, like --allow-share-alike; the same with
+                    {source, id, resolution} works) or {"url", "to", "size"?} for a plain file at <shelf>/<to>.
+                    Mixamo clips go to the vault's motion/mixamo instead. Reruns skip what is already there at the
+                    right size, so an interrupted stock resumes. get copies from the shelf when the file is there,
+                    and shelves what it downloads; with that drive unplugged, get downloads straight into the film.
+                    Every id stocked or fetched by get, and every Mixamo clip, is also added to the restore lists in
+                    scripts/real-asset/stock/ (shelf.json, fab.json, mixamo.json; commit them): bun run setup:real
+                    rebuilds the shelf from them on a new machine and prints the Fab and Mixamo stock commands ({"url", "to"} files stay in files.json by hand;
+                    a lower resolution never replaces a higher one there). A login error stops the run with Chrome
+                    left open.
+shelf [words]       What is on the shelf, offline: id, name, type, categories, real size, polycount; words filter it,
+                    best match first (more words matched, then words in the name). The first column is what get
+                    takes (in-place Mixamo clips print with --in-place; CC BY-SA Sketchfab models with --allow-share-alike). HDRIs print their sun (where, or soft
+                    light). Mixamo clips print their facts: length (or a held pose), in place or which way it
+                    travels at what pace, loops or once, start and end posture (stand, low, lying) and net turn;
+                    the words match those too (shelf forward loop stand --type motion, shelf hard sun --type hdri).
+facts               Measure every vault Mixamo clip not measured yet into motion/mixamo/_tools/facts.json,
+                    every shelf HDRI's sun into the shelf catalog, and backfill missing Fab texture tile sizes and
+                    decal/material categories offline (get and stock measure new ones themselves); saves as it goes, so
+                    an interrupted run resumes.
+sun <file.hdr|id>   An HDRI's sun (a file, or a shelf id such as polyhaven:<id>) as lights.json key azimuth, elevation, intensity and colour (get prints it for an
+                    HDRI), or that it is soft sky light. loadSky(..., { sun: "key" }) takes the same sun out of the
+                    sky light, so the key light is not a second sun that greys the shadows. A sky turned with
+                    loadSky rotationDeg moves the sun's azimuth by the same degrees (most Poly Haven HDRIs
+                    put the sun near azimuth 54, so turn the sky to light the set from another side). A Poly Haven pure sky
+                    (_puresky, no ground in the photo) wants backdrop "sphere" under your own ground; sun and get say
+                    which id has the same sky with its ground.
+parts <file>        What a local .glb, .gltf or .fbx holds, read offline: each named part under the name three.js gives
+                    it (spaces become _, dots go: pass it to pickPart) with its size in metres, the materials
+                    and their texture slots, the skin's bone count and root, and every clip with its length (the
+                    template's motion/ual1 library lists its 46 clips this way). --all lifts the 80-part limit.
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
-                    title, author, source and license link (CC BY needs them), plus "changes" when an entry records edits.
+                    title, author, source and license link, plus "changes" when an entry records edits. The ones
+                    whose licence demands attribution (CC BY) come first under their own heading.
+                    --used keeps only what the film's src/ names (the template copies every cast person and
+                    sky, most of them never on screen).
 
---source <s>        polyhaven, ambientcg, sketchfab or all (search; default all for models and textures, polyhaven
-                    for HDRIs).
---type <t>          model, hdri or texture (search; default model). Sketchfab has models only, ambientCG textures only.
--n <count>          Results per source (search; default 8, at most 24).
---res <r>           1k, 2k, 4k or 8k (get, Poly Haven and ambientCG; default 1k, falls back to the largest offered below it).
+--source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
+                    textures, polyhaven for HDRIs; all leaves Mixamo out).
+--type <t>          model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
+                    --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
+                    ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
+                    clips only.
+-n <count>          Results per source (search; default 8, at most 24), or rows (shelf; default 30, at most 10000).
+--again             Measure every clip again (facts), after the measuring rules change.
+--res <r>           1k, 2k, 4k or 8k (get, Poly Haven, ambientCG and Fab; default the shelved resolution, else 1k,
+                    Fab 2k, HDRIs 4k, since a grounded backdrop smears below that; falls back to the largest offered below it).
 --as <name>         File or folder name: letters, digits, dot, dash, underscore (get; default the asset id,
-                    or the model name for Sketchfab).
+                    or the model name for Sketchfab; not for Mixamo, whose name carries the clip id).
 --dir <dir>         Folder under assets/public, such as models/street (get; default models, hdri or textures by type).
---allow-share-alike Let get download a CC BY-SA Sketchfab model.
+--allow-share-alike Include CC BY-SA Sketchfab models in search, and let get download one.
+--in-place          get a Mixamo clip that stays on the spot instead of travelling.
+--slim              get a model lighter (Poly Haven, Sketchfab, Fab): weld, simplify within 0.1% of its size,
+                    textures to WebP at most 2048 px, meshopt-compressed (glTF-Transform); loadModel reads it.
+                    The film copy changes and SOURCES.json "changes" says so; the shelf keeps the original.
+--used              credits only what the film's src/ names.
+--all               List every part (parts; lifts the default 80-part limit).
 --film <path>       Film folder (default the current folder).
---json              Machine-readable output (search, info, get, credits).
+--look              Download each result's picture and lay them out numbered in list order on contact sheets
+                    (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
+                    to look before you get). Shelf pictures are kept in <shelf>/_pictures; a Mixamo clip is drawn
+                    as a stick figure at its start, thirds and end (blue left limbs, orange right, from the front
+                    right), kept in motion/mixamo/_tools/pictures. With --json the output is {rows, sheets}.
+--json              Machine-readable output (search, info, get, stock, shelf, facts, parts, sun, credits).
 
-Not here: Fab/Megascans and Mixamo need the logged-in browser profile (Chrome on CDP 9334, profile
-~/.agent-browser/profiles/assets); download there, then record the file by hand in that folder's SOURCES.json.
-74 free Megascans (ground cover, rocks, logs, rubble, food, doors) already wait in <externalRoot>/real/megascans.
-Load in code: src/world.ts has loadModel, standModel (any download to real height on y=0) and loadHdriLightingAndBackdrop. Look at the result: bun run render stills --at <seconds>.`;
+The shelf holds Poly Haven, ambientCG, Sketchfab and free Megascans (ground cover, rocks, logs, rubble, food, doors),
+and the vault about 1,600 everyday Mixamo clips: bun run real-asset shelf <words> finds them offline
+before you search online.
+Load in code: film-stage/assets has loadModel (cached, a clone per call), pickPart (one named piece from a kit or slim
+model, keeping its cm scale, orientation and quantization), standModel (any download to real height on y=0),
+scatterModel (hundreds of copies as one instanced mesh: grass, stones, litter), loadSky, loadSurface, metreBox
+and metreUv; real-actor/perform moves people. Look at the result: bun run render stills --at <seconds>.`;
 
 const argv = cliArgs(
   HELP,
   [
     "--source SOURCE",
     "--type TYPE",
+    "--kind TYPE",
     "-n COUNT",
     "--res RES",
     "--as NAME",
@@ -97,6 +270,12 @@ const argv = cliArgs(
     "--film PATH",
     "--json",
     "--allow-share-alike",
+    "--in-place",
+    "--slim",
+    "--used",
+    "--look",
+    "--again",
+    "--all",
   ],
   16,
 );
@@ -106,6 +285,7 @@ const { values, positionals: words } = parseArgs({
   options: {
     source: { type: "string" },
     type: { type: "string" },
+    kind: { type: "string" },
     n: { type: "string", short: "n" },
     res: { type: "string" },
     as: { type: "string" },
@@ -113,34 +293,34 @@ const { values, positionals: words } = parseArgs({
     film: { type: "string" },
     json: { type: "boolean" },
     "allow-share-alike": { type: "boolean" },
+    "in-place": { type: "boolean" },
+    slim: { type: "boolean" },
+    used: { type: "boolean" },
+    look: { type: "boolean" },
+    again: { type: "boolean" },
+    all: { type: "boolean" },
   },
 });
 const json = Boolean(values.json);
 const fail = (why: string): never => {
-  console.error(why);
-  process.exit(2);
+  throw new Error(why);
 };
 
 const UA = { "User-Agent": "mc-films-real-asset" };
 const CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/";
-const PH = "https://api.polyhaven.com";
-const SF = "https://api.sketchfab.com/v3";
+const PH =
+  process.env.POLYHAVEN_API_BASE?.trim().replace(/\/+$/, "") || "https://api.polyhaven.com";
+const SF =
+  process.env.SKETCHFAB_API_BASE?.trim().replace(/\/+$/, "") || "https://api.sketchfab.com/v3";
 const SF_LICENSES = ["cc0", "by", "by-sa"] as const;
 const TYPES = { model: "models", hdri: "hdris", texture: "textures" } as const;
 const DIRS = { model: "models", hdri: "hdri", texture: "textures" } as const;
-const RESOLUTIONS = ["1k", "2k", "4k", "8k"];
 const SHELF = join(EXTERNAL, "real");
 const SHELF_CATALOG = join(SHELF, "catalog.json");
 type AssetType = keyof typeof TYPES;
 
-const getJson = async (url: string, headers: Record<string, string> = {}) => {
-  const r = await fetch(url, {
-    headers: { ...UA, ...headers },
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!r.ok) throw new Error(`${url} answered ${r.status} ${r.statusText}`);
-  return r.json();
-};
+const getJson = (url: string, headers: Record<string, string> = {}) =>
+  fetchJson(url, { ...UA, ...headers });
 
 const SAFE_NAME = /^[\w-][\w.-]*$/;
 const assetDirName = (fallback: string) => {
@@ -164,14 +344,81 @@ const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || fail(MIS
 const sketchfab = (path: string) =>
   getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
 
+type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo";
+const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
+const SHELF_ID = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):/;
 const parseId = (id: string | undefined) => {
-  const m = /^(polyhaven|ambientcg|sketchfab):(\S+)$/.exec(id ?? "");
+  const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):(\S+)$/.exec(id ?? "");
+  if (m?.[1] === "fab" && !FAB_ID.test(m[2]!))
+    fail(
+      `${id} is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)`,
+    );
+  if (m?.[1] === "mixamo" && !MIXAMO_ID.test(m[2]!))
+    fail(
+      `${id} is not a Mixamo id (a uuid from bun run real-asset search <words> --source mixamo)`,
+    );
   return m
-    ? { source: m[1] as "polyhaven" | "ambientcg" | "sketchfab", id: m[2]! }
+    ? { source: m[1] as Source, id: m[2]! }
     : fail(
-        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016 or sketchfab:<uid>, from bun run real-asset search <words>`,
+        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>`,
       );
 };
+
+const tabs = new Map<string, Tab>();
+const loggedInTab = async (site: string) => {
+  const open = tabs.get(site) ?? (await openLoggedInTab(site));
+  tabs.set(site, open);
+  return open;
+};
+
+const MIXAMO_DIR = join(LOCAL, "motion", "mixamo");
+const MIXAMO_CLIPS = join(MIXAMO_DIR, "_tools", "clips.json");
+const MIXAMO_FACTS = join(MIXAMO_DIR, "_tools", "facts.json");
+const readFacts = (): Record<string, ClipFacts> =>
+  existsSync(MIXAMO_FACTS) ? JSON.parse(readFileSync(MIXAMO_FACTS, "utf8")) : {};
+const MOTION_PICTURES = join(MIXAMO_DIR, "_tools", "pictures");
+const clipBuffer = (file: string) => {
+  const b = readFileSync(join(MIXAMO_DIR, file));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+};
+const measureClip = (file: string) => fbxClipFacts(clipBuffer(file));
+const saveFacts = (facts: Record<string, ClipFacts>) =>
+  writeAtomic(MIXAMO_FACTS, `${JSON.stringify(facts, null, 1)}\n`);
+
+const clipNotes = (f?: ClipFacts) =>
+  f
+    ? [
+        `clip: ${factsLine(f)}`,
+        ...(f.moves !== "in place" && !f.pose
+          ? f.loops
+            ? [
+                `a cue leg of D m takes about D / ${f.speed} s (measured on Mixamo's own body; perform measures the pace on your person, and its warning names the exact time for a leg far off it)`,
+              ]
+            : [
+                `carries about ${(f.speed * f.seconds).toFixed(2)} m over ${f.seconds} s (measured on Mixamo's own body; put the next cue where it lands — perform's warning prints the exact [x, z] on your person)`,
+              ]
+          : []),
+      ]
+    : [];
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentionsPath = (code: string, rel: string) =>
+  new RegExp(
+    `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(rel)}(?![A-Za-z0-9._-])`,
+  ).test(code);
+const gltfImagePaths = (gltfPath: string) =>
+  ((JSON.parse(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
+    .map((i) => i.uri)
+    .filter((u): u is string => Boolean(u && !u.startsWith("data:")))
+    .map((u) => resolve(dirname(gltfPath), decodeURIComponent(u)));
+
+const sourceText = (dir: string): string =>
+  existsSync(dir)
+    ? readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.(tsx?|jsx?|mjs|json)$/.test(f))
+        .map((f) => readFileSync(join(dir, f), "utf8"))
+        .join("\n")
+    : "";
 
 const typeOf = (phType: number): AssetType =>
   (["hdri", "texture", "model"] as const)[phType] ?? "model";
@@ -180,14 +427,54 @@ const metres = (dims?: number[]) =>
     ? `${dims.map((d) => (d / 1000).toFixed(2)).join(" x ")} m (${dims.length === 3 ? "width x depth x height" : "width x height"})`
     : undefined;
 const authors = (a: Record<string, string> = {}) => Object.keys(a).join(", ");
+const sunOf = (path: string) => {
+  const b = readFileSync(path);
+  return hdrSun(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+};
+const sunTag = (sun?: HdriSun) =>
+  sun &&
+  (sun.hard
+    ? `hard sun at azimuth ${sun.azimuth.toFixed(0)}, elevation ${sun.elevation.toFixed(0)}`
+    : "soft light");
+const KEY_ID = "<key id from bun run film lights.list>";
+const filmKeyId = (film?: string) => {
+  if (!film) return KEY_ID;
+  try {
+    const path = join(film, "src/timeline/lights.json");
+    if (!existsSync(path)) return KEY_ID;
+    const id = JSON.parse(readFileSync(path, "utf8"))?.keys?.[0]?.id;
+    return typeof id === "string" && id.trim() ? id.trim() : KEY_ID;
+  } catch {
+    return KEY_ID;
+  }
+};
+const sunLine = (sun: HdriSun, keyId = KEY_ID) =>
+  sun.hard
+    ? `sun: lights.json key azimuth ${sun.azimuth.toFixed(0)}, elevation ${sun.elevation.toFixed(0)}, intensity ${sun.intensity.toFixed(2)}, color ${sun.color} (${(sun.share * 100).toFixed(0)}% of the light; add the sky's rotationDeg to the azimuth if you turn it). loadSky(..., { sun: "key" }) leaves it out of the sky light so the key alone carries it and its shadows; a ShadowMaterial catcher on the HDRI ground takes opacity sky.sun.groundShadow (${sun.groundShadow.toFixed(2)})\nset it, in the film: ${keyEdit(keyId, { enabled: true, azimuth: +sun.azimuth.toFixed(0), elevation: +sun.elevation.toFixed(0), intensity: +sun.intensity.toFixed(2), color: sun.color })}`
+    : `no hard sun (the brightest patch is ${(sun.share * 100).toFixed(0)}% of the light, at azimuth ${sun.azimuth.toFixed(0)}, elevation ${sun.elevation.toFixed(0)}): soft light, keep loadSky's default sun: "sky", the key light dim or off, and let the sky light the set\nkey off, in the film: ${keyEdit(keyId, { enabled: false })}`;
+const pureSkyOf = (id: string, categories: readonly string[] = []) =>
+  categories.includes("pure skies") || id.endsWith("_puresky")
+    ? `${id} is a pure sky with no ground in the photo: loadSky backdrop "sphere" under your own ground, or get polyhaven:${id.replace(/_puresky$/, "")} for the same sky with its ground for "grounded"`
+    : undefined;
+const phPicture = (url?: string) => {
+  if (!url) return undefined;
+  const u = new URL(url);
+  for (const [k, v] of [
+    ["width", "512"],
+    ["height", "512"],
+    ["format", "jpg"],
+  ])
+    u.searchParams.set(k, v!);
+  return u.href;
+};
 
 async function searchPolyHaven(query: string, type: AssetType, n: number) {
   const all: Record<string, any> = await getJson(`${PH}/assets?t=${TYPES[type]}`);
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = queryWords(query);
   return Object.entries(all)
     .map(([id, a]) => {
-      const hay = [id, a.name, ...(a.tags ?? []), ...(a.categories ?? [])].join(" ").toLowerCase();
-      return { id, a, score: terms.filter((t) => hay.includes(t)).length };
+      const fields = [id, a.name, ...(a.tags ?? []), ...(a.categories ?? [])];
+      return { id, a, score: matchScore(fields, a.name, terms) };
     })
     .filter((x) => x.score > 0)
     .sort((x, y) => y.score - x.score || y.a.download_count - x.a.download_count)
@@ -200,33 +487,17 @@ async function searchPolyHaven(query: string, type: AssetType, n: number) {
       author: authors(a.authors),
       size: metres(a.dimensions),
       polycount: a.polycount,
+      downloads: a.download_count,
+      thumb: phPicture(a.thumbnail_url),
     }));
 }
 
 async function searchSketchfab(query: string, n: number) {
-  const pages = await Promise.all(
-    SF_LICENSES.map((license) =>
-      sketchfab(
-        `/search?type=models&downloadable=true&count=${n}&license=${license}&q=${encodeURIComponent(query)}`,
-      ),
-    ),
-  );
-  const rows = [];
-  for (let i = 0; i < n; i++)
-    for (const page of pages) {
-      const r = page.results?.[i];
-      if (r)
-        rows.push({
-          id: `sketchfab:${r.uid}`,
-          name: r.name,
-          type: "model" as const,
-          license: r.license?.label,
-          author: r.user?.displayName,
-          faces: r.faceCount,
-          glbMB: r.archives?.glb?.size ? +(r.archives.glb.size / 1e6).toFixed(1) : undefined,
-        });
-    }
-  return rows.slice(0, n);
+  return searchSketchfabPages(query, n, {
+    allowShareAlike: Boolean(values["allow-share-alike"]),
+    fetchPage: sketchfab,
+    pickPicture,
+  });
 }
 
 async function acgAssets(query: string): Promise<AcgAsset[]> {
@@ -256,45 +527,77 @@ async function searchAmbientCg(query: string, n: number) {
     license: "CC0",
     author: "ambientCG",
     size: acgTile(a.dimensions),
-    kind: a.type,
+    kind: acgKinds(a).join(", "),
+    downloads: a.downloadStatistics?.total,
+    thumb: a.thumbnails?.["512-JPG-242424"],
   }));
 }
 
+const phJson = (kind: "info" | "files", id: string) =>
+  getJson(`${PH}/${kind}/${id}`).catch((e) =>
+    e instanceof HttpError && e.status === 404
+      ? fail(
+          `Poly Haven has no ${id} (use the exact case-sensitive id from bun run real-asset search <words>, such as Barrel_01 or barrel_03)`,
+        )
+      : Promise.reject(e),
+  );
+
 async function phInfo(id: string) {
-  const a = await getJson(`${PH}/info/${id}`);
+  const a = await phJson("info", id);
   if (!a?.name) fail(`Poly Haven has no ${id}: bun run real-asset search <words>`);
   return a;
 }
 
-const readLedger = (dir: string) => {
-  const path = join(dir, "SOURCES.json");
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+const readJsonList = (path: string) => JSON.parse(readFileSync(path, "utf8").trimStart());
+const ledgerEntryOf = (film: string, loadPath: string) => {
+  const parts = loadPath.split("/").filter(Boolean);
+  for (let i = parts.length - 1; i >= 1; i--) {
+    const dir = join(film, "assets/public", ...parts.slice(0, i));
+    if (readLedger(dir)[parts[i]!]) return { dir, key: parts[i]! };
+  }
 };
-const claimLedgerEntry = (
-  dir: string,
-  file: string,
-  shown: string,
-  entry: Record<string, unknown> & { url: string },
-) => {
+const dropLedgerChange = (dir: string, file: string, prefix: string) => {
   const ledger = readLedger(dir);
-  const held = ledger[file];
-  if (held && held.url !== entry.url)
-    fail(`${shown} already holds "${held.title}" (${held.url}); pass --as <another name>`);
-  if (!held && existsSync(join(dir, file)))
-    fail(
-      `${shown} is already there but no SOURCES.json records it (placed by hand?); record it there, or pass --as <another name>`,
-    );
-  ledger[file] = { ...entry, ...(held?.changes ? { changes: held.changes } : {}) };
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "SOURCES.json"), `${JSON.stringify(ledger, null, 2)}\n`);
+  const was = ledger[file]?.changes;
+  if (!was?.includes(prefix)) return;
+  const rest = was
+    .split("; ")
+    .filter((c: string) => !c.startsWith(prefix))
+    .join("; ");
+  if (rest) ledger[file]!.changes = rest;
+  else delete ledger[file]!.changes;
+  writeAtomic(join(dir, "SOURCES.json"), `${JSON.stringify(ledger, null, 2)}\n`);
+};
+const noteLedgerChange = (dir: string, file: string, change: string) => {
+  const ledger = readLedger(dir);
+  const was = ledger[file]?.changes;
+  if (!ledger[file] || was?.includes(change)) return;
+  ledger[file].changes = was ? `${was}; ${change}` : change;
+  writeAtomic(join(dir, "SOURCES.json"), `${JSON.stringify(ledger, null, 2)}\n`);
 };
 
-const download = async (url: string, at: string) => {
+const refuseTracked = (film: string, path: string, what: string) => {
+  const git = spawnSync("git", ["check-ignore", "-q", path], {
+    cwd: film,
+    windowsHide: true,
+  });
+  if (git.error)
+    fail(`${what} must stay out of git, and git did not run to check: ${git.error.message}`);
+  if (git.status === 1)
+    fail(
+      `${what} must stay out of git, and ${relative(film, path)} is not git-ignored here (the repo is public): get it into a film under films/, or gitignore that folder first`,
+    );
+};
+const SHARE_ALIKE = /ShareAlike|BY-SA/i;
+const SHARE_ALIKE_INFO_NOTE =
+  "ShareAlike (CC BY-SA): requires --allow-share-alike and cannot mix with Fab content";
+const filmLicenses = liveFilmLicenses;
+
+const download = async (url: string, at: string, size?: number) => {
   mkdirSync(dirname(at), { recursive: true });
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(600_000) });
-  if (!r.ok) throw new Error(`download failed (${r.status}): ${url}`);
+  const bytes = await downloadBytes(url, { headers: UA, size });
   const part = `${at}.part`;
-  writeFileSync(part, new Uint8Array(await r.arrayBuffer()));
+  writeFileSync(part, bytes);
   renameSync(part, at);
 };
 
@@ -303,14 +606,20 @@ const held = (at: string, size?: number) =>
 
 const shelve = async (url: string, key: string, size?: number) => {
   const at = join(SHELF, key);
-  if (!held(at, size)) await download(url, at);
+  if (!held(at, size)) await download(url, at, size);
   return at;
 };
 
-const place = async (url: string, key: string, to: string, size?: number) => {
-  if (!existsSync(EXTERNAL)) {
+const place = async (
+  url: string,
+  key: string,
+  to: string,
+  size?: number,
+  shelf = existsSync(EXTERNAL),
+) => {
+  if (!shelf) {
     if (held(to, size)) return false;
-    await download(url, to);
+    await download(url, to, size);
     return true;
   }
   const at = await shelve(url, key, size);
@@ -318,6 +627,63 @@ const place = async (url: string, key: string, to: string, size?: number) => {
   mkdirSync(dirname(to), { recursive: true });
   copyFileSync(at, to);
   return true;
+};
+
+const copyFromShelf = (from: string, to: string) => {
+  if (held(to, statSync(from).size)) return false;
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
+  return true;
+};
+
+const parseTile = (size?: string): [number, number] | undefined => {
+  const m = /^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*m\b/.exec(size ?? "");
+  return m ? [Number(m[1]), Number(m[2])] : undefined;
+};
+
+const shelfReady = (entry: ShelfEntry | undefined, want?: string): entry is ShelfEntry =>
+  Boolean(
+    entry &&
+    entry.files.length > 0 &&
+    (!want || entry.res === want) &&
+    entry.files.every((f) => existsSync(join(SHELF, f))),
+  );
+
+const sketchfabLicenseUrl = (license: string, saved?: string) =>
+  saved ??
+  (/\bCC0\b/i.test(license)
+    ? CC0_URL
+    : SHARE_ALIKE.test(license)
+      ? "https://creativecommons.org/licenses/by-sa/4.0/"
+      : "https://creativecommons.org/licenses/by/4.0/");
+
+const polyhavenModelCopies = (entry: ShelfEntry) => {
+  const gltfRel = entry.files.find((f) => f.endsWith(".gltf")) ?? entry.files[0]!;
+  const gltfPath = join(SHELF, gltfRel);
+  const doc = JSON.parse(readFileSync(gltfPath, "utf8")) as {
+    buffers?: { uri?: string }[];
+    images?: { uri?: string }[];
+  };
+  const uris = [
+    ...new Set(
+      [...(doc.buffers ?? []), ...(doc.images ?? [])]
+        .map((x) => x.uri)
+        .filter(
+          (u): u is string => typeof u === "string" && u.length > 0 && !u.startsWith("data:"),
+        ),
+    ),
+  ];
+  const byBase = new Map(entry.files.map((f) => [f.split("/").pop()!, f]));
+  if (uris.some((u) => !byBase.has(u.split("/").pop()!))) return undefined;
+  return [
+    { from: gltfPath, rel: gltfRel.split("/").pop()! },
+    ...uris.map((uri) => ({ from: join(SHELF, byBase.get(uri.split("/").pop()!)!), rel: uri })),
+  ];
+};
+
+const belowShelf = (id: string, res: string) => {
+  const kept = readShelf()[id]?.res;
+  return !!kept && RESOLUTIONS.indexOf(res) < RESOLUTIONS.indexOf(kept);
 };
 
 const phKey = (url: string) => `polyhaven${new URL(url).pathname}`;
@@ -331,8 +697,9 @@ const pickRes = (offered: Record<string, unknown>, want: string) => {
 
 type GetReport = {
   id: string;
-  type: AssetType;
+  type: AssetType | "motion";
   license: string;
+  res?: string;
   files: string[];
   downloaded: boolean;
   loadPath: string;
@@ -342,18 +709,27 @@ type GetReport = {
 
 type ShelfFile = { url: string; size?: number; rel: string };
 
-async function phPlan(id: string, want: string) {
-  const [a, files] = await Promise.all([phInfo(id), getJson(`${PH}/files/${id}`)]);
+async function phPlan(id: string, want: string, hdriWant = want) {
+  const [a, files] = await Promise.all([phInfo(id), phJson("files", id)]);
   const type = typeOf(a.type);
   if (type === "hdri") {
-    const res = pickRes(files.hdri, want);
+    const res = pickRes(files.hdri, hdriWant);
     const f = files.hdri[res].hdr;
-    return { a, type, res, files: [{ url: f.url, size: f.size, rel: `${id}_${res}.hdr` }] };
+    return {
+      a,
+      type,
+      res,
+      files: [{ url: f.url, size: f.size, rel: `${id}_${res}.hdr` }],
+    };
   }
   if (type === "model") {
     const res = pickRes(files.gltf, want);
     const g = files.gltf[res].gltf;
-    const main: ShelfFile = { url: g.url, size: g.size, rel: g.url.split("/").pop() };
+    const main: ShelfFile = {
+      url: g.url,
+      size: g.size,
+      rel: g.url.split("/").pop(),
+    };
     const included = Object.entries<any>(g.include ?? {}).map(([rel, f]) => ({
       url: f.url,
       size: f.size,
@@ -370,179 +746,357 @@ async function phPlan(id: string, want: string) {
   return { a, type, res, files: maps };
 }
 
-async function getPolyHaven(id: string, film: string, want: string): Promise<GetReport> {
-  const { a, type, res, files } = await phPlan(id, want);
+async function getPolyHaven(
+  id: string,
+  film: string,
+  want: string,
+  hdriWant: string,
+  shelvedEntry?: ShelfEntry,
+): Promise<GetReport & { fromShelf?: boolean; prefetched?: Awaited<ReturnType<typeof phPlan>> }> {
+  const wantForShelf = shelvedEntry?.type === "hdri" ? hdriWant : want;
+  const offlineCopies =
+    shelfReady(shelvedEntry, wantForShelf) && shelvedEntry.type === "model"
+      ? polyhavenModelCopies(shelvedEntry)
+      : undefined;
+  const useShelf =
+    shelfReady(shelvedEntry, wantForShelf) &&
+    (shelvedEntry.type !== "model" || Boolean(offlineCopies));
+  const plan = useShelf ? undefined : await phPlan(id, want, hdriWant);
+  const type: AssetType = useShelf ? (shelvedEntry!.type as AssetType) : plan!.type;
+  const res = useShelf ? shelvedEntry!.res! : plan!.res;
+  const titleName = useShelf ? shelvedEntry!.name : plan!.a.name;
+  const author = useShelf ? (shelvedEntry!.author ?? "") : authors(plan!.a.authors);
+  const categories: readonly string[] = useShelf
+    ? shelvedEntry!.categories
+    : (plan!.a.categories ?? []);
+  const sizeText = useShelf ? shelvedEntry!.size : metres(plan!.a.dimensions);
+  const polycount = useShelf ? shelvedEntry!.polycount : plan!.a.polycount;
+  const tileNums: [number, number] | undefined = useShelf
+    ? parseTile(shelvedEntry!.size)
+    : plan!.a.dimensions?.length === 2
+      ? [plan!.a.dimensions[0] / 1000, plan!.a.dimensions[1] / 1000]
+      : undefined;
+  const shelf = existsSync(EXTERNAL) && !belowShelf(`polyhaven:${id}`, res);
   const dirName = assetDirName(DIRS[type]);
   const dir = join(film, "assets/public", dirName);
   const name = assetName(id);
   const url = `https://polyhaven.com/a/${id}`;
-  const credit = { author: authors(a.authors), url, license: "CC0 1.0", licenseUrl: CC0_URL };
-  const report = { id: `polyhaven:${id}`, type, license: "CC0 1.0", notes: [] as string[] };
+  const credit = {
+    author,
+    url,
+    license: "CC0 1.0",
+    licenseUrl: CC0_URL,
+  };
+  const report = {
+    id: `polyhaven:${id}`,
+    type,
+    license: "CC0 1.0",
+    res,
+    notes: [] as string[],
+    ...(useShelf ? { fromShelf: true } : {}),
+    ...(plan ? { prefetched: plan } : {}),
+  };
   if (type === "hdri") {
     const file = `${name}_${res}.hdr`;
     const loadPath = `${dirName}/${file}`;
-    claimLedgerEntry(dir, file, loadPath, { title: `${a.name}, ${res}`, ...credit });
-    const hdr = files[0]!;
-    const downloaded = await place(hdr.url, phKey(hdr.url), join(dir, file), hdr.size);
+    const entry = { title: `${titleName}, ${res}`, ...credit };
+    checkLedgerSlot(dir, file, loadPath, entry.url);
+    const downloaded = useShelf
+      ? copyFromShelf(join(SHELF, shelvedEntry!.files[0]!), join(dir, file))
+      : await place(
+          plan!.files[0]!.url,
+          phKey(plan!.files[0]!.url),
+          join(dir, file),
+          plan!.files[0]!.size,
+          shelf,
+        );
+    writeLedgerEntry(dir, file, entry);
     return {
       ...report,
       files: [`assets/public/${loadPath}`],
       downloaded,
       loadPath,
-      next: `in src/world.ts, loadHdriLightingAndBackdrop(renderer, "${loadPath}"); its sun sits where the HDRI's is, so match lights.json key az/el to it`,
+      notes: [
+        sunLine(sunOf(join(dir, file)), filmKeyId(film)),
+        ...[pureSkyOf(id, categories)].filter((note) => note !== undefined),
+        ...(["1k", "2k"].includes(res) &&
+        categories.includes("outdoor") &&
+        !pureSkyOf(id, categories)
+          ? [
+              `${res}: fine for light and a "sphere" sky, but a "grounded" backdrop smears below 4k: get it again with --res 4k for one`,
+            ]
+          : []),
+      ],
+      next: `put "${loadPath}" in the loadSky call of src/world.ts (film-stage/assets: ${pureSkyOf(id, categories) ? 'backdrop "sphere" over your own ground, since this sky has none' : `backdrop "grounded" puts the set on the photo's ground, "sphere" for a far sky, "none" indoors where walls hide it`}), then set the lights.json key from the sun line`,
     };
   }
   if (type === "model") {
-    claimLedgerEntry(dir, name, `${dirName}/${name}`, { title: `${a.name}, ${res}`, ...credit });
+    const entry = {
+      title: `${titleName}, ${res}`,
+      ...credit,
+      ...(sizeText ? { size: sizeText } : {}),
+    };
+    checkLedgerSlot(dir, name, `${dirName}/${name}`, entry.url);
     const folder = join(dir, name);
+    const alreadyHeld =
+      existsSync(folder) &&
+      !existsSync(stageDirOf(folder)) &&
+      (useShelf
+        ? offlineCopies!.every((f) => held(join(folder, f.rel), statSync(f.from).size))
+        : plan!.files.every((f) => held(join(folder, f.rel), f.size)));
     let downloaded = false;
-    for (const f of files)
-      downloaded = (await place(f.url, phKey(f.url), join(folder, f.rel), f.size)) || downloaded;
-    const loadPath = `${dirName}/${name}/${files[0]!.rel}`;
+    const mainRel = useShelf ? offlineCopies![0]!.rel : plan!.files[0]!.rel;
+    const count = useShelf ? offlineCopies!.length : plan!.files.length;
+    if (!alreadyHeld) {
+      const stage = prepareStageDir(folder, entry.url);
+      if (useShelf) {
+        for (const f of offlineCopies!)
+          downloaded = copyFromShelf(f.from, join(stage, f.rel)) || downloaded;
+      } else {
+        for (const f of plan!.files)
+          downloaded =
+            (await place(f.url, phKey(f.url), join(stage, f.rel), f.size, shelf)) || downloaded;
+      }
+      commitStageDir(stage, folder);
+    }
+    writeLedgerEntry(dir, name, entry);
+    const loadPath = `${dirName}/${name}/${mainRel}`;
+    const layout = mainRel.endsWith(".gltf")
+      ? gltfPieceLayout(JSON.parse(readFileSync(join(folder, mainRel), "utf8")))
+      : { pieces: [], rigged: false, overlappingVariants: false };
+    const layoutNote = layout.rigged
+      ? [
+          "rigged model: load the whole model with loadModel (pickPart / scatterModel do not take skinned parts)",
+        ]
+      : layout.overlappingVariants
+        ? [
+            `${layout.pieces.length} pieces sit at one spot: ${formatPiecePreview(layout.pieces, loadPath)}; pick one with pickPart or scatter all of them with scatterModel`,
+          ]
+        : layout.pieces.length > 1
+          ? [
+              `${layout.pieces.length} named parts: ${formatPiecePreview(layout.pieces, loadPath)}; add the whole model when it is one prop, or if it is a kit/pack pick one with pickPart(model, "${layout.pieces[0]}") or scatter with scatterModel(model, { variants: true, count, radius })`,
+            ]
+          : [];
     return {
       ...report,
-      files: [`assets/public/${dirName}/${name}/ (${files.length} files)`],
+      files: [`assets/public/${dirName}/${name}/ (${count} files)`],
       downloaded,
       loadPath,
-      notes: [`real size ${metres(a.dimensions) ?? "unknown"}, ${a.polycount ?? "?"} polygons`],
-      next: `in src/world.ts, await loadModel("${loadPath}", "${a.name}") and add it to the group`,
+      notes: [`real size ${sizeText ?? "unknown"}, ${polycount ?? "?"} polygons`, ...layoutNote],
+      next: layout.overlappingVariants
+        ? `in src/world.ts, const pack = await loadModel("${loadPath}", "${titleName}") (film-stage/assets; Poly Haven models are in real metres), then one piece with pickPart(pack, "${layout.pieces[0]}") or a field of them mixed with scatterModel(pack, { variants: true, count, radius })`
+        : `in src/world.ts, await loadModel("${loadPath}", "${titleName}") (film-stage/assets; Poly Haven models are in real metres) and add it to the group`,
     };
   }
-  claimLedgerEntry(dir, name, `${dirName}/${name}`, { title: `${a.name}, ${res}`, ...credit });
+  const entry = {
+    title: `${titleName}, ${res}`,
+    ...credit,
+    ...(sizeText ? { size: sizeText } : {}),
+  };
+  checkLedgerSlot(dir, name, `${dirName}/${name}`, entry.url);
   const folder = join(dir, name);
-  const written: string[] = [];
+  const mapFiles = useShelf
+    ? shelvedEntry!.files.map((f) => polyhavenTextureFile(f, id, name))
+    : plan!.files.map((f) => f.rel.replace(id, name));
+  const written = mapFiles.map((file) => `assets/public/${dirName}/${name}/${file}`);
+  const alreadyHeld =
+    existsSync(folder) &&
+    !existsSync(stageDirOf(folder)) &&
+    existsSync(join(folder, "surface.json")) &&
+    (useShelf
+      ? shelvedEntry!.files.every((f, i) =>
+          held(join(folder, mapFiles[i]!), statSync(join(SHELF, f)).size),
+        )
+      : plan!.files.every((f, i) => held(join(folder, mapFiles[i]!), f.size)));
   let downloaded = false;
-  for (const f of files) {
-    const file = f.rel.replace(id, name);
-    downloaded = (await place(f.url, phKey(f.url), join(folder, file), f.size)) || downloaded;
-    written.push(`assets/public/${dirName}/${name}/${file}`);
+  let surface: ReturnType<typeof writeSurface>;
+  if (!alreadyHeld) {
+    const stage = prepareStageDir(folder, entry.url);
+    if (useShelf) {
+      for (let i = 0; i < shelvedEntry!.files.length; i++)
+        downloaded =
+          copyFromShelf(join(SHELF, shelvedEntry!.files[i]!), join(stage, mapFiles[i]!)) ||
+          downloaded;
+    } else {
+      for (let i = 0; i < plan!.files.length; i++) {
+        const f = plan!.files[i]!;
+        downloaded =
+          (await place(f.url, phKey(f.url), join(stage, mapFiles[i]!), f.size, shelf)) ||
+          downloaded;
+      }
+    }
+    surface = writeSurface(stage, mapFiles, tileNums);
+    commitStageDir(stage, folder);
+  } else {
+    surface = writeSurface(folder, mapFiles, tileNums);
   }
-  const tile = metres(a.dimensions);
+  writeLedgerEntry(dir, name, entry);
   return {
     ...report,
     files: written,
     downloaded,
     loadPath: `${dirName}/${name}/`,
-    notes: tile ? [`one tile covers ${tile}`] : [],
-    next: "MeshStandardMaterial with map=diff, or one of the col* colour variants (colorSpace SRGBColorSpace), normalMap=nor_gl, and arm as aoMap, roughnessMap and metalnessMap (three reads AO from R, roughness from G, metalness from B); wrapS/wrapT RepeatWrapping, repeat = surface size / tile size",
+    notes: [
+      ...(sizeText ? [`one tile covers ${sizeText}`] : []),
+      ...(surface.colors
+        ? [
+            `${surface.colors.length} colour variants: pass { variant: 1..${surface.colors.length} } to loadSurface`,
+          ]
+        : []),
+    ],
+    next: surfaceNext(`${dirName}/${name}/`),
   };
 }
 
-type Mat4 = number[];
-const multiply = (a: Mat4, b: Mat4): Mat4 =>
-  Array.from({ length: 16 }, (_, i) => {
-    const row = i % 4,
-      col = Math.floor(i / 4);
-    return (
-      a[row]! * b[col * 4]! +
-      a[4 + row]! * b[col * 4 + 1]! +
-      a[8 + row]! * b[col * 4 + 2]! +
-      a[12 + row]! * b[col * 4 + 3]!
-    );
-  });
-const compose = (t = [0, 0, 0], [x, y, z, w] = [0, 0, 0, 1], s = [1, 1, 1]): Mat4 => [
-  (1 - 2 * (y * y + z * z)) * s[0]!,
-  2 * (x * y + z * w) * s[0]!,
-  2 * (x * z - y * w) * s[0]!,
-  0,
-  2 * (x * y - z * w) * s[1]!,
-  (1 - 2 * (x * x + z * z)) * s[1]!,
-  2 * (y * z + x * w) * s[1]!,
-  0,
-  2 * (x * z + y * w) * s[2]!,
-  2 * (y * z - x * w) * s[2]!,
-  (1 - 2 * (x * x + y * y)) * s[2]!,
-  0,
-  t[0]!,
-  t[1]!,
-  t[2]!,
-  1,
-];
+function writeSurface(
+  folder: string,
+  files: string[],
+  tile?: [number, number],
+  kind: { decal?: boolean } = {},
+) {
+  const surface = surfaceOf(files, tile, kind);
+  writeAtomic(join(folder, "surface.json"), `${JSON.stringify(surface, null, 2)}\n`);
+  return surface;
+}
+const decalNext = (loadPath: string, tile?: [number, number]) =>
+  `await loadSurface("${loadPath}") (film-stage/assets) gives a see-through decal material: put it on a PlaneGeometry(${tile?.join(", ") ?? "w, h"}) laid on the surface it marks; it draws over it without z-fighting`;
+const surfaceNext = (loadPath: string) =>
+  `await loadSurface("${loadPath}") (film-stage/assets) builds the MeshStandardMaterial from its surface.json; on geometry with UVs in metres (metreBox, metreUv) one tile covers its real size, else pass { repeat }`;
 
-const glbBounds = (path: string) => {
-  const buf = readFileSync(path);
-  const doc = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString("utf8"));
-  const lo = [Infinity, Infinity, Infinity],
-    hi = [-Infinity, -Infinity, -Infinity];
-  const visit = (index: number, parent: Mat4) => {
-    const node = doc.nodes[index];
-    const world = multiply(
-      parent,
-      node.matrix ?? compose(node.translation, node.rotation, node.scale),
-    );
-    for (const prim of doc.meshes?.[node.mesh]?.primitives ?? []) {
-      const { min, max } = doc.accessors[prim.attributes.POSITION];
-      for (let c = 0; c < 8; c++) {
-        const p = [c & 1 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 4 ? max[2] : min[2]];
-        for (let k = 0; k < 3; k++) {
-          const v = world[k]! * p[0] + world[4 + k]! * p[1] + world[8 + k]! * p[2] + world[12 + k]!;
-          lo[k] = Math.min(lo[k]!, v);
-          hi[k] = Math.max(hi[k]!, v);
-        }
-      }
-    }
-    for (const child of node.children ?? []) visit(child, world);
-  };
-  for (const root of doc.scenes[doc.scene ?? 0].nodes) visit(root, compose());
-  return { min: lo, size: hi.map((h, k) => h - lo[k]!) };
-};
-
-async function getSketchfab(uid: string, film: string): Promise<GetReport> {
-  const m = await sketchfab(`/models/${uid}`);
-  const slug = m.license?.slug;
-  if (!SF_LICENSES.includes(slug))
+async function getSketchfab(
+  uid: string,
+  film: string,
+  shelvedEntry?: ShelfEntry,
+): Promise<GetReport & { fromShelf?: boolean; prefetched?: { m: any; dl: any } }> {
+  const useShelf = shelfReady(shelvedEntry);
+  let titleName: string;
+  let author: string | undefined;
+  let url: string;
+  let license: string;
+  let licenseUrl: string;
+  let faceCount: number | undefined;
+  let isCc0: boolean;
+  let isBySa: boolean;
+  let dlUrl: string | undefined;
+  let dlSize: number | undefined;
+  let sketchfabMeta: any;
+  let sketchfabDl: any;
+  if (useShelf) {
+    titleName = shelvedEntry!.name;
+    author = shelvedEntry!.author;
+    url = shelvedEntry!.url;
+    license = shelvedEntry!.license;
+    licenseUrl = sketchfabLicenseUrl(license, shelvedEntry!.licenseUrl);
+    faceCount = shelvedEntry!.polycount;
+    isCc0 = /\bCC0\b/i.test(license);
+    isBySa = SHARE_ALIKE.test(license);
+  } else {
+    const m = await sketchfab(`/models/${uid}`);
+    sketchfabMeta = m;
+    const slug = m.license?.slug;
+    if (!SF_LICENSES.includes(slug))
+      fail(
+        `${m.name} is under ${m.license?.label ?? "an unknown license"}: only CC0, CC BY and CC BY-SA allow commercial reuse with credit; pick another (bun run real-asset search <words> --source sketchfab)`,
+      );
+    titleName = m.name;
+    author = m.user?.displayName;
+    url = m.viewerUrl ?? `https://sketchfab.com/3d-models/${uid}`;
+    license = m.license.fullName ?? m.license.label;
+    licenseUrl = m.license.url;
+    faceCount = m.faceCount;
+    isCc0 = slug === "cc0";
+    isBySa = slug === "by-sa";
+  }
+  if (isBySa && !values["allow-share-alike"])
     fail(
-      `${m.name} is under ${m.license?.label ?? "an unknown license"}: only CC0, CC BY and CC BY-SA allow commercial reuse with credit; pick another (bun run real-asset search <words> --source sketchfab)`,
+      `${titleName} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway`,
     );
-  if (slug === "by-sa" && !values["allow-share-alike"])
+  if (isBySa && filmLicenses(film).includes(FAB_LICENSE))
     fail(
-      `${m.name} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway`,
+      `${titleName} is CC BY-SA, and this film already uses Fab content, whose license forbids combining it with ShareAlike material: pick a CC0 or CC BY model`,
     );
-  const dl = await sketchfab(`/models/${uid}/download`);
-  if (!dl.glb?.url)
-    fail(`${m.name} offers no GLB download (only ${Object.keys(dl).join(", ")}); pick another`);
+  if (!useShelf) {
+    const dl = await sketchfab(`/models/${uid}/download`);
+    sketchfabDl = dl;
+    if (!dl.glb?.url)
+      fail(
+        `${titleName} offers no GLB download (only ${Object.keys(dl).join(", ")}); pick another`,
+      );
+    dlUrl = dl.glb.url;
+    dlSize = dl.glb.size;
+  }
   const dirName = assetDirName(DIRS.model);
   const dir = join(film, "assets/public", dirName);
-  const slugged = m.name
+  const slugged = titleName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   const file = `${assetName(slugged || uid)}.glb`;
-  const url = m.viewerUrl ?? `https://sketchfab.com/3d-models/${uid}`;
-  const license = m.license.fullName ?? m.license.label;
-  claimLedgerEntry(dir, file, `${dirName}/${file}`, {
-    title: m.name,
-    author: m.user?.displayName,
+  const entry = {
+    title: titleName,
+    author,
     url,
     license,
-    licenseUrl: m.license.url,
-  });
-  const downloaded = await place(dl.glb.url, `sketchfab/${uid}.glb`, join(dir, file), dl.glb.size);
-  const { min, size } = glbBounds(join(dir, file));
+    licenseUrl,
+  };
+  checkLedgerSlot(dir, file, `${dirName}/${file}`, entry.url);
+  const to = join(dir, file);
+  const downloaded = useShelf
+    ? copyFromShelf(join(SHELF, shelvedEntry!.files[0]!), to)
+    : await place(dlUrl!, `sketchfab/${uid}.glb`, to, dlSize);
+  writeLedgerEntry(dir, file, entry);
+  const converted = await toMetalRough(to);
+  if (converted) noteLedgerChange(dir, file, METAL_ROUGH_CHANGE);
+  const bounds = glbBounds(to);
   const f = (v: number) => +v.toFixed(3);
-  const offset = Math.hypot(min[0]! + size[0]! / 2, min[1]!, min[2]! + size[2]! / 2);
-  const centred = offset < 0.05 * Math.max(...size);
+  const sizeNote = bounds
+    ? bounds.rigged
+      ? "rigged: its bones pose it, so the file's own size says nothing; standModel measures it as posed"
+      : (() => {
+          const offset = Math.hypot(
+            bounds.min[0]! + bounds.size[0]! / 2,
+            bounds.min[1]!,
+            bounds.min[2]! + bounds.size[2]! / 2,
+          );
+          const centred = offset < 0.05 * Math.max(...bounds.size);
+          return `as exported: ${bounds.size.map(f).join(" x ")} units (x y z, y up)${centred ? "" : ", origin far from its base centre"}`;
+        })()
+    : undefined;
+  const clips = bounds?.clips ?? [];
+  const bytes = dlSize ?? statSync(to).size;
   return {
     id: `sketchfab:${uid}`,
     type: "model",
     license,
     files: [
-      `assets/public/${dirName}/${file} (${(dl.glb.size / 1e6).toFixed(1)} MB, ${m.faceCount ?? "?"} faces)`,
+      `assets/public/${dirName}/${file} (${(bytes / 1e6).toFixed(1)} MB, ${faceCount ?? "?"} faces)`,
     ],
     downloaded,
     loadPath: `${dirName}/${file}`,
+    ...(useShelf ? { fromShelf: true } : {}),
+    ...(sketchfabMeta ? { prefetched: { m: sketchfabMeta, dl: sketchfabDl } } : {}),
     notes: [
-      `as exported: ${size.map(f).join(" x ")} units (x y z, y up)${centred ? "" : ", origin far from its base centre"}`,
-      ...(slug === "cc0"
+      ...(sizeNote ? [sizeNote] : []),
+      ...(clips.length
+        ? [
+            `${clips.length} clip${clips.length === 1 ? "" : "s"} for a THREE.AnimationMixer on the loaded model (model.animations): ${clips.slice(0, 12).join(", ")}${clips.length > 12 ? `, and ${clips.length - 12} more` : ""}`,
+          ]
+        : []),
+      ...(converted
+        ? [
+            "its spec/gloss materials (three.js draws them white) were converted to metal/rough; SOURCES.json notes the change",
+          ]
+        : []),
+      ...(isCc0
         ? []
         : ["credit needed: bun run real-asset credits prints the line for the video description"]),
-      ...(slug === "by-sa"
+      ...(isBySa
         ? [
             "ShareAlike: whether a video using this model must itself be CC BY-SA is unsettled; prefer CC0 or CC BY for a published video",
           ]
         : []),
     ],
-    next: `in src/world.ts, standModel(await loadModel("${dirName}/${file}", "${m.name}"), <real height in metres>) sizes it, stands it on y=0 and centres it in a group you position`,
+    next: `in src/world.ts, standModel(await loadModel("${dirName}/${file}", "${titleName}"), <real height in metres>) (film-stage/assets) sizes it, stands it on y=0 and centres it in a group you position`,
   };
 }
 
@@ -551,53 +1105,96 @@ const acgKey = (url: string) => `ambientcg/${new URL(url).searchParams.get("file
 async function acgZip(url: string, size: number) {
   if (existsSync(EXTERNAL))
     return new Uint8Array(readFileSync(await shelve(url, acgKey(url), size)));
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(600_000) });
-  if (!r.ok) throw new Error(`download failed (${r.status}): ${url}`);
-  return new Uint8Array(await r.arrayBuffer());
+  return await downloadBytes(url, { headers: UA, size });
 }
 
-async function getAmbientCg(id: string, film: string, want: string): Promise<GetReport> {
-  const a = await acgInfo(id);
-  const zip = acgDownload(a.downloads ?? [], want);
+async function getAmbientCg(
+  id: string,
+  film: string,
+  want: string,
+  shelvedEntry?: ShelfEntry,
+): Promise<GetReport & { fromShelf?: boolean; prefetched?: any }> {
+  const useShelf = shelfReady(shelvedEntry, want);
+  const a = useShelf ? undefined : await acgInfo(id);
+  const zip = useShelf ? undefined : acgDownload(a!.downloads ?? [], want);
+  const assetId = useShelf ? shelvedEntry!.id.slice("ambientcg:".length) : a!.id;
+  const titleName = useShelf ? shelvedEntry!.name : a!.title;
+  const res = useShelf ? shelvedEntry!.res! : zip!.res;
+  const url = useShelf ? shelvedEntry!.url : a!.url;
+  const tile = useShelf ? shelvedEntry!.size : acgTile(a!.dimensions);
+  const size: [number, number] | undefined = useShelf
+    ? parseTile(shelvedEntry!.size)
+    : a!.dimensions?.width
+      ? [a!.dimensions.width / 100, a!.dimensions.height / 100]
+      : undefined;
+  const kinds = useShelf ? shelvedEntry!.categories : acgKinds(a!);
+  const isDecal = useShelf ? kinds.includes("decal") : a!.type === "decal";
+  const isAtlas = useShelf ? kinds.includes("atlas") : a!.type === "atlas";
   const dirName = assetDirName(DIRS.texture);
   const dir = join(film, "assets/public", dirName);
-  const name = assetName(a.id);
-  claimLedgerEntry(dir, name, `${dirName}/${name}`, {
-    title: `${a.title}, ${zip.res}`,
+  const name = assetName(assetId);
+  const entry = {
+    title: `${titleName}, ${res}`,
     author: "ambientCG",
-    url: a.url,
+    url,
     license: "CC0 1.0",
     licenseUrl: CC0_URL,
-  });
+    ...(tile ? { size: tile } : {}),
+  };
+  checkLedgerSlot(dir, name, `${dirName}/${name}`, entry.url);
   const folder = join(dir, name);
-  const maps = acgMaps(await acgZip(zip.url, zip.size), name);
+  const zipBytes = useShelf
+    ? new Uint8Array(readFileSync(join(SHELF, shelvedEntry!.files[0]!)))
+    : await acgZip(zip!.url, zip!.size);
+  const maps = acgMaps(zipBytes, name);
+  const mapEntries = Object.entries(maps);
+  const alreadyHeld =
+    existsSync(folder) &&
+    !existsSync(stageDirOf(folder)) &&
+    existsSync(join(folder, "surface.json")) &&
+    mapEntries.every(([file, bytes]) => held(join(folder, file), bytes.length));
   let downloaded = false;
-  for (const [file, bytes] of Object.entries(maps))
-    if (!held(join(folder, file), bytes.length)) {
-      mkdirSync(folder, { recursive: true });
-      writeFileSync(join(folder, file), bytes);
-      downloaded = true;
-    }
-  const tile = acgTile(a.dimensions);
+  let surface: ReturnType<typeof writeSurface>;
+  if (!alreadyHeld) {
+    const stage = prepareStageDir(folder, entry.url);
+    for (const [file, bytes] of mapEntries)
+      if (!held(join(stage, file), bytes.length)) {
+        mkdirSync(stage, { recursive: true });
+        writeFileSync(join(stage, file), bytes);
+        downloaded = true;
+      }
+    surface = writeSurface(stage, Object.keys(maps), size, { decal: isDecal });
+    commitStageDir(stage, folder);
+  } else {
+    surface = writeSurface(folder, Object.keys(maps), size, { decal: isDecal });
+  }
+  writeLedgerEntry(dir, name, entry);
   return {
-    id: `ambientcg:${a.id}`,
+    id: `ambientcg:${assetId}`,
     type: "texture",
     license: "CC0 1.0",
+    res,
     files: Object.keys(maps).map((f) => `assets/public/${dirName}/${name}/${f}`),
     downloaded,
     loadPath: `${dirName}/${name}/`,
-    notes: [`ambientCG ${a.type}`, ...(tile ? [`one tile covers ${tile}`] : [])],
-    next:
-      a.type === "material"
-        ? "MeshStandardMaterial with map=_Color (colorSpace SRGBColorSpace), normalMap=_NormalGL, roughnessMap=_Roughness, aoMap=_AmbientOcclusion and metalnessMap=_Metalness when present; wrapS/wrapT RepeatWrapping, repeat = surface size / tile size"
-        : "a plane (or DecalGeometry) with map=_Color (SRGBColorSpace), alphaMap=_Opacity when present, transparent or alphaTest, normalMap=_NormalGL; polygonOffset keeps a decal off the surface it sits on",
+    ...(useShelf ? { fromShelf: true } : {}),
+    ...(a ? { prefetched: a } : {}),
+    notes: [`ambientCG ${kinds.join(", ")}`, ...(tile ? [`one tile covers ${tile}`] : [])],
+    next: surface.decal
+      ? decalNext(`${dirName}/${name}/`, size)
+      : isDecal
+        ? `await loadSurface("${dirName}/${name}/", { repeat: [1, 1] }) (film-stage/assets) gives an opaque material, not a see-through decal: this set ships no _Opacity map, so it is a whole surface of its own (a strip of road with its lines, a stained metal sheet). Put it on a PlaneGeometry(${size?.join(", ") ?? "w, h"}) as a strip or panel, raised a few millimetres so it does not z-fight with what it lies on; for a mark the surface under it shows through, bun run real-asset shelf decal lists the ones not tagged "no cut-out"`
+        : isAtlas
+          ? `await loadSurface("${dirName}/${name}/", { repeat: [1, 1], side: THREE.DoubleSide }) (film-stage/assets) on a PlaneGeometry(${size?.join(", ") ?? "w, h"}) or cards cut from it: alphaTest cuts the _Opacity edge and DoubleSide draws both sides of leaf cards`
+          : surfaceNext(`${dirName}/${name}/`),
   };
 }
 
+const ATTRIBUTION = /attribution|\bCC[ -]BY\b/i;
 const creditLine = (r: Record<string, string | undefined>) =>
   [
-    `"${r.title}" by ${r.author ?? "unknown"} (${r.url})`,
-    `licensed under ${r.license}${r.licenseUrl ? ` (${r.licenseUrl})` : ""}`,
+    `"${r.title}" by ${r.author ?? r.by ?? r.source ?? "unknown"}${r.url ? ` (${r.url})` : ""}`,
+    r.license && `licensed under ${r.license}${r.licenseUrl ? ` (${r.licenseUrl})` : ""}`,
     r.changes && `changes: ${r.changes}`,
   ]
     .filter(Boolean)
@@ -605,14 +1202,18 @@ const creditLine = (r: Record<string, string | undefined>) =>
 
 type ShelfEntry = {
   id: string;
+  facts?: ClipFacts;
+  sun?: HdriSun;
   name: string;
-  type: AssetType;
+  type: AssetType | "motion";
+  inplace?: boolean;
   res?: string;
   categories: string[];
   tags: string[];
   size?: string;
   polycount?: number;
   license: string;
+  licenseUrl?: string;
   author?: string;
   url: string;
   files: string[];
@@ -622,16 +1223,42 @@ const readShelf = (): Record<string, ShelfEntry> =>
   existsSync(SHELF_CATALOG) ? JSON.parse(readFileSync(SHELF_CATALOG, "utf8")) : {};
 const writeShelf = (shelf: Record<string, ShelfEntry>) => {
   mkdirSync(SHELF, { recursive: true });
-  writeFileSync(
-    `${SHELF_CATALOG}.part`,
-    `${JSON.stringify(shelf, null, 2)}
-`,
-  );
-  renameSync(`${SHELF_CATALOG}.part`, SHELF_CATALOG);
+  writeAtomic(SHELF_CATALOG, `${JSON.stringify(shelf, null, 2)}\n`);
 };
 
-async function stockPolyHaven(id: string, want: string): Promise<ShelfEntry> {
-  const { a, type, res, files } = await phPlan(id, want);
+const LISTS = join(ROOT, "scripts", "real-asset", "stock");
+const remember = (item: ListItem) => {
+  const file = join(LISTS, `${listKind(item.id)}.json`);
+  const list = existsSync(file) ? readJsonList(file) : [];
+  const next = upsertItem(list, item);
+  if (!next) return;
+  mkdirSync(LISTS, { recursive: true });
+  writeAtomic(file, formatList(next));
+};
+const listItem = (id: string, res: string | undefined, license: string): ListItem => ({
+  id,
+  ...(res ? { res } : {}),
+  ...(SHARE_ALIKE.test(license) ? { shareAlike: true } : {}),
+});
+const saveShelfEntry = (entry: ShelfEntry) => {
+  const shelf = readShelf();
+  if (lowerRes(entry.res, shelf[entry.id]?.res)) return;
+  writeShelf({ ...shelf, [entry.id]: entry });
+  remember(listItem(entry.id, entry.res, entry.license));
+};
+
+async function stockPolyHaven(
+  id: string,
+  want?: string,
+  prefetched?: Awaited<ReturnType<typeof phPlan>>,
+): Promise<ShelfEntry> {
+  const { a, type, res, files } =
+    prefetched ??
+    (await phPlan(
+      id,
+      defaultRes(`polyhaven:${id}`, want),
+      defaultRes(`polyhaven:${id}`, want, undefined, "hdri"),
+    ));
   const keys = [];
   for (const f of files) keys.push(relative(SHELF, await shelve(f.url, phKey(f.url), f.size)));
   return {
@@ -639,6 +1266,7 @@ async function stockPolyHaven(id: string, want: string): Promise<ShelfEntry> {
     name: a.name,
     type,
     res,
+    ...(type === "hdri" ? { sun: sunOf(join(SHELF, keys[0]!)) } : {}),
     categories: a.categories ?? [],
     tags: a.tags ?? [],
     size: metres(a.dimensions),
@@ -651,31 +1279,22 @@ async function stockPolyHaven(id: string, want: string): Promise<ShelfEntry> {
   };
 }
 
-async function stockSketchfab(uid: string): Promise<ShelfEntry> {
-  const m = await sketchfab(`/models/${uid}`);
-  const slug = m.license?.slug;
-  if (!SF_LICENSES.includes(slug) || (slug === "by-sa" && !values["allow-share-alike"]))
-    throw new Error(`${m.name} is under ${m.license?.label ?? "an unknown license"}; not shelved`);
-  const dl = await sketchfab(`/models/${uid}/download`);
-  if (!dl.glb?.url) throw new Error(`${m.name} offers no GLB download`);
-  const at = await shelve(dl.glb.url, `sketchfab/${uid}.glb`, dl.glb.size);
-  return {
-    id: `sketchfab:${uid}`,
-    name: m.name,
-    type: "model",
-    categories: (m.categories ?? []).map((c: { name: string }) => c.name),
-    tags: (m.tags ?? []).map((t: { name: string }) => t.name),
-    polycount: m.faceCount,
-    license: m.license.fullName ?? m.license.label,
-    author: m.user?.displayName,
-    url: m.viewerUrl ?? `https://sketchfab.com/3d-models/${uid}`,
-    files: [relative(SHELF, at).replaceAll("\\", "/")],
-    MB: +(dl.glb.size / 1e6).toFixed(1),
-  };
+async function stockSketchfab(
+  uid: string,
+  shareAlike: boolean,
+  prefetched?: { m?: any; dl?: any },
+): Promise<ShelfEntry> {
+  return stockSketchfabEntry(uid, shareAlike, {
+    shelfDir: SHELF,
+    sfLicenses: SF_LICENSES,
+    sketchfab,
+    shelve,
+    prefetched,
+  });
 }
 
-async function stockAmbientCg(id: string, want: string): Promise<ShelfEntry> {
-  const a = await acgInfo(id);
+async function stockAmbientCg(id: string, want: string, prefetched?: any): Promise<ShelfEntry> {
+  const a = prefetched ?? (await acgInfo(id));
   const zip = acgDownload(a.downloads ?? [], want);
   const at = await shelve(zip.url, acgKey(zip.url), zip.size);
   return {
@@ -683,7 +1302,7 @@ async function stockAmbientCg(id: string, want: string): Promise<ShelfEntry> {
     name: a.title,
     type: "texture",
     res: zip.res,
-    categories: [a.type],
+    categories: acgKinds(a),
     tags: a.tags ?? [],
     size: acgTile(a.dimensions),
     license: "CC0 1.0",
@@ -694,56 +1313,423 @@ async function stockAmbientCg(id: string, want: string): Promise<ShelfEntry> {
   };
 }
 
-const stockItems = (path: string) => {
-  const raw = JSON.parse(readFileSync(resolve(path), "utf8"));
-  if (!Array.isArray(raw))
-    fail(`${path} must hold a JSON array of {"id": "polyhaven:<id>", "res"?: "1k"}`);
-  return raw.map((item: Record<string, string>) => ({
-    id: item.id?.includes(":") ? item.id : `${item.source}:${item.id}`,
-    res: item.res ?? item.resolution ?? "1k",
-  }));
+const megascanListing = async (uid: string) => {
+  const listing = await fabListing(uid);
+  if (!isMegascan(listing))
+    fail(
+      `fab:${uid} (${listing.title}) is by ${listing.user?.sellerName ?? "an unknown seller"}, not ${MEGASCANS}: only free Megascans come in the glTF tiers this command reads, so download it in the browser and record it in SOURCES.json`,
+    );
+  return listing;
 };
 
-const ledgers = (dir: string): string[] =>
-  !existsSync(dir)
-    ? []
-    : readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory()
-          ? ledgers(join(dir, e.name))
-          : e.name === "SOURCES.json"
-            ? [join(dir, e.name)]
-            : [],
-      );
+const fabShelfDir = (uid: string) => join(SHELF, "fab", uid);
+
+async function stockFab(
+  uid: string,
+  want: string,
+  prefetched?: { listing: FabListing; file: FabFile & { res: string } },
+): Promise<ShelfEntry> {
+  const listing = prefetched?.listing ?? (await megascanListing(uid));
+  const file = prefetched?.file ?? fabFile(await fabGltfFiles(uid), want);
+  const dir = fabShelfDir(uid);
+  const shelved = readShelf()[`fab:${uid}`];
+  const keptFromShelf = fabShelfFilesIfSatisfied(shelved, file.res, SHELF);
+  const kept =
+    keptFromShelf ??
+    (await fabFetchInto(await loggedInTab(FAB), listing, file, dir)).map((f) => `fab/${uid}/${f}`);
+  const type = fabType(listing);
+  const metaRel =
+    type === "texture"
+      ? kept.find((f) => {
+          const rel = f.startsWith(`fab/${uid}/`) ? f.slice(`fab/${uid}/`.length) : f;
+          return !rel.includes("/") && rel.endsWith(".json");
+        })
+      : undefined;
+  const metaPath = metaRel ? join(SHELF, metaRel) : undefined;
+  const meta =
+    metaPath && existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : undefined;
+  const { categories, size } = fabShelfMeta(listing, kept, meta);
+  return {
+    id: `fab:${uid}`,
+    name: listing.title,
+    type,
+    res: keptFromShelf ? shelved!.res! : file.res,
+    categories,
+    tags: (listing.tags ?? []).map((t) => t.name),
+    ...(size ? { size } : {}),
+    license: FAB_LICENSE,
+    author: listing.user?.sellerName,
+    url: `${FAB}/listings/${uid}`,
+    files: kept,
+    MB: +(file.size / 1e6).toFixed(1),
+  };
+}
+
+async function getFab(
+  uid: string,
+  film: string,
+  want: string,
+  shelvedEntry?: ShelfEntry,
+): Promise<GetReport & { fromShelf?: boolean }> {
+  const useShelf = shelfReady(shelvedEntry, want);
+  const listing = useShelf ? undefined : await megascanListing(uid);
+  const file = useShelf ? undefined : fabFile(await fabGltfFiles(uid), want);
+  const type = useShelf ? (shelvedEntry!.type as "model" | "texture") : fabType(listing!);
+  const titleName = useShelf ? shelvedEntry!.name : listing!.title;
+  const res = useShelf ? shelvedEntry!.res! : file!.res;
+  const author = useShelf ? shelvedEntry!.author : listing!.user?.sellerName;
+  const dirName = assetDirName(DIRS[type]);
+  const dir = join(film, "assets/public", dirName);
+  const slug = titleName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const name = assetName(slug || uid);
+  refuseTracked(film, join(dir, name), "Fab files");
+  if (filmLicenses(film).some((l) => SHARE_ALIKE.test(l)))
+    fail(
+      "this film already uses a CC BY-SA model, and the Fab license forbids combining its content with ShareAlike material: drop one of them",
+    );
+  const ledgerEntry = {
+    title: `${titleName}, ${res}`,
+    author,
+    url: `${FAB}/listings/${uid}`,
+    license: FAB_LICENSE,
+    licenseUrl: FAB_LICENSE_URL,
+  };
+  checkLedgerSlot(dir, name, `${dirName}/${name}`, ledgerEntry.url);
+  const folder = join(dir, name);
+  let files: string[];
+  let downloaded = true;
+  let stage: string | undefined;
+  const copyFabInto = (sources: string[]) => {
+    const alreadyHeld =
+      existsSync(folder) &&
+      !existsSync(stageDirOf(folder)) &&
+      (type !== "texture" || existsSync(join(folder, "surface.json"))) &&
+      files.every((f, i) => held(join(folder, f), statSync(sources[i]!).size));
+    downloaded = false;
+    if (alreadyHeld) return;
+    stage = prepareStageDir(folder, ledgerEntry.url);
+    for (let i = 0; i < files.length; i++)
+      downloaded = copyFromShelf(sources[i]!, join(stage, files[i]!)) || downloaded;
+  };
+  if (useShelf) {
+    const prefix = `fab/${uid}/`;
+    files = shelvedEntry!.files.map((f) => (f.startsWith(prefix) ? f.slice(prefix.length) : f));
+    copyFabInto(shelvedEntry!.files.map((f) => join(SHELF, f)));
+  } else if (existsSync(EXTERNAL) && !belowShelf(`fab:${uid}`, res)) {
+    const entry = await stockFab(uid, want, { listing: listing!, file: file! });
+    saveShelfEntry(entry);
+    files = entry.files.map((f) => f.slice(`fab/${uid}/`.length));
+    copyFabInto(files.map((f) => join(fabShelfDir(uid), f)));
+  } else {
+    const tab = await loggedInTab(FAB);
+    stage = prepareStageDir(folder, ledgerEntry.url);
+    files = await fabFetchInto(tab, listing!, file!, stage);
+  }
+  const report = {
+    id: `fab:${uid}`,
+    type,
+    license: FAB_LICENSE,
+    res,
+    files: [`assets/public/${dirName}/${name}/ (${files.length} files)`],
+    downloaded,
+    ...(useShelf ? { fromShelf: true } : {}),
+  };
+  if (type === "texture") {
+    const targetDir = stage ?? folder;
+    const meta = files.find((f) => !f.includes("/") && f.endsWith(".json"));
+    const tile = meta
+      ? megascanTile(JSON.parse(readFileSync(join(targetDir, meta), "utf8")))
+      : undefined;
+    const surface = writeSurface(
+      targetDir,
+      files.filter((f) => /\.(png|jpe?g)$/i.test(f)),
+      tile,
+    );
+    if (stage) commitStageDir(stage, folder);
+    writeLedgerEntry(dir, name, {
+      ...ledgerEntry,
+      ...(tile ? { size: `${tile[0]} x ${tile[1]} m` } : {}),
+    });
+    const loadPath = `${dirName}/${name}/`;
+    return {
+      ...report,
+      loadPath,
+      notes: [
+        "Fab Standard License: rendered video is fine; never commit or share the raw files",
+        ...(tile ? [`one tile covers ${tile.join(" x ")} m`] : []),
+      ],
+      next: surface.decal ? decalNext(loadPath, tile) : surfaceNext(loadPath),
+    };
+  }
+  if (stage) commitStageDir(stage, folder);
+  writeLedgerEntry(dir, name, ledgerEntry);
+  const mainRel = fabLoadPath(files);
+  const loadPath = `${dirName}/${name}/${mainRel}`;
+  const layout = mainRel?.endsWith(".gltf")
+    ? gltfPieceLayout(JSON.parse(readFileSync(join(folder, mainRel), "utf8")))
+    : { pieces: [], rigged: false, overlappingVariants: false };
+  const layoutNote = layout.rigged
+    ? [
+        "rigged model: load the whole model with loadModel (pickPart / scatterModel do not take skinned parts)",
+      ]
+    : layout.overlappingVariants
+      ? [
+          `${layout.pieces.length} pieces sit at one spot: ${formatPiecePreview(layout.pieces, loadPath)}; loadModel keeps each one's full-detail mesh and drops its lower LODs`,
+        ]
+      : layout.pieces.length > 1
+        ? [
+            `${layout.pieces.length} named parts: ${formatPiecePreview(layout.pieces, loadPath)}; add the whole model when it is one prop, or if it is a kit/pack pick one with pickPart(model, "${layout.pieces[0]}") or scatter with scatterModel(model, { variants: true, count, radius })`,
+          ]
+        : [];
+  return {
+    ...report,
+    loadPath,
+    notes: [
+      "Fab Standard License: rendered video is fine; never commit or share the raw files",
+      ...(loadPath.includes("_nonUE")
+        ? ["a plant: the standard/*_nonUE.gltf has the alpha-tested leaves three.js draws right"]
+        : []),
+      ...layoutNote,
+    ],
+    next: layout.overlappingVariants
+      ? `in src/world.ts, const pack = await loadModel("${loadPath}", "${titleName}") (film-stage/assets), then one piece with pickPart(pack, "${layout.pieces[0]}") or a field of them mixed with scatterModel(pack, { variants: true, count, radius }); Megascans come in real metres, so no standModel`
+      : `in src/world.ts, await loadModel("${loadPath}", "${titleName}") (film-stage/assets); Megascans come in real metres, so no standModel`,
+  };
+}
+
+const readClips = (): string[] =>
+  existsSync(MIXAMO_CLIPS) ? JSON.parse(readFileSync(MIXAMO_CLIPS, "utf8")) : [];
+const heldClip = (id: string, inplace: boolean) => {
+  const file = heldMixamo(readLedger(MIXAMO_DIR) as ClipLedger, id, inplace);
+  return file && existsSync(join(MIXAMO_DIR, file)) ? file : undefined;
+};
+
+async function stockMixamo(id: string, inplace: boolean) {
+  const kept = heldClip(id, inplace);
+  if (kept) return { file: kept, downloaded: false };
+  const got = await exportMixamo(await loggedInTab(MIXAMO), id, inplace);
+  const ledger = readLedger(MIXAMO_DIR);
+  const file =
+    heldMixamo(ledger, id, inplace) ??
+    mixamoFile(
+      got.name,
+      id,
+      inplace,
+      (f) => Object.hasOwn(ledger, f) || existsSync(join(MIXAMO_DIR, f)),
+    );
+  const bytes = await downloadBytes(got.url, { timeoutMs: 300_000 });
+  mkdirSync(join(MIXAMO_DIR, "_tools"), { recursive: true });
+  writeFileSync(join(MIXAMO_DIR, `${file}.part`), bytes);
+  renameSync(join(MIXAMO_DIR, `${file}.part`), join(MIXAMO_DIR, file));
+  const fresh = readLedger(MIXAMO_DIR);
+  fresh[file] = {
+    title: got.name,
+    author: "Mixamo",
+    url: `${MIXAMO}/#/?query=${encodeURIComponent(got.name)}`,
+    license: MIXAMO_LICENSE,
+    licenseUrl: MIXAMO_LICENSE_URL,
+    id,
+    inplace,
+  };
+  writeAtomic(join(MIXAMO_DIR, "SOURCES.json"), `${JSON.stringify(fresh, null, 2)}\n`);
+  const clip = file.replace(/\.fbx$/, "");
+  const clips = readClips();
+  if (!clips.includes(clip))
+    writeAtomic(MIXAMO_CLIPS, `${JSON.stringify([...clips, clip].sort(), null, 2)}\n`);
+  remember(inplace ? { id: `mixamo:${id}`, inplace } : { id: `mixamo:${id}` });
+  try {
+    saveFacts({ ...readFacts(), [file]: measureClip(file) });
+  } catch (e) {
+    console.error(
+      `${file}: not measured (${e instanceof Error ? e.message : e}); bun run real-asset facts retries`,
+    );
+  }
+  return { file, downloaded: true };
+}
+
+async function getMixamo(id: string, film: string, inplace: boolean): Promise<GetReport> {
+  const dirName = assetDirName("motion/mixamo");
+  const dir = join(film, "assets/public", dirName);
+  refuseTracked(film, dir, "Mixamo clips");
+  const { file, downloaded } = await stockMixamo(id, inplace);
+  const name = assetName(file.replace(/\.fbx$/, ""));
+  const entry = readLedger(MIXAMO_DIR)[file];
+  const ledgerEntry = {
+    title: entry?.title ?? file,
+    author: "Mixamo",
+    url: entry?.url ?? MIXAMO,
+    license: MIXAMO_LICENSE,
+    licenseUrl: MIXAMO_LICENSE_URL,
+    inplace,
+  };
+  checkLedgerSlot(dir, `${name}.fbx`, `${dirName}/${name}.fbx`, ledgerEntry.url);
+  const to = join(dir, `${name}.fbx`);
+  const copied = !held(to, statSync(join(MIXAMO_DIR, file)).size);
+  if (copied) {
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(join(MIXAMO_DIR, file), to);
+  }
+  writeLedgerEntry(dir, `${name}.fbx`, ledgerEntry);
+  const facts = readFacts()[file];
+  const once = facts && !facts.loops && !facts.pose ? ", once: true" : "";
+  const inPlaceHint =
+    facts?.moves === "in place" && facts.loops
+      ? "; moving along a path takes speed: <m/s> (or a travelling clip without --in-place)"
+      : "";
+  return {
+    id: `mixamo:${id}`,
+    type: "motion",
+    license: MIXAMO_LICENSE,
+    files: [`assets/public/${dirName}/${name}.fbx`],
+    downloaded: downloaded || copied,
+    loadPath: `${dirName}/${name}.fbx`,
+    notes: [
+      "films are kept out of git: the raw FBX must never be committed or shared",
+      ...clipNotes(facts),
+    ],
+    next: `in src/world.ts, perform(person, { act: { motion: await motionLibrary("${dirName}/${name}.fbx")${once} } }, [{ t: 0, at: [x, z], act: "act" }, ...]).at(t) (real-actor/perform: a travelling clip walks the cue path at its own measured pace, no loop pop; a once clip plays one time and hands its turn and travel to the person${inPlaceHint}; the template prints its warnings as WARN lines on every render)`,
+  };
+}
+
+const stockShelfItem = (
+  source: Exclude<Source, "mixamo">,
+  id: string,
+  res: string | undefined,
+  shareAlike: boolean,
+  prefetched?: any,
+) =>
+  source === "polyhaven"
+    ? stockPolyHaven(id, res, prefetched)
+    : source === "ambientcg"
+      ? stockAmbientCg(id, res ?? defaultRes(`ambientcg:${id}`), prefetched)
+      : source === "fab"
+        ? stockFab(id, res ?? defaultRes(`fab:${id}`))
+        : stockSketchfab(id, shareAlike, prefetched);
+
+type StockItem =
+  | { id: string; res?: string; inplace: boolean; shareAlike: boolean }
+  | { url: string; to: string; size?: number };
+const stockItems = (path: string): StockItem[] => {
+  const raw = readJsonList(resolve(path));
+  if (!Array.isArray(raw))
+    fail(
+      `${path} must hold a JSON array of {"id": "polyhaven:<id>", "res"?: "1k", "inplace"?: true} or {"url", "to"}`,
+    );
+  return raw.map((item: Record<string, any>) =>
+    item.url
+      ? { url: item.url, to: item.to, size: item.size }
+      : {
+          id: item.id?.includes(":") ? item.id : `${item.source}:${item.id}`,
+          res: item.res ?? item.resolution,
+          inplace: Boolean(item.inplace),
+          shareAlike: Boolean(item.shareAlike),
+        },
+  );
+};
+
+const LOOK_MAX = 36;
+const SHELF_PICTURES = join(SHELF, "_pictures");
+async function motionPicture(file: string) {
+  const stem = file.replace(/\.fbx$/i, "");
+  const kept = cachedPicture(MOTION_PICTURES, stem);
+  if (kept) return kept;
+  mkdirSync(MOTION_PICTURES, { recursive: true });
+  const at = join(MOTION_PICTURES, `${stem}.png`);
+  await sharp(Buffer.from(fbxPoseStrip(clipBuffer(file))))
+    .png()
+    .toFile(at);
+  return at;
+}
+async function shelfPicture(e: ShelfEntry) {
+  if (e.type === "motion") return motionPicture(e.files[0]!);
+  const kept = cachedPicture(SHELF_PICTURES, e.id);
+  if (kept) return kept;
+  const { source, id } = parseId(e.id);
+  const url =
+    source === "polyhaven"
+      ? phPicture((await phInfo(id)).thumbnail_url)
+      : source === "ambientcg"
+        ? (await acgInfo(id)).thumbnails?.["512-JPG-242424"]
+        : source === "sketchfab"
+          ? pickPicture((await sketchfab(`/models/${id}`)).thumbnails?.images)
+          : source === "fab"
+            ? fabPicture(await fabListing(id))
+            : undefined;
+  return url && savePicture(url, SHELF_PICTURES, e.id);
+}
+async function look<T extends { id: string }>(
+  rows: T[],
+  picture: (row: T) => Promise<string | undefined>,
+) {
+  const shown = rows.slice(0, LOOK_MAX);
+  const got = await Promise.all(
+    shown.map((row) =>
+      picture(row).then(
+        (path) => path && { id: row.id, path },
+        (e: Error) => console.error(`${row.id}: no picture (${e.message})`),
+      ),
+    ),
+  );
+  const pictures = got.flatMap((p, i) => (p ? [{ ...p, row: i + 1 }] : []));
+  const sheets = pictures.length
+    ? contactSheet(ROOT, pictures, join(tmpdir(), "real-asset-look", `${Date.now()}`))
+    : [];
+  return {
+    sheets,
+    pictured: pictures.length,
+    left: rows.length - shown.length,
+  };
+}
+const lookNote = ({ sheets, pictured, left }: Awaited<ReturnType<typeof look>>) =>
+  [
+    ...sheets.map((s) => `sheet: ${s}`),
+    `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
+  ].join("\n");
 
 const [command, ...rest] = words;
 const target = command === "search" ? rest.join(" ") : rest[0];
-if (command === "credits" && rest.length) fail(`credits takes no words, got ${rest.join(" ")}`);
-if (command === "stock" && rest.length > 1)
-  fail(`stock takes one list file, got ${rest.join(" ")}`);
-if ((command === "info" || command === "get") && rest.length > 1)
-  fail(`${command} takes one id, got ${rest.join(" ")}`);
 const filmDir = () => needFilm(resolve(values.film ?? process.cwd()), { warnProtected: false });
+const resolveAssetFile = (file: string) => {
+  if (isAbsolute(file)) return resolve(file);
+  const roots = values.film
+    ? [values.film, join(values.film, "assets/public")]
+    : [".", "assets/public"];
+  return roots.map((root) => resolve(root, file)).find(existsSync) ?? resolve(roots[0]!, file);
+};
 
+let failure: string | undefined;
+let keepBrowser = false;
 try {
+  if (values.type !== undefined && values.kind !== undefined)
+    fail("pass --type or --kind, not both");
+  const requestedType = values.type ?? values.kind;
+  if (command === "credits" && rest.length) fail(`credits takes no words, got ${rest.join(" ")}`);
+  if (command === "stock" && rest.length > 1)
+    fail(`stock takes one list file, got ${rest.join(" ")}`);
+  if ((command === "info" || command === "get") && rest.length > 1)
+    fail(`${command} takes one id, got ${rest.join(" ")}`);
   if (command === "search") {
     if (!target) fail(`search what? bun run real-asset search "oil barrel" --type model`);
-    const type = (values.type ?? "model") as AssetType;
-    if (!Object.hasOwn(TYPES, type)) fail(`--type takes model, hdri or texture, got ${type}`);
-    const source = values.source ?? (type === "hdri" ? "polyhaven" : "all");
-    if (!["polyhaven", "ambientcg", "sketchfab", "all"].includes(source))
-      fail(`--source takes polyhaven, ambientcg, sketchfab or all, got ${source}`);
-    if (source === "sketchfab" && type !== "model")
-      fail("Sketchfab has models only: drop --type, or use --source polyhaven");
-    if (source === "ambientcg" && type !== "texture")
-      fail("ambientCG is searched for textures only here: add --type texture");
+    const { source, type } = resolveSearchOptions({ source: values.source, type: requestedType });
     const n =
       values.n === undefined ? 8 : numberArg("-n", values.n, { min: 1, max: 24, int: true });
     if (source === "sketchfab" && !hasSketchfabToken()) fail(MISSING_TOKEN);
-    const withSketchfab = source !== "polyhaven" && type === "model";
-    if (withSketchfab && !hasSketchfabToken()) console.error(`Poly Haven only: ${MISSING_TOKEN}`);
+    const withSketchfab = (source === "all" || source === "sketchfab") && type === "model";
+    const withFab = (source === "all" || source === "fab") && type !== "hdri";
+    if (withSketchfab && !hasSketchfabToken())
+      console.error(`Sketchfab left out: ${MISSING_TOKEN}`);
     const withAmbientCg = (source === "all" || source === "ambientcg") && type === "texture";
     const rows = [
-      ...(source === "all" || source === "polyhaven" ? await searchPolyHaven(target, type, n) : []),
+      ...(source === "all" || source === "polyhaven"
+        ? await searchPolyHaven(target, type as AssetType, n).catch((e: Error) =>
+            source === "polyhaven"
+              ? fail(e.message)
+              : (console.error(`Poly Haven left out: ${e.message}`), []),
+          )
+        : []),
       ...(withAmbientCg
         ? await searchAmbientCg(target, n).catch((e: Error) =>
             source === "ambientcg"
@@ -755,11 +1741,34 @@ try {
         ? await searchSketchfab(target, n).catch((e: Error) =>
             source === "sketchfab"
               ? fail(e.message)
-              : (console.error(`Poly Haven only: ${e.message}`), []),
+              : (console.error(`Sketchfab left out: ${e.message}`), []),
           )
         : []),
+      ...(withFab
+        ? await searchFab(target, type as "model" | "texture", n).catch((e: Error) =>
+            source === "fab" ? fail(e.message) : (console.error(`Fab left out: ${e.message}`), []),
+          )
+        : []),
+      ...(source === "mixamo"
+        ? (await searchMixamo(await loggedInTab(MIXAMO), target, n)).map((r) => ({
+            id: `mixamo:${r.id}`,
+            name:
+              r.description && r.description !== r.name ? `${r.name} (${r.description})` : r.name,
+            license: MIXAMO_LICENSE,
+            author: "Mixamo",
+            kind: r.inplace ? "motion, in-place version on offer" : "motion",
+            thumb: r.thumb,
+          }))
+        : []),
     ];
-    if (json) console.log(JSON.stringify(rows, null, 2));
+    const seen = values.look
+      ? await look(
+          rows,
+          async (r) =>
+            r.thumb && savePicture(r.thumb, join(tmpdir(), "real-asset-look", "search"), r.id),
+        )
+      : undefined;
+    if (json) console.log(JSON.stringify(seen ? { rows, sheets: seen.sheets } : rows, null, 2));
     else if (!rows.length) console.log(`nothing for "${target}": try fewer or broader words`);
     else {
       for (const r of rows)
@@ -774,16 +1783,26 @@ try {
             "faces" in r && r.faces && `${r.faces} faces`,
             "glbMB" in r && r.glbMB && `${r.glbMB} MB`,
             "kind" in r && r.kind,
+            "likes" in r && r.likes !== undefined && `${r.likes} likes`,
+            "downloads" in r && r.downloads !== undefined && `${r.downloads} downloads`,
+            "rating" in r && r.rating && `rated ${r.rating}`,
           ]
             .filter(Boolean)
             .join(" | "),
         );
-      console.log(`next: bun run real-asset info <id>, then bun run real-asset get <id>`);
+      console.log(
+        source === "mixamo"
+          ? "next: bun run real-asset get <id> (add --in-place for a clip that stays on the spot)"
+          : "next: bun run real-asset info <id>, then bun run real-asset get <id>",
+      );
+      if (seen) console.log(lookNote(seen));
     }
   } else if (command === "info") {
+    let gettable = true;
+    let nextFlags = "";
     const { source, id } = parseId(target);
     if (source === "polyhaven") {
-      const [a, files] = await Promise.all([phInfo(id), getJson(`${PH}/files/${id}`)]);
+      const [a, files] = await Promise.all([phInfo(id), phJson("files", id)]);
       const type = typeOf(a.type);
       const offered = Object.keys(
         type === "hdri"
@@ -817,7 +1836,7 @@ try {
       const info = {
         id: `ambientcg:${a.id}`,
         name: a.title,
-        type: `texture (${a.type})`,
+        type: `texture (${acgKinds(a).join(", ")})`,
         license: "CC0 1.0",
         author: "ambientCG",
         size: acgTile(a.dimensions),
@@ -838,42 +1857,231 @@ try {
               .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
               .join("\n"),
       );
-    } else {
-      const m = await sketchfab(`/models/${id}`);
+    } else if (source === "fab") {
+      const [listing, files] = await Promise.all([fabListing(id), fabGltfFiles(id)]);
+      gettable = isMegascan(listing) && Boolean(freeOffer(listing));
       const info = {
         id: target,
-        name: m.name,
-        type: "model",
-        license: m.license?.label,
-        allowed: SF_LICENSES.includes(m.license?.slug),
-        author: m.user?.displayName,
-        faces: m.faceCount,
-        animated: (m.animationCount ?? 0) > 0,
-        url: m.viewerUrl,
+        name: listing.title,
+        type: listing.listingType,
+        license: isMegascan(listing)
+          ? FAB_LICENSE
+          : `${listing.licenses?.map((l) => l.slug).join(", ")} (not a Megascan: get refuses it)`,
+        free: Boolean(freeOffer(listing)),
+        author: listing.user?.sellerName,
+        resolutions: RESOLUTIONS.flatMap((res) => {
+          try {
+            const f = fabFile(files, res);
+            return f.res === res ? [`${res} (${(f.size / 1e6).toFixed(0)} MB zip)`] : [];
+          } catch {
+            return [];
+          }
+        }),
+        url: `${FAB}/listings/${id}`,
       };
       console.log(
         json
           ? JSON.stringify(info, null, 2)
           : Object.entries(info)
               .filter(([, v]) => v !== undefined)
-              .map(([k, v]) => `${k}: ${v}`)
+              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
               .join("\n"),
       );
+    } else if (source === "mixamo") {
+      const hits = Object.entries<any>(readLedger(MIXAMO_DIR))
+        .filter(([, e]) => e.id === id)
+        .sort(([, a], [, b]) => Number(Boolean(a.inplace)) - Number(Boolean(b.inplace)));
+      if (!hits.length)
+        fail(
+          `Mixamo clip ${target} is not in the vault: bun run real-asset search <words> --source mixamo lists name and in-place`,
+        );
+      const facts = readFacts();
+      const variants = hits.map(([file, e]) => ({
+        command: e.inplace ? `${target} --in-place` : target!,
+        file,
+        inplace: Boolean(e.inplace),
+        ...(facts[file] ? { clip: factsLine(facts[file]), facts: facts[file] } : {}),
+      }));
+      const first = hits[0]![1];
+      const info = {
+        id: target,
+        name: first.title,
+        type: "motion",
+        license: first.license ?? MIXAMO_LICENSE,
+        author: first.author ?? "Mixamo",
+        url: first.url,
+        variants,
+      };
+      if (json) console.log(JSON.stringify(info, null, 2));
+      else {
+        console.log(
+          [
+            `id: ${info.id}`,
+            `name: ${info.name}`,
+            `type: ${info.type}`,
+            `license: ${info.license}`,
+            `author: ${info.author}`,
+            info.url ? `url: ${info.url}` : "",
+            "variants:",
+            ...variants.map((v) => `  ${v.command}${v.clip ? ` | ${v.clip}` : ""} (${v.file})`),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      }
+      gettable = false;
+      if (!json) console.log(`next: bun run real-asset get ${variants[0]!.command}`);
+    } else {
+      const shelved =
+        !hasSketchfabToken() && existsSync(EXTERNAL) ? readShelf()[target!] : undefined;
+      if (shelved) {
+        const shareAlike = SHARE_ALIKE.test(shelved.license);
+        if (shareAlike) nextFlags = " --allow-share-alike";
+        const info = {
+          id: target,
+          name: shelved.name,
+          type: shelved.type,
+          license: shelved.license,
+          allowed: true,
+          ...(shareAlike ? { shareAlike: true, note: SHARE_ALIKE_INFO_NOTE } : {}),
+          author: shelved.author,
+          categories: shelved.categories.length ? shelved.categories : undefined,
+          tags: shelved.tags.length ? shelved.tags : undefined,
+          size: shelved.size,
+          polycount: shelved.polycount,
+          MB: shelved.MB,
+          url: shelved.url,
+        };
+        console.log(
+          json
+            ? JSON.stringify(info, null, 2)
+            : Object.entries(info)
+                .filter(([, v]) => v !== undefined)
+                .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+                .join("\n"),
+        );
+      } else {
+        const m = await sketchfab(`/models/${id}`);
+        const allowed = SF_LICENSES.includes(m.license?.slug);
+        const shareAlike =
+          allowed &&
+          (m.license?.slug === "by-sa" ||
+            SHARE_ALIKE.test(m.license?.fullName ?? m.license?.label ?? ""));
+        if (shareAlike) nextFlags = " --allow-share-alike";
+        gettable = allowed;
+        const info = {
+          id: target,
+          name: m.name,
+          type: "model",
+          license: m.license?.label,
+          allowed,
+          ...(shareAlike ? { shareAlike: true, note: SHARE_ALIKE_INFO_NOTE } : {}),
+          author: m.user?.displayName,
+          faces: m.faceCount,
+          animated: (m.animationCount ?? 0) > 0,
+          url: m.viewerUrl,
+        };
+        console.log(
+          json
+            ? JSON.stringify(info, null, 2)
+            : Object.entries(info)
+                .filter(([, v]) => v !== undefined)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join("\n"),
+        );
+      }
     }
-    if (!json) console.log(`next: bun run real-asset get ${target}`);
+    if (!json && gettable) console.log(`next: bun run real-asset get ${target}${nextFlags}`);
   } else if (command === "get") {
     const { source, id } = parseId(target);
-    const want = values.res ?? "1k";
+    const shelvedEntry = existsSync(EXTERNAL) ? readShelf()[target!] : undefined;
+    const shelved = shelvedEntry?.res;
+    const want = defaultRes(target!, values.res, shelved);
     if (!RESOLUTIONS.includes(want)) fail(`--res takes ${RESOLUTIONS.join(", ")}, got ${want}`);
-    if (source === "sketchfab" && values.res)
-      fail("--res is for Poly Haven only: Sketchfab offers one GLB");
+    if ((source === "sketchfab" || source === "mixamo") && values.res)
+      fail(`--res is not for ${source}: it offers one file`);
+    if (source !== "mixamo" && values["in-place"]) fail("--in-place is for Mixamo clips only");
+    if (values.slim && (source === "ambientcg" || source === "mixamo"))
+      fail(`--slim is for models, and ${source} has none`);
+    if (source === "mixamo" && values.as)
+      fail("--as is not for Mixamo: the file name carries the clip id and its version");
     const film = filmDir();
-    const report =
+    const {
+      fromShelf,
+      prefetched,
+      ...report
+    }: GetReport & { fromShelf?: boolean; prefetched?: unknown } =
       source === "polyhaven"
-        ? await getPolyHaven(id, film, want)
+        ? await getPolyHaven(
+            id,
+            film,
+            want,
+            defaultRes(target!, values.res, shelved, "hdri"),
+            shelvedEntry,
+          )
         : source === "ambientcg"
-          ? await getAmbientCg(id, film, want)
-          : await getSketchfab(id, film);
+          ? await getAmbientCg(id, film, want, shelvedEntry)
+          : source === "fab"
+            ? await getFab(id, film, want, shelvedEntry)
+            : source === "mixamo"
+              ? await getMixamo(id, film, Boolean(values["in-place"]))
+              : await getSketchfab(id, film, shelvedEntry);
+    const shareAlike = SHARE_ALIKE.test(report.license);
+    const main = join(film, "assets/public", report.loadPath);
+    const ledger = report.type === "model" ? ledgerEntryOf(film, report.loadPath) : undefined;
+    const used = report.type === "model" ? await extensionsUsed(main) : [];
+    if (values.slim && report.type !== "model")
+      report.notes.push(`--slim is for models: this ${report.type} is left as it came`);
+    else if (values.slim) {
+      const assetFolder = ledger ? join(ledger.dir, ledger.key) : dirname(main);
+      const ueImages: string[] = [];
+      if (main.endsWith("_nonUE.gltf")) {
+        const ueSibling = join(assetFolder, basename(main).replace(/_nonUE\.gltf$/, ".gltf"));
+        if (resolve(ueSibling) !== resolve(main) && existsSync(ueSibling)) {
+          const rootPrefix = `${resolve(assetFolder)}${sep}`;
+          ueImages.push(...gltfImagePaths(ueSibling).filter((p) => p.startsWith(rootPrefix)));
+          rmSync(ueSibling, { force: true });
+        }
+      }
+      const slim = await slimModel(main, main.endsWith(".gltf") ? assetFolder : dirname(main));
+      if (ueImages.length) {
+        const kept = new Set(
+          readdirSync(assetFolder, { recursive: true, encoding: "utf8" })
+            .filter((f) => f.endsWith(".gltf"))
+            .flatMap((f) => gltfImagePaths(join(assetFolder, f))),
+        );
+        for (const img of ueImages) if (!kept.has(img)) rmSync(img, { force: true });
+      }
+      if (main.endsWith(".gltf") && existsSync(assetFolder)) {
+        const finalCount = readdirSync(assetFolder, {
+          recursive: true,
+          withFileTypes: true,
+        }).filter((entry) => entry.isFile()).length;
+        report.files = report.files.map((entry) =>
+          entry.replace(/ \(\d+ files\)$/, ` (${finalCount} files)`),
+        );
+      }
+      if (ledger) {
+        dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
+        noteLedgerChange(ledger.dir, ledger.key, slimChange(slim.facesAfter));
+      }
+      report.notes.push(
+        `slimmed: ${slim.facesBefore} to ${slim.facesAfter} triangles${main.endsWith(".glb") ? `, ${(slim.bytesBefore / 1e6).toFixed(1)} to ${(slim.bytesAfter / 1e6).toFixed(1)} MB` : ""}; the shelf keeps the original`,
+      );
+    } else if (ledger && !used.includes("EXT_meshopt_compression"))
+      dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
+    if (used.includes(UNLIT)) report.notes.push(UNLIT_NOTE);
+    const got = report.res ?? want;
+    const restoreItem = () =>
+      remember(listItem(report.id, source === "sketchfab" ? undefined : got, report.license));
+    if (source !== "mixamo" && !existsSync(EXTERNAL)) restoreItem();
+    else if (!fromShelf && source !== "mixamo" && source !== "fab" && !belowShelf(report.id, got))
+      await stockShelfItem(source, id, got, shareAlike, prefetched)
+        .then(saveShelfEntry)
+        .catch((e: Error) => {
+          console.error(`got it, but not catalogued on the shelf: ${e.message}`);
+          restoreItem();
+        });
     if (json) console.log(JSON.stringify(report, null, 2));
     else {
       for (const f of report.files)
@@ -883,37 +2091,56 @@ try {
     }
   } else if (command === "stock") {
     if (!target) fail("stock what? bun run real-asset stock <list.json>");
-    if (!existsSync(EXTERNAL))
+    const items = stockItems(target);
+    if (items.some((i) => "url" in i || !i.id.startsWith("mixamo:")) && !existsSync(EXTERNAL))
       fail(
         `${EXTERNAL} is not there: mount it, or set vault.json "externalRoot" (or MC_VAULT_EXTERNAL) to a drive with room`,
       );
-    const items = stockItems(target);
-    const shelf = readShelf();
-    const failed: { id: string; why: string }[] = [];
+    const noToken = hasSketchfabToken()
+      ? []
+      : items.filter((i) => "id" in i && i.id.startsWith("sketchfab:"));
+    if (noToken.length)
+      console.error(`${noToken.length} Sketchfab items left out: ${MISSING_TOKEN}`);
+    const failed = noToken.map((i) => ({
+      id: "id" in i ? i.id : i.to,
+      why: "no SKETCHFAB_API_TOKEN",
+    }));
     let done = 0;
-    for (const item of items) {
-      const { source, id } = parseId(item.id);
-      if (!RESOLUTIONS.includes(item.res)) fail(`${item.id}: res takes ${RESOLUTIONS.join(", ")}`);
+    for (const item of items.filter((i) => !noToken.includes(i))) {
+      const label = "url" in item ? item.to : item.id;
       try {
-        const entry =
-          source === "polyhaven"
-            ? await stockPolyHaven(id, item.res)
-            : source === "ambientcg"
-              ? await stockAmbientCg(id, item.res)
-              : await stockSketchfab(id);
-        shelf[entry.id] = entry;
-        writeShelf(shelf);
+        let shown: string;
+        if ("url" in item) {
+          if (!item.to || item.to.split("/").some((part) => !SAFE_NAME.test(part)))
+            throw new Error(`"to" must be a path of plain names under the shelf, got ${item.to}`);
+          await shelve(item.url, item.to, item.size);
+          shown = item.to;
+        } else {
+          const { source, id } = parseId(item.id);
+          if (item.res !== undefined && !RESOLUTIONS.includes(item.res))
+            fail(`${item.id}: res takes ${RESOLUTIONS.join(", ")}`);
+          if (source === "mixamo") {
+            const { file } = await stockMixamo(id, item.inplace);
+            shown = `${item.id} -> ${relative(ROOT, join(MIXAMO_DIR, file)).replaceAll("\\", "/")}`;
+          } else {
+            const entry = await stockShelfItem(source, id, item.res, item.shareAlike);
+            saveShelfEntry(entry);
+            shown = `${entry.id} ${entry.MB} MB`;
+          }
+        }
         done++;
-        if (!json)
-          console.log(`[${done + failed.length}/${items.length}] ${entry.id} ${entry.MB} MB`);
+        if (!json) console.log(`[${done + failed.length}/${items.length}] ${shown}`);
       } catch (e) {
-        failed.push({ id: item.id, why: e instanceof Error ? e.message : String(e) });
+        if (e instanceof BrowserBlocked) throw e;
+        const why = e instanceof Error ? e.message : String(e);
+        failed.push({ id: label, why });
         if (!json)
           console.error(
-            `[${done + failed.length}/${items.length}] ${item.id} skipped: ${failed.at(-1)!.why}`,
+            `[${done + failed.length}/${items.length}] ${label} skipped: ${failed.at(-1)!.why}`,
           );
       }
     }
+    const shelf = readShelf();
     const MB = Object.values(shelf).reduce((sum, e) => sum + e.MB, 0);
     if (json) console.log(JSON.stringify({ shelved: done, failed, shelf: SHELF, MB }, null, 2));
     else
@@ -922,54 +2149,308 @@ try {
       );
     if (failed.length) process.exitCode = 1;
   } else if (command === "shelf") {
-    const terms = rest.join(" ").toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = Object.values(readShelf()).filter((e) => {
-      const hay = [e.id, e.name, e.type, ...e.categories, ...e.tags].join(" ").toLowerCase();
-      return terms.every((t) => hay.includes(t));
-    });
-    if (json) console.log(JSON.stringify(rows, null, 2));
+    const rawQuery = rest.join(" ").trim();
+    const terms = queryWords(rawQuery);
+    const kind = requestedType;
+    if (kind && !["model", "hdri", "texture", "motion"].includes(kind))
+      fail(`shelf --type takes model, hdri, texture or motion, got ${kind}`);
+    const from = values.source;
+    if (from && !(SHELF_SOURCES as readonly string[]).includes(from))
+      fail(`shelf --source takes ${SHELF_SOURCES.join(", ")}, got ${from}`);
+    const most =
+      values.n === undefined ? 30 : numberArg("-n", values.n, { min: 1, max: 10000, int: true });
+    const facts = readFacts();
+    const clips: ShelfEntry[] = Object.entries<any>(readLedger(MIXAMO_DIR)).map(([file, e]) => ({
+      id: `mixamo:${e.id}`,
+      name: e.title,
+      type: "motion",
+      inplace: Boolean(e.inplace),
+      facts: facts[file],
+      categories: [e.inplace ? "mixamo in-place" : "mixamo"],
+      tags: facts[file]
+        ? [
+            facts[file].moves,
+            facts[file].from,
+            facts[file].to,
+            facts[file].pose ? "pose" : facts[file].loops ? "loop" : "once",
+            ...(facts[file].turn ? ["turn", `turns ${facts[file].turn}`] : []),
+          ]
+        : [],
+      license: e.license,
+      url: e.url,
+      files: [file],
+      MB: +((statSync(join(MIXAMO_DIR, file), { throwIfNoEntry: false })?.size ?? 0) / 1e6).toFixed(
+        1,
+      ),
+    }));
+    const ranked = [...Object.values(readShelf()), ...clips]
+      .filter((e) => (!kind || e.type === kind) && (!from || e.id.startsWith(`${from}:`)))
+      .map(
+        (e) =>
+          [e, [e.id, e.name, e.type, ...e.categories, ...e.tags, sunTag(e.sun) ?? ""]] as const,
+      )
+      .map(([e, words]) => ({
+        e,
+        hits: wordHits(words, terms),
+        score: matchScore(words, e.name, terms),
+        held: Number(Boolean(e.facts?.pose) && !terms.includes("pose")),
+      }))
+      .filter(({ hits }) => !rawQuery || hits > 0)
+      .sort((a, b) => b.score - a.score || a.held - b.held);
+    const rows = ranked.slice(0, most).map(({ e }) => e);
+    const more = ranked.length - rows.length;
+    const seen = values.look ? await look(rows, shelfPicture) : undefined;
+    if (json) console.log(JSON.stringify(seen ? { rows, sheets: seen.sheets } : rows, null, 2));
     else if (!rows.length)
       console.log(
-        terms.length
-          ? `nothing on the shelf for "${terms.join(" ")}": bun run real-asset search <words> looks online`
+        rawQuery || kind || from
+          ? `nothing on the shelf for ${[rawQuery, from && `--source ${from}`, kind && `--type ${kind}`].filter(Boolean).join(" ")}: bun run real-asset search <words> looks online`
           : "the shelf is empty: bun run real-asset stock <list.json> fills it",
       );
     else {
       for (const e of rows)
         console.log(
           [
-            e.id,
+            e.inplace
+              ? `${e.id} --in-place`
+              : e.id.startsWith("sketchfab:") && SHARE_ALIKE.test(e.license)
+                ? `${e.id} --allow-share-alike`
+                : e.id,
             e.name,
             e.type,
             e.categories.join("/"),
+            e.res,
             e.size,
             e.polycount && `${e.polycount} polys`,
+            sunTag(e.sun),
+            factsLine(e.facts),
             `${e.MB} MB`,
           ]
             .filter(Boolean)
             .join(" | "),
         );
-      console.log("next: bun run real-asset get <id> copies it into the film from the shelf");
+      if (more)
+        console.log(
+          `${more} more ranked lower: -n ${ranked.length} shows all, or add words or --type`,
+        );
+      console.log(
+        "next: bun run real-asset get <first column> copies it into the film from the shelf",
+      );
+      if (seen) console.log(lookNote(seen));
     }
   } else if (command === "credits") {
     const film = filmDir();
-    const rows = [...ledgers(join(film, "assets/public")), ...ledgers(join(film, "sound"))].flatMap(
-      (path) =>
-        Object.entries<any>(JSON.parse(readFileSync(path, "utf8"))).map(([file, e]) => ({
-          file: relative(film, join(dirname(path), file)).replaceAll("\\", "/"),
-          ...e,
-        })),
+    const assetEntries = liveLedgerEntries(film, join(film, "assets/public"), "assets");
+    const soundEntries = liveLedgerEntries(film, join(film, "sound"), "sound");
+    const knownSoundIds = new Set(
+      soundEntries.flatMap((r) => {
+        const name = basename(r.file);
+        return [name, name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "")];
+      }),
     );
-    if (json) console.log(JSON.stringify(rows, null, 2));
-    else if (!rows.length) console.log("no SOURCES.json under assets/public or sound/ yet");
-    else for (const r of rows) console.log(creditLine(r));
+    const vaultSoundFile = join(LOCAL, "sound/SOURCES.json");
+    const audioFile = join(film, "src/timeline/audio.json");
+    const usedAudioNames = new Set<string>();
+    if (existsSync(audioFile)) {
+      const audio = JSON.parse(readFileSync(audioFile, "utf8"));
+      const narrationName = typeof audio?.narration === "string" ? audio.narration : "narration";
+      for (const entry of [
+        ...(Array.isArray(audio?.beds) ? audio.beds : []),
+        ...(Array.isArray(audio?.sfx) ? audio.sfx : []),
+      ]) {
+        if (!entry || entry.dialogue) continue;
+        const id = typeof entry.name === "string" ? entry.name.trim() : "";
+        if (id && id !== narrationName) usedAudioNames.add(id);
+      }
+    }
+    const vaultEntries: any[] = [];
+    if (usedAudioNames.size && existsSync(vaultSoundFile)) {
+      const vaultSources = JSON.parse(readFileSync(vaultSoundFile, "utf8")) as Record<string, any>;
+      for (const id of usedAudioNames) {
+        if (knownSoundIds.has(id) || !(id in vaultSources)) continue;
+        vaultEntries.push({
+          file: `vault/sound/${id}`,
+          ...vaultSources[id],
+        });
+      }
+    }
+    const all = [...assetEntries, ...soundEntries, ...vaultEntries];
+    const rawCode = values.used ? sourceText(join(film, "src")) : "";
+    const code =
+      values.used && /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
+        ? `${rawCode}\n${Object.values(DANCE_OUTRO_CLIPS)
+            .map((c) => c.url)
+            .join("\n")}`
+        : rawCode;
+    const rows = values.used
+      ? all.filter((r) => {
+          if (r.file.startsWith("assets/public/")) {
+            return mentionsPath(code, r.file.slice("assets/public/".length));
+          }
+          if (r.file.startsWith("vault/sound/")) {
+            return usedAudioNames.has(r.file.slice("vault/sound/".length));
+          }
+          const name = basename(r.file);
+          const stem = name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
+          return usedAudioNames.has(name) || usedAudioNames.has(stem) || mentionsPath(code, r.file);
+        })
+      : all;
+    const must = rows.filter((r) => ATTRIBUTION.test(r.license ?? ""));
+    const rest = rows.filter((r) => !must.includes(r));
+    if (json)
+      console.log(
+        JSON.stringify(
+          rows.map((r) => ({ ...r, mustCredit: must.includes(r) })),
+          null,
+          2,
+        ),
+      );
+    else if (!rows.length)
+      console.log(
+        all.length
+          ? "src/ names none of the assets in SOURCES.json"
+          : "no SOURCES.json under assets/public or sound/ yet",
+      );
+    else {
+      if (must.length)
+        console.log(
+          `must be credited in the video description (${must.length}, the licence demands attribution):`,
+        );
+      for (const line of new Set(must.map(creditLine))) console.log(line);
+      if (rest.length)
+        console.log(
+          `no attribution clause recorded (${rest.length}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):`,
+        );
+      for (const line of new Set(rest.map(creditLine))) console.log(line);
+    }
+  } else if (command === "facts") {
+    if (rest.length) fail(`facts takes no words, got ${rest.join(" ")}`);
+    const facts = readFacts();
+    const todo = Object.keys(readLedger(MIXAMO_DIR)).filter((f) => values.again || !facts[f]);
+    const failed: string[] = [];
+    let clipsMeasured = 0;
+    todo.forEach((file, i) => {
+      try {
+        facts[file] = measureClip(file);
+        clipsMeasured++;
+      } catch (e) {
+        failed.push(`${file}: ${e instanceof Error ? e.message : e}`);
+      }
+      if ((i + 1) % 100 === 0) {
+        saveFacts(facts);
+        if (!json) console.log(`[${i + 1}/${todo.length}] measured`);
+      }
+    });
+    saveFacts(facts);
+    const shelf = existsSync(EXTERNAL) ? readShelf() : {};
+    const skies = Object.values(shelf).filter((e) => e.type === "hdri" && (values.again || !e.sun));
+    let skiesMeasured = 0;
+    skies.forEach((e, i) => {
+      try {
+        e.sun = sunOf(join(SHELF, e.files[0]!));
+        skiesMeasured++;
+      } catch (err) {
+        failed.push(`${e.id}: ${err instanceof Error ? err.message : err}`);
+      }
+      if ((i + 1) % 20 === 0 || i === skies.length - 1) {
+        writeShelf(shelf);
+        if (!json) console.log(`[${i + 1}/${skies.length}] skies measured`);
+      }
+    });
+    const fabTextures = Object.values(shelf).filter(
+      (e) => e.id.startsWith("fab:") && e.type === "texture",
+    );
+    let fabUpdated = 0;
+    for (const e of fabTextures) {
+      try {
+        const uid = e.id.slice("fab:".length);
+        const prefix = `fab/${uid}/`;
+        const metaRel = e.files.find((f) => {
+          const rel = f.startsWith(prefix) ? f.slice(prefix.length) : f;
+          return !rel.includes("/") && rel.endsWith(".json");
+        });
+        const metaPath = metaRel ? join(SHELF, metaRel) : undefined;
+        const meta =
+          metaPath && existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : undefined;
+        const { kind, size } = fabBackfillMeta(e.files, meta);
+        let changed = false;
+        if (size && (values.again || !e.size || e.size !== size)) {
+          e.size = size;
+          changed = true;
+        }
+        const lower = new Set(e.categories.map((c) => c.toLowerCase()));
+        if (
+          kind === "decal"
+            ? !lower.has("decal")
+            : !lower.has("decal") && !lower.has("material") && !lower.has("atlas")
+        ) {
+          e.categories = [...e.categories, kind];
+          changed = true;
+        }
+        if (changed) fabUpdated++;
+      } catch (err) {
+        failed.push(`${e.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    if (fabUpdated) writeShelf(shelf);
+    const measured = clipsMeasured + skiesMeasured + fabUpdated;
+    if (json) console.log(JSON.stringify({ measured, failed }, null, 2));
+    else {
+      for (const f of failed) console.error(`not measured: ${f}`);
+      console.log(
+        `${Object.keys(facts).length} clips measured in ${relative(ROOT, MIXAMO_FACTS).replaceAll("\\", "/")}${todo.length ? `, ${todo.length} this run` : ", nothing new"}; ${skies.length ? `${skies.length} shelf HDRIs measured` : "every shelf HDRI already measured"}${fabUpdated ? `; ${fabUpdated} Fab textures updated` : ""}`,
+      );
+    }
+    if (failed.length) process.exitCode = 1;
+  } else if (command === "sun") {
+    if (!target || rest.length > 1)
+      fail(
+        "sun takes one .hdr file or shelf id: bun run real-asset sun assets/public/hdri/<file>.hdr",
+      );
+    const isShelfId = SHELF_ID.test(target);
+    const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
+    if (isShelfId && shelved?.type !== "hdri")
+      fail(
+        `${target} is not an HDRI on the shelf: bun run real-asset shelf --type hdri lists them`,
+      );
+    const path = shelved ? join(SHELF, shelved.files[0]!) : resolveAssetFile(target);
+    if (!existsSync(path)) fail(`no ${path}`);
+    const sun = sunOf(path);
+    const pureSky = shelved
+      ? pureSkyOf(target.split(":")[1]!, shelved.categories)
+      : pureSkyOf(basename(path).replace(/_\d+k\.hdr$/, ""));
+    const keyId = filmKeyId(resolve(values.film ?? process.cwd()));
+    console.log(
+      json
+        ? JSON.stringify({ ...sun, pureSky }, null, 2)
+        : [sunLine(sun, keyId), pureSky].filter(Boolean).join("\n"),
+    );
+  } else if (command === "parts") {
+    if (!target || rest.length > 1)
+      fail(
+        "parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb",
+      );
+    const path = resolveAssetFile(target);
+    if (!existsSync(path)) fail(`no ${path}`);
+    if (!/\.(glb|gltf|fbx)$/i.test(path))
+      fail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
+    const model = await modelParts(path);
+    console.log(
+      json ? JSON.stringify(model, null, 2) : partsText(model, values.all ? Infinity : 80),
+    );
   } else {
     fail(
       command
-        ? `no ${command}: search, info, get, stock, shelf or credits (--help for everything)`
+        ? `no ${command}: search, info, get, stock, shelf, facts, parts, credits or sun (--help for everything)`
         : HELP,
     );
   }
 } catch (e) {
-  fail(e instanceof Error ? e.message : String(e));
+  failure = e instanceof Error ? e.message : String(e);
+  keepBrowser = e instanceof BrowserBlocked && e.keepOpen;
+}
+for (const tab of tabs.values()) await tab.close(keepBrowser).catch(() => undefined);
+if (failure) {
+  console.error(failure);
+  process.exit(2);
 }

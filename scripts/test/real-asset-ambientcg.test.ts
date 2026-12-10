@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { strToU8, zipSync } from "fflate";
 
-import { acgDownload, acgMaps } from "../real-asset/ambientcg";
+import { acgDownload, acgKinds, acgMaps } from "../real-asset/ambientcg";
 
 const offered = [
   { attributes: "1K-JPG", extension: "zip", url: "u1", size: 1 },
@@ -42,8 +42,35 @@ describe("acgMaps keeps the maps three.js reads, named after the asset", () => {
     expect(new TextDecoder().decode(maps["rug_NormalGL.jpg"])).toBe("n");
   });
 
+  test("keeps Emission maps for lit panels and facades", () => {
+    const litZip = zipSync({
+      "OfficeCeiling001_2K-JPG_Color.jpg": strToU8("c"),
+      "OfficeCeiling001_2K-JPG_Emission.jpg": strToU8("e"),
+    });
+    const maps = acgMaps(litZip, "ceiling");
+    expect(Object.keys(maps).sort()).toEqual(["ceiling_Color.jpg", "ceiling_Emission.jpg"]);
+    expect(new TextDecoder().decode(maps["ceiling_Emission.jpg"])).toBe("e");
+  });
+
   test("a zip with no colour map is refused rather than placed half empty", () => {
     const bare = zipSync({ "X_1K-JPG.blend": strToU8("b") });
     expect(() => acgMaps(bare, "x")).toThrow(/Color/);
+  });
+});
+
+describe("acgKinds says what a listing is good for", () => {
+  test("a decal with an opacity map is a decal", () => {
+    expect(acgKinds({ type: "decal", maps: ["color", "opacity"] })).toEqual(["decal"]);
+  });
+
+  test("a decal with no opacity map is marked as having no cut-out", () => {
+    expect(acgKinds({ type: "decal", maps: ["color", "roughness"] })).toEqual([
+      "decal",
+      "no cut-out",
+    ]);
+  });
+
+  test("a material needs no cut-out", () => {
+    expect(acgKinds({ type: "material", maps: ["color"] })).toEqual(["material"]);
   });
 });

@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "types": ["bun"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "film-kit/*": ["./packages/film-kit/src/*"],
+      "film-stage/*": ["./packages/film-stage/src/*"],
+      "real-actor/*": ["./packages/real-actor/src/*"],
+      "mc-actor/*": ["./packages/mc-actor/src/*"],
+      "mc-assets/*": ["./packages/mc-assets/src/*"],
+      "live-studio/edit": ["./packages/live-studio/src/edit.ts"],
+      "live-studio/lips": ["./packages/live-studio/src/lips.ts"],
+      "live-studio/beats": ["./packages/live-studio/src/beats.ts"],
+      "live-studio/lab": ["./packages/live-studio/render/lab.ts"],
+      "live-studio/targets": ["./packages/live-studio/render/target.ts"],
+      "live-studio/src/*": ["./packages/live-studio/src/*"],
+      "three": ["./packages/film-stage/node_modules/@types/three"],
+      "three/addons": ["./packages/film-stage/node_modules/@types/three/examples/jsm/Addons.d.ts"],
+      "three/addons/*": ["./packages/film-stage/node_modules/@types/three/examples/jsm/*"],
+      "three/webgpu": ["./packages/film-stage/node_modules/@types/three/build/three.webgpu.d.ts"],
+      "three/tsl": ["./packages/film-stage/node_modules/@types/three/build/three.tsl.d.ts"],
+      "three/*": ["./packages/film-stage/node_modules/@types/three/*"]
+    }
+  },
+  "files": ["./packages/film-stage/src/n8ao.d.ts", "./packages/film-stage/src/raw.d.ts"]
+}

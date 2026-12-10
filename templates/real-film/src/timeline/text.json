@@ -1,26 +1,7 @@
 {
- "items": [
-  {
-   "id": "title-1",
-   "kind": "text",
-   "text": "Real assets, real light.",
-   "from": 0.4,
-   "to": 3.6,
-   "size": 64,
-   "x": 0.5,
-   "preset": null,
-   "y": 0.18
-  },
-  {
-   "id": "title-2",
-   "kind": "text",
-   "text": "Poly Haven CC0",
-   "from": 7.4,
-   "to": 9.6,
-   "size": 48,
-   "x": 0.5,
-   "preset": null,
-   "y": 0.18
-  }
- ]
+ "preset": "zack-d-films",
+ "defaults": {
+  "y": 0.762
+ },
+ "items": []
 }

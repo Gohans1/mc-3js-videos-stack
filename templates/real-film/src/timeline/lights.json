@@ -11,8 +11,8 @@
    "ease": "smooth",
    "key": {
     "enabled": true,
-    "color": "#fff1dc",
-    "intensity": 3.2,
+    "color": "#fefff5",
+    "intensity": 4.58,
     "azimuth": 54,
     "elevation": 48,
     "shadowRadius": 2,

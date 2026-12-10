@@ -1,9 +1,12 @@
 import importlib
 import json
+import math
+import re
 import sys
 
 import bmesh
 import bpy
+from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -38,10 +41,20 @@ def header_of(path):
                 break
             if "explicitly released as CC0" in line:
                 found["license"] = "CC0"
-            key, _, value = line[1:].strip().partition(" ")
+            trimmed = line[1:].strip()
+            key, _, value = trimmed.partition(" ")
             key = key.rstrip(":")
+            value = value.strip()
             if key in found:
-                found[key] = value.strip()
+                if value:
+                    found[key] = value
+            else:
+                cc0_by = re.match(r"^(.+?)\s+-\s+CC0$", trimmed, re.IGNORECASE)
+                if cc0_by:
+                    if found["author"] == "unknown":
+                        found["author"] = cc0_by.group(1).strip()
+                    if found["license"] == "unknown":
+                        found["license"] = "CC0"
     return found
 
 
@@ -88,28 +101,54 @@ def world_shell(obj, graph):
     return tree, rim if rim_points else None
 
 
+def sight_lines(normal, tilt=0.9, count=6):
+    side = normal.orthogonal().normalized()
+    return [normal] + [
+        (normal * math.cos(tilt) + (Matrix.Rotation(2 * math.pi * k / count, 3, normal) @ side) * math.sin(tilt)).normalized()
+        for k in range(count)
+    ]
+
+
+def covered_skin(body, shells, start=0.002, reach=0.25):
+    """Hide skin only where garments block all sightlines (proximity alone cuts away a neck behind a lowered hood)."""
+    to_world = body.matrix_world
+    turn = to_world.to_3x3()
+    hidden = set()
+    for v in body.data.vertices:
+        normal = (turn @ v.normal).normalized()
+        at = to_world @ v.co + normal * start
+        if all(any(tree.ray_cast(at, d, reach)[0] is not None for tree, _ in shells) for d in sight_lines(normal)):
+            hidden.add(v.index)
+    return hidden
+
+
+def tuck_garment(inner, shells, reach, gap, hem, edge):
+    to_world = inner.matrix_world
+    to_local = to_world.inverted()
+    hidden = set()
+    for v in inner.data.vertices:
+        at = to_world @ v.co
+        for tree, rim in shells:
+            loc, normal, _, _ = tree.find_nearest(at, reach)
+            if loc is None:
+                continue
+            from_hem = rim.find(loc)[2] if rim else hem
+            if from_hem < edge:
+                continue
+            if (at - loc).dot(normal) > -gap:
+                at = loc - normal * gap
+                v.co = to_local @ at
+            if from_hem >= hem:
+                hidden.add(v.index)
+    return hidden
+
+
 def tuck_inner_layers(body, garments, reach=0.06, gap=0.008, hem=0.04, edge=0.01):
     graph = bpy.context.evaluated_depsgraph_get()
     layers = [body, *garments]
     for i, inner in enumerate(layers[:-1]):
         shells = [world_shell(outer, graph) for outer in layers[i + 1 :]]
-        to_world = inner.matrix_world
-        to_local = to_world.inverted()
-        hidden = set()
-        for v in inner.data.vertices:
-            at = to_world @ v.co
-            for tree, rim in shells:
-                loc, normal, _, _ = tree.find_nearest(at, reach)
-                if loc is None:
-                    continue
-                from_hem = rim.find(loc)[2] if rim else hem
-                if from_hem < edge:
-                    continue
-                if inner is not body and (at - loc).dot(normal) > -gap:
-                    at = loc - normal * gap
-                    v.co = to_local @ at
-                if from_hem >= hem:
-                    hidden.add(v.index)
+        hidden = covered_skin(body, shells) if inner is body else tuck_garment(inner, shells, reach, gap, hem, edge)
         covered = bmesh.new()
         covered.from_mesh(inner.data)
         bmesh.ops.delete(
@@ -131,7 +170,10 @@ def build(spec, out):
         else:
             macro[key] = value
     body = HumanService.create_human(macro_detail_dict=macro)
-    HumanService.set_character_skin(asset("skins", spec["skin"], "mhmat"), body, skin_type="GAMEENGINE")
+    skin_source = asset("skins", spec["skin"], "mhmat")
+    skin_meta = header_of(skin_source)
+    print(f"CAST_CREDIT skins/{spec['skin']}|{skin_meta['author']}|{skin_meta['license']}")
+    HumanService.set_character_skin(skin_source, body, skin_type="GAMEENGINE")
     HumanService.add_builtin_rig(body, "mixamo")
     layer = 0
     pieces = []

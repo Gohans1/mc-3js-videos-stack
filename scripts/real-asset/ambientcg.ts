@@ -2,9 +2,15 @@ import { unzipSync } from "fflate";
 
 export const ACG = "https://ambientcg.com/api/v3/assets";
 export const ACG_TYPES = "material,decal,atlas";
-export const ACG_FIELDS = "downloads,title,tags,type,dimensions,maps,url";
+export const ACG_FIELDS =
+  "downloads,title,tags,type,dimensions,maps,url,thumbnails,downloadStatistics";
 
-export type AcgFile = { attributes: string; extension: string; url: string; size: number };
+export type AcgFile = {
+  attributes: string;
+  extension: string;
+  url: string;
+  size: number;
+};
 export type AcgAsset = {
   id: string;
   title: string;
@@ -14,6 +20,8 @@ export type AcgAsset = {
   url: string;
   dimensions?: { width: number; height: number; depth: number };
   downloads?: AcgFile[];
+  thumbnails?: Record<string, string>;
+  downloadStatistics?: { total: number };
 };
 
 const RESOLUTIONS = ["1k", "2k", "4k", "8k"];
@@ -25,6 +33,7 @@ const THREE_MAPS = [
   "Metalness",
   "Opacity",
   "Displacement",
+  "Emission",
 ];
 
 export function acgDownload(offered: AcgFile[], want: string) {
@@ -49,6 +58,9 @@ export function acgMaps(zip: Uint8Array, name: string) {
     throw new Error(`the zip holds no Color map, only ${Object.keys(unzipSync(zip)).join(", ")}`);
   return maps;
 }
+
+export const acgKinds = ({ type, maps }: Pick<AcgAsset, "type" | "maps">) =>
+  type === "decal" && !maps?.includes("opacity") ? [type, "no cut-out"] : [type];
 
 export const acgTile = (d?: AcgAsset["dimensions"]) =>
   d?.width ? `${(d.width / 100).toFixed(2)} x ${(d.height / 100).toFixed(2)} m` : undefined;
