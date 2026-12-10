@@ -414,8 +414,10 @@ const readJson = (rel) => {
     return null;
   }
 };
+const BEATS_META_KEYS = new Set(["beat", "beatTo", "cue", "cueTo", "dt", "dtTo", "gen"]);
 const nearKeys = (obj, keys) =>
   Object.keys(obj).flatMap((k) => {
+    if (BEATS_META_KEYS.has(k)) return [];
     const near = nearName(k, keys);
     return near ? [[k, near]] : [];
   });
@@ -696,7 +698,20 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
     warnings.push(
       `⚠ drive +${lanes.drive} dB (${conf.soundTimeline}): the mix's push into its limiter; over +12 every hit is flattened into the bed; the films use 0-12`,
     );
+  if (lanes.voiceGain && (lanes.narration || lanes.voice === false))
+    warnings.push(
+      `⚠ voiceGain ${lanes.voiceGain} dB (${conf.soundTimeline}) does nothing in this film: ${lanes.narration ? `the narration is the sfx row "${lanes.narration}", so set that row's "gain"` : `"voice" is false, so the mix leaves full_voice.wav out`}`,
+    );
   const defaultVoice = join(PROJECT, "assets/public/agent/full_voice.wav");
+  if (
+    lanes.voice === true &&
+    lanes.narration &&
+    !selected.sfx.some((c) => c._narration && !c._off && !c.muted && !muted.has(c.track))
+  )
+    found.push({
+      where: conf.soundTimeline,
+      issue: `✖ "voice": true with "narration": "${lanes.narration}", but sfx[] has no active unmuted "${lanes.narration}" clip: mix.py only plays narration via an sfx row named "${lanes.narration}" (run bun run voice:assemble, add { "name": "${lanes.narration}", "at": 0, "gain": 0, "dialogue": true } to sfx, or set "voice": false)`,
+    });
   if (lanes.voice === true && !lanes.narration && !existsSync(defaultVoice))
     found.push({
       where: conf.soundTimeline,
@@ -1355,7 +1370,8 @@ try {
 } catch {}
 let templateScripts = {};
 try {
-  templateScripts = parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8")).scripts ?? {};
+  templateScripts =
+    parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8")).scripts ?? {};
 } catch {}
 const reached = (line) => {
   const file = String(line)

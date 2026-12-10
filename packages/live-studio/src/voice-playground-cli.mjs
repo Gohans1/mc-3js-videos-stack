@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import { openFavorites } from "./favorites.mjs";
 import { openVoiceLibrary } from "./voice-library.mjs";
 import { commandSchema, PLAYGROUND_COMMANDS } from "./voice-playground-commands.ts";
-import { speechBatchEntries } from "./voice-playground-contract.ts";
+import { formatZodIssues, speechBatchEntries } from "./voice-playground-contract.ts";
 import {
   createCliObservationBudget,
   observeDubbingCli,
@@ -886,12 +886,7 @@ export async function runVoicePlaygroundCli(argv, options = {}) {
       throw usageError(`Cannot read JSON input: ${error.message}; prefer --input-file FILE`);
     }
     const validated = command.input.safeParse(input);
-    if (!validated.success)
-      throw usageError(
-        validated.error.issues
-          .map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`)
-          .join("; "),
-      );
+    if (!validated.success) throw usageError(formatZodIssues(validated.error.issues, input));
     input = validated.data;
     const paid =
       command.effect === "paid" || (command.name === "region edit" && input.mode === "regenerate");

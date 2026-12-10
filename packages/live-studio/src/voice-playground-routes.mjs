@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import {
+  formatZodIssues,
   PlaygroundArchivePurge,
   PlaygroundCachedVoiceQuery,
   PlaygroundCloneLink,
@@ -45,7 +46,7 @@ import {
 const validate = (schema) =>
   zValidator("json", schema, (result, c) => {
     if (!result.success)
-      return c.json({ error: result.error.issues[0]?.message ?? "Invalid input" }, 400);
+      return c.json({ error: formatZodIssues(result.error.issues, result.data) }, 400);
   });
 const libraryQuery = (schema, raw) => {
   const { scope: _scope, ...input } = raw;

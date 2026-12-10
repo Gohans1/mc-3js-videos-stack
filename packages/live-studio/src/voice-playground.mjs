@@ -26,6 +26,7 @@ import {
 import { createPlaygroundClones } from "./voice-playground-clones.mjs";
 import { openDirectVoiceConnections } from "./voice-playground-connections.mjs";
 import {
+  formatZodIssues,
   PlaygroundTts,
   PlaygroundTtsBatch,
   PlaygroundTtsRecipe,
@@ -1253,9 +1254,10 @@ export const openVoicePlayground = (opts = {}) => {
   const prepareTtsBatch = async (input) => {
     const parsed = PlaygroundTtsBatch.safeParse(input);
     if (!parsed.success)
-      throw Object.assign(new Error(parsed.error.issues[0]?.message || "Invalid Speech batch"), {
-        status: 400,
-      });
+      throw Object.assign(
+        new Error(formatZodIssues(parsed.error.issues, input, "Invalid Speech batch")),
+        { status: 400 },
+      );
     if (!resolveKeyConfig().apiKey)
       throw Object.assign(new Error("Missing GenVoice API key"), { status: 400 });
     const speechCatalog = await getGenvoiceCatalog();

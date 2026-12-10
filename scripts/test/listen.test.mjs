@@ -110,6 +110,42 @@ test("analyse detects buried SFX, drowned lines, cuts, speaking-vs-silent maskin
   assert.ok(gotMono.stretches[0].loss > 6);
 });
 
+test("analyse keeps clear back-to-back hits and a film that ends on its last word free of alarms", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-dense-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const analyse = (voice, rest, hits) => {
+    const r = spawnSync(
+      "python",
+      ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2], [], [tuple(h) for h in json.loads(sys.argv[3])])))`, voice, rest, JSON.stringify(hits)],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const voice = join(dir, "voice.wav");
+  const rest = join(dir, "rest.wav");
+  tone(voice, "0.1*sin(2*PI*1000*t)*between(t\\,1\\,8)");
+  tone(rest, "0.002*sin(2*PI*200*t)+0.1*sin(2*PI*90*t)*(between(t\\,2\\,2.2)+between(t\\,2.6\\,2.8))");
+  const got = analyse(voice, rest, [[2.0, 0.2, "step one"], [2.6, 0.2, "step two"]]);
+  assert.deepEqual(got.buried, []);
+  assert.equal(got.abrupt_end, false);
+
+  const rapidRest = join(dir, "rapid-rest.wav");
+  const hitTimes = Array.from({ length: 8 }, (_, i) => +(2.0 + i * 0.32).toFixed(2));
+  const hitExpr = hitTimes.map((t) => `between(t\\,${t}\\,${(t + 0.08).toFixed(2)})`).join("+");
+  tone(rapidRest, `0.008*sin(2*PI*200*t)+0.16*sin(2*PI*120*t)*(${hitExpr})`, 6);
+  const rapid = analyse(
+    voice,
+    rapidRest,
+    hitTimes.map((t, i) => [t, 0.08, `chop-${i + 1}`]),
+  );
+  assert.deepEqual(rapid.buried, []);
+
+  const cutMusic = join(dir, "cut-music.wav");
+  tone(cutMusic, "0.1*sin(2*PI*200*t)");
+  assert.equal(analyse(voice, cutMusic, []).abrupt_end, true);
+});
+
 test("listen CLI validates timelines/flags and tracks stems/partial-alts on choices.json", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "listen-cli-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

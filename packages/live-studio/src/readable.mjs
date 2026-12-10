@@ -95,7 +95,11 @@ export const readPace = (scene, heard, end = Infinity, clock = null) => {
       : Math.max(0, shown - inLen / 2 - Math.max(0, to - (heard.to - io.out)) / 2),
     chars = charsOf(scene.text),
     needs = Math.max(READ_MIN, chars / READ_CPS);
-  return { readable, needs, chars, tooBrief: readable < needs - 0.005 };
+  const spokenCaption =
+    scene.gen === "beats" ||
+    scene.gen === "voice-cues" ||
+    (Array.isArray(scene.highlight) && scene.highlight.length > 0);
+  return { readable, needs, chars, tooBrief: !spokenCaption && readable < needs - 0.005 };
 };
 
 export const PACE = `${READ_CPS} characters a second and at least ${READ_MIN.toFixed(2)} s, Netflix's subtitle pace`;

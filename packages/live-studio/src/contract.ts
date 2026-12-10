@@ -470,7 +470,15 @@ const secs = time.refine(
 const track = z.string().min(1).optional();
 const dB = z.number().refine(Number.isFinite, "expected a finite number of dB");
 const gainKeys = z
-  .array(z.object({ t: time, gain: dB }))
+  .array(
+    z.looseObject({
+      t: time,
+      gain: dB,
+      cue: z.string().min(1).optional(),
+      dt: z.number().refine(Number.isFinite, "expected a finite number of seconds").optional(),
+      beat: z.string().min(1).optional(),
+    }),
+  )
   .refine(
     (keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1].t),
     "volume keys must increase in time",
@@ -585,8 +593,8 @@ const Bed = z
     gainKeys,
     ...processing,
     ...beatMarkers,
-    fadeIn: z.number().nonnegative(),
-    fadeOut: z.number().nonnegative(),
+    fadeIn: z.number().nonnegative().optional(),
+    fadeOut: z.number().nonnegative().optional(),
     start: z.number().nonnegative().optional(),
     duck: z.number().nonnegative().optional(),
     guide: z.boolean().optional(),
@@ -743,13 +751,24 @@ const CamKey = z.looseObject({
 export const FOCUS_KEYS = [...Object.keys(FocusTargetObj.shape), ...Object.keys(FocusPoint.shape)];
 export const HANDHELD_KEYS = Object.keys(HandheldShape.shape);
 const distinctRowIds = (rows: { id?: string }[]) => unique(rows.flatMap((row) => row.id ?? []));
+const checkTimeOrder =
+  (message: string, { strict = false } = {}) =>
+  (ks: { t: number; id?: string }[], ctx: z.RefinementCtx) => {
+    for (let i = 1; i < ks.length; i++) {
+      if (strict ? ks[i]!.t <= ks[i - 1]!.t : ks[i]!.t < ks[i - 1]!.t) {
+        const tag = typeof ks[i]!.id === "string" && ks[i]!.id ? ` "${ks[i]!.id}"` : "";
+        ctx.addIssue({
+          code: "custom",
+          message: `${message} ([${i}]${tag}: ${ks[i]!.t} comes after ${ks[i - 1]!.t})`,
+          path: [i, "t"],
+        });
+      }
+    }
+  };
 export const CamTimeline = z
   .array(CamKey)
   .min(1)
-  .refine(
-    (ks) => ks.every((k, i) => i === 0 || k.t >= ks[i - 1].t),
-    "camera keys must be in order of time",
-  )
+  .superRefine(checkTimeOrder("camera keys must be in order of time"))
   .refine(distinctRowIds, "camera key ids must differ")
   .refine(
     (ks) => ks.every((key) => !key.keepTailOnMerge || (key.cut && typeof key.tailId === "string")),
@@ -858,10 +877,7 @@ export const LightKey = z.looseObject({
 });
 const lightKeysArray = z
   .array(LightKey)
-  .refine(
-    (ks) => ks.every((k, i) => i === 0 || k.t >= ks[i - 1].t),
-    "lighting keys must be in order of time",
-  );
+  .superRefine(checkTimeOrder("lighting keys must be in order of time"));
 export const LightsTimeline = z.union([
   lightKeysArray,
   z.looseObject({
@@ -887,10 +903,7 @@ export const PlacedObjectSchema = z.looseObject({
   keys: z
     .array(PlacedKeySchema)
     .min(1)
-    .refine(
-      (ks) => ks.every((k, i) => i === 0 || k.t >= ks[i - 1].t),
-      "placed keys must be in order of time",
-    ),
+    .superRefine(checkTimeOrder("placed keys must be in order of time")),
 });
 export const PlacedTimeline = z.record(z.string().min(1), PlacedObjectSchema);
 export const PickEntrySchema = z
@@ -1150,9 +1163,10 @@ export const HIT_KEYS = Object.keys(ShotHit.shape);
 export const ShotsTimeline = z
   .array(ShotRow)
   .min(1)
-  .refine(
-    (s) => s.every((x, i) => i === 0 || x.t > s[i - 1].t),
-    "shots must start in order of time, each after the one before",
+  .superRefine(
+    checkTimeOrder("shots must start in order of time, each after the one before", {
+      strict: true,
+    }),
   )
   .refine(distinctRowIds, "shot ids must differ");
 

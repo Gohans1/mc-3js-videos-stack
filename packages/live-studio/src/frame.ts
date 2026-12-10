@@ -17,6 +17,8 @@ export const spanOf = ([from, to]: [number, number], fps: number, lastFrame = In
   const s = (f: number) => +(f / fps).toFixed(2);
   return { first, last, file: `span_${s(first)}-${s(last + 1)}.mp4` };
 };
+export const stillFrameOf = (seconds: number, fps: number, lastFrame = Infinity) =>
+  Math.min(lastFrame, Math.max(0, Math.round(seconds * fps)));
 export const sizeOf = (ratio: Ratio, long: number): [number, number] => {
   const short = Math.round((long * 9) / 16);
   return ratio === "9:16" ? [short, long] : [long, short];

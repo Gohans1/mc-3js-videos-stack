@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from functools import cache
 from pathlib import Path
 if str(Path(__file__).resolve().parent) not in sys.path:
@@ -794,7 +795,7 @@ def unfit():
                 _safe_filters(t.get("filters"))
             except ValueError as e:
                 return f"{SOUND_REL}: tracks[{i}] {e}"
-    need = {"beds": ("name", "from", "to", "gain", "fadeIn", "fadeOut"), "sfx": ("name", "at", "gain")}
+    need = {"beds": ("name", "from", "to", "gain"), "sfx": ("name", "at", "gain")}
     for kind, keys in need.items():
         rows = A.get(kind)
         if not isinstance(rows, list):
@@ -805,15 +806,13 @@ def unfit():
                 return f"{SOUND_REL}: {kind}[{i}] has no {gone}: bun run check names every fault and where"
             if not isinstance(row["name"], str) or not row["name"]:
                 return f"{SOUND_REL}: {kind}[{i}].name must be a non-empty string"
-            num_keys = ("from", "to", "gain", "fadeIn", "fadeOut") if kind == "beds" else ("at", "gain")
+            num_keys = ("from", "to", "gain") if kind == "beds" else ("at", "gain")
             for nk in num_keys:
                 if not _is_num(row[nk]):
                     return f"{SOUND_REL}: {kind}[{i}].{nk} must be a finite number"
             if kind == "beds":
                 if row["from"] < -1e-4:
                     return f"{SOUND_REL}: beds[{i}].from must be >= 0 (got {row['from']})"
-                if row["fadeIn"] < 0 or row["fadeOut"] < 0:
-                    return f"{SOUND_REL}: beds[{i}] fadeIn/fadeOut must be >= 0"
                 if row.get("duck") is not None and (not _is_num(row["duck"]) or row["duck"] < 0):
                     return f"{SOUND_REL}: beds[{i}].duck must be >= 0"
             else:
@@ -821,9 +820,9 @@ def unfit():
                     return f"{SOUND_REL}: sfx[{i}].at must be >= 0 (got {row['at']})"
                 if row.get("length") is not None and not _is_num(row["length"]):
                     return f"{SOUND_REL}: sfx[{i}].length must be a finite number"
-                for fk in ("fadeIn", "fadeOut"):
-                    if row.get(fk) is not None and (not _is_num(row[fk]) or row[fk] < 0):
-                        return f"{SOUND_REL}: sfx[{i}].{fk} must be >= 0"
+            for fk in ("fadeIn", "fadeOut"):
+                if row.get(fk) is not None and (not _is_num(row[fk]) or row[fk] < 0):
+                    return f"{SOUND_REL}: {kind}[{i}].{fk} must be >= 0"
             if row.get("muted") is not None and not isinstance(row["muted"], bool):
                 return f"{SOUND_REL}: {kind}[{i}].muted must be boolean"
             if row.get("start") is not None and (not _is_num(row["start"]) or row["start"] < 0):
@@ -848,6 +847,22 @@ def unfit():
             err = _bad_reverb(row.get("reverb"), f"{kind}[{i}]") or _bad_spatial(row.get("spatial"), f"{kind}[{i}]")
             if err:
                 return err
+    narr = A.get("narration")
+    if A.get("voice", True) and narr and not (_MODE == "raw" and _RAW_LIVE_LANES):
+        has_narr = any(
+            c.get("name") == narr
+            and not c.get("_off")
+            and c.get("muted") is not True
+            and (not isinstance(c.get("track"), str) or c.get("track") not in MUTED)
+            and _picked(c) is not None
+            for c in A["sfx"]
+        )
+        if not has_narr:
+            return (
+                f'{SOUND_REL}: "voice" is enabled with narration "{narr}" but sfx has no active "{narr}" clip: '
+                f'mix.py only plays "{narr}" via an sfx row named "{narr}" '
+                f'(run bun run voice:assemble, add a "{narr}" clip to sfx, or set "voice": false)'
+            )
     return None
 
 
@@ -1126,6 +1141,22 @@ def picture_properties(path, *, decode=False):
     return streams, picture_end
 
 
+def _replace_with_retry(src, dst, attempts=25, delay=0.15):
+    for attempt in range(attempts):
+        try:
+            src.replace(dst)
+            return
+        except OSError as e:
+            if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32):
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    continue
+                raise PermissionError(
+                    f"could not replace locked file {dst} (held open by studio:lite, browser, or media player): {e}"
+                ) from e
+            raise
+
+
 def publish(outputs, scratch):
     backups = []
     for i, (_, destination) in enumerate(outputs):
@@ -1136,12 +1167,12 @@ def publish(outputs, scratch):
     published = []
     try:
         for (source, destination), backup in zip(outputs, backups):
-            source.replace(destination)
+            _replace_with_retry(source, destination)
             published.append((destination, backup))
     except OSError:
         for destination, backup in reversed(published):
             if backup.exists():
-                backup.replace(destination)
+                _replace_with_retry(backup, destination)
             else:
                 destination.unlink()
         raise
@@ -1301,7 +1332,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         duck = duck_expr(b["from"], b["to"], duck_db) if duck_db else None
         mid_t = 0.5 * (float(b["from"]) + float(b["to"]))
         rev = resolve_clip_reverb(b.get("reverb"), _cam_source_time(mid_t), spaces, film_reverb)
-        add(present(b["name"]), float(b["from"]), float(b["gain"]), float(b.get("start") or 0), float(b["to"] - b["from"]), float(b["fadeIn"]), float(b["fadeOut"]), loop=True, gain_keys=b.get("gainKeys"), processing=b, extra=[*_safe_filters(b.get("filters")), *track_chain(b), *([duck] if duck else []), *([pan_filter(float(b["pan"]))] if b.get("pan") else [])], reverb_spec=rev, spatial_spec=b.get("spatial"))
+        add(present(b["name"]), float(b["from"]), float(b["gain"]), float(b.get("start") or 0), float(b["to"] - b["from"]), float(b.get("fadeIn") or 0), float(b.get("fadeOut") or 0), loop=True, gain_keys=b.get("gainKeys"), processing=b, extra=[*_safe_filters(b.get("filters")), *track_chain(b), *([duck] if duck else []), *([pan_filter(float(b["pan"]))] if b.get("pan") else [])], reverb_spec=rev, spatial_spec=b.get("spatial"))
     for s in sfx:
         start_at = float(s.get("start") or 0)
         if (s.get("length") is not None and float(s["length"]) <= 0) or start_at >= seconds(s["name"]):
@@ -1311,6 +1342,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         mid_t = float(s["at"]) + 0.5 * eff_len
         rev = resolve_clip_reverb(s.get("reverb"), _cam_source_time(mid_t), spaces, film_reverb)
         add(present(s["name"]), float(s["at"]), float(s["gain"]), start_at, s_len, float(s.get("fadeIn") or 0), float(s.get("fadeOut") or 0), gain_keys=s.get("gainKeys"), processing=s, extra=[*_safe_filters(s.get("filters")), *track_chain(s), *([pan_filter(float(s["pan"]))] if s.get("pan") else [])], reverb_spec=rev, spatial_spec=s.get("spatial"))
+    clip_count = len(chains) or 1
     if not chains:
         inputs.extend(["-f", "lavfi", "-t", str(end), "-i", "anullsrc=r=48000:cl=stereo"])
         chains.append("[0:a]anull[a0]")
@@ -1318,7 +1350,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         inputs, chains = _share_inputs(inputs, chains)
     drive_db = float(A.get("drive") or 0)
     graph = chains + [
-        f"{''.join(f'[a{i}]' for i in range(len(chains)))}amix=inputs={len(chains)}:normalize=0,apad=whole_dur={end},asetpts=N/SR/TB,atrim=duration={end}"
+        f"{''.join(f'[a{i}]' for i in range(clip_count))}amix=inputs={clip_count}:normalize=0,apad=whole_dur={end},asetpts=N/SR/TB,atrim=duration={end}"
         + (f",volume={drive_db}dB,alimiter=limit=0.45:level=false:latency=true" if master else "")
         + (f",atrim={span[0]}:{span[1]},asetpts=PTS-STARTPTS" if span else "") + "[out]",
     ]
@@ -1506,10 +1538,11 @@ if _IS_MAIN:
                 staged = scratch / "mux.mp4"
 
                 def mux(wav):
+                    """Mux wav onto video with -aac_pns disable to prevent FFmpeg AAC PNS peak spikes."""
                     try:
                         subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
                                         "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                                        "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
+                                        "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
                                         "-movflags", "+faststart", str(staged)], check=True, timeout=300)
                     except subprocess.CalledProcessError as e:
                         raise SystemExit(f"ffmpeg mux failed (exit {e.returncode})")

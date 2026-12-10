@@ -43,8 +43,13 @@ def samples(spec, mode, start, duration, clock):
             limit = 96 if mode == "overview" else 40
             if not 1 <= n <= limit:
                 raise ValueError(f"range count must be 1-{limit}, got {n}")
-            if a is None or b is None or not start <= a < b <= stop:
+            if a is None or b is None or not start <= a < b:
                 raise ValueError(f"range {item!r} must increase inside {clock} seconds {seconds(start)}-{seconds(stop)}")
+            if b > stop:
+                if a < stop and b <= stop + 1.0:
+                    b = stop
+                else:
+                    raise ValueError(f"range {item!r} must increase inside {clock} seconds {seconds(start)}-{seconds(stop)}")
             times.extend(a + (b - a) * (i + 0.5) / n for i in range(n))
         else:
             t = heard_second(item)
@@ -385,20 +390,21 @@ def pair_with_reference(ours, reference, dest):
 
 
 def rule_grid(frame, step, crop):
-    """The frame cut to crop (x0, y0, x1, y1 in its pixels) with a line every step px, each labelled with its own pixel."""
+    """The frame cut to crop (x0, y0, x1, y1 in its pixels) with an optional line every step px, each labelled with its own pixel."""
     from PIL import Image, ImageDraw, ImageFont
     x0, y0, x1, y1 = crop
     with Image.open(frame) as opened:
         picture = opened.convert("RGB").crop((x0, y0, x1, y1))
-    draw = ImageDraw.Draw(picture, "RGBA")
-    font = load_caption_font(ImageFont, 12)
-    for x in range(-(-x0 // step) * step, x1, step):
-        draw.line([(x - x0, 0), (x - x0, y1 - y0)], fill=(255, 255, 255, 170))
-        draw.text((x - x0 + 2, 1), str(x), fill=(255, 255, 0), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
-    for y in range(-(-y0 // step) * step, y1, step):
-        draw.line([(0, y - y0), (x1 - x0, y - y0)], fill=(255, 255, 255, 170))
-        if y - y0 >= 14:
-            draw.text((2, y - y0 + 1), str(y), fill=(255, 255, 0), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+    if step is not None:
+        draw = ImageDraw.Draw(picture, "RGBA")
+        font = load_caption_font(ImageFont, 12)
+        for x in range(-(-x0 // step) * step, x1, step):
+            draw.line([(x - x0, 0), (x - x0, y1 - y0)], fill=(255, 255, 255, 170))
+            draw.text((x - x0 + 2, 1), str(x), fill=(255, 255, 0), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+        for y in range(-(-y0 // step) * step, y1, step):
+            draw.line([(0, y - y0), (x1 - x0, y - y0)], fill=(255, 255, 255, 170))
+            if y - y0 >= 14:
+                draw.text((2, y - y0 + 1), str(y), fill=(255, 255, 0), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
     picture.save(frame, quality=92)
 
 
@@ -441,7 +447,8 @@ def review(video, mode, spec, start, first, stop, origin, stream, render_context
         entry["commands"] = {"frames": {
             "argv": ["bun", "run", "sheet", str(Path(video).resolve()), "frames", seconds(t), "--start", seconds(start),
                      *(["--vs", str(Path(vs).resolve())] if vs else []),
-                     *(["--grid", str(grid["step"]), "--crop", ",".join(map(str, grid["crop"]))] if grid else [])],
+                     *(["--grid", str(grid["step"])] if grid and grid["step"] is not None else []),
+                     *(["--crop", ",".join(map(str, grid["crop"]))] if grid and grid["crop"] is not None else [])],
         }}
         if t < at_end:
             entry["commands"]["at"] = {"argv": ["bun", "run", "at", seconds(t)]}
@@ -450,7 +457,10 @@ def review(video, mode, spec, start, first, stop, origin, stream, render_context
         else:
             entry["frame"] = str(out / f"frame_{i:03d}.jpg")
             if grid:
-                entry["grid"] = grid
+                if grid["step"] is not None:
+                    entry["grid"] = grid
+                else:
+                    entry["crop"] = grid["crop"]
             if vs:
                 entry["vs"] = str(out / f"vs_{i:03d}.jpg")
         data["entries"].append(entry)

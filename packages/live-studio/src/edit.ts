@@ -2,7 +2,7 @@
 
 import { warp } from "./warp.mjs";
 
-export const EDIT = {};
+export const EDIT: Record<string, any> = {};
 export const setEdit = (d) => {
   for (const k of Object.keys(EDIT)) delete EDIT[k];
   Object.assign(EDIT, d);

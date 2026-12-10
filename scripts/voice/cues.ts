@@ -351,6 +351,7 @@ function captionsToTextTimeline(
     const item: Record<string, unknown> = {
       kind: "text",
       preset: DEFAULT_TEXT_PRESET,
+      gen: "voice-cues",
       from: s,
       to: e,
       text,

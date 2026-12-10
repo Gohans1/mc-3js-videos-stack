@@ -170,6 +170,41 @@ export const contractFiles = (project) => {
   return Object.fromEntries(files);
 };
 
+export const smallVideoFfmpegArgs = (source, output) => [
+  "-y",
+  "-v",
+  "error",
+  "-i",
+  source,
+  "-vf",
+  "scale=w='if(gte(iw,ih),-2,trunc(min(540,iw)/2)*2)':h='if(gte(iw,ih),trunc(min(540,ih)/2)*2,-2)'",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "veryfast",
+  "-crf",
+  "25",
+  "-maxrate",
+  "1000k",
+  "-bufsize",
+  "2000k",
+  "-profile:v",
+  "main",
+  "-pix_fmt",
+  "yuv420p",
+  "-c:a",
+  "aac",
+  "-aac_pns",
+  "disable",
+  "-b:a",
+  "96k",
+  "-ac",
+  "2",
+  "-movflags",
+  "+faststart",
+  output,
+];
+
 export const openFilm = (projectDir, { send, activity }) => {
   const PROJECT = resolve(projectDir);
   const SRC = join(PROJECT, "src");
@@ -453,42 +488,10 @@ export const openFilm = (projectDir, { send, activity }) => {
     const fresh = VIDEO_SMALL + ".new.mp4";
     return (smallVideoing ??= new Promise((done) => {
       mkdirSync(WORK, { recursive: true });
-      const proc = spawn(
-        "ffmpeg",
-        [
-          "-y",
-          "-v",
-          "error",
-          "-i",
-          source,
-          "-vf",
-          "scale=w='if(gte(iw,ih),-2,trunc(min(540,iw)/2)*2)':h='if(gte(iw,ih),trunc(min(540,ih)/2)*2,-2)'",
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-crf",
-          "25",
-          "-maxrate",
-          "1000k",
-          "-bufsize",
-          "2000k",
-          "-profile:v",
-          "main",
-          "-pix_fmt",
-          "yuv420p",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "96k",
-          "-ac",
-          "2",
-          "-movflags",
-          "+faststart",
-          fresh,
-        ],
-        { stdio: "inherit", windowsHide: true },
-      );
+      const proc = spawn("ffmpeg", smallVideoFfmpegArgs(source, fresh), {
+        stdio: "inherit",
+        windowsHide: true,
+      });
       let settled = false;
       const finish = (ok) => {
         if (settled) return;

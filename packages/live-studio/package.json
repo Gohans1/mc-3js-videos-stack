@@ -5,6 +5,7 @@
   "exports": {
     "./edit": "./src/edit.ts",
     "./lips": "./src/lips.ts",
+    "./beats": "./src/beats.ts",
     "./lab": "./render/lab.ts",
     "./targets": "./render/target.ts",
     "./src/live.mjs": "./src/live.mjs",

@@ -306,8 +306,8 @@ describe("syncVoiceCatalog & openVoiceLibrary", () => {
     });
     const sample = [
       v({
-        id: "v_seff",
-        name: "Seff Echo",
+        id: "v_narrator",
+        name: "Test Narrator",
         useCase: "narrative_story",
         usage1y: 90000,
         clones: 100,
@@ -350,7 +350,7 @@ describe("syncVoiceCatalog & openVoiceLibrary", () => {
         addedAt: 1760000000,
       }),
     ];
-    const favorites = [voiceStarId("v_clara"), voiceStarId("v_seff")];
+    const favorites = [voiceStarId("v_clara"), voiceStarId("v_narrator")];
     const sorts = ["usage1y", "trending", "clones", "newest", "name"];
     const leaves = [ALL, "fav", "narrative_story", "conversational", "other"];
     for (const { filters, query } of [
@@ -358,7 +358,7 @@ describe("syncVoiceCatalog & openVoiceLibrary", () => {
       { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all" }, query: "" },
       { filters: { ...DEFAULT_VOICE_FILTERS, v4Mode: "all", gender: "male" }, query: "narr" },
       { filters: DEFAULT_VOICE_FILTERS, query: "clar brit" },
-      { filters: DEFAULT_VOICE_FILTERS, query: "v_seff" },
+      { filters: DEFAULT_VOICE_FILTERS, query: "v_narrator" },
       { filters: DEFAULT_VOICE_FILTERS, query: "zzzz_nomatch" },
     ]) {
       const index = buildVoiceUseCaseIndex(sample, filters, query);

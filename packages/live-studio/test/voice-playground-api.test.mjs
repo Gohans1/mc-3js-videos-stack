@@ -88,7 +88,7 @@ const makeHarness = (opts = {}) => {
     mkdirSync(join(dir, sub), { recursive: true });
   json(join(dir, "src/edit.json"), {
     voice: { lines: [], edits: {}, warp: [] },
-    takes: [{ id: "01", t: 1.5, voice: "ZaZosYpkIGmSqOwAlfnk", text: "[low] Take one." }],
+    takes: [{ id: "01", t: 1.5, voice: "TestNarrator00000001", text: "[low] Take one." }],
     beats: {},
   });
   const cacheFile = join(dir, "shared-en.json");
@@ -559,7 +559,7 @@ describe("GenVoice Voice Playground API security & hardening", () => {
           historyFetchCount++;
           await Promise.resolve();
           return completed("remote_hist_1", "https://cdn.example/remote.mp3", {
-            voice_id: "ZaZosYpkIGmSqOwAlfnk",
+            voice_id: "TestNarrator00000001",
             model_id: "eleven_v4",
             text: "Remote clip",
           });

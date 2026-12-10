@@ -200,7 +200,24 @@ interface EditDoc {
   [k: string]: unknown;
 }
 
-const loadAndValidateInputs = (root: string, forceClips = false) => {
+const parseGapArg = (args: readonly string[]): number | undefined => {
+  let gap: number | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a !== "--gap" && !a.startsWith("--gap=")) continue;
+    const raw = a.startsWith("--gap=") ? a.slice(6) : args[++i];
+    const n = Number(raw);
+    if (raw === undefined || raw === "" || !Number.isFinite(n) || n < 0) {
+      throw new Error(
+        `--gap takes a non-negative number of seconds, got ${JSON.stringify(raw ?? "")}`,
+      );
+    }
+    gap = n;
+  }
+  return gap;
+};
+
+const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) => {
   const editPath = join(root, "src/edit.json");
   assertInsideFilm(root, editPath, "src/edit.json");
   const rawEdit = jsonFile(editPath, root);
@@ -316,7 +333,10 @@ const loadAndValidateInputs = (root: string, forceClips = false) => {
   const mouthMapPath = join(root, MOUTH_MAP);
   assertInsideFilm(root, mouthMapPath, "Mouth map path");
 
-  const placed = planVoicePlacements(root, { strict: true });
+  const placed = planVoicePlacements(root, {
+    strict: true,
+    ...(gap !== undefined ? { gap } : {}),
+  });
   const sortedPlaced = [...placed].sort(
     (a, b) => a.start - b.start || a.spokenStart - b.spokenStart,
   );
@@ -349,10 +369,14 @@ const loadAndValidateInputs = (root: string, forceClips = false) => {
   };
 };
 
-export const runAssemble = async (opts: { cwd?: string; args?: string[] } = {}) => {
+export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: number } = {}) => {
   const root = resolve(opts.cwd ?? process.cwd());
   const args = opts.args ?? process.argv.slice(2);
   const forceClips = args.includes("--clips");
+  const gap = opts.gap ?? parseGapArg(args);
+  if (gap !== undefined && (!Number.isFinite(gap) || gap < 0)) {
+    throw new Error(`--gap takes a non-negative number of seconds, got ${String(gap)}`);
+  }
 
   const {
     editPath,
@@ -364,7 +388,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[] } = {}) 
     mouthMapPath,
     placed,
     choicesOff,
-  } = loadAndValidateInputs(root, forceClips);
+  } = loadAndValidateInputs(root, forceClips, gap);
   const priorMap = (() => {
     try {
       return JSON.parse(readFileSync(voiceMapPath, "utf8"));
@@ -536,6 +560,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[] } = {}) 
           };
         });
         audio.sfx = [...bricks, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)];
+        if (placed.length > 0 && audio.voice === false) audio.voice = true;
         await writeAtomicText(audioPath, compactJson(audio) + "\n");
         bricksWritten = bricks.length;
       } else if (layout === previous) {
@@ -544,6 +569,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[] } = {}) 
           const remapped = retargetBrick(c, layout, placed);
           return remapped ? [remapped] : [];
         });
+        if (placed.length > 0 && audio.voice === false) audio.voice = true;
         await writeAtomicText(audioPath, compactJson(audio) + "\n");
       } else if (repairedTracks) {
         await writeAtomicText(audioPath, compactJson(audio) + "\n");
@@ -558,13 +584,14 @@ const HELP = `Lays the narration takes (voice/takes/<id>.mp3|wav with <file>.wor
 lines in src/edit.json voice.lines, renders/live/voice_map.json and one draggable Phrase Brick per take in
 src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
-  --clips   rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
+  --clips       rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
+  --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
 Next: bun run voice:cues for the heard second of every line, word and gap.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  cliArgs(HELP, ["--clips"], 0);
+  cliArgs(HELP, ["--clips", "--gap SEC"], 0);
   envTypos(["LIVE_PROJECT"]);
   const film = needFilm(process.env.LIVE_PROJECT);
   const ended = await startJob(film, "voice:assemble", {

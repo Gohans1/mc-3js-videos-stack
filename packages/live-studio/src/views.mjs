@@ -17,8 +17,12 @@ const validateEntry = (name, cam, seen, label) => {
   }
   seen.add(key);
   if (!Array.isArray(cam) || (cam.length !== 7 && cam.length !== 8)) {
+    const sepHint =
+      Array.isArray(cam) && cam.length > 8
+        ? '; separate multiple views with ";", e.g. "a:...,fov;b:...,fov"'
+        : "";
     throw new Error(
-      `view ${JSON.stringify(name)} takes 7 or 8 numbers px,py,pz,lx,ly,lz,fov[,roll], got ${Array.isArray(cam) ? cam.length : typeof cam}`,
+      `view ${JSON.stringify(name)} takes 7 or 8 numbers px,py,pz,lx,ly,lz,fov[,roll], got ${Array.isArray(cam) ? cam.length : typeof cam}${sepHint}`,
     );
   }
   for (let i = 0; i < cam.length; i++) {

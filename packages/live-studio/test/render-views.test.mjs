@@ -136,6 +136,14 @@ test("parseViews parses inline specs and @json object/array files and enforces v
     () => parseViews("corner:0,0,5,0,0,0,50;Corner:1,0,5,0,0,0,40", dir),
     /duplicate view name/i,
   );
+  assert.throws(
+    () => parseViews("a:0,0,5,0,0,0,50|b:1,0,5,0,0,0,50", dir),
+    /got 13; separate multiple views with ";"/,
+  );
+  assert.throws(
+    () => parseViews("corner:0,0,5,0,0,0", dir),
+    (err) => err.message.endsWith("got 6"),
+  );
 
   assert.throws(() => parseViews("@", dir), /JSON file path/);
   assert.throws(() => parseViews("@nope.json", dir), /file not found: nope\.json/);

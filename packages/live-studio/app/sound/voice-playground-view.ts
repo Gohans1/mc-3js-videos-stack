@@ -233,8 +233,8 @@ export const DEFAULT_COMPOSER_DRAFT: ComposerDraft = {
   mode: "tts",
   title: "",
   text: "[hushed] Look closely at what changes [short pause] when you shift the delivery.",
-  voiceId: "ZaZosYpkIGmSqOwAlfnk",
-  voiceName: "Seff Echo",
+  voiceId: "",
+  voiceName: "",
   modelId: "eleven_v4",
   languageCode: "",
   stability: 0.5,
@@ -279,8 +279,8 @@ export const DEFAULT_COMPOSER_DRAFT: ComposerDraft = {
     {
       id: "sp_alex",
       name: "Alex",
-      voiceId: "ZaZosYpkIGmSqOwAlfnk",
-      voiceName: "Seff Echo",
+      voiceId: "",
+      voiceName: "",
       modelId: "eleven_v4",
       languageCode: "",
       stability: 0.5,
@@ -292,8 +292,8 @@ export const DEFAULT_COMPOSER_DRAFT: ComposerDraft = {
     {
       id: "sp_riley",
       name: "Riley",
-      voiceId: "99Hm6N8psCBzc1JwEVR2",
-      voiceName: "Riley",
+      voiceId: "",
+      voiceName: "",
       modelId: "eleven_v4",
       languageCode: "",
       stability: 0.5,
@@ -329,9 +329,7 @@ export function templateToComposerDraft(template: PlaygroundTemplate): ComposerD
         ? raw.voiceId
         : raw.connection === "google"
           ? "Kore"
-          : raw.connection !== "elevenlabs" && provider === "elevenlabs"
-            ? DEFAULT_COMPOSER_DRAFT.voiceId
-            : "";
+          : "";
   return {
     ...structuredClone(DEFAULT_COMPOSER_DRAFT),
     ...raw,
@@ -348,9 +346,7 @@ export function templateToComposerDraft(template: PlaygroundTemplate): ComposerD
         ? raw.dubbing.voiceName
         : typeof raw.voiceName === "string" && raw.voiceName
           ? raw.voiceName
-          : voiceId === DEFAULT_COMPOSER_DRAFT.voiceId
-            ? DEFAULT_COMPOSER_DRAFT.voiceName
-            : voiceId,
+          : voiceId,
     languageCode:
       raw.mode === "dubbing"
         ? (raw.dubbing?.targetLanguage ?? "vi")
@@ -692,7 +688,7 @@ export const buildUnifiedEntries = (
       continue;
     }
     const parsed = parseTakeScript(take.text || "");
-    const vId = take.voice || "ZaZosYpkIGmSqOwAlfnk";
+    const vId = take.voice || "";
     const spoken = parsed.spoken || take.text || "";
     const voiceSettings: PlaygroundVoiceSettings = {
       ...(typeof take.stability === "number" ? { stability: take.stability } : { stability: 0.5 }),
@@ -980,7 +976,7 @@ export const composeFilmTakeRemixPreset = (
         provider: providerForModel(take.model),
         title: `Take ${take.id} remix`,
         text: take.text,
-        voiceId: take.voice || "ZaZosYpkIGmSqOwAlfnk",
+        voiceId: take.voice || "",
         voiceName: voiceActorTitle(take.voice),
         modelId: take.model || "eleven_v4",
         languageCode: languageForProvider(

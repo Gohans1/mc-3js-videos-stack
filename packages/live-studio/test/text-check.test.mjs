@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { measure, summary, verdict } from "../checks/text.mjs";
-import { isRead, pxOf } from "../src/readable.mjs";
+import { isRead, pxOf, readFaults } from "../src/readable.mjs";
 
 const W = 200,
   H = 100;
@@ -90,14 +90,21 @@ test("thin dark strokes stay readable over white sky when strokePx tightens halo
     paint(withText, x, 40, x + 2, 60, [255, 255, 255]);
   }
   const wideHalo = measure(withText, without, W, H, WHITE, 60, 0);
-  assert.ok(wideHalo && wideHalo.contrast < 4.5, `expected wide halo < 4.5, got ${wideHalo?.contrast}`);
+  assert.ok(
+    wideHalo && wideHalo.contrast < 4.5,
+    `expected wide halo < 4.5, got ${wideHalo?.contrast}`,
+  );
   const thinStroked = measure(withText, without, W, H, WHITE, 60, 4);
-  assert.ok(thinStroked && thinStroked.contrast > 4.5, `expected > 4.5, got ${thinStroked?.contrast}`);
+  assert.ok(
+    thinStroked && thinStroked.contrast > 4.5,
+    `expected > 4.5, got ${thinStroked?.contrast}`,
+  );
 
   const lowCaption = { box: [0.25, 0.76, 0.75, 0.805], contrast: 12 };
-  assert.deepEqual(verdict({ i: 0, text: "it was strange", at: 1, px: 75 }, lowCaption, "9:16").faults, [
-    "OUTSIDE",
-  ]);
+  assert.deepEqual(
+    verdict({ i: 0, text: "it was strange", at: 1, px: 75 }, lowCaption, "9:16").faults,
+    ["OUTSIDE"],
+  );
   assert.deepEqual(
     verdict(
       { i: 0, text: "it was strange", at: 1, px: 75, safeArea: { bottom: 0.18 } },
@@ -107,10 +114,31 @@ test("thin dark strokes stay readable over white sky when strokePx tightens halo
     [],
   );
   assert.deepEqual(
-    verdict({ i: 0, text: "edge", at: 1, px: 75, safeArea: false }, { box: [0.01, 0.85, 0.99, 0.95], contrast: 12 }, "9:16")
-      .faults,
+    verdict(
+      { i: 0, text: "edge", at: 1, px: 75, safeArea: false },
+      { box: [0.01, 0.85, 0.99, 0.95], contrast: 12 },
+      "9:16",
+    ).faults,
     [],
   );
   assert.equal(pxOf({ kind: "text", preset: "zack-d-films", from: 0, to: 1, text: "hi" }), 75);
   assert.equal(isRead({ preset: "zack-d-films", from: 0, to: 1, text: "hi" }, undefined), true);
+});
+
+test("a caption cut to the spoken words is not held to the reading pace, a hand-written line still is", () => {
+  const line = { text: "If someone follows", from: 1, to: 1.3, size: 60 };
+  assert.match(readFaults(line, line, "9:16").join(" "), /a reader needs/);
+  assert.match(readFaults({ ...line, highlight: [] }, line, "9:16").join(" "), /a reader needs/);
+  assert.doesNotMatch(
+    readFaults({ ...line, gen: "beats" }, line, "9:16").join(" "),
+    /a reader needs/,
+  );
+  assert.doesNotMatch(
+    readFaults({ ...line, gen: "voice-cues" }, line, "9:16").join(" "),
+    /a reader needs/,
+  );
+  assert.doesNotMatch(
+    readFaults({ ...line, highlight: [[1, 0], [1.1, 1], [1.2, 2]] }, line, "9:16").join(" "),
+    /a reader needs/,
+  );
 });

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as THREE from "three";
 
-import { findPops, findSlides, report } from "../checks/pops.mjs";
+import { findPops, findSlides, isDistalBone, pickSupportHit, report } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { post } from "./lab";
 import { inside, pairOf } from "./target";
@@ -72,8 +72,11 @@ const supportSampler = (scene) => {
       if (!candidates.length) return null;
       ray.ray.origin.copy(sole);
       ray.ray.origin.y += SOLE_CLEARANCE;
+      const validHits = [];
+      let minDist = Infinity;
       for (const hit of ray.intersectObjects(candidates, false)) {
-        const { object, face, instanceId, batchId, point } = hit;
+        if (hit.distance > minDist + 1e-4) break;
+        const { object, face, instanceId, batchId, point, distance } = hit;
         const itemId = instanceId ?? batchId;
         const material = Array.isArray(object.material)
           ? object.material[face?.materialIndex]
@@ -92,14 +95,19 @@ const supportSampler = (scene) => {
         }
         normal.copy(face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(matrix));
         if (normal.y <= 0.45) continue;
-        return {
+        if (distance < minDist) minDist = distance;
+        validHits.push({
+          distance,
           id: itemId === undefined ? object.uuid : `${object.uuid}:${itemId}`,
           position: position.copy(point).applyMatrix4(local.copy(matrix).invert()).toArray(),
           scale: scale.setFromMatrixScale(matrix).toArray(),
           height: sole.y - point.y,
-        };
+        });
       }
-      return null;
+      const best = pickSupportHit(validHits);
+      return best
+        ? { id: best.id, position: best.position, scale: best.scale, height: best.height }
+        : null;
     },
   };
 };
@@ -177,14 +185,15 @@ export const popsCheck =
         if (o.isBone) {
           o.getWorldPosition(wp);
           const seen = inView(wp);
-          sample(
-            `${o.uuid}|turn`,
-            () => ({ owner: ownerOf(o), part: o.name || "bone", kind: "turn" }),
-            i,
-            t,
-            o.quaternion.toArray(),
-            seen,
-          );
+          if (!isDistalBone(o.name))
+            sample(
+              `${o.uuid}|turn`,
+              () => ({ owner: ownerOf(o), part: o.name || "bone", kind: "turn" }),
+              i,
+              t,
+              o.quaternion.toArray(),
+              seen,
+            );
           if (!o.parent?.isBone)
             sample(
               `${o.uuid}|move`,

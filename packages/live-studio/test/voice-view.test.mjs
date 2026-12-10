@@ -38,7 +38,7 @@ const TAKES = [
     id: "03",
     t: 13.2,
     text: "[slow, steady] Bolted to the floor... a steel desk. [whispering] One chair.",
-    voice: "ZaZosYpkIGmSqOwAlfnk",
+    voice: "TestNarrator00000001",
     file: "03.mp3",
     seconds: 3.7,
     words: 10,
@@ -378,10 +378,10 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       ...extra,
     });
     const radioTakes = [
-      tk("00_hook", "[whispering] Nobody ever leaves.", 1.1, 3, { voice: "ev2kMR9ZJZZsemuogS5u" }),
+      tk("00_hook", "[whispering] Nobody ever leaves.", 1.1, 3, { voice: "TestNarrator00000002" }),
       tk("01", "[low, quiet, waking up] He opens his eyes.", 1.12, 4, { tries: ["01_1.mp3"] }),
       tk("02", "[uneasy, hushed] Bare concrete... on every side.", 2.05, 5, {
-        voice: "tZssYepgGaQmegsMEXjK",
+        voice: "no52gq1ZwK7Lmejv1EHz",
       }),
     ];
     const twoLineBase = VOICE_BASE.slice(0, 2);
@@ -404,6 +404,6 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       radioTakes,
     );
     assert.equal(summary02.matches[0]?.id, "02");
-    assert.equal(summary02.matches[0]?.voiceTitle, "True");
+    assert.equal(summary02.matches[0]?.voiceTitle, "Clara");
   });
 });

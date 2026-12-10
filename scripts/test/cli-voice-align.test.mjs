@@ -35,7 +35,8 @@ afterEach(() => {
 const makeWavBuffer = (seconds = 0.5, rate = 16000) => {
   const n = Math.max(0, Math.round(seconds * rate));
   const data = Buffer.alloc(n * 2);
-  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 160 * i) / rate) * 10000), i * 2);
+  for (let i = 0; i < n; i++)
+    data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 160 * i) / rate) * 10000), i * 2);
   const h = Buffer.alloc(44);
   h.write("RIFF", 0);
   h.writeUInt32LE(36 + data.length, 4);
@@ -54,72 +55,79 @@ const makeWavBuffer = (seconds = 0.5, rate = 16000) => {
 };
 
 const makeFakePythonEnv = (mode = "normal") => {
-  const pyDir = makeTemp("whisperx-stub-");
+  const pyDir = makeTemp("asr-stub-");
   const traceFile = join(pyDir, "trace.jsonl");
   writeFileSync(
     join(pyDir, "torch.py"),
-    `import os
+    `import contextlib, os
 if os.environ.get("FAKE_FAIL_ON_IMPORT") == "1": raise RuntimeError("no torch")
-def cuda_available(): return False
+float16, float32 = "float16", "float32"
 class _Cuda:
     @staticmethod
     def is_available(): return False
 cuda = _Cuda()
+def inference_mode(): return contextlib.nullcontext()
 `,
   );
   writeFileSync(
-    join(pyDir, "whisperx.py"),
-    `import json, os, wave, numpy as np
-if os.environ.get("FAKE_FAIL_ON_IMPORT") == "1": raise RuntimeError("no whisperx")
+    join(pyDir, "transformers.py"),
+    `import json, os
+if os.environ.get("FAKE_FAIL_ON_IMPORT") == "1": raise RuntimeError("no transformers")
 TRACE = os.environ.get("FAKE_TRACE_FILE", "")
-MODE = os.environ.get("FAKE_WHISPERX_MODE", "normal")
+MODE = os.environ.get("FAKE_ASR_MODE", "normal")
 def _log(ev):
     if TRACE:
         with open(TRACE, "a", encoding="utf-8") as fh: fh.write(json.dumps(ev, ensure_ascii=False) + "\\n")
-class _Model:
-    def __init__(self, arch, device, compute_type=None, language=None): pass
-    def transcribe(self, audio, batch_size=8, language=None):
-        _log({"op": "transcribe", "language": language})
+class _Inputs(dict):
+    def to(self, device, dtype=None): return self
+class _Generated:
+    sequences = [[1]]
+    alignment_logits = None
+CHUNKS = {
+    "normal": [{"text": "hello", "timestamp": (0.05, 0.22)}, {"text": "world.", "timestamp": (0.24, 0.44)}],
+    "silent": [],
+    "unicode": [{"text": "Xin", "timestamp": (0.05, 0.14)}, {"text": "chào", "timestamp": (0.14, 0.24)}, {"text": "“thế", "timestamp": (0.24, 0.30)}, {"text": "giới”", "timestamp": (0.30, 0.36)}, {"text": "100%", "timestamp": (0.40, 0.45)}],
+}
+class AutoProcessor:
+    @classmethod
+    def from_pretrained(cls, model_id, **kwargs): return cls()
+    def apply_transcription_request(self, audio, language):
+        _log({"op": "transcribe", "language": language, "samples": len(audio)})
         if MODE == "fail_on_second":
             n = sum(1 for l in open(TRACE, encoding="utf-8") if l.strip() and json.loads(l).get("op") == "transcribe")
             if n >= 2: raise RuntimeError("simulated CUDA out of memory on take 2")
-        if MODE == "silent": return {"segments": []}
-        if MODE == "unicode": return {"segments": [{"start": 0.05, "end": 0.45, "text": "Xin chào “thế giới” — 100%"}]}
-        return {"segments": [{"start": 0.05, "end": 0.45, "text": "hello world"}]}
-def load_model(arch, device, compute_type=None, language=None):
-    _log({"op": "load_model"})
-    if MODE == "exit0_noop": os._exit(0)
-    return _Model(arch, device, compute_type, language)
-def load_align_model(language_code="en", device="cpu"):
-    _log({"op": "load_align_model", "language_code": language_code})
-    return {"lang": language_code}, {"lang": language_code}
-def load_audio(path):
-    _log({"op": "load_audio", "path": path})
-    if MODE == "empty_audio": return np.array([], dtype=np.float32)
-    if MODE == "nan_audio": return np.full(1600, np.nan, dtype=np.float32)
-    with wave.open(path, "rb") as w: raw = w.readframes(w.getnframes())
-    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0 if raw else np.array([], dtype=np.float32)
-def align(segments, align_model, meta, audio, device):
-    _log({"op": "align", "lang": meta.get("lang")})
-    if MODE == "silent": return {"segments": []}
-    if MODE == "nan_words":
-        return {"segments": [{"start": 0.05, "end": 0.45, "text": "In 2026 now", "words": [
-            {"word": "In", "start": 0.05, "end": 0.14},
-            {"word": "2026", "start": float("nan"), "end": None},
-            {"word": "now", "start": 0.30, "end": 0.45},
-        ]}]}
-    if MODE == "backtrack_empty_words": return {"segments": [{"start": 0.1, "end": 0.4, "text": "2026 fast", "words": []}]}
-    if MODE == "unicode":
-        return {"segments": [{"start": 0.05, "end": 0.45, "text": "Xin chào “thế giới” — 100%", "words": [
-            {"word": "Xin", "start": 0.05, "end": 0.14}, {"word": "chào", "start": 0.14, "end": 0.24},
-            {"word": "“thế giới”", "start": 0.24, "end": 0.36}, {"word": "—", "start": 0.36, "end": 0.40}, {"word": "100%", "start": 0.40, "end": 0.45},
-        ]}]}
-    return {"segments": [{"start": 0.05, "end": 0.45, "text": "hello world", "words": [{"word": "hello", "start": 0.05, "end": 0.22}, {"word": "world", "start": 0.24, "end": 0.44}]}]}
+        return _Inputs(attention_mask=None, audio_chunk_index=[(0, 0)])
+    def decode(self, sequences, skip_special_tokens=True): return ["stub"]
+    def align_word_timestamps(self, texts, logits, attention_mask, language, audio_chunk_index):
+        if MODE == "unaligned":
+            return [{"text": "stub", "chunks": CHUNKS["normal"], "unaligned_words": [{"text": "again", "index": 2}], "alignment_error": "chunk 1 has too few frames for its labels"}]
+        return [{"text": "stub", "chunks": CHUNKS.get(MODE, CHUNKS["normal"]), "unaligned_words": [], "alignment_error": None}]
+class AutoModelForSpeechSeq2Seq:
+    device, dtype = "cpu", "float32"
+    @classmethod
+    def from_pretrained(cls, model_id, **kwargs):
+        _log({"op": "load_model"})
+        if MODE == "exit0_noop": os._exit(0)
+        return cls()
+    def eval(self): return self
+    def generate(self, **kwargs): return _Generated()
 `,
   );
   return {
-    env: { PYTHONPATH: pyDir, FAKE_TRACE_FILE: traceFile, FAKE_WHISPERX_MODE: mode, WHISPERX_PYTHON: PYTHON, WHISPER_DEVICE: "cpu", WHISPER_COMPUTE_TYPE: "int8" },
-    readTrace: () => (existsSync(traceFile) ? readFileSync(traceFile, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []),
+    env: {
+      PYTHONPATH: pyDir,
+      FAKE_TRACE_FILE: traceFile,
+      FAKE_ASR_MODE: mode,
+      ASR_PYTHON: PYTHON,
+      ASR_DEVICE: "cpu",
+    },
+    readTrace: () =>
+      existsSync(traceFile)
+        ? readFileSync(traceFile, "utf8")
+            .split(/\r?\n/)
+            .filter(Boolean)
+            .map((l) => JSON.parse(l))
+        : [],
   };
 };
 
@@ -133,17 +141,28 @@ const makeFilm = (takes = [], opts = {}) => {
 };
 
 const runAlignCli = (cwd, args = [], extraEnv = {}) =>
-  spawnSync(process.execPath, [ALIGN_TS, ...args], { cwd, env: { ...process.env, LIVE_PROJECT: cwd, ...extraEnv }, encoding: "utf8" });
+  spawnSync(process.execPath, [ALIGN_TS, ...args], {
+    cwd,
+    env: { ...process.env, LIVE_PROJECT: cwd, ...extraEnv },
+    encoding: "utf8",
+  });
 
 const runWordsPy = (cwd, args = [], extraEnv = {}) =>
-  spawnSync(PYTHON, [WORDS_PY, ...args], { cwd, env: { ...process.env, ...extraEnv }, encoding: "utf8" });
+  spawnSync(PYTHON, [WORDS_PY, ...args], {
+    cwd,
+    env: { ...process.env, ...extraEnv },
+    encoding: "utf8",
+  });
 
 describe("voice:align preflight, confinement, and caching", () => {
-  test("rejects bad edit docs, traversal take IDs, symlinked voice/takes or .words.json, unknown IDs, and bad WHISPERX_PYTHON", () => {
+  test("rejects bad edit docs, traversal take IDs, symlinked voice/takes or .words.json, unknown IDs, and bad ASR_PYTHON", () => {
     const film = makeFilm([], { skipEditJson: true });
     writeFileSync(join(film, "src/edit.json"), "{ broken");
     expect(runAlignCli(film).status).toBe(1);
-    writeFileSync(join(film, "src/edit.json"), JSON.stringify({ takes: [{ id: "../escape", text: "hi" }] }));
+    writeFileSync(
+      join(film, "src/edit.json"),
+      JSON.stringify({ takes: [{ id: "../escape", text: "hi" }] }),
+    );
     expect(runAlignCli(film).stderr).toContain("Invalid take id");
 
     const outside = makeTemp("outside-");
@@ -160,7 +179,7 @@ describe("voice:align preflight, confinement, and caching", () => {
     const stub = makeFakePythonEnv();
     expect(runAlignCli(symWords, ["99"], stub.env).status).toBe(2);
     expect(stub.readTrace()).toHaveLength(0);
-    expect(runAlignCli(symWords, [], { WHISPERX_PYTHON: join(symWords, "missing.exe") }).status).toBe(1);
+    expect(runAlignCli(symWords, [], { ASR_PYTHON: join(symWords, "missing.exe") }).status).toBe(1);
   });
 
   test("skips fresh alignments, re-aligns stale/corrupt/empty outputs, deduplicates IDs, and auto-detects Vietnamese", () => {
@@ -172,13 +191,21 @@ describe("voice:align preflight, confinement, and caching", () => {
     const [a1, a2, a3] = ["01", "02", "03"].map((id) => join(film, `voice/takes/${id}.wav`));
     for (const a of [a1, a2, a3]) writeFileSync(a, makeWavBuffer());
     writeFileSync(`${a2}.words.json`, "{ broken");
-    writeFileSync(`${a3}.words.json`, `\uFEFF${JSON.stringify({ text: "fresh", dur: 0.5, pitch_p10_p90_st: [0, 0], words: [{ w: "fresh", s: 0.1, e: 0.3 }] })}`, "utf8");
+    writeFileSync(
+      `${a3}.words.json`,
+      `\uFEFF${JSON.stringify({ text: "fresh", dur: 0.5, pitch_p10_p90_st: [0, 0], words: [{ w: "fresh", s: 0.1, e: 0.3 }] })}`,
+      "utf8",
+    );
     utimesSync(`${a1}`, new Date("2025-06-01T00:00:00Z"), new Date("2025-06-01T00:00:00Z"));
     utimesSync(a3, new Date("2025-01-01T00:00:00Z"), new Date("2025-01-01T00:00:00Z"));
-    utimesSync(`${a3}.words.json`, new Date("2025-01-02T00:00:00Z"), new Date("2025-01-02T00:00:00Z"));
+    utimesSync(
+      `${a3}.words.json`,
+      new Date("2025-01-02T00:00:00Z"),
+      new Date("2025-01-02T00:00:00Z"),
+    );
 
     const stub = makeFakePythonEnv();
-    const res = runAlignCli(film, [], { ...stub.env, WHISPERX_PYTHON: "python" });
+    const res = runAlignCli(film, [], { ...stub.env, ASR_PYTHON: "python" });
     expect(res.status).toBe(0);
     const transcribes = stub.readTrace().filter((e) => e.op === "transcribe");
     expect(transcribes.map((e) => e.language)).toEqual(["vi", "en"]);
@@ -186,7 +213,10 @@ describe("voice:align preflight, confinement, and caching", () => {
   });
 
   test("keeps partial progress on failure, resumes remaining takes, and logs studio job lifecycle", async () => {
-    const film = makeFilm([{ id: "01", text: "first" }, { id: "02", text: "second" }]);
+    const film = makeFilm([
+      { id: "01", text: "first" },
+      { id: "02", text: "second" },
+    ]);
     const [a1, a2] = ["01", "02"].map((id) => join(film, `voice/takes/${id}.wav`));
     writeFileSync(a1, makeWavBuffer());
     writeFileSync(a2, makeWavBuffer());
@@ -202,7 +232,10 @@ describe("voice:align preflight, confinement, and caching", () => {
     await new Promise((r) => srv.listen(0, "127.0.0.1", r));
     try {
       mkdirSync(join(film, "renders/live"), { recursive: true });
-      writeFileSync(join(film, "renders/live/studio.json"), JSON.stringify({ port: srv.address().port }));
+      writeFileSync(
+        join(film, "renders/live/studio.json"),
+        JSON.stringify({ port: srv.address().port }),
+      );
 
       const res1 = runAlignCli(film, ["01", "01", "02"], makeFakePythonEnv("fail_on_second").env);
       expect(res1.status).toBe(1);
@@ -212,12 +245,15 @@ describe("voice:align preflight, confinement, and caching", () => {
       const okStub = makeFakePythonEnv("normal");
       const res2 = runAlignCli(film, [], okStub.env);
       expect(res2.status).toBe(0);
-      expect(okStub.readTrace().filter((e) => e.op === "load_audio")).toHaveLength(1);
+      expect(okStub.readTrace().filter((e) => e.op === "transcribe")).toHaveLength(1);
 
       rmSync(`${a1}.words.json`, { force: true });
       events.length = 0;
       const failRes = await new Promise((done) => {
-        const c = spawn(process.execPath, [ALIGN_TS], { cwd: film, env: { ...process.env, LIVE_PROJECT: film, ...makeFakePythonEnv("exit0_noop").env } });
+        const c = spawn(process.execPath, [ALIGN_TS], {
+          cwd: film,
+          env: { ...process.env, LIVE_PROJECT: film, ...makeFakePythonEnv("exit0_noop").env },
+        });
         c.on("close", (status) => done(status));
       });
       expect(failRes).toBe(1);
@@ -230,29 +266,130 @@ describe("voice:align preflight, confinement, and caching", () => {
 });
 
 describe("words.py direct CLI edge cases", () => {
-  test("interpolates NaN words, falls back when backtrack is empty, rejects silent/empty audio, and handles UTF-8 under empty encoding env", () => {
+  test("rejects a bad option before loading torch", () => {
     const bare = makeTemp("words-py-");
-    expect(runWordsPy(bare, ["--bogus", "a.wav"], { ...makeFakePythonEnv().env, FAKE_FAIL_ON_IMPORT: "1" }).status).toBe(2);
+    expect(
+      runWordsPy(bare, ["--bogus", "a.wav"], {
+        ...makeFakePythonEnv().env,
+        FAKE_FAIL_ON_IMPORT: "1",
+      }).status,
+    ).toBe(2);
+  });
 
-    const wNan = join(bare, "nan.wav");
-    writeFileSync(wNan, makeWavBuffer(0.6));
-    expect(runWordsPy(bare, [wNan], makeFakePythonEnv("nan_words").env).status).toBe(0);
-    const outNan = JSON.parse(readFileSync(`${wNan}.words.json`, "utf8"));
-    expect(outNan.words[1].s).toBeGreaterThanOrEqual(outNan.words[0].e);
+  test("rejects a --lang the model cannot hear before loading torch, naming the languages it can", () => {
+    const bare = makeTemp("words-py-");
+    const res = runWordsPy(bare, ["--lang", "ru", "a.wav"], {
+      ...makeFakePythonEnv().env,
+      FAKE_FAIL_ON_IMPORT: "1",
+    });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/ar de el en .* vi zh/);
+  });
 
-    const wBt = join(bare, "bt.wav");
-    writeFileSync(wBt, makeWavBuffer(0.6));
-    expect(runWordsPy(bare, [wBt], makeFakePythonEnv("backtrack_empty_words").env).status).toBe(0);
-    expect(JSON.parse(readFileSync(`${wBt}.words.json`, "utf8")).words.map((x) => x.w)).toEqual(["2026", "fast"]);
+  test("fails only the take whose edit.json language the model cannot hear, before transcribing it", () => {
+    const bare = makeTemp("words-py-");
+    const ru = join(bare, "ru.wav");
+    const en = join(bare, "en.wav");
+    writeFileSync(ru, makeWavBuffer(0.6));
+    writeFileSync(en, makeWavBuffer(0.6));
+    const stub = makeFakePythonEnv();
+    const res = runWordsPy(bare, [ru, en], {
+      ...stub.env,
+      ASR_LANGS: JSON.stringify({ [ru]: "ru", [en]: "en" }),
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("ru.wav");
+    expect(existsSync(`${ru}.words.json`)).toBe(false);
+    expect(existsSync(`${en}.words.json`)).toBe(true);
+    expect(
+      stub
+        .readTrace()
+        .filter((e) => e.op === "transcribe")
+        .map((e) => e.language),
+    ).toEqual(["en"]);
+  });
 
-    const wSil = join(bare, "silent.wav");
-    writeFileSync(wSil, makeWavBuffer(0.5));
-    expect(runWordsPy(bare, [wSil], makeFakePythonEnv("silent").env).status).toBe(1);
-    expect(existsSync(`${wSil}.words.json`)).toBe(false);
+  test("writes words, joined text, duration and pitch spread from the decoded 16 kHz audio", () => {
+    const bare = makeTemp("words-py-");
+    const wav = join(bare, "take.wav");
+    writeFileSync(wav, makeWavBuffer(0.6, 44100));
+    const stub = makeFakePythonEnv();
+    expect(runWordsPy(bare, [wav], stub.env).status).toBe(0);
+    const out = JSON.parse(readFileSync(`${wav}.words.json`, "utf8"));
+    expect(out.words).toEqual([
+      { w: "hello", s: 0.05, e: 0.22 },
+      { w: "world.", s: 0.24, e: 0.44 },
+    ]);
+    expect(out.text).toBe("hello world.");
+    expect(out.dur).toBe(0.6);
+    expect(out.pitch_p10_p90_st).toHaveLength(2);
+    expect(stub.readTrace().find((e) => e.op === "transcribe").samples).toBe(9600);
+  });
 
-    const wTiny = join(bare, "tiny.wav");
-    writeFileSync(wTiny, makeWavBuffer(0.02));
-    expect(runWordsPy(bare, ["--lang", "vi", wTiny], { ...makeFakePythonEnv("unicode").env, PYTHONIOENCODING: "", PYTHONUTF8: "" }).status).toBe(0);
-    expect(JSON.parse(readFileSync(`${wTiny}.words.json`, "utf8")).text).toContain("Xin chào");
+  test("fails a silent take without writing timings", () => {
+    const bare = makeTemp("words-py-");
+    const wav = join(bare, "silent.wav");
+    writeFileSync(wav, makeWavBuffer(0.5));
+    expect(runWordsPy(bare, [wav], makeFakePythonEnv("silent").env).status).toBe(1);
+    expect(existsSync(`${wav}.words.json`)).toBe(false);
+  });
+
+  test("fails a take with words the aligner could not time, naming why, without writing timings", () => {
+    const bare = makeTemp("words-py-");
+    const wav = join(bare, "take.wav");
+    writeFileSync(wav, makeWavBuffer(0.6));
+    const res = runWordsPy(bare, [wav], makeFakePythonEnv("unaligned").env);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("too few frames");
+    expect(existsSync(`${wav}.words.json`)).toBe(false);
+  });
+
+  test("fails an audio file with no samples without writing timings", () => {
+    const bare = makeTemp("words-py-");
+    const wav = join(bare, "empty.wav");
+    writeFileSync(wav, makeWavBuffer(0));
+    const res = runWordsPy(bare, [wav], makeFakePythonEnv().env);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("empty");
+    expect(existsSync(`${wav}.words.json`)).toBe(false);
+  });
+
+  test("keeps UTF-8 words when the console encoding env is empty", () => {
+    const bare = makeTemp("words-py-");
+    const wav = join(bare, "tiny.wav");
+    writeFileSync(wav, makeWavBuffer(0.5));
+    expect(
+      runWordsPy(bare, ["--lang", "vi", wav], {
+        ...makeFakePythonEnv("unicode").env,
+        PYTHONIOENCODING: "",
+        PYTHONUTF8: "",
+      }).status,
+    ).toBe(0);
+    expect(JSON.parse(readFileSync(`${wav}.words.json`, "utf8")).text).toContain("Xin chào");
+  });
+});
+
+describe("voice:align on a file the creator handed over", () => {
+  test("a path outside voice/takes gets its word timings beside it, and a missing path is refused before the model loads", () => {
+    const film = makeFilm([]);
+    mkdirSync(join(film, "inbox"));
+    const handed = join(film, "inbox/handed.wav");
+    writeFileSync(handed, makeWavBuffer());
+
+    const stub = makeFakePythonEnv();
+    const run = runAlignCli(film, ["inbox/handed.wav", "--lang", "en"], stub.env);
+
+    expect(run.status).toBe(0);
+    expect(JSON.parse(readFileSync(`${handed}.words.json`, "utf8")).words.map((w) => w.w)).toEqual([
+      "hello",
+      "world.",
+    ]);
+    expect(run.stdout).toContain("voice:tighten");
+
+    const missing = makeFakePythonEnv();
+    const refused = runAlignCli(film, ["inbox/nope.wav"], missing.env);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("inbox/nope.wav");
+    expect(missing.readTrace()).toHaveLength(0);
   });
 });

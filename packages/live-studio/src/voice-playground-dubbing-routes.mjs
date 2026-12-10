@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import { formatZodIssues } from "./voice-playground-contract.ts";
 import {
   DUBBING_CHUNK_BYTES,
   DubbingHistoryQuery,
@@ -11,11 +12,13 @@ import {
 } from "./voice-playground-dubbing-contract.ts";
 
 const readInput = async (c, schema) => {
-  const result = schema.safeParse(await c.req.json());
+  const raw = await c.req.json();
+  const result = schema.safeParse(raw);
   if (!result.success)
-    throw Object.assign(new Error(result.error.issues[0]?.message ?? "Invalid Dubbing input"), {
-      status: 400,
-    });
+    throw Object.assign(
+      new Error(formatZodIssues(result.error.issues, raw, "Invalid Dubbing input")),
+      { status: 400 },
+    );
   return result.data;
 };
 export const streamDubbingFile = async (c, path) => {

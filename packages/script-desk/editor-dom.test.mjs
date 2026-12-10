@@ -341,7 +341,7 @@ test("an externally removed beat leaves its unsent AI note available to copy", a
   await waitFor(`${recovery}?.textContent.includes(${JSON.stringify(draft)})`);
   expect(
     await page.evaluate(
-      `Boolean(${recovery}?.querySelector("button[aria-label=\'Sao chép ghi chú chưa gửi\']"))`,
+      `Boolean(${recovery}?.querySelector("button[aria-label='Sao chép ghi chú chưa gửi']"))`,
     ),
   ).toBe(true);
   expect(desk.get(script.id).notes).toHaveLength(0);

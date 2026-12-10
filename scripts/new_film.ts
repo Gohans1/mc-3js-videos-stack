@@ -28,7 +28,7 @@ The Minecraft template requires a prepared vault (new machine: bun run setup). D
 The film name must also be unused by any existing workspace package.
 Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
 If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
-next: cd films/<name>, read CAPABILITIES.md (Minecraft) or src/world.ts (real-film), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
+next: cd films/<name>, read ../../CAPABILITIES.md (Minecraft) or src/world.ts (real-film), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
 
 const VALID_RATIOS = ["16:9", "9:16"] as const;
 export type FilmRatio = (typeof VALID_RATIOS)[number];
@@ -162,7 +162,7 @@ function main() {
   const film = join(FILMS, name);
   if (existsSync(film)) {
     console.error(
-      `films/${name} exists already; it was not changed. Use another name. To finish an interrupted creation:\nnext: bun packages/live-studio/init.mjs films/${name}${minecraft ? `, then bun run link ${name}` : ""}, then cd films/${name} and bun run studio --detach`,
+      `films/${name} exists already; it was not changed. Use another name. To finish an interrupted creation:\nnext: bun packages/live-studio/init.mjs films/${name}${minecraft ? `, then bun run link ${name}` : ""}, then cd films/${name} and bun run ${minecraft ? "studio" : "studio:lite"} --detach`,
     );
     process.exit(1);
   }
@@ -242,10 +242,10 @@ function main() {
   run("bun", [join(studio, "init.mjs"), film], ROOT);
   if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
   const guide = minecraft
-    ? "read CAPABILITIES.md (package, acting, VFX and skill atlas)"
+    ? "read ../../CAPABILITIES.md (package, acting, VFX and skill atlas)"
     : "read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
   console.log(`\nfilms/${name} created from templates/${template}, dependencies installed${minecraft ? " and vault linked" : ""} (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
-next: cd films/${name}, ${guide}, run bun run check, then bun run studio --detach (check with --status, stop with --stop)`);
+next: cd films/${name}, ${guide}, run bun run check, then bun run ${minecraft ? "studio" : "studio:lite"} --detach (check with --status, stop with --stop)`);
 }
 
 if (import.meta.main) {

@@ -21,8 +21,11 @@ export const TAKE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 export const wordsCommand = (takes) => {
   const lab = process.env.THREEJS_LAB || "E:/threejs_lab";
   return [
-    process.env.WHISPERX_PYTHON ||
-      join(lab, process.platform === "win32" ? "py/venv/Scripts/python.exe" : "py/venv/bin/python"),
+    process.env.ASR_PYTHON ||
+      join(
+        lab,
+        process.platform === "win32" ? "py/asr-venv/Scripts/python.exe" : "py/asr-venv/bin/python",
+      ),
     fileURLToPath(new URL("../../../scripts/voice/words.py", import.meta.url)),
     ...takes,
   ];
@@ -234,7 +237,10 @@ export const takeAudios = (projectDir) => {
 };
 export const unalignedTakes = (projectDir) => takeAudios(projectDir).filter((x) => !x.aligned);
 
-export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = false } = {}) => {
+export const planVoicePlacements = (
+  projectDir,
+  { fallbackSecondsOf, strict = false, gap } = {},
+) => {
   const root = resolve(projectDir);
   let editFile;
   try {
@@ -328,8 +334,22 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
     const unaligned = unalignedTakes(root);
     if (unaligned.length)
       throw new Error(
-        `${unaligned.length} take${unaligned.length === 1 ? " has" : "s have"} no word timings (${unaligned.map((x) => x.id).join(", ")}): bun run voice:align writes them with whisperX (minutes on a CPU; each take is kept as it finishes)`,
+        `${unaligned.length} take${unaligned.length === 1 ? " has" : "s have"} no word timings (${unaligned.map((x) => x.id).join(", ")}): bun run voice:align writes them (seconds a take on a GPU, slower on a CPU; each take is kept as it finishes)`,
       );
+  }
+
+  const rawGap = gap !== undefined ? gap : parsedEdit?.voice?.gap;
+  let effectiveGap = DEFAULT_GAP;
+  let hasExplicitGap = false;
+  if (rawGap !== undefined) {
+    if (typeof rawGap !== "number" || !Number.isFinite(rawGap) || rawGap < 0) {
+      if (strict) {
+        throw new Error(`Invalid voice gap "${String(rawGap)}": expected a finite number >= 0`);
+      }
+    } else {
+      effectiveGap = rawGap;
+      hasExplicitGap = true;
+    }
   }
 
   const placed = [];
@@ -368,7 +388,7 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
       }
     } else if (strict) {
       throw new Error(
-        `Missing word alignment "${wf}": whisperX writes it (minutes on a CPU): ${wordsCommand([active.real]).join(" ")}`,
+        `Missing word alignment "${wf}": ${wordsCommand([active.real]).join(" ")} writes it`,
       );
     }
 
@@ -387,17 +407,22 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
             ? Math.max(0, k.t - firstWord)
             : cursor;
       const ws = words.map((x) => ({ w: x.w, s: r3(x.s + start), e: r3(x.e + start) }));
+      const spokenEnd = ws.at(-1).e;
       const naturalEnd = r3(start + Math.min(takeDur, lastWord + 0.2));
       placed.push({
         id: k.id,
         file: active.real,
         start: r3(start),
         spokenStart: ws[0].s,
-        spokenEnd: ws.at(-1).e,
+        spokenEnd,
         naturalEnd,
         words: ws,
       });
-      cursor = Math.max(cursor, r3(naturalEnd + DEFAULT_GAP));
+      const nextCursor =
+        hasExplicitGap && effectiveGap < 0.2
+          ? r3(spokenEnd + effectiveGap)
+          : r3(naturalEnd + effectiveGap);
+      cursor = Math.max(cursor, nextCursor);
     } else {
       const fallback =
         Number(fallbackSecondsOf?.(active.real) ?? wavInfo(active.real)?.seconds ?? 0) || 0;
@@ -417,7 +442,7 @@ export const planVoicePlacements = (projectDir, { fallbackSecondsOf, strict = fa
         naturalEnd,
         words: [],
       });
-      cursor = Math.max(cursor, r3(naturalEnd + DEFAULT_GAP));
+      cursor = Math.max(cursor, r3(naturalEnd + effectiveGap));
     }
   }
   placed.sort((a, b) => a.start - b.start || a.spokenStart - b.spokenStart);

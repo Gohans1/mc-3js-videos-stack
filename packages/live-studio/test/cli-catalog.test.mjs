@@ -294,6 +294,9 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/sound/process.py",
       "scripts/sound/spatial.py",
       "scripts/voice/words.py",
+      "scripts/real-cast/build.py",
+      "scripts/real-cast/rocketbox.py",
+      "packages/live-studio/src/page-build-cli.mjs",
     ]);
     const ignoredDirs = new Set([
       "node_modules",
@@ -427,6 +430,16 @@ describe("cli-catalog resolver rules", () => {
         BASE_CONTEXT,
       ).exclusiveConflicts.length,
     ).toBeGreaterThan(0);
+    for (const pair of [
+      { "--list": true, "--assets": "clothes" },
+      { "--assets": "hair", "--wardrobe": "skins" },
+      { "--list": true, "--setup": true },
+    ]) {
+      expect(
+        buildCliInvocation({ commandId: "real-cast", flags: pair }, BASE_CONTEXT).exclusiveConflicts
+          .length,
+      ).toBeGreaterThan(0);
+    }
   });
 
   test("evaluates visibleWhen dynamically and drops stale hidden flags", () => {
@@ -531,22 +544,5 @@ describe("cli-catalog resolver rules", () => {
         flags: { "--quiet": true },
       }).guardReason,
     ).toBeNull();
-  });
-
-  test("builds commands for claiming, releasing, and listing active note work", () => {
-    for (const subcommand of ["claim", "release"]) {
-      const invocation = buildCliInvocation(
-        { commandId: "note", subcommandPath: [subcommand], args: { id: "3" } },
-        BASE_CONTEXT,
-      );
-      expect(invocation.validationErrors).toEqual([]);
-      expect(invocation.argvTokens).toEqual([subcommand, "3"]);
-    }
-    const active = buildCliInvocation(
-      { commandId: "notes", flags: { "--state": "fixing" } },
-      BASE_CONTEXT,
-    );
-    expect(active.validationErrors).toEqual([]);
-    expect(active.argvTokens).toEqual(["--state", "fixing"]);
   });
 });

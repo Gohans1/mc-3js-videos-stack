@@ -15,6 +15,48 @@ const AUDIO_RATE = 96_000;
 
 export const liteVideoVersion = ({ size, mtimeMs }) => `${size}-${Math.round(mtimeMs)}`;
 
+export const litePreviewFfmpegArgs = (input, output) => [
+  "-nostdin",
+  "-hide_banner",
+  "-loglevel",
+  "error",
+  "-threads",
+  "4",
+  "-i",
+  input,
+  "-map",
+  "0:V:0",
+  "-map",
+  "0:a:0?",
+  "-vf",
+  `scale=w=min(iw\\,${MAX_EDGE}):h=min(ih\\,${MAX_EDGE}):force_original_aspect_ratio=decrease:force_divisible_by=2`,
+  "-c:v",
+  "libx264",
+  "-threads",
+  "4",
+  "-preset",
+  "superfast",
+  "-crf",
+  "21",
+  "-maxrate",
+  String(MAX_VIDEO_RATE),
+  "-bufsize",
+  String(MAX_VIDEO_RATE / 2),
+  "-force_key_frames",
+  "expr:gte(t,n_forced*1)",
+  "-pix_fmt",
+  "yuv420p",
+  "-c:a",
+  "aac",
+  "-aac_pns",
+  "disable",
+  "-b:a",
+  String(AUDIO_RATE),
+  "-movflags",
+  "+faststart",
+  output,
+];
+
 export const createLitePreviews = (root) => {
   const dir = join(root, "renders/live/lite-preview");
   const jobs = new Map();
@@ -43,49 +85,10 @@ export const createLitePreviews = (root) => {
       const tmp = `${path}.${randomUUID()}.tmp.mp4`;
       try {
         await mkdir(dir, { recursive: true });
-        await exec(
-          "ffmpeg",
-          [
-            "-nostdin",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-threads",
-            "4",
-            "-i",
-            video.file,
-            "-map",
-            "0:V:0",
-            "-map",
-            "0:a:0?",
-            "-vf",
-            `scale=w=min(iw\\,${MAX_EDGE}):h=min(ih\\,${MAX_EDGE}):force_original_aspect_ratio=decrease:force_divisible_by=2`,
-            "-c:v",
-            "libx264",
-            "-threads",
-            "4",
-            "-preset",
-            "superfast",
-            "-crf",
-            "21",
-            "-maxrate",
-            String(MAX_VIDEO_RATE),
-            "-bufsize",
-            String(MAX_VIDEO_RATE / 2),
-            "-force_key_frames",
-            "expr:gte(t,n_forced*1)",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            String(AUDIO_RATE),
-            "-movflags",
-            "+faststart",
-            tmp,
-          ],
-          { timeout: 90_000, windowsHide: true },
-        );
+        await exec("ffmpeg", litePreviewFfmpegArgs(video.file, tmp), {
+          timeout: 90_000,
+          windowsHide: true,
+        });
         if (liteVideoVersion(statSync(video.file)) !== version) return false;
         await rename(tmp, path);
       } catch {

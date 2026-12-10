@@ -102,3 +102,79 @@ test(
     assert.equal(existsSync(join(dir, "renders/audit.jpg")), false);
   },
 );
+
+test(
+  "sheet supports --crop on image lists (clamped to bounds) and rejects --grid on image lists",
+  { timeout: 30000 },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "sheet-images-crop-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, "renders"), { recursive: true });
+    const mkSplit =
+      "import sys; from PIL import Image\nim=Image.new('RGB',(200,100),(220,30,30))\nim.paste((30,60,230),(100,0,200,100))\nim.save(sys.argv[1])";
+    assert.equal(spawnSync("python", ["-c", mkSplit, join(dir, "renders/split.png")], { encoding: "utf8" }).status, 0);
+
+    const cropped = spawnSync(
+      "python",
+      [SHEET, "renders/split.png", "--crop", "100,0,300,150", "--out", "renders/cropped.jpg"],
+      { cwd: dir, encoding: "utf8", timeout: 20000 },
+    );
+    assert.equal(cropped.status, 0, cropped.stderr);
+    const info = inspectSheet(join(dir, "renders/cropped.jpg"));
+    assert.ok(info.tl[2] > 180 && info.tl[0] < 60, `expected blue crop, got ${info.tl}`);
+
+    const outside = spawnSync(
+      "python",
+      [SHEET, "renders/split.png", "--crop", "250,0,300,100"],
+      { cwd: dir, encoding: "utf8", timeout: 20000 },
+    );
+    assert.equal(outside.status, 2);
+
+    const badGrid = spawnSync(
+      "python",
+      [SHEET, "renders/split.png", "--grid", "50"],
+      { cwd: dir, encoding: "utf8", timeout: 20000 },
+    );
+    assert.equal(badGrid.status, 2);
+    assert.match(badGrid.stderr, /--grid/);
+  },
+);
+
+test(
+  "sheet --out, --per-sheet, and --crop without positional args default to numerically sorted renders/still_*.jpg",
+  { timeout: 30000 },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "sheet-default-stills-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    makeImages([
+      { file: join(dir, "renders/still_29s.jpg"), w: 200, h: 100, color: [30, 60, 230] },
+      { file: join(dir, "renders/still_2s.jpg"), w: 200, h: 100, color: [220, 30, 30] },
+      { file: join(dir, "renders/still_10s.jpg"), w: 200, h: 100, color: [30, 210, 40] },
+    ]);
+
+    const custom = spawnSync("python", [SHEET, "--out", "renders/r16/cut_a.jpg"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 20000,
+    });
+    assert.equal(custom.status, 0, custom.stderr);
+    assert.match(custom.stdout, /renders\/r16\/cut_a\.jpg {2}still_2s, still_10s, still_29s/);
+    assert.ok(existsSync(join(dir, "renders/r16/cut_a.jpg")));
+
+    const paged = spawnSync("python", [SHEET, "--per-sheet", "2", "--out", "renders/paged.jpg"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 20000,
+    });
+    assert.equal(paged.status, 0, paged.stderr);
+    assert.ok(existsSync(join(dir, "renders/paged_0.jpg")) && existsSync(join(dir, "renders/paged_1.jpg")));
+
+    const cropped = spawnSync("python", [SHEET, "--crop", "0,0,100,100"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 20000,
+    });
+    assert.equal(cropped.status, 0, cropped.stderr);
+    assert.ok(existsSync(join(dir, "renders/sheet_custom.jpg")));
+  },
+);

@@ -12,14 +12,15 @@ import {
 } from "../../packages/live-studio/src/voice-map.mjs";
 import { detectLanguage } from "./genvoice.ts";
 
-const HELP = `Writes the word timings voice:assemble needs (voice/takes/<take>.words.json) with whisperX, for every take of
-src/edit.json that has none or has newer audio than its timings. Local and free: minutes on a CPU, faster on a GPU; each
-take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
+const HELP = `Writes the word timings voice:assemble needs (voice/takes/<take>.words.json) with Cohere Transcribe 2 Nano, for every
+take of src/edit.json that has none or has newer audio than its timings. Local and free: seconds a take on a GPU, slower
+on a CPU; each take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
   bun run voice:align          every take with no or stale word timings
   bun run voice:align 03 07    these takes, again even if they are already aligned
-The python is WHISPERX_PYTHON, a python with whisperX installed (INSTALL.md says how).
-For audition audio outside voice/takes, run scripts/voice/words.py with that interpreter from the repo root:
-  <whisperx-python> scripts/voice/words.py --lang en <candidate.wav> [<candidate.wav> ...]
+The python is ASR_PYTHON (INSTALL.md, the ASR row says how to make it).
+  bun run voice:align inbox/take.mp3 [more files] [--lang en]
+                               any audio file by its path (one the creator handed over, an audition): writes
+                               <file>.words.json beside it, src/edit.json is not read. Next: bun run voice:tighten
 Next: bun run voice:assemble.`;
 
 const fail = (msg: string, code = 1): never => {
@@ -99,9 +100,53 @@ const resolveLanguage = (meta?: { text?: unknown; language?: unknown }): string 
   return "en";
 };
 
-const requestedIds = [...new Set(cliArgs(HELP, []))];
-envTypos(["LIVE_PROJECT", "WHISPERX_PYTHON", "THREEJS_LAB", "WHISPER_DEVICE"]);
+const argv = cliArgs(HELP, ["--lang <code>"]);
+const langAt = argv.indexOf("--lang");
+const lang = langAt < 0 ? undefined : argv[langAt + 1];
+const named = [...new Set(argv.filter((_, i) => langAt < 0 || (i !== langAt && i !== langAt + 1)))];
+const isPath = (word: string): boolean => /[\\/.]/.test(word);
+const requestedFiles = named.filter(isPath);
+const requestedIds = named.filter((word) => !isPath(word));
+envTypos(["LIVE_PROJECT", "ASR_PYTHON", "THREEJS_LAB", "ASR_DEVICE"]);
 const film = needFilm(process.env.LIVE_PROJECT);
+
+if (requestedFiles.length) {
+  if (requestedIds.length)
+    fail(
+      `take ids (${requestedIds.join(", ")}) and file paths (${requestedFiles.join(", ")}) in one run: align them in two runs`,
+      2,
+    );
+  const lost = requestedFiles.filter((file) => !existsSync(file) || !statSync(file).isFile());
+  if (lost.length)
+    fail(`no audio file ${lost.join(", ")} (paths are read from ${process.cwd()})`, 2);
+  const [py, script, ...files] = wordsCommand(requestedFiles);
+  const pyExec =
+    resolvePython(py) ??
+    fail(
+      `no ASR python at ${py}: set ASR_PYTHON to the python INSTALL.md (the ASR row) makes, then bun run voice:align again`,
+    );
+  console.log(
+    `aligning ${files.length} file${files.length === 1 ? "" : "s"} with Cohere Transcribe 2 Nano; torch and the model load first (about 15 s, much longer off a busy hard disk)`,
+  );
+  const run = spawnSync(pyExec, [script, ...(lang ? ["--lang", lang] : []), ...files], {
+    stdio: ["ignore", "inherit", "pipe"],
+    encoding: "utf8",
+    env: { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+    timeout: (20 + 3 * files.length) * 60_000,
+  });
+  const unwritten = files.filter((file) => !existsSync(`${file}.words.json`));
+  if (run.status !== 0 || unwritten.length) {
+    const errTail = (run.stderr ?? "").trim().split(/\r?\n/).slice(-15).join("\n").trim();
+    if (errTail) console.error(errTail);
+    fail(
+      `word timing ${run.error ? `did not finish (${run.error.message})` : `failed (exit ${run.status ?? "unknown"})`}: no timings for ${unwritten.join(", ") || "some files"}`,
+    );
+  }
+  console.log(
+    `${files.map((file) => `${file}.words.json`).join(", ")} written.\nnext: bun run voice:tighten ${files[0]} voice/takes/<id>.wav cuts the pauses (--help), or score the candidates first`,
+  );
+  process.exit(0);
+}
 
 const editFile = join(film, "src/edit.json");
 if (!existsSync(editFile)) fail(`Missing src/edit.json in "${film}"`);
@@ -179,7 +224,7 @@ const [py, ...args] = wordsCommand(todo.map((x) => x.audio));
 const pyExec =
   resolvePython(py) ??
   fail(
-    `no whisperX python at ${py}: set WHISPERX_PYTHON to a python with whisperX installed (INSTALL.md, the narration row), then bun run voice:align again`,
+    `no ASR python at ${py}: set ASR_PYTHON to the python INSTALL.md (the ASR row) makes, then bun run voice:align again`,
   );
 
 const langByAudio = Object.fromEntries(
@@ -187,7 +232,7 @@ const langByAudio = Object.fromEntries(
 );
 
 console.log(
-  `aligning ${todo.length} take${todo.length === 1 ? "" : "s"} (${todo.map((x) => x.id).join(", ")}) with whisperX; torch and the model load first (a minute, much longer off a busy hard disk), then a few seconds a take on a GPU, minutes on a CPU`,
+  `aligning ${todo.length} take${todo.length === 1 ? "" : "s"} (${todo.map((x) => x.id).join(", ")}) with Cohere Transcribe 2 Nano; torch and the model load first (about 15 s, much longer off a busy hard disk), then about a second a take on a GPU, longer on a CPU`,
 );
 const ended = await startJob(film, "voice:align", {
   surface: "sound",
@@ -203,7 +248,7 @@ const run = await (async () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        WHISPERX_LANGS: JSON.stringify(langByAudio),
+        ASR_LANGS: JSON.stringify(langByAudio),
         PYTHONUTF8: "1",
         PYTHONIOENCODING: "utf-8",
       },
@@ -211,7 +256,7 @@ const run = await (async () => {
     });
   } catch (e) {
     await ended({ say: "Word alignment failed to start", level: "fail" });
-    return fail(`whisperX failed to run (${(e as Error).message})`);
+    return fail(`word timing failed to run (${(e as Error).message})`);
   }
 })();
 
@@ -234,10 +279,10 @@ if (run.status !== 0 || done.length < todo.length) {
       ? `failed (exit ${run.status ?? "unknown"})`
       : "did not write valid word timings for all takes";
   console.error(
-    `whisperX ${why}: ${done.length} of ${todo.length} aligned; still without timings: ${left.join(", ")}. bun run voice:align again resumes`,
+    `word timing ${why}: ${done.length} of ${todo.length} aligned; still without timings: ${left.join(", ")}. bun run voice:align again resumes`,
   );
   await ended({
-    say: `Aligned ${done.length} of ${todo.length} take${todo.length > 1 ? "s" : ""}: whisperX failed`,
+    say: `Aligned ${done.length} of ${todo.length} take${todo.length > 1 ? "s" : ""}: word timing failed`,
     level: "fail",
   });
   process.exit(1);

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { parseFileJson } from "./src/file-json.ts";
 import { cliArgs, needFilm, numberArg, secondArg } from "./src/cli.mjs";
+import { parseFileJson } from "./src/file-json.ts";
 import { filmVersion } from "./src/film-version.mjs";
 import { readLessonConfig } from "./src/lesson-settings.mjs";
 import { LESSONS, lessonsFor } from "./src/lessons.mjs";
@@ -18,6 +18,7 @@ import { noteLessonFormat, toLearn } from "./src/note-format.mjs";
 import { lastAiRating, lastReview } from "./src/note-review.ts";
 import { noteState, noteThread, STATES, wholeNote } from "./src/note-state.mjs";
 import { formatNoteWorkTime } from "./src/note-work.ts";
+import { waitForNotes } from "./src/notes-wait.mjs";
 import {
   deletedSaid,
   findNote,
@@ -145,6 +146,7 @@ const SCOPE = { film: "this film", all: "every film" };
 const LESSONS_HERE = relative(ROOT, LESSONS).replaceAll("\\", "/");
 const PROJECT_LESSONS = join(ROOT, "lessons");
 const hasProjectLessons = resolve(PROJECT_LESSONS) !== resolve(LESSONS);
+const MAX_WAIT_MINUTES = 60;
 const HELP = `The creator's notes from the studio, for the AI about to act on them. Run inside the film.
   bun run notes                 all states, oldest first; full text and replies, ${DEFAULT_LIMIT} notes per page
   bun run notes ID [ID ...]     everything about those notes (ID: the id, as mw6hr1fm, or the number, as 3 or #3): where
@@ -170,6 +172,9 @@ const HELP = `The creator's notes from the studio, for the AI about to act on th
                                 back puts reopened notes first
   --page N                      page number (default 1)
   --limit N                     notes per page (1–${MAX_LIMIT}, default ${DEFAULT_LIMIT})
+  --wait MINUTES                block until the creator writes a note or reopens one (a fix scored low), then name
+                                them; gives up after MINUTES (at most ${MAX_WAIT_MINUTES}). Run it in the background after handing over a
+                                draft, so new notes reach you without the creator typing "note"
   --deleted                     list recoverable deleted notes (restore with bun run note restore ID)
   --json                        return notes, total and page metadata without lesson lookup
   --no-lessons                  skip Jev lesson lookups when reading note details in text mode
@@ -232,6 +237,7 @@ const args = cliArgs(HELP, [
   "--json",
   "--no-lessons",
   "--deleted",
+  "--wait MINUTES",
 ]);
 const filters = {};
 let sort = "written";
@@ -239,6 +245,7 @@ let cam = false;
 let json = false;
 let noLessons = false;
 let archived = false;
+let wait;
 const ids = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -247,6 +254,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--json") json = true;
   else if (a === "--no-lessons") noLessons = true;
   else if (a === "--deleted") archived = true;
+  else if (a === "--wait") wait = numberArg(a, args[++i], { min: 0.1, max: MAX_WAIT_MINUTES });
   else if (a === "--shot" || a === "--limit" || a === "--page")
     filters[a.slice(2)] = numberArg(a, args[++i], {
       min: a === "--shot" ? 0 : 1,
@@ -324,6 +332,18 @@ if (types?.includes("normal") && types.some((type) => type !== "normal"))
 if (from > to) fail("--from must be at or before --to");
 if (since > until) fail("--since must be at or before --until");
 if (!existsSync(join(ROOT, "notes/notes.jsonl"))) needFilm(ROOT);
+if (wait !== undefined) {
+  const fresh = await waitForNotes(() => readNoteRows(ROOT).filter(wholeNote), { minutes: wait });
+  const numbers = noteNumbers(ROOT);
+  console.log(
+    fresh.length
+      ? `${fresh.length} note${fresh.length > 1 ? "s" : ""} to answer: ${fresh.map((n) => `#${numbers.get(n.id)?.n ?? n.id} "${String(n.text).trim().slice(0, 60)}"`).join("; ")}
+next: bun run notes --state open`
+      : `no new or reopened note in ${wait} min
+next: bun run notes --wait ${wait} waits again`,
+  );
+  process.exit(0);
+}
 const { notes, deleted } = loadNotes(archived);
 let pick;
 if (ids.length) {

@@ -77,6 +77,7 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
       {
         kind: "text",
         preset: "zack-d-films",
+        gen: "voice-cues",
         text: "Look here.",
         from: 1,
         to: 1.6,
@@ -88,6 +89,7 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
       {
         kind: "text",
         preset: "zack-d-films",
+        gen: "voice-cues",
         text: "Over there.",
         from: 2.2,
         to: 2.8,
@@ -104,8 +106,8 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
   assert.equal(plain.status, 0, plain.stderr);
   assert.deepEqual(JSON.parse(plain.stdout), {
     items: [
-      { kind: "text", preset: "zack-d-films", text: "Look here.", from: 1, to: 1.6 },
-      { kind: "text", preset: "zack-d-films", text: "Over there.", from: 2.2, to: 2.8 },
+      { kind: "text", preset: "zack-d-films", gen: "voice-cues", text: "Look here.", from: 1, to: 1.6 },
+      { kind: "text", preset: "zack-d-films", gen: "voice-cues", text: "Over there.", from: 2.2, to: 2.8 },
     ],
   });
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "src/timeline/text.json"), "utf8")), original);
@@ -139,6 +141,7 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
       {
         kind: "text",
         preset: "zack-d-films",
+        gen: "voice-cues",
         text: "Ice cream melts.",
         from: 0.2,
         to: 1.1,

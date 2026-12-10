@@ -93,6 +93,35 @@ test("paid CLI commands only preview without --yes and reject unknown fields ins
   const typo = await run(["items", "list", "--scpoe", "global"], options);
   expect(typo.code).toBe(2);
   expect(typo.errors).toContain("--scpoe");
+
+  const unionBad = await run(
+    [
+      "generate",
+      "quote",
+      "--input",
+      JSON.stringify({ model: "eleven_v4", text: "test", voices: ["JKbdwi8BFwQlr1n3fwoT"] }),
+    ],
+    options,
+  );
+  expect(unionBad.code).toBe(2);
+  expect(unionBad.errors).toContain("voices.0");
+  expect(unionBad.errors).toContain("model");
+  expect(unionBad.errors).not.toContain('"error":"input: Invalid input"');
+
+  const entriesBad = await run(
+    ["generate", "quote", "--input", JSON.stringify({ entries: [{ voiceId: "v1" }] })],
+    options,
+  );
+  expect(entriesBad.code).toBe(2);
+  expect(entriesBad.errors).toContain("entries.0.text");
+
+  const previewBad = await run(
+    ["voices", "preview", "--input", JSON.stringify({ previewUrl: "ftp://bad" }), "--out", "o.mp3"],
+    options,
+  );
+  expect(previewBad.code).toBe(2);
+  expect(previewBad.errors).toContain("previewUrl");
+  expect(previewBad.errors).toContain("Invalid URL");
 });
 
 test("resume recovers a completed remote task after a server restart in the original project scope without spending again", async () => {

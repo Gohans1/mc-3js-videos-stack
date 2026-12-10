@@ -403,7 +403,7 @@ export const tts = async (opts: TtsOptions): Promise<TtsResult> => {
   if (!res.ok)
     throw new Error(
       sanitizeErrorText(
-        `GenVoice TTS create failed (${res.status}): ${(await res.text()).slice(0, 300)}`,
+        `GenVoice TTS create failed (${res.status}): ${(await res.text()).slice(0, 300)}${res.status === 402 ? "\nnext: the account is out of credits. Give the creator the take texts with their audio tags to generate by hand, then bun run voice:align <their file>, bun run voice:tighten, bun run voice:assemble and bun run beats voice" : ""}`,
         resolved.apiKey,
       ),
     );
@@ -558,6 +558,27 @@ const apiGet = async (path: string, params: Record<string, string> = {}) => {
   if (!res.ok)
     throw new Error(sanitizeErrorText(`GET ${url.pathname} failed (${res.status})`, apiKey));
   return res.json();
+};
+
+export const fetchGenvoiceBalance = async (
+  env: Record<string, string | undefined> = process.env,
+): Promise<number | null> => {
+  if (env.ELEVENLABS_API_KEY?.trim() || !env.GENVOICE_API_KEY?.trim()) return null;
+  try {
+    const { apiKey, apiBase } = resolveVoiceProvider({ provider: "genvoice" }, env);
+    const res = await fetch(`${apiBase}/user`, {
+      headers: { "xi-api-key": apiKey },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { credit_balance?: unknown };
+    const raw = data?.credit_balance;
+    const balance =
+      typeof raw === "number" || (typeof raw === "string" && raw.trim()) ? Number(raw) : NaN;
+    return Number.isFinite(balance) && balance >= 0 ? balance : null;
+  } catch {
+    return null;
+  }
 };
 
 const isMain =

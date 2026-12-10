@@ -160,6 +160,7 @@ test("new_film --template real-film copies that template and skips the Minecraft
 
     const r = runNew(["real-vid", "47930", "--template", "real-film"]);
     expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("bun run studio:lite --detach");
     const pkg = json(join(root, "films/real-vid/package.json"));
     expect(pkg.name).toBe("real-vid");
     expect(pkg["live-studio"]).toMatchObject({ template: "real-film" });

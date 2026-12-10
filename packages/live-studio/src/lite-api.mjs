@@ -9,6 +9,7 @@ import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 
+import { BUFFERED_RANGE_MAX_BYTES, parseByteRange, readFileSlice } from "./byte-range.mjs";
 import { pickDefaultLiteVideo } from "./compare-video-meta.ts";
 import {
   listCompareVideos,
@@ -140,7 +141,13 @@ export const readLiteFilmMeta = (projectDir, port = null) => {
   return meta;
 };
 
-const videoBody = (file, range) => {
+const videoBody = (file, range, size) => {
+  if (range && range.end - range.start + 1 <= BUFFERED_RANGE_MAX_BYTES) {
+    return readFileSlice(file, range.start, range.end);
+  }
+  if (!range && typeof size === "number" && size <= BUFFERED_RANGE_MAX_BYTES) {
+    return size > 0 ? readFileSlice(file, 0, size - 1) : new Uint8Array(0);
+  }
   if (typeof Bun !== "undefined") {
     const bunFile = Bun.file(file);
     return range ? bunFile.slice(range.start, range.end + 1) : bunFile;
@@ -177,33 +184,20 @@ const sendVideoFile = (
     if (c.req.header("if-none-match") === tag) return new Response(null, { status: 304, headers });
   }
 
-  const m = /^bytes=(\d*)-(\d*)$/.exec((range ?? "").trim());
-  if (m && (m[1] || m[2])) {
-    let a;
-    let b;
-    if (!m[1] && m[2]) {
-      const suffix = Number(m[2]);
-      if (!Number.isFinite(suffix) || suffix <= 0 || size <= 0) {
-        headers.set("content-range", `bytes */${size}`);
-        return new Response(null, { status: 416, headers });
-      }
-      a = Math.max(0, size - suffix);
-      b = size - 1;
-    } else {
-      a = Number(m[1]);
-      b = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-    }
-    if (a > b || a < 0 || b >= size) {
+  const parsedRange = parseByteRange(range, size);
+  if (parsedRange) {
+    if (parsedRange.invalid) {
       headers.set("content-range", `bytes */${size}`);
       return new Response(null, { status: 416, headers });
     }
+    const { start: a, end: b } = parsedRange;
     headers.set("content-range", `bytes ${a}-${b}/${size}`);
     headers.set("content-length", String(b - a + 1));
-    return new Response(videoBody(file, { start: a, end: b }), { status: 206, headers });
+    return new Response(videoBody(file, { start: a, end: b }, size), { status: 206, headers });
   }
 
   headers.set("content-length", String(size));
-  return new Response(head ? null : videoBody(file), { status: 200, headers });
+  return new Response(head ? null : videoBody(file, null, size), { status: 200, headers });
 };
 
 export const createLiteApi = ({

@@ -393,17 +393,17 @@ test("takes with no word timings stop assembly once, naming every one and the co
   );
 });
 
-test("the whisperX python is the one WHISPERX_PYTHON names", () => {
-  const was = process.env.WHISPERX_PYTHON;
-  process.env.WHISPERX_PYTHON = "/opt/wx/bin/python";
+test("the ASR python is the one ASR_PYTHON names", () => {
+  const was = process.env.ASR_PYTHON;
+  process.env.ASR_PYTHON = "/opt/wx/bin/python";
   try {
     const [py, script, take] = wordsCommand(["a.mp3"]);
     assert.equal(py, "/opt/wx/bin/python");
     assert.match(script, /scripts[\\/]voice[\\/]words\.py$/);
     assert.equal(take, "a.mp3");
   } finally {
-    if (was === undefined) delete process.env.WHISPERX_PYTHON;
-    else process.env.WHISPERX_PYTHON = was;
+    if (was === undefined) delete process.env.ASR_PYTHON;
+    else process.env.ASR_PYTHON = was;
   }
 });
 

@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { cliArgs } from "./cli.mjs";
 import { parseFileJson } from "./file-json.ts";
+import { openRoute, runTailscale, waitForTailscaleInfo } from "./tailscale-route.mjs";
 
 const HELP = `Live Studio Lite for one film: lightweight desktop & mobile video review & notes with zero file watchers and zero Three.js.
 Run inside the film (or set LIVE_PROJECT). Defaults to the film's studio port + 1000 (fallback 5321).
@@ -349,45 +350,38 @@ const terminatePid = async (pid) => {
   return !isPidAlive(pid);
 };
 
-function tailscaleLink(hosts, port) {
-  return new Promise((done) => {
-    execFile(
-      "tailscale",
-      ["serve", "status", "--json"],
-      { timeout: 3000, windowsHide: true },
-      (e, out) => {
-        let parsed = null;
-        let web = null;
-        try {
-          parsed = JSON.parse(out);
-          web = parsed?.Web ?? {};
-        } catch {}
-        if (e || !web) {
-          console.log(
-            "Tailscale is not answering: start the Tailscale app (often not running after a reboot); its links come back with it",
-          );
-          done([]);
-          return;
-        }
-        const mine = tailscaleHostsForPort(parsed, port);
-        if (!mine.length) {
-          console.log(
-            `no Tailscale link to port ${port}: tailscale serve --bg --https=<a free port> http://127.0.0.1:${port}`,
-          );
-          done([]);
-          return;
-        }
-        const links = [];
-        for (const host of mine) {
-          hosts.allow(host);
-          const url = `https://${host}`;
-          links.push(url);
-          console.log(`creator's link: ${url}`);
-        }
-        done(links);
-      },
+async function tailscaleLink(hosts, port) {
+  const out = await runTailscale(["serve", "status", "--json"], 3000);
+  let parsed = null;
+  let web = null;
+  if (out !== null) {
+    try {
+      parsed = JSON.parse(out);
+      web = parsed?.Web ?? {};
+    } catch {}
+  }
+  if (!web) {
+    console.log(
+      "Tailscale is not answering: start the Tailscale app (often not running after a reboot); its links come back with it",
     );
-  });
+    return [];
+  }
+  let mine = tailscaleHostsForPort(parsed, port);
+  if (!mine.length) mine = tailscaleHostsForPort(await openRoute(port, parsed), port);
+  if (!mine.length) {
+    console.log(
+      `no Tailscale link to port ${port}: tailscale serve --bg --https=<a free port> http://127.0.0.1:${port}`,
+    );
+    return [];
+  }
+  const links = [];
+  for (const host of mine) {
+    hosts.allow(host);
+    const url = `https://${host}`;
+    links.push(url);
+    console.log(`creator's link: ${url}`);
+  }
+  return links;
 }
 
 async function runStatus(project, infoFile, logFile) {
@@ -546,12 +540,16 @@ async function runDetach(project, work, infoFile, logFile, port, lan) {
       sameProjectPath(info.project, project) &&
       (await probeLite(port, project)).ok
     ) {
+      const settled = await waitForTailscaleInfo(() => readStudioInfo(infoFile), child.pid, info, {
+        isStopped: () => Boolean(exited),
+      });
+      if (exited) continue;
       child.unref();
       console.log(`studio:lite live at http://localhost:${port}`);
-      for (const url of Array.isArray(info.tailscale) ? info.tailscale : []) {
+      for (const url of Array.isArray(settled.tailscale) ? settled.tailscale : []) {
         console.log(`creator's link: ${url}`);
       }
-      console.log(`pid: ${info.pid}`);
+      console.log(`pid: ${settled.pid}`);
       console.log(`log: ${logFile}`);
       process.exit(0);
     }
@@ -639,7 +637,9 @@ async function main() {
   const hosts = createHostAllowlist(PROJECT);
   const api = createLiteApi({ projectDir: PROJECT, page, port: PORT });
 
+  let stopped = false;
   const cleanInfoFile = () => {
+    stopped = true;
     const cur = readStudioInfo(infoFile);
     if (cur?.pid === process.pid && sameProjectPath(cur.project, PROJECT)) {
       rmSync(infoFile, { force: true });
@@ -708,12 +708,14 @@ async function main() {
       }
     }
   }
-  void tailscaleLink(hosts, PORT).then(async (tailscale) => {
-    if (!tailscale.length) return;
-    try {
-      await writeStudioInfo(infoFile, { ...baseInfo, tailscale });
-    } catch {}
-  });
+  void tailscaleLink(hosts, PORT)
+    .catch(() => [])
+    .then(async (tailscale) => {
+      if (stopped) return;
+      try {
+        await writeStudioInfo(infoFile, { ...baseInfo, tailscale });
+      } catch {}
+    });
 }
 
 if (import.meta.main) {

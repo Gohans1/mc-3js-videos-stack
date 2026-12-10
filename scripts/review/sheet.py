@@ -6,9 +6,9 @@
   bun run sheet [renders/still_*.jpg ...] --ref references/ref.mp4 [--out renders/sheet_vs.jpg] [--per-sheet 6]
                                                  pair existing stills (default renders/still_*.jpg) beside matching frames of a
                                                  reference video into 2-panel REF | OURS sheets without re-rendering
-  bun run sheet renders/view_a_4s.jpg renders/view_b_4s.jpg [--out renders/grid.jpg] [--per-sheet 6]
-                                                 explicit images or globs (.jpg, .jpeg, .png, .webp) into captioned grid(s)
-                                                 (default renders/sheet_custom.jpg; --per-sheet paginates into <stem>_0.<ext>, ...; --out stays inside the film folder, auto-appends .jpg if omitted)
+  bun run sheet [renders/view_a_4s.jpg renders/view_b_4s.jpg] [--crop x0,y0,x1,y1] [--out renders/grid.jpg] [--per-sheet 6]
+                                                 explicit images, globs (.jpg, .jpeg, .png, .webp), or default renders/still_*.jpg
+                                                 into captioned grid(s) (default renders/sheet_custom.jpg; --crop crops each image before tiling; --per-sheet paginates into <stem>_0.<ext>, ...; --out stays inside the film folder, auto-appends .jpg if omitted)
   bun run sheet renders/draft_video.mp4 10,20,30  only those seconds of a video, to renders/sheet_<video>_<n>.jpg
   bun run sheet renders/chunks/c02.mp4 62,70     film seconds, as framecheck prints them: a chunk or a span starts at its
                                                  film second by itself (c02: 60 s, span_40-44: 40 s), --start 60 for any other
@@ -18,10 +18,9 @@
   bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4
                                                  each frame beside the reference's at the same heard second (its file
                                                  second, its exact frame), reference | ours, to vs_*.jpg; overview takes it too
-  bun run sheet references/ref.mp4 frames 7.2 --grid 50 [--crop 100,500,1000,1600]
-                                                 each frame ruled every 50 px and labelled in the video's own pixels
-                                                 (--crop x0,y0,x1,y1 keeps that region at full size): read where a
-                                                 landmark sits for bun run reference solve's uv
+  bun run sheet references/ref.mp4 frames 7.2 [--grid 50] [--crop 100,500,1000,1600]
+                                                 crop each frame to x0,y0,x1,y1 px at full size (--grid 50 rules and labels
+                                                 every 50 px in the video's pixels): read where a landmark sits for bun run reference solve's uv
   bun run sheet renders/draft_video.mp4 cut 4    a transition up close: 6 frames from 0.25 s before cut 4 to 0.35 s after,
                                                  (cuts from renders/cuts.json, the render clip that made the video: the shots'
                                                  starts and camera keys with cut: true); when the cuts are the shots' starts alone it
@@ -185,7 +184,16 @@ def _expand_image_paths(paths):
     return img_paths
 
 
-def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None):
+def _parse_crop(crop_arg):
+    if not re.fullmatch(r"\d+,\d+,\d+,\d+", crop_arg):
+        usage(f"--crop takes x0,y0,x1,y1 in pixels, as 100,500,1000,1600; got {crop_arg}")
+    x0, y0, x1, y1 = [int(n) for n in crop_arg.split(",")]
+    if x0 >= x1 or y0 >= y1:
+        usage(f"--crop must satisfy x0 < x1 and y0 < y1, got {crop_arg}")
+    return [x0, y0, x1, y1]
+
+
+def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None, crop=None):
     cwd_root = Path.cwd().resolve()
     resolved_out, out_ext = _resolve_out_path(out_arg, default_out, cwd_root)
     img_paths = _expand_image_paths(paths)
@@ -237,6 +245,17 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
                     else:
                         im = im.convert("RGB")
                     iw, ih = im.size
+                    if crop is not None:
+                        cx0, cy0, cx1, cy1 = (
+                            max(0, min(crop[0], iw)),
+                            max(0, min(crop[1], ih)),
+                            max(0, min(crop[2], iw)),
+                            max(0, min(crop[3], ih)),
+                        )
+                        if cx0 >= cx1 or cy0 >= cy1:
+                            usage(f"--crop {','.join(map(str, crop))} lies outside {p} ({iw}x{ih})")
+                        im = im.crop((cx0, cy0, cx1, cy1))
+                        iw, ih = im.size
                     if canvas is None:
                         tile_h = max(120, min(960, round(tile_w * ih / max(1, iw) / 2) * 2))
                         cell_h = tile_h + caption_h
@@ -301,6 +320,15 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
         print("next: open them to look")
 
 
+def _default_stills(src=R, prefix="still_", empty_msg=None):
+    rx = re.compile(rf"{re.escape(prefix)}(-?\d+(?:\.\d+)?)s\.jpg")
+    found = [(f, rx.fullmatch(f.name)) for f in src.glob(f"{prefix}*.jpg")]
+    files = [f for f, m in sorted(((f, m) for f, m in found if m), key=lambda pair: float(pair[1].group(1)))]
+    if not files and empty_msg:
+        usage(empty_msg)
+    return files
+
+
 def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None):
     _resolve_out_path(out_arg, "renders/sheet_vs.jpg", Path.cwd().resolve())
     if not Path(ref_video).is_file():
@@ -308,11 +336,9 @@ def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None):
     if paths:
         img_paths = _expand_image_paths(paths)
     else:
-        rx = re.compile(r"still_(-?\d+(?:\.\d+)?)s\.jpg")
-        found = [(f, rx.fullmatch(f.name)) for f in R.glob("still_*.jpg")]
-        img_paths = [f for f, m in sorted(((f, m) for f, m in found if m), key=lambda pair: float(pair[1].group(1)))]
-        if not img_paths:
-            usage("no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths")
+        img_paths = _default_stills(
+            empty_msg="no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths"
+        )
     entries = []
     for p in img_paths:
         m = re.search(r"_(-?\d+(?:\.\d+)?)s$", p.stem)
@@ -387,7 +413,7 @@ def cuts_of(context):
     return sorted(set(cuts["times"]))
 
 
-USE = "bun run sheet [vs] [--ref <video>], bun run sheet <img1> [<img2> ...] [--ref <video>] [--out <path>] [--per-sheet <N>], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES (--help for more)"
+USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x0,y0,x1,y1], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES (--help for more)"
 pos = []
 out_arg = None
 per_sheet_arg = None
@@ -494,13 +520,27 @@ if ref_arg is not None:
     raise SystemExit
 if start_arg is not None and (is_image_list or not pos or vs_stills):
     usage("--start goes with a video: bun run sheet renders/clip.mp4 frames 62 --start 60")
-if is_image_list:
+default_stills = not pos and not vs_stills and (out_arg is not None or per_sheet_arg is not None or crop_arg is not None)
+if is_image_list or default_stills:
+    if grid_arg is not None:
+        usage("--grid is only for video frames: bun run sheet <video> frames <times> --grid 50")
+    crop = _parse_crop(crop_arg) if crop_arg is not None else None
     per_sheet = None
     if per_sheet_arg is not None:
         if not re.fullmatch(r"[1-9]\d*", per_sheet_arg) or int(per_sheet_arg) > 36:
             usage(f"--per-sheet must be an integer from 1 to 36, got {per_sheet_arg!r}")
         per_sheet = int(per_sheet_arg)
-    build_image_sheet(pos, out_arg, per_sheet)
+    paths = (
+        pos
+        if is_image_list
+        else [
+            str(p)
+            for p in _default_stills(
+                empty_msg="no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or pass explicit image paths"
+            )
+        ]
+    )
+    build_image_sheet(paths, out_arg, per_sheet, crop=crop)
     raise SystemExit
 if out_arg is not None:
     usage("--out is only for image lists: bun run sheet img1.jpg img2.jpg --out renders/grid.jpg")
@@ -520,25 +560,23 @@ if vs_arg is not None and mode not in ("overview", "frames"):
     usage("--vs goes with frames or overview: bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4")
 if vs_arg is not None and not Path(vs_arg).is_file():
     usage(f"no {vs_arg}: --vs takes the reference video in the film, as references/ref.mp4")
-if vs_arg is not None or grid_arg is not None:
+if vs_arg is not None or grid_arg is not None or crop_arg is not None:
     try:
         import PIL  # noqa: F401
     except ImportError as e:
-        usage(f"Pillow (PIL) is required to label {'--vs pairs' if vs_arg is not None else 'a --grid'}: {e}", 1)
+        usage(f"Pillow (PIL) is required for {'--vs pairs' if vs_arg is not None else 'a --grid or --crop'}: {e}", 1)
 grid = None
-if crop_arg is not None and grid_arg is None:
-    usage("--crop goes with --grid: bun run sheet references/ref.mp4 frames 7.2 --grid 50 --crop 100,500,1000,1600")
-if grid_arg is not None:
+if grid_arg is not None or crop_arg is not None:
     if mode != "frames" or vs_arg is not None:
-        usage("--grid goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --grid 50")
-    if not re.fullmatch(r"[1-9]\d*", grid_arg):
-        usage(f"--grid takes a pixel step, as --grid 50; got {grid_arg}")
-    crop = None
-    if crop_arg is not None:
-        if not re.fullmatch(r"\d+,\d+,\d+,\d+", crop_arg):
-            usage(f"--crop takes x0,y0,x1,y1 in the video's pixels, as 100,500,1000,1600; got {crop_arg}")
-        crop = [int(n) for n in crop_arg.split(",")]
-    grid = {"step": int(grid_arg), "crop": crop}
+        flag = "--grid" if grid_arg is not None else "--crop"
+        usage(f"{flag} goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 {flag} ...")
+    step = None
+    if grid_arg is not None:
+        if not re.fullmatch(r"[1-9]\d*", grid_arg):
+            usage(f"--grid takes a pixel step, as --grid 50; got {grid_arg}")
+        step = int(grid_arg)
+    crop = _parse_crop(crop_arg) if crop_arg is not None else None
+    grid = {"step": step, "crop": crop}
 if not valid_count:
     why = ("cut takes a number: bun run sheet <video> cut 4" if mode == "cut" else
            "the video needs its seconds too" if len(args) == 1 else f"one video at a time, got {len(args)} words")
@@ -660,13 +698,15 @@ else:
     tell(Path.cwd(), "Looking at the rendered ref-vs-ours stills" if vs_stills else "Looking at the rendered stills")
 try:
     stem_prefix = "vs_still_" if vs_stills else "still_"
-    rx = re.compile(rf"{re.escape(stem_prefix)}(-?\d+(?:\.\d+)?)s\.jpg")
-    at_second = {f: rx.fullmatch(f.name) for f in src.glob(f"{stem_prefix}*.jpg")}
-    files = sorted((f for f, m in at_second.items() if m), key=lambda f: float(at_second[f].group(1)))
-    if not files:
-        if vs_stills:
-            usage("no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first")
-        usage("no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or bun run sheet <video> 10,20,30")
+    files = _default_stills(
+        src,
+        prefix=stem_prefix,
+        empty_msg=(
+            "no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first"
+            if vs_stills
+            else "no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or bun run sheet <video> 10,20,30"
+        ),
+    )
     R.mkdir(exist_ok=True)
     for old in R.glob(f"{name}*.jpg"):
         if re.fullmatch(re.escape(name) + r"\d+\.jpg", old.name):

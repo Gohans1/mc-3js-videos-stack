@@ -146,6 +146,74 @@ export const speechBatchEntries = (input: z.infer<typeof PlaygroundTtsBatch>) =>
   "entries" in input
     ? input.entries
     : input.voices.map((voice) => ({ ...voice, text: input.text }));
+
+type ZodIssueLike = {
+  code?: string;
+  path?: PropertyKey[];
+  message?: string;
+  keys?: string[];
+  errors?: ZodIssueLike[][];
+};
+
+const pickUnionBranch = (branches: readonly ZodIssueLike[][], input: unknown): ZodIssueLike[] => {
+  const obj = input && typeof input === "object" && !Array.isArray(input) ? input : null;
+  let best = branches[0] ?? [];
+  let bestScore = -Infinity;
+  for (const branch of branches) {
+    let unrecognized = 0;
+    let missingRoot = 0;
+    let maxDepth = 0;
+    for (const err of branch) {
+      if (err.code === "unrecognized_keys" && Array.isArray(err.keys)) {
+        unrecognized += err.keys.length;
+      }
+      const path = err.path ?? [];
+      if (path.length > maxDepth) maxDepth = path.length;
+      if (
+        path.length === 1 &&
+        ((obj && !Object.hasOwn(obj, path[0]!)) || /received undefined/.test(err.message ?? ""))
+      ) {
+        missingRoot += 1;
+      }
+    }
+    const score = maxDepth * 10 - unrecognized * 20 - missingRoot * 15 - branch.length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = branch;
+    }
+  }
+  return best;
+};
+
+const flattenZodIssues = (
+  issues: readonly ZodIssueLike[],
+  input: unknown,
+  prefix: readonly PropertyKey[] = [],
+): { path: PropertyKey[]; message: string }[] =>
+  issues.flatMap((issue) => {
+    const fullPath = [...prefix, ...(issue.path ?? [])];
+    if (issue.code === "invalid_union" && Array.isArray(issue.errors) && issue.errors.length) {
+      const subInput = fullPath.reduce<unknown>(
+        (cur, key) =>
+          cur && typeof cur === "object" ? (cur as Record<PropertyKey, unknown>)[key] : undefined,
+        input,
+      );
+      return flattenZodIssues(pickUnionBranch(issue.errors, subInput), subInput, fullPath);
+    }
+    return [{ path: fullPath, message: issue.message ?? "Invalid input" }];
+  });
+
+export const formatZodIssues = (
+  issues: readonly ZodIssueLike[],
+  input?: unknown,
+  fallback = "Invalid input",
+): string => {
+  const flat = flattenZodIssues(issues, input);
+  if (!flat.length) return fallback;
+  return flat
+    .map((issue) => `${issue.path.map(String).join(".") || "input"}: ${issue.message}`)
+    .join("; ");
+};
 export const PlaygroundRegenerateRegion = PlaygroundTts.omit({ text: true, variations: true })
   .extend({
     ...RegionSelection,

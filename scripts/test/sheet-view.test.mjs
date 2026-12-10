@@ -73,6 +73,16 @@ test("frames, overview, chunk/span/--start clocks, and invalid range rejections"
   const { data } = indexOf(f.run("frames", "0.5,1-2/2"));
   assert.deepEqual(data.entries.map((e) => e.requestedTime), [0.5, 1.25, 1.75]);
   assert.ok(rgb(data.entries[0].frame)[0] > 220 && rgb(data.entries[1].frame)[2] > 220);
+
+  const clampedOv = indexOf(f.run("overview", "0-2.5/4")).data;
+  assert.equal(clampedOv.entries.length, 4);
+  assert.ok(clampedOv.entries.every((e) => e.requestedTime < 2));
+  const clampedFr = indexOf(f.run("frames", "0-2.5/4")).data;
+  assert.equal(clampedFr.entries.length, 4);
+  assert.ok(clampedFr.entries.every((e) => e.requestedTime < 2));
+  assert.equal(f.run("frames", "0-3.5/4").status, 2);
+  assert.equal(f.run("frames", "2.1-2.5/4").status, 2);
+  assert.equal(f.run("frames", "2.5").status, 2);
 });
 
 test("overview grids and --start clocks generate follow-up sheet commands cleanly", (t) => {
@@ -181,4 +191,11 @@ test("--grid and --crop pixel extraction and invalid crop bounds", (t) => {
   assert.deepEqual(dimensions(cropped.frame), [200, 140]);
   assert.ok(rgb(cropped.frame, "crop=4:40:48:80,scale=1:1:flags=area")[1] > rgb(cropped.frame, "crop=4:40:72:80,scale=1:1:flags=area")[1] + 40);
   assert.equal(f.run("frames", "0.5", "--grid", "50", "--crop", "0,0,400,10").status, 2);
+
+  const plainCrop = indexOf(f.run("frames", "1.5", "--crop", "100,40,300,180")).data.entries[0];
+  assert.deepEqual(dimensions(plainCrop.frame), [200, 140]);
+  assert.ok(rgb(plainCrop.frame, "crop=4:40:48:80,scale=1:1:flags=area")[2] > 200);
+  assert.ok(rgb(plainCrop.frame, "crop=4:40:48:80,scale=1:1:flags=area")[1] < 40);
+  assert.ok(!plainCrop.commands.frames.argv.includes("--grid"));
+  assert.ok(plainCrop.commands.frames.argv.includes("--crop"));
 });

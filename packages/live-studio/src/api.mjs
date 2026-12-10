@@ -19,6 +19,7 @@ import { LOCAL as PROP_VAULT } from "../../../scripts/vault.mjs";
 import { JevRunError } from "../../clip-catalog/jev.ts";
 import { Activity, createActivity } from "./activity.mjs";
 import { AUDIO_IMPORT_PATH, mountAudioAssets } from "./audio-assets.mjs";
+import { BUFFERED_RANGE_MAX_BYTES, parseByteRange, readFileSlice } from "./byte-range.mjs";
 import { CLI_CATEGORIES, CLI_COMMANDS } from "./cli-catalog.ts";
 import { CliRunHttpError, createCliRunner, scanCliContext } from "./cli-runner.ts";
 import { CliTemplateUpsertSchema, openCliTemplates } from "./cli-templates.ts";
@@ -543,29 +544,20 @@ export const createApi = (
       if (!head && pack && !range && size <= PACK_MAX)
         return c.body(await squeeze(c, readFileSync(file), `${file}\0${tag}`));
     }
-    const m = /^bytes=(\d*)-(\d*)$/.exec((range ?? "").trim());
-    if (m && (m[1] || m[2])) {
-      let a;
-      let b;
-      if (!m[1] && m[2]) {
-        const suffix = Number(m[2]);
-        if (!Number.isFinite(suffix) || suffix <= 0 || size <= 0) {
-          c.header("content-range", `bytes */${size}`);
-          return c.body(null, 416);
-        }
-        a = Math.max(0, size - suffix);
-        b = size - 1;
-      } else {
-        a = Number(m[1]);
-        b = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-      }
-      if (a > b || a < 0 || b >= size) {
+    const parsedRange = parseByteRange(range, size);
+    if (parsedRange) {
+      if (parsedRange.invalid) {
         c.header("content-range", `bytes */${size}`);
         return c.body(null, 416);
       }
+      const { start: a, end: b } = parsedRange;
       c.header("content-range", `bytes ${a}-${b}/${size}`);
       c.header("content-length", String(b - a + 1));
-      return c.body(Readable.toWeb(film.openRead(file, { start: a, end: b })), 206);
+      const body =
+        b - a + 1 <= BUFFERED_RANGE_MAX_BYTES
+          ? readFileSlice(file, a, b)
+          : Readable.toWeb(film.openRead(file, { start: a, end: b }));
+      return c.body(body, 206);
     }
     c.header("content-length", String(size));
     return c.body(head ? null : Readable.toWeb(film.openRead(file)));

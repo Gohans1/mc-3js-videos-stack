@@ -102,7 +102,7 @@ test("the preview plays the same stream through Web Audio, also when it joins mi
     entrypoints: [fileURLToPath(new URL("./loop-page.ts", import.meta.url))],
     target: "browser",
   });
-  assert.ok(built.success, String(built.logs));
+  assert.ok(built.success, built.logs.map((l) => l.message).join("\n"));
   const js = await built.outputs[0].text();
   const server = Bun.serve({
     port: 0,

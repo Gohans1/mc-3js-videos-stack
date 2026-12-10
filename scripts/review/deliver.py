@@ -334,7 +334,7 @@ def youtube(video, span, root, pic, snd, picture, whole, cut_info, sequential, f
                               f"tpad=stop_mode=clone:stop_duration={length:.9f},trim=end_frame={samples},setpts=PTS-STARTPTS,{scale}")
             subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *settings, "-i", str(source),
                             *audio, "-map", f"0:{picture_stream}", *sound_map, "-vf", picture_filter, "-c:v", "libsvtav1",
-                            "-preset", "10", "-b:v", bitrate, "-c:a", "aac", "-b:a", "128k", str(preview)],
+                            "-preset", "10", "-b:v", bitrate, "-c:a", "aac", "-aac_pns", "disable", "-b:a", "128k", str(preview)],
                            check=True, timeout=deadline, env={**os.environ, "SVT_LOG": "1"})
             preview_times = presentation_times(preview, 0)
             if len(preview_times) != samples or any(abs(t - i / fps) > 0.001 for i, t in enumerate(preview_times)):

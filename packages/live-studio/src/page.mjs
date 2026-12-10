@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -22,11 +22,11 @@ import { promisify } from "node:util";
 import { brotliCompress as brotliCb, constants, gzip as gzipCb } from "node:zlib";
 
 import { OPENFILM_FILE, STUDIO } from "./openfilm-assets.mjs";
+import { workspacePackageSources } from "./workspace.mjs";
 
 const BUILD_CLI = fileURLToPath(new URL("./page-build-cli.mjs", import.meta.url));
 const DEFAULT_DEBOUNCE_MS = 120;
 const CN_TABLES_IGNORE_MS = 300;
-const WORKSPACE_PACKAGE_SRC = ["film-stage", "film-kit", "mc-actor", "mc-assets", "clip-catalog"];
 const PAGE_SIG_VERSION = "page-build-v1";
 let buildSeq = 0;
 
@@ -440,10 +440,7 @@ const trackedInputs = ({ project, src, timingFile }) => {
   ];
 };
 
-const writePageCacheSig = (
-  outDir,
-  { key, watchFiles, tracked, warned },
-) => {
+const writePageCacheSig = (outDir, { key, watchFiles, tracked, warned }) => {
   const present = [];
   const missing = [];
   const seen = new Set();
@@ -639,9 +636,7 @@ export const buildPage = async (
     /[\\/]node_modules[\\/]/,
     /[\\/]\.git[\\/]/,
     ...(film.PROJECT
-      ? ["assets", "renders", "vault", ".venv"].map((d) =>
-          pathPrefixPattern(join(film.PROJECT, d)),
-        )
+      ? ["assets", "renders", "vault", ".venv"].map((d) => pathPrefixPattern(join(film.PROJECT, d)))
       : []),
   ];
 
@@ -888,10 +883,7 @@ export const buildPage = async (
       { dir: join(STUDIO, "app"), always: true },
       { dir: join(STUDIO, "src"), always: false },
       { dir: join(STUDIO, "render"), always: false },
-      ...WORKSPACE_PACKAGE_SRC.map((pkg) => ({
-        dir: resolve(STUDIO, "..", pkg, "src"),
-        always: false,
-      })),
+      ...workspacePackageSources().map((dir) => ({ dir, always: false })),
     ];
     for (const root of roots) {
       if (!existsSync(root.dir)) continue;

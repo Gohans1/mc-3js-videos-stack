@@ -69,8 +69,8 @@ export interface Bed extends GainClip, AudioProcessing, BeatMarkers {
   name: string;
   from: number;
   to: number;
-  fadeIn: number;
-  fadeOut: number;
+  fadeIn?: number;
+  fadeOut?: number;
   start?: number;
   duck?: number;
   muted?: boolean;

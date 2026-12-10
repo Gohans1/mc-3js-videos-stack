@@ -25,7 +25,7 @@ export function unalignedTakes(projectDir: string): TakeAudio[];
 export function voiceFileOf(projectDir: string): string;
 export function planVoicePlacements(
   projectDir: string,
-  opts?: { fallbackSecondsOf?: (realPath: string) => number; strict?: boolean },
+  opts?: { fallbackSecondsOf?: (realPath: string) => number; strict?: boolean; gap?: number },
 ): VoicePlacement[];
 export function voiceFilterGraph(
   placements: readonly VoicePlacement[],

@@ -26,6 +26,7 @@ import {
   wordsCommand,
 } from "../../packages/live-studio/src/voice-map.mjs";
 import {
+  fetchGenvoiceBalance,
   MAX_AUDIO_BYTES,
   resolveVoiceProvider,
   sanitizeErrorText,
@@ -35,7 +36,7 @@ import {
 } from "./genvoice.ts";
 
 const HELP = `Narration takes for the lines in src/edit.json "takes", from ElevenLabs (via genvoice.pro unless ELEVENLABS_API_KEY
-is set). Run inside the film. Credits are spent only with --yes; without it every run only previews.
+is set). Run inside the film. Each take names its "voice" (no default). Credits are spent only with --yes; without it every run only previews.
   bun run voice:gen               every take with no audio yet in voice/takes, or reworded since voice:gen made it: what
                                   it would write and spend (a take whose audio's words differ is only named: give its ID)
   bun run voice:gen ID [ID ...]   those takes again, replacing their audio
@@ -46,7 +47,6 @@ is set). Run inside the film. Credits are spent only with --yes; without it ever
 Takes of one voice go in story order so neighbours share prosody (previous/next text, request ids).
 Next: bun run voice:assemble lays the takes onto the film, then bun run voice:cues gives their heard seconds.`;
 
-const DEFAULT_NARRATOR = "ZaZosYpkIGmSqOwAlfnk";
 const TAKE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const STITCH_TTL_MS = 110 * 60_000; // < 2h ElevenLabs request_id expiry so expired IDs never suppress previous_text/next_text
 
@@ -340,6 +340,12 @@ export const runGen = async (opts: GenRunOptions = {}) => {
     : ordered.filter((t) => !hasTakeAudio(takesDir, t.id) || reworded(t)).map((t) => t.id);
   const wantSet = new Set(want);
   const guideFor = (t: TakeSpec) => (names.length === 1 && cliGuide ? cliGuide : t.guide);
+  const voiceless = ordered.filter((t) => wantSet.has(t.id) && !t.voice).map((t) => `"${t.id}"`);
+  if (voiceless.length) {
+    throw new Error(
+      `Take ${voiceless.join(", ")} has no voice: set "voice": "<voice ID>" on it in src/edit.json (voice:gen picks none itself; bun run voice:playground voices search finds IDs)`,
+    );
+  }
 
   for (const t of ordered) {
     if (!wantSet.has(t.id)) continue;
@@ -401,8 +407,8 @@ export const runGen = async (opts: GenRunOptions = {}) => {
           id: t.id,
           out: `would write ${out}`,
           info: guideRel
-            ? { guide: guideRel, chars: 0, voice: t.voice ?? DEFAULT_NARRATOR }
-            : { chars: (t.text ?? "").length, voice: t.voice ?? DEFAULT_NARRATOR },
+            ? { guide: guideRel, chars: 0, voice: t.voice }
+            : { chars: (t.text ?? "").length, voice: t.voice },
         }));
       });
   }
@@ -455,16 +461,12 @@ export const runGen = async (opts: GenRunOptions = {}) => {
     const t = ordered[idx];
     if (!wantSet.has(t.id)) continue;
     await opts.onTake?.(t);
-    const voiceId = t.voice ?? DEFAULT_NARRATOR;
+    const voiceId = t.voice!;
     const model = t.model ?? "eleven_v4";
     const now = Date.now();
 
-    const sameVoiceBefore = ordered
-      .slice(0, idx)
-      .filter((x) => (x.voice ?? DEFAULT_NARRATOR) === voiceId);
-    const sameVoiceAfter = ordered
-      .slice(idx + 1)
-      .filter((x) => (x.voice ?? DEFAULT_NARRATOR) === voiceId);
+    const sameVoiceBefore = ordered.slice(0, idx).filter((x) => x.voice === voiceId);
+    const sameVoiceAfter = ordered.slice(idx + 1).filter((x) => x.voice === voiceId);
     const previousText = sameVoiceBefore.at(-1)?.text;
     const nextText = sameVoiceAfter[0]?.text;
     const previousRequestIds = sameVoiceBefore
@@ -571,7 +573,7 @@ const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   cliArgs(HELP, ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"]);
-  envTypos(["LIVE_PROJECT", "WHISPERX_PYTHON", "THREEJS_LAB", "RHUBARB"]);
+  envTypos(["LIVE_PROJECT", "ASR_PYTHON", "THREEJS_LAB", "RHUBARB"]);
   const film = needFilm(process.env.LIVE_PROJECT);
   const cliRest = process.argv.slice(2);
   const trying = cliRest.includes("--try");
@@ -625,9 +627,17 @@ if (isMain) {
           : guideCount === results.length
             ? `${results.length === 1 ? "voice changer" : `${results.length} voice changer takes`}, billed by ElevenLabs STS credits`
             : `${chars} TTS characters + ${guideCount} voice changer`;
-      console.log(
-        `nothing sent.\nnext: bun run voice:gen ${real.join(" ")} sends ${what} (${billing})`,
-      );
+      const balance = await fetchGenvoiceBalance(process.env);
+      if (balance !== null) console.log(`balance: ${balance} credits`);
+      if (balance !== null && balance < chars) {
+        console.log(
+          `nothing sent.\nwarning: GenVoice balance (${balance} credits) is below the ${chars} characters needed for ${what}; top up before running --yes`,
+        );
+      } else {
+        console.log(
+          `nothing sent.\nnext: bun run voice:gen ${real.join(" ")} sends ${what} (${billing})`,
+        );
+      }
     }
     let lipsFailed = false;
     if (sent && !trying) {
@@ -663,7 +673,7 @@ if (isMain) {
     if (unaligned.length) {
       const [py, ...args] = wordsCommand(unaligned);
       console.log(
-        `aligning the words of ${unaligned.length === 1 ? "this take" : `these ${unaligned.length} takes`} with whisperX (a few minutes on a CPU)...`,
+        `aligning the words of ${unaligned.length === 1 ? "this take" : `these ${unaligned.length} takes`} with Cohere Transcribe 2 Nano...`,
       );
       const resolvedPy = resolveExecutable(py);
       const run = resolvedPy
@@ -674,7 +684,7 @@ if (isMain) {
         if (run?.stderr) console.error(run.stderr.trim().split(/\r?\n/).slice(-15).join("\n"));
         else if (run?.error) console.error(run.error.message);
         console.error(
-          `${run ? "whisperX failed" : `no whisperX python at ${py} (WHISPERX_PYTHON names one: INSTALL.md)`}: the audio is saved, only its word timings are missing, and bun run voice:assemble needs them: bun run voice:align`,
+          `${run ? "word timing failed" : `no ASR python at ${py} (ASR_PYTHON names one: INSTALL.md, the ASR row)`}: the audio is saved, only its word timings are missing, and bun run voice:assemble needs them: bun run voice:align`,
         );
         await finishJob({
           say: `Voiced ${results.length} take${results.length > 1 ? "s" : ""}; their word timings are missing`,

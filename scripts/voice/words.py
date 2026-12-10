@@ -1,5 +1,5 @@
-"""Word timings for voice takes with whisperX (GPU), plus the pitch range of each take as a rough check that the acting is
-not flat. Run through bun run voice:align in a film (a python with whisperX: WHISPERX_PYTHON, INSTALL.md).
+"""Word timings for voice takes with Cohere Transcribe 2 Nano (GPU, or CPU), plus the pitch range of each take as a rough
+check that the acting is not flat. Run through bun run voice:align in a film (ASR_PYTHON, INSTALL.md the ASR row).
 Writes FILE.words.json beside each take. Unprimed on purpose: no script is given, so a mumbled word shows up as wrong text."""
 from __future__ import annotations
 
@@ -7,22 +7,28 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-HELP = """Writes whisperX word timings (FILE.words.json) beside each audio take.
+MODEL_ID = "CohereLabs/cohere-transcribe-2.0-nano"
+MODEL_REVISION = "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8"
+LANGS = ("ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh")
+SAMPLE_RATE = 16000
+
+HELP = f"""Writes word timings (FILE.words.json) beside each audio take with {MODEL_ID}.
 Usage: words.py [--lang <code>] <audio-file> [<audio-file> ...]
 Options:
-  --lang <code>   Override WhisperX language code for all files (else WHISPERX_LANGS / src/edit.json / en)
+  --lang <code>   Language for all files (else ASR_LANGS / src/edit.json / en): {" ".join(LANGS)}
   -h, --help      Show this help and exit
 Environment:
-  WHISPERX_LANGS         Optional JSON object mapping audio path -> language code
-  WHISPER_DEVICE         cuda or cpu (auto-detected if unset)
-  WHISPER_COMPUTE_TYPE   float16 or int8 (auto-selected per device if unset)
+  ASR_LANGS    Optional JSON object mapping audio path -> language code
+  ASR_DEVICE   cuda or cpu (auto-detected if unset)
 """
 
 _VIET_RE = re.compile(
@@ -61,10 +67,8 @@ def _parse_args(argv: list[str]) -> tuple[str | None, list[str]]:
                     sys.stderr.write("--lang needs a value: --lang <code> (--help for everything)\n")
                     sys.exit(2)
                 lang = _normalize_lang(argv[i + 1])
-                if lang is None:
-                    sys.stderr.write(
-                        f"invalid --lang {argv[i + 1]!r}: expected ISO language code like en or vi\n"
-                    )
+                if lang not in LANGS:
+                    sys.stderr.write(f"invalid --lang {argv[i + 1]!r}: one of {' '.join(LANGS)}\n")
                     sys.exit(2)
                 forced_lang = lang
                 i += 2
@@ -82,7 +86,7 @@ def _parse_args(argv: list[str]) -> tuple[str | None, list[str]]:
 
 
 def _load_lang_map() -> dict[str, str]:
-    raw = os.environ.get("WHISPERX_LANGS")
+    raw = os.environ.get("ASR_LANGS")
     if not raw:
         return {}
     try:
@@ -138,103 +142,6 @@ def _lang_from_edit_json(audio_path: Path) -> str | None:
     return None
 
 
-def _finite_nonneg(value: object) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    try:
-        num = float(value)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(num) or num < 0:
-        return None
-    return num
-
-
-def _extract_words(segments: object) -> list[dict[str, object]]:
-    if not isinstance(segments, list):
-        return []
-    words: list[dict[str, object]] = []
-    for seg in segments:
-        if not isinstance(seg, dict):
-            continue
-        seg_lo = _finite_nonneg(seg.get("start"))
-        seg_hi = _finite_nonneg(seg.get("end"))
-        raw_words = seg.get("words") if isinstance(seg.get("words"), list) else []
-        tokens: list[tuple[str, float | None, float | None]] = []
-        for item in raw_words:
-            if not isinstance(item, dict):
-                continue
-            text = str(item.get("word") or "").strip()
-            if text:
-                tokens.append((text, _finite_nonneg(item.get("start")), _finite_nonneg(item.get("end"))))
-        if not tokens:
-            seg_text = str(seg.get("text") or "").strip()
-            if seg_text and seg_lo is not None and seg_hi is not None:
-                tokens = [(tok, None, None) for tok in seg_text.split()]
-        if not tokens:
-            continue
-
-        lo_bound = seg_lo if seg_lo is not None else next((s for _, s, _ in tokens if s is not None), None)
-        hi_bound = seg_hi if seg_hi is not None else next((e for _, _, e in reversed(tokens) if e is not None), None)
-        if lo_bound is None and hi_bound is None:
-            continue
-        if lo_bound is None:
-            lo_bound = hi_bound
-        if hi_bound is None:
-            hi_bound = lo_bound
-        assert lo_bound is not None and hi_bound is not None
-        hi_bound = max(lo_bound, hi_bound)
-
-        resolved: list[tuple[str, float, float] | None] = [None] * len(tokens)
-        for idx, (text, ws, we) in enumerate(tokens):
-            if ws is not None and we is not None:
-                s = max(0.0, ws)
-                resolved[idx] = (text, s, max(s, we))
-
-        idx = 0
-        while idx < len(tokens):
-            if resolved[idx] is not None:
-                idx += 1
-                continue
-            end_run = idx
-            while end_run + 1 < len(tokens) and resolved[end_run + 1] is None:
-                end_run += 1
-            left_t = lo_bound
-            for prev in range(idx - 1, -1, -1):
-                entry = resolved[prev]
-                if entry is not None:
-                    left_t = entry[2]
-                    break
-            if tokens[idx][1] is not None:
-                left_t = max(left_t, tokens[idx][1] or 0.0)
-            right_t = hi_bound
-            for nxt in range(end_run + 1, len(tokens)):
-                entry = resolved[nxt]
-                if entry is not None:
-                    right_t = entry[1]
-                    break
-            if tokens[end_run][2] is not None:
-                right_t = max(left_t, tokens[end_run][2] or left_t)
-            span_hi = max(left_t, right_t)
-            count = end_run - idx + 1
-            for k in range(idx, end_run + 1):
-                t0 = left_t + (span_hi - left_t) * (k - idx) / count
-                t1 = left_t + (span_hi - left_t) * (k - idx + 1) / count
-                s = tokens[k][1] if (tokens[k][1] is not None and left_t <= tokens[k][1] <= t1) else t0
-                e = tokens[k][2] if (tokens[k][2] is not None and s <= tokens[k][2] <= span_hi) else t1
-                resolved[k] = (tokens[k][0], s, max(s, e))
-            idx = end_run + 1
-
-        for entry in resolved:
-            if entry is None:
-                continue
-            text, s, e = entry
-            s_r = round(max(0.0, s), 3)
-            e_r = round(max(s_r, e), 3)
-            words.append({"w": text, "s": s_r, "e": e_r})
-    return words
-
-
 def _validate_paths(audio_arg: str) -> None:
     src = Path(audio_arg)
     if not src.exists():
@@ -260,7 +167,7 @@ def _write_json_atomic(path: Path, data: dict[str, object]) -> None:
         raise
 
 
-def _pitch_spread_st(np_mod: object, audio: object, sr: int = 16000, hop: int = 640) -> list[float]:
+def _pitch_spread_st(np_mod: object, audio: object, sr: int = SAMPLE_RATE, hop: int = 640) -> list[float]:
     n = int(len(audio))
     lo, hi = sr // 300, sr // 70
     if n < hop or hi <= lo:
@@ -288,16 +195,48 @@ def _pitch_spread_st(np_mod: object, audio: object, sr: int = 16000, hop: int = 
     return [round(float(np_mod.percentile(st, 10)), 1), round(float(np_mod.percentile(st, 90)), 1)]
 
 
+def _load_audio(np_mod: object, path: str) -> object:
+    run = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
+        capture_output=True,
+    )
+    if run.returncode != 0:
+        raise ValueError(f"ffmpeg could not decode it: {run.stderr.decode(errors='replace').strip()[-300:]}")
+    audio = np_mod.frombuffer(run.stdout, dtype=np_mod.float32)
+    if len(audio) == 0:
+        raise ValueError("decoded audio is empty (0 samples)")
+    return np_mod.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def _words_from_chunks(chunks: list[dict[str, object]]) -> list[dict[str, object]]:
+    words: list[dict[str, object]] = []
+    for chunk in chunks:
+        text = str(chunk.get("text") or "").strip()
+        if not text:
+            continue
+        start, end = chunk["timestamp"]
+        s = round(max(0.0, float(start)), 3)
+        words.append({"w": text, "s": s, "e": round(max(s, float(end)), 3)})
+    return words
+
+
 def main() -> None:
     forced_lang, files = _parse_args(sys.argv[1:])
     lang_map = _load_lang_map()
 
-    valid_files: list[str] = []
+    def resolve_lang(path_str: str) -> str:
+        key = os.path.normcase(os.path.abspath(path_str))
+        return lang_map.get(key) or forced_lang or _lang_from_edit_json(Path(path_str)) or "en"
+
+    valid_files: list[tuple[str, str]] = []
     failed = 0
     for f in files:
         try:
             _validate_paths(f)
-            valid_files.append(f)
+            lang = resolve_lang(f)
+            if lang not in LANGS:
+                raise ValueError(f"{MODEL_ID} cannot hear language {lang!r}; it hears {' '.join(LANGS)}")
+            valid_files.append((f, lang))
         except Exception as exc:
             sys.stderr.write(f"error {Path(f).name or f}: {exc}\n")
             failed += 1
@@ -311,40 +250,43 @@ def main() -> None:
     if lab_root.exists():
         os.environ.setdefault("HF_HOME", str(lab_root / ".hf"))
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    warnings.filterwarnings("ignore", message=r".*forced_align has been deprecated")
     import torch
-    import whisperx
+    from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
-    device = os.environ.get("WHISPER_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
-    compute = os.environ.get("WHISPER_COMPUTE_TYPE") or ("float16" if device == "cuda" else "int8")
+    device = os.environ.get("ASR_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+    processor = AutoProcessor.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(
+        MODEL_ID,
+        revision=MODEL_REVISION,
+        dtype=torch.float16 if device == "cuda" else torch.float32,
+        device_map=device,
+        use_kernels=False,
+    ).eval()
 
-    def resolve_lang(path_str: str) -> str:
-        key = os.path.normcase(os.path.abspath(path_str))
-        return lang_map.get(key) or forced_lang or _lang_from_edit_json(Path(path_str)) or "en"
-
-    first_lang = resolve_lang(valid_files[0])
-    model = whisperx.load_model("large-v3", device, compute_type=compute, language=first_lang)
-    align_cache: dict[str, tuple[object, object]] = {}
-
-    for f in valid_files:
+    for f, lang in valid_files:
         try:
             _validate_paths(f)
-            lang = resolve_lang(f)
-            audio = whisperx.load_audio(f)
-            if len(audio) == 0:
-                raise ValueError("decoded audio is empty (0 samples)")
-            if not np.all(np.isfinite(audio)):
-                audio = np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0)
-            if lang not in align_cache:
-                align_cache[lang] = whisperx.load_align_model(language_code=lang, device=device)
-            align_model, meta = align_cache[lang]
-            seg = model.transcribe(audio, batch_size=8, language=lang)["segments"]
-            out = whisperx.align(seg, align_model, meta, audio, device)
-            words = _extract_words(out.get("segments"))
+            audio = _load_audio(np, f)
+            inputs = processor.apply_transcription_request(audio, language=lang).to(model.device, dtype=model.dtype)
+            with torch.inference_mode():
+                generated = model.generate(**inputs, return_alignment_logits=True)
+            timed = processor.align_word_timestamps(
+                processor.decode(generated.sequences, skip_special_tokens=True),
+                generated.alignment_logits,
+                inputs["attention_mask"],
+                language=lang,
+                audio_chunk_index=inputs["audio_chunk_index"],
+            )[0]
+            if timed.get("alignment_error") or timed.get("unaligned_words"):
+                raise ValueError(f"{len(timed.get('unaligned_words') or [])} words could not be timed: {timed.get('alignment_error')}")
+            words = _words_from_chunks(timed["chunks"])
             if not words:
-                raise ValueError("no words aligned (audio may be silent or unintelligible)")
+                raise ValueError("no words heard (audio may be silent or unintelligible)")
             info = {
                 "text": " ".join(str(w["w"]) for w in words),
-                "dur": round(float(len(audio) / 16000), 2),
+                "dur": round(float(len(audio) / SAMPLE_RATE), 2),
                 "pitch_p10_p90_st": _pitch_spread_st(np, audio),
                 "words": words,
             }

@@ -139,6 +139,23 @@ test("sfx:get caches raw mp3 across re-trims, enforces CC0, handles quiet fallba
   assert.equal(findRes.status, 0);
   assert.match(findRes.stdout, /101 \| Cat & Meow/);
 
+  const missRes = await runCliAsync(["find", "zzznomatch", "5"], {
+    cwd: fixDir,
+    env: {
+      FREESOUND_BASE: await startMockFreesound(t, (_req, res) =>
+        res.writeHead(200, { "Content-Type": "text/html" }).end("<div>none</div>"),
+      ),
+    },
+  });
+  assert.equal(missRes.status, 0);
+  assert.match(missRes.stderr, /no CC0 sound/i);
+
+  const tmplList = fs.readFileSync(path.join(REPO, "templates/real-film/sound/sfx_list.json"), "utf8");
+  const tmplFilm = makeTempFilm(t, { "sound/sfx_list.json": tmplList });
+  const tmplRes = await runCliAsync([], { cwd: tmplFilm, env: { FREESOUND_BASE: baseUrl } });
+  assert.equal(tmplRes.status, 0);
+  assert.match(tmplRes.stdout, /0 sounds/);
+
   const dir = makeTempFilm(t, {
     "sound/sfx_list.json": JSON.stringify({
       good_hit: { id: 101, keep: 0.4, for: "hit" },

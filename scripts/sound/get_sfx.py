@@ -468,7 +468,7 @@ def main(argv=None):
         hits = find(args[1], 0, hi)
         if not hits:
             print(f'no CC0 sound on Freesound for "{args[1]}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
-            return 1
+            return 0
         for r in hits:
             print(*r, sep=" | ")
         print(f'next: add "{hits[0][0]}" to sound/sfx_list.json ("name": {{"id": {hits[0][0]}, "for": "what it is for"}}), then bun run sfx:get')

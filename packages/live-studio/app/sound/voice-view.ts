@@ -41,14 +41,11 @@ export const FAST_WPM = 280;
 export const MIN_PACE_WORDS = 4;
 
 export const KNOWN_VOICES: Record<string, string> = {
-  ZaZosYpkIGmSqOwAlfnk: "Seff Echo",
   "99Hm6N8psCBzc1JwEVR2": "Riley",
   FyrYFW3P9GUxA348YGWu: "Madison",
   mJ5wtH88WGlTud22bihm: "Kathryn",
   no52gq1ZwK7Lmejv1EHz: "Clara",
   bAq8AI9QURijOtmeFFqT: "Sigma",
-  ev2kMR9ZJZZsemuogS5u: "Jake",
-  tZssYepgGaQmegsMEXjK: "True",
 };
 const dynamicVoices = new Map<string, string>();
 let dynamicVoiceRev = 0;
@@ -110,7 +107,7 @@ export const parseTakeScript = (raw: string): { tags: string[]; spoken: string }
 };
 
 export const voiceActorTitle = (voice?: string): string => {
-  if (!voice) return "Seff Echo";
+  if (!voice) return "No voice";
   const known = KNOWN_VOICES[voice] ?? dynamicVoices.get(voice);
   if (known) return known;
   if (/^[A-Za-z0-9]{16,}$/.test(voice)) return `Voice · ${voice.slice(0, 6)}`;

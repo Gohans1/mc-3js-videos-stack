@@ -206,7 +206,7 @@ def levels_around(curve, at, last=None, reach=2.0, step=0.5, duration=None):
 
 def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
     """What a listener would notice, measured on the two stems; every time is a heard second. hits: (at, length, name) of the
-    placed sound effects, each judged by how far it lifts the rest stem over the second before it."""
+    placed sound effects, each judged by how far it lifts the rest stem over the quietest moment of the second before it."""
     voice, rest = momentary(voice_wav, duration), momentary(rest_wav, duration)
     n = min(len(voice), len(rest))
     voice, rest = voice[:n], rest[:n]
@@ -251,15 +251,23 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
             if t - start >= 2:
                 dead.append({"from": round(start, 2), "to": round(t, 2)})
             start = None
-    tail = [m for t, m in full if t >= full[-1][0] - 0.3] if full else []
+    tail = [m for t, m in rest if t >= rest[-1][0] - 0.3] if rest else []
     abrupt = bool(loud) and bool(tail) and power_mean(tail) > -70 and power_mean(tail) > whole - 15
     buried, quiet, together = [], [], {}
     for at, length, name in sorted(hits):
         key = next((k for k in together if abs(k - at) < 0.05), at)
         was = together.get(key)
         together[key] = (max(was[0], length or 1.0), f"{was[1]} + {name}") if was else (length or 1.0, name)
-    for at, (length, name) in together.items():
-        bed = power_mean([m for t, m in rest if at - 1.0 <= t <= at - 0.1])
+    hit_times = list(together.keys())
+    for idx, (at, (length, name)) in enumerate(together.items()):
+        floor_at = at
+        j = idx
+        while j > 0 and floor_at - hit_times[j - 1] <= 1.0 and at - hit_times[j - 1] <= 8.0:
+            j -= 1
+            floor_at = hit_times[j]
+        if floor_at < 0.2:
+            floor_at = at
+        bed = min((m for t, m in rest if floor_at - 1.0 <= t <= floor_at - 0.1), default=FLOOR)
         # the 400 ms momentary window still holds a short hit until 0.4 s after it ends
         samples = [m for t, m in rest if at + 0.1 <= t <= at + min(length, 1.0) + 0.4]
         if not samples:
@@ -628,7 +636,7 @@ def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, 
             print(f"  {louder(x)}")
     for b in got["buried"]:
         if near(b["at"], b["at"]):
-            print(f"  BURIED {b['name']} at {b['at']:.2f}: only {b['rise']:+.1f} dB over the second before it (a hit needs about +{BURIED:g})")
+            print(f"  BURIED {b['name']} at {b['at']:.2f}: only {b['rise']:+.1f} dB over the quiet of the second before it (a hit needs about +{BURIED:g})")
     for q in got["quiet"]:
         if near(q["at"], q["at"]):
             print(f"  {quiet_line(q)}")
@@ -823,7 +831,7 @@ def main(args):
             print(f"  and {len(got['over']) - 5} {more}")
         for b in got["buried"][:8]:
             rows = at_rows(b["at"] + 0.05, row_cache)
-            print(f"BURIED {b['name']} at {b['at']:.2f}: only {b['rise']:+.1f} dB over the second before it (a hit needs about +{BURIED:g})"
+            print(f"BURIED {b['name']} at {b['at']:.2f}: only {b['rise']:+.1f} dB over the quiet of the second before it (a hit needs about +{BURIED:g})"
                   f"{' (playing: ' + ', '.join(rows) + ')' if rows else ''}")
         if len(got["buried"]) > 8:
             print(f"  and {len(got['buried']) - 8} {more}")
@@ -843,7 +851,7 @@ def main(args):
         for d in got["dead"]:
             print(f"near silence {d['from']:.2f}-{d['to']:.2f} (30 LU under the mix): dead air, unless meant")
         if got["abrupt_end"]:
-            print("abrupt end: the sound is still loud in the last 0.3 s. Check the encoded ending with earshot.")
+            print("abrupt end: music or effects are still loud in the last 0.3 s (a voice ending on its last word is fine). Check the encoded ending with earshot.")
         for s in folded["stretches"][:5]:
             rows = at_rows((s["from"] + s["to"]) / 2, row_cache)
             print(f"MONO {s['from']:.2f}-{s['to']:.2f}: {'the narration' if s['stem'] == 'voice' else 'the rest'} loses {s['loss']:.1f} dB "

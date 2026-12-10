@@ -17,7 +17,7 @@ window.onunhandledrejection = (e) => {
 };
 
 export const config = async () => (await fetch("/config")).json();
-export const canvas = () => document.getElementById("gl");
+export const canvas = () => document.getElementById("gl") as HTMLCanvasElement;
 export const still = async (name, from, quality = 0.92) =>
   post(
     `/still/${name}`,

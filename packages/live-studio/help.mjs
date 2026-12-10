@@ -23,6 +23,8 @@ const GROUPS = [
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
+      beats:
+        "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime, show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
       collab:
         "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
@@ -37,9 +39,9 @@ const GROUPS = [
       asset:
         "pick/unpick pack blocks & items, preview 3D models beside Steve, place/edit 2D lanes & placed objects, or copy Global props to src/props/",
       "real-asset":
-        "photoreal assets: search/info/get Poly Haven models, HDRIs, textures, ambientCG materials/decals and CC Sketchfab GLBs into assets/public with SOURCES.json; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real), shelf searches it offline, get copies from it; credits prints attributions",
+        "photoreal assets: search/info/get Poly Haven models, HDRIs, textures, ambientCG materials/decals, CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334) into assets/public with SOURCES.json; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
       "real-cast":
-        "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list shows them all",
+        "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list shows them all, --setup installs MPFB and its packs",
     },
   ],
   [
@@ -50,9 +52,11 @@ const GROUPS = [
       "voice:mobile":
         "lightweight GenVoice TTS and playback on a phone; saves to the Global archive (bun run voice:mobile --help)",
       "voice:gen":
-        "narration takes from ElevenLabs for src/edit.json takes (previews; spends credits only with --yes)",
+        "narration takes from ElevenLabs for src/edit.json takes, each naming its voice (previews; spends credits only with --yes)",
       "voice:align":
-        "word timings for takes that lack them (whisperX, local and free); voice:assemble needs them",
+        "word timings for takes that lack them, or for any audio file named by its path (Cohere Transcribe 2 Nano, local and free); voice:assemble needs them",
+      "voice:tighten":
+        "cut the pauses between a take's words to 0.05 s without changing speed or pitch; writes the new take and its word timings",
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
       "voice:assemble": "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
@@ -114,6 +118,8 @@ const GROUPS = [
       "pack:sound":
         "every sound and the complete OpenFilm source in one private zip, for setup --sound-zip on another machine",
       "setup:vault": "fill the vault on a new machine (downloads, verified)",
+      "setup:real":
+        "realistic assets on a new machine: MPFB + packs, files and the shelf from scripts/real-asset/stock, then reminds the Fab and Mixamo stock commands (resumable, --only <step>)",
       "setup:sound": "rebuild vault/sound/{bgm,sfx} with credits and peaks",
       "setup:mc-sound": "rebuild the Minecraft sound vault from the game and packs",
       "setup:voices":
@@ -138,7 +144,7 @@ const GROUPS = [
       verify: "lint and typecheck together",
       lint: "oxlint and comment ratchet check",
       comments: "list, measure, safely strip and ratchet code comments (bun run comments --help)",
-      typecheck: "bun check",
+      typecheck: "bun check; inside a film it checks that film's own code",
       fmt: "format (bun fmt --no-script <files> for a few)",
       "fmt:check": "is everything formatted?",
       "eval:find":
@@ -322,12 +328,16 @@ if (film) {
   };
   const photoreal = conf.template === "real-film";
   const files = [
+    [
+      "../../CAPABILITIES.md",
+      "full atlas of package exports (film-stage, film-kit, real-actor, mc-actor, mc-assets, live-studio), shaders, physics and skills (one shared file at the repo root)",
+    ],
     ...(photoreal
       ? [
           ["src/scene.ts", "the film's code: buildScene, draw(t)"],
           [
             "src/world.ts",
-            "the set: loadModel, standModel (any GLB to real height on y=0), loadHdriLightingAndBackdrop, and a person acting a clip (real-actor/person: loadPerson, loadMotions, actOut; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
+            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
           ],
           [
             "src/lookdev.ts",
@@ -339,10 +349,6 @@ if (film) {
           ],
         ]
       : [
-          [
-            "CAPABILITIES.md",
-            "full atlas of package exports (film-stage, film-kit, mc-actor, mc-assets, live-studio), shaders, physics and skills (shared: ../../templates/film/CAPABILITIES.md)",
-          ],
           [
             "src/scene.ts",
             "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",

@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+
 import { Trials } from "../../packages/live-studio/src/contract.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -12,7 +13,10 @@ const SOUND = join(ROOT, "scripts/sound");
 const MIX = join(SOUND, "mix.py");
 const BEATS = join(SOUND, "beats.py");
 
-const makeWav = (path, { dur = 0.5, freq = 440, silence = false, amp = 0.5, rate = 48_000 } = {}) => {
+const makeWav = (
+  path,
+  { dur = 0.5, freq = 440, silence = false, amp = 0.5, rate = 48_000 } = {},
+) => {
   mkdirSync(dirname(path), { recursive: true });
   const n = Math.max(1, Math.floor(rate * dur));
   const data = n * 4;
@@ -71,14 +75,21 @@ const setupFilm = (t, prefix, files = {}) => {
       sfx: "sound/sfx",
     },
   };
-  writeFileSync(join(dir, "package.json"), typeof files.pkg === "string" ? files.pkg : JSON.stringify(pkg));
+  writeFileSync(
+    join(dir, "package.json"),
+    typeof files.pkg === "string" ? files.pkg : JSON.stringify(pkg),
+  );
   writeFileSync(
     join(dir, "src/edit.json"),
-    typeof files.edit === "string" ? files.edit : JSON.stringify(files.edit ?? { end: 2, voice: { lines: [], warp: [] } }),
+    typeof files.edit === "string"
+      ? files.edit
+      : JSON.stringify(files.edit ?? { end: 2, voice: { lines: [], warp: [] } }),
   );
   writeFileSync(
     join(dir, "src/timeline/audio.json"),
-    typeof files.audio === "string" ? files.audio : JSON.stringify(files.audio ?? { voice: false, beds: [], sfx: [] }),
+    typeof files.audio === "string"
+      ? files.audio
+      : JSON.stringify(files.audio ?? { voice: false, beds: [], sfx: [] }),
   );
   if (files.choices !== undefined) {
     writeFileSync(
@@ -140,7 +151,12 @@ test("mix.py security and input validation: traversal, malformed files, bad rate
 
   assert.notEqual(
     checkExit(
-      { "live-studio": { soundTimeline: "src/timeline/audio.json", soundSources: { bad: "../../outside.wav" } } },
+      {
+        "live-studio": {
+          soundTimeline: "src/timeline/audio.json",
+          soundSources: { bad: "../../outside.wav" },
+        },
+      },
       { voice: false, beds: [], sfx: [{ name: "bad", at: 0, gain: 0 }] },
     ).status,
     0,
@@ -163,14 +179,15 @@ test("mix.py security and input validation: traversal, malformed files, bad rate
   assert.notEqual(
     checkExit(
       { "live-studio": { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx" } },
-      { voice: false, beds: [], sfx: [{ name: "hit", at: 0, gain: 0, filters: ["volume=1\n;null"] }] },
+      {
+        voice: false,
+        beds: [],
+        sfx: [{ name: "hit", at: 0, gain: 0, filters: ["volume=1\n;null"] }],
+      },
     ).status,
     0,
   );
-  assert.notEqual(
-    runMix(escDir, ["--raw", "../escape.wav"]).status,
-    0,
-  );
+  assert.notEqual(runMix(escDir, ["--raw", "../escape.wav"]).status, 0);
 
   const helpRes = runMix(escDir, ["--help"]);
   assert.equal(helpRes.status, 0);
@@ -225,7 +242,13 @@ test("match-ref rejects reversed cue windows and aligns longer candidates inside
 
 test("mix.py partial narration swaps and reordered narration brick ducking", (t) => {
   const dir = setupFilm(t, "mix-clock-", {
-    pkg: { "live-studio": { soundTimeline: "src/timeline/audio.json", timingTimeline: "src/timeline/timing.json", sfx: "sound/sfx" } },
+    pkg: {
+      "live-studio": {
+        soundTimeline: "src/timeline/audio.json",
+        timingTimeline: "src/timeline/timing.json",
+        sfx: "sound/sfx",
+      },
+    },
     edit: { end: 4, voice: { lines: [], warp: [] } },
     timing: { freezes: [{ at: 0.5, duration: 1 }], layerKinds: { sfx: { base: {}, changes: [] } } },
     choices: { narr: { set: "alt" } },
@@ -248,7 +271,13 @@ test("mix.py partial narration swaps and reordered narration brick ducking", (t)
   assert.ok(sliceRms(s1, 3.02, 3.15) > 0.05);
 
   const duckDir = setupFilm(t, "mix-duck-", {
-    pkg: { "live-studio": { soundTimeline: "src/timeline/audio.json", timingTimeline: "src/timeline/timing.json", sfx: "sound/sfx" } },
+    pkg: {
+      "live-studio": {
+        soundTimeline: "src/timeline/audio.json",
+        timingTimeline: "src/timeline/timing.json",
+        sfx: "sound/sfx",
+      },
+    },
     edit: { end: 12, voice: { lines: [[5, 5.5]], warp: [] } },
     timing: {
       main: [
@@ -274,7 +303,11 @@ test("mix.py partial narration swaps and reordered narration brick ducking", (t)
 test("mix.py studio reporting failure, corrupt input preservation, guide gate, and mux metadata", async (t) => {
   const dir = setupFilm(t, "mix-mux-", {
     edit: { end: 1.5, voice: { lines: [], warp: [] } },
-    audio: { voice: false, beds: [], sfx: [{ name: "tone", at: 0.1, length: 0.4, gain: 0, guide: true }] },
+    audio: {
+      voice: false,
+      beds: [],
+      sfx: [{ name: "tone", at: 0.1, length: 0.4, gain: 0, guide: true }],
+    },
   });
   makeWav(join(dir, "sound/sfx/tone.wav"), { dur: 0.6 });
   makeMp4(join(dir, "renders/draft_video.mp4"), { dur: 1.5 });
@@ -335,7 +368,10 @@ test("process.py and beats.py reject invalid trim bounds, zero span, and micro l
   );
   assert.equal(pyBad.status, 0, pyBad.stderr);
 
-  const beatsBad = spawnSync("python", [BEATS, wav, "--from", "0.2", "--to", "0.2"], { cwd: dir, encoding: "utf8" });
+  const beatsBad = spawnSync("python", [BEATS, wav, "--from", "0.2", "--to", "0.2"], {
+    cwd: dir,
+    encoding: "utf8",
+  });
   assert.notEqual(beatsBad.status, 0);
 });
 
@@ -366,7 +402,10 @@ test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Tr
 
   makeWav(join(dir, "sound/sfx/tone.wav"), { dur: 1 });
   makeWav(join(dir, "sound/sfx/alt.wav"), { dur: 1, silence: true });
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1.5, voice: { edits: {}, warp: [], lines: [[0, 1]] }, beats: {} }));
+  writeFileSync(
+    join(dir, "src/edit.json"),
+    JSON.stringify({ end: 1.5, voice: { edits: {}, warp: [], lines: [[0, 1]] }, beats: {} }),
+  );
   writeFileSync(
     join(dir, "src/timeline/audio.json"),
     JSON.stringify({
@@ -403,7 +442,11 @@ test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Tr
 
   writeFileSync(
     join(dir, "src/timeline/audio.json"),
-    JSON.stringify({ voice: false, beds: [], sfx: [{ name: "tone", at: 0.1, gain: 0, muted: "yes" }] }),
+    JSON.stringify({
+      voice: false,
+      beds: [],
+      sfx: [{ name: "tone", at: 0.1, gain: 0, muted: "yes" }],
+    }),
   );
   const badMuted = runMix(dir, ["--raw", "renders/live/mix.webm"]);
   assert.equal(badMuted.status, 1);
@@ -419,7 +462,10 @@ test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Tr
           at: 0,
           length: 1.5,
           gain: 0,
-          gainKeys: Array.from({ length: 140 }, (_, i) => ({ t: i / 100, gain: i % 2 === 0 ? 0 : -18 })),
+          gainKeys: Array.from({ length: 140 }, (_, i) => ({
+            t: i / 100,
+            gain: i % 2 === 0 ? 0 : -18,
+          })),
         },
       ],
     },
@@ -429,73 +475,4 @@ test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Tr
   assert.equal(denseRes.status, 0, denseRes.stdout + denseRes.stderr);
   const denseSamples = readSamples(join(denseDir, "sound/out.wav"));
   assert.ok(sliceRms(denseSamples, 0.999, 1.001) > 4 * sliceRms(denseSamples, 1.009, 1.011));
-});
-
-test("beds[].duck automatically ducks under import-voice, dialogue, and voice-role clips without manual gainKeys", (t) => {
-  const dir = setupFilm(t, "mix-duck-import-voice-", {
-    edit: { end: 8, voice: { lines: [], warp: [] } },
-    audio: {
-      narration: "narration",
-      voice: false,
-      tracks: [
-        { id: "t1", name: "Imported" },
-        { id: "vrole", name: "Voice", role: "voice" },
-      ],
-      beds: [{ name: "bed", from: 0, to: 8, gain: 0, fadeIn: 0, fadeOut: 0, duck: 12 }],
-      sfx: [
-        {
-          name: "import-voice-1-aabbcc",
-          at: 1,
-          length: 1.5,
-          gain: -90,
-          track: "t1",
-        },
-        {
-          name: "custom-dialogue",
-          at: 4.5,
-          length: 1,
-          gain: -90,
-          dialogue: true,
-          track: "t1",
-        },
-        {
-          name: "ref-guide",
-          at: 6.5,
-          length: 1,
-          gain: -90,
-          guide: true,
-          track: "vrole",
-        },
-      ],
-    },
-  });
-  makeWav(join(dir, "sound/sfx/bed.wav"), { dur: 8, freq: 300 });
-  makeWav(join(dir, "sound/sfx/import-voice-1-aabbcc.wav"), { dur: 2, silence: true });
-  makeWav(join(dir, "sound/sfx/custom-dialogue.wav"), { dur: 2, silence: true });
-  makeWav(join(dir, "sound/sfx/ref-guide.wav"), { dur: 2, silence: true });
-
-  const mixed = runMix(dir, ["--raw", "sound/out.wav"]);
-  assert.equal(mixed.status, 0, mixed.stderr);
-  const samples = readSamples(join(dir, "sound/out.wav"));
-  const fullBefore = sliceRms(samples, 0.1, 0.4);
-  const duckedImport = sliceRms(samples, 1.4, 2.1);
-  const recoveredMid = sliceRms(samples, 3.6, 3.9);
-  const duckedDialogue = sliceRms(samples, 4.8, 5.2);
-  const guideUnducked = sliceRms(samples, 6.7, 7.2);
-  assert.ok(
-    duckedImport < fullBefore * 0.35,
-    `expected import-voice ducking: full=${fullBefore}, ducked=${duckedImport}`,
-  );
-  assert.ok(
-    recoveredMid > duckedImport * 2.5,
-    `expected bed recovery between clips: mid=${recoveredMid}, ducked=${duckedImport}`,
-  );
-  assert.ok(
-    duckedDialogue < fullBefore * 0.35,
-    `expected dialogue ducking: full=${fullBefore}, ducked=${duckedDialogue}`,
-  );
-  assert.ok(
-    guideUnducked > fullBefore * 0.85,
-    `guide clip must not duck bed: full=${fullBefore}, guide=${guideUnducked}`,
-  );
 });

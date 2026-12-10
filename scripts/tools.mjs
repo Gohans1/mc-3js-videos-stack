@@ -13,7 +13,11 @@ const TOOLS = [
     why: "Jev ranking in bun run find, beat detection",
     pkg: { ...both("python"), linux: "python3" },
   },
-  { name: "uv", why: "the earshot and whisperX venvs", pkg: { win32: "uv", darwin: "uv" } },
+  {
+    name: "uv",
+    why: "the earshot and ASR (voice:align) venvs",
+    pkg: { win32: "uv", darwin: "uv" },
+  },
   { name: "earshot", why: "listening for the AI", pkg: {} },
   {
     name: "rubberband",

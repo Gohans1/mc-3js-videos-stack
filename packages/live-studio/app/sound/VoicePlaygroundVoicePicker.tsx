@@ -881,7 +881,7 @@ export function VoicePlaygroundVoicePicker({
               size="md"
               value={customId}
               onChange={(e) => setCustomId(e.target.value)}
-              placeholder="e.g. ZaZosYpkIGmSqOwAlfnk"
+              placeholder="Voice ID"
               aria-label={direct ? "Custom voice ID" : "Custom GenVoice voice ID"}
             />
           </Field>

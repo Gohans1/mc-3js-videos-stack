@@ -28,6 +28,8 @@ import { seenCheck } from "./seen";
 import { textCheck } from "./text";
 import { touchCheck } from "./touch";
 
+const CONTEXT_LOST =
+  "the GPU dropped this page's WebGL context, so every frame from here on is black: another headless render or a full VRAM is the usual cause. Run it again when the GPU is free (nvidia-smi lists what holds it); render one film at a time";
 const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
@@ -58,7 +60,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   out.height = cfg.H + BAR;
   const ctx = out.getContext("2d");
   const t0 = performance.now();
+  let contextLost = false;
+  canvas.addEventListener("webglcontextlost", () => (contextLost = true));
   const render = await buildScene(canvas, cfg.W, cfg.H, cfg.draft, log);
+  const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
+  const failOnLostContext = () => {
+    if (contextLost || gl?.isContextLost?.()) throw new Error(CONTEXT_LOST);
+  };
   if (render.tools?.renderer?.debug) render.tools.renderer.debug.checkShaderErrors = false;
   installVisibleSceneMatrixGuard(render.tools?.scene);
   log(`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
@@ -240,6 +248,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   const cost = cfg.clip ? renderCost(cuts) : null;
   let drawn = 0;
   const draw = async (frame, samples, viewName = null) => {
+    const picture = await drawFrame(frame, samples, viewName);
+    failOnLostContext();
+    return picture;
+  };
+  const drawFrame = async (frame, samples, viewName = null) => {
+    failOnLostContext();
     const t = frame / FPS;
     drawn = 0;
     ctx.globalAlpha = 1;
@@ -279,7 +293,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       for (let k = 0; k < times.length; k++) {
         for (let p = 0; p < pupils.length; p++) {
           const aperture = pupils[p];
-          const sample = { index: k * pupils.length + p, count: times.length * pupils.length };
+          const half = times.length > 1 ? (times[1] - times[0]) / 2 : 0;
+          const sample = {
+            index: k * pupils.length + p,
+            count: times.length * pupils.length,
+            open: times[0] - half,
+            close: times[times.length - 1] + half,
+          };
           const options = aperture ? { aperture, layerTime: t, sample } : { layerTime: t, sample };
           if (render.renderFrame) await render.renderFrame(times[k], options);
           else render(times[k], options);

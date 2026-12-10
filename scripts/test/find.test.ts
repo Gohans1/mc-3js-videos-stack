@@ -291,3 +291,19 @@ test("find filters --min-rating, surfaces creator kit notes/ratings, and keeps s
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test("find --kind mocap points real-film searches to real-asset shelf --type motion on hits and 0-hit queries", async () => {
+  const pool: Entry[] = [
+    {
+      ...e("ual1/Crouch_Idle", "Crouch Idle", "crouching loop", "mocap", "crouch>crouch"),
+      src: "ual1",
+      secs: 2,
+      data: { seq: ["crouch"], travel: [0, 0, 0], turn: 0, energy: 10 },
+    },
+  ];
+  const hitOut = await run(["crouch", "--kind", "mocap"], pool);
+  expect(hitOut).toContain("real-asset shelf crouch --type motion");
+
+  const missOut = await run(["zzznomatch", "--kind", "mocap"], pool);
+  expect(missOut).toContain("real-asset shelf zzznomatch --type motion");
+});

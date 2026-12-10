@@ -1876,6 +1876,8 @@ const mocapNext = (pool: Entry[], show = true, used: string[] = []) => {
   ];
   return `mocap: ${show ? "one clip in full (its timeline, where it leaves him): bun run find --show <id>. By body" : "clips by body"}, any mix: ${offer.join(", ")}`;
 };
+const realMocapHint = (q = "") =>
+  `real-film Mixamo mocap (1,632 clips): bun run real-asset shelf ${q.trim() ? `${qArg(q.trim())} ` : "<words> "}--type motion [--look]`;
 const HEAR_MAX = 8;
 const psLiteral = (s: string) => `'${s.replace(/['\u2018\u2019]/g, "$&$&")}'`;
 const qArg = (s: string) => {
@@ -3250,7 +3252,7 @@ export async function run(
         ranJev && checkedFits.length > 0 && checkedFits.every((fit) => fit < FIT_NO)
           ? `the checked clips do not fit. Rephrase the action, or make it: ${MAKE_MOCAP}`
           : `${allFlawed}${mocapNext(clipPool, true, [...set.keys()])}`;
-      return `${said}\n\n${MOCAP_COLUMNS}\nwhere: ${useOf("mocap")}\nnext: ${next}`;
+      return `${said}\n\n${MOCAP_COLUMNS}\nwhere: ${useOf("mocap")}\nnext: ${next}\n      ${realMocapHint(query)}`;
     } catch (err) {
       throw new FindError(
         `the mocap catalogue failed: ${(err as Error).message}. Words alone still work: bun run find --kind mocap <words>`,
@@ -4142,6 +4144,7 @@ export async function run(
         next.push(
           ...(other ? [other] : []),
           `no entry${kinds ? ` of --kind ${qArg(kinds.join(","))}` : ""}${unfiltered.length ? ` with${narrowing}` : ""} has these words${guesses.length ? ` (did you mean: ${guesses.join(", ")}?)` : ""}. Try other words: ${PLAIN}`,
+          ...(kindNames?.includes("mocap") ? [realMocapHint(query)] : []),
           browse(),
           ...(music ? [moodAdvice()] : []),
           ...(!jev ? [`last, by meaning (Jev, a paid call): ${byMeaning(guess())}`] : []),
@@ -4319,8 +4322,10 @@ export async function run(
     if (
       kindNames?.includes("mocap") ||
       shown.filter(([, x]) => x.kind === "mocap").length * 2 > shown.length
-    )
+    ) {
       next.push(mocapNext(pool, false, [...set.keys()]));
+      next.push(realMocapHint(query));
+    }
   }
   if (fav && listsLine && shown.length) next.push(listsLine);
   if (favsLine) next.push(favsLine);

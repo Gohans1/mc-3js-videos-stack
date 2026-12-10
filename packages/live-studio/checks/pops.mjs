@@ -6,6 +6,19 @@ export const POP = {
 };
 export const SLIDE = { lift: 0.02, rise: 0.15, far: 0.04, window: 0.5, merge: 0.5, minFrames: 4 };
 
+const DISTAL_BONE_RE = /(?:Hand(?:Thumb|Index|Middle|Ring|Pinky)|ToeBase|Toe_End)/i;
+export const isDistalBone = (name) => Boolean(name && DISTAL_BONE_RE.test(name));
+export const pickSupportHit = (hits, eps = 1e-4) => {
+  let minDist = Infinity;
+  for (const hit of hits) if (hit.distance < minDist) minDist = hit.distance;
+  let best = null;
+  for (const hit of hits) {
+    if (hit.distance > minDist + eps) continue;
+    if (!best || hit.id < best.id) best = hit;
+  }
+  return best;
+};
+
 const angle = (a, b) => {
   const dot = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
   return (2 * Math.acos(Math.min(1, dot)) * 180) / Math.PI;

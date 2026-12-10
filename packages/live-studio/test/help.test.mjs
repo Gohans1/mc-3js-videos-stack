@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { buildCliInvocation } from "../src/cli-catalog.ts";
+
 const HELP = join(import.meta.dir, "../help.mjs");
 
 test("JSON lookup can describe the help command itself", () => {
@@ -131,5 +133,131 @@ test("help validates the entire request before directing an agent to a command",
     expect(r.status).toBe(2);
     expect(r.stdout).toBe("");
     expect(r.stderr).not.toBe("");
+  }
+});
+
+test("help real-asset --json exposes the parts subcommand with --all", () => {
+  const result = spawnSync("bun", [HELP, "real-asset", "--json"], {
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  expect(result.status, result.stderr).toBe(0);
+  const realAsset = JSON.parse(result.stdout).data.commands[0];
+  const parts = realAsset.subcommands.find((s) => s.id === "parts");
+  expect(parts).toBeDefined();
+  expect(parts.flags.some((f) => f.flag === "--all")).toBe(true);
+
+  const inv = buildCliInvocation({
+    commandId: "real-asset",
+    subcommandPath: ["parts"],
+    args: { file: "assets/public/models/car.glb" },
+    flags: { "--all": true, "--json": true },
+  });
+  expect(inv.validationErrors).toEqual([]);
+  expect(inv.argvTokens).toEqual(["parts", "assets/public/models/car.glb", "--json", "--all"]);
+});
+
+test("cli-catalog exposes Round 7 flags for real-cast, sheet, and voice:tighten", () => {
+  const castLook = buildCliInvocation({
+    commandId: "real-cast",
+    args: { names: ["construction"] },
+    flags: { "--list": true, "--look": true },
+  });
+  expect(castLook.validationErrors).toEqual([]);
+  expect(castLook.argvTokens).toEqual(["construction", "--list", "--look"]);
+
+  const castAssets = buildCliInvocation({
+    commandId: "real-cast",
+    args: { names: ["beard"] },
+    flags: { "--assets": "hair", "--look": true, "--all": true },
+  });
+  expect(castAssets.validationErrors).toEqual([]);
+  expect(castAssets.argvTokens).toContain("--assets");
+  expect(castAssets.argvTokens).toContain("hair");
+  expect(castAssets.argvTokens).toContain("--look");
+  expect(castAssets.argvTokens).toContain("--all");
+
+  const castWardrobe = buildCliInvocation({
+    commandId: "real-cast",
+    flags: { "--wardrobe": "clothes", "--look": true },
+  });
+  expect(castWardrobe.validationErrors).toEqual([]);
+  expect(castWardrobe.argvTokens).toContain("--wardrobe");
+
+  const sheetImgCrop = buildCliInvocation({
+    commandId: "sheet",
+    args: { images: ["renders/still_1s.jpg", "renders/still_2s.jpg"] },
+    flags: { "--crop": "100,200,900,1200" },
+  });
+  expect(sheetImgCrop.validationErrors).toEqual([]);
+  expect(sheetImgCrop.argvTokens).toContain("--crop");
+  expect(sheetImgCrop.argvTokens).toContain("100,200,900,1200");
+
+  const sheetFrameCrop = buildCliInvocation({
+    commandId: "sheet",
+    args: { video: "renders/draft.mp4", target: "frames", frameTimes: "7.2" },
+    flags: { "--crop": "100,200,900,1200" },
+  });
+  expect(sheetFrameCrop.validationErrors).toEqual([]);
+  expect(sheetFrameCrop.argvTokens).toContain("--crop");
+
+  const sheetDefaultStills = buildCliInvocation({
+    commandId: "sheet",
+    flags: { "--out": "renders/cut_a.jpg", "--per-sheet": "6", "--crop": "100,200,900,1200" },
+  });
+  expect(sheetDefaultStills.validationErrors).toEqual([]);
+  expect(sheetDefaultStills.argvTokens).toEqual([
+    "--out",
+    "renders/cut_a.jpg",
+    "--per-sheet",
+    "6",
+    "--crop",
+    "100,200,900,1200",
+  ]);
+
+  const tighten = buildCliInvocation({
+    commandId: "voice:tighten",
+    args: { take: "voice/raw/vo.mp3", out: "voice/takes/vo.wav" },
+    flags: { "--lead": "0.08", "--tail": "0.25" },
+  });
+  expect(tighten.validationErrors).toEqual([]);
+  expect(tighten.argvTokens).toEqual([
+    "voice/raw/vo.mp3",
+    "voice/takes/vo.wav",
+    "--lead",
+    "0.08",
+    "--tail",
+    "0.25",
+  ]);
+});
+
+test("cli-catalog builds commands for claiming, releasing, and listing active note work", () => {
+  for (const subcommand of ["claim", "release"]) {
+    const invocation = buildCliInvocation({
+      commandId: "note",
+      subcommandPath: [subcommand],
+      args: { id: "3" },
+    });
+    expect(invocation.validationErrors).toEqual([]);
+    expect(invocation.argvTokens).toEqual([subcommand, "3"]);
+  }
+  const active = buildCliInvocation({ commandId: "notes", flags: { "--state": "fixing" } });
+  expect(active.validationErrors).toEqual([]);
+  expect(active.argvTokens).toEqual(["--state", "fixing"]);
+
+  const assembleGap = buildCliInvocation({
+    commandId: "voice:assemble",
+    flags: { "--gap": "0.05" },
+  });
+  expect(assembleGap.validationErrors).toEqual([]);
+  expect(assembleGap.argvTokens).toEqual(["--gap", "0.05"]);
+});
+
+test("film help lists ../../CAPABILITIES.md in Where things are for both real-film and legacy templates", () => {
+  for (const template of ["templates/real-film", "templates/film"]) {
+    const cwd = join(import.meta.dir, "../../..", template);
+    const result = spawnSync("bun", [HELP], { cwd, encoding: "utf8", timeout: 10000 });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("../../CAPABILITIES.md");
   }
 });
