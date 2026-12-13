@@ -3,19 +3,33 @@ import * as THREE from "three";
 import { GodraysPass, type GodraysPassParams, GodraysUpsampleQuality } from "three-good-godrays";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
+import { getCachedGoboTexture } from "./gobo";
 import {
   DEFAULT_LIGHTS,
   type FogMode,
   type GodraysState,
   type LightsState,
+  type PracticalInput,
   practicalIntensityAt,
+  type PracticalKind,
   type PracticalState,
   type Vec3,
 } from "./lights-meta";
-import { createSkyDome, type SkyDomeOptions } from "./sky";
+import {
+  createPhysicalSkyDome,
+  createSkyDome,
+  createVolumetricCloudDome,
+  type PhysicalSkyDomeOptions,
+  type SkyDomeOptions,
+  type VolumetricCloudDomeOptions,
+} from "./sky";
 
+export * from "./gobo";
 export * from "./lights-meta";
 
 export type Vec3Like = Vec3 | THREE.Vector3;
@@ -28,8 +42,8 @@ export interface LightingRigOptions {
 }
 
 export interface PracticalHandle {
-  kind: "point" | "spot";
-  light: THREE.PointLight | THREE.SpotLight;
+  kind: PracticalKind;
+  light: THREE.PointLight | THREE.SpotLight | THREE.RectAreaLight;
   target?: THREE.Object3D;
 }
 
@@ -55,16 +69,21 @@ interface InternalFogInput {
   density: number;
 }
 
-type PracticalBucketKey = `${"point" | "spot"}:${0 | 1}`;
+type PracticalBucketKey = `${PracticalKind}:${0 | 1}`;
 
 const PRACTICAL_POOL_CHUNK = 4;
 
-const practicalBucketKey = (kind: "point" | "spot", castShadow: boolean): PracticalBucketKey =>
-  `${kind}:${castShadow ? 1 : 0}`;
+const practicalBucketKey = (kind: PracticalKind, castShadow: boolean): PracticalBucketKey =>
+  `${kind}:${kind !== "area" && castShadow ? 1 : 0}`;
 
 interface InternalLightingRig extends LightingRig {
   _practicalPool?: Map<PracticalBucketKey, PracticalHandle[]>;
   _syncBg?: (bg: THREE.ColorRepresentation | null) => void;
+  _syncEnvIntensity?: (value: number | undefined) => void;
+  _syncExposure?: (
+    value: number | undefined,
+    opts?: { renderer?: THREE.WebGLRenderer; setExposure?: (exposure: number) => void },
+  ) => void;
   _syncFog?: (fog: InternalFogInput) => void;
   _syncShadow?: (extent: number, near?: number, far?: number, keyDistance?: number) => void;
 }
@@ -148,6 +167,22 @@ function placeDirectionalBySpec(
   );
 }
 
+export function computeDirectionalShadowBias(
+  extent: number,
+  mapSize: number,
+  near: number,
+  far: number,
+): { bias: number; normalBias: number } {
+  const safeExtent = Math.max(0.5, Number.isFinite(extent) ? extent : 12);
+  const safeMapSize = Math.max(64, Number.isFinite(mapSize) ? mapSize : 2048);
+  const depthRange = Math.max(1, (Number.isFinite(far) ? far : 54) - (Number.isFinite(near) ? near : 0.5));
+  const texel = (2 * safeExtent) / safeMapSize;
+  return {
+    bias: -clamp(0.025 / depthRange, 0.00008, 0.0012),
+    normalBias: clamp(1.25 * texel, 0.008, 0.08),
+  };
+}
+
 function configureDirectionalShadow(
   light: THREE.DirectionalLight,
   extent: number,
@@ -161,8 +196,9 @@ function configureDirectionalShadow(
   light.shadow.camera.bottom = -extent;
   light.shadow.camera.near = 0.5;
   light.shadow.camera.far = far;
-  light.shadow.bias = -0.0004;
-  light.shadow.normalBias = 0.02;
+  const { bias, normalBias } = computeDirectionalShadowBias(extent, mapSize, 0.5, far);
+  light.shadow.bias = bias;
+  light.shadow.normalBias = normalBias;
   light.shadow.radius = DEFAULT_LIGHTS.key.shadowRadius;
 }
 
@@ -181,7 +217,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   const fill = new THREE.DirectionalLight(0xc9dcf2, 0.9);
   const rim = new THREE.DirectionalLight(0xe8f0ff, 1.5);
   const hemisphere = new THREE.HemisphereLight(0xdfe6f0, 0x3a3026, 0.45);
-  const ambient = new THREE.AmbientLight(0xdfe6f0, 0.25);
+  const ambient = new THREE.AmbientLight(0xdfe6f0, 0);
 
   scene.add(key, key.target, fill, fill.target, rim, rim.target, hemisphere, ambient);
 
@@ -190,6 +226,12 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   const initialFog = scene.fog;
   let savedBg: THREE.Scene["background"] = null;
   let ownedBg: THREE.Color | null = null;
+  let savedEnvIntensity: number | null = null;
+  let ownedEnvIntensity: number | null = null;
+  let savedExposure: number | null = null;
+  let ownedExposure: number | null = null;
+  let exposureRenderer: THREE.WebGLRenderer | null = null;
+  let exposureSetter: ((exposure: number) => void) | null = null;
   let ownedFog: THREE.Fog | THREE.FogExp2 | null = null;
   let activeExtent = shadowExtent;
   let activeNear = defaultNear;
@@ -222,6 +264,56 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         if (scene.background === ownedBg) scene.background = savedBg;
         ownedBg = null;
         savedBg = null;
+      }
+    },
+    _syncEnvIntensity(value: number | undefined) {
+      if (value !== undefined) {
+        const next = nonNegFinite(value, 1);
+        if (ownedEnvIntensity === null) {
+          savedEnvIntensity = scene.environmentIntensity;
+        } else if (scene.environmentIntensity !== ownedEnvIntensity) {
+          savedEnvIntensity = scene.environmentIntensity;
+        }
+        ownedEnvIntensity = next;
+        scene.environmentIntensity = next;
+      } else if (ownedEnvIntensity !== null) {
+        if (scene.environmentIntensity === ownedEnvIntensity && savedEnvIntensity !== null) {
+          scene.environmentIntensity = savedEnvIntensity;
+        }
+        ownedEnvIntensity = null;
+        savedEnvIntensity = null;
+      }
+    },
+    _syncExposure(
+      value: number | undefined,
+      expOpts?: { renderer?: THREE.WebGLRenderer; setExposure?: (exposure: number) => void },
+    ) {
+      const targetRenderer = expOpts?.renderer ?? exposureRenderer;
+      const targetSetter = expOpts?.setExposure ?? exposureSetter;
+      if (value !== undefined) {
+        if (!targetSetter && !targetRenderer) return;
+        const next = clamp(nonNegFinite(value, DEFAULT_LIGHTS.exposure), 0, 16);
+        if (ownedExposure === null) {
+          savedExposure = targetRenderer ? targetRenderer.toneMappingExposure : DEFAULT_LIGHTS.exposure;
+        } else if (targetRenderer && targetRenderer.toneMappingExposure !== ownedExposure) {
+          savedExposure = targetRenderer.toneMappingExposure;
+        }
+        ownedExposure = next;
+        exposureRenderer = targetRenderer ?? null;
+        exposureSetter = targetSetter ?? null;
+        if (targetSetter) targetSetter(next);
+        else if (targetRenderer) targetRenderer.toneMappingExposure = next;
+      } else if (ownedExposure !== null) {
+        const restore = savedExposure ?? DEFAULT_LIGHTS.exposure;
+        const untouched = !targetRenderer || targetRenderer.toneMappingExposure === ownedExposure;
+        if (untouched) {
+          if (targetSetter) targetSetter(restore);
+          else if (targetRenderer) targetRenderer.toneMappingExposure = restore;
+        }
+        ownedExposure = null;
+        savedExposure = null;
+        exposureRenderer = null;
+        exposureSetter = null;
       }
     },
     _syncFog(fog: InternalFogInput) {
@@ -284,6 +376,14 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
       cam.near = nextNear;
       cam.far = nextFar;
       cam.updateProjectionMatrix();
+      const { bias, normalBias } = computeDirectionalShadowBias(
+        nextExtent,
+        shadowMapSize,
+        nextNear,
+        nextFar,
+      );
+      key.shadow.bias = bias;
+      key.shadow.normalBias = normalBias;
     },
     dispose() {
       if (disposed) return;
@@ -307,9 +407,30 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
       ambient.dispose();
       scene.remove(key, key.target, fill, fill.target, rim, rim.target, hemisphere, ambient);
       if (ownedBg && scene.background === ownedBg) scene.background = savedBg;
+      if (
+        ownedEnvIntensity !== null &&
+        scene.environmentIntensity === ownedEnvIntensity &&
+        savedEnvIntensity !== null
+      ) {
+        scene.environmentIntensity = savedEnvIntensity;
+      }
+      if (ownedExposure !== null) {
+        const restore = savedExposure ?? DEFAULT_LIGHTS.exposure;
+        const untouched = !exposureRenderer || exposureRenderer.toneMappingExposure === ownedExposure;
+        if (untouched) {
+          if (exposureSetter) exposureSetter(restore);
+          else if (exposureRenderer) exposureRenderer.toneMappingExposure = restore;
+        }
+      }
       scene.fog = initialFog;
       ownedBg = null;
       savedBg = null;
+      ownedEnvIntensity = null;
+      savedEnvIntensity = null;
+      ownedExposure = null;
+      savedExposure = null;
+      exposureRenderer = null;
+      exposureSetter = null;
       ownedFog = null;
     },
   };
@@ -323,11 +444,18 @@ function retirePractical(
 ): void {
   const existing = practicals.get(id);
   if (!existing) return;
-  existing.light.visible = true;
+  existing.light.name = "";
+  existing.light.visible = existing.kind !== "area" && !existing.light.castShadow;
   existing.light.intensity = 0;
-  existing.light.shadow.intensity = 0;
-  existing.light.shadow.autoUpdate = false;
-  existing.light.shadow.needsUpdate = false;
+  if (existing.kind !== "area") {
+    const shadowLight = existing.light as THREE.PointLight | THREE.SpotLight;
+    shadowLight.shadow.intensity = 0;
+    shadowLight.shadow.autoUpdate = false;
+    shadowLight.shadow.needsUpdate = false;
+    if (existing.kind === "spot") {
+      (shadowLight as THREE.SpotLight).map = null;
+    }
+  }
   const key = practicalBucketKey(existing.kind, existing.light.castShadow);
   let bucket = pool.get(key);
   if (!bucket) {
@@ -338,11 +466,25 @@ function retirePractical(
   practicals.delete(id);
 }
 
+function ensureRectAreaLightUniforms(): void {
+  if (!rectAreaLightReady) {
+    RectAreaLightUniformsLib.init();
+    rectAreaLightReady = true;
+  }
+}
+
 function allocatePractical(
   scene: THREE.Scene,
-  kind: "point" | "spot",
+  kind: PracticalKind,
   wantsShadow: boolean,
 ): PracticalHandle {
+  if (kind === "area") {
+    ensureRectAreaLightUniforms();
+    const area = new THREE.RectAreaLight(0xffffff, 0, 2, 2);
+    area.visible = false;
+    scene.add(area);
+    return { kind: "area", light: area };
+  }
   let handle: PracticalHandle;
   if (kind === "spot") {
     const spot = new THREE.SpotLight(0xffffff, 0, 0, degToRad(45));
@@ -353,19 +495,24 @@ function allocatePractical(
     scene.add(point);
     handle = { kind: "point", light: point };
   }
-  handle.light.visible = true;
-  handle.light.intensity = 0;
-  handle.light.castShadow = wantsShadow;
-  handle.light.shadow.mapSize.set(1024, 1024);
-  handle.light.shadow.bias = -0.0004;
-  handle.light.shadow.normalBias = 0.02;
-  handle.light.shadow.intensity = 0;
-  handle.light.shadow.autoUpdate = false;
-  handle.light.shadow.needsUpdate = false;
+  const shadowLight = handle.light as THREE.PointLight | THREE.SpotLight;
+  shadowLight.visible = true;
+  shadowLight.intensity = 0;
+  shadowLight.castShadow = wantsShadow;
+  shadowLight.shadow.mapSize.set(1024, 1024);
+  shadowLight.shadow.bias = -0.0004;
+  shadowLight.shadow.normalBias = 0.02;
+  shadowLight.shadow.intensity = 0;
+  shadowLight.shadow.autoUpdate = false;
+  shadowLight.shadow.needsUpdate = false;
   return handle;
 }
 
-function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: number): void {
+function syncPracticals(
+  rig: LightingRig,
+  items: readonly (PracticalState | PracticalInput)[],
+  t: number,
+): void {
   const { scene, practicals } = rig;
   const internal = rig as InternalLightingRig;
   const pool = (internal._practicalPool ??= new Map<PracticalBucketKey, PracticalHandle[]>());
@@ -390,7 +537,7 @@ function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: n
 
   for (let i = 0; i < items.length; i++) {
     const p = items[i];
-    const wantsShadow = p.castShadow === true;
+    const wantsShadow = p.kind !== "area" && p.castShadow === true;
     const bucketKey = practicalBucketKey(p.kind, wantsShadow);
     let handle = practicals.get(p.id);
     if (handle && practicalBucketKey(handle.kind, handle.light.castShadow) !== bucketKey) {
@@ -405,7 +552,7 @@ function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: n
       handle = pool.get(bucketKey)?.pop();
       if (!handle) {
         handle = allocatePractical(scene, p.kind, wantsShadow);
-        const chunk = bucketKey === "point:1" ? 1 : PRACTICAL_POOL_CHUNK;
+        const chunk = wantsShadow ? 1 : PRACTICAL_POOL_CHUNK;
         if (chunk > 1) {
           let bucket = pool.get(bucketKey);
           if (!bucket) {
@@ -420,31 +567,62 @@ function syncPracticals(rig: LightingRig, items: readonly PracticalState[], t: n
       practicals.set(p.id, handle);
     }
 
+    handle.light.name = p.id;
     handle.light.visible = true;
     handle.light.color.set(p.color);
     writeVec3(handle.light.position, p.at);
-    const nextIntensity = nonNegFinite(practicalIntensityAt(p, t, i));
+    const nextIntensity = nonNegFinite(practicalIntensityAt(p as PracticalState, t, i));
     handle.light.intensity = nextIntensity;
-    handle.light.distance = pDistance;
-    handle.light.decay = pDecay;
-    handle.light.castShadow = wantsShadow;
+
+    if (handle.kind === "area") {
+      const area = handle.light as THREE.RectAreaLight;
+      area.width = Math.max(0.01, finiteOr(p.width, 2));
+      area.height = Math.max(0.01, finiteOr(p.height, 2));
+      if (p.target) {
+        writeVec3(_dir, p.target);
+        if (_dir.distanceToSquared(area.position) < 1e-8) {
+          _dir.set(area.position.x, area.position.y - 1, area.position.z);
+        }
+      } else {
+        _dir.set(area.position.x, area.position.y - 1, area.position.z);
+      }
+      area.lookAt(_dir);
+      area.updateMatrixWorld();
+      continue;
+    }
+
+    const shadowLight = handle.light as THREE.PointLight | THREE.SpotLight;
+    shadowLight.distance = pDistance;
+    shadowLight.decay = pDecay;
+    shadowLight.castShadow = wantsShadow;
     const activeShadow = wantsShadow && nextIntensity > 1e-4;
-    handle.light.shadow.intensity = activeShadow ? 1 : 0;
-    handle.light.shadow.autoUpdate = activeShadow;
-    handle.light.shadow.needsUpdate = activeShadow;
+    shadowLight.shadow.intensity = activeShadow ? 1 : 0;
+    shadowLight.shadow.autoUpdate = activeShadow;
+    shadowLight.shadow.needsUpdate = activeShadow;
 
     if (handle.kind === "spot") {
-      const spot = handle.light as THREE.SpotLight;
+      const spot = shadowLight as THREE.SpotLight;
       spot.angle = pAngle;
       spot.penumbra = pPenumbra;
+      spot.map = p.gobo ? getCachedGoboTexture(p.gobo) : null;
       if (p.target) writeVec3(spot.target.position, p.target);
-      else spot.target.position.set(handle.light.position.x, 0, handle.light.position.z);
+      else spot.target.position.set(spot.position.x, 0, spot.position.z);
       spot.target.updateMatrixWorld();
     }
   }
 }
 
-export function applyLightingRig(rig: LightingRig, sample: LightsState, t = 0): void {
+export interface ApplyLightingRigOptions {
+  renderer?: THREE.WebGLRenderer;
+  setExposure?: (exposure: number) => void;
+}
+
+export function applyLightingRig(
+  rig: LightingRig,
+  sample: LightsState,
+  t = 0,
+  opts: ApplyLightingRigOptions = {},
+): void {
   const internal = rig as InternalLightingRig;
   const target: Vec3 = sample.target ?? rig.defaultTarget;
 
@@ -476,13 +654,17 @@ export function applyLightingRig(rig: LightingRig, sample: LightsState, t = 0): 
   const ambientLevel = nonNegFinite(sample.world.ambientIntensity);
   rig.hemisphere.color.set(sample.world.skyColor);
   rig.hemisphere.groundColor.set(sample.world.groundColor);
-  rig.hemisphere.intensity = ambientLevel * 0.65 * bounceScale;
+  rig.hemisphere.intensity = ambientLevel * bounceScale;
   rig.ambient.color.set(sample.world.skyColor);
-  rig.ambient.intensity = ambientLevel * 0.35 * bounceScale;
+  rig.ambient.intensity = 0;
+  internal._syncEnvIntensity?.(sample.world.environmentIntensity);
 
   internal._syncBg?.(sample.world.background);
   internal._syncFog?.(sample.fog);
   syncPracticals(rig, sample.practicals, t);
+  if (opts.setExposure || opts.renderer) {
+    internal._syncExposure?.(sample.exposure, opts);
+  }
 }
 
 export interface SetKeySpec {
@@ -544,6 +726,7 @@ export interface SetFogSpec {
 }
 
 export interface SetLightSpec {
+  exposure?: number;
   key?: SetKeySpec;
   fill?: SetFillSpec;
   hemi?: SetHemiSpec;
@@ -553,7 +736,7 @@ export interface SetLightSpec {
   background?: THREE.ColorRepresentation | null;
   environment?: THREE.Texture | null;
   environmentIntensity?: number;
-  practicals?: PracticalState[];
+  practicals?: (PracticalState | PracticalInput)[];
   godrays?: Partial<GodraysState>;
   t?: number;
 }
@@ -561,6 +744,8 @@ export interface SetLightSpec {
 export interface ApplySetLightOptions {
   t?: number;
   godrays?: GodraysHandle;
+  renderer?: THREE.WebGLRenderer;
+  setExposure?: (exposure: number) => void;
 }
 
 export function applySetLight(
@@ -665,7 +850,9 @@ export function applySetLight(
 
   if (spec.environment !== undefined) rig.scene.environment = spec.environment;
   if (spec.environmentIntensity !== undefined && Number.isFinite(spec.environmentIntensity)) {
-    rig.scene.environmentIntensity = Math.max(0, spec.environmentIntensity);
+    internal._syncEnvIntensity?.(spec.environmentIntensity);
+  } else {
+    internal._syncEnvIntensity?.(undefined);
   }
 
   internal._syncBg?.(spec.background ?? null);
@@ -684,6 +871,7 @@ export function applySetLight(
   }
 
   syncPracticals(rig, spec.practicals ?? [], opts.t ?? spec.t ?? 0);
+  internal._syncExposure?.(spec.exposure, opts);
 
   const godraysState: GodraysState = { ...DEFAULT_LIGHTS.godrays, ...spec.godrays };
   opts.godrays?.update(godraysState, `#${rig.key.color.getHexString()}`);
@@ -1200,6 +1388,49 @@ export function createSkyEnvironment(
   return wrapTargetHandle(target);
 }
 
+export interface PhysicalSkyEnvironmentOptions
+  extends PhysicalSkyDomeOptions,
+    SkyEnvironmentOptions {}
+
+export interface PhysicalSkyCloudOptions extends VolumetricCloudDomeOptions {
+  time?: number;
+}
+
+export function createPhysicalSkyEnvironment(
+  renderer: THREE.WebGLRenderer,
+  skyOpts: PhysicalSkyEnvironmentOptions = {},
+  cloudOpts?: PhysicalSkyCloudOptions | false,
+): EnvironmentHandle {
+  const envScene = new THREE.Scene();
+  const sky = createPhysicalSkyDome({ ...skyOpts, radius: 50 });
+  envScene.add(sky.mesh);
+  let clouds: ReturnType<typeof createVolumetricCloudDome> | null = null;
+  if (cloudOpts && typeof cloudOpts === "object") {
+    clouds = createVolumetricCloudDome({ ...cloudOpts, radius: 48 });
+    if (cloudOpts.sunDir === undefined) {
+      clouds.syncWithSun(sky.uniforms.uSunDir.value);
+    }
+    if (cloudOpts.time !== undefined) {
+      clouds.update(cloudOpts.time);
+    }
+    envScene.add(clouds.mesh);
+  }
+  const sigma = nonNegFinite(skyOpts.sigma, 0.02);
+  const near = Math.max(0.001, finiteOr(skyOpts.near, 0.1));
+  const far = Math.max(near + 1, finiteOr(skyOpts.far, 100));
+  const size = Math.max(16, Math.round(finiteOr(skyOpts.size, 256)));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let target: THREE.WebGLRenderTarget | null = null;
+  try {
+    target = pmrem.fromScene(envScene, sigma, near, far, { size });
+  } finally {
+    pmrem.dispose();
+    clouds?.dispose();
+    sky.dispose();
+  }
+  return wrapTargetHandle(target);
+}
+
 export interface SceneProbeOptions {
   position?: Vec3Like;
   sigma?: number;
@@ -1268,21 +1499,168 @@ export function bakeSceneProbe(
   return wrapTargetHandle(target);
 }
 
-export async function loadHDREnvironment(
+export interface BoxProbeOptions {
+  boxMin?: Vec3Like;
+  boxMax?: Vec3Like;
+  center?: Vec3Like;
+  size?: Vec3Like;
+  probePos?: Vec3Like;
+  position?: Vec3Like;
+  sigma?: number;
+  near?: number;
+  far?: number;
+  resolution?: number;
+  hide?: readonly THREE.Object3D[];
+}
+
+export interface BoxProbeHandle extends EnvironmentHandle {
+  boxMin: THREE.Vector3;
+  boxMax: THREE.Vector3;
+  probePos: THREE.Vector3;
+}
+
+export function bakeBoxProbe(
   renderer: THREE.WebGLRenderer,
-  url: string,
-): Promise<EnvironmentHandle> {
-  const loader = new HDRLoader();
-  const rawTex = await loader.loadAsync(url);
+  scene: THREE.Scene,
+  opts: BoxProbeOptions = {},
+): BoxProbeHandle {
+  const boxMin = new THREE.Vector3();
+  const boxMax = new THREE.Vector3();
+  if (opts.boxMin && opts.boxMax) {
+    writeVec3(boxMin, opts.boxMin);
+    writeVec3(boxMax, opts.boxMax);
+    const minX = Math.min(boxMin.x, boxMax.x);
+    const minY = Math.min(boxMin.y, boxMax.y);
+    const minZ = Math.min(boxMin.z, boxMax.z);
+    const maxX = Math.max(boxMin.x, boxMax.x);
+    const maxY = Math.max(boxMin.y, boxMax.y);
+    const maxZ = Math.max(boxMin.z, boxMax.z);
+    boxMin.set(minX, minY, minZ);
+    boxMax.set(maxX, maxY, maxZ);
+  } else {
+    const center = opts.center ? writeVec3(new THREE.Vector3(), opts.center) : new THREE.Vector3(0, 2, 0);
+    const sizeVec = opts.size ? writeVec3(new THREE.Vector3(), opts.size) : new THREE.Vector3(10, 4, 10);
+    const hx = Math.max(0.05, Math.abs(sizeVec.x) * 0.5);
+    const hy = Math.max(0.05, Math.abs(sizeVec.y) * 0.5);
+    const hz = Math.max(0.05, Math.abs(sizeVec.z) * 0.5);
+    boxMin.set(center.x - hx, center.y - hy, center.z - hz);
+    boxMax.set(center.x + hx, center.y + hy, center.z + hz);
+  }
+
+  const probePos = new THREE.Vector3();
+  if (opts.probePos) {
+    writeVec3(probePos, opts.probePos);
+  } else if (opts.position) {
+    writeVec3(probePos, opts.position);
+  } else {
+    probePos.addVectors(boxMin, boxMax).multiplyScalar(0.5);
+  }
+
+  const sigma = nonNegFinite(opts.sigma, 0.02);
+  const near = Math.max(0.001, finiteOr(opts.near, 0.05));
+  const far = Math.max(near + 1, finiteOr(opts.far, 120));
+  const resolution = Math.max(16, Math.round(finiteOr(opts.resolution, 256)));
+  const hidden = (opts.hide ?? []).filter((o) => o.visible);
+
+  scene.updateMatrixWorld();
   const pmrem = new THREE.PMREMGenerator(renderer);
   let target: THREE.WebGLRenderTarget | null = null;
   try {
-    target = pmrem.fromEquirectangular(rawTex);
+    for (const o of hidden) o.visible = false;
+    target = pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos });
   } finally {
+    for (const o of hidden) o.visible = true;
     pmrem.dispose();
-    rawTex.dispose();
   }
-  return wrapTargetHandle(target);
+  const base = wrapTargetHandle(target);
+  return {
+    texture: base.texture,
+    boxMin,
+    boxMax,
+    probePos,
+    dispose: base.dispose,
+  };
+}
+
+export type CinemaEnvironmentFormat = "auto" | "hdr" | "exr" | "ultrahdr" | "ktx2";
+
+export interface CinemaEnvironmentOptions {
+  format?: CinemaEnvironmentFormat;
+  transcoderPath?: string;
+  dataType?: typeof THREE.HalfFloatType | typeof THREE.FloatType;
+}
+
+export function detectEnvironmentFormat(
+  url: string,
+  format: CinemaEnvironmentFormat = "auto",
+): Exclude<CinemaEnvironmentFormat, "auto"> {
+  if (format !== "auto") return format;
+  const clean = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  if (clean.endsWith(".exr")) return "exr";
+  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "ultrahdr";
+  if (clean.endsWith(".ktx2")) return "ktx2";
+  return "hdr";
+}
+
+export async function loadCinemaEnvironment(
+  renderer: THREE.WebGLRenderer,
+  url: string,
+  opts: CinemaEnvironmentOptions = {},
+): Promise<EnvironmentHandle> {
+  const kind = detectEnvironmentFormat(url, opts.format ?? "auto");
+  const dataType = opts.dataType ?? THREE.HalfFloatType;
+  let rawTex: THREE.Texture | null = null;
+  let ktx2Loader: KTX2Loader | null = null;
+
+  try {
+    if (kind === "exr") {
+      const loader = new EXRLoader();
+      loader.setDataType(dataType);
+      rawTex = await loader.loadAsync(url);
+    } else if (kind === "ultrahdr") {
+      const loader = new UltraHDRLoader();
+      loader.setDataType(dataType);
+      rawTex = await loader.loadAsync(url);
+    } else if (kind === "ktx2") {
+      ktx2Loader = new KTX2Loader();
+      if (opts.transcoderPath) {
+        ktx2Loader.setTranscoderPath(opts.transcoderPath);
+      }
+      if (renderer && typeof (renderer as { capabilities?: unknown }).capabilities === "object") {
+        ktx2Loader.detectSupport(renderer);
+      }
+      rawTex = await ktx2Loader.loadAsync(url);
+    } else {
+      const loader = new HDRLoader();
+      rawTex = await loader.loadAsync(url);
+    }
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    let target: THREE.WebGLRenderTarget | null = null;
+    try {
+      const isCube =
+        (rawTex as THREE.CubeTexture).isCubeTexture === true ||
+        rawTex.mapping === THREE.CubeReflectionMapping ||
+        rawTex.mapping === THREE.CubeRefractionMapping;
+      target = isCube
+        ? pmrem.fromCubemap(rawTex as THREE.CubeTexture)
+        : pmrem.fromEquirectangular(rawTex);
+    } finally {
+      pmrem.dispose();
+    }
+    return wrapTargetHandle(target);
+  } finally {
+    rawTex?.dispose();
+    ktx2Loader?.dispose();
+  }
+}
+
+export async function loadHDREnvironment(
+  renderer: THREE.WebGLRenderer,
+  url: string,
+  opts: CinemaEnvironmentOptions = {},
+): Promise<EnvironmentHandle> {
+  return loadCinemaEnvironment(renderer, url, opts);
 }
 
 let rectAreaLightReady = false;
@@ -1297,10 +1675,7 @@ export interface AreaLightOptions {
 }
 
 export function createAreaLight(opts: AreaLightOptions = {}): THREE.RectAreaLight {
-  if (!rectAreaLightReady) {
-    RectAreaLightUniformsLib.init();
-    rectAreaLightReady = true;
-  }
+  ensureRectAreaLightUniforms();
   const light = new THREE.RectAreaLight(
     opts.color ?? 0xffffff,
     opts.intensity ?? 2,
@@ -1313,4 +1688,63 @@ export function createAreaLight(opts: AreaLightOptions = {}): THREE.RectAreaLigh
     light.lookAt(_dir);
   }
   return light;
+}
+
+export interface LookdevBallsOptions {
+  radius?: number;
+  at?: Vec3Like;
+  spacing?: number;
+}
+
+export interface LookdevBallsHandle {
+  group: THREE.Group;
+  grey: THREE.Mesh;
+  chrome: THREE.Mesh;
+  dispose: () => void;
+}
+
+export function createLookdevBalls(opts: LookdevBallsOptions = {}): LookdevBallsHandle {
+  const radius = Math.max(0.05, finiteOr(opts.radius, 0.25));
+  const spacing = Math.max(radius * 2.4, finiteOr(opts.spacing, radius * 2.8));
+  const group = new THREE.Group();
+  group.name = "LookdevBalls";
+  if (opts.at) writeVec3(group.position, opts.at);
+  else group.position.set(0, 1.2, 0);
+
+  const geo = new THREE.SphereGeometry(radius, 32, 24);
+  const greyMat = new THREE.MeshStandardMaterial({
+    name: "LookdevGrey18",
+    color: 0x767676,
+    roughness: 0.85,
+    metalness: 0,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    name: "LookdevChrome",
+    color: 0xe0e0e0,
+    roughness: 0.02,
+    metalness: 1,
+  });
+
+  const grey = new THREE.Mesh(geo, greyMat);
+  grey.name = "LookdevGrey18";
+  grey.position.x = -spacing * 0.5;
+  grey.castShadow = grey.receiveShadow = true;
+
+  const chrome = new THREE.Mesh(geo, chromeMat);
+  chrome.name = "LookdevChrome";
+  chrome.position.x = spacing * 0.5;
+  chrome.castShadow = chrome.receiveShadow = true;
+
+  group.add(grey, chrome);
+  return {
+    group,
+    grey,
+    chrome,
+    dispose() {
+      group.removeFromParent();
+      geo.dispose();
+      greyMat.dispose();
+      chromeMat.dispose();
+    },
+  };
 }

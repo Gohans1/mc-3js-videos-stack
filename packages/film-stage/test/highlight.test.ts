@@ -126,3 +126,17 @@ test("createOutlineHighlight manages BackSide outline, additive rim, instanced s
   geo.dispose();
   mat.dispose();
 });
+
+test("createOutlineHighlight overlay follows the face shapes of the mesh it covers", () => {
+  const geometry = new THREE.BoxGeometry();
+  const smile = geometry.getAttribute("position").clone();
+  smile.name = "smile";
+  geometry.morphAttributes.position = [smile];
+  const face = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+
+  createOutlineHighlight(face, { mode: "rim" });
+  face.morphTargetInfluences![0] = 0.8;
+
+  const overlay = face.children[0] as THREE.Mesh;
+  expect(overlay.morphTargetInfluences![0]).toBe(0.8);
+});

@@ -15,10 +15,14 @@ import * as THREE from "three";
 import { makeDof } from "../src/dof";
 import { DitherEffect } from "../src/grade";
 import { createGodraysPass } from "../src/lights";
+import { resolveGrade, SPECTRAL_FILM_LOOK_IDS, spectralFilmLookWithLut } from "../src/looks";
+import { createCarPaintMaterial, createMacroMaterial, getJerlovWaterData } from "../src/pbr-presets";
+import { JERLOV_WATER_PROFILES } from "../src/water-fft";
 import {
   batchAfterToneMapEffects,
   buildMainPassEffects,
   createScreenEffect,
+  OpticalFinishEffect,
   syncDofCamera,
   syncGodraysCamera,
 } from "../src/post";
@@ -83,6 +87,21 @@ describe("resolvePostConfig & createScreenEffect", () => {
     expect(() => resolvePostConfig({ toneMapping: "filmic" as "agx" })).toThrow(
       /agx.*neutral.*aces/,
     );
+
+    const photoreal = resolvePostConfig({ profile: "photoreal" });
+    expect(photoreal.toneMapping).toBe("agx");
+    expect(photoreal.agxLook).toBe("base");
+    expect(photoreal.bloom !== false && photoreal.bloom.luminanceThreshold >= 2.5).toBe(true);
+    expect(photoreal.bloom !== false && photoreal.bloom.intensity <= 0.25).toBe(true);
+    expect(photoreal.ao !== false && photoreal.ao.transparencyAware === false).toBe(true);
+
+    const cinematic = resolvePostConfig({ profile: "cinematic" });
+    expect(cinematic.bloom !== false && cinematic.bloom.luminanceThreshold >= 2.4).toBe(true);
+    expect(cinematic.bloom !== false && cinematic.bloom.intensity <= 0.28).toBe(true);
+
+    const punchy = resolvePostConfig({ profile: "photoreal", agxLook: "punchy" });
+    expect(punchy.agxLook).toBe("punchy");
+    expect(() => resolvePostConfig({ agxLook: "vivid" as "base" })).toThrow(/agxLook/i);
   });
 
   it("constructs seek-independent screen effects across presets with clamping, CONVOLUTION gating, and disposal", () => {
@@ -240,5 +259,64 @@ describe("post pipeline ordering, camera sync, and DitherEffect", () => {
     toneMapping.dispose();
     tone.dispose();
     dither.dispose();
+  });
+
+  it("keeps contactShadow profile-scoped in draft, guards gateWeave convolution, avoids 404 LUT URLs in spectral looks, and supports non-POT PBR maps", () => {
+    expect(resolvePostConfig({ profile: "cinematic", draft: true }).contactShadow).toBe(false);
+    expect(resolvePostConfig({ profile: "explainer-clean", draft: true }).contactShadow).toBe(false);
+    expect(resolvePostConfig({ profile: "photoreal", draft: true }).contactShadow).not.toBe(false);
+    expect(resolvePostConfig({ profile: "photoreal", draft: false }).contactShadow).not.toBe(false);
+
+    const optNoWeave = new OpticalFinishEffect({ gateWeave: 0 });
+    expect(() => {
+      optNoWeave.gateWeave = 0.4;
+    }).toThrow(/gateWeave > 0/);
+    optNoWeave.dispose();
+
+    const optWithWeave = new OpticalFinishEffect({ gateWeave: 0.3 });
+    optWithWeave.gateWeave = 0.6;
+    expect(optWithWeave.gateWeave).toBeCloseTo(0.6, 5);
+    optWithWeave.dispose();
+
+    for (const id of SPECTRAL_FILM_LOOK_IDS) {
+      expect(resolveGrade({ look: id }).lut).toBeUndefined();
+      const withLut = spectralFilmLookWithLut(id, "/studio-luts/test.cube");
+      expect(withLut.lut?.url).toBe("/studio-luts/test.cube");
+      expect(withLut.lut?.enabled).toBe(true);
+    }
+
+    const jerlovI = getJerlovWaterData("I");
+    expect(jerlovI.kd[0]).toBeCloseTo(0.36, 4);
+    expect(jerlovI.kd[1]).toBeCloseTo(0.063, 4);
+    expect(jerlovI.kd[2]).toBeCloseTo(0.019, 4);
+    expect(jerlovI.kd).toEqual(JERLOV_WATER_PROFILES.I.kdRgb);
+
+    let flakeDisposed = 0;
+    const carPaint = createCarPaintMaterial({ flakeTextureSize: 100 });
+    expect(carPaint.normalMap?.image.width).toBe(100);
+    carPaint.normalMap?.addEventListener("dispose", () => {
+      flakeDisposed++;
+    });
+    carPaint.dispose();
+    expect(flakeDisposed).toBe(1);
+
+    const clampedPaint = createCarPaintMaterial({ flakeTextureSize: -10 });
+    expect(clampedPaint.normalMap?.image.width).toBe(16);
+    clampedPaint.dispose();
+
+    let clothTexDisposed = 0;
+    const cloth = createMacroMaterial("cloth", { textureSize: 96 });
+    expect(cloth.normalMap?.image.width).toBe(96);
+    for (const tex of [cloth.map, cloth.normalMap, cloth.roughnessMap]) {
+      tex?.addEventListener("dispose", () => {
+        clothTexDisposed++;
+      });
+    }
+    cloth.dispose();
+    expect(clothTexDisposed).toBe(3);
+
+    const nanCloth = createMacroMaterial("cloth", { textureSize: Number.NaN });
+    expect(nanCloth.normalMap?.image.width).toBe(128);
+    nanCloth.dispose();
   });
 });

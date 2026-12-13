@@ -8,6 +8,8 @@ export interface BounceLightOptions {
   size: Vec3;
   spacing?: number;
   bounces?: number;
+  cubemapSize?: number;
+  inset?: number | Vec3;
   hide?: readonly THREE.Object3D[];
   sky?: THREE.DataTexture;
   far?: number;
@@ -56,15 +58,23 @@ export function bakeBounceLight(
   scene: THREE.Scene,
   opts: BounceLightOptions,
 ): BounceLight {
-  const spacing = opts.spacing ?? 0.5;
-  const counts = opts.size.map((s) => Math.max(2, Math.round(s / spacing))) as Vec3;
+  const spacing = Math.max(0.1, opts.spacing ?? 1.0);
+  const insetVec: Vec3 =
+    typeof opts.inset === "number"
+      ? [opts.inset, opts.inset, opts.inset]
+      : (opts.inset ?? [0, 0, 0]);
+  const effectiveSize = opts.size.map((s, i) =>
+    Math.max(0.2, s - 2 * Math.max(0, insetVec[i] ?? 0)),
+  ) as Vec3;
+  const counts = effectiveSize.map((s) => Math.max(2, Math.round(s / spacing))) as Vec3;
   const total = counts[0] * counts[1] * counts[2];
   if (total > MAX_PROBES) {
     throw new Error(
       `bakeBounceLight: ${counts.join("x")} = ${total} probes is over ${MAX_PROBES}; raise spacing or bake one room per grid`,
     );
   }
-  const grid = new LightProbeGridWebGL(...opts.size, ...counts);
+  const cubemapSize = Math.max(4, Math.round(opts.cubemapSize ?? 16));
+  const grid = new LightProbeGridWebGL(...effectiveSize, ...counts);
   grid.name = "Bounce light";
   grid.position.set(...opts.center);
   scene.add(grid);
@@ -75,10 +85,10 @@ export function bakeBounceLight(
     scene.environment = null;
     for (const o of hidden) o.visible = false;
     grid.bake(renderer, scene, {
-      cubemapSize: 32,
+      cubemapSize,
       near: 0.05,
       far: opts.far ?? 60,
-      bounces: opts.bounces ?? 3,
+      bounces: opts.bounces ?? 2,
     });
   } finally {
     restoreSky();

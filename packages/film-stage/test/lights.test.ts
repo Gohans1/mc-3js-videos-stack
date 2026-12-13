@@ -332,13 +332,19 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
       ],
     });
     expect(countBy((c) => c instanceof THREE.PointLight)).toBe(4);
-    expect(countBy((c) => c instanceof THREE.SpotLight && c.castShadow)).toBe(4);
+    expect(countBy((c) => c instanceof THREE.SpotLight && c.castShadow)).toBe(1);
     const spot1 = rig.practicals.get("s1")!.light as THREE.SpotLight;
     let mapDisposed = 0;
     spot1.shadow.map = { dispose: () => mapDisposed++ } as unknown as THREE.WebGLRenderTarget;
 
     applySetLight(rig, { practicals: [] });
-    expect([rig.practicals.size, removed, mapDisposed, spot1.intensity]).toEqual([0, 0, 0, 0]);
+    expect([rig.practicals.size, removed, mapDisposed, spot1.intensity, spot1.visible]).toEqual([
+      0,
+      0,
+      0,
+      0,
+      false,
+    ]);
     expect(
       spot1.shadow.intensity === 0 && !spot1.shadow.autoUpdate && !spot1.shadow.needsUpdate,
     ).toBe(true);
@@ -350,6 +356,7 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
     const spot2 = rig.practicals.get("s2")!.light as THREE.SpotLight;
     expect(
       spot2 === spot1 &&
+        spot2.visible &&
         spot2.intensity === 9 &&
         spot2.shadow.autoUpdate &&
         spot2.shadow.needsUpdate,

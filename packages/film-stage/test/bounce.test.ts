@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import * as THREE from "three";
+import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.js";
 
-import { capSkySun } from "../src/bounce";
+import { bakeBounceLight, capSkySun } from "../src/bounce";
 
 const luminance = (d: ArrayLike<number>, p: number) =>
   0.2126 * d[4 * p]! + 0.7152 * d[4 * p + 1]! + 0.0722 * d[4 * p + 2]!;
@@ -46,5 +47,48 @@ describe("capSkySun keeps the HDRI's sun out of baked bounce light", () => {
     capSkySun(sky);
     const back = Array.from(half, (h) => THREE.DataUtils.fromHalfFloat(h));
     expect(luminance(back, sun)).toBeLessThan(2.2);
+  });
+});
+
+describe("bakeBounceLight uses fast safe defaults and optional room inset", () => {
+  test("defaults to spacing 1.0, bounces 2, cubemapSize 16 and shrinks bounds cleanly with inset", () => {
+    const calls: Array<{ options: Record<string, unknown>; size: [number, number, number] }> = [];
+    const spy = spyOn(LightProbeGridWebGL.prototype, "bake").mockImplementation(function (
+      this: LightProbeGridWebGL,
+      _renderer,
+      _scene,
+      options,
+    ) {
+      calls.push({
+        options: (options ?? {}) as Record<string, unknown>,
+        size: [this.boundingBox.max.x - this.boundingBox.min.x, this.boundingBox.max.y - this.boundingBox.min.y, this.boundingBox.max.z - this.boundingBox.min.z],
+      });
+      return this;
+    });
+    const scene = new THREE.Scene();
+    try {
+      const def = bakeBounceLight({} as THREE.WebGLRenderer, scene, {
+        center: [0, 1.5, 0],
+        size: [8, 3, 6],
+      });
+      expect(calls[0]?.options).toMatchObject({ cubemapSize: 16, bounces: 2 });
+      expect(def.grid.resolution.toArray()).toEqual([8, 3, 6]);
+      def.dispose();
+
+      const insetGrid = bakeBounceLight({} as THREE.WebGLRenderer, scene, {
+        center: [0, 1.5, 0],
+        size: [4, 3, 4],
+        inset: 0.25,
+        cubemapSize: 8,
+        bounces: 1,
+      });
+      expect(calls[1]?.options).toMatchObject({ cubemapSize: 8, bounces: 1 });
+      expect(insetGrid.grid.width).toBeCloseTo(3.5, 5);
+      expect(insetGrid.grid.height).toBeCloseTo(2.5, 5);
+      expect(insetGrid.grid.depth).toBeCloseTo(3.5, 5);
+      insetGrid.dispose();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

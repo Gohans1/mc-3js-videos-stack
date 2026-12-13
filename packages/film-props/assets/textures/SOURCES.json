@@ -1,0 +1,67 @@
+{
+  "dark_wood": {
+    "title": "Dark Wood (512px PBR triplet: diff/nor/arm)",
+    "author": "Dario Barresi, Dimitrios Savva, Rico Cilliers (Poly Haven)",
+    "url": "https://polyhaven.com/a/dark_wood",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "oak_wood": {
+    "title": "Oak Veneer 01 (512px PBR triplet: diff/nor/arm)",
+    "author": "Jenelle van Heerden (Poly Haven)",
+    "url": "https://polyhaven.com/a/oak_veneer_01",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "concrete": {
+    "title": "Concrete Floor 02 (512px PBR triplet: diff/nor/arm)",
+    "author": "Rob Tuytel (Poly Haven)",
+    "url": "https://polyhaven.com/a/concrete_floor_02",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "asphalt": {
+    "title": "Asphalt 02 (512px PBR triplet: diff/nor/arm)",
+    "author": "Rob Tuytel (Poly Haven)",
+    "url": "https://polyhaven.com/a/asphalt_02",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "plaster": {
+    "title": "Painted Plaster Wall (512px PBR triplet: diff/nor/arm)",
+    "author": "Amal Kumar (Poly Haven)",
+    "url": "https://polyhaven.com/a/painted_plaster_wall",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "brushed_steel": {
+    "title": "Seamless Brushed Stainless Steel Albedo",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  },
+  "cardboard_kraft": {
+    "title": "Seamless Corrugated Kraft Cardboard Albedo",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  },
+  "woven_fabric": {
+    "title": "Seamless Woven Cotton Linen Fabric Albedo",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  },
+  "leather_grain": {
+    "title": "Seamless Dark Pebbled Leather Albedo",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  },
+  "tv_news_screen": {
+    "title": "Photoreal 16:9 Live News Broadcast Screen",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  },
+  "monitor_ui_screen": {
+    "title": "Photoreal 16:9 Office Workstation Monitor UI",
+    "author": "generated with image-generator (Gemini image model) for film-props",
+    "license": "AI-generated, no third-party source"
+  }
+}

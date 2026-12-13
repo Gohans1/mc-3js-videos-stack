@@ -156,13 +156,17 @@ export interface OutlineHighlightHandle {
   count: number;
 }
 
-const OUTLINE_VERT = `#include <skinning_pars_vertex>
+const OUTLINE_VERT = `#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
 uniform float uThickness;
 void main() {
   #include <beginnormal_vertex>
+  #include <morphinstance_vertex>
+  #include <morphnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
   vec3 n = length(objectNormal) > 0.0001 ? normalize(objectNormal) : vec3(0.0, 1.0, 0.0);
   transformed += n * uThickness;
@@ -179,14 +183,18 @@ void main() {
   gl_FragColor = vec4(uColor * uIntensity, a);
 }`;
 
-const RIM_VERT = `#include <skinning_pars_vertex>
+const RIM_VERT = `#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
 varying vec3 vNormalView;
 varying vec3 vViewPos;
 void main() {
   #include <beginnormal_vertex>
+  #include <morphinstance_vertex>
+  #include <morphnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
   vec4 mvPos = modelViewMatrix * vec4(transformed, 1.0);
   vec3 nv = normalMatrix * objectNormal;
@@ -276,6 +284,7 @@ export function createOutlineHighlight(
     } else {
       overlay = new THREE.Mesh(src.geometry, material);
     }
+    if (src.morphTargetInfluences) overlay.morphTargetInfluences = src.morphTargetInfluences;
     overlay.userData.__outlineHighlightOverlay = true;
     overlay.castShadow = false;
     overlay.receiveShadow = false;

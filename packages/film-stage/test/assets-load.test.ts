@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
 
-import { loadModel, loadSky, loadSurface } from "../src/assets";
+import { loadModel, loadSky, loadSurface, sanitizeMaterials } from "../src/assets";
 
 describe("loadModel loads a model as it should be seen", () => {
   const triangle = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
@@ -380,5 +380,119 @@ describe("loadSky.apply clears stale texture background when switching backdrop 
       if (!hasProgress) Reflect.deleteProperty(globalThis, "ProgressEvent");
       server.stop(true);
     }
+  });
+
+  test("defaults sun to key when an HDRI has a hard sun and to sky when soft, while honoring explicit overrides", async () => {
+    const W = 64,
+      H = 32;
+    const rgbe = ([r, g, b]: number[]) => {
+      const e = Math.floor(Math.log2(Math.max(r!, g!, b!))) + 1;
+      const scale = 256 / 2 ** e;
+      return [Math.floor(r! * scale), Math.floor(g! * scale), Math.floor(b! * scale), e + 128];
+    };
+    const makeHdr = (withSun: boolean) => {
+      const header = `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${H} +X ${W}\n`;
+      const pixels = Array.from({ length: W * H }, (_, i) =>
+        rgbe(withSun && i === 4 * W + 20 ? [500_000, 500_000, 400_000] : [0.5, 0.7, 1.0]),
+      ).flat();
+      return Buffer.concat([Buffer.from(header, "ascii"), Buffer.from(pixels)]);
+    };
+    const sunnyHdr = makeHdr(true);
+    const softHdr = makeHdr(false);
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        return new Response(new URL(req.url).pathname.includes("sunny") ? sunnyHdr : softHdr);
+      },
+    });
+    const hasProgress = "ProgressEvent" in globalThis;
+    if (!hasProgress) Reflect.set(globalThis, "ProgressEvent", class extends Event {});
+    const renderer = {
+      coordinateSystem: THREE.WebGLCoordinateSystem,
+      xr: { enabled: false },
+      getRenderTarget: () => null,
+      getActiveCubeFace: () => 0,
+      getActiveMipmapLevel: () => 0,
+      setRenderTarget: () => {},
+      render: () => {},
+    } as unknown as THREE.WebGLRenderer;
+    const skies: Awaited<ReturnType<typeof loadSky>>[] = [];
+    try {
+      const autoSunny = await loadSky(renderer, `${server.url}sunny.hdr`, { backdrop: "none" });
+      const autoSoft = await loadSky(renderer, `${server.url}soft.hdr`, { backdrop: "none" });
+      const forcedSky = await loadSky(renderer, `${server.url}sunny.hdr`, {
+        backdrop: "none",
+        sun: "sky",
+      });
+      skies.push(autoSunny, autoSoft, forcedSky);
+      expect(autoSunny.sun.hard).toBe(true);
+      expect(autoSunny.sunGoes).toBe("key");
+      expect(autoSoft.sun.hard).toBe(false);
+      expect(autoSoft.sunGoes).toBe("sky");
+      expect(forcedSky.sunGoes).toBe("sky");
+    } finally {
+      for (const s of skies) s.dispose();
+      if (!hasProgress) Reflect.deleteProperty(globalThis, "ProgressEvent");
+      server.stop(true);
+    }
+  });
+});
+
+describe("sanitizeMaterials fixes baked emissives, mirror dielectric roughness, extreme albedo, and unlit materials", () => {
+  test("strips untextured baked emissives, clamps extreme emissiveIntensity and dielectric roughness, and preserves emissiveMap and metals", () => {
+    const root = new THREE.Group();
+    const bakedChair = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({
+        name: "Chair",
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: 5,
+        roughness: 0.01,
+        metalness: 0.1,
+      }),
+    );
+    const neonSign = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({
+        name: "NeonSign",
+        emissive: 0xff33aa,
+        emissiveMap: new THREE.Texture(),
+        emissiveIntensity: 6,
+        roughness: 0.3,
+      }),
+    );
+    const chrome = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({
+        name: "Chrome",
+        roughness: 0.02,
+        metalness: 1.0,
+      }),
+    );
+    const sharedUnlit = new THREE.MeshBasicMaterial({ name: "OsakaUnlit", color: 0x99aabb });
+    const unlitBuilding = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), sharedUnlit);
+    const unlitTwin = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), sharedUnlit);
+    root.add(bakedChair, neonSign, chrome, unlitBuilding, unlitTwin);
+
+    const report = sanitizeMaterials(root, { maxAlbedo: 0xd8 / 255, convertUnlit: true });
+    const chairMat = bakedChair.material as THREE.MeshStandardMaterial;
+    const neonMat = neonSign.material as THREE.MeshStandardMaterial;
+    const chromeMat = chrome.material as THREE.MeshStandardMaterial;
+
+    expect(chairMat.emissive.getHex()).toBe(0x000000);
+    expect(chairMat.roughness).toBeGreaterThanOrEqual(0.15);
+    expect(chairMat.color.r).toBeLessThanOrEqual(0.7);
+    expect(neonMat.emissive.getHex()).toBe(0xff33aa);
+    expect(neonMat.emissiveIntensity).toBeLessThanOrEqual(2.0);
+    expect(chromeMat.roughness).toBeCloseTo(0.02, 5);
+    expect(unlitBuilding.material).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(unlitTwin.material).toBe(unlitBuilding.material);
+    expect([
+      report.strippedEmissive,
+      report.clampedEmissiveIntensity,
+      report.clampedRoughness,
+      report.convertedUnlit,
+    ]).toEqual([1, 1, 1, 1]);
   });
 });

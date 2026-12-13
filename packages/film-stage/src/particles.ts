@@ -1050,3 +1050,525 @@ export function createParticleEmitter(opts: ParticleEmitterOptions = {}): Partic
 
   return { mesh, material, update, setOrigin, setIntensity, dispose };
 }
+
+export interface CurlNoiseTexture3DOptions {
+  seed?: number;
+  frequency?: number;
+  octaves?: number;
+  type?: typeof THREE.HalfFloatType | typeof THREE.FloatType;
+}
+
+function pcgUint3(x: number, y: number, z: number, seed: number): number {
+  let h = (Math.imul(x >>> 0, 747796405) + 2891336453) >>> 0;
+  h = (Math.imul((h ^ (y >>> 0)) >>> 0, 277803737) + 1013904223) >>> 0;
+  h = (Math.imul((h ^ (z >>> 0)) >>> 0, 1664525) + (seed >>> 0)) >>> 0;
+  h = Math.imul((h >>> (((h >>> 28) + 4) >>> 0)) ^ h, 277803737) >>> 0;
+  return ((h >>> 22) ^ h) >>> 0;
+}
+
+const GRAD3: readonly (readonly [number, number, number])[] = [
+  [1, 1, 0],
+  [-1, 1, 0],
+  [1, -1, 0],
+  [-1, -1, 0],
+  [1, 0, 1],
+  [-1, 0, 1],
+  [1, 0, -1],
+  [-1, 0, -1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [0, 1, -1],
+  [0, -1, -1],
+];
+
+function periodicGradNoise3D(
+  u: number,
+  v: number,
+  w: number,
+  period: number,
+  seed: number,
+): number {
+  const px = u * period;
+  const py = v * period;
+  const pz = w * period;
+  const ix = Math.floor(px);
+  const iy = Math.floor(py);
+  const iz = Math.floor(pz);
+  const fx = px - ix;
+  const fy = py - iy;
+  const fz = pz - iz;
+  const sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const sz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+
+  const x0 = ((ix % period) + period) % period;
+  const y0 = ((iy % period) + period) % period;
+  const z0 = ((iz % period) + period) % period;
+  const x1 = (x0 + 1) % period;
+  const y1 = (y0 + 1) % period;
+  const z1 = (z0 + 1) % period;
+
+  const dotCorner = (cx: number, cy: number, cz: number, dx: number, dy: number, dz: number): number => {
+    const g = GRAD3[pcgUint3(cx, cy, cz, seed) % GRAD3.length];
+    return g[0] * dx + g[1] * dy + g[2] * dz;
+  };
+
+  const n000 = dotCorner(x0, y0, z0, fx, fy, fz);
+  const n100 = dotCorner(x1, y0, z0, fx - 1, fy, fz);
+  const n010 = dotCorner(x0, y1, z0, fx, fy - 1, fz);
+  const n110 = dotCorner(x1, y1, z0, fx - 1, fy - 1, fz);
+  const n001 = dotCorner(x0, y0, z1, fx, fy, fz - 1);
+  const n101 = dotCorner(x1, y0, z1, fx - 1, fy, fz - 1);
+  const n011 = dotCorner(x0, y1, z1, fx, fy - 1, fz - 1);
+  const n111 = dotCorner(x1, y1, z1, fx - 1, fy - 1, fz - 1);
+
+  const nx00 = n000 + (n100 - n000) * sx;
+  const nx10 = n010 + (n110 - n010) * sx;
+  const nx01 = n001 + (n101 - n001) * sx;
+  const nx11 = n011 + (n111 - n011) * sx;
+  const nxy0 = nx00 + (nx10 - nx00) * sy;
+  const nxy1 = nx01 + (nx11 - nx01) * sy;
+  return nxy0 + (nxy1 - nxy0) * sz;
+}
+
+function periodicFbm3D(
+  u: number,
+  v: number,
+  w: number,
+  basePeriod: number,
+  octaves: number,
+  seed: number,
+): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let period = basePeriod;
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * periodicGradNoise3D(u, v, w, period, seed + o * 313);
+    norm += amp;
+    amp *= 0.5;
+    period *= 2;
+  }
+  return sum / Math.max(norm, 1e-5);
+}
+
+export function createCurlNoiseTexture3D(
+  size = 32,
+  opts: CurlNoiseTexture3DOptions = {},
+): THREE.Data3DTexture {
+  const dim = clamp(Math.round(positiveOr(size, 32)), 8, 64);
+  const seed = Math.round(finiteOr(opts.seed, 137));
+  const basePeriod = clamp(Math.round(positiveOr(opts.frequency, 4)), 2, 16);
+  const octaves = clamp(Math.round(positiveOr(opts.octaves, 3)), 1, 5);
+  const texType = opts.type ?? THREE.HalfFloatType;
+
+  const total = dim * dim * dim;
+  const psiX = new Float32Array(total);
+  const psiY = new Float32Array(total);
+  const psiZ = new Float32Array(total);
+
+  for (let z = 0; z < dim; z++) {
+    const w = z / dim;
+    for (let y = 0; y < dim; y++) {
+      const v = y / dim;
+      for (let x = 0; x < dim; x++) {
+        const u = x / dim;
+        const idx = (z * dim + y) * dim + x;
+        psiX[idx] = periodicFbm3D(u, v, w, basePeriod, octaves, seed);
+        psiY[idx] = periodicFbm3D(u, v, w, basePeriod, octaves, seed + 1777);
+        psiZ[idx] = periodicFbm3D(u, v, w, basePeriod, octaves, seed + 3559);
+      }
+    }
+  }
+
+  const inv2Step = dim * 0.5;
+  const floatRgba = new Float32Array(total * 4);
+  const indexAt = (x: number, y: number, z: number): number => (z * dim + y) * dim + x;
+
+  for (let z = 0; z < dim; z++) {
+    const zm = (z - 1 + dim) % dim;
+    const zp = (z + 1) % dim;
+    for (let y = 0; y < dim; y++) {
+      const ym = (y - 1 + dim) % dim;
+      const yp = (y + 1) % dim;
+      for (let x = 0; x < dim; x++) {
+        const xm = (x - 1 + dim) % dim;
+        const xp = (x + 1) % dim;
+
+        const dPsiZDy = (psiZ[indexAt(x, yp, z)] - psiZ[indexAt(x, ym, z)]) * inv2Step;
+        const dPsiYDz = (psiY[indexAt(x, y, zp)] - psiY[indexAt(x, y, zm)]) * inv2Step;
+        const dPsiXDz = (psiX[indexAt(x, y, zp)] - psiX[indexAt(x, y, zm)]) * inv2Step;
+        const dPsiZDx = (psiZ[indexAt(xp, y, z)] - psiZ[indexAt(xm, y, z)]) * inv2Step;
+        const dPsiYDx = (psiY[indexAt(xp, y, z)] - psiY[indexAt(xm, y, z)]) * inv2Step;
+        const dPsiXDy = (psiX[indexAt(x, yp, z)] - psiX[indexAt(x, ym, z)]) * inv2Step;
+
+        const cx = dPsiZDy - dPsiYDz;
+        const cy = dPsiXDz - dPsiZDx;
+        const cz = dPsiYDx - dPsiXDy;
+        const mag = Math.hypot(cx, cy, cz);
+        const off = indexAt(x, y, z) * 4;
+        floatRgba[off] = cx;
+        floatRgba[off + 1] = cy;
+        floatRgba[off + 2] = cz;
+        floatRgba[off + 3] = mag;
+      }
+    }
+  }
+
+  const data =
+    texType === THREE.FloatType
+      ? floatRgba
+      : (() => {
+          const half = new Uint16Array(floatRgba.length);
+          for (let i = 0; i < floatRgba.length; i++) {
+            half[i] = THREE.DataUtils.toHalfFloat(clamp(floatRgba[i], -65504, 65504));
+          }
+          return half;
+        })();
+
+  const tex = new THREE.Data3DTexture(data, dim, dim, dim);
+  tex.format = THREE.RGBAFormat;
+  tex.type = texType;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapR = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export interface RainRoofBoxInput {
+  min: Vec3Input;
+  max: Vec3Input;
+}
+
+export interface RainHeadlightInput {
+  position: Vec3Input;
+  direction: Vec3Input;
+  color?: THREE.ColorRepresentation;
+  intensity?: number;
+  range?: number;
+  angle?: number;
+}
+
+export interface RainSheetOptions {
+  count?: number;
+  bounds?: readonly [number, number, number];
+  origin?: Vec3Input;
+  velocity?: Vec3Input;
+  streakWidth?: number;
+  streakLength?: number;
+  color?: THREE.ColorRepresentation;
+  opacity?: number;
+  ambientIntensity?: number;
+  nearHideRadius?: number;
+  roofBoxes?: readonly (THREE.Box3 | RainRoofBoxInput)[];
+  headlights?: readonly RainHeadlightInput[];
+  seed?: number;
+}
+
+export interface RainSheetHandle {
+  mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  material: THREE.ShaderMaterial;
+  update: (t: number, camera?: THREE.Camera) => void;
+  follow: (camera: THREE.Camera) => void;
+  setRoofBoxes: (boxes: readonly (THREE.Box3 | RainRoofBoxInput)[]) => void;
+  setHeadlights: (lights: readonly RainHeadlightInput[]) => void;
+  setIntensity: (v: number) => void;
+  dispose: () => void;
+}
+
+const MAX_RAIN_ROOFS = 8;
+const MAX_RAIN_HEADLIGHTS = 4;
+
+const RAIN_SHEET_VERTEX = `
+precision highp float;
+uniform float uTime;
+uniform vec3 uCenter;
+uniform vec3 uBounds;
+uniform vec3 uVelocity;
+uniform float uStreakWidth;
+uniform float uStreakLength;
+uniform float uNearHide;
+uniform int uRoofCount;
+uniform vec3 uRoofMin[${MAX_RAIN_ROOFS}];
+uniform vec3 uRoofMax[${MAX_RAIN_ROOFS}];
+
+in vec4 aDropSeed;
+out vec2 vUv;
+out vec3 vWorldPos;
+out float vAlphaMul;
+
+vec3 wrapAround(vec3 p, vec3 c, vec3 b) {
+  return c + mod(p - c + b * 0.5, b) - b * 0.5;
+}
+
+void main() {
+  vUv = uv;
+  float speedMul = 0.78 + 0.44 * aDropSeed.w;
+  vec3 rawPos = aDropSeed.xyz + uVelocity * (speedMul * uTime);
+  vec3 dropCenter = wrapAround(rawPos, uCenter, uBounds);
+
+  float culled = 0.0;
+  for (int r = 0; r < ${MAX_RAIN_ROOFS}; r++) {
+    if (r >= uRoofCount) break;
+    vec3 rMin = uRoofMin[r];
+    vec3 rMax = uRoofMax[r];
+    if (dropCenter.x >= rMin.x && dropCenter.x <= rMax.x &&
+        dropCenter.z >= rMin.z && dropCenter.z <= rMax.z &&
+        dropCenter.y <= rMax.y) {
+      culled = 1.0;
+      break;
+    }
+  }
+
+  vec3 toCam = cameraPosition - dropCenter;
+  float camDist = length(toCam);
+  if (culled > 0.5 || camDist < uNearHide) {
+    vAlphaMul = 0.0;
+    vWorldPos = dropCenter;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  vec3 fallAxis = length(uVelocity) > 1e-4 ? normalize(-uVelocity) : vec3(0.0, 1.0, 0.0);
+  vec3 viewDir = toCam / max(camDist, 1e-4);
+  vec3 side = cross(viewDir, fallAxis);
+  float sideLen = length(side);
+  side = sideLen > 1e-4 ? side / sideLen : vec3(1.0, 0.0, 0.0);
+
+  float lenScale = uStreakLength * speedMul;
+  float widScale = uStreakWidth * (0.8 + 0.4 * aDropSeed.w);
+  vec3 worldPos = dropCenter + side * (position.x * widScale) + fallAxis * (position.y * lenScale);
+  vWorldPos = worldPos;
+  vAlphaMul = smoothstep(uNearHide, uNearHide + 1.2, camDist) * (0.55 + 0.45 * aDropSeed.w);
+  gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+}
+`;
+
+const RAIN_SHEET_FRAGMENT = `
+precision highp float;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uAmbientIntensity;
+uniform float uIntensity;
+uniform int uLightCount;
+uniform vec4 uLightPosRange[${MAX_RAIN_HEADLIGHTS}];
+uniform vec4 uLightDirCos[${MAX_RAIN_HEADLIGHTS}];
+uniform vec4 uLightColorInt[${MAX_RAIN_HEADLIGHTS}];
+
+in vec2 vUv;
+in vec3 vWorldPos;
+in float vAlphaMul;
+out vec4 fragColor;
+
+void main() {
+  if (vAlphaMul <= 0.001 || uIntensity <= 0.001) discard;
+  vec2 c = vUv * 2.0 - 1.0;
+  float ax = max(0.0, 1.0 - abs(c.x) * 1.4);
+  float ay = max(0.0, 1.0 - abs(c.y));
+  float streak = pow(ax, 1.8) * pow(ay, 1.25);
+
+  vec3 lighting = uColor * uAmbientIntensity;
+  for (int i = 0; i < ${MAX_RAIN_HEADLIGHTS}; i++) {
+    if (i >= uLightCount) break;
+    vec3 lPos = uLightPosRange[i].xyz;
+    float lRange = max(uLightPosRange[i].w, 0.1);
+    vec3 lDir = uLightDirCos[i].xyz;
+    float lCosOuter = uLightDirCos[i].w;
+    vec3 lCol = uLightColorInt[i].rgb;
+    float lInt = uLightColorInt[i].w;
+
+    vec3 toDrop = vWorldPos - lPos;
+    float d = length(toDrop);
+    if (d < lRange && d > 1e-4) {
+      vec3 dir = toDrop / d;
+      float cone = smoothstep(lCosOuter, min(1.0, lCosOuter + 0.18), dot(dir, lDir));
+      float atten = pow(max(1.0 - d / lRange, 0.0), 2.0);
+      lighting += lCol * lInt * cone * atten * 2.4;
+    }
+  }
+
+  float a = clamp(streak * uOpacity * vAlphaMul * uIntensity, 0.0, 1.0);
+  if (a < 0.003) discard;
+  fragColor = vec4(max(lighting, vec3(0.0)), a);
+}
+`;
+
+function toVec3FromInput(v: Vec3Input | undefined, fallback: readonly [number, number, number]): THREE.Vector3 {
+  if (v instanceof THREE.Vector3) {
+    return new THREE.Vector3(
+      finiteOr(v.x, fallback[0]),
+      finiteOr(v.y, fallback[1]),
+      finiteOr(v.z, fallback[2]),
+    );
+  }
+  if (v) {
+    return new THREE.Vector3(
+      finiteOr(v[0], fallback[0]),
+      finiteOr(v[1], fallback[1]),
+      finiteOr(v[2], fallback[2]),
+    );
+  }
+  return new THREE.Vector3(fallback[0], fallback[1], fallback[2]);
+}
+
+export function createRainSheet(opts: RainSheetOptions = {}): RainSheetHandle {
+  const count = clamp(Math.round(positiveOr(opts.count, 2400)), 16, 40000);
+  const bx = positiveOr(opts.bounds?.[0], 26);
+  const by = positiveOr(opts.bounds?.[1], 18);
+  const bz = positiveOr(opts.bounds?.[2], 26);
+  const seed = Math.round(finiteOr(opts.seed, 53));
+  const useOrigin = opts.origin !== undefined;
+  const center = toVec3FromInput(opts.origin, [0, 0, 0]);
+  const velocity = toVec3FromInput(opts.velocity, [0.45, -15.5, 0.2]);
+
+  const roofMins = Array.from({ length: MAX_RAIN_ROOFS }, () => new THREE.Vector3(0, 0, 0));
+  const roofMaxs = Array.from({ length: MAX_RAIN_ROOFS }, () => new THREE.Vector3(0, 0, 0));
+  const lightPosRange = Array.from(
+    { length: MAX_RAIN_HEADLIGHTS },
+    () => new THREE.Vector4(0, 0, 0, 1),
+  );
+  const lightDirCos = Array.from(
+    { length: MAX_RAIN_HEADLIGHTS },
+    () => new THREE.Vector4(0, 0, -1, 0.8),
+  );
+  const lightColorInt = Array.from(
+    { length: MAX_RAIN_HEADLIGHTS },
+    () => new THREE.Vector4(1, 1, 1, 0),
+  );
+
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  const dropSeeds = new Float32Array(count * 4);
+  const rand = mulberry32(seed);
+  for (let i = 0; i < count; i++) {
+    const off = i * 4;
+    dropSeeds[off] = (rand() - 0.5) * bx;
+    dropSeeds[off + 1] = (rand() - 0.5) * by;
+    dropSeeds[off + 2] = (rand() - 0.5) * bz;
+    dropSeeds[off + 3] = rand();
+  }
+  geometry.setAttribute("aDropSeed", new THREE.InstancedBufferAttribute(dropSeeds, 4));
+
+  const material = new THREE.ShaderMaterial({
+    name: "rain-sheet",
+    glslVersion: THREE.GLSL3,
+    uniforms: {
+      uTime: { value: 0 },
+      uCenter: { value: center.clone() },
+      uBounds: { value: new THREE.Vector3(bx, by, bz) },
+      uVelocity: { value: velocity },
+      uStreakWidth: { value: positiveOr(opts.streakWidth, 0.016) },
+      uStreakLength: { value: positiveOr(opts.streakLength, 0.62) },
+      uNearHide: { value: Math.max(0, finiteOr(opts.nearHideRadius, 0.5)) },
+      uRoofCount: { value: 0 },
+      uRoofMin: { value: roofMins },
+      uRoofMax: { value: roofMaxs },
+      uColor: { value: new THREE.Color(opts.color ?? "#c8dff2") },
+      uOpacity: { value: clamp(finiteOr(opts.opacity, 0.42), 0, 1) },
+      uAmbientIntensity: { value: Math.max(0, finiteOr(opts.ambientIntensity, 0.85)) },
+      uIntensity: { value: 1 },
+      uLightCount: { value: 0 },
+      uLightPosRange: { value: lightPosRange },
+      uLightDirCos: { value: lightDirCos },
+      uLightColorInt: { value: lightColorInt },
+    },
+    vertexShader: RAIN_SHEET_VERTEX,
+    fragmentShader: RAIN_SHEET_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.name = "rain-sheet";
+  mesh.frustumCulled = false;
+
+  const idMatrix = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) mesh.setMatrixAt(i, idMatrix);
+  mesh.instanceMatrix.needsUpdate = true;
+
+  const setRoofBoxes = (boxes: readonly (THREE.Box3 | RainRoofBoxInput)[]): void => {
+    const n = Math.min(boxes.length, MAX_RAIN_ROOFS);
+    material.uniforms.uRoofCount.value = n;
+    for (let i = 0; i < n; i++) {
+      const b = boxes[i];
+      if (b instanceof THREE.Box3) {
+        roofMins[i].copy(b.min);
+        roofMaxs[i].copy(b.max);
+      } else {
+        const mn = toVec3FromInput(b.min, [0, 0, 0]);
+        const mx = toVec3FromInput(b.max, [0, 0, 0]);
+        roofMins[i].set(Math.min(mn.x, mx.x), Math.min(mn.y, mx.y), Math.min(mn.z, mx.z));
+        roofMaxs[i].set(Math.max(mn.x, mx.x), Math.max(mn.y, mx.y), Math.max(mn.z, mx.z));
+      }
+    }
+  };
+
+  const setHeadlights = (lights: readonly RainHeadlightInput[]): void => {
+    const n = Math.min(lights.length, MAX_RAIN_HEADLIGHTS);
+    material.uniforms.uLightCount.value = n;
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const l = lights[i];
+      const p = toVec3FromInput(l.position, [0, 1, 0]);
+      const d = toVec3FromInput(l.direction, [0, 0, -1]);
+      if (d.lengthSq() > 1e-10) d.normalize();
+      else d.set(0, 0, -1);
+      const range = positiveOr(l.range, 24);
+      const angle = clamp(finiteOr(l.angle, 0.45), 0.05, Math.PI * 0.5);
+      tmpCol.set(l.color ?? "#fff4dc");
+      const intensity = Math.max(0, finiteOr(l.intensity, 3.0));
+      lightPosRange[i].set(p.x, p.y, p.z, range);
+      lightDirCos[i].set(d.x, d.y, d.z, Math.cos(angle));
+      lightColorInt[i].set(tmpCol.r, tmpCol.g, tmpCol.b, intensity);
+    }
+  };
+
+  if (opts.roofBoxes) setRoofBoxes(opts.roofBoxes);
+  if (opts.headlights) setHeadlights(opts.headlights);
+
+  const camPos = new THREE.Vector3();
+  const follow = (camera: THREE.Camera): void => {
+    if (useOrigin) return;
+    camera.updateWorldMatrix(true, false);
+    camera.getWorldPosition(camPos);
+    material.uniforms.uCenter.value.copy(camPos);
+  };
+
+  const update = (t: number, camera?: THREE.Camera): void => {
+    if (camera) follow(camera);
+    material.uniforms.uTime.value = Number.isFinite(t) ? t : 0;
+  };
+
+  const setIntensity = (v: number): void => {
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.max(0, v);
+    material.uniforms.uIntensity.value = clamped;
+    mesh.count = Math.round(count * clamp(clamped, 0, 1));
+    mesh.visible = mesh.count > 0 && clamped > 0;
+  };
+
+  let disposed = false;
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    mesh.removeFromParent();
+    mesh.dispose();
+    geometry.dispose();
+    material.dispose();
+  };
+
+  return {
+    mesh,
+    material,
+    update,
+    follow,
+    setRoofBoxes,
+    setHeadlights,
+    setIntensity,
+    dispose,
+  };
+}

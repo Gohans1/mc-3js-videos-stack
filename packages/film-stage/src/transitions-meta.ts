@@ -292,9 +292,9 @@ export const TRANSITIONS = [
     glsl: `vec4 transition(vec2 uv) {
       float bands = 7.0;
       float row = floor(uv.y * bands);
-      float lag = fract(sin((row + 1.0) * 19.37) * 43758.5453) * 0.28;
+      float lag = fract((row + 1.0) * 0.61803399 + fract(row * 0.38196601) * 0.43) * 0.28;
       float localP = clamp((progress * 1.28 - lag), 0.0, 1.0);
-      localP = 1.0 - pow(1.0 - localP, 2.6);
+      localP = 1.0 - pow(max(1.0 - localP, 0.0), 2.6);
       float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
       float soft = mix(0.002, 0.08, uFeather);
       float p = localP * (1.0 + soft * 2.0) - soft;
@@ -689,6 +689,422 @@ export const TRANSITIONS = [
         return vec4(mix(vec3(0.0, 0.12, 0.1), vec3(0.4, 1.0, 0.8), l), 1.0);
       }
       return vec4(mix(getToColor(uv).rgb, vec3(1.0), 0.85), 1.0);
+    }`,
+  },
+  {
+    id: "filmDissolve",
+    title: "Film Optical Dissolve",
+    tip: "Photochemical optical-printer dissolve with linear-light S-curve shoulder blend",
+    category: "Basic",
+    glsl: `vec4 transition(vec2 uv) {
+      vec4 fromC = getFromColor(uv);
+      vec4 toC = getToColor(uv);
+      float p = smoothstep(0.0, 1.0, progress);
+      float g = mix(1.6, 2.2, uFeather);
+      vec3 linA = pow(max(fromC.rgb, vec3(0.0)), vec3(g));
+      vec3 linB = pow(max(toC.rgb, vec3(0.0)), vec3(g));
+      float shoulder = sin(p * 3.14159265) * mix(0.04, 0.16, uFeather);
+      vec3 blended = mix(linA, linB, p) + (linA * linB) * shoulder;
+      return vec4(clamp(pow(max(blended, vec3(0.0)), vec3(1.0 / g)), 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "bokehDissolve",
+    title: "Bokeh Dissolve",
+    tip: "Highlight-weighted circular bokeh defocus melt bridging the two shots",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float pulse = sin(progress * 3.14159265);
+      float rad = pulse * mix(0.01, 0.036, uFeather);
+      if (rad < 0.0002) {
+        return progress < 0.5 ? getFromColor(uv) : getToColor(uv);
+      }
+      vec3 accA = vec3(0.0);
+      vec3 accB = vec3(0.0);
+      float wA = 0.0;
+      float wB = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float ang = float(i) * 0.52359878;
+        float ring = i < 6 ? 0.55 : 1.0;
+        vec2 off = vec2(cos(ang) / uRatio, sin(ang)) * rad * ring;
+        vec3 ca = getFromColor(uv + off).rgb;
+        vec3 cb = getToColor(uv + off).rgb;
+        float la = 1.0 + pow(max(dot(ca, vec3(0.2126, 0.7152, 0.0722)), 0.0), 3.0) * 2.5 * pulse;
+        float lb = 1.0 + pow(max(dot(cb, vec3(0.2126, 0.7152, 0.0722)), 0.0), 3.0) * 2.5 * pulse;
+        accA += ca * la;
+        accB += cb * lb;
+        wA += la;
+        wB += lb;
+      }
+      vec3 colA = accA / max(wA, 0.0001);
+      vec3 colB = accB / max(wB, 0.0001);
+      return vec4(mix(colA, colB, smoothstep(0.18, 0.82, progress)), 1.0);
+    }`,
+  },
+  {
+    id: "whipPan",
+    title: "Cinema Whip Pan",
+    tip: "High-velocity horizontal camera whip pan with multi-tap directional shutter blur",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float ep = progress < 0.5
+        ? 4.0 * progress * progress * progress
+        : 1.0 - pow(max(-2.0 * progress + 2.0, 0.0), 3.0) * 0.5;
+      float vel = sin(progress * 3.14159265);
+      float smear = vel * mix(0.04, 0.14, uFeather);
+      vec2 outUv = uv - vec2(dir * ep, 0.0);
+      vec2 inUv = uv + vec2(dir * (1.0 - ep), 0.0);
+      vec4 acc = vec4(0.0);
+      for (int i = -4; i <= 4; i++) {
+        float fi = float(i) * 0.25;
+        vec2 off = vec2(fi * smear * dir, 0.0);
+        float sx = uv.x + off.x;
+        float useIn = dir > 0.0 ? 1.0 - step(ep, sx) : step(1.0 - ep, sx);
+        acc += mix(getFromColor(outUv + off), getToColor(inUv + off), useIn);
+      }
+      return acc / 9.0;
+    }`,
+  },
+  {
+    id: "whipTilt",
+    title: "Cinema Whip Tilt",
+    tip: "High-velocity vertical camera whip tilt with multi-tap directional shutter blur",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float ep = progress < 0.5
+        ? 4.0 * progress * progress * progress
+        : 1.0 - pow(max(-2.0 * progress + 2.0, 0.0), 3.0) * 0.5;
+      float vel = sin(progress * 3.14159265);
+      float smear = vel * mix(0.04, 0.14, uFeather);
+      vec2 outUv = uv - vec2(0.0, dir * ep);
+      vec2 inUv = uv + vec2(0.0, dir * (1.0 - ep));
+      vec4 acc = vec4(0.0);
+      for (int i = -4; i <= 4; i++) {
+        float fi = float(i) * 0.25;
+        vec2 off = vec2(0.0, fi * smear * dir);
+        float sy = uv.y + off.y;
+        float useIn = dir > 0.0 ? 1.0 - step(ep, sy) : step(1.0 - ep, sy);
+        acc += mix(getFromColor(outUv + off), getToColor(inUv + off), useIn);
+      }
+      return acc / 9.0;
+    }`,
+  },
+  {
+    id: "splitDiopter",
+    title: "Split Diopter Slide",
+    tip: "Optical split-diopter focal plane boundary slides across with soft glass refraction",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float axis = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float band = mix(0.03, 0.12, uFeather);
+      float pos = progress * (1.0 + band * 2.4) - band * 1.2;
+      float dist = abs(axis - pos);
+      float seam = exp(-pow(max(dist / max(band * 0.65, 0.005), 0.0), 2.0)) * sin(progress * 3.14159265);
+      float rad = seam * mix(0.006, 0.022, uFeather);
+      vec2 refr = vec2((axis - pos) * seam * 0.18, 0.0);
+      vec4 aCol = (getFromColor(uv + refr + vec2(rad, 0.0)) + getFromColor(uv + refr - vec2(rad, 0.0)) + getFromColor(uv + refr)) / 3.0;
+      vec4 bCol = (getToColor(uv - refr + vec2(rad, 0.0)) + getToColor(uv - refr - vec2(rad, 0.0)) + getToColor(uv - refr)) / 3.0;
+      float m = 1.0 - smoothstep(pos - band, pos + band, axis);
+      return mix(aCol, bCol, m);
+    }`,
+  },
+  {
+    id: "bloomDissolve",
+    title: "Bloom Dissolve",
+    tip: "Highlights expand into a soft overexposed bloom glow across the transition",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float pulse = sin(progress * 3.14159265);
+      float rad = pulse * mix(0.008, 0.028, uFeather);
+      vec4 baseA = getFromColor(uv);
+      vec4 baseB = getToColor(uv);
+      if (pulse < 0.001) {
+        return progress < 0.5 ? baseA : baseB;
+      }
+      vec3 glow = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.78539816;
+        vec2 off = vec2(cos(ang) / uRatio, sin(ang)) * rad;
+        vec3 s = mix(getFromColor(uv + off).rgb, getToColor(uv + off).rgb, progress);
+        float hi = smoothstep(0.35, 0.95, dot(s, vec3(0.2126, 0.7152, 0.0722)));
+        glow += s * hi;
+      }
+      glow = (glow / 8.0) * pulse * mix(0.85, 1.85, uFeather);
+      vec3 merged = mix(baseA.rgb, baseB.rgb, smoothstep(0.15, 0.85, progress));
+      return vec4(clamp(merged + glow, 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "lensFlareCut",
+    title: "Anamorphic Flare Cut",
+    tip: "Sweeping anamorphic lens flare streak and warm bloom flash bridging the cut",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float env = sin(progress * 3.14159265);
+      float fx = dir > 0.0 ? mix(-0.2, 1.2, progress) : mix(1.2, -0.2, progress);
+      vec2 d = (uv - vec2(fx, 0.5)) * vec2(uRatio, 1.0);
+      float core = exp(-dot(d, d) * mix(18.0, 7.0, uFeather));
+      float streak = exp(-abs(uv.y - 0.5) * mix(32.0, 14.0, uFeather)) * exp(-abs(uv.x - fx) * 2.2);
+      float ghost = exp(-length((uv - vec2(1.0 - fx, 0.5)) * vec2(uRatio, 1.0)) * 5.5);
+      vec3 flare = (vec3(1.0, 0.92, 0.78) * core + vec3(0.42, 0.74, 1.0) * streak * 0.85 + vec3(1.0, 0.68, 0.35) * ghost * 0.45) * env;
+      float m = smoothstep(0.28, 0.72, progress);
+      vec3 col = mix(getFromColor(uv).rgb, getToColor(uv).rgb, m);
+      return vec4(clamp(col + flare * mix(0.65, 1.35, uFeather), 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "lightStreaks",
+    title: "Light Leak Streaks",
+    tip: "Organic diagonal cinema film light-leak streaks wash across the cut",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float env = sin(progress * 3.14159265);
+      float axis = x * 0.78 + uv.y * 0.22;
+      float w = mix(0.1, 0.28, uFeather);
+      float pos = progress * (1.0 + w * 2.6) - w * 1.3;
+      float d1 = (axis - pos) / max(w * 0.55, 0.01);
+      float d2 = (axis - (pos - w * 0.5)) / max(w * 0.35, 0.01);
+      float d3 = (axis - (pos + w * 0.45)) / max(w * 0.4, 0.01);
+      float s1 = exp(-(d1 * d1));
+      float s2 = exp(-(d2 * d2));
+      float s3 = exp(-(d3 * d3));
+      vec3 leak = (vec3(1.0, 0.48, 0.14) * s1 + vec3(1.0, 0.82, 0.36) * s2 * 0.7 + vec3(0.95, 0.22, 0.32) * s3 * 0.55) * env;
+      float m = 1.0 - smoothstep(pos - w, pos + w, axis);
+      vec3 base = mix(getFromColor(uv).rgb, getToColor(uv).rgb, m);
+      return vec4(clamp(base + leak * 0.85, 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "cameraShakeCut",
+    title: "Impact Camera Shake",
+    tip: "Handheld kinetic camera-shake impulse peaking across a crisp impact cut",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float env = pow(max(sin(progress * 3.14159265), 0.0), 1.5);
+      float amp = env * mix(0.012, 0.045, uFeather);
+      float phase = progress * 34.0;
+      float jx = (sin(phase) * 0.65 + cos(phase * 1.73) * 0.35) * amp * dir;
+      float jy = (cos(phase * 1.31) * 0.6 + sin(phase * 2.17) * 0.4) * amp;
+      float zoom = 1.0 + env * mix(0.03, 0.12, uFeather);
+      vec2 suv = (uv - 0.5) / zoom + 0.5 + vec2(jx, jy);
+      float m = smoothstep(0.42, 0.58, progress);
+      vec4 cA = 0.5 * (getFromColor(suv) + getFromColor(suv - vec2(jx, jy) * 0.5));
+      vec4 cB = 0.5 * (getToColor(suv) + getToColor(suv - vec2(jx, jy) * 0.5));
+      return mix(cA, cB, m);
+    }`,
+  },
+  {
+    id: "parallaxPush",
+    title: "Multi-Plane Parallax Push",
+    tip: "Layered depth parallax bands slide the incoming shot over the outgoing frame",
+    category: "Wipe & Split",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float ep = 1.0 - pow(max(1.0 - progress, 0.0), 2.8);
+      float bandLag = (1.0 - uv.y) * 0.22;
+      float localP = clamp(ep * 1.22 - bandLag, 0.0, 1.0);
+      float soft = mix(0.002, 0.06, uFeather);
+      float p = localP * (1.0 + soft * 2.0) - soft;
+      vec2 inUv = uv + vec2((1.0 - ep) * dir * 0.85, 0.0);
+      vec2 outUv = uv - vec2(ep * dir * 0.45, 0.0);
+      float m = dir > 0.0
+        ? 1.0 - smoothstep(p - soft, p + soft, uv.x)
+        : smoothstep(1.0 - p - soft, 1.0 - p + soft, uv.x);
+      return mix(getFromColor(outUv), getToColor(inUv), m);
+    }`,
+  },
+  {
+    id: "eyeBlink",
+    title: "Cinematic Eye Blink",
+    tip: "Curved upper and lower eyelids close to dark and reopen on the incoming shot",
+    category: "Mask & Iris",
+    glsl: `vec4 transition(vec2 uv) {
+      float blink = 1.0 - abs(progress * 2.0 - 1.0);
+      float shut = pow(max(blink, 0.0), mix(1.4, 0.75, uFeather));
+      float dx = (uv.x - 0.5) * 2.0;
+      float arch = 0.14 * (1.0 - dx * dx);
+      float openHalf = mix(0.58 + arch, -0.02, shut);
+      float soft = mix(0.015, 0.08, uFeather) * (1.0 - 0.5 * shut);
+      float dist = abs(uv.y - 0.5);
+      float visible = 1.0 - smoothstep(openHalf - soft, openHalf + soft, dist);
+      vec4 shot = progress < 0.5 ? getFromColor(uv) : getToColor(uv);
+      return vec4(shot.rgb * visible, 1.0);
+    }`,
+  },
+  {
+    id: "shutterWipe",
+    title: "Rotary Shutter Wipe",
+    tip: "Mechanical cinema shutter blades sweep across the frame to reveal the next shot",
+    category: "Wipe & Split",
+    glsl: `vec4 transition(vec2 uv) {
+      float slats = 5.0;
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float cell = fract(x * slats);
+      float idx = floor(x * slats) / slats;
+      float soft = mix(0.004, 0.08, uFeather);
+      float localP = clamp(progress * 1.35 - idx * 0.35, 0.0, 1.0);
+      float p = localP * (1.0 + soft * 2.0) - soft;
+      float m = 1.0 - smoothstep(p - soft, p + soft, cell);
+      return mix(getFromColor(uv), getToColor(uv), m);
+    }`,
+  },
+  {
+    id: "smokeDissolve",
+    title: "Smoke Wisps Dissolve",
+    tip: "Organic swirling smoke noise front dissolves smoothly into the next shot",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      vec2 p = vec2(x * 5.0 * uRatio, uv.y * 5.0);
+      vec2 i0 = floor(p);
+      vec2 f0 = fract(p);
+      vec2 u0 = f0 * f0 * (3.0 - 2.0 * f0);
+      float a0 = fract(dot(i0, vec2(0.1031, 0.11369)) * 47.17);
+      float b0 = fract(dot(i0 + vec2(1.0, 0.0), vec2(0.1031, 0.11369)) * 47.17);
+      float c0 = fract(dot(i0 + vec2(0.0, 1.0), vec2(0.1031, 0.11369)) * 47.17);
+      float d0 = fract(dot(i0 + vec2(1.0, 1.0), vec2(0.1031, 0.11369)) * 47.17);
+      float n1 = mix(mix(a0, b0, u0.x), mix(c0, d0, u0.x), u0.y);
+      float swirl = 0.5 + 0.5 * sin(p.x * 1.3 + n1 * 4.2 + p.y * 0.9);
+      float field = clamp(n1 * 0.6 + swirl * 0.4, 0.0, 1.0);
+      float soft = mix(0.06, 0.28, uFeather);
+      float thr = progress * (1.0 + soft * 2.0) - soft;
+      float m = 1.0 - smoothstep(thr - soft, thr + soft, field);
+      float dEdge = (field - thr) / max(soft, 0.02);
+      float edge = sin(progress * 3.14159265) * exp(-(dEdge * dEdge));
+      vec2 disp = vec2(n1 - 0.5, swirl - 0.5) * edge * 0.02;
+      vec4 col = mix(getFromColor(uv + disp), getToColor(uv - disp), m);
+      return vec4(clamp(col.rgb + vec3(0.18, 0.19, 0.21) * edge * 0.35, 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "heatHazeCut",
+    title: "Thermal Heat Haze Cut",
+    tip: "Rising thermal shimmer waves distort the seam before resolving into the next shot",
+    category: "Light & Focus",
+    glsl: `vec4 transition(vec2 uv) {
+      float env = sin(progress * 3.14159265);
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float amp = env * mix(0.008, 0.032, uFeather);
+      float w1 = sin(uv.y * 38.0 - progress * 18.0 * dir + uv.x * 9.0);
+      float w2 = cos(uv.y * 71.0 - progress * 26.0 * dir - uv.x * 14.0);
+      vec2 disp = vec2((w1 * 0.65 + w2 * 0.35) * amp, (w2 - w1) * amp * 0.35);
+      float m = smoothstep(0.22, 0.78, progress);
+      vec4 cA = getFromColor(uv + disp);
+      vec4 cB = getToColor(uv - disp);
+      vec3 col = mix(cA.rgb, cB.rgb, m) + vec3(0.24, 0.11, 0.03) * env * mix(0.12, 0.35, uFeather);
+      return vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "reededGlass",
+    title: "Reeded Glass Sweep",
+    tip: "Architectural fluted glass bars refract and wipe across to reveal the next shot",
+    category: "Wipe & Split",
+    glsl: `vec4 transition(vec2 uv) {
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float flutes = mix(18.0, 34.0, uFeather);
+      float cell = fract(uv.x * flutes) - 0.5;
+      float soft = mix(0.06, 0.24, uFeather);
+      float pos = progress * (1.0 + soft * 2.4) - soft * 1.2;
+      float dBand = (x - pos) / max(soft, 0.02);
+      float band = exp(-(dBand * dBand)) * sin(progress * 3.14159265);
+      vec2 refr = vec2(cell * band * 0.06, 0.0);
+      float m = 1.0 - smoothstep(pos - soft, pos + soft, x);
+      vec4 col = mix(getFromColor(uv + refr), getToColor(uv - refr), m);
+      float spec = pow(max(1.0 - abs(cell) * 2.0, 0.0), 4.0) * band * 0.18;
+      return vec4(clamp(col.rgb + vec3(spec), 0.0, 1.0), 1.0);
+    }`,
+  },
+  {
+    id: "vhsTracking",
+    title: "VHS Tracking Glitch",
+    tip: "Analog VHS tracking roll band with horizontal sync tear and chroma offset",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float env = sin(progress * 3.14159265);
+      float y = uFlip > 0.5 ? 1.0 - uv.y : uv.y;
+      float bandPos = progress;
+      float bandDist = abs(y - bandPos);
+      float band = (1.0 - smoothstep(0.0, mix(0.06, 0.22, uFeather), bandDist)) * env;
+      float lineId = floor(uv.y * 160.0);
+      float stepId = floor(progress * 24.0);
+      float h = fract(dot(vec2(lineId, stepId), vec2(0.1031, 0.11369)) * 73.13) - 0.5;
+      float tear = h * band * mix(0.03, 0.1, uFeather);
+      float ca = band * 0.016;
+      vec2 suv = vec2(uv.x + tear, uv.y);
+      float p = progress * 1.08 - 0.04;
+      float m = 1.0 - smoothstep(p - 0.04, p + 0.04, y);
+      float r = mix(getFromColor(suv + vec2(ca, 0.0)).r, getToColor(suv + vec2(ca, 0.0)).r, m);
+      float g = mix(getFromColor(suv).g, getToColor(suv).g, m);
+      float bCh = mix(getFromColor(suv - vec2(ca, 0.0)).b, getToColor(suv - vec2(ca, 0.0)).b, m);
+      vec3 col = clamp(vec3(r, g, bCh) + vec3(band * 0.14), 0.0, 1.0);
+      return vec4(col, 1.0);
+    }`,
+  },
+  {
+    id: "slitScan",
+    title: "Optical Slit Scan",
+    tip: "Slit-scan temporal streak pulls pixels horizontally across the reveal line",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float band = mix(0.04, 0.22, uFeather);
+      float pos = progress * (1.0 + band * 2.0) - band;
+      float inSlit = (1.0 - smoothstep(pos + band, pos + band + 0.01, x)) * smoothstep(pos - band - 0.01, pos - band, x);
+      float slitX = uFlip > 0.5 ? 1.0 - clamp(pos, 0.0, 1.0) : clamp(pos, 0.0, 1.0);
+      vec2 stretchedUv = mix(uv, vec2(slitX, uv.y), inSlit * sin(progress * 3.14159265));
+      float m = 1.0 - smoothstep(pos - band * 0.35, pos + band * 0.35, x);
+      return mix(getFromColor(stretchedUv), getToColor(stretchedUv), m);
+    }`,
+  },
+  {
+    id: "pixelScan",
+    title: "Pixel Column Scan",
+    tip: "Horizontal pixel-stretch scanline sweeps across and locks in the incoming shot",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float x = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float p = progress;
+      float env = sin(progress * 3.14159265);
+      float rows = mix(90.0, 28.0, uFeather);
+      float rowY = (floor(uv.y * rows) + 0.5) / rows;
+      float seamX = uFlip > 0.5 ? 1.0 - p : p;
+      float dist = abs(x - p);
+      float streakMask = (1.0 - smoothstep(0.0, mix(0.06, 0.24, uFeather), dist)) * env;
+      vec2 qUv = mix(uv, vec2(seamX, rowY), streakMask);
+      float cutP = progress * 1.03 - 0.015;
+      float m = 1.0 - smoothstep(cutP - 0.015, cutP + 0.015, x);
+      return mix(getFromColor(qUv), getToColor(qUv), m);
+    }`,
+  },
+  {
+    id: "zoomBlur",
+    title: "Cinema Zoom Blur",
+    tip: "Multi-tap radial optical zoom blur punching cleanly into the incoming shot",
+    category: "Speed & Glitch",
+    glsl: `vec4 transition(vec2 uv) {
+      float dir = uFlip > 0.5 ? -1.0 : 1.0;
+      float env = sin(progress * 3.14159265);
+      float strength = env * mix(0.08, 0.28, uFeather);
+      vec2 toCenter = uv - 0.5;
+      float scaleOut = exp2(dir * progress * 0.45);
+      float scaleIn = exp2(-dir * (1.0 - progress) * 0.45);
+      vec2 outBase = toCenter / scaleOut + 0.5;
+      vec2 inBase = toCenter / scaleIn + 0.5;
+      vec4 accA = vec4(0.0);
+      vec4 accB = vec4(0.0);
+      for (int i = 0; i < 8; i++) {
+        float t = (float(i) / 7.0 - 0.5) * strength;
+        accA += getFromColor(outBase - toCenter * t);
+        accB += getToColor(inBase - toCenter * t);
+      }
+      float m = smoothstep(0.25, 0.75, progress);
+      return mix(accA / 8.0, accB / 8.0, m);
     }`,
   },
 ] as const satisfies readonly TransitionDef[];

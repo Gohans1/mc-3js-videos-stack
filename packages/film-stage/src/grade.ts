@@ -61,29 +61,85 @@ export function finishStrength(basic: BasicGrade) {
   };
 }
 
-class LensEffect extends Effect {
-  constructor() {
+export interface LensDistortionOptions {
+  fringe?: number;
+  fisheye?: number;
+  k1?: number;
+  k2?: number;
+  p1?: number;
+  p2?: number;
+  spectralCa?: number;
+  longitudinalCa?: number;
+}
+
+const clampLens = (v: number | undefined, lo: number, hi: number, fallback: number): number =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+export class LensEffect extends Effect {
+  constructor(opts: LensDistortionOptions = {}) {
     super(
       "ShotLens",
       `
-      uniform float fringe, fisheye;
+      uniform float fringe, fisheye, k1, k2, p1, p2, spectralCa, longitudinalCa;
       vec2 lensUv(vec2 uv, float scale) {
         vec2 d = (uv - 0.5) * vec2(aspect, 1.0);
-        float r2 = dot(d, d) / (0.25 * (aspect * aspect + 1.0));
-        return d * ((1.0 + fisheye * r2) / (1.0 + fisheye) * scale) / vec2(aspect, 1.0) + 0.5;
+        float normDenom = 0.25 * (aspect * aspect + 1.0);
+        float r2 = dot(d, d) / normDenom;
+        vec2 warped = d * ((1.0 + (fisheye + k1) * r2 + k2 * r2 * r2) / max(1.0 + fisheye, 0.001));
+        if (p1 != 0.0 || p2 != 0.0) {
+          vec2 n = d / sqrt(max(normDenom, 1e-5));
+          float nr2 = dot(n, n);
+          vec2 tang = vec2(
+            2.0 * p1 * n.x * n.y + p2 * (nr2 + 2.0 * n.x * n.x),
+            p1 * (nr2 + 2.0 * n.y * n.y) + 2.0 * p2 * n.x * n.y
+          );
+          warped += tang * sqrt(max(normDenom, 1e-5));
+        }
+        return warped * scale / vec2(aspect, 1.0) + 0.5;
       }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        vec4 g = texture2D(inputBuffer, lensUv(uv, 1.0));
-        float r = texture2D(inputBuffer, lensUv(uv, 1.0 / (1.0 + fringe))).r;
-        float b = texture2D(inputBuffer, lensUv(uv, 1.0 + fringe)).b;
-        outputColor = vec4(r, g.g, b, g.a);
+        vec4 center = texture2D(inputBuffer, clamp(lensUv(uv, 1.0), vec2(0.0005), vec2(0.9995)));
+        vec3 col;
+        if (spectralCa > 0.0) {
+          float ca = spectralCa + fringe;
+          vec3 t0 = texture2D(inputBuffer, clamp(lensUv(uv, 1.0 / (1.0 + ca)), vec2(0.0005), vec2(0.9995))).rgb;
+          vec3 t1 = texture2D(inputBuffer, clamp(lensUv(uv, 1.0 / (1.0 + ca * 0.5)), vec2(0.0005), vec2(0.9995))).rgb;
+          vec3 t2 = center.rgb;
+          vec3 t3 = texture2D(inputBuffer, clamp(lensUv(uv, 1.0 + ca * 0.5), vec2(0.0005), vec2(0.9995))).rgb;
+          vec3 t4 = texture2D(inputBuffer, clamp(lensUv(uv, 1.0 + ca), vec2(0.0005), vec2(0.9995))).rgb;
+          col = vec3(
+            t0.r * 0.55 + t1.r * 0.45,
+            t1.g * 0.30 + t2.g * 0.40 + t3.g * 0.30,
+            t3.b * 0.45 + t4.b * 0.55
+          );
+        } else {
+          float r = texture2D(inputBuffer, lensUv(uv, 1.0 / (1.0 + fringe))).r;
+          float b = texture2D(inputBuffer, lensUv(uv, 1.0 + fringe)).b;
+          col = vec3(r, center.g, b);
+        }
+        if (longitudinalCa > 0.0) {
+          vec2 d = (uv - 0.5) * vec2(aspect, 1.0);
+          float rNorm = clamp(length(d) / max(0.5 * length(vec2(aspect, 1.0)), 0.001), 0.0, 1.0);
+          vec3 nb = texture2D(inputBuffer, clamp(lensUv(uv + texelSize * 1.5, 1.0), vec2(0.0005), vec2(0.9995))).rgb;
+          float edge = clamp(length(col - nb), 0.0, 1.0);
+          float lumaDiff = dot(col - nb, vec3(0.2126, 0.7152, 0.0722));
+          vec3 locaTint = lumaDiff >= 0.0 ? vec3(0.45, -0.35, 0.55) : vec3(-0.35, 0.45, -0.25);
+          col = max(col + locaTint * edge * rNorm * longitudinalCa, vec3(0.0));
+        }
+        outputColor = vec4(col, center.a);
       }`,
       {
         attributes: EffectAttribute.CONVOLUTION,
         blendFunction: BlendFunction.SRC,
         uniforms: new Map<string, Uniform>([
-          ["fringe", new Uniform(0)],
-          ["fisheye", new Uniform(0)],
+          ["fringe", new Uniform(clampLens(opts.fringe, -0.05, 0.05, 0))],
+          ["fisheye", new Uniform(clampLens(opts.fisheye, -0.5, 0.8, 0))],
+          ["k1", new Uniform(clampLens(opts.k1, -0.8, 0.8, 0))],
+          ["k2", new Uniform(clampLens(opts.k2, -0.8, 0.8, 0))],
+          ["p1", new Uniform(clampLens(opts.p1, -0.25, 0.25, 0))],
+          ["p2", new Uniform(clampLens(opts.p2, -0.25, 0.25, 0))],
+          ["spectralCa", new Uniform(clampLens(opts.spectralCa, 0, 0.04, 0))],
+          ["longitudinalCa", new Uniform(clampLens(opts.longitudinalCa, 0, 1, 0))],
         ]),
       },
     );
@@ -91,6 +147,24 @@ class LensEffect extends Effect {
   set strength([fringe, fisheye]: [number, number]) {
     this.uniforms.get("fringe")!.value = fringe;
     this.uniforms.get("fisheye")!.value = fisheye;
+  }
+  setDistortion(opts: LensDistortionOptions): void {
+    if (opts.fringe !== undefined) {
+      this.uniforms.get("fringe")!.value = clampLens(opts.fringe, -0.05, 0.05, 0);
+    }
+    if (opts.fisheye !== undefined) {
+      this.uniforms.get("fisheye")!.value = clampLens(opts.fisheye, -0.5, 0.8, 0);
+    }
+    if (opts.k1 !== undefined) this.uniforms.get("k1")!.value = clampLens(opts.k1, -0.8, 0.8, 0);
+    if (opts.k2 !== undefined) this.uniforms.get("k2")!.value = clampLens(opts.k2, -0.8, 0.8, 0);
+    if (opts.p1 !== undefined) this.uniforms.get("p1")!.value = clampLens(opts.p1, -0.25, 0.25, 0);
+    if (opts.p2 !== undefined) this.uniforms.get("p2")!.value = clampLens(opts.p2, -0.25, 0.25, 0);
+    if (opts.spectralCa !== undefined) {
+      this.uniforms.get("spectralCa")!.value = clampLens(opts.spectralCa, 0, 0.04, 0);
+    }
+    if (opts.longitudinalCa !== undefined) {
+      this.uniforms.get("longitudinalCa")!.value = clampLens(opts.longitudinalCa, 0, 1, 0);
+    }
   }
 }
 
@@ -196,8 +270,8 @@ export class DitherEffect extends Effect {
       uniform float ditherAmp;
       // The composer works in linear light and encodes sRGB on output: the noise is sized in output levels, so it is
       // added after encoding and decoded back (in linear, the encode's steep slope near black made it grain)
-      vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-      vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+      vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      vec3 toLinear(vec3 c) { return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(0.04045, c)); }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         if (ditherAmp <= 0.0) { outputColor = inputColor; return; }
         vec2 fc = gl_FragCoord.xy;

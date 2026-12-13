@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { GroundedSkybox } from "three/addons/objects/GroundedSkybox.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
@@ -17,6 +18,7 @@ import { mulberry32 } from "./random";
 export { type Equirect, type HdriSun, hdriSun, splitSun } from "./hdri-sun";
 
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+export const setModelTextureLoader = (loader: KTX2Loader) => void gltf.setKTX2Loader(loader);
 const ANISOTROPY = 8;
 const RETRY_DELAYS_MS = [150, 400] as const;
 const TRANSIENT_CODES = new Set([
@@ -98,7 +100,136 @@ const hasPrimaryMesh = (o: THREE.Object3D): boolean => {
   return o instanceof THREE.Mesh || o.children.some(hasPrimaryMesh);
 };
 
-export async function loadModel(url: string, name = url.split("/").pop()!) {
+export interface SanitizeMaterialsOptions {
+  stripFlatEmissive?: boolean;
+  maxEmissiveIntensity?: number;
+  minDielectricRoughness?: number;
+  maxAlbedo?: number;
+  convertUnlit?: boolean;
+}
+
+export const DEFAULT_REAL_SANITIZE: Readonly<Required<SanitizeMaterialsOptions>> = Object.freeze({
+  stripFlatEmissive: true,
+  maxEmissiveIntensity: 2.0,
+  minDielectricRoughness: 0.15,
+  maxAlbedo: 0.85,
+  convertUnlit: true,
+});
+
+export interface MaterialSanitizeReport {
+  strippedEmissive: number;
+  clampedEmissiveIntensity: number;
+  clampedRoughness: number;
+  clampedAlbedo: number;
+  convertedUnlit: number;
+}
+
+const srgbByteToLinear = (v: number) =>
+  v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+
+export function sanitizeMaterials(
+  root: THREE.Object3D,
+  opts: SanitizeMaterialsOptions = {},
+): MaterialSanitizeReport {
+  const stripFlatEmissive = opts.stripFlatEmissive ?? true;
+  const maxEmissiveIntensity = opts.maxEmissiveIntensity ?? 2.0;
+  const minDielectricRoughness = opts.minDielectricRoughness ?? 0.15;
+  const maxAlbedoLinear =
+    opts.maxAlbedo !== undefined && Number.isFinite(opts.maxAlbedo)
+      ? srgbByteToLinear(Math.min(1, Math.max(0, opts.maxAlbedo)))
+      : undefined;
+  const convertUnlit = opts.convertUnlit ?? false;
+  const report: MaterialSanitizeReport = {
+    strippedEmissive: 0,
+    clampedEmissiveIntensity: 0,
+    clampedRoughness: 0,
+    clampedAlbedo: 0,
+    convertedUnlit: 0,
+  };
+  const seen = new Map<THREE.Material, THREE.Material>();
+
+  const sanitizeOne = (mat: THREE.Material): THREE.Material => {
+    const prev = seen.get(mat);
+    if (prev) return prev;
+    if (convertUnlit && mat instanceof THREE.MeshBasicMaterial && !mat.transparent) {
+      const std = new THREE.MeshStandardMaterial({
+        name: mat.name,
+        color: mat.color.clone(),
+        map: mat.map,
+        alphaMap: mat.alphaMap,
+        side: mat.side,
+        roughness: Math.max(0.7, minDielectricRoughness),
+        metalness: 0,
+      });
+      if (maxAlbedoLinear !== undefined && !std.map) {
+        const peak = Math.max(std.color.r, std.color.g, std.color.b);
+        if (peak > maxAlbedoLinear) {
+          std.color.multiplyScalar(maxAlbedoLinear / peak);
+          report.clampedAlbedo++;
+        }
+      }
+      seen.set(mat, std);
+      seen.set(std, std);
+      mat.dispose();
+      report.convertedUnlit++;
+      return std;
+    }
+    seen.set(mat, mat);
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+
+    const hasEmissiveColor = mat.emissive.r > 1e-4 || mat.emissive.g > 1e-4 || mat.emissive.b > 1e-4;
+    if (stripFlatEmissive && hasEmissiveColor && !mat.emissiveMap) {
+      mat.emissive.setRGB(0, 0, 0);
+      mat.emissiveIntensity = 0;
+      report.strippedEmissive++;
+    } else if (
+      hasEmissiveColor &&
+      Number.isFinite(maxEmissiveIntensity) &&
+      mat.emissiveIntensity > maxEmissiveIntensity
+    ) {
+      mat.emissiveIntensity = Math.max(0, maxEmissiveIntensity);
+      report.clampedEmissiveIntensity++;
+    }
+
+    if (!mat.roughnessMap && mat.metalness < 0.5 && mat.roughness < minDielectricRoughness) {
+      mat.roughness = minDielectricRoughness;
+      report.clampedRoughness++;
+    }
+
+    if (maxAlbedoLinear !== undefined && !mat.map) {
+      const peak = Math.max(mat.color.r, mat.color.g, mat.color.b);
+      if (peak > maxAlbedoLinear) {
+        mat.color.multiplyScalar(maxAlbedoLinear / peak);
+        report.clampedAlbedo++;
+      }
+    }
+    return mat;
+  };
+
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (Array.isArray(o.material)) {
+      o.material = o.material.map(sanitizeOne);
+    } else if (o.material) {
+      o.material = sanitizeOne(o.material);
+    }
+  });
+  return report;
+}
+
+export interface LoadModelOptions {
+  name?: string;
+  sanitize?: boolean | SanitizeMaterialsOptions;
+}
+
+export async function loadModel(
+  url: string,
+  nameOrOpts: string | LoadModelOptions = url.split("/").pop()!,
+  extraOpts?: LoadModelOptions,
+) {
+  const opts: LoadModelOptions =
+    typeof nameOrOpts === "string" ? { name: nameOrOpts, ...extraOpts } : nameOrOpts;
+  const name = opts.name ?? url.split("/").pop()!;
   if (!models.has(url)) {
     const pending = retryLoad(() => gltf.loadAsync(url))
       .then(({ scene, animations }) => {
@@ -125,6 +256,22 @@ export async function loadModel(url: string, name = url.split("/").pop()!) {
   }
   const root = clone(await models.get(url)!);
   root.name = name;
+  if (opts.sanitize) {
+    const cloned = new Map<THREE.Material, THREE.Material>();
+    const cloneOne = (m: THREE.Material): THREE.Material => {
+      const prev = cloned.get(m);
+      if (prev) return prev;
+      const copy = m.clone();
+      cloned.set(m, copy);
+      return copy;
+    };
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (Array.isArray(o.material)) o.material = o.material.map(cloneOne);
+      else if (o.material) o.material = cloneOne(o.material);
+    });
+    sanitizeMaterials(root, opts.sanitize === true ? {} : opts.sanitize);
+  }
   return root;
 }
 
@@ -347,7 +494,7 @@ export interface SkyOptions {
   cameraHeight?: number;
   groundRadius?: number;
   rotationDeg?: number;
-  sun?: "sky" | "key";
+  sun?: "auto" | "sky" | "key";
 }
 
 export async function loadSky(
@@ -360,11 +507,13 @@ export async function loadSky(
     cameraHeight = 1.8,
     groundRadius = 60,
     rotationDeg = 0,
-    sun: sunGoes = "sky",
+    sun: sunOption = "auto",
   } = options;
   const equirect = await retryLoad(() => unclippedHdr().loadAsync(url));
   const unclipped = equirect.image as Equirect;
   const split = splitSun(unclipped);
+  const sunGoes: "key" | "sky" =
+    sunOption === "auto" ? (split.sun.hard ? "key" : "sky") : sunOption;
   const gpuImage = (data: Float32Array) =>
     new THREE.TextureSource({ ...unclipped, data: halfFloats(data) });
   equirect.mapping = THREE.EquirectangularReflectionMapping;
@@ -501,12 +650,24 @@ export interface SurfaceOptions {
 }
 
 const HEX_TILING = `
+bool hexReady = false;
 vec3 hexW;
 vec2 hexO1, hexO2, hexO3;
-vec2 hexHash(vec2 p) {
-  return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+uvec2 hexPcg2d(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u;
+  v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u;
+  v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  return v;
 }
-vec4 hexMap(sampler2D t, vec2 uv) {
+vec2 hexHash(vec2 p) {
+  uvec2 q = uvec2(ivec2(floor(p)));
+  return vec2(hexPcg2d(q) >> 8u) * (1.0 / 16777216.0);
+}
+vec3 hexInitOffsets(vec2 uv) {
   vec2 st = uv * 3.4641016;
   vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
   vec2 base = floor(skewed);
@@ -518,16 +679,26 @@ vec4 hexMap(sampler2D t, vec2 uv) {
   hexO1 = hexHash(base + vec2(s));
   hexO2 = hexHash(base + vec2(s, 1.0 - s));
   hexO3 = hexHash(base + vec2(1.0 - s, s));
+  return w;
+}
+vec4 hexMap(sampler2D t, vec2 uv) {
+  vec3 w = hexInitOffsets(uv);
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   vec4 c1 = textureGrad(t, uv + hexO1, dx, dy);
   vec4 c2 = textureGrad(t, uv + hexO2, dx, dy);
   vec4 c3 = textureGrad(t, uv + hexO3, dx, dy);
   vec3 luma = vec3(0.299, 0.587, 0.114);
   vec3 W = mix(vec3(1.0), vec3(dot(c1.rgb, luma), dot(c2.rgb, luma), dot(c3.rgb, luma)), 0.6) * pow(w, vec3(7.0));
-  hexW = W / (W.x + W.y + W.z);
+  hexW = W / max(W.x + W.y + W.z, 1e-6);
+  hexReady = true;
   return hexW.x * c1 + hexW.y * c2 + hexW.z * c3;
 }
 vec4 hexTex(sampler2D t, vec2 uv) {
+  if (!hexReady) {
+    vec3 w = pow(hexInitOffsets(uv), vec3(7.0));
+    hexW = w / max(w.x + w.y + w.z, 1e-6);
+    hexReady = true;
+  }
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   return hexW.x * textureGrad(t, uv + hexO1, dx, dy) + hexW.y * textureGrad(t, uv + hexO2, dx, dy)
     + hexW.z * textureGrad(t, uv + hexO3, dx, dy);
@@ -543,18 +714,35 @@ const HEX_CHUNKS = [
   "aomap_fragment",
 ] as const;
 
+const HEX_TILING_HOOKED = new WeakSet<THREE.Material>();
+
 function hexTiling(shader: THREE.WebGLProgramParametersWithUniforms) {
   shader.fragmentShader = HEX_CHUNKS.reduce(
     (source, chunk) =>
       source.replace(
         `#include <${chunk}>`,
-        THREE.ShaderChunk[chunk].replace(
+        `${THREE.ShaderChunk[chunk].replace(
           /texture2D\( (\w+), (v\w+Uv) \)/g,
           (_, sampler, uv) => `${sampler === "map" ? "hexMap" : "hexTex"}( ${sampler}, ${uv} )`,
-        ),
+        )}\n/*fs-after:${chunk}*/`,
       ),
     shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEX_TILING}`),
   );
+}
+
+export function applyHexTiling<T extends THREE.Material>(material: T): T {
+  if (HEX_TILING_HOOKED.has(material)) return material;
+  if (material.customProgramCacheKey().includes(":stochastic-tiling")) return material;
+  HEX_TILING_HOOKED.add(material);
+  const prevCompile = material.onBeforeCompile;
+  const prevKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = () => `${prevKey.call(material)}:hex-tiling`;
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile.call(material, shader, renderer);
+    hexTiling(shader);
+  };
+  material.needsUpdate = true;
+  return material;
 }
 
 const textureLoader = new THREE.TextureLoader();
@@ -654,6 +842,6 @@ export async function loadSurface(folder: string, options: SurfaceOptions = {}) 
       ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }
       : {}),
   });
-  if (options.breakTiling) material.onBeforeCompile = hexTiling;
+  if (options.breakTiling) applyHexTiling(material);
   return material;
 }

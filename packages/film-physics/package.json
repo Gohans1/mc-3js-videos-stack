@@ -1,0 +1,29 @@
+{
+  "name": "film-physics",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic offline Rapier 3D physics baking, zero-alloc runtime playback, art-direction targeting, audio cue extraction, and real-film recipes",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./audio": "./src/audio.ts",
+    "./play": "./src/play.ts",
+    "./bake": "./src/bake.ts",
+    "./recipes": "./src/recipes.ts",
+    "./analytical": "./src/analytical.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "catalog:"
+  },
+  "devDependencies": {
+    "@types/three": "catalog:",
+    "three": "catalog:"
+  },
+  "peerDependencies": {
+    "three": "catalog:"
+  }
+}

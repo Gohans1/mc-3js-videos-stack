@@ -2,7 +2,19 @@ import { easeOf } from "./camera-meta";
 
 export type Vec3 = [number, number, number];
 export type FogMode = "none" | "linear" | "exp2";
-export type PracticalKind = "point" | "spot";
+export type PracticalKind = "point" | "spot" | "area";
+
+export const GOBO_PRESET_IDS = [
+  "window",
+  "blinds",
+  "foliage",
+  "grate",
+  "ies-cone",
+  "ies-wallwash",
+  "soft-spot",
+] as const;
+
+export type GoboPresetId = (typeof GOBO_PRESET_IDS)[number];
 
 export interface PracticalFlickerConfig {
   rate?: number;
@@ -45,6 +57,7 @@ export interface WorldLightState {
   skyColor: string;
   groundColor: string;
   ambientIntensity: number;
+  environmentIntensity?: number;
   background: string | null;
 }
 
@@ -68,9 +81,17 @@ export interface PracticalState {
   decay: number;
   angle?: number;
   penumbra?: number;
+  width?: number;
+  height?: number;
+  gobo?: GoboPresetId;
   flicker?: PracticalFlicker;
   castShadow?: boolean;
 }
+
+export type PracticalInput = Omit<PracticalState, "distance" | "decay"> & {
+  distance?: number;
+  decay?: number;
+};
 
 export interface GodraysState {
   enabled: boolean;
@@ -86,6 +107,7 @@ export interface GodraysState {
 
 export interface LightsState {
   target?: Vec3;
+  exposure: number;
   key: KeyLightState;
   fill: FillLightState;
   rim: RimLightState;
@@ -104,12 +126,13 @@ export interface LightKey {
   ease?: LightEase;
   preset?: LightPresetId | (string & {});
   target?: Vec3;
+  exposure?: number;
   key?: Partial<KeyLightState>;
   fill?: Partial<FillLightState>;
   rim?: Partial<RimLightState>;
   world?: Partial<WorldLightState>;
   fog?: Partial<FogState>;
-  practicals?: PracticalState[];
+  practicals?: PracticalInput[];
   godrays?: Partial<GodraysState>;
 }
 
@@ -144,7 +167,14 @@ export type LightPresetId =
   | "desert-harsh"
   | "forest-canopy"
   | "fire-hazard"
-  | "cabin-interior";
+  | "cabin-interior"
+  | "photoreal-sunlit"
+  | "photoreal-office"
+  | "photoreal-corridor"
+  | "photoreal-night-street"
+  | "photoreal-golden-hour"
+  | "photoreal-overcast"
+  | "photoreal-thriller-interior";
 
 export interface LightPreset {
   id: LightPresetId;
@@ -224,6 +254,7 @@ function mixAngleDeg(a: number, b: number, u: number): number {
 }
 
 export const DEFAULT_LIGHTS: LightsState = {
+  exposure: 1,
   key: {
     enabled: true,
     color: "#fff4e4",
@@ -280,6 +311,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Golden Hour",
     tip: "Low warm 3400K sun casting long shadows with cool sky fill and sun shafts.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(3400),
@@ -336,6 +368,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Fluorescent Hall",
     tip: "Cool sterile 4800K overhead cast with flat broad fill and zero haze.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#ecf7f1",
@@ -382,6 +415,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Noir Night",
     tip: "Crisp cool moonlight key, negative fill shadows, and sharp rim edge.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(8200),
@@ -438,6 +472,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Warm Hearth",
     tip: "Intimate 2400K amber interior glow with gentle warm bounce.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(2400),
@@ -484,6 +519,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Overcast Doc",
     tip: "Diffused 6500K sky light, soft shadow penumbra, natural documentary contrast.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(6500),
@@ -545,6 +581,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Daylight Exterior",
     tip: "Crisp daytime sun with open blue sky bounce for roads, streets, and beaches.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(5400),
@@ -591,6 +628,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Bedroom Night",
     tip: "Cool moonlight window spill with intimate shadows for night interiors.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#8ab2e8",
@@ -637,6 +675,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Diner Warm",
     tip: "Warm overhead tungsten interior with cozy amber bounce for cafes and kitchens.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(3200),
@@ -683,6 +722,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Office Daylight",
     tip: "Crisp side window sun with clean neutral overhead office and classroom fill.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#fff5e6",
@@ -729,6 +769,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Moonlit Exterior",
     tip: "Open night sky moonlight key with cool horizon haze and crisp rim silhouette.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(8500),
@@ -775,6 +816,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Studio Void",
     tip: "Bright clean explainer lighting with soft front key and gentle halo separation.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#fff7ee",
@@ -821,6 +863,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Hospital Clinical",
     tip: "Clean sterile 5800K overhead medical light with soft cyan-white fill.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#f2fbff",
@@ -867,6 +910,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Neon City",
     tip: "Electric magenta-cyan street night with deep negative shadows and rim glow.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#7ad6ff",
@@ -913,6 +957,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Dusk Twilight",
     tip: "Low coral-amber horizon key balanced against deep indigo zenith fill.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#ff9d6e",
@@ -959,6 +1004,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Storm Rain",
     tip: "Moody cold overcast storm light with dense mist and crisp wet specular rim.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#a8bed4",
@@ -1005,6 +1051,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Underwater Shallow",
     tip: "Sunlit turquoise overhead rays with bright aqua scatter and soft seabed bounce.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#9ef2ff",
@@ -1061,6 +1108,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Underwater Deep",
     tip: "Abyssal cobalt-teal gloom with faint top-down attenuation and dense depth fog.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#3b88b8",
@@ -1107,6 +1155,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Space Orbit",
     tip: "Razor-sharp unfiltered solar key, black vacuum shadows, and subtle earthshine rim.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#ffffff",
@@ -1153,6 +1202,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "X-Ray Cutaway",
     tip: "Dark anatomical inspection stage with crisp cyan edge separation and clean visibility.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#d8f2ff",
@@ -1199,6 +1249,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Dramatic Diorama",
     tip: "High-contrast tabletop spotlight look with warm key, negative fill, and bold rim.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#ffeed4",
@@ -1245,6 +1296,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Arctic Snow",
     tip: "Low crisp polar sun with luminous snow ground bounce and pale icy horizon mist.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#f2f8ff",
@@ -1291,6 +1343,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Desert Harsh",
     tip: "Blazing high sun, crisp hard shadows, and hot ochre sand bounce.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#fff0d2",
@@ -1337,6 +1390,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Forest Canopy",
     tip: "Dappled warm shafts filtered through green foliage with mossy ground bounce.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#f5ebc6",
@@ -1393,6 +1447,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Fire Hazard",
     tip: "Fierce orange-red flame key with smoky dark shadows and ember rim.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: "#ff7a2e",
@@ -1439,6 +1494,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
     title: "Cabin Interior",
     tip: "Cozy timber tungsten key with warm wood bounce and subtle cool window fill.",
     state: {
+      exposure: 1,
       key: {
         enabled: true,
         color: kelvinToHex(2800),
@@ -1480,22 +1536,365 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
       godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
     },
   },
+  "photoreal-sunlit": {
+    id: "photoreal-sunlit",
+    title: "Photoreal Sunlit",
+    tip: "Calibrated real-film daylight sun paired with HDRI sky IBL and clean atmospheric depth.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: "#fff6e8",
+        intensity: 3.1,
+        azimuth: -42,
+        elevation: 46,
+        shadowRadius: 2.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#b8d6f5",
+        intensity: 0,
+        azimuth: 120,
+        elevation: 32,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#fff2dc",
+        intensity: 0,
+        azimuth: 160,
+        elevation: 24,
+      },
+      world: {
+        skyColor: "#cfe4f8",
+        groundColor: "#5c564a",
+        ambientIntensity: 0,
+        environmentIntensity: 1.0,
+        background: null,
+      },
+      fog: {
+        mode: "exp2",
+        color: "#d2dfe9",
+        near: 35,
+        far: 180,
+        density: 0.0018,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-office": {
+    id: "photoreal-office",
+    title: "Photoreal Office",
+    tip: "Luxury bright interior office with low outdoor IBL leak and clean soft key for ceiling area panels.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: "#fff4e4",
+        intensity: 1.4,
+        azimuth: 38,
+        elevation: 52,
+        shadowRadius: 3.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#dce8f5",
+        intensity: 0,
+        azimuth: -90,
+        elevation: 40,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#edf4ff",
+        intensity: 0,
+        azimuth: 165,
+        elevation: 36,
+      },
+      world: {
+        skyColor: "#e6ecf2",
+        groundColor: "#4d463e",
+        ambientIntensity: 0,
+        environmentIntensity: 0.14,
+        background: null,
+      },
+      fog: {
+        mode: "none",
+        color: "#cfdcea",
+        near: 25,
+        far: 120,
+        density: 0,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-corridor": {
+    id: "photoreal-corridor",
+    title: "Photoreal Corridor",
+    tip: "Enclosed narrow room or hallway with tight low IBL and soft shadow key for overhead area fixtures.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: "#f5e6d0",
+        intensity: 0.9,
+        azimuth: 20,
+        elevation: 64,
+        shadowRadius: 3.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#c8d2dc",
+        intensity: 0,
+        azimuth: -95,
+        elevation: 40,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#e6edf5",
+        intensity: 0,
+        azimuth: 170,
+        elevation: 40,
+      },
+      world: {
+        skyColor: "#cfd8e0",
+        groundColor: "#36312c",
+        ambientIntensity: 0,
+        environmentIntensity: 0.1,
+        background: null,
+      },
+      fog: {
+        mode: "none",
+        color: "#22262b",
+        near: 12,
+        far: 45,
+        density: 0,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-night-street": {
+    id: "photoreal-night-street",
+    title: "Photoreal Night Street",
+    tip: "Deep readable night floor with cool moonlight key and low IBL ready for motivated street and neon practicals.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: "#8ab0e0",
+        intensity: 1.15,
+        azimuth: -38,
+        elevation: 38,
+        shadowRadius: 2.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#294066",
+        intensity: 0,
+        azimuth: 90,
+        elevation: 20,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#c8e0ff",
+        intensity: 0,
+        azimuth: 150,
+        elevation: 28,
+      },
+      world: {
+        skyColor: "#1d2c44",
+        groundColor: "#0c1018",
+        ambientIntensity: 0,
+        environmentIntensity: 0.25,
+        background: null,
+      },
+      fog: {
+        mode: "exp2",
+        color: "#0d1522",
+        near: 10,
+        far: 55,
+        density: 0.012,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-golden-hour": {
+    id: "photoreal-golden-hour",
+    title: "Photoreal Golden Hour",
+    tip: "Low raking warm 3400K sun against cool sky bounce and warm aerial haze.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: kelvinToHex(3400),
+        intensity: 3.0,
+        azimuth: 62,
+        elevation: 14,
+        shadowRadius: 3.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#7da2d4",
+        intensity: 0,
+        azimuth: -118,
+        elevation: 24,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#ffd099",
+        intensity: 0,
+        azimuth: -145,
+        elevation: 18,
+      },
+      world: {
+        skyColor: "#8ea8cc",
+        groundColor: "#4a3c30",
+        ambientIntensity: 0,
+        environmentIntensity: 0.75,
+        background: null,
+      },
+      fog: {
+        mode: "exp2",
+        color: "#d4b49a",
+        near: 25,
+        far: 180,
+        density: 0.0024,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-overcast": {
+    id: "photoreal-overcast",
+    title: "Photoreal Overcast",
+    tip: "Soft 6400K diffused overcast sky with gentle shadows and natural low-contrast balance.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: true,
+        color: kelvinToHex(6400),
+        intensity: 0.85,
+        azimuth: 40,
+        elevation: 52,
+        shadowRadius: 5.0,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#dce5f0",
+        intensity: 0,
+        azimuth: -110,
+        elevation: 40,
+        negativeFill: false,
+      },
+      rim: {
+        enabled: false,
+        color: "#e8eff7",
+        intensity: 0,
+        azimuth: 165,
+        elevation: 36,
+      },
+      world: {
+        skyColor: "#cfd8e2",
+        groundColor: "#4c4a46",
+        ambientIntensity: 0,
+        environmentIntensity: 1.05,
+        background: null,
+      },
+      fog: {
+        mode: "exp2",
+        color: "#c6cfd8",
+        near: 25,
+        far: 180,
+        density: 0.0022,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
+  "photoreal-thriller-interior": {
+    id: "photoreal-thriller-interior",
+    title: "Photoreal Thriller Interior",
+    tip: "Dramatic 8:1 low-key interior with negative fill and tight 0.08 IBL ready for one motivated window or lamp carrier.",
+    state: {
+      exposure: 1,
+      key: {
+        enabled: false,
+        color: kelvinToHex(4800),
+        intensity: 0,
+        azimuth: 115,
+        elevation: 32,
+        shadowRadius: 2.5,
+        castShadow: true,
+      },
+      fill: {
+        enabled: false,
+        color: "#2a394e",
+        intensity: 0,
+        azimuth: -55,
+        elevation: 20,
+        negativeFill: true,
+      },
+      rim: {
+        enabled: false,
+        color: "#b8d0ee",
+        intensity: 0,
+        azimuth: -145,
+        elevation: 26,
+      },
+      world: {
+        skyColor: "#263344",
+        groundColor: "#14161b",
+        ambientIntensity: 0,
+        environmentIntensity: 0.08,
+        background: null,
+      },
+      fog: {
+        mode: "none",
+        color: "#141a24",
+        near: 10,
+        far: 45,
+        density: 0,
+      },
+      practicals: [],
+      godrays: { ...DEFAULT_LIGHTS.godrays, enabled: false },
+    },
+  },
 };
 
 export const LIGHT_PRESET_IDS = Object.keys(LIGHT_PRESETS) as LightPresetId[];
 
-function clonePractical(p: PracticalState): PracticalState {
+function clonePractical(p: PracticalInput): PracticalState {
   return {
     ...p,
     at: [...p.at] as Vec3,
+    distance: typeof p.distance === "number" && Number.isFinite(p.distance) ? Math.max(0, p.distance) : 0,
+    decay: typeof p.decay === "number" && Number.isFinite(p.decay) ? clamp(p.decay, 0, 10) : 2,
     ...(p.target ? { target: [...p.target] as Vec3 } : {}),
+    ...(typeof p.width === "number" && Number.isFinite(p.width) ? { width: Math.max(0.01, p.width) } : {}),
+    ...(typeof p.height === "number" && Number.isFinite(p.height) ? { height: Math.max(0.01, p.height) } : {}),
     ...(typeof p.flicker === "object" && p.flicker !== null ? { flicker: { ...p.flicker } } : {}),
   };
 }
 
 export function cloneLightsState(s: LightsState): LightsState {
+  const exposure =
+    typeof s.exposure === "number" && Number.isFinite(s.exposure) ? clamp(s.exposure, 0, 16) : 1;
   return {
     ...(s.target ? { target: [...s.target] as Vec3 } : {}),
+    exposure,
     key: { ...s.key },
     fill: { ...s.fill },
     rim: { ...s.rim },
@@ -1508,8 +1907,12 @@ export function cloneLightsState(s: LightsState): LightsState {
 
 function mergeStates(base: LightsState, patch: LightKey, docTarget?: Vec3): LightsState {
   const target = patch.target ?? base.target ?? docTarget;
+  const rawExposure = patch.exposure ?? base.exposure;
+  const exposure =
+    typeof rawExposure === "number" && Number.isFinite(rawExposure) ? clamp(rawExposure, 0, 16) : 1;
   return {
     ...(target ? { target: [...target] as Vec3 } : {}),
+    exposure,
     key: { ...base.key, ...patch.key },
     fill: { ...base.fill, ...patch.fill },
     rim: { ...base.rim, ...patch.rim },
@@ -1586,8 +1989,14 @@ function interpolatePractical(
   const pa = a!,
     pb = b!;
   const chosen = u < 0.5 ? pa : pb;
-  const targetA: Vec3 = pa.target ?? (pa.kind === "spot" ? [pa.at[0], 0, pa.at[2]] : pa.at);
-  const targetB: Vec3 = pb.target ?? (pb.kind === "spot" ? [pb.at[0], 0, pb.at[2]] : pb.at);
+  const defaultTarget = (p: PracticalState): Vec3 =>
+    p.kind === "spot"
+      ? [p.at[0], 0, p.at[2]]
+      : p.kind === "area"
+        ? [p.at[0], p.at[1] - 1, p.at[2]]
+        : p.at;
+  const targetA: Vec3 = pa.target ?? defaultTarget(pa);
+  const targetB: Vec3 = pb.target ?? defaultTarget(pb);
   return {
     id: pa.id,
     name: chosen.name,
@@ -1604,7 +2013,14 @@ function interpolatePractical(
     ...(pa.penumbra !== undefined || pb.penumbra !== undefined
       ? { penumbra: clamp(lerp(pa.penumbra ?? 0.3, pb.penumbra ?? 0.3, u), 0, 1) }
       : {}),
+    ...(pa.width !== undefined || pb.width !== undefined
+      ? { width: Math.max(0.01, lerp(pa.width ?? 2, pb.width ?? 2, u)) }
+      : {}),
+    ...(pa.height !== undefined || pb.height !== undefined
+      ? { height: Math.max(0.01, lerp(pa.height ?? 2, pb.height ?? 2, u)) }
+      : {}),
     ...(chosen.castShadow !== undefined ? { castShadow: chosen.castShadow } : {}),
+    ...(chosen.gobo !== undefined ? { gobo: chosen.gobo } : {}),
     ...(chosen.flicker !== undefined
       ? {
           flicker:
@@ -1650,8 +2066,18 @@ function interpolateLights(a: LightsState, b: LightsState, u: number): LightsSta
         ? b.key.shadowExtent
         : a.key.shadowExtent;
 
+  const environmentIntensity =
+    a.world.environmentIntensity !== undefined || b.world.environmentIntensity !== undefined
+      ? clamp(
+          lerp(a.world.environmentIntensity ?? 1, b.world.environmentIntensity ?? 1, u),
+          0,
+          10,
+        )
+      : undefined;
+
   return {
     ...(target ? { target } : {}),
+    exposure: clamp(lerp(a.exposure ?? 1, b.exposure ?? 1, u), 0, 16),
     key: {
       enabled: half ? b.key.enabled : a.key.enabled,
       color: mixHexLinear(a.key.color, b.key.color, u),
@@ -1681,6 +2107,7 @@ function interpolateLights(a: LightsState, b: LightsState, u: number): LightsSta
       skyColor: mixHexLinear(a.world.skyColor, b.world.skyColor, u),
       groundColor: mixHexLinear(a.world.groundColor, b.world.groundColor, u),
       ambientIntensity: clamp(lerp(a.world.ambientIntensity, b.world.ambientIntensity, u), 0, 10),
+      ...(environmentIntensity !== undefined ? { environmentIntensity } : {}),
       background,
     },
     fog: {
@@ -1768,3 +2195,5 @@ export function practicalIntensityAt(p: PracticalState, t: number, fallbackSeed 
   const v = lerp(seededNoise(n, seed), seededNoise(n + 1, seed), u);
   return Math.max(0, baseIntensity * (1 + (v * 2 - 1) * amount));
 }
+
+export * from "./lighting-craft";

@@ -394,3 +394,92 @@ test("createXRayMaterial clips cleanly on spheres and bent SkinnedMeshes alongsi
     expect(img.meanLuma(115, 100, 205, 145)).toBeGreaterThan(18);
   }
 }, 30_000);
+
+test("Pre-tonemap setExposure changes pixels under AgX/Neutral/ACES, keeps bloom threshold post-exposure, and area practicals light PBR floors", async () => {
+  const r = await page.run<{
+    w: number;
+    byToneMap: Record<
+      string,
+      { rgbLow: string; rgbMid: string; rgbHigh: string; glErrors: number[] }
+    >;
+    rgbBloomMid: string;
+    rgbBloomStoppedDown: string;
+    bloomGlErrors: number[];
+    rgbAreaOff: string;
+    rgbAreaOn: string;
+    areaGlErrors: number[];
+  }>("testExposureAndAreaPractical()");
+
+  for (const mode of ["agx", "neutral", "aces"] as const) {
+    const entry = r.byToneMap[mode]!;
+    expect(entry.glErrors).toEqual([]);
+    const low = decodeRgb(entry.rgbLow, r.w).meanLuma(100, 50, 220, 140);
+    const mid = decodeRgb(entry.rgbMid, r.w).meanLuma(100, 50, 220, 140);
+    const high = decodeRgb(entry.rgbHigh, r.w).meanLuma(100, 50, 220, 140);
+    expect(low).toBeLessThan(mid - 15);
+    expect(high).toBeGreaterThan(mid + 15);
+  }
+
+  expect(r.bloomGlErrors).toEqual([]);
+  const haloAt1 = decodeRgb(r.rgbBloomMid, r.w).meanLuma(20, 40, 90, 140);
+  const haloStoppedDown = decodeRgb(r.rgbBloomStoppedDown, r.w).meanLuma(20, 40, 90, 140);
+  expect(haloAt1).toBeGreaterThan(8);
+  expect(haloStoppedDown).toBeLessThan(1.5);
+
+  expect(r.areaGlErrors).toEqual([]);
+  const floorOff = decodeRgb(r.rgbAreaOff, r.w).meanLuma(80, 90, 240, 165);
+  const floorOn = decodeRgb(r.rgbAreaOn, r.w).meanLuma(80, 90, 240, 165);
+  expect(floorOff).toBeLessThan(2);
+  expect(floorOn).toBeGreaterThan(40);
+}, 30_000);
+
+test("Photoreal profile uses additive bloom, keeps diffuse walls glare-free, disables N8AO autoDetectTransparency, and supports agxLook punchy", async () => {
+  const r = await page.run<{
+    w: number;
+    autoDetectTransparency: boolean;
+    transparencyAware: boolean;
+    bloomBlendIsAdd: boolean;
+    rgbBase: string;
+    rgbPunchy: string;
+    baseGlErrors: number[];
+    punchyGlErrors: number[];
+    rgbDiffuseWall: string;
+    rgbHdrEmitter: string;
+    rgbFalseColor: string;
+    rgbAfterFalseColorOff: string;
+    rgbFalseColorSecond: string;
+    rgbAfterSecondOff: string;
+    screenPassCountOn: number;
+    screenPassCountOff: number;
+    wallGlErrors: number[];
+  }>("testPhotorealProfileAndAgxPunchy()");
+
+  expect(r.baseGlErrors).toEqual([]);
+  expect(r.punchyGlErrors).toEqual([]);
+  expect(r.wallGlErrors).toEqual([]);
+  expect(r.bloomBlendIsAdd).toBe(true);
+  expect(r.autoDetectTransparency).toBe(false);
+  expect(r.transparencyAware).toBe(false);
+  expect([r.screenPassCountOn, r.screenPassCountOff]).toEqual([1, 1]);
+
+  const wallHalo = decodeRgb(r.rgbDiffuseWall, r.w).meanLuma(20, 40, 90, 140);
+  const emitterHalo = decodeRgb(r.rgbHdrEmitter, r.w).meanLuma(20, 40, 90, 140);
+  expect(wallHalo).toBeLessThan(0.5);
+  expect(emitterHalo).toBeGreaterThan(6);
+
+  const fc = decodeRgb(r.rgbFalseColor, r.w);
+  const [br, bg, bb] = fc.meanRgb(4, 4, 24, 24);
+  expect(bb).toBeGreaterThan(br);
+  expect(br).toBeGreaterThan(bg * 2);
+  const [cr, cg, cb] = fc.meanRgb(145, 75, 175, 105);
+  expect(cr).toBeGreaterThan(Math.max(cg, cb) * 2.5);
+  const [sr, sg, sb] = decodeRgb(r.rgbFalseColorSecond, r.w).meanRgb(145, 75, 175, 105);
+  expect(sg).toBeGreaterThan(Math.max(sr, sb) * 1.8);
+  const emitterPx = decodeRgb(r.rgbHdrEmitter, r.w).px;
+  expect(decodeRgb(r.rgbAfterFalseColorOff, r.w).px.equals(emitterPx)).toBe(true);
+  expect(decodeRgb(r.rgbAfterSecondOff, r.w).px.equals(emitterPx)).toBe(true);
+
+  const baseMid = decodeRgb(r.rgbBase, r.w).meanLuma(100, 60, 220, 150);
+  const punchyMid = decodeRgb(r.rgbPunchy, r.w).meanLuma(100, 60, 220, 150);
+  expect(punchyMid).toBeLessThan(baseMid - 5);
+}, 30_000);

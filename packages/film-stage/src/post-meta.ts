@@ -1,4 +1,5 @@
 export type ToneMapName = "agx" | "neutral" | "aces";
+export type AgxLook = "base" | "punchy" | "golden" | "needle";
 
 export type AOQualityMode =
   | "Performance"
@@ -23,6 +24,110 @@ export interface VignetteConfig {
   darkness: number;
 }
 
+export interface OpticalFinishConfig {
+  vignette?: number;
+  grain?: number;
+  grainFps?: number;
+  fovDeg?: number;
+  rgbGrain?: boolean;
+  grainScaleRgb?: readonly [number, number, number];
+  gateWeave?: number;
+  gateWeaveFps?: number;
+}
+
+export interface ResolvedOpticalFinishConfig {
+  vignette: number;
+  grain: number;
+  grainFps: number;
+  fovDeg: number;
+  rgbGrain?: boolean;
+  grainScaleRgb?: readonly [number, number, number];
+  gateWeave?: number;
+  gateWeaveFps?: number;
+}
+
+export interface PhysicalHalationConfig {
+  intensity: number;
+  threshold: number;
+  smoothing: number;
+  tint: readonly [number, number, number];
+  spread: number;
+}
+
+export interface ContactShadowConfig {
+  intensity: number;
+  maxDistance: number;
+  thickness: number;
+  steps: number;
+  bias: number;
+  edgeFade: number;
+  sunDir?: readonly [number, number, number] | null;
+}
+
+export interface LensFlareConfig {
+  intensity: number;
+  threshold: number;
+  ghostCount: number;
+  haloRadius: number;
+  starburstIntensity: number;
+  blades: number;
+  dispersion: number;
+}
+
+export interface AnamorphicStreakConfig {
+  intensity: number;
+  threshold: number;
+  smoothing: number;
+  stretch: number;
+  tint: readonly [number, number, number];
+}
+
+export interface CasSharpenConfig {
+  sharpness: number;
+}
+
+export interface HeatHazeConfig {
+  intensity: number;
+  frequency: number;
+  speed: number;
+  plumeMask: number;
+  shockwaveRadius: number;
+  shockwaveWidth: number;
+  shockwaveStrength: number;
+  shockwaveCenter: readonly [number, number];
+}
+
+export interface RainGlassConfig {
+  intensity: number;
+  scale: number;
+  speed: number;
+  blur: number;
+  refraction: number;
+  trailLength: number;
+}
+
+export interface SkinSSSConfig {
+  strength: number;
+  width: number;
+  depthFalloff: number;
+  fovDeg: number;
+}
+
+export interface VolumetricFogConfig {
+  intensity: number;
+  density: number;
+  heightFalloff: number;
+  baseHeight: number;
+  anisotropy: number;
+  steps: number;
+  maxDistance: number;
+  noiseStrength: number;
+  noiseScale: number;
+  fogColor: readonly [number, number, number];
+  sunColor: readonly [number, number, number];
+  sunDir?: readonly [number, number, number] | null;
+}
+
 export interface AOConfig {
   aoRadius: number;
   distanceFalloff: number;
@@ -30,12 +135,18 @@ export interface AOConfig {
   halfRes?: boolean;
   qualityMode?: AOQualityMode;
   color?: string | number;
+  transparencyAware?: boolean;
 }
 
 export interface LookdevProfile {
   toneMapping: ToneMapName;
+  agxLook?: AgxLook;
   bloom: BloomConfig;
   vignette: VignetteConfig | false;
+  opticalFinish?: OpticalFinishConfig | false;
+  contactShadow?: Partial<ContactShadowConfig> | false;
+  physicalHalation?: Partial<PhysicalHalationConfig> | false;
+  casSharpen?: Partial<CasSharpenConfig> | number | false;
   ao: AOConfig;
   saturation: number;
   dither: number;
@@ -55,11 +166,43 @@ export const LOOKDEV_PROFILES = {
     saturation: 0,
     dither: 50,
   },
+  photoreal: {
+    toneMapping: "agx",
+    agxLook: "base",
+    bloom: {
+      intensity: 0.22,
+      luminanceThreshold: 2.8,
+      luminanceSmoothing: 0.25,
+      mipmapBlur: true,
+      radius: 0.65,
+    },
+    vignette: false,
+    opticalFinish: { vignette: 0.14, grain: 0.005, grainFps: 24 },
+    contactShadow: {
+      intensity: 0.45,
+      maxDistance: 0.65,
+      thickness: 0.08,
+      steps: 10,
+      bias: 0.015,
+      edgeFade: 0.1,
+    },
+    physicalHalation: {
+      intensity: 0.18,
+      threshold: 2.8,
+      smoothing: 0.25,
+      tint: [1.0, 0.18, 0.04],
+      spread: 1.0,
+    },
+    casSharpen: { sharpness: 0.15 },
+    ao: { aoRadius: 0.45, distanceFalloff: 0.85, intensity: 1.6, transparencyAware: false },
+    saturation: 0,
+    dither: 35,
+  },
   cinematic: {
     toneMapping: "agx",
     bloom: {
-      intensity: 0.45,
-      luminanceThreshold: 1.2,
+      intensity: 0.24,
+      luminanceThreshold: 2.5,
       luminanceSmoothing: 0.25,
       mipmapBlur: true,
     },
@@ -209,13 +352,155 @@ export type LookdevProfileId = keyof typeof LOOKDEV_PROFILES;
 export const LOOKDEV_PROFILE_IDS = Object.keys(LOOKDEV_PROFILES) as LookdevProfileId[];
 
 const VALID_TONE_MAPS: readonly ToneMapName[] = ["agx", "neutral", "aces"];
+const VALID_AGX_LOOKS: readonly AgxLook[] = ["base", "punchy", "golden", "needle"];
 const DEFAULT_VIGNETTE: VignetteConfig = { offset: 0.3, darkness: 0.45 };
+export const DEFAULT_NAN_SCRUB_MAX_RADIANCE = 65504;
+export const DEFAULT_OPTICAL_FINISH: Readonly<ResolvedOpticalFinishConfig> = {
+  vignette: 0.14,
+  grain: 0.005,
+  grainFps: 24,
+  fovDeg: 45,
+};
+export const DEFAULT_CONTACT_SHADOW: Readonly<ContactShadowConfig> = {
+  intensity: 0.45,
+  maxDistance: 0.65,
+  thickness: 0.08,
+  steps: 10,
+  bias: 0.015,
+  edgeFade: 0.1,
+};
+export const DEFAULT_PHYSICAL_HALATION: Readonly<PhysicalHalationConfig> = {
+  intensity: 0.18,
+  threshold: 2.8,
+  smoothing: 0.25,
+  tint: [1.0, 0.18, 0.04],
+  spread: 1.0,
+};
+export const DEFAULT_LENS_FLARE: Readonly<LensFlareConfig> = {
+  intensity: 0.28,
+  threshold: 2.6,
+  ghostCount: 5,
+  haloRadius: 0.42,
+  starburstIntensity: 0.22,
+  blades: 6,
+  dispersion: 0.014,
+};
+export const DEFAULT_ANAMORPHIC_STREAK: Readonly<AnamorphicStreakConfig> = {
+  intensity: 0.32,
+  threshold: 2.4,
+  smoothing: 0.25,
+  stretch: 1.0,
+  tint: [0.35, 0.62, 1.0],
+};
+export const DEFAULT_CAS_SHARPEN: Readonly<CasSharpenConfig> = {
+  sharpness: 0.15,
+};
+export const DEFAULT_HEAT_HAZE: Readonly<HeatHazeConfig> = {
+  intensity: 0.008,
+  frequency: 14,
+  speed: 1.8,
+  plumeMask: 0.65,
+  shockwaveRadius: 0,
+  shockwaveWidth: 0.08,
+  shockwaveStrength: 0,
+  shockwaveCenter: [0.5, 0.5],
+};
+export const DEFAULT_RAIN_GLASS: Readonly<RainGlassConfig> = {
+  intensity: 0.65,
+  scale: 6.0,
+  speed: 0.45,
+  blur: 0.35,
+  refraction: 0.025,
+  trailLength: 0.6,
+};
+export const DEFAULT_SKIN_SSS: Readonly<SkinSSSConfig> = {
+  strength: 0.45,
+  width: 0.018,
+  depthFalloff: 0.12,
+  fovDeg: 45,
+};
+export const DEFAULT_VOLUMETRIC_FOG: Readonly<VolumetricFogConfig> = {
+  intensity: 0.85,
+  density: 0.025,
+  heightFalloff: 0.18,
+  baseHeight: 0,
+  anisotropy: 0.62,
+  steps: 20,
+  maxDistance: 80,
+  noiseStrength: 0.35,
+  noiseScale: 0.08,
+  fogColor: [0.68, 0.76, 0.86],
+  sunColor: [1.0, 0.92, 0.78],
+};
+
+const clampRange = (v: number | undefined, lo: number, hi: number, fallback: number): number =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+export function resolveOpticalFinishConfig(
+  cfg?: OpticalFinishConfig,
+  base?: OpticalFinishConfig | false,
+): ResolvedOpticalFinishConfig {
+  const b = base && typeof base === "object" ? base : undefined;
+  const out: ResolvedOpticalFinishConfig = {
+    vignette: clampRange(
+      cfg?.vignette,
+      0,
+      1,
+      clampRange(b?.vignette, 0, 1, DEFAULT_OPTICAL_FINISH.vignette),
+    ),
+    grain: clampRange(
+      cfg?.grain,
+      0,
+      0.25,
+      clampRange(b?.grain, 0, 0.25, DEFAULT_OPTICAL_FINISH.grain),
+    ),
+    grainFps: clampRange(
+      cfg?.grainFps,
+      1,
+      120,
+      clampRange(b?.grainFps, 1, 120, DEFAULT_OPTICAL_FINISH.grainFps),
+    ),
+    fovDeg: clampRange(
+      cfg?.fovDeg,
+      5,
+      160,
+      clampRange(b?.fovDeg, 5, 160, DEFAULT_OPTICAL_FINISH.fovDeg),
+    ),
+  };
+  const rgbGrain = cfg?.rgbGrain ?? b?.rgbGrain;
+  if (rgbGrain !== undefined) out.rgbGrain = Boolean(rgbGrain);
+  const scaleRgb = cfg?.grainScaleRgb ?? b?.grainScaleRgb;
+  if (scaleRgb !== undefined) {
+    out.grainScaleRgb = [
+      clampRange(scaleRgb[0], 0, 4, 1.0),
+      clampRange(scaleRgb[1], 0, 4, 0.88),
+      clampRange(scaleRgb[2], 0, 4, 1.18),
+    ];
+  }
+  const gateWeave = cfg?.gateWeave ?? b?.gateWeave;
+  if (gateWeave !== undefined) out.gateWeave = clampRange(gateWeave, 0, 0.9, 0);
+  const gateWeaveFps = cfg?.gateWeaveFps ?? b?.gateWeaveFps;
+  if (gateWeaveFps !== undefined) out.gateWeaveFps = clampRange(gateWeaveFps, 1, 120, 24);
+  return out;
+}
 
 export interface PostConfigOptions {
   profile?: LookdevProfileId;
   toneMapping?: ToneMapName;
+  agxLook?: AgxLook;
+  nanScrub?: number | false;
   bloom?: Partial<BloomConfig> | false;
   vignette?: Partial<VignetteConfig> | false;
+  opticalFinish?: OpticalFinishConfig | false;
+  contactShadow?: Partial<ContactShadowConfig> | boolean;
+  physicalHalation?: Partial<PhysicalHalationConfig> | boolean;
+  lensFlare?: Partial<LensFlareConfig> | boolean;
+  anamorphicStreak?: Partial<AnamorphicStreakConfig> | boolean;
+  casSharpen?: number | Partial<CasSharpenConfig> | boolean;
+  heatHaze?: Partial<HeatHazeConfig> | boolean;
+  rainGlass?: Partial<RainGlassConfig> | boolean;
+  skinSSS?: Partial<SkinSSSConfig> | boolean;
+  volumetricFog?: Partial<VolumetricFogConfig> | boolean;
   ao?: Partial<AOConfig> | false;
   saturation?: number;
   dither?: number;
@@ -228,8 +513,20 @@ export interface PostConfigOptions {
 export interface ResolvedPostConfig {
   profile: LookdevProfileId;
   toneMapping: ToneMapName;
+  agxLook: AgxLook;
+  nanScrub: number | false;
   bloom: BloomConfig | false;
   vignette: VignetteConfig | false;
+  opticalFinish: ResolvedOpticalFinishConfig | false;
+  contactShadow: ContactShadowConfig | false;
+  physicalHalation: PhysicalHalationConfig | false;
+  lensFlare: LensFlareConfig | false;
+  anamorphicStreak: AnamorphicStreakConfig | false;
+  casSharpen: CasSharpenConfig | false;
+  heatHaze: HeatHazeConfig | false;
+  rainGlass: RainGlassConfig | false;
+  skinSSS: SkinSSSConfig | false;
+  volumetricFog: VolumetricFogConfig | false;
   ao: AOConfig | false;
   saturation: number;
   dither: number;
@@ -248,6 +545,25 @@ function mergeDefined<T extends object>(base: T, overrides?: Partial<T>): T {
   return out;
 }
 
+function resolveOptionalConfig<T extends object>(
+  opt: Partial<T> | boolean | undefined,
+  defaults: Readonly<T>,
+  profileBase?: Partial<T> | false,
+  defaultOn = false,
+): T | false {
+  if (opt === false) return false;
+  const baseObj =
+    profileBase && typeof profileBase === "object"
+      ? mergeDefined<T>({ ...defaults }, profileBase)
+      : { ...defaults };
+  if (opt === true) return baseObj;
+  if (opt === undefined) {
+    if (profileBase && typeof profileBase === "object") return baseObj;
+    return defaultOn ? baseObj : false;
+  }
+  return mergeDefined<T>(baseObj, opt);
+}
+
 export function resolvePostConfig(opts: PostConfigOptions = {}): ResolvedPostConfig {
   const profileId: LookdevProfileId = opts.profile === undefined ? "cinematic" : opts.profile;
   if (typeof profileId !== "string" || !Object.hasOwn(LOOKDEV_PROFILES, profileId)) {
@@ -264,6 +580,20 @@ export function resolvePostConfig(opts: PostConfigOptions = {}): ResolvedPostCon
     );
   }
 
+  const agxLook = opts.agxLook ?? base.agxLook ?? "base";
+  if (typeof agxLook !== "string" || !VALID_AGX_LOOKS.includes(agxLook)) {
+    throw new Error(
+      `Unknown agxLook ${JSON.stringify(opts.agxLook)}. Expected one of: ${VALID_AGX_LOOKS.join(", ")}`,
+    );
+  }
+
+  const draft = opts.draft ?? false;
+
+  const nanScrub: number | false =
+    opts.nanScrub === false
+      ? false
+      : clampRange(opts.nanScrub, 1, 65504, DEFAULT_NAN_SCRUB_MAX_RADIANCE);
+
   const bloom: BloomConfig | false =
     opts.bloom === false ? false : mergeDefined<BloomConfig>({ ...base.bloom }, opts.bloom);
 
@@ -278,6 +608,56 @@ export function resolvePostConfig(opts: PostConfigOptions = {}): ResolvedPostCon
             base.vignette ? { ...base.vignette } : { ...DEFAULT_VIGNETTE },
             opts.vignette,
           );
+
+  const opticalFinish: ResolvedOpticalFinishConfig | false =
+    opts.opticalFinish === false
+      ? false
+      : opts.opticalFinish === undefined
+        ? base.opticalFinish
+          ? resolveOpticalFinishConfig(undefined, base.opticalFinish)
+          : false
+        : resolveOpticalFinishConfig(opts.opticalFinish, base.opticalFinish);
+
+  const contactShadow = resolveOptionalConfig<ContactShadowConfig>(
+    opts.contactShadow,
+    DEFAULT_CONTACT_SHADOW,
+    base.contactShadow,
+    false,
+  );
+  const physicalHalation = resolveOptionalConfig<PhysicalHalationConfig>(
+    opts.physicalHalation,
+    DEFAULT_PHYSICAL_HALATION,
+    base.physicalHalation,
+    false,
+  );
+  const lensFlare = resolveOptionalConfig<LensFlareConfig>(opts.lensFlare, DEFAULT_LENS_FLARE);
+  const anamorphicStreak = resolveOptionalConfig<AnamorphicStreakConfig>(
+    opts.anamorphicStreak,
+    DEFAULT_ANAMORPHIC_STREAK,
+  );
+  const profileCas =
+    typeof base.casSharpen === "number"
+      ? { sharpness: base.casSharpen }
+      : base.casSharpen;
+  const optCas =
+    typeof opts.casSharpen === "number"
+      ? opts.casSharpen <= 0
+        ? false
+        : { sharpness: opts.casSharpen }
+      : opts.casSharpen;
+  const casSharpen = resolveOptionalConfig<CasSharpenConfig>(
+    optCas,
+    DEFAULT_CAS_SHARPEN,
+    profileCas,
+    false,
+  );
+  const heatHaze = resolveOptionalConfig<HeatHazeConfig>(opts.heatHaze, DEFAULT_HEAT_HAZE);
+  const rainGlass = resolveOptionalConfig<RainGlassConfig>(opts.rainGlass, DEFAULT_RAIN_GLASS);
+  const skinSSS = resolveOptionalConfig<SkinSSSConfig>(opts.skinSSS, DEFAULT_SKIN_SSS);
+  const volumetricFog = resolveOptionalConfig<VolumetricFogConfig>(
+    opts.volumetricFog,
+    DEFAULT_VOLUMETRIC_FOG,
+  );
 
   const ao: AOConfig | false =
     opts.ao === false ? false : mergeDefined<AOConfig>({ ...base.ao }, opts.ao);
@@ -294,19 +674,37 @@ export function resolvePostConfig(opts: PostConfigOptions = {}): ResolvedPostCon
   return {
     profile: profileId,
     toneMapping,
+    agxLook,
+    nanScrub,
     bloom,
     vignette,
+    opticalFinish,
+    contactShadow,
+    physicalHalation,
+    lensFlare,
+    anamorphicStreak,
+    casSharpen,
+    heatHaze,
+    rainGlass,
+    skinSSS,
+    volumetricFog,
     ao,
     saturation,
     dither,
     multisampling,
     smaa: opts.smaa ?? true,
     dof: opts.dof ?? true,
-    draft: opts.draft ?? false,
+    draft,
   };
 }
 
-export type ScreenEffectPresetId = "cctv" | "vhs-crt" | "night-vision" | "thermal";
+export type ScreenEffectPresetId =
+  | "cctv"
+  | "vhs-crt"
+  | "night-vision"
+  | "thermal"
+  | "badJpeg"
+  | "halftoneCmyk";
 
 export interface ScreenEffectPreset {
   readonly intensity: number;
@@ -351,6 +749,24 @@ export const SCREEN_EFFECT_PRESETS = {
     scanlines: 0.08,
     grain: 0.06,
     vignette: 0.25,
+    chromaticAberration: 0,
+    tracking: 0,
+    tint: [1, 1, 1],
+  },
+  badJpeg: {
+    intensity: 1,
+    scanlines: 0,
+    grain: 0.04,
+    vignette: 0.08,
+    chromaticAberration: 0.0025,
+    tracking: 0,
+    tint: [1, 1, 1],
+  },
+  halftoneCmyk: {
+    intensity: 1,
+    scanlines: 0,
+    grain: 0.02,
+    vignette: 0.12,
     chromaticAberration: 0,
     tracking: 0,
     tint: [1, 1, 1],

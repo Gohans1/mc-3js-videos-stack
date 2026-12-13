@@ -1,0 +1,32 @@
+{
+  "name": "film-props",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Photoreal metric procedural props, room fitout, street furniture, cloth, documents, hardware, and deterministic swarms for real-film scenes",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./electronics": "./src/electronics.ts",
+    "./office": "./src/office.ts",
+    "./home": "./src/home.ts",
+    "./cloth": "./src/cloth.ts",
+    "./street": "./src/street.ts",
+    "./documents": "./src/documents.ts",
+    "./hardware": "./src/hardware.ts",
+    "./swarm": "./src/swarm.ts",
+    "./materials": "./src/materials.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "film-stage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/three": "catalog:",
+    "three": "catalog:"
+  },
+  "peerDependencies": {
+    "three": "catalog:"
+  }
+}

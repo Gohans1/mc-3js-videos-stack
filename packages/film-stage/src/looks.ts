@@ -8,6 +8,26 @@ export type LookSpec = {
   grade: Grade;
 };
 
+export const SPECTRAL_FILM_LOOK_IDS = [
+  "kodak2383",
+  "kodakVision3_500t",
+  "kodakVision3_250d",
+  "fuji3513",
+  "kodakEktachrome",
+  "kodakDoubleX",
+] as const;
+
+export type SpectralFilmLookId = (typeof SPECTRAL_FILM_LOOK_IDS)[number];
+
+export const SPECTRAL_FILM_LUT_PATHS: Readonly<Record<SpectralFilmLookId, string>> = {
+  kodak2383: "vault/luts/spectral-film/kodak_2383_print.cube",
+  kodakVision3_500t: "vault/luts/spectral-film/kodak_vision3_500t.cube",
+  kodakVision3_250d: "vault/luts/spectral-film/kodak_vision3_250d.cube",
+  fuji3513: "vault/luts/spectral-film/fuji_3513_print.cube",
+  kodakEktachrome: "vault/luts/spectral-film/kodak_ektachrome_100d.cube",
+  kodakDoubleX: "vault/luts/spectral-film/kodak_doublex_5222_bw.cube",
+};
+
 export const LOOK_IDS = [
   "docu-clean",
   "teal-amber",
@@ -16,6 +36,7 @@ export const LOOK_IDS = [
   "horror-cold",
   "neon-pop",
   "bleach-grit",
+  ...SPECTRAL_FILM_LOOK_IDS,
 ] as const;
 
 export type LookId = (typeof LOOK_IDS)[number];
@@ -142,7 +163,140 @@ export const LOOKS: Record<string, LookSpec> = {
       },
     },
   },
+  kodak2383: {
+    title: "Kodak 2383 Print",
+    tip: "Classic 35mm theatrical print stock with rich teal shadows, warm skin roll-off, and dense toe",
+    grade: {
+      basic: { contrast: 10, saturation: 6, blacks: -4, halation: 14, dither: 25, particles: 10 },
+      curves: {
+        luma: [
+          [0, 0.015],
+          [0.24, 0.2],
+          [0.76, 0.81],
+          [1, 0.985],
+        ],
+      },
+      wheels: {
+        mode: "log",
+        shadows: { rgb: [-0.14, 0.02, 0.16] },
+        midtones: { rgb: [0.04, 0.01, -0.02] },
+        highlights: { rgb: [0.1, 0.04, -0.08] },
+      },
+    },
+  },
+  kodakVision3_500t: {
+    title: "Kodak Vision3 500T",
+    tip: "Tungsten-balanced high-speed cinema negative with cool shadows, smooth halation, and fine grain",
+    grade: {
+      basic: { temp: -10, contrast: 6, shadow: 4, halation: 20, dither: 25, particles: 14 },
+      curves: {
+        luma: [
+          [0, 0.02],
+          [0.25, 0.23],
+          [0.75, 0.78],
+          [1, 0.97],
+        ],
+      },
+      wheels: {
+        mode: "log",
+        shadows: { rgb: [-0.12, 0.03, 0.14] },
+        highlights: { rgb: [0.08, 0.02, -0.05] },
+      },
+    },
+  },
+  kodakVision3_250d: {
+    title: "Kodak Vision3 250D",
+    tip: "Daylight-balanced 35mm cinema negative with natural foliage greens and warm golden highlights",
+    grade: {
+      basic: { temp: 6, contrast: 5, saturation: 4, halation: 12, dither: 25, particles: 10 },
+      curves: {
+        luma: [
+          [0, 0.01],
+          [0.25, 0.24],
+          [0.75, 0.79],
+          [1, 0.98],
+        ],
+      },
+      wheels: {
+        mode: "log",
+        midtones: { rgb: [0.03, 0.02, -0.03] },
+        highlights: { rgb: [0.09, 0.05, -0.06] },
+      },
+    },
+  },
+  fuji3513: {
+    title: "Fuji 3513 Print",
+    tip: "Fujifilm Eterna-CP 3513DI print stock with emerald-cyan shadows and delicate pastel highlights",
+    grade: {
+      basic: { temp: -4, tint: -6, contrast: 8, saturation: 4, halation: 10, dither: 25, particles: 9 },
+      curves: {
+        luma: [
+          [0, 0.015],
+          [0.25, 0.21],
+          [0.75, 0.8],
+          [1, 0.98],
+        ],
+      },
+      wheels: {
+        mode: "log",
+        shadows: { rgb: [-0.14, 0.08, 0.1] },
+        highlights: { rgb: [0.06, 0.03, -0.04] },
+      },
+    },
+  },
+  kodakEktachrome: {
+    title: "Kodak Ektachrome 100D",
+    tip: "Color reversal slide stock with crisp contrast, vivid blues/reds, and clean specular punch",
+    grade: {
+      basic: { contrast: 14, saturation: 18, blacks: -6, brilliance: 4, dither: 25, particles: 8 },
+      curves: {
+        luma: [
+          [0, 0],
+          [0.24, 0.18],
+          [0.76, 0.84],
+          [1, 1],
+        ],
+      },
+      wheels: {
+        mode: "log",
+        shadows: { rgb: [-0.08, -0.02, 0.14] },
+        highlights: { rgb: [0.05, 0.02, 0.04] },
+      },
+    },
+  },
+  kodakDoubleX: {
+    title: "Kodak Double-X 5222",
+    tip: "Classic 35mm black-and-white cinema negative with luminous silver midtones and rich charcoal blacks",
+    grade: {
+      basic: { contrast: 16, saturation: -100, blacks: -8, highlight: 6, clarity: 14, dither: 30, particles: 16 },
+      curves: {
+        luma: [
+          [0, 0.01],
+          [0.26, 0.2],
+          [0.74, 0.82],
+          [1, 0.99],
+        ],
+      },
+    },
+  },
 };
+
+export function spectralFilmLookWithLut(
+  id: SpectralFilmLookId,
+  lutUrl = `/${SPECTRAL_FILM_LUT_PATHS[id]}`,
+  amount = 85,
+): Grade {
+  const spec = LOOKS[id];
+  return {
+    look: id,
+    lut: {
+      url: lutUrl,
+      name: spec?.title ?? id,
+      amount,
+      enabled: true,
+    },
+  };
+}
 
 export function resolveGrade(grade?: Grade): Grade {
   if (!grade) return {};

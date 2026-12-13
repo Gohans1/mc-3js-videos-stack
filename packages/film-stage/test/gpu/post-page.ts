@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { DitherEffect } from "../../src/grade";
 import { createOutlineHighlight } from "../../src/highlight";
 import {
+  applyLightingRig,
   applySetLight,
   bakeSceneProbe,
   createAreaLight,
@@ -11,6 +12,7 @@ import {
   createLightingRig,
   createSkyEnvironment,
   DEFAULT_LIGHTS,
+  lightsAt,
 } from "../../src/lights";
 import { createParticleEmitter, createParticleField } from "../../src/particles";
 import {
@@ -1289,5 +1291,264 @@ Object.assign(window, {
     scene.clear();
 
     return { w: W, h: H, rgb, glErrors, toneAfterToneMapping };
+  },
+
+  testExposureAndAreaPractical() {
+    const renderer = sharedRenderer;
+    renderer.setSize(W, H, false);
+    const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
+    cam.position.set(0, 1.6, 3.6);
+    cam.lookAt(0, 0.7, -0.8);
+    cam.updateMatrixWorld();
+
+    const byToneMap: Record<
+      string,
+      { rgbLow: string; rgbMid: string; rgbHigh: string; glErrors: number[] }
+    > = {};
+    for (const toneMapping of ["agx", "neutral", "aces"] as const) {
+      const { scene, disposeScene } = buildTestScene(false);
+      const pipeline = createPostPipeline(renderer, scene, cam, {
+        profile: "cinematic",
+        toneMapping,
+        bloom: false,
+        ao: false,
+        draft: true,
+      });
+      pipeline.setExposure(0.45);
+      pipeline.render(cam);
+      const rgbLow = readRgb(renderer, W, H);
+      pipeline.setExposure(1.0);
+      pipeline.render(cam);
+      const rgbMid = readRgb(renderer, W, H);
+      pipeline.setExposure(2.2);
+      pipeline.render(cam);
+      const rgbHigh = readRgb(renderer, W, H);
+      const glErrors = drainGlErrors(renderer);
+      pipeline.setExposure(1.0);
+      pipeline.dispose();
+      disposeScene();
+      byToneMap[toneMapping] = { rgbLow, rgbMid, rgbHigh, glErrors };
+    }
+
+    const bloomScene = new THREE.Scene();
+    bloomScene.background = new THREE.Color(0x000000);
+    const ortho = new THREE.OrthographicCamera(-2, 2, 1.125, -1.125, 0.1, 10);
+    ortho.position.set(0, 0, 5);
+    ortho.lookAt(0, 0, 0);
+    ortho.updateMatrixWorld();
+    const cardGeo = new THREE.PlaneGeometry(0.9, 0.9);
+    const cardMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(3.2, 3.2, 3.2),
+      toneMapped: false,
+    });
+    bloomScene.add(new THREE.Mesh(cardGeo, cardMat));
+    const bloomPipe = createPostPipeline(renderer, bloomScene, ortho, {
+      profile: "cinematic",
+      bloom: { intensity: 0.9, luminanceThreshold: 2.5, luminanceSmoothing: 0.1, mipmapBlur: true },
+      ao: false,
+      vignette: false,
+      draft: true,
+    });
+    bloomPipe.setExposure(1.0);
+    bloomPipe.render(ortho);
+    const rgbBloomMid = readRgb(renderer, W, H);
+    bloomPipe.setExposure(0.5);
+    bloomPipe.render(ortho);
+    const rgbBloomStoppedDown = readRgb(renderer, W, H);
+    const bloomGlErrors = drainGlErrors(renderer);
+    bloomPipe.setExposure(1.0);
+    bloomPipe.dispose();
+    cardGeo.dispose();
+    cardMat.dispose();
+    bloomScene.clear();
+
+    const areaScene = new THREE.Scene();
+    areaScene.background = new THREE.Color(0x000000);
+    const floorGeo = new THREE.PlaneGeometry(8, 8);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xbcbcbc, roughness: 0.75 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    areaScene.add(floor);
+    const rig = createLightingRig(areaScene);
+    const areaCam = new THREE.PerspectiveCamera(45, W / H, 0.1, 30);
+    areaCam.position.set(0, 2.2, 3.4);
+    areaCam.lookAt(0, 0, 0);
+    areaCam.updateMatrixWorld();
+    const areaPipe = createPostPipeline(renderer, areaScene, areaCam, {
+      profile: "cinematic",
+      bloom: false,
+      ao: false,
+      draft: true,
+    });
+    const darkSample = lightsAt(
+      [
+        {
+          t: 0,
+          key: { enabled: false },
+          fill: { enabled: false },
+          rim: { enabled: false },
+          world: { ambientIntensity: 0 },
+          practicals: [],
+        },
+      ],
+      0,
+    );
+    applyLightingRig(rig, darkSample, 0, { setExposure: areaPipe.setExposure });
+    areaPipe.render(areaCam);
+    const rgbAreaOff = readRgb(renderer, W, H);
+
+    const litSample = lightsAt(
+      [
+        {
+          t: 0,
+          key: { enabled: false },
+          fill: { enabled: false },
+          rim: { enabled: false },
+          world: { ambientIntensity: 0 },
+          practicals: [
+            {
+              id: "ceil-panel",
+              name: "Ceiling Panel",
+              kind: "area",
+              at: [0, 2.5, 0],
+              target: [0, 0, 0],
+              color: "#fff5e4",
+              intensity: 6,
+              width: 2.4,
+              height: 1.6,
+            },
+          ],
+        },
+      ],
+      0,
+    );
+    applyLightingRig(rig, litSample, 0, { setExposure: areaPipe.setExposure });
+    areaPipe.render(areaCam);
+    const rgbAreaOn = readRgb(renderer, W, H);
+    const areaGlErrors = drainGlErrors(renderer);
+
+    areaPipe.setExposure(1.0);
+    areaPipe.dispose();
+    rig.dispose();
+    floorGeo.dispose();
+    floorMat.dispose();
+    areaScene.clear();
+
+    return {
+      w: W,
+      h: H,
+      byToneMap,
+      rgbBloomMid,
+      rgbBloomStoppedDown,
+      bloomGlErrors,
+      rgbAreaOff,
+      rgbAreaOn,
+      areaGlErrors,
+    };
+  },
+
+  testPhotorealProfileAndAgxPunchy() {
+    const renderer = sharedRenderer;
+    renderer.setSize(W, H, false);
+    const { scene, disposeScene } = buildTestScene(false);
+    const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
+    cam.position.set(0, 1.6, 3.6);
+    cam.lookAt(0, 0.7, -0.8);
+    cam.updateMatrixWorld();
+
+    const basePipe = createPostPipeline(renderer, scene, cam, {
+      profile: "photoreal",
+      draft: true,
+    });
+    const aoInternal = basePipe.ao as unknown as {
+      autoDetectTransparency?: boolean;
+      configuration?: { transparencyAware?: boolean };
+    };
+    const autoDetectTransparency = aoInternal?.autoDetectTransparency;
+    const transparencyAware = aoInternal?.configuration?.transparencyAware;
+    const bloomBlendIsAdd = basePipe.bloom?.blendMode.blendFunction === BlendFunction.ADD;
+    basePipe.render(cam);
+    const rgbBase = readRgb(renderer, W, H);
+    const baseGlErrors = drainGlErrors(renderer);
+    basePipe.dispose();
+
+    const punchyPipe = createPostPipeline(renderer, scene, cam, {
+      profile: "photoreal",
+      agxLook: "punchy",
+      draft: true,
+    });
+    punchyPipe.render(cam);
+    const rgbPunchy = readRgb(renderer, W, H);
+    const punchyGlErrors = drainGlErrors(renderer);
+    punchyPipe.dispose();
+    disposeScene();
+
+    const wallScene = new THREE.Scene();
+    wallScene.background = new THREE.Color(0x000000);
+    const ortho = new THREE.OrthographicCamera(-2, 2, 1.125, -1.125, 0.1, 10);
+    ortho.position.set(0, 0, 5);
+    ortho.lookAt(0, 0, 0);
+    ortho.updateMatrixWorld();
+    const cardGeo = new THREE.PlaneGeometry(0.9, 0.9);
+    const wallMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.8, 1.8, 1.8),
+      toneMapped: false,
+    });
+    const wallMesh = new THREE.Mesh(cardGeo, wallMat);
+    wallScene.add(wallMesh);
+    const wallPipe = createPostPipeline(renderer, wallScene, ortho, {
+      profile: "photoreal",
+      ao: false,
+      draft: true,
+    });
+    wallPipe.render(ortho);
+    const rgbDiffuseWall = readRgb(renderer, W, H);
+    wallMat.color.setRGB(5.0, 5.0, 5.0);
+    wallPipe.render(ortho);
+    const rgbHdrEmitter = readRgb(renderer, W, H);
+    wallPipe.adjust(0, { basic: { contrast: 30, saturation: -100 } }, 0.5, false);
+    wallPipe.setFalseColor(true);
+    wallPipe.render(ortho);
+    const rgbFalseColor = readRgb(renderer, W, H);
+    wallPipe.setFalseColor(false);
+    wallPipe.adjust(0, {}, 0.5, true);
+    wallPipe.render(ortho);
+    const rgbAfterFalseColorOff = readRgb(renderer, W, H);
+    wallMat.color.setRGB(0.22, 0.22, 0.22);
+    wallPipe.setFalseColor(true);
+    wallPipe.render(ortho);
+    const rgbFalseColorSecond = readRgb(renderer, W, H);
+    const screenPassCountOn = wallPipe.composer.passes.filter((p) => p.renderToScreen).length;
+    wallMat.color.setRGB(5.0, 5.0, 5.0);
+    wallPipe.setFalseColor(false);
+    wallPipe.render(ortho);
+    const rgbAfterSecondOff = readRgb(renderer, W, H);
+    const screenPassCountOff = wallPipe.composer.passes.filter((p) => p.renderToScreen).length;
+    const wallGlErrors = drainGlErrors(renderer);
+    wallPipe.dispose();
+    cardGeo.dispose();
+    wallMat.dispose();
+    wallScene.clear();
+
+    return {
+      w: W,
+      h: H,
+      autoDetectTransparency,
+      transparencyAware,
+      bloomBlendIsAdd,
+      rgbBase,
+      rgbPunchy,
+      baseGlErrors,
+      punchyGlErrors,
+      rgbDiffuseWall,
+      rgbHdrEmitter,
+      rgbFalseColor,
+      rgbAfterFalseColorOff,
+      rgbFalseColorSecond,
+      rgbAfterSecondOff,
+      screenPassCountOn,
+      screenPassCountOff,
+      wallGlErrors,
+    };
   },
 });
