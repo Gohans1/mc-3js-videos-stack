@@ -12,6 +12,8 @@
     "noEmit": true,
     "paths": {
       "film-kit/*": ["./packages/film-kit/src/*"],
+      "film-physics/*": ["./packages/film-physics/src/*"],
+      "film-props/*": ["./packages/film-props/src/*"],
       "film-stage/*": ["./packages/film-stage/src/*"],
       "real-actor/*": ["./packages/real-actor/src/*"],
       "mc-actor/*": ["./packages/mc-actor/src/*"],

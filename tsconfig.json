@@ -13,7 +13,10 @@
     "paths": {
       "@/*": ["./packages/live-studio/app/*"],
       "film-kit/*": ["./packages/film-kit/src/*"],
+      "film-physics/*": ["./packages/film-physics/src/*"],
+      "film-props/*": ["./packages/film-props/src/*"],
       "film-stage/*": ["./packages/film-stage/src/*"],
+      "real-actor/*": ["./packages/real-actor/src/*"],
       "mc-actor/*": ["./packages/mc-actor/src/*"],
       "mc-assets/*": ["./packages/mc-assets/src/*"],
       "live-studio/edit": ["./packages/live-studio/src/edit.ts"],
@@ -25,6 +28,8 @@
   "include": [
     "packages/live-studio/app/*.d.ts",
     "packages/film-kit/src",
+    "packages/film-physics/src",
+    "packages/film-props/src",
     "packages/film-stage/src",
     "packages/mc-actor/src",
     "packages/mc-assets/src",

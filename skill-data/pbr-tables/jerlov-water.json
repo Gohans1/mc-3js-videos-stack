@@ -1,0 +1,1217 @@
+{
+  "source": "https://github.com/tishibashi-cpu/jerlov",
+  "license": "Apache-2.0",
+  "jerlov_version": "1.43.7",
+  "illuminant": "D65",
+  "wavelengths_rgb_nm": [
+    450,
+    550,
+    650
+  ],
+  "types": {
+    "I": {
+      "type": "I",
+      "category": "oceanic",
+      "kd_jerlov1976_rgb_per_m": [
+        0.019,
+        0.063,
+        0.36
+      ],
+      "nearest_petzold_station": "AUTEC 8",
+      "henyey_greenstein_g": 0.8224,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.31863,
+            0.054474,
+            0.010288
+          ],
+          "sigmaS": [
+            0.00075,
+            0.00174,
+            0.004021
+          ],
+          "sigmaT": [
+            0.31938,
+            0.056214,
+            0.014309
+          ],
+          "albedo": [
+            0.002348,
+            0.030951,
+            0.281026
+          ],
+          "max_relative_error_t": [
+            0.0081,
+            0.0006,
+            0.0006
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.34786,
+            0.055475,
+            0.011419
+          ],
+          "sigmaS": [
+            0.000305,
+            0.001735,
+            0.003986
+          ],
+          "sigmaT": [
+            0.348165,
+            0.05721,
+            0.015405
+          ],
+          "albedo": [
+            0.000875,
+            0.03032,
+            0.258739
+          ],
+          "max_relative_error_t": [
+            0.1297,
+            0.0019,
+            0.0026
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.175254,
+            0.06506,
+            0.019657
+          ],
+          "sigmaS": [
+            0.001673,
+            0.001749,
+            0.003757
+          ],
+          "sigmaT": [
+            0.176926,
+            0.066808,
+            0.023414
+          ],
+          "albedo": [
+            0.009453,
+            0.026173,
+            0.160465
+          ],
+          "max_relative_error_t": [
+            0.0945,
+            0.0142,
+            0.001
+          ]
+        }
+      }
+    },
+    "IA": {
+      "type": "IA",
+      "category": "oceanic",
+      "kd_jerlov1976_rgb_per_m": [
+        0.026,
+        0.067,
+        0.37
+      ],
+      "nearest_petzold_station": "AUTEC 8",
+      "henyey_greenstein_g": 0.8224,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.318193,
+            0.05491,
+            0.014618
+          ],
+          "sigmaS": [
+            0.002131,
+            0.003605,
+            0.006574
+          ],
+          "sigmaT": [
+            0.320324,
+            0.058515,
+            0.021192
+          ],
+          "albedo": [
+            0.006653,
+            0.061611,
+            0.310213
+          ],
+          "max_relative_error_t": [
+            0.0079,
+            0.0006,
+            0.0005
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.346839,
+            0.055912,
+            0.015692
+          ],
+          "sigmaS": [
+            0.001473,
+            0.003601,
+            0.006527
+          ],
+          "sigmaT": [
+            0.348313,
+            0.059513,
+            0.022219
+          ],
+          "albedo": [
+            0.004229,
+            0.060504,
+            0.293744
+          ],
+          "max_relative_error_t": [
+            0.1253,
+            0.0019,
+            0.0024
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.17579,
+            0.065541,
+            0.023544
+          ],
+          "sigmaS": [
+            0.003416,
+            0.003619,
+            0.006219
+          ],
+          "sigmaT": [
+            0.179205,
+            0.069159,
+            0.029764
+          ],
+          "albedo": [
+            0.019061,
+            0.052325,
+            0.208955
+          ],
+          "max_relative_error_t": [
+            0.0928,
+            0.014,
+            0.0009
+          ]
+        }
+      }
+    },
+    "IB": {
+      "type": "IB",
+      "category": "oceanic",
+      "kd_jerlov1976_rgb_per_m": [
+        0.036,
+        0.072,
+        0.375
+      ],
+      "nearest_petzold_station": "AUTEC 9",
+      "henyey_greenstein_g": 0.8433,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.318483,
+            0.054949,
+            0.016166
+          ],
+          "sigmaS": [
+            0.043904,
+            0.054171,
+            0.069176
+          ],
+          "sigmaT": [
+            0.362387,
+            0.109121,
+            0.085342
+          ],
+          "albedo": [
+            0.121152,
+            0.496435,
+            0.810571
+          ],
+          "max_relative_error_t": [
+            0.007,
+            0.0006,
+            0.0004
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.347157,
+            0.055954,
+            0.01722
+          ],
+          "sigmaS": [
+            0.039535,
+            0.054168,
+            0.068924
+          ],
+          "sigmaT": [
+            0.386692,
+            0.110122,
+            0.086144
+          ],
+          "albedo": [
+            0.102239,
+            0.49189,
+            0.8001
+          ],
+          "max_relative_error_t": [
+            0.1052,
+            0.0019,
+            0.0019
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.176118,
+            0.065609,
+            0.024924
+          ],
+          "sigmaS": [
+            0.051802,
+            0.054231,
+            0.067276
+          ],
+          "sigmaT": [
+            0.22792,
+            0.11984,
+            0.0922
+          ],
+          "albedo": [
+            0.227283,
+            0.452525,
+            0.729673
+          ],
+          "max_relative_error_t": [
+            0.0864,
+            0.013,
+            0.001
+          ]
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.326912,
+            0.058202,
+            0.034816
+          ],
+          "sigmaS": [
+            0.110097,
+            0.122846,
+            0.13531
+          ],
+          "sigmaT": [
+            0.437008,
+            0.181047,
+            0.170126
+          ],
+          "albedo": [
+            0.251932,
+            0.678528,
+            0.795352
+          ],
+          "max_relative_error_t": [
+            0.0643,
+            0.0028,
+            0.0014
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.17224,
+            0.068138,
+            0.040799
+          ],
+          "sigmaS": [
+            0.120183,
+            0.122861,
+            0.133817
+          ],
+          "sigmaT": [
+            0.292423,
+            0.190999,
+            0.174616
+          ],
+          "albedo": [
+            0.41099,
+            0.643255,
+            0.766352
+          ],
+          "max_relative_error_t": [
+            0.0869,
+            0.0098,
+            0.001
+          ]
+        }
+      }
+    },
+    "II": {
+      "type": "II",
+      "category": "oceanic",
+      "kd_jerlov1976_rgb_per_m": [
+        0.068,
+        0.089,
+        0.4
+      ],
+      "nearest_petzold_station": "HAOCE 5",
+      "henyey_greenstein_g": 0.9366,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.318646,
+            0.054857,
+            0.016878
+          ],
+          "sigmaS": [
+            0.260709,
+            0.364579,
+            0.516505
+          ],
+          "sigmaT": [
+            0.579356,
+            0.419436,
+            0.533382
+          ],
+          "albedo": [
+            0.449999,
+            0.869212,
+            0.968357
+          ],
+          "max_relative_error_t": [
+            0.0001,
+            0.0009,
+            0.0003
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.347406,
+            0.05586,
+            0.017921
+          ],
+          "sigmaS": [
+            0.231904,
+            0.365321,
+            0.514875
+          ],
+          "sigmaT": [
+            0.57931,
+            0.421181,
+            0.532796
+          ],
+          "albedo": [
+            0.40031,
+            0.867373,
+            0.966364
+          ],
+          "max_relative_error_t": [
+            0.0003,
+            0.0041,
+            0.0013
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.176237,
+            0.065529,
+            0.025546
+          ],
+          "sigmaS": [
+            0.327511,
+            0.365277,
+            0.490416
+          ],
+          "sigmaT": [
+            0.503748,
+            0.430807,
+            0.515962
+          ],
+          "albedo": [
+            0.650149,
+            0.847891,
+            0.950489
+          ],
+          "max_relative_error_t": [
+            0.0607,
+            0.0008,
+            0.0202
+          ]
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.325936,
+            0.06567,
+            0.057181
+          ],
+          "sigmaS": [
+            0.158168,
+            0.177469,
+            0.196636
+          ],
+          "sigmaT": [
+            0.484104,
+            0.243139,
+            0.253817
+          ],
+          "albedo": [
+            0.326723,
+            0.729908,
+            0.774716
+          ],
+          "max_relative_error_t": [
+            0.0468,
+            0.0031,
+            0.0008
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.178557,
+            0.07574,
+            0.06142
+          ],
+          "sigmaS": [
+            0.172828,
+            0.177492,
+            0.194097
+          ],
+          "sigmaT": [
+            0.351385,
+            0.253232,
+            0.255517
+          ],
+          "albedo": [
+            0.491847,
+            0.700907,
+            0.759626
+          ],
+          "max_relative_error_t": [
+            0.0824,
+            0.0081,
+            0.0019
+          ]
+        }
+      }
+    },
+    "III": {
+      "type": "III",
+      "category": "oceanic",
+      "kd_jerlov1976_rgb_per_m": [
+        0.135,
+        0.12,
+        0.445
+      ],
+      "nearest_petzold_station": "NUC 2240",
+      "henyey_greenstein_g": 0.9198,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.318595,
+            0.057488,
+            0.032477
+          ],
+          "sigmaS": [
+            0.724785,
+            1.000904,
+            1.42373
+          ],
+          "sigmaT": [
+            1.04338,
+            1.058392,
+            1.456206
+          ],
+          "albedo": [
+            0.694651,
+            0.945684,
+            0.977698
+          ],
+          "max_relative_error_t": [
+            0.0024,
+            0.0022,
+            0.0059
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.345703,
+            0.058506,
+            0.033325
+          ],
+          "sigmaS": [
+            0.694329,
+            1.002564,
+            1.45233
+          ],
+          "sigmaT": [
+            1.040031,
+            1.06107,
+            1.485655
+          ],
+          "albedo": [
+            0.667603,
+            0.944861,
+            0.977569
+          ],
+          "max_relative_error_t": [
+            0.0051,
+            0.004,
+            0.1652
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.179266,
+            0.068338,
+            0.039573
+          ],
+          "sigmaS": [
+            0.873689,
+            0.992088,
+            1.306383
+          ],
+          "sigmaT": [
+            1.052955,
+            1.060426,
+            1.345956
+          ],
+          "albedo": [
+            0.829749,
+            0.935556,
+            0.970598
+          ],
+          "max_relative_error_t": [
+            0.0251,
+            0.0188,
+            0.1637
+          ]
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.325745,
+            0.082554,
+            0.108062
+          ],
+          "sigmaS": [
+            0.264765,
+            0.288009,
+            0.310845
+          ],
+          "sigmaT": [
+            0.590509,
+            0.370563,
+            0.418907
+          ],
+          "albedo": [
+            0.448367,
+            0.77722,
+            0.742038
+          ],
+          "max_relative_error_t": [
+            0.0228,
+            0.0038,
+            0.0001
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.192002,
+            0.093005,
+            0.107816
+          ],
+          "sigmaS": [
+            0.28125,
+            0.287956,
+            0.307242
+          ],
+          "sigmaT": [
+            0.473252,
+            0.380961,
+            0.415058
+          ],
+          "albedo": [
+            0.594292,
+            0.755868,
+            0.740239
+          ],
+          "max_relative_error_t": [
+            0.0817,
+            0.0052,
+            0.005
+          ]
+        }
+      }
+    },
+    "1C": {
+      "type": "1C",
+      "category": "coastal",
+      "kd_jerlov1976_rgb_per_m": [
+        0.25,
+        0.12,
+        0.45
+      ],
+      "nearest_petzold_station": "HAOCE 5",
+      "henyey_greenstein_g": 0.9366,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "sigmaA": [
+            0.322876,
+            0.068636,
+            0.105879
+          ],
+          "sigmaS": [
+            0.264319,
+            0.372684,
+            0.52769
+          ],
+          "sigmaT": [
+            0.587195,
+            0.44132,
+            0.63357
+          ],
+          "albedo": [
+            0.450139,
+            0.844475,
+            0.832885
+          ],
+          "max_relative_error_t": [
+            0.0018,
+            0.0016,
+            0.0007
+          ]
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.344859,
+            0.070094,
+            0.10534
+          ],
+          "sigmaS": [
+            0.238176,
+            0.374189,
+            0.527191
+          ],
+          "sigmaT": [
+            0.583036,
+            0.444284,
+            0.632531
+          ],
+          "albedo": [
+            0.408511,
+            0.84223,
+            0.833463
+          ],
+          "max_relative_error_t": [
+            0.0119,
+            0.0066,
+            0.0015
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.192883,
+            0.0811,
+            0.102961
+          ],
+          "sigmaS": [
+            0.326559,
+            0.373379,
+            0.491975
+          ],
+          "sigmaT": [
+            0.519442,
+            0.454479,
+            0.594936
+          ],
+          "albedo": [
+            0.628672,
+            0.821555,
+            0.826937
+          ],
+          "max_relative_error_t": [
+            0.0648,
+            0.003,
+            0.0531
+          ]
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.326165,
+            0.094123,
+            0.146215
+          ],
+          "sigmaS": [
+            0.398838,
+            0.428687,
+            0.457774
+          ],
+          "sigmaT": [
+            0.725003,
+            0.522809,
+            0.603989
+          ],
+          "albedo": [
+            0.550119,
+            0.819968,
+            0.757918
+          ],
+          "max_relative_error_t": [
+            0.0074,
+            0.0045,
+            0.0005
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.201026,
+            0.104912,
+            0.141771
+          ],
+          "sigmaS": [
+            0.419011,
+            0.428504,
+            0.452473
+          ],
+          "sigmaT": [
+            0.620037,
+            0.533416,
+            0.594244
+          ],
+          "albedo": [
+            0.675784,
+            0.803321,
+            0.761426
+          ],
+          "max_relative_error_t": [
+            0.0818,
+            0.0027,
+            0.0109
+          ]
+        }
+      }
+    },
+    "3C": {
+      "type": "3C",
+      "category": "coastal",
+      "kd_jerlov1976_rgb_per_m": [
+        0.39,
+        0.19,
+        0.46
+      ],
+      "nearest_petzold_station": "NUC 2240",
+      "henyey_greenstein_g": 0.9198,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "error": "a of Jerlov 3C has a gap (NaN) at 651-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "error": "a of Jerlov 3C has a gap (NaN) at 651-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "error": "a of Jerlov 3C has a gap (NaN) at 651-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.335111,
+            0.124148,
+            0.199858
+          ],
+          "sigmaS": [
+            0.605251,
+            0.646868,
+            0.690242
+          ],
+          "sigmaT": [
+            0.940362,
+            0.771016,
+            0.8901
+          ],
+          "albedo": [
+            0.643636,
+            0.838981,
+            0.775466
+          ],
+          "max_relative_error_t": [
+            0.0109,
+            0.005,
+            0.0004
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.223868,
+            0.134905,
+            0.191251
+          ],
+          "sigmaS": [
+            0.631892,
+            0.646312,
+            0.68124
+          ],
+          "sigmaT": [
+            0.855761,
+            0.781217,
+            0.872491
+          ],
+          "albedo": [
+            0.738398,
+            0.827315,
+            0.780798
+          ],
+          "max_relative_error_t": [
+            0.0793,
+            0.0006,
+            0.0184
+          ]
+        }
+      }
+    },
+    "5C": {
+      "type": "5C",
+      "category": "coastal",
+      "kd_jerlov1976_rgb_per_m": [
+        0.56,
+        0.3,
+        0.54
+      ],
+      "nearest_petzold_station": "NUC 2200",
+      "henyey_greenstein_g": 0.9157,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "error": "a of Jerlov 5C has a gap (NaN) at 576-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "error": "a of Jerlov 5C has a gap (NaN) at 576-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "error": "a of Jerlov 5C has a gap (NaN) at 576-700 nm, inside the 360-700 nm where the colour is formed; no colour can be made across it"
+        }
+      },
+      "williamson2022": {
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "sigmaA": [
+            0.339422,
+            0.155921,
+            0.321328
+          ],
+          "sigmaS": [
+            1.127999,
+            1.198912,
+            1.280683
+          ],
+          "sigmaT": [
+            1.467421,
+            1.354832,
+            1.602012
+          ],
+          "albedo": [
+            0.768695,
+            0.884915,
+            0.799422
+          ],
+          "max_relative_error_t": [
+            0.0306,
+            0.0077,
+            0.0099
+          ]
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.246325,
+            0.167703,
+            0.290686
+          ],
+          "sigmaS": [
+            1.168865,
+            1.196515,
+            1.25482
+          ],
+          "sigmaT": [
+            1.41519,
+            1.364218,
+            1.545505
+          ],
+          "albedo": [
+            0.825942,
+            0.87707,
+            0.811916
+          ],
+          "max_relative_error_t": [
+            0.0783,
+            0.0035,
+            0.0778
+          ]
+        }
+      }
+    },
+    "7C": {
+      "type": "7C",
+      "category": "coastal",
+      "kd_jerlov1976_rgb_per_m": [
+        0.89,
+        0.46,
+        0.63
+      ],
+      "nearest_petzold_station": "NUC 2040",
+      "henyey_greenstein_g": 0.9116,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "error": "through c, the blue channel of linear_srgb falls to zero or below within 2 m: the light left after that lies outside the space's gamut. Through a and c, every channel stays positive only up to about 1.88 m. Narrow distance_range_m, or use a wider space"
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "error": "through c, the blue channel of linear_srgb falls to zero or below within 5 m: the light left after that lies outside the space's gamut. Through a and c, every channel stays positive only up to about 1.88 m. Narrow distance_range_m, or use a wider space"
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.272174,
+            0.214496,
+            0.460844
+          ],
+          "sigmaS": [
+            2.026991,
+            2.282197,
+            2.555302
+          ],
+          "sigmaT": [
+            2.299166,
+            2.496693,
+            3.016146
+          ],
+          "albedo": [
+            0.88162,
+            0.914088,
+            0.847208
+          ],
+          "max_relative_error_t": [
+            0.0627,
+            0.2124,
+            3.2652
+          ]
+        }
+      }
+    },
+    "9C": {
+      "type": "9C",
+      "category": "coastal",
+      "kd_jerlov1976_rgb_per_m": [
+        1.6,
+        0.63,
+        0.76
+      ],
+      "nearest_petzold_station": "NUC 2040",
+      "henyey_greenstein_g": 0.9116,
+      "solonenko2015": {
+        "linear_srgb_2m": {
+          "distance_range_m": [
+            0.2,
+            2.0
+          ],
+          "error": "through c, the blue channel of linear_srgb falls to zero or below within 2 m: the light left after that lies outside the space's gamut. Through a and c, every channel stays positive only up to about 1.28 m. Narrow distance_range_m, or use a wider space"
+        },
+        "linear_srgb_5m": {
+          "distance_range_m": [
+            0.5,
+            5.0
+          ],
+          "error": "through c, the blue channel of linear_srgb falls to zero or below within 5 m: the light left after that lies outside the space's gamut. Through a and c, every channel stays positive only up to about 1.28 m. Narrow distance_range_m, or use a wider space"
+        },
+        "acescg_10m": {
+          "distance_range_m": [
+            0.5,
+            10.0
+          ],
+          "sigmaA": [
+            0.372794,
+            0.36991,
+            0.757338
+          ],
+          "sigmaS": [
+            2.623574,
+            2.96821,
+            3.000582
+          ],
+          "sigmaT": [
+            2.996368,
+            3.33812,
+            3.75792
+          ],
+          "albedo": [
+            0.875585,
+            0.889186,
+            0.798469
+          ],
+          "max_relative_error_t": [
+            0.1936,
+            0.3306,
+            10.5527
+          ]
+        }
+      }
+    }
+  }
+}

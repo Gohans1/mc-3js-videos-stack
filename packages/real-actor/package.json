@@ -11,7 +11,16 @@
     "./face": "./src/face.ts",
     "./perform": "./src/perform.ts",
     "./dance-outro": "./src/dance-outro.ts",
-    "./clip-facts": "./src/clip-facts.ts"
+    "./clip-facts": "./src/clip-facts.ts",
+    "./blend": "./src/blend.ts",
+    "./ik": "./src/ik.ts",
+    "./wardrobe": "./src/wardrobe.ts",
+    "./expressions": "./src/expressions.ts",
+    "./clips": "./src/clips.ts",
+    "./skin": "./src/skin.ts",
+    "./eyes": "./src/eyes.ts",
+    "./hair": "./src/hair.ts",
+    "./actor-fx": "./src/actor-fx.ts"
   },
   "scripts": {
     "test": "bun test"

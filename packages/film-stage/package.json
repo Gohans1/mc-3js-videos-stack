@@ -2,7 +2,7 @@
   "name": "film-stage",
   "version": "0.1.0",
   "private": true,
-  "description": "three.js parts of a film's stage that any film shares: keyed camera with named eases and impact shake (camera); lighting rigs, IBL environments, probes, and area lights (lights); downloaded models, HDRI skies with their sun (hdri-sun), PBR surfaces from surface.json and metre UVs (assets); procedural skies, studio backdrops, clouds, stars, and sun/moon discs (sky); water, wet reflections, haze, physical materials, X-ray, beams, caustics, and flames (surfaces); atmospheric particle fields and ballistic emitters (particles); lookdev renderer, post-processing profiles, and screen effects (post); non-destructive outline and emissive highlights (highlight); flickering lamps (flicker); fades (fade); camera shot animations (animate); WebGL cut shaders (transitions); optical lens effects and beat accents (velocity); colour grading and TPDF dither (grade); titles and callouts (titles)",
+  "description": "three.js parts of a film's stage that any film shares: keyed camera with named eases and impact shake (camera); lighting rigs, IBL environments, box probes, and area lights (lights); cascaded/Vogel/PCSS shadows (shadows); ephemeris day-night cycle and storm lightning (day-night); downloaded models, HDRI skies with their sun (hdri-sun), PBR surfaces from surface.json and metre UVs (assets); procedural skies, studio backdrops, clouds, stars, and sun/moon discs (sky); water, wet reflections, haze, physical materials, X-ray, beams, caustics, flames, rain glass, and interior windows (surfaces); GPU FFT ocean (water-fft); volumetric fire, explosions, arcs, and underwater godrays (volumetric-fx); grass fields and instanced forests (grass); decals, impact VFX, and mesh fracture (decals); OpenVDB volumetric clouds/smoke (vdb); atmospheric particle fields and ballistic emitters (particles); stackable shader hooks (material-hooks) and calibrated PBR/Jerlov tables (pbr-presets); lookdev renderer, post-processing profiles, cinema optics/halation/AgX-CDL/contact-shadows, and screen effects (post, post-optics); non-destructive outline and emissive highlights (highlight); flickering lamps (flicker); fades (fade); camera shot animations (animate); WebGL cut shaders and cinema transitions (transitions, transition-extension); optical lens effects and beat accents (velocity); colour grading, Brown-Conrady lens distortion, and TPDF dither (grade); spectral film looks and log2 shaper LUTs (looks, lut); cinema bokeh DoF (dof); titles and callouts (titles)",
   "type": "module",
   "exports": {
     "./openfilm": "./src/openfilm.ts",
@@ -13,14 +13,24 @@
     "./camera-meta": "./src/camera-meta.ts",
     "./lights": "./src/lights.ts",
     "./lights-meta": "./src/lights-meta.ts",
+    "./lighting-craft": "./src/lighting-craft.ts",
+    "./gobo": "./src/gobo.ts",
     "./bounce": "./src/bounce.ts",
+    "./shadows": "./src/shadows.ts",
+    "./day-night": "./src/day-night.ts",
     "./assets": "./src/assets.ts",
     "./hdri-sun": "./src/hdri-sun.ts",
     "./sky": "./src/sky.ts",
     "./surfaces": "./src/surfaces.ts",
+    "./water-fft": "./src/water-fft.ts",
+    "./volumetric-fx": "./src/volumetric-fx.ts",
+    "./grass": "./src/grass.ts",
+    "./decals": "./src/decals.ts",
+    "./vdb": "./src/vdb.ts",
     "./particles": "./src/particles.ts",
     "./post": "./src/post.ts",
     "./post-meta": "./src/post-meta.ts",
+    "./post-optics": "./src/post-optics.ts",
     "./highlight": "./src/highlight.ts",
     "./flicker": "./src/flicker.ts",
     "./fade": "./src/fade.ts",
@@ -42,12 +52,23 @@
     "./looks": "./src/looks.ts",
     "./dof": "./src/dof.ts",
     "./lut": "./src/lut.ts",
-    "./tone": "./src/tone.ts"
+    "./tone": "./src/tone.ts",
+    "./set-kit": "./src/set-kit.ts",
+    "./canvas": "./src/canvas.ts",
+    "./vehicle-rig": "./src/vehicle-rig.ts",
+    "./orbit": "./src/orbit.ts",
+    "./eyelids": "./src/eyelids.ts",
+    "./shaders": "./src/shaders.ts",
+    "./material-hooks": "./src/material-hooks.ts",
+    "./pbr-presets": "./src/pbr-presets.ts",
+    "./annotations": "./src/annotations.ts"
   },
   "scripts": {
     "test": "bun test"
   },
   "dependencies": {
+    "@abeall/fracture": "catalog:",
+    "@dgreenheck/ez-tree": "catalog:",
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource-variable/funnel-display": "5.3.0",
@@ -63,16 +84,21 @@
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@fontsource-variable/source-serif-4": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.0",
+    "@three.ez/instanced-mesh": "catalog:",
     "bezier-easing": "catalog:",
     "film-kit": "workspace:*",
     "gl-transitions": "3.1.0",
     "html-to-image": "1.11.13",
     "n8ao": "catalog:",
     "postprocessing": "catalog:",
-    "three-good-godrays": "catalog:"
+    "three-fenestra": "catalog:",
+    "three-good-godrays": "catalog:",
+    "three-mesh-bvh": "catalog:",
+    "three-vdb-loader": "catalog:"
   },
   "devDependencies": {
-    "@types/three": "catalog:"
+    "@types/three": "catalog:",
+    "webgl-lint": "catalog:"
   },
   "peerDependencies": {
     "three": "catalog:"

@@ -8,6 +8,7 @@
     "collab": "bun node_modules/live-studio/collab.mjs",
     "help": "bun node_modules/live-studio/help.mjs",
     "skills": "bun ../../packages/live-studio/skills.mjs",
+    "shader": "bun ../../scripts/shader.ts",
     "find": "bun ../../scripts/find.ts",
     "real-asset": "bun ../../scripts/real-asset.ts",
     "real-cast": "bun ../../scripts/real-cast.ts",
@@ -56,6 +57,7 @@
     "eval:find": "bun node_modules/live-studio/wrong-place.mjs eval:find",
     "eval:lessons": "bun node_modules/live-studio/wrong-place.mjs eval:lessons",
     "eval:load": "bun node_modules/live-studio/wrong-place.mjs eval:load",
+    "eval:shelf": "bun node_modules/live-studio/wrong-place.mjs eval:shelf",
     "test": "bun node_modules/live-studio/wrong-place.mjs test",
     "test:parallel": "bun node_modules/live-studio/wrong-place.mjs test:parallel",
     "ci": "bun node_modules/live-studio/wrong-place.mjs ci",
@@ -64,12 +66,12 @@
     "doctor": "bun node_modules/live-studio/wrong-place.mjs doctor",
     "verify": "bun node_modules/live-studio/wrong-place.mjs verify",
     "lint": "bun node_modules/live-studio/wrong-place.mjs lint",
-    "typecheck": "bun check --no-script -p .",
-    "fmt": "bun node_modules/live-studio/wrong-place.mjs fmt",
-    "fmt:check": "bun node_modules/live-studio/wrong-place.mjs fmt:check"
+    "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "film-kit": "workspace:*",
+    "film-physics": "workspace:*",
+    "film-props": "workspace:*",
     "film-stage": "workspace:*",
     "real-actor": "workspace:*",
     "live-studio": "workspace:*",

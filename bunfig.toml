@@ -3,21 +3,3 @@ minimumReleaseAge = 259200 # 3 days (seconds)
 
 [test]
 pathIgnorePatterns = ["vault/**", "films/**"]
-
-[fmt]
-printWidth = 100
-sortImports = true
-sortTailwindcss = true
-sortPackageJson = true
-ignorePatterns = [
-  "**/timeline/*.json",
-  "films/**",
-  "templates/film/src/timeline/**",
-  "templates/real-film/src/timeline/**",
-  "vault/**",
-  "**/renders/**",
-  "**/chunks/**",
-  "patches/**",
-  # Skill docs are loaded into an agent's context; aligned table padding nearly doubles their tokens.
-  ".claude/skills/**/*.md",
-]
