@@ -1,0 +1,54 @@
+D01	-	rock	^(model|texture)\|[^|]*\b(rocks?|boulders?|stones?|cliffs?)\b
+D02	-	stool	\bstools?\b
+D03	-	chair	^model\|[^|]*\b(chairs?|armchairs?)\b
+D04	-	office chair	^model\|[^|]*(office chair|swivel|desk chair|computer chair|arm chair)
+D05	-	car	^model\|[^|]*\b(cars?|sedan|hatchback|suv|taxi|coupe|civic|hiace|toyota|honda|ford|bmw|porsche|nissan|mustang|beetle)\b|^model\|[^|]*\|cars & vehicles
+D06	-	mossy log	^model\|(?=[^|]*\b(logs?|trunk|stump)\b)(?=.*moss)
+D07	-	mossy rock	^(model|texture)\|(?=[^|]*\b(rocks?|boulders?|stones?)\b)(?=.*moss)
+D08	-	barrel	\bbarrels?\b
+D09	-	grass	^(model|texture)\|[^|]*\bgrass
+D10	-	fern	\bferns?\b
+D11	-	sofa	^model\|[^|]*\b(sofas?|couch|couches|settee|loveseat|chesterfield)\b
+D12	-	armchair	^model\|[^|]*(armchair|arm chair|lounge chair|club chair|wingback)
+D13	-	paper stack	^model\|[^|]*\b(papers?|documents?|newspapers?|notebooks?|notepads?|binder|books?|stationery)\b
+D14	model	smartphone	^model\|[^|]*\b(smartphones?|phones?|iphone|cellphone|mobile)\b
+D15	-	scaffolding	scaffold
+D16	-	kitchen	^model\|[^|]*(kitchen|stove|oven|fridge|refrigerator|microwave|cooker|kettle|toaster|frying pan|saucepan)
+D17	-	stump	\bstumps?\b
+D18	-	tree trunk	^model\|[^|]*(tree trunk|\btrunks?\b|\blogs?\b|stump|dead tree|fallen tree)
+D19	-	bark	\bbark\b
+D20	-	decal	decal
+D21	-	leaf atlas	^texture\|(?=.*atlas)(?=.*(leaf|leaves|foliage|ivy|plant|branch|twig|fern|grass))
+D22	-	road lines	(road.?lines?|road markings?|lane markings?|line.?marking|zebra|crosswalk)
+D23	texture	carpet	\b(carpets?|rugs?)\b
+D24	texture	plaster	\b(plaster|stucco)\b
+D25	texture	wood veneer	\b(veneer|plywood|laminate)\b
+D26	texture	brick wall	\bbricks?\b
+D27	texture	garbage	\b(garbage|trash|litter|rubbish|waste|debris|junk)\b
+D28	texture	gravel ground	\bgravel
+D29	texture	grass ground	\bgrass
+D30	hdri	hard sun	hard sun
+D31	hdri	sunset	(sunset|sunrise|dusk|golden hour|evening)
+D32	hdri	overcast soft	(overcast|cloudy)
+D33	hdri	puresky	pure sky
+D34	hdri	partly cloudy	partly.?cloudy
+D35	hdri	autumn field	\bautumn\b
+D36	motion	walk forward loop stand	^motion\|(?=[^|]*walk)(?=.*\|forward stand stand loop)
+D37	motion	tired walk	^motion\|(?=[^|]*(walk|limp|drag))(?=[^|]*(tired|exhaust|weary|sad|injur|limp|hurt))
+D38	motion	sad walk	^motion\|(?=[^|]*(walk))(?=[^|]*\bsad\b)
+D39	motion	sit chair	^motion\|[^|]*\b(sit|sits|sitting|seated|sit down|stand to sit|sitting down)\b
+D40	-	ninja sneak	^motion\|[^|]*(sneak|ninja|tiptoe|crouch walk)
+D41	motion	phone call	^motion\|[^|]*(phone|cell)
+D42	motion	carrying a box	^motion\|(?=[^|]*(carry|carrying|holding|lift|pick))(?=[^|]*\b(box|crate|boxes)\b)
+D43	motion	shaking head no	^motion\|[^|]*(shaking head|head no|shake head|disagree)
+D44	motion	sitting legs crossed	^motion\|[^|]*(legs crossed|crossed legs|cross.?legged)
+D45	motion	kneel	^motion\|[^|]*kneel
+D46	motion	kick door	^motion\|[^|]*(kick[^|]*door|door[^|]*kick|breach)
+D47	-	dance	^motion\|[^|]*danc
+D48	motion	turn once stand	^motion\|(?=.*\bturn\b)(?=.*stand stand once)
+D49	motion	fall stumble	^motion\|[^|]*(fall|stumbl|trip)
+D50	motion	raise arms cheer	^motion\|[^|]*(cheer|celebrat|victory|fist pump|arms raised|rallying)
+D51	motion	idle breathing	^motion\|[^|]*breath
+D52	motion	reading	NONE
+D53	-	spaceship	NONE
+D54	-	zzzznothing	NONE

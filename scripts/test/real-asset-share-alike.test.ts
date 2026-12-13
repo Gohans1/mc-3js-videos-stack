@@ -165,7 +165,10 @@ describe("CC BY-SA Sketchfab info and shelf advertise --allow-share-alike", () =
 
   test("shelf appends --allow-share-alike in column 1 only for CC BY-SA Sketchfab entries", async () => {
     const { ext } = setupSketchfabShelf();
-    const res = await runCliAsync(["shelf", "lamp"], { MC_VAULT_EXTERNAL: ext });
+    const res = await runCliAsync(["shelf", "lamp"], {
+      MC_VAULT_EXTERNAL: ext,
+      REAL_ASSET_MEANING: "off",
+    });
     expect(res.exitCode, res.stderr).toBe(0);
     const lines = res.stdout.split(/\r?\n/);
     const saLine = lines.find((l) => l.includes("Vintage Lamp"));

@@ -15,7 +15,8 @@ names a cue follows it, so the picture is locked to the words before a voice exi
   bun run beats show               every time, in order
   bun run beats script             the narration as one paragraph, to paste into a voice generator
 A row follows a cue with "cue" (+ "dt" seconds after it): cam.json, shots.json and lights.json keys (t), audio.json sfx
-(at) and beds (from by cue/dt, to by cueTo/dtTo), text.json items (from; the item keeps its length). Leave the row's own
+(at) and beds (from by cue/dt, to by cueTo/dtTo), adjust.json grades (from and to, the same way), text.json items
+(from; the item keeps its length); a grade or bed with no cue keeps its seconds through every retime. Leave the row's own
 time out: the cue and dt always place it. Each placed row carries "beat" (the time beats wrote); a row whose time no
 longer equals its "beat" was dragged in the Studio, so its dt takes the drag and the row keeps that distance from its
 cue. Change a row's timing by editing dt, never by editing the time next to a "beat". Line times are "<id>" (first
@@ -385,6 +386,17 @@ function retime(film: string, times: Times, words: Word[]) {
       if (from || to || movedKeys) count("audio.json");
     }
     writeRows(lane("audio.json"), audio);
+  }
+  const adjust = read("adjust.json");
+  if (adjust) {
+    for (const row of adjust.items ?? []) {
+      const from = follow(row, "from", "cue", "dt", "beat", times, "adjust.json", log);
+      const to = follow(row, "to", "cueTo", "dtTo", "beatTo", times, "adjust.json", log);
+      if (typeof row.from === "number" && typeof row.to === "number" && row.from >= row.to)
+        log.inverted.push(`adjust.json ${rowLabel(row)} (${row.from} >= ${row.to} s)`);
+      if (from || to) count("adjust.json");
+    }
+    writeRows(lane("adjust.json"), adjust);
   }
   const text = read("text.json");
   if (text) {

@@ -85,16 +85,15 @@ describe("real-asset shelf -n limit and --source filter", () => {
       }),
     );
 
-    const bigN = runCli(["shelf", "rock", "-n", "3019", "--json"], { MC_VAULT_EXTERNAL: ext });
+    const words = { MC_VAULT_EXTERNAL: ext, REAL_ASSET_MEANING: "off" };
+    const bigN = runCli(["shelf", "rock", "-n", "3019", "--json"], words);
     expect(bigN.exitCode, bigN.stderr.toString()).toBe(0);
 
-    const onlyFab = runCli(["shelf", "rock", "--source", "fab", "--json"], {
-      MC_VAULT_EXTERNAL: ext,
-    });
+    const onlyFab = runCli(["shelf", "rock", "--source", "fab", "--json"], words);
     expect(onlyFab.exitCode, onlyFab.stderr.toString()).toBe(0);
     const rows = JSON.parse(onlyFab.stdout.toString());
-    expect(rows.map((r: { id: string }) => r.id)).toEqual([
-      "fab:11111111-1111-4111-8111-111111111111",
+    expect(rows.map((r: { id: string; match: string }) => [r.id, r.match])).toEqual([
+      ["fab:11111111-1111-4111-8111-111111111111", "words"],
     ]);
 
     const badSource = runCli(["shelf", "--source", "bogus"], { MC_VAULT_EXTERNAL: ext });

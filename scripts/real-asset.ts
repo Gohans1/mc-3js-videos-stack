@@ -32,6 +32,7 @@ import {
   acgTile,
 } from "./real-asset/ambientcg";
 import { BrowserBlocked, openLoggedInTab, type Tab } from "./real-asset/browser";
+import { checkModel, checkText } from "./real-asset/check";
 import {
   FAB,
   FAB_ID,
@@ -96,9 +97,9 @@ import {
   RESOLUTIONS,
   resolveSearchOptions,
   upsertItem,
-  wordHits,
 } from "./real-asset/lists";
 import { cachedPicture, contactSheet, pickPicture, savePicture } from "./real-asset/look";
+import { MEANING_MODEL, MODELS, openMeaning } from "./real-asset/meaning";
 import {
   type ClipLedger,
   exportMixamo,
@@ -112,6 +113,7 @@ import {
 } from "./real-asset/mixamo";
 import { modelParts, partsText } from "./real-asset/parts";
 import { polyhavenTextureFile, textureMaps } from "./real-asset/polyhaven";
+import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
@@ -142,6 +144,7 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset shelf sneak --type motion
   bun run real-asset sun assets/public/hdri/kloofendal_48d_partly_cloudy_1k.hdr
   bun run real-asset parts assets/public/models/street/street.glb
+  bun run real-asset check assets/public/models/street/street.glb
   bun run real-asset credits
 
 search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven, ambientCG) or rating (Fab). Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
@@ -195,7 +198,13 @@ stock <list.json>   Fill the shared shelf (<externalRoot>/real: original downloa
                     a lower resolution never replaces a higher one there). A login error stops the run with Chrome
                     left open.
 shelf [words]       What is on the shelf, offline: id, name, type, categories, real size, polycount; words filter it,
-                    best match first (more words matched, then words in the name). The first column is what get
+                    best match first (more words matched, then words in the name), blended with a local meaning
+                    model (Snowflake arctic-embed-m, CPU) so "couch" also finds Sofa 01 and "frisk" the clip
+                    Searching Front And Back Pockets. A row that holds none of your words ends with "close in meaning, no query
+                    word" (--json "match": "meaning"; word rows say "words"): look before you trust it. The first
+                    query on a machine downloads the model (about 110 MB) and indexes the shelf once (about 2 min,
+                    progress kept); later ones take a second. REAL_ASSET_MEANING=off ranks by words only, as does
+                    any model error. The first column is what get
                     takes (in-place Mixamo clips print with --in-place; CC BY-SA Sketchfab models with --allow-share-alike). HDRIs print their sun (where, or soft
                     light). Mixamo clips print their facts: length (or a held pose), in place or which way it
                     travels at what pace, loops or once, start and end posture (stand, low, lying) and net turn;
@@ -215,6 +224,12 @@ parts <file>        What a local .glb, .gltf or .fbx holds, read offline: each n
                     it (spaces become _, dots go: pass it to pickPart) with its size in metres, the materials
                     and their texture slots, the skin's bone count and root, and every clip with its length (the
                     template's motion/ual1 library lists its 46 clips this way). --all lifts the 80-part limit.
+check <file|id>     Inspect a .glb, .gltf or .fbx (local file or shelved model id) before placing it in a film:
+                    renders a 6-panel neutral studio contact sheet (front, right, back, left, top 3/4, and side-by-side
+                    with a 1.8 m human figure on a 1 m grid) via headless WebGL and flags broken scale, off-ground or
+                    off-center pivots, missing textures/clay materials, spec/gloss, unlit, high polycount, heavy VRAM
+                    textures, and stacked variant kits. --no-render skips Chrome for instant structural checks;
+                    --out <path> sets where the JPG sheet is saved.
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
@@ -241,13 +256,15 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
                     The film copy changes and SOURCES.json "changes" says so; the shelf keeps the original.
 --used              credits only what the film's src/ names.
 --all               List every part (parts; lifts the default 80-part limit).
+--out <path>        Where check writes its studio contact sheet JPG (default in the system temp folder).
+--no-render         Skip headless WebGL rendering in check (structural and texture diagnostics only).
 --film <path>       Film folder (default the current folder).
 --look              Download each result's picture and lay them out numbered in list order on contact sheets
                     (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
                     to look before you get). Shelf pictures are kept in <shelf>/_pictures; a Mixamo clip is drawn
                     as a stick figure at its start, thirds and end (blue left limbs, orange right, from the front
                     right), kept in motion/mixamo/_tools/pictures. With --json the output is {rows, sheets}.
---json              Machine-readable output (search, info, get, stock, shelf, facts, parts, sun, credits).
+--json              Machine-readable output (search, info, get, stock, shelf, facts, parts, check, sun, credits).
 
 The shelf holds Poly Haven, ambientCG, Sketchfab and free Megascans (ground cover, rocks, logs, rubble, food, doors),
 and the vault about 1,600 everyday Mixamo clips: bun run real-asset shelf <words> finds them offline
@@ -276,6 +293,8 @@ const argv = cliArgs(
     "--look",
     "--again",
     "--all",
+    "--out PATH",
+    "--no-render",
   ],
   16,
 );
@@ -299,6 +318,8 @@ const { values, positionals: words } = parseArgs({
     look: { type: "boolean" },
     again: { type: "boolean" },
     all: { type: "boolean" },
+    out: { type: "string" },
+    "no-render": { type: "boolean" },
   },
 });
 const json = Boolean(values.json);
@@ -431,11 +452,6 @@ const sunOf = (path: string) => {
   const b = readFileSync(path);
   return hdrSun(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
 };
-const sunTag = (sun?: HdriSun) =>
-  sun &&
-  (sun.hard
-    ? `hard sun at azimuth ${sun.azimuth.toFixed(0)}, elevation ${sun.elevation.toFixed(0)}`
-    : "soft light");
 const KEY_ID = "<key id from bun run film lights.list>";
 const filmKeyId = (film?: string) => {
   if (!film) return KEY_ID;
@@ -1200,27 +1216,19 @@ const creditLine = (r: Record<string, string | undefined>) =>
     .filter(Boolean)
     .join(", ");
 
-type ShelfEntry = {
-  id: string;
-  facts?: ClipFacts;
-  sun?: HdriSun;
-  name: string;
-  type: AssetType | "motion";
-  inplace?: boolean;
-  res?: string;
-  categories: string[];
-  tags: string[];
-  size?: string;
-  polycount?: number;
-  license: string;
-  licenseUrl?: string;
-  author?: string;
-  url: string;
-  files: string[];
-  MB: number;
-};
 const readShelf = (): Record<string, ShelfEntry> =>
   existsSync(SHELF_CATALOG) ? JSON.parse(readFileSync(SHELF_CATALOG, "utf8")) : {};
+const meaningScores = async (entries: ShelfEntry[], query: string) => {
+  if (process.env.REAL_ASSET_MEANING === "off") return undefined;
+  try {
+    return await (await openMeaning(entries)).scores(query);
+  } catch (err) {
+    console.error(
+      `meaning search failed (${(err as Error).message}); ranked by words only (REAL_ASSET_MEANING=off skips it)`,
+    );
+    return undefined;
+  }
+};
 const writeShelf = (shelf: Record<string, ShelfEntry>) => {
   mkdirSync(SHELF, { recursive: true });
   writeAtomic(SHELF_CATALOG, `${JSON.stringify(shelf, null, 2)}\n`);
@@ -2150,7 +2158,6 @@ try {
     if (failed.length) process.exitCode = 1;
   } else if (command === "shelf") {
     const rawQuery = rest.join(" ").trim();
-    const terms = queryWords(rawQuery);
     const kind = requestedType;
     if (kind && !["model", "hdri", "texture", "motion"].includes(kind))
       fail(`shelf --type takes model, hdri, texture or motion, got ${kind}`);
@@ -2159,45 +2166,31 @@ try {
       fail(`shelf --source takes ${SHELF_SOURCES.join(", ")}, got ${from}`);
     const most =
       values.n === undefined ? 30 : numberArg("-n", values.n, { min: 1, max: 10000, int: true });
-    const facts = readFacts();
-    const clips: ShelfEntry[] = Object.entries<any>(readLedger(MIXAMO_DIR)).map(([file, e]) => ({
-      id: `mixamo:${e.id}`,
-      name: e.title,
-      type: "motion",
-      inplace: Boolean(e.inplace),
-      facts: facts[file],
-      categories: [e.inplace ? "mixamo in-place" : "mixamo"],
-      tags: facts[file]
-        ? [
-            facts[file].moves,
-            facts[file].from,
-            facts[file].to,
-            facts[file].pose ? "pose" : facts[file].loops ? "loop" : "once",
-            ...(facts[file].turn ? ["turn", `turns ${facts[file].turn}`] : []),
-          ]
-        : [],
-      license: e.license,
-      url: e.url,
-      files: [file],
-      MB: +((statSync(join(MIXAMO_DIR, file), { throwIfNoEntry: false })?.size ?? 0) / 1e6).toFixed(
-        1,
-      ),
-    }));
-    const ranked = [...Object.values(readShelf()), ...clips]
-      .filter((e) => (!kind || e.type === kind) && (!from || e.id.startsWith(`${from}:`)))
-      .map(
-        (e) =>
-          [e, [e.id, e.name, e.type, ...e.categories, ...e.tags, sunTag(e.sun) ?? ""]] as const,
-      )
-      .map(([e, words]) => ({
-        e,
-        hits: wordHits(words, terms),
-        score: matchScore(words, e.name, terms),
-        held: Number(Boolean(e.facts?.pose) && !terms.includes("pose")),
-      }))
-      .filter(({ hits }) => !rawQuery || hits > 0)
-      .sort((a, b) => b.score - a.score || a.held - b.held);
-    const rows = ranked.slice(0, most).map(({ e }) => e);
+    const clips = clipEntries(
+      readLedger(MIXAMO_DIR),
+      readFacts(),
+      (file) =>
+        +((statSync(join(MIXAMO_DIR, file), { throwIfNoEntry: false })?.size ?? 0) / 1e6).toFixed(
+          1,
+        ),
+    );
+    const everything = [...Object.values(readShelf()), ...clips];
+    const meaning = queryWords(rawQuery).length
+      ? await meaningScores(everything, rawQuery)
+      : undefined;
+    const at = everything.flatMap((e, i) =>
+      (!kind || e.type === kind) && (!from || e.id.startsWith(`${from}:`)) ? [i] : [],
+    );
+    const ranked = rankShelf(
+      at.map((i) => everything[i]!),
+      rawQuery,
+      meaning && {
+        scores: Float32Array.from(at, (i) => meaning[i]!),
+        floor: MODELS[MEANING_MODEL].floor,
+      },
+    ).map(({ index, match }) => ({ ...everything[at[index]!]!, match }));
+    const rows = ranked.slice(0, most);
+    const worded = ranked.some((e) => e.match === "words");
     const more = ranked.length - rows.length;
     const seen = values.look ? await look(rows, shelfPicture) : undefined;
     if (json) console.log(JSON.stringify(seen ? { rows, sheets: seen.sheets } : rows, null, 2));
@@ -2225,6 +2218,7 @@ try {
             sunTag(e.sun),
             factsLine(e.facts),
             `${e.MB} MB`,
+            e.match === "meaning" && "close in meaning, no query word",
           ]
             .filter(Boolean)
             .join(" | "),
@@ -2232,6 +2226,10 @@ try {
       if (more)
         console.log(
           `${more} more ranked lower: -n ${ranked.length} shows all, or add words or --type`,
+        );
+      if (!worded)
+        console.log(
+          `no shelf entry has the words "${rawQuery}"; the rows above only come close in meaning: check them with --look, or bun run real-asset search ${rawQuery} looks online`,
         );
       console.log(
         "next: bun run real-asset get <first column> copies it into the film from the shelf",
@@ -2438,10 +2436,41 @@ try {
     console.log(
       json ? JSON.stringify(model, null, 2) : partsText(model, values.all ? Infinity : 80),
     );
+  } else if (command === "check") {
+    if (!target || rest.length > 1)
+      fail(
+        "check takes one .glb, .gltf or .fbx file (or shelved model id): bun run real-asset check assets/public/models/<dir>/<file>.glb",
+      );
+    const isShelfId = SHELF_ID.test(target);
+    const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
+    if (isShelfId && shelved?.type !== "model")
+      fail(
+        `${target} is not a model on the shelf: bun run real-asset shelf --type model lists them`,
+      );
+    let path: string;
+    if (shelved) {
+      const pick = target.startsWith("fab:")
+        ? fabLoadPath(shelved.files)
+        : shelved.files.find((f) => /\.(glb|gltf|fbx)$/i.test(f));
+      if (!pick) fail(`${target} has no .glb, .gltf or .fbx file on the shelf`);
+      path = join(SHELF, pick!);
+    } else {
+      path = resolveAssetFile(target!);
+    }
+    if (!existsSync(path)) fail(`no ${path}`);
+    if (!/\.(glb|gltf|fbx)$/i.test(path))
+      fail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
+    const report = await checkModel(path, {
+      render: !values["no-render"],
+      out: values.out,
+      label: shelved?.name,
+    });
+    console.log(json ? JSON.stringify(report, null, 2) : checkText(report));
+    if (!report.ok) process.exitCode = 1;
   } else {
     fail(
       command
-        ? `no ${command}: search, info, get, stock, shelf, facts, parts, credits or sun (--help for everything)`
+        ? `no ${command}: search, info, get, stock, shelf, facts, parts, check, credits or sun (--help for everything)`
         : HELP,
     );
   }

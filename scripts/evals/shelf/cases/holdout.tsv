@@ -1,0 +1,25 @@
+H01	-	couch	^model\|[^|]*\b(sofas?|couch|couches|settee|loveseat|chesterfield)\b
+H02	-	vehicle	^model\|[^|]*\b(cars?|trucks?|vans?|buses|bus|sedan|suv|taxi|tractor|motorcycle|bike|bicycle|jeep|lorry|hiace|civic)\b|^model\|[^|]*\|cars & vehicles
+H03	motion	walking	^motion\|[^|]*\bwalk
+H04	-	exhausted	^motion\|[^|]*(tired|exhaust|weary|breathless|out of breath|wiping sweat|dizzy)
+H05	motion	talking phone sitting	^motion\|[^|]*(phone|cell)
+H06	motion	box carry	^motion\|(?=[^|]*(carry|carrying|holding|lift|pick))(?=[^|]*\b(box|crate|boxes)\b)
+H07	motion	dismiss	^motion\|[^|]*(dismiss|shoo|wave off|waving off|brush off)
+H08	motion	refuse	^motion\|[^|]*(refus|shaking head no|head no|reject|declin|dismiss)
+H09	motion	search frisk pat	^motion\|[^|]*(search|frisk|pat down|pocket)
+H10	motion	radio walkie talk	^motion\|[^|]*(radio|walkie)
+H11	hdri	dusk	(dusk|sunset|evening|twilight|golden hour)
+H12	-	japanese house	^model\|[^|]*(japanese|japan|tatami|tea house)
+H13	-	luxury office	^model\|[^|]*(office|executive|desk)|^model\|[^|]*\|[^|]*office
+H14	-	documents folder	^model\|[^|]*\b(documents?|folders?|binder|papers?|files?|clipboard|notepads?|notebooks?)\b
+H15	-	branch	^(model|texture)\|[^|]*\b(branch|branches|twigs?|sticks?)\b
+H16	texture	brick	\bbricks?\b
+H17	-	plant	^model\|[^|]*\b(plants?|ferns?|grass|bush|bushes|shrubs?|flowers?|potted|succulent|weeds?|leaves|ivy)\b
+H18	motion	meditate	^motion\|[^|]*(meditat|yoga|pray|lotus)
+H19	motion	sneak	^motion\|[^|]*(sneak|tiptoe|creep)
+H20	motion	phone	^motion\|[^|]*(phone|cell)
+H21	motion	sitting chair	^motion\|[^|]*\b(sit|sits|sitting|seated)\b
+H22	hdri	overcast	(overcast|cloudy)
+H23	-	whiskey decanter	^model\|[^|]*\b(decanter|whisk(e)?y|liquor|bottles?|glass|glasses|carafe|wine)\b
+H24	-	penguin	NONE
+H25	-	hot air balloon	NONE

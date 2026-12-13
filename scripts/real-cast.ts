@@ -6,8 +6,9 @@ import { parseArgs } from "node:util";
 
 import { Logger, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { meshopt } from "@gltf-transform/functions";
+import { meshopt, textureCompress } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import sharp from "sharp";
 
 import { cliArgs, needFilm } from "../packages/live-studio/src/cli.mjs";
 import { writeAtomic } from "./real-asset/ledger";
@@ -74,8 +75,12 @@ Run inside a film, or pass --film. Each person takes 10 to 30 s; a film from tem
 --all             With --assets, also show license-blocked assets (tagged [blocked: ...]).
 --recipe <file>   Your own recipe book, same shape as scripts/real-cast/cast.json: name -> who, macro (gender 0-1,
                   age 0-1 where 0.5 is 25 and 0.875 is 70, muscle, weight, height, race), skin, assets [[folder, name]].
+                  targets {"stomach-pregnant-incr": 0.8, "neck-double-incr": 1} sculpts past the macro sliders (a very
+                  fat or lopsided body): file names under MPFB's data/targets; clothes are fitted to the result.
                   Skins, hair, clothes and shoes on offer: folder names under MPFB's user data folder
                   (<Blender user folder>/extensions/.user/user_default/mpfb/data).
+--texture <px>    Shrink every texture to at most <px> square (WebP), for crowds and background extras: Rocketbox
+                  ships 2048 px maps, about 150 MB of GPU memory per person, so a dozen extras can fill a 6 GB card.
 --film <path>     Film folder (default the current folder).
 --json            Machine-readable output.
 
@@ -84,9 +89,10 @@ In code (real-actor package):
                                                 real-actor/perform: load once, a clone per person; shadows, hair cut-outs;
                                                 mannequin = matte clay (mannequinColor tints it); hair/dye tint hair or clothes
   motionLibrary(url)                             a UAL glTF or Mixamo FBX library (cached), rig detected from its hips bone
-  perform(person, acts, cues).at(seconds)        real-actor/perform: acts { motion, clip?, once?, from?, to?, rate?, speed? },
-                                                cues { t, at: [x, z], act, yaw?, hide? }; walks travelling or speed-set loops
-                                                along the path; its warnings name feet that would slide or spin
+  perform(person, acts, cues, opts?).at(seconds) real-actor/perform: acts { motion, clip?, once?, from?, to?, rate?, speed? },
+                                                cues { t, at: [x, z], act, yaw?, hide?, fade?, blend? },
+                                                opts { fade?, blend?: "dead" | "inertial" | "crossfade" }; walks travelling or
+                                                speed-set loops along the path; warnings flag foot slide, >45° spins, and posture seams
   hold(person, prop, bone?, pos?, rot?)          real-actor/perform: attach a prop to a bone (default mixamorigRightHand)
   setFace(person, { mouthSmileLeft: 1, ... })    real-actor/face: the whole face for this frame (ARKit or viseme_* names,
                                                 0-1, names left out rest at 0); mouthFromCues for voice:lips cues
@@ -99,7 +105,7 @@ Setup once (the command says when it is missing):
   carries those CC BY versions in SOURCES.json with its makers credited (bun run real-asset credits); any other
   license in an asset's .mhclo/.mhmat header stops the build.`;
 
-export type Recipe = { who: string; skin: string; macro?: object; assets: [string, string][] };
+export type Recipe = { who: string; skin: string; macro?: object; targets?: Record<string, number>; assets: [string, string][] };
 export type LedgerEntry = Record<string, string>;
 
 export function ledgerEntryFromCastLog(
@@ -154,6 +160,7 @@ async function main() {
     "--look",
     "--all",
     "--recipe <file>",
+    "--texture <px>",
     "--film <path>",
     "--json",
   ]);
@@ -167,6 +174,7 @@ async function main() {
       look: { type: "boolean" },
       all: { type: "boolean" },
       recipe: { type: "string" },
+      texture: { type: "string" },
       film: { type: "string" },
       json: { type: "boolean" },
     },
@@ -371,6 +379,9 @@ async function main() {
   if (unknown.length)
     fail(`not in the recipe book or Rocketbox: ${unknown.join(", ")} (bun run real-cast --list)`);
   const names = positionals.length ? positionals : Object.keys(book);
+  const texture = values.texture === undefined ? undefined : Number(values.texture);
+  if (texture !== undefined && !(Number.isInteger(texture) && texture >= 64))
+    fail(`--texture wants a whole number of pixels, 64 or more (got ${values.texture})`);
 
   const film = needFilm(resolve(values.film ?? process.cwd()), { warnProtected: false });
   const recipePeople = names
@@ -464,6 +475,10 @@ async function main() {
     const raw = `${out}.blender.glb`;
     const entry = avatar ? await makeRocketbox(avatar, raw) : makeHuman(name, raw);
     const person = await io.read(raw);
+    if (texture) {
+      await person.transform(textureCompress({ encoder: sharp, targetFormat: "webp", resize: [texture, texture] }));
+      entry.changes += `; textures shrunk to at most ${texture} px`;
+    }
     await person.transform(meshopt({ encoder: MeshoptEncoder, level: "high" }));
     await io.write(out, person);
     rmSync(raw);

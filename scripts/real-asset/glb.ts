@@ -136,7 +136,7 @@ export async function slimModel(path: string, folder = dirname(path)) {
   stripLowerLods(doc);
   await doc.transform(
     dedup(),
-    prune(),
+    prune({ keepLeaves: true }),
     weld(),
     simplify({ simplifier: MeshoptSimplifier, error: SLIM_ERROR }),
     textureCompress({ ...SLIM_WEBP, slots: /^(?!normalTexture$)/ }),

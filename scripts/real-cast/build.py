@@ -160,6 +160,16 @@ def tuck_inner_layers(body, garments, reach=0.06, gap=0.008, hem=0.04, edge=0.01
         covered.free()
 
 
+def shape_body(body, targets):
+    for name, weight in targets.items():
+        path = TargetService.target_full_path(name)
+        if path is None:
+            raise SystemExit(f"CAST_MISSING targets/{name}")
+        key = TargetService.load_target(body, path, weight=0.0, name=name)
+        key.slider_max = max(1.0, weight)
+        key.value = weight
+
+
 def build(spec, out):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -170,6 +180,7 @@ def build(spec, out):
         else:
             macro[key] = value
     body = HumanService.create_human(macro_detail_dict=macro)
+    shape_body(body, spec.get("targets", {}))
     skin_source = asset("skins", spec["skin"], "mhmat")
     skin_meta = header_of(skin_source)
     print(f"CAST_CREDIT skins/{spec['skin']}|{skin_meta['author']}|{skin_meta['license']}")

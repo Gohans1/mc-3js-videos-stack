@@ -251,7 +251,12 @@ test("real-asset facts backfills missing Fab texture tile size and decal/materia
     }),
   );
 
-  const env = { ...process.env, MC_VAULT_EXTERNAL: ext, MC_VAULT_ROOT: local };
+  const env = {
+    ...process.env,
+    MC_VAULT_EXTERNAL: ext,
+    MC_VAULT_ROOT: local,
+    REAL_ASSET_MEANING: "off",
+  };
   const runFacts = Bun.spawnSync(["bun", CLI, "facts", "--json"], { env });
   expect(runFacts.exitCode, runFacts.stderr.toString()).toBe(0);
 

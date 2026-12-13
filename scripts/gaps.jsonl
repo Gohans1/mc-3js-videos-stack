@@ -27,3 +27,5 @@
 {"at":"2026-12-09T15:53:52.214Z","need":"a lying-in-bed pose and a fast get-up for real-actor; Mixamo's get-up from back lies still 2.6 s and lasts 8.3 s","did":"subclipped the get-up clip in src/world.ts: first frame held as lie, the rest from 2.6 s at 1.4x as rise","cmd":"real-asset","film":"japan-vanish"}
 {"at":"2026-12-09T15:53:52.303Z","need":"length of a motion clip and when its hips rise, before casting it","did":"parsed the FBX with FBXLoader in a throwaway bun script","cmd":"real-asset","film":"japan-vanish"}
 {"at":"2026-12-09T16:31:26.559Z","need":"shorten the pauses between words of a narration take without changing its speed or pitch","did":"tools/tighten-voice.py","cmd":"voice:assemble","film":"bee-attack"}
+{"at":"2026-12-13T13:38:12.388Z","need":"bake a rigid-body drop (spent cartridge cases) once into JSON, so the film stays a pure function of time","did":"tools/bake-casings.ts","cmd":"render","film":"falling-bullets"}
+{"at":"2026-12-13T13:38:12.697Z","need":"write camera, shots and captions from one compact script with see(target, distance, azimuth, pitch) and eased legs","did":"tools/timeline.py","cmd":"timeline","film":"falling-bullets"}

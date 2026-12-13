@@ -27,6 +27,7 @@ import { ratioOf } from "../../packages/live-studio/src/frame.ts";
 import { isRead, readFaults, sizeFaults } from "../../packages/live-studio/src/readable.mjs";
 import { mapTimeline } from "../../packages/live-studio/src/timing-data.mjs";
 import { clockForTimeline } from "../../packages/live-studio/src/timing-state.mjs";
+import { auditLightingTarget } from "./lighting.ts";
 
 const ALL_CHECKS = [
   "probe",
@@ -37,6 +38,7 @@ const ALL_CHECKS = [
   "speed",
   "cam-motion",
   "text",
+  "lighting",
 ] as const;
 type CheckId = (typeof ALL_CHECKS)[number];
 type CheckStatus = "pass" | "warn" | "fail" | "skip";
@@ -70,6 +72,7 @@ Usage:
   bun run qc vs <reference-video> <image> --at <s> [--region x,y,w,h] [--picture-height px] [--out <path>] [--json]
   bun run qc vs --batch <manifest.json> [--json]
   bun run qc motion [--cam <file>] [--from <s>] [--to <s>] [--json]
+  bun run qc lighting [video|image...] [--fps <n>] [--cuts <s,s,...>] [--picture-height <px>] [--strict] [--json]
 
 Subcommands:
   box <image> <x,y,w,h>      Mean RGB, sRGB/linear luma, WCAG contrast & stops; --norm uses 0..1 coords
@@ -80,6 +83,7 @@ Subcommands:
                              mean rgb and brightness ours/reference, for a set lit or painted off the reference's),
                              and a reference | ours | diff sheet (--out). --picture-height drops a draft still's strip
   motion                     Audit camera/key speeds & pops from cam.json (--cam <file>, --from/--to <s>)
+  lighting                   Objective AgX glare, washed-out contrast, crushed blacks, and intra-shot jump QC
 
 Video QC options:
   --checks <list>     Comma-separated check IDs: ${ALL_CHECKS.join(",")}
@@ -1388,6 +1392,28 @@ function runUnifiedQc(argv: string[]): number {
           const args = [videoPath, "--look", ...(hasCues ? ["--cues", cuesFile] : [])];
           results.push(runJsonScriptCheck(id, "look-audit.py", py.cmd, args, tmpDir, baseDir));
         }
+      } else if (id === "lighting") {
+        const audit = auditLightingTarget(videoPath, {
+          filmDir: film?.dir ?? null,
+          pkg: film?.pkg ?? null,
+        });
+        if (typeof audit === "string") {
+          results.push({ id: "lighting", status: "fail", summary: audit });
+        } else {
+          results.push({
+            id: "lighting",
+            status: audit.result.status,
+            summary: audit.result.summary,
+            metrics: audit.result.metrics as unknown as Record<string, unknown>,
+            details: audit.result.findings.length
+              ? {
+                  findings: audit.result.findings,
+                  cutsUsed: audit.cutsUsed,
+                  fadeWindows: audit.fadeWindows,
+                }
+              : undefined,
+          });
+        }
       } else if (id === "speed") {
         const py = selectPython(["cv2", "numpy", "scipy"]);
         if (!py) {
@@ -1457,6 +1483,138 @@ function runUnifiedQc(argv: string[]): number {
   }
 }
 
+function runLightingCmd(argv: string[]): number {
+  let fps: number | undefined;
+  let cuts: number[] | undefined;
+  let pictureHeight: number | null = null;
+  let strict = false;
+  let asJson = false;
+  const pos: string[] = [];
+
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--fps") {
+      const raw = takeFlagValue(argv, i, "--fps");
+      i++;
+      fps = Number(raw);
+      if (!Number.isFinite(fps) || fps < 1 || fps > 30) {
+        failUsage(`--fps must be between 1 and 30, got ${raw}`);
+      }
+    } else if (a === "--cuts") {
+      const raw = takeFlagValue(argv, i, "--cuts");
+      i++;
+      cuts = raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => Number(s));
+      if (cuts.some((n) => !Number.isFinite(n) || n < 0)) {
+        failUsage(`--cuts expects comma-separated seconds >= 0, got ${raw}`);
+      }
+    } else if (a === "--picture-height") {
+      const raw = takeFlagValue(argv, i, "--picture-height");
+      i++;
+      pictureHeight = Number(raw);
+      if (!Number.isInteger(pictureHeight) || pictureHeight < 1) {
+        failUsage(`--picture-height takes a positive integer, got ${raw}`);
+      }
+    } else if (a === "--strict") strict = true;
+    else if (a === "--json") asJson = true;
+    else if (a === "-h" || a === "--help") {
+      console.log(HELP);
+      return 0;
+    } else if (a.startsWith("-")) failUsage(`Unknown flag for lighting: ${a}`);
+    else pos.push(a);
+  }
+
+  const filmFromCwd = discoverFilm(process.env.LIVE_PROJECT || process.cwd());
+  const targets = pos.length
+    ? pos.map((p) => resolve(p))
+    : (() => {
+        const auto = findAutoVideo(filmFromCwd?.dir ?? null);
+        if (!auto) failUsage("No video or image provided and no rendered video found in renders/");
+        return [auto];
+      })();
+
+  for (const t of targets) {
+    if (!existsSync(t)) failUsage(`Target not found: ${t}`);
+  }
+
+  const reports = targets.map((t) => {
+    const owner = findOwningFilm(t) ?? filmFromCwd;
+    const res = auditLightingTarget(t, {
+      filmDir: owner?.dir ?? null,
+      pkg: owner?.pkg ?? null,
+      fps,
+      cuts,
+      pictureHeight,
+    });
+    if (typeof res === "string") failUsage(res);
+    return res;
+  });
+
+  if (reports.length === 1) {
+    const r = reports[0]!;
+    const ok = r.result.status === "pass" || (!strict && r.result.status === "warn");
+    if (asJson) {
+      console.log(
+        JSON.stringify(
+          {
+            ok,
+            target: r.target,
+            kind: r.kind,
+            fps: r.fps,
+            cutsUsed: r.cutsUsed,
+            status: r.result.status,
+            summary: r.result.summary,
+            metrics: r.result.metrics,
+            findings: r.result.findings,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(`LIGHTING ${r.result.status.toUpperCase()} (${basename(r.target)}): ${r.result.summary}`);
+      for (const f of r.result.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.kind}: ${f.message}`);
+      }
+    }
+    return ok ? 0 : 1;
+  }
+
+  const anyFail = reports.some(
+    (r) => r.result.status === "fail" || (strict && r.result.status === "warn"),
+  );
+  if (asJson) {
+    console.log(
+      JSON.stringify(
+        {
+          ok: !anyFail,
+          reports: reports.map((r) => ({
+            target: r.target,
+            kind: r.kind,
+            status: r.result.status,
+            summary: r.result.summary,
+            metrics: r.result.metrics,
+            findings: r.result.findings,
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    for (const r of reports) {
+      console.log(`LIGHTING ${r.result.status.toUpperCase()} (${basename(r.target)}): ${r.result.summary}`);
+      for (const f of r.result.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.kind}: ${f.message}`);
+      }
+    }
+  }
+  return anyFail ? 1 : 0;
+}
+
 export { findAutoVideo, selectPython };
 
 export function runQc(args: string[]): number {
@@ -1468,6 +1626,7 @@ export function runQc(args: string[]): number {
   if (args[0] === "compare") return runCompare(args.slice(1));
   if (args[0] === "vs") return runVs(args.slice(1));
   if (args[0] === "motion") return runMotionCmd(args.slice(1));
+  if (args[0] === "lighting") return runLightingCmd(args.slice(1));
   return runUnifiedQc(args);
 }
 

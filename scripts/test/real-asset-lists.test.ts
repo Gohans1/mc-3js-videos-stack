@@ -116,7 +116,9 @@ describe("matchScore ranks results: whole words over word starts, names over tag
 
 test("real-asset CLI accepts --kind as an alias for --type and rejects passing both", () => {
   const cli = `${import.meta.dir}/../real-asset.ts`;
-  const ok = Bun.spawnSync(["bun", cli, "shelf", "zzznomatch999", "--kind", "motion"]);
+  const ok = Bun.spawnSync(["bun", cli, "shelf", "zzznomatch999", "--kind", "motion"], {
+    env: { ...process.env, REAL_ASSET_MEANING: "off" },
+  });
   expect(ok.exitCode, ok.stderr.toString()).toBe(0);
 
   const both = Bun.spawnSync(["bun", cli, "search", "barrel", "--type", "model", "--kind", "hdri"]);
@@ -241,7 +243,12 @@ describe("tokenized query matching handles hyphenated, underscored, prefixed and
     );
 
     const cli = join(import.meta.dir, "../real-asset.ts");
-    const env = { ...process.env, MC_VAULT_EXTERNAL: ext, MC_VAULT_ROOT: local };
+    const env = {
+      ...process.env,
+      MC_VAULT_EXTERNAL: ext,
+      MC_VAULT_ROOT: local,
+      REAL_ASSET_MEANING: "off",
+    };
     const cases: [string[], string][] = [
       [
         ["shelf", "in-place", "--type", "motion", "--json"],
@@ -316,7 +323,12 @@ describe("tokenized query matching handles hyphenated, underscored, prefixed and
     );
 
     const cli = join(import.meta.dir, "../real-asset.ts");
-    const env = { ...process.env, MC_VAULT_EXTERNAL: ext, MC_VAULT_ROOT: local };
+    const env = {
+      ...process.env,
+      MC_VAULT_EXTERNAL: ext,
+      MC_VAULT_ROOT: local,
+      REAL_ASSET_MEANING: "off",
+    };
     const byTurn = Bun.spawnSync(["bun", cli, "shelf", "turn", "--type", "motion", "--json"], {
       env,
     });

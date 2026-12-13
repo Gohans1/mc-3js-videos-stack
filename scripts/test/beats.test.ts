@@ -49,6 +49,23 @@ test("a row copied with a stale time follows its cue, not the stale time", () =>
   expect(readJson(lane("lights.json")).keys[0].t).toBeCloseTo(hide, 3);
 });
 
+test("a colour grade that names cues starts on its cue and ends on its cueTo, and an unanchored one stays put", () => {
+  writeJson(lane("adjust.json"), {
+    items: [
+      { id: "night", name: "night", cue: "run.house", dt: 0.2, cueTo: "hide", dtTo: -0.1, from: 0, to: 1, track: 0, grade: {} },
+      { id: "fixed", name: "fixed", from: 2, to: 3, track: 0, grade: {} },
+    ],
+  });
+
+  beats(["estimate"], film);
+
+  const times = readJson(join(film, "src/beats.json")).times;
+  const [night, fixed] = readJson(lane("adjust.json")).items;
+  expect(night.from).toBeCloseTo(times["run.house"] + 0.2, 3);
+  expect(night.to).toBeCloseTo(times.hide - 0.1, 3);
+  expect([fixed.from, fixed.to]).toEqual([2, 3]);
+});
+
 test("editing dt on a row that was already timed moves the row to the new dt", () => {
   writeJson(lane("audio.json"), { sfx: [{ name: "door", cue: "run.house", dt: 0 }] });
   beats(["estimate"], film);
