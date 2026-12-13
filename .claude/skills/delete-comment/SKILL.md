@@ -40,4 +40,3 @@ Tiêu chí phân loại chi tiết và định dạng JSONL nằm tại referenc
 | Không chạy ratchet --init trong đợt dọn | Cờ --init chỉ dùng khi khởi tạo lại từ đầu; lệnh ratchet thường từ chối nâng trần file nào lên cao hơn mức cũ và bun run lint kiểm tra ratchet cho cả JS/TS, Python lẫn CSS. |
 | Giữ nguyên directive và ghi chú bản quyền | Công cụ tự miễn directive JS/TS (@ts-nocheck, @ts-expect-error, oxlint-disable, biome-ignore, v8 ignore, vite-ignore, JSDoc kiểu JS thuần) và Python (shebang, type: ignore, noqa, ruff, pyright); luôn giữ comment bản quyền LGPL, Apache hoặc MIT bắt buộc. |
 | Không chạm thư mục films | films bị gitignore và nằm ngoài phạm vi kiểm tra của repo gốc. |
-| Không chạy bun fmt lên file markdown skill | Tự căn bảng gọn tay khi cập nhật tài liệu trong .claude/skills. |

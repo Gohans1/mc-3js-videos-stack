@@ -106,9 +106,11 @@ Khi dựng phim trong monorepo này, **KHÔNG copy boilerplate `scene.ts`/lighti
 - Mixkit Free Sound Effects
 - Sonniss GDC Game Audio Archive
 
-## Image
+## Texture & Image
 
-Dùng `codex` CLI để tạo ảnh nếu cần
+- **Bề mặt vật liệu thật** (tường, sàn, nhựa đường, bê tông, cỏ, đất, gỗ, gạch, đá, tatami, thảm, vải, decal): ưu tiên tải PBR scan đủ map (color/normal/roughness/AO) qua `bun run real-asset shelf|search|get <từ khóa> --type texture` rồi nạp bằng `loadSurface` (`metreBox`/`metreUv`).
+- **Ảnh custom & đồ họa đặc thù không có trên kho free** (mặt tiền nhà/phố chụp thẳng, poster, tranh, bản đồ, logo, quốc huy, skyline nền, texture riêng hoặc ảnh ref): dùng **`agy` CLI** (`image-generator`), lưu vào `assets/public/textures/agy/` (hoặc `references/agy/`) và ghi `SOURCES.json`. Chi tiết lệnh & lưu ý PBR: `bun run skills get core --ref film`. **Không dùng `codex` CLI để tạo ảnh.**
+- **Chữ quay cận / giấy tờ / biển hiệu / màn hình / bảng biểu**: vẽ bằng `CanvasTexture` trong code để sắc nét và sửa nhanh.
 
 # Inspired:
 

@@ -28,7 +28,6 @@
 
 ```powershell
 bun test ./.claude/skills/aistudio-tts/scripts
-bun fmt --no-script --check .claude/skills/aistudio-tts/scripts
 bunx oxlint .claude/skills/aistudio-tts/scripts
 $ttsFiles = Get-ChildItem .claude/skills/aistudio-tts/scripts/*.ts | Select-Object -ExpandProperty FullName
 bunx tsc --noEmit --strict --skipLibCheck --allowImportingTsExtensions --types bun --lib ES2023,DOM --target ES2023 --module ESNext --moduleResolution bundler @ttsFiles

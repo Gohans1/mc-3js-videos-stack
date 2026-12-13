@@ -32,7 +32,7 @@ Command flow: parse & validate inputs (exit `2` on usage errors) -> ensure Chrom
 | Shared logic in `lib.ts` | `ask.ts` and `studio.ts` never duplicate automation logic. |
 | Actionable errors | `StepError` carries user-actionable diagnosis; unexpected exceptions remain bugs with stack traces. |
 | Long text over stdin | `fill` uses `batch --bail` JSON on stdin to avoid the ~32k-char Windows command-line limit. |
-| Verification after every edit | From repo root: `bun fmt --no-script .claude/skills/aistudio/scripts`, `bunx oxlint .claude/skills/aistudio/scripts --format json`, `bunx tsc --noEmit --strict --skipLibCheck --types bun --lib ES2023,DOM --target ES2023 --module ESNext --moduleResolution bundler .claude/skills/aistudio/scripts/*.ts`, `bun test ./.claude/skills/aistudio/scripts/lib.test.ts`, then live `STUDIO --tab doctor doctor`, `STUDIO --tab smoke smoke`, and the changed command. |
+| Verification after every edit | From repo root: `bunx oxlint .claude/skills/aistudio/scripts --format json`, `bunx tsc --noEmit --strict --skipLibCheck --types bun --lib ES2023,DOM --target ES2023 --module ESNext --moduleResolution bundler .claude/skills/aistudio/scripts/*.ts`, `bun test ./.claude/skills/aistudio/scripts/lib.test.ts`, then live `STUDIO --tab doctor doctor`, `STUDIO --tab smoke smoke`, and the changed command. |
 
 ## Tabs, Windows, and Focus Shield
 

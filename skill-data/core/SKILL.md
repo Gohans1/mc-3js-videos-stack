@@ -36,6 +36,10 @@ Load one topic on demand with `bun run skills get core --ref <topic>` (repeat `-
 | references/notes.md           | Feedback, note states and lessons                              |
 | references/cli.md             | CLI changes and keeping discovery, help and guides aligned     |
 
+Other repo guides (load with `bun run skills get <name>`):
+
+- `bun run skills get lighting` (`--full` or `--ref dp-cinematography|cg-pbr-physics|recipes|threejs-webgl2-traps|qc-and-debugging`) — Photoreal CG & DP lighting workflow, presets, camera-relative upstage rig, Zone/Kelvin tables, WebGL2 sampler rules, and lighting QC gates.
+
 Separate repo skills and docs (open directly; `skills get` does not serve them):
 
 - `bun run skills path earshot`, `bun run skills path real-sound` or `bun run skills path delete-comment` — open `SKILL.md` in the returned directory.
@@ -46,7 +50,7 @@ Separate repo skills and docs (open directly; `skills get` does not serve them):
 
 | Need                                                     | Read                                                                          |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Full film package exports, acting modules, shaders, physics & skills | CAPABILITIES.md at the repo root (from a film: ../../CAPABILITIES.md) |
+| Full film package exports, acting modules, props, shaders, physics & skills | CAPABILITIES.md at the repo root (from a film: ../../CAPABILITIES.md) |
 | Commands grouped by job; a film also prints its file map | bun run help                                                                  |
 | Where a command runs                                     | bun run help <command>                                                        |
 | All catalog IDs, including direct maintenance tools      | bun run help --json; bun run help direct for a text list                      |
@@ -63,9 +67,10 @@ Use the steps that serve the current scene or change. Measurements and presets s
 | Task                            | Command or file                                                                                                                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Find assets and presets         | bun run find <words> searches sounds, MC mocap, toon faces and 2D presets (+ OpenFilm); real-film Mixamo mocap (1,632 clips) lives under bun run real-asset shelf <words> --type motion [--look]. Use --kind face for actor expressions or --kind object for 3D. --json and --offline are available. |
+| Add textures or custom images   | Real surfaces (walls, floors, roads, wood, fabrics, decals): bun run real-asset shelf\|search\|get <words> --type texture + loadSurface. Custom facades, posters, logos, skylines, reference photos or bespoke textures not on free libraries: generate via agy CLI (image-generator) into assets/public/textures/agy/ + SOURCES.json (never codex CLI). Sharp close-up text, docs or signs: CanvasTexture. See --ref film |
 | Keep an edit direction          | Film → Versions, or bun run history --film films/<name> --help                                                                                                                                                                                                            |
 | Discover, pick and place assets | bun run find --kind transition\|object; --show <id> inspects recipes/properties/clips; preview 3D picks/blocks/items beside a 1.875m Steve scale figure with bun run asset preview; place, pick/unpick or copy Global props with bun run asset --help; see --ref contract |
-| Build a custom scene or effect  | src/scene.ts; bun run skills get core --ref contract                                                                                                                                                                                                                      |
+| Build a custom scene, props or effect | src/scene.ts, film-props/*, film-stage/{set-kit,canvas,vehicle-rig,orbit,eyelids,shaders,annotations}, real-actor/{ik,wardrobe,expressions,clips}, film-physics/analytical; see CAPABILITIES.md and --ref contract |
 | Check the film's code           | bun run typecheck inside the film checks its src, lab and tools against the package types (films made before 2026-12-10: copy tsconfig.json from templates/real-film) |
 | See what a local model holds    | bun run real-asset parts <file.glb\|.gltf\|.fbx>: part names as three.js gives them, sizes in metres, materials, bones, clips (motion/ual1 lists its 46 clips) |
 | Edit data                       | Timeline files named by the film's package.json; run bun run check after editing                                                                                                                                                                                          |
