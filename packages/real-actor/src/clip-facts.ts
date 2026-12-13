@@ -19,14 +19,37 @@ export interface ClipFacts {
   turn: number;
 }
 
-type Posture = "stand" | "low" | "lying";
-const postureAt = (hipsMetres: number, upright?: number): Posture => {
+export type Posture = "stand" | "low" | "lying";
+
+export const postureAt = (hipsMetres: number, upright?: number): Posture => {
   const flat =
     upright === undefined
       ? hipsMetres <= 0.35
       : upright < 0.1 || (upright < 0.3 && hipsMetres < 0.6);
   return flat ? "lying" : hipsMetres > 0.75 ? "stand" : "low";
 };
+
+const _hipsPos = new THREE.Vector3();
+const _headPos = new THREE.Vector3();
+const _personPos = new THREE.Vector3();
+
+export function rigPosture(
+  person: THREE.Object3D,
+  hips: THREE.Object3D,
+  head: THREE.Object3D | null = person.getObjectByName("mixamorigHead") ?? null,
+): Posture {
+  person.updateMatrixWorld(true);
+  hips.getWorldPosition(_hipsPos);
+  person.getWorldPosition(_personPos);
+  const hipsMetres = _hipsPos.y - _personPos.y;
+  let upright: number | undefined;
+  if (head) {
+    head.getWorldPosition(_headPos).sub(_hipsPos);
+    const len = _headPos.length();
+    if (len > 1e-6) upright = _headPos.y / len;
+  }
+  return postureAt(hipsMetres, upright);
+}
 
 function uprightAt(rig: THREE.Object3D, clip: THREE.AnimationClip) {
   const hips = rig.getObjectByName(HIPS);

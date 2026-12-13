@@ -71,6 +71,14 @@ describe("retargetClip moves a differently posed, differently sized rig like the
     }
   });
 
+  test("speeding every track up in place makes the clip that much shorter", () => {
+    const src = armRig("src_", 0, 1);
+    const dst = armRig("dst_", Math.PI / 4, 1);
+    const out = retargetClip(clip, src.root, dst.root, names, { fps: 10 });
+    for (const track of out.tracks) track.scale(1 / 2);
+    expect(out.resetDuration().duration).toBeCloseTo(0.5, 5);
+  });
+
   test("an unmapped twist bone between the source's shoulder and hand still aims the target's arm like the source", () => {
     const src = armRig("src_", Math.PI / 3, 1);
     const hand = src.hand;

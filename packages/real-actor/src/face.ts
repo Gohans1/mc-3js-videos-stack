@@ -13,6 +13,12 @@ export function setFace(person: THREE.Object3D, weights: Record<string, number>)
   const unknown = Object.keys(weights).filter((n) => !known.has(n));
   if (unknown.length)
     throw new Error(`no face shape ${unknown.join(", ")}; there are ${[...known].join(", ")}`);
+  const eyes = person.userData?.realActorEyes as
+    | { setBlinkOcclusion?: (left: number, right?: number) => void }
+    | undefined;
+  if (eyes?.setBlinkOcclusion) {
+    eyes.setBlinkOcclusion(weights.eyeBlinkLeft ?? 0, weights.eyeBlinkRight ?? 0);
+  }
 }
 
 const RHUBARB_VISEME: Record<string, string> = {

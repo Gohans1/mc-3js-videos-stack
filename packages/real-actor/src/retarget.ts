@@ -158,9 +158,9 @@ export function retargetClip(
 
   const tracks: THREE.KeyframeTrack[] = pairs.map(
     (pair, i) =>
-      new THREE.QuaternionKeyframeTrack(`${pair.dst.name}.quaternion`, times, rotations[i]!),
+      new THREE.QuaternionKeyframeTrack(`${pair.dst.name}.quaternion`, times.slice(), rotations[i]!),
   );
   if (dstHips && hipsTrack)
-    tracks.push(new THREE.VectorKeyframeTrack(`${dstHips.name}.position`, times, hipsTrack));
+    tracks.push(new THREE.VectorKeyframeTrack(`${dstHips.name}.position`, times.slice(), hipsTrack));
   return new THREE.AnimationClip(opts.name ?? clip.name, clip.duration, tracks);
 }

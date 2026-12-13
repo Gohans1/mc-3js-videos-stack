@@ -36,12 +36,28 @@ function makehumanPerson() {
 const material = (mesh: THREE.Mesh) => mesh.material as THREE.MeshStandardMaterial;
 
 describe("dressPerson finds hair and face details by MakeHuman object type", () => {
-  test("hair named after its style still gets a cut-out edge, clothes stay solid", () => {
+  test("hair named after its style uses alphaToCoverage by default, eyes and clothes stay solid, and cutoutMode alphaHash opts in", () => {
     const { person, parts } = makehumanPerson();
     dressPerson(person);
-    expect(material(parts.hair).alphaHash).toBe(true);
-    expect(material(parts.brows).alphaHash).toBe(true);
+    expect(material(parts.hair).alphaToCoverage).toBe(true);
+    expect(material(parts.hair).alphaTest).toBeCloseTo(0.35, 5);
+    expect(material(parts.hair).alphaHash).toBe(false);
+    expect(material(parts.brows).alphaToCoverage).toBe(true);
+    expect(material(parts.brows).alphaTest).toBeCloseTo(0.35, 5);
+    expect(material(parts.brows).alphaHash).toBe(false);
+    expect(material(parts.eyes).alphaHash).toBe(false);
+    expect(material(parts.eyes).alphaToCoverage).toBe(false);
+    expect(material(parts.eyes).alphaTest).toBe(0);
     expect(material(parts.shirt).alphaHash).toBe(false);
+    expect(material(parts.shirt).alphaToCoverage).toBe(false);
+
+    const offline = makehumanPerson();
+    dressPerson(offline.person, { cutoutMode: "alphaHash" });
+    expect(material(offline.parts.hair).alphaHash).toBe(true);
+    expect(material(offline.parts.hair).alphaToCoverage).toBe(false);
+    expect(material(offline.parts.brows).alphaHash).toBe(true);
+    expect(material(offline.parts.eyes).alphaHash).toBe(false);
+    expect(material(offline.parts.shirt).alphaHash).toBe(false);
   });
 
   test("a mannequin hides hair, brows, eyes and teeth and turns the body to clay", () => {
@@ -158,6 +174,82 @@ describe("dressPerson finds hair and face details by MakeHuman object type", () 
       new THREE.MeshStandardMaterial({ name: "m014_body" }),
     );
     expect(() => dressPerson(new THREE.Group().add(body), { hair: "#2a2421" })).toThrow(/hair/i);
+  });
+
+  test("raises plastic skin and vinyl cloth roughness floors, adds wet eye catchlights, and applies physical sheen/EON diffuse", () => {
+    const { person, parts } = makehumanPerson();
+    const bodyMat = new THREE.MeshPhysicalMaterial({ name: "Human.body", roughness: 0.45 });
+    parts.body.material = bodyMat;
+    material(parts.shirt).roughness = 0.5;
+    const eyeMat = new THREE.MeshPhysicalMaterial({ name: "Human.eyes", roughness: 0.45 });
+    parts.eyes.material = eyeMat;
+    const browMat = new THREE.MeshPhysicalMaterial({ name: "Human.eyebrow004", roughness: 0.2 });
+    parts.brows.material = browMat;
+    const lashes = part("Eyelashes", "Human.eyelashes01");
+    const lashMat = new THREE.MeshPhysicalMaterial({ name: "Human.eyelashes01", roughness: 0.2 });
+    lashes.material = lashMat;
+    person.add(lashes);
+    material(parts.teeth).roughness = 0.25;
+    const glossyJacket = part("Clothes", "Human.leather_jacket");
+    const jacketMat = new THREE.MeshPhysicalMaterial({
+      name: "Human.leather_jacket",
+      roughness: 0.42,
+      specularIntensity: 1.0,
+    });
+    glossyJacket.material = jacketMat;
+    const mappedPants = part("Clothes", "Human.mapped_pants");
+    const mappedMat = material(mappedPants);
+    mappedMat.roughness = 0.4;
+    mappedMat.roughnessMap = new THREE.Texture();
+    person.add(glossyJacket, mappedPants);
+
+    dressPerson(person);
+
+    expect(bodyMat.roughness).toBeGreaterThanOrEqual(0.58);
+    expect(bodyMat.sheen).toBeGreaterThanOrEqual(0.18);
+    expect(
+      (bodyMat as unknown as { diffuseRoughness: number }).diffuseRoughness,
+    ).toBeGreaterThanOrEqual(0.35);
+    expect(material(parts.shirt).roughness).toBeGreaterThanOrEqual(0.8);
+    expect(eyeMat.roughness).toBeLessThanOrEqual(0.08);
+    expect(eyeMat.clearcoat).toBeGreaterThanOrEqual(0.9);
+    expect(eyeMat.clearcoatRoughness).toBeLessThanOrEqual(0.05);
+    expect(browMat.roughness).toBeGreaterThanOrEqual(0.62);
+    expect(browMat.clearcoat).toBe(0);
+    expect(lashMat.roughness).toBeGreaterThanOrEqual(0.62);
+    expect(lashMat.clearcoat).toBe(0);
+    expect(material(parts.teeth).roughness).toBeCloseTo(0.25, 5);
+    expect(jacketMat.roughness).toBeGreaterThanOrEqual(0.8);
+    expect(jacketMat.specularIntensity).toBeLessThanOrEqual(0.35);
+    expect(jacketMat.sheen).toBeGreaterThanOrEqual(0.25);
+    expect(jacketMat.sheenColor.r + jacketMat.sheenColor.g + jacketMat.sheenColor.b).toBeGreaterThan(
+      0.5,
+    );
+    expect(
+      (jacketMat as unknown as { diffuseRoughness: number }).diffuseRoughness,
+    ).toBeGreaterThanOrEqual(0.5);
+    expect(mappedMat.roughness).toBeCloseTo(0.4, 5);
+
+    const rb = new THREE.Group();
+    const rbBodyMat = new THREE.MeshPhysicalMaterial({ name: "m02_body", roughness: 0.3 });
+    const rbHeadMat = new THREE.MeshPhysicalMaterial({ name: "m02_head", roughness: 0.3 });
+    const rbOpacityMat = new THREE.MeshPhysicalMaterial({
+      name: "m02_opacity",
+      roughness: 0.25,
+      transparent: true,
+    });
+    rb.add(
+      new THREE.Mesh(new THREE.BufferGeometry(), rbBodyMat),
+      new THREE.Mesh(new THREE.BufferGeometry(), rbHeadMat),
+      new THREE.Mesh(new THREE.BufferGeometry(), rbOpacityMat),
+    );
+    dressPerson(rb);
+    expect(rbOpacityMat.roughness).toBeGreaterThanOrEqual(0.62);
+    expect([rbOpacityMat.sheen, rbOpacityMat.clearcoat]).toEqual([0, 0]);
+    expect([rbBodyMat.sheen, rbHeadMat.sheen]).toEqual([0, 0]);
+    expect(
+      (rbBodyMat as unknown as { diffuseRoughness: number }).diffuseRoughness,
+    ).toBeGreaterThanOrEqual(0.35);
   });
 });
 

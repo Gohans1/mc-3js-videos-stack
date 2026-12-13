@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
+import {
+  applyPose,
+  type BlendMode,
+  blendRigPose,
+  type BoundaryState,
+  capturePose,
+  computeBoundary,
+  createRigPose,
+  type RigPose,
+} from "./blend";
+import { rigPosture } from "./clip-facts";
 import { loadMotions, loadPerson, motionFor, type MotionLibrary, type PersonLook } from "./person";
+
+export type { BlendMode } from "./blend";
 
 const HIPS = "mixamorigHips";
 const SOLES = { L: "Left", R: "Right" } as const;
@@ -29,11 +42,14 @@ export interface Cue {
   act: string;
   yaw?: number;
   hide?: boolean;
+  fade?: number;
+  blend?: BlendMode;
 }
 
 export interface PerformOptions {
   groundAt?: (x: number, z: number) => number;
   fade?: number;
+  blend?: BlendMode;
   turn?: number;
   seed?: number;
 }
@@ -276,6 +292,18 @@ function loopGap(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
   return { degrees: THREE.MathUtils.radToDeg(turned), rise };
 }
 
+function interpolantFor(track: THREE.KeyframeTrack): THREE.Interpolant {
+  const custom = (
+    track as THREE.KeyframeTrack & { createInterpolant?: () => THREE.Interpolant }
+  ).createInterpolant?.();
+  if (custom) return custom;
+  const mode = track.getInterpolation();
+  if (mode === THREE.InterpolateDiscrete) return track.InterpolantFactoryMethodDiscrete();
+  if (mode === THREE.InterpolateSmooth) return track.InterpolantFactoryMethodSmooth();
+  if (mode === THREE.InterpolateBezier) return track.InterpolantFactoryMethodBezier();
+  return track.InterpolantFactoryMethodLinear();
+}
+
 export interface Footfall {
   t: number;
   foot: "L" | "R";
@@ -284,6 +312,7 @@ export interface Footfall {
 const FOOTFALL_HZ = 60;
 const FOOTFALL_LIFT = 0.06;
 const FOOTFALL_DOWN = 0.03;
+const SWITCH_DT = 1 / 60;
 
 export function perform(
   person: Performer,
@@ -291,13 +320,20 @@ export function perform(
   cues: Cue[],
   options: PerformOptions = {},
 ) {
-  const { groundAt, fade = 0.25, turn = 0.35, seed = 0 } = options;
+  const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0 } = options;
+  if (!Number.isFinite(fade) || fade < 0)
+    throw new Error(`perform: fade must be a non-negative finite number, got ${fade}`);
   if (!cues.length) throw new Error("perform needs at least one cue");
-  for (const cue of cues)
+  for (const cue of cues) {
     if (!acts[cue.act])
       throw new Error(
         `cue at ${cue.t} s plays act ${cue.act}; the acts are ${Object.keys(acts).join(", ")}`,
       );
+    if (cue.fade !== undefined && (!Number.isFinite(cue.fade) || cue.fade < 0))
+      throw new Error(
+        `cue at ${cue.t} s: fade must be a non-negative finite number, got ${cue.fade}`,
+      );
+  }
   const actWarnings: string[] = [];
   for (let i = 1; i < cues.length; i++) {
     const prev = cues[i - 1]!;
@@ -316,8 +352,15 @@ export function perform(
   const toPerson = new THREE.Matrix3().setFromMatrix4(personFromParent);
   const personOrigin = new THREE.Vector3().applyMatrix4(personFromParent.clone().invert());
 
-  const mixer = new THREE.AnimationMixer(person);
-  const actions = new Map<string, THREE.AnimationAction>();
+  type TrackSampler = {
+    boneIndex: number;
+    kind: "pos" | "quat";
+    interpolant: THREE.Interpolant;
+  };
+  const animatedBones: THREE.Object3D[] = [];
+  const boneIndexMap = new Map<THREE.Object3D, number>();
+  const actSamplers = new Map<string, TrackSampler[]>();
+  const extraClips = new Map<string, THREE.AnimationClip>();
   const facts: Record<string, ActFacts> = {};
   const twists: Record<string, Twist> = {};
   const carries: Record<string, Carry> = {};
@@ -354,10 +397,50 @@ export function perform(
       turned: twists[name].yaws.at(-1)!,
       carried: carryAt(carries[name], clip.duration, new THREE.Vector3()).length(),
     };
-    const action = mixer.clipAction(clip);
-    action.play();
-    action.weight = 0;
-    actions.set(name, action);
+    const samplers: TrackSampler[] = [];
+    const extraTracks: THREE.KeyframeTrack[] = [];
+    for (const track of clip.tracks) {
+      if (!track.times.length) continue;
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      if (
+        parsed.objectName === undefined &&
+        parsed.propertyIndex === undefined &&
+        (parsed.propertyName === "position" || parsed.propertyName === "quaternion")
+      ) {
+        const node = THREE.PropertyBinding.findNode(person, parsed.nodeName);
+        const interpolant = interpolantFor(track);
+        const expectedSize = parsed.propertyName === "position" ? 3 : 4;
+        if (node instanceof THREE.Object3D && interpolant.valueSize === expectedSize) {
+          let boneIndex = boneIndexMap.get(node);
+          if (boneIndex === undefined) {
+            boneIndex = animatedBones.length;
+            boneIndexMap.set(node, boneIndex);
+            animatedBones.push(node);
+          }
+          samplers.push({
+            boneIndex,
+            kind: parsed.propertyName === "position" ? "pos" : "quat",
+            interpolant,
+          });
+          continue;
+        }
+      }
+      extraTracks.push(track);
+    }
+    actSamplers.set(name, samplers);
+    if (extraTracks.length > 0)
+      extraClips.set(name, new THREE.AnimationClip(clip.name, clip.duration, extraTracks));
+  }
+  const restPose = capturePose(animatedBones);
+  const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
+  const extraActions = new Map<string, THREE.AnimationAction>();
+  if (extraMixer) {
+    for (const [name, extraClip] of extraClips) {
+      const action = extraMixer.clipAction(extraClip);
+      action.play();
+      action.weight = 0;
+      extraActions.set(name, action);
+    }
   }
 
   const placeOf = (at: Place) =>
@@ -374,6 +457,8 @@ export function perform(
     loopOrigin: number;
     length: number;
     yaw: number;
+    fade: number;
+    blend: BlendMode;
   };
   const legs: Leg[] = [];
   let walked = 0;
@@ -399,7 +484,19 @@ export function perform(
       prev.length === 0
         ? prev.loopOrigin
         : cue.t;
-    legs.push({ cue, from, to, end: next?.t ?? cue.t, played, walked, loopOrigin, length, yaw });
+    legs.push({
+      cue,
+      from,
+      to,
+      end: next?.t ?? cue.t,
+      played,
+      walked,
+      loopOrigin,
+      length,
+      yaw,
+      fade: cue.fade ?? fade,
+      blend: cue.blend ?? blend,
+    });
     if (!cue.hide) {
       walked += length;
       yaw += twistAt(twists[cue.act]!, played);
@@ -473,6 +570,106 @@ export function perform(
   const progress = (leg: Leg, t: number) =>
     leg.end > leg.cue.t ? THREE.MathUtils.clamp((t - leg.cue.t) / (leg.end - leg.cue.t), 0, 1) : 1;
 
+  const sampleRawLegPose = (leg: Leg, t: number, out: RigPose) => {
+    out.pos.set(restPose.pos);
+    out.quat.set(restPose.quat);
+    const clampedT = Math.max(t, leg.cue.t);
+    const time = clipTime(leg, clampedT, progress(leg, clampedT));
+    const samplers = actSamplers.get(leg.cue.act)!;
+    for (let s = 0; s < samplers.length; s++) {
+      const sampler = samplers[s]!;
+      const v = sampler.interpolant.evaluate(time);
+      if (sampler.kind === "pos") {
+        const p3 = sampler.boneIndex * 3;
+        out.pos[p3] = v[0]!;
+        out.pos[p3 + 1] = v[1]!;
+        out.pos[p3 + 2] = v[2]!;
+      } else {
+        const q4 = sampler.boneIndex * 4;
+        out.quat[q4] = v[0]!;
+        out.quat[q4 + 1] = v[1]!;
+        out.quat[q4 + 2] = v[2]!;
+        out.quat[q4 + 3] = v[3]!;
+      }
+    }
+  };
+
+  const targetNowPose = createRigPose(animatedBones.length);
+  const blendedPose = createRigPose(animatedBones.length);
+  type LegBoundary = {
+    outgoing: BoundaryState;
+    targetAtSwitch: RigPose;
+  };
+  const boundaries: (LegBoundary | null)[] = Array.from({ length: legs.length }, () => null);
+
+  const evaluateLegPose = (legIndex: number, t: number, out: RigPose) => {
+    const leg = legs[legIndex]!;
+    const boundary = boundaries[legIndex];
+    const into = t - leg.cue.t;
+    if (boundary && into < leg.fade) {
+      sampleRawLegPose(leg, t, targetNowPose);
+      blendRigPose(
+        leg.blend,
+        boundary.outgoing,
+        boundary.targetAtSwitch,
+        targetNowPose,
+        into,
+        leg.fade,
+        out,
+      );
+      return;
+    }
+    sampleRawLegPose(leg, t, out);
+  };
+
+  if (animatedBones.length > 0) {
+    const prevPose = createRigPose(animatedBones.length);
+    const atPose = createRigPose(animatedBones.length);
+    for (let i = 1; i < legs.length; i++) {
+      const before = legs[i - 1]!;
+      const leg = legs[i]!;
+      if (before.cue.hide || leg.cue.hide || before.cue.act === leg.cue.act || leg.fade <= 0)
+        continue;
+      const span = leg.cue.t - before.cue.t;
+      let outgoing: BoundaryState;
+      if (span <= 1e-6 && boundaries[i - 1]) {
+        outgoing = boundaries[i - 1]!.outgoing;
+      } else {
+        const dt = span > 1e-6 ? Math.min(SWITCH_DT, span) : 0;
+        if (dt > 0) evaluateLegPose(i - 1, leg.cue.t - dt, prevPose);
+        evaluateLegPose(i - 1, leg.cue.t, atPose);
+        outgoing = computeBoundary(dt > 0 ? prevPose : atPose, atPose, dt);
+      }
+      const targetAtSwitch = createRigPose(animatedBones.length);
+      sampleRawLegPose(leg, leg.cue.t, targetAtSwitch);
+      boundaries[i] = { outgoing, targetAtSwitch };
+    }
+  }
+
+  const head = person.getObjectByName("mixamorigHead") ?? null;
+  const seamWarnings: string[] = [];
+  for (let i = 1; i < legs.length; i++) {
+    const prev = legs[i - 1]!;
+    const next = legs[i]!;
+    if (prev.cue.hide || next.cue.hide || prev.cue.act === next.cue.act || next.fade <= 0) continue;
+    if (boundaries[i]) applyPose(animatedBones, boundaries[i]!.outgoing.pose);
+    else {
+      sampleRawLegPose(prev, next.cue.t, targetNowPose);
+      applyPose(animatedBones, targetNowPose);
+    }
+    const fromPosture = rigPosture(person, hips, head);
+    if (boundaries[i]) applyPose(animatedBones, boundaries[i]!.targetAtSwitch);
+    else {
+      sampleRawLegPose(next, next.cue.t, targetNowPose);
+      applyPose(animatedBones, targetNowPose);
+    }
+    const toPosture = rigPosture(person, hips, head);
+    if (fromPosture !== toPosture)
+      seamWarnings.push(
+        `cue at ${next.cue.t} s: transitions directly from ${fromPosture} (${prev.cue.act}) to ${toPosture} (${next.cue.act}) with ${next.fade} s fade, which can look unnatural: insert a transition clip (real-asset shelf ${fromPosture} to ${toPosture} --type motion --look) or set fade: 0 on a camera cut`,
+      );
+  }
+
   const here = new THREE.Vector3();
   const at = (t: number) => {
     const i = Math.max(
@@ -488,12 +685,11 @@ export function perform(
     const facing =
       before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
 
-    for (const action of actions.values()) action.weight = 0;
-    const now = actions.get(leg.cue.act)!;
-    now.time = clipTime(leg, Math.max(t, leg.cue.t), u);
-    person.rotation.y = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, now.time));
+    const clampedT = Math.max(t, leg.cue.t);
+    const nowTime = clipTime(leg, clampedT, u);
+    person.rotation.y = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, nowTime));
     if (!leg.cue.hide && facts[leg.cue.act]!.carried)
-      carriedTo(leg, now.time, person.rotation.y, here);
+      carriedTo(leg, nowTime, person.rotation.y, here);
     else here.lerpVectors(leg.from, leg.to, u);
     if (
       groundAt &&
@@ -502,17 +698,35 @@ export function perform(
     )
       here.y = groundAt(here.x, here.z);
     person.position.copy(here);
-    const w =
-      !leg.cue.hide && before && !revealed && before.cue.act !== leg.cue.act
-        ? smooth(fade, into)
-        : 1;
-    now.weight = w;
-    if (w < 1) {
-      const was = actions.get(before!.cue.act)!;
-      was.time = clipTime(before!, leg.cue.t, 1);
-      was.weight = 1 - w;
+
+    if (animatedBones.length > 0) {
+      const boundary = boundaries[i];
+      sampleRawLegPose(leg, clampedT, targetNowPose);
+      if (boundary && into < leg.fade) {
+        blendRigPose(
+          leg.blend,
+          boundary.outgoing,
+          boundary.targetAtSwitch,
+          targetNowPose,
+          into,
+          leg.fade,
+          blendedPose,
+        );
+        applyPose(animatedBones, blendedPose);
+      } else {
+        applyPose(animatedBones, targetNowPose);
+      }
     }
-    mixer.update(0);
+
+    if (extraMixer) {
+      for (const action of extraActions.values()) action.weight = 0;
+      const extraNow = extraActions.get(leg.cue.act);
+      if (extraNow) {
+        extraNow.time = nowTime;
+        extraNow.weight = 1;
+      }
+      extraMixer.update(0);
+    }
     person.updateMatrixWorld(true);
   };
 
@@ -570,7 +784,7 @@ export function perform(
   };
 
   at(sorted[0]!.t);
-  return { person, facts, warnings: [...actWarnings, ...warnings], at, footfalls };
+  return { person, facts, warnings: [...actWarnings, ...warnings, ...seamWarnings], at, footfalls };
 }
 
 export function hold(

@@ -2,8 +2,17 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
+import { applyFabricWeave } from "./actor-fx";
+import { applyRealisticEyes } from "./eyes";
+import {
+  applyRealisticHair,
+  configureHairTransparency,
+  type HairTransparencyMode,
+} from "./hair";
 import { type BoneNames, retargetClip } from "./retarget";
+import { applyRealisticSkin } from "./skin";
 
 const side = (ue: string, mixamo: string): BoneNames => ({
   [`${ue}_l`]: `mixamorigLeft${mixamo}`,
@@ -140,14 +149,23 @@ export function motionFor(
   return retargetClip(clip, source, person, names, { fps, hips, legs, align });
 }
 
-const CUTOUT = new Set(["Hair", "Eyebrows", "Eyelashes", "Eyes"]);
-const FACE_PARTS = new Set([...CUTOUT, "Teeth", "Tongue"]);
+const CUTOUT = new Set(["Hair", "Eyebrows", "Eyelashes"]);
+const FACE_PARTS = new Set([...CUTOUT, "Eyes", "Teeth", "Tongue"]);
+
+export interface PersonRealismOptions {
+  skin?: boolean;
+  eyes?: boolean;
+  hair?: boolean;
+  fabric?: boolean;
+}
 
 export interface PersonLook {
   mannequin?: boolean;
   mannequinColor?: THREE.ColorRepresentation;
   hair?: THREE.ColorRepresentation;
   dye?: Record<string, THREE.ColorRepresentation>;
+  cutoutMode?: HairTransparencyMode;
+  realism?: boolean | PersonRealismOptions;
 }
 
 const HAIR_PARTS = new Set(["Hair", "Eyebrows"]);
@@ -216,7 +234,8 @@ export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THRE
     const kind = o.userData.MhObjectType;
     if (
       clay &&
-      (FACE_PARTS.has(kind) || (!fromRecipe && (material.transparent || material.alphaHash)))
+      (FACE_PARTS.has(kind) ||
+        (!fromRecipe && (material.transparent || material.alphaHash || material.alphaToCoverage)))
     ) {
       o.visible = false;
       return;
@@ -226,18 +245,97 @@ export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THRE
       return;
     }
     material.metalness = 0;
+    const isHair =
+      HAIR_PARTS.has(kind) ||
+      kind === "Eyelashes" ||
+      (!fromRecipe &&
+        (material.transparent ||
+          material.alphaHash ||
+          material.alphaToCoverage ||
+          /opacity/i.test(material.name))) ||
+      /hair|brow|lash/i.test(material.name);
+    const isEye =
+      !isHair &&
+      (kind === "Eyes" ||
+        /(?:^|[^a-z])eyes?(?:[^a-z]|$)|cornea|eyeball|iris/i.test(material.name));
+    const isTeeth = kind === "Teeth" || /teeth|tooth|tongue/i.test(material.name);
+    if (isEye) {
+      if (material.roughness > 0.08) material.roughness = 0.08;
+      if (material instanceof THREE.MeshPhysicalMaterial) {
+        if (material.clearcoat < 0.9) material.clearcoat = 0.9;
+        if (material.clearcoatRoughness > 0.05) material.clearcoatRoughness = 0.05;
+      }
+    } else if (!isTeeth) {
+      const isSkin = kind === "Basemesh" || /body|skin|head|face/i.test(material.name);
+      if (!material.roughnessMap) {
+        const floor = isSkin ? 0.58 : isHair ? 0.62 : 0.82;
+        if (material.roughness < floor) material.roughness = floor;
+      }
+      if (material instanceof THREE.MeshPhysicalMaterial) {
+        if (material.specularIntensity > 0.35) material.specularIntensity = 0.35;
+        const phys = material as THREE.MeshPhysicalMaterial & { diffuseRoughness?: number };
+        if (fromRecipe && isSkin) {
+          if (material.sheen < 0.18) {
+            material.sheen = 0.18;
+            material.sheenRoughness = 0.75;
+            material.sheenColor.set(0xffd8c2);
+          }
+          if ((phys.diffuseRoughness ?? 0) < 0.35) phys.diffuseRoughness = 0.35;
+        } else if (fromRecipe && !isHair) {
+          if (material.sheen < 0.25) {
+            material.sheen = 0.25;
+            material.sheenRoughness = 0.85;
+            if (material.sheenColor.r + material.sheenColor.g + material.sheenColor.b < 1e-4) {
+              material.sheenColor.copy(material.color).lerp(new THREE.Color(0xd8d8d8), 0.5);
+            }
+          }
+          if ((phys.diffuseRoughness ?? 0) < 0.5) phys.diffuseRoughness = 0.5;
+        } else if (!isHair) {
+          if ((phys.diffuseRoughness ?? 0) < 0.35) phys.diffuseRoughness = 0.35;
+        }
+      }
+    }
     const layer = o.userData.layer;
     if (typeof layer === "number" && layer > 0) {
       material.polygonOffset = true;
       material.polygonOffsetFactor = -layer;
       material.polygonOffsetUnits = -layer * 4;
     }
-    if (CUTOUT.has(kind) || material.transparent) {
-      material.transparent = false;
-      material.depthWrite = true;
-      material.alphaHash = true;
+    if (!isEye && (CUTOUT.has(kind) || material.transparent)) {
+      configureHairTransparency(material, {
+        mode: look.cutoutMode ?? "alphaToCoverage",
+        alphaTest: 0.35,
+      });
+    } else if (isEye) {
+      material.alphaHash = false;
+      material.alphaToCoverage = false;
+      material.alphaTest = 0;
     }
   });
+  if (!look.mannequin && look.realism !== false) {
+    const r = typeof look.realism === "object" ? look.realism : {};
+    if (r.skin !== false) {
+      applyRealisticSkin(person, {
+        sssStrength: 0.72,
+        poreStrength: 0.28,
+        translucency: 0.3,
+      });
+    }
+    if (r.eyes !== false) {
+      applyRealisticEyes(person);
+    }
+    if (r.hair !== false) {
+      applyRealisticHair(person, { configureTransparency: false });
+    }
+    if (r.fabric !== false) {
+      applyFabricWeave(person, {
+        kind: "plain",
+        repeat: 28,
+        normalScale: 0.35,
+        sheen: fromRecipe ? undefined : 0,
+      });
+    }
+  }
   return person;
 }
 
@@ -305,10 +403,11 @@ async function retryLoad<T>(load: () => Promise<T>): Promise<T> {
   throw lastError;
 }
 
+const people = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+export const setPersonTextureLoader = (loader: KTX2Loader) => void people.setKTX2Loader(loader);
+
 export async function loadPerson(url: string, look: PersonLook = {}): Promise<THREE.Object3D> {
-  const { scene } = await retryLoad(() =>
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url),
-  );
+  const { scene } = await retryLoad(() => people.loadAsync(url));
   scene.name = url
     .split("/")
     .pop()!
