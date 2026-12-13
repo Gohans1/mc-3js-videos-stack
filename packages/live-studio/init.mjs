@@ -133,12 +133,11 @@ const SCRIPTS = {
       "eval:find",
       "eval:lessons",
       "eval:load",
+      "eval:shelf",
       "test",
       "verify",
       "lint",
       "typecheck",
-      "fmt",
-      "fmt:check",
     ].map((c) => [c, `bun node_modules/live-studio/wrong-place.mjs ${c}`]),
   ),
 };

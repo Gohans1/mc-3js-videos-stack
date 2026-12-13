@@ -1,4 +1,5 @@
 import { EASES } from "film-stage/camera-meta";
+import { exposureToStops } from "film-stage/lighting-craft";
 import {
   type FogMode,
   LIGHT_PRESET_IDS,
@@ -29,10 +30,12 @@ import {
   SliderRow,
 } from "../components/inspector";
 import { Tip } from "../components/Tip";
+import { type SaveState } from "../core/doc";
 import { S } from "../core/state";
 import { useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { useFrame } from "../core/useFrame";
+import { changePreview } from "../picture/preview-state";
 import { ColorKelvinField } from "./ColorKelvinField";
 import {
   addLightKeyAt,
@@ -46,11 +49,27 @@ import {
   removeLightKeyAt,
   resetLightSection,
   setLightCut,
+  shiftExposureStops,
   updateLightKey,
 } from "./lights";
 import { PracticalSection } from "./PracticalSection";
 
 const EASE_OPTIONS = Object.keys(EASES);
+const PHOTOREAL_PRESET_IDS = LIGHT_PRESET_IDS.filter((id) => id.startsWith("photoreal-"));
+const LEGACY_PRESET_IDS = LIGHT_PRESET_IDS.filter((id) => !id.startsWith("photoreal-"));
+const EXPOSURE_STOP_STEPS = [
+  { label: "-1 EV", stops: -1 },
+  { label: "-½", stops: -0.5 },
+  { label: "+½", stops: 0.5 },
+  { label: "+1 EV", stops: 1 },
+] as const;
+
+function formatEvDelta(exposure: number): string {
+  const ev = exposureToStops(exposure);
+  if (!Number.isFinite(ev)) return "-∞ EV";
+  const rounded = Math.abs(ev) < 0.005 ? 0 : ev;
+  return `${rounded >= 0 ? "+" : ""}${rounded.toFixed(2)} EV`;
+}
 
 function bindSlider(t: number, write: (s: LightsState, v: number) => void) {
   return {
@@ -60,24 +79,15 @@ function bindSlider(t: number, write: (s: LightsState, v: number) => void) {
   };
 }
 
-export function LightPanel() {
-  const lightsReady = useStudio((s) => s.lights);
-  useStudio((s) => s.lightsRev);
-  const saved = useStudio((s) => s.lightsSaved);
-  useFrame();
-  const t = S.t;
-
-  if (!lightsReady) {
-    return (
-      <div className="p-3">
-        <EmptyCard title="Lighting unavailable">
-          Add &quot;lightsTimeline&quot;: &quot;src/timeline/lights.json&quot; under package.json
-          live-studio to keyframe scene lighting.
-        </EmptyCard>
-      </div>
-    );
-  }
-
+export function LightPanelBody({
+  t,
+  saved,
+  falseColorOn,
+}: {
+  t: number;
+  saved: SaveState;
+  falseColorOn: boolean;
+}) {
   const keys = lightKeys();
   const nav = findLightKeyAt(t);
   const here = nav.exactIndex !== null;
@@ -91,6 +101,36 @@ export function LightPanel() {
         ? activeKey.ease
         : "smooth";
   const activePreset = (currentKey?.preset ?? activeKey?.preset ?? "") as LightPresetId | "";
+
+  const renderPresetButton = (id: LightPresetId) => {
+    const preset = LIGHT_PRESETS[id];
+    const selected = activePreset === id;
+    return (
+      <Tip key={id} label={preset.tip}>
+        <button
+          type="button"
+          onClick={() => applyLightPresetAt(id, t)}
+          className={
+            selected
+              ? "border-primary bg-tint text-primary-text flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs font-medium"
+              : "border-hairline text-foreground hover:bg-tint/50 flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors"
+          }
+        >
+          <span
+            aria-hidden
+            className="border-hairline size-2.5 shrink-0 rounded-full border bg-linear-135 from-(--swatch-a) from-50% to-(--swatch-b) to-50%"
+            style={
+              {
+                "--swatch-a": preset.state.key.color,
+                "--swatch-b": preset.state.world.skyColor,
+              } as CSSProperties
+            }
+          />
+          <span className="truncate">{preset.title}</span>
+        </button>
+      </Tip>
+    );
+  };
 
   return (
     <div data-arrow-scroll className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-4">
@@ -140,6 +180,17 @@ export function LightPanel() {
             />
           </div>
           <div className="flex items-center gap-1.5">
+            <Tip label="Toggle EL Zone IRE false-color exposure monitor">
+              <Button
+                type="button"
+                size="xs"
+                variant={falseColorOn ? "default" : "outline"}
+                aria-pressed={falseColorOn}
+                onClick={() => changePreview({ layers: falseColorOn ? "off" : "falseColor" })}
+              >
+                False color
+              </Button>
+            </Tip>
             <span className="text-muted-foreground text-xs">Ease</span>
             <Select
               value={activeEase}
@@ -171,36 +222,21 @@ export function LightPanel() {
       </div>
 
       <Section title="Presets">
-        <div className="grid grid-cols-2 gap-1.5">
-          {LIGHT_PRESET_IDS.map((id) => {
-            const preset = LIGHT_PRESETS[id];
-            const selected = activePreset === id;
-            return (
-              <Tip key={id} label={preset.tip}>
-                <button
-                  type="button"
-                  onClick={() => applyLightPresetAt(id, t)}
-                  className={
-                    selected
-                      ? "border-primary bg-tint text-primary-text flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs font-medium"
-                      : "border-hairline text-foreground hover:bg-tint/50 flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors"
-                  }
-                >
-                  <span
-                    aria-hidden
-                    className="border-hairline size-2.5 shrink-0 rounded-full border bg-linear-135 from-(--swatch-a) from-50% to-(--swatch-b) to-50%"
-                    style={
-                      {
-                        "--swatch-a": preset.state.key.color,
-                        "--swatch-b": preset.state.world.skyColor,
-                      } as CSSProperties
-                    }
-                  />
-                  <span className="truncate">{preset.title}</span>
-                </button>
-              </Tip>
-            );
-          })}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-tag uppercase tracking-wide">Photoreal</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PHOTOREAL_PRESET_IDS.map(renderPresetButton)}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-tag uppercase tracking-wide">
+              Legacy &amp; Stylized
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {LEGACY_PRESET_IDS.map(renderPresetButton)}
+            </div>
+          </div>
         </div>
       </Section>
 
@@ -423,7 +459,6 @@ export function LightPanel() {
 
       <Section
         title="World"
-        closed
         right={<Reset label="Reset World" onClick={() => resetLightSection("world", t)} />}
       >
         <ColorKelvinField
@@ -458,6 +493,48 @@ export function LightPanel() {
             s.world.ambientIntensity = v;
           })}
         />
+        <SliderRow
+          label="IBL env"
+          value={sample.world.environmentIntensity ?? 1}
+          min={0}
+          max={3}
+          step={0.02}
+          digits={2}
+          {...bindSlider(t, (s, v) => {
+            s.world.environmentIntensity = v;
+          })}
+        />
+        <SliderRow
+          label="Exposure"
+          value={sample.exposure}
+          min={0.1}
+          max={4}
+          step={0.02}
+          digits={2}
+          {...bindSlider(t, (s, v) => {
+            s.exposure = v;
+          })}
+        />
+        <FieldRow label="EV stops">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span className="text-muted-foreground text-tag tabular-nums">
+              {formatEvDelta(sample.exposure)}
+            </span>
+            <div className="flex items-center gap-1">
+              {EXPOSURE_STOP_STEPS.map((step) => (
+                <Button
+                  key={step.label}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => shiftExposureStops(step.stops, t)}
+                >
+                  {step.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </FieldRow>
         <FieldRow label="Background">
           <div className="flex items-center justify-end">
             <Switch
@@ -683,4 +760,26 @@ export function LightPanel() {
       </Section>
     </div>
   );
+}
+
+export function LightPanel() {
+  const lightsReady = useStudio((s) => s.lights);
+  useStudio((s) => s.lightsRev);
+  const saved = useStudio((s) => s.lightsSaved);
+  const falseColorOn = useStudio((s) => s.preview.layers === "falseColor");
+  useFrame();
+  const t = S.t;
+
+  if (!lightsReady) {
+    return (
+      <div className="p-3">
+        <EmptyCard title="Lighting unavailable">
+          Add &quot;lightsTimeline&quot;: &quot;src/timeline/lights.json&quot; under package.json
+          live-studio to keyframe scene lighting.
+        </EmptyCard>
+      </div>
+    );
+  }
+
+  return <LightPanelBody t={t} saved={saved} falseColorOn={falseColorOn} />;
 }

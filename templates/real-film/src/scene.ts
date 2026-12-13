@@ -91,6 +91,19 @@ interface OpticsSource {
 
 type CamSample = ReturnType<typeof cameraAt> & { optics?: CameraOptics };
 
+interface WorldHooks {
+  group: THREE.Group;
+  objects: [THREE.Object3D, string][];
+  update: (t: number) => void;
+  warnings: string[];
+  afterCamera?: (camera: RigCamera, t: number) => void;
+  sky?: {
+    sun?: Parameters<typeof keyOffSun>[0];
+    sunGoes?: Parameters<typeof keyOffSun>[3];
+    apply?: (scene: THREE.Scene) => void;
+  };
+}
+
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export const SHOTS: ShotEntry[] = [];
@@ -132,27 +145,29 @@ export async function buildScene(
     scene,
     camera: perspective,
     draft,
-    lighting: { target: SET_TARGET, distance: 18, shadowExtent: 8 },
-    profile: "cinematic",
+    lighting: { target: SET_TARGET, distance: 18, shadowExtent: 8, shadowMapSize: 4096 },
+    profile: "photoreal",
     toneMapping: EDIT.look?.toneMapping,
+    agxLook: EDIT.look?.agxLook,
     saturation: EDIT.look?.saturation,
   });
   const { renderer, post } = lookdev;
   const { composer } = post;
 
-  const world = await buildWorld(renderer);
+  const world: WorldHooks = await buildWorld(renderer);
   const firstKey = EDIT.lights?.keys?.[0];
-  const keyOff = firstKey
-    ? keyOffSun(
-        world.sky.sun,
-        lightsAt(EDIT.lights, firstKey.t).key,
-        firstKey.id,
-        world.sky.sunGoes,
-      )
-    : undefined;
+  const keyOff =
+    firstKey && world.sky?.sun
+      ? keyOffSun(
+          world.sky.sun,
+          lightsAt(EDIT.lights, firstKey.t).key,
+          firstKey.id,
+          world.sky.sunGoes,
+        )
+      : undefined;
   for (const warning of [...world.warnings, ...(keyOff ? [keyOff] : [])]) log(`WARN ${warning}`);
   scene.add(world.group);
-  world.sky.apply(scene);
+  world.sky?.apply?.(scene);
   const cameraGroups = { Field: world.group };
 
   const fade = makeFade(renderer);
@@ -340,6 +355,7 @@ export async function buildScene(
       H,
       freeActive ? undefined : scouting ? { orthographicDepth: rig?.orthographicDepth } : rig,
     );
+    world.afterCamera?.(camera, t);
     head.copy(camera.position);
     Object.assign(now, { cam });
 
@@ -384,7 +400,7 @@ export async function buildScene(
         widthPx: W * renderer.getPixelRatio(),
       });
       post.adjust(shot, shotEntry?.adjust, t, false);
-      post.render(camera, { clear: false });
+      post.render(camera, { clear: false, time: t });
       if (!scouting) velocityEffect(clocks?.velocity ?? null, cam.optics);
       if (!scouting) fade(Math.max(blackAt(EDIT.fx.black, t), animBlack));
     }
@@ -501,6 +517,9 @@ export async function buildScene(
     resolveCameraAnchor,
     cameraAnchors: world.objects.map(([, label]) => ({ target: label, label })),
     lookdev,
+    post,
+    setFalseColor: post.setFalseColor,
+    setDebugMode: post.setDebugMode,
     targets: [],
   };
   const draw = Object.assign(drawFn, composite, {

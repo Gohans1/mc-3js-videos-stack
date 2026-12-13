@@ -42,6 +42,8 @@ const GROUPS = [
         "photoreal assets: search/info/get Poly Haven models, HDRIs, textures, ambientCG materials/decals, CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334) into assets/public with SOURCES.json; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
       "real-cast":
         "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list shows them all, --setup installs MPFB and its packs",
+      shader:
+        "query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
     },
   ],
   [
@@ -145,12 +147,12 @@ const GROUPS = [
       lint: "oxlint and comment ratchet check",
       comments: "list, measure, safely strip and ratchet code comments (bun run comments --help)",
       typecheck: "bun check; inside a film it checks that film's own code",
-      fmt: "format (bun fmt --no-script <files> for a few)",
-      "fmt:check": "is everything formatted?",
       "eval:find":
         "search diagnostics; --mode dual checks BM25/OpenFilm separately without Jev, cached-only unless --live (--help)",
       "eval:lessons": "how well notes ID picks the lessons for a note (Jev)",
       "eval:load": "how fast the studio page loads, desk and phone",
+      "eval:shelf":
+        "how well real-asset shelf ranks the real shelf, words vs meaning (local model)",
     },
   ],
 ];
@@ -330,18 +332,18 @@ if (film) {
   const files = [
     [
       "../../CAPABILITIES.md",
-      "full atlas of package exports (film-stage, film-kit, real-actor, mc-actor, mc-assets, live-studio), shaders, physics and skills (one shared file at the repo root)",
+      "full atlas of package exports (film-stage, film-kit, film-physics, film-props, real-actor, mc-actor, mc-assets, live-studio), shaders, physics and skills (one shared file at the repo root)",
     ],
     ...(photoreal
       ? [
           ["src/scene.ts", "the film's code: buildScene, draw(t)"],
           [
             "src/world.ts",
-            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
+            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv), film-stage/set-kit, film-props/* (electronics, office, home, cloth, street, documents, hardware, swarm) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
           ],
           [
             "src/lookdev.ts",
-            "renderer, sun rig and post pipeline; the lights.json ambient value is the HDRI light strength",
+            "1-import lookdev hub (renderer, sun rig, Frame-1 NanScrub/ContactShadow/PhysicalHalation/AgX-CDL/CAS/OpticalFinish post pipeline, indoor box-projected GI, and SOTA film-stage/* builders); lights.json ambient is the HDRI light strength",
           ],
           [
             "assets/public/",

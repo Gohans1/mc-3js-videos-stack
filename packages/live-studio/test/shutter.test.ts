@@ -196,3 +196,18 @@ test("samplesForMotion boosts shutter samples for fast linear trucks and dollies
     ),
   ).toBe(8);
 });
+
+test("live-studio/shutter subpath exports Halton sub-pixel jitter and cinema aperture samplers", async () => {
+  const mod = await import("live-studio/shutter");
+  const jitter = mod.subPixelJitter(3, 16);
+  expect(jitter.x).toBeGreaterThanOrEqual(-0.5);
+  expect(jitter.x).toBeLessThanOrEqual(0.5);
+  expect(jitter.y).toBeGreaterThanOrEqual(-0.5);
+  expect(jitter.y).toBeLessThanOrEqual(0.5);
+  const samples = mod.cinemaApertureSamples(8, { blades: 6, anamorphicRatio: 0.5, catsEye: 0.2, time: 1.25 });
+  expect(samples.length).toBe(8);
+  for (const s of samples) {
+    expect(s).toBeDefined();
+    expect(Number.isFinite(s!.x) && Number.isFinite(s!.y)).toBe(true);
+  }
+});

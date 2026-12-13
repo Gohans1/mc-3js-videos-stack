@@ -142,7 +142,6 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 ## Gotchas found on the way
 
 - `Bun.Image` truncates the aspect-ratio height (540x960 at width 144 gives 255 rows). Pass explicit, rounded dimensions.
-- `bun fmt` reformats unrelated hunks in `app/start.ts` and `app/picture/render.ts`. Format only the lines you touch.
 - `test/compare-video-probe-cache.test.mjs` mocks `node:child_process` with `mock.module`, and Bun runs every test file in one process. Tests that run after it and spawn git or ffmpeg (POST /api/notes runs `git describe`) can hang for 30 s. `doc-collab-isolation.test.mjs` leaks a `transport` mock the same way. A full-suite run under load gave 77 failures on base and 78 here, with the same set apart from two flaky `doc.test.mjs` cases and the new `note-thumb.test.ts`, which posts a note and hangs on that mock. Compare failure sets against base; never read a full-suite count alone.
 - Run tests from the repo root. Some live-studio tests fail with "Module not found" when run from the package dir.
 - `edit-loop.mjs` and the eval share one fixture folder, so both checkouts' builds pile up in its `_studio` (about 3000 files, 84 MB). Old files are cleared after an hour (`KEEP`).

@@ -142,6 +142,10 @@ Nothing is written outside the film. Options come after the target:
                              (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
+  --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
+                             intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
+                             writes renders/lighting.json and hotspot stills renders/lighting_<t>s.jpg (render/lighting.ts).
+  --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
                              quote | and * in shell); honors --inspect, logs 1-line summaries and writes renders/probe_<t>s.json (render/probe.ts);
@@ -183,6 +187,7 @@ const SWITCHES = {
   "--json": "json",
   "--accept-pops": "acceptPops",
   "--check-pops": "checkPops",
+  "--false-color": "falseColor",
 };
 const REPEAT_JOIN = { "--at": ",", "--check": ";" };
 const TARGETS = ["stills", "clip", "captions", "all", "final", "poster"];
@@ -279,7 +284,9 @@ const misplaced =
                           ? "--lab reaches only an --entry page (cfg.lab.<key>): bun run render stills --entry lab/prop.ts --lab view=desk"
                           : (video || what === "captions") && compare
                             ? "--compare is for render stills or poster"
-                            : what !== "stills" && opt.keep
+                            : (video || what === "captions") && opt.falseColor
+                              ? "--false-color is for render stills or poster"
+                              : what !== "stills" && opt.keep
                               ? "--keep is for render stills"
                               : what === "captions"
                                 ? Object.entries({
@@ -409,7 +416,7 @@ const CHROME = resolve(
 );
 const numbers = (name, value, limits) =>
   value.split(",").map((x, i) => numberArg(`${name} item ${i + 1}`, x.trim(), limits));
-const BUILT_IN = ["motion", "seen", "touch", "text", "order", "probe", "pops"];
+const BUILT_IN = ["motion", "seen", "touch", "text", "order", "probe", "pops", "lighting"];
 const CHECKS = (opt.check ?? "")
   .split(";")
   .filter(Boolean)
@@ -423,7 +430,7 @@ const CHECKS = (opt.check ?? "")
               .slice(colon + 1)
               .split(",")
               .map((a) => a.trim());
-    if (["text", "order", "pops"].includes(name) || (name === "touch" && args.length !== 3)) {
+    if (["text", "order", "pops", "lighting"].includes(name) || (name === "touch" && args.length !== 3)) {
       if (args.length !== 0 && args.length !== 2) {
         console.error(
           `--check ${c}: ${name} takes nothing (whole film) or <from s>,<to s>${name === "touch" ? " for every actor, or <target>,<from s>,<to s>" : ""}; got ${args.length} values (bun run render --help)`,
@@ -589,7 +596,7 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     }
     continue;
   }
-  if (["text", "order", "pops", "touch"].includes(name) && args[2] === Infinity)
+  if (["text", "order", "pops", "touch", "lighting"].includes(name) && args[2] === Infinity)
     args[2] = ends ? +ends.layers.toFixed(2) : 1e9;
   const [, from, to] = args;
   if (name === "order" && ends && from >= ends.layers) {
@@ -753,6 +760,7 @@ const cfg = {
       }
     : null,
   list: Boolean(opt.list),
+  falseColor: Boolean(opt.falseColor),
   inspect,
   crop,
   camKeys: CHECKS.some((c) => c.name === "motion")
@@ -853,6 +861,7 @@ const computeBuildSig = () => {
   const renderMjsSt = statSync(join(STUDIO, "render.mjs"), { throwIfNoEntry: false });
   if (renderMjsSt) h.update(`rmjs|${renderMjsSt.size}|${Math.trunc(renderMjsSt.mtimeMs)}\n`);
   hashTree(h, join(PROJECT, "src"), true);
+  if (opt.entry) hashTree(h, dirname(entry), true);
   hashTree(h, join(STUDIO, "render"));
   hashTree(h, join(STUDIO, "src"));
   for (const dir of workspacePackageSources()) hashTree(h, dir);
@@ -1238,6 +1247,8 @@ const launch = () => {
       "--disable-frame-rate-limit",
       "--no-first-run",
       "--disk-cache-size=1",
+      // Chrome keeps 6 MB of compiled shaders by default; a real-asset film needs far more, and what does not fit compiles again on every run.
+      "--gpu-disk-cache-size-kb=524288",
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
       `--user-data-dir=${profile.dir}`,

@@ -29,6 +29,7 @@ import {
   scanGohansPack,
   zipJsonReader,
 } from "../mc-assets/src/catalog.ts";
+import { lightingWarnings } from "./checks/lighting.ts";
 import { cliArgs, envTypos, needFilm } from "./src/cli.mjs";
 import { nestedTimedArrayPaths } from "./src/contract-keys.ts";
 import {
@@ -87,7 +88,7 @@ For rendered motion, run bun run render stills --check pops (or pops:20,45 for a
 Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 
-const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order"]);
+const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting"]);
 const badCheckArg = process.argv
   .slice(2)
   .find((a) => !a.startsWith("-") && RENDER_CHECKS.has(a.split(":")[0]));
@@ -1395,6 +1396,7 @@ if (unstudied) warnings.push(unstudied);
 const toolsWarning = ownToolsWarning(PROJECT);
 if (toolsWarning) warnings.push(toolsWarning);
 warnings.push(...lookdevWarnings(PROJECT, conf));
+warnings.push(...lightingWarnings(PROJECT, conf));
 
 const problems = [...Map.groupBy(found, (p) => p.where)].map(([where, ps]) => ({
   where,

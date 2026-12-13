@@ -159,3 +159,167 @@ export const samplesForMotion = (
   if (!(px > gapPx)) return samples;
   return Math.min(MAX_SHUTTER_SAMPLES, Math.ceil((samples * px) / gapPx));
 };
+
+export interface SubPixelJitter {
+  x: number;
+  y: number;
+}
+
+export interface ViewOffsetCamera {
+  setViewOffset(
+    fullWidth: number,
+    fullHeight: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void;
+  clearViewOffset(): void;
+}
+
+export interface CinemaApertureOptions {
+  time?: number;
+  blades?: number;
+  rotationRad?: number;
+  anamorphicRatio?: number;
+  catsEye?: number;
+  catsEyeDirection?: number;
+}
+
+export function halton(index: number, base: number): number {
+  if (!Number.isFinite(index) || !Number.isFinite(base) || index <= 0 || base < 2) return 0;
+  const b = Math.floor(base);
+  let i = Math.floor(index);
+  let f = 1;
+  let r = 0;
+  while (i > 0) {
+    f /= b;
+    r += f * (i % b);
+    i = Math.floor(i / b);
+  }
+  return r;
+}
+
+export function subPixelJitter(sampleIndex: number, totalSamples: number): SubPixelJitter {
+  if (!Number.isFinite(totalSamples) || totalSamples <= 1) return { x: 0, y: 0 };
+  const idx = Math.max(0, Math.floor(Number.isFinite(sampleIndex) ? sampleIndex : 0)) + 1;
+  return {
+    x: halton(idx, 5) - 0.5,
+    y: halton(idx, 7) - 0.5,
+  };
+}
+
+export function applyCameraSubPixelOffset(
+  camera: ViewOffsetCamera,
+  width: number,
+  height: number,
+  sampleIndex: number,
+  totalSamples: number,
+): SubPixelJitter {
+  if (
+    !Number.isFinite(totalSamples) ||
+    totalSamples <= 1 ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    camera.clearViewOffset();
+    return { x: 0, y: 0 };
+  }
+  const jitter = subPixelJitter(sampleIndex, totalSamples);
+  camera.setViewOffset(width, height, jitter.x, jitter.y, width, height);
+  return jitter;
+}
+
+export function clearCameraSubPixelOffset(camera: ViewOffsetCamera): void {
+  camera.clearViewOffset();
+}
+
+function pcgShift(seed: number): number {
+  let state = (Math.imul(seed | 0, 747796405) + 2891336453) >>> 0;
+  const shift = ((state >>> 28) + 4) >>> 0;
+  let word = Math.imul((state >>> shift) ^ state, 277803737) >>> 0;
+  word = ((word >>> 22) ^ word) >>> 0;
+  return word / 4294967296;
+}
+
+function concentricDisk(u1: number, u2: number): [number, number] {
+  const sx = 2 * u1 - 1;
+  const sy = 2 * u2 - 1;
+  if (sx === 0 && sy === 0) return [0, 0];
+  let r: number;
+  let theta: number;
+  if (Math.abs(sx) > Math.abs(sy)) {
+    r = sx;
+    theta = (Math.PI / 4) * (sy / sx);
+  } else {
+    r = sy;
+    theta = Math.PI / 2 - (Math.PI / 4) * (sx / sy);
+  }
+  return r < 0 ? [-r, theta + Math.PI] : [r, theta];
+}
+
+export function cinemaApertureSamples(
+  count: number,
+  opts: CinemaApertureOptions = {},
+): (ApertureSample | undefined)[] {
+  if (!Number.isFinite(count) || count <= 1) return [undefined];
+  const n = Math.floor(count);
+  const time = Number.isFinite(opts.time) ? opts.time! : 0;
+  const blades =
+    opts.blades !== undefined && Number.isFinite(opts.blades) && opts.blades >= 3
+      ? Math.floor(opts.blades)
+      : 0;
+  const rotation = Number.isFinite(opts.rotationRad) ? opts.rotationRad! : 0;
+  const anamorphic =
+    opts.anamorphicRatio !== undefined &&
+    Number.isFinite(opts.anamorphicRatio) &&
+    opts.anamorphicRatio > 0
+      ? opts.anamorphicRatio
+      : 1;
+  const catsEye =
+    opts.catsEye !== undefined && Number.isFinite(opts.catsEye)
+      ? Math.min(0.85, Math.max(0, opts.catsEye))
+      : 0;
+  const catsDir = Number.isFinite(opts.catsEyeDirection) ? opts.catsEyeDirection! : 0;
+
+  const timeSeed = Math.round(time * 10000);
+  const shiftU = time === 0 ? 0 : pcgShift(timeSeed * 2 + 1);
+  const shiftV = time === 0 ? 0 : pcgShift(timeSeed * 2 + 2);
+  const sector = blades >= 3 ? (2 * Math.PI) / blades : 0;
+  const halfSector = sector * 0.5;
+  const cosHalf = blades >= 3 ? Math.cos(halfSector) : 1;
+  const cosCat = Math.cos(catsDir);
+  const sinCat = Math.sin(catsDir);
+
+  const result: ApertureSample[] = [];
+  for (let i = 0; i < n; i++) {
+    const u1 = (halton(i + 1, 2) + shiftU) % 1;
+    const u2 = (halton(i + 1, 3) + shiftV) % 1;
+    let [r, theta] = concentricDisk(u1, u2);
+    if (blades >= 3 && r > 0) {
+      const rel = (((theta - rotation) % sector) + sector) % sector;
+      const local = rel - halfSector;
+      const polyScale = cosHalf / Math.max(Math.cos(local), 1e-4);
+      r = Math.min(1, r * polyScale);
+    }
+    let x = Math.cos(theta) * r;
+    let y = Math.sin(theta) * r;
+    if (catsEye > 0) {
+      const along = x * cosCat + y * sinCat;
+      const perp = -x * sinCat + y * cosCat;
+      const halfWidth = Math.max(0.12, 1 - catsEye * 0.65);
+      const clippedAlong = along * halfWidth;
+      const maxPerp = Math.sqrt(Math.max(0, 1 - clippedAlong * clippedAlong));
+      const clampedPerp = Math.max(-maxPerp, Math.min(maxPerp, perp));
+      x = clippedAlong * cosCat - clampedPerp * sinCat;
+      y = clippedAlong * sinCat + clampedPerp * cosCat;
+    }
+    if (anamorphic !== 1) {
+      x /= anamorphic;
+    }
+    result.push({ x, y });
+  }
+  return result;
+}

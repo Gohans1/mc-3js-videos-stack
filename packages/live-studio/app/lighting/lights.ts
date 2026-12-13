@@ -1,3 +1,4 @@
+import { stopsToExposure } from "film-stage/lighting-craft";
 import {
   cloneLightsState,
   DEFAULT_LIGHTS,
@@ -8,6 +9,7 @@ import {
   type LightsDoc,
   type LightsState,
   normalizeLightsDoc,
+  type PracticalKind,
   type PracticalState,
 } from "film-stage/lights-meta";
 import { EDIT } from "film/edit";
@@ -153,6 +155,7 @@ function keyFromState(
     id: prev?.id ?? crypto.randomUUID(),
     t: prev?.t ?? r3(t),
     ...(keepTarget ? { target: clean.target } : {}),
+    ...(clean.exposure !== 1 || prev?.exposure !== undefined ? { exposure: clean.exposure } : {}),
     key: clean.key,
     fill: clean.fill,
     rim: clean.rim,
@@ -269,25 +272,35 @@ export function setLightCut(t: number, cut: boolean) {
   );
 }
 
-export function addPractical(kind: "point" | "spot", t = S.t) {
+export function addPractical(kind: PracticalKind, t = S.t) {
   const sample = lightsSampleAt(t);
   const idx = (sample.practicals.length ?? 0) + 1;
   const target = sample.target ?? asDoc(lightsDoc.data).target ?? [0, 1.5, 0];
+  const label = kind === "spot" ? "Spot" : kind === "area" ? "Area" : "Point";
   const next: PracticalState = {
     id: `${kind}-${crypto.randomUUID().slice(0, 8)}`,
-    name: `${kind === "spot" ? "Spot" : "Point"} ${idx}`,
+    name: `${label} ${idx}`,
     kind,
-    at: [r3(target[0] + 1), r3(target[1] + 1.5), r3(target[2] + 1)],
+    at:
+      kind === "area"
+        ? [r3(target[0]), r3(target[1] + 1.5), r3(target[2])]
+        : [r3(target[0] + 1), r3(target[1] + 1.5), r3(target[2] + 1)],
     ...(kind === "spot"
       ? {
           target: [r3(target[0]), r3(target[1]), r3(target[2])] as [number, number, number],
           angle: 42,
           penumbra: 0.4,
         }
-      : {}),
+      : kind === "area"
+        ? {
+            target: [r3(target[0]), r3(target[1]), r3(target[2])] as [number, number, number],
+            width: 2,
+            height: 1,
+          }
+        : {}),
     color: "#ffd099",
     intensity: 4,
-    distance: 10,
+    distance: kind === "area" ? 0 : 10,
     decay: 2,
     flicker: false,
   };
@@ -302,13 +315,22 @@ export function removePractical(id: string, t = S.t) {
   });
 }
 
+export function shiftExposureStops(stops: number, t = S.t) {
+  mutateLightAt(t, (s) => {
+    s.exposure = r3(stopsToExposure(stops, s.exposure ?? 1));
+  });
+}
+
 export function resetLightSection(section: keyof Omit<LightsState, "target">, t = S.t) {
   mutateLightAt(t, (s) => {
     if (section === "practicals") s.practicals = [];
     else if (section === "key") s.key = { ...DEFAULT_LIGHTS.key };
     else if (section === "fill") s.fill = { ...DEFAULT_LIGHTS.fill };
     else if (section === "rim") s.rim = { ...DEFAULT_LIGHTS.rim };
-    else if (section === "world") s.world = { ...DEFAULT_LIGHTS.world };
+    else if (section === "world") {
+      s.world = { ...DEFAULT_LIGHTS.world };
+      s.exposure = DEFAULT_LIGHTS.exposure;
+    }
     else if (section === "fog") s.fog = { ...DEFAULT_LIGHTS.fog };
     else if (section === "godrays") s.godrays = { ...DEFAULT_LIGHTS.godrays };
   });

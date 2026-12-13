@@ -20,6 +20,7 @@ import { renderCutTimes, timingClock } from "../src/timing-state.mjs";
 import { makeAccumulator } from "./accum";
 import { encodeChunkFrames } from "./encode";
 import { canvas as glCanvas, checkLog, config, done, log, post, still } from "./lab";
+import { lightingCheck } from "./lighting";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
 import { popsCheck } from "./pops";
@@ -106,6 +107,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     touch: touchCheck(render),
     text: textCheck(render, cfg),
     probe: probeCheck(render, cfg, post),
+    lighting: lightingCheck(render, cfg, cuts),
   };
   const logCheckResult = cfg.clip ? log : checkLog;
   for (const [name, given] of cfg.checks ?? []) {
@@ -434,27 +436,41 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     free.p.set(...savedFree.p);
     free.l.set(...savedFree.l);
   };
-  for (const s of cfg.stills ?? []) {
-    if (s.cam && free) {
-      const [px, py, pz, lx, ly, lz, fov, roll] = s.cam;
-      if (roll === undefined && savedFree && !("roll" in savedFree.scalars)) delete free.roll;
-      Object.assign(free, {
-        on: true,
-        fov,
-        ...(roll !== undefined
-          ? { roll }
-          : savedFree && "roll" in savedFree.scalars
-            ? { roll: savedFree.scalars.roll }
-            : {}),
-      });
-      free.p.set(px, py, pz);
-      free.l.set(lx, ly, lz);
+  const setFalseColor =
+    typeof render.tools?.post?.setFalseColor === "function"
+      ? render.tools.post.setFalseColor.bind(render.tools.post)
+      : typeof render.tools?.setFalseColor === "function"
+        ? render.tools.setFalseColor.bind(render.tools)
+        : null;
+  if (cfg.falseColor && (cfg.stills ?? []).length) {
+    if (setFalseColor) setFalseColor(true);
+    else log("WARN --false-color requires draw.tools.post.setFalseColor on the film");
+  }
+  try {
+    for (const s of cfg.stills ?? []) {
+      if (s.cam && free) {
+        const [px, py, pz, lx, ly, lz, fov, roll] = s.cam;
+        if (roll === undefined && savedFree && !("roll" in savedFree.scalars)) delete free.roll;
+        Object.assign(free, {
+          on: true,
+          fov,
+          ...(roll !== undefined
+            ? { roll }
+            : savedFree && "roll" in savedFree.scalars
+              ? { roll: savedFree.scalars.roll }
+              : {}),
+        });
+        free.p.set(px, py, pz);
+        free.l.set(lx, ly, lz);
+      }
+      try {
+        await renderStill(s);
+      } finally {
+        if (s.cam) restoreFree();
+      }
     }
-    try {
-      await renderStill(s);
-    } finally {
-      if (s.cam) restoreFree();
-    }
+  } finally {
+    if (cfg.falseColor && setFalseColor) setFalseColor(false);
   }
 
   const chunks = chunkCount;

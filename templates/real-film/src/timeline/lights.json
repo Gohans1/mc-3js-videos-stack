@@ -9,6 +9,7 @@
    "id": "field-sun",
    "t": 0,
    "ease": "smooth",
+   "exposure": 1,
    "key": {
     "enabled": true,
     "color": "#fefff5",
@@ -37,6 +38,7 @@
     "skyColor": "#dfe6f0",
     "groundColor": "#6b6a52",
     "ambientIntensity": 1,
+    "environmentIntensity": 1,
     "background": null
    },
    "fog": {

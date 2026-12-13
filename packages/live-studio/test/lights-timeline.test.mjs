@@ -66,6 +66,7 @@ test("StudioConfig & LightsTimeline schema validate light docs, keys, presets, p
             decay: 1.5,
             angle: 42,
             penumbra: 0.4,
+            gobo: "blinds",
           },
         ],
         godrays: {
@@ -114,6 +115,112 @@ test("StudioConfig & LightsTimeline schema validate light docs, keys, presets, p
     keys: [{ t: 0, key: { intensity: -1 } }],
   };
   assert.ok(problems(LightsTimeline, badIntensity).length > 0);
+
+  const areaAndExposure = {
+    keys: [
+      {
+        t: 0,
+        exposure: 0.85,
+        practicals: [
+          {
+            id: "area-1",
+            name: "Ceiling Panel",
+            kind: "area",
+            at: [0, 2.9, 0],
+            target: [0, 0, 0],
+            color: "#fff5e6",
+            intensity: 4,
+            width: 2.4,
+            height: 1.2,
+          },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(problems(LightsTimeline, areaAndExposure), []);
+
+  const badAreaDims = {
+    keys: [
+      {
+        t: 0,
+        practicals: [
+          {
+            id: "area-bad",
+            name: "Zero Width",
+            kind: "area",
+            at: [0, 3, 0],
+            color: "#ffffff",
+            intensity: 2,
+            width: 0,
+            height: 1,
+          },
+        ],
+      },
+    ],
+  };
+  assert.ok(problems(LightsTimeline, badAreaDims).length > 0);
+
+  const badGobo = {
+    keys: [
+      {
+        t: 0,
+        practicals: [
+          {
+            id: "bad-gobo",
+            name: "Bad Gobo",
+            kind: "spot",
+            at: [0, 3, 0],
+            target: [0, 0, 0],
+            color: "#ffffff",
+            intensity: 10,
+            distance: 10,
+            decay: 2,
+            gobo: "invalid-cookie",
+          },
+        ],
+      },
+    ],
+  };
+  assert.ok(problems(LightsTimeline, badGobo).length > 0);
+
+  const pointMissingDistance = {
+    keys: [
+      {
+        t: 0,
+        practicals: [
+          {
+            id: "pt-bad",
+            name: "Missing Distance",
+            kind: "point",
+            at: [0, 2, 0],
+            color: "#ffffff",
+            intensity: 2,
+          },
+        ],
+      },
+    ],
+  };
+  assert.ok(problems(LightsTimeline, pointMissingDistance).length > 0);
+
+  const badExposure = {
+    keys: [{ t: 0, exposure: -0.2 }],
+  };
+  assert.ok(problems(LightsTimeline, badExposure).length > 0);
+
+  const photorealDoc = {
+    keys: [
+      { t: 0, preset: "photoreal-sunlit", world: { environmentIntensity: 1.0 } },
+      { t: 3, cut: true, preset: "photoreal-office", world: { environmentIntensity: 0.14 } },
+      { t: 6, cut: true, preset: "photoreal-corridor", world: { environmentIntensity: 0.1 } },
+      { t: 9, cut: true, preset: "photoreal-night-street", world: { environmentIntensity: 0.25 } },
+    ],
+  };
+  assert.deepEqual(problems(LightsTimeline, photorealDoc), []);
+
+  const badEnv = {
+    keys: [{ t: 0, world: { environmentIntensity: -0.5 } }],
+  };
+  assert.ok(problems(LightsTimeline, badEnv).length > 0);
 });
 
 test("checkFiles ignores missing lightsTimeline, catches malformed lights.json, and openFilm/API serve, persist, and enforce OCC", async () => {

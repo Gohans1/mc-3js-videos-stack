@@ -1,4 +1,4 @@
-import { LIGHT_PRESET_IDS } from "film-stage/lights-meta";
+import { GOBO_PRESET_IDS, LIGHT_PRESET_IDS } from "film-stage/lights-meta";
 import {
   DEFAULT_TEXT_PRESET,
   PRESET_LOCKED_STYLE_KEYS,
@@ -789,20 +789,35 @@ const PracticalFlickerSchema = z.union([
     seed: finiteNum.optional(),
   }),
 ]);
-export const LightPracticalSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  kind: z.enum(["point", "spot"]),
-  at: vec3,
-  target: vec3.optional(),
-  color: hexColor,
-  intensity: finiteNum.min(0),
-  distance: finiteNum.min(0),
-  decay: finiteNum.min(0).max(10),
-  angle: finiteNum.min(1).max(89).optional(),
-  penumbra: unit.optional(),
-  flicker: PracticalFlickerSchema.optional(),
-});
+export const LightPracticalSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string(),
+    kind: z.enum(["point", "spot", "area"]),
+    at: vec3,
+    target: vec3.optional(),
+    color: hexColor,
+    intensity: finiteNum.min(0),
+    distance: finiteNum.min(0).optional(),
+    decay: finiteNum.min(0).max(10).optional(),
+    angle: finiteNum.min(1).max(89).optional(),
+    penumbra: unit.optional(),
+    width: finiteNum.positive().optional(),
+    height: finiteNum.positive().optional(),
+    gobo: z.enum(GOBO_PRESET_IDS as unknown as [string, ...string[]]).optional(),
+    castShadow: z.boolean().optional(),
+    flicker: PracticalFlickerSchema.optional(),
+  })
+  .superRefine((p, ctx) => {
+    if (p.kind !== "area") {
+      if (p.distance === undefined) {
+        ctx.addIssue({ code: "custom", path: ["distance"], message: "distance is required for point and spot practicals" });
+      }
+      if (p.decay === undefined) {
+        ctx.addIssue({ code: "custom", path: ["decay"], message: "decay is required for point and spot practicals" });
+      }
+    }
+  });
 export const LightKey = z.looseObject({
   id: z.string().min(1).optional(),
   t: secs,
@@ -810,6 +825,7 @@ export const LightKey = z.looseObject({
   ease: Ease.optional(),
   preset: z.enum(LIGHT_PRESET_IDS as unknown as [string, ...string[]]).optional(),
   target: vec3.optional(),
+  exposure: finiteNum.min(0).max(16).optional(),
   key: z
     .looseObject({
       enabled: z.boolean().optional(),
@@ -845,6 +861,7 @@ export const LightKey = z.looseObject({
       skyColor: hexColor.optional(),
       groundColor: hexColor.optional(),
       ambientIntensity: finiteNum.min(0).max(10).optional(),
+      environmentIntensity: finiteNum.min(0).max(10).optional(),
       background: z.union([hexColor, z.null()]).optional(),
     })
     .optional(),

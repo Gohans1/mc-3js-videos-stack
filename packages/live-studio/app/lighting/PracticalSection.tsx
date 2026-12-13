@@ -1,9 +1,23 @@
-import type { PracticalFlickerConfig, PracticalState, Vec3 } from "film-stage/lights-meta";
+import {
+  GOBO_PRESET_IDS,
+  type GoboPresetId,
+  type PracticalFlickerConfig,
+  type PracticalKind,
+  type PracticalState,
+  type Vec3,
+} from "film-stage/lights-meta";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
 import { FieldRow, Section, SliderRow } from "../components/inspector";
@@ -130,7 +144,7 @@ export function PracticalSection({ practicals, t }: PracticalSectionProps) {
     save: (v: number) => updatePractical(id, patch(v), true),
   });
 
-  const handleAdd = (kind: "point" | "spot") => {
+  const handleAdd = (kind: PracticalKind) => {
     addPractical(kind, t);
     setOpenEpoch((n) => n + 1);
   };
@@ -150,12 +164,16 @@ export function PracticalSection({ practicals, t }: PracticalSectionProps) {
             <Plus className="size-3" />
             Spot
           </Button>
+          <Button type="button" size="xs" variant="ghost" onClick={() => handleAdd("area")}>
+            <Plus className="size-3" />
+            Area
+          </Button>
         </div>
       }
     >
       {practicals.length === 0 ? (
         <p className="text-muted-foreground px-1 py-1 text-xs">
-          No practical lights on this frame. Add a point or spot practical.
+          No practical lights on this frame. Add a point, spot, or area practical.
         </p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -199,34 +217,79 @@ export function PracticalSection({ practicals, t }: PracticalSectionProps) {
                   label="Intensity"
                   value={p.intensity}
                   min={0}
-                  max={Math.max(100, Math.ceil(p.intensity))}
+                  max={p.kind === "area" ? Math.max(20, Math.ceil(p.intensity)) : Math.max(100, Math.ceil(p.intensity))}
                   step={0.1}
                   digits={1}
                   {...bind(p.id, (intensity) => ({ intensity }))}
                 />
-                <SliderRow
-                  compact
-                  label="Distance"
-                  value={p.distance}
-                  min={0}
-                  max={60}
-                  step={0.5}
-                  digits={1}
-                  unit="m"
-                  {...bind(p.id, (distance) => ({ distance }))}
-                />
-                <SliderRow
-                  compact
-                  label="Decay"
-                  value={p.decay}
-                  min={0}
-                  max={4}
-                  step={0.1}
-                  digits={1}
-                  {...bind(p.id, (decay) => ({ decay }))}
-                />
+                {p.kind !== "area" && (
+                  <>
+                    <SliderRow
+                      compact
+                      label="Distance"
+                      value={p.distance}
+                      min={0}
+                      max={60}
+                      step={0.5}
+                      digits={1}
+                      unit="m"
+                      {...bind(p.id, (distance) => ({ distance }))}
+                    />
+                    <SliderRow
+                      compact
+                      label="Decay"
+                      value={p.decay}
+                      min={0}
+                      max={4}
+                      step={0.1}
+                      digits={1}
+                      {...bind(p.id, (decay) => ({ decay }))}
+                    />
+                    <FieldRow label="Cast shadow">
+                      <div className="flex items-center justify-end">
+                        <Switch
+                          aria-label={`${p.name} cast shadow`}
+                          checked={!!p.castShadow}
+                          onCheckedChange={(castShadow) => updatePractical(p.id, { castShadow })}
+                        />
+                      </div>
+                    </FieldRow>
+                  </>
+                )}
 
                 <Vec3Row label="At" value={p.at} onSave={(at) => updatePractical(p.id, { at })} />
+
+                {p.kind === "area" && (
+                  <>
+                    <Vec3Row
+                      label="Target"
+                      value={p.target ?? [p.at[0], p.at[1] - 1, p.at[2]]}
+                      onSave={(target) => updatePractical(p.id, { target })}
+                    />
+                    <SliderRow
+                      compact
+                      label="Width"
+                      value={p.width ?? 2}
+                      min={0.1}
+                      max={12}
+                      step={0.1}
+                      digits={2}
+                      unit="m"
+                      {...bind(p.id, (width) => ({ width }))}
+                    />
+                    <SliderRow
+                      compact
+                      label="Height"
+                      value={p.height ?? 2}
+                      min={0.1}
+                      max={12}
+                      step={0.1}
+                      digits={2}
+                      unit="m"
+                      {...bind(p.id, (height) => ({ height }))}
+                    />
+                  </>
+                )}
 
                 {p.kind === "spot" && (
                   <>
@@ -256,6 +319,33 @@ export function PracticalSection({ practicals, t }: PracticalSectionProps) {
                       digits={2}
                       {...bind(p.id, (penumbra) => ({ penumbra }))}
                     />
+                    <FieldRow label="Gobo">
+                      <Select
+                        value={p.gobo ?? "none"}
+                        onValueChange={(value) => {
+                          if (!value || value === "none") {
+                            updatePractical(p.id, { gobo: undefined });
+                          } else {
+                            updatePractical(p.id, {
+                              gobo: value as GoboPresetId,
+                              castShadow: p.castShadow ?? true,
+                            });
+                          }
+                        }}
+                      >
+                        <SelectTrigger size="sm" aria-label={`${p.name} gobo`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          {GOBO_PRESET_IDS.map((id) => (
+                            <SelectItem key={id} value={id}>
+                              {id}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FieldRow>
                   </>
                 )}
 

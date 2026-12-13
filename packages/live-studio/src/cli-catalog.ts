@@ -774,7 +774,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: domain,
         inheritFlags: true,
         label: domain,
-        summary: `Run ${domain}.* domain actions (use bun run film commands ${domain} for actions).`,
+        summary:
+          domain === "lights"
+            ? "Run lights.* DP & timeline actions: presets, upstage, stops, sun-arc, practical.carry, practical.add/edit (with area dims & spot gobo), world/fog/godrays."
+            : `Run ${domain}.* domain actions (use bun run film commands ${domain} for actions).`,
         args: [
           { key: "action", label: "Action", type: "string", required: true },
           {
@@ -983,7 +986,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Guide or agent skill (optional)",
             type: "string",
             placeholder: "earshot",
-            hint: "core, earshot, real-sound, or another repo skill. Omit for skill-data/.",
+            hint: "core, lighting, earshot, real-sound, or another repo skill. Omit for skill-data/.",
           },
         ],
       },
@@ -4928,12 +4931,21 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--check",
         flag: "--check",
-        label: "Check (pops/motion/seen/touch/text/order/probe)",
+        label: "Check (pops/lighting/motion/seen/touch/text/order/probe)",
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
-        placeholder: "pops or pops:20,45 or touch:handR,20,45 or motion:cam,81,83",
-        hint: "Times are heard seconds. Pops (30 fps) writes renders/pops.json (misses .visible pop-ins and 3+ frame snaps; pair with framecheck). Prefer targeted 30 fps touch:<part>,<from>,<to> for thick solid contacts over slow 10 fps whole-film touch.",
+        placeholder: "lighting or lighting:10,20 or pops or pops:20,45",
+        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json.",
+      },
+      {
+        key: "--false-color",
+        flag: "--false-color",
+        label: "EL Zone false color",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["stills", "poster"] },
+        tier: "advanced",
+        hint: "Render stills or --check lighting failure frames using EL Zone IRE false-color mode.",
       },
       {
         key: "--fresh-cache",
@@ -5446,7 +5458,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--checks",
         label: "Checks",
         type: "string",
-        placeholder: "probe,forensics,sync,audio,look,speed,cam-motion,text",
+        placeholder: "probe,forensics,sync,audio,look,speed,cam-motion,text,lighting",
       },
       { key: "--strict", flag: "--strict", label: "Fail on warnings", type: "boolean" },
       { key: "--json", flag: "--json", label: "JSON report", type: "boolean" },
@@ -5494,6 +5506,28 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           { key: "--cam", flag: "--cam", label: "Camera timeline path", type: "string" },
           { key: "--from", flag: "--from", label: "Start second", type: "number" },
           { key: "--to", flag: "--to", label: "End second", type: "number" },
+          { key: "--json", flag: "--json", label: "JSON report", type: "boolean" },
+        ],
+        meta: { speed: "short" },
+      },
+      {
+        id: "lighting",
+        label: "lighting",
+        summary: "Audit AgX glare, washed-out contrast, crushed blacks, and intra-shot lighting jumps on video or images.",
+        args: [
+          {
+            key: "targets",
+            label: "Video or image path(s)",
+            type: "string",
+            multi: true,
+            passthrough: true,
+          },
+        ],
+        flags: [
+          { key: "--fps", flag: "--fps", label: "Sample FPS", type: "number" },
+          { key: "--cuts", flag: "--cuts", label: "Cut timestamps (s,s,...)", type: "string" },
+          { key: "--picture-height", flag: "--picture-height", label: "Crop picture height (px)", type: "number" },
+          { key: "--strict", flag: "--strict", label: "Fail on warnings", type: "boolean" },
           { key: "--json", flag: "--json", label: "JSON report", type: "boolean" },
         ],
         meta: { speed: "short" },
@@ -6257,6 +6291,37 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
         ],
       },
+      {
+        id: "check",
+        label: "check",
+        summary:
+          "Inspect a .glb, .gltf or .fbx (local file or shelved model id): render a 6-panel neutral studio contact sheet with a 1.8 m human scale ref on a 1 m grid and flag scale, pivot, texture, polycount or kit issues",
+        inheritFlags: true,
+        args: [
+          {
+            key: "file",
+            label: "Model file or shelf id",
+            type: "string",
+            required: true,
+            placeholder: "assets/public/models/car.glb",
+          },
+        ],
+        flags: [
+          {
+            key: "--out",
+            flag: "--out",
+            label: "Contact sheet JPG path",
+            type: "string",
+            placeholder: "renders/check.jpg",
+          },
+          {
+            key: "--no-render",
+            flag: "--no-render",
+            label: "Skip WebGL sheet render (structural check only)",
+            type: "boolean",
+          },
+        ],
+      },
     ],
   },
   {
@@ -6323,6 +6388,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         exclusiveGroup: "cast-mode",
       },
       { key: "--recipe", flag: "--recipe", label: "Recipe book JSON", type: "string" },
+      {
+        key: "--texture",
+        flag: "--texture",
+        label: "Shrink textures to at most this many px (crowds, background extras)",
+        type: "number",
+      },
       {
         key: "--film",
         flag: "--film",
@@ -7360,44 +7431,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "fmt",
-    label: "fmt",
-    category: "dev",
-    summary:
-      "Format ENTIRE repository (`bun fmt --no-script`). Prefer fmt:check or targeted formatting.",
-    runner: "bun-script",
-    target: "fmt",
-    cwdModes: ["root"],
-    meta: {
-      effect: "destructive",
-      cost: "free",
-      speed: "instant",
-      cancellable: false,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Repo-wide bun run fmt rewrites every file in the monorepo (may touch other active work).",
-      },
-    },
-  },
-  {
-    id: "fmt:check",
-    label: "fmt:check",
-    category: "dev",
-    summary: "Check repo formatting without writing files.",
-    runner: "bun-script",
-    target: "fmt:check",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
     id: "eval:find",
     label: "eval:find",
     category: "dev",
@@ -7550,6 +7583,48 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         mode: "always",
         message: "eval:lessons invokes Jev across lesson eval cases and writes runs/history.jsonl.",
       },
+    },
+  },
+  {
+    id: "eval:shelf",
+    label: "eval:shelf",
+    category: "dev",
+    summary:
+      "Score real-asset shelf ranking (words, meaning, hybrid) on scripts/evals/shelf/cases/.",
+    runner: "bun-script",
+    target: "eval:shelf",
+    cwdModes: ["root"],
+    flags: [
+      {
+        key: "--set",
+        flag: "--set",
+        label: "Set",
+        type: "enum",
+        options: ["dev", "holdout", "all"],
+        tier: "common",
+      },
+      {
+        key: "--floors",
+        flag: "--floors",
+        label: "Meaning Floors",
+        type: "string",
+        tier: "advanced",
+      },
+      {
+        key: "--cases",
+        flag: "--cases",
+        label: "Print Every Case",
+        type: "boolean",
+        tier: "advanced",
+      },
+      { key: "--json", flag: "--json", label: "JSON", type: "boolean", tier: "advanced" },
+    ],
+    meta: {
+      effect: "read",
+      cost: "free",
+      speed: "short",
+      cancellable: true,
+      helpMode: "flag",
     },
   },
   {
@@ -7736,6 +7811,28 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       helpMode: "none",
       guard: { disabled: true, reason: "Starts a Vite dev server; run in terminal." },
     },
+  },
+  {
+    id: "film-physics:test",
+    label: "film-physics:test",
+    category: "dev",
+    summary: "Run tests inside packages/film-physics.",
+    runner: "package-script",
+    target: "test",
+    packageDir: "packages/film-physics",
+    cwdModes: ["root"],
+    meta: { effect: "read", cost: "free", speed: "instant", cancellable: true, helpMode: "flag" },
+  },
+  {
+    id: "film-props:test",
+    label: "film-props:test",
+    category: "dev",
+    summary: "Run tests inside packages/film-props.",
+    runner: "package-script",
+    target: "test",
+    packageDir: "packages/film-props",
+    cwdModes: ["root"],
+    meta: { effect: "read", cost: "free", speed: "instant", cancellable: true, helpMode: "flag" },
   },
   {
     id: "film-stage:test",

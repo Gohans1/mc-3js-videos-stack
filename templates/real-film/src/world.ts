@@ -1,11 +1,12 @@
 import { BLINKS, blinks } from "film-kit/blinks";
-import { loadModel, loadSky, pickPart } from "film-stage/assets";
+import { loadSky, pickPart } from "film-stage/assets";
 import { mouthCues } from "live-studio/lips";
 import { mouthFromCues, setFace } from "real-actor/face";
 import { castPerson, motionLibrary, perform } from "real-actor/perform";
 import * as THREE from "three";
 
 import { EDIT, fromSource } from "./edit";
+import { loadRealModel } from "./lookdev";
 
 export const SET_TARGET: [number, number, number] = [0, 0.5, 0];
 
@@ -35,8 +36,8 @@ export async function buildWorld(renderer: THREE.WebGLRenderer) {
   group.name = "Field";
   const [sky, rockKit, barrel, person, moves] = await Promise.all([
     loadSky(renderer, "demo/sky.hdr", { backdrop: "grounded", sun: "key" }),
-    loadModel("demo/rocks.glb", "Rocks"),
-    loadModel("demo/barrel.glb", "Barrel"),
+    loadRealModel("demo/rocks.glb", "Rocks"),
+    loadRealModel("demo/barrel.glb", "Barrel"),
     castPerson("cast/Male_Adult_08.glb"),
     motionLibrary("motion/ual1/AnimationLibrary_Godot_Standard.gltf"),
   ]);

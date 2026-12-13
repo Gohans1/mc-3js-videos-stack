@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { LIGHT_PRESET_IDS, LIGHT_PRESETS, normalizeLightsDoc } from "film-stage/lights-meta";
+import { computeUpstageRig, createMotivatedPractical, exposureToStops, KELVIN_PAIRS, stopsToExposure, sunStateAt } from "film-stage/lighting-craft";
+import { GOBO_PRESET_IDS, LIGHT_PRESET_IDS, LIGHT_PRESETS, lightsAt, normalizeLightsDoc } from "film-stage/lights-meta";
 import { LOOK_IDS, LOOKS } from "film-stage/looks";
 import { DEFAULT_TEXT_PRESET, PRESET_LOCKED_STYLE_KEYS } from "film-stage/titles-catalog";
 
 import { srt } from "../captions.mjs";
 import { keyRows, rowAt } from "../contract-keys.ts";
 import { isPlainObject, OpError, stripBom, UsageError } from "./args.mjs";
+import { sampleCamPoseHelper } from "./cam-shots.mjs";
 import { resolveDocName } from "./registry.mjs";
 import { atomicWriteSync } from "../safe-fs.mjs";
 import { assertInsideDir } from "../voice-map.mjs";
@@ -325,6 +327,48 @@ const writeLightsPreservingShape = async (ctx, got, keys) => {
   const nextDoc = Array.isArray(got.data) ? sorted : { ...got.data, keys: sorted };
   await ctx.write("lights", got.version, nextDoc);
   return sorted;
+};
+
+const srgbByteToLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
+const hexToKelvinApprox = (hex) => {
+  const clean = String(hex ?? "#ffffff").trim().replace(/^#/, "");
+  const full =
+    clean.length === 3
+      ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
+      : clean;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return 5600;
+  const r = srgbByteToLin(parseInt(full.slice(0, 2), 16) / 255);
+  const g = srgbByteToLin(parseInt(full.slice(2, 4), 16) / 255);
+  const b = srgbByteToLin(parseInt(full.slice(4, 6), 16) / 255);
+  const X = 0.4124 * r + 0.3576 * g + 0.1805 * b;
+  const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const Z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+  const sum = X + Y + Z;
+  if (sum <= 1e-6) return 5600;
+  const x = X / sum;
+  const y = Y / sum;
+  const denom = 0.1858 - y;
+  if (Math.abs(denom) <= 1e-4) return 5600;
+  const n = (x - 0.332) / denom;
+  const cct = 449 * n ** 3 + 3525 * n ** 2 + 6823.3 * n + 5520.33;
+  return Math.max(1000, Math.min(20000, Math.round(cct)));
+};
+
+const assertVec3Param = (value, label) => {
+  if (!Array.isArray(value) || value.length !== 3 || value.some((n) => typeof n !== "number" || !Number.isFinite(n))) {
+    throw new UsageError(`${label} must be [x, y, z] finite numbers`);
+  }
+  return value;
+};
+
+const effectiveExposureAtKey = (norm, idx) => {
+  const targetKey = norm.keys[idx];
+  if (typeof targetKey?.exposure === "number" && Number.isFinite(targetKey.exposure)) {
+    return targetKey.exposure;
+  }
+  const priorAndTarget = norm.keys.filter((k, i) => i === idx || k.t < targetKey.t || (k.t === targetKey.t && !k.cut && !!targetKey.cut));
+  return lightsAt({ ...norm, keys: priorAndTarget }, targetKey.t).exposure ?? 1;
 };
 
 const resolveKeyRowPath = (docData, params) => {
@@ -959,6 +1003,7 @@ export const registerSceneLanesCommands = (registry) => {
       ease: { type: ["string", "array"] },
       preset: { type: ["string", "null"] },
       target: { type: "array" },
+      exposure: { type: "number" },
       key: { type: "object" },
       fill: { type: "object" },
       rim: { type: "object" },
@@ -983,6 +1028,7 @@ export const registerSceneLanesCommands = (registry) => {
         ...(params.ease !== undefined ? { ease: params.ease } : {}),
         ...(params.preset !== undefined ? { preset: params.preset } : {}),
         ...(params.target !== undefined ? { target: params.target } : {}),
+        ...(params.exposure !== undefined ? { exposure: params.exposure } : {}),
         ...(params.key !== undefined ? { key: params.key } : {}),
         ...(params.fill !== undefined ? { fill: params.fill } : {}),
         ...(params.rim !== undefined ? { rim: params.rim } : {}),
@@ -1011,6 +1057,8 @@ export const registerSceneLanesCommands = (registry) => {
       ease: { type: ["string", "array"] },
       preset: { type: ["string", "null"] },
       target: { type: "array" },
+      exposure: { type: "number" },
+      stops: { type: "number" },
       key: { type: "object" },
       fill: { type: "object" },
       rim: { type: "object" },
@@ -1023,17 +1071,27 @@ export const registerSceneLanesCommands = (registry) => {
       clock: { type: "string", default: "scene" },
     },
     async run(params, ctx) {
+      if (params.exposure !== undefined && params.stops !== undefined) {
+        throw new UsageError("Specify either exposure or stops, not both");
+      }
+      if (params.preset && !LIGHT_PRESET_IDS.includes(params.preset)) {
+        throw new UsageError(`Unknown light preset "${params.preset}". Available: ${LIGHT_PRESET_IDS.join(", ")}`);
+      }
       const got = await ctx.readOrDefault("lights");
       const norm = normalizeLightsDoc(structuredClone(got.data));
       const idx = await resolveLightKeyIndex(norm.keys, params, ctx);
       let updated = { ...norm.keys[idx] };
       if (isPlainObject(params.patch)) updated = deepMerge(updated, params.patch);
-      for (const k of ["cut", "ease", "preset", "target", "key", "fill", "rim", "world", "fog", "practicals", "godrays"]) {
+      for (const k of ["cut", "ease", "preset", "target", "exposure", "key", "fill", "rim", "world", "fog", "practicals", "godrays"]) {
         if (params[k] === undefined) continue;
         updated[k] =
           isPlainObject(params[k]) && isPlainObject(updated[k])
             ? deepMerge(updated[k], params[k])
             : structuredClone(params[k]);
+      }
+      if (params.stops !== undefined) {
+        const baseExp = effectiveExposureAtKey({ ...norm, keys: norm.keys.map((k, i) => (i === idx ? updated : k)) }, idx);
+        updated.exposure = round6(stopsToExposure(params.stops, baseExp));
       }
       if (params.t !== undefined) updated.t = round6(await ctx.resolveTime(params.t, params.clock));
       if (isPlainObject(params.extra)) Object.assign(updated, structuredClone(params.extra));
@@ -1109,9 +1167,324 @@ export const registerSceneLanesCommands = (registry) => {
   });
 
   registry.register({
+    id: "lights.presets",
+    namespace: "lights",
+    summary: "List photoreal and legacy lighting presets with mood, Kelvin, ratio, and gobo metadata",
+    effect: "read",
+    params: {
+      photorealOnly: { type: "boolean", default: false },
+      search: { type: "string" },
+    },
+    async run(params) {
+      const needle = params.search?.trim().toLowerCase() ?? "";
+      const orderedIds = [
+        ...LIGHT_PRESET_IDS.filter((id) => id.startsWith("photoreal-")),
+        ...LIGHT_PRESET_IDS.filter((id) => !id.startsWith("photoreal-")),
+      ];
+      const presets = orderedIds
+        .map((id) => {
+          const p = LIGHT_PRESETS[id];
+          const s = p.state;
+          const env = s.world.environmentIntensity ?? s.world.ambientIntensity ?? 0.5;
+          const ratioDenom = Math.max(0.08, env);
+          return {
+            id,
+            title: p.title,
+            tip: p.tip,
+            photoreal: id.startsWith("photoreal-"),
+            exposure: s.exposure,
+            key: {
+              enabled: s.key.enabled,
+              color: s.key.color,
+              kelvin: hexToKelvinApprox(s.key.color),
+              intensity: s.key.intensity,
+              azimuth: s.key.azimuth,
+              elevation: s.key.elevation,
+              castShadow: s.key.castShadow,
+            },
+            world: {
+              environmentIntensity: s.world.environmentIntensity ?? null,
+              ambientIntensity: s.world.ambientIntensity,
+              skyColor: s.world.skyColor,
+            },
+            fog: {
+              mode: s.fog.mode,
+              density: s.fog.density,
+            },
+            negativeFill: s.fill.negativeFill,
+            estimatedRatio: Math.round((1 + s.key.intensity / ratioDenom) * 10) / 10,
+          };
+        })
+        .filter((item) => {
+          if (params.photorealOnly && !item.photoreal) return false;
+          if (needle && !`${item.id} ${item.title} ${item.tip}`.toLowerCase().includes(needle)) return false;
+          return true;
+        });
+      return {
+        result: {
+          count: presets.length,
+          presets,
+          kelvinPairs: Object.values(KELVIN_PAIRS),
+          gobos: [...GOBO_PRESET_IDS],
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "lights.upstage",
+    namespace: "lights",
+    summary: "Compute and apply a camera-relative upstage DP rig (from cam.json or explicit camPos) to a light key",
+    effect: "write",
+    params: {
+      id: { type: "string" },
+      index: { type: "number" },
+      at: { type: "time" },
+      t: { type: "time" },
+      cut: { type: "boolean" },
+      camPos: { type: "array" },
+      target: { type: "array" },
+      side: { type: "string", enum: ["left", "right"], default: "right" },
+      pattern: {
+        type: "string",
+        enum: ["upstage", "rembrandt", "loop", "split", "butterfly", "silhouette"],
+        default: "upstage",
+      },
+      ratio: { type: ["number", "string"], default: 4 },
+      keyIntensity: { type: "number" },
+      pair: { type: "string", enum: Object.keys(KELVIN_PAIRS) },
+      keyKelvin: { type: "number" },
+      fillKelvin: { type: "number" },
+      rimKelvin: { type: "number" },
+      rim: { type: "boolean", default: false },
+      keyElevation: { type: "number" },
+      warmEdge: { type: "boolean", default: false },
+      indoor: { type: "boolean", default: false },
+      exposure: { type: "number" },
+      clock: { type: "string", default: "scene" },
+    },
+    async run(params, ctx) {
+      if (typeof params.ratio === "number" && (!Number.isFinite(params.ratio) || params.ratio < 1.5)) {
+        throw new UsageError("ratio must be >= 1.5 (e.g. 2, 3, 4, 8, 16) or '4:1'");
+      }
+      if (typeof params.ratio === "string" && !/^\d+(?:\.\d+)?(?::1)?$/.test(params.ratio.trim())) {
+        throw new UsageError(`Invalid ratio "${params.ratio}". Expected 2|3|4|8|16 or "2:1"|"4:1"|"8:1"|"16:1"`);
+      }
+      const got = await ctx.readOrDefault("lights");
+      const norm = normalizeLightsDoc(structuredClone(got.data));
+      let idx = -1;
+      let keyTime = 0;
+      if (params.id !== undefined || params.index !== undefined || params.at !== undefined) {
+        idx = await resolveLightKeyIndex(norm.keys, params, ctx);
+        keyTime = norm.keys[idx].t;
+      } else if (params.t !== undefined) {
+        keyTime = round6(await ctx.resolveTime(params.t, params.clock));
+        idx = norm.keys.findIndex(
+          (k) => Math.abs(k.t - keyTime) < 1e-4 && (params.cut === undefined || !!k.cut === params.cut),
+        );
+      } else if (norm.keys.length === 1) {
+        idx = 0;
+        keyTime = norm.keys[0].t;
+      } else {
+        throw new UsageError("Specify t, id, index, or at to select or create a light key");
+      }
+
+      const existing = idx >= 0 ? norm.keys[idx] : undefined;
+      let sampledPose = null;
+      if (params.camPos === undefined) {
+        const camGot = await ctx.readOrDefault("cam");
+        const camRows = Array.isArray(camGot.data)
+          ? camGot.data
+          : Array.isArray(camGot.data?.keys)
+            ? camGot.data.keys
+            : [];
+        sampledPose = sampleCamPoseHelper(camRows, keyTime);
+      }
+      const camPos =
+        params.camPos !== undefined
+          ? assertVec3Param(params.camPos, "camPos")
+          : sampledPose?.p;
+      if (!camPos) {
+        throw new UsageError("Specify camPos=[x,y,z] or add at least one camera keyframe in cam.json");
+      }
+      const target =
+        params.target !== undefined
+          ? assertVec3Param(params.target, "target")
+          : existing?.target ?? norm.target ?? sampledPose?.l ?? [0, 1, 0];
+
+      const rig = computeUpstageRig({
+        camPos,
+        target,
+        side: params.side,
+        pattern: params.pattern,
+        ratio: params.ratio,
+        keyIntensity: params.keyIntensity,
+        pair: params.pair,
+        keyKelvin: params.keyKelvin,
+        fillKelvin: params.fillKelvin,
+        rimKelvin: params.rimKelvin,
+        rim: params.rim,
+        keyElevation: params.keyElevation,
+        warmEdge: params.warmEdge,
+        indoor: params.indoor,
+      });
+
+      const updated = {
+        id: existing?.id ?? randomUUID(),
+        t: existing?.t ?? keyTime,
+        ...existing,
+        ...(params.cut !== undefined ? { cut: params.cut } : {}),
+        ...(params.exposure !== undefined ? { exposure: params.exposure } : {}),
+        ...(params.target !== undefined ? { target } : {}),
+        key: { ...existing?.key, ...rig.key },
+        fill: { ...existing?.fill, ...rig.fill },
+        rim: { ...existing?.rim, ...rig.rim },
+        world: { ...existing?.world, ...rig.world },
+      };
+      const nextKeys = [...norm.keys];
+      if (idx >= 0) nextKeys[idx] = updated;
+      else nextKeys.push(updated);
+      await writeLightsPreservingShape(ctx, got, nextKeys);
+      return {
+        changed: ["lights"],
+        result: {
+          id: updated.id,
+          camPos,
+          target,
+          deltaAz: rig.deltaAz,
+          ratio: rig.ratio,
+          key: updated,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "lights.stops",
+    namespace: "lights",
+    summary: "Shift a light key exposure by relative EV stops (+1 doubles, -1 halves)",
+    effect: "write",
+    params: {
+      id: { type: "string" },
+      index: { type: "number" },
+      at: { type: "time" },
+      stops: { type: "number", required: true },
+      base: { type: "number" },
+      clock: { type: "string", default: "scene" },
+    },
+    async run(params, ctx) {
+      if (!Number.isFinite(params.stops) || params.stops < -12 || params.stops > 12) {
+        throw new UsageError("stops must be finite and in [-12, 12]");
+      }
+      const got = await ctx.readOrDefault("lights");
+      const norm = normalizeLightsDoc(structuredClone(got.data));
+      const idx = await resolveLightKeyIndex(norm.keys, params, ctx);
+      const prev = norm.keys[idx];
+      const previousExposure = params.base ?? effectiveExposureAtKey(norm, idx);
+      const exposure = round6(stopsToExposure(params.stops, previousExposure));
+      const updated = { ...prev, id: prev.id ?? randomUUID(), exposure };
+      norm.keys[idx] = updated;
+      await writeLightsPreservingShape(ctx, got, norm.keys);
+      return {
+        changed: ["lights"],
+        result: {
+          id: updated.id,
+          previousExposure,
+          stops: params.stops,
+          exposure,
+          deltaStopsFromOne: round6(exposureToStops(exposure)),
+          key: updated,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "lights.sun-arc",
+    namespace: "lights",
+    summary: "Generate physically continuous solar/lunar timelapse lighting keys across [from, to]",
+    effect: "write",
+    rangePair: true,
+    params: {
+      from: { type: "time", required: true },
+      to: { type: "time", required: true },
+      fromHour: { type: "number", required: true },
+      toHour: { type: "number", required: true },
+      steps: { type: "number", default: 5 },
+      northAzimuth: { type: "number", default: 0 },
+      maxElevation: { type: "number", default: 60 },
+      overcast: { type: "boolean", default: false },
+      cutStart: { type: "boolean", default: false },
+      replaceRange: { type: "boolean", default: true },
+      preservePracticals: { type: "boolean", default: true },
+      clock: { type: "string", default: "scene" },
+    },
+    async run(params, ctx) {
+      const steps = Math.round(params.steps);
+      if (!Number.isInteger(steps) || steps < 2 || steps > 120) {
+        throw new UsageError("steps must be an integer in [2, 120]");
+      }
+      const from = round6(await ctx.resolveTime(params.from, params.clock));
+      const to = round6(await ctx.resolveTime(params.to, params.clock));
+      if (to <= from) throw new UsageError("lights.sun-arc requires to > from");
+
+      const got = await ctx.readOrDefault("lights");
+      const norm = normalizeLightsDoc(structuredClone(got.data));
+      const priorKey = [...norm.keys]
+        .sort((a, b) => a.t - b.t)
+        .filter((k) => k.t <= from + 1e-6)
+        .at(-1);
+      const basePracticals =
+        params.preservePracticals && priorKey?.practicals ? structuredClone(priorKey.practicals) : undefined;
+
+      const kept = params.replaceRange
+        ? norm.keys.filter((k) => k.t < from - 1e-6 || k.t > to + 1e-6)
+        : [...norm.keys];
+      const attachPracticals = Boolean(
+        basePracticals && (params.cutStart || !kept.some((k) => k.t < from - 1e-6)),
+      );
+
+      const created = [];
+      const phases = [];
+      for (let i = 0; i < steps; i++) {
+        const u = i / (steps - 1);
+        const t = round6(from + (to - from) * u);
+        const hour = params.fromHour + (params.toHour - params.fromHour) * u;
+        const arc = sunStateAt(hour, {
+          northAzimuth: params.northAzimuth,
+          maxElevation: params.maxElevation,
+          overcast: params.overcast,
+        });
+        phases.push(arc.phase);
+        created.push({
+          id: randomUUID(),
+          t,
+          ...(i === 0 && params.cutStart ? { cut: true } : {}),
+          exposure: arc.exposure,
+          key: arc.key,
+          world: arc.world,
+          fog: {
+            mode: "exp2",
+            color: arc.fogColor,
+            near: 25,
+            far: 180,
+            density: arc.phase === "night" ? 0.008 : 0.002,
+          },
+          ...(i === 0 && attachPracticals ? { practicals: basePracticals } : {}),
+        });
+      }
+      await writeLightsPreservingShape(ctx, got, [...kept, ...created]);
+      return {
+        changed: ["lights"],
+        result: { count: created.length, phases, keys: created },
+      };
+    },
+  });
+
+  registry.register({
     id: "lights.practical.add",
     namespace: "lights",
-    summary: "Add a practical point or spot light to a light key",
+    summary: "Add a practical point, spot, or area light to a light key",
     effect: "write",
     params: {
       keyId: { type: "string" },
@@ -1119,23 +1492,33 @@ export const registerSceneLanesCommands = (registry) => {
       at: { type: "time" },
       id: { type: "string" },
       name: { type: "string" },
-      kind: { type: "string", enum: ["point", "spot"], default: "point" },
+      kind: { type: "string", enum: ["point", "spot", "area"], default: "point" },
       practicalAt: { type: "array" },
       target: { type: "array" },
       color: { type: "string", default: "#fff0dc" },
       intensity: { type: "number", default: 12 },
-      distance: { type: "number", default: 12 },
-      decay: { type: "number", default: 1.5 },
+      distance: { type: "number" },
+      decay: { type: "number" },
       angle: { type: "number" },
       penumbra: { type: "number" },
+      width: { type: "number" },
+      height: { type: "number" },
+      gobo: { type: "string", enum: [...GOBO_PRESET_IDS] },
+      castShadow: { type: "boolean" },
       flicker: { type: ["boolean", "object"] },
       practical: { type: "object" },
       clock: { type: "string", default: "scene" },
     },
     async run(params, ctx) {
+      const requestedKind = isPlainObject(params.practical) ? params.practical.kind : params.kind;
+      const requestedGobo = isPlainObject(params.practical) ? params.practical.gobo : params.gobo;
+      if (requestedGobo !== undefined && requestedKind !== "spot") {
+        throw new UsageError("gobo projection is only supported on kind='spot' practicals");
+      }
       const got = await ctx.readOrDefault("lights");
       const norm = normalizeLightsDoc(structuredClone(got.data));
       const idx = await resolveLightKeyIndex(norm.keys, params, ctx, { allowGenericId: false });
+      const isArea = params.kind === "area";
       const p = isPlainObject(params.practical)
         ? structuredClone(params.practical)
         : {
@@ -1146,10 +1529,23 @@ export const registerSceneLanesCommands = (registry) => {
             ...(params.target ? { target: params.target } : {}),
             color: params.color,
             intensity: params.intensity,
-            distance: params.distance,
-            decay: params.decay,
+            ...(isArea
+              ? {
+                  width: params.width ?? 2,
+                  height: params.height ?? 1,
+                  ...(params.distance !== undefined ? { distance: params.distance } : {}),
+                  ...(params.decay !== undefined ? { decay: params.decay } : {}),
+                }
+              : {
+                  distance: params.distance ?? 12,
+                  decay: params.decay ?? 2,
+                }),
             ...(params.angle !== undefined ? { angle: params.angle } : {}),
             ...(params.penumbra !== undefined ? { penumbra: params.penumbra } : {}),
+            ...(!isArea && params.width !== undefined ? { width: params.width } : {}),
+            ...(!isArea && params.height !== undefined ? { height: params.height } : {}),
+            ...(params.gobo !== undefined ? { gobo: params.gobo } : {}),
+            ...(params.castShadow !== undefined ? { castShadow: params.castShadow } : {}),
             ...(params.flicker !== undefined ? { flicker: params.flicker } : {}),
           };
       p.id ??= randomUUID();
@@ -1171,7 +1567,7 @@ export const registerSceneLanesCommands = (registry) => {
       practicalId: { type: "string", required: true },
       patch: { type: "object" },
       name: { type: "string" },
-      kind: { type: "string", enum: ["point", "spot"] },
+      kind: { type: "string", enum: ["point", "spot", "area"] },
       practicalAt: { type: "array" },
       target: { type: "array" },
       color: { type: "string" },
@@ -1180,16 +1576,27 @@ export const registerSceneLanesCommands = (registry) => {
       decay: { type: "number" },
       angle: { type: "number" },
       penumbra: { type: "number" },
+      width: { type: "number" },
+      height: { type: "number" },
+      gobo: { type: ["string", "null"] },
+      castShadow: { type: "boolean" },
       flicker: { type: ["boolean", "object"] },
       clock: { type: "string", default: "scene" },
     },
     async run(params, ctx) {
+      if (typeof params.gobo === "string" && !GOBO_PRESET_IDS.includes(params.gobo)) {
+        throw new UsageError(`Unknown gobo "${params.gobo}". Available: ${GOBO_PRESET_IDS.join(", ")}`);
+      }
       const got = await ctx.readOrDefault("lights");
       const norm = normalizeLightsDoc(structuredClone(got.data));
       const idx = await resolveLightKeyIndex(norm.keys, params, ctx, { allowGenericId: false });
       const list = norm.keys[idx].practicals ?? [];
       const pIdx = list.findIndex((p) => p.id === params.practicalId);
       if (pIdx < 0) throw new OpError(`Practical "${params.practicalId}" not found`, "NOT_FOUND");
+      const nextKind = params.kind ?? list[pIdx].kind;
+      if (typeof params.gobo === "string" && nextKind !== "spot") {
+        throw new UsageError("gobo projection is only supported on kind='spot' practicals");
+      }
       const updated = {
         ...list[pIdx],
         ...(isPlainObject(params.patch) ? params.patch : {}),
@@ -1203,12 +1610,86 @@ export const registerSceneLanesCommands = (registry) => {
         ...(params.decay !== undefined ? { decay: params.decay } : {}),
         ...(params.angle !== undefined ? { angle: params.angle } : {}),
         ...(params.penumbra !== undefined ? { penumbra: params.penumbra } : {}),
+        ...(params.width !== undefined ? { width: params.width } : {}),
+        ...(params.height !== undefined ? { height: params.height } : {}),
+        ...(typeof params.gobo === "string" ? { gobo: params.gobo } : {}),
+        ...(params.castShadow !== undefined ? { castShadow: params.castShadow } : {}),
         ...(params.flicker !== undefined ? { flicker: params.flicker } : {}),
       };
+      if (params.gobo === null || nextKind !== "spot") delete updated.gobo;
       list[pIdx] = updated;
       norm.keys[idx].practicals = list;
       await writeLightsPreservingShape(ctx, got, norm.keys);
       return { changed: ["lights"], result: { practical: updated } };
+    },
+  });
+
+  registry.register({
+    id: "lights.practical.carry",
+    namespace: "lights",
+    summary: "Create a motivated fixture + carrier practical pair (ceiling-panel, table-lamp, street-lamp, window-portal, neon-sign, screen, flashlight)",
+    effect: "write",
+    params: {
+      keyId: { type: "string" },
+      keyIndex: { type: "number" },
+      at: { type: "time" },
+      id: { type: "string" },
+      name: { type: "string" },
+      kind: {
+        type: "string",
+        enum: ["ceiling-panel", "table-lamp", "street-lamp", "window-portal", "neon-sign", "screen", "flashlight"],
+        required: true,
+      },
+      practicalAt: { type: "array", required: true },
+      subjectPos: { type: "array" },
+      target: { type: "array" },
+      kelvin: { type: "number" },
+      color: { type: "string" },
+      intensity: { type: "number" },
+      width: { type: "number" },
+      height: { type: "number" },
+      distance: { type: "number" },
+      gobo: { type: "string", enum: [...GOBO_PRESET_IDS] },
+      castShadow: { type: "boolean" },
+      replace: { type: "boolean", default: true },
+      clock: { type: "string", default: "scene" },
+    },
+    async run(params, ctx) {
+      const got = await ctx.readOrDefault("lights");
+      const norm = normalizeLightsDoc(structuredClone(got.data));
+      const idx = await resolveLightKeyIndex(norm.keys, params, ctx, { allowGenericId: false });
+      const created = createMotivatedPractical({
+        id: params.id ?? `${params.kind}-${randomUUID().slice(0, 6)}`,
+        name: params.name,
+        kind: params.kind,
+        at: assertVec3Param(params.practicalAt, "practicalAt"),
+        ...(params.subjectPos !== undefined ? { subjectPos: assertVec3Param(params.subjectPos, "subjectPos") } : {}),
+        ...(params.target !== undefined ? { target: assertVec3Param(params.target, "target") } : {}),
+        kelvin: params.kelvin,
+        color: params.color,
+        intensity: params.intensity,
+        width: params.width,
+        height: params.height,
+        distance: params.distance,
+        gobo: params.gobo,
+        castShadow: params.castShadow,
+      }).map((item) => {
+        const clean = Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined));
+        return {
+          ...clean,
+          distance: clean.distance ?? (clean.kind === "area" ? 0 : 12),
+          decay: clean.decay ?? 2,
+        };
+      });
+      const createdIds = new Set(created.map((p) => p.id));
+      const existing = norm.keys[idx].practicals ?? [];
+      const base = params.replace ? existing.filter((p) => !createdIds.has(p.id)) : existing;
+      norm.keys[idx].practicals = [...base, ...created];
+      await writeLightsPreservingShape(ctx, got, norm.keys);
+      return {
+        changed: ["lights"],
+        result: { addedCount: created.length, practicals: created, key: norm.keys[idx] },
+      };
     },
   });
 
@@ -1257,6 +1738,7 @@ export const registerSceneLanesCommands = (registry) => {
         skyColor: { type: "string" },
         groundColor: { type: "string" },
         ambientIntensity: { type: "number" },
+        environmentIntensity: { type: "number" },
         background: { type: ["string", "null"] },
       },
     },

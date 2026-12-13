@@ -144,9 +144,44 @@ test("lights.*, adjust.*, and keys.* manage nested lighting, grades, face/steve/
     expect((await run("lights.practical.add", { keyIndex: 0, id: "lamp1", name: "Lamp", kind: "point", practicalAt: [1, 2, 1], color: "#ffaa55", intensity: 10, distance: 8, decay: 1 })).ok).toBe(true);
     expect((await run("lights.practical.edit", { keyIndex: 0, practicalId: "lamp1", intensity: 22 })).ok).toBe(true);
     expect((await run("lights.fog.set", { keyIndex: 0, mode: "exp2", density: 0.03, color: "#112233" })).ok).toBe(true);
-    expect((await run("lights.world.set", { keyIndex: 0, ambientIntensity: 0.45 })).ok).toBe(true);
+    const worldSet = await run("lights.world.set", {
+      keyIndex: 0,
+      ambientIntensity: 0.45,
+      environmentIntensity: 0.7,
+    });
+    expect(worldSet.ok).toBe(true);
+    expect(worldSet.result.world.environmentIntensity).toBe(0.7);
     expect((await run("lights.godrays.set", { keyIndex: 0, enabled: true, weight: 1.2 })).ok).toBe(true);
     expect((await run("lights.practical.remove", { keyIndex: 0, practicalId: "lamp1" })).ok).toBe(true);
+    const areaAdded = await run("lights.practical.add", {
+      keyIndex: 0,
+      id: "panel1",
+      name: "Office Panel",
+      kind: "area",
+      practicalAt: [0, 2.9, 0],
+      target: [0, 0, 0],
+      color: "#fff4e6",
+      intensity: 4,
+      width: 2.4,
+      height: 1.2,
+    });
+    expect(areaAdded.ok).toBe(true);
+    expect(areaAdded.result.practical.kind).toBe("area");
+    expect(areaAdded.result.practical.width).toBe(2.4);
+    expect(areaAdded.result.practical.height).toBe(1.2);
+    const areaEdited = await run("lights.practical.edit", {
+      keyIndex: 0,
+      practicalId: "panel1",
+      width: 3.0,
+      height: 1.5,
+    });
+    expect(areaEdited.ok).toBe(true);
+    expect(areaEdited.result.practical.width).toBe(3.0);
+    expect(areaEdited.result.practical.height).toBe(1.5);
+    const expEdited = await run("lights.edit", { index: 0, exposure: 0.72 });
+    expect(expEdited.ok).toBe(true);
+    expect(expEdited.result.key.exposure).toBe(0.72);
+    expect((await run("lights.practical.remove", { keyIndex: 0, practicalId: "panel1" })).ok).toBe(true);
 
     const adjAdd = await run("adjust.add", { name: "Main Grade", from: 0, to: 10, basic: { contrast: 12 } });
     expect(adjAdd.ok).toBe(true);

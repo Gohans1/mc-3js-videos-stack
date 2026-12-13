@@ -39,10 +39,75 @@ const fail = (why) => {
   process.exit(2);
 };
 
+const frontmatterOf = (text) => {
+  const norm = text.replace(/\r\n?/g, "\n");
+  const m = norm.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  return m ? m[1] : norm;
+};
+
+const yamlValue = (front, key) => {
+  const lines = front.split("\n");
+  const keyRe = new RegExp(`^${key}:\\s*(.*)$`);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(keyRe);
+    if (!m) continue;
+    const raw = m[1].trim();
+    const scalar = raw.match(/^([>|])([+-])?\d*$/);
+    if (!scalar) return raw;
+    const style = scalar[1];
+    const chomp = scalar[2] ?? "";
+    const block = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      const line = lines[j];
+      if (/^\s*$/.test(line)) {
+        block.push("");
+        continue;
+      }
+      if (!/^[ \t]/.test(line)) break;
+      block.push(line);
+    }
+    while (block.length > 0 && block[block.length - 1] === "" && chomp !== "+") block.pop();
+    const indents = block.filter((l) => l.length > 0).map((l) => l.match(/^[ \t]*/)[0].length);
+    const minIndent = indents.length ? Math.min(...indents) : 0;
+    const stripped = block.map((l) => (l.length >= minIndent ? l.slice(minIndent) : ""));
+    if (style === "|") {
+      return chomp === "+" ? `${stripped.join("\n")}\n` : stripped.join("\n");
+    }
+    const paragraphs = [];
+    let current = [];
+    for (const l of stripped) {
+      if (l === "") {
+        if (current.length) {
+          paragraphs.push(current.join(" "));
+          current = [];
+        } else {
+          paragraphs.push("");
+        }
+      } else if (/^[ \t]/.test(l)) {
+        if (current.length) {
+          paragraphs.push(current.join(" "));
+          current = [];
+        }
+        paragraphs.push(l);
+      } else {
+        current.push(l);
+      }
+    }
+    if (current.length) paragraphs.push(current.join(" "));
+    return paragraphs.join("\n").trim();
+  }
+  return "";
+};
+
 const aboutFrom = (root, name) => {
   const text = readFileSync(join(root, name, "SKILL.md"), "utf8");
-  const said = (key) => text.match(new RegExp(`^${key}:\\s*(.+)$`, "m"))?.[1].trim() ?? "";
-  return { name, text, description: said("description"), hidden: said("hidden") === "true" };
+  const front = frontmatterOf(text);
+  return {
+    name,
+    text,
+    description: yamlValue(front, "description"),
+    hidden: yamlValue(front, "hidden") === "true",
+  };
 };
 const about = (name) => aboutFrom(DATA, name);
 const oneLine = (text, max = 110) => {
