@@ -63,7 +63,13 @@ def blocks(x, win=0.4, hop=0.1):
 
 
 def integrated(x):
-    import pyloudnorm as pyln
+    try:
+        import pyloudnorm as pyln
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "pyloudnorm is not installed in this Python interpreter. "
+            "Run with earshot-venv (e.g. ~/.local/share/earshot-venv) or install via: pip install pyloudnorm"
+        ) from exc
     return float(pyln.Meter(SR).integrated_loudness(_stereo(x)))
 
 
@@ -331,7 +337,8 @@ def main(argv=None):
         print(json.dumps(rep, indent=1))
     elif a.json:
         os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)
-        json.dump(rep, open(a.json, 'w'), indent=1)
+        with open(a.json, 'w', encoding='utf-8') as fh:
+            json.dump(rep, fh, indent=1)
     print(f"{'PASS' if not fails else 'FAIL'}  {rep['lufs']} LUFS  TP {rep['true_peak_db']} dBTP  "
           f"LRA {rep['lra']} LU  loudest {rep['momentary_max']} LUFS-M at {rep['momentary_max_t']}s"
           + ''.join(f'\n  - {f}' for f in fails))

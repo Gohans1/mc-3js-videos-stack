@@ -5,6 +5,8 @@ description: "Turn a reference image into a cinematic real-time three.js scene o
 
 # Cinematic three.js scenes from a reference image
 
+> **Monorepo Bridge (Read First):** Inside `gohans-monorepo-3js-mc`, borrow ONLY visual, composition, atmosphere, and shader art-direction ideas from this skill. Always build films using `templates/real-film`, `film-stage/lookdev`, `AgXToneMapping`, `addMaterialHook`, `createPostPipeline`, and `bun run render` (hardware-accelerated headless Chrome) — NEVER use CDN import maps, `esbuild`, Hable filmic tone mapping, raw `onBeforeCompile`, or Playwright/SwiftShader. See `CAPABILITIES.md` and `bun run skills get core --ref film`.
+
 Use this skill when someone gives you a picture (a frame, a concept painting, a photo, an AI image) or describes one and
 wants it **alive in three.js**: a landscape with a hero structure, a vehicle, life, weather, maybe a short trailer cut to
 music. The target is a frame that reads as **filmed through a cine lens**, not "rendered by a game engine".

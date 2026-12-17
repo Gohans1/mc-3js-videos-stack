@@ -12,19 +12,9 @@ agent, mastered, credited and muxed. Code selects, trims, places, levels, pans, 
 time-stretches the music and masters; code never generates a sound.
 
 The bar is a professional launch film: every sound caused by something on screen, one material palette, the music's
-drop on the hero reveal, restraint everywhere else, a resolved logo, a tail into silence. Rules:
-`references/sound-design.md` (and the earshot repo's `docs/launch-video-sound.md` for the bundled reference profile:
-7 professional launch films).
+drop on the hero reveal, restraint everywhere else, a resolved logo, a tail into silence. Rules: `references/sound-design.md` (and upstream earshot repo's `docs/launch-video-sound.md`, not bundled in this monorepo, for the 7-film reference profile).
 
-`<skill>` below is this folder. **Python:** `{{PY}}` below (and in every prompt template) is ONE interpreter that has
-numpy, scipy, soundfile and the earshot package: the earshot repo's venv
-(`<earshot repo>/.venv/Scripts/python.exe` on Windows, `<earshot repo>/.venv/bin/python` elsewhere), or
-any Python where `<python> -c "import earshot"` works. On this machine, bare `earshot` is installed on PATH and
-`~/.local/share/earshot-venv/Scripts/python.exe` is available for `{{PY}}`. Bare `python` on Windows is often the Microsoft Store stub and
-fails. Substitute the full path for `{{PY}}` when you run a command or hand a prompt to a sub-agent (the other
-placeholders are listed in `references/process.md`). Run the scripts with `-I` (isolated: downloaded files can never
-shadow a module); every script except `scripts/licences.py` (the licence policy module that audit.py and credits.py
-import) prints `--help`.
+`<skill>` below is this folder (`.claude/skills/real-sound`). **Windows / `earshot` note:** Use the `earshot` CLI on PATH directly (with `>= 30s` timeout on Windows — first cold import takes ~15s); do NOT run bare `python -m earshot` because system Python does not have `earshot` installed (`~/.local/share/earshot-venv/Scripts/python.exe` is the isolated venv for `{{PY}}`). Run the scripts with `-I` (isolated: downloaded files can never shadow a module); every script except `scripts/licences.py` (the licence policy module that audit.py and credits.py import) prints `--help`.
 
 ## The process
 
@@ -64,10 +54,10 @@ Freesound (CC0 / CC BY; HQ preview `cdn.freesound.org/previews/<id//1000>/<id>_<
 page (`references/licences.md`); polite sequential downloads; every file measured:
 ```
 {{PY}} -I <skill>/scripts/analyze.py audio/assets/ui/* --png out/audio-review/ui --out out/audio-review/ui.json
-{{PY}} -m earshot realness audio/assets/ui/                  # gate: "real or pro-produced" (re-check trims: --start --end)
-{{PY}} -m earshot rank "a single crisp trackpad click" audio/assets/ui/ --top 5
-{{PY}} -m earshot match <file> "a soft cork pop" --alts "a gunshot" "a balloon burst"
-{{PY}} -m earshot find <long take> "a single mechanical key press" --top 8   # trims; skip any marked head cut / tail cut
+earshot realness audio/assets/ui/                  # gate: "real or pro-produced" (re-check trims: --start --end)
+earshot rank "a single crisp trackpad click" audio/assets/ui/ --top 5
+earshot match <file> "a soft cork pop" --alts "a gunshot" "a balloon burst"
+earshot find <long take> "a single mechanical key press" --top 8   # trims; skip any marked head cut / tail cut
 ```
 
 ### 3. Licence audit (`templates/prompts/licence_audit.md`)
@@ -103,7 +93,7 @@ Verify alone:
 {{PY}} -I <skill>/scripts/mix.py --only ui --dump out/audio-review/ui/dump        # every trim as WAV + numbers
 {{PY}} -I <skill>/scripts/mix.py --only ui --trace out/audio-review/ui/adds.json --out out/audio-review/ui/solo.wav
 {{PY}} -I <skill>/scripts/qa.py --only ui --report out/audio-review/ui/solo_report.json --stems out/audio-review/ui/solo_stems --trace out/audio-review/ui/adds.json --out out/audio-review/ui/qa.json
-{{PY}} -m earshot timeline out/audio-review/ui/solo.wav --cues out/cues.json
+earshot timeline out/audio-review/ui/solo.wav --cues out/cues.json
 ```
 
 ### 6-7. Integrate, QA, listen
@@ -111,8 +101,8 @@ Verify alone:
 {{PY}} -I <skill>/scripts/mix.py --root . --design audio/sounddesign.json --cues out/cues.json --trace out/qa/adds.json
 {{PY}} -I <skill>/scripts/qa.py --layers                      # clicks, edges, audibility, harshness, loudness, coverage, sync, density
 {{PY}} -I <skill>/scripts/qa.py --listen --realness --video out/film.mp4   # + earshot timeline, sheet, critique, realness
-{{PY}} -m earshot critique out/audio/soundtrack.wav --video out/film.mp4    # scorecard vs professional launch films
-{{PY}} -m earshot sheet out/audio/soundtrack.wav -o out/qa/sheet.png --video out/film.mp4 --cues out/qa/cues_sounded.json
+earshot critique out/audio/soundtrack.wav --video out/film.mp4    # scorecard vs professional launch films
+earshot sheet out/audio/soundtrack.wav -o out/qa/sheet.png --video out/film.mp4 --cues out/qa/cues_sounded.json
 ```
 `qa.py` ties every finding to the rule and sample that caused it (the trace). It is usable without the models;
 `--listen` adds earshot's transcript (`out/qa/qa_timeline.txt`), annotated sheet and scorecard.
@@ -134,7 +124,7 @@ At least one round; a second when levels or the music edit changed.
 {{PY}} -I <skill>/scripts/audit.py --root . --report out/qa/mix_report.json            # exit 0
 {{PY}} -I <skill>/scripts/credits.py --root . --design audio/sounddesign.json --audit audio/assets/manifests/audit.json
 node <skill>/scripts/mux.mjs --video out/film.mp4 --audio out/audio/soundtrack.wav --out out/film_sound.mp4
-{{PY}} -m earshot timeline out/film_sound.mp4 --cues out/qa/cues_sounded.json          # the finished file, heard
+earshot timeline out/film_sound.mp4 --cues out/qa/cues_sounded.json          # the finished file, heard
 ```
 `CREDITS.md` + `out/CREDITS_description.txt` (paste into the video description: CC BY credits are required there).
 `mux.mjs` stream-copies the picture and cuts the AAC audio to the picture's duration.
@@ -163,8 +153,8 @@ Levels: -14 LUFS, true peak <= -1 dBTP after AAC, LRA 5-9 LU, the loudest moment
 | need | tool |
 |---|---|
 | measure recordings (format, floor, bandwidth, onsets, spikes, tempo / key) + spectrogram PNGs | `scripts/analyze.py` |
-| hear recordings: real vs synthesized, what it sounds like, best match, best take inside a long file | `{{PY}} -m earshot realness / describe / match / rank / find / compare / ab` |
-| levels / brightness / onsets of one file or a stretch of it (`--start --end`) | `{{PY}} -m earshot measure` (Python: `from earshot import api; api.measure(...)`, likewise `api.find`, `api.realness` ...) |
+| hear recordings: real vs synthesized, what it sounds like, best match, best take inside a long file | `earshot realness / describe / match / rank / find / compare / ab` |
+| levels / brightness / onsets of one file or a stretch of it (`--start --end`) | `earshot measure` (Python in earshot venv: `from earshot import api; api.measure(...)`, likewise `api.find`, `api.realness` ...) |
 | licence + file audit | `scripts/audit.py` (policy in `scripts/licences.py`) |
 | music grid, downbeats, bar-line edit draft | `scripts/arrange.py` |
 | render the design (+ solo `--only`, `--dump` trims, `--trace` for QA) | `scripts/mix.py` |
@@ -173,7 +163,7 @@ Levels: -14 LUFS, true peak <= -1 dBTP after AAC, LRA 5-9 LU, the loudest moment
 | critic variants, the fixer's apply | `scripts/variant.py` |
 | credits for CREDITS.md and the video description | `scripts/credits.py` |
 | put the soundtrack on the picture | `scripts/mux.mjs` |
-| listen to a whole mix / film; annotated picture; launch-film scorecard | `{{PY}} -m earshot timeline / sheet / critique` |
+| listen to a whole mix / film; annotated picture; launch-film scorecard | `earshot timeline / sheet / critique` |
 
 ## Files
 

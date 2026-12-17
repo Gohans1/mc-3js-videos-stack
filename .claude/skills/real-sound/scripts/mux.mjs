@@ -20,10 +20,28 @@ const ROOT = path.resolve(opt('root', '.'));
 const R = (p) => (path.isAbsolute(p) ? p : path.join(ROOT, p));
 const rel = (p) => path.relative(ROOT, p) || p;
 const fail = (m) => { console.error(`mux: ${m}`); process.exit(1); };
+const RETRY_WAIT = new Int32Array(new SharedArrayBuffer(4));
+
+function renameWithRetrySync(src, dst) {
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(src, dst);
+      return;
+    } catch (err) {
+      const code = err && err.code;
+      if ((code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') && i < 10) {
+        Atomics.wait(RETRY_WAIT, 0, 0, 50);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
 
 function probe(file) {
   const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,r_frame_rate,duration:format=duration',
-    '-of', 'json', file], { encoding: 'utf8' });
+    '-of', 'json', file], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  if (r.error) fail(`ffprobe failed on ${file}: ${r.error.message}`);
   if (r.status !== 0) fail(`ffprobe failed on ${file}: ${(r.stderr || '').slice(0, 300)}`);
   const j = JSON.parse(r.stdout || '{}');
   const v = (j.streams || []).find((s) => s.codec_type === 'video');
@@ -53,7 +71,7 @@ if (path.resolve(out) === path.resolve(video)) {
   const keep = R(opt('keep-old', path.join('out', 'superseded', path.basename(video, ext) + '_prev' + ext)));
   fs.mkdirSync(path.dirname(keep), { recursive: true });
   if (fs.existsSync(keep)) fail(`refusing to overwrite ${keep}; pass --keep-old <new path>`);
-  fs.renameSync(video, keep);
+  renameWithRetrySync(video, keep);
   video = keep;
   console.log(`previous version kept at ${rel(keep)}`);
 }
@@ -63,10 +81,10 @@ const tmp = out.slice(0, out.length - path.extname(out).length) + '.muxing' + ex
 const args = ['-v', 'error', '-y', '-i', video, '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac',
   '-b:a', abr, '-ar', '48000', '-ac', '2', '-t', pv.duration.toFixed(6)];
 if (/\.(mp4|m4v|mov)$/i.test(ext)) args.push('-movflags', '+faststart');
-const r = spawnSync('ffmpeg', [...args, tmp], { stdio: 'inherit' });
-if (r.status !== 0) { try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ } fail('ffmpeg failed'); }
+const r = spawnSync('ffmpeg', [...args, tmp], { stdio: 'inherit', timeout: 300_000, windowsHide: true });
+if (r.error || r.status !== 0) { try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ } fail(r.error ? `ffmpeg failed: ${r.error.message}` : 'ffmpeg failed'); }
 const po = probe(tmp);
 if (!po.video || !po.audio) fail(`${tmp} lacks a video or audio stream`);
-fs.renameSync(tmp, out);
+renameWithRetrySync(tmp, out);
 console.log(`wrote ${rel(out)} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB): video copied (${pv.video.codec_name}, ` +
   `${pv.fps.toFixed(3)} fps, ${pv.duration.toFixed(3)} s), audio ${po.audio.codec_name} ${abr} ${po.audioDuration.toFixed(3)} s`);

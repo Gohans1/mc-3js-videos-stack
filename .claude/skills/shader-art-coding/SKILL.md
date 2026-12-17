@@ -31,8 +31,8 @@ including existing uniforms and texture bindings, unless a port requires changin
    Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Match a
    preview by subject, then check the source, license, uniforms and dependencies. For offline work, diagnostics
    or a missing match, use [the bundled examples](references/example-selection.md).
-2. **Find the working code.** Run `python3 scripts/glsl_tools.py search <words>` and
-   `python3 scripts/glsl_tools.py examples <exactName>` from this skill's directory. Read the closest
+2. **Find the working code.** Run `python scripts/glsl_tools.py search <words>` and
+   `python scripts/glsl_tools.py examples <exactName>` from this skill's directory. Read the closest
    implementation and its actual debug branches. Call the library helpers by name.
 3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the
    changed feature, then check the final image at the target resolution. Compare multiple frames for motion,
@@ -47,9 +47,9 @@ For a single Shadertoy image pass, run these commands from the installed skill f
 Keep the editable source separate from the output.
 
 ```sh
-python3 scripts/glsl_tools.py bundle shader.glsl -o out.glsl
-python3 scripts/glsl_tools.py check out.glsl --standalone
-python3 scripts/build_viewer.py preview.html --shader out.glsl
+python scripts/glsl_tools.py bundle shader.glsl -o out.glsl
+python scripts/glsl_tools.py check out.glsl --standalone
+python scripts/build_viewer.py preview.html --shader out.glsl
 ```
 
 The scripts use Python 3's standard library. The checker injects the Shadertoy host wrapper. `--standalone`
@@ -61,7 +61,7 @@ Open the HTML in a WebGL2 browser. Try `preview.html?paused=1&mode=2` for the no
 Use `// @render time=4.0` to choose the initial time. Pair `#define QUALITY 2 // 1 fast | 2 balanced | 3 detailed` with separate
 `// @variant QUALITY=1` and `// @variant QUALITY=3` lines to enable a preset selector.
 The single-file preview has no external textures or feedback. For the bundled multipass studies run
-`python3 scripts/build_viewer.py studies.html` and trace the writer, sampler and first frame after reset.
+`python scripts/build_viewer.py studies.html` and trace the writer, sampler and first frame after reset.
 
 ## Conventions
 

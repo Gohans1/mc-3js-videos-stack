@@ -30,7 +30,7 @@ for a copy
 
 ```
 python3 scripts/like.py measure <clip> [--out out] [--width 480] [--no-music]
-bun run new-film -- <name>                          (scaffold film, then pass out/like.json to grammar-score.mjs)
+bun run new-film <name> --template real-film         (scaffold film, then pass out/like.json to grammar-score.mjs)
 ```
 
 It writes `out/like.json` (in `grammar-score.mjs --target` format: the shot band around the clip's median, the spread,

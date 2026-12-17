@@ -1,4 +1,5 @@
 # gohans-gemini-review-video
+> **Precedence:** Use `.claude/skills/compare-video` + `skill-data/core/references/review.md` as primary QA flow; treat this note as supplementary Gemini AI Studio guidance.
 - Không tự ý gọi review trừ khi được cho phép
 - Dùng AI Studio để soi hình qua JPEG có timecode. Nghe và đo âm thanh trên file gốc bằng công cụ local.
 

@@ -1,3 +1,5 @@
+> **Precedence:** Prefer `.claude/skills/analyze-ref-video` (ref breakdown) and `.claude/skills/compare-video` (frame-by-frame QA) over this legacy note. Photoreal `templates/real-film` is the default for new films; Minecraft style applies only when explicitly maintaining legacy films.
+
 - Dựng phim & Thời gian: duration, thời gian chính xác từng tích tắc, timing, nhịp, transition, tính liên tục giữa các cảnh
 - Camera & Ống kính: góc quay, bố cục & căn khung, tiêu cự, fov, zoom, tốc độ & đường di chuyển camera, focus, blur/DOF, motion blur
 - Bối cảnh & Vật thể: nhân vật, objects, items, kích thước, tỉ lệ, background/phông nền, tiền cảnh, chất liệu bề mặt

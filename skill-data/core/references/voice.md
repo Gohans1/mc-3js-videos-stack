@@ -4,47 +4,47 @@
 
 Voice Playground stores takes and templates in the repo's or film's voice/playground; each film sees its current Project and Global archive. Edits keep prior versions; moving to Global carries retained history and reports missing predecessors.
 
-| Task                   | Usage                                                                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discover               | bun run voice:playground --help, then schema generate tts or schema region edit for fields and limits                                                     |
-| Existing Studio        | Pass --server URL for that Studio and --scope project or global; the CLI does not guess ports                                                             |
-| Standalone             | At the root pass --project films/<name>; older films without a script can run bun ../../scripts/voice/playground.mjs                                      |
-| Complete configuration | --input-file FILE accepts JSON; --json returns structured results; each command's --help points onward                                                    |
-| Generate voice         | Only after the creator allows voice for this film. generate tts, generate dialogue, generate voice-changer and transcribe send only with --yes; unavailable price information remains unknown |
+| Task                   | Usage                                                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discover               | bun run voice:playground --help, then schema generate tts or schema region edit for fields and limits                                                                                                                           |
+| Existing Studio        | Pass --server URL for that Studio and --scope project or global; the CLI does not guess ports                                                                                                                                   |
+| Standalone             | At the root pass --project films/<name>; older films without a script can run bun ../../scripts/voice/playground.mjs                                                                                                            |
+| Complete configuration | --input-file FILE accepts JSON; --json returns structured results; each command's --help points onward                                                                                                                          |
+| Generate voice         | Only after the creator allows voice for this film. generate tts, generate dialogue, generate voice-changer and transcribe send only with --yes; unavailable price information remains unknown                                   |
 | Edit audio regions     | region info gives waveform/actual word times; region preview exports a free preview, region edit saves a new version. In Studio, drag to trim, zoom the waveform and spectrogram together, and loop the exact selected section. |
-| UI word selection      | Word range selects first then last word; Adjust these edits restores source parameters and the timeline names the active version                          |
-| Regenerate a sentence  | region edit in regenerate mode generates only replacement speech; realign with transcribe or voice:align because prior word/subtitle timing is removed    |
-| Choose/revert          | versions list reads history; film use selects any version, preserves old audio and updates the Phrase Brick, while film alternatives only adds candidates |
-| Disconnected request   | --checkpoint FILE saves progress; resume FILE tracks/imports the existing task, and region resume assembles replacementItemId without generating again    |
-| Transcripts/subtitles  | transcribe also checkpoints; resume continues the submitted Scribe task, and items export with format srt exports text-only subtitles too                 |
-| Waiting                | --wait accepts 1–1800 seconds, default 900; inspect checkpoints and Cloud history before retrying a paid request                                          |
+| UI word selection      | Word range selects first then last word; Adjust these edits restores source parameters and the timeline names the active version                                                                                                |
+| Regenerate a sentence  | region edit in regenerate mode generates only replacement speech; realign with transcribe or voice:align because prior word/subtitle timing is removed                                                                          |
+| Choose/revert          | versions list reads history; film use selects any version, preserves old audio and updates the Phrase Brick, while film alternatives only adds candidates                                                                       |
+| Disconnected request   | --checkpoint FILE saves progress; resume FILE tracks/imports the existing task, and region resume assembles replacementItemId without generating again                                                                          |
+| Transcripts/subtitles  | transcribe also checkpoints; resume continues the submitted Scribe task, and items export with format srt exports text-only subtitles too                                                                                       |
+| Waiting                | --wait accepts 1–1800 seconds, default 900; inspect checkpoints and Cloud history before retrying a paid request                                                                                                                |
 
 Local tempo, pitch, volume and gap edits use FFmpeg/Rubber Band without credits; audio outside the region retains its content. Templates store generation settings, while audio edits live in version history.
 
 ## Browse the library from the CLI
 
-| Task | Command |
-| --- | --- |
-| Find a take | Use items find with voiceId, creatorId, batchId, tag, project, minRating, maxRating, after, or before. Pass --project PATH to open an older film's own archive. |
-| See which voices you use | voices usage counts saved recordings and placements in the film. film usage lists the takes currently in use. |
-| Reuse generation settings | items recipe ID returns the repeat command and original settings when available. items media ID reports the saved file's codec, sample rate, and bitrate. |
-| Estimate the cost | Pass the same JSON to generate quote as to generate batch. It returns the balance and model cost by voice. totalCredits is null if any charge remains unverified. |
-| Audition several voices | Use generate batch with text and voices to share a script, or entries for separate lines. Submit up to 12 takes. The label appears in Audio > Recordings. |
-| Resume a batch | resume shares one --wait budget across the batch and keeps completed takes. Open the same Project in Studio before resuming a checkpoint through --server. |
-| Listen to a voice sample | voices search filters English and Vietnamese voices and returns previewUrl and available provider metrics. Download a sample with voices preview --out FILE. |
-| Filter by creator | voices search returns creatorId when GenVoice provides it. Use creatorId or favoriteCreatorsOnly with scanPages, then continue from nextPage when present. |
-| Star voices and creators | favorites voices combines Audio and Playground stars and filters by creator or profile rating. Use favorites voices-set to update multiple voices and favorites creator to star a creator. |
-| Manage creator profiles | creators save sets a name and description for a creatorId. Read profiles with creators list. Set both minRating and maxRating to 1 to find rated entries below two stars. |
-| Browse the Audio catalog | voices cached uses the English Audio catalog's filters and sort order. voices search queries GenVoice directly. |
-| Read and export captions | items captions ID returns the transcript with word or sentence timing when saved. Use items export to write a subtitle file. |
-| Find a cast voice | profiles list filters selected voice profiles by rating, tag, and voice metadata. Use profiles save and profiles copy to store separate aliases in Project or Global. |
-| Update several takes | Pass ids and a patch to items bulk to update tags, stars, color, or archive status. Read the result for IDs it could not find. |
-| Find and edit templates | templates find filters by name, prompt, mode, tag, or stars. Use templates info ID to read the full draft and templates update to change metadata. |
-| Save and replay a recipe | templates from-recording ID saves a Speech, Dialogue, or Voice Changer take as a template. templates recipe ID returns the command and input for a new take. |
-| Update several templates | Pass ids and a patch to templates bulk to change metadata, archive, or restore several templates. Read the result for IDs it could not find. |
-| Restore an archived item | items delete moves takes to Archive. List them with items find and archived true, then run items restore ID. Restore a template with templates update and archived false. |
-| Preview expired takes | Studio cleans up eligible takes after 30 days. items expired lists candidates and counts Global takes kept because they are linked or have no usage history. |
-| Choose a storage scope | Pass --project PATH to select the default Project. Add --scope global for the shared archive. Use --server when Studio is writing to the same project. |
+| Task                      | Command                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Find a take               | Use items find with voiceId, creatorId, batchId, tag, project, minRating, maxRating, after, or before. Pass --project PATH to open an older film's own archive.                            |
+| See which voices you use  | voices usage counts saved recordings and placements in the film. film usage lists the takes currently in use.                                                                              |
+| Reuse generation settings | items recipe ID returns the repeat command and original settings when available. items media ID reports the saved file's codec, sample rate, and bitrate.                                  |
+| Estimate the cost         | Pass the same JSON to generate quote as to generate batch. It returns the balance and model cost by voice. totalCredits is null if any charge remains unverified.                          |
+| Audition several voices   | Use generate batch with text and voices to share a script, or entries for separate lines. Submit up to 12 takes. The label appears in Audio > Recordings.                                  |
+| Resume a batch            | resume shares one --wait budget across the batch and keeps completed takes. Open the same Project in Studio before resuming a checkpoint through --server.                                 |
+| Listen to a voice sample  | voices search filters English and Vietnamese voices and returns previewUrl and available provider metrics. Download a sample with voices preview --out FILE.                               |
+| Filter by creator         | voices search returns creatorId when GenVoice provides it. Use creatorId or favoriteCreatorsOnly with scanPages, then continue from nextPage when present.                                 |
+| Star voices and creators  | favorites voices combines Audio and Playground stars and filters by creator or profile rating. Use favorites voices-set to update multiple voices and favorites creator to star a creator. |
+| Manage creator profiles   | creators save sets a name and description for a creatorId. Read profiles with creators list. Set both minRating and maxRating to 1 to find rated entries below two stars.                  |
+| Browse the Audio catalog  | voices cached uses the English Audio catalog's filters and sort order. voices search queries GenVoice directly.                                                                            |
+| Read and export captions  | items captions ID returns the transcript with word or sentence timing when saved. Use items export to write a subtitle file.                                                               |
+| Find a cast voice         | profiles list filters selected voice profiles by rating, tag, and voice metadata. Use profiles save and profiles copy to store separate aliases in Project or Global.                      |
+| Update several takes      | Pass ids and a patch to items bulk to update tags, stars, color, or archive status. Read the result for IDs it could not find.                                                             |
+| Find and edit templates   | templates find filters by name, prompt, mode, tag, or stars. Use templates info ID to read the full draft and templates update to change metadata.                                         |
+| Save and replay a recipe  | templates from-recording ID saves a Speech, Dialogue, or Voice Changer take as a template. templates recipe ID returns the command and input for a new take.                               |
+| Update several templates  | Pass ids and a patch to templates bulk to change metadata, archive, or restore several templates. Read the result for IDs it could not find.                                               |
+| Restore an archived item  | items delete moves takes to Archive. List them with items find and archived true, then run items restore ID. Restore a template with templates update and archived false.                  |
+| Preview expired takes     | Studio cleans up eligible takes after 30 days. items expired lists candidates and counts Global takes kept because they are linked or have no usage history.                               |
+| Choose a storage scope    | Pass --project PATH to select the default Project. Add --scope global for the shared archive. Use --server when Studio is writing to the same project.                                     |
 
 ## GenVoice providers
 
@@ -58,7 +58,7 @@ English and Vietnamese desktop workflows are prioritized; a chosen language pers
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MiniMax         | voices search with provider minimax accepts language names, gender, age, accent and useCase; generate tts accepts speech-* models, speed 0.5–2, pitch -12–12 and vol 0.01–10 |
 | CapCut          | voices search with provider capcut accepts language, gender, age, accent and emotion; generate tts uses model capcut, speed 0.5–2 and pitch -12–12                           |
-| Dialogue        | GenVoice uses model and language per speaker. ElevenLabs direct uses one scene model and Gemini uses two presets with per-role direction. See schema generate dialogue. |
+| Dialogue        | GenVoice uses model and language per speaker. ElevenLabs direct uses one scene model and Gemini uses two presets with per-role direction. See schema generate dialogue.      |
 | Cost and rights | A zero model multiplier differs from unknown total price; inspect creditsDeducted and verify commercial rights separately                                                    |
 
 For MiniMax and CapCut through GenVoice, use auto text normalization. These engines reject on, off, seed, context, and custom output formats. Use an ElevenLabs model that supports bracketed Audio Tags when you need them.
@@ -139,7 +139,7 @@ bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav   # cut interior pause
 bun run voice:lips                           # lip sync for takes a character says on screen ("by": "steve"); voice:gen runs it itself
 bun run voice:assemble [--gap 0.05]       # full_voice.wav, voice.lines, Phrase Bricks in audio.json (auto-enables audio.voice: true)
 bun run voice:cues                           # the heard second of every line, word and gap, and the pace
-bun run voice:cues --text                    # editable zack-d-films captions with active-word highlight (#ffe475), mapped to text.json (--no-highlight to omit)
+bun run voice:cues --text                    # editable "default" subtitle preset captions (no punctuation, active-word highlight #ffe475), mapped to text.json (--no-highlight to omit)
 ```
 
 Never generate voice (any provider, free ones included) until the creator explicitly allows it for this film; until then only write takes and run previews. Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
@@ -150,7 +150,7 @@ To split an already aligned narration, run `voice:assemble --clips` once. Use `b
 
 To align audio that is not a take of `edit.json` (audition WAVs, a file the creator handed over), run `bun run voice:align <path> [more paths] [--lang en]` in the film. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
 
-For assembled narration, run `bun run voice:cues --text` from the film to print editable `zack-d-films` caption items with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; pass `--no-highlight` to omit), already mapped to the text layer. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
+For assembled narration, run `bun run voice:cues --text` from the film to print editable `"default"` subtitle preset caption items (punctuation stripped automatically) with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; pass `--no-highlight` to omit), already mapped to the text layer. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
 
 ## Reading pace
 
@@ -167,5 +167,5 @@ For assembled narration, run `bun run voice:cues --text` from the film to print 
 - **Shorts pace by cutting pauses, never by speeding up**: The creator's hand-cut Shorts (doghouse-offset-door, cant-sleep-at-night) keep the reading speed and leave pauses of only 0.05 to 0.09 s. For a take the creator hands over, align it (`bun run voice:align <path>`), run `bun run voice:tighten <take> voice/takes/<id>.wav` (defaults: `--keep 0.05`, `--lead 0.08`, `--tail 0.25`; pass `<= 0` to disable edge trims; original file untouched), then `voice:assemble` and `bun run beats voice <words.json>` (accepts both `voice/takes/<id>.wav.words.json` and `voice:cues --json` / `voice_map.json` directly, and emits active-word `highlight` on generated captions) so every cue row follows the new word times. Do not raise `rate` to make narration faster: the creator hears it as a chipmunk voice.
 - **Keep Phrase Bricks natural**: Run `bun run voice:align` and `bun run voice:assemble --clips` once before splitting Phrase Bricks manually in `audio.json` (`--clips` resets manual brick splits and clip filters). Aim for `rate: 1.0`; keep formant-preserving Rubber Band R3 adjustments within `<= ±5%`, otherwise tighten the script and regenerate.
 - **Listen directly and protect tails**: Always listen directly to generated takes and `sound/mix.wav` (`read_file` on WAV)—metrics and ASR word timings alone miss subtle slurs and truncated final syllables. Avoid aggressive tail silence-cropping (`trimTail`) without checking the last ~300ms RMS.
-- **Word timing model**: `voice:align` runs Cohere Transcribe 2 Nano. Its word edges land within 50 ms of hand labels for 9 in 10 words, it writes no words over music or silence, and it hears only ar de el en es fr it ja ko nl pl pt vi zh (a take in another language fails with that list).
+- **Word timing model**: `voice:align` (and `voice:gen` alignment) runs Cohere Transcribe 2 Nano under `gpu.lock` (`minFreeVramMb = 2000`), checks WDDM free VRAM via `nvidia-smi` before touching CUDA (falling back to `torch.cuda.mem_get_info()` only when `nvidia-smi` is unavailable), and automatically falls back to CPU when free VRAM is below `1500 MiB` or on CUDA OOM (cleaning up via `gc.collect()` + `torch.cuda.empty_cache()` after exiting the `except` block; set `ASR_DEVICE=cpu` to run on CPU and bypass `gpu.lock`). Its word edges land within 50 ms of hand labels for 9 in 10 words, it writes no words over music or silence, and it hears only ar de el en es fr it ja ko nl pl pt vi zh (a take in another language fails with that list).
 - **Mix headroom**: Avoid stacking high `voiceGain` with high `drive` (which crushes master `PLR`); pull down and duck beds (`duck: 3–5`) to keep voice separation cleanly above 15 LU with healthy dynamics.

@@ -1,32 +1,61 @@
 const NAMES =
-  "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues|new-film";
+  "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues";
 const FILES =
-  /\S*(?:live-studio[/\\](?:check|render|framecheck|qc|notes|note)\.mjs|scripts[/\\](?:find|gap|at|new_film)\.ts|scripts[/\\]review[/\\](?:sheet\.py|deliver\.py|pace\.ts|qc\.ts)|scripts[/\\]sound[/\\](?:get_sfx|mix|listen)\.py|scripts[/\\]voice[/\\](?:gen|align|lips|assemble|cues)\.ts)/;
+  /\S*(?:live-studio[/\\](?:check|render|framecheck|qc|notes|note)\.mjs|scripts[/\\](?:find|gap|at)\.ts|scripts[/\\]review[/\\](?:sheet\.py|deliver\.py|pace\.ts|qc\.ts)|scripts[/\\]sound[/\\](?:get_sfx|mix|listen)\.py|scripts[/\\]voice[/\\](?:gen|align|lips|assemble|cues)\.ts)/;
 const LEAD = String.raw`^[({]?\s*(?:(?:export\s+)?\w+=\S*\s+|time\s+|nohup\s+|timeout\s+(?:-\S+\s+)*\S+\s+)*`;
+const BUN_VAL_FLAGS = String.raw`(?:--(?:cwd|filter|config|env-file|preload|conditions|tsconfig-override)|-[cr])\s+\S+\s+`;
+const BUN_FLAGS = String.raw`(?:${BUN_VAL_FLAGS}|-\S+\s+)*`;
 const GUIDED = new RegExp(
-  String.raw`${LEAD}(?:bun\s+run\s+(?:-\S+\s+)*(?:${NAMES})(?=[\s>)}]|$)|\S*(?:bun|node|python3?|py)(?:\.exe)?\s+(?:-\S+\s+)*${FILES.source}(?=[\s>)}]|$))`,
+  String.raw`${LEAD}(?:\S*bun(?:\.exe)?\s+${BUN_FLAGS}run\s+${BUN_FLAGS}(?:${NAMES})(?=[\s>)}]|$)|\S*(?:bun|node|python3?|py)(?:\.exe)?\s+${BUN_FLAGS}${FILES.source}(?=[\s>)}]|$))`,
 );
 const TO_FILE = /[12&*]?>>?(?!&)/;
-const JSON_OUT = /\s--json(?=\s|$)/;
-const HELP_FLAG = /(?:^|\s)(?:--help|-h)(?=[\s>)}]|$)/;
+const JSON_OUT = /\s--json(?=[\s>)}]|$)/;
+const HELP_FLAG = /(?:^|\s)(?:--help|-h|help)(?=[\s>)}]|$)/;
 const TEE = /^(?:tee|Tee-Object)(?=\s|$)/i;
 const ASSIGN = /^\$[\w:]+\s*=\s*/;
 
 const REASON =
-  "Nothing in this command ran, not even the parts before or after the film command: run them again once it is fixed. Read the repo's film commands whole (find, render, check, framecheck, listen...): never pipe them (head, tail, grep, Select-Object...), send them or their errors to a file, or catch them in a variable. Faults, written files and next: lines sit anywhere; a cut loses them. Narrow with the command's own options (-n, --kind, --at, --check), or --json (check, at, voice:cues) for a script.";
+  "Nothing in this command ran, not even the parts before or after the film command: run them again once it is fixed. Read the repo's film commands whole (find, render, check, framecheck, listen...): never pipe them (head, tail, grep, Select-Object...), send them or their errors to a file, or catch them in a variable. Faults, written files and next: lines sit anywhere; a cut loses them. Narrow with the command's own options (-n, --kind, --at, --check, --quiet, --no-warn), or --json (check, at, find, voice:cues) for a script.";
 
-const blank = (cmd: string) =>
-  cmd
-    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g, "<<$2$3")
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (q) => `${q[0]}${"_".repeat(q.length - 2)}${q[0]}`);
+const isPowerShellTool = (toolName?: string) =>
+  typeof toolName === "string" && /^(?:powershell|pwsh)$/i.test(toolName.trim());
+
+const blankQuotes = (q: string) => `${q[0]}${"_".repeat(Math.max(0, q.length - 2))}${q[q.length - 1]}`;
+
+const blank = (cmd: string, isPowerShell: boolean) => {
+  if (isPowerShell) {
+    return cmd.replace(/'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g, blankQuotes);
+  }
+  return cmd
+    .replace(
+      /<<-?\s*(['"]?)(\w+)\1([^\r\n]*)\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g,
+      "<<$2$3",
+    )
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
+};
+
+const maskBashParamExpansions = (text: string) => {
+  let out = text;
+  for (let i = 0; i < 4; i++) {
+    const next = out.replace(/\$\{[^{}]*\}/g, (m) => `\${${"_".repeat(Math.max(0, m.length - 3))}}`);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+};
 
 const guided = (s: string) => GUIDED.test(s) && !JSON_OUT.test(s) && !HELP_FLAG.test(s);
 
-export function verdict(cmd: string): string | undefined {
-  const text = blank(cmd);
-  for (const m of text.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g))
-    if (guided((m[1] ?? m[2])!.trim())) return REASON;
-  for (const list of text.split(/\|\||&&|;|\n/)) {
+export function verdict(cmd: string, toolName?: string): string | undefined {
+  const isPowerShell = isPowerShellTool(toolName);
+  const text = blank(cmd, isPowerShell);
+  const substRe = isPowerShell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
+  for (const m of text.matchAll(substRe)) {
+    const inner = m[1] ?? m[2] ?? "";
+    if (guided(inner.trim())) return REASON;
+  }
+  const splitText = isPowerShell ? text : maskBashParamExpansions(text);
+  for (const list of splitText.split(/\|\||&&|;|\r?\n/)) {
     const stages = list.split(/\|&?/).map((s) => s.trim());
     const at = stages.findIndex((s) => guided(s.replace(ASSIGN, "")));
     if (at < 0) continue;
@@ -41,7 +70,10 @@ export function verdict(cmd: string): string | undefined {
 if (import.meta.main) {
   try {
     const event = JSON.parse(await Bun.stdin.text());
-    const why = verdict(String(event?.tool_input?.command ?? ""));
+    const why = verdict(
+      String(event?.tool_input?.command ?? ""),
+      typeof event?.tool_name === "string" ? event.tool_name : undefined,
+    );
     if (why)
       console.log(
         JSON.stringify({

@@ -1,9 +1,7 @@
 # Sound design rules: launch videos and code-made films
 
 The rules the designers, critics and fixer work from. Numbers marked *(norm)* are measured norms of top-tier launch
-films (from the Cinetic skill's measurements, `references/sound.md` §13 there); the rest is practice that held up on
-shipped films. The earshot repo's `docs/launch-video-sound.md` profiles 7 professional reference launch films in depth
-(earshot's bundled launch profile); use it for the targets of a specific film, this file stands alone for the craft.
+films (from `.claude/skills/cinetic/references/sound.md` §13; the upstream earshot repo's `docs/launch-video-sound.md`, not bundled in this monorepo, profiles 7 professional reference launch films in depth); this file stands alone for the craft.
 
 ## 1. The bar
 

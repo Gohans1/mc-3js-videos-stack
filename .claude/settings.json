@@ -8,7 +8,7 @@
             "type": "command",
             "command": "bun",
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/cli-guard.ts"],
-            "timeout": 5
+            "timeout": 20
           }
         ]
       }

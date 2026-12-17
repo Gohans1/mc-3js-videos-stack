@@ -59,13 +59,13 @@ default to CC BY-NC-SA 3.0, which is incompatible with MIT.
 
 ## Material and vegetation studies
 
-The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) and [Woodland Edge](skills/shader-art-coding/templates/woodland-edge.glsl) shaders are original implementations informed by the following work.
+The [Patinated Brass](templates/patinated-brass.glsl) and [Woodland Edge](templates/woodland-edge.glsl) shaders are original implementations informed by the following work.
 
 | Author and work | Contribution to these studies |
 |---|---|
 | Morten S. Mikkelsen, [*Practical Real-Time Hex-Tiling*](https://jcgt.org/published/0011/03/05/), JCGT 11(3), pp. 77–94 (2022) | The paper describes blending randomized samples across a triangular lattice. The brass shader applies this idea to procedural grain. |
 | SamG-Coder, [SmartImposter](https://github.com/SamG-Coder/SmartImposter/tree/34d4cb1) · [MIT license](https://github.com/SamG-Coder/SmartImposter/blob/34d4cb1/LICENSE) | The [ground shader](https://github.com/SamG-Coder/SmartImposter/blob/34d4cb1/shaders/tri.rchit) informed the brass sampling study. Its [forest generation](https://github.com/SamG-Coder/SmartImposter/blob/34d4cb1/src/world.rs) and [biome roles](https://github.com/SamG-Coder/SmartImposter/blob/34d4cb1/src/biome.rs) informed Woodland Edge’s single-cohort groves and canopy-dependent understory. |
-| SamG-Coder, [KingdomComeGlueMapper](https://github.com/SamG-Coder/KingdomComeGlueMapper/tree/47f031a) · [MIT license](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/LICENSE) | The [two-UV material audit](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/docs/building-material-audit.md) informed the brass study’s separate grain and recess masks. The [vegetation guide](skills/shader-art-coding/references/vegetation-habitats.md) cites [sector conversion](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/tools/merged_vegetation.py) as a reference for preserving instance transforms. |
+| SamG-Coder, [KingdomComeGlueMapper](https://github.com/SamG-Coder/KingdomComeGlueMapper/tree/47f031a) · [MIT license](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/LICENSE) | The [two-UV material audit](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/docs/building-material-audit.md) informed the brass study’s separate grain and recess masks. The [vegetation guide](references/vegetation-habitats.md) cites [sector conversion](https://github.com/SamG-Coder/KingdomComeGlueMapper/blob/47f031a/tools/merged_vegetation.py) as a reference for preserving instance transforms. |
 
 ## Research studies
 
@@ -88,4 +88,4 @@ The [Patinated Brass](skills/shader-art-coding/templates/patinated-brass.glsl) a
 
 ## World studies
 
-The patch lighting studies use the classical diffuse interreflection formulation of Goral, Torrance, Greenberg and Battaile, [Modeling the Interaction of Light Between Diffuse Surfaces](https://doi.org/10.1145/800031.808601). The templates approximate patch transfer with center-to-center visibility and bounded diffuse weights. The bundled worlds retain the original MIT notices for [Maksymilian Dendura’s dive](worlds/dive/LICENSE) and [SamG-Coder’s landscape engine](worlds/landscape-engine/LICENSE).
+The patch lighting studies use the classical diffuse interreflection formulation of Goral, Torrance, Greenberg and Battaile, [Modeling the Interaction of Light Between Diffuse Surfaces](https://doi.org/10.1145/800031.808601). The templates approximate patch transfer with center-to-center visibility and bounded diffuse weights (upstream MIT notices for Maksymilian Dendura’s `dive` and SamG-Coder’s `landscape-engine` apply where those studies are referenced).

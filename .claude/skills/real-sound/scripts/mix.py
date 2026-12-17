@@ -45,7 +45,7 @@ out/qa/cues_sounded.json (the cue events that received a sound, for an A/V sync 
 --dump DIR    write every sample / slice of the design as its own WAV + _samples.json (check trims), then exit.
 --trace FILE  also write every Mix.add() (bus, start sample, length, gain, pan, sample, rule) for QA attribution.
 """
-import argparse, hashlib, json, math, os, re, subprocess, sys, zlib
+import argparse, hashlib, json, math, os, re, subprocess, sys, time, zlib
 import numpy as np
 import soundfile as sf
 from scipy import signal
@@ -64,6 +64,19 @@ def db2a(d):
     return 10.0 ** (d / 20.0)
 
 
+def _replace_with_retry(src, dst, attempts=25, delay=0.15):
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as e:
+            if isinstance(e, PermissionError) or getattr(e, 'winerror', None) in (5, 32):
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    continue
+            raise
+
+
 # ------------------------------------------------------------------ decoding (cached)
 _dec = {}
 
@@ -80,13 +93,20 @@ def decode(path):
         x = np.load(npy)
     else:
         p = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-i', path, '-f', 'f32le', '-acodec', 'pcm_f32le',
-                            '-ac', '2', '-ar', str(SR), '-'], capture_output=True)
+                            '-ac', '2', '-ar', str(SR), '-'], capture_output=True, timeout=120)
         if p.returncode != 0:
             raise RuntimeError(f'decode failed {path}: {p.stderr.decode(errors="replace")[:300]}')
         x = np.frombuffer(p.stdout, np.float32).reshape(-1, 2).copy()
         tmp = f'{npy}.{os.getpid()}.tmp.npy'
-        np.save(tmp, x)
-        os.replace(tmp, npy)  # atomic: other mixers may read the cache at the same time
+        try:
+            np.save(tmp, x)
+            _replace_with_retry(tmp, npy)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
     _dec[path] = x
     return x
 
@@ -104,11 +124,18 @@ def stretched(path, ratio):
         af = (f'rubberband=tempo={ratio:.6f}:transients=mixed:detector=compound:phase=laminar:window=standard:'
               f'smoothing=off:formant=shifted:pitchq=quality:channels=together')
         tmp = out.replace('.wav', f'.{os.getpid()}.tmp.wav')
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', src, '-af', af, '-ar', str(SR), '-ac', '2',
-                            '-c:a', 'pcm_f32le', tmp], capture_output=True)
-        if r.returncode != 0:
-            raise RuntimeError('rubberband failed: ' + r.stderr.decode(errors='replace')[:400])
-        os.replace(tmp, out)
+        try:
+            r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', src, '-af', af, '-ar', str(SR), '-ac', '2',
+                                '-c:a', 'pcm_f32le', tmp], capture_output=True, timeout=300)
+            if r.returncode != 0:
+                raise RuntimeError('rubberband failed: ' + r.stderr.decode(errors='replace')[:400])
+            _replace_with_retry(tmp, out)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
     return decode(out)
 
 
@@ -376,7 +403,8 @@ def load_design(path, only=None):
     """the design file, with its "include" fragments merged in (samples / slices / pools / rules / place)"""
     if not os.path.exists(P(path)):
         sys.exit(f'design file not found: {P(path)}')
-    d = json.load(open(P(path), encoding='utf-8'))
+    with open(P(path), encoding='utf-8') as fh:
+        d = json.load(fh)
     for inc in d.get('include', []):
         if only and only not in inc:
             continue
@@ -432,7 +460,8 @@ def dump(args):
     for name, items in lib.pools.items():
         rows.append({'pool': name, 'size': len(items), 'items': items})
     out = os.path.join(P(args.dump), '_samples.json')
-    json.dump(rows, open(out, 'w'), indent=1)
+    with open(out, 'w', encoding='utf-8') as fh:
+        json.dump(rows, fh, indent=1)
     print(f'dumped {len(lib.samples)} samples, {len(lib.pools)} pools -> {out}')
     for r in rows:
         if 'pool' in r:
@@ -448,7 +477,8 @@ def run(args):
     design = load_design(args.design, args.only)
     cue_path = args.cues or design.get('cues') or 'out/cues.json'
     if os.path.exists(P(cue_path)):
-        cues = json.load(open(P(cue_path)))
+        with open(P(cue_path), encoding='utf-8') as fh:
+            cues = json.load(fh)
         cue = cues[0] if isinstance(cues, list) else cues
     elif design.get('rules'):
         sys.exit(f'cue file {cue_path} not found (the design has cue rules); pass --cues')
@@ -622,12 +652,15 @@ def run(args):
         if e['kind'] in ('riser', 'swell'):
             e['ends'] = True
     os.makedirs(os.path.dirname(P(args.cues_out)) or '.', exist_ok=True)
-    json.dump(cp, open(P(args.cues_out), 'w'), indent=0)
-    os.makedirs(os.path.dirname(P(args.report)), exist_ok=True)
-    json.dump(report, open(P(args.report), 'w'), indent=1)
+    with open(P(args.cues_out), 'w', encoding='utf-8') as fh:
+        json.dump(cp, fh, indent=0)
+    os.makedirs(os.path.dirname(P(args.report)) or '.', exist_ok=True)
+    with open(P(args.report), 'w', encoding='utf-8') as fh:
+        json.dump(report, fh, indent=1)
     if args.trace:
         os.makedirs(os.path.dirname(P(args.trace)) or '.', exist_ok=True)
-        json.dump(mix.log, open(P(args.trace), 'w'), indent=0)
+        with open(P(args.trace), 'w', encoding='utf-8') as fh:
+            json.dump(mix.log, fh, indent=0)
     print(f'premaster {pre}  peak {report["premaster_peak_dbfs"]} dBFS  placements {len(report["placements"])}  '
           f'unsounded {len(report["unsounded_events"])}')
     for k, v in report['buses'].items():
@@ -647,7 +680,7 @@ def run(args):
             cmd.append('--no-comp')
         if m.get('mono_hz') is not None:
             cmd += ['--mono-hz', str(m['mono_hz'])]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
         print(r.stdout[-1500:], r.stderr[-1500:])
         if r.returncode != 0:
             print('master gate FAILED')

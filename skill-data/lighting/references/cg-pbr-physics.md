@@ -21,7 +21,7 @@ Breakage in PBR materials reads instantly as plastic, chalk, or glowing cardboar
 | Charcoal / Dark Asphalt / Night Prop | `0` | `>= #282828` (40) | `>= 0.021` | `0.55–0.85` | Wet asphalt drops roughness to `0.15–0.35`; never `#000000` |
 | Cloth / Fabric | `0` | `35–210` sRGB | `0.02–0.65` | `0.78–0.92` | `dressPerson` adds fabric `sheen: 0.25`, `diffuseRoughness: 0.50` |
 | Human Skin | `0` | Natural tone map | `0.08–0.55` | `0.52–0.62` | `dressPerson` sets floor `0.58`, `sheen: 0.18`, `diffuseRoughness: 0.35`, `specularIntensity <= 0.35` |
-| Hair / Brows / Lashes | `0` | Natural tone map | `0.02–0.35` | `0.58–0.68` | `dressPerson` sets floor `0.62` + `alphaHash: true` (`transparent = false`) |
+| Hair / Brows / Lashes | `0` | Natural tone map | `0.02–0.35` | `0.58–0.68` | `dressPerson` sets floor `0.62`, `alphaToCoverage: true, alphaTest: 0.35` (MakeHuman) / `alphaTest: 0.55` (Rocketbox); `alphaHash: true` is opt-in via `look.cutoutMode: "alphaHash"` |
 | Eyes / Cornea | `0` | Iris map | — | `<= 0.08` | `dressPerson` sets `clearcoat >= 0.9`, `clearcoatRoughness <= 0.05` for crisp catchlights |
 | Varnished Wood / Painted Metal | `0` | `40–210` sRGB | `0.02–0.65` | `0.25–0.45` | Painted metal is dielectric (`metalness = 0`, F0 `~4%`) |
 | Bare Metal (Steel/Chrome/Gold) | `1` | `180–255` sRGB | `0.50–1.00` | `0.02–0.45` | Dark-looking metal is high roughness or dirty dielectric coat |
@@ -44,8 +44,8 @@ Breakage in PBR materials reads instantly as plastic, chalk, or glowing cardboar
 
 - **Texel-Scaled Bias (`computeDirectionalShadowBias`)**:
   - `texel = (2 * shadowExtent) / mapSize`
-  - `normalBias = clamp(1.25 * texel, 0.008, 0.08)` (stops acne on slopes without floating contacts)
-  - `bias = -clamp(0.025 / (far - near), 0.00008, 0.0012)` (avoid `< -0.002` peter-panning)
+  - `normalBias = clamp(1.25 * texel, 0.001, 0.08)` for `extent > 2` (or macro floor `0.0002` when `extent <= 2`)
+  - `bias = -clamp(0.025 / (far - near), 0.00008, 0.0012)` for `extent > 2` (or macro floor `-0.000005` when `extent <= 2`; avoid `< -0.002` peter-panning)
 - **Tight Frustum**: Keep `shadowExtent <= 36 m` (`<= 12–18 m` for tight character/room scenes) and track the active camera `lookAt` on large outdoor sets (as in `speed-cushions-real`).
 - **Soft Sun (`0.53°`)**: Multi-sample renders pass `SubFrameSample` to `softenSunShadow` automatically inside `lookdev.updateLighting`.
 - **RectAreaLight casts ZERO shadows**: Every room lit by `area` ceiling panels MUST include 1 shadow-casting directional `key` or `spot` + N8AO so props and feet stay grounded.

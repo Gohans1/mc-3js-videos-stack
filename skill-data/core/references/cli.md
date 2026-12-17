@@ -4,16 +4,16 @@ Commands help an AI discover capabilities, locate results and verify its work. R
 
 ## Information for an AI
 
-| Surface                       | Content                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| help                          | Commands grouped by job, one line each; working directory and separate CLIs          |
-| help --json                   | Brief inventory from the same catalog Studio uses, plus this folder's custom scripts |
-| help <id> --json              | Full catalog definition for one command; executable --help remains authoritative     |
-| skills get core               | Short workflow, clocks, costs and routes to focused topics                           |
-| skills get core --ref <topic> | When to use the workflow, selected steps, outputs, verification and recovery         |
-| <command> --help              | Current syntax, runnable examples, written files, output, costs and follow-ups       |
+| Surface                       | Content                                                                                                                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| help                          | Commands grouped by job, one line each; working directory and separate CLIs                                                                                                   |
+| help --json                   | Brief inventory from the same catalog Studio uses, plus this folder's custom scripts                                                                                          |
+| help <id> --json              | Full catalog definition for one command; executable --help remains authoritative                                                                                              |
+| skills get core               | Short workflow, clocks, costs and routes to focused topics                                                                                                                    |
+| skills get core --ref <topic> | When to use the workflow, selected steps, outputs, verification and recovery                                                                                                  |
+| <command> --help              | Current syntax, runnable examples, written files, output, costs and follow-ups                                                                                                |
 | film commands / describe <id> | Live-enabled list and param schemas for all film timeline, sequence, voice/script, audio, text, openfilm, adjust/LUTs, project/export, perf/jobs, recover, and scopes actions |
-| skills path <name>            | Absolute guide/skill directory; open SKILL.md and resolve its references there       |
+| skills path <name>            | Absolute guide/skill directory; open SKILL.md and resolve its references there                                                                                                |
 
 Load details on demand, following agent-browser skills get core. Keep discovery stubs thin and avoid copying complete flag lists into workflow guides.
 
@@ -61,21 +61,25 @@ Keep AI-facing CLI guidance in concise English and match each file's structure. 
 
 ## Verify
 
-| Step                 | Command or action                                                                                                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Behavior change      | Reproduce with a meaningful failing test, make the smallest fix, then observe it pass; follow test-driven-development                                                                                                                                        |
-| Direct invocation    | Exercise valid and invalid input in an isolated test film; do not spend credits to test a parser                                                                                                                                                             |
-| Formatting           | No formatter (bun fmt was removed: it rewrote hundreds of untouched files); match the file's existing style by hand                                                                                                                                          |
-| Repo checks          | bun run ci runs lint, typecheck and the full parallel test suite together; Studio build tests are included. Prepared vault assets and local test tools remain required                                                                                       |
-| Comment ratchet      | Prose comments are banned across JS/TS, Python and CSS under scripts/lint/comment-ratchet.json (enforced by bun run lint); use bun run comments list/strip/ratchet, bun run skills path delete-comment, and docs/adr for lasting decisions                    |
-| Test workers         | bun run test:parallel uses two isolated workers; bun run test runs serially with per-file isolation. Native Bun test flags remain available                                                                                                                  |
-| Timing history       | bun run test:parallel --timings <history.json> --update-timings records per-file durations; keep machine-generated timing files outside tracked source                                                                                                       |
-| Balanced shards      | Give every shard the same frozen history inputs, --shard <index>/<count>, and its own first --timings <next-shard.json> output followed by --timings <history.json> --update-timings. Never read another shard's current output while scheduling             |
-| Changed tests        | --changed=<base> follows imports; it misses Python subprocesses, data files and configuration. Run the full suite before merging                                                                                                                             |
-| React diagnostics    | bun run doctor scans Studio locally, advisory with a 120-second budget and no telemetry or supply-chain requests. Confirm diagnostics in source/runtime before edits; --json exposes project complete/skippedChecks, --blocking error enables a failure gate |
-| Requested review     | Independent reviewers verify results; resolve Critical and Required findings                                                                                                                                                                                 |
+| Step              | Command or action                                                                                                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Behavior change   | Reproduce with a meaningful failing test, make the smallest fix, then observe it pass; follow test-driven-development                                                                                                                                        |
+| Direct invocation | Exercise valid and invalid input in an isolated test film; do not spend credits to test a parser                                                                                                                                                             |
+| Formatting        | No formatter (bun fmt was removed: it rewrote hundreds of untouched files); match the file's existing style by hand                                                                                                                                          |
+| Repo checks       | bun run ci runs lint, typecheck and the full parallel test suite together; Studio build tests are included. Prepared vault assets and local test tools remain required                                                                                       |
+| Comment ratchet   | Prose comments are banned across JS/TS, Python and CSS under scripts/lint/comment-ratchet.json (enforced by bun run lint); use bun run comments list/strip/ratchet, bun run skills path delete-comment, and docs/adr for lasting decisions                   |
+| Test workers      | bun run test:parallel uses two isolated workers; bun run test runs serially with per-file isolation. Native Bun test flags remain available                                                                                                                  |
+| Timing history    | bun run test:parallel --timings <history.json> --update-timings records per-file durations; keep machine-generated timing files outside tracked source                                                                                                       |
+| Balanced shards   | Give every shard the same frozen history inputs, --shard <index>/<count>, and its own first --timings <next-shard.json> output followed by --timings <history.json> --update-timings. Never read another shard's current output while scheduling             |
+| Changed tests     | --changed=<base> follows imports; it misses Python subprocesses, data files and configuration. Run the full suite before merging                                                                                                                             |
+| React diagnostics | bun run doctor scans Studio locally, advisory with a 120-second budget and no telemetry or supply-chain requests. Confirm diagnostics in source/runtime before edits; --json exposes project complete/skippedChecks, --blocking error enables a failure gate |
+| Requested review  | Independent reviewers verify results; resolve Critical and Required findings                                                                                                                                                                                 |
 
 packages/live-studio/test/skills.test.mjs checks reference routing and named commands. It cannot prove every example or workflow; compare the implementation and run the relevant command.
+
+## Command guard hook (`.claude/hooks/cli-guard.ts`)
+
+PreToolUse blocks guided film commands (`find`, `gap`, `at`, `check`, `render`, `framecheck`, `qc`, `notes`, `note`, `sheet`, `pace`, `deliver`, `mix`, `listen`, `sfx:get`, `voice:gen|align|lips|assemble|cues` and their underlying script paths) whenever stdout/stderr is redirected (`>`, `>>`, `2>`, etc.), captured in `$var = ...` / `$(...)` / backticks, or piped to anything other than a single `tee` / `Tee-Object` stage. When rejected, nothing in the shell line runs; pass `--json` or `--help`/`-h`/`help` to bypass the guard, or narrow output using the command's own flags (`-n`, `--kind`, `--at`, `--check`, `--quiet`, `--no-warn`).
 
 ## Preserve Studio edits
 

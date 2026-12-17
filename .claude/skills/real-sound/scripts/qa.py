@@ -108,8 +108,13 @@ class Ctx:
 
         need(a.design, 'design file', 'pass --design')
         self.design = mix.load_design(a.design, a.only)
-        self.report = json.load(open(need(a.report, 'mix report', 'run mix.py first or pass --report'), encoding='utf-8'))
-        self.trace = json.load(open(R(a.trace))) if a.trace and os.path.exists(R(a.trace)) else None
+        with open(need(a.report, 'mix report', 'run mix.py first or pass --report'), encoding='utf-8') as fh:
+            self.report = json.load(fh)
+        if a.trace and os.path.exists(R(a.trace)):
+            with open(R(a.trace), encoding='utf-8') as fh:
+                self.trace = json.load(fh)
+        else:
+            self.trace = None
         self.stems = {}
         for k in ('sfx', 'amb', 'music'):
             p = need(os.path.join(a.stems, k + '.wav'), f'stem {k}.wav', 'pass the --stems folder mix.py wrote')
@@ -125,7 +130,11 @@ class Ctx:
             raise InputError(f'the master {R(a.master)} ({len(self.master) / SR:.3f} s) does not match the stems '
                              f'({self.N / SR:.3f} s): pass the --master rendered with these stems, or --master none')
         cp = a.cues or self.design.get('cues') or 'out/cues.json'
-        c = json.load(open(R(cp))) if os.path.exists(R(cp)) else {'fps': 60, 'events': []}
+        if os.path.exists(R(cp)):
+            with open(R(cp), encoding='utf-8') as fh:
+                c = json.load(fh)
+        else:
+            c = {'fps': 60, 'events': []}
         self.cues = c[0] if isinstance(c, list) else c
         self.fps = self.cues.get('fps', 60)
         m = self.design.get('master') or {}
@@ -820,7 +829,8 @@ def listen(ctx, a):
                 res[name] = {'summary': r.get('summary'), **({'png': r.get('png') or r.get('path')} if name == 'sheet' else {})}
                 if name == 'timeline' and r.get('text'):
                     p = os.path.join(out_dir, 'qa_timeline.txt')
-                    open(p, 'w', encoding='utf-8').write(r['text'])
+                    with open(p, 'w', encoding='utf-8') as fh:
+                        fh.write(r['text'])
                     res[name]['text_file'] = p
                 if name == 'critique':
                     res[name].update({'verdict': r.get('verdict'), 'score': r.get('score'), 'actions': r.get('actions'),
@@ -956,7 +966,8 @@ def main(argv=None):
         say(f'qa.py: {e}')
         return 2
     full = clean(res)
-    json.dump(full, open(out, 'w'), indent=1)
+    with open(out, 'w', encoding='utf-8') as fh:
+        json.dump(full, fh, indent=1)
     say(json.dumps(full, indent=1) if a.json else digest(res) + f'\nwrote {out}')
     return 1 if res['status'] == 'fail' else 0
 

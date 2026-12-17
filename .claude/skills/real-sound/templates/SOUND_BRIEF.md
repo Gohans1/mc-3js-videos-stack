@@ -74,6 +74,6 @@ Details: `<skill>/references/licences.md`.
 - Audit: `audio/assets/manifests/audit.json` (agent fields per `<skill>/templates/audit_entry.json`) + `audit.py`.
 - Design: `audio/sounddesign.json` (lead) + `audio/design/<category>.json` (one designer each).
 - Review output: `out/audio-review/<category or critic>/`. QA: `out/qa/`.
-- Analyse: `python -I <skill>/scripts/analyze.py <files> [--music] [--png out/audio-review/<category>] [--out ....json]`;
-  listen: `python -m earshot realness|describe|match|rank|find ...`.
+- Analyse: `{{PY}} -I <skill>/scripts/analyze.py <files> [--music] [--png out/audio-review/<category>] [--out ....json]`;
+  listen: `earshot realness|describe|match|rank|find ...` (allow >= 30s timeout on Windows for first cold import).
 - Be polite to the sites: sequential downloads, a pause between requests, at most ~40 files per category.

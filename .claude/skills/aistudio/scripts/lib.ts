@@ -1,8 +1,8 @@
 // Shared plumbing for ask.ts and studio.ts: the Chrome on CDP port 9333, agent-browser calls, the
 // in-page element finder driven by page-map.ts, the step runner, and the AI Studio actions both use.
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 
 import {
   expectedVideoTokensFloor,
@@ -19,12 +19,26 @@ import {
   withForegroundLocked,
 } from "./win32";
 
-const AB = process.env.AGENT_BROWSER_EXE ?? "C:/Users/ADMIN/.bun/bin/agent-browser.exe";
+const USER_HOME = process.env.USERPROFILE?.trim() || homedir();
+const AB =
+  process.env.AGENT_BROWSER_EXE?.trim() ||
+  Bun.which("agent-browser") ||
+  resolve(USER_HOME, ".bun/bin/agent-browser.exe");
 export const AB_CONFIG =
-  process.env.AGENT_BROWSER_CONFIG ?? "C:/Users/ADMIN/.claude/skills/agent-browser/standalone.json";
+  process.env.AGENT_BROWSER_CONFIG ??
+  resolve(USER_HOME, ".claude/skills/agent-browser/standalone.json");
+const CHROME_CANDIDATES = [
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+  ...(process.env.LOCALAPPDATA
+    ? [join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")]
+    : []),
+];
 export const CHROME =
-  process.env.CHROME_EXE ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
-export const PROFILE = resolve(process.env.USERPROFILE ?? ".", ".agent-browser/profiles/aistudio");
+  process.env.CHROME_EXE?.trim() ||
+  CHROME_CANDIDATES.find((p) => existsSync(p)) ||
+  CHROME_CANDIDATES[0]!;
+export const PROFILE = resolve(USER_HOME, ".agent-browser/profiles/aistudio");
 export const PORT = 9333;
 export const SKILL_DIR = resolve(import.meta.dir, "..");
 export const ASK = "bun .claude/skills/aistudio/scripts/ask.ts";
@@ -84,8 +98,7 @@ export function summarizeAttachments(files: string[], bytes: Map<string, number>
 export const tabFlag = () => (tab === "main" ? "" : ` --tab ${tab}`);
 export const abArgs = () => [
   AB,
-  "--config",
-  AB_CONFIG,
+  ...(existsSync(AB_CONFIG) ? ["--config", AB_CONFIG] : []),
   "--session",
   `aistudio-${tab}`,
   "--cdp",

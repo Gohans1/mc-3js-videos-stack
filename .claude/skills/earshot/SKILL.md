@@ -5,6 +5,8 @@ description: Make sounds with earshot whenever a product, game, page, animation 
 
 # earshot: making and hearing sound
 
+> **Windows runtime note:** Call `earshot` directly on PATH (do NOT run bare `python -m earshot`, which fails on system Python). First `earshot` invocation on Windows takes ~15s cold import; allow `>= 30s` command timeout.
+
 ## Making sounds
 
 earshot turns a request in words into a sound file: it picks a design from its catalogue and renders a new take. No
@@ -174,7 +176,7 @@ The answer is the whole result; ask for `--json` (MCP `full=true`) only for meas
 
 ### Scoring a motion video
 
-Measured on 39 reference motion-design videos (`docs/motion-sfx-study.md`); [measured] is a number from them,
+Measured on 39 reference motion-design videos (upstream earshot repo `docs/motion-sfx-study.md`, not bundled in this monorepo); [measured] is a number from them,
 [convention] common practice they did not test.
 
 - Music carries the film. 34 of the 35 videos with sound are music-led [measured]; where effects stand out of the
@@ -236,8 +238,7 @@ next: edit stampede.recipe.json, then: earshot build "a stampede of horses" --re
 
 1. A phrase says the thing and how: how many (twice, a few, hundreds of), when (at 2 s, at the end, under
    everything), how long (for 4 s), motion (passing, from left to right, getting louder, fading), pitch (lower,
-   rising), distance and force (far, close, soft, muffled), reversed, pulsing at N a second. The table is in
-   `docs/BUILD.md`. Without `--part` it drafts the parts itself.
+   rising), distance and force (far, close, soft, muffled), reversed, pulsing at N a second (upstream earshot repo `docs/BUILD.md`, not bundled here). Without `--part` it drafts the parts itself.
 2. Read the `part N` lines: the design each part became, the next nearest, `earshot has no ...`, `no recording of
    ...; ID is synthesized` and `not understood in part N`. Swap a part with `sound=<id>` in its phrase.
 3. Read `fit:` ("sounds like it" needs the fit and no contradiction from the second ear) and `heard as:`.
@@ -246,8 +247,7 @@ next: edit stampede.recipe.json, then: earshot build "a stampede of horses" --re
 5. Hand it over as what `fit` says: a sketch is a sketch, and a person should listen once.
 
 `--without ID_OR_FAMILY` keeps parts out. It loads the listening model (the listen extra) and takes about a minute;
-without the extra it drafts, renders, audits and measures, and says that it did not hear. `docs/BUILD.md` has the
-loop and worked examples.
+without the extra it drafts, renders, audits and measures, and says that it did not hear (upstream earshot repo `docs/BUILD.md`).
 
 What builds well, measured by the listening model: textures of many similar events and pulsing (a swarm, a
 campfire, a purr). Applause is a sketch: `earshot build applause` fits the words (z +4.69) but not 1.0 over the
@@ -289,7 +289,7 @@ over time), `pass` (a thing going by), `spin` (a pulsing: rotor, wings, purring)
 pitch, 0.5 to 2), `glide`, `halt`, `follow`, and `recipe` (a cookbook recipe as a layer). The whole takes `name`,
 `says`, `layers` (1 to 12), `dur`, `space` (dry, booth, room, studio, hall, plate, cathedral) and `kind` (`event`,
 or `ambience` for a bed). A mistake is answered in one sentence that names the field. The same recipe goes into
-Python (`make(recipe={...}, out=...)`), the MCP `make` tool (`recipe`) and a spec entry. Every field: `docs/MAKE.md`.
+Python (`make(recipe={...}, out=...)`), the MCP `make` tool (`recipe`) and a spec entry (upstream earshot repo `docs/MAKE.md`, not bundled here).
 
 What works: real recordings first, and few of them; a recording moved down is bigger (`"pitch": -12` turns a horse
 into a beast); noise only for air and rumble, the low sine only for weight under a hit; no synth tone and no bell
@@ -469,8 +469,8 @@ Say plainly what the bank is: forge sounds made in code (some tuned toward the m
 licensed reference clips, and checked to stay originals: CLAP 0.84 at most against any of them), and 15 sounds fitted
 as code from CC0 recordings (`fit/<role>/<name>`, each with its source; the presets use them for clicks, ticks, keys,
 touches and the snap), all chosen and checked by measurement, none by a listening test. They are not recordings: when
-the brief asks for recorded sound, use `skills/real-sound` instead. To add a fit of your own (`earshot fit --takes`,
-then `bank add-fit`), see `docs/SFX.md` ("Add your own fit").
+the brief asks for recorded sound, use `.claude/skills/real-sound` instead. To add a fit of your own (`earshot fit --takes`,
+then `bank add-fit`), see upstream earshot repo `docs/SFX.md` ("Add your own fit", not bundled here).
 
 ## Optional: a second opinion in words (audio LLM)
 `earshot llm mix.wav --yes-upload [--with-timeline] [--prompt "Is the riser at 0:12 cheap?"]` asks Google Gemini for
@@ -483,7 +483,7 @@ its scores are one model's opinion: confirm every fix with timeline / ab.
 | number | what it is | trust |
 |---|---|---|
 | LUFS, dBTP, LRA, dBFS, ms, Hz | measurements (BS.1770 meter, spectrum, envelope) | exact; use them for levels |
-| z (match / rank / find / describe tags) | how far a description stands out among the few hundred vocabulary descriptions scored on the same sound | verdicts: z >= 3 strong, 2.5-3 plausible, 2-2.5 weak, < 2 no match (held-out evidence per band in eval/semantics/RESULTS.md) |
+| z (match / rank / find / describe tags) | how far a description stands out among the few hundred vocabulary descriptions scored on the same sound | verdicts: z >= 3 strong, 2.5-3 plausible, 2-2.5 weak, < 2 no match (upstream earshot `eval/semantics/RESULTS.md`, not bundled here) |
 | p_vs_alts | uncalibrated, sharp forced choice between your query and your alternatives | only says which wording fits best; judge by z |
 | cosine | raw CLAP similarity | never a probability; compare only for the same sound and query |
 | AudioSet labels (0..1) | independent per-class probabilities from the AST tagger | good for broad classes; hears only up to 8 kHz |
@@ -500,7 +500,7 @@ Describe the sound, not its use: source + material + action + character ("a heav
 room", not "a sound for the logo"). Give alternatives that are realistic confusions (thock vs click vs typewriter).
 When a z is borderline, try two or three phrasings: trust a reading that holds up under all of them. Job words are
 not heard: "a soft rounded pop, something appearing" passed none of 9 real pops. To check a sound for a job, describe
-the job's sound two or three ways and keep the best reading (docs/VALIDATION.md).
+the job's sound two or three ways and keep the best reading (upstream earshot repo `docs/VALIDATION.md`, not bundled here).
 
 ## Limits (say these plainly when they matter)
 - Taste is not measured: earshot says what a sound is and how it measures, not whether it is beautiful or right for

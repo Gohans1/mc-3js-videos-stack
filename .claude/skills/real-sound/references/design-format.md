@@ -51,8 +51,8 @@ render (`--only`) plays exactly the same sounds as the full mix.
 ## 2. The cue file
 
 `{fps, total, events: [{f, kind, id?, weight?, pan?, variant?, dur?, apexFrac?, pitch?}], acts?, cue?}` or a list whose
-first element is that object. This is Cinetic's `out/cues.json` format (`scripts/export-cues.ts`), so a Cinetic film
-plugs in directly (`docs/INTEGRATION.md`). `f` is the absolute frame the sound belongs on (fractional is fine).
+first element is that object. This is Cinetic's `out/cues.json` format (`.claude/skills/cinetic/scripts/export-cues.ts`), so a Cinetic film
+plugs in directly (see upstream earshot repo's `docs/INTEGRATION.md`, not bundled here). `f` is the absolute frame the sound belongs on (fractional is fine).
 Compute cue frames from the picture code (contact frames, 50 % pop frames, velocity peaks); typed-in sync points land
 8-11 frames off in practice. A design with no rules needs no cue file.
 

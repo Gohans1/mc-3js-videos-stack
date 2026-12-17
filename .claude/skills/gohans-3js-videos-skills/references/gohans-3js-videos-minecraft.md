@@ -1,4 +1,6 @@
-# Minecraft 3D Video Architecture & Assets Guide
+# Minecraft 3D Video Architecture & Assets Guide (Legacy Maintenance Only)
+
+> **Lưu ý:** Phim mới mặc định dùng `templates/real-film` (chân thực, không dùng vault Minecraft). Tài liệu này chỉ phục vụ bảo trì phim Minecraft cũ (`--template film`).
 
 Đường dẫn và trạng thái tích hợp lấy từ [AGENTS.md gốc](../../../../AGENTS.md); kiểm phiên bản, API và giấy phép chính chủ trước khi dùng mục bên dưới.
 

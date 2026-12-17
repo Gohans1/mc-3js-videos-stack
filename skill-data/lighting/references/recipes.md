@@ -15,7 +15,7 @@ Verified recipes built from the repo's 7 `photoreal-*` presets, `computeUpstageR
 
 ## 1. Sunlit Outdoor / Golden Hour / Overcast
 
-- **Presets**: `photoreal-sunlit` (`5400K` crisp day, `4:1`), `photoreal-golden-hour` (`3400K`, `el: 14°`, `env: 0.75`), `photoreal-overcast` (`6400K`, `shadowRadius: 5`, `env: 1.05`).
+- **Presets**: `photoreal-sunlit` (`5400K` crisp day, `4:1`), `photoreal-golden-hour` (`3400K`, `el: 14°`, `env: 0.75`), `photoreal-overcast` (`6400K`, `shadowRadius: 3.5`, `env: 1.05`).
 - **Sky rule**: Always load HDRI via `loadSky(renderer, url, { backdrop: "grounded" })` (`sun: "auto"` default strips hard sun spike so `lights.json` key is the only sun). Use `backdrop: "sphere"` on `_puresky` HDRIs under custom ground.
 - **Shadow tracking**: Keep `shadowExtent` tight (`8–36 m`, `shadowMapSize: 4096`) and call `lookdev.trackShadowTarget(camTarget)` on wide moving shots so texel density stays sharp.
 - **CLI quick setup**:
@@ -31,7 +31,7 @@ bun run film lights upstage at=0 side=right pattern=upstage ratio=4 pair=sun-sky
 - **Fix**:
   1. Replace ceiling `PointLight`s with 1–2 downward `ceiling-panel` `area` lights (`nits 3–6`), plus optional `window-portal` with `gobo: "blinds"` or `"window"` (watch `<= 2` active shadow spots for WebGL2 16-sampler limit).
   2. Keep 1 shadow-casting directional `key` (`intensity: 1.2–1.6`) so desks and chairs never float.
-  3. Apply target room lights first, hide actors/moving doors, then run `setupIndoorGI(renderer, scene, { center, size, inset: 0.25, reflection: center, hide: [actor] })` so polished mahogany/metal/glass reflects the real office instead of outdoor blue sky.
+  3. Apply target room lights first, hide actors/moving doors, then run `setupIndoorGI(renderer, scene, { center, size, inset: 0, reflection: center, hide: [actor] })` (or outward padding — never `inset > 0`, which causes Three.js r187 `isInsideLightProbeGrid()` dark tide-line seams) so polished mahogany/metal/glass reflects the real office instead of outdoor blue sky.
   4. Keep paper/wall diffuse albedos `<= #d8d8d8` and load props via `loadRealModel` (`DEFAULT_REAL_SANITIZE`).
 - **CLI quick setup**:
 ```bash
@@ -44,7 +44,7 @@ bun run film lights practical.carry at=0 kind=ceiling-panel id=office-panel-1 pr
 - **Preset**: `photoreal-corridor` (`env: 0.10`, soft overhead shadow key `0.9`).
 - **Thin-wall & bleed guards**:
   - Aim `area` ceiling tubes straight down (`[0, -1, 0]`) — never tilt `area` panels horizontally across thin `0.1 m` corridor walls (infinite front hemisphere bleeds into adjacent rooms).
-  - Inset `setupIndoorGI` / `bakeBounceLight` bounds `>= 0.25 m` inside walls (`spacing: 1.0–1.5`, `cubemapSize: 8–16`, `bounces: 1–2`) so wall probes don't bake pure black.
+  - Keep `setupIndoorGI` / `bakeBounceLight` at `inset: 0` (or slight outward padding; `spacing: 1.0–1.5`, `cubemapSize: 8–16`, `bounces: 1–2`, `plainSurfaces: true`) — Three.js r187 `isInsideLightProbeGrid()` returns `0` bounce outside the probe box, so inward `inset > 0` creates sharp dark seams along walls and floors.
   - Multi-set films: call `roomGI.activate(scene)` / `.deactivate(scene)` on shot cuts so only 1 `LightProbeGrid` is active at once (saves shader loop cost and 1 sampler per grid).
   - Break flat corridor walls with a doorway `spot` using `gobo: "ies-wallwash"` or `"grate"`.
 

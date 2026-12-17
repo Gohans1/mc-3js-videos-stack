@@ -4,9 +4,9 @@ description: CLI for making photoreal Three.js films (templates/real-film) and m
 allowed-tools: Bash(bun run:*)
 ---
 
-# mc-films
+# mc-films (Core Film CLI Skill — Photoreal `real-film` Default; Minecraft Legacy-Only)
 
-Photoreal (`templates/real-film`) and legacy Minecraft films built in Three.js and driven entirely by `bun run`: the repo's commands at the root, a film's commands in `films/<name>`.
+Photoreal (`templates/real-film`, default) and legacy Minecraft (`--template film`) films built in Three.js and driven entirely by `bun run`: the repo's commands at the root, a film's commands in `films/<name>`.
 
 ## Start here
 

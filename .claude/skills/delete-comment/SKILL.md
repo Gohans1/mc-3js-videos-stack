@@ -18,7 +18,7 @@ Tiêu chí phân loại chi tiết và định dạng JSONL nằm tại referenc
 | Xoá an toàn theo tệp JSONL | bun run comments strip doomed.jsonl |
 | Siết trần ratchet sau khi xoá | bun run comments ratchet [paths...] |
 | Kiểm tra ratchet không lệch | bun run comments ratchet --check |
-| Kiểm tra luật lint và kiểu | bun run lint && bun run --cwd packages/live-studio lint && bun run typecheck |
+| Kiểm tra luật lint và kiểu | `bun run lint` rồi `bun run --cwd packages/live-studio lint` rồi `bun run typecheck` (tránh `&&` trên PowerShell 5.1) |
 
 ## Quy trình từng đợt
 

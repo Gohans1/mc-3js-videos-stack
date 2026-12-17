@@ -20,7 +20,7 @@ standard below.
 - **Paths.** Skill scripts work from `.claude/skills/cinetic`; each prints `--help`.
 - **Brand.** A supplied brand or art direction wins over house defaults ([brand-and-color.md](references/brand-and-color.md));
   record intentional overrides in `BRIEF.md`.
-- **Python.** Commands say `python3` with `scripts/requirements.txt`.
+- **Python.** Commands use `python` (on Windows) with `scripts/requirements.txt`.
 
 ## The standard
 
@@ -51,7 +51,7 @@ Every film is held to these rules and numbers; the gates in brackets measure the
    `outline-text.py`, `fx/three/geo.ts`, `logos.mjs`). The end card lands centred and keeps micro-creeping (`creepIn`)
    while the music rings out (`forensics.py` `end-drift`, `end-centre`, `audio-end`).
 8. **Its own film, never a repetitive template.** Draw fresh camera moves, seams, world lighting and text voices per
-   film with `python3 scripts/pick.py` ([technique-library.md](references/technique-library.md),
+   film with `python scripts/pick.py` ([technique-library.md](references/technique-library.md),
    [devices/INDEX.md](references/devices/INDEX.md)).
 9. **Premium 3D habits in every shot.** One sharp focal plane and graded depth falloff; one motivated camera move per
    shot, front-loaded and landing (else locked: never aimless float or back-and-forth wander); motivated key + rim +
@@ -81,12 +81,12 @@ Unless explicitly requested by the user's brief or brand:
 
 ## The workflow (3D + Live Studio)
 
-1. **Scaffold or open the film.** Create a new film from `templates/film` (`bun run new-film <name>`) or open an
+1. **Scaffold or open the film.** Create a new photoreal film from `templates/real-film` (`bun run new-film <name>`, default) or legacy Minecraft (`--template film`), or open an
    existing film in `packages/live-studio`. Draw fresh devices with:
    ```bash
-   python3 .claude/skills/cinetic/scripts/pick.py --format launch --seconds 25
+   python .claude/skills/cinetic/scripts/pick.py --format launch --seconds 25
    ```
-2. **Music & beat grid first.** Pick or analyse the track (`node scripts/music.mjs`, `python3 scripts/audio/track.py
+2. **Music & beat grid first.** Pick or analyse the track (`node scripts/music.mjs`, `python scripts/audio/track.py
 analyze`) so shots, velocity ramps and title beats land on real musical bars and hits ([music.md](references/music.md),
    [timing-grid.md](references/timing-grid.md)).
 3. **3D world, lighting, camera & seams.** Build the 3D scene (`scene.ts`) with motivated key/rim/ambient lighting
@@ -96,7 +96,7 @@ analyze`) so shots, velocity ramps and title beats land on real musical bars and
    `titles.ts` ([camera.md](references/camera.md), [transitions.md](references/transitions.md)).
 4. **Soundtrack & Foley.** Place recorded SFX from the vault or `scripts/audio/sfx.mjs`, build and master the mix via
    `plan.py` / `score.py` ([sound.md](references/sound.md)), and listen with `earshot` (`scripts/audio/listen.py`).
-5. **Render, measure & review.** Render preview/master MP4, build contact sheets (`python3 scripts/sheet.py`), run pixel
+5. **Render, measure & review.** Render preview/master MP4, build contact sheets (`python scripts/sheet.py`), run pixel
    and audio gates (`forensics.py`, `probe.py`, `check-sync.py`, `av-audit.py`, `look-audit.py`), and run the one-round
    director critique ([director.md](assets/critics/director.md), [review-loop.md](references/review-loop.md)).
 

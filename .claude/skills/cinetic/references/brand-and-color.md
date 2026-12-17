@@ -80,7 +80,7 @@ mark, the model's own spark, never a generic envelope or a star standing in. It 
   the templates' rings, walls, tickers and chips show their marks (`brand/Mark.ts`); the text pill is the fallback
   until a mark is fetched. Generic icons (`brand/Mark.ts`) are for generic actions only (send, search, a lock).
 - **Use the parts.** `LogoRow`, `LogoTile`, `AppIcon`, `LogoChip`, `InlineLogo`, `LogoWall`, `LogoRing`, `BrandLogo`
-  (`SKILL.md`); check them on rendered proof stills (`bun run render -- <film> stills`) at half size.
+  (`SKILL.md`); check them on rendered proof stills (`bun run --cwd films/<film> render stills`) at half size.
 
 ## 2. Personality → choices
 
@@ -151,7 +151,7 @@ The first mark you think of is usually the one every other startup already has. 
 
 **The house cliché.** Some shapes are this skill's own vocabulary, and a film that lands on them looks like every other film made with it: a geometric block with an accent dot, a dome over a block, a letter in a rounded square, and generic stacked bars. The starter's placeholder mark (dome, block, dot) and Tessel's mark (two blocks and a red dot tiling a square) both come from this family. Don't reuse either, and treat any direction in the family as a failed "ten startups" test unless the concept truly requires it.
 
-**The sheet.** One still with every direction, rendered with `bun run render -- <film> stills` (`out/mark-sheet.png`) and inspected large, at 64 px, at 32 px on dark and at 16 px:
+**The sheet.** One still with every direction, rendered with `bun run --cwd films/<film> render stills` (`out/mark-sheet.png`) and inspected large, at 64 px, at 32 px on dark and at 16 px:
 
 ```ts
 // brand/Mark.ts: every mark direction on one proof sheet, large, at 32 px on ink and at 16 px.
@@ -273,7 +273,7 @@ More worked marks, in 100-unit coordinates:
 | Keel  | name            | a waterline pill 0,34 → 100,48; 8 units below it, a fin that tapers from 36 units wide to 14, in hull red                  | the part below the line keeps you upright     | a half-disc hull read as a sunrise over a horizon                                                   |
 | Loam  | product reading | a pot in section, 12-unit walls and an open top; the lower 42% filled in the accent, its surface a gentle curve            | the healthy reading is the mark               | three stacked bars read as a menu icon                                                              |
 
-**Tests.** Render still proofs (`bun run render -- <film> stills`) at 16 px, 64 px and full size, and look at them:
+**Tests.** Render still proofs (`bun run --cwd films/<film> render stills`) at 16 px, 64 px and full size, and look at them:
 
 1. **16 px:** every piece is distinct and every gap is visible.
 2. **Silhouette:** all ink. The mark is still recognisable.
@@ -298,7 +298,7 @@ More worked marks, in 100-unit coordinates:
 - **When the mark is part of the word** (a letter of the name is the mark, or the mark replaces one), there is no mark-beside-name setting to tune. Draw the lockup as one outlined vector asset and export it from `src/brand/Mark.ts` as `LockupSvg` (params `ink`, `dot`; one vector viewBox with the name outlined via `scripts/outline-text.py`, no live text). `scripts/palette.py` then writes it as is; point the lockup still at the same drawing so the PNGs match. Run the word test (§4) on it.
 
 ```ts
-// brand/Mark.ts: compute lockup comparison specs for proof stills (`bun run render -- <film> stills`)
+// brand/Mark.ts: compute lockup comparison specs for proof stills (`bun run --cwd films/<film> render stills`)
 import { inkBox } from "../lib/measure";
 import { Mark } from "./Mark";
 import { C, FONT, TYPE } from "./tokens";
