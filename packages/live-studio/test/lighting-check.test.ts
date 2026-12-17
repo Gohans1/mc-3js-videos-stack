@@ -262,4 +262,36 @@ describe("lightingWarnings", () => {
       cleanup();
     }
   });
+
+  test("warns when interior close-up lights rely solely on shadowless RectAreaLight with contactShadow: false", () => {
+    const { dir, cleanup } = makeTempFilm({
+      "src/scene.ts": `
+        import * as THREE from "three";
+        const cfg = { post: { contactShadow: false } };
+        const panel = new THREE.RectAreaLight(0xffffff, 5, 1.2, 0.6);
+        void cfg; void panel;
+      `,
+      "src/timeline/lights.json": JSON.stringify({
+        keys: [
+          {
+            id: "close-up",
+            t: 0,
+            key: { enabled: false, intensity: 0, castShadow: false },
+            world: { ambientIntensity: 0 },
+            practicals: [
+              { id: "panel-1", name: "Panel", kind: "area", at: [0, 2.5, 0], intensity: 5, width: 1, height: 1 },
+            ],
+          },
+        ],
+      }),
+    });
+    try {
+      const warns = lightingWarnings(dir, { lightsTimeline: "src/timeline/lights.json" });
+      const text = warns.join("\n");
+      expect(text).toContain("RectAreaLight");
+      expect(text).toContain("contactShadow: false");
+    } finally {
+      cleanup();
+    }
+  });
 });

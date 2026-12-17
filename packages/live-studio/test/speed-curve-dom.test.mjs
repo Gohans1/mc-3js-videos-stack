@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+
 const initial = {
   curve: [
     [0, 1],
@@ -35,7 +37,7 @@ beforeAll(async () => {
       "/api/speed-curve-fixture": Response.json({ version: "1", data: initial }),
     },
   });
-  page = new Bun.WebView({ width: 900, height: 650, backend: { type: "chrome" } });
+  page = await createSwiftShaderWebView({ width: 900, height: 650 });
 }, 45000);
 
 beforeEach(async () => {

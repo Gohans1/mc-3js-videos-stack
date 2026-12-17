@@ -16,5 +16,6 @@ export declare const secondArg: (
   limits?: { min?: number; max?: number },
 ) => number;
 export declare const needFilm: (dir?: string, options?: { warnProtected?: boolean }) => string;
+export declare const resolveFilmDir: (spec: string, cwd?: string) => string | null;
 export declare const envTypos: (known: string[], env?: Record<string, string | undefined>) => void;
 export declare const jsonFile: (file: string, root?: string) => any;

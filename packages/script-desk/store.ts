@@ -273,9 +273,9 @@ export function openDesk(path = process.env.SCRIPT_DESK_DB || defaultDeskPath) {
           id: crypto.randomUUID(),
           name: change.name,
           createdAt: new Date().toISOString(),
-          beats: script.beats,
-          drafts: script.drafts,
-          notes: script.notes,
+          beats: structuredClone(script.beats),
+          drafts: structuredClone(script.drafts),
+          notes: structuredClone(script.notes),
         });
         break;
       case "propose":

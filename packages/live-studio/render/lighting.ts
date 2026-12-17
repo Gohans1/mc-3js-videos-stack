@@ -9,9 +9,30 @@ import { canvas, post } from "./lab";
 
 const SAMPLE_FPS = 5;
 const MAX_STILLS = 6;
+const MIN_STILL_GAP_SEC = 0.8;
+
+export const pushTopLightingCandidate = (
+  list,
+  cand,
+  maxStills = MAX_STILLS,
+  minGapSec = MIN_STILL_GAP_SEC,
+) => {
+  const nearIdx = list.findIndex((c) => Math.abs(c.t - cand.t) < minGapSec);
+  if (nearIdx >= 0) {
+    if (cand.score <= list[nearIdx].score) return false;
+    list[nearIdx] = cand;
+    list.sort((a, b) => b.score - a.score);
+    return true;
+  }
+  if (list.length >= maxStills && cand.score <= list[list.length - 1].score) return false;
+  list.push(cand);
+  list.sort((a, b) => b.score - a.score);
+  if (list.length > maxStills) list.length = maxStills;
+  return true;
+};
 
 export const lightingCheck =
-  (render, cfg, cuts = []) =>
+  (render, cfg, cuts = [], checkHealth = () => {}) =>
   async (_target, from = 0, to = Infinity) => {
     const { W, H } = cfg;
     const draw = render.renderFrame?.bind(render) ?? render;
@@ -53,7 +74,9 @@ export const lightingCheck =
     let lastHeartbeat = performance.now();
 
     for (const t of sampleTimes) {
+      checkHealth();
       await draw(t);
+      checkHealth();
       if (performance.now() - lastHeartbeat >= 2000) {
         lastHeartbeat = performance.now();
         await post("/alive", "").catch(() => {});
@@ -80,12 +103,26 @@ export const lightingCheck =
       }
 
       if (metrics.hotspot.above235Pct > 15 || metrics.above235Pct > 2.5 || metrics.above245Pct > 1.5) {
-        stillCandidates.push({
-          t,
-          score: Math.max(metrics.hotspot.above235Pct, metrics.above235Pct * 4),
-          region: metrics.hotspot,
-          rgba: new Uint8ClampedArray(imgData.data),
-        });
+        const score = Math.max(metrics.hotspot.above235Pct, metrics.above235Pct * 4);
+        const nearIdx = stillCandidates.findIndex((c) => Math.abs(c.t - t) < MIN_STILL_GAP_SEC);
+        const qualifies =
+          nearIdx >= 0
+            ? score > stillCandidates[nearIdx].score
+            : stillCandidates.length < MAX_STILLS ||
+              score > stillCandidates[stillCandidates.length - 1].score;
+        if (qualifies) {
+          pushTopLightingCandidate(
+            stillCandidates,
+            {
+              t,
+              score,
+              region: metrics.hotspot,
+              rgba: new Uint8ClampedArray(imgData.data),
+            },
+            MAX_STILLS,
+            MIN_STILL_GAP_SEC,
+          );
+        }
       }
     }
 
@@ -137,13 +174,7 @@ export const lightingCheck =
       );
     }
 
-    stillCandidates.sort((a, b) => b.score - a.score);
-    const chosen = [];
-    for (const cand of stillCandidates) {
-      if (chosen.length >= MAX_STILLS) break;
-      if (chosen.some((c) => Math.abs(c.t - cand.t) < 0.8)) continue;
-      chosen.push(cand);
-    }
+    const chosen = stillCandidates;
     for (const cand of chosen) {
       const pic = document.createElement("canvas");
       pic.width = W;
@@ -167,7 +198,9 @@ export const lightingCheck =
         try {
           setFalseColor(true);
           for (const t of fcTimes) {
+            checkHealth();
             await draw(t);
+            checkHealth();
             const pic = document.createElement("canvas");
             pic.width = W;
             pic.height = H;

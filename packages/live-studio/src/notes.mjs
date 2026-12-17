@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   closeSync,
@@ -10,6 +11,7 @@ import {
   readFileSync,
   readSync,
   renameSync,
+  rmSync,
   statSync,
   watch as fsWatch,
   writeFileSync,
@@ -193,14 +195,19 @@ export const createNotes = (project) => {
     );
   };
   const replace = (target, text) => {
-    const fresh = `${target}.new`;
+    const fresh = `${target}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(fresh, text, { flush: true });
     for (let i = 0; ; i++) {
       try {
         renameSync(fresh, target);
         return;
       } catch (e) {
-        if (i >= 20) throw e;
+        if (i >= 20) {
+          try {
+            rmSync(fresh, { force: true });
+          } catch {}
+          throw e;
+        }
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       }
     }
@@ -347,6 +354,7 @@ export const createNotes = (project) => {
         const saved = saveAfterDataUrl(n.id, index, c.fix.afterData);
         if (!saved.ok) return saved;
         n.fixes[index].after = saved.rel;
+        if (c.fix?.amend) delete n.fixes[index].noAfterReason;
       }
       recordOperation();
       write(all);
@@ -377,7 +385,7 @@ export const createNotes = (project) => {
   return { file, read, add, change, picture, stamp: () => noteStamp(file) };
 };
 
-export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
+export const watchNotesFile = (file, onChange, { debounceMs = 80, watchFn = fsWatch } = {}) => {
   const dir = dirname(file),
     target = basename(file),
     snap = () => {
@@ -408,13 +416,26 @@ export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
     watchState.seen = now;
     onChange();
   };
-  const watcher = fsWatch(dir, (_, name) => {
-    if (watchState.status !== "watching") return;
-    if (name && basename(String(name)) !== target) return;
-    if (watchState.timer !== null) clearTimeout(watchState.timer);
-    const handle = setTimeout(() => check(handle), debounceMs);
-    watchState.timer = handle;
-  });
+  let watcher = null;
+  try {
+    watcher = watchFn(dir, (_, name) => {
+      if (watchState.status !== "watching") return;
+      if (name && basename(String(name)) !== target) return;
+      if (watchState.timer !== null) clearTimeout(watchState.timer);
+      const handle = setTimeout(() => check(handle), debounceMs);
+      watchState.timer = handle;
+    });
+    watcher.on?.("error", () => {
+      try {
+        watcher.close();
+      } catch {}
+      if (watchState.status === "watching" && watchState.watcher === watcher) {
+        if (watchState.timer !== null) clearTimeout(watchState.timer);
+        watchState.timer = null;
+        watchState.watcher = null;
+      }
+    });
+  } catch {}
   watchState.watcher = watcher;
   return {
     sync: () => {
@@ -428,7 +449,9 @@ export const watchNotesFile = (file, onChange, { debounceMs = 80 } = {}) => {
       const prev = watchState;
       watchState = { status: "closed" };
       if (prev.timer !== null) clearTimeout(prev.timer);
-      prev.watcher?.close();
+      try {
+        prev.watcher?.close();
+      } catch {}
     },
   };
 };

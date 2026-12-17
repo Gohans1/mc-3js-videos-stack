@@ -82,7 +82,7 @@ const makePerspectiveCamera = () => {
 };
 
 const mkProbeFilm = (t, prefix, end = 5, chrome = null) => {
-  const dir = makeTempDir(t, prefix);
+  const dir = makeTempDir(t, prefix), sharedChromeCache = join(dir, ".shared-chrome-cache");
   copyDemo(dir);
   const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ ...edit, end }));
@@ -93,9 +93,9 @@ const mkProbeFilm = (t, prefix, end = 5, chrome = null) => {
       cwd: dir,
       encoding: "utf8",
       timeout,
-      env: { ...process.env, LIVE_PROJECT: dir },
+      env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1", LIVE_CHROME_CACHE_DIR: sharedChromeCache },
     });
-  return { dir, run };
+  return { dir, sharedChromeCache, run };
 };
 
 test("chrome-profile allocates/reuses slots, reclaims dead-PID locks, falls back cleanly, and honors token ownership", (t) => {
@@ -642,7 +642,7 @@ test("render CLI validates pre-Chrome flags and skips dot-dirs", { timeout: 3000
 test("--check probe live Chrome, --inspect, cache, and warnings", { timeout: 180000 }, (t) => {
   const chrome = findBrowser();
   if (!chrome) return t.skip("no Chrome binary available for live --check probe verification");
-  const { dir, run } = mkProbeFilm(t, "render-probe-gl-", 5, chrome);
+  const { dir, sharedChromeCache, run } = mkProbeFilm(t, "render-probe-gl-", 5, chrome);
   writeFileSync(
     join(dir, "src/scene.ts"),
     `import * as THREE from "three";
@@ -683,7 +683,7 @@ export function buildScene(canvas, W, H) {
   okRun(["--fresh-cache", "--check", "probe:*,1"]);
   const fNames = readP(1).targets.map((x) => x.name);
   assert.ok(fNames.includes("extra_marker") && fNames.includes("head"));
-  assert.equal(existsSync(join(dir, "renders/.chrome-cache")), false);
+  assert.ok(!existsSync(join(dir, "renders/.chrome-cache")) && !existsSync(sharedChromeCache));
 
   const allRun = okRun(["--check", "probe:2"]);
   assert.doesNotMatch(allRun.stderr, /ignores --inspect\/--views/);
@@ -704,8 +704,8 @@ export function buildScene(canvas, W, H) {
   assert.deepEqual(dish.bounds.size, [2, 1, 0.5]);
   assert.ok(Math.abs(dish.cameraDist - Math.hypot(1, 0, 5)) < 0.01);
 
-  const slot0Dir = join(dir, "renders/.chrome-cache/slot-0");
-  assert.ok(existsSync(slot0Dir) && !existsSync(join(dir, "renders/.chrome-cache/slot-0.lock")));
+  const slot0Dir = join(sharedChromeCache, "slot-0");
+  assert.ok(!existsSync(join(dir, "renders/.chrome-cache")) && existsSync(slot0Dir) && !existsSync(join(sharedChromeCache, "slot-0.lock")));
   writeFileSync(join(slot0Dir, "keep-cache.marker"), "persisted");
 
   const inspRun = okRun(["--inspect", "1,1,9,1,1,0,40", "--check", "probe:dish|elon.head,2"]);

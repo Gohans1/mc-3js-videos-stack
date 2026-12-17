@@ -31,29 +31,30 @@ async function captureAt(
   longSide: number,
   withPixels: boolean,
 ): Promise<CapturedFrame | null> {
-  if (!S.render || !S.el?.canvas || !S.el.canvas.width || !S.el.canvas.height) return null;
-  const [w, h] = frameSize(longSide);
-  const c = getPooledCanvas(w, h, withPixels);
-  const ctx = c.getContext("2d", withPixels ? { willReadFrequently: true } : undefined);
-  if (!ctx) return null;
+  if (S.clipExporting || !S.render || !S.el?.canvas || !S.el.canvas.width || !S.el.canvas.height)
+    return null;
 
-  let captured = false;
+  let result: CapturedFrame | null = null;
   const drawFilm = engine.renderFilmFrame ?? engine.render;
   await drawFilm(at, () => {
+    if (S.clipExporting) return;
     const src = S.el?.canvas;
     if (!src || !src.width || !src.height) return;
+    const [w, h] = frameSize(longSide);
+    const c = getPooledCanvas(w, h, withPixels);
+    const ctx = c.getContext("2d", withPixels ? { willReadFrequently: true } : undefined);
+    if (!ctx) return;
     ctx.drawImage(src, 0, 0, w, h);
-    captured = true;
+    const rgba = withPixels ? ctx.getImageData(0, 0, w, h).data : new Uint8ClampedArray(0);
+    result = {
+      dataUrl: c.toDataURL("image/jpeg", withPixels ? 0.82 : 0.88),
+      rgba,
+      width: w,
+      height: h,
+    };
   });
-  if (!captured) return null;
-
-  const rgba = withPixels ? ctx.getImageData(0, 0, w, h).data : new Uint8ClampedArray(0);
-  return {
-    dataUrl: c.toDataURL("image/jpeg", withPixels ? 0.82 : 0.88),
-    rgba,
-    width: w,
-    height: h,
-  };
+  if (!result || S.clipExporting) return null;
+  return result;
 }
 
 export const captureFrameDataUrl = async (at: number, longSide = 960): Promise<string | null> =>

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -24,6 +25,8 @@ const RETRYABLE_FS_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 const SNAPSHOT_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 const RETRY_WAIT = new Int32Array(new SharedArrayBuffer(4));
 const HELD_SYNC_LOCKS = new Map();
+const ASYNC_LOCK_CHAINS = new Map();
+const ASYNC_LOCK_CONTEXT = new AsyncLocalStorage();
 let tmpCounter = 0;
 
 export class SchemaVersionTooNewError extends Error {
@@ -79,7 +82,11 @@ const fsyncParentDirSync = (dirPath) => {
   }
 };
 
-const renameWithRetrySync = (src, dest, { maxRetries = 12, baseDelayMs = 15, _rename } = {}) => {
+export const renameWithRetrySync = (
+  src,
+  dest,
+  { maxRetries = 12, baseDelayMs = 15, _rename } = {},
+) => {
   const doRename = _rename ?? renameSync;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -424,7 +431,18 @@ const tryAcquireLock = (lockPath, token, targetPath) => {
     writeFileSync(fd, payload + "\n");
     return true;
   } catch (error) {
-    if (error?.code === "EEXIST") return false;
+    if (
+      error?.code === "EEXIST" ||
+      (process.platform === "win32" && RETRYABLE_FS_CODES.has(error?.code))
+    ) {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd);
+        } catch {}
+        fd = undefined;
+      }
+      return false;
+    }
     if (fd !== undefined) {
       try {
         closeSync(fd);
@@ -468,12 +486,14 @@ export const withFileLockSync = (targetPath, fn, opts = {}) => {
   const lockPath = lockPathFor(targetPath);
   const key = normalizeKey(lockPath);
   const heldCount = HELD_SYNC_LOCKS.get(key) ?? 0;
-  if (heldCount > 0) {
+  const asyncHeld = ASYNC_LOCK_CONTEXT.getStore();
+  if (heldCount > 0 || asyncHeld?.has(key)) {
     HELD_SYNC_LOCKS.set(key, heldCount + 1);
     try {
       return fn();
     } finally {
-      HELD_SYNC_LOCKS.set(key, heldCount);
+      if (heldCount === 0) HELD_SYNC_LOCKS.delete(key);
+      else HELD_SYNC_LOCKS.set(key, heldCount);
     }
   }
 
@@ -517,6 +537,10 @@ export const withFileLockSync = (targetPath, fn, opts = {}) => {
 export const withFileLock = async (targetPath, fn, opts = {}) => {
   const lockPath = lockPathFor(targetPath);
   const key = normalizeKey(lockPath);
+  const parentHeld = ASYNC_LOCK_CONTEXT.getStore();
+  if (parentHeld?.has(key)) {
+    return await fn();
+  }
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const staleMs = opts.staleMs ?? 30_000;
   const corruptGraceMs = opts.corruptGraceMs ?? 500;
@@ -524,36 +548,52 @@ export const withFileLock = async (targetPath, fn, opts = {}) => {
   const pollMaxMs = opts.pollMaxMs ?? 100;
   const noticeAfterMs = opts.noticeAfterMs ?? 750;
   const quiet = opts.quiet ?? false;
-  const token = randomBytes(6).toString("hex");
   const start = Date.now();
-  let delay = pollMinMs;
-  let noticed = false;
 
-  while (!tryAcquireLock(lockPath, token, targetPath)) {
-    if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+  while (ASYNC_LOCK_CHAINS.has(key)) {
     const elapsed = Date.now() - start;
     if (elapsed >= timeoutMs) {
       throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));
     }
-    if (!quiet && !noticed && elapsed >= noticeAfterMs) {
-      noticed = true;
-      const owner = readLockOwner(lockPath);
-      const who = owner?.pid ? ` (pid ${owner.pid})` : "";
-      process.stderr.write(`Waiting for lock on ${basename(targetPath)}${who}...\n`);
-    }
-    await sleepAsync(Math.min(delay, Math.max(1, timeoutMs - elapsed)));
-    delay = Math.min(pollMaxMs, Math.round(delay * 1.5));
+    const prev = ASYNC_LOCK_CHAINS.get(key);
+    await Promise.race([prev, sleepAsync(Math.min(pollMaxMs, Math.max(1, timeoutMs - elapsed)))]);
   }
 
-  const prevCount = HELD_SYNC_LOCKS.get(key) ?? 0;
-  HELD_SYNC_LOCKS.set(key, prevCount + 1);
+  let releaseChain;
+  const chainPromise = new Promise((done) => {
+    releaseChain = done;
+  });
+  ASYNC_LOCK_CHAINS.set(key, chainPromise);
+
+  const token = randomBytes(6).toString("hex");
+  let delay = pollMinMs;
+  let noticed = false;
+  let acquired = false;
+
   try {
-    return await fn();
+    while (!tryAcquireLock(lockPath, token, targetPath)) {
+      if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+      const elapsed = Date.now() - start;
+      if (elapsed >= timeoutMs) {
+        throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));
+      }
+      if (!quiet && !noticed && elapsed >= noticeAfterMs) {
+        noticed = true;
+        const owner = readLockOwner(lockPath);
+        const who = owner?.pid ? ` (pid ${owner.pid})` : "";
+        process.stderr.write(`Waiting for lock on ${basename(targetPath)}${who}...\n`);
+      }
+      await sleepAsync(Math.min(delay, Math.max(1, timeoutMs - elapsed)));
+      delay = Math.min(pollMaxMs, Math.round(delay * 1.5));
+    }
+    acquired = true;
+    const nextHeld = new Set(parentHeld ?? []);
+    nextHeld.add(key);
+    return await ASYNC_LOCK_CONTEXT.run(nextHeld, () => fn());
   } finally {
-    const nextCount = (HELD_SYNC_LOCKS.get(key) ?? 1) - 1;
-    if (nextCount <= 0) HELD_SYNC_LOCKS.delete(key);
-    else HELD_SYNC_LOCKS.set(key, nextCount);
-    releaseLock(lockPath, token);
+    if (acquired) releaseLock(lockPath, token);
+    if (ASYNC_LOCK_CHAINS.get(key) === chainPromise) ASYNC_LOCK_CHAINS.delete(key);
+    releaseChain();
   }
 };
 

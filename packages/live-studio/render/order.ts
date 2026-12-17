@@ -6,17 +6,24 @@ type Draw = ((t: number) => void | Promise<void>) & {
 };
 
 export const orderCheck =
-  (render: Draw, duration: number, cuts: number[]) =>
+  (render: Draw, duration: number, cuts: number[], checkHealth: () => void = () => {}) =>
   async (_target = "", from = 0, to = duration) => {
     const source = canvas() as HTMLCanvasElement;
     const copy = document.createElement("canvas");
     copy.width = source.width;
     copy.height = source.height;
     const ctx = copy.getContext("2d", { willReadFrequently: true })!;
+    let lastHeartbeat = performance.now();
     const result = await checkOrder(
       async (t: number) => {
+        checkHealth();
         if (render.renderFrame) await render.renderFrame(t);
         else await render(t);
+        checkHealth();
+        if (performance.now() - lastHeartbeat >= 2000) {
+          lastHeartbeat = performance.now();
+          await post("/alive", "").catch(() => {});
+        }
         ctx.globalCompositeOperation = "copy";
         ctx.drawImage(source, 0, 0);
         return ctx.getImageData(0, 0, copy.width, copy.height);

@@ -345,7 +345,13 @@ export function setupLookdev(opts: SetupLookdevOptions): LookdevHandle {
     environment.dispose();
     if (fallbackLights) {
       scene.remove(fallbackLights.hemi, fallbackLights.roomKey, fallbackLights.roomKey.target);
-      fallbackLights.roomKey.shadow.map?.dispose();
+      const { shadow } = fallbackLights.roomKey;
+      shadow.map?.depthTexture?.dispose();
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapPass?.depthTexture?.dispose();
+      shadow.mapPass?.dispose();
+      shadow.mapPass = null;
       fallbackLights.roomKey.dispose();
       fallbackLights.hemi.dispose();
       fallbackLights = null;

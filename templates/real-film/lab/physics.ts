@@ -1,5 +1,6 @@
 import { bindInstancedMesh, bindMeshes, createPhysicsTrack, verifyRewind } from "film-physics/play";
 import type { PhysicsTrack } from "film-physics/types";
+import { disposeObject3D } from "film-props/shared";
 import { makeTitles } from "film-stage/titles";
 import { canvas, config, done, log, still } from "live-studio/lab";
 import * as THREE from "three";
@@ -34,7 +35,12 @@ const lookdev = setupLookdev({
   profile: "cinematic",
   lighting: { target: [-0.08, 0.92, 0.55], distance: 16, shadowExtent: 5 },
 });
-const env = createEnvironment(lookdev.renderer, { preset: "interior-warm" });
+let env: ReturnType<typeof createEnvironment> | undefined;
+let doorHighlight: ReturnType<typeof createHighlight> | undefined;
+let titles: ReturnType<typeof makeTitles> | undefined;
+
+try {
+env = createEnvironment(lookdev.renderer, { preset: "interior-warm" });
 scene.environment = env.texture;
 scene.environmentIntensity = 0.6;
 
@@ -236,7 +242,7 @@ const stopEvent = player.firstEvent({ kind: "stop" });
 const breakT = breakEvent?.t ?? 0.25;
 const stopT = stopEvent?.t ?? 0.54;
 
-const doorHighlight = createHighlight(doorGroup, { color: "#ffaa3b", intensity: 0.24 });
+doorHighlight = createHighlight(doorGroup, { color: "#ffaa3b", intensity: 0.24 });
 const stopSpan = [{ start: stopT - 0.015, end: stopT + 0.16, rampIn: 0.015, rampOut: 0.12 }];
 
 const labels = [
@@ -244,7 +250,7 @@ const labels = [
     kind: "text",
     preset: null,
     text: "DOOR KICK-IN · FILM-PHYSICS",
-    font: "inter",
+    font: "sans",
     weight: 700,
     x: 0.5,
     y: 0.08,
@@ -258,7 +264,7 @@ const labels = [
     kind: "text",
     preset: null,
     text: `LATCH SNAP ${breakT.toFixed(2)}s · WALL STOP ${stopT.toFixed(2)}s`,
-    font: "inter",
+    font: "sans",
     weight: 600,
     x: 0.5,
     y: 0.86,
@@ -269,15 +275,15 @@ const labels = [
     stroke: { color: "#0b0e14", width: 4 },
   },
 ];
-const titles = makeTitles(lookdev.renderer, cfg.W, cfg.H, { items: labels });
+titles = makeTitles(lookdev.renderer, cfg.W, cfg.H, { items: labels });
 await titles.ready;
 
 const draw = (t: number) => {
   updateMeshes(t);
   updateSplinters(t);
-  doorHighlight.apply(t, stopSpan);
+  doorHighlight!.apply(t, stopSpan);
   lookdev.post.render(camera);
-  titles(labels, t, camera, undefined, undefined);
+  titles!(labels, t, camera, undefined, undefined);
 };
 
 const tClosed = 0.1;
@@ -285,7 +291,6 @@ const tKick = breakT + 0.11;
 const tWallStop = stopT;
 const tSettled = 1.95;
 
-try {
   verifyRewind(draw, () => element.toDataURL(), [tClosed, tKick, tWallStop, tSettled]);
   await log(
     `verifyRewind passed across [${[tClosed, tKick, tWallStop, tSettled].map((v) => v.toFixed(3)).join(", ")}]`,
@@ -301,7 +306,9 @@ try {
   }
   await done();
 } finally {
-  doorHighlight.dispose();
-  env.dispose();
+  titles?.disposeTitles();
+  doorHighlight?.dispose();
+  disposeObject3D(scene);
+  env?.dispose();
   lookdev.dispose();
 }

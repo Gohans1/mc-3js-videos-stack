@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "../src/kill-process.mjs";
+
 const OBSERVER_INIT_SCRIPT = `
 (() => {
   if (window.__PERF_OBS__) return;
@@ -129,70 +132,212 @@ const OBSERVER_INIT_SCRIPT = `
 })();
 `;
 
-export async function launchBrowser(chromePath, { width = 1920, height = 1080 } = {}) {
-  const userDataDir = mkdtempSync(join(tmpdir(), "live-perf-cdp-"));
-  const proc = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--remote-debugging-port=0",
-      `--window-size=${width},${height}`,
-      "--use-gl=angle",
-      "--use-angle=d3d11",
-      "--enable-gpu",
-      "--ignore-gpu-blocklist",
-      "--disable-gpu-vsync",
-      "--disable-frame-rate-limit",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-timer-throttling",
-      "--disable-renderer-backgrounding",
-      "--autoplay-policy=no-user-gesture-required",
-      `--user-data-dir=${userDataDir}`,
-      "about:blank",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-
-  const wsBrowserUrl = await new Promise((resolveUrl, rejectUrl) => {
-    let stderr = "";
-    const timer = setTimeout(() => rejectUrl(new Error(`Chrome CDP timeout:\n${stderr}`)), 15_000);
-    const onData = (chunk) => {
-      stderr += chunk.toString();
-      const m = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
-      if (m) {
-        clearTimeout(timer);
-        proc.stderr.off("data", onData);
-        resolveUrl(m[1]);
-      }
-    };
-    proc.stderr.on("data", onData);
-    proc.once("exit", (code) => {
-      clearTimeout(timer);
-      rejectUrl(new Error(`Chrome exited early (${code}):\n${stderr}`));
-    });
+export async function launchBrowser(
+  chromePath,
+  { width = 1920, height = 1080, bypassGpuLock = false } = {},
+) {
+  const gpuLock = await acquireGpuRenderLock({
+    film: "perf-cdp",
+    what: "cdp",
+    bypass: bypassGpuLock,
   });
-
-  const port = new URL(wsBrowserUrl).port;
-  const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
-  const targets = await targetsRes.json();
-  const pageTarget = targets.find((t) => t.type === "page") ?? targets[0];
-  if (!pageTarget?.webSocketDebuggerUrl) {
-    proc.kill();
-    throw new Error("No page target found in Chrome DevTools");
+  let userDataDir;
+  try {
+    userDataDir = mkdtempSync(join(tmpdir(), "live-perf-cdp-"));
+  } catch (err) {
+    gpuLock.release();
+    throw err;
   }
+  let proc;
+  let ws;
+  let closed = false;
+  const terminateBrowserSync = () => {
+    try {
+      ws?.close();
+    } catch {}
+    if (proc) {
+      if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+      else {
+        try {
+          proc.kill();
+        } catch {}
+      }
+    }
+    try {
+      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {}
+    gpuLock.release();
+  };
+  const detachHandlers = () => {
+    process.off("exit", onExit);
+    process.off("SIGINT", onSigInt);
+    process.off("SIGTERM", onSigTerm);
+  };
+  const onExit = () => {
+    if (closed) return;
+    closed = true;
+    detachHandlers();
+    terminateBrowserSync();
+  };
+  const onSigInt = () => {
+    onExit();
+    if (process.listenerCount("SIGINT") === 0) process.exit(130);
+  };
+  const onSigTerm = () => {
+    onExit();
+    if (process.listenerCount("SIGTERM") === 0) process.exit(143);
+  };
+  process.on("exit", onExit);
+  process.on("SIGINT", onSigInt);
+  process.on("SIGTERM", onSigTerm);
 
-  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
-  await new Promise((res, rej) => {
-    ws.addEventListener("open", () => res(), { once: true });
-    ws.addEventListener("error", (e) => rej(new Error(`CDP WS error: ${e.message ?? "failed"}`)), {
-      once: true,
+  const closeBrowser = async () => {
+    if (closed) return;
+    closed = true;
+    detachHandlers();
+    try {
+      ws?.close();
+    } catch {}
+    if (proc) {
+      if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+      else {
+        try {
+          proc.kill();
+        } catch {}
+      }
+    }
+    await new Promise((r) => setTimeout(r, 250));
+    try {
+      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {}
+    gpuLock.release();
+  };
+  try {
+    proc = spawn(
+      chromePath,
+      [
+        "--headless=new",
+        "--remote-debugging-port=0",
+        `--window-size=${width},${height}`,
+        "--use-gl=angle",
+        "--use-angle=d3d11",
+        "--enable-gpu",
+        "--ignore-gpu-blocklist",
+        "--disable-gpu-vsync",
+        "--disable-frame-rate-limit",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+        "--autoplay-policy=no-user-gesture-required",
+        `--user-data-dir=${userDataDir}`,
+        "about:blank",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    if (proc.pid) attachChildToKillOnExit(proc.pid);
+
+    const wsBrowserUrl = await new Promise((resolveUrl, rejectUrl) => {
+      let stderr = "";
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        proc.stderr?.off("data", onData);
+        proc.off("exit", onExit);
+        proc.off("error", onError);
+        proc.stderr?.resume();
+      };
+      const finish = (err, url) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err) rejectUrl(err);
+        else resolveUrl(url);
+      };
+      const timer = setTimeout(() => {
+        finish(new Error(`Chrome CDP timeout:\n${stderr}`));
+      }, 15_000);
+      const onData = (chunk) => {
+        stderr += chunk.toString();
+        const m = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
+        if (m) finish(null, m[1]);
+      };
+      const onExit = (code) => {
+        finish(new Error(`Chrome exited early (${code}):\n${stderr}`));
+      };
+      const onError = (err) => {
+        finish(
+          new Error(`Failed to launch Chrome (${err instanceof Error ? err.message : String(err)})`, {
+            cause: err,
+          }),
+        );
+      };
+      proc.stderr?.on("data", onData);
+      proc.once("exit", onExit);
+      proc.once("error", onError);
     });
-  });
 
+    const port = new URL(wsBrowserUrl).port;
+    const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
+    const targets = await targetsRes.json();
+    const pageTarget = targets.find((t) => t.type === "page") ?? targets[0];
+    if (!pageTarget?.webSocketDebuggerUrl) {
+      throw new Error("No page target found in Chrome DevTools");
+    }
+
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      let settled = false;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        ws.removeEventListener("open", onOpen);
+        ws.removeEventListener("error", onError);
+        ws.removeEventListener("close", onClose);
+        if (err) rej(err);
+        else res();
+      };
+      const onOpen = () => finish();
+      const onError = (e) => finish(new Error(`CDP WS error: ${e.message ?? "failed"}`));
+      const onClose = (e) => finish(new Error(`CDP WS closed before open (${e.code ?? "closed"})`));
+      const timer = setTimeout(() => finish(new Error("CDP WS open timed out after 15s")), 15_000);
+      ws.addEventListener("open", onOpen);
+      ws.addEventListener("error", onError);
+      ws.addEventListener("close", onClose);
+    });
+
+    return await setupCdpSession(ws, closeBrowser, { width, height });
+  } catch (err) {
+    if (!closed) {
+      closed = true;
+      detachHandlers();
+      terminateBrowserSync();
+    }
+    throw err;
+  }
+}
+
+const OPEN_STATE = 1;
+
+export function createCdpTransport(ws, { callTimeoutMs = 60_000 } = {}) {
   let nextMsgId = 1;
   const pending = new Map();
   const listeners = new Map();
+  let closedReason = ws.readyState === OPEN_STATE ? null : "CDP WebSocket closed";
+
+  const rejectAllPending = (reason) => {
+    closedReason ??= reason;
+    for (const p of pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error(reason));
+    }
+    pending.clear();
+  };
+  ws.addEventListener("close", () => rejectAllPending("CDP WebSocket closed"));
+  ws.addEventListener("error", (e) =>
+    rejectAllPending(`CDP WebSocket error: ${e?.message ?? "failed"}`),
+  );
 
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(String(ev.data));
@@ -200,6 +345,7 @@ export async function launchBrowser(chromePath, { width = 1920, height = 1080 } 
       const p = pending.get(msg.id);
       if (p) {
         pending.delete(msg.id);
+        clearTimeout(p.timer);
         if (msg.error) p.reject(new Error(`${msg.error.message} (${msg.error.code})`));
         else p.resolve(msg.result);
       }
@@ -211,9 +357,24 @@ export async function launchBrowser(chromePath, { width = 1920, height = 1080 } 
 
   const send = (method, params = {}) =>
     new Promise((resolveCall, rejectCall) => {
+      if (closedReason !== null || ws.readyState !== OPEN_STATE) {
+        rejectCall(new Error(closedReason ?? "CDP WebSocket closed"));
+        return;
+      }
       const id = nextMsgId++;
-      pending.set(id, { resolve: resolveCall, reject: rejectCall });
-      ws.send(JSON.stringify({ id, method, params }));
+      const timer = setTimeout(() => {
+        if (!pending.delete(id)) return;
+        rejectCall(new Error(`CDP call timed out after ${callTimeoutMs}ms: ${method}`));
+      }, callTimeoutMs);
+      timer.unref?.();
+      pending.set(id, { resolve: resolveCall, reject: rejectCall, timer });
+      try {
+        ws.send(JSON.stringify({ id, method, params }));
+      } catch (err) {
+        pending.delete(id);
+        clearTimeout(timer);
+        rejectCall(err instanceof Error ? err : new Error(String(err)));
+      }
     });
 
   const on = (method, fn) => {
@@ -225,6 +386,12 @@ export async function launchBrowser(chromePath, { width = 1920, height = 1080 } 
     set.add(fn);
     return () => set.delete(fn);
   };
+
+  return { send, on, pending };
+}
+
+async function setupCdpSession(ws, close, { width, height }) {
+  const { send, on } = createCdpTransport(ws);
 
   await send("Page.enable");
   await send("Runtime.enable");
@@ -439,19 +606,6 @@ export async function launchBrowser(chromePath, { width = 1920, height = 1080 } 
       windowsVirtualKeyCode,
       modifiers,
     });
-  };
-
-  const close = async () => {
-    try {
-      ws.close();
-    } catch {}
-    try {
-      proc.kill();
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250));
-    try {
-      rmSync(userDataDir, { recursive: true, force: true });
-    } catch {}
   };
 
   return {

@@ -28,10 +28,18 @@ import { makeTitles } from "film-stage/titles";
 import { makeTransitions, type ShotTransition, viewTime } from "film-stage/transitions";
 import { makeVelocity, type VelocityFrame } from "film-stage/velocity";
 import { findTarget } from "live-studio/targets";
+import { releaseMotionLibraries, releasePeople } from "real-actor/perform";
 import * as THREE from "three";
 
 import { EDIT, fromSource } from "./edit";
-import { setupLookdev } from "./lookdev";
+import {
+  installStablePCF,
+  type LookdevHandle,
+  prewarmShaders,
+  releaseModelCache,
+  type SetupLookdevOptions,
+  setupLookdev,
+} from "./lookdev";
 import { buildWorld, SET_TARGET } from "./world";
 
 interface ShotEntry {
@@ -94,14 +102,92 @@ type CamSample = ReturnType<typeof cameraAt> & { optics?: CameraOptics };
 interface WorldHooks {
   group: THREE.Group;
   objects: [THREE.Object3D, string][];
-  update: (t: number) => void;
+  update: (t: number, shot: number) => void;
   warnings: string[];
+  near?: number;
+  far?: number;
+  lighting?: SetupLookdevOptions["lighting"];
+  post?: SetupLookdevOptions["post"];
+  ready?: (scene: THREE.Scene, renderer: THREE.WebGLRenderer) => void | Promise<void>;
+  bake?: (lookdev: LookdevHandle, camera: RigCamera) => void | Promise<void>;
+  light?: (
+    lookdev: LookdevHandle,
+    scene: THREE.Scene,
+    camera: RigCamera,
+    t: number,
+    shot: number,
+  ) => void;
   afterCamera?: (camera: RigCamera, t: number) => void;
   sky?: {
     sun?: Parameters<typeof keyOffSun>[0];
     sunGoes?: Parameters<typeof keyOffSun>[3];
     apply?: (scene: THREE.Scene) => void;
+    dispose?: () => void;
   };
+  dispose?: () => void;
+}
+
+function applyWorldLightingOverrides(
+  lookdev: LookdevHandle,
+  lighting: SetupLookdevOptions["lighting"],
+) {
+  if (!lighting) return;
+  const key = lookdev.lightingRig.key;
+  if (lighting.target) {
+    key.target.position.set(lighting.target[0], lighting.target[1], lighting.target[2]);
+    key.target.updateMatrixWorld();
+  }
+  if (typeof lighting.shadowExtent === "number") {
+    const ext = Math.max(0.5, lighting.shadowExtent);
+    key.shadow.camera.left = -ext;
+    key.shadow.camera.right = ext;
+    key.shadow.camera.top = ext;
+    key.shadow.camera.bottom = -ext;
+    key.shadow.camera.updateProjectionMatrix();
+  }
+  if (typeof lighting.shadowMapSize === "number") {
+    const size = Math.max(256, Math.round(lighting.shadowMapSize));
+    key.shadow.mapSize.set(size, size);
+    key.shadow.map?.dispose();
+    key.shadow.map = null;
+  }
+}
+
+function applyWorldPostOverrides(
+  post: LookdevHandle["post"],
+  postOpts: SetupLookdevOptions["post"],
+) {
+  if (!postOpts) return;
+  if (postOpts.ao === false && post.ao) post.ao.enabled = false;
+  else if (postOpts.ao && typeof postOpts.ao === "object" && post.ao) {
+    Object.assign(post.ao.configuration, postOpts.ao);
+  }
+  if (postOpts.bloom === false && post.bloom) {
+    post.bloom.blendMode.opacity.value = 0;
+  } else if (postOpts.bloom && typeof postOpts.bloom === "object" && post.bloom) {
+    if (typeof postOpts.bloom.intensity === "number") post.bloom.intensity = postOpts.bloom.intensity;
+    if (typeof postOpts.bloom.luminanceThreshold === "number") {
+      post.bloom.luminanceMaterial.threshold = postOpts.bloom.luminanceThreshold;
+    }
+    if (typeof postOpts.bloom.luminanceSmoothing === "number") {
+      post.bloom.luminanceMaterial.smoothing = postOpts.bloom.luminanceSmoothing;
+    }
+  }
+  if (postOpts.contactShadow === false && post.contactShadow) {
+    post.contactShadow.blendMode.opacity.value = 0;
+  }
+  if (postOpts.physicalHalation === false && post.physicalHalation) {
+    post.physicalHalation.blendMode.opacity.value = 0;
+  }
+  if (postOpts.lensFlare === false && post.lensFlare) {
+    post.lensFlare.blendMode.opacity.value = 0;
+  }
+  if (postOpts.vignette === false && post.vignette) {
+    post.vignette.blendMode.opacity.value = 0;
+  }
+  if (postOpts.casSharpen === false && post.casSharpen) {
+    post.casSharpen.blendMode.opacity.value = 0;
+  }
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -138,6 +224,7 @@ export async function buildScene(
   let camera: RigCamera = perspective;
   scene.add(perspective, parallel);
 
+  installStablePCF();
   const lookdev = setupLookdev({
     canvas,
     width: W,
@@ -154,7 +241,36 @@ export async function buildScene(
   const { renderer, post } = lookdev;
   const { composer } = post;
 
+  let cleanupWorld: WorldHooks | undefined;
+  let cleanupFade: ReturnType<typeof makeFade> | undefined;
+  let cleanupTitles: ReturnType<typeof makeTitles> | undefined;
+  let cleanupVelocity: ReturnType<typeof makeVelocity> | undefined;
+  let cleanupComposite: ReturnType<typeof makeTransitions> | undefined;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    cleanupComposite?.disposeTransitions();
+    (cleanupFade as { dispose?: () => void } | undefined)?.dispose?.();
+    cleanupTitles?.disposeTitles();
+    cleanupVelocity?.disposeVelocity();
+    cleanupWorld?.dispose?.();
+    releasePeople();
+    releaseMotionLibraries();
+    releaseModelCache();
+    lookdev.dispose();
+  };
+
+  try {
   const world: WorldHooks = await buildWorld(renderer);
+  cleanupWorld = world;
+  if (typeof world.near === "number" || typeof world.far === "number") {
+    if (typeof world.near === "number") perspective.near = world.near;
+    if (typeof world.far === "number") perspective.far = world.far;
+    perspective.updateProjectionMatrix();
+  }
+  applyWorldLightingOverrides(lookdev, world.lighting);
+  applyWorldPostOverrides(post, world.post);
   const firstKey = EDIT.lights?.keys?.[0];
   const keyOff =
     firstKey && world.sky?.sun
@@ -168,10 +284,16 @@ export async function buildScene(
   for (const warning of [...world.warnings, ...(keyOff ? [keyOff] : [])]) log(`WARN ${warning}`);
   scene.add(world.group);
   world.sky?.apply?.(scene);
+  await world.ready?.(scene, renderer);
+  await world.bake?.(lookdev, camera);
+  lookdev.updateLighting(EDIT.lights, 0, EDIT.light);
+  await prewarmShaders(renderer, scene, camera, { flushReadback: !draft });
   const cameraGroups = { Field: world.group };
 
   const fade = makeFade(renderer);
+  cleanupFade = fade;
   const titles = makeTitles(renderer, W, H, { doc: EDIT.text });
+  cleanupTitles = titles;
   const anims = ANIMS;
   await titles.ready;
   await Promise.all([
@@ -196,6 +318,7 @@ export async function buildScene(
   const lookAt = V(0, 0, 0),
     head = V(0, 0, 0);
   const velocityEffect = makeVelocity(renderer);
+  cleanupVelocity = velocityEffect;
   const opticsTelemetry: OpticsTelemetry = {};
   const sceneObjects: [THREE.Object3D, string][] = [[world.group, "Field"], ...world.objects];
   const focusBox = new THREE.Box3();
@@ -310,13 +433,14 @@ export async function buildScene(
   const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);
+    const shot = Math.max(0, view ?? shotAt(t));
     worldTime = t;
-    world.update(t);
+    lookdev.syncLook(EDIT.look);
+    world.update(t, shot);
     scene.updateMatrixWorld();
     const trackTime = clocks?.camera ?? t;
     const cameraTime =
       view === undefined ? trackTime : viewTime(SHOTS_OUT, DURATION, view, trackTime);
-    const shot = Math.max(0, view ?? shotAt(t));
     const shotEntry = SHOTS_OUT[shot];
     const rig = shotEntry?.camera;
     const cam = riggedTrack(cameraTime, shot);
@@ -359,8 +483,11 @@ export async function buildScene(
     head.copy(camera.position);
     Object.assign(now, { cam });
 
-    lookdev.updateLighting(EDIT.lights, t, EDIT.light, clocks?.sample);
-    lookdev.syncLook(EDIT.look);
+    const shotStart = SHOTS_OUT[shot]?.t ?? 0;
+    const shotEnd = Math.max(shotStart, (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3);
+    const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
+    lookdev.updateLighting(EDIT.lights, lightTime, EDIT.light, clocks?.sample);
+    world.light?.(lookdev, scene, camera, lightTime, shot);
     const adjAt = clocks?.adjustments ?? clocks?.layers ?? t;
     const adjVisible = clocks?.adjustmentsVisible ?? clocks?.layersVisible ?? true;
     const activeLayerLook = adjVisible
@@ -425,6 +552,7 @@ export async function buildScene(
     },
     (cut) => clocks?.transitionVisible?.(cut) ?? true,
   );
+  cleanupComposite = composite;
   const drawFn = (t: number, nextClocks?: FrameClocks) => {
     clocks = nextClocks;
     editTime = clocks?.camera ?? t;
@@ -524,6 +652,7 @@ export async function buildScene(
   };
   const draw = Object.assign(drawFn, composite, {
     renderFrame,
+    dispose,
     velocity: true,
     velocityEffects: velocityEffect.effects,
     describe,
@@ -551,4 +680,8 @@ export async function buildScene(
     false,
   );
   return draw;
+  } catch (err) {
+    dispose();
+    throw err;
+  }
 }

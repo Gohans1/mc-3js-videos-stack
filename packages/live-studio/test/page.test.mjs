@@ -1,17 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync,
+  symlinkSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -245,7 +236,7 @@ test("a dependency updated while the studio runs reaches the page with the next 
   await save(`${readFileSync(scene, "utf8")}\nexport const afterUpdate = 1;\n`);
   assert.deepEqual(heard, ["change", "change"]);
   const html = page.html();
-  const shared = Object.entries(importMapOf(html)).find(([s]) => /\/dep$/.test(s));
+  const shared = Object.entries(importMapOf(html)).find(([s]) => s.endsWith("/dep"));
   assert.match(builtText(shared[1]), /dep-two/);
   heard.length = 0;
 });

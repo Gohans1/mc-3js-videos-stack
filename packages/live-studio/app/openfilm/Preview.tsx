@@ -1,6 +1,6 @@
 import { makeOpenFilmLayers } from "film-stage/openfilm";
 import { makeTransitions } from "film-stage/transitions";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import type { Recipe } from "./state";
@@ -12,101 +12,189 @@ export function OpenFilmPreview({
   recipe: Recipe;
   props: Record<string, unknown>;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
   const paint = useRef<((t: number) => void) | null>(null);
-  const [progress, setProgress] = useState(0.4),
-    [error, setError] = useState("");
+  const [progress, setProgress] = useState(0.4);
+  const [errorState, setErrorState] = useState<{ recipe: Recipe; message: string } | null>(null);
+  const error = errorState?.recipe === recipe ? errorState.message : "";
   const progressRef = useRef(0.4);
+  const propsRef = useRef(props);
+  const lastPaintedPropsRef = useRef<Record<string, unknown> | null>(null);
+  useLayoutEffect(() => {
+    propsRef.current = props;
+  }, [props]);
   useEffect(() => {
-    if (!canvas.current || ["look", "group"].includes(recipe.render)) return;
-    const renderer = new THREE.WebGLRenderer({
-      canvas: canvas.current,
-      preserveDrawingBuffer: true,
-    });
-    renderer.setSize(320, 180, false);
-    const layers = makeOpenFilmLayers(renderer, [recipe]);
-    const transition = makeTransitions(
-      renderer,
-      (_t, shot = 0) => {
-        renderer.setClearColor(shot ? 0x2966ac : 0xb98035);
-        renderer.clear();
-      },
-      () => [{ t: 0 }, { t: 1, transition: { fx: `of:${recipe.id}`, len: 1, props } }],
-      () => 2,
-      { on: false },
-    );
+    const container = host.current;
+    if (!container || ["look", "group"].includes(recipe.render)) {
+      return;
+    }
+    const el = document.createElement("canvas");
+    el.setAttribute("aria-label", `${recipe.title} preview in Three.js`);
+    el.className = "block size-full";
+    container.replaceChildren(el);
     type PreviewLoopState =
       | { kind: "idle" }
-      | { kind: "running"; promise: Promise<void>; queued: number | null }
+      | { kind: "running"; queued: number | null }
       | { kind: "disposed" };
     let loop: PreviewLoopState = { kind: "idle" };
+    let renderer: THREE.WebGLRenderer | undefined;
+    let layers: ReturnType<typeof makeOpenFilmLayers> | undefined;
+    let transition: ReturnType<typeof makeTransitions> | undefined;
+    let glReleased = false;
+    const releaseGl = (options?: { contextAlreadyLost?: boolean }) => {
+      if (glReleased) return;
+      glReleased = true;
+      const activeLayers = layers;
+      const activeTransition = transition;
+      const activeRenderer = renderer;
+      layers = undefined;
+      transition = undefined;
+      renderer = undefined;
+      try {
+        activeLayers?.dispose();
+      } catch {}
+      try {
+        activeTransition?.disposeTransitions();
+      } catch {}
+      if (activeRenderer) {
+        let alreadyLost = options?.contextAlreadyLost === true;
+        if (!alreadyLost) {
+          try {
+            alreadyLost = Boolean(activeRenderer.getContext?.()?.isContextLost?.());
+          } catch {}
+        }
+        try {
+          activeRenderer.dispose();
+        } catch {}
+        if (!alreadyLost) {
+          try {
+            activeRenderer.forceContextLoss();
+          } catch {}
+        }
+      }
+    };
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas: el,
+        preserveDrawingBuffer: true,
+      });
+      renderer.setSize(320, 180, false);
+      layers = makeOpenFilmLayers(renderer, [recipe]);
+      transition = makeTransitions(
+        renderer,
+        (_t, shot = 0) => {
+          if (!renderer || glReleased) return;
+          renderer.setClearColor(shot ? 0x2966ac : 0xb98035);
+          renderer.clear();
+        },
+        () => [
+          { t: 0 },
+          { t: 1, transition: { fx: `of:${recipe.id}`, len: 1, props: propsRef.current } },
+        ],
+        () => 2,
+        { on: false },
+      );
+    } catch (e) {
+      let unmounted = false;
+      const message =
+        e instanceof Error && e.message ? e.message : "Could not open OpenFilm preview.";
+      loop = { kind: "disposed" };
+      paint.current = null;
+      releaseGl();
+      el.remove();
+      queueMicrotask(() => {
+        if (!unmounted) setErrorState({ recipe, message });
+      });
+      return () => {
+        unmounted = true;
+      };
+    }
+    const onContextLost = (event: Event) => {
+      if (loop.kind === "disposed" || glReleased) return;
+      event.preventDefault();
+      loop = { kind: "disposed" };
+      paint.current = null;
+      releaseGl({ contextAlreadyLost: true });
+      setErrorState({ recipe, message: "OpenFilm preview lost its graphics context." });
+    };
+    el.addEventListener("webglcontextlost", onContextLost);
     const currentLoop = () => loop;
     const renderFrame = async (p: number) => {
+      if (currentLoop().kind === "disposed" || glReleased) return;
+      const activeRenderer = renderer;
+      const activeLayers = layers;
+      const activeTransition = transition;
+      if (!activeRenderer || !activeLayers || !activeTransition) return;
       if (recipe.cat === "transition") {
-        await transition.prepareFrame(0.5 + p * 0.999);
-        if (currentLoop().kind === "disposed") return;
-        transition(0.5 + p * 0.999);
+        await activeTransition.prepareFrame(0.5 + p * 0.999);
+        if (currentLoop().kind === "disposed" || glReleased) return;
+        activeTransition(0.5 + p * 0.999);
       } else {
-        renderer.setClearColor(0x30343c);
-        renderer.clear();
+        activeRenderer.setClearColor(0x30343c);
+        activeRenderer.clear();
         const duration = (recipe.durationMs ?? 3000) / 1000;
-        await layers.render(
-          [{ id: "preview", asset: recipe.id, from: 0, to: duration, ...props }],
+        await activeLayers.render(
+          [{ id: "preview", asset: recipe.id, from: 0, to: duration, ...propsRef.current }],
           Math.min(p, 0.999999) * duration,
         );
+        if (currentLoop().kind === "disposed" || glReleased) return;
       }
     };
     const startLoop = (initial: number) => {
-      let resolve!: () => void;
-      const promise = new Promise<void>((r) => {
-        resolve = r;
-      });
-      loop = { kind: "running", promise, queued: initial };
+      loop = { kind: "running", queued: initial };
       void (async () => {
         try {
           while (true) {
             const state = currentLoop();
-            if (state.kind !== "running" || state.queued === null) break;
+            if (state.kind !== "running" || state.queued === null || glReleased) break;
             const p = state.queued;
             state.queued = null;
             await renderFrame(p);
+            if (currentLoop().kind !== "disposed" && !glReleased) {
+              setErrorState((cur) => (cur?.recipe === recipe ? null : cur));
+            }
           }
         } catch (e) {
-          if (currentLoop().kind !== "disposed") setError(String((e as Error).message));
+          if (currentLoop().kind !== "disposed" && !glReleased) {
+            setErrorState({
+              recipe,
+              message: e instanceof Error && e.message ? e.message : String(e),
+            });
+          }
         } finally {
           const state = currentLoop();
-          if (state.kind === "running") {
+          if (state.kind === "running" && !glReleased) {
             const nextQueued = state.queued;
             loop = { kind: "idle" };
-            resolve();
             if (nextQueued !== null) startLoop(nextQueued);
-          } else {
-            resolve();
           }
         }
       })();
     };
     paint.current = (p) => {
-      if (loop.kind === "disposed") return;
+      if (loop.kind === "disposed" || glReleased) return;
       if (loop.kind === "running") {
         loop.queued = p;
         return;
       }
       startLoop(p);
     };
-    setError("");
+    lastPaintedPropsRef.current = propsRef.current;
     paint.current(progressRef.current);
     return () => {
-      const inflight = loop.kind === "running" ? loop.promise : null;
       loop = { kind: "disposed" };
       paint.current = null;
-      void (inflight ?? Promise.resolve()).finally(() => {
-        layers.dispose();
-        transition.disposeTransitions();
-        renderer.dispose();
-      });
+      el.removeEventListener("webglcontextlost", onContextLost);
+      releaseGl();
+      el.remove();
     };
-  }, [recipe, props]);
+  }, [recipe]);
+  useEffect(() => {
+    if (lastPaintedPropsRef.current === props) return;
+    lastPaintedPropsRef.current = props;
+    if (!paint.current) return;
+    paint.current(progressRef.current);
+  }, [props]);
   return (
     <figure className="space-y-2">
       {recipe.render === "look" ? (
@@ -126,10 +214,9 @@ export function OpenFilmPreview({
         />
       ) : (
         <>
-          <canvas
-            ref={canvas}
-            aria-label={`${recipe.title} preview in Three.js`}
-            className="bg-picture aspect-video w-full rounded"
+          <div
+            ref={host}
+            className="bg-picture aspect-video w-full overflow-hidden rounded"
           />
           <label className="text-muted-foreground flex items-center gap-2 text-xs">
             Preview time

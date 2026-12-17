@@ -4,14 +4,14 @@ import * as THREE from "three";
 
 import { measure, report, turnReport, turns, WIDTH_SECONDS } from "../checks/motion.mjs";
 import { cameraTimesAt, timingClock } from "../src/timing-state.mjs";
-import { canvas } from "./lab";
+import { canvas, post } from "./lab";
 import { chart, findTarget, hue, label, mark, targetHelp } from "./target";
 
 const HZ = 60,
   GHOSTS = 8;
 
 export const motionCheck =
-  (render, cfg, cuts = []) =>
+  (render, cfg, cuts = [], checkHealth = () => {}) =>
   async (target, from, to) => {
     const { free } = render.tools ?? {};
     const draw = render.renderFrame?.bind(render) ?? render;
@@ -29,29 +29,37 @@ export const motionCheck =
 
     const saved =
       !isCam && free ? { on: free.on, p: free.p.clone(), l: free.l.clone(), fov: free.fov } : null;
-    if (!isCam) {
-      if (cfg.inspect) {
-        const [px, py, pz, lx, ly, lz, fov] = cfg.inspect;
-        free.p.set(px, py, pz);
-        free.l.set(lx, ly, lz);
-        free.fov = fov;
-      } else {
-        await draw((from + to) / 2);
-        const { camera, look } = render.tools;
-        free.p.copy(camera.getWorldPosition(new THREE.Vector3()));
-        if (look) free.l.copy(look);
-        else camera.getWorldDirection(free.l).add(free.p);
-        free.fov = camera.fov;
+    try {
+      if (!isCam) {
+        if (cfg.inspect) {
+          const [px, py, pz, lx, ly, lz, fov] = cfg.inspect;
+          free.p.set(px, py, pz);
+          free.l.set(lx, ly, lz);
+          free.fov = fov;
+        } else {
+          await draw((from + to) / 2);
+          const { camera, look } = render.tools;
+          free.p.copy(camera.getWorldPosition(new THREE.Vector3()));
+          if (look) free.l.copy(look);
+          else camera.getWorldDirection(free.l).add(free.p);
+          free.fov = camera.fov;
+        }
+        free.on = true;
       }
-      free.on = true;
-    }
 
     const samples = [];
     const impulses = [];
     let openImp = null;
+    let lastHeartbeat = performance.now();
     for (let i = 0, n = Math.round((to - from) * HZ); i <= n; i++) {
       const t = from + i / HZ;
+      checkHealth();
       await draw(t);
+      checkHealth();
+      if (performance.now() - lastHeartbeat >= 2000) {
+        lastHeartbeat = performance.now();
+        await post("/alive", "").catch(() => {});
+      }
       const imp = isCam ? render.tools?.optics?.impulse : undefined;
       if (imp) {
         if (!openImp) openImp = { from: t, to: t, kind: imp };
@@ -114,7 +122,9 @@ export const motionCheck =
       onion.height = H;
       const ctx = onion.getContext("2d");
       for (let k = 0; k < GHOSTS; k++) {
+        checkHealth();
         await draw(from + ((to - from) * k) / (GHOSTS - 1));
+        checkHealth();
         ctx.globalAlpha = k ? 0.45 : 1;
         ctx.drawImage(gl, 0, 0);
       }
@@ -251,10 +261,12 @@ export const motionCheck =
       out.push({ still: `${tag}_turn.jpg`, canvas: k.canvas });
     }
 
-    if (saved) {
-      Object.assign(free, { on: saved.on, fov: saved.fov });
-      free.p.copy(saved.p);
-      free.l.copy(saved.l);
+      return out;
+    } finally {
+      if (saved) {
+        Object.assign(free, { on: saved.on, fov: saved.fov });
+        free.p.copy(saved.p);
+        free.l.copy(saved.l);
+      }
     }
-    return out;
   };

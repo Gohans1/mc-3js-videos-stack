@@ -9,7 +9,7 @@ const say = asked ? console.log : console.error;
 if (existsSync(join(process.cwd(), "src/scene.ts"))) {
   const up = relative(process.cwd(), ROOT).replaceAll("\\", "/") || ".";
   say(
-    `${cmd} works on the whole repo, not one film: cd ${up} && bun run ${cmd} --help first, to see what it does (the repo's commands: bun run help there)`,
+    `${cmd} works on the whole repo, not one film: bun run --cwd ${up} ${cmd} --help first, to see what it does (the repo's commands: bun run --cwd ${up} help)`,
   );
 } else {
   const films = existsSync(join(ROOT, "films"))
@@ -18,7 +18,7 @@ if (existsSync(join(process.cwd(), "src/scene.ts"))) {
       )
     : [];
   say(
-    `${cmd} works on one film: cd films/<name> && bun run ${cmd} --help (the films: ${films.join(", ") || "none yet, bun run new-film <name>"})`,
+    `${cmd} works on one film: bun run --cwd films/<name> ${cmd} --help (the films: ${films.join(", ") || "none yet, bun run new-film <name>"})`,
   );
 }
 process.exit(asked ? 0 : 2);

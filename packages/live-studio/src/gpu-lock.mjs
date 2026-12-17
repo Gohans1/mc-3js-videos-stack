@@ -1,0 +1,746 @@
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { renameWithRetrySync } from "./safe-fs.mjs";
+
+export const DEFAULT_STALE_MS = 30 * 60_000;
+export const DEFAULT_TIMEOUT_MS = 90 * 60_000;
+export const DEFAULT_POLL_MS = 500;
+const DEFAULT_PARSE_GRACE_MS = 200;
+const DEFAULT_REAP_STALE_MS = 15_000;
+let nextTicketSeq = 0;
+
+export const resolveGpuLockTimeoutMs = ({ minutes = null, env = process.env } = {}) => {
+  const envMs = Number(env?.LIVE_GPU_LOCK_TIMEOUT_MS);
+  if (Number.isFinite(envMs) && envMs > 0) return envMs;
+  if (typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0) {
+    return Math.max(10_000, Math.round(minutes * 60_000));
+  }
+  return DEFAULT_TIMEOUT_MS;
+};
+
+export const defaultGpuLockPath = () =>
+  process.env.LIVE_GPU_LOCK || join(tmpdir(), "gohans-gpu-render.lock");
+
+export const isPidAlive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+};
+
+const PID_REUSE_DRIFT_MS = 5_000;
+const PROCESS_START_CACHE = new Map();
+
+export const currentProcessStartMs = (nowMs = Date.now()) =>
+  Math.round(nowMs - process.uptime() * 1000);
+
+export const queryProcessStartMs = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  if (pid === process.pid) return currentProcessStartMs();
+  if (process.platform === "win32") {
+    const res = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$p=Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if($p){[math]::Round(($p.StartTime.ToUniversalTime()-[datetime]'1970-01-01').TotalMilliseconds)}`,
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: 4000 },
+    );
+    if (res.error || res.status !== 0 || !res.stdout) return null;
+    const ms = Number(res.stdout.trim());
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  return null;
+};
+
+export const queryFreeVramMb = () => {
+  const res = spawnSync(
+    "nvidia-smi",
+    ["--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+    { encoding: "utf8", windowsHide: true, timeout: 5000 },
+  );
+  if (res.error || res.status !== 0 || !res.stdout) return null;
+  const values = res.stdout
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => Number(line.trim()))
+    .filter((val) => Number.isFinite(val) && val >= 0);
+  return values.length ? Math.max(...values) : null;
+};
+
+const HEAVY_GPU_PROC_RE = /(?:chrome-headless-shell|chrome|python|blender|ba-daemon|ffmpeg|bun|node)/i;
+
+export const parseNvidiaSmiProcesses = (raw) => {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const out = [];
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const parts = line.split(",").map((s) => s.trim());
+    if (parts.length < 2) continue;
+    const pid = Number(parts[0]);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    const rawName = parts[1] ?? "";
+    const name = rawName.split(/[\\/]/).pop() || rawName;
+    const mem = Number(parts[2]);
+    const usedMb = Number.isFinite(mem) && mem >= 0 ? mem : null;
+    out.push({ pid, name, usedMb });
+  }
+  out.sort((a, b) => {
+    if (a.usedMb !== null && b.usedMb !== null && b.usedMb !== a.usedMb) return b.usedMb - a.usedMb;
+    if (a.usedMb !== null && b.usedMb === null) return -1;
+    if (a.usedMb === null && b.usedMb !== null) return 1;
+    const aHeavy = HEAVY_GPU_PROC_RE.test(a.name) ? 1 : 0;
+    const bHeavy = HEAVY_GPU_PROC_RE.test(b.name) ? 1 : 0;
+    if (bHeavy !== aHeavy) return bHeavy - aHeavy;
+    return a.pid - b.pid;
+  });
+  return out;
+};
+
+const parseGpuMemoryCsv = (raw) => {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let best = null;
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const [total, used, free] = line.split(",").map((s) => Number(s.trim()));
+    if ([total, used, free].every((v) => Number.isFinite(v) && v >= 0)) {
+      if (!best || free > best.freeMb) best = { totalMb: total, usedMb: used, freeMb: free };
+    }
+  }
+  return best;
+};
+
+const spawnTextAsync = (cmd, args, timeoutMs = 5000) =>
+  new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      child.unref?.();
+    } catch {
+      resolve(null);
+      return;
+    }
+    let out = "";
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {}
+      finish(null);
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.once("error", () => finish(null));
+    child.once("close", (code) => finish(code === 0 ? out : null));
+  });
+
+export const queryGpuTelemetry = ({ includeProcesses = false } = {}) => {
+  const mem = spawnSync(
+    "nvidia-smi",
+    ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
+    { encoding: "utf8", windowsHide: true, timeout: 5000 },
+  );
+  if (mem.error || mem.status !== 0 || !mem.stdout) return null;
+  const best = parseGpuMemoryCsv(mem.stdout);
+  if (!best) return null;
+  let topProcs = [];
+  if (includeProcesses) {
+    const procs = spawnSync(
+      "nvidia-smi",
+      ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
+      { encoding: "utf8", windowsHide: true, timeout: 5000 },
+    );
+    if (!procs.error && procs.status === 0 && procs.stdout) {
+      topProcs = parseNvidiaSmiProcesses(procs.stdout);
+    }
+  }
+  return { ...best, topProcs };
+};
+
+export const queryGpuTelemetryAsync = async ({ includeProcesses = false, timeoutMs = 5000 } = {}) => {
+  const memOut = await spawnTextAsync(
+    "nvidia-smi",
+    ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
+    timeoutMs,
+  );
+  const best = parseGpuMemoryCsv(memOut);
+  if (!best) return null;
+  let topProcs = [];
+  if (includeProcesses) {
+    const procsOut = await spawnTextAsync(
+      "nvidia-smi",
+      ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
+      timeoutMs,
+    );
+    if (procsOut) topProcs = parseNvidiaSmiProcesses(procsOut);
+  }
+  return { ...best, topProcs };
+};
+
+export const createAsyncVramSampler = ({
+  enabled = true,
+  minIntervalMs = 5000,
+  query = queryGpuTelemetryAsync,
+  now = () => Date.now(),
+} = {}) => {
+  let totalMb = null;
+  let peakUsedMb = null;
+  let lastFreeMb = null;
+  let lastSampleAt = -Infinity;
+  let inFlight = null;
+
+  const startProbe = () => {
+    lastSampleAt = now();
+    let probePromise;
+    try {
+      probePromise = Promise.resolve(query());
+    } catch {
+      probePromise = Promise.resolve(null);
+    }
+    const run = probePromise
+      .then((tel) => {
+        if (tel && typeof tel.freeMb === "number") {
+          totalMb = tel.totalMb;
+          lastFreeMb = tel.freeMb;
+          peakUsedMb = peakUsedMb === null ? tel.usedMb : Math.max(peakUsedMb, tel.usedMb);
+        }
+        return lastFreeMb;
+      })
+      .catch(() => lastFreeMb)
+      .finally(() => {
+        if (inFlight === run) inFlight = null;
+      });
+    inFlight = run;
+    return run;
+  };
+
+  return {
+    trigger(force = false) {
+      if (!enabled) return null;
+      if (inFlight) return lastFreeMb;
+      if (!force && now() - lastSampleAt < minIntervalMs) return lastFreeMb;
+      void startProbe();
+      return lastFreeMb;
+    },
+    async sampleNow() {
+      if (!enabled) return null;
+      if (inFlight) return await inFlight;
+      return await startProbe();
+    },
+    snapshot() {
+      return {
+        totalMb,
+        peakUsedMb,
+        freeMb: lastFreeMb,
+      };
+    },
+    isSampling() {
+      return inFlight !== null;
+    },
+  };
+};
+
+export const formatTopGpuProcs = (procs, max = 3) => {
+  if (!Array.isArray(procs) || !procs.length) return "";
+  return procs
+    .slice(0, max)
+    .map((p) => (p.usedMb !== null ? `${p.name}(pid ${p.pid}, ${p.usedMb} MB)` : `${p.name}(pid ${p.pid})`))
+    .join(", ");
+};
+
+export const formatVramSummary = ({
+  totalMb = null,
+  peakUsedMb = null,
+  freeMb = null,
+  sceneMemory = null,
+  draft = false,
+  W = 0,
+  H = 0,
+} = {}) => {
+  const parts = [];
+  if (typeof peakUsedMb === "number" && typeof totalMb === "number" && totalMb > 0) {
+    parts.push(`peak ${Math.round(peakUsedMb)}/${Math.round(totalMb)} MB`);
+  }
+  if (typeof freeMb === "number") {
+    parts.push(`free ${Math.round(freeMb)} MB`);
+  }
+  if (sceneMemory && (typeof sceneMemory.textures === "number" || typeof sceneMemory.geometries === "number")) {
+    parts.push(
+      `scene ${sceneMemory.textures ?? "?"} textures / ${sceneMemory.geometries ?? "?"} geometries`,
+    );
+  }
+  const line = parts.length ? `vram: ${parts.join(", ")}` : null;
+  let warning = null;
+  if (draft && typeof peakUsedMb === "number" && typeof totalMb === "number" && totalMb > 0) {
+    const draftPx = W > 0 && H > 0 ? W * H : 720 * 1280;
+    const finalPx = 1440 * 2560;
+    const extraTargetMb = Math.max(0, ((finalPx - draftPx) * 140) / (1024 * 1024));
+    const projectedMb = Math.round(peakUsedMb + extraTargetMb);
+    if (projectedMb > totalMb * 0.8) {
+      warning = `[VRAM WARNING] projected 1440p final usage (~${projectedMb} MB) exceeds 80% of ${Math.round(totalMb)} MB GPU VRAM`;
+    }
+  }
+  return { line, warning };
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const tryCreateLock = (lockPath, payload) => {
+  let fd;
+  try {
+    fd = openSync(lockPath, "wx");
+  } catch (err) {
+    return { ok: false, code: err?.code ?? "ERR" };
+  }
+  try {
+    writeSync(fd, payload);
+  } catch (err) {
+    try {
+      closeSync(fd);
+    } catch {}
+    try {
+      unlinkSync(lockPath);
+    } catch {}
+    return { ok: false, code: err?.code ?? "ERR" };
+  }
+  closeSync(fd);
+  return { ok: true, code: null };
+};
+
+const inspectGpuLock = (
+  lockPath,
+  { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS, getProcessStart = null },
+) => {
+  let raw;
+  try {
+    raw = readFileSync(lockPath, "utf8");
+  } catch (err) {
+    return err?.code === "ENOENT" ? { state: "missing", info: null } : { state: "pending", info: null };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+      if (!isAlive(parsed.pid)) return { state: "stale", info: parsed };
+      if (
+        typeof parsed.pidStartedAt === "number" &&
+        Number.isFinite(parsed.pidStartedAt) &&
+        typeof getProcessStart === "function"
+      ) {
+        const cacheKey = `${parsed.pid}:${parsed.token ?? ""}`;
+        let actualStart = PROCESS_START_CACHE.get(cacheKey);
+        if (actualStart === undefined) {
+          actualStart = getProcessStart(parsed.pid);
+          PROCESS_START_CACHE.set(cacheKey, actualStart);
+          if (PROCESS_START_CACHE.size > 64) {
+            const oldest = PROCESS_START_CACHE.keys().next().value;
+            if (oldest !== undefined) PROCESS_START_CACHE.delete(oldest);
+          }
+        }
+        if (
+          typeof actualStart === "number" &&
+          Number.isFinite(actualStart) &&
+          Math.abs(actualStart - parsed.pidStartedAt) > PID_REUSE_DRIFT_MS
+        ) {
+          return { state: "stale", info: parsed };
+        }
+      }
+      if (
+        typeof parsed.heartbeatAt === "number" &&
+        Number.isFinite(parsed.heartbeatAt) &&
+        typeof staleMs === "number" &&
+        Number.isFinite(staleMs) &&
+        staleMs > 0 &&
+        now() - parsed.heartbeatAt > staleMs
+      ) {
+        return { state: "stale", info: parsed };
+      }
+      return { state: "live", info: parsed };
+    }
+  } catch {}
+  try {
+    const ageMs = now() - statSync(lockPath).mtimeMs;
+    return { state: ageMs > parseGraceMs ? "stale" : "pending", info: null };
+  } catch (err) {
+    return err?.code === "ENOENT" ? { state: "missing", info: null } : { state: "pending", info: null };
+  }
+};
+
+const inspectTicket = (ticketPath, { isAlive, now, parseGraceMs }) => {
+  let raw;
+  try {
+    raw = readFileSync(ticketPath, "utf8");
+  } catch (err) {
+    return err?.code === "ENOENT" ? "missing" : "pending";
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+      return isAlive(parsed.pid) ? "live" : "stale";
+    }
+  } catch {}
+  try {
+    const ageMs = now() - statSync(ticketPath).mtimeMs;
+    return ageMs > parseGraceMs ? "stale" : "pending";
+  } catch (err) {
+    return err?.code === "ENOENT" ? "missing" : "pending";
+  }
+};
+
+const isReapStale = (reapPath, { isAlive, now }) => {
+  try {
+    const parsed = JSON.parse(readFileSync(reapPath, "utf8"));
+    if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+      if (!isAlive(parsed.pid)) return true;
+      if (typeof parsed.startedAt === "number" && Number.isFinite(parsed.startedAt)) {
+        return now() - parsed.startedAt > DEFAULT_REAP_STALE_MS;
+      }
+    }
+  } catch {}
+  try {
+    return now() - statSync(reapPath).mtimeMs > DEFAULT_REAP_STALE_MS;
+  } catch {
+    return false;
+  }
+};
+
+const removeStaleLock = (lockPath, inspectOpts) => {
+  const reapPath = `${lockPath}.reap`;
+  let reapFd = -1;
+  try {
+    reapFd = openSync(reapPath, "wx");
+  } catch (err) {
+    if (err?.code === "EEXIST" && isReapStale(reapPath, inspectOpts)) {
+      try {
+        unlinkSync(reapPath);
+      } catch {}
+    }
+    return false;
+  }
+  try {
+    try {
+      writeSync(reapFd, JSON.stringify({ pid: process.pid, startedAt: inspectOpts.now() }));
+    } catch {}
+    try {
+      closeSync(reapFd);
+    } catch {}
+    reapFd = -1;
+    if (inspectGpuLock(lockPath, inspectOpts).state !== "stale") return false;
+    try {
+      unlinkSync(lockPath);
+      return true;
+    } catch {
+      return false;
+    }
+  } finally {
+    if (reapFd >= 0) {
+      try {
+        closeSync(reapFd);
+      } catch {}
+    }
+    try {
+      unlinkSync(reapPath);
+    } catch {}
+  }
+};
+
+const createTicketFile = (queueDir, ticketName, ticketPayload) => {
+  const ticketPath = join(queueDir, ticketName);
+  let res = tryCreateLock(ticketPath, ticketPayload);
+  if (!res.ok && res.code === "ENOENT") {
+    try {
+      mkdirSync(queueDir, { recursive: true });
+    } catch {}
+    res = tryCreateLock(ticketPath, ticketPayload);
+  }
+  if (!res.ok) {
+    throw new Error(`GPU render lock queue failed (${res.code}) at ${ticketPath}`);
+  }
+  return ticketPath;
+};
+
+export async function acquireGpuRenderLock({
+  film = "",
+  what = "",
+  lockPath,
+  timeoutMs = resolveGpuLockTimeoutMs(),
+  pollMs = DEFAULT_POLL_MS,
+  staleMs = DEFAULT_STALE_MS,
+  parseGraceMs = DEFAULT_PARSE_GRACE_MS,
+  minFreeVramMb = Number(process.env.LIVE_GPU_MIN_FREE_VRAM_MB) || 0,
+  getFreeVramMb = queryFreeVramMb,
+  getProcessStart,
+  bypass = false,
+  handleSignals = true,
+  log = console.error,
+  isAlive = isPidAlive,
+  isStopped = () => false,
+  now = () => Date.now(),
+} = {}) {
+  if (isStopped()) {
+    throw new Error("GPU render lock wait aborted");
+  }
+  if (bypass || process.env.LIVE_NO_GPU_LOCK === "1") {
+    return { release() {}, touch() { return false; }, lockPath: null, bypassed: true };
+  }
+  const path = lockPath || defaultGpuLockPath();
+  const queueDir = `${path}.queue`;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+  } catch {}
+  try {
+    mkdirSync(queueDir, { recursive: true });
+  } catch {}
+  const token = randomUUID();
+  const processStartProbe =
+    getProcessStart !== undefined ? getProcessStart : isAlive === isPidAlive ? queryProcessStartMs : null;
+  const inspectOpts = { isAlive, now, parseGraceMs, staleMs, getProcessStart: processStartProbe };
+  const minVram = Number.isFinite(minFreeVramMb) && minFreeVramMb > 0 ? minFreeVramMb : 0;
+  const deadline = now() + timeoutMs;
+  const seq = ++nextTicketSeq;
+  const epochPart = String(Math.max(0, Math.floor(now()))).padStart(16, "0");
+  const seqPart = String(seq).padStart(6, "0");
+  const ticketName = `${epochPart}-${seqPart}-${process.pid}-${token}.ticket`;
+  const ticketPayload = JSON.stringify({
+    pid: process.pid,
+    film,
+    what,
+    startedAt: now(),
+    token,
+  });
+  let ticketPath = createTicketFile(queueDir, ticketName, ticketPayload);
+  let ticketRemoved = false;
+  const removeTicket = () => {
+    if (ticketRemoved) return;
+    ticketRemoved = true;
+    process.off("exit", removeTicket);
+    try {
+      unlinkSync(ticketPath);
+    } catch {}
+  };
+  process.on("exit", removeTicket);
+
+  let announced = false;
+  let lastQueuePos = null;
+  let announcedVram = false;
+
+  try {
+    while (true) {
+      if (isStopped()) {
+        throw new Error("GPU render lock wait aborted");
+      }
+      let entries;
+      try {
+        entries = readdirSync(queueDir)
+          .filter((name) => name.endsWith(".ticket"))
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      } catch (err) {
+        if (err?.code === "ENOENT") {
+          mkdirSync(queueDir, { recursive: true });
+          ticketPath = createTicketFile(queueDir, ticketName, ticketPayload);
+          continue;
+        }
+        throw err;
+      }
+
+      if (!entries.includes(ticketName)) {
+        ticketPath = createTicketFile(queueDir, ticketName, ticketPayload);
+        continue;
+      }
+
+      let headName = null;
+      let liveAhead = 0;
+      for (const name of entries) {
+        if (name === ticketName) {
+          if (headName === null) headName = name;
+          break;
+        }
+        const candidatePath = join(queueDir, name);
+        const ticketState = inspectTicket(candidatePath, inspectOpts);
+        if (ticketState === "stale") {
+          try {
+            unlinkSync(candidatePath);
+          } catch {}
+          continue;
+        }
+        if (ticketState === "missing") continue;
+        liveAhead++;
+        if (headName === null) headName = name;
+      }
+      const myPos = liveAhead + 1;
+      const myIndex = entries.indexOf(ticketName);
+      const queueTotal = myPos + Math.max(0, entries.length - myIndex - 1);
+
+      const inspected = inspectGpuLock(path, inspectOpts);
+      if (inspected.state === "live" && (!announced || lastQueuePos !== myPos)) {
+        announced = true;
+        lastQueuePos = myPos;
+        const holderPid = inspected.info?.pid ?? "?";
+        const holderFilm = inspected.info?.film || "unknown";
+        const holderWhat = inspected.info?.what ? ` ${inspected.info.what}` : "";
+        const queueTag = queueTotal > 1 ? ` [queue #${myPos}/${queueTotal}]` : "";
+        log(
+          `waiting for GPU render lock (held by pid ${holderPid} film ${holderFilm}${holderWhat})${queueTag}`,
+        );
+      }
+
+      if (headName === ticketName) {
+        if (inspected.state === "stale" && removeStaleLock(path, inspectOpts)) {
+          continue;
+        }
+        if (inspected.state !== "live") {
+          if (minVram > 0) {
+            const freeMb = getFreeVramMb();
+            if (typeof freeMb === "number" && Number.isFinite(freeMb) && freeMb < minVram) {
+              if (!announcedVram) {
+                announcedVram = true;
+                const procSummary =
+                  getFreeVramMb === queryFreeVramMb
+                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
+                    : "";
+                const holderNote = procSummary ? ` — GPU apps: ${procSummary}` : "";
+                log(
+                  `waiting for GPU free VRAM (${freeMb} MB free < ${minVram} MB required${holderNote})`,
+                );
+              }
+              const vramRemaining = deadline - now();
+              if (isStopped()) {
+                throw new Error("GPU render lock wait aborted");
+              }
+              if (vramRemaining <= 0) {
+                const procSummary =
+                  getFreeVramMb === queryFreeVramMb
+                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
+                    : "";
+                const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
+                throw new Error(
+                  `timed out waiting for GPU free VRAM after ${Math.round(timeoutMs / 1000)}s (${freeMb} MB free < ${minVram} MB required${holderNote}); pass --no-gpu-lock or LIVE_NO_GPU_LOCK=1 to bypass`,
+                );
+              }
+              await sleep(Math.min(pollMs, vramRemaining));
+              continue;
+            }
+          }
+          const lockNow = now();
+          const payload = JSON.stringify({
+            pid: process.pid,
+            pidStartedAt: currentProcessStartMs(lockNow),
+            film,
+            what,
+            startedAt: lockNow,
+            heartbeatAt: lockNow,
+            token,
+          });
+          const created = tryCreateLock(path, payload);
+          if (created.ok) {
+            removeTicket();
+            break;
+          }
+          if (created.code !== "EEXIST" && created.code !== "EPERM" && created.code !== "EBUSY") {
+            throw new Error(`GPU render lock failed (${created.code}) at ${path}`);
+          }
+          const after = inspectGpuLock(path, inspectOpts);
+          if (after.state === "stale" && removeStaleLock(path, inspectOpts)) {
+            continue;
+          }
+        }
+      }
+
+      const remaining = deadline - now();
+      if (remaining <= 0) {
+        const latest = inspectGpuLock(path, inspectOpts);
+        const holderPid = latest.info?.pid ?? "?";
+        const holderFilm = latest.info?.film || "unknown";
+        throw new Error(
+          `timed out waiting for GPU render lock after ${Math.round(timeoutMs / 1000)}s (held by pid ${holderPid} film ${holderFilm}); pass --no-gpu-lock or LIVE_NO_GPU_LOCK=1 to bypass`,
+        );
+      }
+      await sleep(Math.min(pollMs, remaining));
+    }
+  } catch (err) {
+    removeTicket();
+    throw err;
+  }
+
+  let released = false;
+  const touch = (at = now()) => {
+    if (released) return false;
+    let current;
+    try {
+      current = JSON.parse(readFileSync(path, "utf8"));
+      if (current?.token !== token) return false;
+    } catch {
+      return false;
+    }
+    const hbTmp = `${path}.${token}.hb`;
+    try {
+      writeFileSync(hbTmp, JSON.stringify({ ...current, heartbeatAt: at }));
+      renameWithRetrySync(hbTmp, path, { maxRetries: 4, baseDelayMs: 15 });
+      return true;
+    } catch {
+      try {
+        unlinkSync(hbTmp);
+      } catch {}
+      return false;
+    }
+  };
+  const release = () => {
+    if (released) return;
+    released = true;
+    process.off("exit", release);
+    process.off("SIGINT", onSigInt);
+    process.off("SIGTERM", onSigTerm);
+    try {
+      const current = JSON.parse(readFileSync(path, "utf8"));
+      if (current?.token !== token) return;
+    } catch {
+      return;
+    }
+    try {
+      unlinkSync(path);
+    } catch {}
+  };
+  const onSigInt = () => {
+    release();
+    if (process.listenerCount("SIGINT") === 0) process.exit(130);
+  };
+  const onSigTerm = () => {
+    release();
+    if (process.listenerCount("SIGTERM") === 0) process.exit(143);
+  };
+  process.on("exit", release);
+  if (handleSignals) {
+    process.on("SIGINT", onSigInt);
+    process.on("SIGTERM", onSigTerm);
+  }
+
+  return { release, touch, lockPath: path, bypassed: false };
+}

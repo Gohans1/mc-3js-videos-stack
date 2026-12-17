@@ -19,6 +19,7 @@ import { LOCAL as PROP_VAULT } from "../../../scripts/vault.mjs";
 import { JevRunError } from "../../clip-catalog/jev.ts";
 import { Activity, createActivity } from "./activity.mjs";
 import { AUDIO_IMPORT_PATH, mountAudioAssets } from "./audio-assets.mjs";
+import { BASIS_URL_PREFIX, basisAssetFile } from "./basis-assets.mjs";
 import { BUFFERED_RANGE_MAX_BYTES, parseByteRange, readFileSlice } from "./byte-range.mjs";
 import { CLI_CATEGORIES, CLI_COMMANDS } from "./cli-catalog.ts";
 import { CliRunHttpError, createCliRunner, scanCliContext } from "./cli-runner.ts";
@@ -302,6 +303,9 @@ export const createApi = (
     propVault = PROP_VAULT,
     writeManyFiles = atomicWriteManySync,
     packedCache = createPackedCache(),
+    setIntervalFn = setInterval,
+    clearIntervalFn = clearInterval,
+    streamSSEFn = streamSSE,
   },
 ) => {
   const drafts = createDraftTracker();
@@ -670,8 +674,8 @@ export const createApi = (
     const boot = preloads + headScript;
     return c.html(
       built.includes('<script type="module"')
-        ? built.replace('<script type="module"', `${boot}<script type="module"`)
-        : built.replace("</head>", `${boot}</head>`),
+        ? built.replace('<script type="module"', () => `${boot}<script type="module"`)
+        : built.replace("</head>", () => `${boot}</head>`),
     );
   });
   app.get(
@@ -684,21 +688,40 @@ export const createApi = (
   );
 
   app.get("/api/events", (c) =>
-    streamSSE(c, async (stream) => {
+    streamSSEFn(c, async (stream) => {
       // Hono tells only the listeners it already has when a page leaves, so listen before the first write can wait on it
       const clientId = c.req.query("clientId")?.trim() || null;
+      let resolveGone;
       const gone = new Promise((done) => {
+        resolveGone = done;
         stream.onAbort(done);
         if (stream.aborted) done();
       });
       events.add(stream);
-      await stream.writeSSE({ event: "hello", data: build() });
-      const alive = setInterval(() => stream.write(": alive\n\n"), 25e3);
+      let alive = null;
+      const cleanup = () => {
+        if (alive) {
+          clearIntervalFn(alive);
+          alive = null;
+        }
+        events.delete(stream);
+        if (clientId) drafts.clear(clientId);
+        if (events.size === 0) drafts.clearAll();
+        resolveGone?.();
+      };
+      try {
+        await stream.writeSSE({ event: "hello", data: build() });
+      } catch {
+        cleanup();
+        return;
+      }
+      alive = setIntervalFn(() => {
+        void Promise.resolve()
+          .then(() => stream.write(": alive\n\n"))
+          .catch(cleanup);
+      }, 25e3);
       await gone;
-      clearInterval(alive);
-      events.delete(stream);
-      if (clientId) drafts.clear(clientId);
-      if (events.size === 0) drafts.clearAll();
+      cleanup();
     }),
   );
   const jsonBodyLimit = (maxSize, label) =>
@@ -2107,7 +2130,7 @@ export const createApi = (
     const unsub = runner.subscribe(id, afterSeq, (ev) => push(ev));
     if (!unsub) return c.json({ error: "Run not found", code: "UNKNOWN_RUN" }, 404);
 
-    const res = streamSSE(c, async (stream) => {
+    const res = streamSSEFn(c, async (stream) => {
       let resolveDone;
       const done = new Promise((r) => {
         resolveDone = r;
@@ -2133,17 +2156,17 @@ export const createApi = (
       push = emit;
       for (const ev of queued.splice(0)) emit(ev);
 
-      const alive = setInterval(() => {
+      const alive = setIntervalFn(() => {
         writing = writing
           .then(() => (stream.aborted ? undefined : stream.write(": alive\n\n")))
-          .catch(() => {});
+          .catch(() => resolveDone());
       }, 20e3);
 
       try {
         await done;
         await writing;
       } finally {
-        clearInterval(alive);
+        clearIntervalFn(alive);
         unsub();
       }
     });
@@ -2185,6 +2208,12 @@ export const createApi = (
       const msg = safeErr(e);
       return c.json({ error: msg }, msg.includes("Malformed") ? 409 : 400);
     }
+  });
+
+  app.get(`${BASIS_URL_PREFIX}*`, (c) => {
+    const file = basisAssetFile(film.PROJECT, c.req.path);
+    if (!file) return c.body(null, 404);
+    return sendFile(c, file, { pack: !PACKED.test(file) });
   });
 
   app.get("*", (c) => {

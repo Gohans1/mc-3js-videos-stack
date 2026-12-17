@@ -97,13 +97,14 @@ test("text.fromVoice creates contiguous half-open [from, to) captions with prev.
     const run = async (id, params) =>
       registry.execute(id, params, await createEngineContext({ projectDir: dir, offline: true }));
 
-    expect((await run("text.defaults.set", { preset: "zack-d-films", defaults: { size: 54, y: 0.78 } })).ok).toBe(true);
+    expect((await run("text.defaults.set", { preset: "default", defaults: { size: 54, y: 0.78 } })).ok).toBe(true);
     const fv = await run("text.fromVoice", { maxWords: 4, maxChars: 24 });
     expect(fv.ok).toBe(true);
     expect(fv.result.items.length).toBeGreaterThanOrEqual(3);
     for (let i = 1; i < fv.result.items.length; i++) {
       expect(fv.result.items[i].from).toBe(fv.result.items[i - 1].to);
     }
+    expect(fv.result.items.at(-1).text).not.toMatch(/[.,;!?]/);
 
     expect((await run("text.safeArea.set", { safeArea: { left: 0.08, right: 0.08, bottom: 0.1 } })).ok).toBe(true);
     expect((await run("text.edit", { index: 0, preset: null, color: "#ffd700" })).ok).toBe(true);
@@ -124,10 +125,27 @@ test("text.fromVoice creates contiguous half-open [from, to) captions with prev.
     expect(drySrt.ok).toBe(true);
     expect(existsSync(join(dir, "renders/dry-captions.srt"))).toBe(false);
 
+    await run("text.add", {
+      id: "punct-sub",
+      from: 7.0,
+      to: 8.5,
+      text: "Wait, really?! -40C.",
+      preset: "default",
+    });
     const srtRes = await run("text.exportSrt", { file: "renders/captions.srt" });
     expect(srtRes.ok).toBe(true);
     expect(existsSync(join(dir, "renders/captions.srt"))).toBe(true);
-    expect((await run("text.importSrt", { file: "renders/captions.srt", track: 1 })).ok).toBe(true);
+    expect(srtRes.result.srt).toContain("Wait really -40C");
+    expect(srtRes.result.srt).not.toContain("Wait, really?!");
+
+    const impRes = await run("text.importSrt", {
+      srt: "1\n00:00:00,000 --> 00:00:01,000\nHello, world!\n\n2\n00:00:01,000 --> 00:00:02,000\n...\n",
+      track: 1,
+    });
+    expect(impRes.ok).toBe(true);
+    expect(impRes.result.imported).toBe(1);
+    const track1 = (await run("text.list", { track: 1 })).result.items;
+    expect(track1.map((it) => it.text)).toEqual(["Hello world"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

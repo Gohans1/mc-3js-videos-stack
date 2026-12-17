@@ -37,7 +37,7 @@
    "world": {
     "skyColor": "#dfe6f0",
     "groundColor": "#6b6a52",
-    "ambientIntensity": 1,
+    "ambientIntensity": 0,
     "environmentIntensity": 1,
     "background": null
    },

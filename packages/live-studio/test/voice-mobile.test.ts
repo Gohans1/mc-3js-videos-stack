@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { wrapPcm16ToWav } from "../src/voice-playground-genvoice.mjs";
 import { openVoicePlayground } from "../src/voice-playground.mjs";
 import { startVoiceMobile } from "../voice-mobile/server";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 test("the private mobile app keeps previous takes playable and lists newer takes first", async () => {
   const root = mkdtempSync(join(tmpdir(), "voice-mobile-"));
@@ -107,7 +108,7 @@ test("audio tag templates can be created, edited, inserted at the caret and dele
     secretsFile: join(root, "missing.env"),
   });
   const { server, url } = await startVoiceMobile({ port: 0, playground });
-  const page = new Bun.WebView({ backend: { type: "chrome" } });
+  const page = await createSwiftShaderWebView();
   const open = async () => {
     await page.navigate(url.href);
     await page.evaluate(`(async () => {

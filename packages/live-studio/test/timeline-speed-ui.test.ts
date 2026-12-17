@@ -21,6 +21,7 @@ import {
   FREEZE_PRESETS,
   SPEED_PRESETS,
 } from "../app/timeline/ContextSpeedSection.tsx";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const DIRTY: SelectionFields & { side: Side } = {
   freezePick: 2,
@@ -335,7 +336,7 @@ describe("ContextSpeedSection interactive keyboard behavior", () => {
         }),
       },
     });
-    page = new Bun.WebView({ width: 480, height: 320, backend: { type: "chrome" } });
+    page = await createSwiftShaderWebView({ width: 480, height: 320 });
     await page.navigate(server.url.href);
     const until = Date.now() + 5000;
     while (Date.now() < until) {

@@ -34,11 +34,22 @@ export const sizeFaults = (scene, ratio = "16:9") => {
     return [
       `size ${+px.toFixed(1)} draws no text: a size above 0 (${SIZE_MIN} or more to read on a phone)`,
     ];
-  return px < SIZE_MIN
-    ? [
-        `size ${+px.toFixed(1)} is ${((px / 1080) * 100).toFixed(1)}% of the frame ${ratio === "9:16" ? "width" : "height"}; under ${SIZE_MIN} (3.3%) words are mush on a phone (BBC subtitles: a line is 7-8%): size ${SIZE_MIN} or more`,
-      ]
-    : [];
+  const faults = [];
+  if (px < SIZE_MIN)
+    faults.push(
+      `size ${+px.toFixed(1)} is ${((px / 1080) * 100).toFixed(1)}% of the frame ${ratio === "9:16" ? "width" : "height"}; under ${SIZE_MIN} (3.3%) words are mush on a phone (BBC subtitles: a line is 7-8%): size ${SIZE_MIN} or more`,
+    );
+  if (ratio === "9:16" && typeof scene.text === "string" && scene.text.trim()) {
+    const maxChars = Math.max(
+      ...scene.text.split(/\r?\n/).map((line) => graphemes(line.trim()).length),
+    );
+    const estWidth = maxChars * px * 0.54;
+    if (estWidth > 1080 * 0.9)
+      faults.push(
+        `line of ${maxChars} chars at size ${+px.toFixed(1)} (~${Math.round(estWidth)} px) will clip off the sides of a 9:16 frame (1080 px wide): split onto 2 lines with "\\n" or shorten to <= ~22-26 chars`,
+      );
+  }
+  return faults;
 };
 export const heardInOut = (scene, heard, clock = null) => {
   const io = inOutLengths(scene);

@@ -1,7 +1,8 @@
-import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 
 import { build } from "vite";
 
+import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../../scripts/webview-profile.ts";
 import { openDesk } from "./store";
 
 let files;
@@ -10,6 +11,7 @@ let page;
 let desk;
 let script;
 let holdChange;
+let profileDir;
 
 beforeAll(async () => {
   const { output } = await build({
@@ -19,11 +21,6 @@ beforeAll(async () => {
     build: { write: false },
   });
   files = new Map(output.map((asset) => [`/${asset.fileName}`, asset]));
-});
-
-beforeEach(async () => {
-  desk = openDesk(":memory:");
-  script = desk.create("Kịch bản thử", "Đoạn đầu.\n\nĐoạn sau.");
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -59,23 +56,63 @@ beforeEach(async () => {
       });
     },
   });
+  profileDir = createWebViewProfile("script-desk-editor-dom-");
   page = new Bun.WebView({
     width: 1280,
     height: 800,
-    backend: { type: "chrome" },
+    backend: {
+      type: "chrome",
+      argv: [
+        "--disable-gpu",
+        "--enable-unsafe-swiftshader",
+        "--use-angle=swiftshader",
+        ...CHROME_HYGIENE_ARGV,
+      ],
+    },
+    dataStore: { directory: profileDir },
     console(type, ...args) {
       if (type === "warn" || type === "error") console[type](...args);
     },
   });
+}, 45000);
+
+afterAll(() => {
+  try {
+    page?.close();
+  } catch {}
+  page = undefined;
+  try {
+    Bun.WebView.closeAll?.();
+  } catch {}
+  try {
+    server?.stop(true);
+  } catch {}
+  server = undefined;
+  if (profileDir) {
+    const dir = profileDir;
+    profileDir = undefined;
+    removeProfileDir(dir);
+  }
+});
+
+beforeEach(async () => {
+  desk = openDesk(":memory:");
+  script = desk.create("Kịch bản thử", "Đoạn đầu.\n\nĐoạn sau.");
+  holdChange = undefined;
   await page.navigate(server.url.href);
+  await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
   await waitFor('document.querySelector("h1")?.textContent === "Kịch bản thử"');
 });
 
-afterEach(() => {
-  page?.close();
-  server?.stop(true);
-  desk?.[Symbol.dispose]();
+afterEach(async () => {
   holdChange = undefined;
+  try {
+    await page?.evaluate("try { localStorage.clear(); } catch {}");
+    await page?.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page?.navigate("about:blank");
+  } catch {}
+  desk?.[Symbol.dispose]();
+  desk = undefined;
 });
 
 async function waitFor(expression) {

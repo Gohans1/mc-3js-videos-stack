@@ -5,6 +5,9 @@ import { readMinecraftArchives } from "mc-assets/scene-assets";
 import * as THREE from "three";
 
 import { setupLookdev } from "../src/lookdev";
+import { disposeSceneResources } from "./dispose";
+
+export { disposeSceneResources };
 
 export type LabSize = { W: number; H: number };
 
@@ -38,6 +41,10 @@ export function makeStage({ W, H }: LabSize, background = "#243849") {
     key,
     fill,
     ...lookdev,
+    dispose: () => {
+      disposeSceneResources(scene);
+      lookdev.dispose();
+    },
     picture: () => lookdev.post.render(camera),
     still: (file: string) => still(file, element),
   };

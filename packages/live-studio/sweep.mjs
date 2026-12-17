@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { cliArgs, needFilm } from "./src/cli.mjs";
 import { transitionCutSeconds } from "./src/film.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { cutItems, latestStudy, referenceVideo } from "./src/ref-cuts.mjs";
 import { mean, median, sharpness, since, stretches, when } from "./src/sweep.mjs";
 import { drawnCuts, filmPicture, probeVideo } from "./src/video.mjs";
@@ -50,12 +51,31 @@ if (!probed) {
 }
 
 const reference = referenceVideo(PROJECT);
+const children = new Set();
+const killChildren = () => {
+  for (const c of children) {
+    children.delete(c);
+    if (c.exitCode !== null || c.signalCode !== null) continue;
+    if (c.pid) killProcessTree(c.pid, () => c.kill());
+    else {
+      try {
+        c.kill();
+      } catch {}
+    }
+  }
+};
 const deadline = setTimeout(() => {
   console.error("sweep: stopped after 10 minutes; nothing was written");
+  killChildren();
   process.exit(1);
 }, 10 * 60_000);
-const children = new Set();
-process.on("exit", () => children.forEach((c) => c.kill()));
+process.on("exit", killChildren);
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    killChildren();
+    process.exit(1);
+  });
+}
 
 const run = (cmd, argv, onData) =>
   new Promise((done, fail) => {
@@ -64,12 +84,16 @@ const run = (cmd, argv, onData) =>
       env: { ...process.env, LIVE_PROJECT: PROJECT },
       windowsHide: true,
     });
+    if (child.pid) attachChildToKillOnExit(child.pid);
     children.add(child);
     const out = [];
     let err = "";
     child.stdout.on("data", (b) => (onData ? onData(b) : out.push(b)));
     child.stderr.on("data", (b) => (err += b));
-    child.on("error", fail);
+    child.on("error", (e) => {
+      children.delete(child);
+      fail(e);
+    });
     child.on("close", (code) => {
       children.delete(child);
       if (code === 0) done(Buffer.concat(out).toString("utf8"));
@@ -146,6 +170,7 @@ try {
     reference ? measure(resolve(PROJECT, reference), "", seconds) : [],
   ]);
 } catch (e) {
+  killChildren();
   console.error(`sweep: ${e.message}`);
   process.exit(1);
 }

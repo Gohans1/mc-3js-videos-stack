@@ -174,6 +174,7 @@ const setMode = (next: TransportMode) => {
   S.playing = next.kind !== "paused";
   if (next.kind !== "shuttle-forward" && next.kind !== "shuttle-backward") clearShuttleUi(prev);
 };
+const hasAudioFrame = (audio: HTMLAudioElement) => audio.readyState >= 2;
 const tickStudioAudio = (rate: number, nowMs: number) => {
   const audio = S.el.audio;
   const offset = compareStudioOffset();
@@ -181,7 +182,7 @@ const tickStudioAudio = (rate: number, nowMs: number) => {
   const time = prevT + offset;
   let nextT = prevT;
   let advanced = false;
-  if (!audio.paused && audio.readyState > 2) {
+  if (!audio.paused && hasAudioFrame(audio)) {
     nextT = audio.currentTime - offset;
     advanced = true;
   } else if (time < 0 || mixUnavailable(audio, time)) {
@@ -189,7 +190,7 @@ const tickStudioAudio = (rate: number, nowMs: number) => {
     advanced = true;
   } else {
     syncClock(rate);
-    if (audio.ended && audio.readyState > 0 && time >= 0 && !pastMix(audio, time)) {
+    if (audio.ended && hasAudioFrame(audio) && time >= 0 && !pastMix(audio, time)) {
       startSound();
       restartAudioClock();
       tickAudioClock();
@@ -208,7 +209,7 @@ const tickStudioAudio = (rate: number, nowMs: number) => {
   S.t = resolved.nextT;
   if (resolved.resyncAudio) {
     const clampedTime = S.t + offset;
-    if (audio.readyState > 0) {
+    if (hasAudioFrame(audio)) {
       if (clampedTime < 0 || pastMix(audio, clampedTime)) {
         seekMix(audio, clampedTime);
         audio.pause();
@@ -223,9 +224,9 @@ const tickStudioAudio = (rate: number, nowMs: number) => {
     tickAudioClock();
     return;
   }
-  if (!audio.paused && audio.readyState > 2) {
+  if (!audio.paused && hasAudioFrame(audio)) {
     syncClock(rate);
-  } else if (advanced && time < 0 && S.t + offset >= 0 && audio.readyState > 0) {
+  } else if (advanced && time < 0 && S.t + offset >= 0 && hasAudioFrame(audio)) {
     startSound();
   }
 };
@@ -278,6 +279,7 @@ export const seekExact = (x: number) => {
     }
   }
   syncClock(rate);
+  if (isForwardPlaying()) restartAudioClock();
   if (S.t !== previous) for (const fn of seekListeners) fn();
   markPlayheadDirty();
 };
@@ -368,7 +370,12 @@ const waitForAudio = (target: ForwardMode, pending: Promise<unknown>) => {
     say("Audio is still loading. Press Play to retry.");
   };
   const proceed = () => {
-    if (mode === buffered) beginForward(target);
+    if (mode !== buffered) return;
+    if (S.clipExporting) {
+      updatePlayback(false, false);
+      return;
+    }
+    beginForward(target);
   };
   const buffered = {
     kind: "buffering" as const,
@@ -398,7 +405,11 @@ const startForward = (target: ForwardMode) => {
 };
 
 const updatePlayback = (p: boolean, clearPreview: boolean) => {
-  if (!S.el || (p && (get().compareVideoMode ? !compareVideoPlayable() : !S.render))) return;
+  if (
+    !S.el ||
+    (p && (S.clipExporting || (get().compareVideoMode ? !compareVideoPlayable() : !S.render)))
+  )
+    return;
   if (p) {
     const looping = inside();
     if (stopIfCompareEnded(looping)) return;
@@ -409,7 +420,7 @@ const updatePlayback = (p: boolean, clearPreview: boolean) => {
   const audio = S.el.audio;
   let pauseTime = S.t;
   if (compareVideoUsesMediaClock()) pauseTime = comparePauseTime();
-  else if (isForwardPlaying() && !audio.paused && !audio.seeking && audio.readyState >= 2) {
+  else if (isForwardPlaying() && !audio.paused && !audio.seeking && hasAudioFrame(audio)) {
     pauseTime = resolvePlaybackStallClamp({
       prevT: S.t,
       nextT: audio.currentTime - compareStudioOffset(),
@@ -440,7 +451,12 @@ export const pauseForAudition = () => {
 compareHooks.pause = () => setPlaying(false);
 compareHooks.seek = seekExact;
 export const shuttleOn = (d: -1 | 1) => {
-  if (!S.el || (get().compareVideoMode ? !compareVideoPlayable() : !S.render)) return;
+  if (
+    !S.el ||
+    S.clipExporting ||
+    (get().compareVideoMode ? !compareVideoPlayable() : !S.render)
+  )
+    return;
   const loopNow = mode.kind !== "paused" ? mode.looping : inside();
   if (d > 0 && stopIfCompareEnded(loopNow)) return;
   stopAudioPreview();
@@ -473,6 +489,7 @@ export const reloadNow = () => {
 };
 export const togglePlay = () => {
   const play = mode.kind === "paused";
+  if (play && S.clipExporting) return;
   if (S.dragging) S.dragging.resume = play;
   setPlaying(play);
 };
@@ -593,7 +610,7 @@ const keepSound = () => {
     return;
   }
   const a = S.el?.audio;
-  if (isForwardPlaying() && a?.paused && a.readyState > 0) startSound();
+  if (isForwardPlaying() && a?.paused && hasAudioFrame(a)) startSound();
 };
 let soundTimer = 0;
 const syncSoundTimer = () => {

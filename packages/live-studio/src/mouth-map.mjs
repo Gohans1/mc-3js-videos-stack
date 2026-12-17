@@ -135,7 +135,11 @@ export const mouthFaults = (film) => {
 
 export const rhubarbPath = () => {
   if (process.env.RHUBARB) return process.env.RHUBARB;
-  const tools = fileURLToPath(new URL("../../../vault/tools/", import.meta.url));
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
+    ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
+    : join(repoRoot, "vault");
+  const tools = join(vaultRoot, "tools");
   const exe = process.platform === "win32" ? "rhubarb.exe" : "rhubarb";
   const dir = existsSync(tools)
     ? readdirSync(tools)

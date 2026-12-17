@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ensureLitePage } from "../src/lite-page.mjs";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const compare = "renders/reference/ref_vs_draft.mp4";
 const compareClip = "renders/reference/ref_vs_draft_0-2.mp4";
@@ -146,7 +147,7 @@ beforeAll(async () => {
         : new Response(null, { status: 404 });
     },
   });
-  page = new Bun.WebView({ width: 1378, height: 900, backend: { type: "chrome" } });
+  page = await createSwiftShaderWebView({ width: 1378, height: 900 });
 }, 30000);
 
 afterAll(() => {

@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-import { killProcessTree } from "../src/kill-process.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "../src/kill-process.mjs";
 import { openFilm } from "../src/film.mjs";
 import { buildPage } from "../src/page.mjs";
 import { launchBrowser } from "./cdp.mjs";
@@ -135,7 +135,86 @@ async function waitForHttpReady(url, { timeoutMs = 90_000, accept = (r) => r.sta
   throw new Error(`Timed out waiting for ${url}`);
 }
 
+const activeChildren = new Set();
+const killTrackedChild = (child) => {
+  activeChildren.delete(child);
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (child.pid) killProcessTree(child.pid, () => child.kill());
+  else {
+    try {
+      child.kill();
+    } catch {}
+  }
+};
+const cleanupActiveChildren = () => {
+  for (const child of activeChildren) killTrackedChild(child);
+};
+const onSigInt = () => {
+  process.off("SIGINT", onSigInt);
+  cleanupActiveChildren();
+  if (process.listenerCount("SIGINT") === 0) process.exit(130);
+};
+const onSigTerm = () => {
+  process.off("SIGTERM", onSigTerm);
+  cleanupActiveChildren();
+  if (process.listenerCount("SIGTERM") === 0) process.exit(143);
+};
+let cleanupInstalled = false;
+const ensureCleanupHandlers = () => {
+  if (cleanupInstalled) return;
+  cleanupInstalled = true;
+  process.on("exit", cleanupActiveChildren);
+  process.on("SIGINT", onSigInt);
+  process.on("SIGTERM", onSigTerm);
+};
+
+export function runManagedChild(cmd, args, { cwd, env, timeoutMs = 180_000 } = {}) {
+  ensureCleanupHandlers();
+  return new Promise((resolveOut, rejectOut) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    if (child.pid) attachChildToKillOnExit(child.pid);
+    activeChildren.add(child);
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (err, out) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      activeChildren.delete(child);
+      if (err) rejectOut(err);
+      else resolveOut(out);
+    };
+    const timer = setTimeout(() => {
+      killTrackedChild(child);
+      const detail = stderr.trim().slice(-500);
+      finish(new Error(`${cmd} timed out after ${timeoutMs}ms${detail ? `: ${detail}` : ""}`));
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout?.on("data", (d) => {
+      stdout += d.toString("utf8");
+    });
+    child.stderr?.on("data", (d) => {
+      stderr += d.toString("utf8");
+    });
+    child.on("error", (err) => finish(err));
+    child.on("close", (code, signal) => {
+      if (code === 0) finish(null, stdout);
+      else {
+        const detail = stderr.trim().slice(-500);
+        finish(new Error(`${cmd} exited ${code ?? signal}${detail ? `: ${detail}` : ""}`));
+      }
+    });
+  });
+}
+
 async function startServer(scriptRel, port, fixture, extraArgs = []) {
+  ensureCleanupHandlers();
   const scriptPath = join(STUDIO_ROOT, scriptRel);
   const t0 = performance.now();
   const proc = spawn(process.execPath, [scriptPath, String(port), ...extraArgs], {
@@ -143,6 +222,9 @@ async function startServer(scriptRel, port, fixture, extraArgs = []) {
     env: fixture.env,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  if (proc.pid) attachChildToKillOnExit(proc.pid);
+  activeChildren.add(proc);
+  proc.once("exit", () => activeChildren.delete(proc));
   let logs = "";
   proc.stdout.on("data", (d) => {
     logs += d.toString();
@@ -158,7 +240,7 @@ async function startServer(scriptRel, port, fixture, extraArgs = []) {
       accept: (r) => r.status === 200 && !r.body.toString("utf8").includes('http-equiv="refresh"'),
     });
   } catch (err) {
-    killProcessTree(proc.pid, () => proc.kill());
+    killTrackedChild(proc);
     throw new Error(`Server ${scriptRel} failed to boot: ${err.message}\n${logs}`);
   }
   const bootMs = performance.now() - t0;
@@ -167,9 +249,7 @@ async function startServer(scriptRel, port, fixture, extraArgs = []) {
     url,
     bootMs,
     stop: async () => {
-      if (proc.exitCode === null && proc.signalCode === null && proc.pid) {
-        killProcessTree(proc.pid, () => proc.kill());
-      }
+      killTrackedChild(proc);
       await sleep(150);
     },
   };
@@ -279,11 +359,6 @@ async function runServerSuite(fixture, opts) {
     await s3.stop();
   }
 
-  const livePort = await getFreePort();
-  const liveSrv = await startServer("src/live.mjs", livePort, fixture);
-  const litePort = await getFreePort();
-  const liteSrv = await startServer("src/lite.mjs", litePort, fixture);
-
   const liveEndpoints = [
     "/api/film.json",
     "/api/notes",
@@ -304,7 +379,13 @@ async function runServerSuite(fixture, opts) {
   const liteEndpoints = ["/api/film.json", "/api/notes", "/api/compare-videos"];
 
   const apiResults = { live: {}, lite: {} };
+  let liveSrv = null;
+  let liteSrv = null;
   try {
+    const livePort = await getFreePort();
+    liveSrv = await startServer("src/live.mjs", livePort, fixture);
+    const litePort = await getFreePort();
+    liteSrv = await startServer("src/lite.mjs", litePort, fixture);
     for (let w = 0; w < 20; w++) {
       const meta = await httpGetRaw(`${liveSrv.url}/api/voice/library?meta=1`);
       if (meta.status === 200 && meta.body.toString("utf8").includes('"ready"')) break;
@@ -451,8 +532,8 @@ async function runServerSuite(fixture, opts) {
       api: apiResults,
     };
   } finally {
-    await liveSrv.stop();
-    await liteSrv.stop();
+    await liveSrv?.stop();
+    await liteSrv?.stop();
   }
 }
 
@@ -504,13 +585,8 @@ async function clickTabByText(br, containerSelector, label) {
 }
 
 async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
-  const livePort = await getFreePort();
-  const liveSrv = await startServer("src/live.mjs", livePort, fixture);
+  let liveSrv = null;
   let liteSrv = null;
-  if (wantScopes.ui) {
-    const litePort = await getFreePort();
-    liteSrv = await startServer("src/lite.mjs", litePort, fixture);
-  }
 
   const coldTtiSamples = [];
   const coldTbtSamples = [];
@@ -567,6 +643,12 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
   let consoleErrorCount = 0;
 
   try {
+    const livePort = await getFreePort();
+    liveSrv = await startServer("src/live.mjs", livePort, fixture);
+    if (wantScopes.ui) {
+      const litePort = await getFreePort();
+      liteSrv = await startServer("src/lite.mjs", litePort, fixture);
+    }
     for (let run = 0; run < opts.runs; run++) {
       const br = await launchBrowser(fixture.chromePath);
       try {
@@ -883,8 +965,8 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
       }
     }
   } finally {
-    await liveSrv.stop();
-    if (liteSrv) await liteSrv.stop();
+    await liveSrv?.stop();
+    await liteSrv?.stop();
   }
 
   let offlineRender = null;
@@ -893,14 +975,21 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
     rmSync(outMp4, { force: true });
     const t0 = performance.now();
     try {
-      const renderOut = execFileSync(
+      const renderOut = await runManagedChild(
         process.execPath,
-        [join(STUDIO_ROOT, "render.mjs"), "clip", "--span", "1,2.5", "--fresh-cache"],
+        [
+          join(STUDIO_ROOT, "render.mjs"),
+          "clip",
+          "--span",
+          "1,2.5",
+          "--fresh-cache",
+          "--minutes",
+          "3",
+        ],
         {
           cwd: fixture.projectDir,
           env: fixture.env,
-          encoding: "utf8",
-          timeout: 180_000,
+          timeoutMs: 180_000,
         },
       );
       const totalMs = performance.now() - t0;
@@ -1067,4 +1156,6 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}

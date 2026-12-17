@@ -98,15 +98,45 @@ interface Sound {
   coversEnd?: boolean;
 }
 
+const connectFallbackLimiter = (ctx: BaseAudioContext, drive: GainNode, out: AudioNode) => {
+  if (typeof ctx.createDynamicsCompressor === "function") {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -1;
+    comp.knee.value = 0;
+    comp.ratio.value = 20;
+    comp.attack.value = 0.001;
+    comp.release.value = 0.05;
+    drive.connect(comp).connect(out);
+  } else {
+    drive.connect(out);
+  }
+};
+
 const stage = (ctx: BaseAudioContext, out: AudioNode) => {
   const bus = ctx.createGain(),
     drive = ctx.createGain();
   bus.connect(drive);
-  const ready = addModule(ctx, brickwall).then(() => {
-    drive
-      .connect(new AudioWorkletNode(ctx, "brickwall", { ...STEREO, outputChannelCount: [2] }))
-      .connect(out);
-  });
+  const ready =
+    ctx.audioWorklet && typeof AudioWorkletNode !== "undefined"
+      ? addModule(ctx, brickwall)
+          .then(() => {
+            drive
+              .connect(new AudioWorkletNode(ctx, "brickwall", { ...STEREO, outputChannelCount: [2] }))
+              .connect(out);
+          })
+          .catch((err) => {
+            console.warn(
+              "[live-studio] brickwall AudioWorklet unavailable, using fallback limiter:",
+              err,
+            );
+            connectFallbackLimiter(ctx, drive, out);
+          })
+      : Promise.resolve().then(() => {
+          console.warn(
+            "[live-studio] AudioWorklet unavailable on this origin, using fallback limiter",
+          );
+          connectFallbackLimiter(ctx, drive, out);
+        });
   return { bus, drive, ready };
 };
 type AudioGraph = {
@@ -1583,13 +1613,16 @@ const renderLanesSpan = async (
   voice?: AudioBuffer | null,
   signal?: AbortSignal,
 ): Promise<AudioBuffer | null> => {
+  if (signal?.aborted) return null;
   const { selected, buffers } = await resolveOfflineClips(l, to);
+  if (signal?.aborted) return null;
 
   const rate = SPAN_SAMPLE_RATE;
   const preceding = selected.filter((c) => c.t0 < from && c.reverb);
   const precedingIrs = customClipIrs(preceding);
   const decoder = precedingIrs.length ? new OfflineAudioContext(2, 1, rate) : null;
   if (decoder) await preloadReverbIrs(precedingIrs, decoder);
+  if (signal?.aborted) return null;
   const customIrs = decoder ? irCtxBuffers.get(decoder) : undefined;
 
   let start = from;
@@ -1608,13 +1641,21 @@ const renderLanesSpan = async (
   start = from - preroll / rate;
   const all = selected.filter((c) => c.t1 > start);
   const loaded = await loadOfflineClips(all, buffers);
-  if (loaded.some((s) => !s)) return null;
+  if (signal?.aborted || loaded.some((s) => !s)) return null;
   const ctx = new OfflineAudioContext(2, frames + preroll, rate);
   if (customIrs) irCtxBuffers.set(ctx, customIrs);
   const st = stage(ctx, ctx.destination);
   st.drive.gain.value = 10 ** (Number(l.drive ?? 0) / 20);
   await Promise.all([st.ready, preloadReverbIrs(customClipIrs(all), ctx)]);
-  const sampled = await sampleNamedTargets(all, start, to, signal);
+  if (signal?.aborted) return null;
+  let sampled: SceneTargetSampler | undefined;
+  try {
+    sampled = await sampleNamedTargets(all, start, to, signal);
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return null;
+    throw err;
+  }
+  if (signal?.aborted) return null;
   const voiceStart = Math.max(0, start);
   if (voice && voiceStart < voice.duration) {
     const v = ctx.createBufferSource();
@@ -1632,7 +1673,9 @@ const renderLanesSpan = async (
     const sample = loaded[i];
     if (sample) play(ctx, st.bus, c, sample, Math.max(start, c.t0), w, true, sampled);
   });
+  if (signal?.aborted) return null;
   const rendered = await ctx.startRendering();
+  if (signal?.aborted) return null;
   if (!preroll) return rendered;
   const out = ctx.createBuffer(2, frames, rate);
   for (let c = 0; c < 2; c++)
@@ -1676,6 +1719,7 @@ export const audibleMixFingerprint = (): string | null => {
     drive: l.drive ?? 0,
     lufs: l.lufs ?? -14,
     voice: l.voice ?? true,
+    voiceGain: l.voiceGain ?? 0,
     narration: l.narration ?? "",
     reverb: l.reverb ?? null,
     spaces: l.spaces ?? null,
@@ -1747,10 +1791,11 @@ export const audibleMixFingerprint = (): string | null => {
 
 export const renderFilm = async (
   into: (ctx: OfflineAudioContext) => Promise<AudioNode>,
-  opts?: { shouldAbort?: () => boolean },
+  opts?: { shouldAbort?: () => boolean; signal?: AbortSignal },
 ): Promise<Lanes | null> => {
+  const aborted = () => Boolean(opts?.signal?.aborted || opts?.shouldAbort?.());
   const l = liveSource()?.lanes();
-  if (!isLiveOn() || !l || opts?.shouldAbort?.()) return null;
+  if (!isLiveOn() || !l || aborted()) return null;
   const duration = DURATION;
   const hadRaw = new Set(ready.keys());
   const hadProcessed = decodedProcessedKeys();
@@ -1758,18 +1803,24 @@ export const renderFilm = async (
   mixDecodedActive++;
   try {
     const { selected, buffers } = await resolveOfflineClips(l, duration, true);
-    if (opts?.shouldAbort?.()) return null;
+    if (aborted()) return null;
     const all = selected.filter((clip) => clip.t1 > 0);
     const [voice, loaded] = await Promise.all([mixBuffer(l), loadOfflineClips(all, buffers)]);
-    if (opts?.shouldAbort?.() || loaded.some((s) => !s)) return null;
+    if (aborted() || loaded.some((s) => !s)) return null;
     const rate = 48000,
       ctx = new OfflineAudioContext(1, Math.ceil(duration * rate), rate),
       st = stage(ctx, await into(ctx));
     st.drive.gain.value = 10 ** (Number(l.drive ?? 0) / 20);
     await Promise.all([st.ready, preloadReverbIrs(customClipIrs(all), ctx)]);
-    if (opts?.shouldAbort?.()) return null;
-    const sampled = await sampleNamedTargets(all, 0, duration);
-    if (opts?.shouldAbort?.()) return null;
+    if (aborted()) return null;
+    let sampled: SceneTargetSampler | undefined;
+    try {
+      sampled = await sampleNamedTargets(all, 0, duration, opts?.signal);
+    } catch (err) {
+      if (aborted() || (err instanceof DOMException && err.name === "AbortError")) return null;
+      throw err;
+    }
+    if (aborted()) return null;
     if (voice) {
       const v = ctx.createBufferSource();
       v.buffer = voice;
@@ -1786,7 +1837,9 @@ export const renderFilm = async (
       const s = loaded[i];
       if (s) play(ctx, st.bus, c, s, Math.max(0, c.t0), w, true, sampled);
     });
+    if (aborted()) return null;
     await ctx.startRendering();
+    if (aborted()) return null;
     return l;
   } finally {
     mixDecodedActive--;
@@ -1803,35 +1856,45 @@ export const renderAudioSpan = async (
   to: number,
   signal?: AbortSignal,
 ): Promise<AudioBuffer | null> => {
+  if (signal?.aborted) return null;
   const dur = Math.max(0, to - from);
   if (dur <= 1e-3) return null;
   const frames = Math.max(1, Math.round(dur * SPAN_SAMPLE_RATE)),
     l = liveSource()?.lanes();
+  const hadRaw = new Set(ready.keys());
+  const hadProcessed = decodedProcessedKeys();
+  const hadMix = mixDecoded !== null;
   mixDecodedActive++;
-  let voice: AudioBuffer | null = null;
   try {
-    voice = await mixBuffer(isLiveOn() ? l : null);
+    const voice = await mixBuffer(isLiveOn() ? l : null);
+    if (signal?.aborted) return null;
+    if (isLiveOn() && l) {
+      const rendered = await renderLanesSpan(l, from, to, frames, voice, signal);
+      if (signal?.aborted) return null;
+      if (rendered) return rendered;
+    }
+    if (!voice || signal?.aborted) return null;
+    const startSample = Math.max(0, Math.floor(from * voice.sampleRate)),
+      sampleCount = Math.max(1, Math.round(dur * voice.sampleRate)),
+      out = new AudioBuffer({
+        numberOfChannels: 2,
+        length: sampleCount,
+        sampleRate: voice.sampleRate,
+      }),
+      chCount = Math.min(2, voice.numberOfChannels);
+    for (let ch = 0; ch < 2; ch++) {
+      const src = voice.getChannelData(Math.min(ch, chCount - 1));
+      const dst = out.getChannelData(ch);
+      const available = Math.min(sampleCount, Math.max(0, src.length - startSample));
+      if (available > 0) dst.set(src.subarray(startSample, startSample + available));
+    }
+    return out;
   } finally {
     mixDecodedActive--;
+    for (const key of ready.keys()) {
+      if (!hadRaw.has(key) && !plannedSounds.has(key)) deleteReady(key);
+    }
+    releaseTemporaryProcessed(hadProcessed);
+    if (!hadMix && !mixDecodedActive) dropMixDecoded();
   }
-  if (isLiveOn() && l) {
-    const rendered = await renderLanesSpan(l, from, to, frames, voice, signal);
-    if (rendered) return rendered;
-  }
-  if (!voice) return null;
-  const startSample = Math.max(0, Math.floor(from * voice.sampleRate)),
-    sampleCount = Math.max(1, Math.round(dur * voice.sampleRate)),
-    out = new AudioBuffer({
-      numberOfChannels: 2,
-      length: sampleCount,
-      sampleRate: voice.sampleRate,
-    }),
-    chCount = Math.min(2, voice.numberOfChannels);
-  for (let ch = 0; ch < 2; ch++) {
-    const src = voice.getChannelData(Math.min(ch, chCount - 1));
-    const dst = out.getChannelData(ch);
-    const available = Math.min(sampleCount, Math.max(0, src.length - startSample));
-    if (available > 0) dst.set(src.subarray(startSample, startSample + available));
-  }
-  return out;
 };

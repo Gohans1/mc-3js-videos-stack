@@ -1,5 +1,6 @@
 import { clampFov, fovOf, MAX_FOV, MIN_FOV } from "film-kit/lens";
 import type { FocusTargetSpec } from "film-stage/camera";
+import { createFlight } from "film-stage/flight";
 import type { FreeCam } from "film/scene";
 import * as THREE from "three";
 
@@ -17,7 +18,6 @@ import { get, say, set, setPref } from "../core/store";
 import { cameraSurfaces, EYE_HEIGHT, floorAt, walkPosition } from "./camera-collision";
 import { setCompareVideoMode } from "./compare-video";
 import { cameraForInput, liveFilmPose, liveFreeCamera, setCameraMode } from "./film-camera";
-import { createFlight } from "./flight";
 import type { FreeTouched } from "./slice";
 
 export { applyFreeToKeyframe };

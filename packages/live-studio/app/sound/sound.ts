@@ -271,6 +271,7 @@ const changed = (_previous?: unknown, isPreview = false) => {
   const previous = lanes;
   lanes = doc.data;
   rebuildClipUseCounts();
+  if (peaks.size > MAX_PEAKS_CACHE) evictPeaksCache();
   const selected = get().clips;
   const clips = selected.flatMap((ref) => {
     const list = lanes?.[ref.list];
@@ -1611,7 +1612,32 @@ export const clearClipAlternatives = (c: ClipRef) =>
     delete x.try;
   });
 
-const peaks = new Map<string, { value: Peaks | null; pending: Promise<Peaks | null> }>();
+type PeakCacheEntry = { value: Peaks | null; pending: Promise<Peaks | null> };
+export const MAX_PEAKS_CACHE = 512;
+const peaks = new Map<string, PeakCacheEntry>();
+const pinnedPeakNames = (): Set<string> => {
+  const pinned = new Set<string>();
+  if (lanes) {
+    for (const b of lanes.beds) pinned.add(b.name);
+    for (const s of lanes.sfx) pinned.add(s.name);
+    if (lanes.narration) pinned.add(lanes.narration);
+  }
+  return pinned;
+};
+const evictPeaksCache = (keepName?: string) => {
+  if (peaks.size <= MAX_PEAKS_CACHE) return;
+  const pinned = pinnedPeakNames();
+  if (keepName) pinned.add(keepName);
+  for (const key of peaks.keys()) {
+    if (peaks.size <= MAX_PEAKS_CACHE) break;
+    if (pinned.has(key)) continue;
+    peaks.delete(key);
+  }
+};
+const touchPeakEntry = (name: string, entry: PeakCacheEntry) => {
+  peaks.delete(name);
+  peaks.set(name, entry);
+};
 type PeakRequest = {
   name: string;
   pending: Promise<Peaks | null>;
@@ -1697,19 +1723,22 @@ export const invalidateSoundCaches = () => {
 };
 
 const peakEntry = (name: string) => {
-  let entry = peaks.get(name);
-  if (!entry) {
-    let resolve!: (value: Peaks | null) => void;
-    const pending = new Promise<Peaks | null>((r) => {
-      resolve = r;
-    });
-    entry = { value: null, pending };
-    peaks.set(name, entry);
-    peakQueue.push({ name, pending, resolve });
-    if (!peakFlushQueued) {
-      peakFlushQueued = true;
-      queueMicrotask(flushPeakQueue);
-    }
+  const existing = peaks.get(name);
+  if (existing) {
+    touchPeakEntry(name, existing);
+    return existing;
+  }
+  let resolve!: (value: Peaks | null) => void;
+  const pending = new Promise<Peaks | null>((r) => {
+    resolve = r;
+  });
+  const entry: PeakCacheEntry = { value: null, pending };
+  peaks.set(name, entry);
+  evictPeaksCache(name);
+  peakQueue.push({ name, pending, resolve });
+  if (!peakFlushQueued) {
+    peakFlushQueued = true;
+    queueMicrotask(flushPeakQueue);
   }
   return entry;
 };

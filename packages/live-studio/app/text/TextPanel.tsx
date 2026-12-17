@@ -373,8 +373,9 @@ function Basic({ it, raw, one }: { it: TextItem; raw: TextItem; one: boolean }) 
         </FieldRow>
         {activePreset && (
           <p className="text-muted-foreground text-xs leading-snug">
-            Typography, color, outline and shadow are locked by the {activePreset.title} preset.
-            Switch Preset to None only for non-subtitle titles or labels.
+            Typography, color, outline, shadow and punctuation stripping are locked by the{" "}
+            {activePreset.title} preset. Switch Preset to None only for non-subtitle titles or
+            labels.
           </p>
         )}
         {!activePreset && (

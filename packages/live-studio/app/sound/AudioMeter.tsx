@@ -58,7 +58,9 @@ export function AudioMeter() {
 
   useEffect(() => {
     if (!on) return;
-    void startMeter();
+    void startMeter().catch((err) => {
+      console.warn("The meter couldn't start", err);
+    });
     const C = {
       ok: tone("ok"),
       warn: tone("warn"),

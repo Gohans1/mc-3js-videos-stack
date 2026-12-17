@@ -436,6 +436,8 @@ export const StudioConfig = z.looseObject({
   template: z.enum(["film", "real-film"]).optional(),
   preload: z.array(z.string().min(1)).optional(),
   ratio: z.enum(RATIOS as unknown as [string, ...string[]]).optional(),
+  renderFps: z.union([z.literal(30), z.literal(60)]).optional(),
+  renderRes: z.union([z.literal(1080), z.literal(1440), z.literal(2160)]).optional(),
   soundSources: z.record(z.string().regex(/^\w[\w.-]*$/), z.string().min(1)).optional(),
   requiredKeyRows: z.record(z.string(), z.array(z.array(z.string()))).optional(),
   soundTimeline: filePath,
@@ -652,7 +654,7 @@ export const SoundTimeline = z
     beds: z.array(Bed),
     sfx: z.array(Shot1),
     tracks: z.array(Track).optional(),
-    narration: name.optional(),
+    narration: name.nullish(),
     voice: z.boolean().optional(),
     voiceGain: dB.optional(),
     lufs: dB.optional(),
@@ -1249,6 +1251,7 @@ const TextStyleFields = {
   shadow: TextShadow.optional(),
   safeArea: TextSafeArea.optional(),
   seamlessGap: z.number().nonnegative().optional(),
+  stripPunctuation: z.boolean().optional(),
   in: TextFx.optional(),
   out: TextFx.optional(),
   read: z.boolean().optional(),
@@ -1303,7 +1306,7 @@ const TextItem = z
   });
 export const TextTimeline = z
   .looseObject({
-    preset: TextPresetId.optional(),
+    preset: TextPresetId.nullish(),
     defaults: z.looseObject(TextStyleFields).optional(),
     items: z.array(TextItem),
     tracks: z
@@ -1333,9 +1336,13 @@ export const TextTimeline = z
       }
     }
     doc.items.forEach((it, i) => {
-      const noPreset = it.preset === null;
+      const noPreset = it.preset === null || doc.preset === null;
       const activePreset =
-        typeof it.preset === "string" ? it.preset : noPreset ? undefined : doc.preset;
+        typeof it.preset === "string"
+          ? it.preset
+          : noPreset
+            ? undefined
+            : (doc.preset ?? undefined);
       const effKind = it.kind ?? (activePreset ? "text" : doc.defaults?.kind);
       if (!effKind) {
         ctx.addIssue({

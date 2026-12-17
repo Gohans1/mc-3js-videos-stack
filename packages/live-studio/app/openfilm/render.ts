@@ -47,6 +47,7 @@ export function withOpenFilm(
   timeline = currentTimeline ?? timeline;
   const renderer = draw.tools?.renderer;
   let layers: ReturnType<typeof makeOpenFilmLayers> | undefined;
+  let disposed = false;
   const asyncDraw = draw as Draw & {
     prepareFrame?: (t: number) => Promise<void>;
     renderFrame?: (t: number) => void | Promise<void>;
@@ -55,29 +56,39 @@ export function withOpenFilm(
     asyncDraw.renderFrame?.bind(draw) ??
     ((t: number, options?: FrameOptions) => Promise.resolve(draw(t, options)));
   const changed = (data: OpenFilmTimeline) => {
+    if (disposed) return;
     timeline = data;
   };
   timelineListeners.add(changed);
   let queue = Promise.resolve();
   return Object.assign(draw, {
-    inspectOpenFilm: () => layers?.inspect() ?? [],
+    inspectOpenFilm: () => (disposed ? [] : (layers?.inspect() ?? [])),
     renderFrame(t: number, options?: FrameOptions) {
+      if (disposed) return Promise.resolve();
       const render = async () => {
+        if (disposed) return;
         if (hasTransitions()) {
           if (!recipes.length) {
             recipes = await loadOpenFilmCatalog();
+            if (disposed) return;
             registerOpenFilm(recipes);
           }
           if (asyncDraw.needsPreparation?.(t) ?? true) {
             await drawFrame(t, options);
+            if (disposed) return;
             await asyncDraw.prepareFrame?.(t);
+            if (disposed) return;
           }
         }
         await drawFrame(t, options);
+        if (disposed) return;
         if (timeline.items.length) {
           if (!renderer)
             throw new Error("OpenFilm requires draw.tools.renderer (Three.js WebGLRenderer)");
-          if (!recipes.length) recipes = await loadOpenFilmCatalog();
+          if (!recipes.length) {
+            recipes = await loadOpenFilmCatalog();
+            if (disposed) return;
+          }
           layers ??= makeOpenFilmLayers(
             renderer,
             recipes.flatMap((r) => [
@@ -85,9 +96,17 @@ export function withOpenFilm(
               ...((r as OpenFilmRecipe & { children?: OpenFilmRecipe[] }).children ?? []),
             ]),
           );
-          await layers.render(timeline.items, t, (item) =>
-            overlayTime(clockForTimeline("openfilm"), t, item as OverlayItem),
-          );
+          const activeLayers = layers;
+          try {
+            await activeLayers.render(timeline.items, t, (item) =>
+              overlayTime(clockForTimeline("openfilm"), t, item as OverlayItem),
+            );
+          } finally {
+            if (disposed) {
+              activeLayers.dispose();
+              if (layers === activeLayers) layers = undefined;
+            }
+          }
         } else if (layers) {
           layers.dispose();
           layers = undefined;
@@ -98,8 +117,10 @@ export function withOpenFilm(
       return next;
     },
     disposeOpenFilm() {
+      disposed = true;
       timelineListeners.delete(changed);
       layers?.dispose();
+      layers = undefined;
     },
   });
 }

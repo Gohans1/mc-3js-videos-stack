@@ -1,0 +1,2022 @@
+{
+  "version": 1,
+  "count": 111,
+  "setsCount": 14,
+  "propsCount": 97,
+  "categories": [
+    {
+      "id": "sets",
+      "label": "Sets",
+      "shortLabel": "Sets",
+      "order": 0,
+      "scale": "set"
+    },
+    {
+      "id": "office",
+      "label": "Office",
+      "shortLabel": "Office",
+      "order": 1,
+      "scale": "prop"
+    },
+    {
+      "id": "home",
+      "label": "Home",
+      "shortLabel": "Home",
+      "order": 2,
+      "scale": "prop"
+    },
+    {
+      "id": "food",
+      "label": "Food",
+      "shortLabel": "Food",
+      "order": 3,
+      "scale": "prop"
+    },
+    {
+      "id": "tech",
+      "label": "Tech",
+      "shortLabel": "Tech",
+      "order": 4,
+      "scale": "prop"
+    },
+    {
+      "id": "street",
+      "label": "Street & Site",
+      "shortLabel": "Street",
+      "order": 5,
+      "scale": "prop"
+    },
+    {
+      "id": "docs",
+      "label": "Documents",
+      "shortLabel": "Docs",
+      "order": 6,
+      "scale": "prop"
+    },
+    {
+      "id": "hardware",
+      "label": "Hardware",
+      "shortLabel": "Hardware",
+      "order": 7,
+      "scale": "prop"
+    },
+    {
+      "id": "cloth",
+      "label": "Cloth",
+      "shortLabel": "Cloth",
+      "order": 8,
+      "scale": "prop"
+    },
+    {
+      "id": "outdoor",
+      "label": "Outdoor",
+      "shortLabel": "Outdoor",
+      "order": 9,
+      "scale": "prop"
+    },
+    {
+      "id": "urban",
+      "label": "Urban",
+      "shortLabel": "Urban",
+      "order": 10,
+      "scale": "prop"
+    }
+  ],
+  "assets": [
+    {
+      "id": "set-executive-office",
+      "label": "Executive Office",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/executive-office",
+      "factory": "createExecutiveOfficeSet",
+      "argsLiteral": "{ width: 8.6, depth: 6.6, height: 2.8, daylight: 0.45, hallStub: false }",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "includedItemIds": [
+        "office-executive-desk",
+        "office-executive-chair",
+        "office-lounge-sofa",
+        "office-bookcase",
+        "office-filing-cabinet",
+        "office-safe",
+        "office-desk-lamp",
+        "office-service-bell",
+        "office-trophy",
+        "office-whiteboard",
+        "tech-desk-phone",
+        "home-coffee-table",
+        "home-wall-clock",
+        "home-potted-plant",
+        "docs-money-stack"
+      ],
+      "tags": [
+        "interior",
+        "office",
+        "diorama",
+        "corporate"
+      ],
+      "importSnippet": "import { createExecutiveOfficeSet } from \"film-props/sets/executive-office\";\nconst item = createExecutiveOfficeSet({ width: 8.6, depth: 6.6, height: 2.8, daylight: 0.45, hallStub: false });"
+    },
+    {
+      "id": "set-police-station",
+      "label": "Police Station",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/police-station",
+      "factory": "createPoliceStationSet",
+      "argsLiteral": "{ width: 12.0, depth: 10.5, height: 3.1, storeys: 1, deskRows: 2, deskCols: 3, exterior: true, daylight: 0.6 }",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "includedItemIds": [
+        "office-reception-counter",
+        "office-executive-chair",
+        "office-ticket-machine",
+        "office-water-cooler",
+        "office-whiteboard",
+        "tech-monitor",
+        "tech-keyboard-mouse",
+        "tech-desk-phone",
+        "tech-wall-tv",
+        "street-notice-board",
+        "street-monument-sign",
+        "street-a-frame-sign",
+        "cloth-mast-flag",
+        "home-wall-clock",
+        "home-potted-plant"
+      ],
+      "tags": [
+        "interior",
+        "civic",
+        "precinct",
+        "diorama"
+      ],
+      "importSnippet": "import { createPoliceStationSet } from \"film-props/sets/police-station\";\nconst item = createPoliceStationSet({ width: 12.0, depth: 10.5, height: 3.1, storeys: 1, deskRows: 2, deskCols: 3, exterior: true, daylight: 0.6 });"
+    },
+    {
+      "id": "set-tenement-corridor",
+      "label": "Tenement Corridor",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/tenement-corridor",
+      "factory": "createTenementCorridorSet",
+      "argsLiteral": "{ roomsPerSide: 3, style: \"tatami\", doorwayStyle: \"mixed\" }",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "includedItemIds": [
+        "home-futon",
+        "home-sliding-door",
+        "home-fire-extinguisher",
+        "tech-crt-tv",
+        "food-cup-noodle",
+        "cloth-curtains"
+      ],
+      "tags": [
+        "interior",
+        "hallway",
+        "tatami",
+        "diorama"
+      ],
+      "importSnippet": "import { createTenementCorridorSet } from \"film-props/sets/tenement-corridor\";\nconst item = createTenementCorridorSet({ roomsPerSide: 3, style: \"tatami\", doorwayStyle: \"mixed\" });"
+    },
+    {
+      "id": "set-apartment-room",
+      "label": "Apartment Room",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/apartment-room",
+      "factory": "createApartmentRoomSet",
+      "argsLiteral": "{ style: \"tatami\", width: 3.6, depth: 3.2, height: 2.45, studyDesk: true, hallStub: false, paperBurst: true }",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "includedItemIds": [
+        "home-kotatsu",
+        "home-study-desk",
+        "home-coffee-table",
+        "home-sliding-door",
+        "home-wall-clock",
+        "home-potted-plant",
+        "office-bookcase",
+        "cloth-curtains",
+        "docs-document-sheet"
+      ],
+      "tags": [
+        "interior",
+        "apartment",
+        "tatami",
+        "diorama"
+      ],
+      "importSnippet": "import { createApartmentRoomSet } from \"film-props/sets/apartment-room\";\nconst item = createApartmentRoomSet({ style: \"tatami\", width: 3.6, depth: 3.2, height: 2.45, studyDesk: true, hallStub: false, paperBurst: true });"
+    },
+    {
+      "id": "set-construction-site",
+      "label": "Construction Site",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/construction-site",
+      "factory": "createConstructionSiteSet",
+      "argsLiteral": "{ width: 16, depth: 16, scaffoldLifts: 3, includeShell: true, framingBay: true }",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "street-scaffolding-bay",
+        "street-barricade",
+        "street-traffic-cone",
+        "construction-site-office",
+        "construction-cement-stack",
+        "construction-work-lamp"
+      ],
+      "tags": [
+        "exterior",
+        "construction",
+        "industrial",
+        "yard"
+      ],
+      "importSnippet": "import { createConstructionSiteSet } from \"film-props/sets/construction-site\";\nconst item = createConstructionSiteSet({ width: 16, depth: 16, scaffoldLifts: 3, includeShell: true, framingBay: true });"
+    },
+    {
+      "id": "set-farm",
+      "label": "Farm Stay",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/farm",
+      "factory": "createFarmSet",
+      "argsLiteral": "{ sheepCount: 22, crops: true, seed: 11 }",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "farm-gambrel-barn",
+        "farm-paddock-fence",
+        "farm-sheep-flock",
+        "farm-hay-feeder",
+        "farm-water-bucket",
+        "farm-crop-rows"
+      ],
+      "tags": [
+        "exterior",
+        "farm",
+        "barn",
+        "sheep",
+        "pasture"
+      ],
+      "importSnippet": "import { createFarmSet } from \"film-props/sets/farm\";\nconst item = createFarmSet({ sheepCount: 22, crops: true, seed: 11 });"
+    },
+    {
+      "id": "set-park",
+      "label": "City Park",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/park",
+      "factory": "createParkSet",
+      "argsLiteral": "{ width: 32, depth: 32, treeCount: 14, benchCount: 3, lampCount: 4, perimeterBuildings: true, grassField: false }",
+      "hasAnimation": false,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "street-park-bench",
+        "street-lamp",
+        "urban-photo-building"
+      ],
+      "tags": [
+        "exterior",
+        "park",
+        "trees",
+        "urban"
+      ],
+      "importSnippet": "import { createParkSet } from \"film-props/sets/park\";\nconst item = createParkSet({ width: 32, depth: 32, treeCount: 14, benchCount: 3, lampCount: 4, perimeterBuildings: true, grassField: false });"
+    },
+    {
+      "id": "set-savanna-enclosure",
+      "label": "Savanna Enclosure",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/savanna-enclosure",
+      "factory": "createSavannaEnclosureSet",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "outdoor-enclosure-bin",
+        "outdoor-raw-steak",
+        "outdoor-felled-log"
+      ],
+      "tags": [
+        "exterior",
+        "savanna",
+        "enclosure",
+        "wildlife"
+      ],
+      "importSnippet": "import { createSavannaEnclosureSet } from \"film-props/sets/savanna-enclosure\";\nconst item = createSavannaEnclosureSet();"
+    },
+    {
+      "id": "set-savanna-plains",
+      "label": "Savanna Plains",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/savanna-plains",
+      "factory": "createSavannaPlainsSet",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "outdoor-kicked-dust"
+      ],
+      "tags": [
+        "exterior",
+        "savanna",
+        "plains",
+        "grassland"
+      ],
+      "importSnippet": "import { createSavannaPlainsSet } from \"film-props/sets/savanna-plains\";\nconst item = createSavannaPlainsSet();"
+    },
+    {
+      "id": "set-living-room-home",
+      "label": "Living Room Home",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/living-room-home",
+      "factory": "createLivingRoomHomeSet",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "home-coffee-table",
+        "home-round-table",
+        "home-table-lamp",
+        "home-floor-lamp",
+        "home-terracotta-jar",
+        "home-roller-blinds",
+        "home-framed-painting",
+        "home-framed-photo",
+        "home-window-bookcase",
+        "home-floating-hearts",
+        "home-house-exterior",
+        "home-potted-plant"
+      ],
+      "tags": [
+        "interior",
+        "home",
+        "living-room",
+        "diorama"
+      ],
+      "importSnippet": "import { createLivingRoomHomeSet } from \"film-props/sets/living-room-home\";\nconst item = createLivingRoomHomeSet();"
+    },
+    {
+      "id": "set-forest-clearing",
+      "label": "Forest Clearing",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/forest-clearing",
+      "factory": "createForestClearingSet",
+      "argsLiteral": "{ camp: true }",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "outdoor-campfire",
+        "outdoor-hide-hut",
+        "outdoor-drying-rack",
+        "outdoor-felled-log",
+        "outdoor-flying-saucer"
+      ],
+      "tags": [
+        "exterior",
+        "forest",
+        "camp",
+        "clearing"
+      ],
+      "importSnippet": "import { createForestClearingSet } from \"film-props/sets/forest-clearing\";\nconst item = createForestClearingSet({ camp: true });"
+    },
+    {
+      "id": "set-tropical-beach",
+      "label": "Tropical Beach",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/tropical-beach",
+      "factory": "createTropicalBeachSet",
+      "argsLiteral": "{ voyage: true, voyageStage: \"all\" }",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "outdoor-shore-finds",
+        "outdoor-voyage-islet",
+        "outdoor-flotsam-patch",
+        "outdoor-felled-log"
+      ],
+      "tags": [
+        "exterior",
+        "beach",
+        "ocean",
+        "tropical",
+        "voyage"
+      ],
+      "importSnippet": "import { createTropicalBeachSet } from \"film-props/sets/tropical-beach\";\nconst item = createTropicalBeachSet({ voyage: true, voyageStage: \"all\" });"
+    },
+    {
+      "id": "set-mangrove-river",
+      "label": "Mangrove River",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/mangrove-river",
+      "factory": "createMangroveRiverSet",
+      "argsLiteral": "{ deadTrunk: true }",
+      "hasAnimation": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "outdoor-mangrove-litter",
+        "outdoor-swamp-log"
+      ],
+      "tags": [
+        "exterior",
+        "swamp",
+        "mangrove",
+        "river",
+        "wetlands"
+      ],
+      "importSnippet": "import { createMangroveRiverSet } from \"film-props/sets/mangrove-river\";\nconst item = createMangroveRiverSet({ deadTrunk: true });"
+    },
+    {
+      "id": "set-science-lab",
+      "label": "Science Lab",
+      "scale": "set",
+      "category": "sets",
+      "subpath": "sets/science-lab",
+      "factory": "createScienceLabSet",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "supportsCutaway": true,
+      "hideStudioFloor": true,
+      "includedItemIds": [
+        "lab-glassware-cluster",
+        "tech-wall-tv",
+        "home-wall-clock"
+      ],
+      "tags": [
+        "interior",
+        "laboratory",
+        "chemistry",
+        "diorama"
+      ],
+      "importSnippet": "import { createScienceLabSet } from \"film-props/sets/science-lab\";\nconst item = createScienceLabSet();"
+    },
+    {
+      "id": "office-executive-desk",
+      "label": "Executive Desk",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createExecutiveDesk",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "desk",
+        "walnut"
+      ],
+      "importSnippet": "import { createExecutiveDesk } from \"film-props/office\";\nconst item = createExecutiveDesk();"
+    },
+    {
+      "id": "office-executive-chair",
+      "label": "Executive Chair",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createExecutiveChair",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "seating",
+        "swivel"
+      ],
+      "importSnippet": "import { createExecutiveChair } from \"film-props/office\";\nconst item = createExecutiveChair();"
+    },
+    {
+      "id": "office-lounge-sofa",
+      "label": "Lounge Sofa",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createLoungeSofa",
+      "argsLiteral": "{ seats: 3, material: \"leather\" }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "sofa",
+        "leather"
+      ],
+      "importSnippet": "import { createLoungeSofa } from \"film-props/office\";\nconst item = createLoungeSofa({ seats: 3, material: \"leather\" });"
+    },
+    {
+      "id": "office-bookcase",
+      "label": "Bookcase",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createBookcase",
+      "argsLiteral": "{ filled: true }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "shelf",
+        "books"
+      ],
+      "importSnippet": "import { createBookcase } from \"film-props/office\";\nconst item = createBookcase({ filled: true });"
+    },
+    {
+      "id": "office-filing-cabinet",
+      "label": "Filing Cabinet",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createFilingCabinet",
+      "argsLiteral": "{ drawers: 3 }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "storage",
+        "steel"
+      ],
+      "importSnippet": "import { createFilingCabinet } from \"film-props/office\";\nconst item = createFilingCabinet({ drawers: 3 });"
+    },
+    {
+      "id": "office-safe",
+      "label": "Office Safe",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createOfficeSafe",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "security",
+        "vault",
+        "steel"
+      ],
+      "importSnippet": "import { createOfficeSafe } from \"film-props/office\";\nconst item = createOfficeSafe();"
+    },
+    {
+      "id": "office-desk-lamp",
+      "label": "Desk Lamp",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createDeskLamp",
+      "argsLiteral": "{ on: true }",
+      "hasAnimation": false,
+      "tags": [
+        "lighting",
+        "desk",
+        "brass"
+      ],
+      "importSnippet": "import { createDeskLamp } from \"film-props/office\";\nconst item = createDeskLamp({ on: true });"
+    },
+    {
+      "id": "office-service-bell",
+      "label": "Service Bell",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createServiceBell",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "desk",
+        "brass",
+        "animated"
+      ],
+      "importSnippet": "import { createServiceBell } from \"film-props/office\";\nconst item = createServiceBell();"
+    },
+    {
+      "id": "office-trophy",
+      "label": "Award Trophy",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createTrophy",
+      "argsLiteral": "{ plaqueText: \"AWARD 01\" }",
+      "hasAnimation": false,
+      "tags": [
+        "decor",
+        "metal",
+        "award"
+      ],
+      "importSnippet": "import { createTrophy } from \"film-props/office\";\nconst item = createTrophy({ plaqueText: \"AWARD 01\" });"
+    },
+    {
+      "id": "office-whiteboard",
+      "label": "Operations Whiteboard",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createWhiteboard",
+      "argsLiteral": "1.4, 0.85, { title: \"OPERATIONS BOARD\" }",
+      "hasAnimation": false,
+      "tags": [
+        "board",
+        "wall",
+        "briefing"
+      ],
+      "importSnippet": "import { createWhiteboard } from \"film-props/office\";\nconst item = createWhiteboard(1.4, 0.85, { title: \"OPERATIONS BOARD\" });"
+    },
+    {
+      "id": "office-reception-counter",
+      "label": "Reception Counter",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createReceptionCounter",
+      "argsLiteral": "{ width: 3.6, bays: 2, bayLabels: [\"RECEPTION\", \"INQUIRIES\"], overheadSigns: false }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "lobby",
+        "counter"
+      ],
+      "importSnippet": "import { createReceptionCounter } from \"film-props/office\";\nconst item = createReceptionCounter({ width: 3.6, bays: 2, bayLabels: [\"RECEPTION\", \"INQUIRIES\"], overheadSigns: false });"
+    },
+    {
+      "id": "office-ticket-machine",
+      "label": "Ticket Machine",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createTicketMachine",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "lobby",
+        "kiosk",
+        "queue"
+      ],
+      "importSnippet": "import { createTicketMachine } from \"film-props/office\";\nconst item = createTicketMachine();"
+    },
+    {
+      "id": "office-water-cooler",
+      "label": "Water Cooler",
+      "scale": "prop",
+      "category": "office",
+      "subpath": "office",
+      "factory": "createWaterCooler",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "appliance",
+        "lobby",
+        "office"
+      ],
+      "importSnippet": "import { createWaterCooler } from \"film-props/office\";\nconst item = createWaterCooler();"
+    },
+    {
+      "id": "home-kotatsu",
+      "label": "Kotatsu Table",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createKotatsu",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "japanese",
+        "table"
+      ],
+      "importSnippet": "import { createKotatsu } from \"film-props/home\";\nconst item = createKotatsu();"
+    },
+    {
+      "id": "home-futon",
+      "label": "Floor Futon",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFuton",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "bedding",
+        "japanese",
+        "fabric"
+      ],
+      "importSnippet": "import { createFuton } from \"film-props/home\";\nconst item = createFuton();"
+    },
+    {
+      "id": "home-study-desk",
+      "label": "Study Desk",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createStudyDesk",
+      "argsLiteral": "{ lampOn: true }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "desk",
+        "lamp"
+      ],
+      "importSnippet": "import { createStudyDesk } from \"film-props/home\";\nconst item = createStudyDesk({ lampOn: true });"
+    },
+    {
+      "id": "home-coffee-table",
+      "label": "Coffee Table",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createCoffeeTable",
+      "argsLiteral": "{ books: true }",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "table",
+        "living"
+      ],
+      "importSnippet": "import { createCoffeeTable } from \"film-props/home\";\nconst item = createCoffeeTable({ books: true });"
+    },
+    {
+      "id": "home-dining-booth",
+      "label": "Dining Booth",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createDiningBooth",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "dining",
+        "seating"
+      ],
+      "importSnippet": "import { createDiningBooth } from \"film-props/home\";\nconst item = createDiningBooth();"
+    },
+    {
+      "id": "home-sliding-door",
+      "label": "Fusuma Sliding Door",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createSlidingDoor",
+      "argsLiteral": "{ style: \"fusuma\", open: 0.35 }",
+      "hasAnimation": true,
+      "tags": [
+        "door",
+        "japanese",
+        "animated"
+      ],
+      "importSnippet": "import { createSlidingDoor } from \"film-props/home\";\nconst item = createSlidingDoor({ style: \"fusuma\", open: 0.35 });"
+    },
+    {
+      "id": "home-wall-clock",
+      "label": "Wall Clock",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createWallClock",
+      "argsLiteral": "{ radius: 0.2 }",
+      "hasAnimation": true,
+      "tags": [
+        "wall",
+        "clock",
+        "animated"
+      ],
+      "importSnippet": "import { createWallClock } from \"film-props/home\";\nconst item = createWallClock({ radius: 0.2 });"
+    },
+    {
+      "id": "home-potted-plant",
+      "label": "Potted Ficus Plant",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createPottedPlant",
+      "argsLiteral": "{ height: 1.35, style: \"ficus\" }",
+      "hasAnimation": false,
+      "tags": [
+        "decor",
+        "foliage",
+        "plant"
+      ],
+      "importSnippet": "import { createPottedPlant } from \"film-props/home\";\nconst item = createPottedPlant({ height: 1.35, style: \"ficus\" });"
+    },
+    {
+      "id": "home-fire-extinguisher",
+      "label": "Fire Extinguisher",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFireExtinguisher",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "safety",
+        "corridor",
+        "metal"
+      ],
+      "importSnippet": "import { createFireExtinguisher } from \"film-props/home\";\nconst item = createFireExtinguisher();"
+    },
+    {
+      "id": "home-kamidana",
+      "label": "Kamidana Shrine",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createKamidana",
+      "argsLiteral": "{ sakaki: true }",
+      "hasAnimation": false,
+      "tags": [
+        "japanese",
+        "wood",
+        "shrine"
+      ],
+      "importSnippet": "import { createKamidana } from \"film-props/home\";\nconst item = createKamidana({ sakaki: true });"
+    },
+    {
+      "id": "home-round-table",
+      "label": "Pedestal Round Table",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createRoundTable",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "table",
+        "wood"
+      ],
+      "importSnippet": "import { createRoundTable } from \"film-props/home\";\nconst item = createRoundTable();"
+    },
+    {
+      "id": "home-table-lamp",
+      "label": "Ceramic Table Lamp",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createTableLamp",
+      "argsLiteral": "{ on: true }",
+      "hasAnimation": false,
+      "tags": [
+        "lighting",
+        "lamp",
+        "ceramic"
+      ],
+      "importSnippet": "import { createTableLamp } from \"film-props/home\";\nconst item = createTableLamp({ on: true });"
+    },
+    {
+      "id": "home-floor-lamp",
+      "label": "Brass Floor Lamp",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFloorLamp",
+      "argsLiteral": "{ on: true }",
+      "hasAnimation": false,
+      "tags": [
+        "lighting",
+        "lamp",
+        "brass"
+      ],
+      "importSnippet": "import { createFloorLamp } from \"film-props/home\";\nconst item = createFloorLamp({ on: true });"
+    },
+    {
+      "id": "home-terracotta-jar",
+      "label": "Terracotta Jar",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createTerracottaJar",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "decor",
+        "ceramic",
+        "jar"
+      ],
+      "importSnippet": "import { createTerracottaJar } from \"film-props/home\";\nconst item = createTerracottaJar();"
+    },
+    {
+      "id": "home-roller-blinds",
+      "label": "Slubbed Roller Blinds",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createRollerBlinds",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "window",
+        "fabric",
+        "blinds"
+      ],
+      "importSnippet": "import { createRollerBlinds } from \"film-props/home\";\nconst item = createRollerBlinds();"
+    },
+    {
+      "id": "home-framed-painting",
+      "label": "Framed Landscape Painting",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFramedPainting",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "wall",
+        "art",
+        "frame"
+      ],
+      "importSnippet": "import { createFramedPainting } from \"film-props/home\";\nconst item = createFramedPainting();"
+    },
+    {
+      "id": "home-framed-photo",
+      "label": "Framed Savanna Photo",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFramedPhoto",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "wall",
+        "photo",
+        "frame"
+      ],
+      "importSnippet": "import { createFramedPhoto } from \"film-props/home\";\nconst item = createFramedPhoto();"
+    },
+    {
+      "id": "home-window-bookcase",
+      "label": "Window Low Bookcase",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createWindowBookcase",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "furniture",
+        "shelf",
+        "oak"
+      ],
+      "importSnippet": "import { createWindowBookcase } from \"film-props/home\";\nconst item = createWindowBookcase();"
+    },
+    {
+      "id": "home-floating-hearts",
+      "label": "Floating Hearts",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createFloatingHearts",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "vfx",
+        "hearts",
+        "animated"
+      ],
+      "importSnippet": "import { createFloatingHearts } from \"film-props/home\";\nconst item = createFloatingHearts();"
+    },
+    {
+      "id": "home-house-exterior",
+      "label": "House Exterior Shell",
+      "scale": "prop",
+      "category": "home",
+      "subpath": "home",
+      "factory": "createHouseExterior",
+      "argsLiteral": "{ includeGround: false, includeGrass: false, includeTrees: false, includeNeighbour: false }",
+      "hasAnimation": false,
+      "tags": [
+        "architecture",
+        "exterior",
+        "roof"
+      ],
+      "importSnippet": "import { createHouseExterior } from \"film-props/home\";\nconst item = createHouseExterior({ includeGround: false, includeGrass: false, includeTrees: false, includeNeighbour: false });"
+    },
+    {
+      "id": "food-chocolate-fountain",
+      "label": "Chocolate Fountain",
+      "scale": "prop",
+      "category": "food",
+      "subpath": "food",
+      "factory": "createChocolateFountain",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "banquet",
+        "dessert",
+        "steel"
+      ],
+      "importSnippet": "import { createChocolateFountain } from \"film-props/food\";\nconst item = createChocolateFountain();"
+    },
+    {
+      "id": "food-cup-noodle",
+      "label": "Cup Noodle",
+      "scale": "prop",
+      "category": "food",
+      "subpath": "food",
+      "factory": "createCupNoodle",
+      "argsLiteral": "{ lidOpen: true, sticks: true }",
+      "hasAnimation": false,
+      "tags": [
+        "snack",
+        "noodles",
+        "tabletop"
+      ],
+      "importSnippet": "import { createCupNoodle } from \"film-props/food\";\nconst item = createCupNoodle({ lidOpen: true, sticks: true });"
+    },
+    {
+      "id": "food-buffet-pan",
+      "label": "Buffet Chafing Pan",
+      "scale": "prop",
+      "category": "food",
+      "subpath": "food",
+      "factory": "createBuffetPan",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "banquet",
+        "catering",
+        "steel"
+      ],
+      "importSnippet": "import { createBuffetPan } from \"film-props/food\";\nconst item = createBuffetPan();"
+    },
+    {
+      "id": "food-tableware-spread",
+      "label": "Tableware Spread",
+      "scale": "prop",
+      "category": "food",
+      "subpath": "food",
+      "factory": "createTablewareSpread",
+      "argsLiteral": "{ includeGlass: true }",
+      "hasAnimation": false,
+      "tags": [
+        "dining",
+        "plates",
+        "glass"
+      ],
+      "importSnippet": "import { createTablewareSpread } from \"film-props/food\";\nconst item = createTablewareSpread({ includeGlass: true });"
+    },
+    {
+      "id": "food-egg-sandwich",
+      "label": "Egg Salad Sandwich",
+      "scale": "prop",
+      "category": "food",
+      "subpath": "food",
+      "factory": "createEggSandwich",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "snack",
+        "konbini",
+        "tabletop"
+      ],
+      "importSnippet": "import { createEggSandwich } from \"film-props/food\";\nconst item = createEggSandwich();"
+    },
+    {
+      "id": "tech-smartphone",
+      "label": "Smartphone",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createSmartphone",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "handheld",
+        "screen",
+        "animated"
+      ],
+      "importSnippet": "import { createSmartphone } from \"film-props/electronics\";\nconst item = createSmartphone();"
+    },
+    {
+      "id": "tech-monitor",
+      "label": "Desktop Monitor",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createMonitor",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "computer",
+        "screen",
+        "desk"
+      ],
+      "importSnippet": "import { createMonitor } from \"film-props/electronics\";\nconst item = createMonitor();"
+    },
+    {
+      "id": "tech-keyboard-mouse",
+      "label": "Keyboard & Mouse",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createKeyboardMouse",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "computer",
+        "desk",
+        "peripheral"
+      ],
+      "importSnippet": "import { createKeyboardMouse } from \"film-props/electronics\";\nconst item = createKeyboardMouse();"
+    },
+    {
+      "id": "tech-desk-phone",
+      "label": "Office Desk Phone",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createDeskPhone",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "office",
+        "phone",
+        "desk"
+      ],
+      "importSnippet": "import { createDeskPhone } from \"film-props/electronics\";\nconst item = createDeskPhone();"
+    },
+    {
+      "id": "tech-wall-tv",
+      "label": "Wall Broadcast TV",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createWallTV",
+      "argsLiteral": "{ headline: \"LIVE BROADCAST\", ticker: \"STUDIO FEED ACTIVE\" }",
+      "hasAnimation": false,
+      "tags": [
+        "display",
+        "broadcast",
+        "wall"
+      ],
+      "importSnippet": "import { createWallTV } from \"film-props/electronics\";\nconst item = createWallTV({ headline: \"LIVE BROADCAST\", ticker: \"STUDIO FEED ACTIVE\" });"
+    },
+    {
+      "id": "tech-crt-tv",
+      "label": "Retro CRT TV",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createCrtTv",
+      "argsLiteral": "{ antenna: true }",
+      "hasAnimation": false,
+      "tags": [
+        "retro",
+        "television",
+        "screen"
+      ],
+      "importSnippet": "import { createCrtTv } from \"film-props/electronics\";\nconst item = createCrtTv({ antenna: true });"
+    },
+    {
+      "id": "tech-flashlight",
+      "label": "Tactical Flashlight",
+      "scale": "prop",
+      "category": "tech",
+      "subpath": "electronics",
+      "factory": "createFlashlight",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "handheld",
+        "light",
+        "metal"
+      ],
+      "importSnippet": "import { createFlashlight } from \"film-props/electronics\";\nconst item = createFlashlight();"
+    },
+    {
+      "id": "street-traffic-signal",
+      "label": "Traffic Signal",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createTrafficSignal",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "road",
+        "signal",
+        "animated"
+      ],
+      "importSnippet": "import { createTrafficSignal } from \"film-props/street\";\nconst item = createTrafficSignal();"
+    },
+    {
+      "id": "street-park-bench",
+      "label": "Slatted Park Bench",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createSlattedParkBench",
+      "argsLiteral": "{ armrests: true }",
+      "hasAnimation": false,
+      "tags": [
+        "park",
+        "seating",
+        "wood"
+      ],
+      "importSnippet": "import { createSlattedParkBench } from \"film-props/street\";\nconst item = createSlattedParkBench({ armrests: true });"
+    },
+    {
+      "id": "street-lamp",
+      "label": "Street Lamp",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createStreetLamp",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "lighting",
+        "road",
+        "pole"
+      ],
+      "importSnippet": "import { createStreetLamp } from \"film-props/street\";\nconst item = createStreetLamp();"
+    },
+    {
+      "id": "street-scaffolding-bay",
+      "label": "Scaffolding Bay",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createScaffoldingBay",
+      "argsLiteral": "{ width: 3.6, lifts: 2, bannerText: \"SAFETY FIRST\", hazardPanel: true }",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "steel",
+        "site"
+      ],
+      "importSnippet": "import { createScaffoldingBay } from \"film-props/street\";\nconst item = createScaffoldingBay({ width: 3.6, lifts: 2, bannerText: \"SAFETY FIRST\", hazardPanel: true });"
+    },
+    {
+      "id": "street-neon-sign",
+      "label": "Neon Storefront Sign",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createNeonSign",
+      "argsLiteral": "\"OPEN 24H\", { color: \"#ff5c44\" }",
+      "hasAnimation": false,
+      "tags": [
+        "signage",
+        "neon",
+        "night"
+      ],
+      "importSnippet": "import { createNeonSign } from \"film-props/street\";\nconst item = createNeonSign(\"OPEN 24H\", { color: \"#ff5c44\" });"
+    },
+    {
+      "id": "street-barricade",
+      "label": "Hazard Barricade",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createBarricade",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "road",
+        "safety"
+      ],
+      "importSnippet": "import { createBarricade } from \"film-props/street\";\nconst item = createBarricade();"
+    },
+    {
+      "id": "street-traffic-cone",
+      "label": "Traffic Cone",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createTrafficCone",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "road",
+        "safety"
+      ],
+      "importSnippet": "import { createTrafficCone } from \"film-props/street\";\nconst item = createTrafficCone();"
+    },
+    {
+      "id": "street-notice-board",
+      "label": "Civic Notice Board",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createNoticeBoard",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "signage",
+        "civic",
+        "board"
+      ],
+      "importSnippet": "import { createNoticeBoard } from \"film-props/street\";\nconst item = createNoticeBoard();"
+    },
+    {
+      "id": "street-monument-sign",
+      "label": "Stone Monument Sign",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createMonumentSign",
+      "argsLiteral": "{ style: \"stone-pillar\", title: \"CIVIC PLAZA\" }",
+      "hasAnimation": false,
+      "tags": [
+        "signage",
+        "stone",
+        "civic"
+      ],
+      "importSnippet": "import { createMonumentSign } from \"film-props/street\";\nconst item = createMonumentSign({ style: \"stone-pillar\", title: \"CIVIC PLAZA\" });"
+    },
+    {
+      "id": "street-a-frame-sign",
+      "label": "A-Frame Sidewalk Sign",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "street",
+      "factory": "createAFrameSign",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "signage",
+        "sidewalk",
+        "board"
+      ],
+      "importSnippet": "import { createAFrameSign } from \"film-props/street\";\nconst item = createAFrameSign();"
+    },
+    {
+      "id": "construction-site-office",
+      "label": "Site Office Cabin",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "construction",
+      "factory": "createSiteOffice",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "prefab",
+        "site"
+      ],
+      "importSnippet": "import { createSiteOffice } from \"film-props/construction\";\nconst item = createSiteOffice();"
+    },
+    {
+      "id": "construction-cement-stack",
+      "label": "Cement Bag Pallet",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "construction",
+      "factory": "createCementBagStack",
+      "argsLiteral": "{ layers: 3 }",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "materials",
+        "pallet"
+      ],
+      "importSnippet": "import { createCementBagStack } from \"film-props/construction\";\nconst item = createCementBagStack({ layers: 3 });"
+    },
+    {
+      "id": "construction-work-lamp",
+      "label": "Tripod Work Lamp",
+      "scale": "prop",
+      "category": "street",
+      "subpath": "construction",
+      "factory": "createWorkLamp",
+      "argsLiteral": "{ on: true, light: false }",
+      "hasAnimation": false,
+      "tags": [
+        "construction",
+        "lighting",
+        "tripod"
+      ],
+      "importSnippet": "import { createWorkLamp } from \"film-props/construction\";\nconst item = createWorkLamp({ on: true, light: false });"
+    },
+    {
+      "id": "docs-open-book",
+      "label": "Open Case Book",
+      "scale": "prop",
+      "category": "docs",
+      "subpath": "documents",
+      "factory": "createOpenBook",
+      "argsLiteral": "{ highlightPhrase: \"evidence\" }",
+      "hasAnimation": true,
+      "tags": [
+        "paper",
+        "book",
+        "animated"
+      ],
+      "importSnippet": "import { createOpenBook } from \"film-props/documents\";\nconst item = createOpenBook({ highlightPhrase: \"evidence\" });"
+    },
+    {
+      "id": "docs-money-stack",
+      "label": "Banknote Stack",
+      "scale": "prop",
+      "category": "docs",
+      "subpath": "documents",
+      "factory": "createMoneyStack",
+      "argsLiteral": "{ count: 120 }",
+      "hasAnimation": false,
+      "tags": [
+        "cash",
+        "currency",
+        "paper"
+      ],
+      "importSnippet": "import { createMoneyStack } from \"film-props/documents\";\nconst item = createMoneyStack({ count: 120 });"
+    },
+    {
+      "id": "docs-cash-brick",
+      "label": "Banded Cash Brick",
+      "scale": "prop",
+      "category": "docs",
+      "subpath": "documents",
+      "factory": "createCashBrick",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "cash",
+        "currency",
+        "bundle"
+      ],
+      "importSnippet": "import { createCashBrick } from \"film-props/documents\";\nconst item = createCashBrick();"
+    },
+    {
+      "id": "docs-document-sheet",
+      "label": "Confidential Brief",
+      "scale": "prop",
+      "category": "docs",
+      "subpath": "documents",
+      "factory": "createDocumentSheet",
+      "argsLiteral": "{ header: \"CONFIDENTIAL\", title: \"CASE BRIEF 04\" }",
+      "hasAnimation": false,
+      "tags": [
+        "paper",
+        "report",
+        "office"
+      ],
+      "importSnippet": "import { createDocumentSheet } from \"film-props/documents\";\nconst item = createDocumentSheet({ header: \"CONFIDENTIAL\", title: \"CASE BRIEF 04\" });"
+    },
+    {
+      "id": "hw-dial-timer",
+      "label": "Mechanical Dial Timer",
+      "scale": "prop",
+      "category": "hardware",
+      "subpath": "hardware",
+      "factory": "createDialTimer",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "timer",
+        "dial",
+        "animated"
+      ],
+      "importSnippet": "import { createDialTimer } from \"film-props/hardware\";\nconst item = createDialTimer();"
+    },
+    {
+      "id": "hw-cookware",
+      "label": "Pressure Cookware",
+      "scale": "prop",
+      "category": "hardware",
+      "subpath": "hardware",
+      "factory": "createCookware",
+      "argsLiteral": "{ lid: true, valves: true }",
+      "hasAnimation": false,
+      "tags": [
+        "kitchen",
+        "metal",
+        "pot"
+      ],
+      "importSnippet": "import { createCookware } from \"film-props/hardware\";\nconst item = createCookware({ lid: true, valves: true });"
+    },
+    {
+      "id": "hw-shovel",
+      "label": "Steel Shovel",
+      "scale": "prop",
+      "category": "hardware",
+      "subpath": "hardware",
+      "factory": "createShovel",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "tool",
+        "outdoor",
+        "metal"
+      ],
+      "importSnippet": "import { createShovel } from \"film-props/hardware\";\nconst item = createShovel();"
+    },
+    {
+      "id": "lab-glassware-cluster",
+      "label": "Lab Glassware Cluster",
+      "scale": "prop",
+      "category": "hardware",
+      "subpath": "lab-glassware",
+      "factory": "createLabGlasswareCluster",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "lab",
+        "glassware",
+        "chemistry",
+        "bottles"
+      ],
+      "importSnippet": "import { createLabGlasswareCluster } from \"film-props/lab-glassware\";\nconst item = createLabGlasswareCluster();"
+    },
+    {
+      "id": "cloth-mast-flag",
+      "label": "Flagpole Mast",
+      "scale": "prop",
+      "category": "cloth",
+      "subpath": "cloth",
+      "factory": "createMastFlag",
+      "argsLiteral": "new THREE.Vector3(0, 0, 0), { poleHeight: 4.5 }",
+      "hasAnimation": true,
+      "tags": [
+        "flag",
+        "wind",
+        "animated"
+      ],
+      "importSnippet": "import * as THREE from \"three\";\nimport { createMastFlag } from \"film-props/cloth\";\nconst item = createMastFlag(new THREE.Vector3(0, 0, 0), { poleHeight: 4.5 });"
+    },
+    {
+      "id": "cloth-curtains",
+      "label": "Pleated Curtains",
+      "scale": "prop",
+      "category": "cloth",
+      "subpath": "cloth",
+      "factory": "createCurtains",
+      "argsLiteral": "1.8, 2.2, { pleats: 6 }",
+      "hasAnimation": true,
+      "tags": [
+        "fabric",
+        "window",
+        "animated"
+      ],
+      "importSnippet": "import { createCurtains } from \"film-props/cloth\";\nconst item = createCurtains(1.8, 2.2, { pleats: 6 });"
+    },
+    {
+      "id": "cloth-draped-tablecloth",
+      "label": "Draped Tablecloth",
+      "scale": "prop",
+      "category": "cloth",
+      "subpath": "cloth",
+      "factory": "createDrapedTablecloth",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "fabric",
+        "table",
+        "drape"
+      ],
+      "importSnippet": "import { createDrapedTablecloth } from \"film-props/cloth\";\nconst item = createDrapedTablecloth();"
+    },
+    {
+      "id": "outdoor-campfire",
+      "label": "Campfire & Sparks",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createCampfire",
+      "argsLiteral": "{ castShadow: false }",
+      "hasAnimation": true,
+      "tags": [
+        "fire",
+        "camp",
+        "animated"
+      ],
+      "importSnippet": "import { createCampfire } from \"film-props/outdoor-kit\";\nconst item = createCampfire({ castShadow: false });"
+    },
+    {
+      "id": "outdoor-camp-tent",
+      "label": "Ridge Camp Tent",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createCampTent",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "camp",
+        "shelter",
+        "canvas"
+      ],
+      "importSnippet": "import { createCampTent } from \"film-props/outdoor-kit\";\nconst item = createCampTent();"
+    },
+    {
+      "id": "outdoor-wooden-pier",
+      "label": "Covered Wooden Pier",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createWoodenPier",
+      "argsLiteral": "{ hasRoof: true }",
+      "hasAnimation": false,
+      "tags": [
+        "dock",
+        "wood",
+        "waterfront"
+      ],
+      "importSnippet": "import { createWoodenPier } from \"film-props/outdoor-kit\";\nconst item = createWoodenPier({ hasRoof: true });"
+    },
+    {
+      "id": "outdoor-hide-hut",
+      "label": "Timber Hide Hut",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createHideHut",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "shelter",
+        "wildlife",
+        "wood"
+      ],
+      "importSnippet": "import { createHideHut } from \"film-props/outdoor-kit\";\nconst item = createHideHut();"
+    },
+    {
+      "id": "outdoor-candles",
+      "label": "Flickering Candles",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createFlickeringCandles",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "flame",
+        "wax",
+        "animated"
+      ],
+      "importSnippet": "import { createFlickeringCandles } from \"film-props/outdoor-kit\";\nconst item = createFlickeringCandles();"
+    },
+    {
+      "id": "outdoor-drying-rack",
+      "label": "Hide Drying Rack",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createDryingRack",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "camp",
+        "leather",
+        "wood"
+      ],
+      "importSnippet": "import { createDryingRack } from \"film-props/outdoor-kit\";\nconst item = createDryingRack();"
+    },
+    {
+      "id": "outdoor-felled-log",
+      "label": "Felled Timber Log",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createFelledLog",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "camp",
+        "wood",
+        "seat"
+      ],
+      "importSnippet": "import { createFelledLog } from \"film-props/outdoor-kit\";\nconst item = createFelledLog();"
+    },
+    {
+      "id": "outdoor-kicked-dust",
+      "label": "Kicked Dust Plume",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createKickedDust",
+      "argsLiteral": "{ kicks: [{ at: [0, 0, 0], born: 0, way: [0, 0, 1] }] }",
+      "hasAnimation": true,
+      "tags": [
+        "vfx",
+        "dust",
+        "animated"
+      ],
+      "importSnippet": "import { createKickedDust } from \"film-props/outdoor-kit\";\nconst item = createKickedDust({ kicks: [{ at: [0, 0, 0], born: 0, way: [0, 0, 1] }] });"
+    },
+    {
+      "id": "outdoor-raw-steak",
+      "label": "Raw Steak Slab",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createRawSteak",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "food",
+        "meat",
+        "wildlife"
+      ],
+      "importSnippet": "import { createRawSteak } from \"film-props/outdoor-kit\";\nconst item = createRawSteak();"
+    },
+    {
+      "id": "outdoor-enclosure-bin",
+      "label": "Enclosure Feed Bin",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createEnclosureBin",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "enclosure",
+        "metal",
+        "bin"
+      ],
+      "importSnippet": "import { createEnclosureBin } from \"film-props/outdoor-kit\";\nconst item = createEnclosureBin();"
+    },
+    {
+      "id": "outdoor-flying-saucer",
+      "label": "Flying Saucer",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "outdoor-kit",
+      "factory": "createFlyingSaucer",
+      "argsLiteral": "{ visible: true }",
+      "hasAnimation": true,
+      "tags": [
+        "sci-fi",
+        "ufo",
+        "animated"
+      ],
+      "importSnippet": "import { createFlyingSaucer } from \"film-props/outdoor-kit\";\nconst item = createFlyingSaucer({ visible: true });"
+    },
+    {
+      "id": "outdoor-insect-swarm",
+      "label": "Insect Swarm",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "swarm",
+      "factory": "createInsectSwarm",
+      "argsLiteral": "{ count: 48, radius: 0.65 }",
+      "hasAnimation": true,
+      "tags": [
+        "swarm",
+        "nature",
+        "animated"
+      ],
+      "importSnippet": "import { createInsectSwarm } from \"film-props/swarm\";\nconst item = createInsectSwarm({ count: 48, radius: 0.65 });"
+    },
+    {
+      "id": "outdoor-shore-finds",
+      "label": "Shore Shells & Coconuts",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "coastal-kit",
+      "factory": "createShoreFinds",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "beach",
+        "shells",
+        "coral",
+        "coconuts"
+      ],
+      "importSnippet": "import { createShoreFinds } from \"film-props/coastal-kit\";\nconst item = createShoreFinds();"
+    },
+    {
+      "id": "outdoor-voyage-islet",
+      "label": "Tropical Voyage Islet",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "coastal-kit",
+      "factory": "createVoyageIslet",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "island",
+        "palms",
+        "mangrove",
+        "coastal"
+      ],
+      "importSnippet": "import { createVoyageIslet } from \"film-props/coastal-kit\";\nconst item = createVoyageIslet();"
+    },
+    {
+      "id": "outdoor-flotsam-patch",
+      "label": "Ocean Flotsam Patch",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "coastal-kit",
+      "factory": "createFlotsamPatch",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "ocean",
+        "debris",
+        "flotsam",
+        "coastal"
+      ],
+      "importSnippet": "import { createFlotsamPatch } from \"film-props/coastal-kit\";\nconst item = createFlotsamPatch();"
+    },
+    {
+      "id": "outdoor-mangrove-litter",
+      "label": "Mangrove Bank Litter",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "swamp",
+      "factory": "createSwampBankLitterProp",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "swamp",
+        "mangrove",
+        "roots",
+        "leaves"
+      ],
+      "importSnippet": "import { createSwampBankLitterProp } from \"film-props/swamp\";\nconst item = createSwampBankLitterProp();"
+    },
+    {
+      "id": "outdoor-swamp-log",
+      "label": "Soaked Swamp Drift Log",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "swamp",
+      "factory": "createSwampDriftLogProp",
+      "argsLiteral": "",
+      "hasAnimation": true,
+      "tags": [
+        "swamp",
+        "driftwood",
+        "leaves",
+        "animated"
+      ],
+      "importSnippet": "import { createSwampDriftLogProp } from \"film-props/swamp\";\nconst item = createSwampDriftLogProp();"
+    },
+    {
+      "id": "farm-gambrel-barn",
+      "label": "Gambrel Barn",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createGambrelBarn",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "building",
+        "barn",
+        "farm"
+      ],
+      "importSnippet": "import { createGambrelBarn } from \"film-props/farm\";\nconst item = createGambrelBarn();"
+    },
+    {
+      "id": "farm-paddock-fence",
+      "label": "Paddock Fence",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createPaddockFence",
+      "argsLiteral": "{ path: [[-6, 0], [-2, -4], [4, -3], [6, 2], [1, 5]], closed: false, gates: [{ at: [6, 2] }] }",
+      "hasAnimation": false,
+      "tags": [
+        "fence",
+        "rail",
+        "farm"
+      ],
+      "importSnippet": "import { createPaddockFence } from \"film-props/farm\";\nconst item = createPaddockFence({ path: [[-6, 0], [-2, -4], [4, -3], [6, 2], [1, 5]], closed: false, gates: [{ at: [6, 2] }] });"
+    },
+    {
+      "id": "farm-sheep-flock",
+      "label": "Sheep Flock",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createSheepFlock",
+      "argsLiteral": "{ spots: [{ x: 0, z: 0, yaw: 0.4, pose: \"graze\" }, { x: 1.6, z: 0.8, yaw: -0.6, pose: \"alert\" }, { x: -1.5, z: 1, yaw: 2.2, pose: \"browse\" }] }",
+      "hasAnimation": true,
+      "tags": [
+        "animal",
+        "sheep",
+        "farm",
+        "animated"
+      ],
+      "importSnippet": "import { createSheepFlock } from \"film-props/farm\";\nconst item = createSheepFlock({ spots: [{ x: 0, z: 0, yaw: 0.4, pose: \"graze\" }, { x: 1.6, z: 0.8, yaw: -0.6, pose: \"alert\" }, { x: -1.5, z: 1, yaw: 2.2, pose: \"browse\" }] });"
+    },
+    {
+      "id": "farm-hay-feeder",
+      "label": "Roofed Hay Feeder",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createHayFeeder",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "hay",
+        "feeder",
+        "farm"
+      ],
+      "importSnippet": "import { createHayFeeder } from \"film-props/farm\";\nconst item = createHayFeeder();"
+    },
+    {
+      "id": "farm-water-bucket",
+      "label": "Water Bucket",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createWaterBucket",
+      "argsLiteral": "{ fill: 0.6 }",
+      "hasAnimation": false,
+      "tags": [
+        "bucket",
+        "water",
+        "farm"
+      ],
+      "importSnippet": "import { createWaterBucket } from \"film-props/farm\";\nconst item = createWaterBucket({ fill: 0.6 });"
+    },
+    {
+      "id": "farm-crop-rows",
+      "label": "Maize Rows",
+      "scale": "prop",
+      "category": "outdoor",
+      "subpath": "farm",
+      "factory": "createCropRows",
+      "argsLiteral": "{ x0: -3, x1: 3, z0: -3, z1: 3 }",
+      "hasAnimation": true,
+      "tags": [
+        "crop",
+        "maize",
+        "farm",
+        "animated"
+      ],
+      "importSnippet": "import { createCropRows } from \"film-props/farm\";\nconst item = createCropRows({ x0: -3, x1: 3, z0: -3, z1: 3 });"
+    },
+    {
+      "id": "urban-suburban-house",
+      "label": "Suburban House",
+      "scale": "prop",
+      "category": "urban",
+      "subpath": "urban",
+      "factory": "createSuburbanHouse",
+      "argsLiteral": "{ style: \"wood\", storeys: 2, porch: true, litWindows: true }",
+      "hasAnimation": false,
+      "tags": [
+        "building",
+        "house",
+        "architecture"
+      ],
+      "importSnippet": "import { createSuburbanHouse } from \"film-props/urban\";\nconst item = createSuburbanHouse({ style: \"wood\", storeys: 2, porch: true, litWindows: true });"
+    },
+    {
+      "id": "urban-photo-building",
+      "label": "Concrete Condo Block",
+      "scale": "prop",
+      "category": "urban",
+      "subpath": "urban",
+      "factory": "createPhotoFacadeBuilding",
+      "argsLiteral": "{ style: \"concrete-condo\", width: 12, depth: 8, floors: 4 }",
+      "hasAnimation": false,
+      "tags": [
+        "building",
+        "facade",
+        "architecture"
+      ],
+      "importSnippet": "import { createPhotoFacadeBuilding } from \"film-props/urban\";\nconst item = createPhotoFacadeBuilding({ style: \"concrete-condo\", width: 12, depth: 8, floors: 4 });"
+    },
+    {
+      "id": "urban-modular-building",
+      "label": "Modular Commercial Block",
+      "scale": "prop",
+      "category": "urban",
+      "subpath": "urban",
+      "factory": "createModularBuilding",
+      "argsLiteral": "{ width: 9, depth: 7, floors: 3 }",
+      "hasAnimation": false,
+      "tags": [
+        "building",
+        "modular",
+        "architecture"
+      ],
+      "importSnippet": "import { createModularBuilding } from \"film-props/urban\";\nconst item = createModularBuilding({ width: 9, depth: 7, floors: 3 });"
+    },
+    {
+      "id": "urban-shopfront",
+      "label": "Street Shopfront",
+      "scale": "prop",
+      "category": "urban",
+      "subpath": "urban",
+      "factory": "createShopfront",
+      "argsLiteral": "{ length: 6.0, locale: \"en\" }",
+      "hasAnimation": false,
+      "tags": [
+        "retail",
+        "facade",
+        "street"
+      ],
+      "importSnippet": "import { createShopfront } from \"film-props/urban\";\nconst item = createShopfront({ length: 6.0, locale: \"en\" });"
+    },
+    {
+      "id": "urban-rooftop-pergola",
+      "label": "Rooftop Pergola",
+      "scale": "prop",
+      "category": "urban",
+      "subpath": "urban",
+      "factory": "createRooftopPergola",
+      "argsLiteral": "",
+      "hasAnimation": false,
+      "tags": [
+        "rooftop",
+        "wood",
+        "architecture"
+      ],
+      "importSnippet": "import { createRooftopPergola } from \"film-props/urban\";\nconst item = createRooftopPergola();"
+    }
+  ]
+}

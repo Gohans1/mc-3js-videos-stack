@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { loopPasses, loopPeriod } from "../app/sound/loop.ts";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const SR = 48000;
 const stream = (x, D, p, c) => {
@@ -113,7 +114,7 @@ test("the preview plays the same stream through Web Audio, also when it joins mi
             headers: { "content-type": "text/html" },
           }),
   });
-  const view = new Bun.WebView({ backend: { type: "chrome" } });
+  const view = await createSwiftShaderWebView();
   try {
     await view.navigate(server.url.href);
     const ramp = (u, c) => (c ? 0.5 - u / SR / 8 : u / SR / 4);

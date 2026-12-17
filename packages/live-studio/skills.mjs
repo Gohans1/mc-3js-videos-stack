@@ -192,14 +192,24 @@ if (!guides.includes(name)) {
   );
 }
 
+const REF_ALIASES = { audio: "sound" };
 const all = files(name);
 const pick = (want) => {
   const w = want.replace(/\.md$/, "");
-  const hits = all.filter(
-    (p) =>
-      p === want || p.replace(/\.md$/, "") === w || p.split("/").at(-1).replace(/\.md$/, "") === w,
-  );
+  const matchRef = (target, stem) =>
+    all.filter(
+      (p) =>
+        p === target ||
+        p.replace(/\.md$/, "") === stem ||
+        p.split("/").at(-1).replace(/\.md$/, "") === stem,
+    );
+  let hits = matchRef(want, w);
   if (hits.length === 1) return hits[0];
+  const alias = REF_ALIASES[w.toLowerCase()];
+  if (hits.length === 0 && alias) {
+    hits = matchRef(alias, alias);
+    if (hits.length === 1) return hits[0];
+  }
   const doc = [...about(name).text.matchAll(/([\w./-]+\.md)\b/g)]
     .map((m) => m[1])
     .find(

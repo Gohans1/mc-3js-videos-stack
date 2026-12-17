@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { Quality, VideoSampleSource } from "mediabunny";
 
-import { encodeChunkFrames, formatEncodeError } from "../render/encode.ts";
+import {
+  buildVideoSourceConfig,
+  encodeChunkFrames,
+  formatEncodeError,
+} from "../render/encode.ts";
 
 const makeMediabunnyOverwrittenError = (name: string, message: string) => {
   const err = new DOMException(message, name);
@@ -149,5 +154,132 @@ describe("render WebCodecs chunk encoding", () => {
     ).rejects.toThrow("scene shader uniform missing");
 
     expect(seenModes).toEqual(["prefer-hardware"]);
+  });
+
+  test("builds non-deprecated mediabunny VideoSampleSource config with exact bitrate, variable bitrateMode, and quality latencyMode", () => {
+    const config = buildVideoSourceConfig({
+      bitrate: 90_000_000,
+      keyFrameInterval: 0.5,
+      hardwareAcceleration: "prefer-hardware",
+    });
+
+    expect(config.codec).toBe("avc");
+    expect(config.quality).toEqual(new Quality({ bitrate: 90_000_000, bitrateMode: "variable" }));
+    expect(config.quality).not.toEqual(
+      new Quality({ bitrate: 90_000_000, bitrateMode: "constant" }),
+    );
+    expect("bitrate" in config).toBe(false);
+    expect("bitrateMode" in config).toBe(false);
+    expect(config.latencyMode).toBe("quality");
+    expect(config.hardwareAcceleration).toBe("prefer-hardware");
+    expect(config.keyFrameInterval).toBe(0.5);
+    expect(() => new VideoSampleSource(config)).not.toThrow();
+
+    const rounded = buildVideoSourceConfig({
+      bitrate: 48_000_000.4,
+      hardwareAcceleration: "prefer-software",
+    });
+    expect(rounded.quality).toEqual(new Quality({ bitrate: 48_000_000, bitrateMode: "variable" }));
+    expect("keyFrameInterval" in rounded).toBe(false);
+    expect(() => new VideoSampleSource(rounded)).not.toThrow();
+  });
+
+  test("calls pipeline.cancel() on hardware failure and on draw() error so VideoEncoder sessions never leak", async () => {
+    const canceled: string[] = [];
+
+    const fallback = await encodeChunkFrames({
+      first: 0,
+      last: 1,
+      fps: 30,
+      bitrate: 16_000_000,
+      draw: async (f) => ({ frame: f }),
+      createSample: (pic, opts) => ({ pic, ...opts, close() {} }),
+      createPipeline: (cfg) => ({
+        start: async () => {},
+        add: async () => {
+          if (cfg.hardwareAcceleration === "prefer-hardware") {
+            throw new DOMException("NVENC OOM", "EncodingError");
+          }
+        },
+        finalize: async () => new Uint8Array([7]).buffer,
+        cancel: async () => {
+          canceled.push(cfg.hardwareAcceleration);
+        },
+      }),
+    });
+    expect(fallback.hardwareAcceleration).toBe("prefer-software");
+    expect(canceled).toEqual(["prefer-hardware"]);
+
+    canceled.length = 0;
+    await expect(
+      encodeChunkFrames({
+        first: 0,
+        last: 1,
+        fps: 30,
+        bitrate: 16_000_000,
+        draw: async () => {
+          throw new Error("CONTEXT_LOST during draw");
+        },
+        createSample: (pic, opts) => ({ pic, ...opts, close() {} }),
+        createPipeline: (cfg) => ({
+          start: async () => {},
+          add: async () => {},
+          finalize: async () => new ArrayBuffer(0),
+          cancel: async () => {
+            canceled.push(cfg.hardwareAcceleration);
+          },
+        }),
+      }),
+    ).rejects.toThrow("CONTEXT_LOST during draw");
+    expect(canceled).toEqual(["prefer-hardware"]);
+  });
+
+  test("respects encoderMode sw (software-only) and hw (hardware-only without fallback)", async () => {
+    const seenSw: string[] = [];
+    const swRes = await encodeChunkFrames({
+      first: 0,
+      last: 0,
+      fps: 30,
+      bitrate: 16_000_000,
+      encoderMode: "sw",
+      draw: async (f) => ({ frame: f }),
+      createSample: (pic, opts) => ({ pic, ...opts, close() {} }),
+      createPipeline: (cfg) => {
+        seenSw.push(cfg.hardwareAcceleration);
+        return {
+          start: async () => {},
+          add: async () => {},
+          finalize: async () => new Uint8Array([4, 2]).buffer,
+          cancel: async () => {},
+        };
+      },
+    });
+    expect(seenSw).toEqual(["prefer-software"]);
+    expect(swRes.hardwareAcceleration).toBe("prefer-software");
+
+    const seenHw: string[] = [];
+    await expect(
+      encodeChunkFrames({
+        first: 0,
+        last: 0,
+        fps: 30,
+        bitrate: 16_000_000,
+        encoderMode: "hw",
+        draw: async (f) => ({ frame: f }),
+        createSample: (pic, opts) => ({ pic, ...opts, close() {} }),
+        createPipeline: (cfg) => {
+          seenHw.push(cfg.hardwareAcceleration);
+          return {
+            start: async () => {
+              throw new DOMException("HW encoder unavailable", "EncodingError");
+            },
+            add: async () => {},
+            finalize: async () => new ArrayBuffer(0),
+            cancel: async () => {},
+          };
+        },
+      }),
+    ).rejects.toThrow(/HW encoder unavailable/);
+    expect(seenHw).toEqual(["prefer-hardware"]);
   });
 });

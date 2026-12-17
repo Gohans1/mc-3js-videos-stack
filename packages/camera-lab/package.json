@@ -1,0 +1,39 @@
+{
+  "name": "camera-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4395",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4395",
+    "serve": "bun scripts/serve-dist.ts",
+    "typecheck": "bun check --no-script -p .",
+    "test": "bun test",
+    "bake:dances": "bun scripts/bake-dances.ts",
+    "sync:assets": "bun scripts/sync-assets.ts",
+    "render:thumbs": "bun scripts/render-thumbs.ts"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/react": "0.1.0-beta.25",
+    "bezier-easing": "catalog:",
+    "film-kit": "workspace:*",
+    "film-props": "workspace:*",
+    "film-stage": "workspace:*",
+    "lucide-react": "1.69.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@tailwindcss/vite": "4.3.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "catalog:",
+    "@vitejs/plugin-react": "6.2.1",
+    "real-actor": "workspace:*",
+    "tailwindcss": "4.3.4",
+    "vite": "catalog:"
+  }
+}

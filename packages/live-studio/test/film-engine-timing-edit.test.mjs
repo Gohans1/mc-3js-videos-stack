@@ -250,9 +250,9 @@ test("edit.slipPreview is a non-mutating dry-run oracle and slip, slide, roll, d
       join(dir, "src/timeline/text.json"),
       JSON.stringify({
         items: [
-          { id: "u1", kind: "text", preset: "zack-d-films", track: 0, from: 5, to: 8, text: "Later" },
-          { id: "u0", kind: "text", preset: "zack-d-films", track: 0, from: 1, to: 3, text: "Early" },
-          { id: "u2", kind: "text", preset: "zack-d-films", track: 1, from: 2, to: 6, text: "Other track" },
+          { id: "u1", kind: "text", preset: "default", track: 0, from: 5, to: 8, text: "Later" },
+          { id: "u0", kind: "text", preset: "default", track: 0, from: 1, to: 3, text: "Early" },
+          { id: "u2", kind: "text", preset: "default", track: 1, from: 2, to: 6, text: "Other track" },
         ],
       }),
     );

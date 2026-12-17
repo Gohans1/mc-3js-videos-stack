@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { Bind } from "../core/state";
 import { S } from "../core/state";
 import { useStudio } from "../core/store";
+import { disposeScopesGpu } from "./scopes";
 
 const PANES = [
   {
@@ -32,7 +33,10 @@ export function Oscilloscope({ bind }: { bind: Bind }) {
       S.dirty = true;
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      disposeScopesGpu();
+    };
   }, []);
   return (
     <div

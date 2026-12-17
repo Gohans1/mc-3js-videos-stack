@@ -10,7 +10,7 @@ import { engine } from "../core/engine";
 import { get, set, showError, useStudio } from "../core/store";
 import { stamp } from "../core/time";
 import { seekExact, setPlaying } from "../playback/transport";
-import { compare, getSnapshotStillCanvas, takeSnapshot } from "./snapshot";
+import { clearPinnedAngle, compare, getSnapshotStillCanvas, takeSnapshot } from "./snapshot";
 
 export function CompareOverlay() {
   const snapshot = useStudio((s) => s.snapshot);
@@ -130,9 +130,7 @@ export function AngleGrid() {
                     variant="picture"
                     size="icon-sm"
                     aria-label={"Clear angle " + label}
-                    onClick={() =>
-                      set({ pinnedAngles: images.map((value, n) => (n === i ? null : value)) })
-                    }
+                    onClick={() => clearPinnedAngle(i)}
                   >
                     <X />
                   </Button>

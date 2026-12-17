@@ -5,8 +5,8 @@ import { clipTiming, compileTiming } from "./timing.mjs";
 
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
-const { timing, duration, audio, durations, voiceIntervals, voiceClips } = JSON.parse(input);
-setTiming(timing, duration);
+const { timing, duration, shots, audio, durations, voiceIntervals, voiceClips } = JSON.parse(input);
+setTiming(timing, duration, Array.isArray(shots) ? shots : []);
 const clock = clockForTimeline("voice");
 const heardIntervals = voiceClips
   ? voiceClips.flatMap((clip) => {

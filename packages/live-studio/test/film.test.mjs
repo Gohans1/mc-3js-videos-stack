@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { createActivity } from "../src/activity.mjs";
 import { createApi } from "../src/api.mjs";
-import { openFilm, STUDIO } from "../src/film.mjs";
+import { openFilm, resolveFilmPython, STUDIO } from "../src/film.mjs";
 
 const fixture = (t, config = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-film-"));
@@ -18,7 +25,10 @@ const fixture = (t, config = {}) => {
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({
-      "live-studio": { sound: ["sound.py", "src/timeline/audio.json"], ...config },
+      "live-studio": {
+        sound: ["sound.py", "src/timeline/audio.json"],
+        ...config,
+      },
     }),
   );
   writeFileSync(
@@ -155,7 +165,9 @@ test("managed audio imports leave the live dry mix alone, while watched sounds s
   await new Promise((resolve) => setTimeout(resolve, 700));
   assert.equal(heard.includes("sound-start"), false);
 
-  await mixed(() => writeFileSync(join(dir, "sound/sfx/voice/ordinary.wav"), "ordinary"));
+  await mixed(() =>
+    writeFileSync(join(dir, "sound/sfx/voice/ordinary.wav"), "ordinary"),
+  );
   await mixed(() => writeFileSync(explicit, "updated source"));
 });
 
@@ -167,17 +179,19 @@ test("fresh and atomically replaced timelines announce the surface, including ag
   const app = createApi(film, { send, activity, page: {}, events: new Set() });
   const path = join(dir, "src/timeline/text.json");
   const data = (text) => ({
-    preset: "zack-d-films",
+    preset: "default",
     items: [{ kind: "text", from: 1, to: 2, text }],
   });
-  const textEvent = () => once(events, "text", { signal: AbortSignal.timeout(6000) });
+  const textEvent = () =>
+    once(events, "text", { signal: AbortSignal.timeout(6000) });
   const first = textEvent();
   writeFileSync(path + ".new", JSON.stringify(data("First")));
   renameSync(path + ".new", path);
   await first;
   assert.equal(activity.state().lines.at(-1)?.surface, "text");
 
-  const contractEvent = () => once(events, "contract", { signal: AbortSignal.timeout(6000) });
+  const contractEvent = () =>
+    once(events, "contract", { signal: AbortSignal.timeout(6000) });
   const broken = contractEvent();
   writeFileSync(path, "{");
   await broken;
@@ -209,5 +223,84 @@ test("fresh and atomically replaced timelines announce the surface, including ag
   assert.deepEqual(
     activity.state().lines.map((line) => line.surface),
     ["text", "text"],
+  );
+});
+
+test("resolveFilmPython prefers PYTHON env, project .venv, VIRTUAL_ENV, repo root .venv, then system fallback", () => {
+  const winProject = "C:\\repo\\films\\demo";
+  const winRoot = "C:\\repo";
+  const winProjectPy = join(winProject, ".venv", "Scripts", "python.exe");
+  const winVirtualEnv = "C:\\venvs\\active";
+  const winVirtualPy = join(winVirtualEnv, "Scripts", "python.exe");
+  const winRootPy = join(winRoot, ".venv", "Scripts", "python.exe");
+  const winCustomPy = "C:\\custom\\python.exe";
+  const makeExists = (set) => (p) => set.has(p);
+
+  assert.equal(
+    resolveFilmPython(winProject, {
+      repoRoot: winRoot,
+      env: { PYTHON: winCustomPy, VIRTUAL_ENV: winVirtualEnv },
+      platform: "win32",
+      exists: makeExists(
+        new Set([winCustomPy, winProjectPy, winVirtualPy, winRootPy]),
+      ),
+    }),
+    winCustomPy,
+  );
+  assert.equal(
+    resolveFilmPython(winProject, {
+      repoRoot: winRoot,
+      env: { PYTHON: "C:\\missing\\python.exe", VIRTUAL_ENV: winVirtualEnv },
+      platform: "win32",
+      exists: makeExists(new Set([winProjectPy, winVirtualPy, winRootPy])),
+    }),
+    winProjectPy,
+  );
+  assert.equal(
+    resolveFilmPython(winProject, {
+      repoRoot: winRoot,
+      env: { VIRTUAL_ENV: winVirtualEnv },
+      platform: "win32",
+      exists: makeExists(new Set([winVirtualPy, winRootPy])),
+    }),
+    winVirtualPy,
+  );
+  assert.equal(
+    resolveFilmPython(winProject, {
+      repoRoot: winRoot,
+      env: {},
+      platform: "win32",
+      exists: makeExists(new Set([winRootPy])),
+    }),
+    winRootPy,
+  );
+  assert.equal(
+    resolveFilmPython(winProject, {
+      repoRoot: winRoot,
+      env: {},
+      platform: "win32",
+      exists: makeExists(new Set()),
+    }),
+    "python",
+  );
+
+  const linuxRootPy = join("/repo", ".venv", "bin", "python");
+  assert.equal(
+    resolveFilmPython("/repo/films/demo", {
+      repoRoot: "/repo",
+      env: {},
+      platform: "linux",
+      exists: makeExists(new Set([linuxRootPy])),
+    }),
+    linuxRootPy,
+  );
+  assert.equal(
+    resolveFilmPython("/repo/films/demo", {
+      repoRoot: "/repo",
+      env: {},
+      platform: "linux",
+      exists: makeExists(new Set()),
+    }),
+    "python3",
   );
 });

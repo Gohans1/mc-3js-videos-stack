@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { findPops, findSlides, isDistalBone, pickSupportHit, report } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
-import { post } from "./lab";
+import { config, post } from "./lab";
 import { inside, pairOf } from "./target";
 
 const FPS = 30;
@@ -114,15 +114,30 @@ const supportSampler = (scene) => {
 
 const updateVisibleWorldMatrices = (object, parentMatrixWorld = null) => {
   if (!object.visible) return;
-  object.updateMatrix();
+  if (object.matrixAutoUpdate) object.updateMatrix();
   if (parentMatrixWorld) object.matrixWorld.multiplyMatrices(parentMatrixWorld, object.matrix);
   else object.matrixWorld.copy(object.matrix);
   const children = object.children;
   for (let k = 0; k < children.length; k++) updateVisibleWorldMatrices(children[k], object.matrixWorld);
 };
 
+const matchesIgnoredActor = (owner, ignoreActors) => {
+  if (!ignoreActors.length || typeof owner !== "string") return false;
+  const lower = owner.toLowerCase();
+  return ignoreActors.some((actor) => {
+    const needle = actor.toLowerCase();
+    return lower === needle || lower.startsWith(`${needle}.`);
+  });
+};
+
+const matchesIgnoredBone = (part, ignoreBones) => {
+  if (!ignoreBones.length || typeof part !== "string") return false;
+  const lower = part.toLowerCase();
+  return ignoreBones.some((bone) => lower.includes(bone.toLowerCase()));
+};
+
 export const popsCheck =
-  (render, cuts = [], windows = [], lastFrame = Infinity) =>
+  (render, cuts = [], windows = [], lastFrame = Infinity, cfg = null) =>
   async (_target, from, to) => {
     const draw = render.renderFrame?.bind(render) ?? render;
     const { scene, camera, objects = [] } = render.tools ?? {};
@@ -144,8 +159,9 @@ export const popsCheck =
       return named ?? "scene";
     };
 
+    const fps = Number.isFinite(cfg?.fps) && cfg.fps > 0 ? cfg.fps : FPS;
     const tracks = new Map();
-    const { first, last } = spanOf([from, to], FPS, lastFrame);
+    const { first, last } = spanOf([from, to], fps, lastFrame);
     const support = supportSampler(scene);
     const ndc = new THREE.Vector3();
     const inView = (p) => {
@@ -156,7 +172,7 @@ export const popsCheck =
       let track = tracks.get(key);
       if (!track) tracks.set(key, (track = { ...make(), t: [], v: [], seen: [] }));
       while (track.t.length < i) {
-        track.t.push((first + track.t.length) / FPS);
+        track.t.push((first + track.t.length) / fps);
         track.v.push(null);
         track.seen.push(false);
       }
@@ -172,7 +188,7 @@ export const popsCheck =
     let lastHeartbeat = performance.now();
     for (let frame = first; frame <= last; frame++) {
       const i = frame - first;
-      const t = frame / FPS;
+      const t = frame / fps;
       await draw(t, POSE_ONLY);
       updateVisibleWorldMatrices(scene);
       camera.updateMatrixWorld(true);
@@ -279,23 +295,56 @@ export const popsCheck =
     }
 
     const all = [...tracks.values()];
-    const pops = findPops(
+    const popsCfg = cfg?.pops ?? (await config().catch(() => null))?.pops ?? null;
+    const ignoreBones = Array.isArray(popsCfg?.ignoreBones) ? popsCfg.ignoreBones : [];
+    const ignoreActors = Array.isArray(popsCfg?.ignoreActors) ? popsCfg.ignoreActors : [];
+    const outLabel =
+      typeof popsCfg?.out === "string" && popsCfg.out ? popsCfg.out : "renders/pops.json";
+    const rawPops = findPops(
       all.filter((x) => x.kind !== "sole"),
       cuts,
       windows,
     );
-    const slides = findSlides(
+    const rawSlides = findSlides(
       all.filter((x) => x.kind === "sole"),
       cuts,
     );
+    const pops = rawPops.filter(
+      (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
+    );
+    const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
+    const droppedPops = rawPops.length - pops.length;
+    const droppedSlides = rawSlides.length - slides.length;
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
       "/still/pops.json",
       JSON.stringify(
-        { clock: "heard seconds", from, to, fps: FPS, cuts, transitions: windows, pops, slides },
+        {
+          clock: "heard seconds",
+          from,
+          to,
+          fps,
+          cuts,
+          transitions: windows,
+          pops,
+          slides,
+          ...(ignoreBones.length || ignoreActors.length
+            ? { ignored: { bones: ignoreBones, actors: ignoreActors, droppedPops, droppedSlides } }
+            : {}),
+        },
         null,
         1,
       ),
     );
-    return report({ from, to, fps: FPS, tracks: all.length, owners, pops, slides });
+    const lines = report({ from, to, fps, tracks: all.length, owners, pops, slides }).map(
+      (line) =>
+        outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
+    );
+    if (droppedPops || droppedSlides) {
+      const parts = [];
+      if (droppedPops) parts.push(`${droppedPops} pop${droppedPops === 1 ? "" : "s"}`);
+      if (droppedSlides) parts.push(`${droppedSlides} slide${droppedSlides === 1 ? "" : "s"}`);
+      lines.splice(1, 0, `  ignored ${parts.join(", ")} via --ignore-bones/--ignore-actors`);
+    }
+    return lines;
   };

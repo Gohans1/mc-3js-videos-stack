@@ -55,7 +55,7 @@ const makeTempFilm = (ratio = "9:16") => {
 
 test("contract.ts accepts TextItem runs[] and OpenFilm looseObject fields backward-compatibly", () => {
   const txt = TextTimeline.parse({
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       {
         kind: "text",
@@ -314,6 +314,21 @@ test("text.charStyle, text.preset.*, text.style.paste, text.trim, text.duplicate
       (x) => x.id === "t2",
     );
     expect(t2Now.hidden).toBe(true);
+
+    await run("text.add", {
+      id: "tSub",
+      from: 6.5,
+      to: 8,
+      text: "Wait, really?!",
+      preset: "default",
+    });
+    const upgSub = await run("text.upgradeToOverlay", {
+      id: "tSub",
+      asset: "text/looks/title",
+      hideSource: false,
+    });
+    expect(upgSub.ok).toBe(true);
+    expect(upgSub.result.overlay.text[".t"]).toBe("Wait really");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

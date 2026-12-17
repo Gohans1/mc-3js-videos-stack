@@ -453,10 +453,7 @@ const renderPreLimiterMixPcm = (doc, ctx, totalDuration) => {
     }
   };
 
-  const hasNarrationClips =
-    Boolean(doc.narration) &&
-    (doc.sfx ?? []).some((s) => s?.name === doc.narration && !s.muted && !mutedTracks.has(s.track));
-  if (doc.voice !== false && !hasNarrationClips && ctx?.projectDir) {
+  if (doc.voice !== false && !doc.narration && ctx?.projectDir) {
     const voicePath = join(ctx.projectDir, "assets/public/agent/full_voice.wav");
     if (existsSync(voicePath)) {
       mixClip(voicePath, 0, cappedDur, 0, Number.isFinite(doc.voiceGain) ? doc.voiceGain : 0);

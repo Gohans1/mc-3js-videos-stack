@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { JUMP_MIN, meter } from "./checks/frames.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, secondArg } from "./src/cli.mjs";
 import { ratioOf, sizeOf } from "./src/frame.ts";
+import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { referenceVideo } from "./src/ref-cuts.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
@@ -18,6 +19,7 @@ flashes, jumps away from cuts, shimmering, frozen stretches (checks/frames.mjs).
                                              (c02: 60 s, span_40-44.mp4: 40 s), --start 60 says it for any other video
 A Short (package.json "live-studio".ratio "9:16") is measured at its own shape, the whole picture.
   bun run framecheck [video] --json          JSON report on stdout; progress on stderr
+  bun run framecheck [video] --out <dir>     write index.json and fault strips into <dir> (inside the film)
   bun run framecheck [video] --vs <ref.mp4>  weigh each JUMP and FLASH against the reference at the same heard second
                                              (a current render does it by itself with the film's references/ video):
                                              "ref jumps too" is a move the remake copies, "OURS ONLY" a pop to look at
@@ -28,13 +30,18 @@ Saves each run's report and up to 12 fault strips in renders/framecheck_*/. A re
 was drawn with, also a --chunks draft joining older chunks (stale: only its timeline links wait for a full render clip). External files use file seconds and the full frame.
 --start gives a manual time offset. Use sheet <video> frames for native image detail at a precise requested time.
 Render without --list: the shot list changes the picture. Exit 0 means measurement finished; read the findings.`;
-const args = cliArgs(HELP, ["--json", "--vs <video>", "--start <seconds>"], 1);
+const args = cliArgs(HELP, ["--json", "--vs <video>", "--start <seconds>", "--out <dir>"], 1);
 const vsAt = args.indexOf("--vs");
 const startAt = args.indexOf("--start");
+const outAt = args.indexOf("--out");
 const startArg = startAt < 0 ? undefined : args[startAt + 1];
+const outArg = outAt < 0 ? undefined : args[outAt + 1];
 const videoArg = args.find(
   (a, i) =>
-    !a.startsWith("--") && (vsAt < 0 || i !== vsAt + 1) && (startAt < 0 || i !== startAt + 1),
+    !a.startsWith("--") &&
+    (vsAt < 0 || i !== vsAt + 1) &&
+    (startAt < 0 || i !== startAt + 1) &&
+    (outAt < 0 || i !== outAt + 1),
 );
 const log = args.includes("--json") ? console.error : console.log;
 envTypos(["LIVE_PROJECT"]);
@@ -42,6 +49,23 @@ needFilm(process.env.LIVE_PROJECT);
 
 const PROJECT = resolve(process.env.LIVE_PROJECT ?? process.cwd());
 const RENDERS = join(PROJECT, "renders");
+let customOutDir = null;
+if (outArg !== undefined) {
+  const resolvedOut = resolve(PROJECT, outArg);
+  const relOut = relative(PROJECT, resolvedOut);
+  if (
+    !outArg.trim() ||
+    !relOut ||
+    relOut === ".." ||
+    relOut.startsWith("../") ||
+    relOut.startsWith("..\\") ||
+    isAbsolute(relOut)
+  ) {
+    console.error("--out must stay inside the film directory");
+    process.exit(2);
+  }
+  customOutDir = resolvedOut;
+}
 const video = resolve(PROJECT, videoArg ?? "renders/draft_video.mp4");
 if (vsAt >= 0 && !existsSync(resolve(PROJECT, args[vsAt + 1]))) {
   console.error(`no ${args[vsAt + 1]}: --vs takes the reference video, as references/ref.mp4`);
@@ -120,6 +144,34 @@ const [w, h] = sizeOf(ratio, 192);
 const tall = ratio === "9:16" ? "16/9" : "9/16";
 const crop = useLayout ? `crop=iw:min(ih\\,trunc(iw*${tall}/2)*2):0:0,` : "";
 const filter = `showinfo=checksum=0,${crop}scale=${w}:${h}:flags=area`;
+const activeFfmpegChildren = new Set();
+const terminateChild = (child) => {
+  activeFfmpegChildren.delete(child);
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (child.pid) killProcessTree(child.pid, () => child.kill());
+  else {
+    try {
+      child.kill();
+    } catch {}
+  }
+};
+const cleanupActiveFfmpeg = () => {
+  for (const child of activeFfmpegChildren) terminateChild(child);
+};
+const onSigInt = () => {
+  process.off("SIGINT", onSigInt);
+  cleanupActiveFfmpeg();
+  if (process.listenerCount("SIGINT") === 0) process.exit(130);
+};
+const onSigTerm = () => {
+  process.off("SIGTERM", onSigTerm);
+  cleanupActiveFfmpeg();
+  if (process.listenerCount("SIGTERM") === 0) process.exit(143);
+};
+process.on("exit", cleanupActiveFfmpeg);
+process.on("SIGINT", onSigInt);
+process.on("SIGTERM", onSigTerm);
+
 function refChanges(file, from, seconds) {
   const r = meter(w, h);
   return new Promise((done, fail) => {
@@ -140,10 +192,21 @@ function refChanges(file, from, seconds) {
       "-pix_fmt",
       "rgb24",
       "-",
-    ]);
+    ], { windowsHide: true });
+    if (ff.pid) attachChildToKillOnExit(ff.pid);
+    activeFfmpegChildren.add(ff);
+    let settled = false;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(limit);
+      activeFfmpegChildren.delete(ff);
+      if (err) fail(err);
+      else done(value);
+    };
     const limit = setTimeout(() => {
-      ff.kill();
-      fail(new Error("ffmpeg took over 5 minutes"));
+      terminateChild(ff);
+      finish(new Error("ffmpeg took over 5 minutes"));
     }, 300e3);
     let held = Buffer.alloc(0),
       said = "";
@@ -155,14 +218,10 @@ function refChanges(file, from, seconds) {
       }
     });
     ff.stderr.on("data", (d) => (said = (said + d).slice(-500)));
-    ff.on("error", (err) => {
-      clearTimeout(limit);
-      fail(err);
-    });
+    ff.on("error", (err) => finish(err));
     ff.on("close", (code) => {
-      clearTimeout(limit);
-      if (code !== 0) fail(new Error(`ffmpeg exited ${code}: ${said.trim()}`));
-      else done(r.report(fps).D);
+      if (code !== 0) finish(new Error(`ffmpeg exited ${code}: ${said.trim()}`));
+      else finish(null, r.report(fps).D);
     });
   });
 }
@@ -197,10 +256,23 @@ try {
       "-pix_fmt",
       "rgb24",
       "-",
-    ]);
+    ], { windowsHide: true });
+    if (ff.pid) attachChildToKillOnExit(ff.pid);
+    activeFfmpegChildren.add(ff);
+    let settled = false;
+    const rl = createInterface({ input: ff.stderr });
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(limit);
+      activeFfmpegChildren.delete(ff);
+      rl.close();
+      if (err) fail(err);
+      else done();
+    };
     const limit = setTimeout(() => {
-      ff.kill();
-      fail(new Error("ffmpeg took over 10 minutes"));
+      terminateChild(ff);
+      finish(new Error("ffmpeg took over 10 minutes"));
     }, 600e3);
     let held = Buffer.alloc(0);
     ff.stdout.on("data", (d) => {
@@ -213,7 +285,7 @@ try {
     });
     let secondsPerTick = 0;
     let details = "";
-    createInterface({ input: ff.stderr }).on("line", (line) => {
+    rl.on("line", (line) => {
       if (!line.includes("Parsed_showinfo")) {
         details = (details + line + "\n").slice(-2000);
         return;
@@ -227,14 +299,10 @@ try {
         lastDuration = duration ? Number(duration[1]) * secondsPerTick : undefined;
       }
     });
-    ff.on("error", (err) => {
-      clearTimeout(limit);
-      fail(err);
-    });
+    ff.on("error", (err) => finish(err));
     ff.on("close", (code) => {
-      clearTimeout(limit);
-      if (code !== 0) fail(new Error(`ffmpeg exited ${code}: ${details.trim()}`));
-      else done();
+      if (code !== 0) finish(new Error(`ffmpeg exited ${code}: ${details.trim()}`));
+      else finish();
     });
   });
   if (!frames) throw new Error("no picture frames decoded");
@@ -320,7 +388,9 @@ for (const l of lines)
     ),
   );
 mkdirSync(RENDERS, { recursive: true });
-const out = mkdtempSync(join(RENDERS, "framecheck_"));
+const out = customOutDir
+  ? (mkdirSync(customOutDir, { recursive: true }), customOutDir)
+  : mkdtempSync(join(RENDERS, "framecheck_"));
 const strips = new Map();
 const artifacts = [];
 const stripFaults = faults
@@ -347,7 +417,7 @@ if (stripFaults.length) {
       "json",
       video,
     ],
-    { encoding: "utf8", timeout: 600_000, maxBuffer: 64 * 1024 * 1024 },
+    { encoding: "utf8", timeout: 600_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
   );
   try {
     if (probe.status !== 0) throw new Error(probe.error?.message || probe.stderr?.trim());
@@ -408,7 +478,7 @@ for (const [i, x] of stripFaults.entries()) {
         "1",
         dest,
       ],
-      { timeout: 30_000, encoding: "utf8" },
+      { timeout: 30_000, encoding: "utf8", windowsHide: true },
     );
     const stderr = r.stderr ?? "";
     let tick = 0;
@@ -478,7 +548,7 @@ for (const [i, x] of stripFaults.entries()) {
             "1",
             path,
           ],
-          { timeout: 30_000, encoding: "utf8" },
+          { timeout: 30_000, encoding: "utf8", windowsHide: true },
         );
         if (stack.status !== 0 || !existsSync(path)) {
           error =

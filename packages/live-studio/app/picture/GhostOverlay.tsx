@@ -40,7 +40,7 @@ function putLru(map: Map<string, string>, key: string, value: string) {
 }
 
 function ensureGhostCapture(slotKey: string, cacheKey: string, captureAt: number) {
-  if (ghostCache.has(cacheKey)) return;
+  if (S.clipExporting || ghostCache.has(cacheKey)) return;
   const active = slotCaptures.get(slotKey);
   if (active) {
     if (active.cacheKey !== cacheKey) active.queued = { cacheKey, captureAt };
@@ -60,7 +60,14 @@ function ensureGhostCapture(slotKey: string, cacheKey: string, captureAt: number
     .finally(() => {
       slotCaptures.delete(slotKey);
       const next = entry.queued;
-      if (next && !ghostCache.has(next.cacheKey) && get().ghost && !S.playing && !S.dragging) {
+      if (
+        next &&
+        !ghostCache.has(next.cacheKey) &&
+        get().ghost &&
+        !S.playing &&
+        !S.dragging &&
+        !S.clipExporting
+      ) {
         ensureGhostCapture(slotKey, next.cacheKey, next.captureAt);
         return;
       }
@@ -109,6 +116,13 @@ function useGhostTarget(autoCapture: boolean): {
   const cacheKey = slotKey ? `${slotKey}:${sceneRev}:${metaRev}` : "";
   const [, setTick] = useState(0);
   const [dragEpoch, setDragEpoch] = useState(0);
+  const [clipExporting, setClipExporting] = useState(() => S.clipExporting);
+
+  useEffect(() => {
+    const sync = () => setClipExporting(S.clipExporting);
+    sync();
+    return S.watch("clipExporting", sync);
+  }, []);
 
   useEffect(() => {
     const bump = () => setTick((n) => n + 1);
@@ -119,7 +133,17 @@ function useGhostTarget(autoCapture: boolean): {
   }, []);
 
   useEffect(() => {
-    if (!autoCapture || !ready || !available || !slotKey || !cacheKey || playing) return;
+    if (
+      !autoCapture ||
+      !ready ||
+      !available ||
+      !slotKey ||
+      !cacheKey ||
+      playing ||
+      clipExporting ||
+      S.clipExporting
+    )
+      return;
     if (ghostCache.has(cacheKey)) return;
     if (S.dragging) {
       let active = true;
@@ -140,7 +164,7 @@ function useGhostTarget(autoCapture: boolean): {
     }
     if (slotLatest.has(slotKey)) {
       const timer = setTimeout(() => {
-        if (S.playing || !get().ghost) return;
+        if (S.playing || S.clipExporting || !get().ghost) return;
         if (S.dragging) {
           setDragEpoch((n) => n + 1);
           return;
@@ -150,7 +174,17 @@ function useGhostTarget(autoCapture: boolean): {
       return () => clearTimeout(timer);
     }
     ensureGhostCapture(slotKey, cacheKey, captureAt);
-  }, [autoCapture, ready, available, captureAt, slotKey, cacheKey, playing, dragEpoch]);
+  }, [
+    autoCapture,
+    ready,
+    available,
+    captureAt,
+    slotKey,
+    cacheKey,
+    playing,
+    clipExporting,
+    dragEpoch,
+  ]);
 
   const url = cacheKey ? (ghostCache.get(cacheKey) ?? slotLatest.get(slotKey) ?? null) : null;
   const busy = available && slotCaptures.has(slotKey);

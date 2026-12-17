@@ -124,7 +124,9 @@ import { AssetFolders } from "./AssetFolders";
 import { audioAssetError, promoteAudioToGlobal } from "./audio-assets";
 import {
   type AsyncAudioSearchResult,
+  isAudioSearchWorkerAvailable,
   requestAudioSearchWorker,
+  subscribeAudioSearchWorkerAvailability,
   warmAudioSearchWorker,
 } from "./audio-search-client";
 import { AudioFilterChip } from "./AudioFilterChip";
@@ -3013,11 +3015,16 @@ const Library = memo(function Library({ side }: { side: boolean }) {
     return { unavailableSounds: missing, timelineItems: items };
   }, [timelineUses, libraryItems, includeRawNarration, narrationName]);
 
+  const workerSearchAvailable = useSyncExternalStore(
+    subscribeAudioSearchWorkerAvailability,
+    isAudioSearchWorkerAvailable,
+    () => false,
+  );
   useEffect(() => {
-    warmAudioSearchWorker(libraryItems);
-  }, [libraryItems]);
+    if (workerSearchAvailable) warmAudioSearchWorker(libraryItems);
+  }, [libraryItems, workerSearchAvailable]);
   useEffect(() => {
-    if (!audioQuery.trim()) return;
+    if (!audioQuery.trim() || !workerSearchAvailable) return;
     if (
       asyncSearch &&
       asyncSearch.query === audioQuery &&
@@ -3026,10 +3033,20 @@ const Library = memo(function Library({ side }: { side: boolean }) {
     ) {
       return;
     }
-    return requestAudioSearchWorker(libraryItems, audioQuery, soundKit.state.items, (res) => {
-      startTransition(() => setAsyncSearch(res));
-    }) ?? undefined;
-  }, [libraryItems, audioQuery, soundKit.state.items, asyncSearch]);
+    return (
+      requestAudioSearchWorker(
+        libraryItems,
+        audioQuery,
+        soundKit.state.items,
+        (res) => {
+          startTransition(() => setAsyncSearch(res));
+        },
+        () => {
+          startTransition(() => setAsyncSearch(null));
+        },
+      ) ?? undefined
+    );
+  }, [libraryItems, audioQuery, soundKit.state.items, asyncSearch, workerSearchAvailable]);
   const resetSearchBox = useCallback(() => {
     pendingSearchCancelRef.current?.();
     pendingSearchCancelRef.current = null;
@@ -3048,8 +3065,8 @@ const Library = memo(function Library({ side }: { side: boolean }) {
         });
         return;
       }
-      if (!viewingVoices && libraryItems.length > 512 && typeof Worker !== "undefined") {
-        pendingSearchCancelRef.current = requestAudioSearchWorker(
+      if (!viewingVoices && libraryItems.length > 512 && isAudioSearchWorkerAvailable()) {
+        const cancel = requestAudioSearchWorker(
           libraryItems,
           next,
           soundKit.state.items,
@@ -3060,10 +3077,21 @@ const Library = memo(function Library({ side }: { side: boolean }) {
               setQ(res.query);
             });
           },
+          () => {
+            pendingSearchCancelRef.current = null;
+            startTransition(() => {
+              setAsyncSearch(null);
+              setQ(next);
+            });
+          },
         );
-        return;
+        if (cancel) {
+          pendingSearchCancelRef.current = cancel;
+          return;
+        }
       }
       startTransition(() => {
+        setAsyncSearch(null);
         setQ(next);
       });
     },
@@ -3080,7 +3108,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
   const voiceCount = matchedVoiceTakes.length + voiceEntries.length;
   const activeWorkerSearch = useMemo(
     () =>
-      audioQuery.trim() && libraryItems.length > 512 && typeof Worker !== "undefined"
+      audioQuery.trim() && libraryItems.length > 512 && workerSearchAvailable
         ? asyncSearch && asyncSearch.itemsRef === libraryItems
           ? {
               matched: asyncSearch.matched,
@@ -3089,7 +3117,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
             }
           : EMPTY_PRECOMPUTED_SEARCH
         : null,
-    [audioQuery, libraryItems, asyncSearch],
+    [audioQuery, libraryItems, asyncSearch, workerSearchAvailable],
   );
   const preparedNav = useMemo(
     () =>

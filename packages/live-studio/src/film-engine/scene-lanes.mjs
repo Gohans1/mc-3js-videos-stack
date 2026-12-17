@@ -5,7 +5,12 @@ import { join, resolve } from "node:path";
 import { computeUpstageRig, createMotivatedPractical, exposureToStops, KELVIN_PAIRS, stopsToExposure, sunStateAt } from "film-stage/lighting-craft";
 import { GOBO_PRESET_IDS, LIGHT_PRESET_IDS, LIGHT_PRESETS, lightsAt, normalizeLightsDoc } from "film-stage/lights-meta";
 import { LOOK_IDS, LOOKS } from "film-stage/looks";
-import { DEFAULT_TEXT_PRESET, PRESET_LOCKED_STYLE_KEYS } from "film-stage/titles-catalog";
+import {
+  DEFAULT_TEXT_PRESET,
+  PRESET_LOCKED_STYLE_KEYS,
+  resolveTextItem,
+  stripSubtitlePunctuation,
+} from "film-stage/titles-catalog";
 
 import { srt } from "../captions.mjs";
 import { keyRows, rowAt } from "../contract-keys.ts";
@@ -28,7 +33,7 @@ const deepMerge = (base, patch) => {
   return out;
 };
 
-const TEXT_STYLE_KEYS = [
+export const TEXT_STYLE_KEYS = [
   "kind",
   "preset",
   "x",
@@ -52,6 +57,7 @@ const TEXT_STYLE_KEYS = [
   "shadow",
   "safeArea",
   "seamlessGap",
+  "stripPunctuation",
   "in",
   "out",
   "read",
@@ -81,6 +87,7 @@ const textStyleParams = {
   shadow: { type: ["boolean", "object"] },
   safeArea: { type: ["boolean", "object"] },
   seamlessGap: { type: "number" },
+  stripPunctuation: { type: "boolean" },
   in: { type: "object" },
   out: { type: "object" },
   read: { type: "boolean" },
@@ -772,7 +779,7 @@ export const registerSceneLanesCommands = (registry) => {
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
       const hasInherited = Boolean(doc.preset || doc.defaults?.kind || params.preset || params.kind);
-      const created = captions.map((c) => {
+      const created = captions.flatMap((c) => {
         const spStyle =
           c.speaker !== undefined && isPlainObject(params.speakerStyles?.[c.speaker])
             ? structuredClone(params.speakerStyles[c.speaker])
@@ -795,7 +802,11 @@ export const registerSceneLanesCommands = (registry) => {
           );
           entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
         }
-        return entry;
+        if (resolveTextItem(entry, doc).stripPunctuation === true) {
+          entry.text = stripSubtitlePunctuation(entry.text);
+          if (!entry.text) return [];
+        }
+        return [entry];
       });
       const baseItems = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)
@@ -905,7 +916,7 @@ export const registerSceneLanesCommands = (registry) => {
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
       const hasInherited = Boolean(doc.preset || doc.defaults?.kind || params.preset || params.kind);
-      const created = parsed.map((c) => {
+      const created = parsed.flatMap((c) => {
         const entry = {
           ...(params.style ? structuredClone(params.style) : {}),
           ...(params.kind ? { kind: params.kind } : !hasInherited ? { kind: "text" } : {}),
@@ -922,7 +933,11 @@ export const registerSceneLanesCommands = (registry) => {
           );
           entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
         }
-        return entry;
+        if (resolveTextItem(entry, doc).stripPunctuation === true) {
+          entry.text = stripSubtitlePunctuation(entry.text);
+          if (!entry.text) return [];
+        }
+        return [entry];
       });
       const base = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)
@@ -951,14 +966,13 @@ export const registerSceneLanesCommands = (registry) => {
         params.from !== undefined ? await ctx.resolveTime(params.from, params.clock) : -Infinity;
       const to =
         params.to !== undefined ? await ctx.resolveTime(params.to, params.clock) : Infinity;
-      const list = (got.data.items ?? [])
-        .filter((it) => {
-          if (!it.text?.trim()) return false;
-          if (it.to <= from + 1e-9 || it.from >= to - 1e-9) return false;
-          if (params.track !== undefined && (it.track ?? 0) !== params.track) return false;
-          return true;
-        })
-        .map((it) => ({ s: it.from, e: it.to, text: it.text }));
+      const list = (got.data.items ?? []).flatMap((it) => {
+        if (it.to <= from + 1e-9 || it.from >= to - 1e-9) return [];
+        if (params.track !== undefined && (it.track ?? 0) !== params.track) return [];
+        const resolved = resolveTextItem(it, got.data);
+        if (!resolved.text?.trim()) return [];
+        return [{ s: it.from, e: it.to, text: resolved.text }];
+      });
       const srtText = srt(list);
       if (params.file && !ctx.dryRun) {
         atomicWriteSync(resolve(ctx.projectDir, params.file), srtText);

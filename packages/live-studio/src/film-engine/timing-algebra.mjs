@@ -401,7 +401,7 @@ const withTimingMutation = async (ctx, fn, { linkLayers = true } = {}) => {
 export const PASTE_ATTR_KEYS = {
   cam: ["fov", "mm", "dollyZoomScale", "focus", "fstop", "handheld", "wave", "roll", "bob", "motion", "ease", "easeChannels", "matchSpeed", "reversePath"],
   shots: ["camera", "optics", "shutter", "adjust", "anim", "cameraClock"],
-  text: ["kind", "preset", "x", "y", "font", "weight", "bold", "italic", "upper", "size", "line", "spacing", "align", "color", "opacity", "scale", "rotate", "stroke", "background", "shadow", "safeArea", "seamlessGap", "in", "out", "read"],
+  text: ["kind", "preset", "x", "y", "font", "weight", "bold", "italic", "upper", "size", "line", "spacing", "align", "color", "opacity", "scale", "rotate", "stroke", "background", "shadow", "safeArea", "seamlessGap", "stripPunctuation", "in", "out", "read"],
   adjustment: ["grade"],
   lights: ["preset", "key", "fill", "rim", "world", "fog", "godrays", "ease"],
   sound: ["gain", "gainKeys", "fadeIn", "fadeOut", "filters", "reverb", "spatial", "pan", "rate", "pitch", "changePitch", "reverse", "voiceFilter", "voiceStrength", "dialogue"],

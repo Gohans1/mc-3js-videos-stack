@@ -1,5 +1,5 @@
 import { S } from "../core/state";
-import { get } from "../core/store";
+import { get, studio } from "../core/store";
 import { tone } from "../timeline/canvas";
 
 const W = 256,
@@ -37,9 +37,10 @@ const clipped = { black: 0, white: 0 };
 
 type ScopeReadState =
   | { kind: "idle"; asked: number }
-  | { kind: "reading"; asked: number; queued: ImageBitmap | null };
+  | { kind: "reading"; asked: number; runId: number; queued: ImageBitmap | null };
 
 let scopeState: ScopeReadState = { kind: "idle", asked: 0 };
+let nextReadRunId = 0;
 let last = 0;
 export const measureScopes = (src: HTMLCanvasElement | null) => {
   if (!src || !get().scopes || S.el?.scopes?.hidden) return;
@@ -59,26 +60,27 @@ export const measureScopes = (src: HTMLCanvasElement | null) => {
         scopeState.queued = copy;
         return;
       }
-      scopeState = { kind: "reading", asked: scopeState.asked, queued: copy };
-      void readAll();
+      const runId = ++nextReadRunId;
+      scopeState = { kind: "reading", asked: scopeState.asked, runId, queued: copy };
+      void readAll(runId);
     },
     () => {},
   );
 };
-const readAll = async () => {
+const readAll = async (runId: number) => {
   try {
-    while (scopeState.kind === "reading" && scopeState.queued) {
+    while (scopeState.kind === "reading" && scopeState.runId === runId && scopeState.queued) {
       const copy = scopeState.queued;
       scopeState.queued = null;
       try {
         const px = await pixels(copy);
-        if (px) read(px);
+        if (px && scopeState.kind === "reading" && scopeState.runId === runId) read(px);
       } finally {
         copy.close();
       }
     }
   } finally {
-    if (scopeState.kind === "reading") {
+    if (scopeState.kind === "reading" && scopeState.runId === runId) {
       scopeState.queued?.close();
       scopeState = { kind: "idle", asked: scopeState.asked };
     }
@@ -87,12 +89,47 @@ const readAll = async () => {
 
 type Gpu = { device: GPUDevice; frame: GPUTexture; out: GPUBuffer } | null;
 let gpu: Promise<Gpu> | null = null,
+  gpuEpoch = 0,
   flat: OffscreenCanvasRenderingContext2D | null = null;
-const startGpu = async (): Promise<Gpu> => {
+const destroyGpuObj = (g: Gpu) => {
+  if (!g) return;
+  try {
+    g.frame.destroy();
+  } catch {}
+  try {
+    g.out.destroy();
+  } catch {}
+  try {
+    g.device.destroy();
+  } catch {}
+};
+export const disposeScopesGpu = () => {
+  gpuEpoch++;
+  if (scopeState.kind === "reading") {
+    scopeState.queued?.close();
+    scopeState.queued = null;
+  }
+  scopeState = { kind: "idle", asked: scopeState.asked + 1 };
+  const active = gpu;
+  gpu = null;
+  if (active) {
+    void active.then((g) => destroyGpuObj(g)).catch(() => {});
+  }
+};
+studio.subscribe((next, prev) => {
+  if (prev.scopes && !next.scopes) disposeScopesGpu();
+});
+const startGpu = async (epoch: number): Promise<Gpu> => {
   const device = await (await navigator.gpu?.requestAdapter())?.requestDevice();
   if (!device) return null;
+  if (epoch !== gpuEpoch) {
+    try {
+      device.destroy();
+    } catch {}
+    return null;
+  }
   device.lost.then(() => {
-    gpu = null;
+    if (epoch === gpuEpoch) gpu = null;
   });
   return {
     device,
@@ -108,25 +145,39 @@ const startGpu = async (): Promise<Gpu> => {
     }),
   };
 };
+const readPixels2D = (copy: ImageBitmap): Uint8Array => {
+  flat ??= new OffscreenCanvas(W, H).getContext("2d", { willReadFrequently: true })!;
+  flat.drawImage(copy, 0, 0);
+  return new Uint8Array(flat.getImageData(0, 0, W, H).data.buffer);
+};
+
 const pixels = async (copy: ImageBitmap): Promise<Uint8Array | null> => {
-  const g = await (gpu ??= startGpu().catch(() => null));
-  if (!g) {
-    flat ??= new OffscreenCanvas(W, H).getContext("2d", { willReadFrequently: true })!;
-    flat.drawImage(copy, 0, 0);
-    return new Uint8Array(flat.getImageData(0, 0, W, H).data.buffer);
-  }
-  g.device.queue.copyExternalImageToTexture({ source: copy }, { texture: g.frame }, [W, H]);
-  const work = g.device.createCommandEncoder();
-  work.copyTextureToBuffer({ texture: g.frame }, { buffer: g.out, bytesPerRow: W * 4 }, [W, H]);
-  g.device.queue.submit([work.finish()]);
+  const epoch = gpuEpoch;
+  const g = await (gpu ??= startGpu(epoch).catch(() => null));
+  if (epoch !== gpuEpoch) return null;
+  if (!g) return readPixels2D(copy);
   try {
+    g.device.queue.copyExternalImageToTexture({ source: copy }, { texture: g.frame }, [W, H]);
+    const work = g.device.createCommandEncoder();
+    work.copyTextureToBuffer({ texture: g.frame }, { buffer: g.out, bytesPerRow: W * 4 }, [W, H]);
+    g.device.queue.submit([work.finish()]);
     await g.out.mapAsync(GPUMapMode.READ);
+    if (epoch !== gpuEpoch) {
+      try {
+        g.out.unmap();
+      } catch {}
+      return null;
+    }
+    rgba.set(new Uint8Array(g.out.getMappedRange()));
+    g.out.unmap();
+    return rgba;
   } catch {
-    return null;
+    if (epoch === gpuEpoch) {
+      gpu = null;
+      destroyGpuObj(g);
+    }
+    return readPixels2D(copy);
   }
-  rgba.set(new Uint8Array(g.out.getMappedRange()));
-  g.out.unmap();
-  return rgba;
 };
 const read = (px: Uint8Array) => {
   for (const b of bins) b.fill(0);

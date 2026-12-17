@@ -65,13 +65,14 @@ type FinalRenderer =
   | { kind: "building"; request: Promise<Draw> }
   | { kind: "ready"; draw: Draw };
 
-type WakeEvent = "render" | "time" | "playing" | "rendered" | "audio";
+type WakeEvent = "render" | "time" | "playing" | "rendered" | "audio" | "clipExporting";
 const subs: Record<WakeEvent, Set<() => void>> = {
   render: new Set(),
   time: new Set(),
   playing: new Set(),
   rendered: new Set(),
   audio: new Set(),
+  clipExporting: new Set(),
 };
 export const wake = (kind: WakeEvent) => {
   for (const fn of subs[kind]) fn();
@@ -90,6 +91,7 @@ let _overlayDirty = true;
 let _timelineDirty = true;
 let _tracksDirty = true;
 let _viewMoved = false;
+let _clipExporting = false;
 
 export const S = {
   el: null as unknown as Elements,
@@ -154,6 +156,15 @@ export const S = {
   set viewMoved(v: boolean) {
     _viewMoved = v;
     if (v) wake("render");
+  },
+  get clipExporting() {
+    return _clipExporting;
+  },
+  set clipExporting(v: boolean) {
+    if (v === _clipExporting) return;
+    _clipExporting = v;
+    if (!v) wake("render");
+    wake("clipExporting");
   },
   watch: onWake,
   render: null as Draw | null,

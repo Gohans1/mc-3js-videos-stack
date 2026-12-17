@@ -31,23 +31,24 @@ const recording = (
   item: NonNullable<ReturnType<VoicePlaygroundController["getItem"]>>,
 ) => ({ id, name: item.voiceName, text: item.text, createdAt: item.createdAt });
 
-export async function startVoiceMobile({
-  port = 4370,
-  hostname = "127.0.0.1",
-  accessKey = hostname === "127.0.0.1" ? "" : randomBytes(24).toString("hex"),
-  playground = openVoicePlayground({ scope: "global" }),
-}: {
-  port?: number;
-  hostname?: string;
-  accessKey?: string;
-  playground?: VoicePlaygroundController;
-} = {}) {
-  browserBundle ??= Bun.build({
-    entrypoints: [fileURLToPath(new URL("./app.js", import.meta.url))],
-    target: "browser",
-    minify: true,
-  }).then(({ outputs: [output] }) => output);
-  const app = await browserBundle;
+export async function startVoiceMobile(
+  opts: {
+    port?: number;
+    hostname?: string;
+    accessKey?: string;
+    playground?: VoicePlaygroundController;
+    openPlayground?: () => VoicePlaygroundController;
+    buildBrowser?: () => Promise<Blob>;
+  } = {},
+) {
+  const port = opts.port ?? 4370;
+  const hostname = opts.hostname ?? "127.0.0.1";
+  const accessKey =
+    opts.accessKey ?? (hostname === "127.0.0.1" ? "" : randomBytes(24).toString("hex"));
+  const ownsPlayground = !opts.playground;
+  const playground =
+    opts.playground ??
+    (opts.openPlayground ?? (() => openVoicePlayground({ scope: "global" })))();
   const prefix = accessKey ? `/${accessKey}/` : "/";
   async function availableVoices() {
     const { defaultVoices } = await playground.getCatalog();
@@ -65,7 +66,38 @@ export async function startVoiceMobile({
     return voices;
   }
 
-  const server = Bun.serve({
+  const loadBrowserBundle = () => {
+    if (!browserBundle) {
+      const pending = Promise.resolve()
+        .then(() =>
+          opts.buildBrowser
+            ? opts.buildBrowser()
+            : Bun.build({
+                entrypoints: [fileURLToPath(new URL("./app.js", import.meta.url))],
+                target: "browser",
+                minify: true,
+              }).then((res) => {
+                const output = res.outputs[0];
+                if (!res.success || !output) {
+                  throw new Error("Failed to build voice-mobile browser bundle.");
+                }
+                return output;
+              }),
+        )
+        .catch((err) => {
+          if (browserBundle === pending) browserBundle = undefined;
+          throw err;
+        });
+      browserBundle = pending;
+    }
+    return browserBundle;
+  };
+
+  let app: Blob;
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    app = await loadBrowserBundle();
+    server = Bun.serve({
     hostname,
     port,
     idleTimeout: 55,
@@ -173,7 +205,32 @@ export async function startVoiceMobile({
       }
     },
   });
-  return { server, url: new URL(prefix, server.url) };
+  } catch (err) {
+    if (ownsPlayground) {
+      try {
+        playground.close();
+      } catch {}
+    }
+    throw err;
+  }
+  let closePromise: Promise<void> | undefined;
+  const close = () => {
+    if (!closePromise) {
+      closePromise = (async () => {
+        try {
+          await server.stop(true);
+        } finally {
+          if (ownsPlayground) {
+            try {
+              playground.close();
+            } catch {}
+          }
+        }
+      })();
+    }
+    return closePromise;
+  };
+  return { server, url: new URL(prefix, server.url), close };
 }
 
 if (import.meta.main) {
@@ -204,7 +261,17 @@ Each generation can spend GenVoice credits. Ctrl+C stops the server.`);
     if (accessKey && !/^[a-f0-9]{48}$/.test(accessKey)) {
       throw new Error("GENVOICE_MOBILE_ACCESS_KEY must have 48 lowercase hex digits.");
     }
-    const { url } = await startVoiceMobile({ hostname, port, accessKey });
+    const { url, close } = await startVoiceMobile({ hostname, port, accessKey });
+    let shuttingDown = false;
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      void close()
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
     console.log(`GenVoice · ${url}`);
   }
 }

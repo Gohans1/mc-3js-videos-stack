@@ -19,8 +19,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { brotliCompress as brotliCb, constants, gzip as gzipCb } from "node:zlib";
+import {
+  brotliCompress as brotliCb,
+  constants,
+  gzip as gzipCb,
+} from "node:zlib";
 
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { OPENFILM_FILE, STUDIO } from "./openfilm-assets.mjs";
 import {
   captureShellPlugin,
@@ -39,14 +44,18 @@ import { createFilmWorker } from "./page-film-worker.mjs";
 import { isLockOrTempFile } from "./safe-fs.mjs";
 import { workspacePackageSources } from "./workspace.mjs";
 
-const BUILD_CLI = fileURLToPath(new URL("./page-build-cli.mjs", import.meta.url));
+const BUILD_CLI = fileURLToPath(
+  new URL("./page-build-cli.mjs", import.meta.url),
+);
 const DEFAULT_DEBOUNCE_MS = 120;
 const CN_TABLES_IGNORE_MS = 300;
 const PAGE_SIG_VERSION = "page-build-v2";
 let buildSeq = 0;
 
-export const resolveSourcemap = (env = process.env) => env.LIVE_SOURCEMAP === "1";
-export const resolveKeepNames = (env = process.env) => env.LIVE_KEEP_NAMES === "1";
+export const resolveSourcemap = (env = process.env) =>
+  env.LIVE_SOURCEMAP === "1";
+export const resolveKeepNames = (env = process.env) =>
+  env.LIVE_KEEP_NAMES === "1";
 
 const CN_CSS = join(STUDIO, "app/index.css");
 const CN_TABLES = join(STUDIO, "app/lib/cn-tables.ts");
@@ -85,7 +94,8 @@ export const syncCnTables = async ({
     try {
       prev = readFileSync(outPath, "utf8");
     } catch {}
-    if (prev !== null && canonicalCn(prev) === canonicalCn(source)) return false;
+    if (prev !== null && canonicalCn(prev) === canonicalCn(source))
+      return false;
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, source);
     return true;
@@ -128,7 +138,9 @@ const importMapGuardPlugin = () => ({
       if (asset?.type !== "asset") return html;
       const dangling = Object.entries(
         JSON.parse(
-          typeof asset.source === "string" ? asset.source : new TextDecoder().decode(asset.source),
+          typeof asset.source === "string"
+            ? asset.source
+            : new TextDecoder().decode(asset.source),
         ).imports ?? {},
       )
         .filter(([, url]) => !ctx.bundle[url.replace(/^\//, "")])
@@ -170,7 +182,8 @@ const desktopPreloadPlugin = () => ({
           const c = chunks.get(name);
           if (!c || seen.has(name)) return;
           seen.add(name);
-          if (/(?:^|\/)vendor-(?:react|ui)[-~]/.test(name) && !base.has(name)) vendor.add(name);
+          if (/(?:^|\/)vendor-(?:react|ui)[-~]/.test(name) && !base.has(name))
+            vendor.add(name);
           for (const dep of c.imports) walkVendor(dep, seen);
         };
         for (const name of base) {
@@ -199,8 +212,11 @@ const desktopPreloadPlugin = () => ({
       const esc = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
       const tag = `<script>{const p=matchMedia("(pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px)").matches?${esc(phone)}:${esc(desktop)};for(const h of p){const l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)}}</script>`;
       return html.includes('<link rel="stylesheet"')
-        ? html.replace('<link rel="stylesheet"', `${tag}<link rel="stylesheet"`)
-        : html.replace("</head>", `${tag}</head>`);
+        ? html.replace(
+            '<link rel="stylesheet"',
+            () => `${tag}<link rel="stylesheet"`,
+          )
+        : html.replace("</head>", () => `${tag}</head>`);
     },
   },
 });
@@ -222,8 +238,15 @@ const precompress = (outDir) => ({
     const now = new Date(),
       jobs = [];
     for (const [rel, item] of Object.entries(bundle)) {
-      if (!rel.startsWith(`${ASSETS}/`) || !/\.(?:js|mjs|css|svg|json)$/i.test(rel)) continue;
-      const raw = item.type === "chunk" ? Buffer.from(item.code) : Buffer.from(item.source);
+      if (
+        !rel.startsWith(`${ASSETS}/`) ||
+        !/\.(?:js|mjs|css|svg|json)$/i.test(rel)
+      )
+        continue;
+      const raw =
+        item.type === "chunk"
+          ? Buffer.from(item.code)
+          : Buffer.from(item.source);
       if (raw.byteLength < 1024) continue;
       const base = join(outDir, rel),
         br = `${base}.br`,
@@ -268,7 +291,11 @@ const pathPrefixPattern = (d) =>
 const normalizePath = (p) => p.replaceAll("\\", "/");
 const driveVariants = (p) =>
   /^[a-zA-Z]:/.test(p)
-    ? [p, `${p[0].toUpperCase()}${p.slice(1)}`, `${p[0].toLowerCase()}${p.slice(1)}`]
+    ? [
+        p,
+        `${p[0].toUpperCase()}${p.slice(1)}`,
+        `${p[0].toLowerCase()}${p.slice(1)}`,
+      ]
     : [p];
 const CORE_VENDOR_UI =
   /[\\/]node_modules[\\/](?:@base-ui[\\/]|@floating-ui[\\/]|@tanstack[\\/]|lucide-react[\\/]|zustand[\\/]|use-sync-external-store[\\/]|class-variance-authority[\\/]|clsx[\\/]|cn[\\/]|bezier-easing[\\/])/;
@@ -279,7 +306,8 @@ const VENDOR_MC_RENDER =
 const STUDIO_CORE =
   /[\\/]packages[\\/]live-studio[\\/](?:app[\\/](?:core[\\/](?:afterPaint|events|storage|net|time|device|warmup|boot)\.ts|lib[\\/](?:utils|cn-tables)\.ts)|src[\\/](?:frame|contract-keys)\.ts)$/;
 const STUDIO_STAGE = /\/packages\/(?:film-stage|film-kit|mc-assets)\//;
-const BOOT_ENTRIES = /\/app\/(?:main\.tsx|App\.tsx|PhoneApp\.tsx|core\/doc\.ts|start\.ts)$/;
+const BOOT_ENTRIES =
+  /\/app\/(?:main\.tsx|App\.tsx|PhoneApp\.tsx|core\/doc\.ts|start\.ts)$/;
 
 const createBootSplitter = (filmSrc) => {
   const filmPrefix = `${normalizePath(filmSrc).replace(/\/$/, "")}/`;
@@ -326,7 +354,11 @@ const createBootSplitter = (filmSrc) => {
   const isOwnedBootModule = (id) => {
     const n = normalizePath(id);
     if (n.includes("/node_modules/") || n.startsWith("\0")) return false;
-    if (isWin ? n.toLowerCase().startsWith(filmPrefixLower) : n.startsWith(filmPrefix)) {
+    if (
+      isWin
+        ? n.toLowerCase().startsWith(filmPrefixLower)
+        : n.startsWith(filmPrefix)
+    ) {
       return false;
     }
     return !BOOT_ENTRIES.test(n);
@@ -380,9 +412,12 @@ const createBootSplitter = (filmSrc) => {
       {
         debugName: "studio-stage",
         name: (id, ctx) => {
-          if (!isOwnedBootModule(id) || !STUDIO_STAGE.test(normalizePath(id))) return null;
+          if (!isOwnedBootModule(id) || !STUDIO_STAGE.test(normalizePath(id)))
+            return null;
           const r = getReach(ctx);
-          return r.app.has(id) || r.phone.has(id) || r.doc.has(id) ? "studio-stage" : null;
+          return r.app.has(id) || r.phone.has(id) || r.doc.has(id)
+            ? "studio-stage"
+            : null;
         },
         priority: 25,
       },
@@ -391,7 +426,9 @@ const createBootSplitter = (filmSrc) => {
         name: (id, ctx) => {
           if (!isOwnedBootModule(id)) return null;
           const r = getReach(ctx);
-          return (r.app.has(id) && r.phone.has(id)) || r.doc.has(id) ? "studio-shared" : null;
+          return (r.app.has(id) && r.phone.has(id)) || r.doc.has(id)
+            ? "studio-shared"
+            : null;
         },
         priority: 20,
       },
@@ -435,7 +472,14 @@ const collectWatchFilesPlugin = (into, extras = []) => ({
   },
 });
 
-const pageConfigKey = ({ project, src, threeFrom, timingFile, sourcemap, keepNames }) =>
+const pageConfigKey = ({
+  project,
+  src,
+  threeFrom,
+  timingFile,
+  sourcemap,
+  keepNames,
+}) =>
   createHash("sha256")
     .update(
       [
@@ -454,7 +498,9 @@ const trackedInputs = ({ project, src, timingFile }) => {
   const pkgFile = join(project, "package.json");
   let openfilmRel = OPENFILM_FILE;
   try {
-    const parsed = JSON.parse(readFileSync(pkgFile, "utf8").replace(/^\uFEFF/, ""));
+    const parsed = JSON.parse(
+      readFileSync(pkgFile, "utf8").replace(/^\uFEFF/, ""),
+    );
     if (typeof parsed?.["live-studio"]?.openfilmTimeline === "string") {
       openfilmRel = parsed["live-studio"].openfilmTimeline;
     }
@@ -516,7 +562,9 @@ const writePageCacheSig = (outDir, { key, watchFiles, tracked, warned }) => {
 };
 
 const importMapOf = (html) => {
-  const json = /<script type="importmap"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  const json = /<script type="importmap"[^>]*>([\s\S]*?)<\/script>/.exec(
+    html,
+  )?.[1];
   try {
     return JSON.parse(json ?? "{}").imports ?? {};
   } catch {
@@ -556,7 +604,8 @@ const readCachedPage = (outDir, key, sourcemap, liveData = []) => {
       continue;
     }
     const st = statSync(file, { throwIfNoEntry: false });
-    if (!st?.isFile() || st.size !== size || Math.trunc(st.mtimeMs) !== mtimeMs) return null;
+    if (!st?.isFile() || st.size !== size || Math.trunc(st.mtimeMs) !== mtimeMs)
+      return null;
     watchFiles.push(file);
   }
   let html;
@@ -573,7 +622,8 @@ const readCachedPage = (outDir, key, sourcemap, liveData = []) => {
   for (const rel of refs) {
     const full = join(outDir, rel);
     if (!existsSync(full)) return null;
-    if (sourcemap && rel.endsWith(".js") && !existsSync(`${full}.map`)) return null;
+    if (sourcemap && rel.endsWith(".js") && !existsSync(`${full}.map`))
+      return null;
   }
   return {
     html,
@@ -584,7 +634,10 @@ const readCachedPage = (outDir, key, sourcemap, liveData = []) => {
 
 const minifyOptions = (keepNames) =>
   keepNames
-    ? { mangle: { keepNames: true }, compress: { keepNames: { function: true, class: true } } }
+    ? {
+        mangle: { keepNames: true },
+        compress: { keepNames: { function: true, class: true } },
+      }
     : true;
 
 const quietRepeats = (warned) => (level, log, show) => {
@@ -613,7 +666,13 @@ const buildFilm = async ({
     publicDir: false,
     logLevel: "warn",
     plugins: [
-      filmBoundaryPlugin({ project: filmShim.PROJECT, known, boundary, wanted, entries }),
+      filmBoundaryPlugin({
+        project: filmShim.PROJECT,
+        known,
+        boundary,
+        wanted,
+        entries,
+      }),
       filmPlugin(filmShim, { deferScene: true }),
       precompress(outDir),
       collectWatchFilesPlugin(watchFiles),
@@ -646,7 +705,12 @@ const buildFilm = async ({
 const checkFilmAgainstShell = (film, shellState, project) => {
   const missing =
     missingSharedExportsError(film.wanted, shellState.exports, project) ??
-    missingFilmExportsError(shellState.filmWants, film.entries, shellState.exports, project);
+    missingFilmExportsError(
+      shellState.filmWants,
+      film.entries,
+      shellState.exports,
+      project,
+    );
   if (missing) throw missing;
 };
 
@@ -661,7 +725,15 @@ const shellInputsStamp = (tracked, src) => {
     .join("\n");
 };
 
-const finishPage = ({ outDir, key, shellState, film, watchFiles, tracked, warned }) => {
+const finishPage = ({
+  outDir,
+  key,
+  shellState,
+  film,
+  watchFiles,
+  tracked,
+  warned,
+}) => {
   const html = composeFilmPage(shellState.shellHtml, {
     shared: shellState.shared,
     css: shellState.css,
@@ -673,7 +745,12 @@ const finishPage = ({ outDir, key, shellState, film, watchFiles, tracked, warned
   renameSync(tmp, indexFile);
   const list = [...watchFiles];
   const warnedList = [...warned];
-  writePageCacheSig(outDir, { key, watchFiles: list, tracked, warned: warnedList });
+  writePageCacheSig(outDir, {
+    key,
+    watchFiles: list,
+    tracked,
+    warned: warnedList,
+  });
   return { html, watchFiles: list, warned: warnedList };
 };
 
@@ -694,14 +771,29 @@ export const runPageBuild = async ({
   ]);
   const watchFiles = new Set();
   const tracked = trackedInputs({ project, src, timingFile });
-  const key = pageConfigKey({ project, src, threeFrom, timingFile, sourcemap, keepNames });
+  const key = pageConfigKey({
+    project,
+    src,
+    threeFrom,
+    timingFile,
+    sourcemap,
+    keepNames,
+  });
   const filmShim = {
     PROJECT: project,
     SRC: src,
     threeFrom,
     timing: timingFile ? { FILE: timingFile } : null,
   };
-  const common = { build, filmPlugin, filmShim, outDir, sourcemap, keepNames, warned };
+  const common = {
+    build,
+    filmPlugin,
+    filmShim,
+    outDir,
+    sourcemap,
+    keepNames,
+    warned,
+  };
   if (filmOnly) {
     const shellState = readShellState(outDir);
     if (
@@ -713,17 +805,33 @@ export const runPageBuild = async ({
     for (const file of shellState.watchFiles ?? []) watchFiles.add(file);
     let film;
     try {
-      film = await buildFilm({ ...common, known: new Set(shellState.boundary), watchFiles });
+      film = await buildFilm({
+        ...common,
+        known: new Set(shellState.boundary),
+        watchFiles,
+      });
     } catch (error) {
       if (isNewSharedModuleError(error)) return { needsFullBuild: true };
       throw error;
     }
     checkFilmAgainstShell(film, shellState, project);
-    return finishPage({ outDir, key, shellState, film, watchFiles, tracked, warned });
+    return finishPage({
+      outDir,
+      key,
+      shellState,
+      film,
+      watchFiles,
+      tracked,
+      warned,
+    });
   }
   const inputs = shellInputsStamp(tracked, src);
   const filmWatchFiles = new Set();
-  const film = await buildFilm({ ...common, known: null, watchFiles: filmWatchFiles });
+  const film = await buildFilm({
+    ...common,
+    known: null,
+    watchFiles: filmWatchFiles,
+  });
   const bootSplitter = createBootSplitter(src);
   const sharedFiles = new Map();
   const sharedExports = {};
@@ -766,7 +874,8 @@ export const runPageBuild = async ({
       chunkImportMap: true,
     },
   });
-  if (shell.html === null) throw new Error("live-studio: the studio build made no index.html");
+  if (shell.html === null)
+    throw new Error("live-studio: the studio build made no index.html");
   const shellState = {
     key,
     inputs,
@@ -781,8 +890,48 @@ export const runPageBuild = async ({
   };
   writeShellState(outDir, shellState);
   checkFilmAgainstShell(film, shellState, project);
-  for (const file of [...shellWatchFiles, ...filmWatchFiles]) watchFiles.add(file);
-  return finishPage({ outDir, key, shellState, film, watchFiles, tracked, warned });
+  for (const file of [...shellWatchFiles, ...filmWatchFiles])
+    watchFiles.add(file);
+  return finishPage({
+    outDir,
+    key,
+    shellState,
+    film,
+    watchFiles,
+    tracked,
+    warned,
+  });
+};
+
+const STALE_STUDIO_PAGE_MS = 60 * 60 * 1000;
+
+export const pruneStaleStudioPageDirs = (
+  studioRoot = STUDIO,
+  maxAgeMs = STALE_STUDIO_PAGE_MS,
+) => {
+  const scratchRoot = join(studioRoot, ".studio");
+  if (!existsSync(scratchRoot)) return 0;
+  let removed = 0;
+  const cutoff = Date.now() - maxAgeMs;
+  try {
+    for (const entry of readdirSync(scratchRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith("studio-page-"))
+        continue;
+      const full = join(scratchRoot, entry.name);
+      try {
+        if (statSync(full).mtimeMs < cutoff) {
+          rmSync(full, {
+            recursive: true,
+            force: true,
+            maxRetries: 3,
+            retryDelay: 50,
+          });
+          removed += 1;
+        }
+      } catch {}
+    }
+  } catch {}
+  return removed;
 };
 
 export const buildPage = async (
@@ -794,8 +943,10 @@ export const buildPage = async (
     debounceMs = DEFAULT_DEBOUNCE_MS,
     sourcemap = resolveSourcemap(),
     keepNames = resolveKeepNames(),
+    spawnFn = spawn,
   } = {},
 ) => {
+  pruneStaleStudioPageDirs();
   const dir = join(film.PROJECT, "node_modules/.vite/live-studio-page");
   mkdirSync(dir, { recursive: true });
   let buildState = { status: "booting" };
@@ -820,7 +971,9 @@ export const buildPage = async (
     /[\\/]node_modules[\\/]/,
     /[\\/]\.git[\\/]/,
     ...(film.PROJECT
-      ? ["assets", "renders", "vault", ".venv"].map((d) => pathPrefixPattern(join(film.PROJECT, d)))
+      ? ["assets", "renders", "vault", ".venv"].map((d) =>
+          pathPrefixPattern(join(film.PROJECT, d)),
+        )
       : []),
   ];
 
@@ -846,7 +999,9 @@ export const buildPage = async (
           ? buildState.lastHtml
           : null;
     if (curHtml) {
-      for (const m of curHtml.matchAll(new RegExp(`/${ASSETS}/([^"'<>\\s]+)`, "g"))) {
+      for (const m of curHtml.matchAll(
+        new RegExp(`/${ASSETS}/([^"'<>\\s]+)`, "g"),
+      )) {
         keepNames.add(m[1]);
         keepNames.add(`${m[1]}.br`);
         keepNames.add(`${m[1]}.gz`);
@@ -863,7 +1018,8 @@ export const buildPage = async (
     for (const f of readdirSync(code)) {
       if (keepNames.has(f)) continue;
       try {
-        if (now - statSync(join(code, f)).mtimeMs > KEEP) rmSync(join(code, f), { force: true });
+        if (now - statSync(join(code, f)).mtimeMs > KEEP)
+          rmSync(join(code, f), { force: true });
       } catch (e) {
         console.log(`not cleared: ${f}: ${e.message}`);
       }
@@ -882,11 +1038,12 @@ export const buildPage = async (
     filmOnly,
   });
 
-  const filmWorker = createFilmWorker(BUILD_CLI);
+  const filmWorker = createFilmWorker(BUILD_CLI, { spawnFn });
   const buildFilmInWorker = async () => {
     const message = await filmWorker.build(buildConfig(true));
     if (closed) return { cancelled: true };
-    if (Array.isArray(message.warned)) for (const w of message.warned) warned.add(w);
+    if (Array.isArray(message.warned))
+      for (const w of message.warned) warned.add(w);
     return message;
   };
 
@@ -896,15 +1053,21 @@ export const buildPage = async (
         done({ cancelled: true });
         return;
       }
-      const resultFile = join(dir, `.page-build-${process.pid}-${++buildSeq}.json`);
-      const child = spawn(process.execPath, [BUILD_CLI, resultFile], {
+      const resultFile = join(
+        dir,
+        `.page-build-${process.pid}-${++buildSeq}.json`,
+      );
+      const child = spawnFn(process.execPath, [BUILD_CLI, resultFile], {
         cwd: process.cwd(),
         env: { ...process.env },
         stdio: ["pipe", "inherit", "inherit"],
         windowsHide: true,
       });
+      if (child.pid) attachChildToKillOnExit(child.pid);
       let settled = false;
-      const exited = new Promise((resolveExit) => {
+      let resolveExit;
+      const exited = new Promise((r) => {
+        resolveExit = r;
         child.once("close", (code, signal) => {
           resolveExit();
           if (activeChild?.proc === child) activeChild = null;
@@ -939,6 +1102,7 @@ export const buildPage = async (
       });
       activeChild = { proc: child, exited };
       child.once("error", (err) => {
+        resolveExit();
         if (activeChild?.proc === child) activeChild = null;
         try {
           rmSync(resultFile, { force: true });
@@ -954,9 +1118,13 @@ export const buildPage = async (
 
   const killChildSync = () => {
     if (!activeChild) return;
-    try {
-      activeChild.proc.kill();
-    } catch {}
+    const proc = activeChild.proc;
+    if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+    else {
+      try {
+        proc.kill();
+      } catch {}
+    }
   };
 
   const closeWatchers = () => {
@@ -992,7 +1160,10 @@ export const buildPage = async (
     const pending = [activeChild?.exited, filmWorker.close()].filter(Boolean);
     killChildSync();
     closePromise = pending.length
-      ? Promise.race([Promise.all(pending), new Promise((r) => setTimeout(r, 3000))])
+      ? Promise.race([
+          Promise.all(pending),
+          new Promise((r) => setTimeout(r, 3000)),
+        ])
       : Promise.resolve();
     return closePromise;
   };
@@ -1044,7 +1215,9 @@ export const buildPage = async (
           if (
             shellCurrent &&
             changedBatch.length > 0 &&
-            changedBatch.every((file) => pathKey(file).startsWith(filmSrcPrefix))
+            changedBatch.every((file) =>
+              pathKey(file).startsWith(filmSrcPrefix),
+            )
           )
             res = await buildFilmInWorker();
           if (!res || res.needsFullBuild) {
@@ -1054,12 +1227,17 @@ export const buildPage = async (
           }
         } catch (err) {
           if (closed) return;
-          res = { ok: false, message: err?.message ?? String(err), first: null };
+          res = {
+            ok: false,
+            message: err?.message ?? String(err),
+            first: null,
+          };
         }
         if (closed || res.cancelled) return;
         if (res.ok) {
           const next = res.html;
-          const differs = buildState.status !== "ready" || next !== buildState.html;
+          const differs =
+            buildState.status !== "ready" || next !== buildState.html;
           buildState = { status: "ready", html: next };
           updateWatchFiles(res.watchFiles);
           clearOld();
@@ -1073,7 +1251,10 @@ export const buildPage = async (
                 ? buildState.lastHtml
                 : null;
           buildState = { status: "error", error: res.message, lastHtml };
-          watcher.emit("event", { code: "ERROR", error: toErrorObject(res.message, res.first) });
+          watcher.emit("event", {
+            code: "ERROR",
+            error: toErrorObject(res.message, res.first),
+          });
           onError(res.message, res.first ?? undefined);
         }
         watcher.emit("event", { code: "END" });
@@ -1083,7 +1264,11 @@ export const buildPage = async (
     } finally {
       building = false;
       lastBuildEndAt = Date.now();
-      if (!closed && (rebuildQueued || pendingChanges.size > 0) && !debounceTimer) {
+      if (
+        !closed &&
+        (rebuildQueued || pendingChanges.size > 0) &&
+        !debounceTimer
+      ) {
         scheduleBuild();
       }
     }
@@ -1120,7 +1305,11 @@ export const buildPage = async (
           }
           const st = statSync(fullPath, { throwIfNoEntry: false });
           if (st?.isDirectory()) return;
-          if (!root.always && watchFileSet.size > 0 && !watchFileSet.has(pathKey(fullPath))) {
+          if (
+            !root.always &&
+            watchFileSet.size > 0 &&
+            !watchFileSet.has(pathKey(fullPath))
+          ) {
             return;
           }
           pendingChanges.add(fullPath);
@@ -1174,7 +1363,12 @@ export const buildPage = async (
         keepNames,
         warned,
       });
-      initial = { ok: true, html: res.html, watchFiles: res.watchFiles, warned: res.warned };
+      initial = {
+        ok: true,
+        html: res.html,
+        watchFiles: res.watchFiles,
+        warned: res.warned,
+      };
     } else {
       initial = await spawnBuild();
     }
@@ -1186,7 +1380,9 @@ export const buildPage = async (
         message: err?.message ?? String(err),
         first: rawFirst
           ? {
-              ...(typeof rawFirst.message === "string" ? { message: rawFirst.message } : {}),
+              ...(typeof rawFirst.message === "string"
+                ? { message: rawFirst.message }
+                : {}),
               ...(typeof rawFirst.id === "string" ? { id: rawFirst.id } : {}),
             }
           : null,
@@ -1215,7 +1411,10 @@ export const buildPage = async (
     buildState = { status: "error", error: initial.message, lastHtml: null };
     onError(initial.message, initial.first ?? undefined);
     if (watch) startWatchers();
-    watcher.emit("event", { code: "ERROR", error: toErrorObject(initial.message, initial.first) });
+    watcher.emit("event", {
+      code: "ERROR",
+      error: toErrorObject(initial.message, initial.first),
+    });
   }
   initialEndTimer = setTimeout(() => {
     initialEndTimer = null;

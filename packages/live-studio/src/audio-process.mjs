@@ -1,20 +1,111 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
+
 const script = fileURLToPath(new URL("../../../scripts/sound/process.py", import.meta.url));
 const pending = new Map();
+const activeChildren = new Set();
+const activeTempDirs = new Set();
+let exitHookInstalled = false;
 const MAX_JOBS = 2;
 const MAX_OUTPUT_BYTES = 384 * 1024 * 1024;
 let activeJobs = 0;
 const waitQueue = [];
 
-const withSlot = async (fn) => {
-  if (activeJobs >= MAX_JOBS) {
+const ensureExitHook = () => {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  process.once("exit", () => {
+    stopAudioProcesses();
+  });
+};
+
+const trackChild = (child) => {
+  if (!child) return child;
+  ensureExitHook();
+  if (child.pid) attachChildToKillOnExit(child.pid);
+  activeChildren.add(child);
+  const untrack = () => activeChildren.delete(child);
+  child.once("exit", untrack);
+  child.once("close", untrack);
+  child.once("error", untrack);
+  return child;
+};
+
+export const stopAudioProcesses = () => {
+  for (const child of activeChildren) {
+    activeChildren.delete(child);
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (child.pid) killProcessTree(child.pid, () => child.kill());
+    else {
+      try {
+        child.kill();
+      } catch {}
+    }
+  }
+  for (const dir of activeTempDirs) {
+    activeTempDirs.delete(dir);
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {}
+  }
+};
+
+const runTrackedExecFile = (
+  cmd,
+  args,
+  { input = null, timeoutMs = 120_000, maxBuffer = 1024 * 1024 } = {},
+) =>
+  new Promise((done, fail) => {
+    let settled = false;
+    let timedOut = false;
+    let timer;
+    const child = trackChild(
+      execFile(cmd, args, { windowsHide: true, maxBuffer }, (error, stdout, stderr) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
+        if (error || timedOut) {
+          fail(
+            new Error(
+              sanitizeProcessError(
+                stderr,
+                timedOut
+                  ? `${cmd} timed out after ${Math.round(timeoutMs / 1000)}s`
+                  : error?.message,
+              ),
+            ),
+          );
+          return;
+        }
+        done({ stdout, stderr });
+      }),
+    );
+    timer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      if (child.pid) killProcessTree(child.pid, () => child.kill());
+      else {
+        try {
+          child.kill();
+        } catch {}
+      }
+    }, timeoutMs);
+    timer.unref?.();
+    if (input !== null && child.stdin) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(input);
+    }
+  });
+
+export const withSlot = async (fn) => {
+  while (activeJobs >= MAX_JOBS) {
     await new Promise((resume) => waitQueue.push(resume));
   }
   activeJobs++;
@@ -41,29 +132,17 @@ const sanitizeProcessError = (stderr, fallback) => {
 };
 
 export const analyzeBeats = (source, settings, python) =>
-  withSlot(
-    () =>
-      new Promise((done, fail) => {
-        const beatScript = fileURLToPath(
-          new URL("../../../scripts/sound/beats.py", import.meta.url),
-        );
-        const child = execFile(
-          python,
-          [beatScript, source],
-          { windowsHide: true, timeout: 120_000, maxBuffer: 1024 * 1024 },
-          (error, stdout, stderr) => {
-            if (error) return fail(new Error(sanitizeProcessError(stderr, error.message)));
-            try {
-              done(JSON.parse(stdout));
-            } catch (e) {
-              fail(e);
-            }
-          },
-        );
-        child.stdin.on("error", () => {});
-        child.stdin.end(JSON.stringify(settings));
-      }),
-  );
+  withSlot(async () => {
+    const beatScript = fileURLToPath(
+      new URL("../../../scripts/sound/beats.py", import.meta.url),
+    );
+    const { stdout } = await runTrackedExecFile(python, [beatScript, source], {
+      input: JSON.stringify(settings),
+      timeoutMs: 120_000,
+      maxBuffer: 1024 * 1024,
+    });
+    return JSON.parse(stdout);
+  });
 
 const KEEP_BYTES = 1024 ** 3;
 const OPUS = ["-c:a", "libopus", "-b:a", "96k"];
@@ -112,35 +191,27 @@ export const renderAudio = (
       }
       const dir = await mkdtemp(join(tmpdir(), "studio-processed-")),
         out = join(dir, "clip.wav");
+      ensureExitHook();
+      activeTempDirs.add(dir);
       try {
-        await new Promise((done, fail) => {
-          const args =
-            normBits === 16 ? [scriptPath, source, out, "--bits", "16"] : [scriptPath, source, out];
-          const child = execFile(
-            python,
-            args,
-            { windowsHide: true, timeout: 120_000, maxBuffer: 1024 * 1024 },
-            (error, _, stderr) =>
-              error ? fail(new Error(sanitizeProcessError(stderr, error.message))) : done(),
-          );
-          child.stdin.on("error", () => {});
-          child.stdin.end(JSON.stringify(settings));
+        const args =
+          normBits === 16 ? [scriptPath, source, out, "--bits", "16"] : [scriptPath, source, out];
+        await runTrackedExecFile(python, args, {
+          input: JSON.stringify(settings),
+          timeoutMs: 120_000,
+          maxBuffer: 1024 * 1024,
         });
         const st = await stat(out);
         if (st.size > MAX_OUTPUT_BYTES) {
           throw new Error("Processed audio exceeds maximum buffer size");
         }
         const opus = join(dir, "clip.webm");
-        if (small)
-          await new Promise((done, fail) =>
-            execFile(
-              "ffmpeg",
-              ["-v", "error", "-y", "-i", out, ...OPUS, opus],
-              { windowsHide: true, timeout: 120_000 },
-              (error, _, stderr) =>
-                error ? fail(new Error(sanitizeProcessError(stderr, error.message))) : done(),
-            ),
-          );
+        if (small) {
+          await runTrackedExecFile("ffmpeg", ["-v", "error", "-y", "-i", out, ...OPUS, opus], {
+            timeoutMs: 120_000,
+            maxBuffer: 1024 * 1024,
+          });
+        }
         const bytes = await readFile(small ? opus : out);
         if (keep) {
           await mkdir(kept, { recursive: true });
@@ -150,7 +221,8 @@ export const renderAudio = (
         }
         return bytes;
       } finally {
-        await rm(dir, { recursive: true, force: true });
+        await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(() => {});
+        activeTempDirs.delete(dir);
       }
     });
   })().finally(() => pending.delete(key));

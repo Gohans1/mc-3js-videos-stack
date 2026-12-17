@@ -81,7 +81,9 @@ const connectMeter = async (ctx: AudioContext, master: GainNode) => {
     await load(ctx);
   } catch (err) {
     if (conn.kind === "loading" && conn.seq === seq) {
-      if (hasAudio()) getMaster().disconnect(nodes.stereo);
+      try {
+        if (hasAudio()) getMaster().disconnect(nodes.stereo);
+      } catch {}
       conn = { kind: "stopped", nodes };
     }
     throw err;
@@ -96,7 +98,11 @@ export const startMeter = async () => {
   conn = { kind: "waiting", nodes: conn.nodes };
   if (!unsubAudio)
     unsubAudio = onAudioReady((ctx, master) => {
-      if (conn.kind === "waiting") void connectMeter(ctx, master);
+      if (conn.kind === "waiting") {
+        void connectMeter(ctx, master).catch((err) => {
+          console.warn("The meter couldn't load the loudness worklet", err);
+        });
+      }
     });
   else if (hasAudio()) {
     const master = getMaster();
@@ -201,7 +207,7 @@ export type LoudnessStatus = "idle" | "deferred" | "measuring" | "measured";
 type LoudnessJob =
   | { kind: "idle" }
   | { kind: "scheduled"; timer: number }
-  | { kind: "running"; rerun: boolean };
+  | { kind: "running"; rerun: boolean; abort: AbortController };
 let loudnessJob: LoudnessJob = { kind: "idle" };
 let loudnessDemanded = false;
 let pendingAfterIdle = false;
@@ -223,12 +229,19 @@ export const subscribeLoudnessStatus = (fn: () => void) => {
   };
 };
 
-const isBusyForLoudness = () => S.playing || Boolean(S.dragging) || pointerActive;
+const isBusyForLoudness = () =>
+  S.playing || Boolean(S.dragging) || pointerActive || S.clipExporting;
 
-const pauseScheduledLoudness = () => {
+const pauseOrAbortLoudness = () => {
   if (loudnessJob.kind === "scheduled") {
     clearTimeout(loudnessJob.timer);
     loudnessJob = { kind: "idle" };
+    pendingAfterIdle = true;
+    setLoudnessStatus("deferred");
+    return;
+  }
+  if (loudnessJob.kind === "running") {
+    if (!loudnessJob.abort.signal.aborted) loudnessJob.abort.abort();
     pendingAfterIdle = true;
     setLoudnessStatus("deferred");
   }
@@ -237,7 +250,7 @@ const pauseScheduledLoudness = () => {
 const resumeDeferredLoudness = (delayMs: number) => {
   if (!loudnessDemanded || !pendingAfterIdle || isBusyForLoudness()) return;
   if (loudnessJob.kind === "running") {
-    loudnessJob = { kind: "running", rerun: true };
+    loudnessJob = { ...loudnessJob, rerun: true };
     return;
   }
   if (loudnessJob.kind === "scheduled") clearTimeout(loudnessJob.timer);
@@ -246,7 +259,12 @@ const resumeDeferredLoudness = (delayMs: number) => {
 };
 
 S.watch("playing", () => {
-  if (S.playing) pauseScheduledLoudness();
+  if (S.playing) pauseOrAbortLoudness();
+  else resumeDeferredLoudness(120);
+});
+
+S.watch("clipExporting", () => {
+  if (S.clipExporting) pauseOrAbortLoudness();
   else resumeDeferredLoudness(120);
 });
 
@@ -255,7 +273,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     "pointerdown",
     () => {
       pointerActive = true;
-      pauseScheduledLoudness();
+      pauseOrAbortLoudness();
     },
     { passive: true },
   );
@@ -276,13 +294,13 @@ export const measureFinal = (opts?: { demand?: boolean; preview?: boolean }) => 
   const fp = audibleMixFingerprint();
   if (fp !== null && fp === lastFingerprint) return;
   if (isBusyForLoudness()) {
-    pauseScheduledLoudness();
+    pauseOrAbortLoudness();
     pendingAfterIdle = true;
     setLoudnessStatus("deferred");
     return;
   }
   if (loudnessJob.kind === "running") {
-    loudnessJob = { kind: "running", rerun: true };
+    loudnessJob = { ...loudnessJob, rerun: true };
     return;
   }
   if (loudnessJob.kind === "scheduled") clearTimeout(loudnessJob.timer);
@@ -313,18 +331,20 @@ const measure = async () => {
     return;
   }
   if (loudnessJob.kind === "running") {
-    loudnessJob = { kind: "running", rerun: true };
+    loudnessJob = { ...loudnessJob, rerun: true };
     return;
   }
+  const abort = new AbortController();
   pendingAfterIdle = false;
-  loudnessJob = { kind: "running", rerun: false };
+  loudnessJob = { kind: "running", rerun: false, abort };
   setLoudnessStatus("measuring");
   try {
     const got: { node?: LoudnessNode } = {};
     let aborted = false;
     const shouldAbort = () => {
-      if (isBusyForLoudness()) {
+      if (abort.signal.aborted || isBusyForLoudness()) {
         aborted = true;
+        if (!abort.signal.aborted) abort.abort();
         return true;
       }
       return false;
@@ -336,12 +356,12 @@ const measure = async () => {
         got.node.connect(ctx.destination);
         return got.node;
       },
-      { shouldAbort },
+      { shouldAbort, signal: abort.signal },
     );
-    if (aborted || isBusyForLoudness()) {
+    if (aborted || abort.signal.aborted || isBusyForLoudness()) {
       pendingAfterIdle = true;
-      if (aborted && !isBusyForLoudness()) {
-        loudnessJob = { kind: "running", rerun: true };
+      if (!isBusyForLoudness()) {
+        loudnessJob = { kind: "running", rerun: true, abort };
         setLoudnessStatus("measuring");
       } else {
         setLoudnessStatus("deferred");
@@ -356,6 +376,16 @@ const measure = async () => {
     }
     const m = new Float32Array(got.node.metricCount);
     for (let i = 0; i < 20; i++) {
+      if (abort.signal.aborted || isBusyForLoudness()) {
+        pendingAfterIdle = true;
+        if (!isBusyForLoudness()) {
+          loudnessJob = { kind: "running", rerun: true, abort };
+          setLoudnessStatus("measuring");
+        } else {
+          setLoudnessStatus("deferred");
+        }
+        return;
+      }
       got.node.getFloatLoudnessData(m);
       if (LoudnessNode.from(m).currentTime >= DURATION - 0.2) break;
       await new Promise((r) => setTimeout(r, 50));
@@ -383,6 +413,16 @@ const measure = async () => {
     });
     setLoudnessStatus("measured");
   } catch (e) {
+    if (abort.signal.aborted || isBusyForLoudness()) {
+      pendingAfterIdle = true;
+      if (!isBusyForLoudness()) {
+        loudnessJob = { kind: "running", rerun: true, abort };
+        setLoudnessStatus("measuring");
+      } else {
+        setLoudnessStatus("deferred");
+      }
+      return;
+    }
     console.warn("The meter couldn't measure the film's loudness", e);
     setLoudnessStatus(get().loudness ? "measured" : "idle");
   } finally {

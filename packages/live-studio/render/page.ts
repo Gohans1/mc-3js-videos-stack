@@ -2,12 +2,14 @@
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";
-import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from "mediabunny";
+import { Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource } from "mediabunny";
 
 import { installVisibleSceneMatrixGuard } from "../app/picture/live-gpu-draft";
 import { type OffsettableCamera, withCropViewOffset } from "../src/crop.mjs";
 import { chunksOf } from "../src/frame";
 import { renderCost } from "../src/render-cost.mjs";
+import { createProgressHeartbeat } from "../src/render-health.mjs";
+import { checkWorkKey } from "../src/render-state.mjs";
 import {
   apertureSamples,
   compileShutterBounds,
@@ -18,8 +20,23 @@ import {
 } from "../src/shutter";
 import { renderCutTimes, timingClock } from "../src/timing-state.mjs";
 import { makeAccumulator } from "./accum";
-import { encodeChunkFrames } from "./encode";
-import { canvas as glCanvas, checkLog, config, done, log, post, still } from "./lab";
+import {
+  buildVideoSourceConfig,
+  encodeChunkFrames,
+  NonEncoderRenderError,
+} from "./encode";
+import {
+  canvas as glCanvas,
+  checkLog,
+  config,
+  done,
+  log,
+  post,
+  setConsoleForwardMode,
+  still,
+} from "./lab";
+import { findTarget, pairOf } from "./target";
+import { clearanceCheck } from "./clearance";
 import { lightingCheck } from "./lighting";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
@@ -27,13 +44,15 @@ import { popsCheck } from "./pops";
 import { probeCheck } from "./probe";
 import { seenCheck } from "./seen";
 import { textCheck } from "./text";
+import { thresholdSeamCheck } from "./threshold-seam";
 import { touchCheck } from "./touch";
 
 const CONTEXT_LOST =
-  "the GPU dropped this page's WebGL context, so every frame from here on is black: another headless render or a full VRAM is the usual cause. Run it again when the GPU is free (nvidia-smi lists what holds it); render one film at a time";
+  "CONTEXT_LOST: the GPU dropped this page's WebGL context, so every frame from here on is black: another headless render or a full VRAM is the usual cause. Run it again when the GPU is free (nvidia-smi lists what holds it); render one film at a time";
 const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
+  setConsoleForwardMode({ log: false, warn: true, error: true });
   const cfg = await config();
   const FPS = cfg.fps ?? 30;
   const past = (cfg.stills ?? []).filter((s) => s.frame / FPS > DURATION);
@@ -56,19 +75,179 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   canvas.width = cfg.W;
   canvas.height = cfg.H;
   const BAR = cfg.draft ? 2 * Math.round(cfg.H * 0.028) : 0;
-  const out = document.createElement("canvas");
-  out.width = cfg.W;
-  out.height = cfg.H + BAR;
-  const ctx = out.getContext("2d");
+  const out = cfg.draft ? document.createElement("canvas") : null;
+  if (out) {
+    out.width = cfg.W;
+    out.height = cfg.H + BAR;
+  }
+  const ctx = out?.getContext("2d") ?? null;
   const t0 = performance.now();
   let contextLost = false;
-  canvas.addEventListener("webglcontextlost", () => (contextLost = true));
-  const render = await buildScene(canvas, cfg.W, cfg.H, cfg.draft, log);
-  const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
-  const failOnLostContext = () => {
-    if (contextLost || gl?.isContextLost?.()) throw new Error(CONTEXT_LOST);
+  let reportedContextLost = false;
+  const markContextLost = (reason = CONTEXT_LOST) => {
+    contextLost = true;
+    if (!reportedContextLost) {
+      reportedContextLost = true;
+      void post("/log", `ERROR ${reason}`).catch(() => {});
+    }
   };
-  if (render.tools?.renderer?.debug) render.tools.renderer.debug.checkShaderErrors = false;
+  const lostWhileBuilding = new Promise((_, reject) =>
+    canvas.addEventListener("webglcontextlost", () => {
+      markContextLost(CONTEXT_LOST);
+      reject(new Error(CONTEXT_LOST));
+    }),
+  );
+  lostWhileBuilding.catch(() => {});
+  const render = await Promise.race([
+    buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
+    lostWhileBuilding,
+  ]);
+  const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
+  if (gl?.canvas && gl.canvas !== canvas) {
+    gl.canvas.addEventListener("webglcontextlost", () => {
+      markContextLost(CONTEXT_LOST);
+    });
+  }
+  const drainGlErrors = () => {
+    if (!gl?.getError) return null;
+    let fatal = null;
+    for (let n = 0; n < 8; n++) {
+      const err = gl.getError();
+      if (err === gl.NO_ERROR) break;
+      if (err === gl.CONTEXT_LOST_WEBGL) {
+        fatal ??= CONTEXT_LOST;
+      } else if (err === gl.OUT_OF_MEMORY) {
+        fatal ??= "CONTEXT_LOST: WebGL OUT_OF_MEMORY during render";
+      }
+    }
+    return fatal;
+  };
+  const checkGpuHealth = ({ finish = false } = {}) => {
+    if (contextLost || gl?.isContextLost?.()) {
+      markContextLost(CONTEXT_LOST);
+      throw new NonEncoderRenderError(CONTEXT_LOST, "webgl-context-lost");
+    }
+    if (gl) {
+      if (finish) gl.finish?.();
+      if (gl.isContextLost?.()) {
+        markContextLost(CONTEXT_LOST);
+        throw new NonEncoderRenderError(CONTEXT_LOST, "webgl-context-lost");
+      }
+      const errMsg = drainGlErrors();
+      if (errMsg) {
+        markContextLost(errMsg);
+        throw new NonEncoderRenderError(errMsg, "webgl-error");
+      }
+    }
+  };
+  const failOnLostContext = () => checkGpuHealth({ finish: false });
+  const buildGlErr = drainGlErrors();
+  if (buildGlErr) {
+    markContextLost(buildGlErr);
+    throw new NonEncoderRenderError(buildGlErr, "webgl-error");
+  }
+  if (render.tools?.renderer?.debug) {
+    render.tools.renderer.debug.checkShaderErrors = true;
+    const prevOnShaderError = render.tools.renderer.debug.onShaderError;
+    render.tools.renderer.debug.onShaderError = (
+      glCtx,
+      program,
+      glVertexShader,
+      glFragmentShader,
+    ) => {
+      prevOnShaderError?.(glCtx, program, glVertexShader, glFragmentShader);
+      const vLog = glVertexShader ? (glCtx.getShaderInfoLog(glVertexShader) ?? "").trim() : "";
+      const fLog = glFragmentShader ? (glCtx.getShaderInfoLog(glFragmentShader) ?? "").trim() : "";
+      const pLog = program ? (glCtx.getProgramInfoLog(program) ?? "").trim() : "";
+      const detail = [
+        vLog && `vertex: ${vLog}`,
+        fLog && `fragment: ${fLog}`,
+        pLog && `program: ${pLog}`,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+      const msg = `ERROR SHADER: WebGL shader compile/link failed${detail ? `: ${detail}` : ""}`;
+      console.error(msg);
+      void post("/log", msg).catch(() => {});
+    };
+  }
+  const applyVisibilityFilters = () => {
+    const hideNames = Array.isArray(cfg.hide) ? cfg.hide : [];
+    const isolateNames = Array.isArray(cfg.isolate) ? cfg.isolate : [];
+    if (!hideNames.length && !isolateNames.length) return;
+    const scene = render.tools?.scene;
+    if (!scene) {
+      log("WARN --hide/--isolate requires draw.tools.scene on the film");
+      return;
+    }
+    const resolveMatches = (names, flag) => {
+      const matched = new Set();
+      const pairs = (render.tools?.objects ?? []).map(pairOf).filter(([o]) => o);
+      for (const rawName of names) {
+        const needle = String(rawName).trim();
+        if (!needle) continue;
+        const lower = needle.toLowerCase();
+        let foundAny = false;
+        const direct = findTarget(render.tools, needle);
+        if (direct && direct !== render.tools?.camera) {
+          matched.add(direct);
+          foundAny = true;
+        }
+        for (const [obj, lbl] of pairs) {
+          if (lbl && lbl.toLowerCase() === lower) {
+            matched.add(obj);
+            foundAny = true;
+          }
+        }
+        scene.traverse((o) => {
+          if (o.name && o.name.toLowerCase() === lower) {
+            matched.add(o);
+            foundAny = true;
+          }
+        });
+        if (!foundAny) log(`WARN ${flag}: no scene object matched "${needle}"`);
+      }
+      return [...matched];
+    };
+    const hiddenRoots = hideNames.length ? resolveMatches(hideNames, "--hide") : [];
+    const isolatedRoots = isolateNames.length ? resolveMatches(isolateNames, "--isolate") : [];
+    if (!hiddenRoots.length && !isolatedRoots.length) return;
+    const prevBefore = scene.onBeforeRender;
+    const prevAfter = scene.onAfterRender;
+    let savedVis = null;
+    scene.onBeforeRender = function (...args) {
+      prevBefore?.apply(this, args);
+      savedVis = [];
+      if (isolatedRoots.length) {
+        const keep = new Set();
+        for (const root of isolatedRoots) {
+          for (let p = root; p; p = p.parent) keep.add(p);
+          root.traverse((c) => keep.add(c));
+        }
+        scene.traverse((o) => {
+          if (o === scene || o.isLight || o.isCamera) return;
+          if ((o.isMesh || o.isSprite || o.isPoints || o.isLine) && !keep.has(o) && o.visible) {
+            savedVis.push([o, o.visible]);
+            o.visible = false;
+          }
+        });
+      }
+      for (const root of hiddenRoots) {
+        if (root.visible) {
+          savedVis.push([root, root.visible]);
+          root.visible = false;
+        }
+      }
+    };
+    scene.onAfterRender = function (...args) {
+      if (savedVis) {
+        for (const [o, vis] of savedVis) o.visible = vis;
+        savedVis = null;
+      }
+      prevAfter?.apply(this, args);
+    };
+  };
+  applyVisibilityFilters();
   installVisibleSceneMatrixGuard(render.tools?.scene);
   log(`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   for (const v of render.variants ?? []) if (cfg.choices?.[v.id]?.set) v.set(cfg.choices[v.id].set);
@@ -100,14 +279,22 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     return [s.t - len / 2, s.t + len / 2];
   }).filter(([a, b]) => b > a);
   const builtin = {
-    order: orderCheck(render, DURATION, [0, ...cuts]),
-    pops: popsCheck(render, cuts, transitionWindows, chunksOf(DURATION, 30, 30).at(-1)?.[1]),
-    motion: motionCheck(render, cfg, cuts),
-    seen: seenCheck(render, cfg),
-    touch: touchCheck(render),
-    text: textCheck(render, cfg),
+    order: orderCheck(render, DURATION, [0, ...cuts], failOnLostContext),
+    pops: popsCheck(
+      render,
+      cuts,
+      transitionWindows,
+      chunksOf(DURATION, cfg.clip?.chunk ?? 30, FPS).at(-1)?.[1],
+      cfg,
+    ),
+    motion: motionCheck(render, cfg, cuts, failOnLostContext),
+    seen: seenCheck(render, cfg, failOnLostContext),
+    touch: touchCheck(render, failOnLostContext),
+    text: textCheck(render, cfg, failOnLostContext),
     probe: probeCheck(render, cfg, post),
-    lighting: lightingCheck(render, cfg, cuts),
+    lighting: lightingCheck(render, cfg, cuts, failOnLostContext),
+    clearance: clearanceCheck(render, failOnLostContext),
+    "threshold-seam": thresholdSeamCheck(render, cfg, failOnLostContext),
   };
   const logCheckResult = cfg.clip ? log : checkLog;
   for (const [name, given] of cfg.checks ?? []) {
@@ -135,14 +322,27 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         `heard ${args[1]}-${args[2]} s: shot ${a - 1}${b > a ? `-${b - 1}` : ""} (bun run at ${args[1]} names it)`,
       );
     }
+    let checkErrored = false;
     for (const item of [await fn(...args)].flat()) {
-      if (typeof item === "string") logCheckResult(item);
-      else {
+      failOnLostContext();
+      if (typeof item === "string") {
+        if (item.startsWith("ERROR")) checkErrored = true;
+        logCheckResult(item);
+      } else {
+        checkGpuHealth({ finish: true });
         await still(item.still, item.canvas, cfg.quality);
+        checkGpuHealth({ finish: true });
         log(`wrote renders/${item.still}`);
       }
     }
-    log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
+    failOnLostContext();
+    await log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
+    if (!(cfg.clip && checkErrored)) {
+      await post(
+        "/work-done",
+        JSON.stringify({ kind: "check", key: checkWorkKey(name, given), name }),
+      );
+    }
   }
   if (cfg.inspect) {
     if (!render.tools?.free) {
@@ -158,12 +358,14 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     const tPops = performance.now();
     await log("final: checking the whole film for pops and foot slides");
     const found = await builtin.pops("", 0, DURATION);
+    failOnLostContext();
     const lines = cfg.acceptPops
       ? found.map((line) => line.replace(/^ERROR pops:/, "ACCEPTED pops (--accept-pops):"))
       : found;
     for (const line of lines) await log(line);
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     if (lines.some((line) => line.startsWith("ERROR"))) return;
+    await post("/work-done", JSON.stringify({ kind: "finalPops" }));
   }
   const hasViewCams = (cfg.stills ?? []).some((s) => s.cam);
   if (hasViewCams && !render.tools?.free) {
@@ -245,6 +447,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     ctx.restore();
   };
 
+  const alive = createProgressHeartbeat({
+    minIntervalMs: 5000,
+    send: (tag) => {
+      void post("/alive", tag).catch((error) => console.warn(error));
+    },
+  });
   let acc = null;
   const whips = { frames: 0, most: 0 };
   const cost = cfg.clip ? renderCost(cuts) : null;
@@ -258,7 +466,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     failOnLostContext();
     const t = frame / FPS;
     drawn = 0;
-    ctx.globalAlpha = 1;
+    if (ctx) ctx.globalAlpha = 1;
     const i = shotAt(t) - 1;
     const shutter = SHOTS[i]?.shutter;
     const shotSamples = shutterSamples(samples, shutter);
@@ -273,6 +481,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       if (render.renderFrame) await render.renderFrame(t);
       else render(t);
       drawn = 1;
+      alive(frame);
       if (!cfg.draft) return canvas;
       ctx.drawImage(canvas, 0, 0);
     } else {
@@ -292,8 +501,11 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       const camera = render.tools?.camera;
       let prevPose = null;
       let whipped = false;
+      let subSamplesSinceYield = 0;
+      let lastYieldAt = performance.now();
       for (let k = 0; k < times.length; k++) {
         for (let p = 0; p < pupils.length; p++) {
+          failOnLostContext();
           const aperture = pupils[p];
           const half = times.length > 1 ? (times[1] - times[0]) / 2 : 0;
           const sample = {
@@ -306,7 +518,16 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
           if (render.renderFrame) await render.renderFrame(times[k], options);
           else render(times[k], options);
           drawn++;
+          alive(frame);
           acc.add(canvas);
+          gl?.flush?.();
+          subSamplesSinceYield++;
+          if (subSamplesSinceYield >= 4 || performance.now() - lastYieldAt > 250) {
+            checkGpuHealth({ finish: true });
+            await new Promise((r) => setTimeout(r, 0));
+            subSamplesSinceYield = 0;
+            lastYieldAt = performance.now();
+          }
         }
         const e = camera?.matrixWorld?.elements;
         if (!e || !bounds || times.length < 2 || times.length >= MAX_SHUTTER_SAMPLES) continue;
@@ -329,6 +550,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
             }
             whips.most = Math.max(whips.most, times.length);
             acc.reset();
+            checkGpuHealth({ finish: true });
+            await new Promise((r) => setTimeout(r, 0));
+            subSamplesSinceYield = 0;
+            lastYieldAt = performance.now();
             prevPose = null;
             k = -1;
             continue;
@@ -336,9 +561,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         }
         prevPose = now;
       }
-      ctx.drawImage(acc.resolve(), 0, 0);
+      const resolved = acc.resolve();
+      if (!cfg.draft) return resolved;
+      ctx.drawImage(resolved, 0, 0);
     }
-    if (!cfg.draft) return out;
     const ms = Math.round(t * 1000);
     const label = `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
     const n = shotAt(t),
@@ -368,14 +594,23 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   };
 
   const renderStill = async (s) => {
+    failOnLostContext();
     if (!cfg.crop) {
-      await still(s.name, await draw(s.frame, cfg.stillSamples ?? 1, s.view), cfg.quality);
+      const pic = await draw(s.frame, cfg.stillSamples ?? 1, s.view);
+      checkGpuHealth({ finish: true });
+      await still(s.name, pic, cfg.quality);
+      alive(s.name);
+      checkGpuHealth({ finish: true });
       return;
     }
     const cam = render.tools?.camera;
     if (!cam?.setViewOffset) {
       log("WARN --crop requires draw.tools.camera on the film; rendering uncropped");
-      await still(s.name, await draw(s.frame, cfg.stillSamples ?? 1, s.view), cfg.quality);
+      const pic = await draw(s.frame, cfg.stillSamples ?? 1, s.view);
+      checkGpuHealth({ finish: true });
+      await still(s.name, pic, cfg.quality);
+      alive(s.name);
+      checkGpuHealth({ finish: true });
       return;
     }
     const cameras = new Set<OffsettableCamera>([cam]);
@@ -386,6 +621,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     });
     const cropped = await withCropViewOffset([...cameras], cfg.W, cfg.H, cfg.crop, async (view) => {
       const rendered = await draw(s.frame, cfg.stillSamples ?? 1, s.view);
+      checkGpuHealth({ finish: true });
       if (view.outWidth === cfg.W && view.outHeight === cfg.H) return rendered;
       const outCrop = document.createElement("canvas");
       outCrop.width = view.outWidth;
@@ -416,7 +652,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         );
       return outCrop;
     });
+    checkGpuHealth({ finish: true });
     await still(s.name, cropped, cfg.quality);
+    alive(s.name);
+    checkGpuHealth({ finish: true });
   };
 
   const free = hasViewCams ? render.tools.free : null;
@@ -473,110 +712,182 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     if (cfg.falseColor && setFalseColor) setFalseColor(false);
   }
 
-  const chunks = chunkCount;
-  let beat = 0;
-  const alive = (f) => {
-    if (performance.now() - beat < 5000) return;
-    beat = performance.now();
-    void post("/alive", String(f)).catch((error) => console.warn(error));
+  const sendTelemetry = async () => {
+    const mem = render.tools?.renderer?.info?.memory;
+    await post(
+      "/telemetry",
+      JSON.stringify({
+        textures: typeof mem?.textures === "number" ? mem.textures : null,
+        geometries: typeof mem?.geometries === "number" ? mem.geometries : null,
+        W: cfg.W,
+        H: cfg.H,
+        draft: Boolean(cfg.draft),
+        samples: cfg.clip?.samples ?? cfg.stillSamples ?? 1,
+        accumMode: acc?.mode ?? null,
+      }),
+    ).catch(() => {});
   };
-  const encode = async (first, last, bitrate) => {
-    const { buffer } = await encodeChunkFrames({
-      first,
-      last,
-      fps: FPS,
-      bitrate,
-      keyFrameInterval: cfg.clip.keyFrameInterval,
-      draw: (f) => draw(f, cfg.clip.samples),
-      createSample: (pic, opts) => new VideoSample(pic, opts),
-      createPipeline: ({ bitrate: rate, keyFrameInterval, hardwareAcceleration }) => {
-        const output = new Output({
-          format: new Mp4OutputFormat({ fastStart: "in-memory" }),
-          target: new BufferTarget(),
-        });
-        const source = new VideoSampleSource({
-          codec: "avc",
-          bitrate: rate,
-          hardwareAcceleration,
-          keyFrameInterval,
-        });
-        output.addVideoTrack(source, { frameRate: FPS });
-        return {
-          start: () => output.start(),
-          add: (sample) => source.add(sample),
-          finalize: async () => {
-            await output.finalize();
-            return output.target.buffer;
-          },
-        };
-      },
-      onFrameDone: (f, elapsedMs) => {
-        cost.add(f / FPS, elapsedMs, drawn);
-        alive(f);
-      },
-      onWarn: (message) => log(message),
-    });
-    return buffer;
-  };
-  const encodeTo = async (path, name, first, last) => {
-    try {
-      await post(path, await encode(first, last, cfg.clip.bitrate));
-      return true;
-    } catch (error) {
-      const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;
-      const detail =
-        error instanceof Error
-          ? `${error.name}: ${error.message}${error.stack && !error.stack.includes(error.message) ? `\n${error.stack}` : ""}`
-          : String(error);
-      await log(`ERROR ${name} (frames ${first}-${last}, ${range}): ${detail}`);
-      return false;
+  const finishCleanly = async (chunkTotal) => {
+    checkGpuHealth({ finish: true });
+    await sendTelemetry();
+    if (acc) {
+      acc.dispose();
+      acc = null;
     }
+    checkGpuHealth({ finish: false });
+    await done(chunkTotal);
+    try {
+      window.close();
+    } catch {}
   };
-  const whipped = () => {
-    const said = whips.frames ? ` (${whips.frames} fast-turning frames up to x${whips.most})` : "";
-    whips.frames = whips.most = 0;
-    return said;
-  };
-  if (cfg.clip?.span) {
-    const started = performance.now(),
-      first = cfg.clip.span[0],
-      last = Math.min(cfg.clip.span[1], ranges.at(-1)[1]);
-    if (first > last) {
+
+  try {
+    const chunks = chunkCount;
+    const encodeStream = async (targetMeta, first, last, bitrate) => {
+      const { result } = await encodeChunkFrames({
+        first,
+        last,
+        fps: FPS,
+        bitrate,
+        keyFrameInterval: cfg.clip.keyFrameInterval,
+        encoderMode: cfg.encoder ?? "auto",
+        draw: async (f) => {
+          const pic = await draw(f, cfg.clip.samples);
+          if (f === first || f === last || (f - first) % 15 === 0) {
+            checkGpuHealth({ finish: true });
+          }
+          return pic;
+        },
+        createSample: (pic, opts) => new VideoSample(pic, opts),
+        createPipeline: async ({ bitrate: rate, keyFrameInterval, hardwareAcceleration }) => {
+          const startRes = await post("/stream-start", JSON.stringify(targetMeta));
+          const { id } = await startRes.json();
+          const writable = new WritableStream({
+            async write(chunk) {
+              failOnLostContext();
+              await post(`/stream-write/${id}?pos=${chunk.position}`, chunk.data);
+            },
+          });
+          const output = new Output({
+            format: new Mp4OutputFormat({ fastStart: false }),
+            target: new StreamTarget(writable, { chunked: true, chunkSize: 8 * 1024 * 1024 }),
+          });
+          const source = new VideoSampleSource(
+            buildVideoSourceConfig({
+              bitrate: rate,
+              hardwareAcceleration,
+              keyFrameInterval,
+            }),
+          );
+          output.addVideoTrack(source, { frameRate: FPS });
+          return {
+            start: () => output.start(),
+            add: (sample) => source.add(sample),
+            finalize: async () => {
+              await output.finalize();
+              checkGpuHealth({ finish: true });
+              const finishRes = await post(`/stream-finish/${id}`, "");
+              return { recycle: finishRes.headers.get("x-recycle-chrome") === "1" };
+            },
+            cancel: async () => {
+              await output.cancel().catch(() => {});
+              await post(`/stream-abort/${id}`, "").catch(() => {});
+            },
+          };
+        },
+        onFrameDone: (f, elapsedMs) => {
+          cost.add(f / FPS, elapsedMs, drawn);
+          alive(f);
+        },
+        onWarn: (message) => log(message),
+      });
+      checkGpuHealth({ finish: true });
+      return result;
+    };
+    const encodeTo = async (targetMeta, name, first, last) => {
+      try {
+        const result = await encodeStream(targetMeta, first, last, cfg.clip.bitrate);
+        return { ok: true, recycle: Boolean(result?.recycle) };
+      } catch (error) {
+        const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;
+        const detail =
+          error instanceof Error
+            ? error.stack?.includes(error.message)
+              ? error.stack
+              : `${error.name}: ${error.message}${error.stack ? `\n${error.stack}` : ""}`
+            : String(error);
+        await log(`ERROR ${name} (frames ${first}-${last}, ${range}): ${detail}`);
+        return { ok: false, recycle: false };
+      }
+    };
+    const whipped = () => {
+      const said = whips.frames ? ` (${whips.frames} fast-turning frames up to x${whips.most})` : "";
+      whips.frames = whips.most = 0;
+      return said;
+    };
+    if (cfg.clip?.span) {
+      const started = performance.now(),
+        first = cfg.clip.span[0],
+        last = Math.min(cfg.clip.span[1], ranges.at(-1)[1]);
+      if (first > last) {
+        log(
+          `ERROR --span starts at frame ${first}, after the film's last (${last}, ${(last / FPS).toFixed(2)} s): give it a second before that`,
+        );
+        return;
+      }
+      const res = await encodeTo({ target: "span" }, "span", first, last);
+      if (!res.ok) return;
       log(
-        `ERROR --span starts at frame ${first}, after the film's last (${last}, ${(last / FPS).toFixed(2)} s): give it a second before that`,
+        `span: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
       );
+      const said = cost.line();
+      if (said) log(said);
+      await finishCleanly(undefined);
       return;
     }
-    if (!(await encodeTo("/span", "span", first, last))) return;
-    log(
-      `span: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
-    );
-    const said = cost.line();
-    if (said) log(said);
-    await done();
-    return;
-  }
-  if (cfg.clip) {
-    const todo = cfg.clip.only ?? Array.from({ length: chunks }, (_, i) => i);
-    const kept = todo.filter((i) => cfg.clip.unchanged?.includes(i));
-    if (kept.length)
-      log(
-        `${kept.length > 1 ? "chunks" : "chunk"} ${kept.join(", ")}: unchanged since rendered, kept (--chunks ${kept[0]} renders one again anyway)`,
-      );
-    for (const index of todo.filter((i) => !kept.includes(i))) {
-      if (index >= chunks) {
-        log(`no chunk ${index}: the film has ${chunks}`);
-        continue;
+    if (cfg.clip) {
+      const todo = cfg.clip.only ?? Array.from({ length: chunks }, (_, i) => i);
+      const kept = todo.filter((i) => cfg.clip.unchanged?.includes(i));
+      if (kept.length)
+        log(
+          `${kept.length > 1 ? "chunks" : "chunk"} ${kept.join(", ")}: unchanged since rendered, kept (--chunks ${kept[0]} renders one again anyway)`,
+        );
+      const pending = todo.filter((i) => !kept.includes(i));
+      for (let pos = 0; pos < pending.length; pos++) {
+        const index = pending[pos];
+        if (index >= chunks) {
+          log(`no chunk ${index}: the film has ${chunks}`);
+          continue;
+        }
+        const started = performance.now(),
+          [first, last] = ranges[index];
+        const res = await encodeTo({ target: "chunk", index }, `chunk ${index}`, first, last);
+        if (!res.ok) return;
+        log(
+          `chunk ${index}: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
+        );
+        const moreRemaining = pending.slice(pos + 1).some((idx) => idx < chunks);
+        if (res.recycle && moreRemaining) {
+          await sendTelemetry();
+          if (acc) {
+            acc.dispose();
+            acc = null;
+          }
+          await post("/recycle", String(chunks));
+          try {
+            window.close();
+          } catch {}
+          return;
+        }
       }
-      const started = performance.now(),
-        [first, last] = ranges[index];
-      if (!(await encodeTo(`/chunk/${index}`, `chunk ${index}`, first, last))) return;
-      log(
-        `chunk ${index}: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
-      );
+      const said = cost.line();
+      if (said) log(said);
     }
-    const said = cost.line();
-    if (said) log(said);
+    await finishCleanly(cfg.clip ? chunks : undefined);
+  } finally {
+    if (acc) {
+      acc.dispose();
+      acc = null;
+    }
   }
-  await done(cfg.clip ? chunks : undefined);
 })();

@@ -1,0 +1,1408 @@
+{
+  "version": 1,
+  "count": 50,
+  "categories": [
+    {
+      "id": "angle",
+      "label": "Angles",
+      "shortLabel": "Angles",
+      "order": 0
+    },
+    {
+      "id": "size",
+      "label": "Sizes",
+      "shortLabel": "Sizes",
+      "order": 1
+    },
+    {
+      "id": "framing",
+      "label": "Framing",
+      "shortLabel": "Frame",
+      "order": 2
+    },
+    {
+      "id": "motion",
+      "label": "Motion",
+      "shortLabel": "Motion",
+      "order": 3
+    },
+    {
+      "id": "speed",
+      "label": "Speeds",
+      "shortLabel": "Speeds",
+      "order": 4
+    },
+    {
+      "id": "lens",
+      "label": "Lenses",
+      "shortLabel": "Lenses",
+      "order": 5
+    }
+  ],
+  "params": {
+    "fov": {
+      "key": "fov",
+      "label": "FOV",
+      "unit": "deg",
+      "min": 10,
+      "max": 90,
+      "step": 0.5,
+      "defaultValue": 32,
+      "precision": 1
+    },
+    "distance": {
+      "key": "distance",
+      "label": "Distance",
+      "unit": "m",
+      "min": 0.6,
+      "max": 16,
+      "step": 0.1,
+      "defaultValue": 3.6,
+      "precision": 1
+    },
+    "height": {
+      "key": "height",
+      "label": "Height",
+      "unit": "m",
+      "min": 0.15,
+      "max": 7,
+      "step": 0.05,
+      "defaultValue": 1.58,
+      "precision": 2
+    },
+    "roll": {
+      "key": "roll",
+      "label": "Roll",
+      "unit": "deg",
+      "min": -45,
+      "max": 45,
+      "step": 1,
+      "defaultValue": 0,
+      "precision": 0
+    },
+    "speed": {
+      "key": "speed",
+      "label": "Intensity",
+      "unit": "x",
+      "min": 0.25,
+      "max": 2.5,
+      "step": 0.05,
+      "defaultValue": 1,
+      "precision": 2
+    },
+    "focusDist": {
+      "key": "focusDist",
+      "label": "Focus",
+      "unit": "m",
+      "min": 0.4,
+      "max": 14,
+      "step": 0.05,
+      "defaultValue": 3.6,
+      "precision": 2
+    },
+    "aperture": {
+      "key": "aperture",
+      "label": "Aperture",
+      "unit": "f/",
+      "min": 1.2,
+      "max": 16,
+      "step": 0.2,
+      "defaultValue": 5.6,
+      "precision": 1
+    },
+    "shake": {
+      "key": "shake",
+      "label": "Shake",
+      "unit": "x",
+      "min": 0,
+      "max": 2.5,
+      "step": 0.05,
+      "defaultValue": 1,
+      "precision": 2
+    },
+    "intensity": {
+      "key": "intensity",
+      "label": "Range",
+      "unit": "x",
+      "min": 0.2,
+      "max": 2,
+      "step": 0.05,
+      "defaultValue": 1,
+      "precision": 2
+    }
+  },
+  "stageZones": {
+    "maya": {
+      "base": [
+        0,
+        0,
+        0
+      ],
+      "height": 1.72,
+      "eyeY": 1.58,
+      "chestY": 1.38,
+      "waistY": 1.05,
+      "centerY": 0.86,
+      "walkXMin": -3.2,
+      "walkXMax": 3.2
+    },
+    "leo": {
+      "pos": [
+        1.35,
+        0,
+        0.9
+      ],
+      "height": 1.78,
+      "eyeY": 1.64,
+      "chestY": 1.44,
+      "centerY": 0.89
+    },
+    "pedestal": {
+      "pos": [
+        -0.85,
+        0,
+        2.2
+      ],
+      "topY": 0.88,
+      "watchCenter": [
+        -0.85,
+        0.92,
+        2.2
+      ],
+      "watchRadius": 0.11
+    },
+    "archway": {
+      "pos": [
+        0,
+        0,
+        4.5
+      ],
+      "width": 3.2,
+      "height": 3
+    },
+    "colonnade": {
+      "zStart": -3,
+      "zEnd": -21,
+      "xOffset": 3.2,
+      "countPerSide": 7
+    },
+    "matchRing": {
+      "center": [
+        0,
+        6.8,
+        -1.5
+      ],
+      "radius": 0.65
+    }
+  },
+  "presets": [
+    {
+      "id": "top-down",
+      "category": "angle",
+      "label": "Top-Down",
+      "badge": "90°",
+      "glyph": "top-down",
+      "compareWith": "high-angle",
+      "guides": [
+        "center",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "height",
+        "fov",
+        "roll"
+      ],
+      "defaults": {
+        "height": 5.8,
+        "fov": 36,
+        "roll": 0
+      },
+      "directorPrompt": "Top-down 90° bird's-eye overhead at 5.8m, 31mm"
+    },
+    {
+      "id": "high-angle",
+      "category": "angle",
+      "label": "High Angle",
+      "badge": "+35°",
+      "glyph": "high-angle",
+      "compareWith": "low-angle",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "height",
+        "distance",
+        "fov"
+      ],
+      "defaults": {
+        "height": 3.1,
+        "distance": 3.4,
+        "fov": 32
+      },
+      "directorPrompt": "High-angle +35° looking down on Maya (3.1m height, 35mm)"
+    },
+    {
+      "id": "eye-level",
+      "category": "angle",
+      "label": "Eye Level",
+      "badge": "0°",
+      "glyph": "eye-level",
+      "compareWith": "low-angle",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "height": 1.58,
+        "distance": 2.8,
+        "fov": 32,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Neutral eye-level 1.58m medium shot, 35mm f/2.8"
+    },
+    {
+      "id": "low-angle",
+      "category": "angle",
+      "label": "Low Angle",
+      "badge": "-25°",
+      "glyph": "low-angle",
+      "compareWith": "high-angle",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "height",
+        "distance",
+        "fov"
+      ],
+      "defaults": {
+        "height": 0.55,
+        "distance": 2.7,
+        "fov": 42
+      },
+      "directorPrompt": "Heroic low-angle -25° from 0.55m looking up, 26mm"
+    },
+    {
+      "id": "ground-level",
+      "category": "angle",
+      "label": "Ground Level",
+      "badge": "0.15m",
+      "glyph": "ground-level",
+      "compareWith": "low-angle",
+      "guides": [
+        "horizon",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "focusDist"
+      ],
+      "defaults": {
+        "height": 0.15,
+        "distance": 3.2,
+        "fov": 46,
+        "focusDist": 3.2
+      },
+      "directorPrompt": "Ground-level 0.15m floor-skimming wide 24mm, focus 3.2m"
+    },
+    {
+      "id": "ots",
+      "category": "angle",
+      "label": "Over Shoulder",
+      "badge": "OTS",
+      "glyph": "ots",
+      "compareWith": "two-shot",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture",
+        "focusDist"
+      ],
+      "defaults": {
+        "fov": 28,
+        "aperture": 2,
+        "focusDist": 2.3
+      },
+      "directorPrompt": "Dirty over-the-shoulder past Leo onto Maya, 41mm f/2.0"
+    },
+    {
+      "id": "pov",
+      "category": "angle",
+      "label": "First-Person",
+      "badge": "POV",
+      "glyph": "pov",
+      "compareWith": "ots",
+      "guides": [
+        "center"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "shake",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 48,
+        "shake": 0.8,
+        "intensity": 1
+      },
+      "directorPrompt": "First-person POV from Maya's eyes (23mm), looking between watch and Leo"
+    },
+    {
+      "id": "dutch",
+      "category": "angle",
+      "label": "Dutch Angle",
+      "badge": "18°",
+      "glyph": "dutch",
+      "compareWith": "eye-level",
+      "guides": [
+        "horizon",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "roll",
+        "fov",
+        "distance"
+      ],
+      "defaults": {
+        "roll": 18,
+        "fov": 38,
+        "distance": 2.9
+      },
+      "directorPrompt": "Dutch canted angle +18° roll, 29mm"
+    },
+    {
+      "id": "ews",
+      "category": "size",
+      "label": "Extreme Wide",
+      "badge": "EWS",
+      "glyph": "ews",
+      "compareWith": "ws",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 46,
+        "height": 2.2,
+        "aperture": 11
+      },
+      "directorPrompt": "Extreme wide establishing shot (EWS, 8% frame fill), 24mm f/11.0"
+    },
+    {
+      "id": "ws",
+      "category": "size",
+      "label": "Wide Shot",
+      "badge": "WS",
+      "glyph": "ws",
+      "compareWith": "fs",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 40,
+        "height": 1.55,
+        "aperture": 8
+      },
+      "directorPrompt": "Wide shot (WS) framing full figure + colonnade depth, 28mm"
+    },
+    {
+      "id": "fs",
+      "category": "size",
+      "label": "Full Body",
+      "badge": "FS",
+      "glyph": "fs",
+      "compareWith": "ms",
+      "guides": [
+        "thirds",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 34,
+        "height": 1.25,
+        "aperture": 5.6
+      },
+      "directorPrompt": "Full shot (FS) head-to-toe Maya centered in studio, 33mm"
+    },
+    {
+      "id": "ms",
+      "category": "size",
+      "label": "Medium Shot",
+      "badge": "MS",
+      "glyph": "ms",
+      "compareWith": "mcu",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture",
+        "height"
+      ],
+      "defaults": {
+        "fov": 28,
+        "aperture": 2.8,
+        "height": 1.42
+      },
+      "directorPrompt": "Waist-up medium shot (MS), 41mm f/2.8"
+    },
+    {
+      "id": "mcu",
+      "category": "size",
+      "label": "Medium Close",
+      "badge": "MCU",
+      "glyph": "mcu",
+      "compareWith": "cu",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 24,
+        "aperture": 2,
+        "height": 1.54
+      },
+      "directorPrompt": "Chest-up medium close-up (MCU), 48mm f/2.0"
+    },
+    {
+      "id": "cu",
+      "category": "size",
+      "label": "Close-Up",
+      "badge": "CU",
+      "glyph": "cu",
+      "compareWith": "mcu",
+      "guides": [
+        "thirds",
+        "center"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 20,
+        "aperture": 1.6,
+        "height": 1.58
+      },
+      "directorPrompt": "Head-and-shoulders close-up (CU) on Maya, 57mm f/1.6"
+    },
+    {
+      "id": "ecu",
+      "category": "size",
+      "label": "Macro Insert",
+      "badge": "ECU",
+      "glyph": "ecu",
+      "compareWith": "cu",
+      "guides": [
+        "center",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture",
+        "focusDist"
+      ],
+      "defaults": {
+        "fov": 18,
+        "aperture": 1.4,
+        "focusDist": 0.78
+      },
+      "directorPrompt": "Extreme close-up (ECU) macro insert on glowing brass watch dial, 64mm f/1.4"
+    },
+    {
+      "id": "two-shot",
+      "category": "size",
+      "label": "Two-Shot",
+      "badge": "2S",
+      "glyph": "two-shot",
+      "compareWith": "ots",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "distance": 3.4,
+        "fov": 30,
+        "aperture": 4
+      },
+      "directorPrompt": "Balanced two-shot framing Maya and Leo at 3.4m, 38mm"
+    },
+    {
+      "id": "locked-off",
+      "category": "framing",
+      "label": "Locked-Off",
+      "badge": "Static",
+      "glyph": "locked-off",
+      "compareWith": "follow",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "distance",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 34,
+        "distance": 4.2,
+        "aperture": 8
+      },
+      "directorPrompt": "Locked-off tripod frame at 4.2m while Maya crosses X (-3.2m to +3.2m)"
+    },
+    {
+      "id": "centered",
+      "category": "framing",
+      "label": "Symmetry",
+      "badge": "Center",
+      "glyph": "centered",
+      "compareWith": "rule-of-thirds",
+      "guides": [
+        "center",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov"
+      ],
+      "defaults": {
+        "distance": 3.8,
+        "fov": 38
+      },
+      "directorPrompt": "Dead-center symmetrical framing down colonnade axis, 29mm"
+    },
+    {
+      "id": "rule-of-thirds",
+      "category": "framing",
+      "label": "Lead Room",
+      "badge": "1/3",
+      "glyph": "rule-of-thirds",
+      "compareWith": "centered",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture",
+        "distance"
+      ],
+      "defaults": {
+        "fov": 30,
+        "aperture": 2.8,
+        "distance": 3.1
+      },
+      "directorPrompt": "Rule-of-thirds framing with open lead room ahead of Maya, 38mm"
+    },
+    {
+      "id": "tilt",
+      "category": "framing",
+      "label": "Tilt Sweep",
+      "badge": "Pitch",
+      "glyph": "tilt",
+      "compareWith": "pedestal",
+      "guides": [
+        "horizon",
+        "center"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "distance": 3.2,
+        "fov": 34,
+        "intensity": 1
+      },
+      "directorPrompt": "Vertical tripod tilt reveal from boots (0.2m) up to eye line and colonnade (33mm, 3.2m)"
+    },
+    {
+      "id": "pan",
+      "category": "framing",
+      "label": "Pan Sweep",
+      "badge": "Yaw",
+      "glyph": "pan",
+      "compareWith": "truck",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "distance",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 30,
+        "distance": 3.9,
+        "intensity": 1
+      },
+      "directorPrompt": "Horizontal tripod pan sweeping from watch pedestal across Maya to Leo (38mm, 1.0x span)"
+    },
+    {
+      "id": "lock-on",
+      "category": "framing",
+      "label": "Target Lock",
+      "badge": "Track",
+      "glyph": "lock-on",
+      "compareWith": "follow",
+      "guides": [
+        "center",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "distance",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 30,
+        "distance": 3.8,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Fixed-position tripod lock-on tracking walking Maya from -3.2m to +3.2m (38mm f/2.8)"
+    },
+    {
+      "id": "horizon-lock",
+      "category": "framing",
+      "label": "Horizon Lock",
+      "badge": "0° Roll",
+      "glyph": "horizon-lock",
+      "compareWith": "roll-bank",
+      "guides": [
+        "horizon",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 40,
+        "intensity": 1
+      },
+      "directorPrompt": "Horizon-locked swoop maintaining exact 0° level roll while banking around Maya (28mm, 1.0x arc)"
+    },
+    {
+      "id": "roll-bank",
+      "category": "framing",
+      "label": "Bank Roll",
+      "badge": "±28°",
+      "glyph": "roll-bank",
+      "compareWith": "horizon-lock",
+      "guides": [
+        "horizon",
+        "center"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "roll",
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "roll": 28,
+        "fov": 40,
+        "intensity": 1
+      },
+      "directorPrompt": "FPV banking roll swoop swinging ±28° through the turn"
+    },
+    {
+      "id": "dolly-in",
+      "category": "motion",
+      "label": "Dolly Push",
+      "badge": "Dolly",
+      "glyph": "dolly-in",
+      "compareWith": "optical-zoom",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "distance",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 32,
+        "distance": 4.5,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Physical dolly push from 4.5m into close 1.3m with true parallax, 35mm"
+    },
+    {
+      "id": "truck",
+      "category": "motion",
+      "label": "Lateral Truck",
+      "badge": "Truck",
+      "glyph": "truck",
+      "compareWith": "pan",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "distance": 3.1,
+        "fov": 34,
+        "intensity": 1
+      },
+      "directorPrompt": "Lateral camera truck parallel to Maya showing foreground/colonnade parallax (33mm, 3.1m)"
+    },
+    {
+      "id": "pedestal",
+      "category": "motion",
+      "label": "Pedestal Lift",
+      "badge": "Ped",
+      "glyph": "pedestal",
+      "compareWith": "tilt",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "distance": 2.8,
+        "fov": 34,
+        "intensity": 1
+      },
+      "directorPrompt": "Vertical column pedestal lift rising from 0.45m to 2.25m keeping sightline level (33mm)"
+    },
+    {
+      "id": "crane",
+      "category": "motion",
+      "label": "Crane Swoop",
+      "badge": "Jib",
+      "glyph": "crane",
+      "compareWith": "pedestal",
+      "guides": [
+        "horizon",
+        "safe"
+      ],
+      "durationSec": 5,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 38,
+        "height": 4.8,
+        "intensity": 1
+      },
+      "directorPrompt": "Jib crane rising from 1.2m intimate framing up to 4.8m stage reveal"
+    },
+    {
+      "id": "follow",
+      "category": "motion",
+      "label": "Follow Track",
+      "badge": "Steadi",
+      "glyph": "follow",
+      "compareWith": "locked-off",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "height"
+      ],
+      "defaults": {
+        "distance": 2.6,
+        "fov": 34,
+        "height": 1.52
+      },
+      "directorPrompt": "Smooth Steadicam tracking shot following Maya at 2.6m offset"
+    },
+    {
+      "id": "orbit",
+      "category": "motion",
+      "label": "Arc Orbit",
+      "badge": "360°",
+      "glyph": "orbit",
+      "compareWith": "crane",
+      "guides": [
+        "center",
+        "thirds"
+      ],
+      "durationSec": 5,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "height",
+        "fov"
+      ],
+      "defaults": {
+        "distance": 2.9,
+        "height": 1.56,
+        "fov": 32
+      },
+      "directorPrompt": "Full 360° hero arc orbit around Maya at 2.9m radius"
+    },
+    {
+      "id": "fly-through",
+      "category": "motion",
+      "label": "Portal Fly",
+      "badge": "FPV",
+      "glyph": "fly-through",
+      "compareWith": "dolly-in",
+      "guides": [
+        "center",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 46,
+        "height": 1.6,
+        "intensity": 1
+      },
+      "directorPrompt": "Continuous glide flying straight through the foreground archway portal onto Maya (24mm, 1.6m)"
+    },
+    {
+      "id": "one-take",
+      "category": "motion",
+      "label": "One-Take",
+      "badge": "Oner",
+      "glyph": "one-take",
+      "compareWith": "fly-through",
+      "guides": [
+        "thirds",
+        "safe"
+      ],
+      "durationSec": 7,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 38,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Continuous 7s one-take Catmull-Rom spline: outside arch -> portal -> watch -> orbit Maya & Leo -> crane reveal (29mm f/2.8)"
+    },
+    {
+      "id": "gimbal",
+      "category": "motion",
+      "label": "Gimbal Glide",
+      "badge": "3-Axis",
+      "glyph": "gimbal",
+      "compareWith": "handheld",
+      "guides": [
+        "horizon",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "distance",
+        "fov",
+        "height"
+      ],
+      "defaults": {
+        "distance": 2.6,
+        "fov": 36,
+        "height": 1.52
+      },
+      "directorPrompt": "Stabilized 3-axis gimbal glide beside walking Maya (0° horizon, 31mm at 2.6m)"
+    },
+    {
+      "id": "handheld",
+      "category": "motion",
+      "label": "Handheld Shake",
+      "badge": "Rig",
+      "glyph": "handheld",
+      "compareWith": "gimbal",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "shake",
+        "fov",
+        "distance"
+      ],
+      "defaults": {
+        "shake": 1.1,
+        "fov": 36,
+        "distance": 2.6
+      },
+      "directorPrompt": "Organic shoulder-rig handheld walk beside Maya (1.1x breath & step micro-shake)"
+    },
+    {
+      "id": "linear",
+      "category": "speed",
+      "label": "Linear Pace",
+      "badge": "1.0×",
+      "glyph": "linear",
+      "compareWith": "ease-in-out",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "distance"
+      ],
+      "defaults": {
+        "fov": 34,
+        "distance": 3.4
+      },
+      "directorPrompt": "Constant linear velocity push-and-truck (no acceleration or deceleration), 33mm"
+    },
+    {
+      "id": "slow-drift",
+      "category": "speed",
+      "label": "Slow Drift",
+      "badge": "0.3×",
+      "glyph": "slow-drift",
+      "compareWith": "linear",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 6,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "aperture",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 26,
+        "aperture": 2,
+        "intensity": 1
+      },
+      "directorPrompt": "Meditative 0.3x creeping push-in drift, 44mm f/2.0"
+    },
+    {
+      "id": "ease-in-out",
+      "category": "speed",
+      "label": "Smooth Ease",
+      "badge": "S-Curve",
+      "glyph": "ease-in-out",
+      "compareWith": "linear",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "distance"
+      ],
+      "defaults": {
+        "fov": 34,
+        "distance": 3.4
+      },
+      "directorPrompt": "Classic cubic S-curve ease-in-out camera move settling softly onto Maya (33mm, 3.4m)"
+    },
+    {
+      "id": "speed-ramp",
+      "category": "speed",
+      "label": "Speed Ramp",
+      "badge": "4.5×",
+      "glyph": "speed-ramp",
+      "compareWith": "ease-in-out",
+      "guides": [
+        "center",
+        "safe"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "speed",
+        "fov"
+      ],
+      "defaults": {
+        "speed": 1.2,
+        "fov": 38
+      },
+      "directorPrompt": "Dramatic 0.15x -> 4.6x -> 0.15x speed ramp bursting past the archway into Maya CU (29mm)"
+    },
+    {
+      "id": "match-speed",
+      "category": "speed",
+      "label": "Match Speed",
+      "badge": "Sync",
+      "glyph": "match-speed",
+      "compareWith": "locked-off",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "distance",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 34,
+        "distance": 2.8,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Velocity-locked 1.6 m/s parallel track matching Maya's walk stride while colonnade streams past (33mm f/2.8)"
+    },
+    {
+      "id": "hard-cut",
+      "category": "speed",
+      "label": "Hard Cut",
+      "badge": "0f",
+      "glyph": "hard-cut",
+      "compareWith": "whip-pan",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 30,
+        "aperture": 2.4
+      },
+      "directorPrompt": "Zero-frame hard cut at midpoint from Maya MS to reverse OTS on Leo (38mm f/2.4)"
+    },
+    {
+      "id": "whip-pan",
+      "category": "speed",
+      "label": "Whip Pan",
+      "badge": "Smear",
+      "glyph": "whip-pan",
+      "compareWith": "hard-cut",
+      "guides": [
+        "horizon"
+      ],
+      "durationSec": 3,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "fov": 34,
+        "intensity": 1
+      },
+      "directorPrompt": "0.4s whip-pan snap across 110° from Maya to Leo with directional velocity smear (33mm)"
+    },
+    {
+      "id": "match-cut",
+      "category": "speed",
+      "label": "Match Cut",
+      "badge": "Ring",
+      "glyph": "match-cut",
+      "compareWith": "hard-cut",
+      "guides": [
+        "center",
+        "safe"
+      ],
+      "durationSec": 4.5,
+      "showSpeedCurve": true,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 28,
+        "aperture": 2
+      },
+      "directorPrompt": "Graphic match cut: push into brass watch dial -> 0f cut to matching overhead spotlight ring pull-back (41mm f/2.0)"
+    },
+    {
+      "id": "wide-fov",
+      "category": "lens",
+      "label": "Wide 20mm",
+      "badge": "84°",
+      "glyph": "wide-fov",
+      "compareWith": "telephoto-fov",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "height"
+      ],
+      "defaults": {
+        "fov": 53.7,
+        "height": 1.48
+      },
+      "directorPrompt": "Wide 20mm lens (53.7° V-FOV) distance-compensated to match Maya's scale"
+    },
+    {
+      "id": "normal-fov",
+      "category": "lens",
+      "label": "Normal 45mm",
+      "badge": "44°",
+      "glyph": "normal-fov",
+      "compareWith": "wide-fov",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 25.4,
+        "aperture": 2.8
+      },
+      "directorPrompt": "Natural 45mm standard lens (25.4° V-FOV) f/2.8"
+    },
+    {
+      "id": "telephoto-fov",
+      "category": "lens",
+      "label": "Tele 105mm",
+      "badge": "19°",
+      "glyph": "telephoto-fov",
+      "compareWith": "wide-fov",
+      "guides": [
+        "thirds",
+        "center"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 11,
+        "aperture": 2
+      },
+      "directorPrompt": "Compressed 105mm telephoto (11.0° V-FOV) flattening colonnade layers behind Maya"
+    },
+    {
+      "id": "optical-zoom",
+      "category": "lens",
+      "label": "Optical Zoom",
+      "badge": "28→90",
+      "glyph": "optical-zoom",
+      "compareWith": "dolly-in",
+      "guides": [
+        "center",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "distance",
+        "intensity"
+      ],
+      "defaults": {
+        "distance": 4.5,
+        "intensity": 1
+      },
+      "directorPrompt": "Locked-tripod optical zoom at 4.5m (28mm->90mm, zero parallax shift)"
+    },
+    {
+      "id": "dolly-zoom",
+      "category": "lens",
+      "label": "Dolly Zoom",
+      "badge": "Vertigo",
+      "glyph": "dolly-zoom",
+      "compareWith": "dolly-in",
+      "guides": [
+        "center",
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": true,
+      "controls": [
+        "distance",
+        "fov",
+        "intensity"
+      ],
+      "defaults": {
+        "distance": 3.2,
+        "fov": 36,
+        "intensity": 1
+      },
+      "directorPrompt": "Vertigo dolly-zoom counter-tracking at 3.2m base keeping Maya's screen height locked while colonnade warps"
+    },
+    {
+      "id": "shallow-dof",
+      "category": "lens",
+      "label": "Shallow DOF",
+      "badge": "f/1.4",
+      "glyph": "shallow-dof",
+      "compareWith": "deep-focus",
+      "guides": [
+        "thirds"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "aperture",
+        "focusDist",
+        "fov"
+      ],
+      "defaults": {
+        "aperture": 1.4,
+        "focusDist": 2.55,
+        "fov": 22
+      },
+      "directorPrompt": "Razor-thin f/1.4 shallow depth of field at 2.55m, creamy practical bokeh"
+    },
+    {
+      "id": "deep-focus",
+      "category": "lens",
+      "label": "Deep Focus",
+      "badge": "f/16",
+      "glyph": "deep-focus",
+      "compareWith": "shallow-dof",
+      "guides": [
+        "thirds",
+        "horizon"
+      ],
+      "durationSec": 4,
+      "showSpeedCurve": false,
+      "controls": [
+        "fov",
+        "aperture"
+      ],
+      "defaults": {
+        "fov": 46,
+        "aperture": 16
+      },
+      "directorPrompt": "Deep-focus f/16 staging keeping foreground watch, Maya, Leo, and colonnade sharp"
+    },
+    {
+      "id": "rack-focus",
+      "category": "lens",
+      "label": "Rack Focus",
+      "badge": "Pull",
+      "glyph": "rack-focus",
+      "compareWith": "shallow-dof",
+      "guides": [
+        "center",
+        "thirds"
+      ],
+      "durationSec": 5,
+      "showSpeedCurve": true,
+      "controls": [
+        "aperture",
+        "fov",
+        "focusDist"
+      ],
+      "defaults": {
+        "aperture": 1.4,
+        "fov": 26,
+        "focusDist": 1.58
+      },
+      "directorPrompt": "3-plane rack focus pull at f/1.4: brass watch (1.6m) -> Maya (4.0m) -> bokeh pillar (10.2m)"
+    }
+  ]
+}

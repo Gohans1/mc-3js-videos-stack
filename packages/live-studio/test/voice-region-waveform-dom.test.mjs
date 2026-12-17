@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { build } from "vite";
 
 import { filmPlugin } from "../src/vite_film.mjs";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const studio = join(import.meta.dir, "..");
 const entry = join(studio, "app", "__voice-waveform-test__.tsx").replaceAll("\\", "/");
@@ -201,10 +202,9 @@ beforeAll(async () => {
       });
     },
   });
-  browser = new Bun.WebView({
+  browser = await createSwiftShaderWebView({
     width: 940,
     height: 760,
-    backend: { type: "chrome" },
     console(type, ...args) {
       if (type === "error") browserErrors.push(args.map(String).join(" "));
     },

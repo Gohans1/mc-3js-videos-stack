@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { FilmView } from "./FilmView";
 import { Guides } from "./Guides";
 import { Oscilloscope } from "./Oscilloscope";
 import { stageFit } from "./pointer";
+import { disposeFinal } from "./render";
 
 const AngleGrid = lazy(() => import("./Compare").then((m) => ({ default: m.AngleGrid })));
 const CompareOverlay = lazy(() => import("./Compare").then((m) => ({ default: m.CompareOverlay })));
@@ -184,6 +185,24 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
     video.removeAttribute("src");
     video.load();
   }, [compareVideoSrc]);
+  const finalHost = useRef<HTMLDivElement>(null);
+  const bindFinal = useRef(bind);
+  useLayoutEffect(() => {
+    bindFinal.current = bind;
+  }, [bind]);
+  useLayoutEffect(() => {
+    const host = finalHost.current;
+    if (!host) return;
+    const canvas = document.createElement("canvas");
+    canvas.hidden = true;
+    canvas.className = "pointer-events-none absolute inset-0 block size-full";
+    host.replaceChildren(canvas);
+    bindFinal.current("final")(canvas);
+    return () => {
+      disposeFinal();
+      host.replaceChildren();
+    };
+  }, []);
   const savedPreview = useStudio((s) => s.preview);
   const preview = phone ? null : savedPreview;
   const mode = useStudio((s) => s.filmView);
@@ -375,11 +394,10 @@ export function Stage({ bind, phone = false }: { bind: Bind; phone?: boolean }) 
                         : "cursor-default",
                 )}
               />
-              <canvas
-                ref={bind("final")}
-                hidden
+              <div
+                ref={finalHost}
                 className={cn(
-                  "pointer-events-none absolute inset-0 block size-full",
+                  "pointer-events-none absolute inset-0",
                   preview && preview.zoom > 100 && "[image-rendering:pixelated]",
                   compareVideoMode && "hidden",
                 )}

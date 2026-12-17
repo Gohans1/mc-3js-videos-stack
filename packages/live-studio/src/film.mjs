@@ -14,7 +14,11 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { analyzeBeats, renderAudio } from "./audio-process.mjs";
+import {
+  analyzeBeats,
+  renderAudio,
+  stopAudioProcesses,
+} from "./audio-process.mjs";
 import {
   compareVideosFingerprint,
   isCompareChunkInputPath,
@@ -43,6 +47,7 @@ import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
 import { openFilmHistory } from "./history.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { createNotes, watchNotesFile } from "./notes.mjs";
 import { OPENFILM_FILE, openOpenFilm } from "./openfilm.mjs";
 import { openSound } from "./sound.mjs";
@@ -53,10 +58,41 @@ import { openVoice } from "./voice.mjs";
 import { warp } from "./warp.mjs";
 
 export const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = resolve(STUDIO, "../..");
 // One copy of three: the film's and the studio's would each otherwise bring their own, and objects from one fail instanceof in the other
 export const threeFromOf = (project) =>
   existsSync(join(project, "node_modules/three")) ? project : STUDIO;
-export const voiceMapOf = (project) => join(project, "renders/live/voice_map.json");
+export const voiceMapOf = (project) =>
+  join(project, "renders/live/voice_map.json");
+export const resolveFilmPython = (
+  projectDir,
+  {
+    repoRoot = REPO_ROOT,
+    env = process.env,
+    platform = process.platform,
+    exists = existsSync,
+  } = {},
+) => {
+  const pyRel =
+    platform === "win32"
+      ? join("Scripts", "python.exe")
+      : join("bin", "python");
+  const envPython = env.PYTHON?.trim();
+  if (envPython) {
+    const isPath = envPython.includes("/") || envPython.includes("\\");
+    if (!isPath || exists(envPython)) return envPython;
+  }
+  const projectVenv = join(projectDir, ".venv", pyRel);
+  if (exists(projectVenv)) return projectVenv;
+  const activeVenv = env.VIRTUAL_ENV?.trim();
+  if (activeVenv) {
+    const activePy = join(activeVenv, pyRel);
+    if (exists(activePy)) return activePy;
+  }
+  const rootVenv = join(repoRoot, ".venv", pyRel);
+  if (exists(rootVenv)) return rootVenv;
+  return platform === "win32" ? "python" : "python3";
+};
 
 export const heardLength = (project, conf) => {
   const read = (rel) => {
@@ -84,7 +120,10 @@ export const heardLength = (project, conf) => {
           }))
       : [],
   );
-  return { film: timingClock.duration, layers: Math.max(timingClock.duration, layerDuration()) };
+  return {
+    film: timingClock.duration,
+    layers: Math.max(timingClock.duration, layerDuration()),
+  };
 };
 
 export const transitionCutSeconds = (project, conf = null) => {
@@ -107,12 +146,18 @@ export const transitionCutSeconds = (project, conf = null) => {
     ...new Set(
       shots
         .filter(
-          (s) => Number.isFinite(s?.t) && typeof s?.transition?.fx === "string" && s.transition.fx,
+          (s) =>
+            Number.isFinite(s?.t) &&
+            typeof s?.transition?.fx === "string" &&
+            s.transition.fx,
         )
         .flatMap((s) => {
           const sceneT = warp(editWarp, s.t, 0, 1);
           return hasClock
-            ? [timingClock.outputAt(sceneT, "before"), timingClock.outputAt(sceneT, "after")]
+            ? [
+                timingClock.outputAt(sceneT, "before"),
+                timingClock.outputAt(sceneT, "after"),
+              ]
             : [sceneT];
         }),
     ),
@@ -122,16 +167,22 @@ export const transitionCutSeconds = (project, conf = null) => {
 export const contractFiles = (project) => {
   const pkgFile = join(project, "package.json"),
     conf =
-      (existsSync(pkgFile) ? parseFileJson(readFileSync(pkgFile, "utf8")) : {})["live-studio"] ?? {};
+      (existsSync(pkgFile) ? parseFileJson(readFileSync(pkgFile, "utf8")) : {})[
+        "live-studio"
+      ] ?? {};
   const textOf = (rel) => {
     const f = join(project, rel);
-    return statSync(f, { throwIfNoEntry: false })?.isFile() ? readFileSync(f, "utf8") : undefined;
+    return statSync(f, { throwIfNoEntry: false })?.isFile()
+      ? readFileSync(f, "utf8")
+      : undefined;
   };
   const choiceFiles = ["choices.json", "sound_choices.json"].filter((f) =>
     existsSync(join(project, f)),
   );
   const own = (key, schema) =>
-    typeof conf[key] === "string" && conf[key] ? [[conf[key], [schema, textOf(conf[key])]]] : [];
+    typeof conf[key] === "string" && conf[key]
+      ? [[conf[key], [schema, textOf(conf[key])]]]
+      : [];
   const rowsOf = (edit) => {
     const rows = conf.requiredKeyRows?.[edit];
     return Array.isArray(rows) ? rows.filter((p) => Array.isArray(p)) : [];
@@ -139,8 +190,14 @@ export const contractFiles = (project) => {
   const entries = [
     ['package.json "live-studio"', [StudioConfig, JSON.stringify(conf)]],
     ["src/edit.json", [Edit, textOf("src/edit.json")]],
-    ["renders/live/trials.json (from sound.py)", [Trials, textOf("renders/live/trials.json")]],
-    ...(choiceFiles.length ? choiceFiles : ["choices.json"]).map((f) => [f, [Choices, textOf(f)]]),
+    [
+      "renders/live/trials.json (from sound.py)",
+      [Trials, textOf("renders/live/trials.json")],
+    ],
+    ...(choiceFiles.length ? choiceFiles : ["choices.json"]).map((f) => [
+      f,
+      [Choices, textOf(f)],
+    ]),
     ...own("soundTimeline", SoundTimeline),
     ...own("camTimeline", CamTimeline),
     ...own("lightsTimeline", LightsTimeline),
@@ -156,7 +213,12 @@ export const contractFiles = (project) => {
     ...(conf.markersTimeline
       ? own("markersTimeline", MarkersTimeline)
       : textOf("src/timeline/markers.json") !== undefined
-        ? [["src/timeline/markers.json", [MarkersTimeline, textOf("src/timeline/markers.json")]]]
+        ? [
+            [
+              "src/timeline/markers.json",
+              [MarkersTimeline, textOf("src/timeline/markers.json")],
+            ],
+          ]
         : []),
     ...Object.entries(conf.keyFiles ?? {}).map(([rel, edit]) => {
       return [rel, [keyFileSchema(rowsOf(edit), edit), textOf(rel)]];
@@ -192,6 +254,16 @@ export const smallVideoFfmpegArgs = (source, output) => [
   "main",
   "-pix_fmt",
   "yuv420p",
+  "-color_range",
+  "tv",
+  "-color_primaries",
+  "bt709",
+  "-color_trc",
+  "bt709",
+  "-colorspace",
+  "bt709",
+  "-x264-params",
+  "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off",
   "-c:a",
   "aac",
   "-aac_pns",
@@ -205,20 +277,14 @@ export const smallVideoFfmpegArgs = (source, output) => [
   output,
 ];
 
-export const openFilm = (projectDir, { send, activity }) => {
+export const openFilm = (projectDir, { send, activity, watchFn = fsWatch }) => {
   const PROJECT = resolve(projectDir);
   const SRC = join(PROJECT, "src");
   if (!existsSync(join(SRC, "scene.ts")))
-    throw new Error(`${PROJECT} has no src/scene.ts: run this inside a film, or try bun run demo`);
-  const VENV_PYTHON = join(
-    PROJECT,
-    process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python",
-  );
-  const PYTHON = existsSync(VENV_PYTHON)
-    ? VENV_PYTHON
-    : process.platform === "win32"
-      ? "python"
-      : "python3";
+    throw new Error(
+      `${PROJECT} has no src/scene.ts: run this inside a film, or try bun run demo`,
+    );
+  const PYTHON = resolveFilmPython(PROJECT);
   const PUBLIC = join(PROJECT, "assets/public");
   const WORK = join(PROJECT, "renders/live");
   const MIX = join(WORK, "mix_dry.wav");
@@ -231,8 +297,9 @@ export const openFilm = (projectDir, { send, activity }) => {
   const VOICE_MAP = voiceMapOf(PROJECT);
   const VOICE = voiceFileOf(PROJECT);
   const CHOICES =
-    [join(PROJECT, "choices.json"), join(PROJECT, "sound_choices.json")].find(existsSync) ??
-    join(PROJECT, "choices.json");
+    [join(PROJECT, "choices.json"), join(PROJECT, "sound_choices.json")].find(
+      existsSync,
+    ) ?? join(PROJECT, "choices.json");
   const HOSTS_FILE = join(PROJECT, ".live_hosts");
   const normHost = (name) =>
     String(name ?? "")
@@ -251,14 +318,19 @@ export const openFilm = (projectDir, { send, activity }) => {
       hostsStamp = "";
       return fileHosts;
     }
-    const stamp = st?.isFile() ? `${st.mtimeMs}:${st.ctimeMs}:${st.size}` : "missing";
+    const stamp = st?.isFile()
+      ? `${st.mtimeMs}:${st.ctimeMs}:${st.size}`
+      : "missing";
     if (stamp !== hostsStamp) {
       hostsStamp = stamp;
       if (stamp === "missing") {
         fileHosts = [];
       } else {
         try {
-          fileHosts = readFileSync(HOSTS_FILE, "utf8").split(/\s+/).map(normHost).filter(Boolean);
+          fileHosts = readFileSync(HOSTS_FILE, "utf8")
+            .split(/\s+/)
+            .map(normHost)
+            .filter(Boolean);
         } catch {
           fileHosts = [];
           hostsStamp = "";
@@ -274,7 +346,8 @@ export const openFilm = (projectDir, { send, activity }) => {
   };
   const threeFrom = threeFromOf(PROJECT);
   const PKG = join(PROJECT, "package.json");
-  const readPkg = () => (existsSync(PKG) ? parseFileJson(readFileSync(PKG, "utf8")) : {});
+  const readPkg = () =>
+    existsSync(PKG) ? parseFileJson(readFileSync(PKG, "utf8")) : {};
   const pkg = readPkg();
   const NAME = pkg.name ?? basename(PROJECT);
   const SOUND_INPUTS = [
@@ -302,14 +375,26 @@ export const openFilm = (projectDir, { send, activity }) => {
   const camRel = pkg["live-studio"]?.camTimeline,
     cam = camRel ? openTimelineFile(PROJECT, camRel, CamTimeline) : null;
   const lightsRel = pkg["live-studio"]?.lightsTimeline,
-    lights = lightsRel ? openTimelineFile(PROJECT, lightsRel, LightsTimeline) : null;
-  const keyFiles = Object.entries(pkg["live-studio"]?.keyFiles ?? {}).map(([rel, edit]) => {
-    const requiredRows = pkg["live-studio"]?.requiredKeyRows?.[edit] ?? [],
-      schema = keyFileSchema(requiredRows, edit);
-    return { rel, edit, requiredRows, schema, ...openTimelineFile(PROJECT, rel, schema) };
-  });
+    lights = lightsRel
+      ? openTimelineFile(PROJECT, lightsRel, LightsTimeline)
+      : null;
+  const keyFiles = Object.entries(pkg["live-studio"]?.keyFiles ?? {}).map(
+    ([rel, edit]) => {
+      const requiredRows = pkg["live-studio"]?.requiredKeyRows?.[edit] ?? [],
+        schema = keyFileSchema(requiredRows, edit);
+      return {
+        rel,
+        edit,
+        requiredRows,
+        schema,
+        ...openTimelineFile(PROJECT, rel, schema),
+      };
+    },
+  );
   const shotsRel = pkg["live-studio"]?.shotsTimeline,
-    shots = shotsRel ? openTimelineFile(PROJECT, shotsRel, ShotsTimeline) : null;
+    shots = shotsRel
+      ? openTimelineFile(PROJECT, shotsRel, ShotsTimeline)
+      : null;
   const textRel = pkg["live-studio"]?.textTimeline,
     text = textRel ? openTimelineFile(PROJECT, textRel, TextTimeline) : null;
   const adjustmentRel = pkg["live-studio"]?.adjustmentTimeline,
@@ -317,8 +402,11 @@ export const openFilm = (projectDir, { send, activity }) => {
       ? openTimelineFile(PROJECT, adjustmentRel, AdjustmentTimeline)
       : null;
   const timingRel = pkg["live-studio"]?.timingTimeline,
-    timing = timingRel ? openTimelineFile(PROJECT, timingRel, TimingTimeline) : null;
-  const markersRel = pkg["live-studio"]?.markersTimeline ?? "src/timeline/markers.json",
+    timing = timingRel
+      ? openTimelineFile(PROJECT, timingRel, TimingTimeline)
+      : null;
+  const markersRel =
+      pkg["live-studio"]?.markersTimeline ?? "src/timeline/markers.json",
     markers = openTimelineFile(PROJECT, markersRel, MarkersTimeline);
   const openfilm = openOpenFilm(PROJECT, pkg["live-studio"]);
   const editable = [
@@ -385,7 +473,8 @@ export const openFilm = (projectDir, { send, activity }) => {
 
   const notes = createNotes(PROJECT);
   const textOf = (f) => (existsSync(f) ? readFileSync(f, "utf8") : undefined);
-  const readChoices = () => (existsSync(CHOICES) ? parseFileJson(readFileSync(CHOICES, "utf8")) : {});
+  const readChoices = () =>
+    existsSync(CHOICES) ? parseFileJson(readFileSync(CHOICES, "utf8")) : {};
 
   let fileProblems = null,
     pageProblems = null;
@@ -434,7 +523,10 @@ export const openFilm = (projectDir, { send, activity }) => {
     }
     const s = readFileSync(join(SRC, "scene.ts"), "utf8").replace(/\r/g, "");
     return s
-      .slice(s.indexOf("export const SHOTS = ["), s.indexOf("];\nexport let DURATION"))
+      .slice(
+        s.indexOf("export const SHOTS = ["),
+        s.indexOf("];\nexport let DURATION"),
+      )
       .split("\n")
       .slice(1)
       .filter((l) => l.trim())
@@ -478,20 +570,37 @@ export const openFilm = (projectDir, { send, activity }) => {
     return best;
   };
   const videoSource = () =>
-    newestOf(["final.mp4", "draft.mp4"]) ?? newestOf(["final_video.mp4", "draft_video.mp4"]);
+    newestOf(["final.mp4", "draft.mp4"]) ??
+    newestOf(["final_video.mp4", "draft_video.mp4"]);
+  const activeChildren = new Set();
+  const trackChild = (child) => {
+    if (!child) return child;
+    if (child.pid) attachChildToKillOnExit(child.pid);
+    activeChildren.add(child);
+    const untrack = () => activeChildren.delete(child);
+    child.once("exit", untrack);
+    child.once("close", untrack);
+    child.once("error", untrack);
+    return child;
+  };
   let smallVideoing = null;
   const smallVideo = () => {
     const source = videoSource();
     if (!source) return Promise.resolve(null);
-    if (existsSync(VIDEO_SMALL) && statSync(VIDEO_SMALL).mtimeMs >= statSync(source).mtimeMs)
+    if (
+      existsSync(VIDEO_SMALL) &&
+      statSync(VIDEO_SMALL).mtimeMs >= statSync(source).mtimeMs
+    )
       return Promise.resolve(VIDEO_SMALL);
     const fresh = VIDEO_SMALL + ".new.mp4";
     return (smallVideoing ??= new Promise((done) => {
       mkdirSync(WORK, { recursive: true });
-      const proc = spawn("ffmpeg", smallVideoFfmpegArgs(source, fresh), {
-        stdio: "inherit",
-        windowsHide: true,
-      });
+      const proc = trackChild(
+        spawn("ffmpeg", smallVideoFfmpegArgs(source, fresh), {
+          stdio: "inherit",
+          windowsHide: true,
+        }),
+      );
       let settled = false;
       const finish = (ok) => {
         if (settled) return;
@@ -502,7 +611,9 @@ export const openFilm = (projectDir, { send, activity }) => {
       };
       proc.on("error", () => finish(false));
       proc.on("close", async (code) =>
-        finish(!code && existsSync(fresh) && (await swapIn(fresh, VIDEO_SMALL))),
+        finish(
+          !code && existsSync(fresh) && (await swapIn(fresh, VIDEO_SMALL)),
+        ),
       );
     }));
   };
@@ -516,11 +627,15 @@ export const openFilm = (projectDir, { send, activity }) => {
       ? smallMixState.buildSeq === mixSeq &&
         smallMixState.source.size === mixSt.size &&
         smallMixState.source.mtimeMs === mixSt.mtimeMs
-      : statSync(MIX_SMALL, { throwIfNoEntry: false })?.mtimeMs >= mixSt.mtimeMs;
+      : statSync(MIX_SMALL, { throwIfNoEntry: false })?.mtimeMs >=
+        mixSt.mtimeMs;
     if (existsSync(MIX_SMALL) && sameSource) {
       smallMixState = {
         status: "idle",
-        source: smallMixState.source ?? { size: mixSt.size, mtimeMs: mixSt.mtimeMs },
+        source: smallMixState.source ?? {
+          size: mixSt.size,
+          mtimeMs: mixSt.mtimeMs,
+        },
         buildSeq: mixSeq,
       };
       return Promise.resolve();
@@ -531,16 +646,36 @@ export const openFilm = (projectDir, { send, activity }) => {
     const prevBuildSeq = smallMixState.buildSeq;
     let settled = false;
     const promise = new Promise((done) =>
-      spawn(
-        "ffmpeg",
-        ["-v", "error", "-y", "-i", MIX, "-ac", "1", "-c:a", "libopus", "-b:a", "48k", fresh],
-        { stdio: "inherit", windowsHide: true },
+      trackChild(
+        spawn(
+          "ffmpeg",
+          [
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            MIX,
+            "-ac",
+            "1",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "48k",
+            fresh,
+          ],
+          { stdio: "inherit", windowsHide: true },
+        ),
       )
         .on("error", (e) => {
           if (settled) return;
           settled = true;
+          rmSync(fresh, { force: true });
           console.log("ffmpeg is needed for the small mix:", e.message);
-          smallMixState = { status: "idle", source: prevSource, buildSeq: prevBuildSeq };
+          smallMixState = {
+            status: "idle",
+            source: prevSource,
+            buildSeq: prevBuildSeq,
+          };
           done();
         })
         .on("close", async (code) => {
@@ -564,7 +699,12 @@ export const openFilm = (projectDir, { send, activity }) => {
           done();
         }),
     );
-    smallMixState = { status: "building", promise, source: prevSource, buildSeq: prevBuildSeq };
+    smallMixState = {
+      status: "building",
+      promise,
+      source: prevSource,
+      buildSeq: prevBuildSeq,
+    };
     return promise;
   };
 
@@ -600,29 +740,54 @@ export const openFilm = (projectDir, { send, activity }) => {
     send("sound-start");
     const t0 = Date.now(),
       fresh = MIX + ".new.wav";
-    spawn(PYTHON, ["sound.py", fresh, "--dry", ...(LIVE ? ["--live-lanes"] : [])], {
-      cwd: PROJECT,
-      stdio: "inherit",
-      windowsHide: true,
-    }).on("close", async (code) => {
-      if (!code && (await swapIn(fresh, MIX))) {
+    let settled = false;
+    const finish = async (code, err) => {
+      if (settled) return;
+      settled = true;
+      let ok = false;
+      if (!err && !code && existsSync(fresh) && (await swapIn(fresh, MIX))) {
+        ok = true;
         mixSeq++;
         if (smallMixState.status === "idle") {
           smallMixState = { status: "idle", source: null, buildSeq: 0 };
         }
         if (LIVE) writeFileSync(LIVE_MARK, "");
         else rmSync(LIVE_MARK, { force: true });
+      } else {
+        rmSync(fresh, { force: true });
       }
-      const rerun = remixState === "rerun_queued" && lifecycle.status !== "stopped";
+      const rerun =
+        remixState === "rerun_queued" && lifecycle.status !== "stopped";
       remixState = "idle";
       console.log(
-        code ? "sound mix failed" : `sound mixed in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+        err
+          ? `sound mix failed: ${err.message}`
+          : code
+            ? "sound mix failed"
+            : `sound mixed in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
-      if (!code && lifecycle.status !== "stopped") {
+      if (ok && lifecycle.status !== "stopped") {
         send("sound");
         checkContract();
       }
       if (rerun) remix();
+    };
+    const proc = trackChild(
+      spawn(
+        PYTHON,
+        ["sound.py", fresh, "--dry", ...(LIVE ? ["--live-lanes"] : [])],
+        {
+          cwd: PROJECT,
+          stdio: "inherit",
+          windowsHide: true,
+        },
+      ),
+    );
+    proc.on("error", (err) => {
+      void finish(1, err);
+    });
+    proc.on("close", (code) => {
+      void finish(code, null);
     });
   };
   const mapVoice = () => {
@@ -637,8 +802,26 @@ export const openFilm = (projectDir, { send, activity }) => {
 
   const watch = (...a) => {
     if (lifecycle.status !== "running") return null;
-    const w = fsWatch(...a);
-    lifecycle.watchers.add(w);
+    const run = lifecycle;
+    let w;
+    try {
+      w = watchFn(...a);
+    } catch {
+      return null;
+    }
+    w.on?.("error", () => {
+      try {
+        w.close();
+      } catch {}
+      run.watchers.delete(w);
+      if (run.voiceDir.status === "waiting" && run.voiceDir.watcher === w) {
+        run.voiceDir = { status: "unwatched" };
+      }
+      if (run.refsDir.status === "waiting" && run.refsDir.watcher === w) {
+        run.refsDir = { status: "unwatched" };
+      }
+    });
+    run.watchers.add(w);
     return w;
   };
   const timelineContent = (file) => {
@@ -671,7 +854,12 @@ export const openFilm = (projectDir, { send, activity }) => {
       if (now === seen) return;
       seen = now;
       checkContract();
-      if (now === accepted || now === null || (!acceptMissing && now === undefined)) return;
+      if (
+        now === accepted ||
+        now === null ||
+        (!acceptMissing && now === undefined)
+      )
+        return;
       accepted = now;
       change();
     }, 150);
@@ -723,7 +911,9 @@ export const openFilm = (projectDir, { send, activity }) => {
                 const child = join(p, name);
                 if (omitted.includes(child)) return "";
                 const stamp = stampOf(child, omitted);
-                return omitted.length && !stamp && importParents.has(child) ? "" : name + stamp;
+                return omitted.length && !stamp && importParents.has(child)
+                  ? ""
+                  : name + stamp;
               })
               .filter(Boolean)
               .join()
@@ -732,14 +922,15 @@ export const openFilm = (projectDir, { send, activity }) => {
         return ":gone";
       }
     };
-    const soundFiles = [...new Set([join(PROJECT, "sound.py"), ...SOUND_INPUTS])].filter((f) =>
-      existsSync(f),
-    );
+    const soundFiles = [
+      ...new Set([join(PROJECT, "sound.py"), ...SOUND_INPUTS]),
+    ].filter((f) => existsSync(f));
     const watched = soundFiles.map((p) => ({
       path: p,
       omitted: importDirs.filter((importDir) => importDir.startsWith(p + sep)),
     }));
-    const stamps = () => watched.map(({ path, omitted }) => stampOf(path, omitted)).join();
+    const stamps = () =>
+      watched.map(({ path, omitted }) => stampOf(path, omitted)).join();
     let soundsSeen = stamps();
     const soundsChanged = debounce(() => {
       const now = stamps();
@@ -753,12 +944,18 @@ export const openFilm = (projectDir, { send, activity }) => {
       watch(path, { recursive: statSync(path).isDirectory() }, (_, name) => {
         if (name && omitted.length) {
           const changed = resolve(path, String(name));
-          if (omitted.some((dir) => changed === dir || changed.startsWith(dir + sep))) return;
+          if (
+            omitted.some(
+              (dir) => changed === dir || changed.startsWith(dir + sep),
+            )
+          )
+            return;
         }
         soundsChanged();
       });
     }
-    if (!existsSync(MIX) || !existsSync(TRIALS) || LIVE !== mixIsLive()) remix();
+    if (!existsSync(MIX) || !existsSync(TRIALS) || LIVE !== mixIsLive())
+      remix();
     // The server also saves timelines by atomic rename. Watch the parent so the next edit still arrives.
     if (LIVE) {
       watchDocument(
@@ -791,7 +988,12 @@ export const openFilm = (projectDir, { send, activity }) => {
     timeline(lights, "lights", "light", "Edited the lighting keys");
     timeline(shots, "shots", "cam", "Edited the shots");
     timeline(text, "text", "text", "Edited the titles and text");
-    timeline(adjustment, "adjustment", "adjust", "Edited the adjustment layers");
+    timeline(
+      adjustment,
+      "adjustment",
+      "adjust",
+      "Edited the adjustment layers",
+    );
     timeline(
       timing,
       "timing",
@@ -803,15 +1005,31 @@ export const openFilm = (projectDir, { send, activity }) => {
     timeline(markers, "markers", "markers", "Edited the markers");
     timeline(openfilm, "openfilm", "openfilm", "Edited the overlay layers");
     keyFiles.forEach((file, i) =>
-      timeline(file, "keys", "keys", `Edited the keys in ${basename(file.FILE)}`, i),
+      timeline(
+        file,
+        "keys",
+        "keys",
+        `Edited the keys in ${basename(file.FILE)}`,
+        i,
+      ),
     );
     const ensureVoiceFileWatch = (initial = false) => {
-      if (lifecycle !== run || run.voiceFile.status === "watching" || !existsSync(VOICE)) return;
+      if (
+        lifecycle !== run ||
+        run.voiceFile.status === "watching" ||
+        !existsSync(VOICE)
+      )
+        return;
       run.voiceFile = { status: "watching", mtimeMs: statSync(VOICE).mtimeMs };
       watch(
         VOICE,
         debounce(() => {
-          if (lifecycle !== run || run.voiceFile.status !== "watching" || !existsSync(VOICE)) return;
+          if (
+            lifecycle !== run ||
+            run.voiceFile.status !== "watching" ||
+            !existsSync(VOICE)
+          )
+            return;
           const now = statSync(VOICE).mtimeMs;
           if (now !== run.voiceFile.mtimeMs) {
             run.voiceFile.mtimeMs = now;
@@ -820,7 +1038,11 @@ export const openFilm = (projectDir, { send, activity }) => {
           }
         }, 500),
       );
-      if (!existsSync(VOICE_MAP) || statSync(VOICE_MAP).mtimeMs < run.voiceFile.mtimeMs) mapVoice();
+      if (
+        !existsSync(VOICE_MAP) ||
+        statSync(VOICE_MAP).mtimeMs < run.voiceFile.mtimeMs
+      )
+        mapVoice();
       if (!initial) remix();
     };
     ensureVoiceFileWatch(true);
@@ -833,7 +1055,11 @@ export const openFilm = (projectDir, { send, activity }) => {
       run.voiceDir = { status: "unwatched" };
     };
     const ensureVoiceWatch = (notify = false) => {
-      if (lifecycle !== run || run.voiceDir.status === "watching" || !existsSync(voice.VOICE_DIR))
+      if (
+        lifecycle !== run ||
+        run.voiceDir.status === "watching" ||
+        !existsSync(voice.VOICE_DIR)
+      )
         return;
       closeVoiceBootWatcher();
       run.voiceDir = { status: "watching" };
@@ -861,13 +1087,24 @@ export const openFilm = (projectDir, { send, activity }) => {
       const watcher = watch(
         PROJECT,
         debounce(() => {
-          if (lifecycle === run && existsSync(voice.VOICE_DIR)) ensureVoiceWatch(true);
+          if (lifecycle === run && existsSync(voice.VOICE_DIR))
+            ensureVoiceWatch(true);
         }, 150),
       );
       if (watcher) run.voiceDir = { status: "waiting", watcher };
     }
-    if (!existsSync(LITE) && has("make_lite.py"))
-      spawn(PYTHON, ["make_lite.py"], { cwd: PROJECT, stdio: "inherit", windowsHide: true });
+    if (!existsSync(LITE) && has("make_lite.py")) {
+      const lite = trackChild(
+        spawn(PYTHON, ["make_lite.py"], {
+          cwd: PROJECT,
+          stdio: "inherit",
+          windowsHide: true,
+        }),
+      );
+      lite.on("error", (err) => {
+        console.log("make_lite.py failed:", err.message);
+      });
+    }
     const notesWatcher = watchNotesFile(
       notes.file,
       () => {
@@ -898,7 +1135,9 @@ export const openFilm = (projectDir, { send, activity }) => {
             const first = rel.split("/")[0];
             if (
               isSkippedRenderDir(first) &&
-              !isCompareChunkInputPath(`renders/${rel.replace(/\.review\.json$/, "")}`)
+              !isCompareChunkInputPath(
+                `renders/${rel.replace(/\.review\.json$/, "")}`,
+              )
             )
               return;
           }
@@ -907,7 +1146,12 @@ export const openFilm = (projectDir, { send, activity }) => {
       } catch {}
     }
     const ensureRefsWatch = () => {
-      if (lifecycle !== run || run.refsDir.status === "watching" || !existsSync(REFERENCES)) return;
+      if (
+        lifecycle !== run ||
+        run.refsDir.status === "watching" ||
+        !existsSync(REFERENCES)
+      )
+        return;
       try {
         watch(REFERENCES, checkCompareVideos);
         const prev = run.refsDir;
@@ -938,14 +1182,18 @@ export const openFilm = (projectDir, { send, activity }) => {
     }
     const voiceEdits = () => {
       try {
-        return JSON.stringify(parseFileJson(readFileSync(EDIT, "utf8")).voice.edits);
+        return JSON.stringify(
+          parseFileJson(readFileSync(EDIT, "utf8")).voice.edits,
+        );
       } catch {
         return null;
       }
     };
     const voiceTakes = () => {
       try {
-        return JSON.stringify(parseFileJson(readFileSync(EDIT, "utf8")).takes ?? []);
+        return JSON.stringify(
+          parseFileJson(readFileSync(EDIT, "utf8")).takes ?? [],
+        );
       } catch {
         return null;
       }
@@ -991,7 +1239,9 @@ export const openFilm = (projectDir, { send, activity }) => {
     makingSmall = new Map();
   const ratio = () => ratioOf(readPkg());
   const preloads = () => {
-    const parsed = StudioConfig.shape.preload.safeParse(readPkg()["live-studio"]?.preload);
+    const parsed = StudioConfig.shape.preload.safeParse(
+      readPkg()["live-studio"]?.preload,
+    );
     return parsed.success ? (parsed.data ?? []) : [];
   };
   const setRatio = (r) => {
@@ -1012,21 +1262,42 @@ export const openFilm = (projectDir, { send, activity }) => {
     if (!makingSmall.has(name)) {
       mkdirSync(SFX_SMALL, { recursive: true });
       const fresh = `${out}.new.webm`;
-      makingSmall.set(
-        name,
-        new Promise((done) =>
+      let settled = false;
+      const job = new Promise((done) => {
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          if (!result) rmSync(fresh, { force: true });
+          makingSmall.delete(name);
+          done(result);
+        };
+        const proc = trackChild(
           spawn(
             "ffmpeg",
-            ["-v", "error", "-y", "-i", src, "-c:a", "libopus", "-b:a", "96k", fresh],
+            [
+              "-v",
+              "error",
+              "-y",
+              "-i",
+              src,
+              "-c:a",
+              "libopus",
+              "-b:a",
+              "96k",
+              fresh,
+            ],
             { stdio: "inherit", windowsHide: true },
-          )
-            .on("error", () => done(null))
-            .on("close", async (code) => {
-              makingSmall.delete(name);
-              done(!code && (await swapIn(fresh, out)) ? out : null);
-            }),
-        ),
-      );
+          ),
+        );
+        proc.on("error", () => finish(null));
+        proc.on("close", async (code) => {
+          if (settled) return;
+          const ok = !code && existsSync(fresh) && (await swapIn(fresh, out));
+          finish(ok ? out : null);
+        });
+      });
+      if (!settled) makingSmall.set(name, job);
+      return job;
     }
     return makingSmall.get(name);
   };
@@ -1034,21 +1305,30 @@ export const openFilm = (projectDir, { send, activity }) => {
   const measureSound = (list, i, data) =>
     new Promise((done, fail) => {
       const script = resolve(STUDIO, "../../scripts/sound/mix.py");
-      const child = execFile(
-        PYTHON,
-        [script, "--measure", list, String(i)],
-        { cwd: PROJECT, windowsHide: true, timeout: 250000, maxBuffer: 1024 * 1024 },
-        (error, stdout, stderr) => {
-          if (error) {
-            fail(new Error(stderr.trim().split("\n").at(-1) || error.message));
-            return;
-          }
-          try {
-            done(JSON.parse(stdout));
-          } catch (e) {
-            fail(e);
-          }
-        },
+      const child = trackChild(
+        execFile(
+          PYTHON,
+          [script, "--measure", list, String(i)],
+          {
+            cwd: PROJECT,
+            windowsHide: true,
+            timeout: 250000,
+            maxBuffer: 1024 * 1024,
+          },
+          (error, stdout, stderr) => {
+            if (error) {
+              fail(
+                new Error(stderr.trim().split("\n").at(-1) || error.message),
+              );
+              return;
+            }
+            try {
+              done(JSON.parse(stdout));
+            } catch (e) {
+              fail(e);
+            }
+          },
+        ),
       );
       child.stdin.on("error", () => {});
       child.stdin.end(JSON.stringify(data));
@@ -1079,7 +1359,8 @@ export const openFilm = (projectDir, { send, activity }) => {
         bits,
         kept: join(WORK, "processed"),
       }),
-    analyzeBeats: (name, settings) => analyzeBeats(sound.fileOf(name), settings, PYTHON),
+    analyzeBeats: (name, settings) =>
+      analyzeBeats(sound.fileOf(name), settings, PYTHON),
     liveLanes: () => LIVE && mixIsLive(),
     notes,
     syncNotes: () => syncNotes(),
@@ -1144,6 +1425,17 @@ export const openFilm = (projectDir, { send, activity }) => {
         }
         prev.watchers.clear();
       }
+      for (const child of activeChildren) {
+        activeChildren.delete(child);
+        if (child.exitCode !== null || child.signalCode !== null) continue;
+        if (child.pid) killProcessTree(child.pid, () => child.kill());
+        else {
+          try {
+            child.kill();
+          } catch {}
+        }
+      }
+      stopAudioProcesses();
       history.close();
       sound?.stop?.();
     },

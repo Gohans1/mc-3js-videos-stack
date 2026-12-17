@@ -155,7 +155,7 @@ describe("auditWebGLSamplerBudget", () => {
       const clipRes = spawnSync(process.execPath, [RENDER_SCRIPT, "clip", "--false-color"], {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, LIVE_PROJECT: dir },
+        env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
         timeout: 15_000,
       });
       expect(clipRes.status).toBe(2);
@@ -164,7 +164,7 @@ describe("auditWebGLSamplerBudget", () => {
       const capRes = spawnSync(process.execPath, [RENDER_SCRIPT, "captions", "--false-color"], {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, LIVE_PROJECT: dir },
+        env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
         timeout: 15_000,
       });
       expect(capRes.status).toBe(2);

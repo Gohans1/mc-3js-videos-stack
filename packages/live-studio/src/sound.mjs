@@ -22,6 +22,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node
 
 import { ROOT } from "../../../scripts/vault.mjs";
 import { SoundTimeline } from "./contract.ts";
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { openTimelineFile } from "./timeline_file.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
 
@@ -443,6 +444,19 @@ export const oggPeaks = (file, step = PEAK_STEP, digits = 3) => {
   if (res.status !== 0 || !res.stdout?.length) return null;
   return pcm16BufferToPeaks(res.stdout, rate, step, digits);
 };
+const activeOggPeakChildren = new Set();
+const stopOggPeakChildren = () => {
+  for (const child of activeOggPeakChildren) {
+    activeOggPeakChildren.delete(child);
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (child.pid) killProcessTree(child.pid, () => child.kill());
+    else {
+      try {
+        child.kill();
+      } catch {}
+    }
+  }
+};
 export const oggPeaksAsync = (file, step = PEAK_STEP, digits = 3) =>
   new Promise((done) => {
     const rate = 8000;
@@ -451,7 +465,16 @@ export const oggPeaksAsync = (file, step = PEAK_STEP, digits = 3) =>
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        activeOggPeakChildren.delete(child);
         done(val);
+      }
+    };
+    const killChild = () => {
+      if (child.pid) killProcessTree(child.pid, () => child.kill());
+      else {
+        try {
+          child.kill();
+        } catch {}
       }
     };
     const child = spawn(
@@ -459,8 +482,10 @@ export const oggPeaksAsync = (file, step = PEAK_STEP, digits = 3) =>
       ["-v", "error", "-i", file, "-ac", "1", "-ar", String(rate), "-f", "s16le", "-"],
       { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
     );
+    if (child.pid) attachChildToKillOnExit(child.pid);
+    activeOggPeakChildren.add(child);
     const timer = setTimeout(() => {
-      child.kill();
+      killChild();
       finish(null);
     }, 30_000);
     const chunks = [];
@@ -468,7 +493,7 @@ export const oggPeaksAsync = (file, step = PEAK_STEP, digits = 3) =>
     child.stdout.on("data", (chunk) => {
       total += chunk.length;
       if (total > MAX_OGG_PEAK_BYTES) {
-        child.kill();
+        killChild();
         finish(null);
         return;
       }
@@ -2585,6 +2610,7 @@ export const openSound = (project, conf = {}) => {
   };
 
   const stop = () => {
+    stopOggPeakChildren();
     if (!localWatcher) return;
     try {
       localWatcher.close();

@@ -13,7 +13,7 @@ const TAILSCALE_TIMEOUT_MS = 10_000;
 const PROBE_TIMEOUT_MS = 800;
 
 const WINDOWS_PROCS_SCRIPT =
-  "$procs = @(Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%live.mjs%'\" -ErrorAction SilentlyContinue | Select-Object ProcessId, CommandLine); @{ procs = $procs } | ConvertTo-Json -Depth 3 -Compress";
+  "$procs = @(Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%live.mjs%' OR CommandLine LIKE '%lite.mjs%'\" -ErrorAction SilentlyContinue | Select-Object ProcessId, CommandLine); @{ procs = $procs } | ConvertTo-Json -Depth 3 -Compress";
 
 const isValidPort = (value) => Number.isInteger(value) && value >= 1 && value <= 65535;
 
@@ -52,11 +52,11 @@ const isLiveCmdline = (cmdline) => {
   if (/^"?(?:[^"\s]*[\\/])?(?:powershell|pwsh|cmd)(?:\.exe)?(?:"|\s|$)/i.test(trimmed)) {
     return false;
   }
-  return /(?:^|[\s"'\\/])live\.mjs(?=$|[\s"'])/i.test(trimmed);
+  return /(?:^|[\s"'\\/])(?:live|lite)\.mjs(?=$|[\s"'])/i.test(trimmed);
 };
 
 const portFromCmdline = (cmdline) => {
-  const m = /(?:^|[\s"'\\/])live\.mjs["']?\s+(\d{1,5})(?=$|\s)/i.exec(cmdline ?? "");
+  const m = /(?:^|[\s"'\\/])(?:live|lite)\.mjs["']?\s+(\d{1,5})(?=$|\s)/i.exec(cmdline ?? "");
   if (!m) return null;
   const port = Number(m[1]);
   return isValidPort(port) ? port : null;
@@ -379,9 +379,14 @@ const readWorktreeFilms = (wt, { readText, readdir }, cache) => {
       const studioJson = safeJsonParse(
         safeReadText(readText, `${project}/renders/live/studio.json`),
       );
+      const liteJson = safeJsonParse(
+        safeReadText(readText, `${project}/renders/live/studio-lite.json`),
+      );
       const name = typeof pkg?.name === "string" && pkg.name.trim() ? pkg.name.trim() : dirName;
       const studioPort = isValidPort(Number(studioJson?.port)) ? Number(studioJson.port) : null;
-      items.push({ wt, project, dirName, name, studioPort });
+      const litePort = isValidPort(Number(liteJson?.port)) ? Number(liteJson.port) : null;
+      const studioPorts = [studioPort, litePort].filter((p) => p !== null);
+      items.push({ wt, project, dirName, name, studioPort, studioPorts });
     }
   }
   cache.set(wt.path, items);
@@ -480,7 +485,7 @@ export const resolveStudioWorktree = (
     worktrees,
     io,
     filmCache,
-    (item) => item.studioPort === port && matchesFilmName(item),
+    (item) => item.studioPorts.includes(port) && matchesFilmName(item),
   );
   const matches =
     portMatches.length > 0 || !probeName

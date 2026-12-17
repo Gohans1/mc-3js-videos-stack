@@ -1,5 +1,5 @@
 import { EDIT } from "film/edit";
-import { resolveTextItem, TEXT_PRESETS } from "film-stage/titles-catalog";
+import { DEFAULT_TEXT_PRESET, resolveTextItem, TEXT_PRESETS } from "film-stage/titles-catalog";
 
 import { lightItems } from "../activity/timeline-activity";
 import { DURATION } from "../core/filmMeta";
@@ -37,6 +37,7 @@ export interface TextItem {
   background?: { color?: string; opacity?: number } | null;
   shadow?: boolean | { color?: string; blur?: number; x?: number; y?: number };
   safeArea?: boolean | { left?: number; right?: number; top?: number; bottom?: number };
+  stripPunctuation?: boolean;
   opacity?: number;
   scale?: number;
   rotate?: number;
@@ -188,25 +189,25 @@ export interface Preset {
 }
 export const PRESETS: Preset[] = [
   {
-    id: "zack-d-films",
-    title: "Zack D. Films",
+    id: DEFAULT_TEXT_PRESET,
+    title: "Default subtitle",
     hint: TEXT_PRESETS[0]!.tip,
     len: 2,
     item: {
       kind: "text",
-      preset: "zack-d-films",
+      preset: DEFAULT_TEXT_PRESET,
       text: "She lifted",
     },
   },
   {
-    id: "default",
-    title: "Default text",
-    hint: "White, centred: type your own",
+    id: "plain",
+    title: "Plain text",
+    hint: "White, centred, non-subtitle: type your own",
     len: 3,
     item: {
       kind: "text",
       preset: null,
-      text: "Default text",
+      text: "Plain text",
       font: "sans",
       size: 64,
       x: 0.5,

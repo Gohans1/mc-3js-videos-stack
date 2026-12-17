@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { configure, prepareAssets } from "block-model-renderer";
+import { configure, disposeCache, prepareAssets } from "block-model-renderer";
 import { unzipSync } from "fflate";
 import { animate, ANIMS } from "film-stage/animate";
 import {
@@ -87,12 +87,49 @@ export async function buildScene(canvas, W, H, draft = false) {
   const { renderer, environment, post } = lookdev;
   const { composer } = post;
 
+  let cleanupSources = null;
+  let cleanupWorld = null;
+  let cleanupFloatValve = null;
+  let cleanupSteve = null;
+  let toon = null;
+  let cleanupPlaced = null;
+  let cleanupFade = null;
+  let cleanupTitles = null;
+  let cleanupVelocity = null;
+  let cleanupComposite = null;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    cleanupComposite?.disposeTransitions();
+    (cleanupFade as { dispose?: () => void } | null | undefined)?.dispose?.();
+    cleanupTitles?.disposeTitles();
+    cleanupVelocity?.disposeVelocity();
+    cleanupPlaced?.dispose();
+    cleanupFloatValve?.dispose();
+    cleanupWorld?.dispose();
+    toon?.dispose?.();
+    toon = null;
+    cleanupSteve?.dispose();
+    if (cleanupSources) disposeCache(cleanupSources);
+    lookdev.dispose();
+  };
+
+  try {
   const { jar, picked } = await readMinecraftArchives();
   const sources = await prepareAssets([pack, picked, jar], { cache: true });
-  const [world, floatValve] = await Promise.all([
+  cleanupSources = sources;
+  const [worldRes, floatValveRes] = await Promise.allSettled([
     buildWorld(sources),
-    EDIT.demo === "float-valve" ? makeFloatValve(sources) : null,
+    EDIT.demo === "float-valve" ? makeFloatValve(sources) : Promise.resolve(null),
   ]);
+  if (worldRes.status === "fulfilled") cleanupWorld = worldRes.value;
+  if (floatValveRes.status === "fulfilled") cleanupFloatValve = floatValveRes.value;
+  if (worldRes.status === "rejected" || floatValveRes.status === "rejected") {
+    throw worldRes.status === "rejected" ? worldRes.reason : floatValveRes.reason;
+  }
+  const world = worldRes.value;
+  const floatValve = floatValveRes.value;
   scene.add(world.group, world.sky.group, world.clouds.mesh);
   const cameraGroups = { Meadow: world.group };
   if (floatValve) scene.add(floatValve.group);
@@ -101,23 +138,30 @@ export async function buildScene(canvas, W, H, draft = false) {
   const skinUrl = URL.createObjectURL(
     new Blob([unzipSync(jar, { filter: (f) => f.name === SKIN })[SKIN]], { type: "image/png" }),
   );
-  const steve = await makePlayer(await loadRig("rig/player.glb"), skinUrl, { glow: 0.08 });
+  let steve;
+  try {
+    steve = await makePlayer(await loadRig("rig/player.glb"), skinUrl, { glow: 0.08 });
+  } finally {
+    URL.revokeObjectURL(skinUrl);
+  }
+  cleanupSteve = steve;
   steve.g.name = "Alex";
-  let toon = null;
   const missingFaces = new Set();
   const warnMissingFace = (id) => {
     if (missingFaces.has(id)) return;
     missingFaces.add(id);
     console.warn(`src/timeline/face.json › steve: custom/${id} is absent from TOON_FACES. Using the original face.`);
   };
-  URL.revokeObjectURL(skinUrl);
   scene.add(steve.g);
   const placed = await makePlaced(scene, sources, EDIT, "placed");
+  cleanupPlaced = placed;
   const mocap = await makeMocapMoves(EDIT.steve.moves, (refs) => loadClips(refs, steve));
   const { clips } = mocap;
 
   const fade = makeFade(renderer);
+  cleanupFade = fade;
   const titles = makeTitles(renderer, W, H, { doc: EDIT.text });
+  cleanupTitles = titles;
   const anims = ANIMS;
   await titles.ready;
   await Promise.all([
@@ -174,6 +218,7 @@ export async function buildScene(canvas, W, H, draft = false) {
   const lookAt = V(0, 0, 0),
     head = V(0, 0, 0);
   const velocityEffect = makeVelocity(renderer);
+  cleanupVelocity = velocityEffect;
   const opticsTelemetry = {};
   const sceneObjects = [
     [world.group, "Meadow"],
@@ -469,6 +514,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     },
     (cut) => clocks?.transitionVisible?.(cut) ?? true,
   );
+  cleanupComposite = composite;
   const draw = Object.assign((t, nextClocks) => {
     clocks = nextClocks;
     editTime = clocks?.camera ?? t;
@@ -600,6 +646,7 @@ export async function buildScene(canvas, W, H, draft = false) {
     placed,
     environment,
     lookdev,
+    post,
     targets: [
       {
         id: "steve",
@@ -641,5 +688,9 @@ export async function buildScene(canvas, W, H, draft = false) {
     false,
   );
   draw.checks = footChecks({ perform, steve, now });
-  return Object.assign(draw, { renderFrame, tools: draw.tools });
+  return Object.assign(draw, { renderFrame, tools: draw.tools, dispose });
+  } catch (err) {
+    dispose();
+    throw err;
+  }
 }

@@ -323,6 +323,9 @@ export function lightingWarnings(
   const camKeys = readCamKeys(projectDir, conf);
   const cuts = readShotAndCamCuts(projectDir, conf, camKeys);
   const usesBounceProbe = /\b(?:bakeBounceLight|setupIndoorGI|LightProbeGrid)\b/.test(allSrc);
+  const hasContactShade = /\b(?:bakeContactShade|film-stage\/contact)\b/.test(allSrc);
+  const hasContactShadowDisabled = /\bcontactShadow\s*:\s*false\b/.test(allSrc);
+  let hasAnyShadowCaster = /\bcastShadow\s*[:=]\s*true\b/.test(allSrc);
   const docShadowExtent =
     lightsDoc && typeof lightsDoc === "object" && !Array.isArray(lightsDoc)
       ? (lightsDoc as { shadowExtent?: unknown }).shadowExtent
@@ -441,9 +444,10 @@ export function lightingWarnings(
       );
     }
 
-    if (hasActiveArea && !hasShadowCaster) {
+    if (hasShadowCaster) hasAnyShadowCaster = true;
+    if (hasActiveArea && !hasShadowCaster && !hasContactShade) {
       warnings.push(
-        `⚠ ${lightsRel} key "${keyId}": active kind:"area" practical(s) without any shadow-casting key or spot — RectAreaLight casts no shadows, so pair with 1 shadow-casting key/spot to prevent floating props/actors`,
+        `⚠ ${lightsRel} key "${keyId}": active kind:"area" practical(s) without any shadow-casting key or spot${hasContactShadowDisabled ? " and contactShadow: false" : ""} — RectAreaLight casts no shadows, so pair with 1 shadow-casting key/spot${hasContactShadowDisabled ? " or enable contactShadow" : ""} to prevent floating props/actors`,
       );
     }
 
@@ -526,6 +530,14 @@ export function lightingWarnings(
   }
 
   for (const { rel, text } of files) {
+    if (hasContactShadowDisabled && !hasAnyShadowCaster && !hasContactShade) {
+      for (const m of text.matchAll(/\bnew\s+(?:THREE\.)?RectAreaLight\b/g)) {
+        const line = lineAt(text, m.index);
+        warnings.push(
+          `⚠ ${rel}:${line}: interior close-up relies solely on shadowless RectAreaLight with contactShadow: false (props/actors float without grounding shadows) — enable contactShadow or add a shadow-casting key/SpotLight`,
+        );
+      }
+    }
     for (const m of text.matchAll(/\bloadSky\s*\(/g)) {
       const openIdx = m.index + m[0].length - 1;
       const closeIdx = findMatchingDelim(text, openIdx, "(", ")");
@@ -644,4 +656,159 @@ export function lightingWarnings(
   }
 
   return warnings;
+}
+
+export interface FlatRunBandingOptions {
+  minRun?: number;
+  minLuma?: number;
+  maxLuma?: number;
+  rect?: [x0: number, y0: number, x1: number, y1: number];
+}
+
+export interface FlatRunBandingResult {
+  flatRun: number;
+  runCount: number;
+  flatPixels: number;
+  totalPixels: number;
+}
+
+export interface ShimmerDeltaOptions {
+  width?: number;
+  height?: number;
+  rect?: [x0: number, y0: number, x1: number, y1: number];
+  threshold?: number;
+}
+
+export interface ShimmerDeltaResult {
+  shimmer: number;
+  meanDelta: number;
+  expectedDelta: number;
+  isAliased: boolean;
+  sampleCount: number;
+}
+
+const pixelLuma = (rgba: Uint8Array | Uint8ClampedArray, offset: number): number =>
+  0.2126 * (rgba[offset] ?? 0) +
+  0.7152 * (rgba[offset + 1] ?? 0) +
+  0.0722 * (rgba[offset + 2] ?? 0);
+
+const clampRect = (
+  rect: [number, number, number, number] | undefined,
+  w: number,
+  h: number,
+): [number, number, number, number] => {
+  if (!rect) return [0, 0, w, h];
+  const x0 = Math.max(0, Math.min(w, Math.round(rect[0] * w)));
+  const y0 = Math.max(0, Math.min(h, Math.round(rect[1] * h)));
+  const x1 = Math.max(x0, Math.min(w, Math.round(rect[2] * w)));
+  const y1 = Math.max(y0, Math.min(h, Math.round(rect[3] * h)));
+  return [x0, y0, x1, y1];
+};
+
+export function measureFlatRunBanding(
+  rgba: Uint8Array | Uint8ClampedArray,
+  w: number,
+  h: number,
+  opts: FlatRunBandingOptions = {},
+): FlatRunBandingResult {
+  const minRun = opts.minRun ?? 6;
+  const minLuma = opts.minLuma ?? 5;
+  const maxLuma = opts.maxLuma ?? 255;
+  if (w <= 0 || h <= 0 || rgba.length < w * h * 4) {
+    return { flatRun: 0, runCount: 0, flatPixels: 0, totalPixels: 0 };
+  }
+  const [x0, y0, x1, y1] = clampRect(opts.rect, w, h);
+  if (x1 <= x0 || y1 <= y0) {
+    return { flatRun: 0, runCount: 0, flatPixels: 0, totalPixels: 0 };
+  }
+
+  let flatPixels = 0;
+  let runCount = 0;
+  let totalPixels = 0;
+  for (let y = y0; y < y1; y++) {
+    let run = 1;
+    for (let x = x0 + 1; x <= x1; x++) {
+      const cur = (y * w + x) * 4;
+      const prev = (y * w + x - 1) * 4;
+      const same =
+        x < x1 &&
+        rgba[cur] === rgba[prev] &&
+        rgba[cur + 1] === rgba[prev + 1] &&
+        rgba[cur + 2] === rgba[prev + 2];
+      if (same) {
+        run++;
+      } else {
+        if (run >= minRun) {
+          const yVal = pixelLuma(rgba, prev);
+          if (yVal > minLuma && yVal <= maxLuma) {
+            flatPixels += run;
+            runCount++;
+          }
+        }
+        run = 1;
+      }
+      totalPixels++;
+    }
+  }
+  return {
+    flatRun: flatPixels / Math.max(totalPixels, 1),
+    runCount,
+    flatPixels,
+    totalPixels,
+  };
+}
+
+export function measureShimmerDelta(
+  rgbaA: Uint8Array | Uint8ClampedArray,
+  rgbaB: Uint8Array | Uint8ClampedArray,
+  widthOrOpts?: number | ShimmerDeltaOptions,
+  height?: number,
+  maybeOpts?: ShimmerDeltaOptions,
+): ShimmerDeltaResult {
+  const opts =
+    widthOrOpts !== null && typeof widthOrOpts === "object" ? widthOrOpts : (maybeOpts ?? {});
+  const threshold = opts.threshold ?? 2.0;
+  const len = Math.min(rgbaA.length, rgbaB.length);
+  const totalPx = Math.floor(len / 4);
+  if (totalPx < 3) {
+    return { shimmer: 0, meanDelta: 0, expectedDelta: 0, isAliased: false, sampleCount: 0 };
+  }
+  const w = typeof widthOrOpts === "number" ? widthOrOpts : (opts.width ?? totalPx);
+  const h =
+    typeof widthOrOpts === "number" && typeof height === "number"
+      ? height
+      : (opts.height ?? (w > 0 ? Math.floor(totalPx / w) : 1));
+  if (w < 3 || h < 1 || len < w * h * 4) {
+    return { shimmer: 0, meanDelta: 0, expectedDelta: 0, isAliased: false, sampleCount: 0 };
+  }
+  const [x0, y0, x1, y1] = clampRect(opts.rect, w, h);
+
+  let dif = 0;
+  let grad = 0;
+  let sampleCount = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0 + 1; x < x1 - 1; x++) {
+      const idx = y * w + x;
+      const yA = pixelLuma(rgbaA, idx * 4);
+      const yB = pixelLuma(rgbaB, idx * 4);
+      const yLeft = pixelLuma(rgbaA, (idx - 1) * 4);
+      const yRight = pixelLuma(rgbaA, (idx + 1) * 4);
+      dif += Math.abs(yA - yB);
+      grad += Math.abs(yRight - yLeft) * 0.5;
+      sampleCount++;
+    }
+  }
+  if (sampleCount === 0) {
+    return { shimmer: 0, meanDelta: 0, expectedDelta: 0, isAliased: false, sampleCount: 0 };
+  }
+  const meanDelta = dif / sampleCount;
+  const expectedDelta = 0.5 * (grad / sampleCount);
+  const shimmer = meanDelta / Math.max(expectedDelta, 0.05);
+  return {
+    shimmer,
+    meanDelta,
+    expectedDelta,
+    isAliased: shimmer > threshold,
+    sampleCount,
+  };
 }

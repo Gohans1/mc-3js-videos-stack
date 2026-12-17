@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { cues } from "../src/captions.mjs";
@@ -89,7 +89,7 @@ test("reordering scenes moves linked text, adjustments, SFX and captions while k
   setTiming(timing, 12);
 
   const textSource = {
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       { kind: "text", text: "On B", from: 4, to: 10, in: { fx: "fade", len: 1 } },
       { kind: "text", text: "On C", from: 10, to: 12 },

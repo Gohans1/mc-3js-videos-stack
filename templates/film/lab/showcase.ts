@@ -17,23 +17,27 @@ const edit = EDIT as { text: { items: Cue[] } };
 
 async function filmFrames(name: string, times: number[]) {
   const draw = await buildScene(canvas(), cfg.W, cfg.H, true);
-  for (const t of times) {
-    await draw.renderFrame(t);
-    await still(`${name}-${t}.png`, canvas());
+  try {
+    for (const t of times) {
+      await draw.renderFrame(t);
+      await still(`${name}-${t}.png`, canvas());
+    }
+  } finally {
+    draw.dispose();
   }
 }
 
 async function captionFrames() {
   const draw = await buildScene(canvas(), cfg.W, cfg.H, true);
   const original = edit.text;
-  const raised = structuredClone(original);
-  for (const cue of raised.items) {
-    if (!cue.id?.startsWith("phrase-")) continue;
-    cue.y = 0.64;
-    cue.x = 0.46;
-    cue.safeArea = { left: 0.06, right: 0.15, bottom: 0.32 };
-  }
   try {
+    const raised = structuredClone(original);
+    for (const cue of raised.items) {
+      if (!cue.id?.startsWith("phrase-")) continue;
+      cue.y = 0.64;
+      cue.x = 0.46;
+      cue.safeArea = { left: 0.06, right: 0.15, bottom: 0.32 };
+    }
     for (const [variant, doc] of [
       ["preset", original],
       ["raised", raised],
@@ -46,6 +50,7 @@ async function captionFrames() {
     }
   } finally {
     edit.text = original;
+    draw.dispose();
   }
 }
 
@@ -53,19 +58,19 @@ async function graphicFrames() {
   const draw = await buildScene(canvas(), cfg.W, cfg.H, true);
   const overlays = makeOpenFilmLayers(draw.tools.renderer, []);
   const original = edit.text;
-  const nativeArrow = {
-    id: "pin-direction",
-    kind: "arrow",
-    at: [4.25, 1.27, 4.06],
-    size: 102,
-    rotate: -85,
-    from: 7.25,
-    to: 9.8,
-    color: "#ffdc53",
-  };
-  edit.text = { ...original, items: [...original.items, nativeArrow] };
-  const items = [{ id: "flow", asset: "/demo/flow-path.html", from: 7.2, to: 9.8 }];
   try {
+    const nativeArrow = {
+      id: "pin-direction",
+      kind: "arrow",
+      at: [4.25, 1.27, 4.06],
+      size: 102,
+      rotate: -85,
+      from: 7.25,
+      to: 9.8,
+      color: "#ffdc53",
+    };
+    edit.text = { ...original, items: [...original.items, nativeArrow] };
+    const items = [{ id: "flow", asset: "/demo/flow-path.html", from: 7.2, to: 9.8 }];
     for (const t of [7.45, 8.4, 9.52]) {
       await draw.renderFrame(t);
       await overlays.render(items, t);
@@ -74,21 +79,22 @@ async function graphicFrames() {
   } finally {
     edit.text = original;
     overlays.dispose();
+    draw.dispose();
   }
 }
 
 async function placedFrames() {
   const draw = await buildScene(canvas(), cfg.W, cfg.H, true);
-  const { free, placed } = draw.tools;
-  const lantern = placed.objectOf("marker-lantern");
-  if (!lantern) throw new Error("The lab needs marker-lantern in src/timeline/placed.json");
   const original = edit.text;
-  edit.text = { ...original, items: [] };
-  free.on = true;
-  free.fov = 48;
-  free.p.set(8.07, 1.23, 6);
-  free.l.set(7.72, 0.31, 3.6);
   try {
+    const { free, placed } = draw.tools;
+    const lantern = placed.objectOf("marker-lantern");
+    if (!lantern) throw new Error("The lab needs marker-lantern in src/timeline/placed.json");
+    edit.text = { ...original, items: [] };
+    free.on = true;
+    free.fov = 48;
+    free.p.set(8.07, 1.23, 6);
+    free.l.set(7.72, 0.31, 3.6);
     for (const t of [0.1, 1.1, 2.25]) {
       await draw.renderFrame(t);
       const position = lantern.position.toArray().map((x: number) => x.toFixed(3));
@@ -97,6 +103,7 @@ async function placedFrames() {
     }
   } finally {
     edit.text = original;
+    draw.dispose();
   }
 }
 
@@ -127,7 +134,7 @@ const demos = {
   },
   captions: {
     run: captionFrames,
-    about: "Zack D preset and a safe-area override on the same frames.",
+    about: "Default subtitle preset and a safe-area override on the same frames.",
   },
   surfaces: {
     run: () => surfaces(cfg),

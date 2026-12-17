@@ -1,4 +1,4 @@
-import { removeCamKeys, removeKey, splitShot } from "../camera/cam";
+import { removeCamKeys, removeKey, splitShot, splitShotWith } from "../camera/cam";
 import { layerItems, removeLayers, splitLayers, trimLayers } from "../camera/layers";
 import { setTransition, transitionOf } from "../camera/transitions";
 import { together } from "../core/doc";
@@ -37,20 +37,24 @@ export const splitHere = () => {
   else say("Pick a sound clip to split it at the playhead");
 };
 export const splitAll = () => {
-  const hit = allClips().filter((c) => audioClipCrosses(c, S.t));
-  const layers = layerItems().map((it) => it.id);
-  const texts = textItems.map((_, i) => i);
+  const hasHit = allClips().some((c) => audioClipCrosses(c, S.t));
+  const hasLayers = layerItems().length > 0;
+  const hasTexts = textItems.length > 0;
   const shot = get().cam && get().shots && !get().cameraTrackLocked;
-  if (!hit.length && !shot && !layers.length && !texts.length) {
+  if (!hasHit && !shot && !hasLayers && !hasTexts) {
     say("Nothing to split at the playhead");
     return;
   }
-  together(() => {
-    splitLayers(layers);
-    splitTexts(texts);
+  const splitOthers = () => {
+    const layers = layerItems().map((it) => it.id);
+    const texts = textItems.map((_, i) => i);
+    const hit = allClips().filter((c) => audioClipCrosses(c, S.t));
+    if (layers.length) splitLayers(layers);
+    if (texts.length) splitTexts(texts);
     if (hit.length) splitClips(hit);
-    if (shot) splitShot();
-  });
+  };
+  if (shot) return splitShotWith(splitOthers);
+  together(splitOthers);
 };
 export const selectSide = (d: -1 | 1) => {
   const cs = allClips().filter((c) => {

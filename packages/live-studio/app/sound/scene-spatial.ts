@@ -15,6 +15,7 @@ import { DURATION, SHOTS } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get } from "../core/store";
 import { FPS } from "../core/time";
+import { loseCanvasWebGLContext, releaseSceneDraw } from "../picture/release-scene";
 import type { CameraPose, Vec3 } from "./spatial";
 
 interface SceneKey {
@@ -179,6 +180,9 @@ export async function prepareSceneTargets(
   const deadline = performance.now() + 120_000;
   const samples = new Map<number, SpatialFrame>();
   const draw = await engine.buildAudioScene(canvas, w, h, true).catch((error) => {
+    loseCanvasWebGLContext(canvas);
+    canvas.width = 1;
+    canvas.height = 1;
     if (required.size || cameraInScene) throw error;
     return null;
   });
@@ -211,9 +215,7 @@ export async function prepareSceneTargets(
       if (frame % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
     }
   } finally {
-    draw.disposeOpenFilm?.();
-    draw.tools?.renderer?.dispose();
-    draw.tools?.renderer?.forceContextLoss();
+    releaseSceneDraw(draw, canvas);
   }
   if (required.size) throw unresolved();
   return (name, t) => {

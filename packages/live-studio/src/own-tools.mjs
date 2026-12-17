@@ -7,13 +7,36 @@ const SCRIPT = /\.(?:py|sh|ps1|mjs|cjs|js|ts)$/i;
 const TEMPLATE = (f) => f === "sound.py" || /\.config\.[cm]?[jt]s$/.test(f);
 const isDir = (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
+const hasScriptInside = (dir) => {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const e of entries) {
+    if (e.name.startsWith(".") || e.name === "__pycache__" || e.name === "node_modules") continue;
+    const p = join(dir, e.name);
+    if (e.isFile() && SCRIPT.test(e.name)) return true;
+    if (e.isDirectory() && hasScriptInside(p)) return true;
+  }
+  return false;
+};
+
 const ownTools = (project) => [
   ...readdirSync(project).filter((f) => SCRIPT.test(f) && !TEMPLATE(f) && !isDir(join(project, f))),
   ...["tools", "scripts"].flatMap((dir) =>
     isDir(join(project, dir))
-      ? readdirSync(join(project, dir))
-          .filter((f) => !f.startsWith(".") && f !== "__pycache__")
-          .map((f) => `${dir}/${f}`)
+      ? readdirSync(join(project, dir), { withFileTypes: true })
+          .filter((e) => {
+            if (e.name.startsWith(".") || e.name === "__pycache__" || e.name === "node_modules") {
+              return false;
+            }
+            if (e.isFile()) return SCRIPT.test(e.name);
+            if (e.isDirectory()) return hasScriptInside(join(project, dir, e.name));
+            return false;
+          })
+          .map((e) => `${dir}/${e.name}`)
       : [],
   ),
 ];

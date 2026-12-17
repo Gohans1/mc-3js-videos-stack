@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join, resolve } from "node:path";
 
-import { killProcessTree } from "../src/kill-process.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "../src/kill-process.mjs";
 import { launchBrowser } from "./cdp.mjs";
 import { prepareFixture, STUDIO_ROOT } from "./fixture.mjs";
 import { summarize } from "./stats.mjs";
@@ -64,6 +64,48 @@ const proc = spawn(process.execPath, [join(studio, "src/live.mjs"), String(port)
   env: fixture.env,
   stdio: ["ignore", "pipe", "pipe"],
 });
+if (proc.pid) attachChildToKillOnExit(proc.pid);
+const restoreTarget = () => {
+  try {
+    if (readFileSync(target, "utf8") !== original) writeFileSync(target, original);
+  } catch {
+    try {
+      writeFileSync(target, original);
+    } catch {}
+  }
+};
+const killServer = () => {
+  if (proc.exitCode === null && proc.signalCode === null) {
+    if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+    else {
+      try {
+        proc.kill();
+      } catch {}
+    }
+  }
+};
+const cleanupSync = () => {
+  restoreTarget();
+  killServer();
+};
+const detachHandlers = () => {
+  process.off("exit", cleanupSync);
+  process.off("SIGINT", onSigInt);
+  process.off("SIGTERM", onSigTerm);
+};
+const onSigInt = () => {
+  process.off("SIGINT", onSigInt);
+  cleanupSync();
+  if (process.listenerCount("SIGINT") === 0) process.exit(130);
+};
+const onSigTerm = () => {
+  process.off("SIGTERM", onSigTerm);
+  cleanupSync();
+  if (process.listenerCount("SIGTERM") === 0) process.exit(143);
+};
+process.on("exit", cleanupSync);
+process.on("SIGINT", onSigInt);
+process.on("SIGTERM", onSigTerm);
 let logs = "";
 proc.stdout.on("data", (d) => (logs += d));
 proc.stderr.on("data", (d) => (logs += d));
@@ -164,8 +206,9 @@ try {
     }),
   );
 } finally {
-  writeFileSync(target, original);
+  detachHandlers();
+  restoreTarget();
   await br?.close();
-  killProcessTree(proc.pid, () => proc.kill());
+  killServer();
 }
 process.exit(0);

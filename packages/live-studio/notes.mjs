@@ -29,7 +29,7 @@ import {
 } from "./src/notes.mjs";
 import { tell } from "./src/tell.mjs";
 
-const ROOT = resolve(process.env.LIVE_PROJECT ?? process.cwd());
+let ROOT = resolve(process.env.LIVE_PROJECT || process.cwd());
 const reportAt = Date.now();
 
 const loadNotes = (archived) => {
@@ -55,6 +55,28 @@ const DEFAULT_WITHIN = 2;
 const matchesType = (n, types) => {
   const topics = noteTypes(n);
   return types.every((type) => (type === "normal" ? topics.length === 0 : topics.includes(type)));
+};
+const matchesGrep = (n, needle) => {
+  const hay = [
+    n.id,
+    n.n == null ? "" : `#${n.n}`,
+    n.text,
+    n.shotName,
+    n.pin?.what,
+    n.learned?.what,
+    ...noteTypes(n),
+    ...noteFeedbackTags(n),
+    ...noteThread(n, { rewordings: true }).map((m) => m.text),
+    ...(n.fixes ?? []).flatMap((f) => [
+      f.what,
+      f.noAfterReason,
+      f.review?.text,
+      f.review?.note,
+      f.review?.template,
+    ]),
+    ...(n.asks ?? []).map((a) => a.text),
+  ];
+  return hay.some((part) => typeof part === "string" && part.toLowerCase().includes(needle));
 };
 const isOpen = (n) => noteState(n) === "open";
 const isToFix = (n) => n.purpose !== "reference" && isOpen(n);
@@ -143,15 +165,14 @@ const listEntry = (n) => {
 
 const noteNoun = (count) => `note${count === 1 ? "" : "s"}`;
 const SCOPE = { film: "this film", all: "every film" };
-const LESSONS_HERE = relative(ROOT, LESSONS).replaceAll("\\", "/");
-const PROJECT_LESSONS = join(ROOT, "lessons");
-const hasProjectLessons = resolve(PROJECT_LESSONS) !== resolve(LESSONS);
+const HELP_LESSONS_HERE = relative(ROOT, LESSONS).replaceAll("\\", "/");
+const helpHasProjectLessons = resolve(join(ROOT, "lessons")) !== resolve(LESSONS);
 const MAX_WAIT_MINUTES = 60;
 const HELP = `The creator's notes from the studio, for the AI about to act on them. Run inside the film.
   bun run notes                 all states, oldest first; full text and replies, ${DEFAULT_LIMIT} notes per page
   bun run notes ID [ID ...]     everything about those notes (ID: the id, as mw6hr1fm, or the number, as 3 or #3): where
                                 they tapped, the words, the actions, the version, pictures, and the parts of
-                                ${hasProjectLessons ? `lessons/ (this film) and ${LESSONS_HERE}/ (every film), including nested .md folders,` : `${LESSONS_HERE}/ (including nested .md folders)`} Jev says the note needs — returning only file names and headings by line
+                                ${helpHasProjectLessons ? `lessons/ (this film) and ${HELP_LESSONS_HERE}/ (every film), including nested .md folders,` : `${HELP_LESSONS_HERE}/ (including nested .md folders)`} Jev says the note needs — returning only file names and headings by line
                                 (read those files directly for full details)
   --shot N                      only notes for this shot, with full detail
   --type TYPE                   ${NOTE_TYPES.slice(0, 6).join(", ")},
@@ -164,7 +185,8 @@ const HELP = `The creator's notes from the studio, for the AI about to act on th
   --review-rating SCORE         exact score of the most recently rated fix (integer 1–10)
   --ref-direction more|less|none  closer to ref, further from ref, or unset
   --key-action yes|no           filter narration timing markers
-  --state open|fixing|check|done  to claim, being fixed (includes elapsed time), waiting for review, or approved
+  --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for review, or approved
+  --grep TEXT                   case-insensitive search across note text, replies/asks/fixes, id, and tags
   --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)
   --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±${DEFAULT_WITHIN}s)
   --since DATE / --until DATE   inclusive creation bounds (YYYY-MM-DD in UTC or ISO timestamp with timezone)
@@ -220,6 +242,7 @@ const FILTER_FLAGS = [
   "--ref-direction MODE",
   "--key-action yes|no",
   "--state STATE",
+  "--grep TEXT",
   "--from TIME",
   "--to TIME",
   "--near TIME",
@@ -239,6 +262,9 @@ const args = cliArgs(HELP, [
   "--deleted",
   "--wait MINUTES",
 ]);
+ROOT = resolve(process.env.LIVE_PROJECT || process.cwd());
+const PROJECT_LESSONS = join(ROOT, "lessons");
+const hasProjectLessons = resolve(PROJECT_LESSONS) !== resolve(LESSONS);
 const filters = {};
 let sort = "written";
 let cam = false;
@@ -276,8 +302,14 @@ for (let i = 0; i < args.length; i++) {
     filters["ref-direction"] = choice(a, args[++i], ["more", "less", "none"]);
   else if (a === "--key-action")
     filters["key-action"] = choice(a, args[++i], ["yes", "no"]) === "yes";
-  else if (a === "--state") filters.state = choice(a, args[++i], STATES);
-  else if (a === "--from" || a === "--to" || a === "--near" || a === "--within")
+  else if (a === "--state") {
+    const raw = args[++i];
+    filters.state = raw === "claimed" ? "fixing" : choice(a, raw, STATES);
+  } else if (a === "--grep") {
+    const raw = args[++i];
+    if (!raw.trim()) fail("--grep takes non-empty search text");
+    filters.grep = raw.toLowerCase();
+  } else if (a === "--from" || a === "--to" || a === "--near" || a === "--within")
     filters[a.slice(2)] = secondArg(a, args[++i], { max: Number.MAX_VALUE });
   else if (a === "--since" || a === "--until") filters[a.slice(2)] = dateArg(a, args[++i]);
   else if (a === "--sort") sort = choice(a, args[++i], Object.keys(SORT));
@@ -317,6 +349,7 @@ const {
   "ref-direction": refDirection,
   "key-action": keyAction,
   state,
+  grep,
   from = -Infinity,
   to = Infinity,
   near,
@@ -417,6 +450,7 @@ if (ids.length) {
       (refDirection === undefined || (n.refDirection ?? "none") === refDirection) &&
       (keyAction === undefined || (n.keyAction === true) === keyAction) &&
       (!state || noteState(n) === state) &&
+      (!grep || matchesGrep(n, grep)) &&
       n.t >= from &&
       n.t <= to &&
       (near === undefined ||

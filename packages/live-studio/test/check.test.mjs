@@ -448,7 +448,7 @@ test("check handles tail cuts and custom timelines in mix.py, per-clip sfx clock
       files: {
         [T("timing")]: { freezes: [{ at: 2, duration: 2 }], cuts: [{ from: 8, to: 10 }] },
         [T("text")]: {
-          preset: "zack-d-films",
+          preset: "default",
           items: [{ kind: "text", text: "CUT WHOLE", size: 56, from: 8.5, to: 9.5 }],
         },
         [T("custom_audio")]: {
@@ -652,16 +652,16 @@ test("check redirects render sub-checks, validates text presets/defaults/fonts, 
     (JSON.parse(runCheck("--json").stdout).problems ?? []).map((p) => p.issue).join("\n");
   const warnText = () => (JSON.parse(runCheck("--json").stdout).warnings ?? []).join("\n");
   wt({
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       { from: 0, to: 1.5, text: "it was strange" },
       { from: 1.4, to: 3.0, y: 0.784, text: "under the bed", preset: "no-such-preset" },
     ],
   });
-  assert.match(probsText(), /zack-d-films/);
+  assert.match(probsText(), /default/);
 
   wt({
-    preset: "zack-d-films",
+    preset: "default",
     defaults: { color: "#FFFFFF" },
     items: [{ from: 0, to: 1.5, text: "it was strange", font: "manrope" }],
   });
@@ -673,7 +673,7 @@ test("check redirects render sub-checks, validates text presets/defaults/fonts, 
   assert.match(probsText(), /screen-space text must use a built-in preset/);
 
   wt({
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       { from: 0, to: 1.5, text: "it was strange" },
       { from: 1.4, to: 3.0, y: 0.784, text: "under the bed" },
@@ -710,7 +710,7 @@ test("check redirects render sub-checks, validates text presets/defaults/fonts, 
     })),
   });
   assert.match(warnText(), /0\.033 s blank gap/);
-  wt({ preset: "zack-d-films", items: baseItems });
+  wt({ preset: "default", items: baseItems });
   assert.doesNotMatch(warnText(), /blank gap/);
 
   writeJson("package.json", {
@@ -721,7 +721,7 @@ test("check redirects render sub-checks, validates text presets/defaults/fonts, 
   });
   writeJson("src/timeline/timing.json", { speeds: [{ from: 0, to: 4, rate: 2 }] });
   wt({
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       { from: 0, to: 1.0, text: "She jumped" },
       { from: 1.08, to: 2.5, text: "from a plane" },

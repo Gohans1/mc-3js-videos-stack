@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,19 +14,61 @@ import {
 } from "node:fs";
 import { SourceMap } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { resolveTextItem } from "film-stage/titles-catalog";
 
+import { compareRenderToReference, resolveSafeRefPath } from "./checks/photometric-diff.ts";
+import { BASIS_URL_PREFIX, basisAssetFile } from "./src/basis-assets.mjs";
 import { cues, srt } from "./src/captions.mjs";
-import { acquireChromeProfile } from "./src/chrome-profile.mjs";
+import {
+  acquireChromeProfile,
+  DEFAULT_GPU_DISK_CACHE_SIZE_KB,
+  defaultChromeCacheRoot,
+} from "./src/chrome-profile.mjs";
+import { createChunkStreamStore } from "./src/chunk-stream.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
-import { chunksOf, ratioOf, sizeOf, spanOf, stillFrameOf } from "./src/frame.ts";
-import { killProcessTree } from "./src/kill-process.mjs";
+import {
+  chunksOf,
+  FINAL_LONG_SIDES,
+  isRenderRes,
+  ratioOf,
+  renderBitrateOf,
+  resolveRenderRes,
+  sizeOf,
+  spanOf,
+  stillFrameOf,
+} from "./src/frame.ts";
+import {
+  acquireGpuRenderLock,
+  createAsyncVramSampler,
+  defaultGpuLockPath,
+  formatVramSummary,
+  isPidAlive,
+  queryFreeVramMb,
+  resolveGpuLockTimeoutMs,
+} from "./src/gpu-lock.mjs";
+import { atomicWriteSync, renameWithRetrySync } from "./src/safe-fs.mjs";
+import {
+  computeRenderBuildInputs,
+  DEFAULT_RENDER_CACHE_KEEP,
+  hashDirectoryTree,
+  pruneRenderCache,
+  touchRenderCacheEntry,
+} from "./src/render-cache.mjs";
+import {
+  createChromeStderrMonitor,
+  decidePostAttemptAction,
+  evaluateWatchdogTick,
+  ORDER_CHECK_TIMEOUT_MS,
+} from "./src/render-health.mjs";
+import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
+import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
 import { narrationLines, seenSound } from "./src/narration.ts";
 import { openFilmResource } from "./src/openfilm.mjs";
@@ -60,23 +101,26 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
   bun run render captions     renders/draft_video.srt alone, in a second
   bun run render poster --at 12
                               renders/poster_12s.png: one frame as the upload draws it (its size, no strip, 8 sub-frames),
-                              lossless; a thumbnail, or a close look at a detail the 1280 draft blurs
+                              lossless; also accepts positional time & path: render poster 12 [out.png] or --out <path>
   bun run render final        the film for upload, only when the creator asks for it (a 30 s chunk at 16 sub-frames took
                               4.5 min on an RTX 2060, against 10 s for a draft one; the GPU fan runs loud meanwhile):
-                              1440p, no strip under the picture, full-size AO, 8 sub-frames a frame (180-degree
-                              shutter motion blur averaged as light), YouTube's H.264 (GOP half a second, 32 Mbps),
+                              1440p (2560x1440 wide, 1440x2560 Shorts), no strip under the picture, full-size AO,
+                              8 sub-frames a frame (180-degree shutter motion blur averaged as light), YouTube's H.264
+                              (GOP half a second; 16/32/60 Mbps at 30 fps, 24/48/90 Mbps at 60 fps for 1080/1440/2160),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
+  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
+  bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
-edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is restarted (up to 3 times)
-when the page goes quiet for 4 minutes mid-video. A clip or final run ends with its cost: wall ms a camera sample per
+edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
+--retries <n>) on transient WebGL context loss, crash or a 4-minute stall, keeping any chunks already written. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
 Nothing is written outside the film. Options come after the target:
-  --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg)
+  --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
                              A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
@@ -84,10 +128,12 @@ Nothing is written outside the film. Options come after the target:
                              crop=iw:iw*16/9:0:0 (16:9: iw*9/16); framecheck, reference compare and --ref cut it off
   --chunks 3,4               re-render only those chunks (0-based: 3 is 1:30-2:00) and join them with the ones already there.
                              An encode error names the failing chunk and frame range. Keep the same render flags when retrying.
-  --span 40,44               clip only: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
-                             try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are
-  --json                     clip --span only: write {path, span} to stdout after export; progress goes to stderr.
-                             path is film-relative; span is the actual [from, to] after rounding to whole frames.
+  --span 40,44               clip or final: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
+                             try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are.
+                             With final, to renders/final_spans/span_40-44.mp4 in a Chrome of its own: for a film whose sets
+                             together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
+  --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
+                             For --span, writes {path, span}; for probe, writes the probe report object (or {probes}).
   --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
                              default). Already written pictures and chunks are kept. Build and post-processing are separate.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
@@ -96,13 +142,21 @@ Nothing is written outside the film. Options come after the target:
                              motion blur at the draft's size; leave stills at 1 to check a pose, a contact or where things are.
                              Draft mode forces apertureSamples = 1 (poster and final run draft = false for true aperture blur);
                              --samples 1 does not turn off post-DOF when cam.json has fstop > 0. Omitting --samples on clip resets to 1
-  --res 2160                 final and poster: 1440 (default), 2160 or 1080 lines (the short side).
-                             A Shorts film defaults to 1080 (1080x1920); inspect the output at the chosen size.
+  --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
+                             lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
+  --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
+  --join-spans               clip/final: join rendered span_*.mp4 files in order into draft_video.mp4 / final_video.mp4
+  --out <path>               poster only: output image path inside the film (.png or .jpg)
+  --hide <csv>               hide named scene objects/labels during render (comma-separated)
+  --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
+  --quiet                    suppress non-error progress and hint lines
+  --no-warn                  suppress non-fatal warning lines
   --inspect px,py,pz,lx,ly,lz,fov[,roll]  every still from this one fixed camera (the studio's free camera; optional 8th roll in radians) instead of the film's
   --views "a:px,py,pz,lx,ly,lz,fov[,roll];b:..."  stills/poster only: batch multiple named cameras in one Chrome boot (repeatable) to
                              renders/view_<name>_<s>s.jpg (.png for poster), keeping existing still_*.jpg and other
                              view_*.jpg; also accepts --views "@views.json" ({ name: [7 or 8 nums] } or [{ name, cam }])
-                             For film-camera stills, run a separate call without --views.
+                             Add --with-film to also render the film camera's still_<s>s.jpg / poster_<s>s.png in the same boot.
+  --with-film                with --views: also render the film camera's own still/poster in the same Chrome boot
   --crop x,y,w,h             stills/poster only: native-resolution region crop in 0..1 via camera.setViewOffset
   --ref references/ref.mp4   stills/poster only (also pairs with --inspect and --views): each picture beside the reference's frame at the same second (its exact
                              frame index) to renders/vs_<still>.jpg (reference | ours | diff), with luma, saturation and
@@ -145,6 +199,10 @@ Nothing is written outside the film. Options come after the target:
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
                              writes renders/lighting.json and hotspot stills renders/lighting_<t>s.jpg (render/lighting.ts).
+  --check threshold-seam, --check threshold-seam:4,16  test ±10 µm doorway/room-boundary seams across declared portals
+                             (with grain and motion blur disabled), writing renders/threshold-seam.json (render/threshold-seam.ts).
+  --check clearance, --check clearance:4,16  check static opaque meshes for near-gaps (0.5–5 mm) and clipping (>0.5 mm),
+                             writing renders/clearance.json (render/clearance.ts).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -154,7 +212,14 @@ Nothing is written outside the film. Options come after the target:
                              the lens's own, as a final with shutter.apertureSamples shows it; the DOF post pass (drafts, and finals without it) tops out short of strong blur
   --entry lab/prop.ts        run a page of the film's own instead (it imports "live-studio/lab"); unavailable for final
   --lab view=desk            reaches an --entry page as cfg.lab.view; one --lab per key
-  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in renders/.chrome-cache/
+  --pops-out <path>          with --check pops or final --check-pops: write pops JSON to this path instead of renders/pops.json
+  --ignore-bones <csv>       with --check pops: ignore bone/part names matching any comma-separated substring (case-insensitive)
+  --ignore-actors <csv>      with --check pops: ignore actor/owner names in this comma-separated list (case-insensitive)
+  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
+  --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
+  --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
+  --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
+  --no-gpu-lock              bypass the cross-process GPU render mutex (also LIVE_NO_GPU_LOCK=1)
 Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
@@ -167,6 +232,7 @@ Why each setting, YouTube's spec, what survives its re-encode, how to render fas
 const VALUE_FLAGS = {
   "--at": "at",
   "--chunks": "chunks",
+  "--chunk-seconds": "chunkSeconds",
   "--span": "span",
   "--minutes": "minutes",
   "--inspect": "inspect",
@@ -178,19 +244,43 @@ const VALUE_FLAGS = {
   "--crop": "crop",
   "--ref": "ref",
   "--ref-region": "refRegion",
+  "--pops-out": "popsOut",
+  "--ignore-bones": "ignoreBones",
+  "--ignore-actors": "ignoreActors",
+  "--hide": "hide",
+  "--isolate": "isolate",
+  "--out": "out",
+  "--retries": "retries",
+  "--encoder": "encoder",
 };
 const SWITCHES = {
   "--list": "list",
   "--compare": "compare",
   "--fresh-cache": "freshCache",
+  "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
   "--json": "json",
   "--accept-pops": "acceptPops",
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
+  "--no-gpu-lock": "noGpuLock",
+  "--with-film": "withFilm",
+  "--join-spans": "joinSpans",
+  "--quiet": "quiet",
+  "--no-warn": "noWarn",
+  "--stills": "cleanStills",
+  "--reviews": "cleanReviews",
+  "--spans": "cleanSpans",
+  "--all": "cleanAll",
 };
-const REPEAT_JOIN = { "--at": ",", "--check": ";" };
-const TARGETS = ["stills", "clip", "captions", "all", "final", "poster"];
+const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
+const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
+const POSITIONAL_TIME_RE =
+  /^(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?)(?:,(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?))*$/;
+if (process.argv.slice(2).some((a) => a === "--timeout" || a.startsWith("--timeout="))) {
+  console.error("unknown option --timeout: use --minutes <n> (0.01-1440) to set a render deadline");
+  process.exit(2);
+}
 const rawArgs = cliArgs(
   HELP,
   [
@@ -198,13 +288,13 @@ const rawArgs = cliArgs(
     ...Object.keys(VALUE_FLAGS).map((f) => `${f} <value>`),
     "--lab <key=value>",
   ],
-  1,
+  Infinity,
 );
-let what;
+const positional = [];
 const opt = { lab: {} };
 for (let i = 0; i < rawArgs.length; i++) {
   const a = rawArgs[i];
-  if (!a.startsWith("-")) what = a;
+  if (!a.startsWith("-")) positional.push(a);
   else if (SWITCHES[a]) opt[SWITCHES[a]] = true;
   else if (a === "--lab") {
     const [key, ...rest] = rawArgs[++i].split("=");
@@ -238,14 +328,74 @@ for (let i = 0; i < rawArgs.length; i++) {
     opt[key] = nextVal;
   }
 }
-const log = opt.json ? console.error : console.log;
-if (opt.json && (what !== "clip" || !opt.span)) {
-  console.error("--json is for render clip --span");
+const what = positional[0];
+const extraWords = positional.slice(1);
+if (extraWords.length) {
+  if (
+    what === "stills" &&
+    opt.at === undefined &&
+    extraWords.every((w) => POSITIONAL_TIME_RE.test(w))
+  ) {
+    opt.at = extraWords.join(",");
+  } else if (
+    what === "poster" &&
+    opt.at === undefined &&
+    POSITIONAL_TIME_RE.test(extraWords[0]) &&
+    extraWords.length <= 2
+  ) {
+    opt.at = extraWords[0];
+    if (extraWords.length === 2) {
+      if (opt.out !== undefined) {
+        console.error("--out is given twice: pass either positional <out> or --out <path>");
+        process.exit(2);
+      }
+      opt.out = extraWords[1];
+    }
+  } else {
+    console.error(`one word too many: ${extraWords[0]} (it takes 1 word; --help for everything)`);
+    process.exit(2);
+  }
+}
+const rawLog = opt.json ? console.error : console.log;
+const isWarnLine = (m) => /^(?:WARN\b|warning:|⚠|\[VRAM WARNING\])/i.test(String(m).trim());
+const log = (m) => {
+  if (opt.quiet) return;
+  if (opt.noWarn && isWarnLine(m)) return;
+  rawLog(m);
+};
+const warnLog = (m) => {
+  if (opt.quiet || opt.noWarn) return;
+  console.error(m);
+};
+const hasProbeCheckArg = (opt.check ?? "")
+  .split(";")
+  .some((c) => c.trim().split(":")[0].trim() === "probe");
+if (
+  opt.json &&
+  !(
+    (what === "clip" && (opt.span || opt.joinSpans)) ||
+    (what === "final" && opt.joinSpans) ||
+    (what === "stills" && hasProbeCheckArg) ||
+    what === "status" ||
+    what === "clean"
+  )
+) {
+  console.error(
+    "--json is for render clip --span, render clip/final --join-spans, render stills --check probe:..., render status, or render clean",
+  );
   process.exit(2);
 }
 const compare = Boolean(opt.compare);
 const freshCache = Boolean(opt.freshCache);
-envTypos(["LIVE_PROJECT"]);
+envTypos([
+  "LIVE_PROJECT",
+  "LIVE_GPU_LOCK",
+  "LIVE_NO_GPU_LOCK",
+  "LIVE_GPU_MIN_FREE_VRAM_MB",
+  "LIVE_GPU_LOCK_TIMEOUT_MS",
+  "LIVE_CHROME_SWIFTSHADER",
+  "LIVE_CHROME_CACHE_DIR",
+]);
 if (!TARGETS.includes(what)) {
   const near = what && TARGETS.find((t) => t.startsWith(what.slice(0, 3).toLowerCase()));
   console.error(
@@ -254,64 +404,111 @@ if (!TARGETS.includes(what)) {
   process.exit(2);
 }
 const video = what === "clip" || what === "all" || what === "final";
-const full = what === "final" || what === "poster";
+const final = what === "final";
+const full = final || what === "poster";
+const allowRes = full || what === "stills";
+const cleanFlags = Boolean(opt.cleanStills || opt.cleanReviews || opt.cleanSpans || opt.cleanAll);
 const popFlag = opt.checkPops ? "--check-pops" : opt.acceptPops ? "--accept-pops" : null;
 const popFlagError = what !== "final" && popFlag ? `${popFlag} is for render final` : null;
 const misplaced =
-  !video && opt.chunks
-    ? "--chunks is for render clip or final"
-    : what !== "clip" && opt.span
-      ? "--span is for render clip"
-      : opt.span && opt.chunks
-        ? "--span and --chunks each pick what to draw: one at a time"
-        : (what === "clip" || what === "final") && opt.at
-          ? "--at is for render stills or poster"
-          : !full && opt.res
-            ? "--res is for render final or poster"
-            : full && opt.list
-              ? `--list draws over drafts only; a ${what} is the picture alone`
-              : ["poster", "final", "clip"].includes(what) && opt.check
-                ? "--check goes with render stills"
-                : what === "poster" && !opt.at
-                  ? "poster takes --at <s>, the heard second to draw: bun run render poster --at 12"
-                  : video && opt.crop !== undefined
-                    ? "--crop is for render stills or poster"
-                    : video && opt.views !== undefined
-                      ? "--views is for render stills or poster"
-                      : opt.inspect && opt.views !== undefined
-                        ? "--inspect and --views cannot be used together: use one or the other"
-                        : Object.keys(opt.lab).length && !opt.entry
-                          ? "--lab reaches only an --entry page (cfg.lab.<key>): bun run render stills --entry lab/prop.ts --lab view=desk"
-                          : (video || what === "captions") && compare
-                            ? "--compare is for render stills or poster"
-                            : (video || what === "captions") && opt.falseColor
-                              ? "--false-color is for render stills or poster"
-                              : what !== "stills" && opt.keep
-                              ? "--keep is for render stills"
-                              : what === "captions"
-                                ? Object.entries({
-                                    at: "--at",
-                                    list: "--list",
-                                    check: "--check",
-                                    inspect: "--inspect",
-                                    views: "--views",
-                                    entry: "--entry",
-                                    crop: "--crop",
-                                    samples: "--samples",
-                                    keep: "--keep",
-                                    minutes: "--minutes",
-                                  })
-                                    .filter(([k]) => opt[k] !== undefined)
-                                    .map(
-                                      ([, flag]) => `${flag} does nothing for render captions`,
-                                    )[0]
-                                : null;
+  what !== "clean" && cleanFlags
+    ? "--stills/--reviews/--spans/--all are for render clean"
+    : !video && opt.chunks
+      ? "--chunks is for render clip or final"
+      : !video && opt.chunkSeconds !== undefined
+        ? "--chunk-seconds is for render clip, all or final"
+        : what !== "clip" && !final && opt.span
+          ? "--span is for render clip or final"
+          : what !== "clip" && !final && opt.joinSpans
+            ? "--join-spans is for render clip or final"
+            : opt.joinSpans && (opt.span || opt.chunks)
+              ? "--join-spans cannot be combined with --span or --chunks"
+              : opt.span && opt.chunks
+                ? "--span and --chunks each pick what to draw: one at a time"
+                : (what === "clip" || what === "final") && opt.at
+                  ? "--at is for render stills or poster"
+                  : !allowRes && opt.res
+                    ? "--res is for render final, poster or stills"
+                    : what !== "poster" && opt.out !== undefined
+                      ? "--out is for render poster"
+                      : opt.out !== undefined && opt.views !== undefined
+                        ? "--out cannot be combined with --views"
+                        : opt.withFilm && opt.views === undefined
+                          ? "--with-film goes with --views"
+                          : full && opt.list
+                            ? `--list draws over drafts only; a ${what} is the picture alone`
+                            : ["poster", "final", "clip"].includes(what) && opt.check
+                              ? "--check goes with render stills"
+                              : what === "poster" && !opt.at
+                                ? "poster takes --at <s>, the heard second to draw: bun run render poster --at 12"
+                                : video && opt.crop !== undefined
+                                  ? "--crop is for render stills or poster"
+                                  : video && opt.views !== undefined
+                                    ? "--views is for render stills or poster"
+                                    : opt.inspect && opt.views !== undefined
+                                      ? "--inspect and --views cannot be used together: use one or the other"
+                                      : Object.keys(opt.lab).some((k) => k !== "ref") && !opt.entry
+                                        ? "--lab reaches only an --entry page (cfg.lab.<key>): bun run render stills --entry lab/prop.ts --lab view=desk"
+                                        : opt.lab.ref !== undefined && !["stills", "poster"].includes(what)
+                                          ? "--lab ref=<file> goes with render stills or poster"
+                                        : (video || what === "captions") && compare
+                                          ? "--compare is for render stills or poster"
+                                          : (video || what === "captions") && opt.falseColor
+                                            ? "--false-color is for render stills or poster"
+                                            : what !== "stills" && opt.keep
+                                              ? "--keep is for render stills"
+                                              : what !== "stills" && what !== "final" && opt.popsOut !== undefined
+                                                ? "--pops-out is for render stills or final"
+                                                : what !== "stills" && what !== "final" && opt.ignoreBones !== undefined
+                                                  ? "--ignore-bones is for render stills or final"
+                                                  : what !== "stills" && what !== "final" && opt.ignoreActors !== undefined
+                                                    ? "--ignore-actors is for render stills or final"
+                                                    : !video && opt.encoder !== undefined
+                                                      ? "--encoder is for render clip, all or final"
+                                                      : !video && opt.freshChromePerChunk
+                                                        ? "--fresh-chrome-per-chunk is for render clip, all or final"
+                                                        : what === "captions"
+                                                          ? Object.entries({
+                                                              at: "--at",
+                                                              list: "--list",
+                                                              check: "--check",
+                                                              inspect: "--inspect",
+                                                              views: "--views",
+                                                              entry: "--entry",
+                                                              crop: "--crop",
+                                                              samples: "--samples",
+                                                              keep: "--keep",
+                                                              minutes: "--minutes",
+                                                              retries: "--retries",
+                                                              encoder: "--encoder",
+                                                              freshChromePerChunk: "--fresh-chrome-per-chunk",
+                                                              popsOut: "--pops-out",
+                                                              ignoreBones: "--ignore-bones",
+                                                              ignoreActors: "--ignore-actors",
+                                                              hide: "--hide",
+                                                              isolate: "--isolate",
+                                                              chunkSeconds: "--chunk-seconds",
+                                                              joinSpans: "--join-spans",
+                                                              out: "--out",
+                                                            })
+                                                              .filter(([k]) => opt[k] !== undefined)
+                                                              .map(
+                                                                ([, flag]) => `${flag} does nothing for render captions`,
+                                                              )[0]
+                                                          : null;
 if (popFlagError || misplaced) {
   console.error(`${popFlagError ?? misplaced} (--help for which option goes with which)`);
   process.exit(2);
 }
+const requestedEncoder = opt.encoder ?? "auto";
+if (!["auto", "hw", "sw"].includes(requestedEncoder)) {
+  console.error(`--encoder must be auto, hw or sw, got ${JSON.stringify(opt.encoder)}`);
+  process.exit(2);
+}
 const deadlineMinutes =
   opt.minutes === undefined ? null : numberArg("--minutes", opt.minutes, { min: 0.01, max: 1440 });
+const maxRetries =
+  opt.retries === undefined ? 1 : numberArg("--retries", opt.retries, { min: 0, max: 10, int: true });
 if (what === "final" && opt.entry) {
   console.error("render final uses the film's scene; use --entry with stills");
   process.exit(2);
@@ -363,11 +560,42 @@ if (opt.refRegion !== undefined && !vsVideo) {
   console.error("--ref-region goes with --ref <reference video>");
   process.exit(2);
 }
-const CHUNK = 30;
+const parseCsvOption = (raw) =>
+  String(raw ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+const ignoreBones = opt.ignoreBones !== undefined ? parseCsvOption(opt.ignoreBones) : [];
+const ignoreActors = opt.ignoreActors !== undefined ? parseCsvOption(opt.ignoreActors) : [];
+const hideList = opt.hide !== undefined ? parseCsvOption(opt.hide) : [];
+const isolateList = opt.isolate !== undefined ? parseCsvOption(opt.isolate) : [];
+const popsOutPath = opt.popsOut !== undefined ? resolve(PROJECT, opt.popsOut) : null;
+if (popsOutPath !== null) {
+  const rel = relative(PROJECT, popsOutPath);
+  if (
+    !opt.popsOut.trim() ||
+    !rel ||
+    rel === ".." ||
+    rel.startsWith("../") ||
+    rel.startsWith("..\\") ||
+    isAbsolute(rel)
+  ) {
+    console.error("--pops-out must stay inside the film directory");
+    process.exit(2);
+  }
+}
+const popsOutRel = popsOutPath
+  ? relative(PROJECT, popsOutPath).replaceAll("\\", "/")
+  : "renders/pops.json";
+const hasPopsOverrides = Boolean(popsOutPath || ignoreBones.length || ignoreActors.length);
+const CHUNK =
+  opt.chunkSeconds === undefined
+    ? 30
+    : numberArg("--chunk-seconds", opt.chunkSeconds, { min: 5, max: 120, int: true });
 const RENDERS = join(PROJECT, "renders"),
   CHUNKS = join(RENDERS, what === "final" ? "final_chunks" : "chunks"),
   JOINED = what === "final" ? "final_video.mp4" : "draft_video.mp4";
-let OUT = join(PROJECT, `node_modules/.vite/live-studio-render-${process.pid}`);
+let OUT = "";
 
 const writeCaptions = (video = "draft_video.mp4") => {
   const name = video.replace(/\.mp4$/, ".srt");
@@ -404,19 +632,410 @@ if (what === "captions") {
   );
   process.exit(0);
 }
+if (what === "clean") {
+  const wantAll = Boolean(opt.cleanAll);
+  const explicit = Boolean(opt.cleanStills || opt.cleanReviews || opt.cleanSpans || opt.cleanAll);
+  const wantStills = wantAll || Boolean(opt.cleanStills) || !explicit;
+  const wantReviews = wantAll || Boolean(opt.cleanReviews) || !explicit;
+  const wantSpans = wantAll || Boolean(opt.cleanSpans);
+  const rendersRoot = resolve(RENDERS);
+  const removed = [];
+  let bytes = 0;
+  const sizeOfEntry = (p) => {
+    try {
+      const st = statSync(p);
+      if (st.isFile()) return st.size;
+      if (st.isDirectory()) {
+        let sum = 0;
+        for (const e of readdirSync(p, { withFileTypes: true })) {
+          sum += sizeOfEntry(join(p, e.name));
+        }
+        return sum;
+      }
+    } catch {}
+    return 0;
+  };
+  const removeInsideRenders = (targetPath) => {
+    const abs = resolve(targetPath);
+    const rel = relative(rendersRoot, abs);
+    if (!rel || rel === ".." || rel.startsWith("../") || rel.startsWith("..\\") || isAbsolute(rel)) {
+      return;
+    }
+    if (!existsSync(abs)) return;
+    bytes += sizeOfEntry(abs);
+    rmSync(abs, { recursive: true, force: true });
+    removed.push(`renders/${rel.replaceAll("\\", "/")}`);
+  };
+  if (existsSync(rendersRoot)) {
+    for (const e of readdirSync(rendersRoot, { withFileTypes: true })) {
+      const name = e.name;
+      const p = join(rendersRoot, name);
+      if (wantStills) {
+        if (
+          e.isFile() &&
+          /^(?:still_|view_|vs_|compare_|text_|poster_|threshold_seam_).*\.(?:jpg|jpeg|png)$/i.test(name)
+        ) {
+          removeInsideRenders(p);
+          continue;
+        }
+        if (e.isDirectory() && name === ".prev") {
+          removeInsideRenders(p);
+          continue;
+        }
+      }
+      if (wantReviews) {
+        if (
+          e.isFile() &&
+          (/\.review\.json$/i.test(name) ||
+            /^probe_.*\.json$/i.test(name) ||
+            name === "pops.json" ||
+            name === "order.json" ||
+            name === "lighting.json" ||
+            name === "threshold-seam.json" ||
+            name === "clearance.json" ||
+            /\.ref-diff\.json$/i.test(name))
+        ) {
+          removeInsideRenders(p);
+          continue;
+        }
+        if (e.isDirectory() && name.startsWith("framecheck_")) {
+          removeInsideRenders(p);
+          continue;
+        }
+      }
+      if (wantSpans) {
+        if (e.isFile() && /^span_.*\.(?:mp4|review\.json)$/i.test(name)) {
+          removeInsideRenders(p);
+          continue;
+        }
+        if (e.isDirectory() && name === "final_spans") {
+          removeInsideRenders(p);
+          continue;
+        }
+      }
+      if (wantAll) {
+        if (e.isDirectory() && (name === "chunks" || name === "final_chunks")) {
+          removeInsideRenders(p);
+          continue;
+        }
+        if (
+          e.isFile() &&
+          (/^(?:draft_video|final_video|draft|final)\.mp4$/i.test(name) ||
+            /\.srt$/i.test(name) ||
+            name === "cuts.json")
+        ) {
+          removeInsideRenders(p);
+          continue;
+        }
+      }
+    }
+    if (wantReviews && !wantAll) {
+      for (const sub of ["chunks", "final_chunks", "final_spans"]) {
+        const subDir = join(rendersRoot, sub);
+        if (!existsSync(subDir)) continue;
+        for (const e of readdirSync(subDir, { withFileTypes: true })) {
+          if (e.isFile() && /\.review\.json$/i.test(e.name)) {
+            removeInsideRenders(join(subDir, e.name));
+          }
+        }
+      }
+    }
+  }
+  if (opt.json) {
+    console.log(JSON.stringify({ ok: true, removed, bytes }));
+  } else {
+    log(
+      removed.length
+        ? `cleaned ${removed.length} item${removed.length === 1 ? "" : "s"} in renders/ (${(bytes / (1024 * 1024)).toFixed(1)} MB)`
+        : "nothing to clean in renders/",
+    );
+  }
+  process.exit(0);
+}
+if (what === "status") {
+  const lockPath = defaultGpuLockPath();
+  let lock = null;
+  if (existsSync(lockPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(lockPath, "utf8"));
+      lock = {
+        pid: parsed?.pid ?? null,
+        film: parsed?.film ?? null,
+        what: parsed?.what ?? null,
+        startedAt: parsed?.startedAt ?? null,
+        heartbeatAt: parsed?.heartbeatAt ?? null,
+        alive: Number.isInteger(parsed?.pid) ? isPidAlive(parsed.pid) : false,
+      };
+    } catch {
+      lock = { malformed: true };
+    }
+  }
+  const queueDir = `${lockPath}.queue`;
+  let queued = 0;
+  if (existsSync(queueDir)) {
+    try {
+      for (const f of readdirSync(queueDir)) {
+        if (!f.endsWith(".ticket")) continue;
+        try {
+          const parsed = JSON.parse(readFileSync(join(queueDir, f), "utf8"));
+          if (Number.isInteger(parsed?.pid) && isPidAlive(parsed.pid)) queued += 1;
+        } catch {}
+      }
+    } catch {}
+  }
+  const inspectChunks = (sub) => {
+    const dir = join(RENDERS, sub);
+    if (!existsSync(dir)) return { chunks: 0, stamped: 0 };
+    const mp4s = readdirSync(dir).filter((f) => /^c\d+\.mp4$/i.test(f));
+    let stamped = 0;
+    try {
+      stamped = Object.keys(JSON.parse(readFileSync(join(dir, "stamps.json"), "utf8"))).length;
+    } catch {}
+    return { chunks: mp4s.length, stamped };
+  };
+  const inspectVideo = (name) => {
+    const p = join(RENDERS, name);
+    const st = statSync(p, { throwIfNoEntry: false });
+    if (!st?.isFile()) return null;
+    return { file: `renders/${name}`, bytes: st.size, mtime: new Date(st.mtimeMs).toISOString() };
+  };
+  const draftChunks = inspectChunks("chunks");
+  const finalChunks = inspectChunks("final_chunks");
+  const videos = ["draft_video.mp4", "draft.mp4", "final_video.mp4", "final.mp4"]
+    .map(inspectVideo)
+    .filter(Boolean);
+  const statusData = {
+    film: basename(PROJECT),
+    gpuLock: lock,
+    gpuQueue: queued,
+    draftChunks,
+    finalChunks,
+    videos,
+  };
+  if (opt.json) {
+    console.log(JSON.stringify(statusData, null, 2));
+  } else {
+    const lockLine = !lock
+      ? "gpu lock: free"
+      : lock.malformed
+        ? "gpu lock: malformed"
+        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})`;
+    log(queued > 0 ? `${lockLine} (${queued} queued)` : lockLine);
+    log(
+      `chunks: draft ${draftChunks.chunks} (${draftChunks.stamped} stamped), final ${finalChunks.chunks} (${finalChunks.stamped} stamped)`,
+    );
+    if (videos.length) {
+      for (const v of videos) {
+        log(`video: ${v.file} (${(v.bytes / (1024 * 1024)).toFixed(1)} MB)`);
+      }
+    } else {
+      log("videos: none in renders/");
+    }
+  }
+  process.exit(0);
+}
 const pkg = readJson(join(PROJECT, "package.json"), {});
 const FPS = pkg["live-studio"]?.renderFps ?? 30;
 if (![30, 60].includes(FPS)) {
   console.error("live-studio.renderFps must be 30 or 60");
   process.exit(2);
 }
-const CHROME = resolve(
-  PROJECT,
-  pkg["live-studio"]?.chrome ?? "tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
+const CONFIG_RES = pkg["live-studio"]?.renderRes;
+if (CONFIG_RES !== undefined && ![1080, 1440, 2160].includes(CONFIG_RES)) {
+  console.error("live-studio.renderRes must be 1080, 1440 or 2160");
+  process.exit(2);
+}
+if (opt.joinSpans) {
+  const spanDir = final ? join(RENDERS, "final_spans") : RENDERS;
+  const spanFiles = existsSync(spanDir)
+    ? readdirSync(spanDir)
+        .map((name) => {
+          const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/i.exec(name);
+          return m ? { name, path: join(spanDir, name), start: Number(m[1]), end: Number(m[2]) } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.start - b.start || a.end - b.end)
+    : [];
+  if (!spanFiles.length) {
+    console.error(
+      `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
+    );
+    process.exit(1);
+  }
+  for (let i = 1; i < spanFiles.length; i++) {
+    const prev = spanFiles[i - 1];
+    const curr = spanFiles[i];
+    const gap = curr.start - prev.end;
+    if (Math.abs(gap) > 0.05) {
+      warnLog(
+        `warning: span ${prev.name} ends at ${prev.end}s and ${curr.name} starts at ${curr.start}s (${gap > 0 ? `gap ${gap.toFixed(2)}s` : `overlap ${Math.abs(gap).toFixed(2)}s`})`,
+      );
+    }
+  }
+  mkdirSync(RENDERS, { recursive: true });
+  const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
+  const joinedPath = join(RENDERS, JOINED);
+  const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
+  let joinOk = false;
+  let joinFailed = false;
+  try {
+    const normalized = [];
+    for (let i = 0; i < spanFiles.length; i++) {
+      const normPath = join(normDir, `s${String(i).padStart(3, "0")}.mp4`);
+      const norm = spawnSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-y",
+          "-fflags",
+          "+genpts",
+          "-i",
+          spanFiles[i].path,
+          "-c",
+          "copy",
+          "-video_track_timescale",
+          "90000",
+          "-use_editlist",
+          "0",
+          normPath,
+        ],
+        { stdio: "inherit", windowsHide: true },
+      );
+      if (norm.status !== 0) {
+        console.error(
+          `ERROR failed to normalize ${spanFiles[i].name}${norm.error ? ` (${norm.error.message})` : ""}`,
+        );
+        joinFailed = true;
+        break;
+      }
+      normalized.push(normPath);
+    }
+    if (!joinFailed) {
+      const listFile = join(normDir, "list.txt");
+      writeFileSync(
+        listFile,
+        normalized.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"),
+      );
+      const j = spawnSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-y",
+          "-f",
+          "concat",
+          "-safe",
+          "0",
+          "-i",
+          listFile,
+          "-c",
+          "copy",
+          "-use_editlist",
+          "0",
+          "-movflags",
+          "+faststart",
+          joinedTmp,
+        ],
+        { stdio: "inherit", windowsHide: true },
+      );
+      if (j.status !== 0) {
+        console.error(
+          `ERROR join-spans failed${j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : ""}`,
+        );
+        joinFailed = true;
+      } else {
+        renameWithRetrySync(joinedTmp, joinedPath);
+        joinOk = true;
+      }
+    }
+  } finally {
+    rmSync(normDir, { recursive: true, force: true });
+    if (!joinOk) rmSync(joinedTmp, { force: true });
+  }
+  if (!joinOk) process.exit(1);
+  const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
+  const combinedCuts = [
+    ...new Set(
+      spanEvidence
+        .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
+        .filter((v) => typeof v === "number"),
+    ),
+  ].sort((a, b) => a - b);
+  const firstEv = spanEvidence.find(Boolean) ?? {};
+  writeRenderEvidence(joinedPath, {
+    cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
+    seenSound: firstEv.seenSound ?? null,
+    pictureChoices: firstEv.pictureChoices,
+    assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
+    samples: firstEv.samples,
+  });
+  if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
+  writeCaptions(JOINED);
+  if (opt.json) {
+    console.log(
+      JSON.stringify({
+        ok: true,
+        output: `renders/${JOINED}`,
+        spans: spanFiles.map((s) => relative(PROJECT, s.path).replaceAll("\\", "/")),
+      }),
+    );
+  } else {
+    log(
+      `joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}\nnext: bun run mix renders/${JOINED}`,
+    );
+  }
+  process.exit(0);
+}
+const resolveChrome = (projectDir, configuredChrome) => {
+  const raw = typeof configuredChrome === "string" ? configuredChrome.trim() : "";
+  const configuredPath = raw ? resolve(projectDir, raw) : null;
+  const baseName = raw ? basename(raw).toLowerCase() : "";
+  const isDefault =
+    !raw || baseName === "chrome-headless-shell.exe" || baseName === "chrome-headless-shell";
+  if (!isDefault) return configuredPath;
+  const envChrome = process.env.CHROME?.trim()
+    ? resolve(projectDir, process.env.CHROME.trim())
+    : null;
+  const shellName =
+    process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
+  const repoRoot = resolve(STUDIO, "../..");
+  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
+    ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
+    : join(repoRoot, "vault");
+  const vaultShell = join(vaultRoot, "tools/chrome-headless-shell", shellName);
+  const which = typeof Bun !== "undefined" ? Bun.which : () => null;
+  const candidates = [
+    envChrome,
+    configuredPath,
+    vaultShell,
+    ...(process.platform === "win32"
+      ? [
+          "C:/Program Files/Google/Chrome/Application/chrome.exe",
+          "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+          process.env.LOCALAPPDATA
+            ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
+            : null,
+        ]
+      : [which("chromium"), which("google-chrome")]),
+  ];
+  return candidates.find((p) => p && existsSync(p)) ?? envChrome ?? configuredPath ?? vaultShell;
+};
+const CHROME = resolveChrome(PROJECT, pkg["live-studio"]?.chrome);
 const numbers = (name, value, limits) =>
   value.split(",").map((x, i) => numberArg(`${name} item ${i + 1}`, x.trim(), limits));
-const BUILT_IN = ["motion", "seen", "touch", "text", "order", "probe", "pops", "lighting"];
+const BUILT_IN = [
+  "motion",
+  "seen",
+  "touch",
+  "text",
+  "order",
+  "probe",
+  "pops",
+  "lighting",
+  "threshold-seam",
+  "clearance",
+];
 const CHECKS = (opt.check ?? "")
   .split(";")
   .filter(Boolean)
@@ -430,7 +1049,10 @@ const CHECKS = (opt.check ?? "")
               .slice(colon + 1)
               .split(",")
               .map((a) => a.trim());
-    if (["text", "order", "pops", "lighting"].includes(name) || (name === "touch" && args.length !== 3)) {
+    if (
+      ["text", "order", "pops", "lighting", "threshold-seam", "clearance"].includes(name) ||
+      (name === "touch" && args.length !== 3)
+    ) {
       if (args.length !== 0 && args.length !== 2) {
         console.error(
           `--check ${c}: ${name} takes nothing (whole film) or <from s>,<to s>${name === "touch" ? " for every actor, or <target>,<from s>,<to s>" : ""}; got ${args.length} values (bun run render --help)`,
@@ -499,7 +1121,11 @@ if (opt.views !== undefined) {
   try {
     views = parseViews(opt.views, PROJECT);
   } catch (e) {
-    console.error(`--views: ${e.message}`);
+    const pipeHint =
+      opt.views.some((s) => String(s).includes("|")) && !/not "\|"/.test(e.message)
+        ? ' (separate multiple views with ";" not "|")'
+        : "";
+    console.error(`--views: ${e.message}${pipeHint}`);
     process.exit(2);
   }
 }
@@ -520,6 +1146,34 @@ const at =
         ? []
         : [1]
       : opt.at.split(",").map((x, i) => secondArg(`--at item ${i + 1}`, x));
+let posterOutPath = null;
+if (opt.out !== undefined) {
+  if (!opt.out.trim()) {
+    console.error("--out requires a file path inside the film directory");
+    process.exit(2);
+  }
+  const resolvedOut = resolve(PROJECT, opt.out);
+  const relOut = relative(PROJECT, resolvedOut);
+  if (
+    !relOut ||
+    relOut === ".." ||
+    relOut.startsWith("../") ||
+    relOut.startsWith("..\\") ||
+    isAbsolute(relOut)
+  ) {
+    console.error("--out must stay inside the film directory");
+    process.exit(2);
+  }
+  if (!/\.(png|jpg|jpeg)$/i.test(resolvedOut)) {
+    console.error("--out must end with .png, .jpg or .jpeg");
+    process.exit(2);
+  }
+  if (at.length !== 1) {
+    console.error("--out requires a single --at timestamp");
+    process.exit(2);
+  }
+  posterOutPath = resolvedOut;
+}
 if (what === "stills" && opt.samples && (opt.entry || !at.length)) {
   console.error(
     opt.entry
@@ -538,31 +1192,30 @@ if (span && (span.length !== 2 || span[0] >= span[1])) {
   );
   process.exit(2);
 }
-const final = what === "final";
 const samples = opt.samples
   ? numberArg("--samples", opt.samples, { min: 1, max: 64, int: true })
   : full
     ? 8
     : 1;
-const FINAL_SIZES = { 1080: [1920, 16e6], 1440: [2560, 32e6], 2160: [3840, 60e6] };
-const res = opt.res ?? (ratioOf(pkg) === "9:16" ? "1080" : "1440");
-if (full && !FINAL_SIZES[res]) {
-  console.error(
-    `--res is 1440 (the default; 1080 for Shorts), 2160 or 1080, got ${JSON.stringify(opt.res)}`,
-  );
+const res = resolveRenderRes(opt.res, CONFIG_RES);
+if ((full || opt.res !== undefined) && !isRenderRes(res)) {
+  console.error(`--res is 1440 (the default), 2160 or 1080, got ${JSON.stringify(opt.res)}`);
   process.exit(2);
 }
 const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
 const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 const spanFrames = span && spanOf(span, FPS, lastFrame),
-  SPAN_FILE = spanFrames?.file;
+  SPAN_FILE = spanFrames && `${final ? "final_spans/" : ""}${spanFrames.file}`;
 if (ends) {
-  const past = at.filter((s) => s > ends.layers + 1e-9);
+  const past = at.filter((s) => s > ends.layers + 0.05);
   if (past.length) {
     console.error(
       `--at ${past.join(",")} is past the film's end: it runs 0-${ends.layers.toFixed(2)} s heard (bun run at <second> reads the same clock)`,
     );
     process.exit(2);
+  }
+  for (let i = 0; i < at.length; i++) {
+    if (at[i] > ends.layers) at[i] = ends.layers;
   }
   if (span && span[1] > ends.layers + 0.05) {
     console.error(
@@ -596,7 +1249,10 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     }
     continue;
   }
-  if (["text", "order", "pops", "touch", "lighting"].includes(name) && args[2] === Infinity)
+  if (
+    ["text", "order", "pops", "touch", "lighting", "threshold-seam", "clearance"].includes(name) &&
+    args[2] === Infinity
+  )
     args[2] = ends ? +ends.layers.toFixed(2) : 1e9;
   const [, from, to] = args;
   if (name === "order" && ends && from >= ends.layers) {
@@ -611,7 +1267,7 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     );
     process.exit(2);
   }
-  if (from >= to) {
+  if (name === "seen" ? from > to : from >= to) {
     console.error(
       `--check ${c}: from ${from} must come before to ${to} (--check ${name}:<target>,<from s>,<to s>)`,
     );
@@ -623,10 +1279,18 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     );
     process.exit(2);
   }
+  if (name === "seen" && from === to) {
+    if (ends && from >= ends.layers - 1e-4) {
+      args[1] = Math.max(0, +(ends.layers - 0.001).toFixed(4));
+      args[2] = ends.layers;
+    } else {
+      args[2] = +(from + 0.001).toFixed(4);
+    }
+  }
 }
 if (!existsSync(CHROME)) {
   console.error(
-    `no headless Chrome at ${CHROME}: name it in package.json "live-studio": { "chrome": "..." }`,
+    `no headless Chrome at ${CHROME}: run bun run setup:chrome, or set CHROME / package.json "live-studio": { "chrome": "..." }`,
   );
   process.exit(1);
 }
@@ -635,13 +1299,13 @@ if (inspect || views) {
     ...new Set(CHECKS.filter((x) => x.name === "seen" || x.name === "text").map((x) => x.name)),
   ];
   if (filmCamChecks.length) {
-    console.error(
+    warnLog(
       `warning: --check ${filmCamChecks.join(",")} measures the film's own camera and ignores --inspect/--views`,
     );
   }
 }
 if (views && CHECKS.some((x) => x.name === "probe")) {
-  console.error(
+  warnLog(
     "warning: --check probe uses the film's own camera under --views (it honors --inspect only)",
   );
 }
@@ -660,7 +1324,16 @@ const preservePrev = (fileName) => {
   copyFileSync(src, join(prevDir, fileName));
 };
 const clearPreviousStills = () => {
-  if (!(at.length && what !== "poster" && !views && !opt.entry && existsSync(RENDERS))) return;
+  if (
+    !(
+      at.length &&
+      what !== "poster" &&
+      (!views || opt.withFilm) &&
+      !opt.entry &&
+      existsSync(RENDERS)
+    )
+  )
+    return;
   for (const f of readdirSync(RENDERS)) {
     if (/^still_.*\.jpg$/.test(f)) {
       preservePrev(f);
@@ -721,13 +1394,29 @@ if (textCheck) {
       strokeWidth: it.stroke ? (it.stroke.width ?? 6) * (it.scale ?? 1) : 0,
     });
   });
-  if (existsSync(RENDERS))
-    for (const f of readdirSync(RENDERS))
-      if (/^text_\d+\.jpg$/.test(f)) rmSync(join(RENDERS, f), { force: true });
 }
 
 const ratio = ratioOf(pkg),
-  [W, H] = sizeOf(ratio, full ? FINAL_SIZES[res][0] : 1280);
+  [W, H] = sizeOf(ratio, full || opt.res !== undefined ? FINAL_LONG_SIDES[res] : 1280);
+const filmStills = at.map((s) => ({
+  name:
+    what === "poster"
+      ? posterOutPath && /\.(jpg|jpeg)$/i.test(posterOutPath)
+        ? `poster_${s}s.jpg`
+        : `poster_${s}s.png`
+      : `still_${s}s.jpg`,
+  frame: stillFrameOf(s, FPS, lastFrame),
+}));
+const viewStills = views
+  ? views.flatMap((v) =>
+      at.map((s) => ({
+        name: `view_${v.name}_${s}s.${what === "poster" ? "png" : "jpg"}`,
+        frame: stillFrameOf(s, FPS, lastFrame),
+        view: v.name,
+        cam: v.cam,
+      })),
+    )
+  : [];
 const cfg = {
   fps: FPS,
   W,
@@ -735,19 +1424,7 @@ const cfg = {
   ratio,
   draft: !full,
   quality: 0.9,
-  stills: views
-    ? views.flatMap((v) =>
-        at.map((s) => ({
-          name: `view_${v.name}_${s}s.${what === "poster" ? "png" : "jpg"}`,
-          frame: stillFrameOf(s, FPS, lastFrame),
-          view: v.name,
-          cam: v.cam,
-        })),
-      )
-    : at.map((s) => ({
-        name: what === "poster" ? `poster_${s}s.png` : `still_${s}s.jpg`,
-        frame: stillFrameOf(s, FPS, lastFrame),
-      })),
+  stills: views ? (opt.withFilm ? [...filmStills, ...viewStills] : viewStills) : filmStills,
   stillSamples: samples,
   clip: video
     ? {
@@ -755,7 +1432,7 @@ const cfg = {
         only,
         span: spanFrames && [spanFrames.first, spanFrames.last],
         samples,
-        bitrate: final ? FINAL_SIZES[res][1] : 4e6,
+        bitrate: renderBitrateOf(final, res, FPS),
         keyFrameInterval: final ? 0.5 : 2,
       }
     : null,
@@ -763,6 +1440,8 @@ const cfg = {
   falseColor: Boolean(opt.falseColor),
   inspect,
   crop,
+  hide: hideList,
+  isolate: isolateList,
   camKeys: CHECKS.some((c) => c.name === "motion")
     ? readJson(
         pkg["live-studio"]?.camTimeline
@@ -774,9 +1453,12 @@ const cfg = {
   checks: CHECKS.map(({ name, args }) => [name, args]),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
   acceptPops: Boolean(opt.acceptPops),
+  ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},
-  lab: Object.fromEntries(Object.entries(opt.lab).filter(([k]) => k !== "preview_overlay")),
+  lab: Object.fromEntries(
+    Object.entries(opt.lab).filter(([k]) => k !== "preview_overlay" && k !== "ref"),
+  ),
 };
 
 const previewOverlayZip = (() => {
@@ -785,6 +1467,24 @@ const previewOverlayZip = (() => {
   if (!/\.zip$/i.test(p) || !statSync(p, { throwIfNoEntry: false })?.isFile()) {
     console.error(
       `--lab preview_overlay=<file> must point to an existing .zip file (got ${JSON.stringify(opt.lab.preview_overlay)})`,
+    );
+    process.exit(2);
+  }
+  return p;
+})();
+
+const labRefPath = (() => {
+  if (opt.lab.ref === undefined) return null;
+  if (!opt.lab.ref || opt.lab.ref.includes("\0")) {
+    console.error(
+      `--lab ref=<file> must point to an existing image file (got ${JSON.stringify(opt.lab.ref)})`,
+    );
+    process.exit(2);
+  }
+  const p = resolve(PROJECT, opt.lab.ref);
+  if (!statSync(p, { throwIfNoEntry: false })?.isFile()) {
+    console.error(
+      `--lab ref=<file> must point to an existing image file (got ${JSON.stringify(opt.lab.ref)})`,
     );
     process.exit(2);
   }
@@ -830,50 +1530,32 @@ const notBuilt = async (e) => {
 const CACHE_ROOT = join(PROJECT, "node_modules/.vite/live-studio-render-cache");
 let outIsCached = false;
 
-const hashTree = (h, dir, hashContents = false) => {
-  if (!existsSync(dir)) return;
-  const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  for (const e of entries) {
-    if (e.name === "node_modules" || e.name === ".git" || e.name === "renders") continue;
-    const p = join(dir, e.name);
-    if (e.isDirectory()) {
-      hashTree(h, p, hashContents);
-    } else if (e.isFile()) {
-      if (hashContents) {
-        h.update(`${p}\0`);
-        h.update(readFileSync(p));
-      } else {
-        const st = statSync(p, { throwIfNoEntry: false });
-        if (st) h.update(`${p}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
-      }
-    }
-  }
-};
-
 const computeBuildSig = () => {
   const h = createHash("sha256");
   const threeFrom = threeFromOf(PROJECT);
   h.update(JSON.stringify({ entry, threeFrom, seenJson, list: Boolean(cfg.list) }));
   const pkgFile = join(PROJECT, "package.json");
   if (existsSync(pkgFile)) h.update(readFileSync(pkgFile));
-  const renderMjsSt = statSync(join(STUDIO, "render.mjs"), { throwIfNoEntry: false });
-  if (renderMjsSt) h.update(`rmjs|${renderMjsSt.size}|${Math.trunc(renderMjsSt.mtimeMs)}\n`);
-  hashTree(h, join(PROJECT, "src"), true);
-  if (opt.entry) hashTree(h, dirname(entry), true);
-  hashTree(h, join(STUDIO, "render"));
-  hashTree(h, join(STUDIO, "src"));
-  for (const dir of workspacePackageSources()) hashTree(h, dir);
+  hashDirectoryTree(h, join(PROJECT, "src"), {
+    hashContents: true,
+    skipPaths: soundFile ? [soundFile] : null,
+  });
+  if (opt.entry) hashDirectoryTree(h, dirname(entry), { hashContents: true });
+  for (const p of computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] })) {
+    const st = statSync(p, { throwIfNoEntry: false });
+    if (st) h.update(`${p}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
+  }
+  for (const dir of workspacePackageSources()) hashDirectoryTree(h, dir);
   const lockfile = resolve(STUDIO, "../../bun.lock");
   if (existsSync(lockfile)) h.update(readFileSync(lockfile));
-  hashTree(h, resolve(STUDIO, "../../patches"), true);
+  hashDirectoryTree(h, resolve(STUDIO, "../../patches"), { hashContents: true });
   return h.digest("hex").slice(0, 24);
 };
 
 const buildSig = computeBuildSig();
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
+OUT = join(CACHE_ROOT, `.tmp-${buildSig}-${process.pid}`);
 let styles = "";
 let cachedFilesHash = "";
 if (existsSync(cachedMetaPath)) {
@@ -884,11 +1566,15 @@ if (existsSync(cachedMetaPath)) {
       outIsCached = true;
       styles = meta.styles ?? "";
       cachedFilesHash = meta.filesHash ?? "";
+      touchRenderCacheEntry(cachedOut);
+      pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
     }
   } catch {}
 }
 
 if (!outIsCached) {
+  mkdirSync(CACHE_ROOT, { recursive: true });
+  rmSync(OUT, { recursive: true, force: true });
   const [{ build }, { filmPlugin }] = await Promise.all([
     import("vite"),
     import("./src/vite_film.mjs"),
@@ -944,8 +1630,11 @@ const sourceStack = (message) =>
     },
   );
 
-log(`built in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-if (!opt.keep) clearPreviousStills();
+log(
+  outIsCached
+    ? `build cached (${((Date.now() - t0) / 1000).toFixed(1)}s)`
+    : `built in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+);
 const filesHash =
   cachedFilesHash ||
   (() => {
@@ -965,26 +1654,50 @@ if (!outIsCached) {
   try {
     mkdirSync(CACHE_ROOT, { recursive: true });
     if (!existsSync(cachedMetaPath)) {
-      const stageDir = join(CACHE_ROOT, `.tmp-${buildSig}-${process.pid}`);
-      rmSync(stageDir, { recursive: true, force: true });
-      cpSync(OUT, stageDir, { recursive: true });
       writeFileSync(
-        join(stageDir, ".render-meta.json"),
+        join(OUT, ".render-meta.json"),
         JSON.stringify({ sig: buildSig, styles, filesHash }),
       );
       try {
-        renameSync(stageDir, cachedOut);
+        renameSync(OUT, cachedOut);
+        OUT = cachedOut;
+        outIsCached = true;
       } catch {
-        rmSync(stageDir, { recursive: true, force: true });
+        if (existsSync(join(cachedOut, "page.js"))) {
+          rmSync(OUT, { recursive: true, force: true });
+          OUT = cachedOut;
+          outIsCached = true;
+        }
       }
+    } else if (existsSync(join(cachedOut, "page.js"))) {
+      rmSync(OUT, { recursive: true, force: true });
+      OUT = cachedOut;
+      outIsCached = true;
     }
+    pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
 const stamp = (() => {
   const h = createHash("sha256");
   h.update(filesHash);
-  const { W, H, draft, clip, list, choices, inspect } = cfg;
-  h.update(JSON.stringify({ W, H, fps: FPS, draft, list, choices, inspect, ...clip, only: null }));
+  const { W, H, draft, clip, list, choices, inspect, lab, hide, isolate } = cfg;
+  h.update(
+    JSON.stringify({
+      W,
+      H,
+      fps: FPS,
+      draft,
+      list,
+      choices,
+      inspect,
+      lab,
+      entry: opt.entry ?? null,
+      hide,
+      isolate,
+      ...clip,
+      only: null,
+    }),
+  );
   return h.digest("hex").slice(0, 16);
 })();
 if (!final && !cfg.checks.length && what !== "poster")
@@ -1015,6 +1728,7 @@ const MIME = {
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
   ".webm": "audio/webm",
+  ".mp4": "video/mp4",
 }; // wasm: instantiateStreaming refuses anything else
 const chunkFile = (i) => join(CHUNKS, `c${String(i).padStart(2, "0")}.mp4`);
 const stampsFile = join(CHUNKS, "stamps.json");
@@ -1038,34 +1752,110 @@ const unchangedChunks = () => {
     .map(Number)
     .filter((i) => currentChunk(i, current));
 };
+const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
+const isRealChrome = resolve(CHROME) !== resolve(process.execPath);
+const minFreeVramMb =
+  process.env.LIVE_GPU_MIN_FREE_VRAM_MB !== undefined
+    ? Number(process.env.LIVE_GPU_MIN_FREE_VRAM_MB) || 0
+    : useSwiftShader || !isRealChrome
+      ? 0
+      : full
+        ? 2400
+        : 1200;
+const INTER_CHUNK_RECYCLE_VRAM_MB = Math.max(1200, minFreeVramMb);
+
+let sceneMemory = null;
+const vramSampler = createAsyncVramSampler({
+  enabled: !useSwiftShader && isRealChrome,
+});
+
+let activeEncoder = requestedEncoder;
+let finalPopsDone = false;
+const checksDone = new Set();
+const stillsDone = new Set();
+const requestedStills = new Set((cfg.stills ?? []).map((s) => s.name));
 const pageConfig = () =>
-  cfg.clip
-    ? {
-        ...cfg,
-        clip: {
-          ...cfg.clip,
-          only: cfg.clip.only?.filter((i) => !renderedNow.has(i)) ?? null,
-          unchanged: cfg.clip.only ? [] : unchangedChunks(),
-        },
-      }
-    : cfg;
-let finish,
+  buildPageConfig(cfg, {
+    encoder: activeEncoder,
+    renderedNow,
+    unchanged: unchangedChunks(),
+    finalPopsDone,
+    checksDone,
+    stillsDone,
+  });
+let finish = () => {},
   closing = false,
   failed = false,
   checkFailed = false,
+  completedCheckFailed = false,
+  attemptCheckFailed = false,
+  transientError = null,
+  attemptGpuCrash = null,
+  recycleRequested = false,
+  doneReceived = false,
+  deadlineHit = false,
+  sigStopped = false,
+  currentRetryIndex = 0,
   chunks = null,
   lastAlive = null;
+let deadlineAt = null;
+let deadlineLogged = false;
+const isDeadlineExpired = () =>
+  deadlineHit || (deadlineAt !== null && Date.now() >= deadlineAt);
+const isRenderStopped = () => sigStopped || isDeadlineExpired();
 let encodedCuts = null;
 let spanWritten = false;
 let pictureChoices;
-let orderPending = CHECKS.some(({ name }) => name === "order");
-let finalPopsPending = cfg.finalPops;
-const finished = new Promise((done) => {
-  finish = done;
-});
+let { orderPending, finalPopsPending } = pendingWorkFlags(pageConfig());
+const probeReports = new Map();
+const chunkStreams = createChunkStreamStore();
+let finished = Promise.resolve();
 const close = () => {
   closing = true;
   finish();
+};
+const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
+const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
+const noteAlive = () => {
+  lastAlive = Date.now();
+  gpuLock?.touch?.(lastAlive);
+};
+const commitChunkDone = async (i) => {
+  writeRenderEvidence(chunkFile(i), {
+    cuts: encodedCuts,
+    seenSound: seenJson,
+    pictureChoices,
+    assetInputs: Object.fromEntries(assetInputs),
+    samples,
+    liveStudioConfig: pkg["live-studio"] ?? {},
+    chunkStamp: stamp,
+  });
+  stamps[i] = stamp;
+  atomicWriteSync(stampsFile, JSON.stringify(stamps));
+  renderedNow.add(i);
+  noteAlive();
+  const freeMb = await vramSampler.sampleNow();
+  const lowVramRecycle =
+    final &&
+    !span &&
+    typeof freeMb === "number" &&
+    freeMb < INTER_CHUNK_RECYCLE_VRAM_MB;
+  return Boolean(opt.freshChromePerChunk || lowVramRecycle);
+};
+const commitSpanDone = () => {
+  const output = join(RENDERS, SPAN_FILE);
+  writeRenderEvidence(output, {
+    cuts: encodedCuts,
+    seenSound: seenJson,
+    pictureChoices,
+    assetInputs: Object.fromEntries(assetInputs),
+    start: spanFrames.first / FPS,
+    samples,
+    liveStudioConfig: pkg["live-studio"] ?? {},
+  });
+  spanWritten = true;
+  noteAlive();
+  vramSampler.trigger(true);
 };
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -1078,19 +1868,36 @@ const server = Bun.serve({
   async fetch(req) {
     const openfilm = openFilmResource(req, cfg.clip ? observeAsset : undefined);
     if (openfilm) return openfilm;
-    const url = decodeURIComponent(new URL(req.url).pathname);
+    const parsedUrl = new URL(req.url);
+    const url = decodeURIComponent(parsedUrl.pathname);
     if (req.method === "POST") {
       const b = Buffer.from(await req.arrayBuffer());
       if (url === "/log" || url === "/check-log") {
         const m = b.toString();
-        if (m.startsWith("ERROR")) console.error(sourceStack(m));
-        else log(m);
-        if (m.startsWith("ERROR"))
-          if (url === "/check-log") checkFailed = true;
-          else {
+        if (m.startsWith("ERROR")) {
+          if (url === "/check-log") {
+            console.error(sourceStack(m));
+            attemptCheckFailed = true;
+          } else if (isTransientGpuError(m) && canRetryNow()) {
+            transientError = sourceStack(m);
+            close();
+          } else {
+            console.error(sourceStack(m));
             failed = true;
             close();
           }
+        } else {
+          noteAlive();
+          log(m);
+        }
+      } else if (url === "/telemetry") {
+        try {
+          const data = JSON.parse(b.toString("utf8"));
+          if (data && typeof data === "object") {
+            sceneMemory = { textures: data.textures ?? null, geometries: data.geometries ?? null };
+          }
+        } catch {}
+        vramSampler.trigger(true);
       } else if (url === "/cuts") {
         const { times, variants } = JSON.parse(b.toString());
         encodedCuts = times;
@@ -1101,63 +1908,209 @@ const server = Bun.serve({
             [...ids].map((id) => [id, cfg.choices?.[id]?.set ?? null]),
           );
         }
-      } else if (url.startsWith("/still/")) {
-        const name = url.slice(7);
-        const rendersRoot = resolve(RENDERS);
-        const dest = resolve(rendersRoot, name);
-        if (
-          !name ||
-          name.includes("/") ||
-          name.includes("\\") ||
-          name.includes("..") ||
-          name.includes(":") ||
-          name.includes("\0") ||
-          dirname(dest) !== rendersRoot
-        ) {
-          console.error(`ERROR invalid still path ${JSON.stringify(name)}`);
-          failed = true;
-          close();
-          return new Response("invalid still path", { status: 400 });
+      } else if (url.startsWith("/stream-abort/")) {
+        chunkStreams.abort(url.slice(14));
+      } else if (url === "/alive") {
+        noteAlive();
+        vramSampler.trigger(false);
+      } else if (
+        url.startsWith("/still/") ||
+        url.startsWith("/chunk/") ||
+        url === "/span" ||
+        url === "/stream-start" ||
+        url.startsWith("/stream-write/") ||
+        url.startsWith("/stream-finish/") ||
+        url === "/work-done" ||
+        url === "/done" ||
+        url === "/recycle"
+      ) {
+        const abortWhy = abortedReason();
+        if (abortWhy) {
+          return new Response(`Render aborted: ${abortWhy}`, { status: 500 });
         }
-        if (/\.(jpg|png)$/i.test(name) && !preservedThisRun.has(name)) {
-          preservePrev(name);
-          preservedThisRun.add(name);
+        if (url.startsWith("/still/")) {
+          const name = url.slice(7);
+          const rendersRoot = resolve(RENDERS);
+          const dest = resolve(rendersRoot, name);
+          if (
+            !name ||
+            name.includes("/") ||
+            name.includes("\\") ||
+            name.includes("..") ||
+            name.includes(":") ||
+            name.includes("\0") ||
+            dirname(dest) !== rendersRoot
+          ) {
+            console.error(`ERROR invalid still path ${JSON.stringify(name)}`);
+            failed = true;
+            close();
+            return new Response("invalid still path", { status: 400 });
+          }
+          if (b.length === 0) {
+            console.error(`ERROR empty still payload for ${JSON.stringify(name)}`);
+            failed = true;
+            close();
+            return new Response("empty still payload", { status: 400 });
+          }
+          if (/\.(jpg|jpeg)$/i.test(name)) {
+            if (b.length < 3 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) {
+              console.error(
+                `ERROR invalid JPEG data for ${JSON.stringify(name)} (${b.length} bytes)`,
+              );
+              failed = true;
+              close();
+              return new Response("invalid jpeg payload", { status: 400 });
+            }
+          } else if (/\.png$/i.test(name)) {
+            if (
+              b.length < 8 ||
+              b[0] !== 0x89 ||
+              b[1] !== 0x50 ||
+              b[2] !== 0x4e ||
+              b[3] !== 0x47 ||
+              b[4] !== 0x0d ||
+              b[5] !== 0x0a ||
+              b[6] !== 0x1a ||
+              b[7] !== 0x0a
+            ) {
+              console.error(
+                `ERROR invalid PNG data for ${JSON.stringify(name)} (${b.length} bytes)`,
+              );
+              failed = true;
+              close();
+              return new Response("invalid png payload", { status: 400 });
+            }
+          }
+          const isCustomPosterOut =
+            Boolean(posterOutPath) && what === "poster" && /^poster_.*\.(png|jpg|jpeg)$/i.test(name);
+          if (!isCustomPosterOut && /\.(jpg|jpeg|png)$/i.test(name) && !preservedThisRun.has(name)) {
+            preservePrev(name);
+            preservedThisRun.add(name);
+          }
+          if (url === "/still/pops.json" && popsOutPath) {
+            mkdirSync(dirname(popsOutPath), { recursive: true });
+            atomicWriteSync(popsOutPath, b);
+            finalPopsPending = false;
+          } else if (isCustomPosterOut) {
+            mkdirSync(dirname(posterOutPath), { recursive: true });
+            atomicWriteSync(posterOutPath, b);
+            if (requestedStills.has(name)) stillsDone.add(name);
+          } else {
+            atomicWriteSync(dest, b);
+            if (url === "/still/order.json") orderPending = false;
+            if (url === "/still/pops.json") finalPopsPending = false;
+            if (requestedStills.has(name)) stillsDone.add(name);
+          }
+          if (name.startsWith("probe_") && name.endsWith(".json")) {
+            try {
+              probeReports.set(name, JSON.parse(b.toString("utf8")));
+            } catch {}
+          }
+          if (/\.(jpg|jpeg|png)$/i.test(name)) {
+            const stillAbs = isCustomPosterOut ? posterOutPath : dest;
+            const stillRel = isCustomPosterOut
+              ? relative(PROJECT, posterOutPath).replaceAll("\\", "/")
+              : `renders/${name}`;
+            if (!stillsWritten.includes(stillRel)) stillsWritten.push(stillRel);
+            const queryRefRaw = parsedUrl.searchParams.get("ref");
+            let activeRefPath =
+              labRefPath && (Boolean(opt.entry) || requestedStills.has(name)) ? labRefPath : null;
+            if (queryRefRaw !== null) {
+              const safeRef = resolveSafeRefPath(queryRefRaw, PROJECT);
+              if (safeRef) {
+                activeRefPath = safeRef;
+              } else {
+                warnLog(`WARN ref-diff: missing or invalid ref ${JSON.stringify(queryRefRaw)}`);
+                activeRefPath = null;
+              }
+            }
+            if (activeRefPath) {
+              try {
+                const diff = await compareRenderToReference(stillAbs, activeRefPath, {
+                  pictureHeight: !full && !opt.entry ? H : undefined,
+                });
+                atomicWriteSync(`${stillAbs}.ref-diff.json`, JSON.stringify(diff, null, 2));
+                log(
+                  `ref-diff ${name}: ev=${diff.evApprox >= 0 ? "+" : ""}${diff.evApprox.toFixed(2)} cast=[${diff.castRgb8.map((v) => v.toFixed(1)).join(",")}] contrast=${diff.contrastRatio.toFixed(2)} detail=[${diff.detail8[0].toFixed(1)},${diff.detail8[1].toFixed(1)}] bbox=[${diff.bboxOffset.map((v) => v.toFixed(3)).join(",")}] mae=${diff.mae8.toFixed(2)} -> ${basename(stillAbs)}.ref-diff.json`,
+                );
+              } catch (err) {
+                warnLog(
+                  `WARN ref-diff failed for ${name}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+              }
+            }
+          }
+          noteAlive();
+          vramSampler.trigger(false);
+        } else if (url === "/stream-start") {
+          const meta = JSON.parse(b.toString("utf8"));
+          let dest;
+          if (meta?.target === "span") {
+            if (!SPAN_FILE) return new Response("no span configured", { status: 400 });
+            dest = join(RENDERS, SPAN_FILE);
+          } else if (meta?.target === "chunk" && Number.isInteger(meta.index) && meta.index >= 0) {
+            dest = chunkFile(meta.index);
+          } else {
+            return new Response("invalid stream target", { status: 400 });
+          }
+          const started = chunkStreams.start(dest, meta);
+          noteAlive();
+          return new Response(JSON.stringify({ id: started.id }), {
+            headers: { "content-type": "application/json" },
+          });
+        } else if (url.startsWith("/stream-write/")) {
+          const id = url.slice(14);
+          const pos = Number(parsedUrl.searchParams.get("pos"));
+          chunkStreams.write(id, pos, b);
+          noteAlive();
+        } else if (url.startsWith("/stream-finish/")) {
+          const id = url.slice(15);
+          const doneStream = chunkStreams.finish(id);
+          let shouldRecycle = false;
+          if (doneStream.meta?.target === "span") {
+            commitSpanDone();
+          } else if (doneStream.meta?.target === "chunk") {
+            shouldRecycle = await commitChunkDone(doneStream.meta.index);
+          }
+          return new Response("ok", {
+            headers: shouldRecycle ? { "x-recycle-chrome": "1" } : {},
+          });
+        } else if (url.startsWith("/chunk/")) {
+          const i = +url.slice(7);
+          writeAtomicSync(chunkFile(i), b);
+          const shouldRecycle = await commitChunkDone(i);
+          return new Response("ok", {
+            headers: shouldRecycle ? { "x-recycle-chrome": "1" } : {},
+          });
+        } else if (url === "/span") {
+          const output = join(RENDERS, SPAN_FILE);
+          mkdirSync(dirname(output), { recursive: true });
+          writeAtomicSync(output, b);
+          commitSpanDone();
+        } else if (url === "/work-done") {
+          try {
+            const info = JSON.parse(b.toString("utf8"));
+            if (info?.kind === "finalPops") {
+              finalPopsDone = true;
+              finalPopsPending = false;
+            } else if (info?.kind === "check" && typeof info.key === "string") {
+              checksDone.add(info.key);
+              if (info.name === "order") orderPending = false;
+              if (attemptCheckFailed) completedCheckFailed = true;
+            }
+          } catch {}
+          noteAlive();
+        } else if (url === "/recycle") {
+          if (b.length) chunks = +b.toString();
+          recycleRequested = true;
+          closing = true;
+          setTimeout(close, 10);
+        } else if (url === "/done") {
+          chunks = b.length ? +b.toString() : null;
+          doneReceived = true;
+          closing = true;
+          setTimeout(close, 10);
         }
-        writeFileSync(dest, b);
-        if (url === "/still/order.json") orderPending = false;
-        if (url === "/still/pops.json") finalPopsPending = false;
-        if (/\.(jpg|png)$/i.test(name)) stillsWritten.push(`renders/${name}`);
-      } else if (url.startsWith("/chunk/")) {
-        const i = +url.slice(7);
-        writeAtomicSync(chunkFile(i), b);
-        writeRenderEvidence(chunkFile(i), {
-          cuts: encodedCuts,
-          seenSound: seenJson,
-          pictureChoices,
-          assetInputs: Object.fromEntries(assetInputs),
-          samples,
-        });
-        stamps[i] = stamp;
-        writeFileSync(stampsFile, JSON.stringify(stamps));
-        renderedNow.add(i);
-        lastAlive = Date.now();
-      } else if (url === "/span") {
-        const output = join(RENDERS, SPAN_FILE);
-        writeAtomicSync(output, b);
-        writeRenderEvidence(output, {
-          cuts: encodedCuts,
-          seenSound: seenJson,
-          pictureChoices,
-          assetInputs: Object.fromEntries(assetInputs),
-          start: spanFrames.first / FPS,
-          samples,
-        });
-        spanWritten = true;
-        lastAlive = Date.now();
-      } else if (url === "/alive") lastAlive = Date.now();
-      else if (url === "/done") {
-        chunks = b.length ? +b.toString() : null;
-        setTimeout(close, 10);
       }
       return new Response("ok");
     }
@@ -1178,6 +2131,16 @@ const server = Bun.serve({
         headers: { "content-type": "application/zip", "cache-control": "no-store" },
       });
     }
+    if (url.startsWith(BASIS_URL_PREFIX)) {
+      const basisFile = basisAssetFile(PROJECT, url);
+      if (!basisFile) return new Response(null, { status: 404 });
+      return new Response(Bun.file(basisFile), {
+        headers: {
+          "content-type": MIME[extname(basisFile)] ?? "application/octet-stream",
+          "cache-control": "public, max-age=3600",
+        },
+      });
+    }
     const builtFile = url === "/page.js" || url.startsWith("/_render/");
     if (builtFile && url.endsWith(".map")) return new Response(null, { status: 404 });
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
@@ -1195,11 +2158,13 @@ const server = Bun.serve({
     });
   },
 });
-// a fresh profile slot per attempt: a killed Chrome's helper processes can hold the last one's lock for a while
-const profiles = [];
+// a fresh profile slot per attempt: hold prior lock until next launch acquires a distinct slot
+const activeProfiles = [];
+const heldAttemptProfiles = [];
 const chromeProcs = [];
 const stopping = new WeakSet();
-const stopChrome = (proc) => {
+const isHeadlessShell = /chrome-headless-shell/i.test(basename(CHROME));
+const hardStopChrome = (proc) => {
   if (!proc) return;
   stopping.add(proc);
   if (proc.exitCode !== null || proc.signalCode !== null) return;
@@ -1229,35 +2194,87 @@ const waitForChromeExit = (proc, timeoutMs = 2000) => {
     proc.once("close", finishWait);
   });
 };
-const releaseProfiles = () => {
-  for (const profile of profiles) profile.release();
+const stopChrome = async (proc, { graceful = false } = {}) => {
+  if (!proc) return;
+  stopping.add(proc);
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  if (graceful) {
+    await waitForChromeExit(proc, 400);
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    if (proc.pid) {
+      if (process.platform === "win32") {
+        if (!isHeadlessShell) {
+          try {
+            spawnSync("taskkill", ["/PID", String(proc.pid), "/T"], {
+              windowsHide: true,
+              stdio: "ignore",
+              timeout: 2000,
+            });
+          } catch {}
+          await waitForChromeExit(proc, 1200);
+          if (proc.exitCode !== null || proc.signalCode !== null) return;
+        }
+      } else {
+        try {
+          proc.kill("SIGTERM");
+        } catch {}
+        await waitForChromeExit(proc, 1200);
+        if (proc.exitCode !== null || proc.signalCode !== null) return;
+      }
+    }
+  }
+  hardStopChrome(proc);
+  await waitForChromeExit(proc, 2000);
+};
+const releaseProfiles = (list = activeProfiles) => {
+  for (const profile of list.splice(0)) profile.release();
+};
+const releaseAllProfiles = () => {
+  releaseProfiles(activeProfiles);
+  releaseProfiles(heldAttemptProfiles);
 };
 const launch = () => {
-  const profile = acquireChromeProfile(RENDERS, { fresh: freshCache });
-  profiles.push(profile);
+  const profile = acquireChromeProfile(null, {
+    cacheRoot: defaultChromeCacheRoot(),
+    fresh: freshCache,
+  });
+  activeProfiles.push(profile);
+  releaseProfiles(heldAttemptProfiles);
+  const gpuArgs = useSwiftShader
+    ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+    : ["--use-gl=angle", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"];
   const proc = spawn(
     CHROME,
     [
       "--headless",
-      "--use-gl=angle",
-      "--use-angle=d3d11",
-      "--enable-gpu",
-      "--ignore-gpu-blocklist",
+      ...gpuArgs,
       "--disable-gpu-vsync",
       "--disable-frame-rate-limit",
+      "--font-render-hinting=none",
+      "--force-color-profile=srgb",
+      "--disable-lcd-text",
       "--no-first-run",
-      "--disk-cache-size=1",
-      // Chrome keeps 6 MB of compiled shaders by default; a real-asset film needs far more, and what does not fit compiles again on every run.
-      "--gpu-disk-cache-size-kb=524288",
+      "--enable-logging=stderr",
+      "--v=0",
+      ...(profile.diskCacheDir ? [`--disk-cache-dir=${profile.diskCacheDir}`] : []),
+      `--gpu-disk-cache-size-kb=${DEFAULT_GPU_DISK_CACHE_SIZE_KB}`,
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
       `--user-data-dir=${profile.dir}`,
       `http://127.0.0.1:${server.port}/`,
     ],
     // its helper processes outlive kill() for a moment: run from tmpdir, never holding the film's folder open
-    { stdio: "ignore", cwd: tmpdir() },
+    { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir(), windowsHide: true },
   );
+  if (proc.pid) attachChildToKillOnExit(proc.pid);
   chromeProcs.push(proc);
+  const stderrMonitor = createChromeStderrMonitor((reason) => {
+    if (closing || stopping.has(proc) || attemptGpuCrash) return;
+    attemptGpuCrash = reason;
+    stuck(reason);
+  });
+  proc.stderr?.on("data", (chunk) => stderrMonitor.push(chunk));
+  proc.stderr?.on("end", () => stderrMonitor.flush());
   proc.on("error", (err) => {
     if (closing || stopping.has(proc)) return;
     stopping.add(proc);
@@ -1270,73 +2287,87 @@ const launch = () => {
   });
   return proc;
 };
-let chrome = null,
-  attempt = 1;
 const stuck = (why) => {
-  if (cfg.clip && attempt < 3) {
-    attempt++;
-    log(`${why}: Chrome restarted (attempt ${attempt} of 3), the chunks finished so far are kept`);
-    lastAlive = null;
-    stopChrome(chrome);
-    chrome = launch();
+  if (canRetryNow()) {
+    transientError = why;
+    close();
   } else {
+    const retryNote =
+      maxRetries > 0 ? ` (after ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"})` : "";
     console.error(
-      `ERROR ${why}${cfg.clip ? ", three times" : ""}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}a GPU that hangs again: close what else uses it`,
+      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}a GPU that hangs again: close what else uses it`,
     );
     failed = true;
     close();
   }
 };
-let quietSince = Date.now();
-const finalPopsBudgetMs = Math.max(600_000, Math.ceil((ends?.picture ?? 0) * 6_000));
-const finalPopsDeadline = quietSince + finalPopsBudgetMs;
-const watchdog = setInterval(() => {
-  if (finalPopsPending && Date.now() > finalPopsDeadline) {
+let gpuLock = null;
+deadlineAt = deadlineMinutes === null ? null : Date.now() + deadlineMinutes * 60_000;
+const markDeadlineHit = () => {
+  if (doneReceived) return;
+  deadlineHit = true;
+  failed = true;
+  if (!deadlineLogged) {
+    deadlineLogged = true;
     console.error(
-      `ERROR final: the pops check exceeded ${Math.round(finalPopsBudgetMs / 60_000)} minutes before encoding`,
-    );
-    failed = true;
-    close();
-    return;
-  }
-  if (lastAlive !== null) quietSince = lastAlive;
-  const quiet = Date.now() - quietSince;
-  if (orderPending && quiet > 120e3) {
-    stuck(
-      "order check exceeded 2 minutes: use --check order:<from s>,<to s> for a shorter stretch",
-    );
-    return;
-  }
-  if (lastAlive !== null ? quiet > 240e3 : quiet > 3600e3) {
-    quietSince = Date.now();
-    stuck(
-      `no frame from the page for ${lastAlive !== null ? "4 minutes" : "an hour"} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
+      `ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`,
     );
   }
-}, 10e3);
+  if (!closing) close();
+};
+const acquireLockOrExit = async () => {
+  const baseTimeoutMs = resolveGpuLockTimeoutMs({ minutes: deadlineMinutes });
+  const timeoutMs =
+    deadlineAt === null ? baseTimeoutMs : Math.min(baseTimeoutMs, Math.max(0, deadlineAt - Date.now()));
+  try {
+    return await acquireGpuRenderLock({
+      film: basename(PROJECT),
+      what,
+      timeoutMs,
+      bypass: Boolean(opt.noGpuLock) || useSwiftShader,
+      minFreeVramMb,
+      handleSignals: false,
+      isStopped: isRenderStopped,
+      log,
+    });
+  } catch (err) {
+    if (isDeadlineExpired()) {
+      markDeadlineHit();
+    } else {
+      console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (renderDeadline !== null) clearTimeout(renderDeadline);
+    try {
+      server.stop(true);
+    } catch {}
+    releaseAllProfiles();
+    if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
+    await ended({
+      say: isDeadlineExpired()
+        ? `Render ${what} failed`
+        : `Render ${what} failed (GPU lock)`,
+      level: "fail",
+    });
+    process.exit(1);
+  }
+};
 const renderDeadline =
-  deadlineMinutes === null
+  deadlineAt === null
     ? null
     : setTimeout(() => {
-        if (closing) return;
-        console.error(
-          `ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`,
-        );
-        failed = true;
-        close();
-      }, deadlineMinutes * 60_000);
-const stopTimers = () => {
-  clearInterval(watchdog);
-  if (renderDeadline !== null) clearTimeout(renderDeadline);
-};
+        markDeadlineHit();
+      }, Math.max(0, deadlineAt - Date.now()));
 const onSignal = (sig) => {
+  sigStopped = true;
   closing = true;
-  stopTimers();
-  for (const proc of chromeProcs) stopChrome(proc);
+  if (renderDeadline !== null) clearTimeout(renderDeadline);
+  for (const proc of chromeProcs) hardStopChrome(proc);
+  chunkStreams.abortAll();
   try {
     server.stop(true);
   } catch {}
-  releaseProfiles();
+  releaseAllProfiles();
+  gpuLock?.release();
   try {
     if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
   } catch {}
@@ -1344,21 +2375,169 @@ const onSignal = (sig) => {
 };
 process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
-process.on("exit", releaseProfiles);
+process.on("exit", releaseAllProfiles);
+vramSampler.trigger(true);
+let clearedOutputsAfterLock = false;
+const clearOutputsAfterLock = () => {
+  if (clearedOutputsAfterLock) return;
+  clearedOutputsAfterLock = true;
+  if (!opt.keep) clearPreviousStills();
+  if (textCheck && existsSync(RENDERS)) {
+    for (const f of readdirSync(RENDERS)) {
+      if (/^text_\d+\.jpg$/.test(f)) rmSync(join(RENDERS, f), { force: true });
+    }
+  }
+};
 try {
-  chrome = launch();
-  await finished;
+  const retryRes = await runWithGpuRetries({
+    maxRetries,
+    acquireLock: acquireLockOrExit,
+    isStopped: isRenderStopped,
+    minFreeVramMb,
+    getFreeVramMb: minFreeVramMb > 0 ? queryFreeVramMb : null,
+    onRetry: ({ attempt, maxRetries: limit, reason }) => {
+      const cleanReason = reason.replace(/^ERROR\s*/, "").split("\n")[0];
+      log(`⚠ ${cleanReason}: released GPU lock; retrying (${attempt}/${limit})...`);
+    },
+    runAttempt: async (lock, retryIndex, lastTransientReason) => {
+      currentRetryIndex = retryIndex;
+      gpuLock = lock;
+      clearOutputsAfterLock();
+      if (
+        retryIndex > 0 &&
+        requestedEncoder === "auto" &&
+        lastTransientReason &&
+        /CONTEXT_LOST|OUT_OF_MEMORY|GPU process|D3D11/i.test(lastTransientReason)
+      ) {
+        activeEncoder = "sw";
+        log("retry: switching video encoder to prefer-software to reduce GPU VRAM pressure");
+      }
+      while (true) {
+        if (isRenderStopped()) {
+          if (!sigStopped && isDeadlineExpired()) markDeadlineHit();
+          gpuLock = null;
+          return { transientError, fatal: true };
+        }
+        closing = false;
+        failed = false;
+        attemptCheckFailed = false;
+        transientError = null;
+        attemptGpuCrash = null;
+        recycleRequested = false;
+        doneReceived = false;
+        lastAlive = null;
+        const nextPending = pendingWorkFlags(pageConfig());
+        orderPending = nextPending.orderPending;
+        finalPopsPending = nextPending.finalPopsPending;
+        let quietSince = Date.now();
+        const finalPopsBudgetMs = Math.max(600_000, Math.ceil((ends?.picture ?? 0) * 6_000));
+        const finalPopsDeadline = quietSince + finalPopsBudgetMs;
+        const orderDeadline = quietSince + ORDER_CHECK_TIMEOUT_MS;
+        finished = new Promise((done) => {
+          finish = done;
+        });
+        const watchdog = setInterval(() => {
+          if (closing) return;
+          const nowMs = Date.now();
+          if (lastAlive !== null) quietSince = lastAlive;
+          const action = evaluateWatchdogTick({
+            nowMs,
+            finalPopsPending,
+            finalPopsDeadline,
+            finalPopsBudgetMs,
+            orderPending,
+            orderDeadline,
+            lastAlive,
+            quietSince,
+          });
+          if (!action) return;
+          if (action.kind === "fatal") {
+            console.error(action.message);
+            failed = true;
+            close();
+            return;
+          }
+          quietSince = nowMs;
+          stuck(
+            `no frame from the page for ${action.label} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
+          );
+        }, 10e3);
+        try {
+          launch();
+          await finished;
+        } finally {
+          clearInterval(watchdog);
+          const graceful =
+            !failed && !transientError && !attemptGpuCrash && !deadlineHit && !sigStopped;
+          await Promise.all(chromeProcs.map((proc) => stopChrome(proc, { graceful })));
+          chromeProcs.length = 0;
+          chunkStreams.abortAll();
+          heldAttemptProfiles.push(...activeProfiles.splice(0));
+        }
+        const postAction = decidePostAttemptAction({
+          recycleRequested,
+          failed,
+          transientError,
+          attemptGpuCrash,
+          sigStopped,
+          deadlineExpired: isDeadlineExpired(),
+        });
+        if (postAction === "abort-signal" || postAction === "abort-deadline") {
+          if (postAction === "abort-deadline") markDeadlineHit();
+          gpuLock = null;
+          return { transientError, fatal: true };
+        }
+        if (postAction === "recycle") {
+          log("recycling headless Chrome between chunks to keep GPU VRAM clean");
+          await new Promise((r) => setTimeout(r, 500));
+          if (isRenderStopped()) {
+            if (!sigStopped && isDeadlineExpired()) markDeadlineHit();
+            gpuLock = null;
+            return { transientError, fatal: true };
+          }
+          continue;
+        }
+        gpuLock = null;
+        return {
+          transientError,
+          fatal: failed || deadlineHit || sigStopped,
+        };
+      }
+    },
+  });
+  if (
+    !sigStopped &&
+    isDeadlineExpired() &&
+    (retryRes?.fatal || retryRes?.transientError || failed)
+  ) {
+    markDeadlineHit();
+  }
+  if (deadlineHit || sigStopped || retryRes?.fatal || retryRes?.transientError) {
+    failed = true;
+  }
 } finally {
   process.off("SIGINT", onSignal);
   process.off("SIGTERM", onSignal);
-  stopTimers();
-  for (const proc of chromeProcs) stopChrome(proc);
-  await Promise.all(chromeProcs.map((proc) => waitForChromeExit(proc)));
+  if (renderDeadline !== null) clearTimeout(renderDeadline);
   server.stop(true);
-  releaseProfiles();
+  chunkStreams.abortAll();
+  releaseAllProfiles();
   if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
 }
+await vramSampler.sampleNow();
 log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+const vramSnap = vramSampler.snapshot();
+const vramSummary = formatVramSummary({
+  totalMb: vramSnap.totalMb,
+  peakUsedMb: vramSnap.peakUsedMb,
+  freeMb: vramSnap.freeMb,
+  sceneMemory,
+  draft: !full,
+  W,
+  H,
+});
+if (vramSummary.line) log(vramSummary.line);
+if (vramSummary.warning) log(vramSummary.warning);
 const posterView = crop ? computeCropView(W, H, crop) : { outWidth: W, outHeight: H };
 const nextHint =
   views && stillsWritten.length > 1
@@ -1428,6 +2607,27 @@ if (!failed && vsVideo && stillsWritten.length) {
     const manifestDir = mkdtempSync(join(tmpdir(), "render-vs-"));
     const manifestPath = join(manifestDir, "jobs.json");
     let result;
+    let vsSignal = null;
+    let vsProc = null;
+    let stopVsWait = null;
+    const stopVsChild = () => {
+      const proc = vsProc;
+      if (!proc) return;
+      if (proc.exitCode !== null || proc.signalCode !== null) return;
+      if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+      else {
+        try {
+          proc.kill();
+        } catch {}
+      }
+    };
+    const onVsSignal = (sig) => {
+      if (!vsSignal) vsSignal = sig;
+      stopVsChild();
+      stopVsWait?.(sig === "SIGINT" ? 130 : 143, `interrupted by ${sig}`);
+    };
+    process.on("SIGINT", onVsSignal);
+    process.on("SIGTERM", onVsSignal);
     try {
       writeFileSync(
         manifestPath,
@@ -1442,45 +2642,65 @@ if (!failed && vsVideo && stillsWritten.length) {
           })),
         }),
       );
-      result = await new Promise((done) => {
-        const proc = spawn(process.execPath, [qcCli, "vs", "--batch", manifestPath], {
-          stdio: ["ignore", "pipe", "pipe"],
-          windowsHide: true,
-        });
-        let stdout = "";
-        let stderr = "";
-        let settled = false;
-        const finish = (status, errMsg = "") => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          done({ status, stdout, stderr: errMsg || stderr });
+      if (vsSignal) {
+        result = {
+          status: vsSignal === "SIGINT" ? 130 : 143,
+          stdout: "",
+          stderr: `interrupted by ${vsSignal}`,
         };
-        const timer = setTimeout(
-          () => {
-            if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
-            else {
-              try {
-                proc.kill();
-              } catch {}
-            }
-            finish(1, "qc vs timed out");
-          },
-          Math.max(180_000, jobs.length * 15_000),
-        );
-        proc.stdout.setEncoding("utf8");
-        proc.stderr.setEncoding("utf8");
-        proc.stdout.on("data", (d) => {
-          stdout += d;
+      } else {
+        result = await new Promise((done) => {
+          const proc = spawn(process.execPath, [qcCli, "vs", "--batch", manifestPath], {
+            stdio: ["ignore", "pipe", "pipe"],
+            windowsHide: true,
+          });
+          vsProc = proc;
+          if (proc.pid) attachChildToKillOnExit(proc.pid);
+          let stdout = "";
+          let stderr = "";
+          let settled = false;
+          const finish = (status, errMsg = "") => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            stopVsWait = null;
+            done({ status, stdout, stderr: errMsg || stderr });
+          };
+          stopVsWait = finish;
+          const timer = setTimeout(
+            () => {
+              stopVsChild();
+              finish(1, "qc vs timed out");
+            },
+            Math.max(180_000, jobs.length * 15_000),
+          );
+          proc.stdout.setEncoding("utf8");
+          proc.stderr.setEncoding("utf8");
+          proc.stdout.on("data", (d) => {
+            stdout += d;
+          });
+          proc.stderr.on("data", (d) => {
+            stderr += d;
+          });
+          proc.on("error", (err) => finish(1, err.message));
+          proc.on("close", (code) => finish(code ?? 1));
+          if (vsSignal) {
+            stopVsChild();
+            finish(vsSignal === "SIGINT" ? 130 : 143, `interrupted by ${vsSignal}`);
+          }
         });
-        proc.stderr.on("data", (d) => {
-          stderr += d;
-        });
-        proc.on("error", (err) => finish(1, err.message));
-        proc.on("close", (code) => finish(code ?? 1));
-      });
+      }
     } finally {
-      rmSync(manifestDir, { recursive: true, force: true });
+      process.off("SIGINT", onVsSignal);
+      process.off("SIGTERM", onVsSignal);
+      stopVsWait = null;
+      vsProc = null;
+      try {
+        rmSync(manifestDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {}
+    }
+    if (vsSignal) {
+      process.exit(vsSignal === "SIGINT" ? 130 : 143);
     }
     if (result.status === 0) {
       let printed = result.stdout.trimEnd();
@@ -1526,41 +2746,67 @@ if (!failed && chunks) {
   else {
     writeFileSync(
       join(CHUNKS, "list.txt"),
-      all.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n"),
+      all.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"),
     );
-    const j = spawnSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        join(CHUNKS, "list.txt"),
-        "-c",
-        "copy",
-        "-movflags",
-        "+faststart",
-        join(RENDERS, JOINED),
-      ],
-      { stdio: "inherit" },
-    );
-    const evidence = j.status === 0 ? all.map(readRenderEvidence) : [];
+    const joinedPath = join(RENDERS, JOINED);
+    const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
+    let joinedOk = false;
+    let joinErr = "";
+    try {
+      const j = spawnSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-y",
+          "-f",
+          "concat",
+          "-safe",
+          "0",
+          "-i",
+          join(CHUNKS, "list.txt"),
+          "-c",
+          "copy",
+          "-use_editlist",
+          "0",
+          "-movflags",
+          "+faststart",
+          joinedTmp,
+        ],
+        { stdio: "inherit", windowsHide: true },
+      );
+      if (j.status === 0) {
+        renameWithRetrySync(joinedTmp, joinedPath);
+        joinedOk = true;
+      } else {
+        joinErr = j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : "";
+        failed = true;
+      }
+    } catch (err) {
+      joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
+      failed = true;
+    } finally {
+      if (!joinedOk) {
+        try {
+          rmSync(joinedTmp, { force: true });
+        } catch {}
+      }
+    }
+    const evidence = joinedOk ? all.map(readRenderEvidence) : [];
     const current = new Map();
     const old = evidence.flatMap((item, i) => (currentChunk(i, current, item) ? [] : [i]));
     if (old.length)
       log(
         `⚠ ${old.length === 1 ? `chunk ${old[0]} was` : `chunks ${old.join(", ")} were`} drawn before the film's last change and joined as ${old.length === 1 ? "it was" : "they were"}: bun run render ${what} --chunks ${old.join(",")} redraws ${old.length === 1 ? "it" : "them"} (bun run render ${what} redraws every chunk not current)`,
       );
-    if (j.status === 0) {
+    if (joinedOk) {
       writeRenderEvidence(join(RENDERS, JOINED), {
         cuts: old.length ? joinedCuts(all, CHUNK) : encodedCuts,
         seenSound: old.length ? null : seenJson,
         pictureChoices,
         assetInputs: Object.assign({}, ...evidence.map((item) => item?.assetInputs)),
+        liveStudioConfig: pkg["live-studio"] ?? {},
+        chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...(old.length ? { oldChunks: old } : { samples }),
       });
       if (encodedCuts && !old.length)
@@ -1569,15 +2815,15 @@ if (!failed && chunks) {
       writeCaptions(JOINED);
     }
     log(
-      j.status !== 0
-        ? `ERROR join failed${j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : ""}`
+      !joinedOk
+        ? `ERROR join failed${joinErr}`
         : final
           ? `joined renders/${JOINED} (${W}x${H}, ${samples} sub-frames a frame)\nnext: bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`
           : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
     );
-    if (j.status !== 0) failed = true;
   }
 }
+checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(
     "next: inspect the written evidence, fix the reported findings, then rerun the failed checks",
@@ -1594,9 +2840,14 @@ await ended({
   level: failed ? "fail" : "ok",
 });
 if (opt.json && !failed) {
-  const [first, last] = cfg.clip.span;
-  console.log(
-    JSON.stringify({ path: `renders/${SPAN_FILE}`, span: [first / FPS, (last + 1) / FPS] }),
-  );
+  if (cfg.clip?.span) {
+    const [first, last] = cfg.clip.span;
+    console.log(
+      JSON.stringify({ path: `renders/${SPAN_FILE}`, span: [first / FPS, (last + 1) / FPS] }),
+    );
+  } else {
+    const probes = [...probeReports.values()];
+    console.log(JSON.stringify(probes.length === 1 ? probes[0] : { probes }));
+  }
 }
 process.exit(failed ? 1 : 0);

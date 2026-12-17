@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { createServer } from "vite";
 
 import { filmPlugin } from "../src/vite_film.mjs";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 let root, server, browser;
 const studio = resolve(import.meta.dir, "..");
@@ -79,7 +80,7 @@ beforeAll(async () => {
     ],
   });
   await server.listen();
-  browser = new Bun.WebView({ backend: { type: "chrome" } });
+  browser = await createSwiftShaderWebView();
   await browser.navigate(new URL("test.html", server.resolvedUrls.local[0]).href);
   const deadline = Date.now() + 10000;
   while (!(await browser.evaluate("typeof window.noteFrame === 'function'"))) {

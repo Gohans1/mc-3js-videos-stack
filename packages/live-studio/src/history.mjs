@@ -47,6 +47,7 @@ export const openFilmHistory = (
     afterRestore = () => {},
     changed = () => {},
     onError = console.error,
+    watchFn = watch,
   } = {},
 ) => {
   const folder = assertInsideDir(project, ".studio", "History");
@@ -327,23 +328,42 @@ export const openFilmHistory = (
       }, 1000);
       watchState.timer = handle;
     };
-    const watcher = watch(project, { recursive: true }, (_, file) => {
-      if (watchState.status !== "watching") return;
-      const name = String(file).replaceAll("\\", "/");
-      if (name.split("/").some((p) => EXCLUDED.includes(p))) return;
-      if (
-        name === "src" ||
-        name.startsWith("src/") ||
-        watched.has(name) ||
-        [...watched].some(
-          (p) => p.toLowerCase() === name.toLowerCase() && actualName(p) === actualName(name),
-        ) ||
-        [...watched].some((p) => p.startsWith(name + "/"))
-      )
-        schedule();
+    let watcher = null;
+    try {
+      watcher = watchFn(project, { recursive: true }, (_, file) => {
+        if (watchState.status !== "watching") return;
+        const name = String(file).replaceAll("\\", "/");
+        if (name.split("/").some((p) => EXCLUDED.includes(p))) return;
+        if (
+          name === "src" ||
+          name.startsWith("src/") ||
+          watched.has(name) ||
+          [...watched].some(
+            (p) => p.toLowerCase() === name.toLowerCase() && actualName(p) === actualName(name),
+          ) ||
+          [...watched].some((p) => p.startsWith(name + "/"))
+        )
+          schedule();
+      });
+    } catch {
+      return;
+    }
+    watcher.on?.("error", () => {
+      try {
+        watcher.close();
+      } catch {}
+      if (watchState.status === "watching" && watchState.watcher === watcher) {
+        if (watchState.timer !== null) clearTimeout(watchState.timer);
+        watchState.timer = null;
+        watchState.watcher = null;
+      }
     });
     if (watchState.status === "watching") watchState.watcher = watcher;
-    else watcher.close();
+    else {
+      try {
+        watcher.close();
+      } catch {}
+    }
   };
   return {
     capture,
@@ -360,7 +380,9 @@ export const openFilmHistory = (
       watchState = { status: "closed" };
       if (prev.status === "watching") {
         if (prev.timer !== null) clearTimeout(prev.timer);
-        prev.watcher?.close();
+        try {
+          prev.watcher?.close();
+        } catch {}
       }
       db.close();
     },

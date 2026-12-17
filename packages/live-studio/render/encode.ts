@@ -1,5 +1,24 @@
+import { Quality, type VideoEncodingConfig } from "mediabunny";
+
 export type HardwareAccelerationMode = "prefer-hardware" | "prefer-software";
+export type EncoderSelection = "auto" | "hw" | "sw";
 export type EncodeStage = "start" | "add" | "finalize";
+
+export const buildVideoSourceConfig = ({
+  bitrate,
+  keyFrameInterval,
+  hardwareAcceleration,
+}: {
+  bitrate: number;
+  keyFrameInterval?: number;
+  hardwareAcceleration: HardwareAccelerationMode;
+}): VideoEncodingConfig => ({
+  codec: "avc",
+  quality: new Quality({ bitrate: Math.round(bitrate), bitrateMode: "variable" }),
+  latencyMode: "quality",
+  hardwareAcceleration,
+  ...(keyFrameInterval !== undefined ? { keyFrameInterval } : {}),
+});
 
 export interface EncodeErrorContext {
   frame: number;
@@ -8,28 +27,61 @@ export interface EncodeErrorContext {
   stage: EncodeStage;
 }
 
-export interface EncodePipeline<TSample> {
+export interface EncodePipeline<TSample, TResult = ArrayBuffer> {
   start: () => Promise<void>;
   add: (sample: TSample) => Promise<void>;
-  finalize: () => Promise<ArrayBuffer>;
+  finalize: () => Promise<TResult>;
+  cancel?: () => Promise<void> | void;
 }
 
-export interface EncodeChunkOptions<TPic, TSample extends { close(): void }> {
+export interface EncodeChunkOptions<TPic, TSample extends { close(): void }, TResult = ArrayBuffer> {
   first: number;
   last: number;
   fps: number;
   bitrate: number;
   keyFrameInterval?: number;
+  encoderMode?: EncoderSelection;
   draw: (frame: number) => Promise<TPic>;
   createSample: (pic: TPic, opts: { timestamp: number; duration: number }) => TSample;
   createPipeline: (config: {
     bitrate: number;
     keyFrameInterval?: number;
     hardwareAcceleration: HardwareAccelerationMode;
-  }) => EncodePipeline<TSample>;
+  }) => EncodePipeline<TSample, TResult> | Promise<EncodePipeline<TSample, TResult>>;
   onFrameDone?: (frame: number, elapsedMs: number) => void;
   onWarn?: (message: string) => void | Promise<void>;
 }
+
+export class NonEncoderRenderError extends Error {
+  readonly isNonEncoderError = true;
+  readonly kind: string;
+
+  constructor(message: string, kind = "fatal", options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "NonEncoderRenderError";
+    this.kind = kind;
+  }
+}
+
+const NON_ENCODER_MSG_RE =
+  /CONTEXT_LOST|OUT_OF_MEMORY|POST \/stream-(?:start|write|finish|abort)|Render aborted:/i;
+
+export const isNonEncoderError = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") {
+    return typeof error === "string" && NON_ENCODER_MSG_RE.test(error);
+  }
+  const rec = error as {
+    isNonEncoderError?: unknown;
+    httpStatus?: unknown;
+    message?: unknown;
+    cause?: unknown;
+  };
+  if (rec.isNonEncoderError === true) return true;
+  if (typeof rec.httpStatus === "number" && rec.httpStatus >= 400) return true;
+  if (typeof rec.message === "string" && NON_ENCODER_MSG_RE.test(rec.message)) return true;
+  if (rec.cause && rec.cause !== error) return isNonEncoderError(rec.cause);
+  return false;
+};
 
 class EncodeStageError extends Error {
   readonly context: EncodeErrorContext;
@@ -65,73 +117,106 @@ export const formatEncodeError = (error: unknown, ctx: EncodeErrorContext): stri
   return stack ? `${summary}\n${stack}` : summary;
 };
 
-export const encodeChunkFrames = async <TPic, TSample extends { close(): void }>(
-  opts: EncodeChunkOptions<TPic, TSample>,
-): Promise<{ buffer: ArrayBuffer; hardwareAcceleration: HardwareAccelerationMode }> => {
+export const encodeChunkFrames = async <
+  TPic,
+  TSample extends { close(): void },
+  TResult = ArrayBuffer,
+>(
+  opts: EncodeChunkOptions<TPic, TSample, TResult>,
+): Promise<{
+  buffer: TResult;
+  result: TResult;
+  hardwareAcceleration: HardwareAccelerationMode;
+}> => {
   const runAttempt = async (
     hardwareAcceleration: HardwareAccelerationMode,
-  ): Promise<ArrayBuffer> => {
-    const pipeline = opts.createPipeline({
+  ): Promise<TResult> => {
+    const pipeline = await opts.createPipeline({
       bitrate: opts.bitrate,
       keyFrameInterval: opts.keyFrameInterval,
       hardwareAcceleration,
     });
+    let finalized = false;
     try {
-      await pipeline.start();
-    } catch (error) {
-      throw new EncodeStageError(error, {
-        frame: opts.first,
-        fps: opts.fps,
-        hardwareAcceleration,
-        stage: "start",
-      });
-    }
-    let mark = performance.now();
-    for (let f = opts.first; f <= opts.last; f++) {
-      const pic = await opts.draw(f);
-      const sample = opts.createSample(pic, {
-        timestamp: (f - opts.first) / opts.fps,
-        duration: 1 / opts.fps,
-      });
       try {
-        await pipeline.add(sample);
+        await pipeline.start();
       } catch (error) {
+        if (isNonEncoderError(error)) throw error;
         throw new EncodeStageError(error, {
-          frame: f,
+          frame: opts.first,
           fps: opts.fps,
           hardwareAcceleration,
-          stage: "add",
+          stage: "start",
         });
-      } finally {
-        sample.close();
       }
-      const now = performance.now();
-      opts.onFrameDone?.(f, now - mark);
-      mark = now;
-    }
-    try {
-      return await pipeline.finalize();
+      let mark = performance.now();
+      for (let f = opts.first; f <= opts.last; f++) {
+        const pic = await opts.draw(f);
+        const sample = opts.createSample(pic, {
+          timestamp: (f - opts.first) / opts.fps,
+          duration: 1 / opts.fps,
+        });
+        try {
+          await pipeline.add(sample);
+        } catch (error) {
+          if (isNonEncoderError(error)) throw error;
+          throw new EncodeStageError(error, {
+            frame: f,
+            fps: opts.fps,
+            hardwareAcceleration,
+            stage: "add",
+          });
+        } finally {
+          sample.close();
+        }
+        const now = performance.now();
+        opts.onFrameDone?.(f, now - mark);
+        mark = now;
+      }
+      try {
+        const out = await pipeline.finalize();
+        finalized = true;
+        return out;
+      } catch (error) {
+        if (isNonEncoderError(error)) throw error;
+        throw new EncodeStageError(error, {
+          frame: opts.last,
+          fps: opts.fps,
+          hardwareAcceleration,
+          stage: "finalize",
+        });
+      }
     } catch (error) {
-      throw new EncodeStageError(error, {
-        frame: opts.last,
-        fps: opts.fps,
-        hardwareAcceleration,
-        stage: "finalize",
-      });
+      if (!finalized) {
+        try {
+          await pipeline.cancel?.();
+        } catch {}
+      }
+      throw error;
     }
   };
 
+  const mode = opts.encoderMode ?? "auto";
+  if (mode === "sw") {
+    const result = await runAttempt("prefer-software");
+    return { buffer: result, result, hardwareAcceleration: "prefer-software" };
+  }
+  if (mode === "hw") {
+    const result = await runAttempt("prefer-hardware");
+    return { buffer: result, result, hardwareAcceleration: "prefer-hardware" };
+  }
+
   try {
-    const buffer = await runAttempt("prefer-hardware");
-    return { buffer, hardwareAcceleration: "prefer-hardware" };
+    const result = await runAttempt("prefer-hardware");
+    return { buffer: result, result, hardwareAcceleration: "prefer-hardware" };
   } catch (hwError) {
     if (!(hwError instanceof EncodeStageError)) throw hwError;
     await opts.onWarn?.(
       `WARN hardware video encoder failed (${hwError.message.split("\n")[0]}); retrying with prefer-software`,
     );
     try {
-      const buffer = await runAttempt("prefer-software");
-      return { buffer, hardwareAcceleration: "prefer-software" };
+      const result = await runAttempt("prefer-software");
+      return { buffer: result, result, hardwareAcceleration: "prefer-software" };
     } catch (swError) {
       if (!(swError instanceof EncodeStageError)) throw swError;
       throw new Error(

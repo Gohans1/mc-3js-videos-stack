@@ -290,11 +290,9 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
   let film = "";
   const sentinel = Buffer.from("existing-still-sentinel-bytes");
   const runPrev = (args, extra = {}) =>
-    runBun(ASSET_SCRIPT, ["preview", ...args, "--film", film], extra);
+    runBun(ASSET_SCRIPT, ["preview", ...args, "--film", film], { ...extra, env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1", ...extra.env } });
   const runLab = (entry, ...lab) =>
-    runBun(RENDER_SCRIPT, ["stills", "--entry", entry, ...lab.flatMap((x) => ["--lab", x])], {
-      cwd: film,
-    });
+    runBun(RENDER_SCRIPT, ["stills", "--entry", entry, ...lab.flatMap((x) => ["--lab", x])], { cwd: film, env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1" } });
 
   beforeAll(() => {
     film = makeTempDir("asset-preview-live-");
@@ -414,9 +412,7 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
       join(film, "lab/evil.ts"),
       `import { done, post } from "live-studio/lab";\n(async () => { await post("/still/..%2Fescaped.jpg", new Uint8Array([1, 2, 3])); await done(); })();\n`,
     );
-    const rTraversal = runBun(RENDER_SCRIPT, ["stills", "--at", "1", "--entry", "lab/evil.ts"], {
-      cwd: film,
-    });
+    const rTraversal = runBun(RENDER_SCRIPT, ["stills", "--at", "1", "--entry", "lab/evil.ts"], { cwd: film, env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1" } });
     expect(rTraversal.status).not.toBe(0);
     expect(rTraversal.stderr).toContain("invalid still path");
     expect(existsSync(escapedPath)).toBe(false);

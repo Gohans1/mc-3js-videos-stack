@@ -15,6 +15,8 @@ export interface AsyncAudioSearchResult {
 const MIN_WORKER_ITEMS = 512;
 
 let worker: Worker | null = null;
+let workerUnavailable = false;
+let workerFactory: () => Worker = () => new AudioSearchWorker();
 let corpusSeq = 0;
 let lastItemsRef: readonly LibraryItem[] | null = null;
 let lastKitRef: Readonly<Record<string, LibraryKitOverlay>> | undefined;
@@ -22,33 +24,109 @@ let lastOverlayKey = 0;
 let cachedOverlayEntries: Array<[number, LibraryKitOverlay]> = [];
 let nextReqId = 0;
 
+const availabilityListeners = new Set<() => void>();
+
 const pending = new Map<
   number,
   {
     itemsRef: readonly LibraryItem[];
     kitRef: Readonly<Record<string, LibraryKitOverlay>> | undefined;
     resolve: (result: AsyncAudioSearchResult) => void;
+    onError?: () => void;
   }
 >();
 
+const notifyAvailability = () => {
+  for (const listener of Array.from(availabilityListeners)) {
+    try {
+      listener();
+    } catch {}
+  }
+};
+
+export const isAudioSearchWorkerAvailable = (): boolean =>
+  typeof Worker !== "undefined" && !workerUnavailable;
+
+export const subscribeAudioSearchWorkerAvailability = (listener: () => void): (() => void) => {
+  availabilityListeners.add(listener);
+  return () => {
+    availabilityListeners.delete(listener);
+  };
+};
+
+const failWorker = () => {
+  const wasAvailable = !workerUnavailable;
+  workerUnavailable = true;
+  const activeWorker = worker;
+  worker = null;
+  lastItemsRef = null;
+  lastKitRef = undefined;
+  cachedOverlayEntries = [];
+  if (activeWorker) {
+    activeWorker.onmessage = null;
+    activeWorker.onerror = null;
+    activeWorker.onmessageerror = null;
+    try {
+      activeWorker.terminate();
+    } catch {}
+  }
+  const entries = Array.from(pending.values());
+  pending.clear();
+  for (const entry of entries) {
+    try {
+      entry.onError?.();
+    } catch {}
+  }
+  if (wasAvailable) notifyAvailability();
+};
+
 const getWorker = (): Worker | null => {
-  if (typeof Worker === "undefined") return null;
+  if (!isAudioSearchWorkerAvailable()) return null;
   if (worker) return worker;
-  worker = new AudioSearchWorker();
-  worker.onmessage = (ev: MessageEvent<SearchWorkerResponse>) => {
+  let created: Worker;
+  try {
+    created = workerFactory();
+  } catch {
+    failWorker();
+    return null;
+  }
+  worker = created;
+  created.onerror = (ev) => {
+    ev?.preventDefault?.();
+    if (worker === created) failWorker();
+  };
+  created.onmessageerror = () => {
+    if (worker === created) failWorker();
+  };
+  created.onmessage = (ev: MessageEvent<SearchWorkerResponse>) => {
+    if (worker !== created) return;
     const msg = ev.data;
+    if (
+      !msg ||
+      typeof msg.reqId !== "number" ||
+      !msg.indices ||
+      !msg.scores ||
+      msg.indices.length !== msg.scores.length
+    ) {
+      failWorker();
+      return;
+    }
     const entry = pending.get(msg.reqId);
     if (!entry) return;
-    pending.delete(msg.reqId);
     const items = entry.itemsRef;
     const len = msg.indices.length;
     const matched: LibraryItem[] = Array.from({ length: len });
     const scores = new Map<LibraryItem, number>();
     for (let i = 0; i < len; i++) {
-      const item = items[msg.indices[i]!]!;
+      const item = items[msg.indices[i]!];
+      if (!item) {
+        failWorker();
+        return;
+      }
       matched[i] = item;
       scores.set(item, msg.scores[i]!);
     }
+    pending.delete(msg.reqId);
     entry.resolve({
       query: msg.query,
       itemsRef: items,
@@ -58,7 +136,7 @@ const getWorker = (): Worker | null => {
       preSortedByScore: true,
     });
   };
-  return worker;
+  return created;
 };
 
 const cleanJoinedRow = (
@@ -112,19 +190,25 @@ const getItemIndexMap = (items: readonly LibraryItem[]): Map<string, number> => 
   return map;
 };
 
-const syncCorpus = (w: Worker, items: readonly LibraryItem[]): number => {
+const syncCorpus = (w: Worker, items: readonly LibraryItem[]): number | null => {
   if (lastItemsRef === items) return corpusSeq;
-  lastItemsRef = items;
-  lastKitRef = undefined;
-  cachedOverlayEntries = [];
-  corpusSeq += 1;
+  const nextCorpusSeq = corpusSeq + 1;
   const msg: SearchWorkerRequest = {
     type: "corpus",
-    corpusId: corpusSeq,
+    corpusId: nextCorpusSeq,
     packed: packCorpus(items),
     length: items.length,
   };
-  w.postMessage(msg);
+  try {
+    w.postMessage(msg);
+  } catch {
+    failWorker();
+    return null;
+  }
+  lastItemsRef = items;
+  lastKitRef = undefined;
+  cachedOverlayEntries = [];
+  corpusSeq = nextCorpusSeq;
   return corpusSeq;
 };
 
@@ -173,11 +257,13 @@ export const requestAudioSearchWorker = (
   query: string,
   kitItems: Readonly<Record<string, LibraryKitOverlay>> | undefined,
   onResult: (result: AsyncAudioSearchResult) => void,
+  onError?: () => void,
 ): (() => void) | null => {
   if (items.length <= MIN_WORKER_ITEMS) return null;
   const w = getWorker();
   if (!w) return null;
   const cId = syncCorpus(w, items);
+  if (cId === null) return null;
   const { entries, overlayKey } = syncOverlays(items, kitItems);
   const reqId = ++nextReqId;
   let cancelled = false;
@@ -186,6 +272,9 @@ export const requestAudioSearchWorker = (
     kitRef: kitItems,
     resolve: (res) => {
       if (!cancelled) onResult(res);
+    },
+    onError: () => {
+      if (!cancelled) onError?.();
     },
   });
   const msg: SearchWorkerRequest = {
@@ -196,9 +285,40 @@ export const requestAudioSearchWorker = (
     overlayEntries: entries,
     overlayKey,
   };
-  w.postMessage(msg);
+  try {
+    w.postMessage(msg);
+  } catch {
+    pending.delete(reqId);
+    failWorker();
+    return null;
+  }
   return () => {
     cancelled = true;
     pending.delete(reqId);
   };
 };
+
+export const resetAudioSearchWorkerForTests = (factory?: () => Worker): void => {
+  const activeWorker = worker;
+  worker = null;
+  workerUnavailable = false;
+  workerFactory = factory ?? (() => new AudioSearchWorker());
+  corpusSeq = 0;
+  lastItemsRef = null;
+  lastKitRef = undefined;
+  lastOverlayKey = 0;
+  cachedOverlayEntries = [];
+  nextReqId = 0;
+  pending.clear();
+  if (activeWorker) {
+    activeWorker.onmessage = null;
+    activeWorker.onerror = null;
+    activeWorker.onmessageerror = null;
+    try {
+      activeWorker.terminate();
+    } catch {}
+  }
+  notifyAvailability();
+};
+
+export const pendingAudioSearchCountForTests = (): number => pending.size;

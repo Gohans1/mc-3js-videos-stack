@@ -8,6 +8,7 @@ import { SHAKES } from "film-stage/camera";
 import { LOOK_IDS } from "film-stage/looks";
 import {
   bridgeSeamlessGaps,
+  DEFAULT_TEXT_PRESET,
   FONTS as TITLE_FONTS,
   KINDS as TITLE_KINDS,
   resolveTextItem,
@@ -59,7 +60,7 @@ import {
 } from "./src/contract.ts";
 import { parseFileJson } from "./src/file-json.ts";
 import { contractFiles, heardLength, transitionCutSeconds } from "./src/film.mjs";
-import { lookdevWarnings } from "./src/lookdev-guard.mjs";
+import { lookdevWarnings, staleLookdevWarning } from "./src/lookdev-guard.mjs";
 import { MOUTH_MAP, mouthFaults } from "./src/mouth-map.mjs";
 import { ownToolsWarning } from "./src/own-tools.mjs";
 import { placedRelOf } from "./src/placed-lane.mjs";
@@ -75,6 +76,7 @@ import { assertInsideDir } from "./src/voice-map.mjs";
 const HELP = `Checks the film's data the way the studio does, without opening it: run it after editing any file in src/timeline,
 src/edit.json, pack/picks.json or package.json "live-studio". Run inside the film.
   bun run check           the problems, each under the file it is in, or "ok"
+  bun run check --quiet   suppress advisory warnings and hints (keep blocking problems and exit code)
   bun run check --json    {"ok": bool, "problems": [{"where": file, "issue": text}], "warnings": [text], "coverage"?: {...}}
 Checks every timeline file against its schema (src/contract.ts, the studio's own), placed objects (placed.json: gohans/minecraft/mob IDs,
 mob clips) and pack/picks.json entries against the local vault when present, that every other .json in src/ parses,
@@ -89,16 +91,19 @@ Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 
 const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting"]);
-const badCheckArg = process.argv
-  .slice(2)
-  .find((a) => !a.startsWith("-") && RENDER_CHECKS.has(a.split(":")[0]));
+const rawArgv = process.argv.slice(2);
+const badCheckArg = rawArgv.find(
+  (a, i) => !a.startsWith("-") && rawArgv[i - 1] !== "--film" && RENDER_CHECKS.has(a.split(":")[0]),
+);
 if (badCheckArg) {
   console.error(
     `bun run check validates offline timeline JSON and assets; "${badCheckArg}" runs on rendered frames: bun run render stills --check ${badCheckArg}`,
   );
   process.exit(2);
 }
-const json = cliArgs(HELP, ["--json"], 0).includes("--json");
+const parsedArgs = cliArgs(HELP, ["--json", "--quiet", "-q"], 0);
+const json = parsedArgs.includes("--json");
+const quiet = parsedArgs.includes("--quiet") || parsedArgs.includes("-q");
 envTypos(["LIVE_PROJECT"]);
 const PROJECT = needFilm(process.env.LIVE_PROJECT);
 // Bun's JSON errors carry no place; python's json says the line and column (python is the mix's own already)
@@ -106,7 +111,7 @@ const jsonPlace = (rel) => {
   const r = spawnSync(
     "python",
     ["-c", "import json,sys;json.load(open(sys.argv[1],encoding='utf-8-sig'))", join(PROJECT, rel)],
-    { encoding: "utf8" },
+    { encoding: "utf8", windowsHide: true },
   );
   return /(line \d+ column \d+)/.exec(r.stderr ?? "")?.[1];
 };
@@ -122,7 +127,7 @@ const stop = (issue) => {
 const pkgFile = join(PROJECT, "package.json");
 if (!existsSync(pkgFile))
   stop(
-    "✖ missing: it names the film's timeline files. git restore package.json, or bun run new-film",
+    "✖ missing: it names the film's timeline files. Check bun run film recover list / bun run history, or bun run new-film",
   );
 let conf;
 try {
@@ -133,7 +138,7 @@ try {
 }
 if (!conf || typeof conf !== "object" || Array.isArray(conf))
   stop(
-    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. git restore package.json, or compare with ${join(TEMPLATES, "film/package.json").replaceAll("\\", "/")} (Minecraft) or ${join(TEMPLATES, "real-film/package.json").replaceAll("\\", "/")} (photoreal)`,
+    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. Check bun run film recover list / bun run history, or compare with ${join(TEMPLATES, "film/package.json").replaceAll("\\", "/")} (Minecraft) or ${join(TEMPLATES, "real-film/package.json").replaceAll("\\", "/")} (photoreal)`,
   );
 const confFaults = schemaProblems(StudioConfig, conf, "package.json");
 if (confFaults.length) stop(confFaults.map((p) => p.split("\n").slice(1).join("\n")).join("\n"));
@@ -210,7 +215,7 @@ for (const file of readdirSync(join(PROJECT, "src"), { recursive: true, withFile
     const by = relative(PROJECT, join(file.parentPath, file.name)).replaceAll("\\", "/");
     found.push({
       where: rel,
-      issue: `✖ missing: ${by} imports it, so the film does not build. Deleted or moved? git restore ${rel}, or write it anew`,
+      issue: `✖ missing: ${by} imports it, so the film does not build. Deleted or moved? Restore via bun run film recover list / bun run history, or write it anew`,
     });
   }
 }
@@ -222,7 +227,7 @@ if (
 )
   found.push({
     where: conf.timingTimeline,
-    issue: `✖ missing: package.json "live-studio" names timingTimeline here (Vite and mix.py open it). Deleted or moved? git restore ${conf.timingTimeline}, write {}, or remove timingTimeline from package.json`,
+    issue: `✖ missing: package.json "live-studio" names timingTimeline here (Vite and mix.py open it). Deleted or moved? Restore via bun run film recover list / bun run history, write {}, or remove timingTimeline from package.json`,
   });
 if (
   conf.soundTimeline &&
@@ -231,7 +236,7 @@ if (
 )
   found.push({
     where: "src/edit.json",
-    issue: `✖ missing: package.json "live-studio" names soundTimeline, and mix.py reads src/edit.json. Deleted or moved? git restore src/edit.json, or write it anew`,
+    issue: `✖ missing: package.json "live-studio" names soundTimeline, and mix.py reads src/edit.json. Deleted or moved? Restore via bun run film recover list / bun run history, or write it anew`,
   });
 
 for (const p of found) {
@@ -492,6 +497,20 @@ if (Array.isArray(camRead)) {
   );
   camRead.forEach((key, i) => {
     if (!key || typeof key !== "object") return;
+    const prev = i > 0 ? camRead[i - 1] : null;
+    if (
+      prev &&
+      typeof prev === "object" &&
+      Number.isFinite(key.t) &&
+      Number.isFinite(prev.t) &&
+      key.t === prev.t &&
+      (!key.cut || prev.cut)
+    ) {
+      found.push({
+        where: conf.camTimeline,
+        issue: `✖ [${i}] duplicates previous key's t (${key.t}s)${key.cut ? " on consecutive cuts" : " without a cut"}: two keys at the same t cause zero-length spans and NaN camera matrices (shift t by e.g. 0.001s${key.cut ? "" : ' or set "cut": true'})`,
+      });
+    }
     if (key.mm !== undefined && key.fov !== undefined)
       warnings.push(
         `⚠ ${conf.camTimeline} [${i}]: sets both "mm" (${key.mm}) and "fov" (${key.fov}); "mm" takes precedence — drop one so there is only one truth`,
@@ -695,9 +714,9 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
     warnings.push(
       `⚠ lufs ${lanes.lufs} (${conf.soundTimeline}): YouTube plays every video at -14 LUFS, ${lanes.lufs > -12 ? "turning a louder one down, so the loudness bought with limiting is lost" : "never turning a quieter one up"}; -14 unless the film means it`,
     );
-  if (typeof lanes.drive === "number" && lanes.drive > 12)
+  if (typeof lanes.drive === "number" && lanes.drive > 6)
     warnings.push(
-      `⚠ drive +${lanes.drive} dB (${conf.soundTimeline}): the mix's push into its limiter; over +12 every hit is flattened into the bed; the films use 0-12`,
+      `⚠ drive +${lanes.drive} dB (${conf.soundTimeline}): the mix's push into its limiter; over +6 every hit is flattened into the bed; keep drive 0-6`,
     );
   if (lanes.voiceGain && (lanes.narration || lanes.voice === false))
     warnings.push(
@@ -831,13 +850,17 @@ if (Array.isArray(textRead?.items)) {
     );
   };
   warnUnknownFont("defaults.font", textRead.defaults?.font);
+  const NON_SUBTITLE_TEXT_KINDS = new Set(["counter", "graphic"]);
   const resolvedItems = textRead.items.map((rawIt) => resolveTextItem(rawIt, textRead));
   textRead.items.forEach((rawIt, i) => {
     if (rawIt?.preset !== null)
       checkPreset(conf.textTimeline, `items[${i}].preset`, rawIt?.preset, TEXT_PRESET_IDS, "text");
     const it = resolvedItems[i];
     warnUnknownFont(`items[${i}].font`, it?.font);
-    const to = typeof it?.kind === "string" && nearName(it.kind, TITLE_KINDS);
+    const to =
+      typeof it?.kind === "string" &&
+      !NON_SUBTITLE_TEXT_KINDS.has(it.kind) &&
+      nearName(it.kind, TITLE_KINDS);
     if (to)
       warnings.push(
         `⚠ ${conf.textTimeline} items[${i}].kind "${it.kind}": no built-in has that name; did you mean "${to}"? (left as it is it draws a box outline, unless the film defines its own)`,
@@ -928,7 +951,7 @@ if (Array.isArray(textRead?.items)) {
           continue;
         }
         const presetHint =
-          textRead.preset === "zack-d-films" ? "" : ' or set "preset": "zack-d-films"';
+          textRead.preset === DEFAULT_TEXT_PRESET ? "" : ` or set "preset": "${DEFAULT_TEXT_PRESET}"`;
         said.push(
           `⚠ ${conf.textTimeline} items[${p.i}] "${p.name}" and items[${q.i}] "${q.name}" have a ${gap.toFixed(3)} s blank gap at ${p.to.toFixed(2)}-${q.from.toFixed(2)}${heard ? " heard" : ""}: captions blink off for ~1 frame; set items[${p.i}].to = items[${q.i}].from (half-open [from, to))${presetHint}`,
         );
@@ -961,7 +984,7 @@ if (Array.isArray(textRead?.items)) {
   if (lines.length) {
     warnings.push(...lines);
     hints.push(
-      `  decor not meant to be read takes "read": false; where each sits and how it reads over the picture: bun run render stills --check text`,
+      `  decor or rapid counters not meant to be read take "read": false (or "kind": "counter" | "graphic"); where each sits and how it reads over the picture: bun run render stills --check text`,
     );
   }
 }
@@ -1383,7 +1406,8 @@ const reached = (line) => {
 const lacking =
   filmScripts && typeof filmScripts === "object"
     ? Object.entries(templateScripts).filter(
-        ([name, line]) => !(name in filmScripts) && reached(line),
+        ([name, line]) =>
+          !(name in filmScripts) && !/wrong-place\.mjs\b/.test(String(line)) && reached(line),
       )
     : [];
 if (lacking.length)
@@ -1396,21 +1420,29 @@ if (unstudied) warnings.push(unstudied);
 const toolsWarning = ownToolsWarning(PROJECT);
 if (toolsWarning) warnings.push(toolsWarning);
 warnings.push(...lookdevWarnings(PROJECT, conf));
+const staleLookdev = staleLookdevWarning(PROJECT);
+if (staleLookdev) warnings.push(staleLookdev);
 warnings.push(...lightingWarnings(PROJECT, conf));
 
 const problems = [...Map.groupBy(found, (p) => p.where)].map(([where, ps]) => ({
   where,
   issue: ps.map((p) => p.issue).join("\n"),
 }));
-const shownWarnings = [...warnings, ...hints];
-if (coverage && !json) console.log(formatCoverage(coverage));
+const shownWarnings = quiet ? [] : [...warnings, ...hints];
+const studioHint = conf.template === "real-film" ? "bun run studio:lite --detach" : "bun run studio";
+if (coverage && !json && !quiet) console.log(formatCoverage(coverage));
 if (json)
   console.log(
-    JSON.stringify({ ok: !problems.length, problems, warnings, ...(coverage && { coverage }) }),
+    JSON.stringify({
+      ok: !problems.length,
+      problems,
+      warnings: quiet ? [] : warnings,
+      ...(coverage && !quiet && { coverage }),
+    }),
   );
 else if (!problems.length)
   console.log(
-    `${shownWarnings.length ? `${shownWarnings.join("\n")}\n` : ""}ok: the film's data is what the studio expects\nnext: look at it: bun run render stills --at <seconds>, or bun run studio`,
+    `${shownWarnings.length ? `${shownWarnings.join("\n")}\n` : ""}ok: the film's data is what the studio expects\nnext: look at it: bun run render stills --at <seconds>, or ${studioHint}`,
   );
 else {
   const files = new Set(problems.map((p) => p.where.split(" ")[0]));

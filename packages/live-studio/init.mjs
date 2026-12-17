@@ -46,12 +46,14 @@ const HELP = `Connect a new or existing project to this Studio; preserve its cus
 In this monorepo, use bun run new-film <name> instead: it also links the vault and builds picks.
 Workspace dependencies stay workspace:*; standalone projects register this Studio with bun link.
 Installs dependencies (network, up to 5 minutes). On failure, fix the error and rerun this command.
-next: cd PROJECT and run bun run studio`;
+next: cd PROJECT and run bun run studio:lite --detach`;
 const args = cliArgs(HELP, ["--dry-run", "--dry"], 1);
 const dry = args.includes("--dry") || args.includes("--dry-run");
 const target = args.find((a) => !a.startsWith("--"));
 if (!target) {
-  console.error("PROJECT is required: bun packages/live-studio/init.mjs PROJECT [--dry-run]");
+  console.error(
+    "PROJECT is required: bun packages/live-studio/init.mjs PROJECT [--dry-run]",
+  );
   process.exit(2);
 }
 const PROJECT = resolve(target);
@@ -68,7 +70,12 @@ const write = (file, text) => {
   }
 };
 const run = (args, cwd) => {
-  const r = spawnSync("bun", args, { cwd, stdio: "inherit", windowsHide: true, timeout: 300_000 });
+  const r = spawnSync("bun", args, {
+    cwd,
+    stdio: "inherit",
+    windowsHide: true,
+    timeout: 300_000,
+  });
   if (r.error || r.status !== 0) {
     console.error(
       `bun ${args.join(" ")} failed${r.error ? `: ${r.error.message}` : ""}. Files are kept; fix the error and retry.\nnext: bun ${JSON.stringify(join(HERE, "init.mjs"))} ${JSON.stringify(PROJECT)}`,
@@ -80,7 +87,12 @@ const run = (args, cwd) => {
 const pkgFile = inProject("package.json");
 const pkg = existsSync(pkgFile)
   ? jsonFile(pkgFile, PROJECT)
-  : { name: "film", private: true, type: "module", dependencies: { three: "0.187.0" } };
+  : {
+      name: "film",
+      private: true,
+      type: "module",
+      dependencies: { three: "0.187.0" },
+    };
 
 for (const f of STARTER) {
   if (existsSync(inProject(f))) continue;
@@ -105,8 +117,10 @@ const spec = pkg.dependencies?.["live-studio"]?.startsWith("workspace:")
   : "link:live-studio";
 pkg.dependencies = { ...pkg.dependencies, "live-studio": spec };
 const SCRIPTS = {
+  film: "bun node_modules/live-studio/film.mjs",
   history: "bun node_modules/live-studio/history.mjs",
   collab: "bun node_modules/live-studio/collab.mjs",
+  skills: "bun node_modules/live-studio/skills.mjs",
   studio: "bun node_modules/live-studio/src/live.mjs",
   "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
   notes: "bun node_modules/live-studio/notes.mjs",
@@ -117,34 +131,50 @@ const SCRIPTS = {
   sweep: "bun node_modules/live-studio/sweep.mjs",
   check: "bun node_modules/live-studio/check.mjs",
   help: "bun node_modules/live-studio/help.mjs",
+  typecheck: "bun check --no-script -p .",
   ...Object.fromEntries(
     [
       "new-film",
       "link",
+      "setup",
+      "setup:check",
+      "setup:chrome",
+      "setup:optics",
       "setup:vault",
       "setup:sound",
       "setup:mc-sound",
-      "fetch:sfx",
-      "fetch:sound-raw",
-      "setup",
+      "setup:voices",
+      "setup:real",
       "pack:vault",
       "pack:sound",
-      "assets:semantic",
+      "fetch:sfx",
+      "fetch:sound-raw",
+      "fetch:openfilm",
+      "script-desk",
+      "camera-lab",
+      "camera-lab:build",
+      "voice:mobile",
       "eval:find",
       "eval:lessons",
       "eval:load",
       "eval:shelf",
       "test",
+      "test:parallel",
+      "ci",
+      "comments",
+      "test:guard",
+      "doctor",
       "verify",
       "lint",
-      "typecheck",
     ].map((c) => [c, `bun node_modules/live-studio/wrong-place.mjs ${c}`]),
   ),
 };
 const old = { studio: /^node src\/live\.mjs/, notes: /notes_report\.py/ };
 pkg.scripts = {
   ...SCRIPTS,
-  ...Object.fromEntries(Object.entries(pkg.scripts ?? {}).filter(([k, v]) => !old[k]?.test(v))),
+  ...Object.fromEntries(
+    Object.entries(pkg.scripts ?? {}).filter(([k, v]) => !old[k]?.test(v)),
+  ),
 };
 say("linked", `live-studio -> ${spec}`);
 write("package.json", JSON.stringify(pkg, null, 2) + "\n");
@@ -152,4 +182,8 @@ if (!dry) {
   if (spec === "link:live-studio") run(["link"], HERE);
   run(["install"], PROJECT);
 }
-console.log(dry ? "nothing changed" : `next: cd ${JSON.stringify(PROJECT)} and run bun run studio`);
+console.log(
+  dry
+    ? "nothing changed"
+    : `next: cd ${JSON.stringify(PROJECT)} and run bun run studio:lite --detach`,
+);

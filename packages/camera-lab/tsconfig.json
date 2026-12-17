@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "types": ["bun", "vite/client"]
+  },
+  "include": ["*.ts", "src", "scripts"]
+}

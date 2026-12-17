@@ -57,8 +57,12 @@ export const addRefs = async (files: Iterable<File>) => {
   for (const f of pictures.slice(0, Math.max(0, room))) {
     try {
       const bmp = await createImageBitmap(f);
-      const src = toJpeg(bmp, bmp.width, bmp.height);
-      bmp.close();
+      let src: string;
+      try {
+        src = toJpeg(bmp, bmp.width, bmp.height);
+      } finally {
+        bmp.close();
+      }
       made.push({ id: crypto.randomUUID(), src, strokes: [], url: src });
     } catch {
       say(`Couldn’t read ${f.name || "that picture"}. Try another image.`);

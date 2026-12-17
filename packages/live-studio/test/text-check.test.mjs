@@ -121,8 +121,8 @@ test("thin dark strokes stay readable over white sky when strokePx tightens halo
     ).faults,
     [],
   );
-  assert.equal(pxOf({ kind: "text", preset: "zack-d-films", from: 0, to: 1, text: "hi" }), 75);
-  assert.equal(isRead({ preset: "zack-d-films", from: 0, to: 1, text: "hi" }, undefined), true);
+  assert.equal(pxOf({ kind: "text", preset: "default", from: 0, to: 1, text: "hi" }), 75);
+  assert.equal(isRead({ preset: "default", from: 0, to: 1, text: "hi" }, undefined), true);
 });
 
 test("a caption cut to the spoken words is not held to the reading pace, a hand-written line still is", () => {

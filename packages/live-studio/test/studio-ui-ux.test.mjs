@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { createServer } from "vite";
-
 import { filmPlugin } from "../src/vite_film.mjs";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const STUDIO = resolve(import.meta.dir, "..");
 
@@ -249,7 +249,7 @@ beforeAll(async () => {
     server: { host: "127.0.0.1", port: 0, hmr: false, fs: { strict: false } },
   });
   await vite.listen();
-  page = new Bun.WebView({ width: 1280, height: 800, backend: { type: "chrome" } });
+  page = await createSwiftShaderWebView({ width: 1280, height: 800 });
   await page.navigate(vite.resolvedUrls.local[0]);
   await waitUntil("window.__UX_TEST__");
 }, 60000);
@@ -378,7 +378,7 @@ test("output-clock optics survive Split/Merge (including exact Freeze boundary) 
       const times = [1, 3, 6, 7, 8, 10, 12.9];
       const before = u.sampleOptics(times);
       u.seekExact(7);
-      u.splitShot();
+      await u.splitShot();
       if (u.shotsData().length !== 2) throw new Error("Split failed: " + u.get().status);
       const after = u.sampleOptics(times);
       u.removeKey(u.get().camKey);
@@ -398,7 +398,7 @@ test("output-clock optics survive Split/Merge (including exact Freeze boundary) 
       u.refreshProjection({ freezes: [{ at: 2, duration: 3 }] });
       const bProbes = [0.5, 1.5, 2, 3.5, 6, 9], frBefore = u.sampleOptics(bProbes);
       u.seekExact(2);
-      u.splitShot();
+      await u.splitShot();
       return { before, after, merged, track, last, afterDelete, frShots: u.shotsData().map((r) => r.t), frOut: u.shotTimes(), frBefore, frAfter: u.sampleOptics(bProbes) };
     } finally {
       u.S.tools.cameraSample = priorSample; u.set({ timing: false, shotPick: null }); u.refreshProjection({});
@@ -602,7 +602,7 @@ test("camera Add, Split/Merge/retime, and keyframe selection handle freeze, cuts
       await u.loadShots();
       await u.setCamData([{ t: 0, p: [0, 2, 6], l: [0, 1, 0], fstop: 2, roll: 0.1 }, { t: 2, p: [10, 2, 6], l: [0, 1, 0], fstop: 8, roll: 0.5, motion: "linear", ease: "smooth" }], 0);
       u.S.tools.cameraSample = () => ({ p: [5, 2, 6], l: [0, 1, 0], fov: 50 });
-      u.seekExact(1); u.addKeyHere();
+      u.seekExact(1); await u.addKeyHere();
       const addWarn = { keys: u.camKeys().map((k) => k.t), ease: u.camKeys().at(-1).ease, advised: u.get().status.includes("Check the camera motion") };
       u.undo();
 
@@ -1082,7 +1082,7 @@ test("Final quality failure/cancel, replacement mix abort, export camera hold, l
       const before = [3, 4.5 / 1.1, 6 / 1.1 + 0.1].map(sample);
       const origKeys = JSON.stringify(u.sourceCamKeys());
       u.seekExact(3);
-      u.splitShot();
+      await u.splitShot();
       u.setShotSpeed(0, { rate: 2 });
       const shots = u.shotsData();
       const out = {

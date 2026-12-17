@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 export const FLOOR_DB = -120;
 export const DEFAULT_XFADE_S = 0.02;
@@ -169,17 +169,28 @@ export const readWavPcm = (filePath) => {
   };
 };
 
-const isWavFile = (filePath) => {
-  if (!existsSync(filePath)) return false;
+export const isWavFile = (
+  filePath,
+  { open = openSync, read = readSync, close = closeSync } = {},
+) => {
+  let fd;
   try {
-    const head = readFileSync(filePath).subarray(0, 12);
+    fd = open(filePath, "r");
+    const head = Buffer.allocUnsafe(12);
+    const bytesRead = read(fd, head, 0, 12, 0);
     return (
-      head.length >= 12 &&
+      bytesRead === 12 &&
       head.toString("ascii", 0, 4) === "RIFF" &&
       head.toString("ascii", 8, 12) === "WAVE"
     );
   } catch {
     return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        close(fd);
+      } catch {}
+    }
   }
 };
 

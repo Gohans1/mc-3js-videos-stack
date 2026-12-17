@@ -1,5 +1,22 @@
 export type Ratio = "16:9" | "9:16";
+export type RenderRes = 1080 | 1440 | 2160;
+export type RenderFps = 30 | 60;
 export const RATIOS: readonly Ratio[] = ["16:9", "9:16"];
+export const FINAL_LONG_SIDES: Record<RenderRes, number> = { 1080: 1920, 1440: 2560, 2160: 3840 };
+export const FINAL_BITRATES: Record<RenderRes, Record<RenderFps, number>> = {
+  1080: { 30: 16e6, 60: 24e6 },
+  1440: { 30: 32e6, 60: 48e6 },
+  2160: { 30: 60e6, 60: 90e6 },
+};
+export const DRAFT_BITRATES: Record<RenderFps, number> = { 30: 4e6, 60: 6e6 };
+export const isRenderRes = (res: string): boolean => Object.hasOwn(FINAL_LONG_SIDES, res);
+export const resolveRenderRes = (optRes?: string, configRes?: number): string =>
+  optRes ?? String(configRes ?? 1440);
+export const renderBitrateOf = (
+  final: boolean,
+  res: RenderRes | string,
+  fps: RenderFps,
+): number => (final ? FINAL_BITRATES[Number(res) as RenderRes][fps] : DRAFT_BITRATES[fps]);
 export const ratioOf = (pkg: any): Ratio => pkg?.["live-studio"]?.ratio ?? "16:9";
 export const frameCountOf = (duration: number, fps: number) =>
   Math.max(1, Math.floor(duration * fps + 1e-6));

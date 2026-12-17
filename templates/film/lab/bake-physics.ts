@@ -1,6 +1,6 @@
-import RAPIER from "@dimforge/rapier3d-compat";
+import { initRapier } from "film-physics/bake";
 
-await RAPIER.init();
+const RAPIER = await initRapier();
 const hz = 60;
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 world.timestep = 1 / hz;

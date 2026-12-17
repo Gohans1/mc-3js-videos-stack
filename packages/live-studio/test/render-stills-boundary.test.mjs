@@ -58,7 +58,7 @@ export function buildScene(canvas, W, H) {
       cwd: dir,
       encoding: "utf8",
       timeout: 60_000,
-      env: { ...process.env, LIVE_PROJECT: dir },
+      env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1", LIVE_PROJECT: dir },
     });
   return { dir, render };
 };
@@ -74,9 +74,13 @@ test(
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);
     assert.ok(existsSync(join(film.dir, "renders/still_1.39s.jpg")));
 
-    const past = film.render("stills", ["--at", "1.4"]);
+    const clamped = film.render("stills", ["--at", "1.4"]);
+    assert.equal(clamped.status, 0, clamped.stdout + clamped.stderr);
+    assert.ok(existsSync(join(film.dir, "renders/still_1.395s.jpg")));
+
+    const past = film.render("stills", ["--at", "1.46"]);
     assert.equal(past.status, 2, past.stdout + past.stderr);
-    assert.match(past.stderr, /--at 1\.4 is past the film's end/);
+    assert.match(past.stderr, /--at 1\.46 is past the film's end/);
 
     const clip = film.render("clip");
     assert.equal(clip.status, 0, clip.stdout + clip.stderr);

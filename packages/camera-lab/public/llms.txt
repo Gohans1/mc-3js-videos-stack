@@ -1,0 +1,29 @@
+# Camera Lab
+
+Interactive 3D cinematography camera simulator (`packages/camera-lab`).
+
+## Static Manifests
+
+- `/presets.json` - Complete JSON catalog of all 6 categories, 50 presets, parameter definitions, and 5-zone soundstage coordinates.
+- `/dances.json` - Complete JSON manifest of all 17 pre-baked 52-bone Mixamo dance clips (16 Fortnite emotes plus `dance-outro`, the `real-actor/dance-outro` happy ending), tiers (`S`, `A`, `B`), BPM, duration, signature moves, and license credits.
+- `/assets.json` - Complete JSON manifest of film-props assets: `scale: "set"` (a whole place from `film-props/sets/<place>`) or `scale: "prop"` (one object from `film-props/<theme>`), with `category`, `subpath`, `factory`, `includedItemIds`.
+
+## Categories & Presets (50 total)
+
+- `angle` (Angles, 8): `top-down`, `high-angle`, `eye-level`, `low-angle`, `ground-level`, `ots`, `pov`, `dutch`
+- `size` (Sizes, 8): `ews`, `ws`, `fs`, `ms`, `mcu`, `cu`, `ecu`, `two-shot`
+- `framing` (Framing, 8): `locked-off`, `centered`, `rule-of-thirds`, `tilt`, `pan`, `lock-on`, `horizon-lock`, `roll-bank`
+- `motion` (Motion, 10): `dolly-in`, `truck`, `pedestal`, `crane`, `follow`, `orbit`, `fly-through`, `one-take`, `gimbal`, `handheld`
+- `speed` (Speeds, 8): `linear`, `slow-drift`, `ease-in-out`, `speed-ramp`, `match-speed`, `hard-cut`, `whip-pan`, `match-cut`
+- `lens` (Lenses, 8): `wide-fov`, `normal-fov`, `telephoto-fov`, `optical-zoom`, `dolly-zoom`, `shallow-dof`, `deep-focus`, `rack-focus`
+
+## URL Hash Deep-Links
+
+- Camera: `#shot=<presetId>&t=<0..1>&view=<cam|split|director>&ab=<presetBId>&fov=<deg>&dist=<m>&h=<m>&roll=<deg>&speed=<x>&focus=<m>&fstop=<f>&shake=<x>&range=<x>&guides=<csv>&loop=<0|1>&sky=<morning|dawn|noon|golden|sunset|twilight|night|studio>&az=<0..360>&el=<-10..88>&exp=<0.5..2.0>`
+- Dances: `#domain=dances&dance=<id>&t=<0..1>&angle=<front|three-quarter|side|full>&rate=<x>&loop=<0|1>&sky=<preset>&az=<deg>&el=<deg>&exp=<ev>`
+- Assets: `#domain=assets&asset=<id>&angle=<three-quarter|front|side|top>&cutaway=<0|1>&sky=<preset>&az=<deg>&el=<deg>&exp=<ev>`
+
+## Programmatic Bridges
+
+- `window.__cameraLab`: `{ listPresets, listSkyPresets, listDances, listAssets, getState, setDomain, setShot, setDance, setDanceAngle, setAsset, setAssetAngle, setAssetCutaway, resetStageView, setParam, seek, setPlaying, setLoop, setViewMode, setCompare, setGuides, setTheme, setSkyState, setSkyPreset, setSunAzimuth, setSunElevation, setExposure, resetSky, tapFocus, getTelemetry, getDirectorPrompt, getStructuredSpec, captureDataUrl, captureFrame, agent }`
+- WebMCP (`document.modelContext`): `list_camera_presets`, `set_camera_shot`, `get_camera_state`, `capture_camera_frame`, `set_showcase_domain`, `list_dances`, `set_dance`, `list_assets`, `set_asset`, `list_sky_presets`, `set_sky`

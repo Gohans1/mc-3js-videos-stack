@@ -1,13 +1,53 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 
-export const studioPort = (project) => {
+const canonicalPath = (p) => {
   try {
-    return JSON.parse(readFileSync(join(project, "renders/live/studio.json"), "utf8")).port;
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
+
+const sameProjectPath = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const ra = canonicalPath(a);
+  const rb = canonicalPath(b);
+  return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+};
+
+const isPidAlive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+};
+
+const readValidStudioInfo = (project, relFile) => {
+  try {
+    const info = JSON.parse(readFileSync(join(project, relFile), "utf8"));
+    if (!info || typeof info !== "object" || Array.isArray(info)) return null;
+    const port = Number(info.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    if (Number.isInteger(info.pid) && !isPidAlive(info.pid)) return null;
+    if (typeof info.project === "string" && info.project && !sameProjectPath(info.project, project))
+      return null;
+    return { ...info, port };
   } catch {
     return null;
   }
 };
+
+export const studioInfo = (project) =>
+  readValidStudioInfo(project, "renders/live/studio.json") ??
+  readValidStudioInfo(project, "renders/live/studio-lite.json");
+
+export const studioPort = (project) => studioInfo(project)?.port ?? null;
+
+export const isSameProjectPath = sameProjectPath;
 
 const WAIT_MS = 2000;
 const cut = (s, n) => {

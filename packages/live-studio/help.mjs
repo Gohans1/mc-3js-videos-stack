@@ -23,8 +23,12 @@ const GROUPS = [
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
+      "camera-lab":
+        "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
+      "script-desk":
+        "build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
       beats:
-        "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime, show; script prints the narration to paste into a voice generator)",
+        "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
       collab:
         "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
@@ -39,9 +43,16 @@ const GROUPS = [
       asset:
         "pick/unpick pack blocks & items, preview 3D models beside Steve, place/edit 2D lanes & placed objects, or copy Global props to src/props/",
       "real-asset":
-        "photoreal assets: search/info/get Poly Haven models, HDRIs, textures, ambientCG materials/decals, CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334) into assets/public with SOURCES.json; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
+        "photoreal assets: search/info/get (--kind aliases --type) Poly Haven models, HDRIs, textures, ambientCG materials/decals (pack-surface normalizes ambientCG maps), CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334 via login fab|mixamo) into assets/public with SOURCES.json; compress <in.glb> shrinks textures+meshopt/ktx2; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real, or vault/external when E: is absent), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
       "real-cast":
-        "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list shows them all, --setup installs MPFB and its packs",
+        "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list, --assets/--wardrobe (clothes|hair|skins|eyebrows|teeth|all), --look, --all, --texture, --setup",
+      baku: "optional headless Blender 5.3 (ba) bridge: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
+      "tools:trees":
+        "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB (scripts/tools/bake-trees.ts)",
+      "tools:map":
+        "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py)",
+      "tools:physics":
+        "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON (scripts/tools/bake-physics.ts)",
       shader:
         "query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
     },
@@ -61,7 +72,8 @@ const GROUPS = [
         "cut the pauses between a take's words to 0.05 s without changing speed or pitch; writes the new take and its word timings",
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
-      "voice:assemble": "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
+      "voice:assemble":
+        "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
       "voice:cues":
         "heard narration times and gaps (--json for words); --text-from-heard exports editable caption items",
     },
@@ -71,19 +83,20 @@ const GROUPS = [
     {
       "sound:kit":
         "curate the 8 popular SFX/BGM categories, run A/B picks, find similar sounds, or get Top-N core recommendations (--help)",
-      "sfx:get": "fetch the CC0 Freesound sounds the film pins, or search Freesound (find)",
+      "sfx:get":
+        "fetch the CC0 Freesound sounds the film pins, or search Freesound (find)",
       mix: "mix <video> adds sound to picture; mix match-ref <plan.json> shortlists local SFX for confirmed reference cues",
       listen:
-        "mix before mastering: masking, loud SFX, level jumps, mono and near silence; --at for one window, --final for final timing",
+        "mix before mastering: masking, loud SFX, level jumps, mono and near silence (DRIVE_MAX = 6 dB); --at for one window, --final for final timing, --allow-abrupt-end for hard endings",
     },
   ],
   [
     "Look and review",
     {
       render:
-        "draft stills, clips, captions and posters; optionally scan for pops and foot slides with render final --check-pops or render stills --check pops:20,45 for a range; prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
+        "draft stills, clips, captions and posters; optionally scan for pops and foot slides with render final --check-pops or render stills --check pops:20,45 for a range (--no-gpu-lock bypasses the GPU mutex); prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
       sheet:
-        "contact sheets; bare stills, vs (all renders/vs_still_*.jpg), overview [A-B[/N]] for a bounded picture map, frames TIMES for native evidence (--vs references/ref.mp4), or explicit image/glob grids; each new run has index.json",
+        "contact sheets; bare stills, vs (all renders/vs_still_*.jpg), overview [A-B[/N]] for a bounded picture map, frames TIMES for native evidence (--vs references/ref.mp4), <video> TIMES --compare <ref.mp4>, --crop, or explicit image/glob grids; each new run has index.json",
       scenes:
         "suggest cuts in a local reference video (PySceneDetect, optional CPU tool): JSON, CSV, scene images and HTML; file seconds",
       media:
@@ -104,30 +117,40 @@ const GROUPS = [
     "The creator's notes",
     {
       notes:
-        "the creator's full notes and replies, oldest first (15 per page; --help for combined topic, reference, video, score, state, and time filters)",
-      note: "claim a repair before work, then submit with done or return it with release (bun run note --help)",
+        "the creator's full notes and replies, oldest first (15 per page; --help for combined topic, --grep text, reference, video, score, state, and time filters)",
+      note: "claim one or more repairs before work (note claim <id1> <id2>), then submit with done or return with release (bun run note --help)",
     },
   ],
   [
     "Set up",
     {
       "new-film":
-        "create from the 9:16 technique template, install dependencies, link vault and build picks: bun run new-film <name> [port] [--ratio 16:9]; prepared vault required. --template real-film makes a photoreal starter with no vault (assets via bun run real-asset)",
+        "create a photoreal starter (default, no Minecraft vault): bun run new-film <name> [port] [--ratio 16:9|9:16] [--template real-film|film]; --template film uses the legacy Minecraft template (prepared vault required)",
       setup:
-        "a new machine in one go: bun install, setup:vault, link (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault zips)",
+        "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
+      "setup:check":
+        "verify machine binaries, Python packages, Chrome, vault directories, and API keys (--profile real-film|minecraft|full, --json)",
+      "setup:chrome":
+        "install or verify Chrome for Testing Stable chrome-headless-shell under vault/tools/chrome-headless-shell/ (--check, --force, --json)",
+      "setup:optics":
+        "download and verify MIT/CC0 gobos, IES profiles, spectral film LUTs, lens dirt optics, and MIT glsl-studies into vault/ (--only, --check, --json)",
       "pack:vault":
-        "pack pure static vault assets into split private core (~1.2 GB) + heavy (~13.8 GB) zips (excludes tools/ and cache/) for setup --vault-zip",
+        "pack pure static vault assets into split private core (~1.2 GB) + heavy (~13.8 GB) zips (excludes tools/ and cache/; --part real packs externalRoot/real + vault/tools/mpfb)",
       "pack:sound":
         "every sound and the complete OpenFilm source in one private zip, for setup --sound-zip on another machine",
       "setup:vault": "fill the vault on a new machine (downloads, verified)",
       "setup:real":
         "realistic assets on a new machine: MPFB + packs, files and the shelf from scripts/real-asset/stock, then reminds the Fab and Mixamo stock commands (resumable, --only <step>)",
+      "setup:baku":
+        "fresh-machine Baku setup: install signed ba binary, write safe 17-key RTX 2060 6GB host config, set BAKU_RUNTIME_DIR=C:\\baku on Windows, and sync Baku skills to Claude + Antigravity (--skip-install, --force, --dry-run, --json)",
       "setup:sound": "rebuild vault/sound/{bgm,sfx} with credits and peaks",
-      "setup:mc-sound": "rebuild the Minecraft sound vault from the game and packs",
+      "setup:mc-sound":
+        "rebuild the Minecraft sound vault from the game and packs",
       "setup:voices":
         "sync the English voice catalogue to vault/voices/shared-en.json (network, no voice credits)",
       "fetch:sfx": "download the Mixkit sound effects",
-      "fetch:sound-raw": "download the raw sound packs (Kenney) into the external vault",
+      "fetch:sound-raw":
+        "download the raw sound packs (Kenney) into the external vault",
       "fetch:openfilm":
         "import all OpenFilm audio as native WAVs and keep editable visual source; resumable, --verify checks coverage",
       openfilm:
@@ -139,13 +162,19 @@ const GROUPS = [
     "Code",
     {
       test: "every package's tests; accepts native Bun test flags",
-      "test:parallel": "the full suite with 2 isolated Bun workers; supports timings and shards",
+      "test:parallel":
+        "the full suite with 2 isolated Bun workers; supports timings and shards",
       ci: "lint, typecheck and the full parallel test suite together; includes Studio build tests",
       doctor:
         "React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
+      "camera-lab:build":
+        "build the Camera Lab web app into packages/camera-lab/dist (repo root)",
       verify: "lint and typecheck together",
-      lint: "oxlint and comment ratchet check",
-      comments: "list, measure, safely strip and ratchet code comments (bun run comments --help)",
+      lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
+      "test:guard":
+        "audit and ratchet test file quality and <= 500 LOC ceiling (repo root)",
+      comments:
+        "list, measure, safely strip and ratchet code comments (bun run comments --help)",
       typecheck: "bun check; inside a film it checks that film's own code",
       "eval:find":
         "search diagnostics; --mode dual checks BM25/OpenFilm separately without Jev, cached-only unless --live (--help)",
@@ -162,6 +191,8 @@ const HELP = `Discover mc-films commands from the repo root or a film folder.
 Usage: bun run help [command] [--json]
 
 Start here:
+  bun run setup:check                  Verify machine tools, vault, Chrome, and API keys
+  bun run skills get core --ref setup  Read the fresh-machine setup playbook
   bun run skills get core              Read the workflow and time conventions
   bun run skills get core --ref review Choose picture, sound, and timing checks
   bun run skills get core --ref contract Read the film contract and scene hooks
@@ -190,7 +221,10 @@ const direct = CLI_COMMANDS.filter(
   (c) =>
     c.runner !== "bun-script" &&
     c.runner !== "earshot" &&
-    !(Object.hasOwn(scripts, c.id) && !String(scripts[c.id]).includes("wrong-place.mjs")),
+    !(
+      Object.hasOwn(scripts, c.id) &&
+      !String(scripts[c.id]).includes("wrong-place.mjs")
+    ),
 );
 const known = CLI_COMMANDS.find((c) => c.id === asked);
 if (argv.includes("--json")) {
@@ -198,7 +232,8 @@ if (argv.includes("--json")) {
     console.error(`no command ${asked}; bun run help --json lists command IDs`);
     process.exit(2);
   }
-  const catalog = asked === "direct" ? direct : asked ? (known ? [known] : []) : CLI_COMMANDS;
+  const catalog =
+    asked === "direct" ? direct : asked ? (known ? [known] : []) : CLI_COMMANDS;
   const commands = catalog.map((c) => ({
     ...(asked && asked !== "direct"
       ? c
@@ -211,7 +246,8 @@ if (argv.includes("--json")) {
         }),
     availableHere:
       c.runner === "bun-script"
-        ? Object.hasOwn(scripts, c.target) && !String(scripts[c.target]).includes("wrong-place.mjs")
+        ? Object.hasOwn(scripts, c.target) &&
+          !String(scripts[c.target]).includes("wrong-place.mjs")
         : c.cwdModes.includes(scope),
   }));
   const listed = new Set(commands.map((command) => command.id));
@@ -231,13 +267,20 @@ if (argv.includes("--json")) {
       availableHere: !String(script).includes("wrong-place.mjs"),
     });
   }
-  console.log(JSON.stringify({ success: true, data: { cwd: process.cwd(), scope, commands } }));
+  console.log(
+    JSON.stringify({
+      success: true,
+      data: { cwd: process.cwd(), scope, commands },
+    }),
+  );
   process.exit(0);
 }
 const describe = (command) => {
   const helpId =
     process.platform === "win32" &&
-    ["catalog:tag-sh", "catalog:review-sh", "catalog:sweep-sh"].includes(command.id)
+    ["catalog:tag-sh", "catalog:review-sh", "catalog:sweep-sh"].includes(
+      command.id,
+    )
       ? "catalog:batch"
       : command.id;
   const invocation =
@@ -252,7 +295,8 @@ const describe = (command) => {
               .replace(/\/+$/, ""),
           },
         );
-  const directory = command.packageDir ?? invocation?.cwdMode ?? command.cwdModes.join(" or ");
+  const directory =
+    command.packageDir ?? invocation?.cwdMode ?? command.cwdModes.join(" or ");
   const helpCommand =
     command.runner === "package-script" && invocation
       ? `bun run ${command.target} ${invocation.argvTokens.join(" ")}`
@@ -289,7 +333,9 @@ if (asked) {
   console.error(`no command ${asked} here: bun run help lists them`);
   process.exit(2);
 }
-const stubs = Object.keys(scripts).filter((k) => String(scripts[k]).includes("wrong-place.mjs"));
+const stubs = Object.keys(scripts).filter((k) =>
+  String(scripts[k]).includes("wrong-place.mjs"),
+);
 const said = new Set(["help", "postinstall", ...stubs]);
 const out = [];
 for (const [title, cmds] of GROUPS) {
@@ -306,7 +352,8 @@ for (const [title, cmds] of GROUPS) {
   if (lines.length) out.push(`${out.length ? "\n" : ""}${title}`, ...lines);
 }
 const rest = Object.keys(scripts).filter((k) => !said.has(k));
-if (rest.length) out.push("\nOther", ...rest.map((k) => `  ${k.padEnd(18)}${scripts[k]}`));
+if (rest.length)
+  out.push("\nOther", ...rest.map((k) => `  ${k.padEnd(18)}${scripts[k]}`));
 out.push(
   "\nDirect maintenance scripts",
   "  mocap catalogue, sweep, review/eval; asset pick/unpick; timeline formatting",
@@ -339,11 +386,11 @@ if (film) {
           ["src/scene.ts", "the film's code: buildScene, draw(t)"],
           [
             "src/world.ts",
-            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv), film-stage/set-kit, film-props/* (electronics, office, home, cloth, street, documents, hardware, swarm) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
+            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv), film-stage/set-kit, film-props/* (electronics, office, home, cloth, street, documents, hardware, swarm, food, urban, outdoor-kit, construction, farm, materials, shared, sets/*) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
           ],
           [
             "src/lookdev.ts",
-            "1-import lookdev hub (renderer, sun rig, Frame-1 NanScrub/ContactShadow/PhysicalHalation/AgX-CDL/CAS/OpticalFinish post pipeline, indoor box-projected GI, and SOTA film-stage/* builders); lights.json ambient is the HDRI light strength",
+            "1-import lookdev hub (renderer, sun rig, Frame-1 NanScrub/ContactShadow/PhysicalHalation/AgX-CDL/CAS/OpticalFinish post pipeline, indoor box-projected GI, and SOTA film-stage/* builders); lights.json world.environmentIntensity is the HDRI light strength",
           ],
           [
             "assets/public/",
@@ -356,8 +403,13 @@ if (film) {
             "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",
           ],
         ]),
-    ["src/edit.json", "narration takes and script, voice warp, beats, the film's own settings"],
-    ...Object.entries(what).flatMap(([k, about]) => (conf[k] ? [[conf[k], about]] : [])),
+    [
+      "src/edit.json",
+      "narration takes and script, voice warp, beats, the film's own settings",
+    ],
+    ...Object.entries(what).flatMap(([k, about]) =>
+      conf[k] ? [[conf[k], about]] : [],
+    ),
     [
       conf.openfilmTimeline ?? "src/timeline/openfilm.json",
       "HTML/CSS/canvas effects, stickers and animated text",
@@ -369,7 +421,10 @@ if (film) {
     ...(photoreal
       ? []
       : [
-          ["pack/picks.json", "cherry-picked mod/RP blocks & items for assets/public/picked.zip"],
+          [
+            "pack/picks.json",
+            "cherry-picked mod/RP blocks & items for assets/public/picked.zip",
+          ],
           ["src/props/", "custom TypeScript/GLB props for this film"],
         ]),
     ["renders/", "what render, sheet, framecheck write"],
@@ -399,6 +454,6 @@ console.log(
                 .filter((f) => existsSync(join("films", f, "src/scene.ts")))
                 .join(", ") || "none yet"
             : "none yet"
-        } (a new one: bun run new-film <name>). The packages: AGENTS.md; the vault and its setup: INSTALL.md`
+        } (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md`
   }`,
 );

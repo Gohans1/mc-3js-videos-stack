@@ -15,8 +15,13 @@
     "openfilm": "bun ../../scripts/openfilm-use.mjs",
     "asset": "bun ../../scripts/asset.mjs",
     "real-asset": "bun ../../scripts/real-asset.ts",
+    "real-cast": "bun ../../scripts/real-cast.ts",
+    "baku": "bun ../../scripts/baku.ts",
     "gap": "bun ../../scripts/gap.ts",
     "beats": "bun ../../scripts/beats.ts",
+    "tools:trees": "bun ../../scripts/tools/bake-trees.ts",
+    "tools:map": "python ../../scripts/tools/bake-map.py",
+    "tools:physics": "bun ../../scripts/tools/bake-physics.ts",
     "postinstall": "bun ../../packages/mc-assets/vendor.mjs",
     "studio": "bun node_modules/live-studio/src/live.mjs __PORT__",
     "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
@@ -47,9 +52,18 @@
     "new-film": "bun node_modules/live-studio/wrong-place.mjs new-film",
     "link": "bun node_modules/live-studio/wrong-place.mjs link",
     "setup:vault": "bun node_modules/live-studio/wrong-place.mjs setup:vault",
+    "setup:check": "bun node_modules/live-studio/wrong-place.mjs setup:check",
+    "setup:chrome": "bun node_modules/live-studio/wrong-place.mjs setup:chrome",
+    "setup:optics": "bun node_modules/live-studio/wrong-place.mjs setup:optics",
     "setup:sound": "bun node_modules/live-studio/wrong-place.mjs setup:sound",
     "setup:voices": "bun node_modules/live-studio/wrong-place.mjs setup:voices",
     "setup:mc-sound": "bun node_modules/live-studio/wrong-place.mjs setup:mc-sound",
+    "setup:real": "bun node_modules/live-studio/wrong-place.mjs setup:real",
+    "setup:baku": "bun node_modules/live-studio/wrong-place.mjs setup:baku",
+    "script-desk": "bun node_modules/live-studio/wrong-place.mjs script-desk",
+    "camera-lab": "bun node_modules/live-studio/wrong-place.mjs camera-lab",
+    "camera-lab:build": "bun node_modules/live-studio/wrong-place.mjs camera-lab:build",
+    "voice:mobile": "bun node_modules/live-studio/wrong-place.mjs voice:mobile",
     "fetch:sfx": "bun node_modules/live-studio/wrong-place.mjs fetch:sfx",
     "fetch:openfilm": "bun node_modules/live-studio/wrong-place.mjs fetch:openfilm",
     "setup": "bun node_modules/live-studio/wrong-place.mjs setup",
@@ -119,7 +133,6 @@
       ]
     },
     "sfx": "sound/sfx",
-    "liveLanes": true,
-    "chrome": "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe"
+    "liveLanes": true
   }
 }

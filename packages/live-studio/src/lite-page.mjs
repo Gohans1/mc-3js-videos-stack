@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -16,7 +16,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { brotliCompress as brotliCb, constants, gzip as gzipCb } from "node:zlib";
 
+import { attachChildToKillOnExit } from "./kill-process.mjs";
+import { withFileLock } from "./safe-fs.mjs";
+
 export const LITE_ASSETS = "_lite";
+export const LITE_BUILD_LOCK_OPTS = { timeoutMs: 60_000 };
 
 const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SIG_VERSION = "lite-build-v1";
@@ -34,6 +38,8 @@ const SHARED_FILES = [
   "app/studio.css",
   "app/components/Splitter.tsx",
   "app/components/splitter-layout.ts",
+  "app/components/VirtualList.tsx",
+  "app/components/virtual-utils.ts",
   "app/core/storage.ts",
   "app/core/time.ts",
   "app/notes/compose-motion.ts",
@@ -65,7 +71,9 @@ const SHARED_FILES = [
   "src/note-state.mjs",
   "src/note-thread.ts",
   "src/note-work.ts",
+  "src/speed-curve.mjs",
   "src/timing.mjs",
+  "../film-kit/src/lens.ts",
   "package.json",
 ];
 
@@ -141,7 +149,7 @@ const readSig = (sigFile) => {
 };
 
 const writeSig = (sigFile, sig) => {
-  const tmp = `${sigFile}.${process.pid}.tmp`;
+  const tmp = `${sigFile}.${process.pid}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmp, JSON.stringify({ sig }));
     renameSync(tmp, sigFile);
@@ -231,41 +239,53 @@ export const buildLitePage = async ({
     if (cached) return cached;
   }
 
-  await maybeSyncCnTables(studio);
-  const finalSig = computeLiteSignature({ studioDir: studio, root: entryRoot });
-  const [{ build }, { default: react }, { default: tailwindcss }] = await Promise.all([
-    import("vite"),
-    import("@vitejs/plugin-react"),
-    import("@tailwindcss/vite"),
-  ]);
+  mkdirSync(dirname(targetOut), { recursive: true });
+  return withFileLock(
+    `${targetOut}.lock`,
+    async () => {
+      if (!force) {
+        const cached = readCachedLitePage({ studioDir: studio, root: entryRoot, outDir: targetOut });
+        if (cached) return cached;
+      }
 
-  mkdirSync(targetOut, { recursive: true });
-  await build({
-    configFile: false,
-    root: entryRoot,
-    logLevel: "warn",
-    plugins: [react(), tailwindcss(), precompressLite(targetOut)],
-    resolve: {
-      alias: [{ find: "@", replacement: join(studio, "app") }],
-    },
-    build: {
-      outDir: targetOut,
-      emptyOutDir: true,
-      assetsDir: LITE_ASSETS,
-      sourcemap: false,
-      reportCompressedSize: false,
-      chunkSizeWarningLimit: Infinity,
-    },
-  });
+      await maybeSyncCnTables(studio);
+      const finalSig = computeLiteSignature({ studioDir: studio, root: entryRoot });
+      const [{ build }, { default: react }, { default: tailwindcss }] = await Promise.all([
+        import("vite"),
+        import("@vitejs/plugin-react"),
+        import("@tailwindcss/vite"),
+      ]);
 
-  const builtHtml = readFileSync(indexFile, "utf8");
-  writeSig(sigFile, finalSig);
-  return {
-    dir: targetOut,
-    html: () => builtHtml,
-    error: () => null,
-    cached: false,
-  };
+      mkdirSync(targetOut, { recursive: true });
+      await build({
+        configFile: false,
+        root: entryRoot,
+        logLevel: "warn",
+        plugins: [react(), tailwindcss(), precompressLite(targetOut)],
+        resolve: {
+          alias: [{ find: "@", replacement: join(studio, "app") }],
+        },
+        build: {
+          outDir: targetOut,
+          emptyOutDir: true,
+          assetsDir: LITE_ASSETS,
+          sourcemap: false,
+          reportCompressedSize: false,
+          chunkSizeWarningLimit: Infinity,
+        },
+      });
+
+      const builtHtml = readFileSync(indexFile, "utf8");
+      writeSig(sigFile, finalSig);
+      return {
+        dir: targetOut,
+        html: () => builtHtml,
+        error: () => null,
+        cached: false,
+      };
+    },
+    LITE_BUILD_LOCK_OPTS,
+  );
 };
 
 const runIsolatedBuild = ({ studioDir, root, outDir, force }) =>
@@ -286,6 +306,7 @@ const runIsolatedBuild = ({ studioDir, root, outDir, force }) =>
         LITE_BUILD_FORCE: force ? "1" : "0",
       },
     });
+    if (child.pid) attachChildToKillOnExit(child.pid);
     let stderr = "";
     let stdout = "";
     child.stdout?.on("data", (chunk) => {

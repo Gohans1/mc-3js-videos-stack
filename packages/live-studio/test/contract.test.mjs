@@ -274,7 +274,7 @@ test("velocity and text timelines validate accents, annotation shapes, presets, 
     { items: [{ kind: "", from: 0, to: 2 }] },
     { items: [{ from: 0, to: 1, text: "missing kind" }] },
     { items: [{ kind: "text", from: 0, to: 2, in: { fx: "inkIn", stagger: 1.4 } }] },
-    { preset: "zack-d-films", items: [{ from: 0, to: 1, text: "bad", stroke: { join: "sharp" } }] },
+    { preset: "default", items: [{ from: 0, to: 1, text: "bad", stroke: { join: "sharp" } }] },
   ])
     assert.equal(TextTimeline.safeParse(bad).success, false);
   const held = (hold) =>
@@ -338,6 +338,13 @@ test("SoundTimeline & audioFilter allowlist safe filters, pan/try/bounds and rej
     true,
   );
   assert.equal(StudioConfig.safeParse({ soundSources: { "..": "../secret.wav" } }).success, false);
+  assert.equal(StudioConfig.safeParse({ renderFps: 30, renderRes: 1440 }).success, true);
+  assert.equal(StudioConfig.safeParse({ renderFps: 60, renderRes: 2160 }).success, true);
+  assert.equal(StudioConfig.safeParse({ renderRes: 1080 }).success, true);
+  for (const bad of [{ renderFps: 24 }, { renderFps: "60" }, { renderRes: 720 }, { renderRes: "1440" }])
+    assert.equal(StudioConfig.safeParse(bad).success, false);
+  assert.equal(C.CONFIG_KEYS.includes("renderFps"), true);
+  assert.equal(C.CONFIG_KEYS.includes("renderRes"), true);
   for (const bad of [
     { ...validAudio, beds: [{ ...bed, name: ".." }] },
     { ...validAudio, beds: [{ ...bed, try: ["../escape"] }] },

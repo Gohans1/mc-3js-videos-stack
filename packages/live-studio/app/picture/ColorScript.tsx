@@ -44,14 +44,17 @@ function cacheKeyFor(shotIndexValue: number, sampleAt: number, ratio: string): s
   return `${shotIndexValue}:${sampleAt.toFixed(3)}:${ratio}`;
 }
 
+const isBusyForCapture = () => S.playing || Boolean(S.dragging) || S.clipExporting;
+
 function waitUntilIdle(signal: AbortSignal): Promise<void> {
-  if ((!S.playing && !S.dragging) || signal.aborted) return Promise.resolve();
+  if (!isBusyForCapture() || signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
       offPlay();
+      offExport();
       removeEventListener("pointerup", onPointerEnd);
       removeEventListener("pointercancel", onPointerEnd);
       removeEventListener("lostpointercapture", onPointerEnd);
@@ -59,10 +62,11 @@ function waitUntilIdle(signal: AbortSignal): Promise<void> {
       resolve();
     };
     const check = () => {
-      if (signal.aborted || (!S.playing && !S.dragging)) finish();
+      if (signal.aborted || !isBusyForCapture()) finish();
     };
     const onPointerEnd = () => queueMicrotask(check);
     const offPlay = S.watch("playing", check);
+    const offExport = S.watch("clipExporting", check);
     addEventListener("pointerup", onPointerEnd);
     addEventListener("pointercancel", onPointerEnd);
     addEventListener("lostpointercapture", onPointerEnd);
@@ -118,9 +122,10 @@ function ColorScriptBody() {
       }
       setCapturing(true);
       try {
-        for (const shot of missing) {
+        for (let idx = 0; idx < missing.length; idx++) {
+          const shot = missing[idx]!;
           if (signal.aborted) return;
-          if (S.playing || S.dragging) {
+          if (isBusyForCapture()) {
             setCapturing(false);
             await waitUntilIdle(signal);
             if (signal.aborted) return;
@@ -129,6 +134,10 @@ function ColorScriptBody() {
           try {
             const captured = await captureFramePixels(shot.sampleAt, 160);
             if (signal.aborted) return;
+            if (!captured && S.clipExporting) {
+              idx--;
+              continue;
+            }
             if (captured) {
               const summary = extractColorScriptPalette(
                 captured.rgba,

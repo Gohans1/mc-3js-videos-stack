@@ -34,7 +34,7 @@ import { S } from "../core/state";
 import { get, say, set, showError } from "../core/store";
 import { FPS, pasteTargets, r3, SAME, stamp } from "../core/time";
 import { createTimedDoc, type TimedProjection } from "../core/timed-doc";
-import { holdFilmCamera, liveFreeCamera } from "../picture/film-camera";
+import { liveFreeCamera } from "../picture/film-camera";
 import { readSceneFrame } from "../picture/render";
 import { seekExact } from "../playback/transport";
 import { divideCameraEase } from "./camera-ease-split";
@@ -1068,19 +1068,37 @@ export const setCameraKeyMuted = (i: number, muted: boolean) =>
 export const cameraKeyIsAnchored = (key?: CamKey) =>
   !!key && (!Array.isArray(key.p) || !Array.isArray(key.l));
 
+const CLIP_EXPORT_CAMERA_MSG = "Finish or cancel the clip export before editing the camera";
+const CLIP_EXPORT_ADD_KEY_MSG = "Finish or cancel the clip export before adding a camera key";
+const CLIP_EXPORT_UPDATE_MSG = "Finish or cancel the clip export before updating the camera";
+const CLIP_EXPORT_SPLIT_MSG = "Finish or cancel the clip export before splitting the shot";
+
 export const editCameraKeyInScene = (
   i: number,
   needsScene: boolean,
   change: (index: number, key: CamKey) => void,
-) => {
+): Promise<void> => {
   const selected = keys[i];
-  if (!selected || selected.locked) return;
-  if (!needsScene) return change(i, selected);
+  if (!selected || selected.locked) return Promise.resolve();
+  if (!needsScene) {
+    change(i, selected);
+    return Promise.resolve();
+  }
+  if (S.clipExporting) {
+    say(CLIP_EXPORT_CAMERA_MSG);
+    return Promise.resolve();
+  }
   const target = cameraKeyIdentity(selected);
-  void readSceneFrame(cameraKeySampleTime(i), () => {
+  let ran = false;
+  return readSceneFrame(cameraKeySampleTime(i), () => {
+    ran = true;
     const at = findCameraKeyIndex(target, 1e-9);
     if (at >= 0 && !keys[at].locked) change(at, keys[at]);
-  }).catch(showError);
+  })
+    .then(() => {
+      if (!ran && S.clipExporting) say(CLIP_EXPORT_CAMERA_MSG);
+    })
+    .catch(showError);
 };
 
 const viewFromFree = (): CameraView => {
@@ -1234,21 +1252,27 @@ const insertKey = (t: number, view: CameraView, free?: CameraView) => {
   );
   return true;
 };
-const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
-  if (!canEditCamera()) return;
-  const t = r3(S.t);
-  const at = only ?? selectedCameraKeyAt(keys, S.t, get().camKey, SAME);
+const validateCameraViewPlacement = (
+  t: number,
+  at: number,
+  pinned: boolean,
+  notify: boolean,
+): { shot: number; source: number } | null => {
+  const warn = (message: string) => {
+    if (notify) say(message);
+    return null;
+  };
   const shot = at >= 0 ? cameraKeyShotIndex(at) : cameraShotIndex(t);
   const rig = activeCameraRig(shot);
-  if (rig?.rail) return say("The rail sets camera position. Remove it to apply this framing");
+  if (rig?.rail) return warn("The rail sets camera position. Remove it to apply this framing");
   if (pinned && rig?.look === "one-node")
-    return say("Switch to 2-node to apply the pinned camera position");
+    return warn("Switch to 2-node to apply the pinned camera position");
   if (pinned && rig?.look === "tangent")
-    return say("Along path sets the camera aim. Switch to 2-node to apply this framing");
-  if (pinned && rig?.lead) return say("Set Lookahead to zero to apply the pinned camera aim");
-  if (pinned && rig?.bank) return say("Set Auto-banking to zero to apply the pinned camera roll");
+    return warn("Along path sets the camera aim. Switch to 2-node to apply this framing");
+  if (pinned && rig?.lead) return warn("Set Lookahead to zero to apply the pinned camera aim");
+  if (pinned && rig?.bank) return warn("Set Auto-banking to zero to apply the pinned camera roll");
   if (pinned && (!canKeyOpticsHere() || (at < 0 && !cameraTimeMatchesSource(t))))
-    return say("Move the playhead to a playing frame to apply this framing");
+    return warn("Move the playhead to a playing frame to apply this framing");
 
   const source = get().timing ? cameraTimesAt(t).camera : t;
   if (pinned) {
@@ -1261,15 +1285,27 @@ const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
             track.findLastIndex((key) => key.t <= source),
           );
     if (at >= 0 && segment?.at === -1)
-      return say("Unmute this camera keyframe before applying the pin");
+      return warn("Unmute this camera keyframe before applying the pin");
     if (segment) {
       const { active, at: index } = segment;
       const incoming = at >= 0 && index > 0 ? active[index] : undefined;
       const outgoing = at >= 0 ? active[index + 1] : active.find((key) => key.t > source);
       if (incoming?.dollyZoomScale !== undefined || outgoing?.dollyZoomScale !== undefined)
-        return say("This frame is in a Dolly Zoom. Apply the pin outside that span");
+        return warn("This frame is in a Dolly Zoom. Apply the pin outside that span");
     }
   }
+  return { shot, source };
+};
+
+const applyCameraView = (view: CameraView, only?: number, pinned = false): Promise<void> => {
+  if (!canEditCamera()) return Promise.resolve();
+  if (S.clipExporting) {
+    say(CLIP_EXPORT_UPDATE_MSG);
+    return Promise.resolve();
+  }
+  const t = r3(S.t);
+  const at = only ?? selectedCameraKeyAt(keys, S.t, get().camKey, SAME);
+  if (!validateCameraViewPlacement(t, at, pinned, true)) return Promise.resolve();
 
   const applyLens = (time: number, owner: number) => {
     if (!pinned || !S.tools?.cameraOpticsSample) return;
@@ -1280,8 +1316,11 @@ const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
   };
 
   if (at >= 0) {
-    if (keys[at].locked) return say("Unlock this camera keyframe first");
-    editCameraKeyInScene(at, cameraKeyIsAnchored(keys[at]), (i, current) => {
+    if (keys[at].locked) {
+      say("Unlock this camera keyframe first");
+      return Promise.resolve();
+    }
+    return editCameraKeyInScene(at, cameraKeyIsAnchored(keys[at]), (i, current) => {
       if (!canEditCamera()) return;
       const next = structuredClone(current);
       const owner = cameraKeyShotIndex(i);
@@ -1296,34 +1335,50 @@ const applyCameraView = (view: CameraView, only?: number, pinned = false) => {
       selectPlacement(cameraKeyIdentity(next));
       say("Camera keyframe updated at " + stamp(next.t));
     });
-  } else {
-    together(() => {
-      if (insertKey(t, drawnView(t), view)) applyLens(source, shot);
-    });
   }
+  return readDrawnView(t, CLIP_EXPORT_UPDATE_MSG, (here) => {
+    if (!canEditCamera(false) || r3(S.t) !== t || keyAt(t) >= 0) return;
+    const fresh = validateCameraViewPlacement(t, -1, pinned, false);
+    if (!fresh) return;
+    together(() => {
+      if (insertKey(t, here, view)) applyLens(fresh.source, fresh.shot);
+    });
+  });
 };
-export const saveView = (only?: number) => {
-  if (!liveFreeCamera(S.tools?.free)?.on)
-    return say("Turn on Free camera (F) and frame the shot first");
-  applyCameraView(viewFromFree(), only);
+export const saveView = (only?: number): Promise<void> => {
+  if (!liveFreeCamera(S.tools?.free)?.on) {
+    say("Turn on Free camera (F) and frame the shot first");
+    return Promise.resolve();
+  }
+  return applyCameraView(viewFromFree(), only);
 };
-export const applyPinnedFraming = (view: FreeView) => {
-  if (!S.tools || view.fov === undefined) return;
-  applyCameraView(
+export const applyPinnedFraming = (view: FreeView): Promise<void> => {
+  if (!S.tools || view.fov === undefined) return Promise.resolve();
+  return applyCameraView(
     { p: [...view.p], l: [...view.l], fov: view.fov, roll: view.roll ?? 0 },
     undefined,
     true,
   );
 };
 export const applyFreeToKeyframe = saveView;
-export const addKeyHere = () => {
-  if (liveFreeCamera(S.tools?.free)?.on) saveView();
-  else if (S.tools && keyAt(S.t) < 0) {
-    const t = r3(S.t);
-    if (!cameraTimeMatchesSource(t))
-      return say("Move the playhead to a playing frame before adding a camera key");
-    insertKey(t, drawnView(t));
+export const addKeyHere = (): Promise<void> => {
+  if (liveFreeCamera(S.tools?.free)?.on) return saveView();
+  if (!canEditCamera()) return Promise.resolve();
+  if (S.clipExporting) {
+    say(CLIP_EXPORT_ADD_KEY_MSG);
+    return Promise.resolve();
   }
+  if (!S.tools || keyAt(S.t) >= 0) return Promise.resolve();
+  const t = r3(S.t);
+  if (!cameraTimeMatchesSource(t)) {
+    say("Move the playhead to a playing frame before adding a camera key");
+    return Promise.resolve();
+  }
+  return readDrawnView(t, CLIP_EXPORT_ADD_KEY_MSG, (here) => {
+    if (!canEditCamera(false) || r3(S.t) !== t || keyAt(t) >= 0 || !cameraTimeMatchesSource(t))
+      return;
+    insertKey(t, here);
+  });
 };
 export const tailOf = (i: number) => cameraTailIndex(keys, i, SAME * 2);
 
@@ -1483,22 +1538,40 @@ export const rollCut = (i: number, t: number) => {
 export const previewRoll = (i: number, t: number) => rollWith(i, t, preview, shotsDoc.preview);
 
 const TAIL = 0.001;
-const drawnView = (time = S.t): CameraView => {
-  const tools = S.tools!;
-  const release = holdFilmCamera(tools.free);
-  try {
-    S.render!(time);
-    return (
-      tools.cameraSample?.() ?? {
-        p: vectorPoint(tools.camera.position),
-        l: vectorPoint(tools.look),
-        fov: tools.camera.fov,
-      }
-    );
-  } finally {
-    release?.();
-    S.dirty = true;
+const sampleCurrentView = (): CameraView | null => {
+  const tools = S.tools;
+  if (!tools) return null;
+  return (
+    tools.cameraSample?.() ?? {
+      p: vectorPoint(tools.camera.position),
+      l: vectorPoint(tools.look),
+      fov: tools.camera.fov,
+    }
+  );
+};
+const readDrawnView = async (
+  time: number,
+  clipExportMessage: string,
+  apply: (view: CameraView) => void,
+): Promise<void> => {
+  if (S.clipExporting) {
+    say(clipExportMessage);
+    return;
   }
+  if (!S.tools || !S.render) return;
+  let sampled = false;
+  try {
+    await readSceneFrame(time, () => {
+      const view = sampleCurrentView();
+      if (!view) return;
+      sampled = true;
+      apply(view);
+    });
+  } catch (err) {
+    showError(err);
+    return;
+  }
+  if (!sampled && S.clipExporting) say(clipExportMessage);
 };
 const secondName = (name: string, shots: ShotRow[]) => {
   const base = name.replace(/ \(\d+\)$/, ""),
@@ -1514,14 +1587,12 @@ const shotSourceAt = (time: number) => {
   return shotOutputAt(source) <= time ? source : toSource(time - 1e-8);
 };
 
-export const splitShot = () => {
-  if (!canEditCamera()) return;
-  if (!get().shots) {
-    say("This film keeps its shots in code: ask the AI in a note to split one");
-    return;
-  }
-  const t = r3(S.t),
-    s = cameraShotIndex(t);
+const prepareSplitShot = (t: number, notify: boolean) => {
+  const warn = (message: string) => {
+    if (notify) say(message);
+    return null;
+  };
+  const s = cameraShotIndex(t);
   const existing = keys.findIndex((key, i) => isHardCut(i) && Math.abs(key.t - t) < 0.000501);
   if (
     s < 0 ||
@@ -1530,12 +1601,12 @@ export const splitShot = () => {
     keys.some((k, i) => i !== existing && k.cut && Math.abs(k.t - t) < SAME * 3) ||
     Math.abs(SHOTS_OUT[s].t - t) < SAME * 3
   ) {
-    say("A shot starts or ends here already. Move the playhead");
-    return;
+    return warn("A shot starts or ends here already. Move the playhead");
   }
   const cut = keys[existing];
   const splitTime = cut?.t ?? t;
-  if (ambiguousCut(splitTime)) return say("Move the playhead to a playing frame to split the shot");
+  if (ambiguousCut(splitTime))
+    return warn("Move the playhead to a playing frame to split the shot");
   let splitSource = cut ? shotSourceAt(splitTime) : r3(toSource(splitTime));
   const sourceRows = shotsDoc.data ?? [];
   const original = sourceRows[s];
@@ -1565,16 +1636,16 @@ export const splitShot = () => {
       !near(right[0].from, splitTime) ||
       !near(right[0].to, before[0].to)
     )
-      return say(
+      return warn(
         "Use Scene time to split a shot when its optics would cross separate playback ranges",
       );
     opticCut = cameraTimeInSpan(before[0], splitTime);
     leftOptics = remapOpticsSpan(originalOptics, before[0], left[0]);
     rightOptics = remapOpticsSpan(originalOptics, before[0], right[0]);
   }
-  const splitRows = (sh: ShotRow[]) => {
+  const buildSplitRows = (sourceTime: number) => (sh: ShotRow[]) => {
     const { t: _t, name, transition: _transition, hits, optics: _optics, ...rest } = sh[s];
-    const { before, after } = splitShotHits(hits, splitSource);
+    const { before, after } = splitShotHits(hits, sourceTime);
     setHits(sh[s], before);
     const rightId = newRowId();
     const outgoingOptics = leftOptics && structuredClone(leftOptics);
@@ -1599,114 +1670,168 @@ export const splitShot = () => {
       ...(incomingOptics && { optics: incomingOptics }),
       ...(after ? { hits: after } : {}),
       id: rightId,
-      t: splitSource,
+      t: sourceTime,
       name: secondName(name ?? `Shot ${s}`, sh),
     });
   };
-  if (cut) {
+  return { s, cut, splitTime, splitSource, original, stageId, buildSplitRows };
+};
+
+const runSplitShot = (companion?: () => void): Promise<void> => {
+  if (!canEditCamera()) {
+    if (companion) together(companion);
+    return Promise.resolve();
+  }
+  if (S.clipExporting) {
+    say(CLIP_EXPORT_SPLIT_MSG);
+    return Promise.resolve();
+  }
+  if (!get().shots) {
+    if (companion) together(companion);
+    say("This film keeps its shots in code: ask the AI in a note to split one");
+    return Promise.resolve();
+  }
+  const t = r3(S.t);
+  const plan = prepareSplitShot(t, true);
+  if (!plan) {
+    if (companion) together(companion);
+    return Promise.resolve();
+  }
+  if (plan.cut) {
+    const { cut, splitTime, splitSource, buildSplitRows } = plan;
     const clock = clockForTimeline("cam");
     const pictureTime = (clock.cameraPicture ?? clock).sourceAt(cut.t);
-    if (Math.abs(cameraSourceTime(cut) - pictureTime) > 1e-7)
-      return say("The picture and camera clocks differ here. Split on a frame where they align");
+    if (Math.abs(cameraSourceTime(cut) - pictureTime) > 1e-7) {
+      if (companion) together(companion);
+      say("The picture and camera clocks differ here. Split on a frame where they align");
+      return Promise.resolve();
+    }
     const needsTailOwnership = cut.tailId === undefined;
     const original = (doc.source ?? []).findIndex(
       (key) => key.cut && (cut.id ? key.id === cut.id : Math.abs(key.t - pictureTime) < 1e-7),
     );
-    if (needsTailOwnership && (original < 0 || cut.locked))
-      return say("Select an unlocked camera cut before splitting here");
+    if (needsTailOwnership && (original < 0 || cut.locked)) {
+      if (companion) together(companion);
+      say("Select an unlocked camera cut before splitting here");
+      return Promise.resolve();
+    }
     together(() => {
+      companion?.();
       if (needsTailOwnership)
         doc.editSource((rows) => {
           rows[original].tailId = false;
         });
-      shotsDoc.edit(splitRows);
+      shotsDoc.edit(buildSplitRows(splitSource));
     });
     const next = keys.findIndex((key) => key.cut && Math.abs(key.t - splitTime) < SAME);
     setKey(next < 0 ? null : next);
     say(`Shot split at ${stamp(t)} using the existing camera cut. Ctrl+Z to undo`);
-    return;
+    return Promise.resolve();
   }
   const free = liveFreeCamera(S.tools?.free)?.on ? viewFromFree() : undefined;
-  if (!free && !cameraTimeMatchesSource(t))
-    return say("Move the playhead to a playing frame to split the shot");
-  const here = drawnView(t);
-  const i = keys.findIndex((k) => k.t > t);
-  const at = i < 0 ? keys.length : i;
-  const before = keys[at - 1];
-  const reuseKey = !!before && Math.abs(before.t - t) < 1e-6;
-  if (reuseKey && before.locked && clockForTimeline("cam").cameraPicture)
-    return say("Unlock this camera keyframe before splitting at its time");
-  const subdivision = free || reuseKey ? null : neutralSubdivision(at, t, here);
-  const rig = activeCameraRig(s);
-  const shotBoundMotion = rig?.lead || rig?.bank || rig?.look === "tangent";
-  if (
-    !free &&
-    !subdivision &&
-    !shotBoundMotion &&
-    stageId &&
-    get().timing &&
-    original.cameraClock !== "output" &&
-    before &&
-    keys[at] &&
-    !keys[at].cut
-  ) {
-    splitSource = shotSourceAt(t);
-    shotsDoc.edit(splitRows);
-    set(transitionSelection({ kind: "shot", index: s + 1, side: "cam" }, get().side));
-    say(`Shot split at ${stamp(t)}. Camera path preserved. Ctrl+Z to undo`);
-    return;
+  if (!free && !cameraTimeMatchesSource(t)) {
+    if (companion) together(companion);
+    say("Move the playhead to a playing frame to split the shot");
+    return Promise.resolve();
   }
-  const check =
-    !free &&
-    (shotBoundMotion || (!subdivision && !reuseKey && before && keys[at] && !keys[at].cut));
-  if (subdivision) splitSource = shotSourceAt(t);
-  const tail = reuseKey
-    ? null
-    : capturedKey(subdivision ? t : Math.max(before?.t ?? 0, r3(t - TAIL)), here, before, keys[at]);
-  if (tail && subdivision) Object.assign(tail, subdivision.left);
-  const start = capturedKey(t, here, before);
-  if ((!reuseKey && !tail) || !start || (free && !withFraming(start, free)))
-    return anchorUnavailable();
-  start.cut = true;
-  start.tailId = tail?.id ?? false;
-  if (subdivision) start.keepTailOnMerge = true;
-  if (
-    !preserveRailPositions([at - 1], () =>
-      together(() =>
-        applyShotAndCamera(
-          () => shotsDoc.edit(splitRows),
-          edit,
-          (ks, usePictureCut) => {
-            if (usePictureCut) {
-              start.t = SHOTS_OUT[s + 1].t;
-              if (reuseKey) ks[at - 1].t = start.t;
-              if (tail) tail.t = Math.min(tail.t, start.t);
-            }
-            if (subdivision) Object.assign(ks[at], subdivision.right);
-            ks.splice(at, 0, ...(tail ? [tail, start] : [start]));
-          },
-        ),
-      ),
-    )
-  )
-    return;
-  selectPlacement({ id: start.id, t: start.t });
-  const word = speechAtCut(start.t);
-  if (word)
-    return say(
-      "Shot split at " +
-        stamp(start.t) +
-        ". The cut crosses “" +
-        word +
-        "”." +
-        (check ? " Check the camera motion on both sides. Ctrl+Z to undo." : ""),
+  return readDrawnView(t, CLIP_EXPORT_SPLIT_MSG, (here) => {
+    if (!canEditCamera(false) || !get().shots || r3(S.t) !== t) return;
+    const fresh = prepareSplitShot(t, false);
+    if (!fresh || fresh.cut) return;
+    if (!free && !cameraTimeMatchesSource(t)) return;
+    const { s, original, stageId, buildSplitRows } = fresh;
+    let splitSource = fresh.splitSource;
+    const i = keys.findIndex((k) => k.t > t);
+    const at = i < 0 ? keys.length : i;
+    const before = keys[at - 1];
+    const reuseKey = !!before && Math.abs(before.t - t) < 1e-6;
+    if (reuseKey && before.locked && clockForTimeline("cam").cameraPicture) {
+      if (companion) together(companion);
+      return say("Unlock this camera keyframe before splitting at its time");
+    }
+    const subdivision = free || reuseKey ? null : neutralSubdivision(at, t, here);
+    const rig = activeCameraRig(s);
+    const shotBoundMotion = rig?.lead || rig?.bank || rig?.look === "tangent";
+    if (
+      !free &&
+      !subdivision &&
+      !shotBoundMotion &&
+      stageId &&
+      get().timing &&
+      original.cameraClock !== "output" &&
+      before &&
+      keys[at] &&
+      !keys[at].cut
+    ) {
+      splitSource = shotSourceAt(t);
+      together(() => {
+        companion?.();
+        shotsDoc.edit(buildSplitRows(splitSource));
+      });
+      set(transitionSelection({ kind: "shot", index: s + 1, side: "cam" }, get().side));
+      say(`Shot split at ${stamp(t)}. Camera path preserved. Ctrl+Z to undo`);
+      return;
+    }
+    const check =
+      !free &&
+      (shotBoundMotion || (!subdivision && !reuseKey && before && keys[at] && !keys[at].cut));
+    if (subdivision) splitSource = shotSourceAt(t);
+    const tail = reuseKey
+      ? null
+      : capturedKey(subdivision ? t : Math.max(before?.t ?? 0, r3(t - TAIL)), here, before, keys[at]);
+    if (tail && subdivision) Object.assign(tail, subdivision.left);
+    const start = capturedKey(t, here, before);
+    if ((!reuseKey && !tail) || !start || (free && !withFraming(start, free))) {
+      if (companion) together(companion);
+      return anchorUnavailable();
+    }
+    start.cut = true;
+    start.tailId = tail?.id ?? false;
+    if (subdivision) start.keepTailOnMerge = true;
+    if (
+      !preserveRailPositions([at - 1], () =>
+        together(() => {
+          companion?.();
+          applyShotAndCamera(
+            () => shotsDoc.edit(buildSplitRows(splitSource)),
+            edit,
+            (ks, usePictureCut) => {
+              if (usePictureCut) {
+                start.t = SHOTS_OUT[s + 1].t;
+                if (reuseKey) ks[at - 1].t = start.t;
+                if (tail) tail.t = Math.min(tail.t, start.t);
+              }
+              if (subdivision) Object.assign(ks[at], subdivision.right);
+              ks.splice(at, 0, ...(tail ? [tail, start] : [start]));
+            },
+          );
+        }),
+      )
+    ) {
+      if (companion) together(companion);
+      return;
+    }
+    selectPlacement({ id: start.id, t: start.t });
+    const word = speechAtCut(start.t);
+    if (word)
+      return say(
+        "Shot split at " +
+          stamp(start.t) +
+          ". The cut crosses “" +
+          word +
+          "”." +
+          (check ? " Check the camera motion on both sides. Ctrl+Z to undo." : ""),
+        6000,
+      );
+    say(
+      `Shot ${s} split at ${stamp(t)}.${check ? " Check the camera motion on both sides. Ctrl+Z to undo." : free ? "" : " Frame the new shot with Free camera (F)."}`,
       6000,
     );
-  say(
-    `Shot ${s} split at ${stamp(t)}.${check ? " Check the camera motion on both sides. Ctrl+Z to undo." : free ? "" : " Frame the new shot with Free camera (F)."}`,
-    6000,
-  );
+  });
 };
+
+export const splitShot = () => runSplitShot();
+export const splitShotWith = (companion: () => void) => runSplitShot(companion);
 export const canMergeShotBefore = (shot: number, cut: number) => {
   if (get().cameraTrackLocked) return false;
   if (cut >= 0) return canDeleteCameraKey(cut);

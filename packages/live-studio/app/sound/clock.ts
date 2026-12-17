@@ -39,9 +39,18 @@ export const STEREO = {
 } as const;
 const added = new WeakMap<BaseAudioContext, Map<string, Promise<void>>>();
 export const addModule = (ctx: BaseAudioContext, url: string) => {
+  if (!ctx.audioWorklet || typeof ctx.audioWorklet.addModule !== "function") {
+    return Promise.reject(new Error("AudioWorklet unavailable on this origin"));
+  }
   const mine = added.get(ctx) ?? new Map<string, Promise<void>>();
   added.set(ctx, mine);
-  if (!mine.has(url)) mine.set(url, ctx.audioWorklet.addModule(url));
+  if (!mine.has(url)) {
+    const pending = ctx.audioWorklet.addModule(url).catch((err) => {
+      if (mine.get(url) === pending) mine.delete(url);
+      throw err;
+    });
+    mine.set(url, pending);
+  }
   return mine.get(url)!;
 };
 
@@ -130,7 +139,7 @@ const tick = () => {
   const now = fallback?.now ?? audio.currentTime,
     speed = fallback?.speed ?? audio.playbackRate,
     base = activeCtx.currentTime - now / speed;
-  if (!anchor || anchor.speed !== speed || Math.abs(anchor.base - base) > 0.05) {
+  if (!anchor || anchor.speed !== speed || Math.abs(anchor.base - base) * speed > 0.05) {
     silence();
     anchor = { base, speed, from: now };
   }

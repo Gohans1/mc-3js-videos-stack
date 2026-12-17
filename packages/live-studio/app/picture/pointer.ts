@@ -95,6 +95,10 @@ export const attachPicture = () => {
     if (S.playing) clearHover();
   });
   const frac = (e: MouseEvent) => picturePoint(e, canvas);
+  const chord = () => {
+    const back = flight.chord();
+    if (back) flyCam(0, 0, back);
+  };
   const stepCamDrag = (mode: "look" | "orbit" | "slide", dx: number, dy: number) => {
     if (!S.tools || get().freeLocked) return;
     const f = cameraForInput(S.tools.free);
@@ -137,7 +141,10 @@ export const attachPicture = () => {
       return;
     }
     gesture = next.gesture;
-    if (!wantPan && !compareMode && get().free) rememberFreeView();
+    if (!wantPan && !compareMode && get().free) {
+      if (e.shiftKey) chord();
+      rememberFreeView();
+    }
     if (next.capture)
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -180,7 +187,10 @@ export const attachPicture = () => {
         return;
       }
       if (!get().free && S.tools && !PHONE) engine.setFree(true, true);
-      if (get().free) rememberFreeView();
+      if (get().free) {
+        if (e.shiftKey || step.startCamDragFrom.shiftKey) chord();
+        rememberFreeView();
+      }
       try {
         canvas.setPointerCapture(step.startCamDragFrom.pointerId);
       } catch {}
@@ -392,10 +402,6 @@ export const attachPicture = () => {
       textDoubleClick(e, frac(e));
   });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  const chord = () => {
-    const back = flight.chord();
-    if (back) flyCam(0, 0, back);
-  };
   const nonChordKeys = new Set([
     "",
     "Unidentified",
@@ -460,6 +466,7 @@ export const attachPicture = () => {
       if (!get().free) return;
       e.preventDefault();
       if (get().freeLocked) return;
+      if (e.shiftKey) chord();
       if (e.timeStamp - lastWheel > 250) rememberFreeView();
       lastWheel = e.timeStamp;
       moveCam((e.deltaY > 0 ? -1 : 1) * (e.shiftKey ? 0.03 : 0.12), 0, 0);

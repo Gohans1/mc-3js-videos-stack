@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isAllowedOrigin } from "./origin";
 import { DeskError, openDesk } from "./store";
 import { deskChange, newScript } from "./validation";
 
@@ -33,12 +34,8 @@ const server = Bun.serve({
   maxRequestBodySize: 2 * 1024 * 1024,
   async fetch(request) {
     const url = new URL(request.url);
-    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
-    const allowedOrigin = local
-      ? url.origin
-      : tailnetOrigin?.host === url.host && tailnetOrigin.origin;
     const origin = request.headers.get("Origin");
-    if (!allowedOrigin || (origin && origin !== allowedOrigin)) {
+    if (!isAllowedOrigin(url, origin, tailnetOrigin)) {
       return new Response("Forbidden", { status: 403 });
     }
 
@@ -95,5 +92,20 @@ const server = Bun.serve({
     }
   },
 });
+
+let shuttingDown = false;
+const shutdown = () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    server.stop(true);
+  } catch {}
+  try {
+    desk[Symbol.dispose]();
+  } catch {}
+  process.exit(0);
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
 
 console.log(`Script Desk · ${server.url}`);

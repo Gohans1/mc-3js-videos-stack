@@ -90,7 +90,7 @@ const demoFilm = (
       cwd: dir,
       encoding: "utf8",
       timeout,
-      env: { ...process.env, ...env, LIVE_PROJECT: dir },
+      env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1", ...env, LIVE_PROJECT: dir },
     });
   return { dir, render };
 };
@@ -146,7 +146,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
 
   for (const [what, flags, pat, noBuild] of [
     ["stills", ["--at", "4,99"], /--at 99 is past the film's end: it runs 0-10\.00 s heard/, true],
-    ["stills", ["--at", "10.02"], /--at 10\.02 is past the film's end/],
+    ["stills", ["--at", "10.06"], /--at 10\.06 is past the film's end/],
     ["clip", ["--chunks", "3"], /--chunks 3 is past the film's end: it has chunks 0-0/],
     [
       "stills",
@@ -178,6 +178,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
       /--span 9\.99,10\.04 starts after the film's last frame \(9\.97 s\)/,
       true,
     ],
+    ["final", ["--span", "9.99,10.04"], /starts after the film's last frame/, true],
     ["clip", ["--check", "motion:cam,1,2"], /--check goes with render stills/],
     ["clip", ["--check-pops"], /--check-pops is for render final/],
     ["captions", ["--at", "4"], /--at does nothing for render captions/],
@@ -196,11 +197,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
     ],
     ["poster", [], /poster takes --at <s>, the heard second to draw/],
     ["poster", ["--at", "1", "--list"], /--list draws over drafts only/],
-    [
-      "poster",
-      ["--at", "1", "--res", "720"],
-      /--res is 1440 \(the default; 1080 for Shorts\), 2160 or 1080/,
-    ],
+    ["poster", ["--at", "1", "--res", "720"], /--res is 1440 \(the default\), 2160 or 1080/],
     ["stills", ["--crop", "0.8,0,0.5,0.5"], /--crop:.*0\.\.1/],
     ["clip", ["--crop", "0.25,0.25,0.5,0.5"], /--crop is for render stills or poster/],
     ["--compare", ["clip"], /--compare is for render stills or poster/],

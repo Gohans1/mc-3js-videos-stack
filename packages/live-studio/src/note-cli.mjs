@@ -6,7 +6,7 @@ import { MAX_FOV, MIN_FOV } from "film-kit/lens";
 import { filmVersion } from "./film-version.mjs";
 import { fixIssue } from "./note-state.mjs";
 import { createNotes, deletedSaid, findNote } from "./notes.mjs";
-import { studioPort } from "./tell.mjs";
+import { isSameProjectPath, studioPort } from "./tell.mjs";
 
 const MAX_AFTER_BYTES = 15 * 1024 * 1024;
 
@@ -103,6 +103,23 @@ export const resolveNote = (project, key) => {
   return hit.id;
 };
 
+const verifyStudioOwnsPort = async (port, project) => {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/film.json`, {
+      signal: AbortSignal.timeout(1000),
+    });
+    if (!res.ok) return false;
+    const meta = await res.json();
+    if (!meta || typeof meta !== "object") return false;
+    if (typeof meta.project === "string" && meta.project) {
+      return isSameProjectPath(meta.project, project);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+};
+
 export const sendChange = async (project, id, change) => {
   const notes = createNotes(project);
   if (!change.restore && !notes.read().some((n) => n.id === id))
@@ -123,7 +140,14 @@ export const sendChange = async (project, id, change) => {
           "the studio did not answer in 3 s (busy building or rendering?) and may still take it: see whether it did (bun run notes ID) before you send it again",
         );
     }
-    if (r && !r.ok) throw new Error(`the studio refused it: ${await r.text()}`);
+    if (r && !r.ok) {
+      const body = await r.text();
+      if ((r.status === 404 || r.status === 405 || r.status === 502) && !(await verifyStudioOwnsPort(port, project))) {
+        r = null;
+      } else {
+        throw new Error(`the studio refused it: ${body}`);
+      }
+    }
     if (r) return "studio";
   }
   const r = notes.change(id, change);
@@ -134,6 +158,7 @@ export const sendChange = async (project, id, change) => {
 export const markDone = async (project, id, what, opts = {}) => {
   const ask = typeof opts === "boolean" ? opts : !!opts?.ask;
   const o = typeof opts === "object" && opts ? opts : {};
+  const amend = Boolean(o.amend);
   const hasAfter = typeof o.after === "string" && o.after.length > 0;
   const hasAfterData = typeof o.afterData === "string" && o.afterData.length > 0;
   const reason = typeof o.noAfterReason === "string" ? o.noAfterReason.trim() : "";
@@ -141,17 +166,33 @@ export const markDone = async (project, id, what, opts = {}) => {
   if (!ask) {
     if ((hasAfter || hasAfterData) && hasReason)
       throw new Error('pass either --after <image> or --no-after "<reason>", not both');
-    if (!hasAfter && !hasAfterData && !hasReason)
+    if (amend) {
+      const hasAnyUpdate =
+        Boolean(what) ||
+        o.rating !== undefined ||
+        hasAfter ||
+        hasAfterData ||
+        hasReason ||
+        o.cam !== undefined ||
+        o.t !== undefined;
+      if (!hasAnyUpdate) {
+        throw new Error(
+          'amend needs at least one change (--rating, --after, --no-after, --cam, --t, or description)',
+        );
+      }
+    } else if (!hasAfter && !hasAfterData && !hasReason) {
       throw new Error(
         'done needs --after <image> or --no-after "<reason>" (if the subject moved or the note view no longer fits, capture a custom frame via bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s> and pass --cam px,py,pz,lx,ly,lz,fov --t <s>)',
       );
+    }
   }
   const note = createNotes(project).read().find((n) => n.id === id);
   if (!note) throw new Error(`no such note: ${id}`);
   const fix = {
-    what,
+    ...(typeof what === "string" && (!amend || what.length > 0) ? { what } : {}),
     ...(o.rating !== undefined ? { rating: o.rating } : {}),
     ...(ask ? { ask } : {}),
+    ...(amend ? { amend: true } : {}),
   };
   const issue = fixIssue(note, fix);
   if (issue) throw new Error(issue);
@@ -166,7 +207,7 @@ export const markDone = async (project, id, what, opts = {}) => {
     fix: {
       ...fix,
       checkpoint: version(project),
-      ...(!ask ? { claimedAt: note.claimedAt } : {}),
+      ...(!ask && !amend ? { claimedAt: note.claimedAt } : {}),
       ...(afterData ? { afterData } : {}),
       ...(hasReason ? { noAfterReason: reason } : {}),
       ...(cam ? { cam } : {}),

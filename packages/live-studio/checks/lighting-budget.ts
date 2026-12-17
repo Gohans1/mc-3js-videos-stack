@@ -1,3 +1,4 @@
+import { getMaterialHookUniforms, listMaterialHookIds } from "film-stage/material-hooks";
 import * as THREE from "three";
 
 export const WEBGL2_DEFAULT_MAX_TEXTURE_UNITS = 16;
@@ -8,6 +9,7 @@ export interface SamplerBudgetWorstMaterial {
   meshName: string;
   materialName: string;
   samplers: number;
+  hookIds: string[];
 }
 
 export interface WebGLSamplerBudgetReport {
@@ -49,14 +51,74 @@ const MATERIAL_TEXTURE_SLOTS = [
   "anisotropyMap",
 ] as const;
 
+const ENGINE_MANAGED_UNIFORMS = new Set([
+  "directionalShadowMap",
+  "spotShadowMap",
+  "pointShadowMap",
+  "sunShadowMap",
+  "spotLightMap",
+  "ltc_1",
+  "ltc_2",
+  "dfgLUT",
+  "probesSH",
+]);
+
+function isTextureValue(value: unknown): value is THREE.Texture {
+  return (
+    value instanceof THREE.Texture ||
+    (typeof value === "object" &&
+      value !== null &&
+      (value as { isTexture?: boolean }).isTexture === true)
+  );
+}
+
+function countUniformTextureUnits(value: unknown): number {
+  if (isTextureValue(value)) return 1;
+  if (!Array.isArray(value) || value.length === 0) return 0;
+  let hasTexture = false;
+  for (const entry of value) {
+    if (isTextureValue(entry)) {
+      hasTexture = true;
+    } else if (entry != null) {
+      return 0;
+    }
+  }
+  return hasTexture ? value.length : 0;
+}
+
 function countMaterialSamplers(mat: THREE.Material, sceneHasEnv: boolean): number {
   if (!mat.visible) return 0;
   const rec = mat as unknown as Record<string, unknown>;
+  const seenKeys = new Set<string>();
   let count = 0;
   for (const slot of MATERIAL_TEXTURE_SLOTS) {
-    if (rec[slot]) count++;
+    if (rec[slot]) {
+      seenKeys.add(slot);
+      count++;
+    }
   }
-  if (!sceneHasEnv && rec.envMap) count += 1;
+  if (sceneHasEnv) {
+    seenKeys.add("envMap");
+  } else if (rec.envMap) {
+    seenKeys.add("envMap");
+    count += 1;
+  }
+
+  const countUniformRecord = (uniforms: Record<string, THREE.IUniform> | undefined) => {
+    if (!uniforms || typeof uniforms !== "object") return;
+    for (const [key, uniform] of Object.entries(uniforms)) {
+      if (seenKeys.has(key) || ENGINE_MANAGED_UNIFORMS.has(key)) continue;
+      const units = countUniformTextureUnits(uniform?.value);
+      if (units > 0) {
+        seenKeys.add(key);
+        count += units;
+      }
+    }
+  };
+
+  countUniformRecord(getMaterialHookUniforms(mat));
+  const customUniforms = (mat as THREE.ShaderMaterial).uniforms;
+  if (customUniforms) countUniformRecord(customUniforms);
   return count;
 }
 
@@ -108,6 +170,7 @@ export function auditWebGLSamplerBudget(
     if (obj instanceof THREE.Mesh) {
       const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
       for (const mat of mats) {
+        if (!mat) continue;
         if (
           mat.visible &&
           (mat instanceof THREE.MeshStandardMaterial ||
@@ -122,6 +185,7 @@ export function auditWebGLSamplerBudget(
             meshName: obj.name || "(unnamed mesh)",
             materialName: mat.name || mat.type || "(unnamed material)",
             samplers: used,
+            hookIds: listMaterialHookIds(mat),
           };
         }
       }

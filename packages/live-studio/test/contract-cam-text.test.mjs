@@ -151,10 +151,10 @@ test("checkFilm resolves object-labeled focus targets via findTarget and reports
   );
 });
 
-test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles while allowing layout tweaks and preset: null non-subtitle graphics", () => {
+test("TextTimeline strictly enforces built-in default preset for subtitles while allowing layout tweaks and preset: null non-subtitle graphics", () => {
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
+      preset: "default",
       defaults: { y: 0.762 },
       items: [
         { from: 0, to: 1.5, text: "it was strange", x: 0.48, size: 72, safeArea: { bottom: 0.18 } },
@@ -200,7 +200,7 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
     }).success,
     false,
   );
-  for (const bad of ["clean-caption", "doc-lower-third", "my-custom-sub"]) {
+  for (const bad of ["zack-d-films", "clean-caption", "doc-lower-third", "my-custom-sub"]) {
     assert.equal(
       TextTimeline.safeParse({ preset: bad, items: [{ from: 0, to: 1, text: "hi" }] }).success,
       false,
@@ -214,7 +214,7 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
   }
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
+      preset: "default",
       defaults: { color: "#FFEEAA" },
       items: [{ from: 0, to: 1, text: "hi" }],
     }).success,
@@ -222,15 +222,30 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
   );
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
+      preset: "default",
       items: [{ from: 0, to: 1, text: "hi", font: "manrope" }],
     }).success,
     false,
   );
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
+      preset: "default",
       items: [{ from: 0, to: 1, text: "hi", stroke: { color: "#111", width: 9 } }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "default",
+      items: [{ from: 0, to: 1, text: "hi", stripPunctuation: false }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    TextTimeline.safeParse({
+      preset: "default",
+      defaults: { stripPunctuation: false },
+      items: [{ from: 0, to: 1, text: "hi" }],
     }).success,
     false,
   );
@@ -253,10 +268,10 @@ test("TextTimeline strictly enforces built-in zack-d-films preset for subtitles 
   );
 });
 
-test("TextTimeline validates word highlight cues and allows highlightColor on zack-d-films", () => {
+test("TextTimeline validates word highlight cues and allows highlightColor on default", () => {
   assert.equal(
     TextTimeline.safeParse({
-      preset: "zack-d-films",
+      preset: "default",
       defaults: { highlightColor: "#ff6b6b" },
       items: [
         {
@@ -289,7 +304,7 @@ test("TextTimeline validates word highlight cues and allows highlightColor on za
   ]) {
     assert.equal(
       TextTimeline.safeParse({
-        preset: "zack-d-films",
+        preset: "default",
         items: [{ from: 0, to: 1, text: "Why you", ...bad }],
       }).success,
       false,

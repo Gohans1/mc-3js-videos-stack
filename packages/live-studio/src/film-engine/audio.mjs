@@ -1021,6 +1021,17 @@ export const registerAudioCommands = (registry) => {
         }
       }
       const dryRun = isDryRunCtx(params, ctx);
+      const warnings = [];
+      if (
+        params?.voiceGain !== undefined &&
+        params.voiceGain !== null &&
+        typeof doc.narration === "string" &&
+        doc.narration.trim()
+      ) {
+        warnings.push(
+          `voiceGain is ignored while narration "${doc.narration}" is active; adjust the narration clip gain or track gain instead`,
+        );
+      }
       const writeRes = await commitSoundDoc(ctx, version, doc, params);
       return {
         changed: dryRun ? [] : ["sound"],
@@ -1032,6 +1043,7 @@ export const registerAudioCommands = (registry) => {
             lufs: doc.lufs,
             drive: doc.drive,
           },
+          ...(warnings.length ? { warnings } : {}),
           version: writeRes?.version ?? version,
           dryRun,
         },

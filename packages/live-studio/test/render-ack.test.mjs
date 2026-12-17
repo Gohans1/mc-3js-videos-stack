@@ -43,7 +43,7 @@ export function buildScene() {
     cwd: dir,
     encoding: "utf8",
     timeout: 15000,
-    env: { ...process.env, LIVE_PROJECT: dir },
+    env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
   });
 
   assert.ifError(result.error);
@@ -101,7 +101,7 @@ mock.module("node:fs", () => ({
       "0",
       "--fresh-cache",
     ],
-    { cwd: dir, encoding: "utf8", timeout: 15000, env: { ...process.env, LIVE_PROJECT: dir } },
+    { cwd: dir, encoding: "utf8", timeout: 15000, env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" } },
   );
 
   assert.ifError(result.error);

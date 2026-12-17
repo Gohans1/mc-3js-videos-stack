@@ -25,7 +25,7 @@ import { renderAudioSpan } from "../sound/mixer";
 import { holdFilmCamera } from "./film-camera";
 import { frameSize } from "./frame";
 import { nightVision } from "./nightvision";
-import { resizePreview } from "./render";
+import { drainFrameQueue, renderExportFrame } from "./render";
 
 type QualityPreset = "360p" | "540p";
 
@@ -263,6 +263,13 @@ export function ClipExport({ className }: { className?: string }) {
       });
       return;
     }
+    if (S.tools?.renderer?.getContext?.()?.isContextLost?.()) {
+      transition({
+        status: "error",
+        message: "Preview WebGL context was lost. Wait for GPU recovery or reload the page, then export again.",
+      });
+      return;
+    }
 
     const canvas = document.createElement("canvas");
     canvas.width = outW;
@@ -279,14 +286,16 @@ export function ClipExport({ className }: { className?: string }) {
     const abort = new AbortController();
     transition({ status: "exporting", frame: 0, total: frameCount, abort });
 
-    const wasPlaying = S.playing,
-      savedT = S.t;
-    if (wasPlaying) setPlaying(false);
+    S.clipExporting = true;
+    if (S.playing) setPlaying(false);
+    const savedT = S.t;
     const release = holdFilmCamera(S.tools?.free);
     nightVision(false);
 
     let output: Output<Mp4OutputFormat, BufferTarget> | null = null;
     try {
+      await drainFrameQueue();
+      if (abort.signal.aborted) return;
       const { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output } =
         await import("mediabunny");
       if (abort.signal.aborted) return;
@@ -334,21 +343,27 @@ export function ClipExport({ className }: { className?: string }) {
         audioSource.close();
       }
 
-      resizePreview(1);
       for (let f = firstFrame; f <= lastFrame; f++) {
         if (abort.signal.aborted) {
           await output.cancel();
           return;
         }
         const t = f / FPS;
-        if (S.render.renderFrame) await S.render.renderFrame(t);
-        else S.render(t);
+        let captured = false;
+        await renderExportFrame(
+          t,
+          () => {
+            ctx.clearRect(0, 0, outW, outH);
+            ctx.drawImage(S.el.canvas, 0, 0, outW, outH);
+            captured = true;
+          },
+          abort.signal,
+        );
         if (abort.signal.aborted) {
           await output.cancel();
           return;
         }
-        ctx.clearRect(0, 0, outW, outH);
-        ctx.drawImage(S.el.canvas, 0, 0, outW, outH);
+        if (!captured) throw new Error("Preview renderer became unavailable");
         await videoSource.add((f - firstFrame) / FPS, 1 / FPS);
         if (abort.signal.aborted) {
           await output.cancel();
@@ -389,7 +404,9 @@ export function ClipExport({ className }: { className?: string }) {
       await output?.cancel().catch(() => {});
     } finally {
       release?.();
+      if (S.playing) setPlaying(false);
       S.t = savedT;
+      S.clipExporting = false;
       S.dirty = true;
       const cur = controller.get();
       if ((cur.status === "exporting" || cur.status === "canceling") && cur.abort === abort) {

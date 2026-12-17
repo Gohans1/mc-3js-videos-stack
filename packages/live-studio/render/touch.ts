@@ -1,22 +1,59 @@
 // @ts-nocheck
 import * as THREE from "three";
 
-import { gap, surface } from "../checks/contact.mjs";
+import { gap, REACH, surface } from "../checks/contact.mjs";
 import { summarize } from "../checks/touch.mjs";
-import { canvas } from "./lab";
+import { canvas, post } from "./lab";
 import { chart, findTarget, inside, label, labelOf, mark, pairOf, targetHelp } from "./target";
 
 const MAX_PROBES = 6000;
 const WHOLE_STEP = 0.1;
 
-export const touchCheck = (render) => {
+export const touchCheck = (render, checkHealth = () => {}) => {
   const draw = render.renderFrame?.bind(render) ?? render;
-  const surfaces = (scene, owner, objects) => {
+  const meshLabelOf = (o, objects, g) => {
+    let lab = labelOf(objects, o);
+    if (lab === o.type) {
+      for (let p = o.parent; p && lab === o.type; p = p.parent) if (p.name) lab = p.name;
+      if (lab === o.type) {
+        if (!g.boundingBox) g.computeBoundingBox();
+        lab = `an unnamed mesh at (${g.boundingBox
+          .getCenter(new THREE.Vector3())
+          .applyMatrix4(o.matrixWorld)
+          .toArray()
+          .map((x) => x.toFixed(2))
+          .join(", ")})`;
+      }
+    }
+    return lab;
+  };
+  const matrixMatches = (a, b) => {
+    const ae = a.elements,
+      be = b.elements;
+    for (let i = 0; i < 16; i++) if (ae[i] !== be[i]) return false;
+    return true;
+  };
+  const skinnedSurface = (o, side, label) => {
+    const g = o.geometry;
+    const pos = g.attributes.position;
+    const arr = new Float32Array(pos.count * 3);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      o.getVertexPosition(i, v);
+      arr[i * 3] = v.x;
+      arr[i * 3 + 1] = v.y;
+      arr[i * 3 + 2] = v.z;
+    }
+    const posed = new THREE.BufferGeometry();
+    posed.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+    if (g.index) posed.setIndex(g.index);
+    return surface(posed, o.matrixWorld.clone(), { side, label });
+  };
+  const surfaces = (scene, owner, objects, cache, targetBox = null) => {
     const out = [];
     scene.updateMatrixWorld(true);
     scene.traverseVisible((o) => {
-      if (!o.isMesh || o.isSkinnedMesh || inside(owner, o) || !o.geometry?.attributes?.position)
-        return;
+      if (!o.isMesh || inside(owner, o) || !o.geometry?.attributes?.position) return;
       const mats = [o.material].flat();
       if (mats.every((m) => !m || m.visible === false || (m.transparent && (m.opacity ?? 1) < 0.5)))
         return;
@@ -26,26 +63,33 @@ export const touchCheck = (render) => {
           : mats.every((m) => m?.side === THREE.BackSide)
             ? THREE.BackSide
             : THREE.FrontSide;
-      if (!g.boundingBox) g.computeBoundingBox();
-      let lab = labelOf(objects, o);
-      if (lab === o.type) {
-        for (let p = o.parent; p && lab === o.type; p = p.parent) if (p.name) lab = p.name;
-        if (lab === o.type)
-          lab = `an unnamed mesh at (${g.boundingBox
-            .getCenter(new THREE.Vector3())
-            .applyMatrix4(o.matrixWorld)
-            .toArray()
-            .map((x) => x.toFixed(2))
-            .join(", ")})`;
+      if (o.isSkinnedMesh) {
+        if (targetBox) {
+          const sb = new THREE.Box3().setFromObject(o).expandByScalar(REACH);
+          if (!sb.intersectsBox(targetBox)) return;
+        }
+        out.push(skinnedSurface(o, side, meshLabelOf(o, objects, g)));
+        return;
       }
-      const add = (matrix) => out.push(surface(g, matrix, { side, label: lab }));
+      if (!g.boundingBox) g.computeBoundingBox();
       if (o.isInstancedMesh) {
+        const lab = meshLabelOf(o, objects, g);
         const im = new THREE.Matrix4();
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, im);
-          add(o.matrixWorld.clone().multiply(im));
+          out.push(surface(g, o.matrixWorld.clone().multiply(im), { side, label: lab }));
         }
-      } else add(o.matrixWorld.clone());
+        return;
+      }
+      const cached = cache?.get(o);
+      if (cached && cached.g === g && cached.side === side && matrixMatches(cached.matrix, o.matrixWorld)) {
+        out.push(cached.entry);
+        return;
+      }
+      const matCopy = o.matrixWorld.clone();
+      const entry = surface(g, matCopy, { side, label: meshLabelOf(o, objects, g) });
+      cache?.set(o, { g, side, matrix: matCopy, entry });
+      out.push(entry);
     });
     return out;
   };
@@ -111,7 +155,7 @@ export const touchCheck = (render) => {
     );
     return view.intersectsBox(new THREE.Box3().setFromObject(obj));
   };
-  const frameOf = ({ scene, camera, objects }, { obj, owner, partOf, name }, t, step, last) => {
+  const frameOf = ({ scene, camera, objects }, { obj, owner, partOf, name }, t, step, last, cache) => {
     const here = obj.getWorldPosition(new THREE.Vector3());
     const speed = last ? here.distanceTo(last) / step : 0;
     if (!worldVisible(obj))
@@ -128,9 +172,13 @@ export const touchCheck = (render) => {
         },
         here,
       ];
-    const list = surfaces(scene, owner, objects);
+    const probeList = probes(obj, partOf);
+    const targetBox = new THREE.Box3();
+    for (const [p] of probeList) targetBox.expandByPoint(p);
+    targetBox.expandByScalar(REACH);
+    const list = surfaces(scene, owner, objects, cache, targetBox);
     let best = { d: Infinity, part: name, surface: "-", p: [0, 0, 0] };
-    for (const [p, part] of probes(obj, partOf)) {
+    for (const [p, part] of probeList) {
       const g = gap(p, list);
       if (g.d < best.d) best = { ...g, part, p: p.toArray() };
     }
@@ -148,12 +196,20 @@ export const touchCheck = (render) => {
   };
   const sample = async (tools, who, from, to, step) => {
     const frames = who.map(() => []),
-      last = who.map(() => null);
+      last = who.map(() => null),
+      caches = who.map(() => new WeakMap());
+    let lastHeartbeat = performance.now();
     for (let i = 0, k = Math.floor((to - from) / step + 1e-9); i <= k; i++) {
       const t = Math.min(to, from + i * step);
+      checkHealth();
       await draw(t);
+      checkHealth();
+      if (performance.now() - lastHeartbeat >= 2000) {
+        lastHeartbeat = performance.now();
+        await post("/alive", "").catch(() => {});
+      }
       who.forEach((w, n) => {
-        const [frame, here] = frameOf(tools, w, t, step, last[n]);
+        const [frame, here] = frameOf(tools, w, t, step, last[n], caches[n]);
         frames[n].push(frame);
         last[n] = here;
       });
@@ -170,7 +226,9 @@ export const touchCheck = (render) => {
     sheet.height = TH * Math.ceil(shown.length / 2);
     const s = sheet.getContext("2d");
     for (const [k, x] of shown.entries()) {
+      checkHealth();
       await draw(x.t);
+      checkHealth();
       const x0 = (k % 2) * TW,
         y0 = Math.floor(k / 2) * TH;
       s.drawImage(gl, x0, y0, TW, TH);

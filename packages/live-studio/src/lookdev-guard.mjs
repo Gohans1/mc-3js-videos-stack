@@ -755,7 +755,7 @@ export function lookdevWarnings(projectDir, conf = {}) {
       );
       const readsLights = sceneFiles.some(
         (f) =>
-          /\bEDIT\s*\??\.\s*lights\b|\b(?:lightsAt|applyLightingRig|updateLighting)\b/.test(
+          /\bEDIT\s*\??\.\s*lights\b|\b(?:lightsAt|applyLightingRig|updateLighting|applySetLight|skyLight)\b/.test(
             f.codeOnly,
           ) ||
           importRe.test(f.noComments) ||
@@ -770,4 +770,25 @@ export function lookdevWarnings(projectDir, conf = {}) {
   }
 
   return warnings;
+}
+
+export function staleLookdevWarning(projectDir) {
+  for (const name of [
+    "src/lookdev.ts",
+    "src/lookdev.mts",
+    "src/lookdev.cts",
+    "src/lookdev.js",
+    "src/lookdev.mjs",
+    "src/lookdev.cjs",
+  ]) {
+    const abs = join(projectDir, name);
+    if (!statSync(abs, { throwIfNoEntry: false })?.isFile()) continue;
+    const raw = readFileSync(abs, "utf8");
+    const lineCount = raw.split(/\r?\n/).length;
+    if (lineCount <= 25) return null;
+    const { noComments } = scanSource(raw);
+    if (/\bexport\s*\*\s*from\s*["']film-stage\/lookdev["']/.test(noComments)) return null;
+    return `⚠ ${name}: stale full copy of lookdev (${lineCount} lines without \`export * from "film-stage/lookdev"\`) — replace with \`export * from "film-stage/lookdev";\` so film-stage bugfixes reach this film`;
+  }
+  return null;
 }

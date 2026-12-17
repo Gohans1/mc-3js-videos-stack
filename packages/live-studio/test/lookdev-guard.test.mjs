@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { lookdevWarnings } from "../src/lookdev-guard.mjs";
+import { lookdevWarnings, staleLookdevWarning } from "../src/lookdev-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK_SCRIPT = resolve(HERE, "../check.mjs");
@@ -433,4 +433,19 @@ test("check.mjs surfaces lookdev warnings as non-blocking warnings in both --jso
   assert.match(textRes.stdout, /⚠ src\/scene\.ts:3:.*shadow\.radius = 6/);
   assert.match(textRes.stdout, /⚠ src\/timeline\/lights\.json:.*LightPanel/);
   assert.match(textRes.stdout, /ok: the film's data is what the studio expects/);
+});
+
+test("staleLookdevWarning flags src/lookdev.ts > 25 lines without export * from film-stage/lookdev", (t) => {
+  const staleDir = createTempFilm(t, {
+    "src/lookdev.ts": Array.from({ length: 28 }, (_, i) => `export const k${i} = ${i};`).join("\n"),
+    "src/scene.ts": "export {};\n",
+  });
+  const staleWarn = staleLookdevWarning(staleDir);
+  assert.match(staleWarn ?? "", /src\/lookdev\.ts: stale full copy of lookdev/);
+
+  const reexportDir = createTempFilm(t, {
+    "src/lookdev.ts": `export * from "film-stage/lookdev";\n${Array.from({ length: 28 }, (_, i) => `export const k${i} = ${i};`).join("\n")}`,
+    "src/scene.ts": "export {};\n",
+  });
+  assert.equal(staleLookdevWarning(reexportDir), null);
 });

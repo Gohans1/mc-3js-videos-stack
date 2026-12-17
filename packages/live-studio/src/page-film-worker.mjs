@@ -1,43 +1,75 @@
 import { spawn } from "node:child_process";
 
-const MAX_RSS = 512 * 1024 * 1024;
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 
-export const createFilmWorker = (cli) => {
+const MAX_RSS = 512 * 1024 * 1024;
+const DEFAULT_BUILD_TIMEOUT_MS = 120_000;
+
+export const createFilmWorker = (
+  cli,
+  { timeoutMs = DEFAULT_BUILD_TIMEOUT_MS, spawnFn = spawn } = {},
+) => {
   let current = null,
     closed = false;
   const stop = () => {
     const worker = current;
     current = null;
-    try {
-      worker?.proc.kill();
-    } catch {}
+    if (worker) {
+      if (worker.timer) {
+        clearTimeout(worker.timer);
+        worker.timer = null;
+      }
+      const pid = worker.proc.pid;
+      if (pid) {
+        killProcessTree(pid, () => {
+          try {
+            worker.proc.kill();
+          } catch {}
+        });
+      } else {
+        try {
+          worker.proc.kill();
+        } catch {}
+      }
+    }
     return worker?.exited;
   };
   const start = () => {
     if (closed || current) return current;
-    const proc = spawn(process.execPath, [cli, "--serve"], {
+    const proc = spawnFn(process.execPath, [cli, "--serve"], {
       cwd: process.cwd(),
       env: { ...process.env },
       stdio: ["ignore", "inherit", "inherit", "ipc"],
       windowsHide: true,
     });
-    const worker = { proc, pending: null };
+    if (proc.pid) attachChildToKillOnExit(proc.pid);
+    const worker = { proc, pending: null, timer: null };
+    const settlePending = (message) => {
+      if (worker.timer) {
+        clearTimeout(worker.timer);
+        worker.timer = null;
+      }
+      const reply = worker.pending;
+      worker.pending = null;
+      reply?.(message);
+    };
     const lost = () => {
       if (current === worker) current = null;
-      worker.pending?.({ needsFullBuild: true });
+      settlePending({ needsFullBuild: true });
     };
     worker.exited = new Promise((resolveExit) => {
       proc.once("exit", () => {
         resolveExit();
         lost();
       });
+      proc.once("error", () => {
+        resolveExit();
+        lost();
+      });
     });
-    proc.once("error", lost);
     proc.on("message", (message) => {
-      const reply = worker.pending;
-      worker.pending = null;
-      if (message.rss > MAX_RSS) stop();
-      reply?.(message);
+      if (message?.rss > MAX_RSS) stop();
+      settlePending(message);
     });
     current = worker;
     return worker;
@@ -49,11 +81,35 @@ export const createFilmWorker = (cli) => {
         done({ cancelled: true });
         return;
       }
+      if (!worker.proc.connected) {
+        void stop();
+        done({ needsFullBuild: true });
+        return;
+      }
       worker.pending = (message) => {
-        worker.pending = null;
         done(message);
       };
-      worker.proc.send({ config });
+      if (timeoutMs > 0) {
+        worker.timer = setTimeout(() => {
+          worker.timer = null;
+          const reply = worker.pending;
+          worker.pending = null;
+          void stop();
+          reply?.({ needsFullBuild: true, timedOut: true });
+        }, timeoutMs);
+        worker.timer.unref?.();
+      }
+      try {
+        worker.proc.send({ config });
+      } catch {
+        if (worker.timer) {
+          clearTimeout(worker.timer);
+          worker.timer = null;
+        }
+        worker.pending = null;
+        void stop();
+        done({ needsFullBuild: true });
+      }
     });
   const restart = async () => {
     if (!current) return;

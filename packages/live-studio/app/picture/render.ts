@@ -12,7 +12,7 @@ import { shotEnd, shotIndex } from "../core/film";
 import { SHOTS_OUT } from "../core/filmMeta";
 import { PREVIEW_RESOLUTION_SCALE } from "../core/prefs";
 import { onWake, S } from "../core/state";
-import { get, invalidatePictures, say, set, studio } from "../core/store";
+import { get, invalidatePictures, say, set, showError, studio } from "../core/store";
 import { FPS } from "../core/time";
 import { drawGizmo } from "../objects/placed";
 import { drawPageSelection } from "../openfilm/onpicture";
@@ -32,6 +32,12 @@ import {
 import { nightVision } from "./nightvision";
 import { resolvePreviewScale } from "./preview-model";
 import { renderWithMonitor } from "./preview-monitor";
+import {
+  isCanvasDisposing,
+  loseCanvasWebGLContext,
+  markCanvasDisposing,
+  releaseSceneDraw,
+} from "./release-scene";
 
 const baseRatios = new WeakMap<NonNullable<NonNullable<typeof S.tools>["renderer"]>, number>();
 type ComposerLike = DraftComposerLike & { render: (deltaTime?: number) => void };
@@ -97,145 +103,203 @@ let slowScrubFrames = 0;
 let lastScrubShot = -1;
 const COLD_SCRUB_FRAME_MS = 250;
 let compileWarmPoseOnly = false;
-const prewarmedRenderers = new WeakSet<object>();
+const noop = () => {};
 
-const buildPrewarmShotTimes = () => {
-  const n = SHOTS_OUT.length;
-  if (n <= 1) return [] as number[];
-  const picked: number[] = [];
-  const seenKeys = new Set<string>();
-  const added = new Set<number>([0]);
-  const pushIdx = (i: number) => {
-    if (i <= 0 || i >= n || added.has(i)) return;
-    added.add(i);
-    const s = SHOTS_OUT[i] as { t: number; stageId?: string; set?: string; adjust?: { look?: string } };
-    const next = SHOTS_OUT[i + 1];
-    const shotT = next ? Math.min(s.t + 0.1, (s.t + next.t) * 0.5) : s.t + 0.1;
-    const key = s.stageId ?? s.set ?? s.adjust?.look;
-    if (key) {
-      if (seenKeys.has(key)) return;
-      seenKeys.add(key);
-    }
-    picked.push(shotT);
+const diagnosticsCleanups = new WeakMap<HTMLCanvasElement, () => void>();
+
+export const attachRendererDiagnostics = (
+  renderer: NonNullable<typeof S.tools>["renderer"] | undefined,
+  canvas: HTMLCanvasElement | null | undefined,
+  {
+    label,
+    onContextLost,
+    onContextRestored,
+  }: {
+    label: string;
+    onContextLost?: () => void;
+    onContextRestored?: () => void;
+  },
+) => {
+  if (renderer?.debug) {
+    renderer.debug.checkShaderErrors = true;
+    renderer.debug.onShaderError = (gl, program, vertexShader, fragmentShader) => {
+      const progLog = gl.getProgramInfoLog(program)?.trim() ?? "";
+      const vertLog = gl.getShaderInfoLog(vertexShader)?.trim() ?? "";
+      const fragLog = gl.getShaderInfoLog(fragmentShader)?.trim() ?? "";
+      const parts = [
+        `WebGL shader error (${label})`,
+        progLog && `Program: ${progLog}`,
+        vertLog && `Vertex: ${vertLog}`,
+        fragLog && `Fragment: ${fragLog}`,
+      ].filter(Boolean);
+      showError(new Error(parts.join("\n")));
+    };
+  }
+  if (!canvas) return noop;
+  const existing = diagnosticsCleanups.get(canvas);
+  if (existing) return existing;
+  const handleContextLost = (event: Event) => {
+    if (isCanvasDisposing(canvas)) return;
+    event.preventDefault();
+    onContextLost?.();
+    showError(
+      new Error(`WebGL context lost (${label}). Waiting for GPU recovery or reload the page.`),
+    );
   };
-  let hasKeys = false;
-  for (let i = 1; i < n; i++) {
-    const s = SHOTS_OUT[i] as { stageId?: string; set?: string; adjust?: { look?: string } };
-    if (s.stageId || s.set || s.adjust?.look) {
-      hasKeys = true;
-      pushIdx(i);
-      if (picked.length >= 8) break;
-    }
-  }
-  if (!hasKeys) {
-    const count = Math.min(6, n - 1);
-    for (let k = 1; k <= count; k++) {
-      pushIdx(Math.round((k * (n - 1)) / count));
-    }
-  }
-  return picked;
+  const handleContextRestored = () => {
+    if (isCanvasDisposing(canvas)) return;
+    onContextRestored?.();
+  };
+  canvas.addEventListener("webglcontextlost", handleContextLost);
+  canvas.addEventListener("webglcontextrestored", handleContextRestored);
+  const detach = () => {
+    canvas.removeEventListener("webglcontextlost", handleContextLost);
+    canvas.removeEventListener("webglcontextrestored", handleContextRestored);
+    diagnosticsCleanups.delete(canvas);
+  };
+  diagnosticsCleanups.set(canvas, detach);
+  return detach;
 };
 
-let warmHoldUntil = 0;
-onSeek(() => {
-  warmHoldUntil = performance.now() + 250;
-});
-
-const scheduleShaderPrewarm = (tools: typeof S.tools | undefined) => {
-  if (PHONE || !tools?.scene || !tools?.camera || !tools?.renderer) return;
-  const renderer = tools.renderer as {
-    compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
-    getRenderTarget?: () => unknown;
-    setRenderTarget?: (target: unknown) => void;
-    clear?: (...args: unknown[]) => void;
-  };
-  if (typeof renderer.compileAsync !== "function" || prewarmedRenderers.has(renderer)) return;
-  const times = buildPrewarmShotTimes();
-  if (!times.length) return;
-  prewarmedRenderers.add(renderer);
-  const composer = (tools as { composer?: { inputBuffer?: unknown } } | null | undefined)?.composer;
-  const stepWarm = () => {
-    if (!times.length || S.tools !== tools) return;
-    if (S.playing || S.scrubbing || document.hidden || get().final || performance.now() < warmHoldUntil) {
-      setTimeout(stepWarm, 80);
+export const prewarmShotShader = (
+  shotTime: number,
+  shouldAbort: () => boolean = () => false,
+) =>
+  queueFrame(async () => {
+    const tools = S.tools;
+    const drawFn = S.render;
+    if (
+      PHONE ||
+      S.clipExporting ||
+      shouldAbort() ||
+      !tools?.scene ||
+      !tools.camera ||
+      !tools.renderer ||
+      !drawFn
+    ) {
       return;
     }
+    const renderer = tools.renderer as {
+      compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
+      getRenderTarget?: () => unknown;
+      setRenderTarget?: (target: unknown) => void;
+      render?: (...args: unknown[]) => unknown;
+      clear?: (...args: unknown[]) => unknown;
+      copyFramebufferToTexture?: (...args: unknown[]) => unknown;
+    };
+    const composer = (
+      tools as { composer?: { inputBuffer?: unknown; render?: (...args: unknown[]) => unknown } }
+    ).composer;
     const savedT = S.t;
-    const prevFreeOn = tools.free?.on;
+    if (typeof renderer.compileAsync === "function") {
+      guardComposerMatrixWorld(tools);
+      const release = holdFilmCamera(tools.free);
+      const prevTarget = renderer.getRenderTarget?.();
+      const origRender = renderer.render;
+      const origClear = renderer.clear;
+      const origCopy = renderer.copyFramebufferToTexture;
+      const origComposerRender = composer?.render;
+      compileWarmPoseOnly = true;
+      if (origRender) renderer.render = noop;
+      if (origClear) renderer.clear = noop;
+      if (origCopy) renderer.copyFramebufferToTexture = noop;
+      if (composer && origComposerRender) composer.render = noop;
+      try {
+        await (drawFn.renderFrame ? drawFn.renderFrame(shotTime) : drawFn(shotTime));
+        if (!S.clipExporting && !shouldAbort() && S.tools === tools) {
+          if (composer?.inputBuffer && renderer.setRenderTarget) {
+            renderer.setRenderTarget(composer.inputBuffer);
+          }
+          await renderer.compileAsync(tools.scene, tools.camera).catch((err) => {
+            console.error("[live-studio] prewarm compileAsync failed:", err);
+          });
+        }
+      } catch (err) {
+        console.error("[live-studio] prewarm shot failed:", err);
+      } finally {
+        try {
+          if (renderer.setRenderTarget && prevTarget !== undefined) {
+            renderer.setRenderTarget(prevTarget);
+          }
+        } catch {}
+        release?.();
+        if (
+          !S.clipExporting &&
+          !shouldAbort() &&
+          S.tools === tools &&
+          S.render === drawFn &&
+          S.t === savedT
+        ) {
+          try {
+            await (drawFn.renderFrame ? drawFn.renderFrame(savedT) : drawFn(savedT));
+          } catch (err) {
+            console.error("[live-studio] prewarm restore failed:", err);
+            S.dirty = true;
+          }
+        } else if (S.tools === tools && S.render === drawFn) {
+          S.dirty = true;
+        }
+        compileWarmPoseOnly = false;
+        if (origRender) renderer.render = origRender;
+        if (origClear) renderer.clear = origClear;
+        if (origCopy) renderer.copyFramebufferToTexture = origCopy;
+        if (composer && origComposerRender) composer.render = origComposerRender;
+      }
+      return;
+    }
+    if (drawFn.renderFrame) return;
+    await draw(shotTime, true);
+    if (!S.clipExporting && !shouldAbort() && S.tools === tools && S.t === savedT) {
+      await draw(savedT, true);
+    }
+  });
+export const precompileFirstFrame = (t: number, budgetMs = 5000) =>
+  queueFrame(async () => {
+    const tools = S.tools;
+    const drawFn = S.render;
+    const renderer = tools?.renderer as
+      | {
+          compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
+          getRenderTarget?: () => unknown;
+          setRenderTarget?: (target: unknown) => void;
+        }
+      | undefined;
+    if (
+      PHONE ||
+      S.clipExporting ||
+      !tools?.scene ||
+      !tools.camera ||
+      typeof renderer?.compileAsync !== "function"
+    )
+      return;
+    guardComposerMatrixWorld(tools);
+    const composer = (tools as { composer?: { inputBuffer?: unknown } }).composer;
+    if (composer && drawFn) {
+      compileWarmPoseOnly = true;
+      try {
+        await (drawFn.renderFrame ? drawFn.renderFrame(t) : drawFn(t));
+      } catch (err) {
+        console.error("[live-studio] precompile first frame failed:", err);
+      } finally {
+        compileWarmPoseOnly = false;
+      }
+    }
+    if (S.clipExporting || S.tools !== tools) return;
     const prevTarget = renderer.getRenderTarget?.();
-    const origClear = renderer.clear;
-    compileWarmPoseOnly = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (tools.free) tools.free.on = false;
-      if (composer?.inputBuffer && renderer.setRenderTarget) {
-        renderer.setRenderTarget(composer.inputBuffer);
-      }
-      if (origClear) renderer.clear = () => {};
-      for (let batch = 0; batch < 3 && times.length > 0; batch++) {
-        const shotT = times.shift()!;
-        const res = S.render?.renderFrame ? S.render.renderFrame(shotT) : S.render?.(shotT);
-        if (res && typeof (res as Promise<unknown>).catch === "function") {
-          void (res as Promise<unknown>).catch(() => {});
-        }
-        void renderer.compileAsync?.(tools.scene, tools.camera).catch(() => {});
-      }
+      if (composer?.inputBuffer) renderer.setRenderTarget?.(composer.inputBuffer);
+      const compiled = renderer.compileAsync(tools.scene, tools.camera).catch(() => {});
+      await Promise.race([compiled, new Promise((done) => (timer = setTimeout(done, budgetMs)))]);
     } catch {
+      return;
     } finally {
+      clearTimeout(timer);
       try {
-        const res = S.render?.renderFrame ? S.render.renderFrame(savedT) : S.render?.(savedT);
-        if (res && typeof (res as Promise<unknown>).catch === "function") {
-          void (res as Promise<unknown>).catch(() => {});
-        }
+        if (prevTarget !== undefined) renderer.setRenderTarget?.(prevTarget);
       } catch {}
-      compileWarmPoseOnly = false;
-      if (origClear) renderer.clear = origClear;
-      try {
-        if (renderer.setRenderTarget && prevTarget !== undefined) renderer.setRenderTarget(prevTarget);
-      } catch {}
-      if (tools.free && prevFreeOn !== undefined) tools.free.on = prevFreeOn;
     }
-    if (times.length) setTimeout(stepWarm, 0);
-  };
-  if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(stepWarm, 0)));
-  }
-};
-export const precompileFirstFrame = async (t: number, budgetMs = 5000) => {
-  const tools = S.tools;
-  const renderer = tools?.renderer as
-    | {
-        compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
-        getRenderTarget?: () => unknown;
-        setRenderTarget?: (target: unknown) => void;
-      }
-    | undefined;
-  if (PHONE || !tools?.scene || !tools.camera || typeof renderer?.compileAsync !== "function")
-    return;
-  guardComposerMatrixWorld(tools);
-  const composer = (tools as { composer?: { inputBuffer?: unknown } }).composer;
-  if (composer) {
-    compileWarmPoseOnly = true;
-    try {
-      await (S.render?.renderFrame ? S.render.renderFrame(t) : S.render?.(t));
-    } catch {
-    } finally {
-      compileWarmPoseOnly = false;
-    }
-  }
-  const prevTarget = renderer.getRenderTarget?.();
-  let compiled: Promise<unknown>;
-  try {
-    if (composer?.inputBuffer) renderer.setRenderTarget?.(composer.inputBuffer);
-    compiled = renderer.compileAsync(tools.scene, tools.camera).catch(() => {});
-  } catch {
-    return;
-  } finally {
-    if (prevTarget !== undefined) renderer.setRenderTarget?.(prevTarget);
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([compiled, new Promise((done) => (timer = setTimeout(done, budgetMs)))]);
-  clearTimeout(timer);
-};
+  });
 const DRAFT_SETTLE_MS = 140;
 let draftSettleTimer: ReturnType<typeof setTimeout> | null = null;
 let draftSettleScale: number | null = null;
@@ -251,7 +315,7 @@ const scheduleDraftSettle = () => {
     draftSettleTimer = null;
     draftSettleScale = null;
     settleDirty = true;
-    S.dirty = true;
+    if (!S.clipExporting) S.dirty = true;
   }, DRAFT_SETTLE_MS);
 };
 
@@ -277,6 +341,14 @@ studio.subscribe((next, prev) => {
     lastDraftActive = false;
     lastDraftScale = null;
   }
+  if (prev.preview.motionBlur && !next.preview.motionBlur) {
+    disposeShutterPreviews();
+  }
+  const wasSplit = prev.free && prev.filmView === "split";
+  const isSplit = next.free && next.filmView === "split";
+  if (wasSplit && !isSplit && !next.final) {
+    disposeFinal();
+  }
 });
 
 onWake("playing", () => {
@@ -299,10 +371,45 @@ export const resizePreview = (scale: number) => {
   if (tools.resizePreview) tools.resizePreview(base * scale);
   else renderer.setPixelRatio(base * scale);
 };
-const shutterPreviews = new WeakMap<
+const runOrQueueTeardown = (cleanup: () => void) => {
+  if (frameInFlight > 0) {
+    void queueFrame(async () => {
+      cleanup();
+    });
+  } else {
+    cleanup();
+  }
+};
+const shutterPreviews = new Map<
   HTMLCanvasElement,
   { w: number; h: number; accumulator: ReturnType<typeof makeAccumulator> }
 >();
+export const disposeShutterPreviews = (target?: HTMLCanvasElement) => {
+  const stale: ReturnType<typeof makeAccumulator>[] = [];
+  if (target) {
+    const entry = shutterPreviews.get(target);
+    if (entry) {
+      shutterPreviews.delete(target);
+      stale.push(entry.accumulator);
+    }
+  } else {
+    for (const [canvas, entry] of shutterPreviews) {
+      shutterPreviews.delete(canvas);
+      stale.push(entry.accumulator);
+    }
+  }
+  if (S.el?.shutter && !S.el.shutter.hidden && (!target || target === S.el.final || target === S.el.canvas)) {
+    S.el.shutter.hidden = true;
+  }
+  if (!stale.length) return;
+  runOrQueueTeardown(() => {
+    for (const acc of stale) {
+      try {
+        acc.dispose();
+      } catch {}
+    }
+  });
+};
 const renderShutter = async (
   t: number,
   film: Draw | null,
@@ -324,6 +431,7 @@ const renderShutter = async (
     t !== S.t
   )
     return renderAt(t);
+  const isFinal = source === S.el.final;
   const i = shotIndex(t);
   const [from, to] = shutterBounds(
     t,
@@ -341,17 +449,30 @@ const renderShutter = async (
     h = source.height;
   let shutterPreview = shutterPreviews.get(source);
   if (!shutterPreview || shutterPreview.w !== w || shutterPreview.h !== h) {
-    shutterPreview?.accumulator.dispose();
+    if (shutterPreview) {
+      shutterPreviews.delete(source);
+      shutterPreview.accumulator.dispose();
+    }
     const accumulator = makeAccumulator(w, h, shared, () => renderer?.resetState());
     shutterPreview = { w, h, accumulator };
     shutterPreviews.set(source, shutterPreview);
   }
   const acc = shutterPreview.accumulator;
+  const isValid = () => {
+    if (shutterPreviews.get(source)?.accumulator !== acc) return false;
+    if (!get().preview.motionBlur) return false;
+    if (isFinal) {
+      return S.finalRenderer.kind === "ready" && S.finalRenderer.draw === film && S.el.final === source;
+    }
+    return S.render === film;
+  };
   acc.reset();
   for (const time of times) {
     await renderAt(time);
+    if (!isValid()) return;
     acc.add(source);
   }
+  if (!isValid()) return;
   const picture = acc.resolve();
   if (layer.width !== w || layer.height !== h) {
     layer.width = w;
@@ -359,6 +480,7 @@ const renderShutter = async (
   }
   layer.getContext("2d")!.drawImage(picture, 0, 0);
   await renderAt(t);
+  if (!isValid()) return;
   if (layer.hidden) layer.hidden = false;
 };
 const draw = async (x: number, screen = true) => {
@@ -424,8 +546,10 @@ const draw = async (x: number, screen = true) => {
       try {
         full = await buildFinal();
       } catch (error) {
-        if (get().filmView === "split") set({ filmView: "m" });
-        reportFinalError(error);
+        if (!(error instanceof FinalBuildCancelledError)) {
+          if (get().filmView === "split") set({ filmView: "m" });
+          reportFinalError(error);
+        }
       }
     }
     await drawFilmView(get().filmView === "split" ? full : undefined);
@@ -453,13 +577,21 @@ const draw = async (x: number, screen = true) => {
     const trackPlayTime =
       reduced && !S.scrubbing && S.playing && baseScale > 0.5 && playbackScale === 0.5 && !document.hidden;
     const drawStart = trackScrubTime || trackPlayTime ? performance.now() : 0;
-    if (screen)
+    const occludedByFinal =
+      screen &&
+      get().final &&
+      S.finalRenderer.kind === "ready" &&
+      !S.playing &&
+      !S.dragging &&
+      x === S.t &&
+      !(S.tools?.free.on && get().filmView === "split");
+    if (screen && !occludedByFinal)
       await renderWithMonitor(S.tools?.scene, async () => {
         if (get().final && S.finalRenderer.kind === "ready" && !S.playing && x === S.t) {
           await renderFilm(x);
         } else await renderShutter(x, S.render, S.el.canvas, renderFilm);
       });
-    else await renderFilm(x);
+    else if (!screen) await renderFilm(x);
     if (trackScrubTime && S.scrubbing) {
       const scrubDuration = performance.now() - drawStart;
       if (scrubDuration <= COLD_SCRUB_FRAME_MS) {
@@ -476,7 +608,6 @@ const draw = async (x: number, screen = true) => {
     if (screen) {
       framePresented(tools);
       lastScreenFrame = { t: x, scale: targetScale, settled: !draftFastPlay };
-      scheduleShaderPrewarm(tools);
     }
   } finally {
     if (composer) activeDraftOpts.delete(composer);
@@ -493,14 +624,23 @@ const draw = async (x: number, screen = true) => {
   }
 };
 let drawing = Promise.resolve();
+let frameInFlight = 0;
 const queueFrame = (run: () => Promise<void>) => {
-  const next = drawing.then(run);
+  frameInFlight++;
+  const next = drawing.then(async () => {
+    try {
+      await run();
+    } finally {
+      frameInFlight--;
+    }
+  });
   drawing = next.catch(() => {});
   return next;
 };
 
 export const render = (x: number, readFrame?: () => void, recordedView?: FreeView | null) =>
   queueFrame(async () => {
+    if (S.clipExporting) return;
     const tools = S.tools;
     const recorded = tools && recordedView ? holdRecordedView(tools, recordedView) : undefined;
     if (recorded === null) return;
@@ -508,7 +648,7 @@ export const render = (x: number, readFrame?: () => void, recordedView?: FreeVie
     try {
       if (recordedView !== undefined) resizePreview(1);
       await draw(x, recordedView === undefined);
-      if (!recorded || recorded.isCurrent()) readFrame?.();
+      if (!S.clipExporting && (!recorded || recorded.isCurrent())) readFrame?.();
     } finally {
       release?.();
     }
@@ -516,13 +656,14 @@ export const render = (x: number, readFrame?: () => void, recordedView?: FreeVie
 
 export const readSceneFrame = (t: number, read: () => void) =>
   queueFrame(async () => {
+    if (S.clipExporting) return;
     const release = holdFilmCamera(S.tools?.free);
     try {
       await draw(t, false);
-      read();
+      if (!S.clipExporting) read();
     } finally {
       release?.();
-      S.dirty = true;
+      if (!S.clipExporting) S.dirty = true;
     }
   });
 
@@ -532,6 +673,7 @@ export const capturePreviewFrame = (
   read: (canvas: HTMLCanvasElement, view: FreeView | null) => void,
 ) =>
   queueFrame(async () => {
+    if (S.clipExporting) return;
     const currentView = () => readFreeView(S.tools?.free);
     const view = angle ? currentView() : null;
     const state = get();
@@ -563,7 +705,7 @@ export const capturePreviewFrame = (
     try {
       if (S.finalRenderer.kind === "ready" && state.final && t === S.t) {
         await drawFinalFrame(t, S.finalRenderer.draw);
-        read(S.el.final, view);
+        if (!S.clipExporting) read(S.el.final, view);
       } else {
         resizePreview(1);
         let moved = false;
@@ -574,19 +716,60 @@ export const capturePreviewFrame = (
           : undefined;
         try {
           await draw(t, false);
-          if (!angle || (!moved && equalJson(view, currentView()))) read(S.el.canvas, view);
+          if (!S.clipExporting && (!angle || (!moved && equalJson(view, currentView()))))
+            read(S.el.canvas, view);
         } finally {
           stopWatching?.();
         }
       }
     } finally {
-      S.dirty = true;
-      S.finalAt = -1;
+      if (!S.clipExporting) {
+        S.dirty = true;
+        S.finalAt = -1;
+      }
+    }
+  });
+
+export const drainFrameQueue = () => queueFrame(async () => {});
+
+const isPreviewContextLost = (tools: typeof S.tools | undefined) =>
+  Boolean(tools?.renderer?.getContext?.()?.isContextLost?.());
+
+export const renderExportFrame = (
+  t: number,
+  capture: () => void,
+  signal?: AbortSignal,
+) =>
+  queueFrame(async () => {
+    if (signal?.aborted) return;
+    const drawFn = S.render;
+    if (!drawFn) return;
+    const tools = S.tools;
+    if (isPreviewContextLost(tools)) {
+      throw new Error("Preview WebGL context lost during export");
+    }
+    clearDraftSettle();
+    guardComposerMatrixWorld(tools);
+    preserveFilmPose(tools);
+    const release = holdFilmCamera(tools?.free);
+    nightVision(false);
+    try {
+      resizePreview(1);
+      if (drawFn.renderFrame) await drawFn.renderFrame(t);
+      else drawFn(t);
+      if (signal?.aborted) return;
+      if (isPreviewContextLost(tools)) {
+        throw new Error("Preview WebGL context lost during export");
+      }
+      capture();
+    } finally {
+      release?.();
     }
   });
 
 export const renderFilmFrame = (t: number, readFrame?: () => void) =>
   queueFrame(async () => {
+    if (S.clipExporting) return;
     const tools = S.tools;
     const prevFreeOn = tools?.free?.on;
     const prevRatio = tools?.renderer?.getPixelRatio();
@@ -594,15 +777,42 @@ export const renderFilmFrame = (t: number, readFrame?: () => void) =>
     try {
       resizePreview(1);
       await draw(t, false);
-      readFrame?.();
+      if (!S.clipExporting) readFrame?.();
     } finally {
       release?.();
       const restoredRatio = tools?.renderer?.getPixelRatio();
-      if (t !== S.t || prevFreeOn || prevRatio !== restoredRatio) {
+      if (!S.clipExporting && (t !== S.t || prevFreeOn || prevRatio !== restoredRatio)) {
         await draw(S.t);
       }
     }
   });
+
+class FinalBuildCancelledError extends Error {
+  constructor() {
+    super("Final build cancelled");
+    this.name = "AbortError";
+  }
+}
+
+let finalBuildEpoch = 0;
+
+const replaceFinalCanvas = () => {
+  const prev = S.el?.final;
+  if (!prev) return null;
+  markCanvasDisposing(prev);
+  diagnosticsCleanups.get(prev)?.();
+  disposeShutterPreviews(prev);
+  if (!prev.hidden) prev.hidden = true;
+  if (typeof prev.cloneNode === "function") {
+    const fresh = prev.cloneNode(false) as HTMLCanvasElement;
+    fresh.hidden = true;
+    fresh.width = 1;
+    fresh.height = 1;
+    prev.replaceWith?.(fresh);
+    S.el.final = fresh;
+  }
+  return prev;
+};
 
 export const finalCanvas = () =>
   get().final && S.finalRenderer.kind === "ready" ? S.el.final : null;
@@ -613,24 +823,53 @@ const reportFinalError = (error: unknown) =>
     6000,
   );
 export const buildFinal = () => {
+  if (S.clipExporting) return Promise.reject(new FinalBuildCancelledError());
   const current = S.finalRenderer;
   if (current.kind === "ready") return Promise.resolve(current.draw);
   if (current.kind === "building") return current.request;
+  const epoch = finalBuildEpoch;
+  const targetCanvas = S.el.final;
   const request = (async () => {
+    let sceneBuildStarted = false;
     try {
       const { buildScene } = await import("film/scene");
+      if (epoch !== finalBuildEpoch || S.clipExporting) throw new FinalBuildCancelledError();
       const [w, h] = frameSize(1920);
-      S.el.final.width = w;
-      S.el.final.height = h;
-      const draw = await buildScene(S.el.final, w, h, false);
-      if (draw.tools?.renderer?.debug) draw.tools.renderer.debug.checkShaderErrors = false;
+      targetCanvas.width = w;
+      targetCanvas.height = h;
+      sceneBuildStarted = true;
+      const draw = await buildScene(targetCanvas, w, h, false);
+      if (epoch !== finalBuildEpoch || S.clipExporting) {
+        releaseSceneDraw(draw, targetCanvas);
+        throw new FinalBuildCancelledError();
+      }
+      attachRendererDiagnostics(draw.tools?.renderer, targetCanvas, {
+        label: "final",
+        onContextLost: () => {
+          if (S.el?.final !== targetCanvas) return;
+          disposeFinal();
+          if (get().final) set({ final: false });
+          S.dirty = true;
+          invalidatePictures();
+        },
+      });
       S.finalRenderer = { kind: "ready", draw };
       return draw;
     } catch (error) {
+      if (sceneBuildStarted) {
+        loseCanvasWebGLContext(targetCanvas);
+      } else {
+        markCanvasDisposing(targetCanvas);
+      }
+      diagnosticsCleanups.get(targetCanvas)?.();
+      targetCanvas.width = 1;
+      targetCanvas.height = 1;
+      if (epoch !== finalBuildEpoch) throw new FinalBuildCancelledError();
       S.finalRenderer = { kind: "idle" };
+      if (S.el?.final === targetCanvas) replaceFinalCanvas();
       throw error;
     } finally {
-      if (get().loading === finalBuildMessage) set({ loading: "" });
+      if (epoch === finalBuildEpoch && get().loading === finalBuildMessage) set({ loading: "" });
     }
   })();
   S.finalRenderer = { kind: "building", request };
@@ -659,7 +898,11 @@ const drawFinalFrame = async (t: number, fr: Draw) => {
 };
 export const captureFinalFrame = (t: number, read: (canvas: HTMLCanvasElement) => void) =>
   queueFrame(async () => {
-    await drawFinalFrame(t, await buildFinal());
+    if (S.clipExporting) return;
+    const draw = await buildFinal();
+    if (S.clipExporting || S.finalRenderer.kind !== "ready" || S.finalRenderer.draw !== draw) return;
+    await drawFinalFrame(t, draw);
+    if (S.clipExporting || S.finalRenderer.kind !== "ready" || S.finalRenderer.draw !== draw) return;
     read(S.el.final);
     S.finalAt = -1;
     S.dirty = true;
@@ -667,23 +910,58 @@ export const captureFinalFrame = (t: number, read: (canvas: HTMLCanvasElement) =
 
 export const drawFinal = () =>
   queueFrame(async () => {
-    if (!get().final || S.playing || S.finalRenderer.kind !== "ready") return;
+    if (S.clipExporting || !get().final || S.playing || S.finalRenderer.kind !== "ready") return;
     const { draw } = S.finalRenderer;
     const t = S.t;
     await renderWithMonitor(draw.tools.scene, () =>
       renderShutter(t, draw, S.el.final, (at) => drawFinalFrame(at, draw)),
     );
-    if (!get().final || S.t !== t || S.playing) return;
+    if (
+      S.clipExporting ||
+      !get().final ||
+      S.t !== t ||
+      S.playing ||
+      S.finalRenderer.kind !== "ready" ||
+      S.finalRenderer.draw !== draw
+    )
+      return;
     drawGizmo(draw.tools);
     S.finalAt = t;
     if (S.el.final.hidden) S.el.final.hidden = false;
     if (get().review) invalidatePictures();
   });
+export const disposeFinal = () => {
+  finalBuildEpoch++;
+  const current = S.finalRenderer;
+  S.finalRenderer = { kind: "idle" };
+  S.finalAt = -1;
+  if (get().loading === finalBuildMessage) set({ loading: "" });
+  if (current.kind === "idle") {
+    if (S.el?.final) {
+      disposeShutterPreviews(S.el.final);
+      if (!S.el.final.hidden) S.el.final.hidden = true;
+    }
+    return;
+  }
+  const prevCanvas = replaceFinalCanvas();
+  if (current.kind === "ready") {
+    runOrQueueTeardown(() => {
+      releaseSceneDraw(current.draw, prevCanvas);
+    });
+  }
+};
+
 export const setFinal = async (on: boolean) => {
   if (AWAY) return;
+  if (on && S.clipExporting) {
+    say("Finish or cancel the clip export before switching to final quality");
+    return;
+  }
   set({ final: on });
   if (!on) {
-    if (!S.el.final.hidden) S.el.final.hidden = true;
+    if (S.el?.final && !S.el.final.hidden) S.el.final.hidden = true;
+    const keepForSplit = Boolean(S.tools?.free?.on && get().filmView === "split");
+    if (!keepForSplit) disposeFinal();
     invalidatePictures();
     return;
   }
@@ -691,13 +969,22 @@ export const setFinal = async (on: boolean) => {
   try {
     await buildFinal();
   } catch (error) {
+    if (error instanceof FinalBuildCancelledError) {
+      if (S.clipExporting && get().final) set({ final: false });
+      return;
+    }
     if (get().final) {
       await setFinal(false);
       reportFinalError(error);
     }
     return;
   }
-  if (!get().final) return;
+  if (!get().final || S.clipExporting) {
+    if (S.clipExporting && get().final) set({ final: false });
+    const keepForSplit = Boolean(!S.clipExporting && S.tools?.free?.on && get().filmView === "split");
+    if (!keepForSplit) disposeFinal();
+    return;
+  }
   S.finalAt = -1;
   S.dirty = true;
   invalidatePictures();

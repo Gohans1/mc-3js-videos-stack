@@ -192,7 +192,7 @@ test(
         cwd: dir,
         encoding: "utf8",
         timeout: 20000,
-        env: { ...process.env, LIVE_PROJECT: dir },
+        env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
       });
 
     const combined = run(
@@ -310,7 +310,7 @@ export function buildScene(canvas, W, H) {
       cwd: dir,
       encoding: "utf8",
       timeout: 180000,
-      env: { ...process.env, LIVE_PROJECT: dir },
+      env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
     });
   return { dir, sceneFile, makeScene, render };
 };

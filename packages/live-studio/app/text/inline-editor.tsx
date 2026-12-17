@@ -19,9 +19,11 @@ export function openTextEditor(
   const finish = (text?: string) => {
     if (finished) return;
     finished = true;
-    root.unmount();
-    host.remove();
     closeActive = undefined;
+    queueMicrotask(() => {
+      root.unmount();
+      host.remove();
+    });
     if (text !== undefined && text !== value) save(text);
   };
   closeActive = () => finish();

@@ -180,7 +180,9 @@ export const startTextDrag = (
     const before = { scale: resolved.scale, rotate: resolved.rotate },
       snap = snapshot();
     let moved = false;
-    canvas.setPointerCapture(e.pointerId);
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
     const move = (ev: PointerEvent) => {
       moved = true;
       const [x, y] = picturePoint(ev, canvas);
@@ -192,14 +194,25 @@ export const startTextDrag = (
         ),
       );
     };
-    const end = (ev: PointerEvent | KeyboardEvent) => {
+    let ended = false;
+    const end = (ev: Event) => {
+      if (ended) return;
       const cancel =
-        ev.type === "pointercancel" || (ev instanceof KeyboardEvent && ev.key === "Escape");
+        ev.type === "pointercancel" ||
+        ev.type === "lostpointercapture" ||
+        ev.type === "blur" ||
+        (ev instanceof KeyboardEvent && ev.key === "Escape");
       if (ev instanceof KeyboardEvent && !cancel) return;
+      ended = true;
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", end);
       canvas.removeEventListener("pointercancel", end);
+      canvas.removeEventListener("lostpointercapture", end);
+      window.removeEventListener("blur", end);
       window.removeEventListener("keydown", end, true);
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+      } catch {}
       const after = snapshot();
       restore(snap);
       if (moved && !cancel)
@@ -210,6 +223,8 @@ export const startTextDrag = (
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("lostpointercapture", end);
+    window.addEventListener("blur", end);
     window.addEventListener("keydown", end, true);
     move(firstMove);
     return true;
@@ -229,7 +244,9 @@ export const startTextDrag = (
     }),
     lead = group.indexOf(i);
   let moved = false;
-  canvas.setPointerCapture(e.pointerId);
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {}
   const move = (ev: PointerEvent) => {
     const [x, y] = picturePoint(ev, canvas);
     let dx = x - at[0],
@@ -253,14 +270,25 @@ export const startTextDrag = (
       1500,
     );
   };
-  const end = (ev: PointerEvent | KeyboardEvent) => {
+  let ended = false;
+  const end = (ev: Event) => {
+    if (ended) return;
     const cancel =
-      ev.type === "pointercancel" || (ev instanceof KeyboardEvent && ev.key === "Escape");
+      ev.type === "pointercancel" ||
+      ev.type === "lostpointercapture" ||
+      ev.type === "blur" ||
+      (ev instanceof KeyboardEvent && ev.key === "Escape");
     if (ev instanceof KeyboardEvent && !cancel) return;
+    ended = true;
     canvas.removeEventListener("pointermove", move);
     canvas.removeEventListener("pointerup", end);
     canvas.removeEventListener("pointercancel", end);
+    canvas.removeEventListener("lostpointercapture", end);
+    window.removeEventListener("blur", end);
     window.removeEventListener("keydown", end, true);
+    try {
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    } catch {}
     if (!moved) return;
     const after = snapshot();
     restore(snap);
@@ -272,6 +300,8 @@ export const startTextDrag = (
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("lostpointercapture", end);
+  window.addEventListener("blur", end);
   window.addEventListener("keydown", end, true);
   move(firstMove);
   return true;

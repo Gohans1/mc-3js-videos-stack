@@ -273,6 +273,19 @@ export const runFilmCli = async (
 
   const head = positionals[0];
 
+  if (head === "help") {
+    if (positionals.length === 2) {
+      const cmds = registry.list(positionals[1]);
+      if (cmds.length) {
+        if (flags.json) writeJson({ commands: cmds }, { compact: flags.compact });
+        else writeStdout(`${formatCommandsText(cmds)}\n`);
+        return EXIT_OK;
+      }
+    }
+    writeStdout(`${HELP}\n`);
+    return EXIT_OK;
+  }
+
   if (head === "commands") {
     const filter = positionals[1] ?? "";
     const list = registry.list(filter);

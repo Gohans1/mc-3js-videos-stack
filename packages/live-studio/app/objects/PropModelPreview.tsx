@@ -16,7 +16,9 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
 function disposeModel(model: Object3D) {
   const materials = new Set<Material>();
@@ -38,13 +40,29 @@ function disposeModel(model: Object3D) {
 }
 
 export default function PropModelPreview({ url }: { url: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const host = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [loadState, setLoadState] = useState<{
+    url: string;
+    status: "loading" | "ready" | "error";
+    errorMessage?: string;
+  }>({ url, status: "loading" });
+  const status = loadState.url === url ? loadState.status : "loading";
+  const errorMessage = loadState.url === url ? loadState.errorMessage : undefined;
 
   useEffect(() => {
-    const element = canvas.current!;
+    const container = host.current;
+    if (!container) return;
+    const element = document.createElement("canvas");
+    element.setAttribute("aria-label", "3D preview. Use arrow keys to rotate.");
+    element.tabIndex = -1;
+    element.className =
+      "bg-background focus-visible:ring-ring block size-full rounded-md focus-visible:ring-2";
+    container.replaceChildren(element);
+    canvasRef.current = element;
     const abort = new AbortController();
     let renderer: WebGLRenderer | undefined;
+    let ktx2: KTX2Loader | undefined;
     const scene = new Scene();
     const camera = new PerspectiveCamera(40);
     const controls = new OrbitControls(camera, element);
@@ -54,6 +72,43 @@ export default function PropModelPreview({ url }: { url: string }) {
     key.position.set(3, 5, 4);
     scene.add(key);
     let model: Object3D | undefined;
+    let glReleased = false;
+    let unmounted = false;
+    const releaseGl = (options?: { contextAlreadyLost?: boolean }) => {
+      if (glReleased) return;
+      glReleased = true;
+      const activeModel = model;
+      const activeKtx2 = ktx2;
+      const activeRenderer = renderer;
+      model = undefined;
+      ktx2 = undefined;
+      renderer = undefined;
+      if (activeModel) {
+        scene.remove(activeModel);
+        try {
+          disposeModel(activeModel);
+        } catch {}
+      }
+      try {
+        activeKtx2?.dispose();
+      } catch {}
+      if (activeRenderer) {
+        let alreadyLost = options?.contextAlreadyLost === true;
+        if (!alreadyLost) {
+          try {
+            alreadyLost = Boolean(activeRenderer.getContext?.()?.isContextLost?.());
+          } catch {}
+        }
+        try {
+          activeRenderer.dispose();
+        } catch {}
+        if (!alreadyLost) {
+          try {
+            activeRenderer.forceContextLoss();
+          } catch {}
+        }
+      }
+    };
     const draw = () => {
       if (model && !abort.signal.aborted) renderer?.render(scene, camera);
     };
@@ -80,16 +135,35 @@ export default function PropModelPreview({ url }: { url: string }) {
       event.stopPropagation();
     };
     element.addEventListener("keydown", keydown);
+    const onContextLost = (event: Event) => {
+      if (unmounted || glReleased) return;
+      event.preventDefault();
+      abort.abort();
+      releaseGl({ contextAlreadyLost: true });
+      setLoadState({
+        url,
+        status: "error",
+        errorMessage: "3D preview lost its graphics context.",
+      });
+    };
+    element.addEventListener("webglcontextlost", onContextLost);
 
     const load = async () => {
       const response = await fetch(url, { signal: abort.signal, redirect: "error" });
       if (!response.ok) throw new Error("Model unavailable");
       const bytes = await response.arrayBuffer();
       if (abort.signal.aborted) return;
+      renderer = new WebGLRenderer({ canvas: element, alpha: true, antialias: true });
       const manager = new LoadingManager().setURLModifier((uri) =>
-        uri.startsWith("blob:") || uri.startsWith("data:") ? uri : "data:,",
+        uri.startsWith("blob:") || uri.startsWith("data:") || uri.startsWith("/__basis/")
+          ? uri
+          : "data:,",
       );
-      const { scene: loaded } = await new GLTFLoader(manager).parseAsync(bytes, "");
+      const loader = new GLTFLoader(manager);
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      ktx2 = new KTX2Loader(manager).setTranscoderPath("/__basis/").detectSupport(renderer);
+      loader.setKTX2Loader(ktx2);
+      const { scene: loaded } = await loader.parseAsync(bytes, "");
       if (abort.signal.aborted) {
         disposeModel(loaded);
         return;
@@ -97,7 +171,6 @@ export default function PropModelPreview({ url }: { url: string }) {
       model = loaded;
       const bounds = new Box3().setFromObject(model);
       if (bounds.isEmpty()) throw new Error("Model is empty");
-      renderer = new WebGLRenderer({ canvas: element, alpha: true, antialias: true });
       const { center, radius } = bounds.getBoundingSphere(new Sphere());
       const size = Math.max(radius, 0.001);
       const aspect = element.clientWidth / Math.max(element.clientHeight, 1);
@@ -111,36 +184,41 @@ export default function PropModelPreview({ url }: { url: string }) {
       scene.add(model);
       controls.update();
       resize();
-      setStatus("ready");
+      setLoadState({ url, status: "ready" });
     };
     void load().catch(() => {
-      if (!abort.signal.aborted) setStatus("error");
+      releaseGl();
+      if (!unmounted && !abort.signal.aborted) setLoadState({ url, status: "error" });
     });
     return () => {
+      unmounted = true;
       abort.abort();
       element.removeEventListener("keydown", keydown);
+      element.removeEventListener("webglcontextlost", onContextLost);
       controls.removeEventListener("change", draw);
       controls.dispose();
       observer.disconnect();
-      if (model) disposeModel(model);
-      renderer?.dispose();
+      releaseGl();
+      element.remove();
+      if (canvasRef.current === element) canvasRef.current = null;
     };
   }, [url]);
 
+  useEffect(() => {
+    if (canvasRef.current) canvasRef.current.tabIndex = status === "ready" ? 0 : -1;
+  }, [status, url]);
+
   return (
     <div className="relative">
-      <canvas
-        ref={canvas}
-        aria-label="3D preview. Use arrow keys to rotate."
-        tabIndex={status === "ready" ? 0 : -1}
-        className="bg-background focus-visible:ring-ring aspect-[4/3] max-h-[65dvh] w-full rounded-md focus-visible:ring-2"
-      />
+      <div ref={host} className="bg-background aspect-[4/3] max-h-[65dvh] w-full rounded-md" />
       {status !== "ready" && (
         <p
           role="status"
           className="text-muted-foreground pointer-events-none absolute inset-0 grid place-items-center px-4 text-center"
         >
-          {status === "loading" ? "Loading 3D preview…" : "Could not open this 3D preview."}
+          {status === "loading"
+            ? "Loading 3D preview…"
+            : (errorMessage ?? "Could not open this 3D preview.")}
         </p>
       )}
     </div>

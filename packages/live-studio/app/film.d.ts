@@ -83,6 +83,11 @@ declare module "film/scene" {
     CELL?: number;
     placed?: Placed;
     titles?: Titles;
+    lookdev?: {
+      dispose?: () => void;
+      lightingRig?: { practicals?: Map<string, { light: unknown }> };
+      [key: string]: unknown;
+    };
   }
   export interface TitleFx {
     id: string;
@@ -181,6 +186,7 @@ declare module "film/scene" {
     renderFrame?: (t: number, options?: FrameOptions) => Promise<void>;
     prepareFrame?: (t: number) => Promise<void>;
     needsPreparation?: (t: number) => boolean;
+    dispose?: () => void;
     disposeOpenFilm?: () => void;
     inspectOpenFilm?: () => import("film-stage/openfilm").OverlayInspection[];
     tools: Tools;

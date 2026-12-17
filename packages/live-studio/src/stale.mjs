@@ -16,6 +16,7 @@ const currentAudioSources = (root, names) => {
     input: JSON.stringify({ names }),
     encoding: "utf8",
     timeout: 30_000,
+    windowsHide: true,
     env: { ...process.env, PYTHONIOENCODING: "utf-8" },
   });
   if (result.status !== 0) return null;
@@ -24,6 +25,36 @@ const currentAudioSources = (root, names) => {
   } catch {
     return null;
   }
+};
+
+const isNonPictureSrcFile = (rel) => {
+  const base = basename(rel).toLowerCase();
+  return base === "beats.json" || base.endsWith(".md") || /\.(?:test|spec)\.[^.]+$/i.test(base);
+};
+
+const readAudioDocument = (root, sound) => {
+  if (!sound) return null;
+  const p = join(root, sound);
+  if (!existsSync(p)) return null;
+  try {
+    const doc = parseFileJson(readFileSync(p, "utf8"));
+    return doc && typeof doc === "object" ? doc : null;
+  } catch {
+    return null;
+  }
+};
+
+const audioChoiceKeysOf = (audioDoc, config, mixedEvidence) => {
+  const keys = new Set();
+  for (const k of Object.keys(config?.soundSources ?? {})) keys.add(k);
+  for (const k of Object.keys(mixedEvidence?.audioSources ?? {})) keys.add(k);
+  if (audioDoc && typeof audioDoc === "object") {
+    if (typeof audioDoc.narration === "string" && audioDoc.narration) keys.add(audioDoc.narration);
+    for (const item of [...(audioDoc.sfx ?? []), ...(audioDoc.beds ?? [])]) {
+      if (typeof item?.name === "string" && item.name) keys.add(item.name);
+    }
+  }
+  return keys;
 };
 
 export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => {
@@ -69,14 +100,28 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.isFile()) consider(p);
+      else if (e.isFile()) {
+        const rel = relative(root, p).replaceAll("\\", "/");
+        if (!isNonPictureSrcFile(rel)) consider(p);
+      }
     }
   };
   if (existsSync(join(root, "src"))) walk(join(root, "src"));
   const shown = relative(root, file).replaceAll("\\", "/");
   const choices = ["choices.json", "sound_choices.json"].find((p) => existsSync(join(root, p)));
+  const hasLiveStudioSnapshot = Boolean(
+    evidence && Object.hasOwn(evidence, "liveStudioConfig"),
+  );
+  const liveStudioChanged =
+    hasLiveStudioSnapshot &&
+    JSON.stringify(config) !== JSON.stringify(evidence.liveStudioConfig ?? {});
+  if (liveStudioChanged) {
+    const pkgPath = resolve(root, "package.json");
+    const m = existsSync(pkgPath) ? statSync(pkgPath).mtimeMs : Date.now();
+    if (!newest || m > newest.m) newest = { rel: "package.json", m: Math.max(m, pictureMade + 1) };
+  }
   for (const rel of [
-    "package.json",
+    ...(hasLiveStudioSnapshot ? [] : ["package.json"]),
     config.camTimeline,
     config.lightsTimeline,
     config.shotsTimeline,
@@ -110,13 +155,41 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     try {
       const before =
         evidence?.seenSound ??
-        (where?.kind !== "span" && existsSync(drawnWith) ? readFileSync(drawnWith, "utf8") : null);
+        (where?.kind !== "span" && where?.kind !== "chunk" && existsSync(drawnWith)
+          ? readFileSync(drawnWith, "utf8")
+          : null);
       if (before != null) {
         const now = seenSound(parseFileJson(readFileSync(join(root, sound), "utf8")));
         voiceMoved = JSON.stringify(now) !== before;
       }
     } catch {}
   const moved = `the narration clips moved in ${sound} since it was drawn (the mouths follow them)`;
+  if (!voiceMoved && where?.kind === null && evidence?.chunkStamps) {
+    const stampsPath = join(
+      root,
+      "renders",
+      where.final ? "final_chunks" : "chunks",
+      "stamps.json",
+    );
+    if (existsSync(stampsPath)) {
+      try {
+        const diskStamps = JSON.parse(readFileSync(stampsPath, "utf8"));
+        const drifted = Object.entries(evidence.chunkStamps)
+          .filter(([idx, prev]) => Object.hasOwn(diskStamps, idx) && diskStamps[idx] !== prev)
+          .map(([idx]) => Number(idx));
+        if (drifted.length) {
+          const again = `bun run render ${where.final ? "final" : "clip"}`;
+          const remix = picture
+            ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
+            : "";
+          return {
+            file: relative(root, pictureFile).replaceAll("\\", "/"),
+            message: `${shown} predates updated chunk${drifted.length === 1 ? "" : "s"} (${drifted.join(", ")}); ${again} rejoins them${remix}`,
+          };
+        }
+      } catch {}
+    }
+  }
   const oldChunks = evidence?.oldChunks;
   if (!voiceMoved && Array.isArray(oldChunks) && oldChunks.length) {
     const again = `bun run render ${where?.final ? "final" : "clip"}`;
@@ -167,19 +240,40 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
         file: changedAsset,
         message: `${shown} used a different picture asset (${changedAsset}); bun run render ${where?.final ? "final" : "clip"} redraws the picture, then ${mix}`,
       };
+    let audioChoicesVerified = false;
     if (mixedEvidence && Object.hasOwn(mixedEvidence, "audioChoices")) {
       const recorded = mixedEvidence.audioChoices;
       const current = choices ? { file: choices, ...renderIdentity(join(root, choices)) } : null;
-      if (
-        recorded?.file !== current?.file ||
-        recorded?.size !== current?.size ||
-        recorded?.mtimeMs !== current?.mtimeMs
-      ) {
+      if (recorded?.file !== current?.file) {
         const changed = choices ?? recorded.file;
         return {
           file: changed,
           message: `${shown} used different audio choices (${changed}): ${mix}`,
         };
+      }
+      if (recorded?.picks && typeof recorded.picks === "object") {
+        let semanticDiff = true;
+        try {
+          const picked = choices ? parseFileJson(readFileSync(join(root, choices), "utf8")) : {};
+          semanticDiff = Object.entries(recorded.picks).some(
+            ([id, set]) => (picked[id]?.set ?? null) !== set,
+          );
+        } catch {}
+        if (semanticDiff) {
+          return {
+            file: choices ?? recorded.file,
+            message: `${shown} used different audio choices (${choices ?? recorded.file}): ${mix}`,
+          };
+        }
+        audioChoicesVerified = true;
+      } else if (recorded?.size !== current?.size || recorded?.mtimeMs !== current?.mtimeMs) {
+        const changed = choices ?? recorded.file;
+        return {
+          file: changed,
+          message: `${shown} used different audio choices (${changed}): ${mix}`,
+        };
+      } else {
+        audioChoicesVerified = true;
       }
     }
     const inputs = mixedEvidence?.audioInputs;
@@ -221,20 +315,37 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
         }
       }
     }
+    const audioDoc = readAudioDocument(root, sound);
+    const usesLegacyVoice = !(
+      audioDoc &&
+      (audioDoc.voice === false ||
+        (typeof audioDoc.narration === "string" && audioDoc.narration.trim().length > 0))
+    );
+    let checkChoicesMtime = Boolean(choices && !audioChoicesVerified);
+    if (checkChoicesMtime && audioDoc) {
+      try {
+        const picked = parseFileJson(readFileSync(join(root, choices), "utf8"));
+        const audioKeys = audioChoiceKeysOf(audioDoc, config, mixedEvidence);
+        if (audioKeys.size > 0 && picked && typeof picked === "object") {
+          const hasAudioPick = Object.keys(picked).some((k) => audioKeys.has(k));
+          if (!hasAudioPick) checkChoicesMtime = false;
+        }
+      } catch {}
+    }
     const heard = [
       sound && join(root, sound),
-      choices && join(root, choices),
-      join(root, "assets/public/agent/full_voice.wav"),
+      checkChoicesMtime && choices && join(root, choices),
+      usesLegacyVoice && join(root, "assets/public/agent/full_voice.wav"),
     ].find((p) => p && existsSync(p) && statSync(p).mtimeMs > made);
     return heard
       ? { file: rel(heard), message: `${shown} has an older sound than ${rel(heard)}: ${mix}` }
       : null;
   }
   if (!newest && !voiceMoved && !changedAsset) return null;
-  const again = where?.final
-    ? "bun run render final draws it again"
-    : where?.kind === "span"
-      ? `bun run render clip --span ${where.span.join(",")} draws it again`
+  const again = where?.kind === "span"
+    ? `bun run render ${where.final ? "final" : "clip"} --span ${where.span.join(",")} draws it again`
+    : where?.final
+      ? "bun run render final draws it again"
       : "bun run render clip draws it again (--chunks <n> for one 30 s chunk only)";
   if (!newest) {
     if (voiceMoved) return { file: sound, message: `${shown}: ${moved}; ${again}` };

@@ -52,6 +52,7 @@ test("exported clips and native narration windows share speed/freeze timing with
   try {
     mkdirSync(join(dir, "src/timeline"), { recursive: true });
     mkdirSync(join(dir, "sound/sfx"), { recursive: true });
+    mkdirSync(join(dir, "assets/public/agent"), { recursive: true });
     writeFileSync(
       join(dir, "src/edit.json"),
       JSON.stringify({
@@ -78,9 +79,18 @@ test("exported clips and native narration windows share speed/freeze timing with
       JSON.stringify({
         beds: [],
         sfx: [{ name: "tone", at: 0, length: 4, gain: 0 }],
-        voice: false,
+        voice: true,
       }),
     );
+    run("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "aevalsrc=0:s=48000:d=4",
+      "assets/public/agent/full_voice.wav",
+    ]);
     run("ffmpeg", [
       "-v",
       "error",
@@ -205,7 +215,10 @@ test("the mixer places sub-millisecond clip starts on the nearest 48 kHz sample"
   }
 });
 
-test("the real FFmpeg mixer renders volume keys per sample on trimmed one-shots and looping beds", () => {
+test(
+  "the real FFmpeg mixer renders volume keys per sample on trimmed one-shots and looping beds",
+  { timeout: 30000 },
+  () => {
   const dir = mkdtempSync(join(tmpdir(), "studio-gain-"));
   const run = (exe, args) => {
     const r = spawnSync(exe, args, { cwd: dir, encoding: "utf8", timeout: 20000 });
@@ -305,7 +318,8 @@ test("the real FFmpeg mixer renders volume keys per sample on trimmed one-shots 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+},
+);
 
 test("the normalization command measures an unsaved clip snapshot without clipping floating-point peaks or changing the project", () => {
   const dir = mkdtempSync(join(tmpdir(), "studio-normalize-"));

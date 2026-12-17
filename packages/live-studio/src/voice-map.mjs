@@ -18,17 +18,35 @@ import { wavInfo, wavPeaks } from "./sound.mjs";
 export const VOICE_STEP = 0.04;
 export const TAKE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
+let warnedLegacyAsr = false;
+
 export const wordsCommand = (takes) => {
-  const lab = process.env.THREEJS_LAB || "E:/threejs_lab";
-  return [
-    process.env.ASR_PYTHON ||
-      join(
-        lab,
-        process.platform === "win32" ? "py/asr-venv/Scripts/python.exe" : "py/asr-venv/bin/python",
-      ),
-    fileURLToPath(new URL("../../../scripts/voice/words.py", import.meta.url)),
-    ...takes,
-  ];
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const venvPy = process.platform === "win32" ? "Scripts/python.exe" : "bin/python";
+  const script = fileURLToPath(new URL("../../../scripts/voice/words.py", import.meta.url));
+  const explicitAsr = process.env.ASR_PYTHON?.trim();
+  if (explicitAsr) return [explicitAsr, script, ...takes];
+  const explicitLab = process.env.THREEJS_LAB?.trim();
+  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
+    ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
+    : join(repoRoot, "vault");
+  const vaultPy = join(vaultRoot, "tools/asr-venv", venvPy);
+  const legacyPy = join("E:/threejs_lab", "py/asr-venv", venvPy);
+  let defaultPy = vaultPy;
+  if (!existsSync(vaultPy)) {
+    if (explicitLab) {
+      defaultPy = join(explicitLab, "py/asr-venv", venvPy);
+    } else if (existsSync(legacyPy)) {
+      if (!warnedLegacyAsr) {
+        warnedLegacyAsr = true;
+        console.error(
+          `warning: vault/tools/asr-venv not found; falling back to legacy ASR python at ${legacyPy}`,
+        );
+      }
+      defaultPy = legacyPy;
+    }
+  }
+  return [defaultPy, script, ...takes];
 };
 const DEFAULT_GAP = 0.4;
 const r3 = (x) => Math.round(x * 1000) / 1000;

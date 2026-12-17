@@ -26,6 +26,17 @@ const referenceFixIssue =
 export const fixIssue = (n, fix) => {
   if (n.purpose === "reference") return referenceFixIssue;
   const rating = fix?.rating;
+  const state = noteState(n);
+  if (fix?.amend) {
+    if (fix?.ask) return "cannot amend a fix as an AI question";
+    if (rating !== undefined && (!Number.isInteger(rating) || rating < 0 || rating > 10)) {
+      return "the AI self-score must be a whole number from 0 to 10";
+    }
+    if (state !== "check") return "only a fix waiting for the creator's check can be amended";
+    const prev = lastFix(n);
+    if (!prev || prev.ask) return "no pending fix to amend";
+    return;
+  }
   if (fix?.ask) {
     if (rating !== undefined) return "an AI question takes no self-score";
     if (typeof fix.what !== "string" || !fix.what.trim()) return "a question needs words";
@@ -34,7 +45,6 @@ export const fixIssue = (n, fix) => {
   } else if (!Number.isInteger(rating) || rating < 0 || rating > 10) {
     return "the AI self-score must be a whole number from 0 to 10";
   }
-  const state = noteState(n);
   if (state === "done")
     return "this note is done, closed by the creator: it is yours again only when they reopen it";
   if (state === "check") return "this note waits for the creator's check or answer";
@@ -90,6 +100,28 @@ const appendFix = (n, fix, at) => {
   to(n, "check");
 };
 
+const amendLastFix = (n, fix, at) => {
+  const prev = lastFix(n);
+  if (!prev) return;
+  if (typeof fix.what === "string" && fix.what.length > 0) prev.what = fix.what;
+  if (fix.rating !== undefined) prev.rating = fix.rating;
+  if (fix.checkpoint !== undefined) prev.checkpoint = fix.checkpoint;
+  if (typeof fix.after === "string" && fix.after.trim()) {
+    prev.after = fix.after.trim();
+    delete prev.noAfterReason;
+  }
+  if (typeof fix.noAfterReason === "string" && fix.noAfterReason.trim()) {
+    prev.noAfterReason = fix.noAfterReason.trim();
+    delete prev.after;
+  }
+  if (typeof fix.t === "number" && Number.isFinite(fix.t) && fix.t >= 0) {
+    prev.t = +fix.t.toFixed(3);
+  }
+  const cam = cleanFixCam(fix.cam);
+  if (cam) prev.cam = cam;
+  prev.amendedAt = at;
+};
+
 const STEPS = {
   claim: (n, claim, at) => {
     if (claim !== true) return "claim must be true";
@@ -108,12 +140,15 @@ const STEPS = {
   fix: (n, fix, at) => {
     const why = fixIssue(n, fix);
     if (why) return why;
-    appendFix(n, fix, at);
+    if (fix?.amend) amendLastFix(n, fix, at);
+    else appendFix(n, fix, at);
   },
   done: (n, done, at) => {
     if (!done) return to(n, "open");
-    if (noteState(n) === "done") return;
+    const state = noteState(n);
+    if (state === "done") return;
     if (n.purpose === "reference") return referenceFixIssue;
+    if (state === "check") return "this note waits for the creator's check or answer";
     appendFix(n, { what: "marked done" }, at);
   },
   approve: (n, _, at) => {

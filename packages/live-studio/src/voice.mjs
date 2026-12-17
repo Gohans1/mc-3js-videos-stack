@@ -18,6 +18,7 @@ import {
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { parseFileJson } from "./file-json.ts";
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { wavInfo } from "./sound.mjs";
 import {
   planVoicePlacements,
@@ -45,7 +46,8 @@ const copyAtomic = (src, dest) => {
 
 export const runFfmpeg = (args, timeoutMs = 60_000) =>
   new Promise((done) => {
-    const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    const child = spawn("ffmpeg", args, { stdio: "ignore", windowsHide: true });
+    if (child.pid) attachChildToKillOnExit(child.pid);
     let finished = false;
     const finish = (ok) => {
       if (finished) return;
@@ -54,9 +56,12 @@ export const runFfmpeg = (args, timeoutMs = 60_000) =>
       done(ok);
     };
     const timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {}
+      if (child.pid) killProcessTree(child.pid, () => child.kill());
+      else {
+        try {
+          child.kill();
+        } catch {}
+      }
       finish(false);
     }, timeoutMs);
     child.on("error", () => finish(false));

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { wrapPcm16ToWav } from "../src/voice-playground-genvoice.mjs";
+import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 async function withAudioPage(verify: (browser: Bun.WebView) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "studio-reverb-span-"));
@@ -167,12 +168,12 @@ window.checkSceneListener = async (outputClock = false) => {
       },
     });
     try {
-      const browser = new Bun.WebView({ backend: { type: "chrome" } });
+      const session = await createSwiftShaderWebView();
       try {
-        await browser.navigate(server.url.href);
-        await verify(browser);
+        await session.navigate(server.url.href);
+        await verify(session.view);
       } finally {
-        browser.close();
+        session.close();
       }
     } finally {
       server.stop(true);

@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 if (typeof Bun !== "undefined") {
@@ -607,7 +607,7 @@ for (const laterEdit of [false, true]) {
 test("a text drag commits its displayed snapshot once, then undo restores the original source interval", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   setTiming({ freezes: [{ at: 0, duration: 6 }], speeds: [{ from: 0, to: 4, rate: 4 }] }, 10);
-  const original = { preset: "zack-d-films", items: [{ kind: "text", from: 0, to: 2, text: "Before" }] };
+  const original = { preset: "default", items: [{ kind: "text", from: 0, to: 2, text: "Before" }] };
   agentWrites("text", original);
   const doc = createTimedDoc("text", { label: "text", changed: () => {} });
   await doc.load();

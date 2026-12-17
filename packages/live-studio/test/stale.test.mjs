@@ -154,13 +154,21 @@ test("a span or a final chunk older than a picture change names the render that 
   const { dir, at } = film();
   try {
     mkdirSync(join(dir, "renders/final_chunks"));
-    for (const f of ["renders/span_40-44.mp4", "renders/final_chunks/c02.mp4"]) {
+    mkdirSync(join(dir, "renders/final_spans"));
+    for (const f of [
+      "renders/span_40-44.mp4",
+      "renders/final_spans/span_40-44.mp4",
+      "renders/final_chunks/c02.mp4",
+    ]) {
       writeFileSync(join(dir, f), "x");
       at(f, 2000);
     }
     at("src/scene.ts", 3600);
     expect(staleVideo(dir, "renders/span_40-44.mp4")?.message).toMatch(
       /bun run render clip --span 40,44 draws it again/,
+    );
+    expect(staleVideo(dir, "renders/final_spans/span_40-44.mp4")?.message).toMatch(
+      /bun run render final --span 40,44 draws it again/,
     );
     expect(staleVideo(dir, "renders/final_chunks/c02.mp4")?.message).toMatch(
       /bun run render final draws it again/,

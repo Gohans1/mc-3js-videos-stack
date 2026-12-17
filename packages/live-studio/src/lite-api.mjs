@@ -1,6 +1,5 @@
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
 
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -141,6 +140,33 @@ export const readLiteFilmMeta = (projectDir, port = null) => {
   return meta;
 };
 
+const STREAM_SLICE_BYTES = 1024 * 1024;
+
+const ephemeralFileStream = (file, start, end) => {
+  let cursor = start;
+  return new ReadableStream({
+    pull(controller) {
+      if (cursor > end) {
+        controller.close();
+        return;
+      }
+      const chunkEnd = Math.min(end, cursor + STREAM_SLICE_BYTES - 1);
+      try {
+        const slice = readFileSlice(file, cursor, chunkEnd);
+        if (!slice.byteLength) {
+          controller.close();
+          return;
+        }
+        cursor += slice.byteLength;
+        controller.enqueue(slice);
+        if (cursor > end) controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+};
+
 const videoBody = (file, range, size) => {
   if (range && range.end - range.start + 1 <= BUFFERED_RANGE_MAX_BYTES) {
     return readFileSlice(file, range.start, range.end);
@@ -148,11 +174,10 @@ const videoBody = (file, range, size) => {
   if (!range && typeof size === "number" && size <= BUFFERED_RANGE_MAX_BYTES) {
     return size > 0 ? readFileSlice(file, 0, size - 1) : new Uint8Array(0);
   }
-  if (typeof Bun !== "undefined") {
-    const bunFile = Bun.file(file);
-    return range ? bunFile.slice(range.start, range.end + 1) : bunFile;
-  }
-  return Readable.toWeb(createReadStream(file, range));
+  const start = range ? range.start : 0;
+  const end = range ? range.end : Math.max(0, (size ?? 0) - 1);
+  if (size === 0 || start > end) return new Uint8Array(0);
+  return ephemeralFileStream(file, start, end);
 };
 
 const sendVideoFile = (
@@ -205,24 +230,39 @@ export const createLiteApi = ({
   page,
   port = null,
   notes = createNotes(projectDir),
+  previews: customPreviews,
+  watchNotes = watchNotesFile,
+  keepaliveMs = 25e3,
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval,
 }) => {
   const root = resolve(projectDir);
   const app = new Hono();
-  const previews = createLitePreviews(root);
+  const previews = customPreviews ?? createLitePreviews(root);
   const sseClients = new Set();
+  const sseCleanups = new Set();
+  const keepaliveIntervals = new Set();
   let notesWatcher = null;
+  let closed = false;
   const sendEvent = (event, data = "") => {
-    for (const stream of sseClients) stream.writeSSE({ event, data: String(data) });
+    for (const stream of sseClients) {
+      void Promise.resolve(stream.writeSSE({ event, data: String(data) })).catch(() => {
+        sseClients.delete(stream);
+        syncNotesWatcher();
+      });
+    }
   };
   const syncNotesWatcher = () => {
-    if (sseClients.size > 0 && !notesWatcher && notes?.file) {
-      notesWatcher = watchNotesFile(
+    if (!closed && sseClients.size > 0 && !notesWatcher && notes?.file) {
+      notesWatcher = watchNotes(
         notes.file,
         () => sendEvent("notes"),
         { debounceMs: 80 },
       );
-    } else if (sseClients.size === 0 && notesWatcher) {
-      notesWatcher.close();
+    } else if ((closed || sseClients.size === 0) && notesWatcher) {
+      try {
+        notesWatcher.close();
+      } catch {}
       notesWatcher = null;
     }
   };
@@ -279,18 +319,44 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
 
   app.get("/api/events", (c) =>
     streamSSE(c, async (stream) => {
+      if (closed) return;
+      let resolveGone;
       const gone = new Promise((done) => {
+        resolveGone = done;
         stream.onAbort(done);
         if (stream.aborted) done();
       });
       sseClients.add(stream);
       syncNotesWatcher();
-      await stream.writeSSE({ event: "hello", data: JSON.stringify(readLiteFilmMeta(root, port)) });
-      const alive = setInterval(() => stream.write(": alive\n\n"), 25e3);
+      let alive = null;
+      const cleanup = () => {
+        if (alive) {
+          clearIntervalFn(alive);
+          keepaliveIntervals.delete(alive);
+          alive = null;
+        }
+        sseCleanups.delete(cleanup);
+        sseClients.delete(stream);
+        syncNotesWatcher();
+        resolveGone?.();
+      };
+      sseCleanups.add(cleanup);
+      try {
+        await stream.writeSSE({ event: "hello", data: JSON.stringify(readLiteFilmMeta(root, port)) });
+      } catch {
+        cleanup();
+        return;
+      }
+      if (closed) {
+        cleanup();
+        return;
+      }
+      alive = setIntervalFn(() => {
+        void Promise.resolve(stream.write(": alive\n\n")).catch(cleanup);
+      }, keepaliveMs);
+      keepaliveIntervals.add(alive);
       await gone;
-      clearInterval(alive);
-      sseClients.delete(stream);
-      syncNotesWatcher();
+      cleanup();
     }),
   );
 
@@ -351,7 +417,12 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
         return c.json({ error: "Video changed. Refresh the catalog to reload it." }, 409);
       }
       if (!preview) return sendVideoFile(c, video.file, { download, stat });
-      return sendVideoFile(c, previews.file(video, sourceVersion), {
+      const previewPath = previews.file(video, sourceVersion);
+      if (!existsSync(previewPath)) {
+        c.header("cache-control", "no-store");
+        return c.json({ pending: true, error: "Preview not ready yet" }, 202);
+      }
+      return sendVideoFile(c, previewPath, {
         sourceVersion: previewVersion === LITE_PREVIEW_VERSION ? sourceVersion : undefined,
       });
     });
@@ -417,5 +488,33 @@ Live Studio Lite could not be built yet.<br><br>${page.error() ?? ""}</pre>`,
     return e instanceof HTTPException ? e.getResponse() : c.body(null, 500);
   });
 
-  return app;
+  let closePromise = null;
+  const close = () => {
+    if (!closePromise) {
+      closed = true;
+      for (const cleanup of sseCleanups) {
+        cleanup();
+      }
+      sseCleanups.clear();
+      for (const timer of keepaliveIntervals) {
+        clearIntervalFn(timer);
+        keepaliveIntervals.delete(timer);
+      }
+      sseClients.clear();
+      if (notesWatcher) {
+        try {
+          notesWatcher.close();
+        } catch {}
+        notesWatcher = null;
+      }
+      try {
+        closePromise = Promise.resolve(previews.close?.());
+      } catch (err) {
+        closePromise = Promise.reject(err);
+      }
+    }
+    return closePromise;
+  };
+
+  return Object.assign(app, { close });
 };

@@ -68,13 +68,18 @@ import { lookAtClick, lookOnPlane } from "./picture/look";
 import { attachPicture, fit } from "./picture/pointer";
 import { drawPreviewMonitor } from "./picture/preview-monitor";
 import {
+  attachRendererDiagnostics,
+  disposeFinal,
+  disposeShutterPreviews,
   drawFinal,
   finalCanvas,
   precompileFirstFrame,
+  prewarmShotShader,
   render,
   renderFilmFrame,
   setFinal,
 } from "./picture/render";
+import { releaseSceneDraw } from "./picture/release-scene";
 import { measureScopes } from "./picture/scopes";
 import {
   loadMix,
@@ -171,6 +176,7 @@ const loadContract = async (initial = false) => {
 };
 const runFilmCheck = () => {
   if (
+    S.clipExporting ||
     S.playing ||
     S.scrubbing ||
     (lastInputAt > 0 && performance.now() - lastInputAt < 3000)
@@ -180,7 +186,9 @@ const runFilmCheck = () => {
   }
   void import("../src/contract.ts")
     .then(({ checkFilm }) => reportFilm(checkFilm(FILM, S.render, camKeys)))
-    .catch(() => {});
+    .catch((err) => {
+      console.error("[live-studio] film contract check failed:", err);
+    });
 };
 
 const reportReadFailure = (error: unknown) =>
@@ -464,7 +472,30 @@ export const start = async (el: Elements) => {
   }
   if (AWAY && has.mix) loadWholeMix();
   S.tools = S.render.tools;
-  if (S.tools?.renderer?.debug) S.tools.renderer.debug.checkShaderErrors = false;
+  attachRendererDiagnostics(S.tools?.renderer, el.canvas, {
+    label: "preview",
+    onContextLost: () => {
+      previewContextLost = true;
+      disposeShutterPreviews(el.canvas);
+      setPlaying(false);
+      cancelLoop();
+    },
+    onContextRestored: () => {
+      previewContextLost = false;
+      disposeShutterPreviews(el.canvas);
+      set({ error: null });
+      S.dirty = true;
+      scheduleLoop();
+    },
+  });
+  if (!pagehideBound) {
+    pagehideBound = true;
+    window.addEventListener("pagehide", () => {
+      disposeFinal();
+      disposeShutterPreviews();
+      if (S.render) releaseSceneDraw(S.render, S.el?.canvas);
+    });
+  }
   set({ placed: !!S.tools.placed });
   await timingReady;
   set({ loading: "Rendering first frame…" });
@@ -519,33 +550,40 @@ const warm: number[] = [];
 const warmedShots = new Set<number>();
 let warmQueued = false;
 const WARM_IDLE_MS = 5000;
-const WARM_BURST_MS = 12;
 let lastInputAt = 0;
 let warmResumeTimer = 0;
-let warmCompiling = false;
 
 const buildWarmOrder = (
-  shots: ReadonlyArray<{ t: number; stageId?: string }>,
+  shots: ReadonlyArray<{ t: number; stageId?: string; set?: string; adjust?: { look?: string } }>,
   currentTime: number,
 ): number[] => {
   const n = shots.length;
   if (n <= 1) return [];
   const currentIdx = Math.max(0, Math.min(n - 1, shotIndex(currentTime)));
-  const allStages = new Set<string>();
-  for (let i = 0; i < n; i++) {
-    const sid = shots[i]?.stageId;
-    if (typeof sid === "string" && sid.length > 0) allStages.add(sid);
-  }
-  if (allStages.size <= 1) return [];
-  const seenStages = new Set<string>();
-  const currentStage = shots[currentIdx]?.stageId;
-  if (typeof currentStage === "string" && currentStage.length > 0) seenStages.add(currentStage);
+  const keyOf = (s: { stageId?: string; set?: string; adjust?: { look?: string } } | undefined) =>
+    s?.stageId || s?.set || s?.adjust?.look || "";
+  const seenKeys = new Set<string>();
+  const currentKey = keyOf(shots[currentIdx]);
+  if (currentKey) seenKeys.add(currentKey);
   const ordered: number[] = [];
+  let hasKeys = Boolean(currentKey);
   for (let step = 1; step < n; step++) {
     const idx = (currentIdx + step) % n;
-    const sid = shots[idx]?.stageId;
-    if (typeof sid === "string" && sid.length > 0 && !seenStages.has(sid)) {
-      seenStages.add(sid);
+    const key = keyOf(shots[idx]);
+    if (!key) continue;
+    hasKeys = true;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    ordered.push(idx);
+    if (ordered.length >= 8) break;
+  }
+  if (!hasKeys) {
+    const count = Math.min(6, n - 1);
+    const added = new Set<number>([currentIdx]);
+    for (let k = 1; k <= count; k++) {
+      const idx = (currentIdx + Math.round((k * (n - 1)) / count)) % n;
+      if (added.has(idx)) continue;
+      added.add(idx);
       ordered.push(idx);
     }
   }
@@ -555,36 +593,21 @@ const buildWarmOrder = (
 const enqueueWarmShots = () => {
   if (warmQueued || !SHOTS.length) return;
   warmQueued = true;
-  warm.push(...buildWarmOrder(SHOTS as ReadonlyArray<{ t: number; stageId?: string }>, S.t));
+  warm.push(
+    ...buildWarmOrder(
+      SHOTS as ReadonlyArray<{
+        t: number;
+        stageId?: string;
+        set?: string;
+        adjust?: { look?: string };
+      }>,
+      S.t,
+    ),
+  );
   if (!warm.length) return;
   if (!lastInputAt) lastInputAt = performance.now();
   if (!S.playing && !S.scrubbing && !warmPaused()) wake("render");
   else scheduleWarmResume();
-};
-const noop = () => {};
-const runSilently = (tools: NonNullable<typeof S.tools>, fn: () => void) => {
-  const renderer = tools.renderer as {
-    render?: (...args: unknown[]) => unknown;
-    clear?: (...args: unknown[]) => unknown;
-    copyFramebufferToTexture?: (...args: unknown[]) => unknown;
-  };
-  const composer = (tools as { composer?: { render?: (...args: unknown[]) => unknown } }).composer;
-  const origRender = renderer?.render;
-  const origClear = renderer?.clear;
-  const origCopy = renderer?.copyFramebufferToTexture;
-  const origComposerRender = composer?.render;
-  if (renderer && origRender) renderer.render = noop;
-  if (renderer && origClear) renderer.clear = noop;
-  if (renderer && origCopy) renderer.copyFramebufferToTexture = noop;
-  if (composer && origComposerRender) composer.render = noop;
-  try {
-    fn();
-  } finally {
-    if (renderer && origRender) renderer.render = origRender;
-    if (renderer && origClear) renderer.clear = origClear;
-    if (renderer && origCopy) renderer.copyFramebufferToTexture = origCopy;
-    if (composer && origComposerRender) composer.render = origComposerRender;
-  }
 };
 const markUserInput = () => {
   lastInputAt = performance.now();
@@ -599,10 +622,13 @@ window.addEventListener(
 );
 window.addEventListener("keydown", markUserInput, { passive: true, capture: true });
 window.addEventListener("wheel", markUserInput, { passive: true, capture: true });
-const warmPaused = () =>
+export const warmPaused = () =>
+  S.clipExporting ||
   Boolean(S.dragging) ||
   S.scrubbing ||
   S.playing ||
+  document.hidden ||
+  get().final ||
   flight.active() ||
   (lastInputAt > 0 && performance.now() - lastInputAt < WARM_IDLE_MS);
 const scheduleWarmResume = () => {
@@ -611,12 +637,12 @@ const scheduleWarmResume = () => {
   warmResumeTimer = window.setTimeout(() => {
     warmResumeTimer = 0;
     if (!warm.length) return;
-    if (warmPaused() || warmCompiling) scheduleWarmResume();
+    if (warmPaused()) scheduleWarmResume();
     else wake("render");
   }, delay);
 };
 const hasWarmWork = () => {
-  if (get().compareVideoMode || !S.render || warm.length === 0 || warmCompiling) return false;
+  if (get().compareVideoMode || !S.render || warm.length === 0) return false;
   if (warmPaused()) {
     scheduleWarmResume();
     return false;
@@ -649,10 +675,15 @@ type LoopState =
   | { kind: "timeout"; id: number }
   | { kind: "running"; pausePaint: Promise<void> | null }
   | { kind: "pause_paint"; paint: Promise<void> };
+let previewContextLost = false;
+let pagehideBound = false;
+let consecutiveFrameErrors = 0;
 let loopState: LoopState = { kind: "unstarted" };
 const getLoopState = (): LoopState => loopState;
-const needFrame = () =>
-  S.dirty || S.viewMoved || S.playing || hasWarmWork() || flight.active();
+export const needFrame = () =>
+  !previewContextLost &&
+  !S.clipExporting &&
+  (S.dirty || S.viewMoved || S.playing || hasWarmWork() || flight.active());
 const cancelLoop = () => {
   if (loopState.kind === "raf") {
     cancelAnimationFrame(loopState.id);
@@ -690,15 +721,24 @@ const loop = async () => {
   cancelLoop();
   if (loopState.kind === "pause_paint" || loopState.kind === "running") return;
   loopState = { kind: "running", pausePaint: null };
+  let failed = false;
   try {
     await frame();
+    consecutiveFrameErrors = 0;
   } catch (e) {
+    failed = true;
+    consecutiveFrameErrors += 1;
     showError(e);
+    if (consecutiveFrameErrors >= 3) {
+      setPlaying(false);
+      S.dirty = false;
+      S.viewMoved = false;
+    }
   } finally {
     const deferred = loopState.kind === "running" ? loopState.pausePaint : null;
     loopState = deferred ? { kind: "pause_paint", paint: deferred } : { kind: "idle" };
   }
-  scheduleLoop();
+  if (!failed || consecutiveFrameErrors < 3) scheduleLoop();
 };
 onWake("playing", () => {
   if (loopState.kind === "unstarted") return;
@@ -735,6 +775,7 @@ let lastHudEl: HTMLElement | null = null;
 let lastHudText: string | null = null;
 
 const frame = async () => {
+  if (S.clipExporting) return;
   const dt = Math.min(0.1, (performance.now() - lastFrame) / 1000);
   lastFrame = performance.now();
   fly(dt);
@@ -759,7 +800,7 @@ const frame = async () => {
         const a = performance.now();
         const playingAtDraw = S.playing;
         await render(Math.min(showTime, seekLimit()));
-        if (playingAtDraw && !S.playing) return;
+        if ((playingAtDraw && !S.playing) || S.clipExporting) return;
         drawMs = drawMs * 0.9 + (performance.now() - a) * 0.1;
       }
       frames++;
@@ -822,7 +863,7 @@ const frame = async () => {
         if (S.playing || S.dragging || peeked !== null) {
           if (!S.el.final.hidden) S.el.final.hidden = true;
           S.finalAt = -1;
-        } else if (S.finalAt !== S.t) {
+        } else if (S.finalAt !== S.t && !S.clipExporting) {
           await drawFinal();
           finalNow = get().final && S.finalAt === S.t;
         }
@@ -862,80 +903,26 @@ const frame = async () => {
   } else if (warm.length && !compareMode && S.render) {
     if (warmPaused()) {
       scheduleWarmResume();
-    } else if (
-      S.tools?.renderer?.compileAsync &&
-      S.tools.scene &&
-      S.tools.camera &&
-      typeof S.render === "function"
-    ) {
-      if (!warmCompiling) {
-        let shotIdx: number | undefined;
-        while (warm.length > 0) {
-          const next = warm.shift()!;
-          if (!warmedShots.has(next) && SHOTS[next]) {
-            shotIdx = next;
-            break;
-          }
-        }
-        if (shotIdx !== undefined) {
-          warmedShots.add(shotIdx);
-          const shot = SHOTS[shotIdx];
-          const nextShot = SHOTS[shotIdx + 1];
-          const shotTime = nextShot
-            ? Math.min(shot.t + 0.1, (shot.t + nextShot.t) * 0.5)
-            : Math.min(shot.t + 0.1, seekLimit());
-          const savedT = S.t;
-          const tools = S.tools;
-          const renderer = tools.renderer;
-          const prevFreeOn = tools.free?.on;
-          let pending: Promise<unknown> | null = null;
-          try {
-            if (tools.free) tools.free.on = false;
-            runSilently(tools, () => {
-              S.render?.(shotTime);
-            });
-            pending = renderer?.compileAsync?.(tools.scene, tools.camera) ?? null;
-          } catch {
-            pending = null;
-          } finally {
-            if (tools.free && prevFreeOn !== undefined) tools.free.on = prevFreeOn;
-            try {
-              runSilently(tools, () => {
-                S.render?.(savedT);
-              });
-            } catch {}
-          }
-          if (pending) {
-            warmCompiling = true;
-            void pending
-              .catch(() => {})
-              .finally(() => {
-                warmCompiling = false;
-                if (!warm.length) return;
-                if (warmPaused()) scheduleWarmResume();
-                else wake("render");
-              });
-          }
-        }
-      }
-    } else if (S.render?.renderFrame) {
-      // Async preparation can paint between awaits; warm only synchronous film renderers on the visible canvas.
-      warm.length = 0;
     } else {
-      const burstStart = performance.now();
-      let warmed = 0;
+      let shotIdx: number | undefined;
       while (warm.length > 0) {
-        await render(SHOTS[warm.shift()!].t + 0.1);
-        warmed++;
-        if (
-          S.dirty ||
-          S.viewMoved ||
-          warmPaused() ||
-          performance.now() - burstStart >= WARM_BURST_MS
-        )
+        const next = warm.shift()!;
+        if (!warmedShots.has(next) && SHOTS[next]) {
+          shotIdx = next;
           break;
+        }
       }
-      if (warmed > 0) await render(S.t);
+      if (shotIdx !== undefined) {
+        warmedShots.add(shotIdx);
+        const shot = SHOTS[shotIdx];
+        const nextShot = SHOTS[shotIdx + 1];
+        const shotTime = nextShot
+          ? Math.min(shot.t + 0.1, (shot.t + nextShot.t) * 0.5)
+          : Math.min(shot.t + 0.1, seekLimit());
+        // Serialized through queueFrame so async renderFrame prewarm cannot race visible draws.
+        await prewarmShotShader(shotTime, () => S.dirty || S.viewMoved || warmPaused());
+        if (warm.length && warmPaused()) scheduleWarmResume();
+      }
     }
   }
   const now = performance.now();

@@ -22,7 +22,7 @@ import {
   findCliCommand,
 } from "./cli-catalog.ts";
 import { favoriteLists } from "./favorites.mjs";
-import { killProcessTree } from "./kill-process.mjs";
+import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { noteNumbers } from "./notes.mjs";
 
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
@@ -71,13 +71,25 @@ const FIND_SOURCES = [
   "builtin",
   "openfilm",
 ];
-const WORKSPACE_PACKAGES = [
-  "packages/live-studio",
-  "packages/film-kit",
-  "packages/film-kit-demo",
-  "packages/film-stage",
-  "packages/mc-actor",
-];
+const workspacePackagesCache = new Map<string, { stamp: string; packages: string[] }>();
+
+function listWorkspacePackages(repoRoot: string): string[] {
+  const packagesDir = join(repoRoot, "packages");
+  const stamp = quickStatStamp(packagesDir);
+  if (stamp === "missing") return EMPTY_STRINGS;
+  const cached = workspacePackagesCache.get(packagesDir);
+  if (cached && cached.stamp === stamp) return cached.packages;
+  try {
+    const packages = readdirSync(packagesDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(packagesDir, d.name, "package.json")))
+      .map((d) => `packages/${d.name}`)
+      .toSorted();
+    workspacePackagesCache.set(packagesDir, { stamp, packages });
+    return packages;
+  } catch {
+    return EMPTY_STRINGS;
+  }
+}
 
 const ArgValueSchema: z.ZodType<CliArgValue> = z.union([
   z.string().max(4000),
@@ -308,6 +320,7 @@ const cliContextCache = new Map<
     notes: string[];
     skills: string[];
     skillRefs: string[];
+    packages: string[];
     favLists: string[];
     packSources: string[];
     envKey: string;
@@ -532,6 +545,7 @@ export async function scanCliContext(
   const targetDir = film?.PROJECT ?? null;
   const { base: baseChoices, notes } = listFilmChoices(targetDir);
   const { skills, skillRefs } = listSkillChoices(repoRoot);
+  const packages = listWorkspacePackages(repoRoot);
 
   let favLists = DEFAULT_FAV_LISTS;
   try {
@@ -612,6 +626,7 @@ export async function scanCliContext(
     prevCtx.notes === notes &&
     prevCtx.skills === skills &&
     prevCtx.skillRefs === skillRefs &&
+    prevCtx.packages === packages &&
     prevCtx.favLists === favLists &&
     prevCtx.packSources === packSources &&
     prevCtx.envKey === envKey &&
@@ -635,7 +650,7 @@ export async function scanCliContext(
     postures: POSTURES,
     renders: baseChoices.renders,
     labs: baseChoices.labs,
-    packages: WORKSPACE_PACKAGES,
+    packages,
   };
 
   const context: CliContext = {
@@ -657,6 +672,7 @@ export async function scanCliContext(
     notes,
     skills,
     skillRefs,
+    packages,
     favLists,
     packSources,
     envKey,
@@ -1050,6 +1066,7 @@ export function createCliRunner(
       windowsHide: true,
       detached: process.platform !== "win32",
     });
+    if (child.pid) attachChildToKillOnExit(child.pid);
 
     const entry: InternalRun = {
       snapshot: {

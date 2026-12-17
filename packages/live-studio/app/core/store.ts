@@ -170,8 +170,11 @@ export const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) => {
 
 export const noSnap = (e: { shiftKey: boolean }) => e.shiftKey || !studio.getState().magnet;
 
-export const showError = (e: unknown) =>
-  set({ error: e instanceof Error ? (e.stack ?? e.message) : String(e) });
+export const showError = (e: unknown) => {
+  console.error("[live-studio]", e);
+  const message = e instanceof Error ? (e.stack ?? e.message) : String(e);
+  set((s) => (s.error === message ? s : { error: message }));
+};
 
 let statusTimer = 0;
 export const say = (words: string, hold = 3000) => {

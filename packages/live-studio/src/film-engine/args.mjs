@@ -110,6 +110,12 @@ export const safeAssignObject = (target, source) => {
   return target;
 };
 
+const POWERSHELL_JSON_HINT =
+  " (PowerShell strips quotes from inline JSON — pipe via --input - or use --input file.json, or nested keys like key.intensity=4.59)";
+
+const looksLikeUnquotedPowerShellJson = (text) =>
+  /^\{\s*[a-zA-Z_]\w*\s*:|^\[\s*\{\s*[a-zA-Z_]\w*\s*:/.test(text);
+
 export const coerceValue = (raw) => {
   if (typeof raw !== "string") return raw;
   const trimmed = raw.trim();
@@ -129,7 +135,8 @@ export const coerceValue = (raw) => {
     } catch (err) {
       if (err instanceof UsageError) throw err;
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-        throw new UsageError(`Invalid JSON value "${raw}": ${err.message}`);
+        const hint = looksLikeUnquotedPowerShellJson(trimmed) ? POWERSHELL_JSON_HINT : "";
+        throw new UsageError(`Invalid JSON value "${raw}": ${err.message}${hint}`);
       }
       if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
         throw new UsageError(`Invalid quoted JSON string "${raw}": ${err.message}`);
@@ -195,7 +202,8 @@ const parseJsonObjectText = (text, label) => {
   try {
     parsed = JSON.parse(clean);
   } catch (err) {
-    throw new UsageError(`${label} is not valid JSON: ${err.message}`);
+    const hint = looksLikeUnquotedPowerShellJson(clean) ? POWERSHELL_JSON_HINT : "";
+    throw new UsageError(`${label} is not valid JSON: ${err.message}${hint}`);
   }
   if (!isPlainObject(parsed)) {
     throw new UsageError(`${label} must be a JSON object`);

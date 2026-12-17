@@ -19,37 +19,9 @@ import { clockForTimeline } from "../timing-state.mjs";
 import { assertInsideDir } from "../voice-map.mjs";
 import { assertSafeJsonValue, isPlainObject, OpError, stripBom, UsageError } from "./args.mjs";
 import { readPackageConfig } from "./registry.mjs";
+import { TEXT_STYLE_KEYS } from "./scene-lanes.mjs";
 
 const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
-
-const TEXT_STYLE_KEYS = [
-  "kind",
-  "preset",
-  "x",
-  "y",
-  "at",
-  "font",
-  "weight",
-  "bold",
-  "italic",
-  "upper",
-  "size",
-  "line",
-  "spacing",
-  "align",
-  "color",
-  "opacity",
-  "scale",
-  "rotate",
-  "stroke",
-  "background",
-  "shadow",
-  "safeArea",
-  "seamlessGap",
-  "in",
-  "out",
-  "read",
-];
 
 const PIN_EDGES = [
   "left",
@@ -982,7 +954,7 @@ export const registerR2GraphicsTextCommands = (registry) => {
         ...(params.size !== undefined ? { size: params.size } : {}),
         ...(resolved.opacity !== undefined ? { opacity: resolved.opacity } : {}),
         ...(Object.keys(vars).length ? { vars } : {}),
-        text: { [textKey]: rawSrc.text ?? "" },
+        text: { [textKey]: resolved.text ?? "" },
         meta: { upgradedFromText: rawSrc.id ?? idx },
       };
 

@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { cues } from "../src/captions.mjs";
@@ -17,7 +17,7 @@ test("text and adjustment trimmed inside a freeze save their exact placement and
     ["adjustment", AdjustmentTimeline],
   ]) {
     const source = {
-      ...(name === "text" ? { preset: "zack-d-films" } : {}),
+      ...(name === "text" ? { preset: "default" } : {}),
       items: [
         {
           id: "title",
@@ -72,13 +72,13 @@ test("text and adjustment trimmed inside a freeze save their exact placement and
 
 test("new text inside a freeze survives repeated move, split and reload", () => {
   const clock = compileTiming({ freezes: [{ at: 3, duration: 6 }] }, 10);
-  let raw = { preset: "zack-d-films", items: [] };
+  let raw = { preset: "default", items: [] };
   const save = (shown) => {
     raw = TextTimeline.parse(mapTimeline("text", shown, clock, true, raw));
     return mapTimeline("text", JSON.parse(JSON.stringify(raw)), clock);
   };
   let shown = save({
-    preset: "zack-d-films",
+    preset: "default",
     items: [{ kind: "text", text: "New", from: 4, to: 7 }],
   });
   assert.deepEqual([shown.items[0].from, shown.items[0].to], [4, 7]);
@@ -347,7 +347,7 @@ test("zero-length aligned words retain their point in each narration placement",
 test("text word highlight cues remap forward and round-trip cleanly through speed ramps and freezes", () => {
   const clock = compileTiming({ speeds: [{ from: 5, to: 10, rate: 0.5 }] }, 20);
   const source = {
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       {
         kind: "text",
@@ -374,7 +374,7 @@ test("text word highlight cues remap forward and round-trip cleanly through spee
 
   const freezeClock = compileTiming({ freezes: [{ at: 2, duration: 2 }] }, 6);
   const frozenInput = {
-    preset: "zack-d-films",
+    preset: "default",
     items: [
       {
         kind: "text",

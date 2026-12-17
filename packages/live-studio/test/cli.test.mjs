@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const cli = pathToFileURL(join(import.meta.dir, "../src/cli.mjs")).href;
+const REPO_ROOT = resolve(import.meta.dir, "../../..");
+const NOTES_BIN = join(import.meta.dir, "../notes.mjs");
+const NOTE_BIN = join(import.meta.dir, "../note.mjs");
 const run = (args) =>
   spawnSync(
     process.execPath,
@@ -134,4 +139,73 @@ test("a variable one letter off only in its first letter is the machine's own: a
   );
   expect(r.stdout).toContain("worked");
   expect(r.stderr).toContain("did you mean RHUBARB?");
+});
+
+test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT; notes.mjs and note.mjs work from repo root with --film", () => {
+  const filmDir = mkdtempSync(join(tmpdir(), "cli-film-flag-"));
+  try {
+    mkdirSync(join(filmDir, "src"), { recursive: true });
+    mkdirSync(join(filmDir, "notes"), { recursive: true });
+    mkdirSync(join(filmDir, "renders/live"), { recursive: true });
+    writeFileSync(join(filmDir, "src/scene.ts"), "export {};\n");
+    writeFileSync(
+      join(filmDir, "notes/notes.jsonl"),
+      JSON.stringify({ id: "n1", t: 1, time: "0:01.000", shot: 0, text: "check shot", at: "2026-12-01" }) + "\n",
+    );
+
+    const nullOpts = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const { cliArgs, needFilm } = await import(${JSON.stringify(cli)});
+         const rest = cliArgs("H", null, Infinity, ["claim", "--film", ${JSON.stringify(filmDir)}, "1", "--", "--film"]);
+         const resolved = needFilm();
+         console.log(JSON.stringify({ rest, resolved, env: process.env.LIVE_PROJECT }));`,
+      ],
+      { cwd: REPO_ROOT, env: { ...process.env, LIVE_PROJECT: "" }, encoding: "utf8" },
+    );
+    expect(nullOpts.status, nullOpts.stderr).toBe(0);
+    const parsed = JSON.parse(nullOpts.stdout);
+    expect(parsed.rest).toEqual(["claim", "1", "--", "--film"]);
+    expect(parsed.resolved).toBe(filmDir);
+    expect(parsed.env).toBe(filmDir);
+
+    const cleanEnv = { ...process.env };
+    delete cleanEnv.LIVE_PROJECT;
+
+    const notesRun = spawnSync(process.execPath, [NOTES_BIN, "--film", filmDir, "--json"], {
+      cwd: REPO_ROOT,
+      env: cleanEnv,
+      encoding: "utf8",
+    });
+    expect(notesRun.status, notesRun.stderr).toBe(0);
+    expect(JSON.parse(notesRun.stdout).notes.map((n) => n.id)).toEqual(["n1"]);
+
+    const noteListBefore = spawnSync(process.execPath, [NOTE_BIN, "--film", filmDir, "list", "--json"], {
+      cwd: REPO_ROOT,
+      env: cleanEnv,
+      encoding: "utf8",
+    });
+    expect(noteListBefore.status, noteListBefore.stderr).toBe(0);
+    expect(JSON.parse(noteListBefore.stdout).total).toBe(1);
+
+    const noteListAfter = spawnSync(process.execPath, [NOTE_BIN, "list", `--film=${filmDir}`, "--json"], {
+      cwd: REPO_ROOT,
+      env: cleanEnv,
+      encoding: "utf8",
+    });
+    expect(noteListAfter.status, noteListAfter.stderr).toBe(0);
+    expect(JSON.parse(noteListAfter.stdout).total).toBe(1);
+
+    const noteClaim = spawnSync(process.execPath, [NOTE_BIN, "claim", "1", "--film", filmDir], {
+      cwd: REPO_ROOT,
+      env: cleanEnv,
+      encoding: "utf8",
+    });
+    expect(noteClaim.status, noteClaim.stderr).toBe(0);
+    const saved = JSON.parse(readFileSync(join(filmDir, "notes/notes.jsonl"), "utf8").trim());
+    expect(saved.state).toBe("fixing");
+  } finally {
+    rmSync(filmDir, { recursive: true, force: true });
+  }
 });

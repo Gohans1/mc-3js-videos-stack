@@ -154,6 +154,7 @@ export const TEXT_KEYS = [
   "shadow",
   "safeArea",
   "seamlessGap",
+  "stripPunctuation",
   "in",
   "out",
   "read",
