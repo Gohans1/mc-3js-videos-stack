@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createCanvasTexture } from "film-stage/canvas";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { pbrFabric, pbrMetal, pbrPaintedMetal, pbrPlastic, pbrRubber, pbrWood } from "./materials";
+import { borrowPbrDetailMaps, pbrFabric, pbrMetal, pbrPaintedMetal, pbrPlastic, pbrRubber, pbrWood } from "./materials";
 import { createRng, shadowed } from "./shared";
 
 export interface BraidedCordOptions {
@@ -55,6 +55,7 @@ export function createBraidedCord(
       repeat: [repeatU, 1],
     },
   );
+  map.userData.owned = true;
 
   const fabricBase = pbrFabric({
     repeat: [Math.max(1, Math.round(repeatU)), 2],
@@ -64,10 +65,6 @@ export function createBraidedCord(
   const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
   const mat = new THREE.MeshPhysicalMaterial({
     map,
-    bumpMap: fabricBase.bumpMap,
-    bumpScale: fabricBase.bumpScale,
-    roughnessMap: fabricBase.roughnessMap,
-    roughness: 1.0,
     sheen: 0.65,
     sheenRoughness: 0.6,
     sheenColor: new THREE.Color(colorA),
@@ -78,6 +75,7 @@ export function createBraidedCord(
         }
       : {}),
   });
+  borrowPbrDetailMaps(mat, fabricBase, { roughnessMap: true });
   fabricBase.dispose();
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -277,6 +275,7 @@ export interface ThreadedFastenersHandle {
 
 function normalizeForMerge(raw: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = raw.index ? raw.toNonIndexed() : raw.clone();
+  raw.dispose();
   for (const key of Object.keys(g.attributes)) {
     if (key !== "position" && key !== "normal" && key !== "uv") {
       g.deleteAttribute(key);
@@ -338,18 +337,22 @@ export function createThreadedFasteners(
   const seed = opts.seed ?? 7;
   const rng = createRng(seed);
 
-  const countersunkGeo = mergeGeometries([
+  const csParts = [
     flatExtrude(ringShape(0.0078, hexShape(0.0034)), 0.0015, 0.0003),
     normalizeForMerge(new THREE.CylinderGeometry(0.0078, 0.0041, 0.004, 18, 1, true).translate(0, -0.002, 0)),
     normalizeForMerge(new THREE.CylinderGeometry(0.0035, 0.0035, 0.002, 6).translate(0, 0.0005, 0)),
     threadedShaft(-0.004, -0.04),
-  ])!;
+  ];
+  const countersunkGeo = mergeGeometries(csParts)!;
+  for (const g of csParts) g.dispose();
 
-  const capGeo = mergeGeometries([
+  const capParts = [
     flatExtrude(ringShape(0.0066, hexShape(0.0034)), 0.006, 0.0006),
     normalizeForMerge(new THREE.CylinderGeometry(0.0035, 0.0035, 0.002, 6).translate(0, 0.0025, 0)),
     threadedShaft(0, -0.036),
-  ])!;
+  ];
+  const capGeo = mergeGeometries(capParts)!;
+  for (const g of capParts) g.dispose();
 
   const nutGeo = flatExtrude(hexShape(0.0078, 0.0036), 0.0062, 0.0008);
   const washerGeo = flatExtrude(
@@ -747,24 +750,6 @@ export function createCookware(opts: CookwareOptions = {}): CookwareHandle {
     roughness: 0.24,
     repeat: [4, 2],
   });
-  const rimMat = pbrMetal({
-    color: "#d6dbe0",
-    metalness: 0.94,
-    roughness: 0.18,
-    repeat: [3, 1],
-  });
-  const lidMat = pbrMetal({
-    color: "#4e535a",
-    metalness: 0.9,
-    roughness: 0.24,
-    repeat: [3, 3],
-  });
-  const skirtMat = pbrMetal({
-    color: "#8e99aa",
-    metalness: 0.94,
-    roughness: 0.18,
-    repeat: [4, 1],
-  });
   const innerMat = pbrMetal({
     color: "#aeb3b9",
     metalness: 0.88,
@@ -776,15 +761,6 @@ export function createCookware(opts: CookwareOptions = {}): CookwareHandle {
     color: "#2a2c30",
     roughness: 0.44,
     repeat: [2, 2],
-  });
-  const gasketMat = pbrRubber({
-    color: "#28282b",
-    roughness: 0.82,
-  });
-  const brassMat = pbrMetal({
-    color: "#c49a4c",
-    metalness: 0.94,
-    roughness: 0.22,
   });
 
   const group = new THREE.Group();
@@ -855,6 +831,22 @@ export function createCookware(opts: CookwareOptions = {}): CookwareHandle {
   };
 
   if (showLid) {
+    const lidMat = pbrMetal({
+      color: "#4e535a",
+      metalness: 0.9,
+      roughness: 0.24,
+      repeat: [3, 3],
+    });
+    const skirtMat = pbrMetal({
+      color: "#8e99aa",
+      metalness: 0.94,
+      roughness: 0.18,
+      repeat: [4, 1],
+    });
+    const gasketMat = pbrRubber({
+      color: "#28282b",
+      roughness: 0.82,
+    });
     group.add(lathe(lidProfile.slice(0, 6), skirtMat), lathe(lidProfile.slice(5), lidMat));
     for (let i = 0; i < 4; i++) {
       const a = from + 0.76 + (i * Math.PI) * 0.5;
@@ -930,6 +922,17 @@ export function createCookware(opts: CookwareOptions = {}): CookwareHandle {
   );
 
   if (showLid && showValves) {
+    const rimMat = pbrMetal({
+      color: "#d6dbe0",
+      metalness: 0.94,
+      roughness: 0.18,
+      repeat: [3, 1],
+    });
+    const brassMat = pbrMetal({
+      color: "#c49a4c",
+      metalness: 0.94,
+      roughness: 0.22,
+    });
     const bottle: [number, number][] = [
       [0, 0],
       [0.011, 0],

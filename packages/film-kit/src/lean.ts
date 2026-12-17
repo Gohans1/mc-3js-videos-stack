@@ -12,7 +12,9 @@ export function lean(
   end: number,
   { strength = LEAN.strength, max = LEAN.max, smooth = LEAN.smooth, share = LEAN.share } = {},
 ) {
-  const n = Math.ceil(end * HZ) + 3,
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeSmooth = Number.isFinite(smooth) ? Math.max(1e-4, smooth) : LEAN.smooth;
+  const n = Math.ceil(safeEnd * HZ) + 3,
     P = Array.from({ length: n }, (_, i) => path(i / HZ));
   const acc = new Float32Array(n * 2);
   for (let i = 1; i < n - 1; i++) {
@@ -24,15 +26,16 @@ export function lean(
     acc[i * 2 + 1] = ax * c - az * s;
   }
   const tilt = new Float32Array(n * 2),
-    w = 2 / smooth,
-    dt = 1 / HZ / 4;
+    w = 2 / safeSmooth,
+    dt = 1 / HZ / 4,
+    denom = 1 + 2 * w * dt + w * w * dt * dt;
   for (let k = 0; k < 2; k++) {
     let y = 0,
       v = 0;
     for (let i = 0; i < n; i++) {
       const goal = Math.max(-max, Math.min(max, (strength * Math.atan2(acc[i * 2 + k], G)) / D));
       for (let s = 0; s < 4; s++) {
-        v += (w * w * (goal - y) - 2 * w * v) * dt;
+        v = (v + w * w * (goal - y) * dt) / denom;
         y += v * dt;
       }
       tilt[i * 2 + k] = y;

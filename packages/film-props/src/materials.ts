@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createCanvas, type CanvasLike } from "film-stage/canvas";
 
+import artPaintingUrl from "../assets/textures/art_painting.jpg";
 import asphaltArmUrl from "../assets/textures/asphalt_arm.jpg";
 import asphaltDiffUrl from "../assets/textures/asphalt_diff.jpg";
 import asphaltNorUrl from "../assets/textures/asphalt_nor.jpg";
@@ -8,14 +9,20 @@ import brushedSteelDiffUrl from "../assets/textures/brushed_steel_diff.jpg";
 import brushedSteelNorUrl from "../assets/textures/brushed_steel_nor.jpg";
 import cardboardKraftDiffUrl from "../assets/textures/cardboard_kraft_diff.jpg";
 import cardboardKraftNorUrl from "../assets/textures/cardboard_kraft_nor.jpg";
+import carpetGreyUrl from "../assets/textures/carpet_grey.jpg";
 import concreteArmUrl from "../assets/textures/concrete_arm.jpg";
 import concreteDiffUrl from "../assets/textures/concrete_diff.jpg";
 import concreteNorUrl from "../assets/textures/concrete_nor.jpg";
 import darkWoodArmUrl from "../assets/textures/dark_wood_arm.jpg";
 import darkWoodDiffUrl from "../assets/textures/dark_wood_diff.jpg";
 import darkWoodNorUrl from "../assets/textures/dark_wood_nor.jpg";
+import facadeAUrl from "../assets/textures/facade_a.jpg";
+import facadeBUrl from "../assets/textures/facade_b.jpg";
+import facadeCUrl from "../assets/textures/facade_c.jpg";
+import facadeDUrl from "../assets/textures/facade_d.jpg";
 import leatherGrainDiffUrl from "../assets/textures/leather_grain_diff.jpg";
 import leatherGrainNorUrl from "../assets/textures/leather_grain_nor.jpg";
+import marbleFloorUrl from "../assets/textures/marble_floor.jpg";
 import monitorUiScreenUrl from "../assets/textures/monitor_ui_screen.jpg";
 import oakWoodArmUrl from "../assets/textures/oak_wood_arm.jpg";
 import oakWoodDiffUrl from "../assets/textures/oak_wood_diff.jpg";
@@ -23,10 +30,17 @@ import oakWoodNorUrl from "../assets/textures/oak_wood_nor.jpg";
 import plasterArmUrl from "../assets/textures/plaster_arm.jpg";
 import plasterDiffUrl from "../assets/textures/plaster_diff.jpg";
 import plasterNorUrl from "../assets/textures/plaster_nor.jpg";
+import rugHerringboneUrl from "../assets/textures/rug_herringbone.jpg";
+import sidewalkPaversUrl from "../assets/textures/sidewalk_pavers.jpg";
+import skylineDayUrl from "../assets/textures/skyline_day.jpg";
+import skylineNightUrl from "../assets/textures/skyline_night.jpg";
 import tvNewsScreenUrl from "../assets/textures/tv_news_screen.jpg";
+import walnutWallUrl from "../assets/textures/walnut_wall.jpg";
 import wovenFabricDiffUrl from "../assets/textures/woven_fabric_diff.jpg";
 import wovenFabricNorUrl from "../assets/textures/woven_fabric_nor.jpg";
-import { createRng } from "./shared";
+import { clearSharedPropCache, createRng, markCachedMaterialTexture } from "./shared";
+
+export type BundledTextureLoaderFn = (name: BundledTextureName, url: string) => Promise<THREE.Texture>;
 
 export interface PbrMaterialOptions {
   color?: THREE.ColorRepresentation;
@@ -44,6 +58,9 @@ export interface PbrMaterialOptions {
   side?: THREE.Side;
   pattern?: "plain" | "plaid" | "herringbone" | "stripe";
   accentColor?: THREE.ColorRepresentation;
+  shared?: boolean;
+  unique?: boolean;
+  mutable?: boolean;
 }
 
 export type BundledTextureName =
@@ -71,7 +88,19 @@ export type BundledTextureName =
   | "woven_fabric_diff"
   | "woven_fabric_nor"
   | "leather_grain_diff"
-  | "leather_grain_nor";
+  | "leather_grain_nor"
+  | "facade_a"
+  | "facade_b"
+  | "facade_c"
+  | "facade_d"
+  | "sidewalk_pavers"
+  | "skyline_day"
+  | "skyline_night"
+  | "carpet_grey"
+  | "marble_floor"
+  | "rug_herringbone"
+  | "walnut_wall"
+  | "art_painting";
 
 type MaterialKind =
   | "wood"
@@ -121,6 +150,18 @@ const BUNDLED_SPECS: Readonly<Record<BundledTextureName, BundledEntrySpec>> = {
   woven_fabric_nor: { url: wovenFabricNorUrl, srgb: false },
   leather_grain_diff: { url: leatherGrainDiffUrl, srgb: true },
   leather_grain_nor: { url: leatherGrainNorUrl, srgb: false },
+  facade_a: { url: facadeAUrl, srgb: true },
+  facade_b: { url: facadeBUrl, srgb: true },
+  facade_c: { url: facadeCUrl, srgb: true },
+  facade_d: { url: facadeDUrl, srgb: true },
+  sidewalk_pavers: { url: sidewalkPaversUrl, srgb: true },
+  skyline_day: { url: skylineDayUrl, srgb: true },
+  skyline_night: { url: skylineNightUrl, srgb: true },
+  carpet_grey: { url: carpetGreyUrl, srgb: true },
+  marble_floor: { url: marbleFloorUrl, srgb: true },
+  rug_herringbone: { url: rugHerringboneUrl, srgb: true },
+  walnut_wall: { url: walnutWallUrl, srgb: true },
+  art_painting: { url: artPaintingUrl, srgb: true },
 };
 
 interface NoiseTable {
@@ -154,20 +195,27 @@ interface MaterialSpec {
 }
 
 interface CachedTriplet {
+  map: THREE.CanvasTexture | null;
+  roughnessMap: THREE.CanvasTexture | null;
+  bumpMap: THREE.CanvasTexture | null;
+}
+
+interface ResolvedTriplet {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture | null;
 }
 
 interface CachedMapBump {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  map: THREE.CanvasTexture | null;
+  bumpMap: THREE.CanvasTexture | null;
 }
 
 interface PendingUpgrade {
   matRef: WeakRef<THREE.MeshStandardMaterial>;
   kind: MaterialKind;
   opts: PbrMaterialOptions;
+  fallbackTexs: THREE.CanvasTexture[];
 }
 
 const MATERIAL_SPECS: Readonly<Record<MaterialKind, MaterialSpec>> = {
@@ -262,12 +310,46 @@ const roughnessCache = new Map<string, THREE.CanvasTexture>();
 const repeatTripletCache = new Map<string, CachedTriplet>();
 const trackedTextures = new Set<THREE.Texture>();
 const bundledTextures = new Map<BundledTextureName, THREE.Texture>();
+const bundledLoadPromises = new Map<BundledTextureName, Promise<THREE.Texture | null>>();
 const bundledRepeatCache = new Map<string, THREE.Texture>();
 const pendingUpgrades: PendingUpgrade[] = [];
+const fallbackUsers = new Map<THREE.Texture, Set<WeakRef<THREE.Material>>>();
+const flyweightMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
+const disposeHookedMaterials = new WeakSet<THREE.Material>();
+const disposedMaterials = new WeakSet<THREE.Material>();
+let cacheGeneration = 0;
 let preloadPromise: Promise<void> | null = null;
+let bundledLoaderInstance: THREE.TextureLoader | null = null;
+let bundledTextureLoaderOverride: BundledTextureLoaderFn | null = null;
 
 function isBrowserEnv(): boolean {
   return typeof Image !== "undefined" && typeof document !== "undefined";
+}
+
+function canLoadBundled(): boolean {
+  return isBrowserEnv() || bundledTextureLoaderOverride !== null;
+}
+
+export function setBundledTextureLoaderForTest(loader: BundledTextureLoaderFn | null): void {
+  bundledTextureLoaderOverride = loader;
+}
+
+export function getMaterialCacheStats(): {
+  bundledLoaded: number;
+  baseMapBump: number;
+  roughness: number;
+  repeatTriplet: number;
+  trackedTextures: number;
+  flyweightMaterials: number;
+} {
+  return {
+    bundledLoaded: bundledTextures.size,
+    baseMapBump: baseMapBumpCache.size,
+    roughness: roughnessCache.size,
+    repeatTriplet: repeatTripletCache.size,
+    trackedTextures: trackedTextures.size,
+    flyweightMaterials: flyweightMaterialCache.size,
+  };
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -838,6 +920,7 @@ function buildCanvasTexture(
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   trackedTextures.add(tex);
+  markCachedMaterialTexture(tex);
   return tex;
 }
 
@@ -846,22 +929,30 @@ function cloneTextureWithRepeat(
   rx: number,
   ry: number,
 ): THREE.Texture {
+  const prevSourceVersion = base.source.version;
   const cloned = base.clone();
   cloned.wrapS = THREE.RepeatWrapping;
   cloned.wrapT = THREE.RepeatWrapping;
   cloned.anisotropy = 8;
   cloned.repeat.set(rx, ry);
-  cloned.needsUpdate = true;
+  if (prevSourceVersion > 0) {
+    base.source.version = prevSourceVersion;
+  }
   trackedTextures.add(cloned);
+  markCachedMaterialTexture(cloned);
   return cloned;
 }
+
+const repeatBaseTextureMap = new WeakMap<THREE.CanvasTexture, THREE.CanvasTexture>();
 
 function cloneCanvasWithRepeat(
   base: THREE.CanvasTexture,
   rx: number,
   ry: number,
 ): THREE.CanvasTexture {
-  return cloneTextureWithRepeat(base, rx, ry) as THREE.CanvasTexture;
+  const cloned = cloneTextureWithRepeat(base, rx, ry) as THREE.CanvasTexture;
+  repeatBaseTextureMap.set(cloned, base);
+  return cloned;
 }
 
 function parseRepeat(opts: PbrMaterialOptions): [number, number] {
@@ -1060,45 +1151,230 @@ function applyBundledToMaterial(
   return false;
 }
 
-export function preloadPropTextures(): Promise<void> {
-  if (!isBrowserEnv()) return Promise.resolve();
-  if (preloadPromise) return preloadPromise;
+function bundledNamesForMaterial(kind: MaterialKind, opts: PbrMaterialOptions): BundledTextureName[] {
+  if (kind === "wood") {
+    const spec = MATERIAL_SPECS.wood;
+    const baseRgb = srgbToRgb255(opts.color ?? spec.defaultColor, 0x28, 0xd8);
+    const c = new THREE.Color().setRGB(baseRgb[0] / 255, baseRgb[1] / 255, baseRgb[2] / 255, THREE.SRGBColorSpace);
+    const useDark = opts.color !== undefined && c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 < 0.14;
+    const prefix = useDark ? "dark_wood" : "oak_wood";
+    return [`${prefix}_diff`, `${prefix}_nor`, `${prefix}_arm`];
+  }
+  if (kind === "metal") return ["brushed_steel_diff", "brushed_steel_nor"];
+  if (kind === "paintedMetal") return ["brushed_steel_nor"];
+  if (kind === "fabric") {
+    return (opts.pattern ?? "plain") === "plain"
+      ? ["woven_fabric_diff", "woven_fabric_nor"]
+      : ["woven_fabric_nor"];
+  }
+  if (kind === "concrete") return ["concrete_diff", "concrete_nor", "concrete_arm"];
+  if (kind === "cardboard") return ["cardboard_kraft_diff", "cardboard_kraft_nor"];
+  if (kind === "rubber") return ["asphalt_diff", "asphalt_nor", "asphalt_arm"];
+  if (kind === "leather") return ["leather_grain_diff", "leather_grain_nor"];
+  if (kind === "plaster") return ["plaster_diff", "plaster_nor", "plaster_arm"];
+  return [];
+}
 
-  const loader = new THREE.TextureLoader();
-  const entries = Object.entries(BUNDLED_SPECS) as Array<[BundledTextureName, BundledEntrySpec]>;
+function hasBundledForMaterial(kind: MaterialKind, opts: PbrMaterialOptions): boolean {
+  const names = bundledNamesForMaterial(kind, opts);
+  return names.length > 0 && names.every((n) => bundledTextures.has(n));
+}
 
-  preloadPromise = Promise.allSettled(
-    entries.map(async ([name, entry]) => {
-      const tex = await loader.loadAsync(entry.url);
+function loadBundledTexture(name: BundledTextureName): Promise<THREE.Texture | null> {
+  const ready = bundledTextures.get(name);
+  if (ready) return Promise.resolve(ready);
+  if (!canLoadBundled()) return Promise.resolve(null);
+  const existing = bundledLoadPromises.get(name);
+  if (existing) return existing;
+
+  const gen = cacheGeneration;
+  const entry = BUNDLED_SPECS[name];
+  let loaderPromise!: Promise<THREE.Texture | null>;
+  loaderPromise = (async (): Promise<THREE.Texture | null> => {
+    try {
+      const tex = bundledTextureLoaderOverride
+        ? await bundledTextureLoaderOverride(name, entry.url)
+        : await (bundledLoaderInstance ??= new THREE.TextureLoader()).loadAsync(entry.url);
+      if (gen !== cacheGeneration) {
+        tex.dispose();
+        if (bundledLoadPromises.get(name) === loaderPromise) {
+          bundledLoadPromises.delete(name);
+        }
+        return null;
+      }
       tex.colorSpace = entry.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = 8;
-      tex.needsUpdate = true;
+      if (tex.source.version === 0) tex.needsUpdate = true;
       bundledTextures.set(name, tex);
-    }),
-  ).then(() => {
-    for (let i = pendingUpgrades.length - 1; i >= 0; i--) {
-      const item = pendingUpgrades[i]!;
-      const mat = item.matRef.deref();
-      if (mat) {
-        applyBundledToMaterial(mat, item.kind, item.opts);
+      markCachedMaterialTexture(tex);
+      return tex;
+    } catch {
+      if (bundledLoadPromises.get(name) === loaderPromise) {
+        bundledLoadPromises.delete(name);
       }
+      return null;
+    }
+  })();
+  bundledLoadPromises.set(name, loaderPromise);
+  return loaderPromise;
+}
+
+function evictOrphanedFallbackTexture(tex: THREE.Texture): void {
+  trackedTextures.delete(tex);
+  fallbackUsers.delete(tex);
+  for (const [k, v] of baseMapBumpCache) {
+    if (v.map === tex) v.map = null;
+    if (v.bumpMap === tex) v.bumpMap = null;
+    if (!v.map && !v.bumpMap) baseMapBumpCache.delete(k);
+  }
+  for (const [k, v] of roughnessCache) {
+    if (v === tex) roughnessCache.delete(k);
+  }
+  for (const [k, v] of repeatTripletCache) {
+    if (v.map === tex) v.map = null;
+    if (v.roughnessMap === tex) v.roughnessMap = null;
+    if (v.bumpMap === tex) v.bumpMap = null;
+    if (!v.map && !v.roughnessMap && !v.bumpMap) repeatTripletCache.delete(k);
+  }
+  tex.dispose();
+}
+
+function materialStillUsesFallback(
+  mat: THREE.MeshStandardMaterial,
+  tex: THREE.CanvasTexture,
+): boolean {
+  const slots = [mat.map, mat.roughnessMap, mat.bumpMap];
+  for (const slot of slots) {
+    if (slot === tex) return true;
+    if (slot instanceof THREE.CanvasTexture && repeatBaseTextureMap.get(slot) === tex) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function releaseFallbackFromMaterial(
+  mat: THREE.MeshStandardMaterial,
+  fallbackTexs: Iterable<THREE.CanvasTexture>,
+  forceRelease = false,
+): void {
+  for (const tex of fallbackTexs) {
+    if (!forceRelease && materialStillUsesFallback(mat, tex)) continue;
+    const users = fallbackUsers.get(tex);
+    if (!users) continue;
+    for (const ref of users) {
+      const target = ref.deref();
+      if (!target || target === mat || disposedMaterials.has(target)) users.delete(ref);
+    }
+    if (users.size === 0 && !pendingUpgrades.some((p) => p.fallbackTexs.includes(tex))) {
+      evictOrphanedFallbackTexture(tex);
+    }
+  }
+}
+
+function ensureDisposeReleaseHook(mat: THREE.MeshStandardMaterial): void {
+  if (disposeHookedMaterials.has(mat)) return;
+  disposeHookedMaterials.add(mat);
+  mat.addEventListener("dispose", () => {
+    releaseDisposedMaterial(mat);
+  });
+}
+
+export function releaseDisposedMaterial(mat: THREE.MeshStandardMaterial): void {
+  disposedMaterials.add(mat);
+  const candidates = new Set<THREE.CanvasTexture>(collectFallbackTextures(mat));
+  for (let i = pendingUpgrades.length - 1; i >= 0; i--) {
+    const item = pendingUpgrades[i]!;
+    if (item.matRef.deref() === mat) {
       pendingUpgrades.splice(i, 1);
+      for (const tex of item.fallbackTexs) candidates.add(tex);
+    }
+  }
+  releaseFallbackFromMaterial(mat, candidates, true);
+}
+
+function flushPendingUpgrades(): void {
+  for (let i = pendingUpgrades.length - 1; i >= 0; i--) {
+    const item = pendingUpgrades[i]!;
+    const mat = item.matRef.deref();
+    if (!mat || disposedMaterials.has(mat)) {
+      pendingUpgrades.splice(i, 1);
+      for (const tex of item.fallbackTexs) {
+        const users = fallbackUsers.get(tex);
+        if (!users) continue;
+        for (const ref of users) {
+          const target = ref.deref();
+          if (!target || target === mat || disposedMaterials.has(target)) users.delete(ref);
+        }
+        if (users.size === 0 && !pendingUpgrades.some((p) => p.fallbackTexs.includes(tex))) {
+          evictOrphanedFallbackTexture(tex);
+        }
+      }
+      continue;
+    }
+    if (!hasBundledForMaterial(item.kind, item.opts)) continue;
+    if (applyBundledToMaterial(mat, item.kind, item.opts)) {
+      pendingUpgrades.splice(i, 1);
+      releaseFallbackFromMaterial(mat, item.fallbackTexs);
+    }
+  }
+}
+
+function preloadKindTextures(kind: MaterialKind, opts: PbrMaterialOptions): Promise<void> {
+  if (!canLoadBundled()) return Promise.resolve();
+  const names = bundledNamesForMaterial(kind, opts);
+  if (names.length === 0) return Promise.resolve();
+  return Promise.all(names.map((n) => loadBundledTexture(n))).then(() => {
+    flushPendingUpgrades();
+  });
+}
+
+export function preloadPropTextures(): Promise<void> {
+  if (!canLoadBundled()) return Promise.resolve();
+  if (preloadPromise) return preloadPromise;
+
+  const names = Object.keys(BUNDLED_SPECS) as BundledTextureName[];
+  const pending = Promise.all(names.map((name) => loadBundledTexture(name))).then((results) => {
+    flushPendingUpgrades();
+    if (results.some((tex) => tex === null) && preloadPromise === pending) {
+      preloadPromise = null;
     }
   });
+  preloadPromise = pending;
 
-  return preloadPromise;
+  return pending;
 }
 
 export function getBundledTexture(name: BundledTextureName): THREE.Texture | null {
   return bundledTextures.get(name) ?? null;
 }
 
+export function getBundledTextureUrl(name: BundledTextureName): string {
+  return BUNDLED_SPECS[name].url;
+}
+
+export function whenBundledTextureReady(
+  name: BundledTextureName,
+  onReady: (texture: THREE.Texture) => void,
+): void {
+  const cached = bundledTextures.get(name);
+  if (cached) {
+    onReady(cached);
+    return;
+  }
+  if (!canLoadBundled()) return;
+  const gen = cacheGeneration;
+  void loadBundledTexture(name).then((loaded) => {
+    if (loaded && gen === cacheGeneration) onReady(loaded);
+  });
+}
+
 function getOrCreateTriplet(
   kind: MaterialKind,
   opts: PbrMaterialOptions,
-): { triplet: CachedTriplet; baseRgb: RgbTuple; targetRoughness: number; metalness: number; bumpScale: number } {
+): { triplet: ResolvedTriplet; baseRgb: RgbTuple; targetRoughness: number; metalness: number; bumpScale: number } {
   const spec = MATERIAL_SPECS[kind];
   const minChan = 0x28;
   const maxChan = spec.isMetal ? 0xe4 : 0xd8;
@@ -1125,8 +1401,9 @@ function getOrCreateTriplet(
 
   let mapBump = baseMapBumpCache.get(mapBumpKey);
   let roughnessMap = roughnessCache.get(tripletKey);
+  const needBump = !hasBundledForMaterial(kind, opts);
 
-  if (!mapBump || !roughnessMap) {
+  if (!mapBump?.map || (needBump && !mapBump?.bumpMap) || !roughnessMap) {
     const generated = generatePixels(
       kind,
       res,
@@ -1139,9 +1416,16 @@ function getOrCreateTriplet(
     if (!mapBump) {
       mapBump = {
         map: buildCanvasTexture(res, generated.albedo, true),
-        bumpMap: buildCanvasTexture(res, generated.bump, false),
+        bumpMap: needBump ? buildCanvasTexture(res, generated.bump, false) : null,
       };
       baseMapBumpCache.set(mapBumpKey, mapBump);
+    } else {
+      if (!mapBump.map) {
+        mapBump.map = buildCanvasTexture(res, generated.albedo, true);
+      }
+      if (needBump && !mapBump.bumpMap) {
+        mapBump.bumpMap = buildCanvasTexture(res, generated.bump, false);
+      }
     }
     if (!roughnessMap) {
       roughnessMap = buildCanvasTexture(res, generated.roughness, false);
@@ -1149,13 +1433,16 @@ function getOrCreateTriplet(
     }
   }
 
+  const baseMap = mapBump.map!;
+  const baseBump = needBump ? mapBump.bumpMap : null;
+
   const [rx, ry] = parseRepeat(opts);
   if (rx === 1 && ry === 1) {
     return {
       triplet: {
-        map: mapBump.map,
+        map: baseMap,
         roughnessMap,
-        bumpMap: mapBump.bumpMap,
+        bumpMap: baseBump,
       },
       baseRgb,
       targetRoughness,
@@ -1168,15 +1455,31 @@ function getOrCreateTriplet(
   let repeatTriplet = repeatTripletCache.get(repeatKey);
   if (!repeatTriplet) {
     repeatTriplet = {
-      map: cloneCanvasWithRepeat(mapBump.map, rx, ry),
+      map: cloneCanvasWithRepeat(baseMap, rx, ry),
       roughnessMap: cloneCanvasWithRepeat(roughnessMap, rx, ry),
-      bumpMap: cloneCanvasWithRepeat(mapBump.bumpMap, rx, ry),
+      bumpMap: baseBump ? cloneCanvasWithRepeat(baseBump, rx, ry) : null,
     };
     repeatTripletCache.set(repeatKey, repeatTriplet);
+  } else {
+    if (!repeatTriplet.map) {
+      repeatTriplet.map = cloneCanvasWithRepeat(baseMap, rx, ry);
+    }
+    if (!repeatTriplet.roughnessMap) {
+      repeatTriplet.roughnessMap = cloneCanvasWithRepeat(roughnessMap, rx, ry);
+    }
+    if (needBump && !repeatTriplet.bumpMap && baseBump) {
+      repeatTriplet.bumpMap = cloneCanvasWithRepeat(baseBump, rx, ry);
+    }
   }
 
+  const repMap = repeatTriplet.map!;
+  const repRough = repeatTriplet.roughnessMap!;
   return {
-    triplet: repeatTriplet,
+    triplet: {
+      map: repMap,
+      roughnessMap: repRough,
+      bumpMap: needBump ? repeatTriplet.bumpMap : null,
+    },
     baseRgb,
     targetRoughness,
     metalness,
@@ -1184,15 +1487,140 @@ function getOrCreateTriplet(
   };
 }
 
+function registerFallbackUsers(mat: THREE.MeshStandardMaterial, texs: THREE.CanvasTexture[]): void {
+  if (disposedMaterials.has(mat)) return;
+  ensureDisposeReleaseHook(mat);
+  for (const tex of texs) {
+    let set = fallbackUsers.get(tex);
+    if (!set) {
+      set = new Set();
+      fallbackUsers.set(tex, set);
+    }
+    let already = false;
+    for (const ref of set) {
+      const target = ref.deref();
+      if (!target) set.delete(ref);
+      else if (target === mat) already = true;
+    }
+    if (!already) set.add(new WeakRef(mat));
+  }
+}
+
+function collectFallbackTexturesFromSlots(
+  slots: Array<THREE.Texture | null | undefined>,
+  onlyTracked = false,
+): THREE.CanvasTexture[] {
+  const seen = new Set<THREE.CanvasTexture>();
+  const out: THREE.CanvasTexture[] = [];
+  const add = (t: THREE.Texture | null | undefined) => {
+    if (!(t instanceof THREE.CanvasTexture)) return;
+    if ((!onlyTracked || fallbackUsers.has(t)) && !seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+    const base = repeatBaseTextureMap.get(t);
+    if (base && (!onlyTracked || fallbackUsers.has(base)) && !seen.has(base)) {
+      seen.add(base);
+      out.push(base);
+    }
+  };
+  for (const slot of slots) add(slot);
+  return out;
+}
+
+function collectFallbackTextures(mat: THREE.MeshStandardMaterial): THREE.CanvasTexture[] {
+  return collectFallbackTexturesFromSlots([mat.map, mat.roughnessMap, mat.bumpMap]);
+}
+
+export function registerFallbackTextureUser(
+  target: THREE.MeshStandardMaterial,
+  ...extraTextures: Array<THREE.Texture | null | undefined>
+): void {
+  const texs = collectFallbackTexturesFromSlots(
+    [target.map, target.roughnessMap, target.bumpMap, ...extraTextures],
+    true,
+  );
+  if (texs.length > 0) {
+    registerFallbackUsers(target, texs);
+  }
+}
+
+export function cancelPendingTextureUpgrade(
+  mat: THREE.MeshStandardMaterial,
+  opts?: { disposed?: boolean },
+): void {
+  if (opts?.disposed) {
+    releaseDisposedMaterial(mat);
+    return;
+  }
+  const candidates = new Set<THREE.CanvasTexture>();
+  for (let i = pendingUpgrades.length - 1; i >= 0; i--) {
+    const item = pendingUpgrades[i]!;
+    if (item.matRef.deref() === mat) {
+      pendingUpgrades.splice(i, 1);
+      for (const tex of item.fallbackTexs) candidates.add(tex);
+    }
+  }
+  if (candidates.size > 0) {
+    releaseFallbackFromMaterial(mat, candidates, false);
+  }
+}
+
+export interface BorrowPbrDetailOptions {
+  roughnessMap?: boolean;
+  bumpScale?: number;
+  bumpScaleMultiplier?: number;
+  fallbackRoughness?: number;
+}
+
+export function borrowPbrDetailMaps(
+  target: THREE.MeshStandardMaterial,
+  src: THREE.MeshStandardMaterial,
+  opts: BorrowPbrDetailOptions = {},
+): void {
+  if (src.normalMap) {
+    target.normalMap = src.normalMap;
+    target.normalScale.copy(src.normalScale);
+  }
+  if (src.bumpMap) {
+    target.bumpMap = src.bumpMap;
+    target.bumpScale =
+      opts.bumpScale !== undefined
+        ? opts.bumpScale
+        : src.bumpScale * (opts.bumpScaleMultiplier ?? 1);
+  } else {
+    target.bumpMap = null;
+  }
+  if (opts.roughnessMap) {
+    if (src.roughnessMap) {
+      target.roughnessMap = src.roughnessMap;
+      target.roughness = 1.0;
+    } else {
+      target.roughnessMap = null;
+      target.roughness = opts.fallbackRoughness ?? src.roughness;
+    }
+  }
+  registerFallbackTextureUser(target);
+}
+
 function attachBundledOrQueue(
   mat: THREE.MeshStandardMaterial,
   kind: MaterialKind,
   opts: PbrMaterialOptions,
 ): void {
-  if (applyBundledToMaterial(mat, kind, opts)) return;
-  if (isBrowserEnv()) {
-    pendingUpgrades.push({ matRef: new WeakRef(mat), kind, opts });
-    void preloadPropTextures();
+  if (disposedMaterials.has(mat)) return;
+  if (bundledNamesForMaterial(kind, opts).length === 0) return;
+  if (hasBundledForMaterial(kind, opts) && applyBundledToMaterial(mat, kind, opts)) {
+    registerFallbackTextureUser(mat);
+    return;
+  }
+  if (canLoadBundled()) {
+    const fallbackTexs = collectFallbackTextures(mat);
+    if (fallbackTexs.length > 0) {
+      registerFallbackUsers(mat, fallbackTexs);
+      pendingUpgrades.push({ matRef: new WeakRef(mat), kind, opts, fallbackTexs });
+    }
+    void preloadKindTextures(kind, opts);
   }
 }
 
@@ -1206,32 +1634,80 @@ const FULL_BUNDLED_KINDS = new Set<MaterialKind>([
   "plaster",
 ]);
 
+function normColorKey(c: THREE.ColorRepresentation | undefined): string {
+  if (c === undefined) return "";
+  return new THREE.Color(c).getHexString();
+}
+
+function materialFlyweightKey(kind: MaterialKind, opts: PbrMaterialOptions): string {
+  const [rx, ry] = parseRepeat(opts);
+  const res = Math.max(16, Math.min(2048, Math.round(opts.resolution ?? 256)));
+  const seed = Math.trunc(opts.seed ?? 1) >>> 0;
+  return [
+    kind,
+    normColorKey(opts.color),
+    `${rx}x${ry}`,
+    opts.roughness ?? "",
+    opts.metalness ?? "",
+    opts.bumpScale ?? "",
+    seed,
+    res,
+    opts.clearcoat ?? "",
+    opts.clearcoatRoughness ?? "",
+    opts.sheen ?? "",
+    normColorKey(opts.sheenColor),
+    opts.sheenRoughness ?? "",
+    opts.side ?? THREE.FrontSide,
+    opts.pattern ?? "plain",
+    normColorKey(opts.accentColor),
+  ].join("|");
+}
+
+function withFlyweightCache<T extends THREE.MeshStandardMaterial>(
+  kind: MaterialKind,
+  opts: PbrMaterialOptions,
+  build: () => T,
+): T {
+  if (!opts.shared || opts.unique || opts.mutable) {
+    return build();
+  }
+  const key = materialFlyweightKey(kind, opts);
+  const existing = flyweightMaterialCache.get(key) as T | undefined;
+  if (existing) return existing;
+  const mat = build();
+  mat.userData = { ...mat.userData, shared: true, cached: true };
+  flyweightMaterialCache.set(key, mat);
+  return mat;
+}
+
 function createStandardPbr(kind: MaterialKind, opts: PbrMaterialOptions = {}): THREE.MeshStandardMaterial {
-  const spec = MATERIAL_SPECS[kind];
-  if (bundledTextures.size > 0 && FULL_BUNDLED_KINDS.has(kind)) {
+  return withFlyweightCache(kind, opts, () => {
+    const spec = MATERIAL_SPECS[kind];
+    if (FULL_BUNDLED_KINDS.has(kind) && hasBundledForMaterial(kind, opts)) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: clamp(opts.roughness ?? spec.defaultRoughness, 0.12, 0.98),
+        metalness: clamp(opts.metalness ?? spec.defaultMetalness, 0, 1),
+        side: opts.side ?? THREE.FrontSide,
+      });
+      if (applyBundledToMaterial(mat, kind, opts)) {
+        return mat;
+      }
+    }
+    const { triplet, metalness, bumpScale } = getOrCreateTriplet(kind, opts);
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: clamp(opts.roughness ?? spec.defaultRoughness, 0.12, 0.98),
-      metalness: clamp(opts.metalness ?? spec.defaultMetalness, 0, 1),
+      map: triplet.map,
+      roughnessMap: triplet.roughnessMap,
+      bumpMap: triplet.bumpMap,
+      bumpScale,
+      roughness: 1.0,
+      metalness,
       side: opts.side ?? THREE.FrontSide,
     });
-    if (applyBundledToMaterial(mat, kind, opts)) {
-      return mat;
-    }
-  }
-  const { triplet, metalness, bumpScale } = getOrCreateTriplet(kind, opts);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: triplet.map,
-    roughnessMap: triplet.roughnessMap,
-    bumpMap: triplet.bumpMap,
-    bumpScale,
-    roughness: 1.0,
-    metalness,
-    side: opts.side ?? THREE.FrontSide,
+    attachBundledOrQueue(mat, kind, opts);
+    return mat;
   });
-  attachBundledOrQueue(mat, kind, opts);
-  return mat;
 }
 
 export function pbrWood(opts: PbrMaterialOptions = {}): THREE.MeshStandardMaterial {
@@ -1247,22 +1723,43 @@ export function pbrPaintedMetal(opts: PbrMaterialOptions = {}): THREE.MeshStanda
 }
 
 export function pbrFabric(opts: PbrMaterialOptions = {}): THREE.MeshPhysicalMaterial {
-  const spec = MATERIAL_SPECS.fabric;
-  const baseRgb = srgbToRgb255(opts.color ?? spec.defaultColor, 0x28, 0xd8);
-  const sheenColor =
-    opts.sheenColor !== undefined
-      ? new THREE.Color(opts.sheenColor)
-      : new THREE.Color().setRGB(
-          clampByte(baseRgb[0] * 1.15 + 24, 0x28, 0xd8) / 255,
-          clampByte(baseRgb[1] * 1.15 + 24, 0x28, 0xd8) / 255,
-          clampByte(baseRgb[2] * 1.15 + 24, 0x28, 0xd8) / 255,
-          THREE.SRGBColorSpace,
-        );
-  if (bundledTextures.size > 0 && (opts.pattern ?? "plain") === "plain") {
+  return withFlyweightCache("fabric", opts, () => {
+    const spec = MATERIAL_SPECS.fabric;
+    const baseRgb = srgbToRgb255(opts.color ?? spec.defaultColor, 0x28, 0xd8);
+    const sheenColor =
+      opts.sheenColor !== undefined
+        ? new THREE.Color(opts.sheenColor)
+        : new THREE.Color().setRGB(
+            clampByte(baseRgb[0] * 1.15 + 24, 0x28, 0xd8) / 255,
+            clampByte(baseRgb[1] * 1.15 + 24, 0x28, 0xd8) / 255,
+            clampByte(baseRgb[2] * 1.15 + 24, 0x28, 0xd8) / 255,
+            THREE.SRGBColorSpace,
+          );
+    if ((opts.pattern ?? "plain") === "plain" && hasBundledForMaterial("fabric", opts)) {
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: clamp(opts.roughness ?? spec.defaultRoughness, 0.12, 0.98),
+        metalness: clamp(opts.metalness ?? spec.defaultMetalness, 0, 1),
+        sheen: opts.sheen ?? 0.85,
+        sheenRoughness: opts.sheenRoughness ?? 0.65,
+        sheenColor,
+        clearcoat: opts.clearcoat ?? 0,
+        clearcoatRoughness: opts.clearcoatRoughness ?? 0.5,
+        side: opts.side ?? THREE.FrontSide,
+      });
+      if (applyBundledToMaterial(mat, "fabric", opts)) {
+        return mat;
+      }
+    }
+    const { triplet, metalness, bumpScale } = getOrCreateTriplet("fabric", opts);
     const mat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: clamp(opts.roughness ?? spec.defaultRoughness, 0.12, 0.98),
-      metalness: clamp(opts.metalness ?? spec.defaultMetalness, 0, 1),
+      map: triplet.map,
+      roughnessMap: triplet.roughnessMap,
+      bumpMap: triplet.bumpMap,
+      bumpScale,
+      roughness: 1.0,
+      metalness,
       sheen: opts.sheen ?? 0.85,
       sheenRoughness: opts.sheenRoughness ?? 0.65,
       sheenColor,
@@ -1270,28 +1767,9 @@ export function pbrFabric(opts: PbrMaterialOptions = {}): THREE.MeshPhysicalMate
       clearcoatRoughness: opts.clearcoatRoughness ?? 0.5,
       side: opts.side ?? THREE.FrontSide,
     });
-    if (applyBundledToMaterial(mat, "fabric", opts)) {
-      return mat;
-    }
-  }
-  const { triplet, metalness, bumpScale } = getOrCreateTriplet("fabric", opts);
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: triplet.map,
-    roughnessMap: triplet.roughnessMap,
-    bumpMap: triplet.bumpMap,
-    bumpScale,
-    roughness: 1.0,
-    metalness,
-    sheen: opts.sheen ?? 0.85,
-    sheenRoughness: opts.sheenRoughness ?? 0.65,
-    sheenColor,
-    clearcoat: opts.clearcoat ?? 0,
-    clearcoatRoughness: opts.clearcoatRoughness ?? 0.5,
-    side: opts.side ?? THREE.FrontSide,
+    attachBundledOrQueue(mat, "fabric", opts);
+    return mat;
   });
-  attachBundledOrQueue(mat, "fabric", opts);
-  return mat;
 }
 
 export function pbrPlastic(opts: PbrMaterialOptions = {}): THREE.MeshStandardMaterial {
@@ -1319,20 +1797,22 @@ export function pbrPaper(opts: PbrMaterialOptions = {}): THREE.MeshStandardMater
 }
 
 export function pbrCeramic(opts: PbrMaterialOptions = {}): THREE.MeshPhysicalMaterial {
-  const { triplet, metalness, bumpScale } = getOrCreateTriplet("ceramic", opts);
-  return new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: triplet.map,
-    roughnessMap: triplet.roughnessMap,
-    bumpMap: triplet.bumpMap,
-    bumpScale,
-    roughness: 1.0,
-    metalness,
-    clearcoat: opts.clearcoat ?? 0.85,
-    clearcoatRoughness: opts.clearcoatRoughness ?? 0.14,
-    sheen: opts.sheen ?? 0,
-    sheenRoughness: opts.sheenRoughness ?? 0.5,
-    side: opts.side ?? THREE.FrontSide,
+  return withFlyweightCache("ceramic", opts, () => {
+    const { triplet, metalness, bumpScale } = getOrCreateTriplet("ceramic", opts);
+    return new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: triplet.map,
+      roughnessMap: triplet.roughnessMap,
+      bumpMap: triplet.bumpMap,
+      bumpScale,
+      roughness: 1.0,
+      metalness,
+      clearcoat: opts.clearcoat ?? 0.85,
+      clearcoatRoughness: opts.clearcoatRoughness ?? 0.14,
+      sheen: opts.sheen ?? 0,
+      sheenRoughness: opts.sheenRoughness ?? 0.5,
+      side: opts.side ?? THREE.FrontSide,
+    });
   });
 }
 
@@ -1341,18 +1821,844 @@ export function pbrPlaster(opts: PbrMaterialOptions = {}): THREE.MeshStandardMat
 }
 
 export function clearMaterialCache(): void {
+  cacheGeneration += 1;
+  for (const mat of flyweightMaterialCache.values()) {
+    mat.dispose();
+  }
   for (const tex of trackedTextures) {
     tex.dispose();
   }
   for (const tex of bundledTextures.values()) {
     tex.dispose();
   }
+  flyweightMaterialCache.clear();
   trackedTextures.clear();
   baseMapBumpCache.clear();
   roughnessCache.clear();
   repeatTripletCache.clear();
   bundledTextures.clear();
+  bundledLoadPromises.clear();
   bundledRepeatCache.clear();
+  fallbackUsers.clear();
   pendingUpgrades.length = 0;
   preloadPromise = null;
+  clearSharedPropCache();
+}
+
+export interface KagePbrTextureSet {
+  map: THREE.CanvasTexture;
+  normal: THREE.CanvasTexture;
+  rough: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+export interface KageShojiTextureSet {
+  map: THREE.CanvasTexture;
+  normal: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+export interface KageWoodOptions {
+  seed?: number;
+  base?: readonly [number, number, number];
+  boards?: number;
+  roughByte?: number;
+  relief?: number;
+  size?: number;
+  repeat?: readonly [number, number];
+}
+
+export interface KageStoneOptions {
+  seed?: number;
+  base?: readonly [number, number, number];
+  moss?: number;
+  relief?: number;
+  size?: number;
+  repeat?: readonly [number, number];
+}
+
+export interface KageLacquerOptions {
+  seed?: number;
+  woodSeed?: number;
+  relief?: number;
+  size?: number;
+  repeat?: readonly [number, number];
+}
+
+export interface KageShojiOptions {
+  width?: number;
+  height?: number;
+  cols?: number;
+  rows?: number;
+  paperColor?: readonly [number, number, number];
+  paperAlpha?: number;
+  frameColor?: readonly [number, number, number];
+  relief?: number;
+  repeat?: readonly [number, number];
+}
+
+function kageBlendPixel(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+): void {
+  const ix = x | 0;
+  const iy = y | 0;
+  if (ix < 0 || ix >= w || iy < 0 || iy >= h || a <= 0) return;
+  const i = (iy * w + ix) * 4;
+  const inv = 1 - a;
+  buf[i] = clampByte(buf[i]! * inv + r * a, 0, 255);
+  buf[i + 1] = clampByte(buf[i + 1]! * inv + g * a, 0, 255);
+  buf[i + 2] = clampByte(buf[i + 2]! * inv + b * a, 0, 255);
+  buf[i + 3] = 255;
+}
+
+function kageFillRect(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  rw: number,
+  rh: number,
+  r: number,
+  g: number,
+  b: number,
+  a = 1,
+  clipX0 = 0,
+  clipX1 = w,
+): void {
+  const sx = Math.max(clipX0, Math.floor(x0));
+  const ex = Math.min(clipX1 - 1, Math.floor(x0 + rw));
+  const sy = Math.max(0, Math.floor(y0));
+  const ey = Math.min(h - 1, Math.floor(y0 + rh));
+  for (let y = sy; y <= ey; y++) {
+    for (let x = sx; x <= ex; x++) {
+      kageBlendPixel(buf, w, h, x, y, r, g, b, a);
+    }
+  }
+}
+
+function kageFillVStreak(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  rw: number,
+  rh: number,
+  r: number,
+  g: number,
+  b: number,
+  peakAlpha: number,
+): void {
+  const sx = Math.max(0, Math.floor(x0));
+  const ex = Math.min(w - 1, Math.floor(x0 + rw));
+  const sy = Math.max(0, Math.floor(y0));
+  const ey = Math.min(h - 1, Math.floor(y0 + rh));
+  const invH = 1 / Math.max(1, rh);
+  for (let y = sy; y <= ey; y++) {
+    const t = (y - y0) * invH;
+    const wAlpha = t < 0.3 ? t / 0.3 : (1 - t) / 0.7;
+    const a = peakAlpha * Math.max(0, wAlpha);
+    if (a <= 0.002) continue;
+    for (let x = sx; x <= ex; x++) {
+      kageBlendPixel(buf, w, h, x, y, r, g, b, a);
+    }
+  }
+}
+
+function kageDrawLine(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  lineWidth: number,
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  clipX0 = 0,
+  clipX1 = w,
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+  const rad = Math.max(0.5, lineWidth * 0.5);
+  const ir = Math.ceil(rad);
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const cx = x0 + dx * t;
+    const cy = y0 + dy * t;
+    const ix0 = Math.max(clipX0, Math.floor(cx - ir));
+    const ix1 = Math.min(clipX1 - 1, Math.ceil(cx + ir));
+    const iy0 = Math.max(0, Math.floor(cy - ir));
+    const iy1 = Math.min(h - 1, Math.ceil(cy + ir));
+    for (let y = iy0; y <= iy1; y++) {
+      for (let x = ix0; x <= ix1; x++) {
+        const dist = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (dist <= rad) {
+          const edgeA = a * clamp(1 - (dist - (rad - 0.8)) / 0.8, 0.25, 1);
+          kageBlendPixel(buf, w, h, x, y, r, g, b, edgeA);
+        }
+      }
+    }
+  }
+}
+
+function kageFillEllipse(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rot: number,
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+): void {
+  const maxR = Math.ceil(Math.max(rx, ry)) + 1;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const x0 = Math.max(0, Math.floor(cx - maxR));
+  const x1 = Math.min(w - 1, Math.ceil(cx + maxR));
+  const y0 = Math.max(0, Math.floor(cy - maxR));
+  const y1 = Math.min(h - 1, Math.ceil(cy + maxR));
+  const irx = 1 / Math.max(0.3, rx);
+  const iry = 1 / Math.max(0.3, ry);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x + 0.5 - cx;
+      const dy = y + 0.5 - cy;
+      const lx = (dx * cos + dy * sin) * irx;
+      const ly = (-dx * sin + dy * cos) * iry;
+      if (lx * lx + ly * ly <= 1) {
+        kageBlendPixel(buf, w, h, x, y, r, g, b, a);
+      }
+    }
+  }
+}
+
+function kageFbmBuffer(w: number, h: number, seed: number, octaves = 5, baseCells = 3, contrast = 1): Uint8ClampedArray {
+  const out = new Float32Array(w * h).fill(0.5);
+  let cells = baseCells;
+  let alpha = 1;
+  for (let o = 0; o < octaves; o++) {
+    const rng = createRng((seed + o * 977) >>> 0);
+    const grid = new Float32Array(cells * cells);
+    for (let k = 0; k < grid.length; k++) {
+      grid[k] = clamp(0.5 + (rng() - 0.5) * contrast, 0, 1);
+    }
+    for (let y = 0; y < h; y++) {
+      const gy = (y / h) * cells;
+      const y0 = Math.floor(gy) % cells;
+      const y1 = (y0 + 1) % cells;
+      const fy = gy - Math.floor(gy);
+      const sy = fy * fy * (3 - 2 * fy);
+      for (let x = 0; x < w; x++) {
+        const gx = (x / w) * cells;
+        const x0 = Math.floor(gx) % cells;
+        const x1 = (x0 + 1) % cells;
+        const fx = gx - Math.floor(gx);
+        const sx = fx * fx * (3 - 2 * fx);
+        const a = grid[y0 * cells + x0]!;
+        const b = grid[y0 * cells + x1]!;
+        const c = grid[y1 * cells + x0]!;
+        const d = grid[y1 * cells + x1]!;
+        const v = a + (b - a) * sx + (c + (d - c) * sx - (a + (b - a) * sx)) * sy;
+        const idx = y * w + x;
+        if (o === 0) {
+          out[idx] = v;
+        } else {
+          const cur = out[idx]!;
+          const ov = cur < 0.5 ? 2 * cur * v : 1 - 2 * (1 - cur) * (1 - v);
+          out[idx] = cur * (1 - alpha) + ov * alpha;
+        }
+      }
+    }
+    cells *= 2;
+    alpha *= 0.62;
+  }
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const v = clampByte(out[i]! * 255, 0, 255);
+    rgba[i * 4] = v;
+    rgba[i * 4 + 1] = v;
+    rgba[i * 4 + 2] = v;
+    rgba[i * 4 + 3] = 255;
+  }
+  return rgba;
+}
+
+function kageNormalFromHeight(heightRgba: Uint8ClampedArray, w: number, h: number, strength = 2.4): Uint8ClampedArray {
+  const blurred = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const ym = (y + h - 1) % h;
+    const yp = (y + 1) % h;
+    for (let x = 0; x < w; x++) {
+      const xm = (x + w - 1) % w;
+      const xp = (x + 1) % w;
+      const sum =
+        heightRgba[(ym * w + xm) * 4]! +
+        heightRgba[(ym * w + x) * 4]! * 2 +
+        heightRgba[(ym * w + xp) * 4]! +
+        heightRgba[(y * w + xm) * 4]! * 2 +
+        heightRgba[(y * w + x) * 4]! * 4 +
+        heightRgba[(y * w + xp) * 4]! * 2 +
+        heightRgba[(yp * w + xm) * 4]! +
+        heightRgba[(yp * w + x) * 4]! * 2 +
+        heightRgba[(yp * w + xp) * 4]!;
+      blurred[y * w + x] = sum / (16 * 255);
+    }
+  }
+  const out = new Uint8ClampedArray(w * h * 4);
+  const at = (x: number, y: number) => blurred[((y + h) % h) * w + ((x + w) % w)]!;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const gx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const gy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const nx = -gx;
+      const ny = gy;
+      const nz = 1;
+      const il = 1 / Math.hypot(nx, ny, nz);
+      const i = (y * w + x) * 4;
+      out[i] = clampByte((nx * il * 0.5 + 0.5) * 255, 0, 255);
+      out[i + 1] = clampByte((ny * il * 0.5 + 0.5) * 255, 0, 255);
+      out[i + 2] = clampByte((nz * il * 0.5 + 0.5) * 255, 0, 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function kageBufferToCanvasTexture(
+  pixels: Uint8ClampedArray,
+  w: number,
+  h: number,
+  srgb: boolean,
+  repeat?: readonly [number, number],
+): THREE.CanvasTexture {
+  const canvas: CanvasLike = createCanvas(w, h);
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const img = ctx.createImageData(w, h);
+    img.data.set(pixels);
+    ctx.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas as unknown as HTMLCanvasElement);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  if (repeat) tex.repeat.set(repeat[0], repeat[1]);
+  tex.anisotropy = 8;
+  tex.userData.owned = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function generateKageWoodBuffers(opts: KageWoodOptions = {}): {
+  w: number;
+  h: number;
+  col: Uint8ClampedArray;
+  hgt: Uint8ClampedArray;
+  rgh: Uint8ClampedArray;
+} {
+  const W = Math.max(64, Math.min(1024, Math.round(opts.size ?? 512)));
+  const H = W;
+  const col = new Uint8ClampedArray(W * H * 4);
+  const hgt = new Uint8ClampedArray(W * H * 4);
+  const rgh = new Uint8ClampedArray(W * H * 4);
+  const rnd = createRng(opts.seed ?? 3);
+  const base = opts.base ?? [30, 23, 19];
+  const roughVal = opts.roughByte ?? 0xd6;
+
+  for (let i = 0; i < W * H; i++) {
+    const j = i * 4;
+    col[j] = base[0];
+    col[j + 1] = base[1];
+    col[j + 2] = base[2];
+    col[j + 3] = 255;
+    hgt[j] = hgt[j + 1] = hgt[j + 2] = 128;
+    hgt[j + 3] = 255;
+    rgh[j] = rgh[j + 1] = rgh[j + 2] = roughVal;
+    rgh[j + 3] = 255;
+  }
+
+  const nb = opts.boards === undefined ? 7 : opts.boards;
+  const cuts = [0];
+  if (nb > 0) {
+    const ws: number[] = [];
+    let sum = 0;
+    for (let i = 0; i < nb; i++) {
+      const v = 0.7 + rnd() * 0.6;
+      ws.push(v);
+      sum += v;
+    }
+    let acc = 0;
+    for (const v of ws) {
+      acc += (v / sum) * W;
+      cuts.push(acc);
+    }
+  } else {
+    cuts.push(W);
+  }
+
+  const strokePts = (
+    pts: Array<[number, number]>,
+    buf: Uint8ClampedArray,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    lw: number,
+    cx0: number,
+    cx1: number,
+  ) => {
+    for (let i = 1; i < pts.length; i++) {
+      kageDrawLine(buf, W, H, pts[i - 1]![0], pts[i - 1]![1], pts[i]![0], pts[i]![1], lw, r, g, b, a, cx0, cx1);
+    }
+  };
+
+  for (let b = 0; b < cuts.length - 1; b++) {
+    const x0 = cuts[b]!;
+    const x1 = cuts[b + 1]!;
+    const bw = x1 - x0;
+    const cx0 = Math.max(0, Math.floor(x0));
+    const cx1 = Math.min(W, Math.ceil(x1));
+    const tone = 0.8 + rnd() * 0.44;
+    const pith = x0 + bw * (rnd() * 2.8 - 0.9);
+    const d0 = bw * (0.12 + rnd() * 1.7);
+    const amp = bw * (0.1 + rnd() * 0.4);
+    const per = 1 + ((rnd() * 2) | 0);
+    const ph = rnd() * Math.PI * 2;
+    const dAt = (y: number) => d0 + Math.sin((y / H) * Math.PI * 2 * per + ph) * amp;
+    const gap = (2.4 + rnd() * 5.0) * (W / 512);
+
+    kageFillRect(col, W, H, x0, 0, bw, H, base[0] * tone, base[1] * tone, base[2] * tone, 1, cx0, cx1);
+
+    for (let k = 1; k * gap < bw * 3.4 + d0 + amp; k++) {
+      const rr = k * gap * (0.88 + rnd() * 0.24);
+      const dark = 0.42 + rnd() * 0.38;
+      const wide = (0.8 + rnd() * 1.9) * (W / 512);
+      for (const side of [-1, 1]) {
+        let pts: Array<[number, number]> = [];
+        const flush = () => {
+          if (pts.length >= 2) {
+            strokePts(pts, col, 0, 0, 0, dark, wide, cx0, cx1);
+            strokePts(pts, hgt, 0, 0, 0, dark * 0.8, wide, cx0, cx1);
+            const earlyPts = pts.map(([qx, qy]): [number, number] => [qx + side * (wide + 0.6), qy]);
+            strokePts(earlyPts, col, 150, 120, 96, dark * 0.3, wide * 0.7, cx0, cx1);
+          }
+          pts = [];
+        };
+        for (let y = -3; y <= H + 3; y += 3) {
+          const d = dAt(y);
+          const q = rr * rr - d * d;
+          if (q <= 0) {
+            flush();
+            continue;
+          }
+          pts.push([pith + side * Math.sqrt(q), y]);
+        }
+        flush();
+      }
+    }
+
+    const poreCount = Math.round(220 * (W / 512));
+    for (let i = 0; i < poreCount; i++) {
+      const px2 = x0 + rnd() * bw;
+      const py = rnd() * H;
+      const ln = (1.5 + rnd() * 6) * (W / 512);
+      kageFillRect(col, W, H, px2, py, 0.7 + rnd() * 0.7, ln, 0, 0, 0, 0.1 + rnd() * 0.22, cx0, cx1);
+      kageFillRect(hgt, W, H, px2, py, 0.8, ln, 0, 0, 0, 0.22, cx0, cx1);
+    }
+
+    if (rnd() > 0.55) {
+      const kx = x0 + bw * (0.2 + rnd() * 0.6);
+      const ky = rnd() * H;
+      const kr = (2.5 + rnd() * 5) * (W / 512);
+      for (let i = 5; i >= 1; i--) {
+        const t = i / 5;
+        kageFillEllipse(col, W, H, kx, ky, kr * t * 1.5, kr * t * 2.4, 0, 0, 0, 0, 0.32 - t * 0.14);
+        kageFillEllipse(hgt, W, H, kx, ky, kr * t * 1.5, kr * t * 2.4, 0, 0, 0, 0, 0.2);
+      }
+    }
+
+    for (let i = 0; i < 5; i++) {
+      const sx = x0 + rnd() * bw;
+      const sy = rnd() * H;
+      const ln = (20 + rnd() * 120) * (W / 512);
+      const pts: Array<[number, number]> = [];
+      for (let y = sy; y < sy + ln; y += 6) pts.push([sx + Math.sin(y * 0.07) * 1.4, y]);
+      const lw = 0.7 + rnd() * 1.2;
+      strokePts(pts, col, 0, 0, 0, 0.62, lw, cx0, cx1);
+      strokePts(pts, hgt, 0, 0, 0, 0.55, lw, cx0, cx1);
+    }
+
+    if (nb > 0) {
+      kageFillRect(col, W, H, x1 - 1.1, 0, 2.2, H, 0, 0, 0, 0.8);
+      kageFillRect(col, W, H, x1 + 1.1, 0, 1.1, H, 158, 130, 106, 0.14);
+      kageFillRect(hgt, W, H, x1 - 1.3, 0, 2.6, H, 0, 0, 0, 0.85);
+      kageFillRect(hgt, W, H, x1 + 1.3, 0, 1.6, H, 255, 255, 255, 0.35);
+      kageFillRect(rgh, W, H, x1 - 1.6, 0, 3.2, H, 255, 255, 255, 0.5);
+    }
+  }
+
+  for (let i = 0; i < 90; i++) {
+    const sx = rnd() * W;
+    const top = rnd() * H;
+    const ln = H * (0.15 + rnd() * 0.5);
+    kageFillVStreak(col, W, H, sx, top, 0.8 + rnd() * 3.4, ln, 0, 0, 0, 0.1 + rnd() * 0.16);
+  }
+
+  return { w: W, h: H, col, hgt, rgh };
+}
+
+export function createKageWoodTextures(opts: KageWoodOptions = {}): KagePbrTextureSet {
+  const { w, h, col, hgt, rgh } = generateKageWoodBuffers(opts);
+  const normalBuf = kageNormalFromHeight(hgt, w, h, opts.relief ?? 2.4);
+  const map = kageBufferToCanvasTexture(col, w, h, true, opts.repeat);
+  const normal = kageBufferToCanvasTexture(normalBuf, w, h, false, opts.repeat);
+  const rough = kageBufferToCanvasTexture(rgh, w, h, false, opts.repeat);
+  return {
+    map,
+    normal,
+    rough,
+    dispose: () => {
+      map.dispose();
+      normal.dispose();
+      rough.dispose();
+    },
+  };
+}
+
+export function createKageStoneTextures(opts: KageStoneOptions = {}): KagePbrTextureSet {
+  const W = Math.max(64, Math.min(1024, Math.round(opts.size ?? 512)));
+  const H = W;
+  const col = new Uint8ClampedArray(W * H * 4);
+  const hgt = new Uint8ClampedArray(W * H * 4);
+  const rgh = new Uint8ClampedArray(W * H * 4);
+  const rnd = createRng(opts.seed ?? 17);
+  const base = opts.base ?? [46, 51, 53];
+
+  for (let i = 0; i < W * H; i++) {
+    const j = i * 4;
+    col[j] = base[0];
+    col[j + 1] = base[1];
+    col[j + 2] = base[2];
+    col[j + 3] = 255;
+    hgt[j] = hgt[j + 1] = hgt[j + 2] = 128;
+    hgt[j + 3] = 255;
+    rgh[j] = rgh[j + 1] = rgh[j + 2] = 232;
+    rgh[j + 3] = 255;
+  }
+
+  const scale = W / 512;
+  const speck = (
+    count: number,
+    r: number,
+    g: number,
+    b: number,
+    aMin: number,
+    aRange: number,
+    smin: number,
+    smax: number,
+    hVal: number | null,
+    hAlpha: number,
+  ) => {
+    const n = Math.round(count * scale * scale);
+    for (let i = 0; i < n; i++) {
+      const s = (smin + rnd() * (smax - smin)) * scale;
+      const px = rnd() * W;
+      const py = rnd() * H;
+      const a = aMin + rnd() * aRange;
+      kageFillEllipse(col, W, H, px, py, s, s * (0.55 + rnd() * 0.85), rnd() * Math.PI * 2, r, g, b, a);
+      if (hVal !== null) {
+        kageFillEllipse(hgt, W, H, px, py, s, s * 0.8, 0, hVal, hVal, hVal, hAlpha);
+      }
+    }
+  };
+
+  speck(3400, 206, 210, 204, 0.06, 0.2, 0.6, 2.8, 255, 0.13);
+  speck(2000, 126, 136, 134, 0.07, 0.2, 0.8, 3.4, null, 0);
+  speck(1300, 8, 10, 12, 0.14, 0.38, 0.5, 2.4, 0, 0.16);
+
+  for (let i = 0; i < 220; i++) {
+    const py = rnd() * H;
+    const px = rnd() * W;
+    const len = (5 + rnd() * 24) * scale;
+    const ang = -0.26 + rnd() * 0.52;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    const nx = -Math.sin(ang) * 1.5;
+    const ny = Math.cos(ang) * 1.5;
+    kageDrawLine(col, W, H, px, py, px + dx, py + dy, 1.5, 0, 0, 0, 0.22);
+    kageDrawLine(col, W, H, px + nx, py + ny, px + dx + nx, py + dy + ny, 1.0, 210, 216, 212, 0.08);
+    kageDrawLine(hgt, W, H, px, py, px + dx, py + dy, 1.5, 0, 0, 0, 0.34);
+    kageDrawLine(hgt, W, H, px + nx, py + ny, px + dx + nx, py + dy + ny, 1.0, 255, 255, 255, 0.26);
+  }
+
+  for (let i = 0; i < 260; i++) {
+    const px = rnd() * W;
+    const py = rnd() * H;
+    const rr = (0.8 + rnd() * rnd() * 5) * scale;
+    kageFillEllipse(col, W, H, px, py, rr, rr, 0, 0, 0, 0, 0.32);
+    kageFillEllipse(hgt, W, H, px, py, rr * 0.8, rr * 0.8, 0, 0, 0, 0, 0.4);
+  }
+
+  for (let i = 0; i < 16; i++) {
+    let px = rnd() * W;
+    let py = rnd() * H;
+    let a = rnd() * Math.PI * 2;
+    const lw = 0.7 + rnd() * 0.9;
+    for (let k = 0; k < 24; k++) {
+      a += (rnd() - 0.5) * 0.9;
+      const nx = px + Math.cos(a) * 9 * scale;
+      const ny = py + Math.sin(a) * 9 * scale;
+      kageDrawLine(col, W, H, px, py, nx, ny, lw, 0, 0, 0, 0.46);
+      kageDrawLine(hgt, W, H, px, py, nx, ny, lw, 0, 0, 0, 0.55);
+      px = nx;
+      py = ny;
+    }
+  }
+
+  const amt = opts.moss ?? 1;
+  for (let i = 0; i < W * H; i++) {
+    const t = clamp((0.5 - hgt[i * 4]! / 255) * 4.2, 0, 1) * amt;
+    if (t <= 0) continue;
+    const j = i * 4;
+    col[j] = col[j]! + (30 - col[j]!) * t * 0.75;
+    col[j + 1] = col[j + 1]! + (44 - col[j + 1]!) * t * 0.95;
+    col[j + 2] = col[j + 2]! + (28 - col[j + 2]!) * t * 0.85;
+    const rv = rgh[j]! + (255 - rgh[j]!) * t * 0.5;
+    rgh[j] = rgh[j + 1] = rgh[j + 2] = rv;
+  }
+
+  const normalBuf = kageNormalFromHeight(hgt, W, H, opts.relief ?? 3.2);
+  const map = kageBufferToCanvasTexture(col, W, H, true, opts.repeat);
+  const normal = kageBufferToCanvasTexture(normalBuf, W, H, false, opts.repeat);
+  const rough = kageBufferToCanvasTexture(rgh, W, H, false, opts.repeat);
+  return {
+    map,
+    normal,
+    rough,
+    dispose: () => {
+      map.dispose();
+      normal.dispose();
+      rough.dispose();
+    },
+  };
+}
+
+export function createKageLacquerTextures(opts: KageLacquerOptions = {}): KagePbrTextureSet {
+  const size = Math.max(64, Math.min(1024, Math.round(opts.size ?? 512)));
+  const wood = generateKageWoodBuffers({ seed: opts.woodSeed ?? 131, base: [34, 22, 17], boards: 0, size });
+  const W = wood.w;
+  const H = wood.h;
+  const col = new Uint8ClampedArray(wood.col);
+  const hgt = new Uint8ClampedArray(W * H * 4);
+  const rgh = new Uint8ClampedArray(W * H * 4);
+  const rnd = createRng(opts.seed ?? 5);
+
+  const fbmPigment = kageFbmBuffer(W, H, 313, 5, 3, 1);
+  const fbmRough = kageFbmBuffer(W, H, 401, 4, 6, 1.2);
+
+  for (let i = 0; i < W * H; i++) {
+    const j = i * 4;
+    const wr = wood.col[j]! / 255;
+    const wg = wood.col[j + 1]! / 255;
+    const wb = wood.col[j + 2]! / 255;
+    let r = (wood.col[j]! * 0.2 + 124 * 0.8) / 255;
+    let g = (wood.col[j + 1]! * 0.2 + 22 * 0.8) / 255;
+    let b = (wood.col[j + 2]! * 0.2 + 16 * 0.8) / 255;
+    r = r * (1 - 0.42) + r * wr * 0.42;
+    g = g * (1 - 0.42) + g * wg * 0.42;
+    b = b * (1 - 0.42) + b * wb * 0.42;
+    const fv = fbmPigment[j]! / 255;
+    const ov = (c: number) => (c < 0.5 ? 2 * c * fv : 1 - 2 * (1 - c) * (1 - fv));
+    col[j] = clampByte((r * 0.5 + ov(r) * 0.5) * 255, 0, 255);
+    col[j + 1] = clampByte((g * 0.5 + ov(g) * 0.5) * 255, 0, 255);
+    col[j + 2] = clampByte((b * 0.5 + ov(b) * 0.5) * 255, 0, 255);
+    col[j + 3] = 255;
+    hgt[j] = hgt[j + 1] = hgt[j + 2] = 128;
+    hgt[j + 3] = 255;
+    rgh[j] = rgh[j + 1] = rgh[j + 2] = 140;
+    rgh[j + 3] = 255;
+  }
+
+  const scale = W / 512;
+  for (let i = 0; i < 190; i++) {
+    let px = rnd() * W;
+    let py = rnd() * H;
+    let a = rnd() * Math.PI * 2;
+    const ca = 0.28 + rnd() * 0.4;
+    const lw = 0.5 + rnd() * 0.7;
+    const segs = 5 + Math.floor(rnd() * 9);
+    for (let k = 0; k < segs; k++) {
+      a += (rnd() - 0.5) * 1.5;
+      const nx = px + Math.cos(a) * (5 + rnd() * 9) * scale;
+      const ny = py + Math.sin(a) * (5 + rnd() * 9) * scale;
+      kageDrawLine(col, W, H, px, py, nx, ny, lw, 24, 8, 6, ca);
+      kageDrawLine(hgt, W, H, px, py, nx, ny, lw, 0, 0, 0, 0.42);
+      px = nx;
+      py = ny;
+    }
+  }
+
+  for (let i = 0; i < 40; i++) {
+    const px = rnd() * W;
+    const py = rnd() * H;
+    const rad = (2 + rnd() * rnd() * 17) * scale;
+    const pts: Array<[number, number]> = [];
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
+      const rr = rad * (0.55 + rnd() * 0.75);
+      pts.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr]);
+    }
+    const maxR = Math.ceil(rad * 1.35) + 2;
+    const x0 = Math.max(0, Math.floor(px - maxR));
+    const x1 = Math.min(W - 1, Math.ceil(px + maxR));
+    const y0 = Math.max(0, Math.floor(py - maxR));
+    const y1 = Math.min(H - 1, Math.ceil(py + maxR));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        let inside = false;
+        for (let p = 0, q = pts.length - 1; p < pts.length; q = p++) {
+          const xp = pts[p]![0];
+          const yp = pts[p]![1];
+          const xq = pts[q]![0];
+          const yq = pts[q]![1];
+          if (yp > y !== yq > y && x < ((xq - xp) * (y - yp)) / (yq - yp + 1e-9) + xp) {
+            inside = !inside;
+          }
+        }
+        if (inside) {
+          const j = (y * W + x) * 4;
+          col[j] = clampByte(wood.col[j]! * 0.78, 0, 255);
+          col[j + 1] = clampByte(wood.col[j + 1]! * 0.78, 0, 255);
+          col[j + 2] = clampByte(wood.col[j + 2]! * 0.78, 0, 255);
+          kageBlendPixel(hgt, W, H, x, y, 0, 0, 0, 0.34);
+          kageBlendPixel(rgh, W, H, x, y, 240, 240, 240, 0.75);
+        }
+      }
+    }
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k]!;
+      const q = pts[(k + 1) % pts.length]!;
+      kageDrawLine(col, W, H, p[0], p[1], q[0], q[1], 1.2, 196, 110, 76, 0.3);
+      kageDrawLine(hgt, W, H, p[0], p[1], q[0], q[1], 1.6, 255, 255, 255, 0.3);
+    }
+  }
+
+  for (let i = 0; i < 120; i++) {
+    const sx = rnd() * W;
+    const top = rnd() * H;
+    const ln = H * (0.2 + rnd() * 0.6);
+    if (rnd() > 0.5) kageFillVStreak(col, W, H, sx, top, 0.6 + rnd() * 2.6, ln, 12, 4, 4, 0.24);
+    else kageFillVStreak(col, W, H, sx, top, 0.6 + rnd() * 2.6, ln, 210, 150, 120, 0.05);
+  }
+
+  for (let i = 0; i < W * H; i++) {
+    const j = i * 4;
+    const v = rgh[j]! * (0.4 + 0.6 * (fbmRough[j]! / 255));
+    rgh[j] = rgh[j + 1] = rgh[j + 2] = clampByte(v, 0, 255);
+  }
+
+  const normalBuf = kageNormalFromHeight(hgt, W, H, opts.relief ?? 2.2);
+  const map = kageBufferToCanvasTexture(col, W, H, true, opts.repeat);
+  const normal = kageBufferToCanvasTexture(normalBuf, W, H, false, opts.repeat);
+  const rough = kageBufferToCanvasTexture(rgh, W, H, false, opts.repeat);
+  return {
+    map,
+    normal,
+    rough,
+    dispose: () => {
+      map.dispose();
+      normal.dispose();
+      rough.dispose();
+    },
+  };
+}
+
+export function createKageShojiTexture(opts: KageShojiOptions = {}): KageShojiTextureSet {
+  const W = Math.max(64, Math.min(2048, Math.round(opts.width ?? 1024)));
+  const H = Math.max(64, Math.min(2048, Math.round(opts.height ?? 768)));
+  const cols = Math.max(2, Math.round(opts.cols ?? 12));
+  const rows = Math.max(2, Math.round(opts.rows ?? 9));
+  const paperColor = opts.paperColor ?? [228, 222, 206];
+  const paperAlpha = clamp(opts.paperAlpha ?? 0.055, 0, 1);
+  const frameColor = opts.frameColor ?? [10, 8, 7];
+
+  const col = new Uint8ClampedArray(W * H * 4);
+  const hgt = new Uint8ClampedArray(W * H * 4);
+  const pA = Math.round(paperAlpha * 255);
+
+  for (let i = 0; i < W * H; i++) {
+    const j = i * 4;
+    col[j] = paperColor[0];
+    col[j + 1] = paperColor[1];
+    col[j + 2] = paperColor[2];
+    col[j + 3] = pA;
+    hgt[j] = hgt[j + 1] = hgt[j + 2] = 96;
+    hgt[j + 3] = 255;
+  }
+
+  const barW = Math.max(2, Math.round(5 * (W / 1024)));
+  const frameW = Math.max(4, Math.round(13 * (W / 1024)));
+  const paintBar = (x0: number, y0: number, rw: number, rh: number, r: number, g: number, b: number, a: number) => {
+    const sx = Math.max(0, Math.floor(x0));
+    const ex = Math.min(W - 1, Math.floor(x0 + rw));
+    const sy = Math.max(0, Math.floor(y0));
+    const ey = Math.min(H - 1, Math.floor(y0 + rh));
+    for (let y = sy; y <= ey; y++) {
+      for (let x = sx; x <= ex; x++) {
+        const j = (y * W + x) * 4;
+        const dstA = col[j + 3]! / 255;
+        const outA = a + dstA * (1 - a);
+        if (outA > 1e-5) {
+          col[j] = clampByte((r * a + col[j]! * dstA * (1 - a)) / outA, 0, 255);
+          col[j + 1] = clampByte((g * a + col[j + 1]! * dstA * (1 - a)) / outA, 0, 255);
+          col[j + 2] = clampByte((b * a + col[j + 2]! * dstA * (1 - a)) / outA, 0, 255);
+        }
+        col[j + 3] = clampByte(outA * 255, 0, 255);
+        hgt[j] = hgt[j + 1] = hgt[j + 2] = 220;
+      }
+    }
+  };
+
+  for (let i = 1; i < cols; i++) {
+    paintBar((W / cols) * i - barW * 0.5, 0, barW, H, frameColor[0], frameColor[1], frameColor[2], 0.88);
+  }
+  for (let j = 1; j < rows; j++) {
+    paintBar(0, (H / rows) * j - barW * 0.5, W, barW, frameColor[0], frameColor[1], frameColor[2], 0.88);
+  }
+  paintBar(0, 0, W, frameW, 8, 6, 5, 0.95);
+  paintBar(0, H - frameW, W, frameW, 8, 6, 5, 0.95);
+  paintBar(0, 0, frameW, H, 8, 6, 5, 0.95);
+  paintBar(W - frameW, 0, frameW, H, 8, 6, 5, 0.95);
+  paintBar(W * 0.5 - frameW * 0.5, 0, frameW, H, 8, 6, 5, 0.95);
+
+  const normalBuf = kageNormalFromHeight(hgt, W, H, opts.relief ?? 2.4);
+  const map = kageBufferToCanvasTexture(col, W, H, true, opts.repeat);
+  const normal = kageBufferToCanvasTexture(normalBuf, W, H, false, opts.repeat);
+  return {
+    map,
+    normal,
+    dispose: () => {
+      map.dispose();
+      normal.dispose();
+    },
+  };
 }

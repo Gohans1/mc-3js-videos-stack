@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { createCanvas, createCanvasTexture, type CanvasDraw } from "film-stage/canvas";
 
 import { getBundledTexture, pbrMetal, pbrPlastic, pbrRubber } from "./materials";
-import { shadowed } from "./shared";
+import { cachedCanvasTexture, disposeObject3D, shadowed } from "./shared";
 
 export interface SmartphoneOptions {
   width?: number;
@@ -95,25 +95,6 @@ export interface FlashlightHandle {
   group: THREE.Group;
   setBeam: (intensity: number) => void;
   dispose: () => void;
-}
-
-function disposeObjectTree(root: THREE.Object3D, ownedTextures: ReadonlySet<THREE.Texture>): void {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
-      if (obj.geometry) geometries.add(obj.geometry);
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (mat) materials.add(mat);
-      }
-    }
-  });
-
-  for (const g of geometries) g.dispose();
-  for (const m of materials) m.dispose();
-  for (const t of ownedTextures) t.dispose();
 }
 
 function roundedShape(w: number, h: number, r: number): THREE.Shape {
@@ -435,6 +416,7 @@ export function createSmartphone(opts: SmartphoneOptions = {}): SmartphoneHandle
     }),
   );
   glint.material.color.multiplyScalar(4);
+  glint.userData.borrowedGeometry = true;
   glint.position.set(-width * 0.25, height - 0.015, depth * 0.5 + 0.0025);
   glint.scale.setScalar(0.02);
   glint.visible = false;
@@ -453,7 +435,7 @@ export function createSmartphone(opts: SmartphoneOptions = {}): SmartphoneHandle
     group,
     screen,
     setGlint,
-    dispose: () => disposeObjectTree(group, ownedTextures),
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }
 
@@ -473,13 +455,39 @@ const defaultDeskPhoneScreenDraw: CanvasDraw = (ctx, w, h) => {
   ctx.fillText("10:24 AM  •  EXT 204", w * 0.08, h * 0.7);
 };
 
+function getSharedDefaultPhoneScreenTex(): THREE.CanvasTexture {
+  return cachedCanvasTexture("electronics:desk-phone-screen", () =>
+    createCanvasTexture(0.09, 0.04, defaultDeskPhoneScreenDraw, {
+      pxPerM: 1200,
+      maxPx: 256,
+    }),
+  );
+}
+
+function getSharedDefaultMonitorScreenTex(width: number, height: number): THREE.CanvasTexture {
+  const aspect = height > 1e-4 ? width / height : 16 / 9;
+  const aspectKey = Math.round(aspect * 100);
+  return cachedCanvasTexture(`electronics:monitor-screen:${aspectKey}`, () =>
+    createCanvasTexture(width, height, defaultMonitorDraw, {
+      pxPerM: 1200,
+      maxPx: 640,
+    }),
+  );
+}
+
+function getSharedKeyTopTexture(layout: "ansi" | "jis", width: number, depth: number): THREE.CanvasTexture {
+  return cachedCanvasTexture(`electronics:key-top:${layout}`, () =>
+    createCanvasTexture(width, depth, drawKeyTops(layout), { pxPerM: 1200, maxPx: 512 }),
+  );
+}
+
 export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
   const ownedTextures = new Set<THREE.Texture>();
   const plastic = pbrPlastic({
     color: opts.color ?? "#2c2f34",
     roughness: 0.44,
     metalness: 0.04,
-    resolution: 256,
+    resolution: 128,
   });
   const cordRubber = pbrRubber({
     color: "#282a2e",
@@ -493,22 +501,31 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
   const base = new THREE.Group();
   base.name = "DeskPhoneBase";
 
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.012, 0.21), cordRubber);
-  foot.position.y = 0.006;
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.196, 0.01, 0.216), cordRubber);
+  foot.position.y = 0.005;
 
-  const body = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.055, 0.22, 3, 0.01), plastic);
-  body.position.set(0, 0.042, 0);
-  body.rotation.x = -0.12;
+  const lowerBody = new THREE.Mesh(new RoundedBoxGeometry(0.198, 0.038, 0.218, 3, 0.006), plastic);
+  lowerBody.position.set(0, 0.027, 0);
+
+  const deck = new THREE.Group();
+  deck.position.set(0, 0.048, 0);
+  deck.rotation.x = 0.14;
+
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.042, 0.22, 3, 0.009), plastic);
 
   const screenBezel = new THREE.Mesh(new RoundedBoxGeometry(0.098, 0.008, 0.048, 2, 0.003), bezelMat);
-  screenBezel.position.set(0.036, 0.069, -0.04);
-  screenBezel.rotation.x = -0.12;
+  screenBezel.position.set(0.036, 0.021, -0.042);
 
-  const screenMap = createCanvasTexture(0.09, 0.04, opts.screenDraw ?? defaultDeskPhoneScreenDraw, {
-    pxPerM: 1800,
-    maxPx: 512,
-  });
-  ownedTextures.add(screenMap);
+  let screenMap: THREE.Texture;
+  if (opts.screenDraw) {
+    screenMap = createCanvasTexture(0.09, 0.04, opts.screenDraw, {
+      pxPerM: 1800,
+      maxPx: 512,
+    });
+    ownedTextures.add(screenMap);
+  } else {
+    screenMap = getSharedDefaultPhoneScreenTex();
+  }
   const screenMat = new THREE.MeshPhysicalMaterial({
     color: "#283036",
     emissive: opts.screenColor ?? "#6fa8c8",
@@ -518,8 +535,8 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
     clearcoat: 0.6,
   });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.04), screenMat);
-  screen.rotation.x = -Math.PI * 0.5 - 0.12;
-  screen.position.set(0.036, 0.0735, -0.04);
+  screen.rotation.x = -Math.PI * 0.5;
+  screen.position.set(0.036, 0.0255, -0.042);
 
   const keyGeo = new THREE.BoxGeometry(0.014, 0.005, 0.011);
   const keyMat = pbrPlastic({ color: "#8e949d", roughness: 0.42, resolution: 128 });
@@ -528,36 +545,33 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 3; c++) {
       const k = new THREE.Mesh(keyGeo, keyMat);
-      k.position.set(0.014 + c * 0.02, 0.068 - r * 0.0028, 0.012 + r * 0.017);
-      k.rotation.x = -0.12;
-      base.add(k);
+      k.position.set(0.014 + c * 0.02, 0.0225, 0.012 + r * 0.017);
+      deck.add(k);
     }
   }
   const callKey = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.005, 0.01), accentGreenMat);
-  callKey.position.set(0.074, 0.068, 0.012);
-  callKey.rotation.x = -0.12;
+  callKey.position.set(0.074, 0.0225, 0.012);
   const endKey = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.005, 0.01), accentRedMat);
-  endKey.position.set(0.074, 0.065, 0.03);
-  endKey.rotation.x = -0.12;
+  endKey.position.set(0.074, 0.0225, 0.03);
 
-  const cradleHook = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.009, 0.022, 2, 0.003), bezelMat);
-  cradleHook.position.set(-0.055, 0.072, -0.055);
-  cradleHook.rotation.x = -0.12;
+  const cradleHook = new THREE.Mesh(new RoundedBoxGeometry(0.018, 0.008, 0.022, 2, 0.003), bezelMat);
+  cradleHook.position.set(-0.055, 0.022, -0.048);
 
-  base.add(foot, body, screenBezel, screen, callKey, endKey, cradleHook);
+  deck.add(body, screenBezel, screen, callKey, endKey, cradleHook);
+  base.add(foot, lowerBody, deck);
   group.add(base);
 
   const handset = new THREE.Group();
   handset.name = "DeskPhoneHandset";
   handset.matrixAutoUpdate = false;
-  const grip = new THREE.Mesh(new RoundedBoxGeometry(0.042, 0.19, 0.028, 3, 0.012), plastic);
-  const cupGeo = new RoundedBoxGeometry(0.05, 0.055, 0.03, 3, 0.013);
+  const grip = new THREE.Mesh(new RoundedBoxGeometry(0.042, 0.19, 0.026, 3, 0.011), plastic);
+  const cupGeo = new RoundedBoxGeometry(0.05, 0.054, 0.028, 3, 0.012);
   const grilleGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.003, 16).rotateX(Math.PI * 0.5);
-  for (const y of [0.075, -0.075]) {
+  for (const y of [0.074, -0.074]) {
     const cup = new THREE.Mesh(cupGeo, plastic);
-    cup.position.set(0, y, 0.018);
+    cup.position.set(0, y, 0.016);
     const grille = new THREE.Mesh(grilleGeo, bezelMat);
-    grille.position.set(0, y, 0.033);
+    grille.position.set(0, y, 0.0305);
     handset.add(cup, grille);
   }
   handset.add(grip);
@@ -573,8 +587,8 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
   const coilSamples = 220;
   const up = new THREE.Vector3(0, 1, 0);
   const altX = new THREE.Vector3(1, 0, 0);
-  const plugLocal = new THREE.Vector3(0, -0.1, -0.004);
-  const jackLocal = new THREE.Vector3(-0.1, 0.028, 0.06);
+  const plugLocal = new THREE.Vector3(0, 0.098, 0.002);
+  const jackLocal = new THREE.Vector3(-0.1, 0.024, 0.06);
   const plug = new THREE.Vector3();
   const jack = new THREE.Vector3();
   const tangent = new THREE.Vector3();
@@ -626,8 +640,10 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
 
   const hungUp = (): void => {
     group.updateMatrixWorld(true);
-    rest.makeRotationX(Math.PI * 0.5 - 0.12).setPosition(-0.055, 0.112, 0);
-    handset.matrix.multiplyMatrices(base.matrix, rest);
+    base.updateMatrix();
+    deck.updateMatrix();
+    rest.makeRotationX(Math.PI * 0.5).setPosition(-0.055, 0.049, 0);
+    handset.matrix.multiplyMatrices(base.matrix, deck.matrix).multiply(rest);
     handset.updateMatrixWorld(true);
     rebuildCord(0.05);
   };
@@ -641,7 +657,7 @@ export function createDeskPhone(opts: DeskPhoneOptions = {}): DeskPhoneHandle {
     handset,
     held,
     hungUp,
-    dispose: () => disposeObjectTree(group, ownedTextures),
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }
 
@@ -693,14 +709,14 @@ export function createMonitor(opts: MonitorOptions = {}): MonitorHandle {
   const bezelMat = pbrPlastic({
     color: opts.color ?? "#2a2d32",
     roughness: 0.46,
-    resolution: 256,
+    resolution: 128,
   });
   const standMat = pbrMetal({
     color: "#a8aeb5",
     roughness: 0.28,
     metalness: 0.88,
     repeat: [2, 2],
-    resolution: 256,
+    resolution: 128,
   });
 
   const group = new THREE.Group();
@@ -756,13 +772,7 @@ export function createMonitor(opts: MonitorOptions = {}): MonitorHandle {
     screenMap = tex;
   } else {
     const bundled = getBundledTexture("monitor_ui");
-    if (bundled) {
-      screenMap = bundled;
-    } else {
-      const tex = createCanvasTexture(width, height, defaultMonitorDraw, { pxPerM: 1800, maxPx: 1280 });
-      ownedTextures.add(tex);
-      screenMap = tex;
-    }
+    screenMap = bundled ?? getSharedDefaultMonitorScreenTex(width, height);
   }
 
   const screenMat = new THREE.MeshPhysicalMaterial({
@@ -784,7 +794,7 @@ export function createMonitor(opts: MonitorOptions = {}): MonitorHandle {
   return {
     group,
     screen,
-    dispose: () => disposeObjectTree(group, ownedTextures),
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }
 
@@ -876,8 +886,8 @@ export function createKeyboardMouse(opts: KeyboardMouseOptions = {}): KeyboardMo
   const kbH = 0.018;
   const kbD = 0.14;
 
-  const chassisMat = pbrPlastic({ color: bodyColor, roughness: 0.44, resolution: 256 });
-  const rubberMat = pbrRubber({ color: opts.padColor ?? "#2c323b", roughness: 0.84, repeat: [2, 2], resolution: 256 });
+  const chassisMat = pbrPlastic({ color: bodyColor, roughness: 0.44, resolution: 128 });
+  const rubberMat = pbrRubber({ color: opts.padColor ?? "#2c323b", roughness: 0.84, repeat: [2, 2], resolution: 128 });
   const mouseMat = pbrPlastic({ color: bodyColor, roughness: 0.36, resolution: 128 });
   const wheelMat = pbrMetal({ color: "#a8aeb5", roughness: 0.24, metalness: 0.9, resolution: 128 });
 
@@ -886,8 +896,7 @@ export function createKeyboardMouse(opts: KeyboardMouseOptions = {}): KeyboardMo
   const kbBody = new THREE.Mesh(new RoundedBoxGeometry(kbW, kbH, kbD, 2, 0.004), chassisMat);
   kbBody.position.set(0, kbH * 0.5, 0);
 
-  const keyTex = createCanvasTexture(kbW, kbD, drawKeyTops(layout), { pxPerM: 2200, maxPx: 1024 });
-  ownedTextures.add(keyTex);
+  const keyTex = getSharedKeyTopTexture(layout, kbW, kbD);
   const keyTop = new THREE.Mesh(
     new THREE.PlaneGeometry(kbW - 0.008, kbD - 0.008),
     new THREE.MeshStandardMaterial({ map: keyTex, roughness: 0.52 }),
@@ -928,7 +937,7 @@ export function createKeyboardMouse(opts: KeyboardMouseOptions = {}): KeyboardMo
     keyboard,
     mouse,
     pad,
-    dispose: () => disposeObjectTree(group, ownedTextures),
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }
 
@@ -990,13 +999,13 @@ export function createWallTV(opts: WallTVOptions = {}): WallTVHandle {
   const chassisMat = pbrPlastic({
     color: opts.color ?? "#282b30",
     roughness: 0.44,
-    resolution: 256,
+    resolution: 128,
   });
   const frameMetalMat = pbrMetal({
     color: "#3a3f46",
     roughness: 0.3,
     metalness: 0.84,
-    resolution: 256,
+    resolution: 128,
   });
 
   const group = new THREE.Group();
@@ -1047,6 +1056,7 @@ export function createWallTV(opts: WallTVOptions = {}): WallTVHandle {
         opts.ticker ?? "LOCAL WEATHER 18C CLEAR  •  TRAFFIC FLOW NORMAL",
       );
     const tex = createCanvasTexture(width, height, draw, { pxPerM: 1000, maxPx: 1280 });
+    tex.userData.owned = true;
     ownedTextures.add(tex);
     screenMap = tex;
   } else {
@@ -1059,6 +1069,7 @@ export function createWallTV(opts: WallTVOptions = {}): WallTVHandle {
         "LOCAL WEATHER 18C CLEAR  •  TRAFFIC FLOW NORMAL",
       );
       const tex = createCanvasTexture(width, height, draw, { pxPerM: 1000, maxPx: 1280 });
+      tex.userData.owned = true;
       ownedTextures.add(tex);
       screenMap = tex;
     }
@@ -1083,7 +1094,7 @@ export function createWallTV(opts: WallTVOptions = {}): WallTVHandle {
   return {
     group,
     screen,
-    dispose: () => disposeObjectTree(group, ownedTextures),
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }
 
@@ -1193,7 +1204,7 @@ export function createFlashlight(opts: FlashlightOptions = {}): FlashlightHandle
       varying vec3 vViewDir;
       void main() {
         float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 2.2);
-        float axial = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+        float axial = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.12, 1.0, vUv.y));
         gl_FragColor = vec4(uColor, edge * axial * uOpacity);
       }
     `,
@@ -1224,6 +1235,264 @@ export function createFlashlight(opts: FlashlightOptions = {}): FlashlightHandle
   return {
     group,
     setBeam,
-    dispose: () => disposeObjectTree(group, new Set()),
+    dispose: () => disposeObject3D(group, new Set()),
+  };
+}
+
+
+export interface ExternalSSDOptions {
+  color?: THREE.ColorRepresentation;
+  bandColor?: THREE.ColorRepresentation;
+  label?: string;
+  ledOn?: boolean;
+}
+
+export interface ExternalSSDHandle {
+  group: THREE.Group;
+  setLed: (on: boolean) => void;
+  dispose: () => void;
+}
+
+export function createExternalSSD(opts: ExternalSSDOptions = {}): ExternalSSDHandle {
+  const g = new THREE.Group();
+  g.name = "ExternalSSD";
+  const ownedTextures = new Set<THREE.Texture>();
+
+  const body = new THREE.Mesh(
+    new RoundedBoxGeometry(0.078, 0.013, 0.112, 4, 0.005),
+    pbrMetal({ color: opts.color ?? "#1d58a2", roughness: 0.32, metalness: 0.65, resolution: 128 }),
+  );
+  body.position.y = 0.0065;
+
+  const bandShape = roundedShape(0.0786, 0.1126, 0.0053);
+  const bandGeo = new THREE.ExtrudeGeometry(bandShape, { depth: 0.0026, bevelEnabled: false, curveSegments: 12 }).rotateX(
+    -Math.PI / 2,
+  );
+  const band = new THREE.Mesh(
+    bandGeo,
+    pbrMetal({ color: opts.bandColor ?? "#14386e", roughness: 0.4, metalness: 0.7, resolution: 128 }),
+  );
+  band.position.y = 0.0052;
+
+  const ledMat = new THREE.MeshStandardMaterial({
+    name: "SSDStatusLED",
+    color: "#dfe9ff",
+    emissive: "#dfe9ff",
+    emissiveIntensity: opts.ledOn ?? true ? 1.8 : 0,
+  });
+  const led = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.0006, 12), ledMat);
+  led.position.set(0.026, 0.0132, -0.044);
+
+  const text = opts.label ?? "2 TB SSD";
+  const labelTex = createCanvasTexture(
+    0.036,
+    0.009,
+    (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = "#c9d8ee";
+      c.font = `700 ${Math.round(h * 0.78)}px sans-serif`;
+      c.textBaseline = "middle";
+      c.textAlign = "center";
+      c.fillText(text, w / 2, h * 0.55);
+    },
+    { pxPerM: 6000, maxPx: 512 },
+  );
+  ownedTextures.add(labelTex);
+  const labelMat = new THREE.MeshStandardMaterial({
+    name: "SSDLabel",
+    map: labelTex,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.5,
+  });
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.009), labelMat);
+  label.rotation.x = -Math.PI / 2;
+  label.position.set(0, 0.01312, 0.036);
+
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.009), labelMat);
+  under.rotation.set(Math.PI / 2, 0, Math.PI);
+  under.position.set(0, 0.00012, 0.036);
+
+  const port = new THREE.Mesh(
+    new RoundedBoxGeometry(0.0095, 0.0034, 0.003, 3, 0.0014),
+    pbrPlastic({ color: "#282a2e", roughness: 0.5, resolution: 64 }),
+  );
+  port.position.set(0, 0.0065, -0.0552);
+
+  g.add(body, band, led, label, under, port);
+  shadowed(g);
+
+  return {
+    group: g,
+    setLed: (on: boolean) => {
+      ledMat.emissiveIntensity = on ? 1.8 : 0;
+    },
+    dispose: () => disposeObject3D(g, ownedTextures),
+  };
+}
+
+export interface CrtTvOptions {
+  width?: number;
+  height?: number;
+  depth?: number;
+  bodyColor?: THREE.ColorRepresentation;
+  screenMap?: THREE.Texture;
+  screenDraw?: CanvasDraw;
+  emissiveIntensity?: number;
+  antenna?: boolean;
+}
+
+export interface CrtTvHandle {
+  group: THREE.Group;
+  screen: THREE.Mesh;
+  dispose: () => void;
+}
+
+function defaultCrtDraw(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const fill = g.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, w * 0.62);
+  fill.addColorStop(0, "#d8e8ff");
+  fill.addColorStop(0.6, "#8fb0dc");
+  fill.addColorStop(1, "#3c5274");
+  g.fillStyle = fill;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(255,255,255,0.18)";
+  g.fillRect(w * 0.08, h * 0.62, w * 0.5, h * 0.12);
+  g.fillStyle = "rgba(20,30,60,0.35)";
+  g.fillRect(w * 0.6, h * 0.18, w * 0.28, h * 0.36);
+  g.fillStyle = "rgba(0,0,0,0.14)";
+  for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+}
+
+export function createCrtTv(opts: CrtTvOptions = {}): CrtTvHandle {
+  const w = Math.max(0.28, opts.width ?? 0.46);
+  const h = Math.max(0.24, opts.height ?? 0.38);
+  const d = Math.max(0.22, opts.depth ?? 0.36);
+  const ownedTextures = new Set<THREE.Texture>();
+
+  const group = new THREE.Group();
+  group.name = "CrtTv";
+
+  const bodyMat = pbrPlastic({ color: opts.bodyColor ?? "#3a3d42", roughness: 0.52, resolution: 256 });
+  const bezelMat = pbrPlastic({ color: "#2c2f34", roughness: 0.44, resolution: 128 });
+  const rubberMat = pbrRubber({ color: "#282a2e", roughness: 0.78, resolution: 64 });
+  const metalMat = pbrMetal({ color: "#b6bcc2", roughness: 0.24, metalness: 0.9, resolution: 128 });
+
+  const footH = 0.016;
+  for (const fx of [-w * 0.36, w * 0.36]) {
+    for (const fz of [-d * 0.28, d * 0.28]) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, footH, 12), rubberMat);
+      foot.position.set(fx, footH * 0.5, fz);
+      group.add(foot);
+    }
+  }
+
+  const frontH = h - footH;
+  const frontD = d * 0.54;
+  const cabinet = new THREE.Mesh(new RoundedBoxGeometry(w, frontH, frontD, 3, 0.018), bodyMat);
+  cabinet.position.set(0, footH + frontH * 0.5, d * 0.5 - frontD * 0.5);
+  group.add(cabinet);
+
+  const rearD = d * 0.46;
+  const rear = new THREE.Mesh(new RoundedBoxGeometry(w * 0.72, frontH * 0.7, rearD, 3, 0.018), bodyMat);
+  rear.position.set(0, footH + frontH * 0.48, d * 0.5 - frontD - rearD * 0.5 + 0.02);
+  group.add(rear);
+
+  const scrW = w * 0.65;
+  const scrH = frontH * 0.62;
+  const scrX = -w * 0.08;
+  const scrY = footH + frontH * 0.56;
+  const frontZ = d * 0.5;
+
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(scrW + 0.036, scrH + 0.036, 0.016, 3, 0.014), bezelMat);
+  bezel.position.set(scrX, scrY, frontZ - 0.002);
+  group.add(bezel);
+
+  const glassGeo = new THREE.PlaneGeometry(scrW, scrH, 24, 18);
+  const gp = glassGeo.getAttribute("position") as THREE.BufferAttribute;
+  const cornerR = Math.min(scrW, scrH) * 0.1;
+  for (let i = 0; i < gp.count; i++) {
+    let x = gp.getX(i);
+    let y = gp.getY(i);
+    const ix = Math.sign(x) * (scrW * 0.5 - cornerR);
+    const iy = Math.sign(y) * (scrH * 0.5 - cornerR);
+    const dx = x - ix;
+    const dy = y - iy;
+    const dist = Math.hypot(dx, dy);
+    if (Math.abs(x) > Math.abs(ix) && Math.abs(y) > Math.abs(iy) && dist > cornerR && dist > 1e-6) {
+      x = ix + (dx * cornerR) / dist;
+      y = iy + (dy * cornerR) / dist;
+    }
+    const zCurve = 0.014 - 0.65 * (x * x + y * y);
+    gp.setXYZ(i, x, y, Math.max(0.002, zCurve));
+  }
+  glassGeo.computeVertexNormals();
+
+  let screenMap: THREE.Texture;
+  if (opts.screenMap) {
+    screenMap = opts.screenMap;
+  } else {
+    const tex = createCanvasTexture(scrW, scrH, opts.screenDraw ?? defaultCrtDraw, { pxPerM: 1200, maxPx: 1024 });
+    ownedTextures.add(tex);
+    screenMap = tex;
+  }
+
+  const screenMat = new THREE.MeshPhysicalMaterial({
+    name: "CrtScreen",
+    color: "#282c32",
+    emissive: "#ffffff",
+    emissiveMap: screenMap,
+    emissiveIntensity: opts.emissiveIntensity ?? 1.0,
+    roughness: 0.12,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+  });
+  const screen = new THREE.Mesh(glassGeo, screenMat);
+  screen.name = "CrtScreen";
+  screen.position.set(scrX, scrY, frontZ + 0.003);
+  group.add(screen);
+
+  const panelX = w * 0.36;
+  for (let i = 0; i < 6; i++) {
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(w * 0.14, 0.004, 0.006), bezelMat);
+    slot.position.set(panelX, footH + frontH * (0.28 + i * 0.04), frontZ + 0.001);
+    group.add(slot);
+  }
+  for (const [dy, r] of [
+    [0.74, 0.018],
+    [0.62, 0.016],
+  ] as const) {
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 0.014, 16).rotateX(Math.PI / 2), metalMat);
+    dial.position.set(panelX, footH + frontH * dy, frontZ + 0.006);
+    group.add(dial);
+  }
+  const powerBtn = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.01), bezelMat);
+  powerBtn.position.set(panelX, footH + frontH * 0.16, frontZ + 0.004);
+  const powerLed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0035, 8, 6),
+    new THREE.MeshStandardMaterial({ color: "#b83228", emissive: "#ff4430", emissiveIntensity: 1.4 }),
+  );
+  powerLed.position.set(panelX - 0.024, footH + frontH * 0.16, frontZ + 0.004);
+  group.add(powerBtn, powerLed);
+
+  if (opts.antenna ?? true) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.016, 16), bezelMat);
+    base.position.set(0, footH + frontH + 0.008, frontZ - 0.06);
+    group.add(base);
+    for (const s of [-1, 1] as const) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.004, 0.34, 8), metalMat);
+      rod.position.set(s * 0.09, footH + frontH + 0.15, frontZ - 0.06);
+      rod.rotation.z = -s * 0.52;
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 6), bezelMat);
+      tip.position.set(s * 0.175, footH + frontH + 0.295, frontZ - 0.06);
+      group.add(rod, tip);
+    }
+  }
+
+  shadowed(group);
+
+  return {
+    group,
+    screen,
+    dispose: () => disposeObject3D(group, ownedTextures),
   };
 }

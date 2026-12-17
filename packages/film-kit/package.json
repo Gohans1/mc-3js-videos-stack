@@ -49,6 +49,9 @@
     "test": "bun test",
     "demo": "cd ../film-kit-demo && bun run demo"
   },
+  "peerDependencies": {
+    "three": "catalog:"
+  },
   "dependencies": {
     "math": "catalog:"
   },

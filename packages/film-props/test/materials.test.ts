@@ -4,6 +4,7 @@ import * as THREE from "three";
 import {
   clearMaterialCache,
   getBundledTexture,
+  getMaterialCacheStats,
   pbrCardboard,
   pbrCeramic,
   pbrConcrete,
@@ -17,6 +18,7 @@ import {
   pbrRubber,
   pbrWood,
   preloadPropTextures,
+  setBundledTextureLoaderForTest,
 } from "../src/materials";
 
 function readTexturePixels(tex: THREE.Texture): Uint8ClampedArray {
@@ -90,6 +92,7 @@ function assertValidPbrMaterial(
 
 describe("film-props/materials", () => {
   afterEach(() => {
+    setBundledTextureLoaderForTest(null);
     clearMaterialCache();
   });
 
@@ -274,5 +277,69 @@ describe("film-props/materials", () => {
 
     const after = pbrPlastic({ color: "#445566", resolution: 64 });
     expect(after.map).not.toBe(before.map);
+  });
+
+  test("lazy per-kind loading fetches only the requested kind textures and disposes superseded procedural fallbacks", async () => {
+    const requested: string[] = [];
+    let releaseLoad!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    setBundledTextureLoaderForTest(async (name) => {
+      requested.push(name);
+      await gate;
+      const tex = new THREE.DataTexture(new Uint8Array([160, 140, 120, 255]), 1, 1);
+      tex.needsUpdate = true;
+      return tex;
+    });
+
+    const plastic = pbrPlastic({ resolution: 64 });
+    const paper = pbrPaper({ resolution: 64 });
+    expect(plastic.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(paper.map).toBeInstanceOf(THREE.CanvasTexture);
+    await Promise.resolve();
+    expect(requested).toEqual([]);
+
+    const wood = pbrWood({ color: "#8a6242", resolution: 64 });
+    const fallbackMap = wood.map!;
+    const fallbackBump = wood.bumpMap!;
+    const fallbackRough = wood.roughnessMap!;
+    let fallbackMapDisposed = 0;
+    let fallbackDataDisposed = 0;
+    fallbackMap.addEventListener("dispose", () => fallbackMapDisposed++);
+    fallbackRough.addEventListener("dispose", () => fallbackDataDisposed++);
+    fallbackBump.addEventListener("dispose", () => fallbackDataDisposed++);
+
+    await Promise.resolve();
+    expect(requested.slice().sort()).toEqual(["oak_wood_arm", "oak_wood_diff", "oak_wood_nor"]);
+
+    releaseLoad();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(wood.map).not.toBe(fallbackMap);
+    expect(wood.bumpMap).toBeNull();
+    expect(fallbackMapDisposed).toBe(1);
+    expect(fallbackDataDisposed).toBe(2);
+    expect(getMaterialCacheStats().bundledLoaded).toBe(3);
+  });
+
+  test("cloneTextureWithRepeat via repeat option does not bump uploaded source.version", () => {
+    const base = pbrWood({ color: "#7a5638", resolution: 64 });
+    const initialSourceVersion = base.map!.source.version;
+    expect(initialSourceVersion).toBeGreaterThan(0);
+
+    const repeated = pbrWood({ color: "#7a5638", resolution: 64, repeat: [4, 3] });
+    expect(repeated.map!.source).toBe(base.map!.source);
+    expect(repeated.map!.source.version).toBe(initialSourceVersion);
+  });
+
+  test("flyweight shared option reuses matching PBR material instance while keeping default mutable isolation", () => {
+    const s1 = pbrMetal({ color: "#b4bac2", roughness: 0.3, resolution: 64, shared: true });
+    const s2 = pbrMetal({ color: 0xb4bac2, roughness: 0.3, resolution: 64, shared: true });
+    expect(s1).toBe(s2);
+    expect(s1.userData?.shared).toBe(true);
+
+    const unique = pbrMetal({ color: "#b4bac2", roughness: 0.3, resolution: 64, shared: true, unique: true });
+    expect(unique).not.toBe(s1);
   });
 });

@@ -54,6 +54,7 @@ export function throughPose(
 export function addPose(a: Pose, b: Pose): Pose {
   const out: Pose = { ...a, root: { ...a.root } };
   for (const [k, v] of Object.entries(b)) {
+    if (v === undefined) continue;
     if (k === "root") {
       for (const [r, x] of Object.entries(v as Record<string, number>))
         out.root![r] = (out.root![r] ?? 0) + x;
@@ -68,6 +69,7 @@ export function addPose(a: Pose, b: Pose): Pose {
 export function scalePose(p: Pose, k: number): Pose {
   const out: Pose = {};
   for (const [j, v] of Object.entries(p)) {
+    if (v === undefined) continue;
     if (j === "root")
       out.root = Object.fromEntries(
         Object.entries(v as Record<string, number>).map(([r, x]) => [r, k * x]),
@@ -100,6 +102,7 @@ const spell = (x: number, y: number, z: number): [number, number, number] =>
 export function canonical(p: Pose): Pose {
   const out: Pose = {};
   for (const [j, v] of Object.entries(p)) {
+    if (v === undefined) continue;
     if (j !== "root") {
       const a = v as number[];
       out[j] = spell(a[0] ?? 0, a[1] ?? 0, a[2] ?? 0);

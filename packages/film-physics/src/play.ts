@@ -303,9 +303,9 @@ export function bindInstancedMesh(
     for (let i = 0; i < count; i++) {
       player.sample(names[i]!, t, scratch);
       if (!scratch.visible) {
-        pos.set(0, 0, 0);
+        pos.set(0, -1e5, 0);
         quat.set(0, 0, 0, 1);
-        scale.set(0, 0, 0);
+        scale.set(1e-4, 1e-4, 1e-4);
       } else {
         pos.set(scratch.pos[0] + ox, scratch.pos[1] + oy, scratch.pos[2] + oz);
         quat.set(scratch.quat[0], scratch.quat[1], scratch.quat[2], scratch.quat[3]);
@@ -315,13 +315,7 @@ export function bindInstancedMesh(
       mat.compose(pos, quat, scale);
       mesh.setMatrixAt(i, mat);
     }
-    for (let i = count; i < mesh.count; i++) {
-      pos.set(0, 0, 0);
-      quat.set(0, 0, 0, 1);
-      scale.set(0, 0, 0);
-      mat.compose(pos, quat, scale);
-      mesh.setMatrixAt(i, mat);
-    }
+    mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
   };
 }

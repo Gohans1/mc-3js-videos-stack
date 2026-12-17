@@ -46,15 +46,19 @@ export function fixations(
     freeze = (_t: number): number => 0,
   } = {},
 ) {
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeMin = Number.isFinite(min) ? Math.max(1e-3, min) : 0.25;
   let times: number[] = [];
-  for (let t = 0, i = 1, kept = -1e9; t < end + 5; i++) {
+  for (let t = 0, i = 1, kept = -1e9; t < safeEnd + 5; i++) {
     if (freeze(t) < 0.5 || t - kept >= FREEZE.look) {
       times.push(t);
       kept = t;
     }
-    const m = at(mean, t),
-      lo = Math.min(min, 0.8 * m);
-    t += lo - (m - lo) * Math.log(1 - hash(i, seed));
+    const rawM = at(mean, t);
+    const m = Number.isFinite(rawM) ? Math.max(1e-3, rawM) : 0.75;
+    const lo = Math.max(1e-3, Math.min(safeMin, 0.8 * m));
+    const step = Math.max(1e-3, lo - (m - lo) * Math.log(Math.max(1e-9, 1 - hash(i, seed))));
+    t += step;
   }
   times = times.filter((t) => !inSpan(pursuit, t, PURSUIT.lag));
   pursuit.forEach(([a, b], n) => {
@@ -155,7 +159,7 @@ export function gaze(shifts: number[], end: number, opts: GazeOpts = {}) {
       else hi = m - 1;
     }
     const u = t - times[lo],
-      k = smooth(u / (SACCADE * slow(times[lo]))),
+      k = smooth(u / Math.max(1e-4, SACCADE * slow(times[lo]))),
       now = eyeOf(aim, lo, t);
     const was = u < SACCADE * 3 ? eyeOf(aim, lo - 1, t) : now;
     let blink = 0;

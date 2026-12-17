@@ -54,20 +54,23 @@ export function posture(
     y: a.y + (b.y - a.y) * u,
     a: a.a + (b.a - a.a) * u,
   });
+  const sorted = [...keys].sort((a, b) => a.t - b.t);
   const from: S[] = [],
     dur: number[] = [];
-  const at = (i: number, t: number): S =>
-    i === 0
-      ? target(keys[0].mood)
-      : mix(from[i], target(keys[i].mood), minJerk((t - keys[i].t) / dur[i]));
-  keys.forEach((key, i) => {
-    dur.push(i === 0 ? 0 : changeTime(keys[i - 1].mood, key.mood, kind, tempo));
+  const at = (i: number, t: number): S => {
+    if (i === 0) return target(sorted[0]!.mood);
+    const T = dur[i]!;
+    const u = T > 1e-6 ? minJerk((t - sorted[i]!.t) / T) : t >= sorted[i]!.t ? 1 : 0;
+    return mix(from[i]!, target(sorted[i]!.mood), u);
+  };
+  sorted.forEach((key, i) => {
+    dur.push(i === 0 ? 0 : changeTime(sorted[i - 1]!.mood, key.mood, kind, tempo));
     from.push(i === 0 ? target(key.mood) : at(i - 1, key.t));
   });
   const now = (t: number) => {
-    if (!keys.length) return null;
+    if (!sorted.length) return null;
     let i = 0;
-    while (i < keys.length - 1 && t >= keys[i + 1].t) i++;
+    while (i < sorted.length - 1 && t >= sorted[i + 1]!.t) i++;
     return at(i, t);
   };
   const body = (t: number): Pose => {

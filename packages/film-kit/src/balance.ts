@@ -17,7 +17,9 @@ export function balance(
   end: number,
   { standing = (_t: number): number => 1, tau = BALANCE.tau, max = BALANCE.max } = {},
 ) {
-  const n = Math.ceil(end * HZ) + 2,
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeTau = Number.isFinite(tau) ? Math.max(1e-4, tau) : BALANCE.tau;
+  const n = Math.ceil(safeEnd * HZ) + 2,
     x = new Float32Array(n),
     z = new Float32Array(n);
   const clamp = (v: number) => Math.max(-max, Math.min(max, v));
@@ -25,7 +27,9 @@ export function balance(
     pz = 0,
     vx = 0,
     vz = 0;
-  const w = 1 / tau;
+  const w = 1 / safeTau;
+  const h = 1 / HZ / 4;
+  const denom = 1 + 2 * w * h + w * w * h * h;
   for (let i = 0; i < n; i++) {
     const t = i / HZ,
       s = Math.min(1, Math.max(0, standing(t))),
@@ -37,10 +41,9 @@ export function balance(
       pz = gz;
     }
     for (let k = 0; k < 4; k++) {
-      const h = 1 / HZ / 4;
-      vx += (w * w * (gx - px) - 2 * w * vx) * h;
+      vx = (vx + w * w * (gx - px) * h) / denom;
       px += vx * h;
-      vz += (w * w * (gz - pz) - 2 * w * vz) * h;
+      vz = (vz + w * w * (gz - pz) * h) / denom;
       pz += vz * h;
     }
     x[i] = px;

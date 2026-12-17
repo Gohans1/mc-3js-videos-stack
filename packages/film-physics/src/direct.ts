@@ -37,7 +37,7 @@ export function shiftTrack(track: PhysicsTrack, deltaS: number): PhysicsTrack {
   }));
   return {
     ...track,
-    duration: Math.max(0, roundNum(track.duration + deltaS, 5)),
+    duration: track.duration,
     timeOffset: roundNum((track.timeOffset ?? 0) + deltaS, 5),
     bodies,
     events,

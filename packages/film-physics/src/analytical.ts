@@ -1,3 +1,5 @@
+import { mulberry32 } from "./materials.ts";
+
 export interface DoorFallOptions {
   height: number;
   startAngleRad?: number;
@@ -57,8 +59,7 @@ export interface BallisticArcSample {
 
 const DEFAULT_DOOR_END_RAD = Math.PI / 2 - 0.035;
 const SETTLE_OMEGA = 0.5;
-const BALLISTIC_DT = 1 / 240;
-const BALLISTIC_MAX_STEPS = 7200;
+const BALLISTIC_MAX_BOUNCES = 64;
 const BALLISTIC_SETTLE_VY = 0.08;
 
 export function bakeDoorFall(opts: DoorFallOptions): BakedDoorFall {
@@ -153,6 +154,50 @@ export function sampleImpactShake(spec: ImpactShakeSpec, t: number): ImpactShake
   return { offsetY, rockRad, toppleRad };
 }
 
+function flightHeight(y0: number, vy0: number, g: number, drag: number, dt: number): number {
+  if (drag <= 0) return y0 + vy0 * dt - 0.5 * g * dt * dt;
+  const vt = g / drag;
+  return y0 + ((vy0 + vt) / drag) * (1 - Math.exp(-drag * dt)) - vt * dt;
+}
+
+function solveFlightImpactDt(
+  y0: number,
+  vy0: number,
+  g: number,
+  drag: number,
+  groundY: number,
+  maxDt: number,
+): number | null {
+  if (g <= 0) {
+    if (vy0 >= 0) return null;
+    if (drag <= 0) {
+      const dt = (y0 - groundY) / -vy0;
+      return dt <= maxDt ? dt : null;
+    }
+    const maxDrop = -vy0 / drag;
+    if (maxDrop <= y0 - groundY) return null;
+    const dt = -Math.log(1 - ((y0 - groundY) * drag) / -vy0) / drag;
+    return dt <= maxDt ? dt : null;
+  }
+  if (drag <= 0) {
+    const disc = vy0 * vy0 + 2 * g * Math.max(0, y0 - groundY);
+    const dt = (vy0 + Math.sqrt(disc)) / g;
+    return dt > 0 && dt <= maxDt ? dt : null;
+  }
+  const vt = g / drag;
+  const tPeak = vy0 > 0 ? Math.log(1 + vy0 / vt) / drag : 0;
+  if (maxDt <= tPeak) return null;
+  if (flightHeight(y0, vy0, g, drag, maxDt) > groundY) return null;
+  let lo = tPeak;
+  let hi = maxDt;
+  for (let i = 0; i < 40; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (flightHeight(y0, vy0, g, drag, mid) > groundY) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+
 export function sampleBallisticArc(opts: BallisticArcOptions, t: number): BallisticArcSample {
   const groundY = opts.groundY ?? 0;
   const elapsed = t - opts.start;
@@ -180,67 +225,86 @@ export function sampleBallisticArc(opts: BallisticArcOptions, t: number): Ballis
   let spinRad = 0;
   let bounces = 0;
   let grounded = y <= groundY + 1e-4 && vy <= 0;
+  let rem = elapsed;
 
-  const totalSteps = Math.min(BALLISTIC_MAX_STEPS, Math.floor(elapsed / BALLISTIC_DT));
-  const rem = elapsed <= BALLISTIC_MAX_STEPS * BALLISTIC_DT ? elapsed - totalSteps * BALLISTIC_DT : 0;
-
-  const advance = (h: number) => {
-    if (h <= 0) return;
-    if (grounded) {
-      const slide = Math.exp(-(drag + friction * 6) * h);
-      x += vx * h;
-      z += vz * h;
-      vx *= slide;
-      vz *= slide;
-      spinRad += spinRate * h;
-      spinRate *= slide;
+  const advanceFlight = (dt: number) => {
+    if (dt <= 0) return;
+    if (drag <= 0) {
+      x += vx * dt;
+      z += vz * dt;
+      y += vy * dt - 0.5 * gravity * dt * dt;
+      vy -= gravity * dt;
+      spinRad += spinRate * dt;
       return;
     }
-
-    if (drag === 0) {
-      x += vx * h;
-      z += vz * h;
-      const nextY = y + vy * h - 0.5 * gravity * h * h;
-      const nextVy = vy - gravity * h;
-      y = nextY;
-      vy = nextVy;
-    } else {
-      const damp = Math.exp(-drag * h);
-      x += vx * h;
-      z += vz * h;
-      vx *= damp;
-      vz *= damp;
-      vy = vy * damp - gravity * h;
-      y += vy * h;
-    }
-
-    spinRad += spinRate * h;
-    if (drag > 0) spinRate *= Math.exp(-drag * 0.5 * h);
-
-    if (y <= groundY && vy < 0) {
-      y = groundY;
-      bounces += 1;
-      const reboundedVy = -vy * restitution;
-      const slideKeep = 1 - friction;
-      vx *= slideKeep;
-      vz *= slideKeep;
-      spinRate *= 1 - friction * 0.6;
-      if (reboundedVy < BALLISTIC_SETTLE_VY) {
-        vy = 0;
-        grounded = true;
-      } else {
-        vy = reboundedVy;
-        grounded = false;
-      }
-    }
+    const e = Math.exp(-drag * dt);
+    const invK = (1 - e) / drag;
+    const vt = gravity / drag;
+    x += vx * invK;
+    z += vz * invK;
+    vx *= e;
+    vz *= e;
+    y += (vy + vt) * invK - vt * dt;
+    vy = (vy + vt) * e - vt;
+    const spinDrag = drag * 0.5;
+    const es = Math.exp(-spinDrag * dt);
+    spinRad += spinRate * ((1 - es) / spinDrag);
+    spinRate *= es;
   };
 
-  for (let i = 0; i < totalSteps; i++) {
-    advance(BALLISTIC_DT);
-    if (grounded && Math.hypot(vx, vz) < 1e-5 && Math.abs(spinRate) < 1e-4) break;
+  const advanceGrounded = (dt: number) => {
+    if (dt <= 0) return;
+    const kg = drag + friction * 6;
+    if (kg <= 0) {
+      x += vx * dt;
+      z += vz * dt;
+      spinRad += spinRate * dt;
+      return;
+    }
+    const e = Math.exp(-kg * dt);
+    const invKg = (1 - e) / kg;
+    x += vx * invKg;
+    z += vz * invKg;
+    spinRad += spinRate * invKg;
+    vx *= e;
+    vz *= e;
+    spinRate *= e;
+  };
+
+  for (let b = 0; b < BALLISTIC_MAX_BOUNCES && rem > 1e-9; b++) {
+    if (grounded) {
+      advanceGrounded(rem);
+      rem = 0;
+      break;
+    }
+    const dtHit = solveFlightImpactDt(y, vy, gravity, drag, groundY, rem);
+    if (dtHit === null) {
+      advanceFlight(rem);
+      rem = 0;
+      break;
+    }
+    advanceFlight(dtHit);
+    y = groundY;
+    rem -= dtHit;
+    bounces += 1;
+    const reboundedVy = -vy * restitution;
+    const slideKeep = 1 - friction;
+    vx *= slideKeep;
+    vz *= slideKeep;
+    spinRate *= 1 - friction * 0.6;
+    if (reboundedVy < BALLISTIC_SETTLE_VY) {
+      vy = 0;
+      grounded = true;
+    } else {
+      vy = reboundedVy;
+      grounded = false;
+    }
   }
-  if (rem > 1e-9 && !(grounded && Math.hypot(vx, vz) < 1e-5 && Math.abs(spinRate) < 1e-4)) {
-    advance(rem);
+  if (rem > 1e-9) {
+    grounded = true;
+    vy = 0;
+    y = groundY;
+    advanceGrounded(rem);
   }
 
   return {
@@ -249,4 +313,287 @@ export function sampleBallisticArc(opts: BallisticArcOptions, t: number): Ballis
     grounded,
     bounces,
   };
+}
+
+export interface PaperFlutterOptions {
+  start?: number;
+  delay?: number;
+  duration?: number;
+  origin: readonly [number, number, number];
+  dir: readonly [number, number];
+  distance?: number;
+  floorY?: number;
+  floorClearance?: number;
+  loftHeight?: number;
+  spinRad?: number;
+  flutterAmp?: number;
+  flutterFreq?: number;
+  phase?: number;
+}
+
+export interface PaperFlutterSample {
+  position: [number, number, number];
+  rotationOffset: [number, number, number];
+  progress: number;
+  settled: boolean;
+}
+
+export interface PaperBurstOptions {
+  count?: number;
+  seed?: number;
+  start?: number;
+  origin: readonly [number, number, number];
+  direction?: readonly [number, number];
+  spreadRad?: number;
+  distanceRange?: readonly [number, number];
+  delayRange?: readonly [number, number];
+  durationRange?: readonly [number, number];
+  loftRange?: readonly [number, number];
+  floorY?: number;
+  floorClearance?: number;
+  clearanceStep?: number;
+  spinRad?: number;
+  flutterAmp?: number;
+  flutterFreq?: number;
+  items?: readonly Partial<PaperFlutterOptions>[];
+}
+
+export interface BakedPaperBurst {
+  specs: readonly PaperFlutterOptions[];
+  duration: number;
+  sampleAt: (index: number, t: number, out?: PaperFlutterSample) => PaperFlutterSample;
+  sampleAll: (t: number, out?: PaperFlutterSample[]) => PaperFlutterSample[];
+}
+
+export interface SurfaceJoltOptions {
+  index?: number;
+  seed?: number;
+  duration?: number;
+  hopHeight?: number;
+  rattleAmp?: number;
+  yawAmp?: number;
+  rockAmp?: number;
+  freq?: number;
+  decay?: number;
+}
+
+export interface SurfaceJoltSample {
+  offset: [number, number, number];
+  yawRad: number;
+  rockRad: number;
+  rollRad: number;
+  active: boolean;
+}
+
+function normalizeXz(dir: readonly [number, number]): [number, number] {
+  const len = Math.hypot(dir[0], dir[1]);
+  if (!Number.isFinite(len) || len <= 1e-6) return [0, 1];
+  return [dir[0] / len, dir[1] / len];
+}
+
+function allocPaperSample(out?: PaperFlutterSample): PaperFlutterSample {
+  return (
+    out ?? {
+      position: [0, 0, 0],
+      rotationOffset: [0, 0, 0],
+      progress: 0,
+      settled: false,
+    }
+  );
+}
+
+export function samplePaperFlutter(
+  opts: PaperFlutterOptions,
+  t: number,
+  out?: PaperFlutterSample,
+): PaperFlutterSample {
+  const duration = opts.duration ?? 1.15;
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error(`samplePaperFlutter: duration must be a positive finite number, got ${duration}`);
+  }
+  const target = allocPaperSample(out);
+  const start = opts.start ?? 0;
+  const delay = opts.delay ?? 0;
+  const elapsed = t - start - delay;
+  const ox = opts.origin[0];
+  const oy = opts.origin[1];
+  const oz = opts.origin[2];
+
+  if (!Number.isFinite(elapsed) || elapsed <= 0) {
+    target.position[0] = ox;
+    target.position[1] = oy;
+    target.position[2] = oz;
+    target.rotationOffset[0] = 0;
+    target.rotationOffset[1] = 0;
+    target.rotationOffset[2] = 0;
+    target.progress = 0;
+    target.settled = false;
+    return target;
+  }
+
+  const [ux, uz] = normalizeXz(opts.dir);
+  const distance = opts.distance ?? 0.75;
+  const floorY = opts.floorY ?? 0;
+  const floorClearance = opts.floorClearance ?? 0.002;
+  const loftHeight = opts.loftHeight ?? 0.32;
+  const spinRad = opts.spinRad ?? 2.2;
+  const flutterAmp = opts.flutterAmp ?? 0.5;
+  const flutterFreq = opts.flutterFreq ?? 18;
+  const phase = opts.phase ?? 0;
+  const spinDir = Math.abs(ux) > 1e-6 ? Math.sign(ux) : 1;
+
+  const u = Math.min(1, elapsed / duration);
+  const settled = u >= 1;
+  const outDist = settled ? distance : distance * (1 - (1 - u) * (1 - u));
+  const landY = floorY + floorClearance;
+  const y = settled
+    ? landY
+    : oy + (landY - oy) * (u * u) + loftHeight * Math.sin(Math.PI * u) * (1 - 0.5 * u);
+
+  target.position[0] = ox + ux * outDist;
+  target.position[1] = y;
+  target.position[2] = oz + uz * outDist;
+  target.rotationOffset[0] = settled ? 0 : flutterAmp * Math.sin(u * flutterFreq + phase) * (1 - u);
+  target.rotationOffset[1] = 0;
+  target.rotationOffset[2] = spinDir * spinRad * u;
+  target.progress = u;
+  target.settled = settled;
+  return target;
+}
+
+export function bakePaperBurst(opts: PaperBurstOptions): BakedPaperBurst {
+  const count = opts.count ?? opts.items?.length ?? 6;
+  if (!Number.isInteger(count) || count < 0) {
+    throw new Error(`bakePaperBurst: count must be a non-negative integer, got ${count}`);
+  }
+  const rng = mulberry32((opts.seed ?? 1) >>> 0);
+  const [meanX, meanZ] = normalizeXz(opts.direction ?? [0.35, 1]);
+  const meanAngle = Math.atan2(meanZ, meanX);
+  const spreadRad = opts.spreadRad ?? 0.75;
+  const [distMin, distMax] = opts.distanceRange ?? [0.45, 0.95];
+  const [delayMin, delayMax] = opts.delayRange ?? [0.02, 0.16];
+  const [durMin, durMax] = opts.durationRange ?? [1.0, 1.35];
+  if (!Number.isFinite(durMin) || !Number.isFinite(durMax) || durMin <= 0 || durMax < durMin) {
+    throw new Error(`bakePaperBurst: durationRange must be positive finite numbers, got [${durMin}, ${durMax}]`);
+  }
+  const [loftMin, loftMax] = opts.loftRange ?? [0.24, 0.4];
+  const baseClearance = opts.floorClearance ?? 0.002;
+  const clearanceStep = opts.clearanceStep ?? 0.0008;
+
+  const baseStart = opts.start ?? 0;
+  const lerpRange = (lo: number, hi: number, t: number) => lo + (hi - lo) * t;
+  const specs: PaperFlutterOptions[] = [];
+  let maxDuration = 0;
+
+  for (let i = 0; i < count; i++) {
+    const over = opts.items?.[i];
+    const angle = meanAngle + (rng() - 0.5) * spreadRad;
+    const itemStart = over?.start ?? baseStart;
+    const delay = over?.delay ?? lerpRange(delayMin, delayMax, rng());
+    const duration = over?.duration ?? lerpRange(durMin, durMax, rng());
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error(`bakePaperBurst: item ${i} duration must be positive finite, got ${duration}`);
+    }
+    if (!Number.isFinite(itemStart) || !Number.isFinite(delay)) {
+      throw new Error(`bakePaperBurst: item ${i} start/delay must be finite`);
+    }
+    const spec: PaperFlutterOptions = {
+      start: itemStart,
+      delay,
+      duration,
+      origin: over?.origin ?? opts.origin,
+      dir: over?.dir ?? [Math.cos(angle), Math.sin(angle)],
+      distance: over?.distance ?? lerpRange(distMin, distMax, rng()),
+      floorY: over?.floorY ?? opts.floorY ?? 0,
+      floorClearance: over?.floorClearance ?? baseClearance + i * clearanceStep,
+      loftHeight: over?.loftHeight ?? lerpRange(loftMin, loftMax, rng()),
+      spinRad: over?.spinRad ?? (opts.spinRad ?? 2.2) * (0.75 + 0.5 * rng()),
+      flutterAmp: over?.flutterAmp ?? opts.flutterAmp ?? 0.5,
+      flutterFreq: over?.flutterFreq ?? (opts.flutterFreq ?? 18) * (0.85 + 0.3 * rng()),
+      phase: over?.phase ?? rng() * Math.PI * 2,
+    };
+    specs.push(spec);
+    maxDuration = Math.max(maxDuration, Math.max(0, itemStart - baseStart + delay + duration));
+  }
+
+  const sampleAt = (index: number, t: number, out?: PaperFlutterSample): PaperFlutterSample => {
+    const spec = specs[index];
+    if (!spec) {
+      throw new RangeError(`bakePaperBurst.sampleAt: index ${index} out of range (0..${specs.length - 1})`);
+    }
+    return samplePaperFlutter(spec, t, out);
+  };
+
+  const sampleAll = (t: number, out?: PaperFlutterSample[]): PaperFlutterSample[] => {
+    const list = out ?? [];
+    list.length = specs.length;
+    for (let i = 0; i < specs.length; i++) {
+      list[i] = samplePaperFlutter(specs[i]!, t, list[i]);
+    }
+    return list;
+  };
+
+  return { specs, duration: maxDuration, sampleAt, sampleAll };
+}
+
+export function sampleSurfaceJolt(
+  opts: SurfaceJoltOptions,
+  elapsed: number,
+  out?: SurfaceJoltSample,
+): SurfaceJoltSample {
+  const target: SurfaceJoltSample =
+    out ?? {
+      offset: [0, 0, 0],
+      yawRad: 0,
+      rockRad: 0,
+      rollRad: 0,
+      active: false,
+    };
+
+  const duration = opts.duration ?? 1.2;
+  if (!Number.isFinite(elapsed) || elapsed <= 0 || !Number.isFinite(duration) || duration <= 0 || elapsed >= duration) {
+    target.offset[0] = 0;
+    target.offset[1] = 0;
+    target.offset[2] = 0;
+    target.yawRad = 0;
+    target.rockRad = 0;
+    target.rollRad = 0;
+    target.active = false;
+    return target;
+  }
+
+  const index = Math.trunc(opts.index ?? 0);
+  const seed = Math.trunc(opts.seed ?? 1) >>> 0;
+  const rng = mulberry32((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+
+  const k = 0.6 + 0.8 * rng();
+  const phase = rng() * Math.PI * 2;
+  const sign = rng() < 0.5 ? -1 : 1;
+  const az = rng() * Math.PI * 2;
+
+  const hopHeight = opts.hopHeight ?? 0.045;
+  const rattleAmp = opts.rattleAmp ?? 0.014;
+  const yawAmp = opts.yawAmp ?? 0.08;
+  const rockAmp = opts.rockAmp ?? 0.06;
+  const freq = opts.freq ?? 30;
+  const decay = opts.decay ?? 5;
+
+  const u = elapsed / duration;
+  let tail = 1;
+  if (u > 0.75) {
+    const f = (u - 0.75) / 0.25;
+    tail = Math.max(0, 1 - f * f * (3 - 2 * f));
+  }
+  const attack = 1 - Math.exp(-elapsed * 45);
+  const env = Math.exp(-elapsed * decay * k) * tail;
+
+  const rattle = rattleAmp * k * env * Math.sin(elapsed * freq * 1.1 + phase) * attack;
+  target.offset[0] = rattle * Math.cos(az);
+  target.offset[1] = hopHeight * k * env * Math.abs(Math.sin(elapsed * freq * k));
+  target.offset[2] = rattle * Math.sin(az);
+  target.yawRad = yawAmp * k * sign * env * Math.sin(elapsed * freq * 0.65 + phase * 0.5) * attack;
+  target.rockRad = rockAmp * k * env * Math.sin(elapsed * freq * 0.9 + phase) * attack;
+  target.rollRad = rockAmp * 0.7 * k * env * Math.cos(elapsed * freq * 0.85 + phase) * attack;
+  target.active = true;
+  return target;
 }

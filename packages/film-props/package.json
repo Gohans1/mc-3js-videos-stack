@@ -2,24 +2,37 @@
   "name": "film-props",
   "version": "0.1.0",
   "private": true,
-  "description": "Photoreal metric procedural props, room fitout, street furniture, cloth, documents, hardware, and deterministic swarms for real-film scenes",
+  "description": "Photoreal metric procedural props (film-props/<theme>) and whole sets assembled from them (film-props/sets/<place>) for real-film scenes",
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./electronics": "./src/electronics.ts",
+    "./materials": "./src/materials.ts",
+    "./shared": "./src/shared.ts",
     "./office": "./src/office.ts",
     "./home": "./src/home.ts",
-    "./cloth": "./src/cloth.ts",
-    "./street": "./src/street.ts",
+    "./electronics": "./src/electronics.ts",
+    "./food": "./src/food.ts",
     "./documents": "./src/documents.ts",
+    "./cloth": "./src/cloth.ts",
     "./hardware": "./src/hardware.ts",
+    "./street": "./src/street.ts",
+    "./urban": "./src/urban.ts",
+    "./outdoor-kit": "./src/outdoor-kit.ts",
+    "./coastal-kit": "./src/coastal-kit.ts",
+    "./swamp": "./src/swamp.ts",
+    "./lab-glassware": "./src/lab-glassware.ts",
+    "./construction": "./src/construction.ts",
     "./swarm": "./src/swarm.ts",
-    "./materials": "./src/materials.ts"
+    "./wildlife": "./src/wildlife.ts",
+    "./sets": "./src/sets/index.ts",
+    "./sets/*": "./src/sets/*.ts",
+    "./farm": "./src/farm/index.ts"
   },
   "scripts": {
     "test": "bun test"
   },
   "dependencies": {
+    "film-physics": "workspace:*",
     "film-stage": "workspace:*"
   },
   "devDependencies": {

@@ -23,7 +23,13 @@ let rapierPromise: Promise<typeof RAPIER> | null = null;
 
 export function initRapier(): Promise<typeof RAPIER> {
   if (!rapierPromise) {
-    rapierPromise = RAPIER.init().then(() => RAPIER);
+    const pending = RAPIER.init()
+      .then(() => RAPIER)
+      .catch((err) => {
+        if (rapierPromise === pending) rapierPromise = null;
+        throw err;
+      });
+    rapierPromise = pending;
   }
   return rapierPromise;
 }
@@ -111,6 +117,8 @@ export interface SimContext {
   applyTorqueImpulse(name: string, torque: Vec3Tuple): void;
   addForce(name: string, force: Vec3Tuple, point?: Vec3Tuple): void;
   addTorque(name: string, torque: Vec3Tuple): void;
+  resetForces(name: string): void;
+  resetTorques(name: string): void;
   setLinvel(name: string, vel: Vec3Tuple): void;
   setAngvel(name: string, vel: Vec3Tuple): void;
   setNextKinematic(name: string, pos?: Vec3Tuple, rot?: RotInput): void;
@@ -911,6 +919,9 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
       return true;
     }
 
+    const stepForcedBodies = new Set<LiveBody>();
+    const stepTorquedBodies = new Set<LiveBody>();
+
     const ctx: SimContext = {
       get t() {
         return currentT;
@@ -956,6 +967,7 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
         const b = bodies.get(name);
         if (!b) return;
         b.holdAsleep = false;
+        stepForcedBodies.add(b);
         if (point) b.rb.addForceAtPoint(toVec(force), toVec(point), true);
         else b.rb.addForce(toVec(force), true);
       },
@@ -963,7 +975,20 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
         const b = bodies.get(name);
         if (!b) return;
         b.holdAsleep = false;
+        stepTorquedBodies.add(b);
         b.rb.addTorque(toVec(torque), true);
+      },
+      resetForces: (name) => {
+        const b = bodies.get(name);
+        if (!b) return;
+        b.rb.resetForces(false);
+        stepForcedBodies.delete(b);
+      },
+      resetTorques: (name) => {
+        const b = bodies.get(name);
+        if (!b) return;
+        b.rb.resetTorques(false);
+        stepTorquedBodies.delete(b);
       },
       setLinvel: (name, vel) => {
         const b = bodies.get(name);
@@ -1166,6 +1191,15 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
         }
 
         world.step(eventQueue);
+
+        if (stepForcedBodies.size > 0) {
+          for (const b of stepForcedBodies) b.rb.resetForces(false);
+          stepForcedBodies.clear();
+        }
+        if (stepTorquedBodies.size > 0) {
+          for (const b of stepTorquedBodies) b.rb.resetTorques(false);
+          stepTorquedBodies.clear();
+        }
 
         for (const b of bodies.values()) {
           if (!b.holdAsleep || !b.spawned || b.despawned) continue;

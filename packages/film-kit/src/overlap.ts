@@ -9,7 +9,9 @@ export function overlap(
   end: number,
   { lag = LAG, damping = 0.6, amount = 1 } = {},
 ) {
-  const n = Math.ceil(end * HZ) + 2,
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeDamping = Number.isFinite(damping) ? Math.max(1e-4, damping) : 0.6;
+  const n = Math.ceil(safeEnd * HZ) + 2,
     joints = Object.keys(lag);
   const raw = joints.map(() => new Float32Array(n * 3));
   for (let i = 0; i < n; i++) {
@@ -22,9 +24,11 @@ export function overlap(
   }
   const dt = 1 / HZ / SUB;
   const off = joints.map((j, k) => {
-    const w = (2 * damping) / (lag[j] / 30),
+    const safeLag = Math.max(1e-4, Number.isFinite(lag[j]) ? lag[j] : 1);
+    const w = (2 * safeDamping) / (safeLag / 30),
       x = raw[k],
       o = new Float32Array(n * 3);
+    const denom = 1 + 2 * safeDamping * w * dt + w * w * dt * dt;
     for (let c = 0; c < 3; c++) {
       let y = x[c],
         v = 0;
@@ -33,7 +37,8 @@ export function overlap(
           x1 = x[Math.min(i + 1, n - 1) * 3 + c];
         o[i * 3 + c] = y - x0;
         for (let s = 0; s < SUB; s++) {
-          v += (w * w * (x0 + ((x1 - x0) * s) / SUB - y) - 2 * damping * w * v) * dt;
+          const target = x0 + ((x1 - x0) * s) / SUB;
+          v = (v + w * w * (target - y) * dt) / denom;
           y += v * dt;
         }
       }

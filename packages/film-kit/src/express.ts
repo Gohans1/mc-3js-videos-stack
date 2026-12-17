@@ -65,8 +65,9 @@ const mix = (a: Face, b: Face, k: (field: string) => number, part = ""): Face =>
 export const changeTime = (a: string, b: string, kind = KIND, tempo = 1) => {
   const kb = kind[b],
     ka = kind[a];
+  const safeTempo = Number.isFinite(tempo) ? Math.max(0, tempo) : 1;
   return (
-    tempo *
+    safeTempo *
     (kb
       ? (EXPRESS.onset[kb] ?? EXPRESS.calm)
       : ka
@@ -81,26 +82,28 @@ export function express(
   { kind = KIND, tempo = 1, order = true } = {},
 ) {
   const of = (n: string) => moods[n] ?? moods.neutral ?? {};
+  if (!keys.length) return () => mix(of("neutral"), {}, () => 0);
+  const sorted = [...keys].sort((a, b) => a.t - b.t);
   const from: Face[] = [],
     dur: number[] = [];
   const during = (i: number, t: number): Face => {
-    if (i === 0) return mix(of(keys[0].mood), {}, () => 0);
-    const T = dur[i],
-      fear = order && kind[keys[i].mood] === "fear",
-      u = (t - keys[i].t) / T;
+    if (i === 0) return mix(of(sorted[0]!.mood), {}, () => 0);
+    const T = dur[i]!;
+    const fear = order && kind[sorted[i]!.mood] === "fear";
+    const u = T > 1e-6 ? (t - sorted[i]!.t) / T : t >= sorted[i]!.t ? 1 : 0;
     const k = (p: string) => {
       const s = fear ? ((EXPRESS.fear as Record<string, number>)[PART[p] ?? ""] ?? 0) : 0;
       return minJerk((u - s) / (1 - s));
     };
-    return mix(from[i], of(keys[i].mood), k);
+    return mix(from[i]!, of(sorted[i]!.mood), k);
   };
-  keys.forEach((key, i) => {
-    dur.push(i === 0 ? 0 : changeTime(keys[i - 1].mood, key.mood, kind, tempo));
+  sorted.forEach((key, i) => {
+    dur.push(i === 0 ? 0 : changeTime(sorted[i - 1]!.mood, key.mood, kind, tempo));
     from.push(during(Math.max(0, i - 1), key.t));
   });
   return (t: number): Face => {
     let i = 0;
-    while (i < keys.length - 1 && t >= keys[i + 1].t) i++;
+    while (i < sorted.length - 1 && t >= sorted[i + 1]!.t) i++;
     return during(i, t);
   };
 }

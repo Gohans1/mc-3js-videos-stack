@@ -269,6 +269,7 @@ export async function bakeTopple(opts: ToppleOptions = {}): Promise<PhysicsTrack
 
   const names: string[] = [];
   const itemPos = new Map<string, Vec3Tuple>();
+  const itemHeight = new Map<string, number>();
 
   items.forEach((item, idx) => {
     const name = item.name ?? `item_${idx}`;
@@ -276,6 +277,7 @@ export async function bakeTopple(opts: ToppleOptions = {}): Promise<PhysicsTrack
     const shape: ShapeSpec = item.shape ?? { kind: "box", size };
     names.push(name);
     itemPos.set(name, item.pos);
+    itemHeight.set(name, size[1]);
     sim.addBody(name, {
       type: "dynamic",
       shape,
@@ -297,7 +299,8 @@ export async function bakeTopple(opts: ToppleOptions = {}): Promise<PhysicsTrack
     } else {
       const p = itemPos.get(targetName);
       if (p) {
-        ctx.applyImpulse(targetName, impulse, [p[0], p[1] + 0.35, p[2]]);
+        const h = itemHeight.get(targetName) ?? 1.0;
+        ctx.applyImpulse(targetName, impulse, [p[0], p[1] + h * 0.35, p[2]]);
       } else {
         ctx.applyImpulse(targetName, impulse);
       }

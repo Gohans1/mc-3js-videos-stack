@@ -14,7 +14,9 @@ export function steady(
     tau = STEADY.tau,
   } = {},
 ) {
-  const n = Math.ceil(end * HZ) + 2,
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeTau = Number.isFinite(tau) ? Math.max(1e-4, tau) : STEADY.tau;
+  const n = Math.ceil(safeEnd * HZ) + 2,
     tilt = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
     const p = canonical(poseAt(i / HZ));
@@ -29,8 +31,9 @@ export function steady(
     tilt[i * 2 + 1] = i ? unwrap(z, tilt[(i - 1) * 2 + 1]) : z;
   }
   const out = new Float32Array(n * 2),
-    w = 2 / tau,
-    dt = 1 / HZ;
+    w = 2 / safeTau,
+    h = 1 / HZ / 4,
+    denom = 1 + 2 * w * h + w * w * h * h;
   for (let c = 0; c < 2; c++) {
     let y = tilt[c],
       v = 0;
@@ -39,8 +42,8 @@ export function steady(
         fast = x - y;
       out[i * 2 + c] = c === 0 ? -pitch * fast : -(roll * fast + hold * x);
       for (let s = 0; s < 4; s++) {
-        v += (w * w * (x - y) - 2 * w * v) * (dt / 4);
-        y += v * (dt / 4);
+        v = (v + w * w * (x - y) * h) / denom;
+        y += v * h;
       }
     }
   }

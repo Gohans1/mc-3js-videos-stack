@@ -223,6 +223,33 @@ export async function bakeDoorKick(opts: DoorKickOptions = {}): Promise<PhysicsT
         collisionGroup: 0x0001,
         collisionMask: 0xffff,
       });
+    } else {
+      const signedAngle = axisSign * wallStopAngle;
+      const span = h * 0.72;
+      const dirY = hingeSide === "bottom" ? 1 : -1;
+      const cosA = Math.cos(signedAngle);
+      const sinA = Math.sin(signedAngle);
+      const ly = dirY * span;
+      const lz = -openDir * t * 0.5;
+      const stopWorldY = hingeWorld[1] + ly * cosA - lz * sinA;
+      const stopWorldZ = hingeWorld[2] + ly * sinA + lz * cosA;
+      const normalY = -openDir * sinA;
+      const normalZ = openDir * cosA;
+      const bumperDepth = 0.08;
+      const offset = t * 0.5 + bumperDepth * 0.5;
+      sim.addStatic("wall_stop", {
+        shape: { kind: "box", size: [w * 0.9, 0.16, bumperDepth] },
+        pos: [
+          doorPos[0],
+          stopWorldY + normalY * offset,
+          stopWorldZ + normalZ * offset,
+        ],
+        rot: [signedAngle, 0, 0],
+        material: "concrete",
+        restitution: wallRestitution,
+        collisionGroup: 0x0001,
+        collisionMask: 0xffff,
+      });
     }
   } else if (hingeSide === "bottom") {
     sim.addJoint("hinge", {
@@ -351,8 +378,9 @@ export async function bakeDoorKick(opts: DoorKickOptions = {}): Promise<PhysicsT
       if (!door) return;
       const wVel = door.angvel();
       const angSpeed = Math.hypot(wVel.x, wVel.y, wVel.z);
-      const wy = wVel.y * axisSign;
-      if (!stopEmitted && ctx.t > kickAt + 0.05 && prevDoorAngSpeed > 0.8 && wy <= 0.1) {
+      const wAlong =
+        wVel.x * hingeAxis[0] + wVel.y * hingeAxis[1] + wVel.z * hingeAxis[2];
+      if (!stopEmitted && ctx.t > kickAt + 0.05 && prevDoorAngSpeed > 0.8 && wAlong <= 0.1) {
         stopEmitted = true;
         const p = door.translation();
         ctx.emit({
@@ -365,7 +393,7 @@ export async function bakeDoorKick(opts: DoorKickOptions = {}): Promise<PhysicsT
           tag: "wall_stop",
         });
       }
-      prevDoorAngSpeed = Math.max(0, wy > 0 ? angSpeed : 0);
+      prevDoorAngSpeed = Math.max(0, wAlong > 0 ? angSpeed : 0);
     });
   }
 

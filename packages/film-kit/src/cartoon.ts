@@ -8,7 +8,9 @@ export function cartoon(
   end: number,
   { amount = 0.25, sigma = 0.12, joints = JOINTS } = {},
 ) {
-  const n = Math.ceil(end * HZ) + 2;
+  const safeEnd = Number.isFinite(end) ? Math.max(0, end) : 0;
+  const safeSigma = Number.isFinite(sigma) ? Math.max(1e-4, sigma) : 0.12;
+  const n = Math.ceil(safeEnd * HZ) + 2;
   const raw = joints.map(() => new Float32Array(n * 3));
   for (let i = 0; i < n; i++) {
     const p = canonical(poseAt(i / HZ));
@@ -18,7 +20,7 @@ export function cartoon(
         raw[k][i * 3 + c] = i ? unwrap(a[c] ?? 0, raw[k][(i - 1) * 3 + c]) : (a[c] ?? 0);
     });
   }
-  const s = sigma * HZ,
+  const s = safeSigma * HZ,
     R = Math.ceil(4 * s),
     K = new Float64Array(2 * R + 1);
   for (let k = -R; k <= R; k++)
@@ -31,7 +33,7 @@ export function cartoon(
   for (const v of K) mean += v;
   mean /= K.length;
   for (let k = 0; k < K.length; k++) K[k] -= mean;
-  const A = amount * sigma * sigma;
+  const A = amount * safeSigma * safeSigma;
   const off = raw.map((x) => {
     const o = new Float32Array(n * 3);
     for (let c = 0; c < 3; c++)

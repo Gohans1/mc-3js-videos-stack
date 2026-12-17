@@ -9,6 +9,8 @@ import {
   createShovel,
   createThreadedFasteners,
 } from "../src/hardware";
+import { clearMaterialCache } from "../src/materials";
+import { clearSharedPropCache, disposeObject3D } from "../src/shared";
 import { createInsectSwarm, createTrafficFlow } from "../src/swarm";
 
 describe("hardware props", () => {
@@ -21,6 +23,42 @@ describe("hardware props", () => {
     expect(power.geometry.getAttribute("position").count).toBeGreaterThan(20);
     expect(() => createBraidedCord([new THREE.Vector3()])).toThrow();
     expect(() => createPowerCord([])).toThrow();
+  });
+
+  it("marks createBraidedCord procedural map as owned so disposeObject3D frees it cleanly", () => {
+    const pts = [new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(0.3, 0.05, 0.4)];
+    const cordA = createBraidedCord(pts);
+    const cordB = createBraidedCord(pts);
+    const matA = cordA.material as THREE.MeshPhysicalMaterial;
+    const matB = cordB.material as THREE.MeshPhysicalMaterial;
+    const mapA = matA.map!;
+    const mapB = matB.map!;
+
+    expect(mapA.userData?.owned).toBe(true);
+    expect(matA.bumpMap).not.toBeNull();
+    expect(matA.bumpMap).toBe(matB.bumpMap);
+
+    let mapADisposed = 0;
+    let matADisposed = 0;
+    let geoADisposed = 0;
+    let sharedBumpDisposed = 0;
+    let mapBDisposed = 0;
+    mapA.addEventListener("dispose", () => { mapADisposed++; });
+    matA.addEventListener("dispose", () => { matADisposed++; });
+    cordA.geometry.addEventListener("dispose", () => { geoADisposed++; });
+    matA.bumpMap!.addEventListener("dispose", () => { sharedBumpDisposed++; });
+    mapB.addEventListener("dispose", () => { mapBDisposed++; });
+
+    disposeObject3D(cordA);
+    expect(mapADisposed).toBe(1);
+    expect(matADisposed).toBe(1);
+    expect(geoADisposed).toBe(1);
+    expect(sharedBumpDisposed).toBe(0);
+    expect(mapBDisposed).toBe(0);
+
+    disposeObject3D(cordB);
+    expect(mapBDisposed).toBe(1);
+    clearMaterialCache();
   });
 
   it("grounds createShovel at y = 0 and aligns grip/low points colinearly along shaft", () => {
@@ -156,6 +194,58 @@ describe("swarm and traffic flow", () => {
     swarm.update(3.4, path, { spread: 1.2, shutterSec: 1 / 60 });
     expect(Array.from(bodies.instanceMatrix.array)).toEqual(Array.from(snap34));
     swarm.dispose();
+  });
+
+  it("preserves shared cached CanvasTextures when disposing one InsectSwarm while disposing unshared resources", () => {
+    clearSharedPropCache();
+    const swarmA = createInsectSwarm({ count: 8, color: "#c89228", stripeColor: "#2a2826", seed: 1 });
+    const swarmB = createInsectSwarm({ count: 8, color: "#c89228", stripeColor: "#2a2826", seed: 2 });
+
+    const bodiesA = swarmA.group.getObjectByName("InsectBodies") as THREE.InstancedMesh;
+    const wingsA = swarmA.group.getObjectByName("InsectWings") as THREE.InstancedMesh;
+    const specksA = swarmA.group.getObjectByName("InsectSpecks") as THREE.Points;
+    const bodiesB = swarmB.group.getObjectByName("InsectBodies") as THREE.InstancedMesh;
+    const wingsB = swarmB.group.getObjectByName("InsectWings") as THREE.InstancedMesh;
+    const specksB = swarmB.group.getObjectByName("InsectSpecks") as THREE.Points;
+
+    const bodyMatA = bodiesA.material as THREE.MeshPhysicalMaterial;
+    const wingMatA = wingsA.material as THREE.MeshPhysicalMaterial;
+    const speckMatA = specksA.material as THREE.PointsMaterial;
+    const bodyMatB = bodiesB.material as THREE.MeshPhysicalMaterial;
+    const wingMatB = wingsB.material as THREE.MeshPhysicalMaterial;
+    const speckMatB = specksB.material as THREE.PointsMaterial;
+
+    expect(bodyMatA.map).toBe(bodyMatB.map);
+    expect(wingMatA.map).toBe(wingMatB.map);
+    expect(speckMatA.map).toBe(speckMatB.map);
+
+    let sharedBodyTexDisposed = 0;
+    let sharedWingTexDisposed = 0;
+    let sharedDotTexDisposed = 0;
+    bodyMatB.map!.addEventListener("dispose", () => { sharedBodyTexDisposed++; });
+    wingMatB.map!.addEventListener("dispose", () => { sharedWingTexDisposed++; });
+    speckMatB.map!.addEventListener("dispose", () => { sharedDotTexDisposed++; });
+
+    let ownDisposed = 0;
+    for (const r of [bodiesA.geometry, wingsA.geometry, specksA.geometry, bodyMatA, wingMatA, speckMatA]) {
+      r.addEventListener("dispose", () => { ownDisposed++; });
+    }
+
+    swarmA.dispose();
+    expect(sharedBodyTexDisposed).toBe(0);
+    expect(sharedWingTexDisposed).toBe(0);
+    expect(sharedDotTexDisposed).toBe(0);
+    expect(ownDisposed).toBe(6);
+
+    swarmB.dispose();
+    expect(sharedBodyTexDisposed).toBe(0);
+    expect(sharedWingTexDisposed).toBe(0);
+    expect(sharedDotTexDisposed).toBe(0);
+
+    clearSharedPropCache();
+    expect(sharedBodyTexDisposed).toBe(1);
+    expect(sharedWingTexDisposed).toBe(1);
+    expect(sharedDotTexDisposed).toBe(1);
   });
 
   it("drives createTrafficFlow forward without reversing and brakes for redWindows", () => {

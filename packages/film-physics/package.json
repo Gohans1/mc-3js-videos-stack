@@ -11,13 +11,16 @@
     "./play": "./src/play.ts",
     "./bake": "./src/bake.ts",
     "./recipes": "./src/recipes.ts",
-    "./analytical": "./src/analytical.ts"
+    "./analytical": "./src/analytical.ts",
+    "./crocodile-drop": "./src/crocodile-drop.ts"
   },
   "scripts": {
     "test": "bun test"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "catalog:"
+    "@dimforge/rapier3d-compat": "catalog:",
+    "@gltf-transform/core": "catalog:",
+    "@gltf-transform/extensions": "catalog:"
   },
   "devDependencies": {
     "@types/three": "catalog:",

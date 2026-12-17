@@ -161,8 +161,10 @@ describe("createPhysicsTrack and runtime player", () => {
 
     update(0.1);
     inst.getMatrixAt(0, mat);
-    scale.setFromMatrixScale(mat);
-    expect(scale.x).toBe(0);
+    mat.decompose(pos, quat, scale);
+    expect(scale.x).toBeGreaterThan(0);
+    expect(scale.x).toBeLessThanOrEqual(1e-3);
+    expect(pos.y).toBeLessThan(-1e4);
 
     update(0.3);
     inst.getMatrixAt(0, mat);
@@ -170,9 +172,7 @@ describe("createPhysicsTrack and runtime player", () => {
     expect(pos.x).toBeCloseTo(-1, 5);
     expect(scale.x).toBeCloseTo(0.2, 5);
 
-    inst.getMatrixAt(2, mat);
-    scale.setFromMatrixScale(mat);
-    expect(scale.x).toBe(0);
+    expect(inst.count).toBe(2);
   });
 
   test("verifyRewind passes on deterministic draw and throws on stateful drift", () => {
