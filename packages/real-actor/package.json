@@ -11,6 +11,9 @@
     "./face": "./src/face.ts",
     "./perform": "./src/perform.ts",
     "./dance-outro": "./src/dance-outro.ts",
+    "./beats": "./src/beats/index.ts",
+    "./fortnite-dance": "./src/fortnite-dance.ts",
+    "./fortnite-dances": "./src/fortnite-dances/index.ts",
     "./clip-facts": "./src/clip-facts.ts",
     "./blend": "./src/blend.ts",
     "./ik": "./src/ik.ts",
@@ -20,10 +23,26 @@
     "./skin": "./src/skin.ts",
     "./eyes": "./src/eyes.ts",
     "./hair": "./src/hair.ts",
-    "./actor-fx": "./src/actor-fx.ts"
+    "./actor-fx": "./src/actor-fx.ts",
+    "./puppet": "./src/puppet.ts",
+    "./foot-shadow": "./src/foot-shadow.ts",
+    "./crowd": "./src/crowd.ts",
+    "./fur": "./src/fur.ts",
+    "./portraits": "./src/portraits.ts",
+    "./quadruped": "./src/quadruped.ts",
+    "./lion": "./src/lion.ts",
+    "./canine": "./src/canine.ts",
+    "./kudu": "./src/kudu.ts",
+    "./strand-hair": "./src/strand-hair.ts",
+    "./characters": "./src/characters.ts",
+    "./crocodile": "./src/crocodile.ts",
+    "./crocodile-fall": "./src/crocodile-fall.ts"
   },
   "scripts": {
     "test": "bun test"
+  },
+  "peerDependencies": {
+    "three": "catalog:"
   },
   "devDependencies": {
     "@types/three": "catalog:",

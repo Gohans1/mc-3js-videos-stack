@@ -53,7 +53,8 @@ const jevAsk = (state: unknown, questions: Record<string, unknown>, options: Jev
       fail(new Error("Jev run stopped after 180 seconds."));
       return;
     }
-    const py = spawn("python", [JEV], { stdio: ["pipe", "pipe", "pipe"] });
+    const pythonBin = process.env.MC_PYTHON || (process.platform === "win32" ? "python" : "python3");
+    const py = spawn(pythonBin, [JEV], { stdio: ["pipe", "pipe", "pipe"] });
     const timer = setTimeout(() => {
       py.kill();
       fail(new Error("Jev stopped after 180 seconds; try again."));
@@ -100,7 +101,10 @@ const jevAsk = (state: unknown, questions: Record<string, unknown>, options: Jev
         fail(new Error("Jev returned an unreadable response. Try again."));
       }
     });
-    py.stdin.on("error", fail);
+    py.stdin.on("error", (e) => {
+      clearTimeout(timer);
+      fail(e);
+    });
     py.stdin.end(
       JSON.stringify({
         state,

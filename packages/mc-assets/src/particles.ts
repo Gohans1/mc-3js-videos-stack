@@ -1693,9 +1693,9 @@ void main() {
   #ifdef OPAQUE_LAYER
   gl_FragColor.a = 1.0;
   #endif
+  #include <fog_fragment>
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  #include <fog_fragment>
 }`;
 
 type Rect = readonly [number, number, number, number];
@@ -1870,6 +1870,7 @@ export function createMinecraftParticles(
   const textures = new Set<string>();
   let atlas: { texture: THREE.Texture; rects: Map<string, Rect> } | undefined;
   let sets: Map<string, string[]> | undefined;
+  let disposed = false;
 
   const rememberBlock = (id: string, properties: Record<string, string> = {}) => {
     const key = blockStateKey(id, properties);
@@ -1887,8 +1888,10 @@ export function createMinecraftParticles(
   const ticksBetween = (at: number, until: number) => Math.max(0, Math.round((until - at) * 20));
 
   const ready = async (...extra: string[]) => {
+    if (disposed) return;
     for (const t of extra) textures.add(t);
     const bmr = opts.renderer ?? (await loadBmr());
+    if (disposed) return;
     const { readFile, readTexture } = bmr;
     if (!readFile || !readTexture)
       throw new Error(
@@ -1911,14 +1914,16 @@ export function createMinecraftParticles(
           found.set(set, list.map(particleTexture));
         }),
       );
+      if (disposed) return;
       sets = found;
     }
-    for (const [key, { id, properties }] of blocks)
-      if (!blockSprite.has(key))
-        blockSprite.set(
-          key,
-          await blockParticleTexture(sources, id, properties, { renderer: bmr }),
-        );
+    for (const [key, { id, properties }] of blocks) {
+      if (!blockSprite.has(key)) {
+        const sprite = await blockParticleTexture(sources, id, properties, { renderer: bmr });
+        if (disposed) return;
+        blockSprite.set(key, sprite);
+      }
+    }
     const all = new Set<string>([
       ...[...sets.values()].flat(),
       ...blockSprite.values(),
@@ -1932,6 +1937,7 @@ export function createMinecraftParticles(
         images.set(name, data.image as Img);
       }),
     );
+    if (disposed) return;
     atlas?.texture.dispose();
     atlas = packAtlas(images);
     opaque.mesh.material.uniforms.map!.value = atlas.texture;
@@ -2039,9 +2045,14 @@ export function createMinecraftParticles(
     ready,
     update,
     dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      opaque.mesh.material.uniforms.map!.value = null;
+      translucent.mesh.material.uniforms.map!.value = null;
       opaque.dispose();
       translucent.dispose();
       atlas?.texture.dispose();
+      atlas = undefined;
       group.removeFromParent();
     },
   };

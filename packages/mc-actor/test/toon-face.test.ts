@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import * as THREE from "three";
 
 import { MOODS, mouthAt } from "../src/player";
 import {
@@ -16,6 +17,7 @@ import {
   talk,
   TOON,
   toonLandmarks,
+  wearToonFace,
   withBlink,
 } from "../src/toon-face";
 
@@ -173,4 +175,117 @@ test("drawToonFace refuses unknown marks or mouth shapes; toonLandmarks ignores 
   const calm = toonLandmarks(resolveFace("neutral")),
     angry = toonLandmarks(resolveFace("angry"));
   expect(angry["brow R inner"]![1] - calm["brow R inner"]![1]).toBeGreaterThan(0.35);
+});
+
+test("wearToonFace lazily allocates halo canvas/texture/sprite and gates clearRect + needsUpdate on around-head marks", () => {
+  const created: { width: number; height: number; clearCalls: number }[] = [];
+  const prevDoc = globalThis.document;
+  const fakeDoc = {
+    createElement(tag: string) {
+      if (tag !== "canvas") throw new Error(`unexpected tag ${tag}`);
+      const rec = { width: 0, height: 0, clearCalls: 0 };
+      created.push(rec);
+      const ctx = new Proxy(
+        {
+          clearRect() {
+            rec.clearCalls++;
+          },
+          createLinearGradient: () => ({ addColorStop() {} }),
+          createRadialGradient: () => ({ addColorStop() {} }),
+        } as Record<string | symbol, unknown>,
+        {
+          get: (t, k) => (k in t ? t[k] : () => {}),
+        },
+      );
+      return {
+        get width() {
+          return rec.width;
+        },
+        set width(v: number) {
+          rec.width = v;
+        },
+        get height() {
+          return rec.height;
+        },
+        set height(v: number) {
+          rec.height = v;
+        },
+        getContext: () => ctx,
+      };
+    },
+  };
+  Object.defineProperty(globalThis, "document", {
+    value: fakeDoc,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const mount = new THREE.Group();
+    const fakePlayer = {
+      skin: null as unknown as CanvasRenderingContext2D,
+      setFace() {},
+      paintSkinOverlay() {},
+      faceFrame: {
+        px: 0.0625,
+        add(obj: THREE.Object3D) {
+          mount.add(obj);
+        },
+        isVisible: () => true,
+        onVisible: () => () => {},
+      },
+    };
+
+    const noMarks = wearToonFace(fakePlayer, { derive: false, skin: false, face: "neutral", marks: false });
+    expect(created.length).toBe(1);
+    expect(noMarks.marks).toBeNull();
+    noMarks.set({ extras: { exclaim: 1 } });
+    expect(created.length).toBe(1);
+    expect(noMarks.marks).toBeNull();
+    noMarks.dispose();
+
+    created.length = 0;
+    const wear = wearToonFace(fakePlayer, { derive: false, skin: false, face: "neutral" });
+    expect(created.length).toBe(1);
+    expect(wear.marks).toBeNull();
+
+    wear.set("smile");
+    wear.set(withBlink(wear.face, 1));
+    wear.set(talk(wear.face, [1.6, 0.8, 0.3, 0.1]));
+    expect(created.length).toBe(1);
+    expect(wear.marks).toBeNull();
+
+    wear.set({ extras: { exclaim: 1 } });
+    expect(created.length).toBe(2);
+    expect(wear.marks).toBeInstanceOf(THREE.Sprite);
+    expect(wear.marks!.visible).toBe(true);
+    const haloRec = created[1]!;
+    const haloTex = (wear.marks!.material as THREE.SpriteMaterial).map!;
+    expect(haloRec.clearCalls).toBe(1);
+    const verAfterMark = haloTex.version;
+
+    wear.set("neutral");
+    expect(wear.marks!.visible).toBe(false);
+    expect(haloRec.clearCalls).toBe(2);
+    expect(haloTex.version).toBe(verAfterMark + 1);
+    const verAfterClear = haloTex.version;
+
+    wear.set("smile");
+    wear.set(withBlink(wear.face, 0.5));
+    expect(haloRec.clearCalls).toBe(2);
+    expect(haloTex.version).toBe(verAfterClear);
+
+    let haloDisposed = false;
+    haloTex.addEventListener("dispose", () => {
+      haloDisposed = true;
+    });
+    wear.dispose();
+    expect(haloDisposed).toBe(true);
+  } finally {
+    Object.defineProperty(globalThis, "document", {
+      value: prevDoc,
+      configurable: true,
+      writable: true,
+    });
+  }
 });

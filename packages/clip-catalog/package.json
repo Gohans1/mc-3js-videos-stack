@@ -4,6 +4,10 @@
   "private": true,
   "description": "The motion clip catalogue (Mixamo, UAL) measured on Steve, eye-reviewed, searched with filters or ranked by Jev (jev.py); data in vault/motion/catalog. Run from a film folder: its pages render through the film's studio.",
   "type": "module",
+  "exports": {
+    "./jev": "./jev.ts",
+    "./catalog": "./catalog.ts"
+  },
   "dependencies": {
     "fflate": "catalog:",
     "live-studio": "workspace:*",

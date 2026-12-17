@@ -5,18 +5,27 @@ export function printProps(font, { sheets, scrap, folders, pages, note }) {
   const INK = font.tinted("#262626"),
     GREY = font.tinted("#5d5d5d"),
     { lineW, print } = font;
+  const createdTextures = [];
+  const createdMaterials = [];
+  const createdGeometries = [];
+  const createdMeshes = [];
   const inkMaterial = (canvas) => {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.magFilter = THREE.NearestFilter;
     map.anisotropy = 8;
-    return new THREE.MeshLambertMaterial({
+    map.userData.owned = true;
+    createdTextures.push(map);
+    const mat = new THREE.MeshLambertMaterial({
       map,
       transparent: true,
       alphaTest: 0.35,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
+    mat.userData.owned = true;
+    createdMaterials.push(mat);
+    return mat;
   };
   const pageInk = ({ title, lines }) => {
     const c = document.createElement("canvas");
@@ -48,49 +57,80 @@ export function printProps(font, { sheets, scrap, folders, pages, note }) {
     return inkMaterial(c);
   };
   const pageMats = pages.map(pageInk);
+  let disposed = false;
+  Object.defineProperty(pageMats, "dispose", {
+    value: () => {
+      if (disposed) return;
+      disposed = true;
+      for (const m of createdMeshes) m.removeFromParent();
+      for (const g of createdGeometries) g.dispose();
+      for (const m of createdMaterials) m.dispose();
+      for (const t of createdTextures) t.dispose();
+    },
+    enumerable: false,
+    configurable: true,
+  });
   if (!pages.length) return pageMats;
-  const sb = new THREE.Box3().setFromObject(sheets[0]),
-    ss = sb.getSize(new THREE.Vector3());
-  sheets.forEach((h, i) => {
-    const ink = new THREE.Mesh(
-      new THREE.PlaneGeometry(ss.x * 0.94, ss.z * 0.94),
-      pageMats[i % pageMats.length],
-    );
-    ink.position.set((sb.min.x + sb.max.x) / 2, sb.max.y + 0.0006, (sb.min.z + sb.max.z) / 2);
-    ink.rotation.x = -Math.PI / 2;
-    h.add(ink);
-    h.userData.ink = ink;
-  });
-  const nb = new THREE.Box3().setFromObject(scrap),
-    ns = nb.getSize(new THREE.Vector3());
-  const nc = document.createElement("canvas");
-  nc.width = 240;
-  nc.height = 306;
-  const ng = nc.getContext("2d");
-  ng.imageSmoothingEnabled = false;
-  (note?.lines ?? []).forEach((l, i) => print(ng, INK, l, 12, 12 + i * 17, 2));
-  const noteInk = new THREE.Mesh(new THREE.PlaneGeometry(ns.x * 0.9, ns.z * 0.9), inkMaterial(nc));
-  noteInk.position.set((nb.min.x + nb.max.x) / 2, nb.max.y + 0.0006, (nb.min.z + nb.max.z) / 2);
-  noteInk.rotation.x = -Math.PI / 2;
-  scrap.add(noteInk);
-  const fb = new THREE.Box3().setFromObject(folders[0]),
-    fs = fb.getSize(new THREE.Vector3());
-  const az = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  folders.forEach((h, j) => {
-    const mat = labelInk(
-      pages[j % pages.length].title,
-      `${az[2 * j]}-${az[Math.min(2 * j + 1, 25)]}`,
-    );
-    for (const side of [1, -1]) {
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(fs.x * 0.8, fs.x * 0.6), mat);
-      label.position.set(
-        (fb.min.x + fb.max.x) / 2,
-        fb.min.y + fs.y * 0.55,
-        side > 0 ? fb.max.z + 0.0006 : fb.min.z - 0.0006,
+  if (sheets?.length) {
+    const sb = new THREE.Box3().setFromObject(sheets[0]),
+      ss = sb.getSize(new THREE.Vector3());
+    sheets.forEach((h, i) => {
+      const geo = new THREE.PlaneGeometry(ss.x * 0.94, ss.z * 0.94);
+      geo.userData.owned = true;
+      createdGeometries.push(geo);
+      const ink = new THREE.Mesh(geo, pageMats[i % pageMats.length]);
+      ink.userData.owned = true;
+      createdMeshes.push(ink);
+      ink.position.set((sb.min.x + sb.max.x) / 2, sb.max.y + 0.0006, (sb.min.z + sb.max.z) / 2);
+      ink.rotation.x = -Math.PI / 2;
+      h.add(ink);
+      h.userData.ink = ink;
+    });
+  }
+  if (scrap) {
+    const nb = new THREE.Box3().setFromObject(scrap),
+      ns = nb.getSize(new THREE.Vector3());
+    const nc = document.createElement("canvas");
+    nc.width = 240;
+    nc.height = 306;
+    const ng = nc.getContext("2d");
+    ng.imageSmoothingEnabled = false;
+    (note?.lines ?? []).forEach((l, i) => print(ng, INK, l, 12, 12 + i * 17, 2));
+    const noteGeo = new THREE.PlaneGeometry(ns.x * 0.9, ns.z * 0.9);
+    noteGeo.userData.owned = true;
+    createdGeometries.push(noteGeo);
+    const noteInk = new THREE.Mesh(noteGeo, inkMaterial(nc));
+    noteInk.userData.owned = true;
+    createdMeshes.push(noteInk);
+    noteInk.position.set((nb.min.x + nb.max.x) / 2, nb.max.y + 0.0006, (nb.min.z + nb.max.z) / 2);
+    noteInk.rotation.x = -Math.PI / 2;
+    scrap.add(noteInk);
+  }
+  if (folders?.length) {
+    const fb = new THREE.Box3().setFromObject(folders[0]),
+      fs = fb.getSize(new THREE.Vector3());
+    const az = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    folders.forEach((h, j) => {
+      const mat = labelInk(
+        pages[j % pages.length].title,
+        `${az[2 * j]}-${az[Math.min(2 * j + 1, 25)]}`,
       );
-      if (side < 0) label.rotation.y = Math.PI;
-      h.add(label);
-    }
-  });
+      for (const side of [1, -1]) {
+        const labelGeo = new THREE.PlaneGeometry(fs.x * 0.8, fs.x * 0.6);
+        labelGeo.userData.owned = true;
+        createdGeometries.push(labelGeo);
+        const label = new THREE.Mesh(labelGeo, mat);
+        label.userData.owned = true;
+        createdMeshes.push(label);
+        label.position.set(
+          (fb.min.x + fb.max.x) / 2,
+          fb.min.y + fs.y * 0.55,
+          side > 0 ? fb.max.z + 0.0006 : fb.min.z - 0.0006,
+        );
+        if (side < 0) label.rotation.y = Math.PI;
+        h.add(label);
+      }
+    });
+  }
   return pageMats;
 }

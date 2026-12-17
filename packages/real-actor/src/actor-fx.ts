@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
-import { attachMaterialShaderHook } from "./skin";
+import { isolateSharedMaterials, releaseIsolatedMaterials } from "./person";
+import { attachMaterialShaderHook, markPersistentTexture } from "./skin";
 
 export type FabricWeaveKind = "twill" | "plain" | "knit" | "denim";
 
@@ -11,14 +12,19 @@ export interface FabricWeaveOptions {
   sheen?: number;
   sheenRoughness?: number;
   sheenColor?: THREE.ColorRepresentation;
+  anisotropy?: number;
   textureSize?: number;
 }
 
 export interface FabricWeaveHandle {
   readonly materials: THREE.MeshStandardMaterial[];
   readonly normalMap: THREE.DataTexture;
+  setSheen(value: number): void;
+  setAnisotropy(value: number): void;
   dispose(): void;
 }
+
+const PHYSICAL_MIN_FLOOR = 0.0001;
 
 function clamp(v: number, lo: number, hi: number): number {
   if (!Number.isFinite(v)) return lo;
@@ -114,11 +120,25 @@ export function bakeFabricWeaveNormalMap(
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
+  markPersistentTexture(tex);
   weaveTextureCache.set(key, tex);
   return tex;
 }
 
+const NON_FABRIC_RE =
+  /shoe|boot|sneaker|sole|leather|glass|lens|metal|buckle|zipper|button|watch|jewelry|plastic|belt|helmet|armor|glasses|hat_visor/i;
+const SINGLE_ATLAS_CLOTH_RE = /atlas|outfit|full_?body/i;
+
 function isClothMesh(mesh: THREE.Mesh, material: THREE.Material): boolean {
+  const matName = material.name ?? "";
+  const meshName = mesh.name ?? "";
+  if (NON_FABRIC_RE.test(matName) || NON_FABRIC_RE.test(meshName)) return false;
+  if (
+    material instanceof THREE.MeshStandardMaterial &&
+    (material.metalness > 0.2 || material.roughness < 0.45)
+  ) {
+    return false;
+  }
   const kind = mesh.userData?.MhObjectType;
   if (kind === "Clothes") return true;
   if (
@@ -133,33 +153,20 @@ function isClothMesh(mesh: THREE.Mesh, material: THREE.Material): boolean {
     return false;
   }
   return !/body|skin|head|face|hair|brow|lash|eye|cornea|iris|teeth|tooth|tongue|opacity/i.test(
-    material.name,
+    matName,
   );
 }
 
-function collectClothMaterials(
-  target: THREE.Material | THREE.Object3D,
-): THREE.MeshStandardMaterial[] {
-  const set = new Set<THREE.MeshStandardMaterial>();
-  if (target instanceof THREE.Material) {
-    if (target instanceof THREE.MeshStandardMaterial) set.add(target);
-    return [...set];
+function isSingleAtlasClothesMesh(mesh: THREE.Mesh, material: THREE.Material): boolean {
+  if (SINGLE_ATLAS_CLOTH_RE.test(material.name ?? "") || SINGLE_ATLAS_CLOTH_RE.test(mesh.name ?? "")) {
+    return true;
   }
-  if (target instanceof THREE.Mesh && target.children.length === 0) {
-    const mats = Array.isArray(target.material) ? target.material : [target.material];
-    for (const mat of mats) {
-      if (mat instanceof THREE.MeshStandardMaterial) set.add(mat);
-    }
-    return [...set];
-  }
-  target.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const mat of mats) {
-      if (mat instanceof THREE.MeshStandardMaterial && isClothMesh(obj, mat)) set.add(mat);
-    }
-  });
-  return [...set];
+  if (mesh.userData?.MhObjectType !== "Clothes") return false;
+  const geo = mesh.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const box = geo.boundingBox;
+  if (!box) return false;
+  return box.max.y - box.min.y > 1.0;
 }
 
 const WEAVE_VERTEX_PARS = `
@@ -213,16 +220,42 @@ export function applyFabricWeave(
   const repeat = clamp(opts.repeat ?? 28, 1, 256);
   const normalScale = clamp(opts.normalScale ?? 0.45, 0, 2);
   const normalMap = bakeFabricWeaveNormalMap(kind, opts.textureSize ?? 128);
-  const materials = collectClothMaterials(materialOrRoot);
+  const directTarget =
+    materialOrRoot instanceof THREE.Material ||
+    (materialOrRoot instanceof THREE.Mesh && materialOrRoot.children.length === 0);
+  const { materials, bindings, clonedMap, owner } = isolateSharedMaterials(
+    materialOrRoot,
+    (mesh, mat): mat is THREE.MeshStandardMaterial =>
+      mat instanceof THREE.MeshStandardMaterial &&
+      (directTarget || (mesh !== null && isClothMesh(mesh, mat))),
+  );
+  const singleAtlasMats = new WeakSet<THREE.Material>();
+  if (!directTarget && materialOrRoot instanceof THREE.Object3D) {
+    materialOrRoot.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m && isSingleAtlasClothesMesh(obj, m)) singleAtlasMats.add(m);
+      }
+    });
+  }
   const detachers: (() => void)[] = [];
 
   for (const mat of materials) {
     if (mat instanceof THREE.MeshPhysicalMaterial) {
       if (opts.sheen !== undefined) {
-        if (opts.sheen > 0 && mat.sheen < opts.sheen) mat.sheen = clamp(opts.sheen, 0, 1);
-      } else if (mat.sheen < 0.35) {
-        mat.sheen = 0.35;
+        mat.sheen = Math.max(PHYSICAL_MIN_FLOOR, clamp(opts.sheen, 0, 1));
+      } else {
+        const curSheen = Number.isFinite(mat.sheen) ? mat.sheen : 0;
+        mat.sheen = Math.max(PHYSICAL_MIN_FLOOR, curSheen < 0.35 ? 0.35 : curSheen);
       }
+
+      if (opts.anisotropy !== undefined) {
+        mat.anisotropy = Math.max(PHYSICAL_MIN_FLOOR, clamp(opts.anisotropy, 0, 1));
+      } else {
+        mat.anisotropy = Math.max(PHYSICAL_MIN_FLOOR, Number.isFinite(mat.anisotropy) ? mat.anisotropy : 0);
+      }
+
       if (mat.sheen > 0) {
         if (opts.sheenRoughness !== undefined) {
           mat.sheenRoughness = clamp(opts.sheenRoughness, 0.05, 1);
@@ -237,16 +270,20 @@ export function applyFabricWeave(
       }
     }
 
+    let matNormalScale = normalScale;
+    if (mat.normalMap) matNormalScale *= 0.5;
+    if (singleAtlasMats.has(mat)) matNormalScale = Math.min(matNormalScale, 0.12);
+
     const uniforms = {
       uFabricWeaveMap: { value: normalMap },
       uFabricRepeat: { value: repeat },
-      uFabricNormalScale: { value: normalScale },
+      uFabricNormalScale: { value: matNormalScale },
     };
 
     const detach = attachMaterialShaderHook(
       mat,
       "real-actor-fabric-weave",
-      `ra-fabric-${kind}-v1`,
+      "ra-fabric-v1",
       (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
@@ -263,9 +300,32 @@ export function applyFabricWeave(
   return {
     materials,
     normalMap,
+    setSheen(value: number) {
+      const next = Math.max(PHYSICAL_MIN_FLOOR, clamp(value, 0, 1));
+      for (const mat of materials) {
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
+          mat.sheen = next;
+        }
+      }
+    },
+    setAnisotropy(value: number) {
+      const next = Math.max(PHYSICAL_MIN_FLOOR, clamp(value, 0, 1));
+      for (const mat of materials) {
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
+          mat.anisotropy = next;
+        }
+      }
+    },
     dispose() {
-      for (const detach of detachers) detach();
-      detachers.length = 0;
+      releaseIsolatedMaterials(
+        bindings,
+        clonedMap,
+        () => {
+          for (const detach of detachers) detach();
+          detachers.length = 0;
+        },
+        owner,
+      );
     },
   };
 }
@@ -408,29 +468,16 @@ export function applyWetSkinAndRain(
   personOrMat: THREE.Object3D | THREE.Material,
   opts: WetSkinAndRainOptions = {},
 ): WetSkinAndRainHandle {
-  const materials: THREE.MeshStandardMaterial[] = [];
-  const seen = new Set<THREE.MeshStandardMaterial>();
-
-  if (personOrMat instanceof THREE.Material) {
-    if (personOrMat instanceof THREE.MeshStandardMaterial) materials.push(personOrMat);
-  } else {
-    personOrMat.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const kind = obj.userData?.MhObjectType;
-      if (kind === "Eyes" || kind === "Teeth" || kind === "Tongue") return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (
-          mat instanceof THREE.MeshStandardMaterial &&
-          !seen.has(mat) &&
-          !/eye|cornea|iris|teeth|tooth|tongue/i.test(mat.name)
-        ) {
-          seen.add(mat);
-          materials.push(mat);
-        }
-      }
-    });
-  }
+  const { materials, bindings, clonedMap, owner } = isolateSharedMaterials(
+    personOrMat,
+    (mesh, mat): mat is THREE.MeshStandardMaterial => {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return false;
+      if (!mesh) return true;
+      const kind = mesh.userData?.MhObjectType;
+      if (kind === "Eyes" || kind === "Teeth" || kind === "Tongue") return false;
+      return !/eye|cornea|iris|teeth|tooth|tongue/i.test(mat.name);
+    },
+  );
 
   const uniforms = {
     uRainTime: { value: 0 },
@@ -466,8 +513,15 @@ export function applyWetSkinAndRain(
       uniforms.uRainWetness.value = clamp(value, 0, 1);
     },
     dispose() {
-      for (const detach of detachers) detach();
-      detachers.length = 0;
+      releaseIsolatedMaterials(
+        bindings,
+        clonedMap,
+        () => {
+          for (const detach of detachers) detach();
+          detachers.length = 0;
+        },
+        owner,
+      );
     },
   };
 }
@@ -686,5 +740,267 @@ export function createColdBreath(
       geometry.dispose();
       material.dispose();
     },
+  };
+}
+
+export type ModalWindPresetName = "short" | "long";
+
+export interface ModalWindPreset {
+  readonly frequenciesHz: readonly number[];
+  readonly dampingRatio: number;
+  readonly coupling: number;
+}
+
+export const MODAL_WIND_PRESETS: Record<ModalWindPresetName, ModalWindPreset> = {
+  short: {
+    frequenciesHz: [2.8, 3.5, 4.2],
+    dampingRatio: 0.28,
+    coupling: 0.08,
+  },
+  long: {
+    frequenciesHz: [1.2, 1.9, 2.8],
+    dampingRatio: 0.22,
+    coupling: 0.1,
+  },
+};
+
+export interface BakeModalWindTrackOptions {
+  preset?: ModalWindPresetName;
+  frequenciesHz?: readonly number[];
+  dampingRatio?: number | readonly number[];
+  coupling?: number;
+  duration?: number;
+  sampleRate?: number;
+  loop?: boolean;
+  warmupCycles?: number;
+  input?: (t: number, modeIndex: number, modeCount: number) => number;
+}
+
+export interface ModalWindTrack {
+  readonly preset: ModalWindPresetName;
+  readonly duration: number;
+  readonly sampleRate: number;
+  readonly modeCount: number;
+  readonly frequenciesHz: readonly number[];
+  readonly values: Float32Array;
+  sample(t: number, out?: number[]): number[];
+  sampleMode(t: number, modeIndex?: number): number;
+  blendWithPose(basePressure: number, windTime: number, exposure?: number, modeIndex?: number): number;
+}
+
+function invertSquareMatrix(src: Float64Array, n: number): Float64Array {
+  const aug = new Float64Array(n * n * 2);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      aug[r * 2 * n + c] = src[r * n + c]!;
+    }
+    aug[r * 2 * n + n + r] = 1;
+  }
+  for (let col = 0; col < n; col++) {
+    let pivotRow = col;
+    let pivotVal = Math.abs(aug[col * 2 * n + col]!);
+    for (let r = col + 1; r < n; r++) {
+      const v = Math.abs(aug[r * 2 * n + col]!);
+      if (v > pivotVal) {
+        pivotVal = v;
+        pivotRow = r;
+      }
+    }
+    if (pivotVal < 1e-12) {
+      throw new Error("bakeModalWindTrack: singular implicit Euler system matrix");
+    }
+    if (pivotRow !== col) {
+      for (let k = 0; k < 2 * n; k++) {
+        const tmp = aug[col * 2 * n + k]!;
+        aug[col * 2 * n + k] = aug[pivotRow * 2 * n + k]!;
+        aug[pivotRow * 2 * n + k] = tmp;
+      }
+    }
+    const invPivot = 1 / aug[col * 2 * n + col]!;
+    for (let k = 0; k < 2 * n; k++) {
+      aug[col * 2 * n + k] = aug[col * 2 * n + k]! * invPivot;
+    }
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = aug[r * 2 * n + col]!;
+      if (factor === 0) continue;
+      for (let k = 0; k < 2 * n; k++) {
+        aug[r * 2 * n + k] = aug[r * 2 * n + k]! - factor * aug[col * 2 * n + k]!;
+      }
+    }
+  }
+  const inv = new Float64Array(n * n);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      inv[r * n + c] = aug[r * 2 * n + n + c]!;
+    }
+  }
+  return inv;
+}
+
+function defaultWindInput(t: number, modeIndex: number, modeCount: number, duration: number): number {
+  const phase = (modeIndex / Math.max(1, modeCount)) * 0.85;
+  const omega = (Math.PI * 2) / Math.max(0.1, duration);
+  const steady = 0.35 + 0.16 * Math.sin(omega * t + phase) + 0.08 * Math.sin(2 * omega * t - phase * 1.4);
+  const gust = 0.22 * Math.max(0, Math.sin(3 * omega * t + phase * 0.7)) ** 2;
+  return clamp(steady + gust, 0, 1);
+}
+
+export function bakeModalWindTrack(opts: BakeModalWindTrackOptions = {}): ModalWindTrack {
+  const presetName: ModalWindPresetName = opts.preset ?? "long";
+  const preset = MODAL_WIND_PRESETS[presetName];
+  const rawFreqs = opts.frequenciesHz && opts.frequenciesHz.length > 0 ? opts.frequenciesHz : preset.frequenciesHz;
+  const frequenciesHz = rawFreqs.map((f) => clamp(f, 0.05, 40));
+  const modeCount = frequenciesHz.length;
+  const coupling = clamp(opts.coupling ?? preset.coupling, 0, 0.45);
+  const duration = Math.max(0.05, Number.isFinite(opts.duration) ? opts.duration! : 12);
+  const rateRaw = opts.sampleRate ?? 120;
+  const sampleRate = Math.max(10, Math.min(480, Math.round(Number.isFinite(rateRaw) ? rateRaw : 120)));
+  const loop = opts.loop ?? true;
+  const warmupDefault = loop ? 2 : 0;
+  const warmupRaw = opts.warmupCycles ?? warmupDefault;
+  const warmupCycles = Math.max(0, Math.round(Number.isFinite(warmupRaw) ? warmupRaw : warmupDefault));
+
+  const steps = Math.max(1, Math.round(duration * sampleRate));
+  const h = duration / steps;
+
+  const omegas = frequenciesHz.map((f) => Math.PI * 2 * f);
+  const dampDiag = new Float64Array(modeCount);
+  const K = new Float64Array(modeCount * modeCount);
+  const sys = new Float64Array(modeCount * modeCount);
+
+  for (let i = 0; i < modeCount; i++) {
+    const zeta = Array.isArray(opts.dampingRatio)
+      ? clamp(opts.dampingRatio[i] ?? preset.dampingRatio, 0.01, 4)
+      : clamp((opts.dampingRatio as number | undefined) ?? preset.dampingRatio, 0.01, 4);
+    const w = omegas[i]!;
+    dampDiag[i] = 2 * zeta * w;
+    K[i * modeCount + i] = w * w;
+    if (i > 0 && coupling > 0) {
+      const kOff = -coupling * w * omegas[i - 1]!;
+      K[i * modeCount + (i - 1)] = kOff;
+      K[(i - 1) * modeCount + i] = kOff;
+    }
+  }
+
+  for (let r = 0; r < modeCount; r++) {
+    for (let c = 0; c < modeCount; c++) {
+      const id = r === c ? 1 + h * dampDiag[r]! : 0;
+      sys[r * modeCount + c] = id + h * h * K[r * modeCount + c]!;
+    }
+  }
+
+  const sysInv = invertSquareMatrix(sys, modeCount);
+  const x = new Float64Array(modeCount);
+  const v = new Float64Array(modeCount);
+  const diff = new Float64Array(modeCount);
+  const rhs = new Float64Array(modeCount);
+  const vNext = new Float64Array(modeCount);
+
+  const inputFn = opts.input ?? ((t: number, m: number, n: number) => defaultWindInput(t, m, n, duration));
+  const rowCount = steps + 1;
+  const values = new Float32Array(rowCount * modeCount);
+
+  const stepImplicitEuler = (tEval: number) => {
+    for (let i = 0; i < modeCount; i++) {
+      const target = inputFn(tEval, i, modeCount);
+      diff[i] = (Number.isFinite(target) ? target : 0) - x[i]!;
+    }
+    for (let r = 0; r < modeCount; r++) {
+      let kDot = 0;
+      for (let c = 0; c < modeCount; c++) {
+        kDot += K[r * modeCount + c]! * diff[c]!;
+      }
+      rhs[r] = v[r]! + h * kDot;
+    }
+    for (let r = 0; r < modeCount; r++) {
+      let acc = 0;
+      for (let c = 0; c < modeCount; c++) {
+        acc += sysInv[r * modeCount + c]! * rhs[c]!;
+      }
+      vNext[r] = acc;
+    }
+    for (let i = 0; i < modeCount; i++) {
+      v[i] = vNext[i]!;
+      x[i] = x[i]! + h * v[i]!;
+    }
+  };
+
+  for (let w = 0; w < warmupCycles; w++) {
+    for (let s = 0; s < steps; s++) {
+      stepImplicitEuler((s + 1) * h);
+    }
+  }
+
+  for (let i = 0; i < modeCount; i++) {
+    values[i] = x[i]!;
+  }
+  for (let s = 1; s <= steps; s++) {
+    stepImplicitEuler(s * h);
+    const base = s * modeCount;
+    for (let i = 0; i < modeCount; i++) {
+      values[base + i] = x[i]!;
+    }
+  }
+
+  const sample = (t: number, out?: number[]): number[] => {
+    const dest = out ?? Array.from<number>({ length: modeCount });
+    dest.length = modeCount;
+    const safeT = Number.isFinite(t) ? t : 0;
+    const u = loop
+      ? (((safeT % duration) + duration) % duration) / duration
+      : clamp(safeT / duration, 0, 1);
+    const fIdx = u * steps;
+    const i0 = Math.min(steps, Math.floor(fIdx));
+    const i1 = Math.min(steps, i0 + 1);
+    const alpha = fIdx - i0;
+    const b0 = i0 * modeCount;
+    const b1 = i1 * modeCount;
+    for (let m = 0; m < modeCount; m++) {
+      const a = values[b0 + m]!;
+      const b = values[b1 + m]!;
+      dest[m] = a + (b - a) * alpha;
+    }
+    return dest;
+  };
+
+  const sampleMode = (t: number, modeIndex = 0): number => {
+    const safeMode = Number.isFinite(modeIndex) ? Math.trunc(modeIndex) : 0;
+    const m = Math.max(0, Math.min(modeCount - 1, safeMode));
+    const safeT = Number.isFinite(t) ? t : 0;
+    const u = loop
+      ? (((safeT % duration) + duration) % duration) / duration
+      : clamp(safeT / duration, 0, 1);
+    const fIdx = u * steps;
+    const i0 = Math.min(steps, Math.floor(fIdx));
+    const i1 = Math.min(steps, i0 + 1);
+    const alpha = fIdx - i0;
+    const a = values[i0 * modeCount + m]!;
+    const b = values[i1 * modeCount + m]!;
+    return a + (b - a) * alpha;
+  };
+
+  const blendWithPose = (
+    basePressure: number,
+    windTime: number,
+    exposure = 1,
+    modeIndex = 0,
+  ): number => {
+    const base = clamp(basePressure, 0, 1);
+    const exp = clamp(exposure, 0, 1);
+    const p = clamp(sampleMode(windTime, modeIndex), 0, 1);
+    return base + (1 - base) * exp * p;
+  };
+
+  return {
+    preset: presetName,
+    duration,
+    sampleRate,
+    modeCount,
+    frequenciesHz,
+    values,
+    sample,
+    sampleMode,
+    blendWithPose,
   };
 }

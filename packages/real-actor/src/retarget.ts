@@ -118,43 +118,46 @@ export function retargetClip(
   const hipsTrack = dstHips ? new Float32Array(frames * 3) : undefined;
 
   const mixer = new THREE.AnimationMixer(source);
-  const action = mixer.clipAction(clip);
-  action.setLoop(THREE.LoopOnce, 1);
-  action.clampWhenFinished = true;
-  action.play();
-  const srcNow = new THREE.Quaternion();
-  const world = new THREE.Quaternion();
-  const parentWorld = new THREE.Quaternion();
-  const travel = new THREE.Vector3();
-  for (let f = 0; f < frames; f++) {
-    const t = Math.min(clip.duration, f / fps);
-    times[f] = t;
-    mixer.setTime(t);
-    source.updateMatrixWorld(true);
-    pairs.forEach((pair, i) => {
-      relativeQuat(source, pair.src, srcNow);
-      world.copy(srcNow).multiply(pair.srcRestInverse).multiply(pair.dstRestAligned);
-      if (pair.dst.parent) {
-        pair.dst.parent.updateWorldMatrix(true, false);
-        relativeQuat(target, pair.dst.parent, parentWorld);
-      } else parentWorld.identity();
-      pair.dst.quaternion.copy(parentWorld.invert().multiply(world));
-      pair.dst.quaternion.toArray(rotations[i]!, f * 4);
-    });
-    if (srcHips && dstHips && hipsTrack) {
-      relativePos(source, srcHips, travel);
-      travel.x *= travelScale;
-      travel.y *= heightScale;
-      travel.z *= travelScale;
-      const at = target.localToWorld(travel);
-      dstHips.parent?.updateWorldMatrix(true, false);
-      (dstHips.parent ?? target).worldToLocal(at).toArray(hipsTrack, f * 3);
+  try {
+    const action = mixer.clipAction(clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    const srcNow = new THREE.Quaternion();
+    const world = new THREE.Quaternion();
+    const parentWorld = new THREE.Quaternion();
+    const travel = new THREE.Vector3();
+    for (let f = 0; f < frames; f++) {
+      const t = Math.min(clip.duration, f / fps);
+      times[f] = t;
+      mixer.setTime(t);
+      source.updateMatrixWorld(true);
+      pairs.forEach((pair, i) => {
+        relativeQuat(source, pair.src, srcNow);
+        world.copy(srcNow).multiply(pair.srcRestInverse).multiply(pair.dstRestAligned);
+        if (pair.dst.parent) {
+          pair.dst.parent.updateWorldMatrix(true, false);
+          relativeQuat(target, pair.dst.parent, parentWorld);
+        } else parentWorld.identity();
+        pair.dst.quaternion.copy(parentWorld.invert().multiply(world));
+        pair.dst.quaternion.toArray(rotations[i]!, f * 4);
+      });
+      if (srcHips && dstHips && hipsTrack) {
+        relativePos(source, srcHips, travel);
+        travel.x *= travelScale;
+        travel.y *= heightScale;
+        travel.z *= travelScale;
+        const at = target.localToWorld(travel);
+        dstHips.parent?.updateWorldMatrix(true, false);
+        (dstHips.parent ?? target).worldToLocal(at).toArray(hipsTrack, f * 3);
+      }
     }
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(source);
+    restoreSource();
+    restoreTarget();
   }
-  mixer.stopAllAction();
-  mixer.uncacheRoot(source);
-  restoreSource();
-  restoreTarget();
 
   const tracks: THREE.KeyframeTrack[] = pairs.map(
     (pair, i) =>

@@ -12,9 +12,32 @@ import {
   type RigPose,
 } from "./blend";
 import { rigPosture } from "./clip-facts";
-import { loadMotions, loadPerson, motionFor, type MotionLibrary, type PersonLook } from "./person";
+import { measureInPlaceLocomotionPace } from "./clips";
+import { cloneRealisticEyes } from "./eyes";
+import { evictGltfAsset, releaseGltfAssets } from "./noise";
+import {
+  attachCloneOwnership,
+  clearSharedPersonTextures,
+  dedupActorSkeletons,
+  dedupPersonTextures,
+  disposeCachedPersonScenes,
+  disposePersonClone,
+  dressPerson,
+  ensureFaceMorphs,
+  joinCloneOwnership,
+  loadMotions,
+  loadRawPersonScene,
+  markSharedCacheAssets,
+  motionFor,
+  type MotionLibrary,
+  type PersonLook,
+  releaseCloneOwnership,
+  type SharedCloneOwnership,
+  stripSharedUserData,
+} from "./person";
 
 export type { BlendMode } from "./blend";
+export { releaseGltfAssets } from "./noise";
 
 const HIPS = "mixamorigHips";
 const SOLES = { L: "Left", R: "Right" } as const;
@@ -32,6 +55,7 @@ export interface ActSpec {
   to?: number;
   rate?: number;
   speed?: number;
+  quiet?: boolean;
 }
 
 export type Place = [number, number] | [number, number, number];
@@ -52,6 +76,7 @@ export interface PerformOptions {
   blend?: BlendMode;
   turn?: number;
   seed?: number;
+  quiet?: boolean;
 }
 
 export interface ActFacts {
@@ -74,17 +99,287 @@ const LOOP_TURN = 15;
 const LOOP_RISE = 0.1;
 const UP = new THREE.Vector3(0, 1, 0);
 
-const people = new Map<string, Promise<THREE.Object3D>>();
-export async function castPerson(url: string, look: PersonLook = {}): Promise<Performer> {
-  const key = `${url}|${JSON.stringify(look)}`;
-  if (!people.has(key)) {
-    const pending = loadPerson(url, look).catch((e) => {
-      if (people.get(key) === pending) people.delete(key);
-      throw e;
-    });
-    people.set(key, pending);
+function canonicalValue(val: unknown): unknown {
+  if (val === undefined) return undefined;
+  if (val === null || typeof val !== "object") return val;
+  if (val instanceof THREE.Color) return `#${val.getHexString()}`;
+  if (Array.isArray(val)) return val.map(canonicalValue);
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+    const v = canonicalValue((val as Record<string, unknown>)[k]);
+    if (v !== undefined) out[k] = v;
   }
-  return clone(await people.get(key)!);
+  return out;
+}
+
+function canonicalLookKey(look: PersonLook): string {
+  const normalized: Record<string, unknown> = {
+    mannequin: Boolean(look.mannequin),
+    leanFace: look.leanFace !== false,
+    eagerMorphs: Boolean(look.eagerMorphs),
+    faceGloss: Boolean(look.faceGloss),
+    dedupTextures: look.dedupTextures !== false,
+  };
+  if (look.mannequinColor !== undefined) normalized.mannequinColor = canonicalValue(look.mannequinColor);
+  if (look.hair !== undefined) normalized.hair = canonicalValue(look.hair);
+  if (look.dye !== undefined && Object.keys(look.dye).length > 0) normalized.dye = canonicalValue(look.dye);
+  if (look.cutoutMode !== undefined) normalized.cutoutMode = look.cutoutMode;
+  if (look.realism !== undefined && look.realism !== true) normalized.realism = canonicalValue(look.realism);
+  if (look.maxTextureSize !== undefined) normalized.maxTextureSize = look.maxTextureSize;
+  return JSON.stringify(canonicalValue(normalized));
+}
+
+function cloneMaterialsForVariant(root: THREE.Object3D, isolateTextures: boolean): void {
+  const cloned = new Map<THREE.Material, THREE.Material>();
+  const clonedTextures = new Map<THREE.Texture, THREE.Texture>();
+  const mapMat = (m: THREE.Material): THREE.Material => {
+    let next = cloned.get(m);
+    if (!next) {
+      next = m.clone();
+      stripSharedUserData(next);
+      if (isolateTextures) {
+        const rec = next as unknown as Record<string, unknown>;
+        for (const [slot, val] of Object.entries(rec)) {
+          if (
+            val instanceof THREE.Texture &&
+            !(val instanceof THREE.DataTexture) &&
+            !(val instanceof THREE.CompressedTexture) &&
+            !(val as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture
+          ) {
+            let texCopy = clonedTextures.get(val);
+            if (!texCopy) {
+              texCopy = val.clone();
+              stripSharedUserData(texCopy);
+              clonedTextures.set(val, texCopy);
+            }
+            rec[slot] = texCopy;
+          }
+        }
+      }
+      cloned.set(m, next);
+    }
+    return next;
+  };
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+  });
+}
+
+interface CachedPersonEntry {
+  promise: Promise<THREE.Object3D>;
+  scene?: THREE.Object3D;
+  evicted?: boolean;
+  waiters: number;
+  evictedGroup?: SharedCloneOwnership;
+  evictedSentinel?: THREE.Object3D;
+}
+
+const basePeople = new Map<string, CachedPersonEntry>();
+const people = new Map<string, CachedPersonEntry>();
+const activeEvictedScenes = new Set<THREE.Object3D>();
+
+function collectRemainingResolvedScenes(): THREE.Object3D[] {
+  const scenes: THREE.Object3D[] = [];
+  for (const entry of basePeople.values()) {
+    if (entry.scene) scenes.push(entry.scene);
+  }
+  for (const entry of people.values()) {
+    if (entry.scene) scenes.push(entry.scene);
+  }
+  for (const scene of activeEvictedScenes) {
+    scenes.push(scene);
+  }
+  return scenes;
+}
+
+function attachEvictedPersonOwnership(
+  entry: CachedPersonEntry,
+  scene: THREE.Object3D,
+  baseGroup?: SharedCloneOwnership,
+): void {
+  if (entry.evictedGroup) return;
+  markSharedCacheAssets(scene);
+  activeEvictedScenes.add(scene);
+  const sentinel = new THREE.Object3D();
+  entry.evictedSentinel = sentinel;
+  const baseHolder = baseGroup ? new THREE.Object3D() : undefined;
+  if (baseGroup && baseHolder) {
+    joinCloneOwnership(baseGroup, baseHolder);
+  }
+  entry.evictedGroup = attachCloneOwnership(sentinel, () => {
+    activeEvictedScenes.delete(scene);
+    disposeCachedPersonScenes([scene], collectRemainingResolvedScenes());
+    if (baseHolder) releaseCloneOwnership(baseHolder);
+  });
+}
+
+function releaseEntryWaiter(entry: CachedPersonEntry): void {
+  entry.waiters--;
+  if (entry.waiters === 0 && entry.evictedSentinel) {
+    const sentinel = entry.evictedSentinel;
+    entry.evictedSentinel = undefined;
+    releaseCloneOwnership(sentinel);
+  }
+}
+
+function disposeEvictedPersonEntries(evicted: readonly CachedPersonEntry[]): void {
+  const resolved: THREE.Object3D[] = [];
+  for (const entry of evicted) {
+    if (!entry.scene) continue;
+    if (entry.waiters > 0) {
+      attachEvictedPersonOwnership(entry, entry.scene);
+    } else {
+      resolved.push(entry.scene);
+    }
+  }
+  if (resolved.length > 0) {
+    disposeCachedPersonScenes(resolved, collectRemainingResolvedScenes());
+  }
+}
+
+function getOrCreateBaseEntry(url: string): CachedPersonEntry {
+  let entry = basePeople.get(url);
+  if (!entry) {
+    const nextEntry: CachedPersonEntry = {
+      promise: null as unknown as Promise<THREE.Object3D>,
+      waiters: 0,
+    };
+    nextEntry.promise = loadRawPersonScene(url)
+      .then((scene) => {
+        if (!nextEntry.evicted) {
+          dedupPersonTextures(scene, `${url}|full`);
+          markSharedCacheAssets(scene);
+          nextEntry.scene = scene;
+        } else if (nextEntry.waiters <= 0) {
+          disposeCachedPersonScenes([scene], collectRemainingResolvedScenes());
+        } else {
+          attachEvictedPersonOwnership(nextEntry, scene);
+        }
+        return scene;
+      })
+      .catch((e) => {
+        if (basePeople.get(url) === nextEntry) basePeople.delete(url);
+        throw e;
+      });
+    basePeople.set(url, nextEntry);
+    entry = nextEntry;
+  }
+  return entry;
+}
+
+export async function castPerson(url: string, look: PersonLook = {}): Promise<Performer> {
+  const key = `${url}|${canonicalLookKey(look)}`;
+  let entry = people.get(key);
+  if (!entry) {
+    const mannequin = Boolean(look.mannequin);
+    const capped = look.maxTextureSize !== undefined;
+    const directRaw = (mannequin || capped) && !basePeople.has(url);
+    const nextEntry: CachedPersonEntry = {
+      promise: null as unknown as Promise<THREE.Object3D>,
+      waiters: 0,
+    };
+    const baseEntry = directRaw ? undefined : getOrCreateBaseEntry(url);
+    if (baseEntry) baseEntry.waiters++;
+    nextEntry.promise = (async () => {
+      let loaded: THREE.Object3D | undefined;
+      let variant: THREE.Object3D | undefined;
+      try {
+        loaded = await (baseEntry ? baseEntry.promise : loadRawPersonScene(url));
+        variant = directRaw ? loaded : clone(loaded);
+        if (!directRaw) dedupActorSkeletons(variant);
+        if (!directRaw) cloneMaterialsForVariant(variant, capped);
+        const dedup = look.dedupTextures !== false;
+        const bucketKey = mannequin
+          ? `${url}|mannequin|${look.maxTextureSize ?? "full"}`
+          : `${url}|${look.maxTextureSize ?? "full"}`;
+        if (dedup && capped && !mannequin && !nextEntry.evicted) {
+          dedupPersonTextures(variant, bucketKey, undefined, { readOnly: true });
+        }
+        dressPerson(variant, look);
+        if (!nextEntry.evicted) {
+          if (dedup && (capped || mannequin)) {
+            dedupPersonTextures(variant, bucketKey, undefined, { visibleOnly: mannequin });
+          }
+          markSharedCacheAssets(variant);
+          nextEntry.scene = variant;
+        } else if (nextEntry.waiters <= 0) {
+          const keep = collectRemainingResolvedScenes();
+          if (!directRaw && loaded) keep.push(loaded);
+          disposeCachedPersonScenes([variant], keep);
+        } else {
+          attachEvictedPersonOwnership(nextEntry, variant, baseEntry?.evictedGroup);
+        }
+        return variant;
+      } catch (e) {
+        if (variant) {
+          const keep = collectRemainingResolvedScenes();
+          if (!directRaw && loaded) keep.push(loaded);
+          disposeCachedPersonScenes([variant], keep);
+        }
+        if (people.get(key) === nextEntry) people.delete(key);
+        throw e;
+      } finally {
+        if (baseEntry) releaseEntryWaiter(baseEntry);
+      }
+    })();
+    people.set(key, nextEntry);
+    entry = nextEntry;
+  }
+  entry.waiters++;
+  let actor: Performer | undefined;
+  try {
+    const variant = await entry.promise;
+    actor = clone(variant);
+    dedupActorSkeletons(actor);
+    cloneRealisticEyes(variant, actor, { cloneMaterials: true });
+    if (entry.evictedGroup) joinCloneOwnership(entry.evictedGroup, actor);
+    return actor;
+  } catch (err) {
+    if (actor) disposePersonClone(actor);
+    throw err;
+  } finally {
+    releaseEntryWaiter(entry);
+  }
+}
+
+export function releasePeople(url?: string): void {
+  const evicted: CachedPersonEntry[] = [];
+  if (url === undefined) {
+    for (const entry of basePeople.values()) {
+      entry.evicted = true;
+      evicted.push(entry);
+    }
+    for (const entry of people.values()) {
+      entry.evicted = true;
+      evicted.push(entry);
+    }
+    basePeople.clear();
+    people.clear();
+    clearSharedPersonTextures();
+    releaseGltfAssets();
+  } else {
+    const baseEntry = basePeople.get(url);
+    if (baseEntry) {
+      baseEntry.evicted = true;
+      evicted.push(baseEntry);
+      basePeople.delete(url);
+    }
+    const prefix = `${url}|`;
+    for (const [key, entry] of people.entries()) {
+      if (key.startsWith(prefix)) {
+        entry.evicted = true;
+        evicted.push(entry);
+        people.delete(key);
+      }
+    }
+    clearSharedPersonTextures(url);
+    evictGltfAsset(url);
+  }
+
+  if (evicted.length > 0) {
+    disposeEvictedPersonEntries(evicted);
+  }
 }
 
 const libraries = new Map<string, Promise<MotionLibrary>>();
@@ -98,6 +393,10 @@ export const motionLibrary = (url: string) => {
   }
   return libraries.get(url)!;
 };
+
+export function releaseMotionLibraries(): void {
+  libraries.clear();
+}
 
 const smooth = (edge: number, x: number) =>
   edge <= 0 ? 1 : THREE.MathUtils.smoothstep(x, 0, edge);
@@ -320,7 +619,7 @@ export function perform(
   cues: Cue[],
   options: PerformOptions = {},
 ) {
-  const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0 } = options;
+  const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0, quiet = false } = options;
   if (!Number.isFinite(fade) || fade < 0)
     throw new Error(`perform: fade must be a non-negative finite number, got ${fade}`);
   if (!cues.length) throw new Error("perform needs at least one cue");
@@ -344,6 +643,21 @@ export function perform(
       );
   }
   const sorted = [...cues].sort((a, b) => a.t - b.t);
+  const placeOf = (at: Place) =>
+    at.length === 3
+      ? new THREE.Vector3(...at)
+      : new THREE.Vector3(at[0], groundAt?.(at[0], at[1]) ?? 0, at[1]);
+  const movingActs = new Set<string>();
+  for (let i = 0; i < sorted.length; i++) {
+    const cur = sorted[i]!;
+    const next = sorted[i + 1];
+    if (cur.hide || !next || next.hide) continue;
+    const fromP = placeOf(cur.at);
+    const toP = placeOf(next.at);
+    if (Math.hypot(toP.x - fromP.x, toP.z - fromP.z) >= 0.01) {
+      movingActs.add(cur.act);
+    }
+  }
 
   person.updateMatrixWorld(true);
   const hips = person.getObjectByName(HIPS);
@@ -377,6 +691,8 @@ export function perform(
     centerStart(clip, personFromParent, toPerson);
     const gap = loopGap(clip, toPerson);
     if (
+      !quiet &&
+      !spec.quiet &&
       !spec.once &&
       clip.duration >= 0.1 &&
       (gap.degrees >= LOOP_TURN || Math.abs(gap.rise) >= LOOP_RISE)
@@ -389,9 +705,22 @@ export function perform(
     carries[name] = spec.once ? takeOutCarry(clip, toPerson) : NO_CARRY;
     const horiz = Math.hypot(travel.x, travel.z);
     const measuredSpeed = clip.duration > 0 ? horiz / clip.duration : 0;
+    const autoFootSpeed =
+      spec.speed === undefined &&
+      !spec.once &&
+      measuredSpeed < TRAVELS &&
+      clip.duration > 0 &&
+      movingActs.has(name)
+        ? measureInPlaceLocomotionPace(person, clip)
+        : 0;
     facts[name] = {
       duration: clip.duration,
-      speed: spec.speed !== undefined ? spec.speed * (spec.rate ?? 1) : measuredSpeed,
+      speed:
+        spec.speed !== undefined
+          ? spec.speed * (spec.rate ?? 1)
+          : autoFootSpeed > 0
+            ? autoFootSpeed
+            : measuredSpeed,
       heading: measuredSpeed >= TRAVELS ? Math.atan2(travel.x, travel.z) : 0,
       once: Boolean(spec.once),
       turned: twists[name].yaws.at(-1)!,
@@ -399,6 +728,7 @@ export function perform(
     };
     const samplers: TrackSampler[] = [];
     const extraTracks: THREE.KeyframeTrack[] = [];
+    let needsMorphHydration = false;
     for (const track of clip.tracks) {
       if (!track.times.length) continue;
       const parsed = THREE.PropertyBinding.parseTrackName(track.name);
@@ -425,7 +755,36 @@ export function perform(
           continue;
         }
       }
+      if (parsed.propertyName === "morphTargetInfluences") {
+        needsMorphHydration = true;
+      }
       extraTracks.push(track);
+    }
+    if (needsMorphHydration) {
+      ensureFaceMorphs(person);
+      for (let tIdx = 0; tIdx < extraTracks.length; tIdx++) {
+        const tr = extraTracks[tIdx]!;
+        const parsed = THREE.PropertyBinding.parseTrackName(tr.name);
+        if (parsed.propertyName !== "morphTargetInfluences" || !parsed.nodeName) continue;
+        const target = THREE.PropertyBinding.findNode(person, parsed.nodeName) as
+          | THREE.Mesh
+          | undefined;
+        const hasMorphs = Boolean(target && target.morphTargetInfluences?.length);
+        if (!hasMorphs) {
+          const splitName = `${parsed.nodeName}__morph`;
+          const splitNode = THREE.PropertyBinding.findNode(person, splitName) as
+            | THREE.Mesh
+            | undefined;
+          if (splitNode && splitNode.morphTargetInfluences?.length) {
+            const remapped = tr.clone();
+            const prefix = `${parsed.nodeName}.`;
+            remapped.name = tr.name.startsWith(prefix)
+              ? `${splitName}.${tr.name.slice(prefix.length)}`
+              : tr.name.replace(parsed.nodeName, splitName);
+            extraTracks[tIdx] = remapped;
+          }
+        }
+      }
     }
     actSamplers.set(name, samplers);
     if (extraTracks.length > 0)
@@ -434,19 +793,24 @@ export function perform(
   const restPose = capturePose(animatedBones);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
-  if (extraMixer) {
-    for (const [name, extraClip] of extraClips) {
-      const action = extraMixer.clipAction(extraClip);
-      action.play();
-      action.weight = 0;
-      extraActions.set(name, action);
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    extraMixer?.stopAllAction();
+    extraMixer?.uncacheRoot(person);
+    extraActions.clear();
+  };
+  try {
+    if (extraMixer) {
+      for (const [name, extraClip] of extraClips) {
+        const action = extraMixer.clipAction(extraClip);
+        action.play();
+        action.weight = 0;
+        extraActions.set(name, action);
+      }
     }
-  }
 
-  const placeOf = (at: Place) =>
-    at.length === 3
-      ? new THREE.Vector3(...at)
-      : new THREE.Vector3(at[0], groundAt?.(at[0], at[1]) ?? 0, at[1]);
   type Leg = {
     cue: Cue;
     from: THREE.Vector3;
@@ -508,7 +872,7 @@ export function perform(
   const fix = (n: number) => n.toFixed(2);
   const warnings = legs.flatMap((leg, i) => {
     const { cue, length, end, played, yaw: facing } = leg;
-    if (cue.hide) return [];
+    if (cue.hide || quiet || acts[cue.act]?.quiet) return [];
     const { speed: pace, once, carried, turned: clipTurn } = facts[cue.act]!;
     const prev = i ? legs[i - 1] : undefined;
     const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
@@ -558,14 +922,14 @@ export function perform(
     ];
   });
 
-  const phase = seed ? (seed * 0.618034) % 1 : 0;
+  const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const clipTime = (leg: Leg, t: number, u: number) => {
     const fact = facts[leg.cue.act]!;
     if (fact.duration <= 0) return 0;
-    if (fact.once) return Math.min(t - leg.cue.t, fact.duration - 1e-4);
+    if (fact.once) return THREE.MathUtils.clamp(t - leg.cue.t, 0, Math.max(0, fact.duration - 1e-4));
     if (leg.length > 0 && fact.speed > 0)
-      return ((leg.walked + leg.length * u) / fact.speed) % fact.duration;
-    return (t - leg.loopOrigin + phase * fact.duration) % fact.duration;
+      return THREE.MathUtils.euclideanModulo((leg.walked + leg.length * u) / fact.speed, fact.duration);
+    return THREE.MathUtils.euclideanModulo(t - leg.loopOrigin + phase * fact.duration, fact.duration);
   };
   const progress = (leg: Leg, t: number) =>
     leg.end > leg.cue.t ? THREE.MathUtils.clamp((t - leg.cue.t) / (leg.end - leg.cue.t), 0, 1) : 1;
@@ -605,7 +969,7 @@ export function perform(
   const evaluateLegPose = (legIndex: number, t: number, out: RigPose) => {
     const leg = legs[legIndex]!;
     const boundary = boundaries[legIndex];
-    const into = t - leg.cue.t;
+    const into = Math.max(0, t - leg.cue.t);
     if (boundary && into < leg.fade) {
       sampleRawLegPose(leg, t, targetNowPose);
       blendRigPose(
@@ -651,7 +1015,16 @@ export function perform(
   for (let i = 1; i < legs.length; i++) {
     const prev = legs[i - 1]!;
     const next = legs[i]!;
-    if (prev.cue.hide || next.cue.hide || prev.cue.act === next.cue.act || next.fade <= 0) continue;
+    if (
+      quiet ||
+      acts[prev.cue.act]?.quiet ||
+      acts[next.cue.act]?.quiet ||
+      prev.cue.hide ||
+      next.cue.hide ||
+      prev.cue.act === next.cue.act ||
+      next.fade <= 0
+    )
+      continue;
     if (boundaries[i]) applyPose(animatedBones, boundaries[i]!.outgoing.pose);
     else {
       sampleRawLegPose(prev, next.cue.t, targetNowPose);
@@ -671,7 +1044,9 @@ export function perform(
   }
 
   const here = new THREE.Vector3();
+  let lastT = sorted[0]!.t;
   const at = (t: number) => {
+    lastT = t;
     const i = Math.max(
       0,
       legs.findLastIndex((l) => l.cue.t <= t),
@@ -681,7 +1056,7 @@ export function perform(
     const revealed = Boolean(before?.cue.hide);
     person.visible = !leg.cue.hide;
     const u = progress(leg, t);
-    const into = t - leg.cue.t;
+    const into = Math.max(0, t - leg.cue.t);
     const facing =
       before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
 
@@ -718,7 +1093,7 @@ export function perform(
       }
     }
 
-    if (extraMixer) {
+    if (extraMixer && !disposed) {
       for (const action of extraActions.values()) action.weight = 0;
       const extraNow = extraActions.get(leg.cue.act);
       if (extraNow) {
@@ -741,26 +1116,30 @@ export function perform(
     person.soleNow = (side, out) => out.setFromMatrixPosition(toes[side]!.matrixWorld);
 
   const footfalls = (from: number, to: number): Footfall[] => {
+    const prevT = lastT;
     const frames = Math.max(0, Math.ceil((to - from) * FOOTFALL_HZ));
     const sole = new THREE.Vector3();
     const seen = (["L", "R"] as const).flatMap((foot) => (toes[foot] ? [foot] : []));
     const samples = seen.map(
       () => [] as { t: number; up: number; at: Footfall["at"]; shown: boolean }[],
     );
-    for (let i = 0; i <= frames; i++) {
-      const t = from + i / FOOTFALL_HZ;
-      at(t);
-      seen.forEach((foot, n) => {
-        sole.setFromMatrixPosition(toes[foot]!.matrixWorld);
-        samples[n]!.push({
-          t,
-          up: sole.y - person.position.y,
-          at: [sole.x, sole.y, sole.z],
-          shown: person.visible,
+    try {
+      for (let i = 0; i <= frames; i++) {
+        const t = from + i / FOOTFALL_HZ;
+        at(t);
+        seen.forEach((foot, n) => {
+          sole.setFromMatrixPosition(toes[foot]!.matrixWorld);
+          samples[n]!.push({
+            t,
+            up: sole.y - person.position.y,
+            at: [sole.x, sole.y, sole.z],
+            shown: person.visible,
+          });
         });
-      });
+      }
+    } finally {
+      at(prevT);
     }
-    at(from);
     return seen
       .flatMap((foot, n) => {
         const visible = samples[n]!.filter((sample) => sample.shown);
@@ -783,8 +1162,19 @@ export function perform(
       .sort((a, b) => a.t - b.t);
   };
 
-  at(sorted[0]!.t);
-  return { person, facts, warnings: [...actWarnings, ...warnings, ...seamWarnings], at, footfalls };
+    at(sorted[0]!.t);
+    return {
+      person,
+      facts,
+      warnings: quiet ? [] : [...actWarnings, ...warnings, ...seamWarnings],
+      at,
+      footfalls,
+      dispose,
+    };
+  } catch (err) {
+    dispose();
+    throw err;
+  }
 }
 
 export function hold(
@@ -797,7 +1187,8 @@ export function hold(
   const hand = person.getObjectByName(boneName);
   if (!hand) throw new Error(`${person.name || "person"} has no bone ${boneName}`);
   person.updateMatrixWorld(true);
-  const scale = hand.getWorldScale(new THREE.Vector3()).x;
+  const rawScale = hand.getWorldScale(new THREE.Vector3()).x;
+  const scale = Math.abs(rawScale) > 1e-6 ? rawScale : 1;
   prop.scale.divideScalar(scale);
   prop.position.set(...position).divideScalar(scale);
   prop.rotation.set(...rotation);

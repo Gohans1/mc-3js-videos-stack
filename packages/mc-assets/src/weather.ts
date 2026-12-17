@@ -230,7 +230,7 @@ export async function createMinecraftWeather(
     minY ??= env.minY;
   }
   const world: SplashWorld = { ...opts, precipitation, minY };
-  const [rainMap, snowMap] = await Promise.all(
+  const mapResults = await Promise.allSettled(
     ["environment/rain", "environment/snow"].map(async (name) => {
       const t = await texture(sources, name, { renderer: bmr });
       Object.assign(t, {
@@ -243,6 +243,16 @@ export async function createMinecraftWeather(
       return t;
     }),
   );
+  const failedMap = mapResults.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failedMap) {
+    for (const r of mapResults) {
+      if (r.status === "fulfilled") r.value.dispose();
+    }
+    throw failedMap.reason;
+  }
+  const [rainMap, snowMap] = mapResults.map(
+    (r) => (r as PromiseFulfilledResult<THREE.Texture>).value,
+  ) as [THREE.Texture, THREE.Texture];
 
   const capacity = (2 * radius + 1) ** 2;
   const index: number[] = [];

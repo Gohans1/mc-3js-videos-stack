@@ -25,8 +25,8 @@ const cancelSourceRelease = () => {
     releaseTimer = null;
   }
 };
-const releaseSources = () => {
-  releaseTimer = null;
+export const releaseSources = () => {
+  cancelSourceRelease();
   if (activeClipLoads > 0 || inFlightSources > 0) return;
   releaseRequested = false;
   gltfs.clear();
@@ -52,6 +52,14 @@ const endClipLoad = () => {
     scheduleSourceRelease();
   }
 };
+export async function withClipSources<T>(fn: () => Promise<T>): Promise<T> {
+  beginClipLoad();
+  try {
+    return await fn();
+  } finally {
+    endClipLoad();
+  }
+}
 const cachedLoad = (cache, key, load) => {
   if (!cache.has(key)) {
     inFlightSources++;
@@ -82,14 +90,41 @@ export async function clipNames(lib) {
   return (await gltfOf(lib)).animations.map((a) => a.name);
 }
 
-export async function loadSource(ref, files = clipFiles(ref)) {
+export async function loadSource(ref, filesOrOptions?, maybeOptions?) {
+  const isOptsObj =
+    filesOrOptions !== undefined &&
+    filesOrOptions !== null &&
+    typeof filesOrOptions === "object" &&
+    typeof filesOrOptions.then !== "function" &&
+    !Array.isArray(filesOrOptions);
+  const options = isOptsObj ? filesOrOptions : maybeOptions;
+  const keepMeshes = Boolean(options?.keepMeshes);
+  const files = isOptsObj || filesOrOptions === undefined ? clipFiles(ref) : filesOrOptions;
   const [lib, name] = ref.split(/\/(.*)/s);
-  if (lib === "mixamo") return fbxSource(ref, fbxOf(fbxUrl(name), (await files)[0]));
+  if (lib === "mixamo") {
+    const root = fbxOf(fbxUrl(name), (await files)[0], !keepMeshes);
+    try {
+      return fbxSource(ref, root);
+    } catch (err) {
+      if (keepMeshes) stripMotionLibraryMeshes(root);
+      throw err;
+    }
+  }
   const L = GLTF_LIBS[lib];
   if (!L)
     throw new Error(
       `mocap clip ${ref}: no library "${lib}" (mixamo, ${Object.keys(GLTF_LIBS).join(", ")})`,
     );
+  if (keepMeshes) {
+    const rawFiles = await files;
+    const gl = await parseGltf(L.file, rawFiles, false);
+    const clip = gl.animations.find((a) => a.name === name);
+    if (!clip) {
+      stripMotionLibraryMeshes(gl.scene);
+      throw new Error(`mocap clip ${ref}: not in ${L.file}`);
+    }
+    return { root: gl.scene, names: L.names, clip };
+  }
   const gl = await gltfOf(lib);
   const clip = gl.animations.find((a) => a.name === name);
   if (!clip) throw new Error(`mocap clip ${ref}: not in ${L.file}`);
@@ -232,15 +267,95 @@ export function prefetchClips(refs) {
     }
   })();
 }
-const fbxOf = (url, bytes) => {
+const closeBitmapSource = (source) => {
+  const data = source?.data;
+  if (data && typeof data.close === "function") {
+    try {
+      data.close();
+    } catch {}
+  }
+};
+const stripMotionLibraryMeshes = (root) => {
+  if (!root) return;
+  const meshes = [];
+  root.traverse((obj) => {
+    if (obj.isMesh) meshes.push(obj);
+  });
+  const disposedGeos = new Set();
+  const disposedMats = new Set();
+  const disposedTexs = new Set();
+  const disposedSkels = new Set();
+  const closedSources = new Set();
+  for (const mesh of meshes) {
+    if (mesh.children.length > 0 && mesh.parent) {
+      const placeholder = new THREE.Object3D();
+      placeholder.name = mesh.name;
+      placeholder.position.copy(mesh.position);
+      placeholder.quaternion.copy(mesh.quaternion);
+      placeholder.scale.copy(mesh.scale);
+      for (const child of mesh.children.slice()) placeholder.add(child);
+      mesh.parent.add(placeholder);
+    }
+    mesh.removeFromParent();
+    if (mesh.isSkinnedMesh && mesh.skeleton && !disposedSkels.has(mesh.skeleton)) {
+      disposedSkels.add(mesh.skeleton);
+      mesh.skeleton.dispose();
+    }
+    if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+      disposedGeos.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (!mat || disposedMats.has(mat)) continue;
+      disposedMats.add(mat);
+      for (const val of Object.values(mat)) {
+        if (val?.isTexture && !disposedTexs.has(val)) {
+          disposedTexs.add(val);
+          if (val.source && !closedSources.has(val.source)) {
+            closeBitmapSource(val.source);
+            closedSources.add(val.source);
+          }
+          val.dispose();
+        }
+      }
+      mat.dispose();
+    }
+  }
+};
+const SKELETON_FBX_IMAGE_RE = /\.(?:png|jpe?g|webp|bmp|gif|tga|tif|tiff)$/i;
+const createSkeletonFbxLoader = () => {
+  const manager = new THREE.LoadingManager();
+  const revoked = new Set();
+  const noopLoader = {
+    path: "",
+    setPath(path) {
+      this.path = path ?? "";
+      return this;
+    },
+    load(url) {
+      if (typeof url === "string" && url.startsWith("blob:") && !revoked.has(url)) {
+        revoked.add(url);
+        URL.revokeObjectURL(url);
+      }
+      return new THREE.Texture();
+    },
+  };
+  manager.addHandler(SKELETON_FBX_IMAGE_RE, noopLoader);
+  return new FBXLoader(manager);
+};
+const fbxOf = (url, bytes, stripMeshes = true) => {
   try {
-    return new FBXLoader().parse(bytes, THREE.LoaderUtils.extractUrlBase(url));
+    const loader = stripMeshes ? createSkeletonFbxLoader() : new FBXLoader();
+    const root = loader.parse(bytes, THREE.LoaderUtils.extractUrlBase(url));
+    if (stripMeshes) stripMotionLibraryMeshes(root);
+    return root;
   } catch (e) {
     THREE.DefaultLoadingManager.itemError(url);
     throw e;
   }
 };
-const parseGltf = async (file, [main, ...buffers]) => {
+const parseGltf = async (file, [main, ...buffers], stripMeshes = true) => {
   const dir = THREE.LoaderUtils.extractUrlBase(file),
     blobs = new Map();
   if (buffers.length) {
@@ -250,7 +365,9 @@ const parseGltf = async (file, [main, ...buffers]) => {
   }
   const manager = new THREE.LoadingManager().setURLModifier((u) => blobs.get(u) ?? u);
   try {
-    return await new GLTFLoader(manager).parseAsync(main, dir);
+    const gl = await new GLTFLoader(manager).parseAsync(main, dir);
+    if (stripMeshes) stripMotionLibraryMeshes(gl.scene);
+    return gl;
   } catch (e) {
     THREE.DefaultLoadingManager.itemError(file);
     throw e;
@@ -270,10 +387,14 @@ export async function loadClip(ref, player, fps = 60) {
 function bakeKept({ root, names, clip }, player, fps) {
   const rt = retargeter(skeletonSource(root, names), player);
   const mixer = new THREE.AnimationMixer(root);
-  mixer.clipAction(clip).play();
-  const bake = bakeClip(rt, (t) => mixer.setTime(t), clip.duration, fps);
-  mixer.stopAllAction();
-  mixer.uncacheRoot(root);
+  let bake;
+  try {
+    mixer.clipAction(clip).play();
+    bake = bakeClip(rt, (t) => mixer.setTime(t), clip.duration, fps);
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(root);
+  }
   const last = structuredClone(bake.frames.at(-1));
   leaveAsBaked(player, last);
   const { x: x0, z: z0 } = bake.frames[0].root;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import { type ActSpec, type Cue, motionLibrary, type Place } from "./perform";
+import type { MotionLibrary } from "./person";
 
 export const DANCE_OUTRO_CLIPS = {
   relief: {
@@ -107,8 +108,15 @@ export async function danceOutroActs(
     motionLibrary(urls.relief),
     motionLibrary(urls.dance),
   ]);
+  return danceOutroActsFrom({ relief, dance });
+}
+
+export function danceOutroActsFrom(libraries: {
+  relief: MotionLibrary;
+  dance: MotionLibrary;
+}): Record<"outroRelief" | "outroDance", ActSpec> {
   return {
-    outroRelief: { motion: relief, once: true, from: RELIEF_STARTS_AT, rate: RELIEF_RATE },
-    outroDance: { motion: dance },
+    outroRelief: { motion: libraries.relief, once: true, from: RELIEF_STARTS_AT, rate: RELIEF_RATE },
+    outroDance: { motion: libraries.dance },
   };
 }

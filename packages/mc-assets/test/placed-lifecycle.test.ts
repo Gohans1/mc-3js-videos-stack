@@ -170,3 +170,37 @@ test("discarding a mob that finished loading after removal releases it without a
     attached: [],
   });
 });
+
+test("placed.dispose() is idempotent, frees built resources, and disposes late in-flight sync results", async () => {
+  const scene = new THREE.Scene();
+  const edit = { placed: { log: logBlock("y") } as Record<string, ReturnType<typeof logBlock>> };
+  const initial = blockBuild();
+  const late = blockBuild();
+  createScene.mockResolvedValueOnce(initial);
+  const placed = await makePlaced(scene, [], edit);
+
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<typeof late>();
+  createScene.mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+
+  edit.placed = { log: logBlock("y"), late: logBlock("x", 1) };
+  const pendingSync = placed.sync();
+  await started.promise;
+
+  placed.dispose();
+  placed.dispose();
+  expect(initial.disposal).toEqual(["geometry", "material"]);
+  expect(placed.objectOf("log")).toBeNull();
+  expect(placed.root.parent).toBeNull();
+
+  pending.resolve(late);
+  await pendingSync;
+
+  expect(late.disposal).toEqual(["geometry", "material"]);
+  expect(placed.objectOf("late")).toBeNull();
+  expect(placed.root.children).toEqual([]);
+  expect(await placed.icon("block:minecraft:stone")).toBeNull();
+});

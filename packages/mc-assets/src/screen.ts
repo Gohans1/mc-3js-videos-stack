@@ -91,11 +91,24 @@ export function buildScreen(font, { at, keys, power, facing = "east", phosphor =
   glow.position.set(at[0] + 0.5 + 0.45 * dx, at[1] + 0.42, at[2] + 0.5 + 0.45 * dz);
   paint(screenLines(0), true);
 
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    glass.removeFromParent();
+    glow.removeFromParent();
+    glass.geometry.dispose();
+    glass.material.dispose();
+    tex.dispose();
+    glow.dispose?.();
+  };
+
   return {
     glass,
     glow,
     keystrokes,
     draw: (t) => {
+      if (disposed) return;
       const Sc = keys(),
         on = t >= Sc.on;
       glass.visible = on;
@@ -103,9 +116,11 @@ export function buildScreen(font, { at, keys, power, facing = "east", phosphor =
       if (on) paint(screenLines(t), Math.floor((t - Sc.on) * 1.9) % 2 === 0);
     },
     dim: (lv) => {
+      if (disposed) return;
       const k = smooth(lv / 0.3);
       glow.intensity *= k;
       glass.material.color.setScalar(1.7 * (0.04 + 0.96 * k));
     },
+    dispose,
   };
 }

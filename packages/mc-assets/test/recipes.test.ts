@@ -74,6 +74,7 @@ test("builds a seekable insert from local models and allows valid tag selections
     },
   };
   const texture = new Texture();
+  texture.userData = { cached: true };
   const renderer: ModelRendererApi = {
     parseBlockstate: async () => [],
     parseItemDefinition: async (_assets, id) => [id],

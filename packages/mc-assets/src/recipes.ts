@@ -1,8 +1,9 @@
 import type { AssetsInput } from "block-model-renderer";
-import { Group, type Mesh } from "three";
+import { Group } from "three";
 
 import {
   assetJson,
+  disposeModelGroups,
   itemModel,
   type ItemModelOptions,
   loadBmr,
@@ -226,22 +227,9 @@ export async function createRecipeInsert(
     return model;
   }
   function dispose() {
-    const geometries = new Set<Mesh["geometry"]>();
-    const materials = new Set<Exclude<Mesh["material"], unknown[]>>();
-    for (const model of owned) {
-      model.traverse((child) => {
-        const mesh = child as Mesh;
-        if (!mesh.isMesh) return;
-        geometries.add(mesh.geometry);
-        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
-          materials.add(material);
-      });
-      model.removeFromParent();
-    }
+    disposeModelGroups(owned);
     owned.length = 0;
     group.removeFromParent();
-    for (const geometry of geometries) geometry.dispose();
-    for (const material of materials) material.dispose();
   }
 
   try {

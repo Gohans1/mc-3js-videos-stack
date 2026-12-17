@@ -1,7 +1,11 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+
+import { createSkeletonFbxLoader, stripMotionLibraryMeshes } from "./person";
 
 const HIPS = "mixamorigHips";
+const HIPS_TRACK_RE = /(?:^|[:/_\s.-])(?:mixamorig)?(hips|pelvis)\.position$/i;
+const HIPS_BONE_RE = /(?:^|[:/_\s.-])(?:mixamorig)?(hips|pelvis)$/i;
+const HEAD_BONE_RE = /(?:^|[:/_\s.-])(?:mixamorig)?head$/i;
 const CM = 0.01;
 const DIAGONAL = Math.tan(THREE.MathUtils.degToRad(22.5));
 
@@ -33,10 +37,20 @@ const _hipsPos = new THREE.Vector3();
 const _headPos = new THREE.Vector3();
 const _personPos = new THREE.Vector3();
 
+function findBoneByPattern(root: THREE.Object3D, preferred: string, pattern: RegExp): THREE.Object3D | null {
+  const direct = root.getObjectByName(preferred);
+  if (direct) return direct;
+  let found: THREE.Object3D | null = null;
+  root.traverse((obj) => {
+    if (!found && pattern.test(obj.name)) found = obj;
+  });
+  return found;
+}
+
 export function rigPosture(
   person: THREE.Object3D,
   hips: THREE.Object3D,
-  head: THREE.Object3D | null = person.getObjectByName("mixamorigHead") ?? null,
+  head: THREE.Object3D | null = findBoneByPattern(person, "mixamorigHead", HEAD_BONE_RE),
 ): Posture {
   person.updateMatrixWorld(true);
   hips.getWorldPosition(_hipsPos);
@@ -51,20 +65,49 @@ export function rigPosture(
   return postureAt(hipsMetres, upright);
 }
 
-function uprightAt(rig: THREE.Object3D, clip: THREE.AnimationClip) {
-  const hips = rig.getObjectByName(HIPS);
-  const head = rig.getObjectByName("mixamorigHead");
-  if (!hips || !head) return () => undefined;
+function measureUprightBounds(
+  rig: THREE.Object3D,
+  clip: THREE.AnimationClip,
+  hipsName: string,
+  endTime: number,
+): [number | undefined, number | undefined] {
+  const hips = findBoneByPattern(rig, hipsName, HIPS_BONE_RE);
+  const head = findBoneByPattern(rig, "mixamorigHead", HEAD_BONE_RE);
+  if (!hips || !head) return [undefined, undefined];
+  const saved: { node: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 }[] = [];
+  rig.traverse((node) => {
+    saved.push({
+      node,
+      pos: node.position.clone(),
+      quat: node.quaternion.clone(),
+      scale: node.scale.clone(),
+    });
+  });
   const mixer = new THREE.AnimationMixer(rig);
-  mixer.clipAction(clip).play();
+  const action = mixer.clipAction(clip);
+  action.play();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
-  return (seconds: number) => {
+  const sample = (seconds: number): number | undefined => {
     mixer.setTime(seconds);
     rig.updateMatrixWorld(true);
     const spine = head.getWorldPosition(b).sub(hips.getWorldPosition(a));
-    return spine.y / spine.length();
+    const len = spine.length();
+    return len > 1e-6 ? spine.y / len : undefined;
   };
+  try {
+    return [sample(0), sample(endTime)];
+  } finally {
+    action.stop();
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rig);
+    for (const s of saved) {
+      s.node.position.copy(s.pos);
+      s.node.quaternion.copy(s.quat);
+      s.node.scale.copy(s.scale);
+    }
+    rig.updateMatrixWorld(true);
+  }
 }
 
 const yawOf = (q: THREE.Quaternion) => {
@@ -73,20 +116,15 @@ const yawOf = (q: THREE.Quaternion) => {
 };
 
 export function clipFacts(clip: THREE.AnimationClip, rig?: THREE.Object3D): ClipFacts {
-  const position = clip.tracks.find((t) => t.name === `${HIPS}.position`);
+  const position =
+    clip.tracks.find((t) => t.name === `${HIPS}.position`) ??
+    clip.tracks.find((t) => HIPS_TRACK_RE.test(t.name));
   if (!position) throw new Error(`${clip.name} has no ${HIPS}.position track`);
+  const hipsName = position.name.slice(0, -".position".length);
   const v = position.values;
   const last = v.length - 3;
-  const dx = (v[last]! - v[0]!) * CM;
-  const dz = (v[last + 2]! - v[2]!) * CM;
-  const speed = clip.duration > 0 ? Math.hypot(dx, dz) / clip.duration : 0;
-  const along: Along | undefined =
-    Math.abs(dz) >= Math.abs(dx) * DIAGONAL ? (dz > 0 ? "forward" : "back") : undefined;
-  const side: Side | undefined =
-    Math.abs(dx) >= Math.abs(dz) * DIAGONAL ? (dx > 0 ? "left" : "right") : undefined;
-  const moves: ClipFacts["moves"] =
-    speed < 0.1 ? "in place" : along && side ? `${along} ${side}` : (along ?? side)!;
-  const pose = clip.duration < 0.1;
+  const restHipsY = Math.max(Math.abs(v[1]!), Math.abs(v[last + 1]!));
+  const unitScale = restHipsY > 10 ? CM : 1;
 
   const ends = (track: THREE.KeyframeTrack) => {
     const n = track.getValueSize();
@@ -96,10 +134,27 @@ export function clipFacts(clip: THREE.AnimationClip, rig?: THREE.Object3D): Clip
     ];
   };
   const turns = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
-  const hipsTurn = turns.find((t) => t.name === `${HIPS}.quaternion`);
+  const hipsTurn = turns.find((t) => t.name === `${hipsName}.quaternion`);
   const [hipsFrom, hipsTo] = hipsTurn
     ? ends(hipsTurn)
     : [new THREE.Quaternion(), new THREE.Quaternion()];
+
+  const rawDx = (v[last]! - v[0]!) * unitScale;
+  const rawDz = (v[last + 2]! - v[2]!) * unitScale;
+  const startYaw = yawOf(hipsFrom!);
+  const cosY = Math.cos(startYaw);
+  const sinY = Math.sin(startYaw);
+  const dz = rawDx * sinY + rawDz * cosY;
+  const dx = rawDx * cosY - rawDz * sinY;
+  const speed = clip.duration > 0 ? Math.hypot(dx, dz) / clip.duration : 0;
+  const along: Along | undefined =
+    Math.abs(dz) >= Math.abs(dx) * DIAGONAL ? (dz > 0 ? "forward" : "back") : undefined;
+  const side: Side | undefined =
+    Math.abs(dx) >= Math.abs(dz) * DIAGONAL ? (dx > 0 ? "left" : "right") : undefined;
+  const moves: ClipFacts["moves"] =
+    speed < 0.1 ? "in place" : along && side ? `${along} ${side}` : (along ?? side)!;
+  const pose = clip.duration < 0.1;
+
   const worst = Math.max(
     0,
     ...turns
@@ -109,17 +164,19 @@ export function clipFacts(clip: THREE.AnimationClip, rig?: THREE.Object3D): Clip
         return THREE.MathUtils.radToDeg(a!.angleTo(b!));
       }),
   );
-  const heightChange = Math.abs(v[last + 1]! - v[1]!) * CM;
+  const heightChange = Math.abs(v[last + 1]! - v[1]!) * unitScale;
   const turn = THREE.MathUtils.radToDeg(
     Math.atan2(
-      Math.sin(yawOf(hipsTo!) - yawOf(hipsFrom!)),
-      Math.cos(yawOf(hipsTo!) - yawOf(hipsFrom!)),
+      Math.sin(yawOf(hipsTo!) - startYaw),
+      Math.cos(yawOf(hipsTo!) - startYaw),
     ),
   );
 
-  const upright = rig ? uprightAt(rig, clip) : () => undefined;
-  const from = postureAt(v[1]! * CM, upright(0));
-  const to = postureAt(v[last + 1]! * CM, upright(Math.max(0, clip.duration - 1e-4)));
+  const [uprightStart, uprightEnd] = rig
+    ? measureUprightBounds(rig, clip, hipsName, Math.max(0, clip.duration - 1e-4))
+    : [undefined, undefined];
+  const from = postureAt(v[1]! * unitScale, uprightStart);
+  const to = postureAt(v[last + 1]! * unitScale, uprightEnd);
   return {
     seconds: +clip.duration.toFixed(2),
     moves,
@@ -133,10 +190,14 @@ export function clipFacts(clip: THREE.AnimationClip, rig?: THREE.Object3D): Clip
 }
 
 export const fbxClipFacts = (fbx: ArrayBuffer) => {
-  const rig = new FBXLoader().parse(fbx, "");
-  const clip = rig.animations[0];
-  if (!clip) throw new Error("the FBX holds no animation");
-  return clipFacts(clip, rig);
+  const rig = createSkeletonFbxLoader().parse(fbx, "");
+  try {
+    const clip = rig.animations[0];
+    if (!clip) throw new Error("the FBX holds no animation");
+    return clipFacts(clip, rig);
+  } finally {
+    stripMotionLibraryMeshes(rig);
+  }
 };
 
 export const factsLine = (f?: ClipFacts) =>

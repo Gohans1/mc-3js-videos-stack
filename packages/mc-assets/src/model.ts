@@ -25,6 +25,94 @@ export {
 
 const BLOCK_SCALE = 1 / 16;
 
+const MATERIAL_TEXTURE_SLOTS = [
+  "map",
+  "alphaMap",
+  "aoMap",
+  "bumpMap",
+  "clearcoatMap",
+  "clearcoatNormalMap",
+  "clearcoatRoughnessMap",
+  "displacementMap",
+  "emissiveMap",
+  "envMap",
+  "iridescenceMap",
+  "iridescenceThicknessMap",
+  "lightMap",
+  "metalnessMap",
+  "normalMap",
+  "roughnessMap",
+  "sheenColorMap",
+  "sheenRoughnessMap",
+  "specularColorMap",
+  "specularIntensityMap",
+  "thicknessMap",
+  "transmissionMap",
+] as const;
+
+function isUncachedTexture(val: unknown): val is THREE.Texture {
+  if (!val || typeof val !== "object") return false;
+  const tex = val as THREE.Texture & { isTexture?: boolean };
+  if (!(val instanceof THREE.Texture) && tex.isTexture !== true) return false;
+  return (
+    !tex.isRenderTargetTexture &&
+    tex.userData?.cached !== true &&
+    tex.userData?.shared !== true &&
+    tex.userData?.isPersistent !== true
+  );
+}
+
+function collectMaterialTextures(mat: THREE.Material, textures: Set<THREE.Texture>): void {
+  const rec = mat as unknown as Record<string, unknown>;
+  for (const slot of MATERIAL_TEXTURE_SLOTS) {
+    const val = rec[slot];
+    if (isUncachedTexture(val)) textures.add(val);
+  }
+  const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+  if (uniforms && typeof uniforms === "object") {
+    for (const uniform of Object.values(uniforms)) {
+      const val = uniform?.value;
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (isUncachedTexture(item)) textures.add(item);
+        }
+      } else if (isUncachedTexture(val)) {
+        textures.add(val);
+      }
+    }
+  }
+}
+
+export function disposeModelGroups(roots: Iterable<THREE.Object3D>): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  for (const root of roots) {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Object3D & {
+        geometry?: THREE.BufferGeometry;
+        material?: THREE.Material | THREE.Material[] | null;
+      };
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      if (mesh.material) {
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          if (!mat) continue;
+          materials.add(mat);
+          collectMaterialTextures(mat, textures);
+        }
+      }
+    });
+    root.removeFromParent();
+  }
+  for (const geo of geometries) geo.dispose?.();
+  for (const mat of materials) mat.dispose?.();
+  for (const tex of textures) tex.dispose?.();
+}
+
+export function disposeModelGroup(root: THREE.Object3D): void {
+  disposeModelGroups([root]);
+}
+
 export interface ModelRendererApi {
   parseBlockstate: (
     assets: AssetsInput,
@@ -138,10 +226,15 @@ export async function blockModel(
     display: opts.display ?? {},
     block: { id: blockId, properties },
   };
-  for (const part of parts) {
-    const resolved = await bmr.resolveModelData(sources, part);
-    const group = await bmr.loadModel(null, sources, resolved, loadArgs);
-    inner.add(group);
+  try {
+    for (const part of parts) {
+      const resolved = await bmr.resolveModelData(sources, part);
+      const group = await bmr.loadModel(null, sources, resolved, loadArgs);
+      inner.add(group);
+    }
+  } catch (err) {
+    disposeModelGroup(inner);
+    throw err;
   }
   applyShadows(inner, opts.shadows ?? true);
   return holder;
@@ -180,10 +273,15 @@ export async function itemModel(
   holder.name = holderName;
   const inner = new THREE.Group();
   inner.scale.setScalar(BLOCK_SCALE * size);
-  for (const part of parts) {
-    const resolved = await bmr.resolveModelData(sources, part);
-    const loaded = await bmr.loadModel(null, sources, resolved, loadArgs);
-    inner.add(loaded);
+  try {
+    for (const part of parts) {
+      const resolved = await bmr.resolveModelData(sources, part);
+      const loaded = await bmr.loadModel(null, sources, resolved, loadArgs);
+      inner.add(loaded);
+    }
+  } catch (err) {
+    disposeModelGroup(inner);
+    throw err;
   }
   applyShadows(inner, opts.shadows ?? true);
   holder.add(inner);

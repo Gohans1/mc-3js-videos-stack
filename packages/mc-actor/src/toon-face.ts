@@ -779,8 +779,13 @@ export function colorsFromSkin(ctx: CanvasRenderingContext2D): Partial<ToonStyle
   );
   iris.getHSL(hsl, THREE.SRGBColorSpace);
   const irisOut = new THREE.Color().setHSL(hsl.h, Math.min(0.62, hsl.s * 1.3), 0.32, THREE.SRGBColorSpace);
-  tones(ctx, 0.12).hair.getHSL(hsl);
-  const brow = new THREE.Color().setHSL(hsl.h - 0.01, Math.min(1, hsl.s + 0.1), Math.max(0.08, hsl.l - 0.12));
+  tones(ctx, 0.12).hair.getHSL(hsl, THREE.SRGBColorSpace);
+  const brow = new THREE.Color().setHSL(
+    hsl.h - 0.01,
+    Math.min(1, hsl.s + 0.1),
+    Math.max(0.08, hsl.l - 0.12),
+    THREE.SRGBColorSpace,
+  );
   const hex = (c: THREE.Color) => `#${c.getHexString(THREE.SRGBColorSpace)}`;
   return {
     iris: hex(irisOut),
@@ -792,7 +797,7 @@ export const REF_ALEX = { skin: { tones: { hair: "#ecaa18", skin: "#eacda0" } },
 
 export interface ToonWear {
   mesh: THREE.Mesh;
-  marks: THREE.Sprite;
+  readonly marks: THREE.Sprite | null;
   canvas: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
   style: ToonStyle;
@@ -830,73 +835,121 @@ export function wearToonFace(
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = S.size;
   const g = canvas.getContext("2d")!;
-  const halo = document.createElement("canvas");
-  halo.width = halo.height = S.size;
-  const hg = halo.getContext("2d")!;
-  const paint = (value: Face) => {
+  const { px, add, isVisible, onVisible } = player.faceFrame;
+  let halo: HTMLCanvasElement | null = null;
+  let hg: CanvasRenderingContext2D | null = null;
+  let haloTexture: THREE.CanvasTexture | null = null;
+  let haloMaterial: THREE.SpriteMaterial | null = null;
+  let marks: THREE.Sprite | null = null;
+  let mounted = false;
+  let hasMarks = false;
+  const ensureHalo = () => {
+    if (hg) return;
+    halo = document.createElement("canvas");
+    halo.width = halo.height = S.size;
+    hg = halo.getContext("2d")!;
+    haloTexture = new THREE.CanvasTexture(halo);
+    Object.assign(haloTexture, { colorSpace: THREE.SRGBColorSpace });
+    haloMaterial = new THREE.SpriteMaterial({
+      map: haloTexture,
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+    });
+    marks = new THREE.Sprite(haloMaterial);
+    marks.name = "toonMarks";
+    marks.scale.set(16 * px, 16 * px, 1);
+    if (mounted) add(marks, 0, 4, 0);
+  };
+  const paint = (value: Face, prevMarked: boolean) => {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, S.size, S.size);
     g.scale(S.size / 8, S.size / 8);
     drawToonFace(g, value, S);
-    hg.setTransform(1, 0, 0, 1, 0, 0);
-    hg.clearRect(0, 0, S.size, S.size);
-    hg.scale(S.size / 16, S.size / 16);
-    hg.translate(4, 4);
-    return drawToonMarks(hg, value, S);
+    const around = showMarks ? marksOf(value, S, "around") : [];
+    const nextMarked = around.length > 0;
+    if (nextMarked) {
+      ensureHalo();
+      hg!.setTransform(1, 0, 0, 1, 0, 0);
+      hg!.clearRect(0, 0, S.size, S.size);
+      hg!.scale(S.size / 16, S.size / 16);
+      hg!.translate(4, 4);
+      for (const [mark, k] of around) mark.draw(hg!, k, value, S);
+    } else if (prevMarked && hg) {
+      hg.setTransform(1, 0, 0, 1, 0, 0);
+      hg.clearRect(0, 0, S.size, S.size);
+    }
+    return nextMarked;
   };
-  const initiallyMarked = paint(current);
-  player.setFace("skin");
-  if (skin) player.paintSkinOverlay((ctx: CanvasRenderingContext2D) => prepareSkin(ctx, skin));
-  const texture = new THREE.CanvasTexture(canvas);
-  Object.assign(texture, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, premultiplyAlpha: true });
-  const material = new THREE.MeshStandardMaterial({
-    map: texture,
-    emissive: 0xffffff,
-    emissiveMap: texture,
-    emissiveIntensity: glow,
-    roughness: 0.9,
-    transparent: true,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -8,
-  });
-  const { px, add, isVisible, onVisible } = player.faceFrame;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8 * px, 8 * px), material);
-  mesh.name = "toonFace";
-  mesh.receiveShadow = true;
-  mesh.userData.landmarks = () => toonLandmarks(current, S);
-  add(mesh, 0, 4, 0.04);
-  const haloTexture = new THREE.CanvasTexture(halo);
-  Object.assign(haloTexture, { colorSpace: THREE.SRGBColorSpace, premultiplyAlpha: true });
-  const haloMaterial = new THREE.SpriteMaterial({
-    map: haloTexture,
-    transparent: true,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const marks = new THREE.Sprite(haloMaterial);
-  marks.name = "toonMarks";
-  marks.scale.set(16 * px, 16 * px, 1);
-  let hasMarks = initiallyMarked;
-  const syncVisibility = (headShown = isVisible?.() ?? true) => {
-    mesh.visible = headShown;
-    marks.visible = headShown && hasMarks;
-  };
-  syncVisibility();
-  const stopVisible = onVisible?.(syncVisibility);
-  add(marks, 0, 4, 0);
+  let texture: THREE.CanvasTexture | null = null;
+  let material: THREE.MeshStandardMaterial | null = null;
+  let geometry: THREE.PlaneGeometry | null = null;
+  let mesh: THREE.Mesh | null = null;
+  let stopVisible: (() => void) | undefined;
+  let skinOverlayApplied = false;
+  try {
+    hasMarks = paint(current, false);
+    player.setFace("skin");
+    if (skin) {
+      player.paintSkinOverlay((ctx: CanvasRenderingContext2D) => prepareSkin(ctx, skin));
+      skinOverlayApplied = true;
+    }
+    texture = new THREE.CanvasTexture(canvas);
+    Object.assign(texture, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+    material = new THREE.MeshStandardMaterial({
+      map: texture,
+      emissive: 0xffffff,
+      emissiveMap: texture,
+      emissiveIntensity: glow,
+      roughness: 0.9,
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -8,
+    });
+    geometry = new THREE.PlaneGeometry(8 * px, 8 * px);
+    mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "toonFace";
+    mesh.receiveShadow = true;
+    mesh.userData.landmarks = () => toonLandmarks(current, S);
+    add(mesh, 0, 4, 0.04);
+    if (marks) add(marks, 0, 4, 0);
+    mounted = true;
+    const faceMesh = mesh;
+    const syncVisibility = (headShown = isVisible?.() ?? true) => {
+      faceMesh.visible = headShown;
+      if (marks) marks.visible = headShown && hasMarks;
+    };
+    syncVisibility();
+    stopVisible = onVisible?.(syncVisibility);
+  } catch (err) {
+    stopVisible?.();
+    mesh?.removeFromParent();
+    geometry?.dispose();
+    material?.dispose();
+    texture?.dispose();
+    (marks as THREE.Sprite | null)?.removeFromParent();
+    (haloMaterial as THREE.SpriteMaterial | null)?.dispose();
+    (haloTexture as THREE.CanvasTexture | null)?.dispose();
+    if (skinOverlayApplied) {
+      try {
+        player.paintSkinOverlay(null);
+      } catch {}
+    }
+    throw err;
+  }
+  const finalMesh = mesh;
+  const finalMaterial = material;
+  const finalTexture = texture;
   return {
-    mesh,
-    marks,
+    mesh: finalMesh,
+    get marks() {
+      return marks;
+    },
     canvas,
-    texture,
+    texture: finalTexture,
     style: S,
     get face() {
       return cloneFace(current);
@@ -914,27 +967,28 @@ export function wearToonFace(
         lastName = typeof next === "string" ? next : null;
         return;
       }
+      const prevHasMarks = hasMarks;
       try {
-        hasMarks = paint(resolved);
+        hasMarks = paint(resolved, prevHasMarks);
       } catch (error) {
-        paint(current);
+        hasMarks = paint(current, prevHasMarks);
         throw error;
       }
-      marks.visible = (isVisible?.() ?? true) && hasMarks;
+      if (marks) marks.visible = (isVisible?.() ?? true) && hasMarks;
       current = resolved;
       lastName = typeof next === "string" ? next : null;
-      texture.needsUpdate = true;
-      haloTexture.needsUpdate = true;
+      finalTexture.needsUpdate = true;
+      if (haloTexture && (hasMarks || prevHasMarks)) haloTexture.needsUpdate = true;
     },
     dispose() {
       stopVisible?.();
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      material.dispose();
-      texture.dispose();
-      marks.removeFromParent();
-      haloMaterial.dispose();
-      haloTexture.dispose();
+      finalMesh.removeFromParent();
+      finalMesh.geometry.dispose();
+      finalMaterial.dispose();
+      finalTexture.dispose();
+      marks?.removeFromParent();
+      haloMaterial?.dispose();
+      haloTexture?.dispose();
       if (skin) player.paintSkinOverlay(null);
     },
   };

@@ -163,10 +163,17 @@ export async function createScreenEffects(
   opts: ScreenEffectsOptions = {},
 ): Promise<ScreenEffects> {
   const bmr = opts.renderer ?? (await loadBmr());
-  const [underwater, fire] = await Promise.all([
+  const [underwaterRes, fireRes] = await Promise.allSettled([
     texture(sources, "misc/underwater", { renderer: bmr }),
     animatedTexture(sources, "block/fire_1", { renderer: bmr }),
   ]);
+  if (underwaterRes.status === "rejected" || fireRes.status === "rejected") {
+    if (underwaterRes.status === "fulfilled") underwaterRes.value.dispose();
+    if (fireRes.status === "fulfilled") fireRes.value.dispose();
+    throw underwaterRes.status === "rejected" ? underwaterRes.reason : (fireRes as PromiseRejectedResult).reason;
+  }
+  const underwater = underwaterRes.value;
+  const fire = fireRes.value;
   pixelTexture(underwater);
   for (const f of fire.frames) pixelTexture(f);
 
@@ -224,10 +231,12 @@ export async function createScreenEffects(
     return mesh;
   });
   const lit = new THREE.Color();
+  let disposed = false;
 
   return {
     group,
     async ready(block, properties = {}) {
+      if (disposed) return;
       const base = blockStateKey(block);
       const key = blockStateKey(block, properties);
       let variants = blockTextures.get(base);
@@ -237,7 +246,13 @@ export async function createScreenEffects(
       }
       if (variants.has(key)) return;
       const name = await blockParticleTexture(sources, block, properties, { renderer: bmr });
-      const map = pixelTexture(await texture(sources, name, { renderer: bmr }));
+      if (disposed) return;
+      const rawMap = await texture(sources, name, { renderer: bmr });
+      if (disposed) {
+        rawMap.dispose();
+        return;
+      }
+      const map = pixelTexture(rawMap);
       if (variants.has(key)) map.dispose();
       else variants.set(key, map);
     },
@@ -284,14 +299,20 @@ export async function createScreenEffects(
       }
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       for (const m of group.children as THREE.Mesh[]) m.geometry.dispose();
       (water.material as THREE.Material).dispose();
       insideMaterial.dispose();
+      insideMaterial.map = null;
       for (const variants of blockTextures.values())
         for (const map of variants.values()) map.dispose();
+      blockTextures.clear();
       fireMaterial.dispose();
+      fireMaterial.map = null;
       underwater.dispose();
       fire.dispose();
+      group.removeFromParent();
     },
   };
 }

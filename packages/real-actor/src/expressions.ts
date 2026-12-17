@@ -1,3 +1,13 @@
+import * as THREE from "three";
+
+import {
+  ensureFaceMorphs,
+  isSharedGeometry,
+  makeShallowGeometry,
+  markSharedGeometry,
+  registerDerivedGeometry,
+} from "./person";
+
 export type FaceWeights = Record<string, number>;
 
 export const EXPRESSION_PRESET_IDS = [
@@ -27,6 +37,8 @@ export const EXPRESSION_PRESET_IDS = [
   "holdBreath",
   "gasp",
   "squint",
+  "determined",
+  "effort",
 ] as const;
 
 export type ExpressionPresetId = (typeof EXPRESSION_PRESET_IDS)[number];
@@ -241,6 +253,22 @@ export const ARKIT_EXPRESSIONS: Readonly<Record<ExpressionPresetId, Readonly<Fac
     ...bilateral("browDown", 0.52),
     ...bilateral("noseSneer", 0.28),
   },
+  determined: {
+    ...bilateral("browDown", 0.55),
+    ...bilateral("eyeSquint", 0.35),
+    ...bilateral("mouthPress", 0.45),
+    jawForward: 0.18,
+    ...bilateral("noseSneer", 0.12),
+  },
+  effort: {
+    ...bilateral("browDown", 0.68),
+    ...bilateral("eyeSquint", 0.62),
+    ...bilateral("noseSneer", 0.38),
+    ...bilateral("mouthPress", 0.52),
+    ...bilateral("mouthStretch", 0.34),
+    ...bilateral("cheekSquint", 0.42),
+    jawOpen: 0.16,
+  },
 };
 
 function resolveWeights(expr: ExpressionPresetId | FaceWeights): Readonly<FaceWeights> {
@@ -264,10 +292,60 @@ export function scaleExpression(weights: FaceWeights, scale: number): FaceWeight
   return out;
 }
 
+export const MAKEHUMAN_MAX_JAW_OPEN = 0.55;
+export const MAKEHUMAN_MAX_MOUTH_COMBINED = 0.85;
+
+export interface BlendExpressionsOptions {
+  safeMakeHuman?: boolean;
+  maxCombined?: number;
+}
+
+export interface ComposeFaceOptions {
+  safeMakeHuman: boolean;
+  maxCombined?: number;
+}
+
+export function clampMakeHumanMouth(
+  weights: FaceWeights,
+  maxCombined = MAKEHUMAN_MAX_MOUTH_COMBINED,
+): FaceWeights {
+  const limit = clamp01(maxCombined);
+  const out: FaceWeights = {};
+  for (const [key, value] of Object.entries(weights)) {
+    const v = clamp01(value);
+    if (v > 0) out[key] = v;
+  }
+  const maxJaw = Math.min(MAKEHUMAN_MAX_JAW_OPEN, limit);
+  if (out.jawOpen !== undefined && out.jawOpen > maxJaw) {
+    if (maxJaw > 0) out.jawOpen = maxJaw;
+    else delete out.jawOpen;
+  }
+  const jaw = out.jawOpen ?? 0;
+  const stretchL = out.mouthStretchLeft ?? 0;
+  const stretchR = out.mouthStretchRight ?? 0;
+  const maxStretch = Math.max(stretchL, stretchR);
+  const allowedStretch = Math.max(0, limit - jaw);
+  if (maxStretch > allowedStretch && maxStretch > 1e-6) {
+    const scale = allowedStretch / maxStretch;
+    if (out.mouthStretchLeft !== undefined) {
+      const next = out.mouthStretchLeft * scale;
+      if (next > 0) out.mouthStretchLeft = next;
+      else delete out.mouthStretchLeft;
+    }
+    if (out.mouthStretchRight !== undefined) {
+      const next = out.mouthStretchRight * scale;
+      if (next > 0) out.mouthStretchRight = next;
+      else delete out.mouthStretchRight;
+    }
+  }
+  return out;
+}
+
 export function blendExpressions(
   a: ExpressionPresetId | FaceWeights,
   b: ExpressionPresetId | FaceWeights,
   t: number,
+  opts?: BlendExpressionsOptions,
 ): FaceWeights {
   const u = clamp01(t);
   const wa = resolveWeights(a);
@@ -278,7 +356,7 @@ export function blendExpressions(
     const blended = clamp01((wa[key] ?? 0) * (1 - u) + (wb[key] ?? 0) * u);
     if (blended > 0) out[key] = blended;
   }
-  return out;
+  return opts?.safeMakeHuman ? clampMakeHumanMouth(out, opts.maxCombined) : out;
 }
 
 export function gazeWeights(yawNorm: number, pitchNorm: number): FaceWeights {
@@ -338,12 +416,29 @@ export function chatterVisemes(t: number, opts: ChatterVisemeOptions = {}): Face
   return out;
 }
 
+function isComposeFaceOptions(
+  layer: ExpressionPresetId | FaceWeights | ComposeFaceOptions,
+): layer is ComposeFaceOptions {
+  return (
+    typeof layer === "object" &&
+    layer !== null &&
+    typeof (layer as ComposeFaceOptions).safeMakeHuman === "boolean"
+  );
+}
+
 export function composeFace(
-  ...layers: (ExpressionPresetId | FaceWeights | null | undefined)[]
+  ...layers: (ExpressionPresetId | FaceWeights | ComposeFaceOptions | null | undefined)[]
 ): FaceWeights {
   const raw: FaceWeights = {};
+  let safeMakeHuman = false;
+  let maxCombined: number | undefined;
   for (const layer of layers) {
     if (!layer) continue;
+    if (isComposeFaceOptions(layer)) {
+      safeMakeHuman = layer.safeMakeHuman;
+      if (layer.maxCombined !== undefined) maxCombined = layer.maxCombined;
+      continue;
+    }
     const weights = resolveWeights(layer);
     for (const [key, value] of Object.entries(weights)) {
       if (!Number.isFinite(value)) continue;
@@ -379,5 +474,152 @@ export function composeFace(
     else delete out.eyeWideRight;
   }
 
-  return out;
+  return safeMakeHuman ? clampMakeHumanMouth(out, maxCombined) : out;
+}
+
+const GRIN_CORNER = { x: 0.0247, y: 0.799 };
+const GRIN_MOUTH_SHAPES = [
+  "mouthSmileLeft",
+  "mouthSmileRight",
+  "mouthStretchLeft",
+  "mouthStretchRight",
+  "mouthUpperUpLeft",
+  "mouthUpperUpRight",
+  "mouthLowerDownLeft",
+  "mouthLowerDownRight",
+  "cheekPuff",
+] as const;
+const GRIN_LIFTED_SHAPES = ["mouthUpperUpLeft", "mouthUpperUpRight"] as const;
+
+function grinBell(x: number): number {
+  return Math.exp(-x * x);
+}
+
+function computeGrinBentNormals(
+  g: THREE.BufferGeometry,
+  shape: THREE.BufferAttribute,
+): THREE.BufferAttribute {
+  const count = shape.count;
+  const at = g.getAttribute("position");
+  const evalNormals = (bend: number) => {
+    const flat = new THREE.BufferGeometry();
+    if (g.getIndex()) flat.setIndex(g.getIndex());
+    const p = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 3; k++) {
+        p[i * 3 + k] = at.getComponent(i, k) + bend * shape.getComponent(i, k);
+      }
+    }
+    flat.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    flat.computeVertexNormals();
+    const arr = (flat.getAttribute("normal").array as Float32Array).slice();
+    flat.dispose();
+    return arr;
+  };
+  const before = evalNormals(0);
+  const after = evalNormals(1);
+  const delta = new Float32Array(after.length);
+  for (let i = 0; i < after.length; i++) {
+    delta[i] = after[i]! - before[i]!;
+  }
+  return new THREE.BufferAttribute(delta, 3);
+}
+
+function buildGrinMorph(
+  g: THREE.BufferGeometry,
+  named: Record<string, number>,
+): number {
+  const at = g.getAttribute("position");
+  const shapes = g.morphAttributes.position!;
+  const p = new THREE.Vector3();
+  const reach = (names: readonly string[], i: number) => {
+    let far = 0;
+    for (const n of names) {
+      const idx = named[n];
+      if (idx === undefined) continue;
+      const attr = shapes[idx];
+      if (!attr) continue;
+      const len = p.fromBufferAttribute(attr, i).length();
+      if (len > far) far = len;
+    }
+    return far;
+  };
+
+  const moved = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const soft = THREE.MathUtils.smoothstep(reach(GRIN_MOUTH_SHAPES, i), 0, 0.0006);
+    if (!soft) continue;
+    const lip = Math.min(1, reach(GRIN_LIFTED_SHAPES, i) / 0.005);
+    p.fromBufferAttribute(at, i);
+    const out = Math.abs(p.x) / GRIN_CORNER.x;
+    const a = Math.min(1, out);
+    const side = out > 1 ? grinBell((out - 1) / 0.85) : 1;
+    const tall = grinBell((p.y - GRIN_CORNER.y) / (p.y > GRIN_CORNER.y ? 0.021 : 0.016));
+    const cheek = grinBell(
+      Math.hypot((Math.abs(p.x) - 0.04) / 0.016, (p.y - 0.825) / 0.016),
+    );
+    const k = side * tall;
+    moved[i * 3] = soft * Math.sign(p.x) * 0.0065 * a * k;
+    moved[i * 3 + 1] =
+      soft * (0.0075 * a ** 2 * k + 0.0032 * lip * (1 - a * a) + 0.002 * cheek);
+    moved[i * 3 + 2] = soft * (-0.003 * a * a * k + 0.0025 * cheek);
+  }
+
+  const shape = new THREE.BufferAttribute(moved, 3);
+  g.morphAttributes.position = [...shapes, shape];
+  if (g.morphAttributes.normal) {
+    g.morphAttributes.normal = [...g.morphAttributes.normal, computeGrinBentNormals(g, shape)];
+  }
+  return shapes.length;
+}
+
+const grinGeometryCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+export function addGrin(target: THREE.Mesh | THREE.Object3D): number {
+  ensureFaceMorphs(target);
+  let addedCount = 0;
+  const applyMesh = (mesh: THREE.Mesh) => {
+    let g = mesh.geometry;
+    const named = mesh.morphTargetDictionary;
+    if (!named || !g.morphAttributes.position) return;
+    if (
+      g.userData.grin === undefined &&
+      !GRIN_MOUTH_SHAPES.some((n) => named[n] !== undefined)
+    ) {
+      return;
+    }
+    if (g.userData.grin === undefined) {
+      if (isSharedGeometry(g)) {
+        let grinGeo = grinGeometryCache.get(g);
+        if (!grinGeo) {
+          grinGeo = makeShallowGeometry(g, true);
+          grinGeo.userData.grin = buildGrinMorph(grinGeo, named);
+          markSharedGeometry(grinGeo);
+          registerDerivedGeometry(g, grinGeo);
+          grinGeometryCache.set(g, grinGeo);
+        }
+        mesh.geometry = grinGeo;
+        g = grinGeo;
+      } else {
+        g.userData.grin = buildGrinMorph(g, named);
+      }
+    }
+    const grinIdx = g.userData.grin as number;
+    named.grin = grinIdx;
+    const targetCount = g.morphAttributes.position?.length ?? grinIdx + 1;
+    mesh.morphTargetInfluences ??= [];
+    while (mesh.morphTargetInfluences.length < targetCount) {
+      mesh.morphTargetInfluences.push(0);
+    }
+    addedCount++;
+  };
+
+  if (target instanceof THREE.Mesh && target.children.length === 0) {
+    applyMesh(target);
+    return addedCount;
+  }
+  target.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) applyMesh(obj);
+  });
+  return addedCount;
 }

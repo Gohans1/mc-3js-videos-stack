@@ -348,8 +348,8 @@ describe("createMinecraftSky, clouds, & useVanillaFog", () => {
       shader.fragmentShader.includes("mcFog"),
     ]).toEqual([1, false, true]);
     expect([
-      shader.vertexShader.includes("vMcFogDistances = vec2(length(mcFogPos)"),
-      shader.fragmentShader.includes("mcLinearFog(vMcFogDistances.x"),
+      shader.vertexShader.includes("vMcFogPos = transpose(mat3(viewMatrix)) * mvPosition.xyz;"),
+      shader.fragmentShader.includes("mcLinearFog(mcFogSpherical, mcFog.x, mcFog.y)"),
       shader.uniforms.mcFog === sky.fogUniforms.mcFog,
       own.customProgramCacheKey().includes("mc-vanilla-fog"),
     ]).toEqual([true, true, true, true]);

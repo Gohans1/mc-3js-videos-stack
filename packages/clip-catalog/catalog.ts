@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { unzipSync } from "fflate";
 import { config, done, log } from "live-studio/lab";
-import { clipNames, loadClip } from "mc-actor/clips";
+import { clipNames, loadClip, withClipSources } from "mc-actor/clips";
 import { bodyBoxes } from "mc-actor/mocap";
 import { loadRig, makePlayer } from "mc-actor/player";
 import * as THREE from "three";
@@ -184,7 +184,13 @@ const timeline = (posture, track, energy) => {
   const skin = URL.createObjectURL(
     new Blob([unzipSync(jar, { filter: (f) => f.name === SKIN })[SKIN]], { type: "image/png" }),
   );
-  const steve = await makePlayer(await loadRig("rig/player.glb"), skin, { glow: 0.03 });
+  let steve;
+  try {
+    steve = await makePlayer(await loadRig("rig/player.glb"), skin, { glow: 0.03 });
+  } finally {
+    URL.revokeObjectURL(skin);
+  }
+  try {
   const b = steve.bones,
     lib = cfg.lab.lib ?? "mixamo";
   const at = (k) => b[k].getWorldPosition(new THREE.Vector3());
@@ -260,6 +266,7 @@ const timeline = (posture, track, energy) => {
     return "crouch";
   };
 
+  const runClips = async () => {
   const names = cfg.lab.clips === "all" ? await clipNames(lib) : cfg.lab.clips.split(",");
   for (const name of names) {
     try {
@@ -352,7 +359,11 @@ const timeline = (posture, track, energy) => {
             n = 0;
           for (const j of Object.keys(p))
             if (j !== "root" && q[j]) {
-              sum += Math.max(...p[j].map((x, k) => Math.abs(x - q[j][k])));
+              sum += Math.max(
+                ...p[j].map((x, k) =>
+                  Math.abs(THREE.MathUtils.euclideanModulo(x - q[j][k] + 180, 360) - 180),
+                ),
+              );
               n++;
             }
           energy.push((sum / Math.max(1, n)) * FPS);
@@ -387,6 +398,11 @@ const timeline = (posture, track, energy) => {
             ),
           );
       const r = (x, d = 2) => +x.toFixed(d);
+      const startYawRad = THREE.MathUtils.degToRad(track[0]?.yaw ?? 0);
+      const cosY = Math.cos(startYawRad);
+      const sinY = Math.sin(startYawRad);
+      const travelLeft = clip.end.x * cosY - clip.end.z * sinY;
+      const travelForward = clip.end.x * sinY + clip.end.z * cosY;
       await log(
         `ROW ${JSON.stringify({
           ref: `${lib}/${name}`,
@@ -394,7 +410,7 @@ const timeline = (posture, track, energy) => {
           start: majority(0, k),
           end: majority(frames.length - k, frames.length),
           seq,
-          travel: [r(clip.end.x), r(clip.end.z)],
+          travel: [r(travelLeft), r(travelForward)],
           reach: r(reach),
           turn: r(clip.end.ry, 0),
           loop: [
@@ -415,6 +431,12 @@ const timeline = (posture, track, energy) => {
     } catch (e) {
       await log(`ROW ${JSON.stringify({ ref: `${lib}/${name}`, error: String(e.message ?? e) })}`);
     }
+  }
+  };
+  if (lib !== "mixamo") await withClipSources(runClips);
+  else await runClips();
+  } finally {
+    steve.dispose();
   }
   await done();
 })();

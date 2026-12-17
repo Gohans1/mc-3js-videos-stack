@@ -70,9 +70,9 @@ const STANDARD_ARKIT_SHAPES = new Set([
 ]);
 
 describe("ARKIT_EXPRESSIONS catalog", () => {
-  test("contains all 26 calibrated presets with valid ARKit names and [0, 1] weights", () => {
-    expect(EXPRESSION_PRESET_IDS.length).toBe(26);
-    expect(new Set(EXPRESSION_PRESET_IDS).size).toBe(26);
+  test("contains all 28 calibrated presets with valid ARKit names and [0, 1] weights", () => {
+    expect(EXPRESSION_PRESET_IDS.length).toBe(28);
+    expect(new Set(EXPRESSION_PRESET_IDS).size).toBe(28);
     expect(Object.keys(ARKIT_EXPRESSIONS)).toEqual([...EXPRESSION_PRESET_IDS]);
 
     for (const id of EXPRESSION_PRESET_IDS) {

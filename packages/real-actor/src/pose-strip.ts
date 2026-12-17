@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+
+import { createSkeletonFbxLoader, stripMotionLibraryMeshes } from "./person";
 
 const CM = 0.01;
 const bones = (...names: string[]) => names.map((n) => `mixamorig${n}`);
@@ -30,36 +31,41 @@ export interface PoseLine {
 
 export function poseFrames(rig: THREE.Object3D, clip: THREE.AnimationClip, count = 4) {
   const mixer = new THREE.AnimationMixer(rig);
-  mixer.clipAction(clip).play();
-  const hips = rig.getObjectByName("mixamorigHips");
-  const at = new THREE.Vector3();
-  const origin = new THREE.Vector3();
-  return Array.from({ length: count }, (_, i) => {
-    const t = (clip.duration * i) / (count - 1);
-    mixer.setTime(Math.min(t, clip.duration - 1e-4));
-    rig.updateMatrixWorld(true);
-    if (hips) hips.getWorldPosition(origin);
-    const lines = CHAINS.flatMap(({ side, bones: names }) => {
-      const found = names.flatMap((n) => rig.getObjectByName(n) ?? []);
-      if (found.length < 2) return [];
-      const world = found.map((b) => b.getWorldPosition(at.clone()));
-      const depth = world.reduce((sum, p) => sum + p.dot(TOWARD_CAMERA), 0) / world.length;
-      const points = world.map((p): [number, number] => [
-        p.clone().sub(origin).dot(SCREEN_RIGHT) * CM,
-        p.y * CM,
-      ]);
-      return [{ side, depth, points }];
+  try {
+    mixer.clipAction(clip).play();
+    const hips = rig.getObjectByName("mixamorigHips");
+    const at = new THREE.Vector3();
+    const origin = new THREE.Vector3();
+    return Array.from({ length: count }, (_, i) => {
+      const t = (clip.duration * i) / (count - 1);
+      mixer.setTime(Math.min(t, clip.duration - 1e-4));
+      rig.updateMatrixWorld(true);
+      if (hips) hips.getWorldPosition(origin);
+      const lines = CHAINS.flatMap(({ side, bones: names }) => {
+        const found = names.flatMap((n) => rig.getObjectByName(n) ?? []);
+        if (found.length < 2) return [];
+        const world = found.map((b) => b.getWorldPosition(at.clone()));
+        const depth = world.reduce((sum, p) => sum + p.dot(TOWARD_CAMERA), 0) / world.length;
+        const points = world.map((p): [number, number] => [
+          p.clone().sub(origin).dot(SCREEN_RIGHT) * CM,
+          p.y * CM,
+        ]);
+        return [{ side, depth, points }];
+      });
+      const middle = lines.find((l) => l.side === "centre")?.depth ?? 0;
+      return {
+        t: +t.toFixed(2),
+        lines: lines.map(({ side, depth, points }): PoseLine => ({
+          side,
+          far: depth < middle,
+          points,
+        })),
+      };
     });
-    const middle = lines.find((l) => l.side === "centre")?.depth ?? 0;
-    return {
-      t: +t.toFixed(2),
-      lines: lines.map(({ side, depth, points }): PoseLine => ({
-        side,
-        far: depth < middle,
-        points,
-      })),
-    };
-  });
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rig);
+  }
 }
 
 const INK = { centre: "#2b2b2b", left: "#2f6fdf", right: "#e0662a" };
@@ -90,8 +96,12 @@ export function poseStripSvg(frames: ReturnType<typeof poseFrames>, cell = 200) 
 }
 
 export const fbxPoseStrip = (fbx: ArrayBuffer) => {
-  const rig = new FBXLoader().parse(fbx, "");
-  const clip = rig.animations[0];
-  if (!clip) throw new Error("the FBX holds no animation");
-  return poseStripSvg(poseFrames(rig, clip));
+  const rig = createSkeletonFbxLoader().parse(fbx, "");
+  try {
+    const clip = rig.animations[0];
+    if (!clip) throw new Error("the FBX holds no animation");
+    return poseStripSvg(poseFrames(rig, clip));
+  } finally {
+    stripMotionLibraryMeshes(rig);
+  }
 };

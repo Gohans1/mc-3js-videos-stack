@@ -29,6 +29,8 @@ const BONES = {
 
 export const loadRig = async (url) => (await new GLTFLoader().loadAsync(url)).scene;
 
+const rigGeometryRefs = new WeakMap<THREE.BufferGeometry, number>();
+
 const loadImage = (url) =>
   new Promise((res, rej) => {
     const i = new Image();
@@ -509,6 +511,17 @@ const makeFace = (
     line,
     ...corners,
   ];
+  const faceMaterials = [white, iris, dark, lid, browMat, mouthMat, teethMat, tongueMat];
+  let faceDisposed = false;
+  const dispose = () => {
+    if (faceDisposed) return;
+    faceDisposed = true;
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    for (const mat of faceMaterials) mat.dispose();
+  };
   return Object.assign(
     (mood, m, blink, look) => {
       const gx = Math.max(-1, Math.min(1, look[0])),
@@ -568,6 +581,7 @@ const makeFace = (
         for (const m of [white, iris, dark, lid, browMat, mouthMat, teethMat, tongueMat])
           m.visible = on;
       },
+      dispose,
     },
   );
 };
@@ -728,7 +742,43 @@ export async function makePlayer(
   let tint = null,
     shown = null,
     gameFace = null;
-  let liveMap = skinTex(texCanvas);
+  let liveMap = null;
+  let inner = null;
+  let outer = null;
+  let rig = null;
+  let g = null;
+  let b = null;
+  let rest = null;
+  let bindAccessory = null;
+  let rootIn = null;
+  let restFaceFrame = null;
+  let ensureGameFace = null;
+  const rigGeometries = new Set<THREE.BufferGeometry>();
+  const retainedGeometries: THREE.BufferGeometry[] = [];
+  const rigSkeletons = new Set<THREE.Skeleton>();
+  const rollbackSetup = () => {
+    gameFace?.dispose?.();
+    gameFace = null;
+    for (const sk of rigSkeletons) sk.dispose();
+    rigSkeletons.clear();
+    for (const geo of retainedGeometries) {
+      const next = (rigGeometryRefs.get(geo) ?? 1) - 1;
+      if (next <= 0) rigGeometryRefs.delete(geo);
+      else rigGeometryRefs.set(geo, next);
+    }
+    retainedGeometries.length = 0;
+    rigGeometries.clear();
+    for (const m of [inner, outer]) {
+      if (!m) continue;
+      m.map = null;
+      m.emissiveMap = null;
+      m.dispose();
+    }
+    if (liveMap && !liveMap.userData?.shared && !liveMap.userData?.cached) {
+      liveMap.dispose();
+    }
+    g?.removeFromParent();
+  };
   const redrawSkin = () => {
     const f = FACES.find((x) => x.id === faceId);
     workCtx.save?.();
@@ -768,78 +818,92 @@ export async function makePlayer(
       gameFace.recolor(workCtx, unmodified ? readBasePixels() : null);
     }
   };
-  redrawSkin();
-  const look = {
-    map: liveMap,
-    roughness: 0.9,
-    emissive: 0xffffff,
-    emissiveMap: liveMap,
-    emissiveIntensity: glow,
-  };
-  const inner = skinShading(new THREE.MeshStandardMaterial(look));
-  const outer = skinShading(
-    new THREE.MeshStandardMaterial({ ...look, alphaTest: 0.5, side: THREE.DoubleSide }),
-  );
-
-  const rig = cloneSkinned(template);
-  rig.traverse((o) => {
-    if (o.isSkinnedMesh) {
-      o.material = /Layer2/.test(o.name) ? outer : inner;
-      o.castShadow = o.receiveShadow = true;
-      o.frustumCulled = false;
-    }
-  });
-  const g = new THREE.Group();
-  g.add(rig);
-  const all = {};
-  rig.traverse((o) => {
-    if (o.isBone) all[o.name] = o;
-  });
-  const b = Object.fromEntries(Object.entries(BONES).map(([k, n]) => [k, all[n]]));
-  for (const [k, v] of Object.entries(b))
-    if (!v)
-      throw new Error(`player.glb has no bone ${BONES[k]} (has ${Object.keys(all).join(", ")})`);
-  g.updateMatrixWorld(true);
-  const rest = {};
-  for (const [k, bone] of Object.entries(b)) {
-    const C = bone.getWorldQuaternion(new THREE.Quaternion());
-    const Ci = C.clone().invert();
-    rest[k] = {
-      q: bone.quaternion.clone(),
-      p: bone.position.clone(),
-      C,
-      Ci,
-      qCi: bone.quaternion.clone().multiply(Ci),
-      inverseBind: bone.matrixWorld.clone().invert(),
+  try {
+    liveMap = skinTex(texCanvas);
+    redrawSkin();
+    const look = {
+      map: liveMap,
+      roughness: 0.9,
+      emissive: 0xffffff,
+      emissiveMap: liveMap,
+      emissiveIntensity: glow,
     };
-  }
-  const bindAccessory = (part, object) => {
-    const bone = b[part];
-    if (!bone) throw new Error(`bindAccessory: no player bone "${part}"`);
-    object.applyMatrix4(rest[part].inverseBind);
-    bone.add(object);
-    return object;
-  };
-  b.root.parent.updateWorldMatrix(true, false);
-  const rootIn = new THREE.Matrix3().setFromMatrix4(
-    new THREE.Matrix4().copy(b.root.parent.matrixWorld).invert(),
-  );
-  const restFaceFrame = faceFrame(rig, b.head);
-  const ensureGameFace = () => {
-    if (gameFace) return gameFace;
-    const f = FACES.find((x) => x.id === faceId);
-    const unmodified = !tint && !overlayFn && !f?.colour && !shown;
-    gameFace = makeFace(
-      restFaceFrame,
-      workCtx,
-      glow,
-      savedFaceColors,
-      unmodified ? readBasePixels() : null,
+    inner = skinShading(new THREE.MeshStandardMaterial(look));
+    outer = skinShading(
+      new THREE.MeshStandardMaterial({ ...look, alphaTest: 0.5, side: THREE.DoubleSide }),
     );
-    gameFace.show(!shown || shown.has("head"));
-    return gameFace;
-  };
-  if (initialFace === "game") ensureGameFace();
+
+    rig = cloneSkinned(template);
+    rig.traverse((o) => {
+      if (o.isSkinnedMesh) {
+        o.material = /Layer2/.test(o.name) ? outer : inner;
+        o.castShadow = o.receiveShadow = true;
+        o.frustumCulled = false;
+        if (o.geometry) rigGeometries.add(o.geometry);
+        if (o.skeleton) rigSkeletons.add(o.skeleton);
+      } else if (o.isMesh && o.geometry) {
+        rigGeometries.add(o.geometry);
+      }
+    });
+    g = new THREE.Group();
+    g.add(rig);
+    const all = {};
+    rig.traverse((o) => {
+      if (o.isBone) all[o.name] = o;
+    });
+    b = Object.fromEntries(Object.entries(BONES).map(([k, n]) => [k, all[n]]));
+    for (const [k, v] of Object.entries(b))
+      if (!v)
+        throw new Error(`player.glb has no bone ${BONES[k]} (has ${Object.keys(all).join(", ")})`);
+    for (const geo of rigGeometries) {
+      rigGeometryRefs.set(geo, (rigGeometryRefs.get(geo) ?? 0) + 1);
+      retainedGeometries.push(geo);
+    }
+    g.updateMatrixWorld(true);
+    rest = {};
+    for (const [k, bone] of Object.entries(b)) {
+      const C = bone.getWorldQuaternion(new THREE.Quaternion());
+      const Ci = C.clone().invert();
+      rest[k] = {
+        q: bone.quaternion.clone(),
+        p: bone.position.clone(),
+        C,
+        Ci,
+        qCi: bone.quaternion.clone().multiply(Ci),
+        inverseBind: bone.matrixWorld.clone().invert(),
+      };
+    }
+    bindAccessory = (part, object) => {
+      const bone = b[part];
+      if (!bone) throw new Error(`bindAccessory: no player bone "${part}"`);
+      object.applyMatrix4(rest[part].inverseBind);
+      bone.add(object);
+      return object;
+    };
+    b.root.parent.updateWorldMatrix(true, false);
+    rootIn = new THREE.Matrix3().setFromMatrix4(
+      new THREE.Matrix4().copy(b.root.parent.matrixWorld).invert(),
+    );
+    restFaceFrame = faceFrame(rig, b.head);
+    ensureGameFace = () => {
+      if (gameFace) return gameFace;
+      const f = FACES.find((x) => x.id === faceId);
+      const unmodified = !tint && !overlayFn && !f?.colour && !shown;
+      gameFace = makeFace(
+        restFaceFrame,
+        workCtx,
+        glow,
+        savedFaceColors,
+        unmodified ? readBasePixels() : null,
+      );
+      gameFace.show(!shown || shown.has("head"));
+      return gameFace;
+    };
+    if (initialFace === "game") ensureGameFace();
+  } catch (err) {
+    rollbackSetup();
+    throw err;
+  }
   const setFace = (id) => {
     const f = FACES.find((x) => x.id === id);
     if (!f) throw new Error(`no face "${id}" (FACES: ${FACES.map((x) => x.id).join(", ")})`);
@@ -1257,6 +1321,34 @@ export async function makePlayer(
     );
     return parts.join("|");
   };
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    gameFace?.dispose?.();
+    gameFace = null;
+    for (const sk of rigSkeletons) sk.dispose();
+    rigSkeletons.clear();
+    for (const geo of rigGeometries) {
+      const next = (rigGeometryRefs.get(geo) ?? 1) - 1;
+      if (next <= 0) {
+        rigGeometryRefs.delete(geo);
+        if (!geo.userData?.shared && !geo.userData?.cached) geo.dispose();
+      } else {
+        rigGeometryRefs.set(geo, next);
+      }
+    }
+    rigGeometries.clear();
+    for (const m of [inner, outer]) {
+      m.map = null;
+      m.emissiveMap = null;
+      m.dispose();
+    }
+    if (!liveMap.userData?.shared && !liveMap.userData?.cached) {
+      liveMap.dispose();
+    }
+    g.removeFromParent();
+  };
   g.userData.bones = { ...b, handR: hand, handL };
   return {
     g,
@@ -1290,5 +1382,6 @@ export async function makePlayer(
     showParts,
     red,
     setFace,
+    dispose,
   };
 }

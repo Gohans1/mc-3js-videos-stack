@@ -131,8 +131,6 @@ class Jev:
                                 self.unavailable[name] = f"{name} quota is exhausted. Try again in {after / 3600:.1f} hours."
                                 self.routes = [r for r in self.routes if r[0] != name]
                         break
-                    if (e.code != 429 and e.code < 500) or not wait:
-                        raise
                     time.sleep(after)
                 except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, ValueError, KeyError):
                     if not wait:

@@ -671,13 +671,12 @@ export async function createMinecraftSky(
   const fogSrgb = { value: new THREE.Vector3() };
 
   const clearUniforms = { color: { value: fogColor } };
-  add(
-    group,
-    "sky-clear",
-    new THREE.IcosahedronGeometry(100, 2),
-    farMaterial("clear", clearUniforms, "opaque"),
-  );
-
+  let sunrise: THREE.Mesh | undefined;
+  let celestial: THREE.Group | undefined;
+  let pivots: { sun: THREE.Object3D; moon: THREE.Object3D; stars: THREE.Object3D } | undefined;
+  let stars: THREE.Mesh | undefined;
+  let darkDisc: THREE.Mesh | undefined;
+  const moons = new Map<MoonPhase, THREE.Texture>();
   const overworld = state.skybox === "overworld";
   const discUniforms = {
     skyColor: { value: new THREE.Vector3() },
@@ -693,70 +692,85 @@ export async function createMinecraftSky(
   const sunUniforms = { map: { value: null as THREE.Texture | null }, alpha: { value: 1 } };
   const moonUniforms = { map: { value: null as THREE.Texture | null }, alpha: sunUniforms.alpha };
   const starUniforms = { brightness: { value: 0 } };
-  let sunrise: THREE.Mesh | undefined;
-  let celestial: THREE.Group | undefined;
-  let pivots: { sun: THREE.Object3D; moon: THREE.Object3D; stars: THREE.Object3D } | undefined;
-  let stars: THREE.Mesh | undefined;
-  let darkDisc: THREE.Mesh | undefined;
-  const moons = new Map<MoonPhase, THREE.Texture>();
 
-  if (overworld) {
-    const sunTex = await skyTexture(sources, "environment/celestial/sun", bmr);
-    textures.push(sunTex);
-    for (const phase of MOON_PHASES) {
-      const t = await skyTexture(sources, `environment/celestial/moon/${phase}`, bmr);
-      moons.set(phase, t);
-      textures.push(t);
+  const cleanup = () => {
+    group.removeFromParent();
+    for (const m of meshes) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
     }
-    sunUniforms.map.value = sunTex;
+    for (const t of textures) t.dispose();
+  };
 
-    add(group, "sky-disc", skyDisc(16), farMaterial("disc", discUniforms, "opaque"));
-    sunrise = add(
+  try {
+    add(
       group,
-      "sky-sunrise",
-      sunriseFan(),
-      farMaterial("sunrise", sunriseUniforms, "translucent"),
+      "sky-clear",
+      new THREE.IcosahedronGeometry(100, 2),
+      farMaterial("clear", clearUniforms, "opaque"),
     );
-    sunrise.matrixAutoUpdate = false;
-    celestial = new THREE.Group();
-    celestial.name = "sky-celestial";
-    celestial.rotation.y = -Math.PI / 2;
-    group.add(celestial);
-    pivots = { sun: new THREE.Object3D(), moon: new THREE.Object3D(), stars: new THREE.Object3D() };
-    celestial.add(pivots.sun, pivots.moon, pivots.stars);
-    const sun = add(
-      pivots.sun,
-      "sky-sun",
-      celestialQuad(false),
-      farMaterial("celestial", sunUniforms, "additive"),
-    );
-    sun.position.y = 100;
-    sun.scale.set(30, 1, 30);
-    const moon = add(
-      pivots.moon,
-      "sky-moon",
-      celestialQuad(true),
-      farMaterial("celestial", moonUniforms, "additive"),
-    );
-    moon.position.y = 100;
-    moon.scale.set(20, 1, 20);
-    stars = add(
-      pivots.stars,
-      "sky-stars",
-      starsGeometry(),
-      farMaterial("stars", starUniforms, "additive"),
-    );
-    darkDisc = add(
-      group,
-      "sky-dark-disc",
-      skyDisc(-16),
-      farMaterial("disc", darkUniforms, "opaque"),
-    );
-    darkDisc.position.y = 12;
-  } else if (state.skybox === "end") {
-    const endTex = await skyTexture(sources, "environment/end_sky", bmr);
-    textures.push(endTex);
-    add(group, "sky-end", endBox(), farMaterial("end", { map: { value: endTex } }, "translucent"));
+
+    if (overworld) {
+      const sunTex = await skyTexture(sources, "environment/celestial/sun", bmr);
+      textures.push(sunTex);
+      for (const phase of MOON_PHASES) {
+        const t = await skyTexture(sources, `environment/celestial/moon/${phase}`, bmr);
+        moons.set(phase, t);
+        textures.push(t);
+      }
+      sunUniforms.map.value = sunTex;
+
+      add(group, "sky-disc", skyDisc(16), farMaterial("disc", discUniforms, "opaque"));
+      sunrise = add(
+        group,
+        "sky-sunrise",
+        sunriseFan(),
+        farMaterial("sunrise", sunriseUniforms, "translucent"),
+      );
+      sunrise.matrixAutoUpdate = false;
+      celestial = new THREE.Group();
+      celestial.name = "sky-celestial";
+      celestial.rotation.y = -Math.PI / 2;
+      group.add(celestial);
+      pivots = { sun: new THREE.Object3D(), moon: new THREE.Object3D(), stars: new THREE.Object3D() };
+      celestial.add(pivots.sun, pivots.moon, pivots.stars);
+      const sun = add(
+        pivots.sun,
+        "sky-sun",
+        celestialQuad(false),
+        farMaterial("celestial", sunUniforms, "additive"),
+      );
+      sun.position.y = 100;
+      sun.scale.set(30, 1, 30);
+      const moon = add(
+        pivots.moon,
+        "sky-moon",
+        celestialQuad(true),
+        farMaterial("celestial", moonUniforms, "additive"),
+      );
+      moon.position.y = 100;
+      moon.scale.set(20, 1, 20);
+      stars = add(
+        pivots.stars,
+        "sky-stars",
+        starsGeometry(),
+        farMaterial("stars", starUniforms, "additive"),
+      );
+      darkDisc = add(
+        group,
+        "sky-dark-disc",
+        skyDisc(-16),
+        farMaterial("disc", darkUniforms, "opaque"),
+      );
+      darkDisc.position.y = 12;
+    } else if (state.skybox === "end") {
+      const endTex = await skyTexture(sources, "environment/end_sky", bmr);
+      textures.push(endTex);
+      add(group, "sky-end", endBox(), farMaterial("end", { map: { value: endTex } }, "translucent"));
+    }
+  } catch (err) {
+    cleanup();
+    throw err;
   }
 
   const forward = new THREE.Vector3(0, 0, -1);
@@ -835,25 +849,31 @@ export async function createMinecraftSky(
       if (darkDisc) darkDisc.visible = eyeY - horizon < 0 && !skyHidden();
       applyFog();
     },
-    dispose() {
-      group.removeFromParent();
-      for (const m of meshes) {
-        m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
-      }
-      for (const t of textures) t.dispose();
-    },
+    dispose: cleanup,
   };
 }
 
-const patched = new WeakSet<THREE.Material>();
+interface PatchedVanillaFogEntry {
+  sky: Pick<MinecraftSky, "fogUniforms">;
+  shaders: THREE.WebGLProgramParametersWithUniforms[];
+}
+
+const patched = new WeakMap<THREE.Material, PatchedVanillaFogEntry>();
 
 export function useVanillaFog(root: THREE.Object3D, sky: Pick<MinecraftSky, "fogUniforms">): void {
   root.traverse((o) => {
     const mats = (o as THREE.Mesh).material;
     for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as THREE.Material[]) {
-      if (patched.has(m)) continue;
-      patched.add(m);
+      const existing = patched.get(m);
+      if (existing) {
+        existing.sky = sky;
+        for (const shader of existing.shaders) {
+          shader.uniforms.mcFog = sky.fogUniforms.mcFog;
+        }
+        continue;
+      }
+      const entry: PatchedVanillaFogEntry = { sky, shaders: [] };
+      patched.set(m, entry);
       const additive = m.blending === THREE.AdditiveBlending;
       const before = m.onBeforeCompile;
       const ownKey =
@@ -862,31 +882,33 @@ export function useVanillaFog(root: THREE.Object3D, sky: Pick<MinecraftSky, "fog
           : m.customProgramCacheKey.bind(m);
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
-        shader.uniforms.mcFog = sky.fogUniforms.mcFog;
+        shader.uniforms.mcFog = entry.sky.fogUniforms.mcFog;
+        if (!entry.shaders.includes(shader)) entry.shaders.push(shader);
         shader.vertexShader = shader.vertexShader
           .replace(
             "#include <fog_pars_vertex>",
-            "#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec2 vMcFogDistances;\n#endif",
+            "#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec3 vMcFogPos;\n#endif",
           )
           .replace(
             "#include <fog_vertex>",
             `#include <fog_vertex>
 #ifdef USE_FOG
-vec3 mcFogPos = transpose(mat3(viewMatrix)) * mvPosition.xyz;
-vMcFogDistances = vec2(length(mcFogPos), max(length(mcFogPos.xz), abs(mcFogPos.y)));
+vMcFogPos = transpose(mat3(viewMatrix)) * mvPosition.xyz;
 #endif`,
           );
         shader.fragmentShader = shader.fragmentShader
           .replace(
             "#include <fog_pars_fragment>",
-            `#include <fog_pars_fragment>\n#ifdef USE_FOG\nuniform vec4 mcFog;\nvarying vec2 vMcFogDistances;\n${LINEAR}\n#endif`,
+            `#include <fog_pars_fragment>\n#ifdef USE_FOG\nuniform vec4 mcFog;\nvarying vec3 vMcFogPos;\n${LINEAR}\n#endif`,
           )
           .replace(
             "#include <fog_fragment>",
             `#ifdef USE_FOG
+float mcFogSpherical = length(vMcFogPos);
+float mcFogCylindrical = max(length(vMcFogPos.xz), abs(vMcFogPos.y));
 float mcFogValue = max(
-  mcLinearFog(vMcFogDistances.x, mcFog.x, mcFog.y),
-  mcLinearFog(vMcFogDistances.y, mcFog.z, mcFog.w));
+  mcLinearFog(mcFogSpherical, mcFog.x, mcFog.y),
+  mcLinearFog(mcFogCylindrical, mcFog.z, mcFog.w));
 ${additive ? "gl_FragColor *= 1.0 - mcFogValue;" : "gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mcFogValue);"}
 #endif`,
           );

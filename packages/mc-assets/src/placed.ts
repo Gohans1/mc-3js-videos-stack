@@ -72,12 +72,15 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
   };
 
   let running = Promise.resolve(),
-    seen = null;
+    seen = null,
+    disposed = false;
   const sync = () => {
+    if (disposed) return running;
     const now = data();
     if (now === seen) return running;
     seen = now;
     running = running.then(async () => {
+      if (disposed) return;
       const want = data();
       for (const [name, b] of built) {
         if (matches(want[name], b)) continue;
@@ -86,9 +89,14 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
         b.resource.dispose();
       }
       for (const [name, o] of Object.entries(want)) {
+        if (disposed) return;
         if (built.has(name) || !o?.what || !o.keys?.length) continue;
         try {
           const b = await build(name, o);
+          if (disposed) {
+            b.resource.dispose();
+            return;
+          }
           const current = data()[name];
           if (current?.keys?.length && matches(current, b)) {
             built.set(name, b);
@@ -108,7 +116,19 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
     root,
     hold: null,
     sync,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const [name, b] of built) {
+        root.remove(b.holder);
+        built.delete(name);
+        b.resource.dispose();
+      }
+      icons.clear();
+      root.removeFromParent();
+    },
     draw(t) {
+      if (disposed) return;
       if (data() !== seen) sync();
       const all = data();
       for (const [name, b] of built) {
@@ -192,6 +212,7 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
       return out;
     },
     async icon(what, size = 64) {
+      if (disposed) return null;
       const [kind, ...rest] = what.split(":");
       if (kind !== "block") return null;
       const cacheKey = `${size}:${what}`;
@@ -207,6 +228,7 @@ export async function makePlaced(scene, sources, EDIT, key = "placed") {
         width: size,
         height: size,
       });
+      if (disposed) return null;
       const url = c?.toDataURL?.() ?? null;
       icons.delete(cacheKey);
       if (icons.size >= MAX_ICONS) {

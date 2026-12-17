@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { unzipSync } from "fflate";
 import { canvas, config, done, log, still } from "live-studio/lab";
-import { clipNames, loadSource } from "mc-actor/clips";
+import { clipNames, loadSource, releaseSources } from "mc-actor/clips";
 import { bodyBoxes, retargeter, skeletonSource } from "mc-actor/mocap";
 import { loadRig, makePlayer, MOODS } from "mc-actor/player";
 import * as THREE from "three";
@@ -74,31 +74,38 @@ const POINTS = (sd) => [
     antialias: true,
     preserveDrawingBuffer: true,
   });
+  let hemi, sun, floorGeo, floorMat, grid, steve, greyMat;
+  try {
   renderer.setSize(W, H, false);
   renderer.setScissorTest(true);
   renderer.shadowMap.enabled = true;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1d2024);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  hemi = new THREE.HemisphereLight(0xffffff, 0x404040, 1.6);
+  scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(2, 4, 3);
   sun.castShadow = true;
   scene.add(sun);
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 20),
-    new THREE.MeshStandardMaterial({ color: 0x3a3f45, transparent: true, opacity: 0.85 }),
-  );
+  floorGeo = new THREE.PlaneGeometry(20, 20);
+  floorMat = new THREE.MeshStandardMaterial({ color: 0x3a3f45, transparent: true, opacity: 0.85 });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(floor, new THREE.GridHelper(20, 40, 0x667, 0x445));
+  grid = new THREE.GridHelper(20, 40, 0x667, 0x445);
+  scene.add(floor, grid);
 
   const jar = new Uint8Array(await (await fetch("mc/client_assets.zip")).arrayBuffer());
   const SKIN = "assets/minecraft/textures/entity/player/wide/steve.png";
   const skin = URL.createObjectURL(
     new Blob([unzipSync(jar, { filter: (f) => f.name === SKIN })[SKIN]], { type: "image/png" }),
   );
-  const steve = await makePlayer(await loadRig("rig/player.glb"), skin, { glow: 0.03 });
+  try {
+    steve = await makePlayer(await loadRig("rig/player.glb"), skin, { glow: 0.03 });
+  } finally {
+    URL.revokeObjectURL(skin);
+  }
   scene.add(steve.g);
   steve.setPose({});
   steve.g.updateMatrixWorld(true);
@@ -108,8 +115,93 @@ const POINTS = (sd) => [
 
   const libName = cfg.lab.lib ?? "ual1",
     mixamo = libName === "mixamo";
-  const load = async (name) => {
-    const { root, names, clip } = await loadSource(`${libName}/${name}`);
+  greyMat = new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.7 });
+  const TEXTURE_SLOTS = [
+    "map",
+    "alphaMap",
+    "aoMap",
+    "bumpMap",
+    "clearcoatMap",
+    "clearcoatNormalMap",
+    "clearcoatRoughnessMap",
+    "displacementMap",
+    "emissiveMap",
+    "envMap",
+    "iridescenceMap",
+    "iridescenceThicknessMap",
+    "lightMap",
+    "metalnessMap",
+    "normalMap",
+    "roughnessMap",
+    "sheenColorMap",
+    "sheenRoughnessMap",
+    "specularColorMap",
+    "specularIntensityMap",
+    "thicknessMap",
+    "transmissionMap",
+  ];
+  const isUncachedTex = (val) =>
+    Boolean(
+      val &&
+        typeof val === "object" &&
+        (val instanceof THREE.Texture || val.isTexture === true) &&
+        !val.isRenderTargetTexture &&
+        !val.userData?.shared &&
+        !val.userData?.cached &&
+        !val.userData?.isPersistent,
+    );
+  const collectMatTextures = (mat, textures) => {
+    for (const slot of TEXTURE_SLOTS) {
+      if (isUncachedTex(mat[slot])) textures.add(mat[slot]);
+    }
+    if (mat.uniforms && typeof mat.uniforms === "object") {
+      for (const u of Object.values(mat.uniforms)) {
+        const val = u?.value;
+        if (Array.isArray(val)) {
+          for (const item of val) if (isUncachedTex(item)) textures.add(item);
+        } else if (isUncachedTex(val)) {
+          textures.add(val);
+        }
+      }
+    }
+  };
+  const disposeSrcShow = (roots, sharedMat) => {
+    const helpers = new Set();
+    const skeletons = new Set();
+    const geometries = new Set();
+    const materials = new Set();
+    const textures = new Set();
+    const addMat = (m) => {
+      if (m && m !== sharedMat) {
+        materials.add(m);
+        collectMatTextures(m, textures);
+      }
+    };
+    for (const root of roots) {
+      root.traverse((o) => {
+        if (o.isSkeletonHelper || o instanceof THREE.SkeletonHelper) {
+          helpers.add(o);
+          return;
+        }
+        if (o.isSkinnedMesh && o.skeleton) skeletons.add(o.skeleton);
+        if (o.geometry) geometries.add(o.geometry);
+        if (Array.isArray(o.material)) {
+          for (const m of o.material) addMat(m);
+        } else {
+          addMat(o.material);
+        }
+        addMat(o.customDepthMaterial);
+        addMat(o.customDistanceMaterial);
+      });
+    }
+    for (const h of helpers) h.dispose?.();
+    for (const s of skeletons) s.dispose?.();
+    for (const g of geometries) g.dispose?.();
+    for (const m of materials) m.dispose?.();
+    for (const t of textures) t.dispose?.();
+  };
+  const load = async (name, keepMeshes) => {
+    const { root, names, clip } = await loadSource(`${libName}/${name}`, { keepMeshes });
     return {
       src: { scene: root, names, show: mixamo ? [root, new THREE.SkeletonHelper(root)] : [root] },
       clip,
@@ -131,20 +223,36 @@ const POINTS = (sd) => [
   const cam = new THREE.PerspectiveCamera(30, pw / ph, 0.05, 50);
 
   const run = async (clipName, { stills, sweep }) => {
-    const { src, clip } = await load(clipName);
-    src.scene.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.frustumCulled = false;
-        o.material = new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.7 });
+    const { src, clip } = await load(clipName, Boolean(stills));
+    let mixer;
+    try {
+      const replacedMats = new Set();
+      src.scene.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.frustumCulled = false;
+          if (Array.isArray(o.material)) {
+            for (const m of o.material) if (m && m !== greyMat) replacedMats.add(m);
+          } else if (o.material && o.material !== greyMat) {
+            replacedMats.add(o.material);
+          }
+          o.material = greyMat;
+        }
+      });
+      if (replacedMats.size > 0) {
+        const replacedTexs = new Set();
+        for (const m of replacedMats) {
+          collectMatTextures(m, replacedTexs);
+          m.dispose?.();
+        }
+        for (const t of replacedTexs) t.dispose?.();
       }
-    });
-    if (stills) scene.add(...src.show);
-    const show = (who) => {
-      for (const o of src.show) o.visible = who === "src";
-      steve.g.visible = who === "steve";
-    };
-    const mixer = new THREE.AnimationMixer(src.scene);
+      if (stills) scene.add(...src.show);
+      const show = (who) => {
+        for (const o of src.show) o.visible = who === "src";
+        steve.g.visible = who === "steve";
+      };
+      mixer = new THREE.AnimationMixer(src.scene);
     const fps = sweep ? 30 : Number(cfg.lab.fps ?? 30),
       n = Math.max(1, Math.round(clip.duration * fps));
     // the mixer loops: at exactly clip.duration it shows frame 0 again
@@ -298,10 +406,15 @@ const POINTS = (sd) => [
       stats[`hinge gap ${k} 90th (deg)`] = { val: g[Math.floor(g.length * 0.9)], t: 0 };
     }
     if (fps < 30) for (const x of Object.keys(stats)) if (/^(jump|spin)/.test(x)) delete stats[x];
-    mixer.stopAllAction();
-    mixer.uncacheRoot(src.scene);
-    if (stills) scene.remove(...src.show);
     return { stats, rest, frames: n + 1, duration: clip.duration };
+    } finally {
+      if (mixer) {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(src.scene);
+      }
+      if (stills) scene.remove(...src.show);
+      disposeSrcShow(src.show, greyMat);
+    }
   };
 
   if (cfg.lab.clips) {
@@ -314,6 +427,8 @@ const POINTS = (sd) => [
         );
       } catch (e) {
         await log(`ROW ${JSON.stringify({ clip: name, error: String(e?.message ?? e) })}`);
+      } finally {
+        if (mixamo) releaseSources();
       }
     }
   } else {
@@ -330,6 +445,21 @@ const POINTS = (sd) => [
     await log(
       `${clipName}: ${r.frames} frames, ${r.duration.toFixed(2)} s, rest neck above hips ${r.rest.up.toFixed(2)} m, hips at ${r.rest.hips.toFixed(2)} m`,
     );
+  }
+  } finally {
+    releaseSources();
+    greyMat?.dispose();
+    steve?.dispose();
+    grid?.dispose();
+    floorGeo?.dispose();
+    floorMat?.dispose();
+    hemi?.dispose();
+    sun?.shadow?.map?.depthTexture?.dispose();
+    sun?.shadow?.map?.dispose();
+    sun?.shadow?.mapPass?.depthTexture?.dispose();
+    sun?.shadow?.mapPass?.dispose();
+    sun?.dispose();
+    renderer.dispose();
   }
   await done();
 })();

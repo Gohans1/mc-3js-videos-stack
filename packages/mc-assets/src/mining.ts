@@ -264,11 +264,19 @@ export async function createBlockCracks(
   opts: { renderer?: ModelRendererApi } = {},
 ): Promise<BlockCracks> {
   const bmr = opts.renderer ?? (await loadBmr());
-  const stages = await Promise.all(
+  const stageResults = await Promise.allSettled(
     Array.from({ length: DESTROY_STAGES }, (_, i) =>
       texture(sources, `block/destroy_stage_${i}`, { renderer: bmr }),
     ),
   );
+  const failedStage = stageResults.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failedStage) {
+    for (const r of stageResults) {
+      if (r.status === "fulfilled") r.value.dispose();
+    }
+    throw failedStage.reason;
+  }
+  const stages = stageResults.map((r) => (r as PromiseFulfilledResult<THREE.Texture>).value);
   for (const t of stages)
     Object.assign(t, {
       colorSpace: THREE.NoColorSpace,

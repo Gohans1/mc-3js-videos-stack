@@ -336,42 +336,53 @@ async function fluidSurface<M extends THREE.MeshLambertMaterial | THREE.MeshBasi
   material: M,
   opts: MinecraftFluidOptions,
 ): Promise<MinecraftFluid<M>> {
-  const anim = await animatedTexture(sources, textureName, { renderer: opts.renderer });
-  material.map = anim.frames[0] ?? null;
-  const uniforms = { fluidCell: { value: opts.cell ?? 1 } };
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float fluidCell;")
-      .replace(
-        "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv = vec2(1.0, -1.0) * (modelMatrix * vec4(position, 1.0)).xz / fluidCell;",
-      );
-  };
-  material.customProgramCacheKey = () => "mc-assets-fluid-surface";
+  let anim: Awaited<ReturnType<typeof animatedTexture>> | null = null;
+  let geometry: THREE.BufferGeometry | null = null;
+  try {
+    anim = await animatedTexture(sources, textureName, { renderer: opts.renderer });
+    material.map = anim.frames[0] ?? null;
+    const uniforms = { fluidCell: { value: opts.cell ?? 1 } };
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float fluidCell;")
+        .replace(
+          "#include <uv_vertex>",
+          "#include <uv_vertex>\nvMapUv = vec2(1.0, -1.0) * (modelMatrix * vec4(position, 1.0)).xz / fluidCell;",
+        );
+    };
+    material.customProgramCacheKey = () => "mc-assets-fluid-surface";
 
-  const geometry =
-    opts.geometry ??
-    new THREE.PlaneGeometry(opts.size ?? 256, opts.size ?? 256).rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = opts.name ?? textureName.replace(/^.*\//, "");
-  mesh.position.y = opts.y ?? 0;
+    geometry =
+      opts.geometry ??
+      new THREE.PlaneGeometry(opts.size ?? 256, opts.size ?? 256).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = opts.name ?? textureName.replace(/^.*\//, "");
+    mesh.position.y = opts.y ?? 0;
 
-  return {
-    mesh,
-    material,
-    frames: anim.frames,
-    uniforms,
-    update(t: number) {
-      material.map = anim.frames[anim.frameAt(t)] ?? material.map;
-    },
-    dispose() {
-      mesh.removeFromParent();
-      if (!opts.geometry) geometry.dispose();
-      material.dispose();
-      anim.dispose();
-    },
-  };
+    const ownedAnim = anim;
+    const ownedGeo = geometry;
+    return {
+      mesh,
+      material,
+      frames: ownedAnim.frames,
+      uniforms,
+      update(t: number) {
+        material.map = ownedAnim.frames[ownedAnim.frameAt(t)] ?? material.map;
+      },
+      dispose() {
+        mesh.removeFromParent();
+        if (!opts.geometry) ownedGeo.dispose();
+        material.dispose();
+        ownedAnim.dispose();
+      },
+    };
+  } catch (err) {
+    if (!opts.geometry) geometry?.dispose();
+    material.dispose();
+    anim?.dispose();
+    throw err;
+  }
 }
 
 export async function createMinecraftWater(
@@ -423,13 +434,16 @@ export async function cloudImage(
   opts: { renderer?: ModelRendererApi } = {},
 ): Promise<ImageData> {
   const t = await texture(sources, "environment/clouds", opts);
-  const img = t.image as CanvasImageSource & { width: number; height: number };
-  const c = new OffscreenCanvas(img.width, img.height);
-  const g = c.getContext("2d");
-  if (!g) throw new Error("cloudImage(): no 2d context");
-  g.drawImage(img, 0, 0);
-  t.dispose();
-  return g.getImageData(0, 0, img.width, img.height);
+  try {
+    const img = t.image as CanvasImageSource & { width: number; height: number };
+    const c = new OffscreenCanvas(img.width, img.height);
+    const g = c.getContext("2d");
+    if (!g) throw new Error("cloudImage(): no 2d context");
+    g.drawImage(img, 0, 0);
+    return g.getImageData(0, 0, img.width, img.height);
+  } finally {
+    t.dispose();
+  }
 }
 
 export async function createMinecraftClouds(

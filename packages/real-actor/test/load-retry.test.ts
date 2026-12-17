@@ -113,7 +113,7 @@ describe("loadPerson and castPerson transient retry and cache eviction", () => {
 });
 
 describe("loadMotions and motionLibrary transient retry and cache eviction", () => {
-  test("loadMotions retries transient TypeError Failed to fetch on FBX and fails immediately on 404", async () => {
+  test("loadMotions retries transient TypeError Failed to fetch on FBX and fails immediately on 404 without ProgressEvent", async () => {
     const fbxGroup = new THREE.Group();
     const hips = new THREE.Bone();
     hips.name = "mixamorigHips";
@@ -121,16 +121,17 @@ describe("loadMotions and motionLibrary transient retry and cache eviction", () 
     fbxGroup.animations = [new THREE.AnimationClip("Walk", 1, [])];
 
     let fbxAttempts = 0;
-    const fbxSpy = spyOn(FBXLoader.prototype, "loadAsync").mockImplementation(async (url) => {
+    const origFetch = globalThis.fetch;
+    const parseSpy = spyOn(FBXLoader.prototype, "parse").mockImplementation(() => fbxGroup);
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       fbxAttempts++;
       if (url.endsWith("missing.fbx")) {
-        throw Object.assign(new Error(`fetch for "${url}" responded with 404: Not Found`), {
-          response: new Response("not found", { status: 404 }),
-        });
+        return new Response("not found", { status: 404 });
       }
       if (fbxAttempts < 3) throw new TypeError("Failed to fetch");
-      return fbxGroup;
-    });
+      return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
+    }) as typeof fetch;
     try {
       const lib = await loadMotions("http://localhost/walk.fbx");
       expect(fbxAttempts).toBe(3);
@@ -141,7 +142,8 @@ describe("loadMotions and motionLibrary transient retry and cache eviction", () 
       await expect(loadMotions("http://localhost/missing.fbx")).rejects.toThrow(/404/);
       expect(fbxAttempts).toBe(1);
     } finally {
-      fbxSpy.mockRestore();
+      globalThis.fetch = origFetch;
+      parseSpy.mockRestore();
     }
   });
 

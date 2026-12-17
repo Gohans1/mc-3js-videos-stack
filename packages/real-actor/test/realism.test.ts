@@ -8,7 +8,12 @@ import {
   bakeFabricWeaveNormalMap,
   createColdBreath,
 } from "../src/actor-fx";
-import { applyRealisticEyes, detectIrisCenter, EYE_HANDLE_USERDATA_KEY } from "../src/eyes";
+import {
+  applyRealisticEyes,
+  detectIrisCenter,
+  EYE_HANDLE_USERDATA_KEY,
+  getRealisticEyesHandle,
+} from "../src/eyes";
 import { setFace } from "../src/face";
 import { applyRealisticHair, configureHairTransparency } from "../src/hair";
 import { dressPerson } from "../src/person";
@@ -55,16 +60,15 @@ describe("real-actor photoreal shaders and actor effects", () => {
     parts.body.morphTargetInfluences = [0, 0];
     dressPerson(person);
     expect(parts.body.layers.isEnabled(SKIN_MASK_LAYER)).toBe(true);
-    expect(person.userData[EYE_HANDLE_USERDATA_KEY]).toBeDefined();
+    expect(person.userData[EYE_HANDLE_USERDATA_KEY]).toBeUndefined();
+    const origEyes = getRealisticEyesHandle(person)!;
+    expect(origEyes).toBeDefined();
     expect(material(parts.body).customProgramCacheKey()).toContain("ra-skin-v1");
     expect(material(parts.eyes).customProgramCacheKey()).toContain("ra-eyes-v1");
     expect(material(parts.hair).customProgramCacheKey()).toContain("ra-hair-v1");
-    expect(material(parts.shirt).customProgramCacheKey()).toContain("ra-fabric-plain-v1");
+    expect(material(parts.shirt).customProgramCacheKey()).toContain("ra-fabric-v1");
 
     let capturedBlink: [number, number] = [-1, -1];
-    const origEyes = person.userData[EYE_HANDLE_USERDATA_KEY] as {
-      setBlinkOcclusion: (l: number, r?: number) => void;
-    };
     const origSetBlink = origEyes.setBlinkOcclusion.bind(origEyes);
     origEyes.setBlinkOcclusion = (l: number, r = l) => {
       capturedBlink = [l, r];
