@@ -63,6 +63,7 @@ validate                     Validate configured lanes, placed.json and pack/pic
 --no-build                   With pick/unpick: update pack/picks.json without rebuilding assets/public/picked.zip.
 --no-pick                    With use on a mod block: write placed.json without modifying pack/picks.json.
 --force                      With use prop:global:<id>: overwrite existing files in src/props/.
+--dry-run                    With pick/unpick/use/edit/remove: preview the action as JSON without writing files (alias --dry).
 --props <JSON>               Creative controls (placed key: at, rot, scale, visible, ease, keyClip, keyRate, removeKey; object: name, properties, clip, rate).
 --props-file <file>          UTF-8 JSON object, BOM accepted; recommended on PowerShell. Choose one props option.
 --try <id1,id2,...>          Audio only (use/edit): attach any number of alternative sound IDs on this clip (optional) so the creator can audition and switch them in Studio; pass --try "" on edit to clear.
@@ -122,7 +123,15 @@ const firstPositionalWord = (input) => {
   }
   return undefined;
 };
-export async function runAsset(input = process.argv.slice(2), defaultSource) {
+export function previewChildEnv(env = process.env) {
+  const { LIVE_PROJECT: _, ...restEnv } = env;
+  return {
+    ...restEnv,
+    LIVE_CHROME_SWIFTSHADER: env.LIVE_CHROME_SWIFTSHADER ?? "1",
+  };
+}
+
+export async function runAsset(input = process.argv.slice(2), defaultSource, opts = {}) {
   const maxWords = firstPositionalWord(input) === "preview" ? Infinity : 2;
   const argv = cliArgs(
     HELP,
@@ -133,6 +142,8 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       "--no-pick",
       "--force",
       "--no-scale",
+      "--dry-run",
+      "--dry",
     ],
     maxWords,
     input,
@@ -153,6 +164,8 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         "no-pick": { type: "boolean" },
         force: { type: "boolean" },
         "no-scale": { type: "boolean" },
+        "dry-run": { type: "boolean" },
+        dry: { type: "boolean" },
       },
     });
     [command, id, ...extraIds] = parsed.positionals;
@@ -168,8 +181,8 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
     list: ["kind", "source", "query", "group", "limit", "offset"],
     info: ["source", "kind"],
     plan: ["kind", "source", "from", "to"],
-    pick: ["kind", "source", "no-build"],
-    unpick: ["kind", "source", "no-build"],
+    pick: ["kind", "source", "no-build", "dry-run", "dry"],
+    unpick: ["kind", "source", "no-build", "dry-run", "dry"],
     preview: ["kind", "source", "out", "size", "limit", "no-scale"],
     use: [
       "kind",
@@ -183,10 +196,12 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       "duration",
       "no-pick",
       "force",
+      "dry-run",
+      "dry",
     ],
     timeline: ["lane", "duration"],
-    edit: ["from", "props", "props-file", "try", "duration"],
-    remove: ["duration"],
+    edit: ["from", "props", "props-file", "try", "duration", "dry-run", "dry"],
+    remove: ["duration", "dry-run", "dry"],
     validate: [],
   };
   if (!Object.hasOwn(allowed, command)) usage(`Unknown command ${command}`);
@@ -290,7 +305,7 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         const previewEntry = fileURLToPath(
           new URL("../packages/live-studio/render/asset-preview.ts", import.meta.url),
         );
-        const { LIVE_PROJECT: _, ...childEnv } = process.env;
+        const childEnv = previewChildEnv(process.env);
         const previewSpec = JSON.stringify({
           ...spec,
           hasOverlay: Boolean(overlay.zipPath),
@@ -308,7 +323,8 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
           `preview_spec=${previewSpec}`,
           ...(overlay.zipPath ? ["--lab", `preview_overlay=${overlay.zipPath}`] : []),
         ];
-        run = spawnSync(
+        const spawnPreview = opts.spawnPreview ?? spawnSync;
+        run = spawnPreview(
           process.execPath,
           [renderScript, "stills", "--entry", previewEntry, ...labArgs],
           { cwd: project, env: childEnv, encoding: "utf8", timeout: 180_000, windowsHide: true },
@@ -370,6 +386,7 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       process.exitCode = result.status ?? 1;
       return;
     }
+    const dryRun = Boolean(args["dry-run"] || args.dry);
     const api = openAssets(project, conf, { duration });
     let result;
     if (command === "pick" || command === "unpick") {
@@ -378,11 +395,20 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         .map((s) => s.trim())
         .filter(Boolean);
       if (!ids.length) usage(`${command} needs one or more asset IDs`);
-      result = await (command === "pick" ? api.pick : api.unpick)(ids, {
-        kind: args.kind?.toLowerCase(),
-        source: args.source,
-        build: !args["no-build"],
-      });
+      result = dryRun
+        ? {
+            dryRun: true,
+            command,
+            ids,
+            kind: args.kind?.toLowerCase(),
+            source: args.source,
+            build: !args["no-build"],
+          }
+        : await (command === "pick" ? api.pick : api.unpick)(ids, {
+            kind: args.kind?.toLowerCase(),
+            source: args.source,
+            build: !args["no-build"],
+          });
     } else if (command === "plan" || command === "use") {
       const mPref = /^(block|item|mob|prop):/i.exec(id);
       const idPrefix = mPref?.[1]?.toLowerCase();
@@ -405,14 +431,26 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         if (args.try !== undefined) {
           usage("--try applies to audio clips only");
         }
-        result = await api.use(id, {
-          ...times,
-          kind: idPrefix ?? kindLower,
-          source: args.source,
-          noPick: Boolean(args["no-pick"]),
-          force: Boolean(args.force),
-          props,
-        });
+        result = dryRun
+          ? {
+              dryRun: true,
+              command,
+              id,
+              kind: idPrefix ?? kindLower,
+              source: args.source,
+              noPick: Boolean(args["no-pick"]),
+              force: Boolean(args.force),
+              ...times,
+              props,
+            }
+          : await api.use(id, {
+              ...times,
+              kind: idPrefix ?? kindLower,
+              source: args.source,
+              noPick: Boolean(args["no-pick"]),
+              force: Boolean(args.force),
+              props,
+            });
       } else {
         if (command === "use" && (args["no-pick"] || args.force)) {
           usage("--no-pick and --force apply only to 3D blocks and prop:global:<id>");
@@ -433,7 +471,17 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         result =
           command === "plan"
             ? api.plan(recipe, times.from ?? 0, times.to)
-            : await api.use(recipe, { ...props, ...times, ...(shot !== undefined && { shot }) });
+            : dryRun
+              ? {
+                  dryRun: true,
+                  command,
+                  id,
+                  plan: api.plan(recipe, times.from ?? 0, times.to),
+                  props,
+                  ...times,
+                  ...(shot !== undefined && { shot }),
+                }
+              : await api.use(recipe, { ...props, ...times, ...(shot !== undefined && { shot }) });
       }
     } else if (command === "timeline") result = await api.timeline(args.lane);
     else if (command === "validate") result = api.validate();
@@ -441,7 +489,15 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
       if (command === "edit" && args.try !== undefined && !id.startsWith("audio:")) {
         usage("--try applies to audio clips only (audio:sfx:ID or audio:beds:ID)");
       }
-      result = await api.change(id, props, command === "remove", { ...times });
+      result = dryRun
+        ? {
+            dryRun: true,
+            command,
+            target: id,
+            props,
+            ...times,
+          }
+        : await api.change(id, props, command === "remove", { ...times });
     }
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

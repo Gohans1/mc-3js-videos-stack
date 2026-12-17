@@ -1,0 +1,17 @@
+{
+  "name": "mangrove-trees",
+  "description": "Shared 4-LOD mangrove tree bake (red-l0..l3, tall-l0..l3) derived from two CC BY 4.0 Sketchfab models.",
+  "local": [
+    {
+      "relPath": "models/mangrove-lods.glb",
+      "sourceMeta": {
+        "title": "Mangrove Tree & Red Mangrove Tree (4-LOD combined bake)",
+        "author": "SAVIA_Colombia, Cleo3D",
+        "url": "https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "combined red-mangrove-tree (SAVIA_Colombia) and mangrove-tree (Cleo3D, https://sketchfab.com/3d-models/mangrove-tree-87811139a33c48f1ab9de6e4871ff8a6) into 4-LOD meshes (red-l0..l3, tall-l0..l3) with leaf cutout alpha masks and meshopt simplification (tools/bake-trees.ts)"
+      }
+    }
+  ]
+}

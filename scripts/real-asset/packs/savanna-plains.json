@@ -1,0 +1,12 @@
+{
+  "name": "savanna-plains",
+  "description": "Category 3 open savanna set: Poly Haven HDRI, savanna ground textures, acacia bark, and boulders.",
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:red_laterite_soil_stones", "res": "2k" },
+    { "id": "polyhaven:withered_grass", "res": "2k" },
+    { "id": "polyhaven:bark_willow", "res": "2k" },
+    { "id": "polyhaven:namaqualand_boulder_04", "res": "1k", "slim": true },
+    { "id": "polyhaven:namaqualand_boulder_02", "res": "1k", "slim": true }
+  ]
+}

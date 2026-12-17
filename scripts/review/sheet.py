@@ -10,14 +10,17 @@
                                                  explicit images, globs (.jpg, .jpeg, .png, .webp), or default renders/still_*.jpg
                                                  into captioned grid(s) (default renders/sheet_custom.jpg; --crop crops each image before tiling; --per-sheet paginates into <stem>_0.<ext>, ...; --out stays inside the film folder, auto-appends .jpg if omitted)
   bun run sheet renders/draft_video.mp4 10,20,30  only those seconds of a video, to renders/sheet_<video>_<n>.jpg
+  bun run sheet renders/draft_video.mp4 10,20,30 --compare references/ref.mp4 [--crop 0.1,0.2,0.5,0.5] [--out renders/cmp.jpg]
+                                                 side-by-side REF | OURS tiled montage at those timestamps (normalized 0..1 x,y,w,h or pixel x0,y0,x1,y1 --crop)
   bun run sheet renders/chunks/c02.mp4 62,70     film seconds, as framecheck prints them: a chunk or a span starts at its
                                                  film second by itself (c02: 60 s, span_40-44: 40 s), --start 60 for any other
   bun run sheet renders/draft_video.mp4 shots    the whole film at a glance: one frame from the middle of every shot
   bun run sheet renders/draft_video.mp4 overview bounded compact overview, or overview 10-20/16 for a closer look
   bun run sheet renders/draft_video.mp4 frames 10,20-21/8  persistent native frames; no render, download or model
-  bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4
+  bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4 [--exact-frames]
                                                  each frame beside the reference's at the same heard second (its file
-                                                 second, its exact frame), reference | ours, to vs_*.jpg; overview takes it too
+                                                 second, its exact frame), reference | ours, to vs_*.jpg; overview takes it too;
+                                                 --exact-frames decodes via ffmpeg select=eq(n\\,N) by displayed frame index (slower, bit-exact on GOP/H.264)
   bun run sheet references/ref.mp4 frames 7.2 [--grid 50] [--crop 100,500,1000,1600]
                                                  crop each frame to x0,y0,x1,y1 px at full size (--grid 50 rules and labels
                                                  every 50 px in the video's pixels): read where a landmark sits for bun run reference solve's uv
@@ -61,13 +64,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from seconds import heard_second, meant  # noqa: E402
 from stale import render_context  # noqa: E402
 from sheet_view import (  # noqa: E402
-    compact_filter, displayed_time, extract_displayed_frame, image_dimensions, load_caption_font, presentation_times,
-    review, sample_aspects, seconds, timeline_length, video_bounds,
+    _replace_with_retry, clip_relative_hint, compact_filter, display_size, displayed_index, displayed_time,
+    extract_displayed_frame, image_dimensions, load_caption_font, presentation_times, review, sample_aspects, seconds,
+    timeline_length, video_bounds,
 )
 from studio_tell import tell  # noqa: E402
 
-sys.stdout.reconfigure(encoding="utf8")
-sys.stderr.reconfigure(encoding="utf8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 R = Path.cwd() / "renders"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -185,29 +191,65 @@ def _expand_image_paths(paths):
 
 
 def _parse_crop(crop_arg):
-    if not re.fullmatch(r"\d+,\d+,\d+,\d+", crop_arg):
-        usage(f"--crop takes x0,y0,x1,y1 in pixels, as 100,500,1000,1600; got {crop_arg}")
-    x0, y0, x1, y1 = [int(n) for n in crop_arg.split(",")]
-    if x0 >= x1 or y0 >= y1:
-        usage(f"--crop must satisfy x0 < x1 and y0 < y1, got {crop_arg}")
-    return [x0, y0, x1, y1]
+    parts = crop_arg.split(",")
+    if len(parts) != 4:
+        usage(f"--crop takes x0,y0,x1,y1 in pixels or normalized x,y,w,h in 0..1; got {crop_arg}")
+    if all(re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)", p) for p in parts):
+        nums = [float(n) for n in parts]
+        is_int = all(re.fullmatch(r"\d+", p) for p in parts)
+        if not is_int or all(v <= 1.0 for v in nums):
+            nx, ny, nw, nh = nums
+            if not (0.0 <= nx < 1.0 and 0.0 <= ny < 1.0 and 0.0 < nw <= 1.0 and 0.0 < nh <= 1.0):
+                usage(f"normalized --crop x,y,w,h must satisfy 0<=x,y<1 and 0<w,h<=1, got {crop_arg}")
+            return ("norm", nx, ny, nw, nh)
+        x0, y0, x1, y1 = [int(n) for n in parts]
+        if x0 >= x1 or y0 >= y1:
+            usage(f"--crop must satisfy x0 < x1 and y0 < y1, got {crop_arg}")
+        return ("px", x0, y0, x1, y1)
+    usage(f"--crop takes x0,y0,x1,y1 in pixels or normalized x,y,w,h in 0..1; got {crop_arg}")
 
 
-def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None, crop=None):
+def _resolve_crop_box(crop, iw, ih, source_label="image"):
+    if crop[0] == "norm":
+        _, nx, ny, nw, nh = crop
+        cx0 = max(0, min(iw, round(nx * iw)))
+        cy0 = max(0, min(ih, round(ny * ih)))
+        cx1 = max(0, min(iw, round((nx + nw) * iw)))
+        cy1 = max(0, min(ih, round((ny + nh) * ih)))
+    else:
+        _, x0, y0, x1, y1 = crop
+        cx0, cy0, cx1, cy1 = max(0, min(x0, iw)), max(0, min(y0, ih)), max(0, min(x1, iw)), max(0, min(y1, ih))
+    if cx0 >= cx1 or cy0 >= cy1:
+        usage(f"--crop {','.join(map(str, crop[1:]))} lies outside {source_label} ({iw}x{ih})")
+    return [cx0, cy0, cx1, cy1]
+
+
+def _open_rgb_image(path, Image, ImageOps, *, draft_size=None):
+    with Image.open(path) as opened:
+        if draft_size is not None and opened.format == "JPEG":
+            opened.draft("RGB", draft_size)
+        im = ImageOps.exif_transpose(opened)
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGBA", rgba.size, (20, 20, 24, 255))
+            return Image.alpha_composite(bg, rgba).convert("RGB")
+        return im.convert("RGB")
+
+
+def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels=None, crop=None, error_labels=None):
     cwd_root = Path.cwd().resolve()
     resolved_out, out_ext = _resolve_out_path(out_arg, default_out, cwd_root)
-    img_paths = _expand_image_paths(paths)
 
     try:
         from PIL import Image, ImageDraw, ImageFont, ImageOps
     except ImportError as e:
         usage(f"Pillow (PIL) is required for image contact sheets: {e}", 1)
 
-    total = len(img_paths)
-    all_labels = labels_override if labels_override is not None else caption_labels(img_paths)
+    total = len(items)
+    all_labels = labels if labels is not None else caption_labels(items)
     page_size = per_sheet if per_sheet is not None else total
     pages = [
-        (img_paths[k : k + page_size], all_labels[k : k + page_size])
+        (items[k : k + page_size], all_labels[k : k + page_size], k)
         for k in range(0, total, page_size)
     ]
 
@@ -216,8 +258,8 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
     font = load_caption_font(ImageFont, 18)
 
     written = []
-    for page_idx, (page_paths, page_labels) in enumerate(pages):
-        n = len(page_paths)
+    for page_idx, (page_items, page_labels, offset) in enumerate(pages):
+        n = len(page_items)
         if n <= 3:
             cols = n
         elif n == 4:
@@ -234,41 +276,33 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
         draw = None
         tile_h = 0
         cell_h = 0
-        for idx, (p, raw_label) in enumerate(zip(page_paths, page_labels)):
+        for idx, (item, raw_label) in enumerate(zip(page_items, page_labels)):
+            err_name = error_labels[offset + idx] if error_labels is not None else item
             try:
-                with Image.open(p) as opened:
-                    im = ImageOps.exif_transpose(opened)
-                    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
-                        rgba = im.convert("RGBA")
-                        bg = Image.new("RGBA", rgba.size, (20, 20, 24, 255))
-                        im = Image.alpha_composite(bg, rgba).convert("RGB")
-                    else:
-                        im = im.convert("RGB")
+                if callable(item):
+                    im = item()
+                else:
+                    im = _open_rgb_image(item, Image, ImageOps, draft_size=(tile_w, tile_w) if crop is None else None)
+                iw, ih = im.size
+                if crop is not None:
+                    cx0, cy0, cx1, cy1 = _resolve_crop_box(crop, iw, ih, str(err_name))
+                    im = im.crop((cx0, cy0, cx1, cy1))
                     iw, ih = im.size
-                    if crop is not None:
-                        cx0, cy0, cx1, cy1 = (
-                            max(0, min(crop[0], iw)),
-                            max(0, min(crop[1], ih)),
-                            max(0, min(crop[2], iw)),
-                            max(0, min(crop[3], ih)),
-                        )
-                        if cx0 >= cx1 or cy0 >= cy1:
-                            usage(f"--crop {','.join(map(str, crop))} lies outside {p} ({iw}x{ih})")
-                        im = im.crop((cx0, cy0, cx1, cy1))
-                        iw, ih = im.size
-                    if canvas is None:
-                        tile_h = max(120, min(960, round(tile_w * ih / max(1, iw) / 2) * 2))
-                        cell_h = tile_h + caption_h
-                        sheet_w = cols * tile_w + (cols + 1) * gap
-                        sheet_h = rows * cell_h + (rows + 1) * gap
-                        canvas = Image.new("RGB", (sheet_w, sheet_h), (10, 10, 12))
-                        draw = ImageDraw.Draw(canvas)
-                    scale = min(tile_w / max(1, iw), tile_h / max(1, ih))
-                    nw = max(1, round(iw * scale))
-                    nh = max(1, round(ih * scale))
-                    resized = im.resize((nw, nh), Image.Resampling.LANCZOS)
+                if canvas is None:
+                    tile_h = max(120, min(960, round(tile_w * ih / max(1, iw) / 2) * 2))
+                    cell_h = tile_h + caption_h
+                    sheet_w = cols * tile_w + (cols + 1) * gap
+                    sheet_h = rows * cell_h + (rows + 1) * gap
+                    canvas = Image.new("RGB", (sheet_w, sheet_h), (10, 10, 12))
+                    draw = ImageDraw.Draw(canvas)
+                scale = min(tile_w / max(1, iw), tile_h / max(1, ih))
+                nw = max(1, round(iw * scale))
+                nh = max(1, round(ih * scale))
+                resized = im if (nw, nh) == (iw, ih) else im.resize((nw, nh), Image.Resampling.LANCZOS)
+                if resized is not im:
+                    im.close()
             except (OSError, ValueError) as e:
-                usage(f"could not read image {p}: {e}")
+                usage(f"could not read image {err_name}: {e}")
 
             col, row = idx % cols, idx // cols
             x0 = gap + col * (tile_w + gap)
@@ -277,6 +311,7 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
             px = x0 + (tile_w - nw) // 2
             py = y0 + (tile_h - nh) // 2
             canvas.paste(resized, (px, py))
+            resized.close()
 
             cap_y0 = y0 + tile_h
             draw.rectangle([x0, cap_y0, x0 + tile_w - 1, cap_y0 + caption_h - 1], fill=(18, 18, 22))
@@ -299,14 +334,20 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
         rel_display = _display_out(target, cwd_root)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            if out_ext in (".jpg", ".jpeg"):
-                canvas.save(target, format="JPEG", quality=92, optimize=True)
-            elif out_ext == ".png":
-                canvas.save(target, format="PNG")
-            else:
-                canvas.save(target, format="WEBP", quality=92)
+            tmp_out = target.with_name(f".{target.name}.{os.getpid()}.tmp{target.suffix}")
+            try:
+                if out_ext in (".jpg", ".jpeg"):
+                    canvas.save(tmp_out, format="JPEG", quality=92, optimize=True)
+                elif out_ext == ".png":
+                    canvas.save(tmp_out, format="PNG")
+                else:
+                    canvas.save(tmp_out, format="WEBP", quality=92)
+                _replace_with_retry(tmp_out, target)
+            finally:
+                tmp_out.unlink(missing_ok=True)
         except OSError as e:
             usage(f"could not write {rel_display}: {e}", 1)
+        canvas.close()
         written.append(rel_display)
         print(f"{rel_display}  {', '.join(page_labels)}")
 
@@ -320,6 +361,39 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
         print("next: open them to look")
 
 
+def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None, crop=None):
+    img_paths = _expand_image_paths(paths)
+    labels = labels_override if labels_override is not None else caption_labels(img_paths)
+    _render_sheet_pages(
+        img_paths,
+        out_arg,
+        per_sheet=per_sheet,
+        tile_w=tile_w,
+        default_out=default_out,
+        labels=labels,
+        crop=crop,
+    )
+
+
+def _compose_ref_pair(ref_im, our_im, panel_w, divider, badge_font, Image, ImageDraw):
+    rw, rh = ref_im.size
+    panel_h = max(120, min(960, round(panel_w * rh / max(1, rw) / 2) * 2))
+    ref_scaled = ref_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
+    our_scaled = our_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
+    pair_im = Image.new("RGB", (panel_w * 2 + divider, panel_h), (10, 10, 12))
+    pair_im.paste(ref_scaled, (0, 0))
+    pair_im.paste(our_scaled, (panel_w + divider, 0))
+    ref_scaled.close()
+    our_scaled.close()
+    draw = ImageDraw.Draw(pair_im)
+    for bx, tag in ((6, "REF"), (panel_w + divider + 6, "OURS")):
+        bbox = draw.textbbox((0, 0), tag, font=badge_font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        draw.rectangle([bx - 3, 6, bx + tw + 5, 6 + th + 6], fill=(12, 12, 16))
+        draw.text((bx + 1, 9 - bbox[1]), tag, fill=(240, 240, 240), font=badge_font)
+    return pair_im
+
+
 def _default_stills(src=R, prefix="still_", empty_msg=None):
     rx = re.compile(rf"{re.escape(prefix)}(-?\d+(?:\.\d+)?)s\.jpg")
     found = [(f, rx.fullmatch(f.name)) for f in src.glob(f"{prefix}*.jpg")]
@@ -329,7 +403,7 @@ def _default_stills(src=R, prefix="still_", empty_msg=None):
     return files
 
 
-def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None):
+def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None, exact_frames=False):
     _resolve_out_path(out_arg, "renders/sheet_vs.jpg", Path.cwd().resolve())
     if not Path(ref_video).is_file():
         usage(f"no {ref_video}: --ref takes a reference video, as references/ref.mp4")
@@ -352,56 +426,131 @@ def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None):
     try:
         first, stop, origin, _ = video_bounds(ref_video)
         timestamps = presentation_times(ref_video, origin)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError) as e:
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, RuntimeError) as e:
         usage(f"{ref_video} is no video ffprobe can read: {e}")
     end = math.nextafter(stop, -math.inf)
-    seeks = [displayed_time(timestamps, min(max(sec, first), end)) for _, sec in entries]
-    aspects = sample_aspects(ref_video, origin, max(seeks))
+    exact_indices = [displayed_index(timestamps, min(max(sec, first), end)) for _, sec in entries]
+    seeks = [timestamps[idx] for idx in exact_indices]
     tmp_dir = Path(tempfile.mkdtemp(prefix="sheet-ref-"))
     try:
-        pair_paths = []
+        aspects = sample_aspects(ref_video, origin, max(seeks))
+        pair_factories = []
         pair_labels = []
         badge_font = load_caption_font(ImageFont, 16)
         panel_w = 400
         divider = 4
         for idx, ((still_path, sec), seek) in enumerate(zip(entries, seeks)):
             ref_jpg = tmp_dir / f"ref_{idx:03d}.jpg"
-            extract_displayed_frame(ref_video, ref_jpg, seek, origin=origin, aspect=aspects.get(round(seek, 9)))
-            with Image.open(ref_jpg) as ref_open, Image.open(still_path) as our_open:
-                ref_im = ImageOps.exif_transpose(ref_open).convert("RGB")
-                our_im = ImageOps.exif_transpose(our_open).convert("RGB")
-                rw, rh = ref_im.size
-                ow, oh = our_im.size
-                expected_oh = round(ow * rh / max(1, rw))
-                if oh > expected_oh + 8:
-                    our_im = our_im.crop((0, 0, ow, expected_oh))
+            extract_displayed_frame(
+                ref_video, ref_jpg, seek, origin=origin, aspect=aspects.get(round(seek, 9)),
+                exact_frame=exact_indices[idx] if exact_frames else None,
+            )
+
+            def _make_pair(r_path=ref_jpg, s_path=still_path):
+                ref_im = _open_rgb_image(r_path, Image, ImageOps, draft_size=(panel_w, panel_w))
+                our_im = _open_rgb_image(s_path, Image, ImageOps, draft_size=(panel_w, panel_w))
+                try:
+                    rw, rh = ref_im.size
                     ow, oh = our_im.size
-                panel_h = max(120, min(960, round(panel_w * rh / max(1, rw) / 2) * 2))
-                ref_scaled = ref_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
-                our_scaled = our_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
-                pair_im = Image.new("RGB", (panel_w * 2 + divider, panel_h), (10, 10, 12))
-                pair_im.paste(ref_scaled, (0, 0))
-                pair_im.paste(our_scaled, (panel_w + divider, 0))
-                draw = ImageDraw.Draw(pair_im)
-                for bx, tag in ((6, "REF"), (panel_w + divider + 6, "OURS")):
-                    bbox = draw.textbbox((0, 0), tag, font=badge_font)
-                    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                    draw.rectangle([bx - 3, 6, bx + tw + 5, 6 + th + 6], fill=(12, 12, 16))
-                    draw.text((bx + 1, 9 - bbox[1]), tag, fill=(240, 240, 240), font=badge_font)
-                pair_file = tmp_dir / f"pair_{idx:03d}.jpg"
-                pair_im.save(pair_file, format="JPEG", quality=94)
-                pair_paths.append(str(pair_file))
-                pair_labels.append(f"{still_path.stem} ({seconds(sec)}s)")
-        build_image_sheet(
-            pair_paths,
+                    expected_oh = round(ow * rh / max(1, rw))
+                    if oh > expected_oh + 8:
+                        cropped = our_im.crop((0, 0, ow, expected_oh))
+                        our_im.close()
+                        our_im = cropped
+                    return _compose_ref_pair(ref_im, our_im, panel_w, divider, badge_font, Image, ImageDraw)
+                finally:
+                    ref_im.close()
+                    our_im.close()
+
+            pair_factories.append(_make_pair)
+            pair_labels.append(f"{still_path.stem} ({seconds(sec)}s)")
+        _render_sheet_pages(
+            pair_factories,
             out_arg,
             per_sheet=per_sheet if per_sheet is not None else 6,
             tile_w=804,
             default_out="renders/sheet_vs.jpg",
-            labels_override=pair_labels,
+            labels=pair_labels,
+            error_labels=[str(p) for p, _ in entries],
         )
-    except (subprocess.SubprocessError, OSError, ValueError) as e:
+    except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as e:
         usage(f"could not build --ref contact sheet from {ref_video}: {e}", 1)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def build_compare_video_sheet(video, compare_video, secs, start, origin, cmp_video_bounds, out_arg, per_sheet=None, crop=None, exact_frames=False):
+    try:
+        from PIL import Image, ImageDraw, ImageFont, ImageOps
+    except ImportError as e:
+        usage(f"Pillow (PIL) is required for --compare contact sheets: {e}", 1)
+    cmp_first, cmp_stop, cmp_origin, _ = cmp_video_bounds
+    cmp_ctx = render_context(compare_video)
+    cmp_render = cmp_ctx["render"]
+    cmp_start = cmp_render["start"] if cmp_render else 0.0
+    cmp_end = math.nextafter(cmp_stop, -math.inf)
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="sheet-cmp-"))
+    try:
+        cmp_times = presentation_times(compare_video, cmp_origin)
+        c_exact = [displayed_index(cmp_times, min(max(s - cmp_start, cmp_first), cmp_end)) for s in secs]
+        cmp_seeks = [cmp_times[idx] for idx in c_exact]
+        cmp_aspects = sample_aspects(compare_video, cmp_origin, max(cmp_seeks)) if cmp_seeks else {}
+
+        ours_times = presentation_times(video, origin)
+        o_exact = [displayed_index(ours_times, s - start) for s in secs]
+        ours_seeks = [ours_times[idx] for idx in o_exact]
+        ours_aspects = sample_aspects(video, origin, max(ours_seeks)) if ours_seeks else {}
+        pair_factories = []
+        pair_labels = []
+        badge_font = load_caption_font(ImageFont, 16)
+        panel_w = 400
+        divider = 4
+        for idx, (s, o_seek, c_seek) in enumerate(zip(secs, ours_seeks, cmp_seeks)):
+            ours_jpg = tmp_dir / f"ours_{idx:03d}.jpg"
+            ref_jpg = tmp_dir / f"ref_{idx:03d}.jpg"
+            extract_displayed_frame(
+                video, ours_jpg, o_seek, origin=origin, aspect=ours_aspects.get(round(o_seek, 9)),
+                exact_frame=o_exact[idx] if exact_frames else None,
+            )
+            extract_displayed_frame(
+                compare_video, ref_jpg, c_seek, origin=cmp_origin, aspect=cmp_aspects.get(round(c_seek, 9)),
+                exact_frame=c_exact[idx] if exact_frames else None,
+            )
+
+            def _make_pair(r_path=ref_jpg, o_path=ours_jpg):
+                draft = (panel_w, panel_w) if crop is None else None
+                ref_im = _open_rgb_image(r_path, Image, ImageOps, draft_size=draft)
+                our_im = _open_rgb_image(o_path, Image, ImageOps, draft_size=draft)
+                try:
+                    if crop is not None:
+                        rx0, ry0, rx1, ry1 = _resolve_crop_box(crop, ref_im.width, ref_im.height, str(compare_video))
+                        ref_cropped = ref_im.crop((rx0, ry0, rx1, ry1))
+                        ref_im.close()
+                        ref_im = ref_cropped
+                        ox0, oy0, ox1, oy1 = _resolve_crop_box(crop, our_im.width, our_im.height, str(video))
+                        our_cropped = our_im.crop((ox0, oy0, ox1, oy1))
+                        our_im.close()
+                        our_im = our_cropped
+                    return _compose_ref_pair(ref_im, our_im, panel_w, divider, badge_font, Image, ImageDraw)
+                finally:
+                    ref_im.close()
+                    our_im.close()
+
+            pair_factories.append(_make_pair)
+            pair_labels.append(f"{seconds(s)}s")
+        default_out = f"renders/sheet_compare_{Path(video).stem}.jpg"
+        _render_sheet_pages(
+            pair_factories,
+            out_arg,
+            per_sheet=per_sheet if per_sheet is not None else 6,
+            tile_w=804,
+            default_out=default_out,
+            labels=pair_labels,
+            error_labels=[str(video) for _ in secs],
+        )
+    except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as e:
+        usage(f"could not build --compare contact sheet from {compare_video}: {e}", 1)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -413,21 +562,27 @@ def cuts_of(context):
     return sorted(set(cuts["times"]))
 
 
-USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x0,y0,x1,y1], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES (--help for more)"
+USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
 pos = []
 out_arg = None
 per_sheet_arg = None
 vs_arg = None
 ref_arg = None
+compare_arg = None
 grid_arg = None
 crop_arg = None
 start_arg = None
 pairs_mode = False
+exact_frames = False
 i = 0
 while i < len(args):
     a = args[i]
     if a in ("--pairs", "--no-diff"):
         pairs_mode = True
+        i += 1
+        continue
+    if a == "--exact-frames":
+        exact_frames = True
         i += 1
         continue
     if a == "--ref" or a.startswith("--ref="):
@@ -446,7 +601,23 @@ while i < len(args):
             usage("--vs needs the reference video: bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4")
         i += 1 if "=" in a else 2
         continue
-    if a in ("--grid", "--crop"):
+    if a == "--compare" or a.startswith("--compare="):
+        if compare_arg is not None:
+            usage("--compare may only be passed once")
+        compare_arg = a.split("=", 1)[1] if "=" in a else args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith("-") else ""
+        if not compare_arg:
+            usage("--compare needs the other video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4")
+        i += 1 if "=" in a else 2
+        continue
+    if a == "--grid" or a == "--crop" or a.startswith("--crop="):
+        if a.startswith("--crop="):
+            if crop_arg is not None:
+                usage("--crop may only be passed once")
+            crop_arg = a.split("=", 1)[1]
+            if not crop_arg:
+                usage("--crop needs a value: bun run sheet references/ref.mp4 frames 7.2 --crop 100,500,1000,1600")
+            i += 1
+            continue
         if i + 1 >= len(args):
             usage(f"{a} needs a value: bun run sheet references/ref.mp4 frames 7.2 --grid 50 --crop 100,500,1000,1600")
         if (grid_arg if a == "--grid" else crop_arg) is not None:
@@ -509,17 +680,21 @@ if pairs_mode and not vs_stills:
 if ref_arg is not None:
     if vs_stills or (pos and not is_image_list):
         usage("--ref pairs stills (or explicit timestamped images) with a reference video: bun run sheet --ref references/ref.mp4")
-    if vs_arg is not None or grid_arg is not None or crop_arg is not None or start_arg is not None:
-        usage("--ref cannot be combined with --vs, --grid, --crop, or --start")
+    if vs_arg is not None or compare_arg is not None or grid_arg is not None or crop_arg is not None or start_arg is not None:
+        usage("--ref cannot be combined with --vs, --compare, --grid, --crop, or --start")
     per_sheet = None
     if per_sheet_arg is not None:
         if not re.fullmatch(r"[1-9]\d*", per_sheet_arg) or int(per_sheet_arg) > 36:
             usage(f"--per-sheet must be an integer from 1 to 36, got {per_sheet_arg!r}")
         per_sheet = int(per_sheet_arg)
-    build_ref_stills_sheet(pos, ref_arg, out_arg, per_sheet)
+    build_ref_stills_sheet(pos, ref_arg, out_arg, per_sheet, exact_frames=exact_frames)
     raise SystemExit
 if start_arg is not None and (is_image_list or not pos or vs_stills):
     usage("--start goes with a video: bun run sheet renders/clip.mp4 frames 62 --start 60")
+if compare_arg is not None and (is_image_list or not pos or vs_stills):
+    usage("--compare goes with a video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4")
+if compare_arg is not None and vs_arg is not None:
+    usage("pass --compare or --vs, not both")
 default_stills = not pos and not vs_stills and (out_arg is not None or per_sheet_arg is not None or crop_arg is not None)
 if is_image_list or default_stills:
     if grid_arg is not None:
@@ -542,45 +717,123 @@ if is_image_list or default_stills:
     )
     build_image_sheet(paths, out_arg, per_sheet, crop=crop)
     raise SystemExit
-if out_arg is not None:
-    usage("--out is only for image lists: bun run sheet img1.jpg img2.jpg --out renders/grid.jpg")
-if per_sheet_arg is not None:
-    usage("--per-sheet is only for image lists: bun run sheet 'renders/frame_*.jpg' --per-sheet 6")
 args = [] if vs_stills else pos
 mode = args[1] if len(args) >= 2 and args[1] in ("shots", "cut", "overview", "frames") else ""
+if compare_arg is not None and mode in ("overview", "frames"):
+    vs_arg = compare_arg
+    compare_arg = None
+if out_arg is not None and compare_arg is None and mode not in ("overview", "frames"):
+    _resolve_out_path(out_arg, "renders/sheet_custom.jpg", Path.cwd().resolve())
+if per_sheet_arg is not None and compare_arg is None:
+    usage("--per-sheet is only for image lists or --compare: bun run sheet 'renders/frame_*.jpg' --per-sheet 6")
 if len(args) == 1 and not Path(args[0]).exists() and not re.fullmatch(r"[\d.,:]+", args[0]):
     usage(f"no {args[0]}: bun run sheet <video> 10,20.5,30, a video from renders/ (bun run render clip makes one)")
 if mode == "overview":
     valid_count = len(args) in (2, 3)
 elif mode == "frames":
-    valid_count = len(args) == 3
+    valid_count = len(args) >= 3 and any(tok.strip(",") for tok in args[2:])
 else:
     valid_count = len(args) in (0, 2, 3) and (len(args) == 3) == (mode == "cut")
 if vs_arg is not None and mode not in ("overview", "frames"):
     usage("--vs goes with frames or overview: bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4")
 if vs_arg is not None and not Path(vs_arg).is_file():
     usage(f"no {vs_arg}: --vs takes the reference video in the film, as references/ref.mp4")
-if vs_arg is not None or grid_arg is not None or crop_arg is not None:
+if compare_arg is not None and not Path(compare_arg).is_file():
+    usage(f"no {compare_arg}: --compare takes a video file, as references/ref.mp4")
+if vs_arg is not None or compare_arg is not None or grid_arg is not None or crop_arg is not None:
     try:
         import PIL  # noqa: F401
     except ImportError as e:
-        usage(f"Pillow (PIL) is required for {'--vs pairs' if vs_arg is not None else 'a --grid or --crop'}: {e}", 1)
+        usage(f"Pillow (PIL) is required for {'--vs/--compare pairs' if (vs_arg is not None or compare_arg is not None) else 'a --grid or --crop'}: {e}", 1)
 grid = None
-if grid_arg is not None or crop_arg is not None:
-    if mode != "frames" or vs_arg is not None:
-        flag = "--grid" if grid_arg is not None else "--crop"
-        usage(f"{flag} goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 {flag} ...")
-    step = None
-    if grid_arg is not None:
-        if not re.fullmatch(r"[1-9]\d*", grid_arg):
-            usage(f"--grid takes a pixel step, as --grid 50; got {grid_arg}")
-        step = int(grid_arg)
-    crop = _parse_crop(crop_arg) if crop_arg is not None else None
-    grid = {"step": step, "crop": crop}
+parsed_crop = _parse_crop(crop_arg) if crop_arg is not None else None
+if grid_arg is not None:
+    if mode != "frames" or vs_arg is not None or compare_arg is not None:
+        usage("--grid goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --grid 50 ...")
+    if not re.fullmatch(r"[1-9]\d*", grid_arg):
+        usage(f"--grid takes a pixel step, as --grid 50; got {grid_arg}")
+    grid = {"step": int(grid_arg), "crop": parsed_crop}
+elif parsed_crop is not None:
+    if mode == "overview" or vs_stills:
+        usage("--crop does not go with overview or vs: use frames, timestamps, --compare, or image lists")
+    if mode == "frames":
+        if vs_arg is not None or compare_arg is not None:
+            usage("--crop with frames goes with one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --crop ...")
+        grid = {"step": None, "crop": parsed_crop}
+per_sheet_val = None
+if per_sheet_arg is not None:
+    if not re.fullmatch(r"[1-9]\d*", per_sheet_arg) or int(per_sheet_arg) > 36:
+        usage(f"--per-sheet must be an integer from 1 to 36, got {per_sheet_arg!r}")
+    per_sheet_val = int(per_sheet_arg)
 if not valid_count:
     why = ("cut takes a number: bun run sheet <video> cut 4" if mode == "cut" else
            "the video needs its seconds too" if len(args) == 1 else f"one video at a time, got {len(args)} words")
     usage(f"{why}: bun run sheet <video> {mode} {'TIMES' if mode == 'frames' else '[A-B[/N]]'}" if mode in ("overview", "frames") else f"{why}: {USE}")
+
+def _layout_sheet(src, name, *, vs_stills, parsed_crop, pairs_mode, out_arg):
+    stem_prefix = "vs_still_" if vs_stills else "still_"
+    try:
+        files = _default_stills(
+            src,
+            prefix=stem_prefix,
+            empty_msg=(
+                "no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first"
+                if vs_stills
+                else "no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or bun run sheet <video> 10,20,30"
+            ),
+        )
+        cwd_root = Path.cwd().resolve()
+        resolved_out_pair = _resolve_out_path(out_arg, f"renders/{name}0.jpg", cwd_root) if out_arg is not None else None
+        R.mkdir(exist_ok=True)
+        if out_arg is None:
+            for old in R.glob(f"{name}*.jpg"):
+                if re.fullmatch(re.escape(name) + r"\d+\.jpg", old.name):
+                    old.unlink()
+        w, h = image_dimensions(files[0])
+        crop_prefix = ""
+        tile_w = 640
+        if parsed_crop is not None and not vs_stills:
+            cx0, cy0, cx1, cy1 = _resolve_crop_box(parsed_crop, w, h, str(files[0]))
+            cw, ch = cx1 - cx0, cy1 - cy0
+            crop_prefix = f"crop={cw}:{ch}:{cx0}:{cy0},"
+            w, h = cw, ch
+        if vs_stills and pairs_mode:
+            cropped_w = max(2, (2 * w - 12) // 3)
+            crop_prefix = "crop=trunc((2*iw-12)/3):ih:0:0,"
+            w = cropped_w
+            tile_w = 800
+        TH = max(2, round(tile_w * h / w / 2) * 2)
+        fit = crop_prefix + compact_filter(tile_w, TH, pad=True)
+        sheet_count = (len(files) + 5) // 6
+        for i in range(0, len(files), 6):
+            grp = files[i:i + 6]
+            inp, filt = [], ""
+            for k, f in enumerate(grp):
+                inp += ["-i", str(f)]
+                filt += f"[{k}:v]{fit}[v{k}];"
+            n = len(grp)
+            while n % 3:
+                inp += ["-f", "lavfi", "-i", f"color=black:s={tile_w}x{TH}"]
+                filt += f"[{n}:v]null[v{n}];"
+                n += 1
+            filt += "".join(f"[v{k}]" for k in range(n)) + f"xstack=inputs={n}:layout=" + "|".join(f"{(k % 3) * tile_w}_{(k // 3) * TH}" for k in range(n))
+            if resolved_out_pair is not None:
+                resolved_out, _ = resolved_out_pair
+                target = resolved_out if sheet_count == 1 else resolved_out.with_name(f"{resolved_out.stem}_{i // 6}{resolved_out.suffix}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+            else:
+                target = R / f"{name}{i // 6}.jpg"
+            tmp_target = target.with_name(f".{target.name}.{os.getpid()}.tmp{target.suffix}")
+            try:
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *inp, "-filter_complex", filt, "-frames:v", "1", str(tmp_target)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+                _replace_with_retry(tmp_target, target)
+            finally:
+                tmp_target.unlink(missing_ok=True)
+            print(f"{_display_out(target, cwd_root)}  {', '.join(f.stem.removeprefix(stem_prefix) for f in grp)}")
+        return files
+    except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as e:
+        usage(f"could not lay out frames from {src}: {e}", 1)
+
 
 tmp, header, after = None, None, ""
 if args:
@@ -611,14 +864,85 @@ if args:
         usage(f"{reason}; use bun run sheet \"{video}\" overview or frames TIMES")
     try:
         first, stop, origin, stream = video_bounds(video)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, RuntimeError):
         usage(f"{video} is no video ffprobe can read (the videos here: {videos})")
     picture_from = round(start + first, 9)
     picture_to = max(start + stop, round(start + stop, 9))
     end = math.nextafter(picture_to, -math.inf)
 
     if mode in ("overview", "frames"):
-        review(video, mode, args[2] if len(args) == 3 else None, start, first, stop, origin, stream, context, clock, vs=vs_arg, grid=grid)
+        cwd_root = Path.cwd().resolve()
+        review_out_dir = None
+        review_out_img = None
+        if out_arg is not None:
+            if not out_arg.strip():
+                usage("--out path cannot be empty")
+            cand = Path(out_arg)
+            if not cand.is_absolute():
+                cand = cwd_root / cand
+            try:
+                resolved_out = cand.resolve()
+            except OSError as e:
+                usage(f"invalid --out path {out_arg!r}: {e}")
+            roots = _allowed_out_roots(cwd_root)
+            if not any(resolved_out.is_relative_to(root) for root in roots):
+                usage(f"--out must stay inside the current folder ({cwd_root}), got {out_arg!r}")
+            if any(resolved_out == root for root in roots):
+                usage(f"--out must name a path inside the folder, got {out_arg!r}")
+            ext = resolved_out.suffix.lower()
+            if ext in IMAGE_EXTS:
+                if resolved_out.is_dir():
+                    usage(f"--out must name a file, got {out_arg!r}")
+                review_out_img = (resolved_out, ext)
+            elif not ext:
+                if resolved_out.is_file():
+                    usage(f"--out directory path is an existing file: {out_arg!r}")
+                review_out_dir = resolved_out
+            else:
+                usage(f"--out for {mode} must be a folder or end in .jpg, .jpeg, .png, or .webp, got {out_arg!r}")
+        if grid and grid["crop"] is not None:
+            if grid["crop"][0] == "px":
+                grid["crop"] = list(grid["crop"][1:])
+            else:
+                w_disp, h_disp = display_size(stream)
+                grid["crop"] = _resolve_crop_box(grid["crop"], w_disp, h_disp, video)
+        spec_arg = (
+            ",".join(part for tok in args[2:] for part in tok.split(",") if part)
+            if mode == "frames"
+            else (args[2] if len(args) == 3 else None)
+        )
+        _, review_data = review(
+            video, mode, spec_arg, start, first, stop, origin, stream, context, clock,
+            vs=vs_arg, grid=grid, exact_frames=exact_frames, out_dir=review_out_dir,
+        )
+        if review_out_img is not None:
+            resolved_out, out_ext = review_out_img
+            resolved_out.parent.mkdir(parents=True, exist_ok=True)
+            src_paths = (
+                list(dict.fromkeys(Path(e["sheet"]) for e in review_data["entries"] if "sheet" in e))
+                if mode == "overview"
+                else [Path(e.get("vs", e["frame"])) for e in review_data["entries"] if e.get("vs") or e.get("frame")]
+            )
+            if len(src_paths) == 1:
+                targets = [(src_paths[0], resolved_out)]
+            else:
+                targets = [
+                    (sp, resolved_out.with_name(f"{resolved_out.stem}_{idx:02d}{resolved_out.suffix}"))
+                    for idx, sp in enumerate(src_paths, 1)
+                ]
+            for sp, dst in targets:
+                tmp_dst = dst.with_name(f".{dst.name}.{os.getpid()}.tmp{dst.suffix}")
+                try:
+                    if out_ext in (".jpg", ".jpeg"):
+                        shutil.copyfile(sp, tmp_dst)
+                    else:
+                        from PIL import Image
+                        with Image.open(sp) as im:
+                            im.convert("RGB").save(tmp_dst, format="PNG" if out_ext == ".png" else "WEBP", quality=92)
+                    _replace_with_retry(tmp_dst, dst)
+                finally:
+                    tmp_dst.unlink(missing_ok=True)
+                print(f"out: {_display_out(dst, cwd_root)}")
         raise SystemExit
 
     if mode == "shots":
@@ -661,10 +985,18 @@ if args:
         secs = [heard_second(s) for s in args[1].split(",")]
         if None in secs:
             usage(f"takes heard seconds (65, 1:05 or 01:05.250), with commas; got {args[1]}{next((meant(s) for s in args[1].split(',') if meant(s)), '')}")
-        out = sorted({s for s in secs if not picture_from <= s < picture_to})
+        out = sorted({s for s in secs if not picture_from <= s <= picture_to})
         if out:
-            usage(f"{video} holds {clock} seconds {seconds(picture_from)}-{seconds(picture_to)}; outside it: {', '.join(f'{s:g}' for s in out)}")
+            hint = clip_relative_hint(picture_from, picture_to - picture_from, clock, picture_to, *out)
+            usage(f"{video} holds {clock} seconds {seconds(picture_from)}-{seconds(picture_to)}; outside it: {', '.join(f'{s:g}' for s in out)}{hint}")
     secs = sorted({round(min(s, end), 9) for s in secs})
+    if compare_arg is not None:
+        try:
+            cmp_bounds = video_bounds(compare_arg)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, RuntimeError) as e:
+            usage(f"{compare_arg} is no video ffprobe can read: {e}")
+        build_compare_video_sheet(video, compare_arg, secs, start, origin, cmp_bounds, out_arg, per_sheet=per_sheet_val, crop=parsed_crop, exact_frames=exact_frames)
+        raise SystemExit
     if start:
         label = "--start" if start_arg is not None else f"the {render['kind']}'s start"
         print(f"{clock} seconds from {start:g} s on ({label})")
@@ -681,65 +1013,30 @@ if args:
     tell(Path.cwd(), f"Looking at frames of {Path(video).as_posix()}: {what}", **(lit if linked else {}))
     tmp = Path(tempfile.mkdtemp(prefix="sheet-"))
     try:
-        timestamps = presentation_times(video, origin)
-        seeks = [displayed_time(timestamps, s - start) for s in secs]
-        aspects = sample_aspects(video, origin, seeks[-1])
-        for s, seek in zip(secs, seeks):
-            named = seconds(s)
-            extract_displayed_frame(video, tmp / f"still_{named}s.jpg", seek, origin=origin,
-                                    aspect=aspects.get(round(seek, 9)))
-    except (subprocess.SubprocessError, OSError, ValueError) as e:
-        shutil.rmtree(tmp, ignore_errors=True)
-        usage(f"ffmpeg could not read frames from {video}: {e}", 1)
-    src, name = tmp, f"sheet_{Path(video).stem}_{'shots_' if mode == 'shots' else f'cut{args[2]}_' if mode else ''}"
+        try:
+            timestamps = presentation_times(video, origin)
+            indices = [displayed_index(timestamps, s - start) for s in secs]
+            seeks = [timestamps[idx] for idx in indices]
+            aspects = sample_aspects(video, origin, seeks[-1])
+            for s, idx, seek in zip(secs, indices, seeks):
+                named = seconds(s)
+                extract_displayed_frame(
+                    video, tmp / f"still_{named}s.jpg", seek, origin=origin,
+                    aspect=aspects.get(round(seek, 9)),
+                    exact_frame=idx if exact_frames else None,
+                )
+        except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as e:
+            usage(f"ffmpeg could not read frames from {video}: {e}", 1)
+        src, name = tmp, f"sheet_{Path(video).stem}_{'shots_' if mode == 'shots' else f'cut{args[2]}_' if mode else ''}"
+        files = _layout_sheet(src, name, vs_stills=vs_stills, parsed_crop=parsed_crop, pairs_mode=pairs_mode, out_arg=out_arg)
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 else:
     src = R
     name = "sheet_vs_" if vs_stills else "sheet_"
     tell(Path.cwd(), "Looking at the rendered ref-vs-ours stills" if vs_stills else "Looking at the rendered stills")
-try:
-    stem_prefix = "vs_still_" if vs_stills else "still_"
-    files = _default_stills(
-        src,
-        prefix=stem_prefix,
-        empty_msg=(
-            "no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first"
-            if vs_stills
-            else "no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or bun run sheet <video> 10,20,30"
-        ),
-    )
-    R.mkdir(exist_ok=True)
-    for old in R.glob(f"{name}*.jpg"):
-        if re.fullmatch(re.escape(name) + r"\d+\.jpg", old.name):
-            old.unlink()
-    w, h = image_dimensions(files[0])
-    crop_prefix = ""
-    tile_w = 640
-    if vs_stills and pairs_mode:
-        cropped_w = max(2, (2 * w - 12) // 3)
-        crop_prefix = "crop=trunc((2*iw-12)/3):ih:0:0,"
-        w = cropped_w
-        tile_w = 800
-    TH = max(2, round(tile_w * h / w / 2) * 2)
-    fit = crop_prefix + compact_filter(tile_w, TH, pad=True)
-    for i in range(0, len(files), 6):
-        grp = files[i:i + 6]
-        inp, filt = [], ""
-        for k, f in enumerate(grp):
-            inp += ["-i", str(f)]
-            filt += f"[{k}:v]{fit}[v{k}];"
-        n = len(grp)
-        while n % 3:
-            inp += ["-f", "lavfi", "-i", f"color=black:s={tile_w}x{TH}"]
-            filt += f"[{n}:v]null[v{n}];"
-            n += 1
-        filt += "".join(f"[v{k}]" for k in range(n)) + f"xstack=inputs={n}:layout=" + "|".join(f"{(k % 3) * tile_w}_{(k // 3) * TH}" for k in range(n))
-        subprocess.run(["ffmpeg", "-v", "error", "-y", *inp, "-filter_complex", filt, "-frames:v", "1", str(R / f"{name}{i // 6}.jpg")], check=True)
-        print(f"renders/{name}{i // 6}.jpg  {', '.join(f.stem.removeprefix(stem_prefix) for f in grp)}")
-except (subprocess.CalledProcessError, FileNotFoundError, ValueError) as e:
-    usage(f"could not lay out frames from {src}: {e}", 1)
-finally:
-    if tmp:
-        shutil.rmtree(tmp, ignore_errors=True)
+    files = _layout_sheet(src, name, vs_stills=vs_stills, parsed_crop=parsed_crop, pairs_mode=pairs_mode, out_arg=out_arg)
 sheets = (len(files) + 5) // 6
 print(len(files), "pictures ->", sheets, "sheet" if sheets == 1 else "sheets")
 print(f"next: open {'it' if sheets == 1 else 'them'} to look{after}")

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 
@@ -13,6 +13,7 @@ import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { ratioOf } from "../../packages/live-studio/src/frame.ts";
 import { cameraCutSeconds } from "../../packages/live-studio/src/timing-state.mjs";
 import { renderCuts } from "../../packages/live-studio/src/video.mjs";
+import { killChildTree, loadKillProcess } from "../kill-process.ts";
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"]);
 
@@ -198,10 +199,91 @@ function scaledDimensions(width: number, height: number, maxShort = 240): [numbe
   return [w, h];
 }
 
-export function auditLightingTarget(
+interface StreamRgbaResult {
+  status: number;
+  stderr: string;
+  error: string | null;
+  timedOut: boolean;
+}
+
+export async function streamRgbaFrames(
+  ffArgs: string[],
+  frameBytes: number,
+  maxFrames: number,
+  onFrame: (slice: Uint8Array, index: number) => void,
+  timeoutMs = 120_000,
+): Promise<StreamRgbaResult> {
+  const { attachChildToKillOnExit, killProcessTree } = await loadKillProcess();
+  return new Promise((resolveStream) => {
+    const child = spawn("ffmpeg", ffArgs, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    if (child.pid) attachChildToKillOnExit(child.pid);
+    const frameView = new Uint8Array(frameBytes);
+    let filled = 0;
+    let frameIndex = 0;
+    let stderr = "";
+    let timedOut = false;
+    let settled = false;
+
+    const finish = (res: StreamRgbaResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveStream(res);
+    };
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killChildTree(killProcessTree, child);
+    }, timeoutMs);
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      let pos = 0;
+      while (pos < chunk.length && frameIndex < maxFrames) {
+        if (
+          filled === 0 &&
+          chunk.length - pos >= frameBytes &&
+          chunk.buffer instanceof ArrayBuffer
+        ) {
+          onFrame(new Uint8Array(chunk.buffer, chunk.byteOffset + pos, frameBytes), frameIndex);
+          frameIndex++;
+          pos += frameBytes;
+          continue;
+        }
+        const take = Math.min(frameBytes - filled, chunk.length - pos);
+        frameView.set(chunk.subarray(pos, pos + take), filled);
+        filled += take;
+        pos += take;
+        if (filled === frameBytes) {
+          onFrame(frameView, frameIndex);
+          frameIndex++;
+          filled = 0;
+        }
+      }
+    });
+
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+      if (stderr.length > 65_536) stderr = stderr.slice(-32_768);
+    });
+
+    child.on("error", (err) => {
+      finish({ status: 1, stderr, error: err.message, timedOut });
+    });
+
+    child.on("close", (code) => {
+      finish({ status: code ?? 1, stderr, error: null, timedOut });
+    });
+  });
+}
+
+export async function auditLightingTarget(
   targetPath: string,
   opts: LightingAuditOptions = {},
-): LightingAuditOutput | string {
+): Promise<LightingAuditOutput | string> {
   const absPath = resolve(targetPath);
   if (!existsSync(absPath)) return `Target not found: ${targetPath}`;
 
@@ -239,51 +321,49 @@ export function auditLightingTarget(
     "rgba",
     "-",
   ];
-  const r = spawnSync("ffmpeg", ffArgs, {
-    windowsHide: true,
-    timeout: 120_000,
-    maxBuffer: 512 * 1024 * 1024,
-  });
-  if (r.error) return `ffmpeg not found: ${r.error.message}`;
-  if (r.status !== 0) {
-    const errText = Buffer.isBuffer(r.stderr) ? r.stderr.toString("utf8") : String(r.stderr ?? "");
-    return `ffmpeg failed on ${targetPath}: ${errText.trim()}`;
-  }
 
-  const raw = r.stdout as Buffer;
   const frameBytes = outW * outH * 4;
-  if (!raw || raw.length < frameBytes) {
+  let stillMetrics: LightingFrameMetrics | null = null;
+  const frames: Array<{ t: number; metrics: LightingFrameMetrics }> = [];
+
+  const streamRes = await streamRgbaFrames(
+    ffArgs,
+    frameBytes,
+    isImage ? 1 : Number.POSITIVE_INFINITY,
+    (slice, index) => {
+      if (isImage) {
+        stillMetrics = measureLightingFrame(slice, outW, outH);
+      } else {
+        frames.push({
+          t: index / sampleFps!,
+          metrics: measureLightingFrame(slice, outW, outH, { decimate: false }),
+        });
+      }
+    },
+  );
+  if (streamRes.error) return `ffmpeg not found: ${streamRes.error}`;
+  if (streamRes.timedOut) return `ffmpeg timed out on ${targetPath}`;
+  if (streamRes.status !== 0) {
+    return `ffmpeg failed on ${targetPath}: ${streamRes.stderr.trim()}`;
+  }
+  if ((isImage && !stillMetrics) || (!isImage && frames.length === 0)) {
     return `ffmpeg produced no RGBA frames for ${targetPath}`;
   }
 
   if (isImage) {
-    const metrics = measureLightingFrame(
-      new Uint8Array(raw.buffer, raw.byteOffset, frameBytes),
-      outW,
-      outH,
-    );
     return {
       target: absPath,
       kind: "image",
       fps: null,
       cutsUsed: [],
       fadeWindows: [],
-      result: evaluateLightingStill(metrics, basename(absPath)),
+      result: evaluateLightingStill(stillMetrics!, basename(absPath)),
     };
   }
 
   const auto = collectFilmCutsAndFades(opts.filmDir, opts.pkg, absPath);
   const cutsUsed = opts.cuts !== undefined ? opts.cuts : auto.cuts;
   const fadeWindows = opts.fadeWindows !== undefined ? opts.fadeWindows : auto.fadeWindows;
-  const frameCount = Math.floor(raw.length / frameBytes);
-  const frames: Array<{ t: number; metrics: LightingFrameMetrics }> = [];
-  for (let i = 0; i < frameCount; i++) {
-    const slice = new Uint8Array(raw.buffer, raw.byteOffset + i * frameBytes, frameBytes);
-    frames.push({
-      t: i / sampleFps!,
-      metrics: measureLightingFrame(slice, outW, outH, { decimate: false }),
-    });
-  }
 
   return {
     target: absPath,

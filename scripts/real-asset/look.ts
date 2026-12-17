@@ -54,7 +54,7 @@ export function contactSheet(
       "--per-sheet",
       "12",
     ],
-    { cwd: out, encoding: "utf8" },
+    { cwd: out, encoding: "utf8", timeout: 120_000, windowsHide: true },
   );
   if (run.status !== 0) throw new Error(`sheet.py: ${run.stderr || run.error?.message}`);
   return readdirSync(out)

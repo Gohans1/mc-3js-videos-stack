@@ -1,0 +1,10 @@
+{
+  "name": "homesick-crocodile",
+  "description": "Umbrella shared asset pack covering all actors, sets, HDRIs, textures, and props from homesick-crocodile (no Mixamo FBX files).",
+  "includes": [
+    "crocodile-actors",
+    "tropical-beach",
+    "mangrove-river",
+    "science-lab"
+  ]
+}

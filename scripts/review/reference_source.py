@@ -3,6 +3,10 @@ import json
 import re
 import subprocess
 from pathlib import Path
+try:
+    from sheet_view import _replace_with_retry
+except ImportError:
+    from review.sheet_view import _replace_with_retry
 
 
 def caption_track(info, language=None):
@@ -46,8 +50,11 @@ def remote_source(url, out, *, language=None, transcript_only=False, transcript_
     result = {"path": None, "transcript": None, "captions": {"status": "missing"}, "errors": []}
     def checkpoint():
         pending = out / "acquisition.json.tmp"
-        pending.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf8")
-        pending.replace(out / "acquisition.json")
+        try:
+            pending.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf8")
+            _replace_with_retry(pending, out / "acquisition.json")
+        finally:
+            pending.unlink(missing_ok=True)
     checkpoint()
     try:
         info = json.loads(downloader([*auth, "--dump-single-json", "--skip-download", "--write-subs",

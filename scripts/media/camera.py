@@ -17,6 +17,7 @@ transition. Estimates, not a solved camera: no depth, a foreground filling the f
 --dry-run validates and prints the plan without decoding or writing files.
 """
 import argparse
+from collections import deque
 import json
 import math
 import os
@@ -73,52 +74,97 @@ def follow(prev, grey, mask, grid=1):
     return matrix, inliers.ravel() == 1, src, dst
 
 
+def iter_motion_windows(frames_iter, still_frames=STILL_FRAMES):
+    buf = deque()
+    buf_start = 0
+    next_idx = 0
+    eof = False
+    i = 1
+    while True:
+        while buf and buf_start < i - still_frames:
+            buf.popleft()
+            buf_start += 1
+        while not eof and next_idx < i + still_frames:
+            try:
+                buf.append(next(frames_iter))
+                next_idx += 1
+            except StopIteration:
+                eof = True
+        if i >= next_idx:
+            break
+        yield i, buf[(i - 1) - buf_start], buf[i - buf_start], tuple(buf)
+        i += 1
+
+
 def measure(source, start, end):
     import cv2
     import numpy as np
 
     cap = cv2.VideoCapture(str(source))
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or not math.isfinite(fps):
-        raise ValueError("no frame rate in the source")
-    first = round(start * fps)
-    last = None if end is None else round(end * fps)
-    cap.set(cv2.CAP_PROP_POS_FRAMES, first)
-    frames = []
-    while last is None or first + len(frames) <= last:
-        ok, image = cap.read()
-        if not ok:
-            break
-        h, w = image.shape[:2]
-        scale = LONG_SIDE / max(h, w)
-        small = cv2.resize(image, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
-        frames.append(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
-    if len(frames) < 2:
-        raise ValueError("fewer than 2 frames in the span")
-    height, width = frames[0].shape
-    rows = [{"frame": first, "t": round(first / fps, 4), "dx": 0.0, "dy": 0.0, "zoom": 1.0, "turn": 0.0, "inliers": 1.0}]
-    for i in range(1, len(frames)):
-        row = {"frame": first + i, "t": round((first + i) / fps, 4)}
-        moving = np.stack(frames[max(0, i - STILL_FRAMES):i + STILL_FRAMES]).astype(np.float32).std(axis=0) >= STILL_GREY
-        if moving.mean() < 0.02:
-            rows.append({**row, "dx": 0.0, "dy": 0.0, "zoom": 1.0, "turn": 0.0, "inliers": 1.0})
-            continue
-        fit = follow(frames[i - 1], frames[i], moving)
-        if fit is None:
-            row["lost"] = True
-        else:
-            m, inliers, _, _ = fit
-            share = float(inliers.mean())
-            cx, cy = width / 2, height / 2
-            row.update(
-                dx=round((m[0, 0] * cx + m[0, 1] * cy + m[0, 2] - cx) / width, 5),
-                dy=round((m[1, 0] * cx + m[1, 1] * cy + m[1, 2] - cy) / height, 5),
-                zoom=round(float(math.hypot(m[0, 0], m[1, 0])), 4),
-                turn=round(math.degrees(math.atan2(m[1, 0], m[0, 0])), 3),
-                inliers=round(share, 3),
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not fps or not math.isfinite(fps):
+            raise ValueError("no frame rate in the source")
+        first = round(start * fps)
+        last = None if end is None else round(end * fps)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, first)
+
+        def decode_frames():
+            count = 0
+            while last is None or first + count <= last:
+                ok, image = cap.read()
+                if not ok:
+                    break
+                h, w = image.shape[:2]
+                scale = LONG_SIDE / max(h, w)
+                small = cv2.resize(
+                    image, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA
+                )
+                count += 1
+                yield cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+
+        rows = [
+            {
+                "frame": first,
+                "t": round(first / fps, 4),
+                "dx": 0.0,
+                "dy": 0.0,
+                "zoom": 1.0,
+                "turn": 0.0,
+                "inliers": 1.0,
+            }
+        ]
+        height = width = None
+        for i, prev_grey, cur_grey, window in iter_motion_windows(decode_frames(), STILL_FRAMES):
+            if height is None:
+                height, width = prev_grey.shape
+            row = {"frame": first + i, "t": round((first + i) / fps, 4)}
+            moving = (
+                np.stack(window).astype(np.float32).std(axis=0) >= STILL_GREY
             )
-        rows.append(row)
-    return fps, rows
+            if moving.mean() < 0.02:
+                rows.append({**row, "dx": 0.0, "dy": 0.0, "zoom": 1.0, "turn": 0.0, "inliers": 1.0})
+                continue
+            fit = follow(prev_grey, cur_grey, moving)
+            if fit is None:
+                row["lost"] = True
+            else:
+                m, inliers, _, _ = fit
+                share = float(inliers.mean())
+                cx, cy = width / 2, height / 2
+                row.update(
+                    dx=round((m[0, 0] * cx + m[0, 1] * cy + m[0, 2] - cx) / width, 5),
+                    dy=round((m[1, 0] * cx + m[1, 1] * cy + m[1, 2] - cy) / height, 5),
+                    zoom=round(float(math.hypot(m[0, 0], m[1, 0])), 4),
+                    turn=round(math.degrees(math.atan2(m[1, 0], m[0, 0])), 3),
+                    inliers=round(share, 3),
+                )
+            rows.append(row)
+        if len(rows) < 2:
+            raise ValueError("fewer than 2 frames in the span")
+        return fps, rows
+    finally:
+        cap.release()
 
 
 def speed(row):

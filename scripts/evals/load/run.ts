@@ -1,16 +1,24 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { LOCAL } from "../../vault.mjs";
+import { removeProfileDir } from "../../webview-profile.ts";
+import {
+  createCdpClient,
+  isChildExited,
+  type Msg,
+  stopChildProcess,
+  waitForChromePortFile,
+  waitOutput,
+  waitSocketOpen,
+} from "./cdp-helpers.ts";
+import {
+  buildLoadEvalChromeArgs,
+  createLoadEvalProfile,
+  sweepStaleLoadEvalProfiles,
+} from "./profile.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url)),
   ROOT = join(HERE, "../../..");
@@ -79,57 +87,105 @@ if (ONLY && ONLY !== "desk" && ONLY !== "phone") {
 const PORT = 4391,
   URL_ = `http://localhost:${PORT}/`;
 const pkg = JSON.parse(readFileSync(join(FILM_DIR, "package.json"), "utf8"));
-const CHROME = join(
-  FILM_DIR,
-  pkg["live-studio"]?.chrome ?? "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
+const configuredChrome =
+  typeof pkg["live-studio"]?.chrome === "string" ? pkg["live-studio"].chrome.trim() : "";
+const configuredChromePath = configuredChrome ? resolve(FILM_DIR, configuredChrome) : undefined;
+const shellName =
+  process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
+const vaultShell = join(LOCAL, "tools/chrome-headless-shell", shellName);
+const baseChrome = configuredChrome ? basename(configuredChrome).toLowerCase() : "";
+const isDefaultChrome =
+  !configuredChrome ||
+  baseChrome === "chrome-headless-shell.exe" ||
+  baseChrome === "chrome-headless-shell";
+const envChrome = process.env.CHROME?.trim()
+  ? resolve(FILM_DIR, process.env.CHROME.trim())
+  : undefined;
+const winChrome =
+  process.platform === "win32"
+    ? [
+        "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+        process.env.LOCALAPPDATA
+          ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
+          : undefined,
+      ]
+    : [Bun.which("chromium") ?? undefined, Bun.which("google-chrome") ?? undefined];
+const CHROME = !isDefaultChrome
+  ? configuredChromePath!
+  : ([envChrome, configuredChromePath, vaultShell, ...winChrome].find(
+      (file): file is string => !!file && existsSync(file),
+    ) ??
+    envChrome ??
+    configuredChromePath ??
+    vaultShell);
 if (!existsSync(CHROME)) {
-  console.error(`no headless Chrome at ${CHROME}`);
+  console.error(
+    `no headless Chrome at ${CHROME}: run bun run setup:chrome, or set CHROME / package.json "live-studio": { "chrome": "..." }`,
+  );
   process.exit(2);
 }
 
+type KillProcessMod = {
+  attachChildToKillOnExit: (pid: number) => boolean;
+  killProcessTree: (pid: number, fallbackKill: () => void) => void;
+};
+let killProcessModPromise: Promise<KillProcessMod> | undefined;
+const loadKillProcess = () =>
+  (killProcessModPromise ??= import(
+    new URL("../../../packages/live-studio/src/kill-process.mjs", import.meta.url).href
+  ) as Promise<KillProcessMod>);
+void loadKillProcess().catch(() => undefined);
+
 const children: ChildProcess[] = [];
+const failedChildren = new WeakSet<ChildProcess>();
 const dirs: string[] = [];
 const runId = new Date().toISOString().replaceAll(/[:.]/g, "-");
 const runDir = join(HERE, "runs", runId);
 mkdirSync(runDir, { recursive: true });
-const cleanup = async () => {
-  await Promise.all(
-    children
-      .filter((c) => c.exitCode === null)
-      .map((c) => new Promise((done) => c.once("exit", done).kill())),
-  );
-  await sleep(500); // Chrome's helper processes let go of the profile a little after the browser exits
-  for (const d of dirs)
-    try {
-      rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    } catch {
-      console.log(`left behind: ${d}`);
-    }
+sweepStaleLoadEvalProfiles();
+let gpuLock: { release: () => void } | null = null;
+let cdp: Cdp | null = null;
+let cleanupPromise: Promise<void> | null = null;
+const stopChild = async (c: ChildProcess, timeoutMs = 3000) => {
+  if (failedChildren.has(c) || isChildExited(c)) return;
+  let killTree: KillProcessMod["killProcessTree"] | undefined;
+  try {
+    ({ killProcessTree: killTree } = await loadKillProcess());
+  } catch {}
+  await stopChildProcess(c, { timeoutMs, killTree, failedSpawn: failedChildren.has(c) });
 };
-process.on("SIGINT", () => cleanup().then(() => process.exit(130)));
-
-const waitOutput = (p: ChildProcess, pattern: RegExp, ms: number, what: string) =>
-  new Promise<RegExpMatchArray>((done, fail) => {
-    let seen = "";
-    const t = setTimeout(
-      () => fail(new Error(`${what}: nothing after ${ms / 1000} s\n${seen}`)),
-      ms,
-    );
-    const read = (b: Buffer) => {
-      seen += b.toString();
-      const m = seen.match(pattern);
-      if (m) {
-        clearTimeout(t);
-        done(m);
+const cleanup = () => {
+  if (cleanupPromise) return cleanupPromise;
+  cleanupPromise = (async () => {
+    try {
+      cdp?.close();
+    } catch {}
+    cdp = null;
+    const live = children.filter((c) => !failedChildren.has(c) && !isChildExited(c));
+    await Promise.all(live.map((c) => stopChild(c)));
+    if (live.length > 0) await sleep(500); // Chrome's helper processes let go of the profile a little after the browser exits
+    gpuLock?.release();
+    gpuLock = null;
+    for (const d of dirs) {
+      if (!removeProfileDir(d)) {
+        console.log(`left behind: ${d}`);
       }
-    };
-    p.stdout?.on("data", read);
-    p.stderr?.on("data", read);
-    p.on("exit", (code) => fail(new Error(`${what} exited (${code})\n${seen}`)));
-  });
+    }
+  })();
+  return cleanupPromise;
+};
+let signalHandled = false;
+const onSignal = (code: number) => {
+  if (signalHandled) return;
+  signalHandled = true;
+  void cleanup().finally(() => process.exit(code));
+};
+process.on("SIGINT", () => onSignal(130));
+process.on("SIGTERM", () => onSignal(143));
 
 const startStudio = async () => {
+  const { attachChildToKillOnExit } = await loadKillProcess();
   const t0 = performance.now();
   const studio = spawn(
     process.execPath,
@@ -139,82 +195,37 @@ const startStudio = async () => {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  studio.once("error", () => {
+    failedChildren.add(studio);
+  });
   children.push(studio);
+  if (studio.pid) attachChildToKillOnExit(studio.pid);
   await waitOutput(studio, /live at http/, 300e3, "the studio");
   return Math.round(performance.now() - t0);
 };
 
-type Msg = {
-  id?: number;
-  method?: string;
-  params?: any;
-  result?: any;
-  error?: any;
-  sessionId?: string;
-};
 const openChrome = async () => {
-  const profile = mkdtempSync(join(tmpdir(), "load_eval_"));
+  const { attachChildToKillOnExit } = await loadKillProcess();
+  const profile = createLoadEvalProfile();
   dirs.push(profile);
-  const chrome = spawn(
-    CHROME,
-    [
-      "--headless",
-      "--use-gl=angle",
-      "--use-angle=d3d11",
-      "--enable-gpu",
-      "--ignore-gpu-blocklist",
-      "--no-first-run",
-      "--disable-background-timer-throttling",
-      "--disable-renderer-backgrounding",
-      "--autoplay-policy=no-user-gesture-required",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const chrome = spawn(CHROME, buildLoadEvalChromeArgs(profile), {
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+  let spawnError: Error | null = null;
+  chrome.once("error", (err) => {
+    spawnError = err;
+    failedChildren.add(chrome);
+  });
   children.push(chrome);
+  if (chrome.pid) attachChildToKillOnExit(chrome.pid);
   // Chrome writes its port and path here once it listens (chrome-headless-shell prints nothing on Windows)
   const portFile = join(profile, "DevToolsActivePort");
-  for (let i = 0; !existsSync(portFile) || !readFileSync(portFile, "utf8").includes("\n"); i++) {
-    if (i > 300) throw new Error(`Chrome: no ${portFile} after 30 s`);
-    await sleep(100);
-  }
-  const [port, path] = readFileSync(portFile, "utf8").trim().split("\n");
-  const sock = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-  await new Promise((r) => sock.addEventListener("open", r, { once: true }));
-  let next = 0;
-  const pending = new Map<number, { done: (v: any) => void; fail: (e: Error) => void }>();
-  const listeners = new Set<(m: Msg) => void>();
-  sock.addEventListener("message", (e) => {
-    const m: Msg = JSON.parse(String(e.data));
-    if (m.id !== undefined) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p?.fail(new Error(`${m.error.message}`));
-      else p?.done(m.result);
-    } else for (const l of listeners) l(m);
+  const [port, path] = await waitForChromePortFile(chrome, portFile, {
+    getSpawnError: () => spawnError,
   });
-  const send = (method: string, params: object = {}, sessionId?: string): Promise<any> =>
-    new Promise((done, fail) => {
-      const id = ++next;
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        fail(new Error(`${method}: no DevTools reply after 60 s`));
-      }, 60_000);
-      pending.set(id, {
-        done: (value) => {
-          clearTimeout(timer);
-          done(value);
-        },
-        fail: (error) => {
-          clearTimeout(timer);
-          fail(new Error(`${method}: ${error.message}`));
-        },
-      });
-      sock.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  return { send, listeners, close: () => sock.close() };
+  const sock = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+  await waitSocketOpen(sock);
+  return createCdpClient(sock);
 };
 type Cdp = Awaited<ReturnType<typeof openChrome>>;
 
@@ -347,38 +358,41 @@ const cpuTimes = (p: CpuProfile, name: string) => {
 };
 const visit = async (cdp: Cdp, profile: Profile, profileThis = false, capture = false) => {
   const { browserContextId } = await cdp.send("Target.createBrowserContext");
-  const { targetId } = await cdp.send("Target.createTarget", {
-    url: "about:blank",
-    browserContextId,
-  });
-  const { sessionId: s } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
-  await cdp.send("Page.enable", {}, s);
-  await cdp.send("Network.enable", {}, s);
-  await cdp.send("Runtime.enable", {}, s);
-  await cdp.send("Log.enable", {}, s);
-  await profile.setup(cdp, s);
-  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE }, s);
-  const network = new Map<
-    string,
-    { path: string; priority: string; status?: number; error?: string }
-  >();
-  const preloadWarnings: string[] = [];
-  const onNetwork = (m: Msg) => {
-    if (m.sessionId !== s) return;
-    const p = m.params;
-    if (m.method === "Log.entryAdded" && /preload/i.test(p.entry?.text ?? ""))
-      preloadWarnings.push(p.entry.text);
-    if (m.method === "Network.requestWillBeSent" && p.request.url.startsWith(URL_))
-      network.set(p.requestId, {
-        path: new URL(p.request.url).pathname,
-        priority: p.request.initialPriority,
-      });
-    const entry = network.get(p?.requestId);
-    if (!entry) return;
-    if (m.method === "Network.responseReceived") entry.status = p.response.status;
-    if (m.method === "Network.loadingFailed") entry.error = p.errorText;
-  };
-  cdp.listeners.add(onNetwork);
+  let targetId: string | undefined;
+  let onNetwork: ((m: Msg) => void) | undefined;
+  try {
+    ({ targetId } = await cdp.send("Target.createTarget", {
+      url: "about:blank",
+      browserContextId,
+    }));
+    const { sessionId: s } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    await cdp.send("Page.enable", {}, s);
+    await cdp.send("Network.enable", {}, s);
+    await cdp.send("Runtime.enable", {}, s);
+    await cdp.send("Log.enable", {}, s);
+    await profile.setup(cdp, s);
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE }, s);
+    const network = new Map<
+      string,
+      { path: string; priority: string; status?: number; error?: string }
+    >();
+    const preloadWarnings: string[] = [];
+    onNetwork = (m: Msg) => {
+      if (m.sessionId !== s) return;
+      const p = m.params;
+      if (m.method === "Log.entryAdded" && /preload/i.test(p.entry?.text ?? ""))
+        preloadWarnings.push(p.entry.text);
+      if (m.method === "Network.requestWillBeSent" && p.request.url.startsWith(URL_))
+        network.set(p.requestId, {
+          path: new URL(p.request.url).pathname,
+          priority: p.request.initialPriority,
+        });
+      const entry = network.get(p?.requestId);
+      if (!entry) return;
+      if (m.method === "Network.responseReceived") entry.status = p.response.status;
+      if (m.method === "Network.loadingFailed") entry.error = p.errorText;
+    };
+    cdp.listeners.add(onNetwork);
   const load = async (kind: "cold" | "warm", cpu: string | null = null) => {
     network.clear();
     preloadWarnings.length = 0;
@@ -609,10 +623,12 @@ const visit = async (cdp: Cdp, profile: Profile, profileThis = false, capture = 
         `Playback verification failed: ${JSON.stringify({ from: v.from, stopped: v.stopped, note: v.note, paused: v.paused, errors: v.errors })}`,
       );
   }
-  await cdp.send("Target.closeTarget", { targetId });
-  await cdp.send("Target.disposeBrowserContext", { browserContextId });
-  cdp.listeners.delete(onNetwork);
-  return { cold, warm, settings };
+    return { cold, warm, settings };
+  } finally {
+    if (onNetwork) cdp.listeners.delete(onNetwork);
+    if (targetId) await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
+    await cdp.send("Target.disposeBrowserContext", { browserContextId }).catch(() => {});
+  }
 };
 
 const median = (xs: number[]) => {
@@ -645,7 +661,21 @@ const deadline = setTimeout(() => {
 try {
   const server = await startStudio();
   console.log(`studio up in ${server} ms`);
-  const cdp = await openChrome();
+  const { acquireGpuRenderLock } = (await import(
+    new URL("../../../packages/live-studio/src/gpu-lock.mjs", import.meta.url).href
+  )) as {
+    acquireGpuRenderLock: (options?: {
+      film?: string;
+      what?: string;
+      handleSignals?: boolean;
+    }) => Promise<{ release: () => void }>;
+  };
+  gpuLock = await acquireGpuRenderLock({
+    film: FILM,
+    what: "eval:load",
+    handleSignals: false,
+  });
+  cdp = await openChrome();
   const browser = await cdp.send("Browser.getVersion");
   const results: Record<string, any> = { server };
   for (const profile of PROFILES.filter((p) => !ONLY || p.name === ONLY)) {
@@ -697,6 +727,7 @@ try {
     }
   }
   cdp.close();
+  cdp = null;
   writeFileSync(
     join(runDir, "results.json"),
     JSON.stringify(
@@ -726,7 +757,11 @@ try {
   for (const k of Object.keys(results).filter((k) => k.endsWith(".cpu")))
     console.log(`\n${k}, until ready:\n${results[k].join("\n")}`);
   if (!failed) {
-    const git = (a: string[]) => spawnSync("git", a, { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+    const git = (a: string[]) =>
+      (
+        spawnSync("git", a, { cwd: ROOT, encoding: "utf8", timeout: 10_000, windowsHide: true })
+          .stdout ?? ""
+      ).trim();
     const commit = git(["rev-parse", "--short", "HEAD"]);
     const dirty = git(["status", "--porcelain", "packages", FILM_DIR]);
     mkdirSync(join(HERE, "runs"), { recursive: true });
@@ -748,6 +783,10 @@ try {
   console.error((e as Error).message);
 } finally {
   clearTimeout(deadline);
+  try {
+    cdp?.close();
+  } catch {}
+  cdp = null;
   await cleanup();
 }
 process.exit(failed ? 1 : 0);

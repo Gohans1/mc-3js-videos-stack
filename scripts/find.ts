@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
+import { ASSETS_CATALOG } from "../packages/camera-lab/src/assets/catalog.ts";
 import { FIT_NO, FIT_YES, jevJudge as judgeBy } from "../packages/clip-catalog/jev";
 import { type ShakeName, SHAKES } from "../packages/film-kit/src/handheld";
 import { PRIME_LENSES } from "../packages/film-kit/src/lens";
@@ -17,6 +18,7 @@ import {
   SHAPES,
   TEXT_IN,
   TEXT_OUT,
+  TEXT_PRESETS,
   TITLE_EASES,
 } from "../packages/film-stage/src/titles";
 import { TRANSITION_EASES, TRANSITIONS } from "../packages/film-stage/src/transitions-meta";
@@ -56,7 +58,9 @@ import {
 } from "../packages/mc-assets/src/catalog.ts";
 import type { BiomeEnvironment } from "../packages/mc-assets/src/environment";
 import type { MinecraftRecipe } from "../packages/mc-assets/src/recipes";
+import { listActingBeats, type ActingBeatMeta } from "../packages/real-actor/src/beats/index.ts";
 import { readAssetCatalog } from "./openfilm/catalog.mjs";
+import { killChildTree, loadKillProcess } from "./kill-process.ts";
 import { facePreview } from "./search/face-preview";
 import { faceAliases, faceDetails, faceEntries, faceEntry, type FaceResult, foldFaceWords } from "./search/faces";
 import { openFilmCategory, type OpenFilmLookup, openFilmSearch } from "./search/openfilm";
@@ -151,6 +155,8 @@ const USE: Record<string, string> = {
   anim: 'shots.json shot.anim.in|out|combo {"fx"} (+ "len" on in/out; anim-in plays as the shot starts, anim-out as it ends, anim-combo across the whole shot; one id can be all three)',
   "anim-curve": "shots.json shot.anim.<in|out|combo>.curve",
   text: 'text.json items[] kind "text": .in|.out {"fx","len"}',
+  "text-preset":
+    'text.json top-level {"preset": "default", "items": [...]} (or generate via bun run voice:cues --text / bun run beats)',
   shape: "text.json items[] kind arrow|circle|box|bracket|underline: .in|.out",
   font: "text.json items[].font",
   adjust: "adjust.json items[].grade.basic.<id> or shots.json shot.adjust.basic.<id>",
@@ -160,6 +166,7 @@ const USE: Record<string, string> = {
     'cam.json key.handheld {"preset","amount","speed","move"} or shots.json shot.hits[] {"t","amount","decay","freq","max"}',
   velocity:
     'timing.json velocity[] {"effect","music","beats","from","to","frequency":1|2,"speed":"normal|fast|veryFast","intensity":0-100}',
+  beat: 'src/scene.ts / src/world.ts: import from "real-actor/beats"; bun run find --show beat/<id> for Mixamo IDs, paired set, and snippet',
   ease: "cam.json key.ease, props.json ease",
   mocap: 'steve.json moves[] {"t","at","yaw","clip"} (+ "from","rate","loop","blend")',
   asset:
@@ -273,12 +280,14 @@ const KIND_WORDS: Record<string, string> = {
   mob: "3d object minecraft entity creature animal mob",
   prop: "3d object custom prop ts glb library",
   velocity: "beat sync",
+  beat: "acting beat character pose gesture ik expression arkit",
   ease: "camera curve",
   lens: "camera focal fov dof bokeh focus aperture framing",
   shake: "camera handheld trauma impact hit",
   look: "grade color lut palette cinema mood",
   adjust: "grade color look",
   font: "typeface",
+  "text-preset": "subtitle caption preset style default narration",
   "text-in": "title caption",
   "text-out": "title caption",
   shape: "annotation mark callout",
@@ -483,7 +492,7 @@ const KIND_ALIAS: Record<string, string> = Object.fromEntries(
     jolt: "shake",
     motion: "mocap",
     clip: "mocap",
-    beat: "velocity",
+    acting: "beat",
     pulse: "velocity",
     "3d": "object",
     objects: "object",
@@ -500,6 +509,7 @@ const KIND_ALIAS: Record<string, string> = Object.fromEntries(
 );
 const ALIAS_NOTE: Record<string, string> = {
   anim: "camera moves and shot animations; camera curves are --kind ease",
+  beat: "reusable real-film acting beats (real-actor/beats)",
   bgm: "background music",
   block: "Minecraft vanilla, gohans and mod blocks",
   item: "Minecraft vanilla and mod items",
@@ -692,7 +702,12 @@ export function rank(
     .slice(0, opt.n ?? Infinity);
 }
 
-export const keywordSearch = (entries: Entry[], query: string, kinds?: string[]) => {
+export const keywordSearch = (
+  entries: Entry[],
+  query: string,
+  kinds?: string[],
+  opts?: { preferRealSfx?: boolean },
+) => {
   const foreign = isForeign(query);
   const faceWords = foldFaceWords(query);
   const accentedWords = (value: string) =>
@@ -738,6 +753,7 @@ export const keywordSearch = (entries: Entry[], query: string, kinds?: string[])
   const foldedQuery = plain(faceWords).join(" ");
   const exactFaceAlias = (entry: Entry) =>
     faceAliases(entry).some((alias) => plain(foldFaceWords(alias)).join(" ") === foldedQuery);
+  const preferRealSfx = opts?.preferRealSfx ?? true;
   const prefersFaces = ranked.some(exactFaceAlias);
   const first = (entry: Entry) =>
     plain(entry.id).join(" ") === whole
@@ -746,7 +762,8 @@ export const keywordSearch = (entries: Entry[], query: string, kinds?: string[])
         ? -1
       : (entry.kind === "mocap" && (entry.secs ?? 1) < 0.1 ? 2 : 0) +
         (prefersFaces && entry.kind !== "face" ? 1 : 0) +
-        (named.length && !named.includes(top(entry.kind)) ? 1 : 0);
+        (named.length && !named.includes(top(entry.kind)) ? 1 : 0) +
+        (preferRealSfx && entry.kind === "sfx" && originOfEntry(entry) === "synth" ? 3 : 0);
   const wordMatches = ranked.toSorted((a, b) => first(a) - first(b));
   return {
     foreign: foreign && !localized,
@@ -1095,6 +1112,11 @@ export function presetEntries(): Entry[] {
     ...list("anim-out", ANIMS.out, "animate-meta"),
     ...list("anim-combo", ANIMS.combo, "animate-meta"),
     ...list("anim-curve", ANIM_CURVES, "animate-meta"),
+    ...list(
+      "text-preset",
+      TEXT_PRESETS.map((p) => ({ ...p, cat: "Subtitle Presets" })),
+      "titles-catalog",
+    ),
     ...list("text-in", TEXT_IN, "titles-catalog"),
     ...list("text-out", TEXT_OUT, "titles-catalog"),
     ...list(
@@ -1294,6 +1316,21 @@ export const markStarred = (xs: Entry[], favs: Favorites) => {
   });
 };
 
+export function actingBeatEntries(): Entry[] {
+  return listActingBeats().map((beat) => ({
+    kind: "beat",
+    id: `beat/${beat.id}`,
+    cat: beat.category,
+    title: beat.title,
+    about: `${beat.description} (aliases: ${beat.aliases.join(", ")}; mood: ${beat.mood}; tags: ${beat.tags.join(", ")})`,
+    src: "real-actor/beats",
+    data: {
+      ...beat,
+      aliases: [...beat.aliases],
+    },
+  }));
+}
+
 export const allEntries = (
   fold = true,
   film = process.cwd(),
@@ -1339,6 +1376,7 @@ export const allEntries = (
   });
   return [
     ...presetEntries(),
+    ...actingBeatEntries(),
     ...particleEntries(),
     ...soundEntries([...own, ...vault], fold, duration).map((x) =>
       mine.has(x.id) ? { ...x, src: "this-film" } : x,
@@ -1410,6 +1448,67 @@ const mcItemToEntry = (item: McAssetItem, pickedSet?: Set<string>): Entry => {
   };
 };
 
+const filmPropsEntries = (): Entry[] => {
+  const out: Entry[] = [];
+  const seenFactories = new Set<string>();
+  for (const item of ASSETS_CATALOG) {
+    seenFactories.add(`${item.subpath}#${item.factory}`);
+    out.push({
+      kind: "prop",
+      id: `film-props:${item.id}`,
+      cat: item.category,
+      title: item.label,
+      about: `${item.scale}${item.tags?.length ? ` (${item.tags.join(", ")})` : ""} via ${item.factory} from film-props/${item.subpath}`,
+      src: "film-props",
+      data: {
+        source: "film-props",
+        scope: "film-props",
+        subpath: item.subpath,
+        factory: item.factory,
+        argsLiteral: item.argsLiteral,
+        renderable: true,
+      },
+    });
+  }
+  const propsDir = join(ROOT, "packages", "film-props", "src");
+  if (existsSync(propsDir)) {
+    const skip = new Set(["assets.d.ts", "materials.ts", "shared.ts", "types.ts", "index.ts"]);
+    const relFiles = readdirSync(propsDir, { recursive: true, encoding: "utf8" })
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => f.endsWith(".ts") && !skip.has(basename(f)));
+    for (const rel of relFiles) {
+      const subpath = rel.replace(/\.ts$/, "");
+      const code = readFileSync(join(propsDir, rel), "utf8");
+      for (const m of code.matchAll(/export\s+function\s+(create[A-Z]\w*)\s*\(/g)) {
+        const factory = m[1]!;
+        if (seenFactories.has(`${subpath}#${factory}`)) continue;
+        seenFactories.add(`${subpath}#${factory}`);
+        const rawLabel = factory
+          .replace(/^create/, "")
+          .replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+        const slug = rawLabel.toLowerCase().replace(/\s+/g, "-");
+        const cat = subpath.startsWith("sets/") ? "sets" : subpath.split("/")[0]!;
+        out.push({
+          kind: "prop",
+          id: `film-props:${subpath}:${slug}`,
+          cat,
+          title: rawLabel,
+          about: `real-film procedural prop via ${factory} from film-props/${subpath}`,
+          src: "film-props",
+          data: {
+            source: "film-props",
+            scope: "film-props",
+            subpath,
+            factory,
+            renderable: true,
+          },
+        });
+      }
+    }
+  }
+  return out;
+};
+
 export async function objectEntries(options?: {
   vaultRoot?: string;
   gohansPackDir?: string;
@@ -1429,7 +1528,7 @@ export async function objectEntries(options?: {
     gohansPackDir: options?.gohansPackDir,
     quiet: options?.quiet,
   });
-  const out = cat.items.map((it) => mcItemToEntry(it, pickedSet));
+  const out = [...cat.items.map((it) => mcItemToEntry(it, pickedSet)), ...filmPropsEntries()];
 
   const propLib = openPropLibrary(filmRoot ?? join(ROOT, "__no_film__"), vaultRoot);
   const propsCat = await propLib.catalog();
@@ -1613,7 +1712,7 @@ export const jevJudge = (scene: string, pool: Entry[], show: number): Promise<Vo
 const HELP = `Usage: bun run find <words> [options]     (works from a film folder too, and then also searches the film's own sounds)
        bun run find --show <id[,id]>      files/licence, settings, and timeline placement or source adaptation
 
-Finds what a film can name: vault sounds, mocap clips, native/imported transitions, effects, stickers, templates,
+Finds what a film can name: vault sounds, mocap clips, reusable real-film acting beats, native/imported transitions, effects, stickers, templates,
 camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, camera eases, toon faces,
 and vanilla Minecraft particles, biomes, and recipes.
 One line per hit: kind/category  id-to-write  length  title —
@@ -1621,6 +1720,7 @@ description  [source], then where that id goes in the film's src/timeline and wh
 
 Options:
   --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease; asset (editable source);
+                   beat: reusable real-film acting beats (real-actor/beats); --show prints Mixamo IDs, paired set, and snippet
                    face: actor expressions, intensity ramps, and manga marks (face/anger, face/ramp, face/mark)
                    particle: one particle (particle/spawn) or an event (particle/event); --show prints the call
                    biome: vanilla biomes from the local vault (biome/overworld, biome/the-nether, biome/the-end)
@@ -1723,6 +1823,9 @@ Examples:
   bun run find --show biome/snowy_plains
   bun run find "iron ingot" --kind recipe/smelting --offline
   bun run find --show recipe/wooden_pickaxe
+  bun run find --kind beat
+  bun run find "feet on desk" --offline
+  bun run find --show beat/feet-on-desk-phone-call
   bun run find --jev --kind mocap "he searches the floor for something hidden"
   bun run find sit --from stand --to sitFloor
   bun run find --show dissolve`;
@@ -1828,6 +1931,12 @@ const MAKE_MOCAP =
 const HOOKS = "src/scene.ts (hooks: bun run skills get core --ref contract)";
 const MAKE_LOOK =
   'a named look preset: bun run find --kind look (docu-clean, teal-amber, noir-slate, warm-film, horror-cold, neon-pop, bleach-grit), mix adjust sliders (bun run find --kind adjust), or load a .cube LUT, adjust.json items[].grade.lut {"url","name","amount"}';
+const SOURCE_REPO_PATH: Record<string, string> = {
+  "film-props": "packages/film-props/src/",
+  gohans: "packages/mc-assets/src/",
+  global: "vault/props/",
+  "this-film": "src/props/",
+};
 const make = (kinds: string[] | undefined, entries: Entry[]) => {
   if (!kinds)
     return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, MAKE_MOCAP];
@@ -1843,7 +1952,11 @@ const make = (kinds: string[] | undefined, entries: Entry[]) => {
     if (k === "text")
       return 'a plain title or caption needs no preset: text.json items[] {"kind": "text", "text": "…", "from": 0, "to": 3} (+ "in"/"out" voices: bun run find --kind text)';
     const src = entries.find((x) => kindMatches(x.kind, k))?.src;
-    return `a${/^[aeiou]/.test(k) ? "n" : ""} ${k}: the film's own, in ${HOOKS}${src ? `, shaped like those in packages/${src.replace("/", "/src/")}` : ""}`;
+    const mapped = src ? SOURCE_REPO_PATH[src] : undefined;
+    const pkgPath = src ? `packages/${src.replace("/", "/src/")}` : undefined;
+    const shaped =
+      mapped ?? (pkgPath && existsSync(join(ROOT, pkgPath)) ? pkgPath : undefined);
+    return `a${/^[aeiou]/.test(k) ? "n" : ""} ${k}: the film's own, in ${HOOKS}${shaped ? `, shaped like those in ${shaped}` : ""}`;
   };
   return [...new Set(kinds.map(one))];
 };
@@ -1951,6 +2064,8 @@ const OWN: Record<string, string> = {
   transition:
     "a transition: {id, title, tip, category, glsl} passed as makeTransitions' last argument in src/scene.ts; glsl defines vec4 transition(vec2 uv) from getFromColor, getToColor and progress (copy a built-in's from packages/film-stage/src/transitions.ts)",
   anim: "an anim: {id, title, cat, tip, len, apply(cam, u, t, k)} added to the anims src/scene.ts passes to animate; apply moves cam.p, cam.l, cam.fov at progress u and returns how black the frame goes. Built-ins: packages/film-stage/src/animate.ts",
+  "text-preset":
+    'built-in subtitle preset in packages/film-stage/src/titles-catalog.ts (TEXT_PRESETS); custom subtitle presets are disallowed — always use "preset": "default" for subtitles (or "preset": null only for non-subtitle titles/labels)',
   text: VOICE_OWN,
   "shape-voice": VOICE_OWN,
   shape:
@@ -1959,6 +2074,7 @@ const OWN: Record<string, string> = {
   adjust: MAKE_LOOK,
   velocity:
     'an effect: makeVelocity(renderer, {"<name>": (frame, optics) => a partial CameraOptics}) in src/scene.ts. Built-ins: packages/film-stage/src/velocity.ts',
+  beat: "a reusable acting beat under packages/real-actor/src/beats/ registered in packages/real-actor/src/beats/registry.ts",
   ease: "a curve: a function of t (0-1 to 0-1) added to EASES from film-stage/camera in src/scene.ts (cameraAt reads EASES by name; draw.eases is what the studio draws). Built-ins: packages/film-stage/src/camera.ts",
   "transition-ease":
     'a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. "ease": [0.2, 0, 0, 1]',
@@ -1983,7 +2099,7 @@ const ownOf = (kind: string) =>
       ? "sound"
       : kind.startsWith("anim-") && kind !== "anim-curve"
         ? "anim"
-        : kind.startsWith("text-")
+        : kind.startsWith("text-") && kind !== "text-preset"
           ? "text"
           : kind.startsWith("shape-")
             ? "shape-voice"
@@ -2007,6 +2123,33 @@ function details(x: Entry): string[] {
   if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
   const d = x.data ?? {},
     side = x.kind.split("-")[1] ?? "in";
+  if (x.kind === "beat") {
+    const beat = x.data as unknown as ActingBeatMeta;
+    const clipsText = beat.clips
+      .map((c) => `${c.key}: ${c.id} (${c.url}${c.inplace ? ", inplace" : ""})`)
+      .join("; ");
+    const camText = beat.cameraPresets.map((c) => `${c.name} (fov ${c.fov})`).join(", ");
+    const lightText = beat.lightingPresets
+      .map(
+        (l) =>
+          `${l.name} (${l.mood}${l.exposure !== undefined ? `, exposure ${l.exposure}` : ""})`,
+      )
+      .join(", ");
+    const fetchClips = beat.clips
+      .map((c) => `  bun run real-asset get ${c.id}${c.inplace ? " --in-place" : ""}`)
+      .join("\n");
+    return [
+      `aliases: ${beat.aliases.join(", ")}`,
+      `mood: ${beat.mood}; tags: ${beat.tags.join(", ")}`,
+      `default cast: ${beat.defaultCast} (Rocketbox: bun run real-cast rocketbox:${beat.defaultCast})${beat.pairedSet ? `; paired set: ${beat.pairedSet}` : ""}`,
+      `mixamo clips: ${clipsText}`,
+      `fetch clips:\n${fetchClips}`,
+      ...(camText ? [`camera presets: ${camText}`] : []),
+      ...(lightText ? [`lighting presets: ${lightText}`] : []),
+      `use: import from "real-actor/beats":\n${beat.snippet}`,
+      `see it: ${renderStills(["--at", "<beat time>"])}  (in a film folder)`,
+    ];
+  }
   const info = assetInfo(x);
   const out: string[] = info
     ? [
@@ -2119,6 +2262,11 @@ function details(x: Entry): string[] {
         : `shot: "anim": {"${side}": {"fx": "${x.id}", "len": ${num(d.len) ?? 1}}}`,
     );
     out.push(`see it: ${renderStills(["--at", "<shot time>"])}  (in a film folder)`);
+  } else if (x.kind === "text-preset") {
+    use("text.json", `top-level: {"preset": "${x.id}", "items": [...]}`);
+    out.push(
+      `generate: bun run voice:cues --text  (or bun run beats; punctuation stripped automatically, active word highlight #ffe475)`,
+    );
   } else if (x.kind.startsWith("text-") || x.kind.startsWith("shape-")) {
     const knobs = [
       `"len" seconds (default ${num(d.len) ?? 0.5})`,
@@ -2228,7 +2376,9 @@ function details(x: Entry): string[] {
         d.image && `image: ${(d.image as { path?: string }).path}`,
       ].filter(Boolean);
       if (files.length) out.push(files.join("; "));
-      if (scopeName === "global") {
+      if (scopeName === "film-props" && typeof d.subpath === "string" && typeof d.factory === "string") {
+        out.push(`use: import { ${d.factory} } from "film-props/${d.subpath}";`);
+      } else if (scopeName === "global") {
         out.push(
           `use: bun run asset use ${x.id} --film films/<name>  (copies into src/props/; keeps relative imports safe)`,
         );
@@ -2503,22 +2653,52 @@ type Voted = [number, Entry, number?];
 type Judge = (scene: string, pool: Entry[], show: number) => Promise<Voted[]>;
 type Catalog = (args: string[]) => Promise<string>;
 
-const catalog: Catalog = (args) =>
-  new Promise((done, fail) => {
-    const py = spawn("python", [join(ROOT, "packages/clip-catalog/catalog.py"), ...args], {
+const CATALOG_TIMEOUT_MS = 180_000;
+
+export async function runCatalog(
+  args: string[],
+  opts: { timeoutMs?: number; spawnImpl?: typeof spawn } = {},
+): Promise<string> {
+  const { attachChildToKillOnExit, killProcessTree } = await loadKillProcess();
+  const timeoutMs = opts.timeoutMs ?? CATALOG_TIMEOUT_MS;
+  const spawnFn = opts.spawnImpl ?? spawn;
+  return new Promise((done, fail) => {
+    const py = spawnFn("python", [join(ROOT, "packages/clip-catalog/catalog.py"), ...args], {
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
+    if (py.pid) attachChildToKillOnExit(py.pid);
     let out = "",
-      err = "";
-    py.stdout.on("data", (d) => (out += d));
-    py.stderr.on("data", (d) => (err += d));
-    py.on("error", fail);
+      err = "",
+      timedOut = false,
+      settled = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killChildTree(killProcessTree, py);
+    }, timeoutMs);
+    timer.unref?.();
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    py.stdout?.on("data", (d) => (out += d));
+    py.stderr?.on("data", (d) => (err += d));
+    py.on("error", (e) => settle(() => fail(e)));
     py.on("close", (code) =>
-      code
-        ? fail(new Error(err.trim() || `catalog.py exited ${code}`))
-        : done(`${err}${out}`.trim()),
+      settle(() =>
+        timedOut
+          ? fail(new Error(`catalog.py timed out after ${timeoutMs} ms`))
+          : code
+            ? fail(new Error(err.trim() || `catalog.py exited ${code}`))
+            : done(`${err}${out}`.trim()),
+      ),
     );
   });
+}
+
+const catalog: Catalog = (args) => runCatalog(args);
 
 export class FindError extends Error {
   constructor(
@@ -3863,7 +4043,7 @@ export async function run(
     wordMatches,
     matches: rawMatches,
     rankIn,
-  } = keywordSearch(candidates, query, kinds);
+  } = keywordSearch(candidates, query, kinds, { preferRealSfx: !origin });
   const matches =
     !set.has("--variants") && wantsObjects ? foldObjectEntries(rawMatches) : rawMatches;
   const hiddenBrokenMatches =
@@ -4329,6 +4509,9 @@ export async function run(
   }
   if (fav && listsLine && shown.length) next.push(listsLine);
   if (favsLine) next.push(favsLine);
+  if (!origin && shown.some(([, x]) => x.kind === "sfx" && originOfEntry(x) === "synth")) {
+    next.push("code-gen sounds ranked after studio recordings; pass --origin synth to prioritize earshot/openfilm SFX");
+  }
   const files = shown.flatMap(([, x]) =>
     SOUND.includes(x.kind) && x.data?.file ? [soundFile(x.data.file)] : [],
   );

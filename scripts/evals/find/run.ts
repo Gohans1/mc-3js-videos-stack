@@ -10,15 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-if (process.argv[process.argv.indexOf("--mode") + 1] === "dual") {
-  try {
-    process.exitCode = await (await import("./dual")).runDualEval(process.argv.slice(2));
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 2;
-  }
-  process.exit(process.exitCode ?? 0);
-}
+import { killChildTree, loadKillProcess } from "../../kill-process";
 
 const HERE = dirname(fileURLToPath(import.meta.url)),
   ROOT = join(HERE, "../../..");
@@ -40,7 +32,7 @@ Runs scripts/evals/find/cases/<set>.tsv (default: every set) through bun run fin
 --finish scores a stopped run as it is (cases that failed to run are left out, counted as failed); --note "<what changed>"
 labels the run in history.jsonl.`;
 
-type Case = {
+export type Case = {
   id: string;
   kind: string;
   lang: string;
@@ -49,7 +41,7 @@ type Case = {
   accept: string;
 };
 type Hit = { id: string; share: number | null; fits: number | null };
-type Row = Case & {
+export type Row = Case & {
   mode: string;
   hits: Hit[];
   verdict: "fits" | "unsure" | "none" | "-";
@@ -58,25 +50,6 @@ type Row = Case & {
   secs: number;
   err?: string;
 };
-
-const args = process.argv.slice(2);
-const flag = (k: string) => {
-  const i = args.indexOf(k);
-  return i < 0 ? undefined : args[i + 1];
-};
-if (args.includes("--help") || args.includes("-h")) {
-  console.log(HELP);
-  process.exit(0);
-}
-const sets = flag("--set")
-  ? [flag("--set")!]
-  : ["dev", "holdout-a", "holdout-b"].filter((s) => existsSync(join(HERE, "cases", `${s}.tsv`)));
-const modes = (flag("--mode") ?? "jev") === "both" ? ["jev", "words"] : [flag("--mode") ?? "jev"];
-const onlyKind = flag("--kind");
-const fresh = args.includes("--fresh");
-const finish = args.includes("--finish"),
-  note = flag("--note");
-const jobs = Number(flag("-j") ?? 3);
 
 const readCases = (set: string): Case[] => {
   const f = join(HERE, "cases", `${set}.tsv`);
@@ -152,27 +125,76 @@ const score = (c: Case, mode: string, hits: Hit[]) => {
   return { verdict, rank, ok };
 };
 
-const once = async (c: Case, mode: string): Promise<Row> => {
+export type OnceEvalOptions = {
+  spawnImpl?: typeof spawn;
+  loadKillProcessImpl?: typeof loadKillProcess;
+  timeoutMs?: number;
+};
+
+export const once = async (c: Case, mode: string, opts: OnceEvalOptions = {}): Promise<Row> => {
   const t0 = performance.now();
-  const p = spawn(
-    "bun",
-    [
-      "scripts/find.ts",
-      ...(mode === "jev" ? ["--jev"] : ["--json", "--offline"]),
-      "--kind",
-      c.kind,
-      c.query,
-      "-n",
-      "5",
-    ],
-    { cwd: ROOT },
-  );
-  const timer = setTimeout(() => p.kill(), 300_000);
+  const spawnFn = opts.spawnImpl ?? spawn;
+  const loadKillFn = opts.loadKillProcessImpl ?? loadKillProcess;
+  const timeoutMs = opts.timeoutMs ?? 300_000;
+  const killHelpers = await loadKillFn().catch(() => null);
+  let p: ReturnType<typeof spawn>;
+  try {
+    p = spawnFn(
+      "bun",
+      [
+        "scripts/find.ts",
+        ...(mode === "jev" ? ["--jev"] : ["--json", "--offline"]),
+        "--kind",
+        c.kind,
+        c.query,
+        "-n",
+        "5",
+      ],
+      { cwd: ROOT, windowsHide: true, detached: process.platform !== "win32" },
+    );
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return {
+      ...c,
+      mode,
+      hits: [],
+      ...score(c, mode, []),
+      secs: Math.round(performance.now() - t0) / 1000,
+      err: msg.slice(0, 600),
+    };
+  }
+  if (p.pid) killHelpers?.attachChildToKillOnExit(p.pid);
+  let timedOut = false;
+  let spawnErr = "";
+  const killChild = () => {
+    if (killHelpers) killChildTree(killHelpers.killProcessTree, p);
+    else {
+      try {
+        p.kill("SIGKILL");
+      } catch {}
+    }
+  };
+  const timer = setTimeout(() => {
+    timedOut = true;
+    killChild();
+  }, timeoutMs);
   let out = "",
     err = "";
-  p.stdout.on("data", (d) => (out += d));
-  p.stderr.on("data", (d) => (err += d));
-  const code = await new Promise<number | null>((done) => p.on("close", done));
+  p.stdout?.on("data", (d) => (out += d));
+  p.stderr?.on("data", (d) => (err += d));
+  const code = await new Promise<number | null>((done) => {
+    let settled = false;
+    const finish = (exitCode: number | null) => {
+      if (settled) return;
+      settled = true;
+      done(exitCode);
+    };
+    p.once("error", (error) => {
+      spawnErr = error instanceof Error ? error.message : String(error);
+      finish(null);
+    });
+    p.once("close", finish);
+  });
   clearTimeout(timer);
   let hits: Hit[] = [],
     parseError = "";
@@ -195,8 +217,13 @@ const once = async (c: Case, mode: string): Promise<Row> => {
     hits,
     ...score(c, mode, hits),
     secs: Math.round(performance.now() - t0) / 1000,
-    ...((code || jevDown || parseError) && {
-      err: `${err}\n${out}\n${parseError}`.trim().split("\n").slice(-4).join(" | ").slice(0, 600),
+    ...((code !== 0 || jevDown || parseError || spawnErr || timedOut) && {
+      err: `${timedOut ? `timed out after ${Math.round(timeoutMs / 1000)}s\n` : ""}${spawnErr ? `${spawnErr}\n` : ""}${err}\n${out}\n${parseError}`
+        .trim()
+        .split("\n")
+        .slice(-4)
+        .join(" | ")
+        .slice(0, 600),
     }),
   };
 };
@@ -212,10 +239,43 @@ const group = (rows: Row[], key: (r: Row) => string) => {
   for (const g of Object.values(m)) g.acc = pct(g.ok, g.n);
   return m;
 };
-const git = (a: string[]) => spawnSync("git", a, { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+const git = (a: string[]) =>
+  (
+    spawnSync("git", a, { cwd: ROOT, encoding: "utf8", timeout: 10_000, windowsHide: true }).stdout ??
+    ""
+  ).trim();
 
-mkdirSync(join(HERE, "runs"), { recursive: true });
-for (const set of sets) {
+async function main(): Promise<void> {
+  if (process.argv[process.argv.indexOf("--mode") + 1] === "dual") {
+    try {
+      process.exitCode = await (await import("./dual")).runDualEval(process.argv.slice(2));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 2;
+    }
+    process.exit(process.exitCode ?? 0);
+  }
+  const args = process.argv.slice(2);
+  const flag = (k: string) => {
+    const i = args.indexOf(k);
+    return i < 0 ? undefined : args[i + 1];
+  };
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(HELP);
+    process.exit(0);
+  }
+  const sets = flag("--set")
+    ? [flag("--set")!]
+    : ["dev", "holdout-a", "holdout-b"].filter((s) => existsSync(join(HERE, "cases", `${s}.tsv`)));
+  const modes = (flag("--mode") ?? "jev") === "both" ? ["jev", "words"] : [flag("--mode") ?? "jev"];
+  const onlyKind = flag("--kind");
+  const fresh = args.includes("--fresh");
+  const finish = args.includes("--finish"),
+    note = flag("--note");
+  const jobs = Number(flag("-j") ?? 3);
+
+  mkdirSync(join(HERE, "runs"), { recursive: true });
+  for (const set of sets) {
   const cases = readCases(set).filter((c) => !onlyKind || c.kind === onlyKind);
   for (const mode of modes) {
     const part = join(HERE, "runs", `${set}.${mode}.partial.jsonl`),
@@ -314,4 +374,9 @@ for (const set of sets) {
         .join(", ")}`,
     );
   }
+}
+}
+
+if (import.meta.main) {
+  await main();
 }

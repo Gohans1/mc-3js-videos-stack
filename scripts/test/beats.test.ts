@@ -148,8 +148,22 @@ test("captions written into a text lane with no style get the subtitle preset, a
   beats(["estimate"], film);
 
   const styled = readJson(lane("text.json"));
-  expect(styled.preset).toBe("zack-d-films");
+  expect(styled.preset).toBe("default");
   expect(styled.defaults.y).toBeCloseTo(0.762, 3);
+  const caps = styled.items.filter((it: { gen?: string }) => it.gen === "beats");
+  expect(caps.length).toBeGreaterThan(0);
+  for (const cap of caps) expect(cap.text).not.toMatch(/[.,;!?:"“”—]/);
+
+  const sheet = readJson(join(film, "src/beats.json"));
+  sheet.lines = [
+    { id: "p1", text: '"Wait: -40C; really?!" — yes.', cues: {} },
+  ];
+  writeJson(join(film, "src/beats.json"), sheet);
+  beats(["estimate"], film);
+  const punctCaps = readJson(lane("text.json")).items
+    .filter((it: { gen?: string }) => it.gen === "beats")
+    .map((it: { text: string }) => it.text);
+  expect(punctCaps.join(" ")).toBe("Wait -40C really yes");
 
   writeJson(lane("text.json"), { preset: "fern", defaults: { y: 0.5 }, items: [] });
 

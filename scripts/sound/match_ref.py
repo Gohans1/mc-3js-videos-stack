@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def options(argv):
@@ -90,16 +91,32 @@ def proposal(cue, ref, sound):
     return {"at": round(cue["at"] + delay, 3), "start": round(trim, 3), "length": round(length, 3)}
 
 
+def _replace_with_retry(src, dst, attempts=20, delay=0.05):
+    for attempt in range(attempts):
+        try:
+            src.replace(dst)
+            return
+        except OSError as e:
+            if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32):
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    continue
+            raise
+
+
 def save_report(path, report):
     temp = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False) as file:
             temp = Path(file.name)
             json.dump(report, file, ensure_ascii=False, allow_nan=False, indent=2)
-        temp.replace(path)
+        _replace_with_retry(temp, path)
     finally:
         if temp is not None:
-            temp.unlink(missing_ok=True)
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def run(plan):

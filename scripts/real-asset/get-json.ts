@@ -1,5 +1,7 @@
-import { existsSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+import { writeResponseToFile } from "./stream";
 
 export class HttpError extends Error {
   constructor(
@@ -44,17 +46,20 @@ export async function getJson(
   );
 }
 
-export async function downloadBytes(
+export type DownloadOpts = {
+  headers?: Record<string, string>;
+  size?: number;
+  ask?: Fetch;
+  timeoutMs?: number;
+  retryDelayMs?: number;
+};
+
+async function fetchWithRetry<T>(
   url: string,
-  opts: {
-    headers?: Record<string, string>;
-    size?: number;
-    ask?: Fetch;
-    timeoutMs?: number;
-    retryDelayMs?: number;
-  } = {},
-): Promise<Uint8Array> {
-  const { headers = {}, size, ask = fetch, timeoutMs = 600_000, retryDelayMs = 250 } = opts;
+  opts: DownloadOpts,
+  handle: (response: Response) => Promise<T>,
+): Promise<T> {
+  const { headers = {}, ask = fetch, timeoutMs = 600_000, retryDelayMs = 250 } = opts;
   let last: unknown;
   for (let i = 0; i < TRIES_MS.length; i++) {
     try {
@@ -64,11 +69,7 @@ export async function downloadBytes(
           throw new FatalDownloadError(`download failed (${r.status}): ${url}`);
         throw new HttpError(url, r.status, r.statusText);
       }
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      if (size !== undefined && bytes.length !== size) {
-        throw new Error(`download of ${url} came ${bytes.length} bytes, expected ${size}`);
-      }
-      return bytes;
+      return await handle(r);
     } catch (e) {
       if (e instanceof FatalDownloadError) throw new Error(e.message, { cause: e });
       last = e;
@@ -79,6 +80,27 @@ export async function downloadBytes(
   }
   if (last instanceof HttpError) throw new Error(`download failed (${last.status}): ${url}`);
   throw last instanceof Error ? last : new Error(String(last));
+}
+
+export async function downloadBytes(url: string, opts: DownloadOpts = {}): Promise<Uint8Array> {
+  const { size } = opts;
+  return fetchWithRetry(url, opts, async (r) => {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (size !== undefined && bytes.length !== size) {
+      throw new Error(`download of ${url} came ${bytes.length} bytes, expected ${size}`);
+    }
+    return bytes;
+  });
+}
+
+export async function downloadToFile(
+  url: string,
+  to: string,
+  opts: DownloadOpts = {},
+): Promise<void> {
+  const { size } = opts;
+  mkdirSync(dirname(to), { recursive: true });
+  await fetchWithRetry(url, opts, (r) => writeResponseToFile(r, to, url, size));
 }
 
 export async function stockSketchfabEntry(

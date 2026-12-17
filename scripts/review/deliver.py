@@ -4,13 +4,13 @@ film mixer also runs the pre-master audio review (advisory, up to five minutes).
   bun run deliver                  renders/final.mp4, the file to upload (bun run mix renders/final_video.mp4 makes it)
   bun run deliver <video>          any other video
   bun run deliver --youtube        approximate LOCAL compression preview: renders/youtube_*/preview.mp4 (AV1 at
-                                   4 Mbps, 1440 lines; Shorts 1080x1920 at 3 Mbps). No upload or actual YouTube rendition.
+                                   4 Mbps, 1440 lines; Shorts 1440x2560 at 3 Mbps, 1080x1920 at 1.5 Mbps). No upload or actual YouTube rendition.
                                    Measures where this fixed-bitrate local re-encode adds bands to smooth light
                                    (Netflix CAMBI, 0 none, 5 a little, 24 unwatchable), each with a picture of it. About 3x the
                                    video's length on this PC: a 10 min film takes half an hour, so name seconds
   bun run deliver --youtube 9-15   the same for file seconds 9-15. Choose one range per picture format.
 The project targets MP4 Fast Start, H.264 High 8-bit 4:2:0 BT.709 SDR, frames at a constant rate and keys
-at most 1 s apart. Landscape minimum 1080p (default master 1440p), portrait target 1080x1920. Audio target AAC stereo
+at most 1 s apart. Landscape and portrait minimum 1080p (default master 1440p: 2560x1440 / 1440x2560; 2160p supported). Audio target AAC stereo
 48 kHz, matching track duration, -14 LUFS integrated and at most -1 dBTP. Track duration alone cannot establish sync.
 Checks use the default audio track, or the first if none is marked default.
 Exit 0 passes the configured checks, 1 has a FIX finding or check/preview failure, 2 is invalid input. Why these numbers: bun run skills get core --ref render."""
@@ -29,43 +29,102 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sound"))
 from listen import YOUTUBE, loudness, measured_loudness  # noqa: E402
 from seconds import SAY, heard_second, meant  # noqa: E402  (listen puts scripts/ on the path)
 from stale import render_context  # noqa: E402
-from sheet_view import DECODE_BEFORE_TRIM, audio_bounds, display_size, displayed_time, extract_displayed_frame, picture_bounds, pixel_aspect, presentation_times, seconds  # noqa: E402
+from sheet_view import DECODE_BEFORE_TRIM, audio_bounds, display_size, displayed_time, extract_displayed_frame, picture_bounds, pixel_aspect, presentation_times, seconds, stream_ffprobe_csv  # noqa: E402
 from studio_tell import job  # noqa: E402
 
 USAGE = "bun run deliver [<video>] [--youtube [<from>-<to>]] (--help for more)"
 SHORTS_LONGEST = 180
-PREVIEW = {"wide": (2560, "4M"), "upright": (1080, "3M")}
+PREVIEW = {"wide": (2560, "4M"), "upright": (1440, "3M"), "upright_1080": (1080, "1.5M")}
 BANDS = 5.0
 ADDED = 3.0
 
 
 def probe(video):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(video)],
-                       capture_output=True, text=True, timeout=120)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if r.returncode:
         raise SystemExit(f"{video} is no video ffprobe can read: {r.stderr.strip()[-200:]}")
     return json.loads(r.stdout)
 
 
 def boxes(video):
-    """The file's top-level MP4 boxes in order, and whether any track has an edit list (moov/trak/edts/elst)"""
+    """The file's top-level MP4 boxes in order, and whether any track has a non-trivial edit list (moov/trak/edts/elst)."""
     order, edits = [], False
 
-    def walk(data, inside):
-        nonlocal edits
+    def iter_children(data):
         at = 0
         while at + 8 <= len(data):
             size, kind = int.from_bytes(data[at:at + 4], "big"), data[at + 4:at + 8]
             head = 8
             if size == 1:
+                if at + 16 > len(data):
+                    yield None, b""
+                    return
                 size, head = int.from_bytes(data[at + 8:at + 16], "big"), 16
-            if size < head:
+            elif size == 0:
+                size = len(data) - at
+            if size < head or at + size > len(data):
+                yield None, b""
                 return
-            if kind == b"elst":
-                edits = True
-            if kind in (b"trak", b"edts"):
-                walk(data[at + head:at + size], kind)
+            yield kind, data[at + head:at + size]
             at += size
+        if at != len(data):
+            yield None, b""
+
+    def parse_elst(body):
+        if len(body) < 8 or body[0] not in (0, 1):
+            return None
+        version = body[0]
+        count = int.from_bytes(body[4:8], "big")
+        step = 20 if version == 1 else 12
+        if len(body) < 8 + count * step:
+            return None
+        entries = []
+        off = 8
+        for _ in range(count):
+            if version == 1:
+                media_time = int.from_bytes(body[off + 8:off + 16], "big", signed=True)
+                media_rate = int.from_bytes(body[off + 16:off + 20], "big")
+            else:
+                media_time = int.from_bytes(body[off + 4:off + 8], "big", signed=True)
+                media_rate = int.from_bytes(body[off + 8:off + 12], "big")
+            entries.append((media_time, media_rate))
+            off += step
+        return entries
+
+    def inspect_moov(data):
+        nonlocal edits
+        for kind, body in iter_children(data):
+            if kind is None:
+                edits = True
+                continue
+            if kind != b"trak":
+                continue
+            handler, elsts = None, []
+            for tkind, tbody in iter_children(body):
+                if tkind is None:
+                    elsts.append(None)
+                elif tkind == b"edts":
+                    for ekind, ebody in iter_children(tbody):
+                        if ekind is None:
+                            elsts.append(None)
+                        elif ekind == b"elst":
+                            elsts.append(parse_elst(ebody))
+                elif tkind == b"mdia":
+                    for mkind, mbody in iter_children(tbody):
+                        if mkind == b"hdlr" and len(mbody) >= 12:
+                            handler = mbody[8:12]
+            for entries in elsts:
+                if entries is None:
+                    edits = True
+                elif not entries:
+                    continue
+                elif len(entries) == 1 and entries[0] == (0, 0x00010000):
+                    continue
+                elif handler == b"soun" and len(entries) == 1 and 0 <= entries[0][0] <= 4096 and entries[0][1] == 0x00010000:
+                    continue
+                else:
+                    edits = True
 
     with open(video, "rb") as f:
         end = os.fstat(f.fileno()).st_size
@@ -81,27 +140,39 @@ def boxes(video):
                 skip = int.from_bytes(full, "big") - 16
             order.append(kind)
             if size == 0:
+                if kind == "moov":
+                    inspect_moov(f.read())
                 break
             if skip < 0 or f.tell() + skip > end:
                 raise ValueError(f"truncated or invalid MP4 {kind} box")
             if kind == "moov":
-                walk(f.read(skip), b"moov")
+                inspect_moov(f.read(skip))
             else:
                 f.seek(skip, 1)
     return order, edits
 
 
 def picture_cadence(video, pic, duration, origin):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "V:0", "-show_entries",
-                        "frame=key_frame,best_effort_timestamp,width,height,sample_aspect_ratio,pix_fmt,"
-                        "color_range,color_space,color_primaries,color_transfer,chroma_location",
-                        "-of", "json", str(video)], capture_output=True, text=True, timeout=600)
-    if r.returncode or r.stderr.strip():
-        raise RuntimeError(r.stderr.strip()[-500:] or "ffprobe could not decode the picture")
-    format_fields = ("width", "height", "sample_aspect_ratio", "pix_fmt", "color_range",
-                     "color_space", "color_primaries", "color_transfer", "chroma_location")
-    frames = [(f.get("key_frame"), int(f["best_effort_timestamp"]), tuple(f.get(k) for k in format_fields))
-              for f in json.loads(r.stdout).get("frames", []) if "best_effort_timestamp" in f]
+    frames = []
+    for cols in stream_ffprobe_csv(
+        ["ffprobe", "-v", "error", "-select_streams", "V:0", "-show_entries",
+         "frame=key_frame,best_effort_timestamp,width,height,pix_fmt,sample_aspect_ratio,"
+         "color_range,color_space,color_primaries,color_transfer,chroma_location",
+         "-of", "csv=p=0", str(video)],
+        timeout=600,
+        label="ffprobe could not decode the picture",
+    ):
+        if len(cols) < 6 or not cols[1] or cols[1] == "N/A":
+            continue
+        padded = (cols + [""] * 11)[:11]
+        key = int(padded[0]) if padded[0] and padded[0] != "N/A" else 0
+        width = int(padded[2]) if padded[2] and padded[2] != "N/A" else None
+        height = int(padded[3]) if padded[3] and padded[3] != "N/A" else None
+        pix_fmt = None if padded[4] in ("", "N/A") else padded[4]
+        sar = None if padded[5] in ("", "N/A") else padded[5]
+        rest = tuple(None if c in ("", "N/A") else c for c in padded[6:11])
+        shape = (width, height, sar, pix_fmt, *rest)
+        frames.append((key, int(padded[1]), shape))
     if not frames:
         raise RuntimeError("ffprobe found no decoded picture timestamps")
     time_base = Fraction(pic["time_base"])
@@ -195,9 +266,9 @@ def check(video, info, picked, render=None, bounds=None):
         fix(f"{w}x{h} has an odd side: 4:2:0 needs both even")
     if h > w:
         if w < 1080 or h * 9 != w * 16:
-            fix(f"{w}x{h} upright: target 1080x1920 (9:16){draw}")
-        elif w > 1080:
-            advise(f"{w}x{h}: project target is 1080x1920{draw}")
+            fix(f"{w}x{h} upright: target 9:16 at least 1080x1920 (default master 1440x2560){draw}")
+        elif w < 1440:
+            advise(f"{w}x{h}: project default Shorts master is 1440x2560 (triggers YouTube VP9/AV1 on all channels); 1080p is fine for TikTok/Reels{draw}")
         if long > SHORTS_LONGEST:
             fix(f"{long:.0f} s upright: a Short is {SHORTS_LONGEST // 60} min at most, longer plays as an ordinary video")
     elif min(w, h) < 1080:
@@ -284,7 +355,8 @@ def youtube(video, span, root, pic, snd, picture, whole, cut_info, sequential, f
     frame_w, frame_h, sar = frame_format[:3]
     square_width = max(2, round(frame_w * pixel_aspect(sar, {}) / 2) * 2)
     display_w, display_h = display_size({**pic, "width": square_width, "height": frame_h})
-    width, bitrate = PREVIEW["wide" if display_w >= display_h else "upright"]
+    profile = "wide" if display_w >= display_h else "upright" if display_w >= 1440 else "upright_1080"
+    width, bitrate = PREVIEW[profile]
     width = min(width, display_w)
     preview_height = max(2, round(display_h * width / display_w / 2) * 2)
     out = root / "renders"
@@ -305,54 +377,63 @@ def youtube(video, span, root, pic, snd, picture, whole, cut_info, sequential, f
     print(f"local compression preview of {length:.3g} s (AV1 {bitrate}bps, {width} wide; approximate, not an actual YouTube rendition) and measuring bands in both, "
           f"about {max(10, length * 3):.0f} s{' (a few seconds judge banding as well: --youtube <from>-<to>)' if length > 60 else ''} ...",
           file=sys.stderr)
-    with tempfile.TemporaryDirectory(prefix="deliver-") as tmp:
-        try:
-            source_times = presentation_times(video, origin)
-            base = displayed_time(source_times, start)
-            seek = max(0, base - 0.000002)
-            fps = min(60, max(24, rate({"avg_frame_rate": pic.get("r_frame_rate")}) or 30))
-            samples = max(1, math.ceil(length * fps - 1e-9))
-            scale = f"scale={width}:{preview_height}:flags=lanczos:reset_sar=1"
-            source, picture_stream = video, pic["index"]
-            offset = max(0, start - base)
-            if sequential:
-                settings = ["-copyts"]
-                window = f"trim=start={origin + base - 0.000005:.9f}:end={origin + end:.9f},"
-            else:
-                settings = ["-ss", str(seek), "-t", str(end - seek)]
-                window = ""
-            deadline = 600 + length * 20 + (start * 2 if sequential else 0)
-            if staged:
-                source, picture_stream = Path(tmp) / "picture.nut", 0
-                # Isolate the chosen format before filters that buffer frames.
-                subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-copyts", "-i", str(video),
-                                "-map", f"0:{pic['index']}", "-vf", window + "setpts=PTS-STARTPTS," + scale,
-                                "-c:v", "ffv1", "-enc_time_base", "filter", "-fps_mode", "passthrough",
-                                str(source)], check=True, timeout=deadline)
-                window = ""
-            picture_filter = (f"{window}settb=AVTB,setpts=PTS-STARTPTS-({offset:.9f}/TB),fps={fps:.9f}:start_time=0:round=up,"
-                              f"tpad=stop_mode=clone:stop_duration={length:.9f},trim=end_frame={samples},setpts=PTS-STARTPTS,{scale}")
-            subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *settings, "-i", str(source),
-                            *audio, "-map", f"0:{picture_stream}", *sound_map, "-vf", picture_filter, "-c:v", "libsvtav1",
-                            "-preset", "10", "-b:v", bitrate, "-c:a", "aac", "-aac_pns", "disable", "-b:a", "128k", str(preview)],
-                           check=True, timeout=deadline, env={**os.environ, "SVT_LOG": "1"})
-            preview_times = presentation_times(preview, 0)
-            if len(preview_times) != samples or any(abs(t - i / fps) > 0.001 for i, t in enumerate(preview_times)):
-                raise ValueError(f"preview did not match the {samples}-frame sample grid; output kept for investigation")
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError) as e:
-            print(f"Local compression preview failed: {e}", file=sys.stderr)
-            return 1, []
-        # libvmaf CAMBI requires at least one dimension of 216 pixels.
-        if max(width, preview_height) < 216:
-            print(f"CAMBI unavailable for {width}x{preview_height}: both dimensions are below 216 pixels. Preview kept.")
-            print(f'next: inspect "{shown}"; preview seconds are relative to {seconds(start)} s of "{video}"')
-            return 0, []
-        try:
-            before = cambi(source, settings, deadline, picture_filter, tmp, "upload")
-            after = cambi(preview, ["-t", str(length + 1 / fps)], deadline, scale, tmp, "preview")
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-            print(f"CAMBI banding measurement failed: {e}", file=sys.stderr)
-            return 1, []
+    failed_before_preview = False
+    try:
+        with tempfile.TemporaryDirectory(prefix="deliver-") as tmp:
+            try:
+                source_times = presentation_times(video, origin)
+                base = displayed_time(source_times, start)
+                seek = max(0, base - 0.000002)
+                fps = min(60, max(24, rate({"avg_frame_rate": pic.get("r_frame_rate")}) or 30))
+                samples = max(1, math.ceil(length * fps - 1e-9))
+                scale = f"scale={width}:{preview_height}:flags=lanczos:reset_sar=1:out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+                source, picture_stream = video, pic["index"]
+                offset = max(0, start - base)
+                if sequential:
+                    settings = ["-copyts"]
+                    window = f"trim=start={origin + base - 0.000005:.9f}:end={origin + end:.9f},"
+                else:
+                    settings = ["-ss", str(seek), "-t", str(end - seek)]
+                    window = ""
+                deadline = 600 + length * 20 + (start * 2 if sequential else 0)
+                if staged:
+                    source, picture_stream = Path(tmp) / "picture.nut", 0
+                    # Isolate the chosen format before filters that buffer frames.
+                    subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-copyts", "-i", str(video),
+                                    "-map", f"0:{pic['index']}", "-vf", window + "setpts=PTS-STARTPTS," + scale,
+                                    "-c:v", "ffv1", "-enc_time_base", "filter", "-fps_mode", "passthrough",
+                                    str(source)], check=True, timeout=deadline)
+                    window = ""
+                picture_filter = (f"{window}settb=AVTB,setpts=PTS-STARTPTS-({offset:.9f}/TB),fps={fps:.9f}:start_time=0:round=up,"
+                                  f"tpad=stop_mode=clone:stop_duration={length:.9f},trim=end_frame={samples},setpts=PTS-STARTPTS,{scale}")
+                subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *settings, "-i", str(source),
+                                *audio, "-map", f"0:{picture_stream}", *sound_map, "-vf", picture_filter, "-c:v", "libsvtav1",
+                                "-preset", "10", "-b:v", bitrate, "-c:a", "aac", "-aac_pns", "disable", "-b:a", "128k", str(preview)],
+                               check=True, timeout=deadline, env={**os.environ, "SVT_LOG": "1"})
+                preview_times = presentation_times(preview, 0)
+                if len(preview_times) != samples or any(abs(t - i / fps) > 0.001 for i, t in enumerate(preview_times)):
+                    raise ValueError(f"preview did not match the {samples}-frame sample grid; output kept for investigation")
+            except (subprocess.SubprocessError, OSError, ValueError, KeyError, RuntimeError) as e:
+                print(f"Local compression preview failed: {e}", file=sys.stderr)
+                failed_before_preview = not preview.exists()
+                return 1, []
+            # libvmaf CAMBI requires at least one dimension of 216 pixels.
+            if max(width, preview_height) < 216:
+                print(f"CAMBI unavailable for {width}x{preview_height}: both dimensions are below 216 pixels. Preview kept.")
+                print(f'next: inspect "{shown}"; preview seconds are relative to {seconds(start)} s of "{video}"')
+                return 0, []
+            try:
+                before = cambi(source, settings, deadline, picture_filter, tmp, "upload")
+                after = cambi(preview, ["-t", str(length + 1 / fps)], deadline, scale, tmp, "preview")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                print(f"CAMBI banding measurement failed: {e}", file=sys.stderr)
+                return 1, []
+    except BaseException:
+        failed_before_preview = not preview.exists()
+        raise
+    finally:
+        if failed_before_preview and not preview.exists():
+            shutil.rmtree(out, ignore_errors=True)
     gain = {n: after[n] - before[n] for n in set(before) & set(after) if start + n / fps < end}
     if not gain:
         print("CAMBI returned no matching source/preview samples", file=sys.stderr)
@@ -420,8 +501,10 @@ def review_final_mix(root):
 
 
 def main(args):
-    sys.stdout.reconfigure(encoding="utf8")
-    sys.stderr.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     if args[:1] == ["help"] or "-h" in args or "--help" in args:
         print(__doc__)
         return 0
@@ -480,7 +563,7 @@ def main(args):
     if span and pic:
         try:
             bounds = picture_bounds(video, pic, info["format"])
-        except (KeyError, ValueError, IndexError, OSError, subprocess.SubprocessError) as e:
+        except (KeyError, ValueError, IndexError, OSError, RuntimeError, subprocess.SubprocessError) as e:
             print(f"could not determine picture duration of {video}: {e}", file=sys.stderr)
             return 1
         first, stop, _ = bounds
@@ -534,6 +617,7 @@ def main(args):
     else:
         print(f"next: bun run deliver {argument + ' ' if named else ''}--youtube makes an approximate local compression preview and shows where it "
               f"bands (about {max(10, long * 3):.0f} s here{'; a few seconds judge it as well: --youtube <from>-<to>' if long > 60 else ''})")
+    print("credits: run `bun run real-asset credits --used` before publishing to list third-party asset and sound attributions")
     ended(f"{video.as_posix()}: {fixes} to fix before upload" if fixes else
           f"{video.as_posix()}: technical checks pass" + (f"; local preview bands {len(bands)} stretch{'es' if len(bands) > 1 else ''}" if bands else ""),
           level="fail" if fixes else "warn" if bands else "ok",

@@ -1,0 +1,16 @@
+{
+  "name": "savanna-enclosure",
+  "description": "Category 3 enclosure set: Poly Haven HDRI, terrain/bark/concrete textures, boulders & trunk, plus Sketchfab steak & bucket.",
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:red_laterite_soil_stones", "res": "2k" },
+    { "id": "polyhaven:withered_grass", "res": "2k" },
+    { "id": "polyhaven:bark_willow", "res": "2k" },
+    { "id": "polyhaven:concrete_floor_02", "res": "2k" },
+    { "id": "polyhaven:namaqualand_boulder_04", "res": "1k", "slim": true },
+    { "id": "polyhaven:namaqualand_boulder_02", "res": "1k", "slim": true },
+    { "id": "polyhaven:dead_tree_trunk_02", "res": "1k", "slim": true },
+    { "id": "sketchfab:7239ceff0bbf4510afe08656553978e0", "slim": true, "rename": "steak" },
+    { "id": "sketchfab:d9e6ece6e7e84597bef214ce3b289acd", "slim": true, "rename": "bucket" }
+  ]
+}

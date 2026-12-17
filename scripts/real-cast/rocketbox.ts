@@ -1,5 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { writeAtomic } from "../real-asset/ledger";
+import { writeResponseToFile } from "../real-asset/stream";
 
 export const ROCKETBOX_REPO = "https://github.com/microsoft/Microsoft-Rocketbox";
 export const ROCKETBOX_SHA = "0943055db6ec570bcef9f2c8b41c9e5467c808f9";
@@ -40,7 +43,9 @@ export function avatarsOf(tree: TreeEntry[]): Avatar[] {
       const [, group = "", name = "", kind, file = ""] = sub;
       const avatar = ensure(group, name);
       if (kind === "Export" && file === `${name}_facial.fbx`) avatar.fbx = entry;
-      if (kind === "Textures" && /\.tga$/i.test(file)) avatar.textures.push(entry);
+      if (kind === "Textures" && /\.(?:tga|png|jpe?g|webp|bmp|tif|tiff|dds)$/i.test(file)) {
+        avatar.textures.push(entry);
+      }
       continue;
     }
     const top = /^Assets\/Avatars\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(entry.path);
@@ -59,8 +64,7 @@ async function download(url: string, at: string, size?: number) {
   mkdirSync(dirname(at), { recursive: true });
   const res = await fetch(url, { signal: AbortSignal.timeout(600_000) });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  writeFileSync(`${at}.part`, new Uint8Array(await res.arrayBuffer()));
-  renameSync(`${at}.part`, at);
+  await writeResponseToFile(res, at, url, size);
 }
 
 export async function rocketboxAvatars(shelf: string): Promise<Avatar[]> {
@@ -72,7 +76,7 @@ export async function rocketboxAvatars(shelf: string): Promise<Avatar[]> {
     });
     if (!res.ok) throw new Error(`GitHub tree of Microsoft Rocketbox: HTTP ${res.status}`);
     mkdirSync(shelf, { recursive: true });
-    writeFileSync(cached, JSON.stringify((await res.json()).tree));
+    writeAtomic(cached, JSON.stringify((await res.json()).tree));
   }
   return avatarsOf(JSON.parse(readFileSync(cached, "utf8")));
 }

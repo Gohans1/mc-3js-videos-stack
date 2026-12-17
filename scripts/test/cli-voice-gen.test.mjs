@@ -57,6 +57,7 @@ const runCli = (args, { cwd, env = {} }) =>
         GENVOICE_API_BASE: "",
         RHUBARB: join(cwd, "no-such-rhubarb.exe"),
         ASR_PYTHON: join(cwd, "no-such-python.exe"),
+        ASR_DEVICE: "cpu",
         ...env,
       },
       stdio: ["ignore", "pipe", "pipe"],

@@ -10,6 +10,7 @@ Search similarity is not confidence; catalog license fields do not grant media r
 """
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -18,6 +19,18 @@ import tomllib
 from pathlib import Path
 
 from native import digest
+
+
+def _cli_timeout() -> float:
+    raw = os.environ.get("MC_MEDIA_TIMEOUT_SECONDS", "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if math.isfinite(value) and value > 0:
+                return value
+        except ValueError:
+            pass
+    return 300.0
 
 
 def main():
@@ -63,8 +76,12 @@ def main():
 
     def save():
         pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        try:
+            pending.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            pending.replace(out / "result.json")
+        except BaseException:
+            pending.unlink(missing_ok=True)
+            raise
 
     save()
     try:
@@ -85,8 +102,12 @@ def main():
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     pending = target.with_suffix(".pending")
-                    shutil.copyfile(cached, pending)
-                    pending.replace(target)
+                    try:
+                        shutil.copyfile(cached, pending)
+                        pending.replace(target)
+                    except BaseException:
+                        pending.unlink(missing_ok=True)
+                        raise
                 result["pannsCache"][cached.name] = asset["sha256"]
         env = {**os.environ, "HF_HOME": str(home / "models/hf"), "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2",
                "TOKENIZERS_PARALLELISM": "false"}
@@ -102,11 +123,12 @@ def main():
             command += ["--json"]
         result["command"] = command
         save()
+        timeout = _cli_timeout()
         with (out / "native.stdout.txt").open("w", encoding="utf-8") as log:
-            subprocess.run(command, stdout=log, env=env, check=True)
+            subprocess.run(command, stdout=log, env=env, check=True, timeout=timeout)
         if args.action == "index":
             with (out / "catalog-status.json").open("w", encoding="utf-8") as log:
-                subprocess.run(base + ["status"], stdout=log, env=env, check=True)
+                subprocess.run(base + ["status"], stdout=log, env=env, check=True, timeout=min(timeout, 60.0))
             result["catalog"] = json.loads((out / "catalog-status.json").read_text(encoding="utf-8"))
             result["completion"] = "native index completed; inspect pending/error/model stage counts in catalog"
         else:

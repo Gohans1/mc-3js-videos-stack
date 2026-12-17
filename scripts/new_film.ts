@@ -20,21 +20,21 @@ const HELP = `A new film from a template, from the repo root: copies templates/<
 (package.json link and scripts, bun install). The Minecraft template also links the vault into it and builds its empty picks zip.
   bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film]
   name: lowercase-with-dashes; port: studio's (default one above films' highest)
-  --template film       Minecraft film (default): mc-actor, mc-assets, block models, the Minecraft vault
-  --template real-film  realistic film: GLB models, HDRI light, no Minecraft code or vault links
-Example: bun run new-film cave-escape 47920 | bun run new-film river-crossing --template real-film
+  --template real-film  realistic film (default): GLB models, HDRI light, no Minecraft code or vault links
+  --template film       Minecraft film (legacy): mc-actor, mc-assets, block models, the Minecraft vault
+Example: bun run new-film river-crossing | bun run new-film cave-escape 47920 --template film
 Both templates open with a portrait demo. Use --ratio 16:9 for a wide film.
 The Minecraft template requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
 The film name must also be unused by any existing workspace package.
 Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
 If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
-next: cd films/<name>, read ../../CAPABILITIES.md (Minecraft) or src/world.ts (real-film), run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.`;
+next: cd films/<name>, read src/world.ts (real-film) or ../../CAPABILITIES.md (Minecraft), run bun run check, then bun run studio:lite --detach (studio --detach for Minecraft). Data rules: bun run skills get core --ref contract.`;
 
 const VALID_RATIOS = ["16:9", "9:16"] as const;
 export type FilmRatio = (typeof VALID_RATIOS)[number];
 const TEMPLATES = ["film", "real-film"] as const;
 export type FilmTemplate = (typeof TEMPLATES)[number];
-const TEMPLATE_SKIP_NAMES = ["node_modules", "renders", "__pycache__"] as const;
+const TEMPLATE_SKIP_NAMES = ["node_modules", "renders", "__pycache__", ".studio"] as const;
 
 function shouldCopyTemplateEntry(srcPath: string): boolean {
   return !(TEMPLATE_SKIP_NAMES as readonly string[]).includes(basename(srcPath));
@@ -115,7 +115,7 @@ function main() {
     portArg,
     ratio: ratioArg,
     duplicateRatio,
-    template: templateArg = "film",
+    template: templateArg = "real-film",
     duplicateTemplate,
   } = parseNewFilmArgs(argv);
   if (

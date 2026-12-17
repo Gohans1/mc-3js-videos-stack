@@ -186,8 +186,13 @@ export function syncSoundVaultPeaks(vaultSound) {
   };
   walk(vaultSound);
   const part = `${peaksFile}.${process.pid}.${Date.now()}.part`;
-  writeFileSync(part, JSON.stringify(next) + "\n");
-  renameSync(part, peaksFile);
+  try {
+    writeFileSync(part, JSON.stringify(next) + "\n");
+    renameSync(part, peaksFile);
+  } catch (err) {
+    rmSync(part, { force: true });
+    throw err;
+  }
   return computed;
 }
 
@@ -227,7 +232,7 @@ const MAX_BOOST_DB = 30;
 const peakOf = async (raw, seek = []) => {
   const stat = await run(
     "ffmpeg",
-    [...seek, "-i", raw, "-af", "astats=metadata=0:reset=0", "-f", "null", "-"],
+    ["-nostdin", ...seek, "-i", raw, "-af", "astats=metadata=0:reset=0", "-f", "null", "-"],
     { timeout: 120_000, windowsHide: true },
   );
   const peaks = [...stat.stderr.matchAll(/Peak level dB:\s*([-\d.]+)/g)]
@@ -257,6 +262,7 @@ export async function convertToPcmWav(
     await run(
       "ffmpeg",
       [
+        "-nostdin",
         "-v",
         "error",
         "-y",
@@ -358,7 +364,7 @@ const MIXKIT_MAX_S = 12;
 async function takesOf(file) {
   const { stdout } = await run(
     "ffmpeg",
-    ["-v", "error", "-i", file, "-ac", "1", "-ar", String(TAKE.rate), "-f", "f32le", "-"],
+    ["-nostdin", "-v", "error", "-i", file, "-ac", "1", "-ar", String(TAKE.rate), "-f", "f32le", "-"],
     { encoding: "buffer", maxBuffer: 2 ** 30, timeout: 300_000, windowsHide: true },
   );
   const samples = stdout.length >> 2;
@@ -692,7 +698,18 @@ export async function buildSoundVault({
 
   const earshotDir = join(local, "tools/earshot");
   if (!skipEarshot && existsSync(join(earshotDir, "earshot/forge/bank.py"))) {
-    const py = process.platform === "win32" ? "python" : "python3";
+    const earshotVenvPy = join(
+      homedir(),
+      ".local/share/earshot-venv",
+      process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+    );
+    const py =
+      process.env.EARSHOT_PYTHON?.trim() ||
+      (existsSync(earshotVenvPy)
+        ? earshotVenvPy
+        : process.platform === "win32"
+          ? "python"
+          : "python3");
     const res = spawnSync(
       py,
       [join(root, "scripts/render_earshot_bank.py"), earshotDir, vaultSound],

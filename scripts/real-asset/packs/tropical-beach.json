@@ -1,0 +1,23 @@
+{
+  "name": "tropical-beach",
+  "description": "Category 3 tropical beach & open-sea voyage set: HDRIs, sand/mud textures, driftwood, coconut palms, tropical undergrowth, flotsam, shipwreck & raft, plus mangrove-trees.",
+  "includes": ["mangrove-trees"],
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:belfast_sunset_puresky", "res": "4k" },
+    { "id": "ambientcg:Ground080", "res": "2k" },
+    { "id": "polyhaven:aerial_beach_01", "res": "2k" },
+    { "id": "polyhaven:brown_mud_leaves_01", "res": "2k" },
+    { "id": "polyhaven:dead_tree_trunk_02", "res": "1k", "slim": true },
+    { "id": "sketchfab:26e787f2ff2e4c0fb004c3b0210805a3", "rename": "coconut-palm" },
+    { "id": "sketchfab:2f093afb792742438f0f7ba7eaab90f0", "rename": "tropical-plants-pack-m02p" },
+    { "id": "sketchfab:2f894eb760ca49eca14c38c2d49058a1", "slim": true, "rename": "rusty-trawler" },
+    { "id": "sketchfab:48fb810caf0941328a6619a9a948b565", "slim": true, "rename": "drift-raft" },
+    { "id": "sketchfab:45a169ef98804f06a9b7a4af1a04d6f9", "rename": "crow", "optional": true },
+    { "id": "polyhaven:plastic_bottle_gallon", "res": "1k", "dir": "models/flotsam" },
+    { "id": "polyhaven:bleach_bottle", "res": "1k", "dir": "models/flotsam" },
+    { "id": "polyhaven:plastic_crate_02", "res": "1k", "dir": "models/flotsam" },
+    { "id": "polyhaven:barrel_03", "res": "1k", "dir": "models/flotsam" },
+    { "id": "polyhaven:plastic_monobloc_chair_01", "res": "2k", "dir": "models/flotsam" }
+  ]
+}

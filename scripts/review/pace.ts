@@ -210,6 +210,7 @@ if (import.meta.main) {
   const ff = spawnSync(
     "ffmpeg",
     [
+      "-nostdin",
       "-xerror",
       "-v",
       "error",
@@ -223,7 +224,7 @@ if (import.meta.main) {
       "rawvideo",
       "-",
     ],
-    { maxBuffer: 2 ** 31, timeout: 600e3 },
+    { maxBuffer: 2 ** 31, stdio: ["ignore", "pipe", "pipe"], timeout: 600e3 },
   );
   if (ff.status !== 0) {
     console.error(

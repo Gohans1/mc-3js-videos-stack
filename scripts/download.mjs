@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 
@@ -47,7 +56,11 @@ export async function download(url, target, valid, { referer } = {}) {
 }
 
 export async function validAudio(path) {
-  if (!existsSync(path) || readFileSync(path).length < 44) return false;
+  try {
+    if (statSync(path).size < 44) return false;
+  } catch {
+    return false;
+  }
   try {
     const { stdout } = await run(
       "ffprobe",
@@ -62,12 +75,22 @@ export async function validAudio(path) {
 }
 
 export async function validWav(path) {
-  const data = readFileSync(path);
-  if (
-    data.length < 44 ||
-    data.toString("ascii", 0, 4) !== "RIFF" ||
-    data.toString("ascii", 8, 12) !== "WAVE"
-  )
+  let fd;
+  try {
+    if (statSync(path).size < 44) return false;
+    fd = openSync(path, "r");
+    const header = Buffer.allocUnsafe(12);
+    if (
+      readSync(fd, header, 0, 12, 0) < 12 ||
+      header.toString("ascii", 0, 4) !== "RIFF" ||
+      header.toString("ascii", 8, 12) !== "WAVE"
+    ) {
+      return false;
+    }
+  } catch {
     return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
   return validAudio(path);
 }

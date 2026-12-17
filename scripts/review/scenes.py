@@ -40,7 +40,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from seconds import heard_second  # noqa: E402
 from review.sheet_view import (  # noqa: E402
-    displayed_time, extract_displayed_frame, presentation_times, sample_aspects, seconds, video_bounds,
+    _replace_with_retry, displayed_time, extract_displayed_frame, presentation_times, sample_aspects, seconds,
+    video_bounds,
 )
 
 
@@ -139,8 +140,10 @@ def second(text):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf8")
-    sys.stderr.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      allow_abbrev=False)
     parser.add_argument("video")
@@ -178,7 +181,7 @@ def main():
     try:
         picture_from, picture_end, origin, _ = video_bounds(source)
         times = presentation_times(source, origin)
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError) as error:
         probe_error = error
     offset = picture_from or 0
     if args.end is not None and args.end <= offset:
@@ -207,8 +210,11 @@ def main():
 
     def save():
         temporary = report.with_suffix(".tmp")
-        temporary.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        temporary.replace(report)
+        try:
+            temporary.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            _replace_with_retry(temporary, report)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     save()
     print(f"Scene detection: up to {args.minutes:g} minutes; evidence: {run}", flush=True)
@@ -261,7 +267,7 @@ def main():
         if not args.no_images:
             write_gallery(source, run, scenes, times, origin, args.start, args.end, deadline)
         result["status"] = "completed"
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+    except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         status = "interrupted" if isinstance(error, KeyboardInterrupt) else "timed_out" if isinstance(error, subprocess.TimeoutExpired) else "failed"
         prefix = "source picture validation: " if result.get("stage") in {"source-probe", "source-decode"} else ""
         result.update(status=status, error=prefix + (str(error) or status))

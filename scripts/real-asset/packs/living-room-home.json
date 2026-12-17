@@ -1,0 +1,78 @@
+{
+  "name": "living-room-home",
+  "description": "Category 4 living room & exterior neighborhood set: Poly Haven models/textures/HDRIs, ambientCG Fabric032, Sketchfab phone & mug, optional Fab wardrobe, and local CC0 Mint furniture & keeper photo.",
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:qwantani_night_puresky", "res": "4k" },
+    { "id": "polyhaven:wood_floor", "res": "2k" },
+    { "id": "polyhaven:painted_plaster_wall", "res": "2k" },
+    { "id": "polyhaven:oak_veneer_05", "res": "2k" },
+    { "id": "polyhaven:grey_roof_01", "res": "2k" },
+    { "id": "polyhaven:weathered_planks", "res": "2k" },
+    { "id": "polyhaven:sparse_grass", "res": "2k" },
+    { "id": "polyhaven:withered_grass", "res": "2k" },
+    { "id": "polyhaven:bark_willow", "res": "2k" },
+    { "id": "polyhaven:mid_century_lounge_chair", "res": "2k", "slim": true },
+    { "id": "polyhaven:book_encyclopedia_set_01", "res": "2k", "slim": true },
+    { "id": "polyhaven:potted_plant_02", "res": "1k", "slim": true },
+    { "id": "polyhaven:throw_pillows_01", "res": "1k", "slim": true },
+    { "id": "polyhaven:boombox", "res": "2k", "slim": true },
+    { "id": "ambientcg:Fabric032", "res": "2k" },
+    { "id": "sketchfab:2a1c8666306e4116980daeb9406e7780", "rename": "android-phone" },
+    { "id": "sketchfab:5f5ccee1514c440887c072fae8e0d699", "rename": "office-mug" },
+    { "id": "fab:5e55e9c5-f523-4ce2-a2e1-e2f6af0f68cc", "res": "2k", "optional": true }
+  ],
+  "local": [
+    {
+      "relPath": "models/modern-gray-sofa.glb",
+      "sourceMeta": {
+        "title": "Modern Gray Sofa",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/modern-gray-sofa",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "re-covered in teal weave"
+      }
+    },
+    {
+      "relPath": "models/potted-kentia-palm.glb",
+      "sourceMeta": {
+        "title": "Potted Kentia Palm",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/potted-kentia-palm",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/modern-wooden-sideboard.glb",
+      "sourceMeta": {
+        "title": "Modern Wooden Sideboard",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/modern-wooden-sideboard",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/windsor-chair.glb",
+      "sourceMeta": {
+        "title": "Windsor Chair",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/windsor-chair",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/keeper-photo/savanna.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "keeper-photo",
+      "sourceMeta": {
+        "title": "Framed photo on the living-room wall",
+        "author": "own render of this film's hunt scene",
+        "license": "own work"
+      }
+    }
+  ]
+}

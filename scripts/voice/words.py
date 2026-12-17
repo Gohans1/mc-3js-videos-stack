@@ -3,14 +3,18 @@ check that the acting is not flat. Run through bun run voice:align in a film (AS
 Writes FILE.words.json beside each take. Unprimed on purpose: no script is given, so a mumbled word shows up as wrong text."""
 from __future__ import annotations
 
+import gc
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import warnings
 from pathlib import Path
+
+from fs_utils import write_json_atomic
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -57,9 +61,21 @@ def _parse_args(argv: list[str]) -> tuple[str | None, list[str]]:
             files.extend(argv[i + 1 :])
             break
         if arg.startswith("-") and len(arg) > 1:
+            if arg.startswith("--lang="):
+                raw_lang = arg.split("=", 1)[1]
+                if not raw_lang or (raw_lang.startswith("-") and len(raw_lang) > 1):
+                    sys.stderr.write("--lang needs a value: --lang <code> (--help for everything)\n")
+                    sys.exit(2)
+                lang = _normalize_lang(raw_lang)
+                if lang not in LANGS:
+                    sys.stderr.write(f"invalid --lang {raw_lang!r}: one of {' '.join(LANGS)}\n")
+                    sys.exit(2)
+                forced_lang = lang
+                i += 1
+                continue
             if "=" in arg:
                 sys.stderr.write(
-                    f"write {arg.replace('=', ' ', 1)}: a space between an option and its value, not =\n"
+                    f"unknown option {arg.split('=', 1)[0]}: this command takes --lang <code> (--help for everything)\n"
                 )
                 sys.exit(2)
             if arg == "--lang":
@@ -154,17 +170,7 @@ def _validate_paths(audio_arg: str) -> None:
 
 
 def _write_json_atomic(path: Path, data: dict[str, object]) -> None:
-    if path.is_symlink():
-        raise ValueError(f"refusing to overwrite symlink: {path}")
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.part")
-    payload = json.dumps(data, indent=1, allow_nan=False, ensure_ascii=False)
-    try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(payload)
-        os.replace(tmp, path)
-    except Exception:
-        tmp.unlink(missing_ok=True)
-        raise
+    write_json_atomic(path, data, indent=1)
 
 
 def _pitch_spread_st(np_mod: object, audio: object, sr: int = SAMPLE_RATE, hop: int = 640) -> list[float]:
@@ -195,10 +201,24 @@ def _pitch_spread_st(np_mod: object, audio: object, sr: int = SAMPLE_RATE, hop: 
     return [round(float(np_mod.percentile(st, 10)), 1), round(float(np_mod.percentile(st, 90)), 1)]
 
 
-def _load_audio(np_mod: object, path: str) -> object:
+def _ffmpeg_timeout() -> float:
+    raw = os.environ.get("VOICE_FFMPEG_TIMEOUT_S", "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if math.isfinite(value) and value > 0:
+                return value
+        except ValueError:
+            pass
+    return 120.0
+
+
+def _load_audio(np_mod: object, path: str, timeout: float | None = None) -> object:
+    limit = timeout if timeout is not None else _ffmpeg_timeout()
     run = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
         capture_output=True,
+        timeout=limit,
     )
     if run.returncode != 0:
         raise ValueError(f"ffmpeg could not decode it: {run.stderr.decode(errors='replace').strip()[-300:]}")
@@ -220,13 +240,113 @@ def _words_from_chunks(chunks: list[dict[str, object]]) -> list[dict[str, object
     return words
 
 
+MIN_CUDA_FREE_BYTES = 1500 * 1024 * 1024
+
+
+def _configure_cpu_threads(torch_mod: object) -> None:
+    if hasattr(torch_mod, "set_num_threads"):
+        torch_mod.set_num_threads(min(4, os.cpu_count() or 2))
+
+
+def _is_cuda_oom(exc: BaseException, torch_mod: object) -> bool:
+    oom_cls = getattr(torch_mod, "OutOfMemoryError", None)
+    if oom_cls and isinstance(exc, oom_cls):
+        return True
+    if isinstance(exc, RuntimeError):
+        msg = str(exc).lower()
+        return "out of memory" in msg or ("cuda" in msg and "memory" in msg)
+    return False
+
+
+def _parse_nvidia_smi_free_mb(raw: str) -> int | None:
+    values: list[int] = []
+    for line in raw.splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        try:
+            mb = float(text)
+        except ValueError:
+            continue
+        if math.isfinite(mb) and mb >= 0:
+            values.append(int(mb))
+    return max(values) if values else None
+
+
+def _query_nvidia_smi_free_bytes() -> int | None:
+    smi_bin = shutil.which("nvidia-smi")
+    if not smi_bin:
+        return None
+    try:
+        run = subprocess.run(
+            [smi_bin, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception:
+        return None
+    if run.returncode != 0 or not run.stdout:
+        return None
+    free_mb = _parse_nvidia_smi_free_mb(run.stdout)
+    return None if free_mb is None else free_mb * 1024 * 1024
+
+
+def _select_device(torch_mod: object) -> str:
+    requested_device = os.environ.get("ASR_DEVICE", "").strip().lower()
+    if requested_device:
+        return requested_device
+
+    smi_free = _query_nvidia_smi_free_bytes()
+    if smi_free is not None:
+        if smi_free < MIN_CUDA_FREE_BYTES:
+            sys.stderr.write(
+                f"warning: low GPU free VRAM ({smi_free // (1024 * 1024)} MiB < 1500 MiB); falling back to CPU\n"
+            )
+            return "cpu"
+        return "cuda" if torch_mod.cuda.is_available() else "cpu"
+
+    if not torch_mod.cuda.is_available():
+        return "cpu"
+    if hasattr(torch_mod.cuda, "mem_get_info"):
+        try:
+            free_bytes, _total_bytes = torch_mod.cuda.mem_get_info()
+            if free_bytes < MIN_CUDA_FREE_BYTES:
+                sys.stderr.write(
+                    f"warning: low CUDA free VRAM ({free_bytes // (1024 * 1024)} MiB < 1500 MiB); falling back to CPU\n"
+                )
+                return "cpu"
+        except Exception:
+            pass
+    return "cuda"
+
+
+def _release_cuda_cache(torch_mod: object) -> None:
+    gc.collect()
+    if hasattr(torch_mod.cuda, "empty_cache"):
+        torch_mod.cuda.empty_cache()
+
+
+def _load_asr_model(model_cls: object, torch_mod: object, dev: str) -> object:
+    if dev == "cpu":
+        _configure_cpu_threads(torch_mod)
+    return model_cls.from_pretrained(
+        MODEL_ID,
+        revision=MODEL_REVISION,
+        dtype=torch_mod.float16 if dev == "cuda" else torch_mod.float32,
+        device_map=dev,
+        use_kernels=False,
+    ).eval()
+
+
 def main() -> None:
     forced_lang, files = _parse_args(sys.argv[1:])
     lang_map = _load_lang_map()
 
     def resolve_lang(path_str: str) -> str:
         key = os.path.normcase(os.path.abspath(path_str))
-        return lang_map.get(key) or forced_lang or _lang_from_edit_json(Path(path_str)) or "en"
+        return forced_lang or lang_map.get(key) or _lang_from_edit_json(Path(path_str)) or "en"
 
     valid_files: list[tuple[str, str]] = []
     failed = 0
@@ -246,39 +366,87 @@ def main() -> None:
 
     import numpy as np
 
-    lab_root = Path(os.environ.get("THREEJS_LAB") or "E:/threejs_lab")
-    if lab_root.exists():
-        os.environ.setdefault("HF_HOME", str(lab_root / ".hf"))
+    repo_root = Path(__file__).resolve().parents[2]
+    vault_env = os.environ.get("MC_VAULT_ROOT", "").strip()
+    vault_root = (repo_root / vault_env).resolve() if vault_env else repo_root / "vault"
+    vault_hf = vault_root / "tools" / "hf-cache"
+    explicit_lab = os.environ.get("THREEJS_LAB", "").strip()
+    lab_root = Path(explicit_lab) if explicit_lab else Path("E:/threejs_lab")
+    if not os.environ.get("HF_HOME", "").strip():
+        if vault_hf.exists():
+            os.environ["HF_HOME"] = str(vault_hf)
+        elif explicit_lab and lab_root.exists():
+            os.environ["HF_HOME"] = str(lab_root / ".hf")
+        elif lab_root.exists():
+            sys.stderr.write(
+                f"warning: vault/tools/hf-cache not found; falling back to legacy HF_HOME at {lab_root / '.hf'}\n"
+            )
+            os.environ["HF_HOME"] = str(lab_root / ".hf")
+        else:
+            os.environ["HF_HOME"] = str(vault_hf)
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS", "1")
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
     warnings.filterwarnings("ignore", message=r".*forced_align has been deprecated")
     import torch
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
-    device = os.environ.get("ASR_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+    device = _select_device(torch)
+
     processor = AutoProcessor.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        MODEL_ID,
-        revision=MODEL_REVISION,
-        dtype=torch.float16 if device == "cuda" else torch.float32,
-        device_map=device,
-        use_kernels=False,
-    ).eval()
+    model = None
+    fallback_cpu = False
+    try:
+        model = _load_asr_model(AutoModelForSpeechSeq2Seq, torch, device)
+    except Exception as exc:
+        if device == "cuda" and _is_cuda_oom(exc, torch):
+            sys.stderr.write(f"warning: CUDA OOM loading ASR model ({exc}); falling back to CPU\n")
+            fallback_cpu = True
+        else:
+            raise
+    if fallback_cpu:
+        _release_cuda_cache(torch)
+        device = "cpu"
+        model = _load_asr_model(AutoModelForSpeechSeq2Seq, torch, device)
 
     for f, lang in valid_files:
         try:
             _validate_paths(f)
             audio = _load_audio(np, f)
-            inputs = processor.apply_transcription_request(audio, language=lang).to(model.device, dtype=model.dtype)
-            with torch.inference_mode():
-                generated = model.generate(**inputs, return_alignment_logits=True)
-            timed = processor.align_word_timestamps(
-                processor.decode(generated.sequences, skip_special_tokens=True),
-                generated.alignment_logits,
-                inputs["attention_mask"],
-                language=lang,
-                audio_chunk_index=inputs["audio_chunk_index"],
-            )[0]
+            while True:
+                inputs = None
+                generated = None
+                fallback_cpu = False
+                try:
+                    inputs = processor.apply_transcription_request(audio, language=lang).to(
+                        model.device, dtype=model.dtype
+                    )
+                    with torch.inference_mode():
+                        generated = model.generate(**inputs, return_alignment_logits=True)
+                    timed = processor.align_word_timestamps(
+                        processor.decode(generated.sequences, skip_special_tokens=True),
+                        generated.alignment_logits,
+                        inputs["attention_mask"],
+                        language=lang,
+                        audio_chunk_index=inputs["audio_chunk_index"],
+                    )[0]
+                    break
+                except Exception as exc:
+                    if device == "cuda" and _is_cuda_oom(exc, torch):
+                        sys.stderr.write(
+                            f"warning: CUDA OOM aligning {Path(f).name} ({exc}); falling back to CPU\n"
+                        )
+                        fallback_cpu = True
+                    else:
+                        raise
+                finally:
+                    del inputs, generated
+                    if device == "cuda" and not fallback_cpu and hasattr(torch.cuda, "empty_cache"):
+                        torch.cuda.empty_cache()
+                if fallback_cpu:
+                    model = None
+                    _release_cuda_cache(torch)
+                    device = "cpu"
+                    model = _load_asr_model(AutoModelForSpeechSeq2Seq, torch, device)
             if timed.get("alignment_error") or timed.get("unaligned_words"):
                 raise ValueError(f"{len(timed.get('unaligned_words') or [])} words could not be timed: {timed.get('alignment_error')}")
             words = _words_from_chunks(timed["chunks"])

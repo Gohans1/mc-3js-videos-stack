@@ -1,6 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { LOCAL } from "./vault.mjs";
 
 const both = (pkg) => ({ win32: pkg, darwin: pkg, linux: pkg });
 const TOOLS = [
@@ -25,21 +27,38 @@ const TOOLS = [
     pkg: { ...both("rubberband"), linux: "rubberband-cli" },
   },
 ];
-const RUBBERBAND_HOME = join(
-  homedir(),
-  ".local/share/live-studio/tools/rubberband-4.0.0/rubberband.exe",
-);
+const findRubberband = (platform = process.platform) => {
+  if (process.env.RUBBERBAND?.trim() && existsSync(process.env.RUBBERBAND.trim())) {
+    return process.env.RUBBERBAND.trim();
+  }
+  const bin = platform === "win32" ? "rubberband.exe" : "rubberband";
+  const roots = [
+    join(LOCAL, "tools"),
+    join(homedir(), ".local", "share", "live-studio", "tools"),
+  ];
+  for (const dir of roots) {
+    if (!existsSync(dir)) continue;
+    if (existsSync(join(dir, "rubberband", bin))) return join(dir, "rubberband", bin);
+    try {
+      const dirs = readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && /^rubberband(?:-|$)/i.test(e.name))
+        .map((e) => e.name)
+        .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+      for (const name of dirs) {
+        if (existsSync(join(dir, name, bin))) return join(dir, name, bin);
+        if (existsSync(join(dir, name, "bin", bin))) return join(dir, name, "bin", bin);
+      }
+    } catch {}
+  }
+  return null;
+};
 const MANAGER = { win32: "scoop install", darwin: "brew install", linux: "sudo apt install" };
 
 export const toolCheck = (which = Bun.which, platform = process.platform) => {
   const stop = [],
     later = [];
   for (const { name, why, needed, pkg } of TOOLS) {
-    if (
-      which(name) ||
-      (name === "rubberband" && (process.env.RUBBERBAND || existsSync(RUBBERBAND_HOME)))
-    )
-      continue;
+    if (which(name) || (name === "rubberband" && Boolean(findRubberband(platform)))) continue;
     const how = pkg[platform] ? `${MANAGER[platform]} ${pkg[platform]}` : "see INSTALL.md";
     (needed ? stop : later).push(`${name} (${why}): ${how}`);
   }

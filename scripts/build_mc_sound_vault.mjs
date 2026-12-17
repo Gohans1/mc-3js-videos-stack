@@ -344,6 +344,72 @@ function splitTrailingIndex(relNoExt) {
   return { dir, stem, base: m[1], num: Number(m[2]) };
 }
 
+function toBufferView(u8) {
+  return Buffer.isBuffer(u8) ? u8 : Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength);
+}
+
+export function scanPackDescriptors(packPath, spec, vanillaLang, captions, unzip = unzipSync) {
+  const isWitherStorm = spec.file === WITHER_STORM_JAR;
+  const entries = unzip(readFileSync(packPath), {
+    filter: (f) =>
+      f.name.startsWith("assets/") &&
+      (/^assets\/[^/]+\/(?:sounds\.json|lang\/en_us\.json)$/i.test(f.name) ||
+        (f.name.toLowerCase().endsWith(".ogg") &&
+          !f.name.startsWith("assets/presencefootstepsmono/"))),
+  });
+  for (const name of Object.keys(entries)) {
+    const s = name.match(/^assets\/([^/]+)\/sounds\.json$/i);
+    if (!s) continue;
+    const lang = parseJson(entries[`assets/${s[1]}/lang/en_us.json`] ?? []) ?? {};
+    captionsOf(parseJson(entries[name]), { ...vanillaLang, ...lang }, s[1], captions);
+  }
+
+  const descriptors = [];
+  for (const entryName of Object.keys(entries).sort((a, b) => a.localeCompare(b))) {
+    const m = entryName.match(/^assets\/([^/]+)\/sounds\/(.+)\.ogg$/i);
+    if (!m) continue;
+    const [, ns, relNoExt] = m;
+    if (!isWitherStorm && SKIP_MUSIC_RE.test(relNoExt)) continue;
+    const raw = entries[entryName];
+    if (!isOggBuffer(raw)) continue;
+
+    descriptors.push({
+      kind: isWitherStorm ? "bgm" : "mc",
+      source: spec.source,
+      packTitle: spec.packTitle,
+      license: spec.license,
+      credits: spec.credits,
+      url: spec.url,
+      ns,
+      relNoExt,
+      vanillaHash: null,
+      vanillaSize: raw.length,
+      packFile: spec.file,
+      entryName,
+    });
+  }
+  return descriptors;
+}
+
+export function writePackEntries(packPath, writes, unzip = unzipSync) {
+  if (!writes.length) return 0;
+  const wanted = new Set(writes.map((w) => w.entryName));
+  const entries = unzip(readFileSync(packPath), {
+    filter: (f) => wanted.has(f.name),
+  });
+  let written = 0;
+  for (const { entryName, target } of writes) {
+    const raw = entries[entryName];
+    if (!raw) continue;
+    const bytes = toBufferView(raw);
+    if (!holdsSameOgg(target, { bytes, size: bytes.length })) {
+      writeAtomic(target, bytes);
+      written++;
+    }
+  }
+  return written;
+}
+
 export async function buildMcSoundVault({
   root = ROOT,
   external: vault = LOCAL,
@@ -351,6 +417,7 @@ export async function buildMcSoundVault({
   resourcesBaseUrl = "https://resources.download.minecraft.net",
   skipPeaks = false,
   clientJar = join(LOCAL, "jar/client.jar"),
+  unzip = unzipSync,
 } = {}) {
   const outDir = join(vault, "mc-sound");
   const cacheDir = join(outDir, ".cache");
@@ -386,7 +453,7 @@ export async function buildMcSoundVault({
 
   const vanillaLang = existsSync(clientJar)
     ? (parseJson(
-        unzipSync(readFileSync(clientJar), {
+        unzip(readFileSync(clientJar), {
           filter: (f) => f.name === "assets/minecraft/lang/en_us.json",
         })["assets/minecraft/lang/en_us.json"] ?? [],
       ) ?? {})
@@ -425,7 +492,6 @@ export async function buildMcSoundVault({
       relNoExt,
       vanillaHash: meta.hash,
       vanillaSize: meta.size,
-      bytes: null,
     });
   }
 
@@ -484,43 +550,17 @@ export async function buildMcSoundVault({
     }
   }
 
-  for (const spec of packSpecs) {
-    const isWitherStorm = spec.file === WITHER_STORM_JAR;
-    const entries = unzipSync(readFileSync(join(packsDir, spec.file)), {
-      filter: (f) =>
-        f.name.startsWith("assets/") &&
-        (/^assets\/[^/]+\/(?:sounds\.json|lang\/en_us\.json)$/i.test(f.name) ||
-          (f.name.toLowerCase().endsWith(".ogg") &&
-            !f.name.startsWith("assets/presencefootstepsmono/"))),
-    });
-    for (const name of Object.keys(entries)) {
-      const s = name.match(/^assets\/([^/]+)\/sounds\.json$/i);
-      if (!s) continue;
-      const lang = parseJson(entries[`assets/${s[1]}/lang/en_us.json`] ?? []) ?? {};
-      captionsOf(parseJson(entries[name]), { ...vanillaLang, ...lang }, s[1], captions);
-    }
-
-    for (const entryName of Object.keys(entries).sort((a, b) => a.localeCompare(b))) {
-      const m = entryName.match(/^assets\/([^/]+)\/sounds\/(.+)\.ogg$/i);
-      if (!m) continue;
-      const [, ns, relNoExt] = m;
-      if (!isWitherStorm && SKIP_MUSIC_RE.test(relNoExt)) continue;
-      const bytes = Buffer.from(entries[entryName]);
-      if (!isOggBuffer(bytes)) continue;
-
-      rawItems.push({
-        kind: isWitherStorm ? "bgm" : "mc",
-        source: spec.source,
-        packTitle: spec.packTitle,
-        license: spec.license,
-        credits: spec.credits,
-        url: spec.url,
-        ns,
-        relNoExt,
-        vanillaHash: null,
-        vanillaSize: bytes.length,
-        bytes,
-      });
+  for (let packIdx = 0; packIdx < packSpecs.length; packIdx++) {
+    const spec = packSpecs[packIdx];
+    for (const desc of scanPackDescriptors(
+      join(packsDir, spec.file),
+      spec,
+      vanillaLang,
+      captions,
+      unzip,
+    )) {
+      desc.packIdx = packIdx;
+      rawItems.push(desc);
     }
   }
 
@@ -590,7 +630,17 @@ export async function buildMcSoundVault({
 
   const sources = {};
   const vanillaFetchQueue = [];
+  const packWritePlan = new Map();
   const expectedFiles = new Set();
+
+  const queuePackWrite = (item, target) => {
+    let writes = packWritePlan.get(item.packIdx);
+    if (!writes) {
+      writes = [];
+      packWritePlan.set(item.packIdx, writes);
+    }
+    writes.push({ entryName: item.entryName, target });
+  };
 
   for (const item of rawItems) {
     if (item.kind === "bgm") {
@@ -602,8 +652,7 @@ export async function buildMcSoundVault({
       const name = allocName(baseSlug);
       const target = join(outDir, "bgm/boss", `${name}.ogg`);
       expectedFiles.add(target);
-      if (!holdsSameOgg(target, { bytes: item.bytes, size: item.bytes.length }))
-        writeAtomic(target, item.bytes);
+      queuePackWrite(item, target);
       const shortCreator = item.packTitle
         .split(":")[0]
         .replace(/\s+Mod$/i, "")
@@ -629,9 +678,8 @@ export async function buildMcSoundVault({
     const target = join(outDir, "mc", category, `${name}.ogg`);
     expectedFiles.add(target);
 
-    if (item.bytes) {
-      if (!holdsSameOgg(target, { bytes: item.bytes, size: item.bytes.length }))
-        writeAtomic(target, item.bytes);
+    if (item.packIdx !== undefined) {
+      queuePackWrite(item, target);
     } else if (!holdsSameOgg(target, { sha1: item.vanillaHash, size: item.vanillaSize })) {
       vanillaFetchQueue.push({ item, target });
     }
@@ -652,6 +700,12 @@ export async function buildMcSoundVault({
       ...(item.family && { family: item.family, variant: item.variant }),
     };
   }
+
+  rawItems.length = 0;
+  for (const [packIdx, writes] of packWritePlan) {
+    writePackEntries(join(packsDir, packSpecs[packIdx].file), writes, unzip);
+  }
+  packWritePlan.clear();
 
   let vanillaCached = 0;
   let vanillaFetched = 0;
@@ -702,7 +756,8 @@ export async function buildMcSoundVault({
       ? join(root, "scripts/compute_mc_peaks.py")
       : join(ROOT, "scripts/compute_mc_peaks.py");
     const hasUv =
-      spawnSync("uv", ["--version"], { stdio: "ignore", windowsHide: true }).status === 0;
+      spawnSync("uv", ["--version"], { stdio: "ignore", timeout: 10_000, windowsHide: true })
+        .status === 0;
     const [cmd, args] = hasUv
       ? ["uv", ["run", "--no-project", "python", scriptPath, outDir]]
       : [process.platform === "win32" ? "python" : "python3", [scriptPath, outDir]];

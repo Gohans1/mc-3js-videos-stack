@@ -13,6 +13,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fs_utils import replace_with_retry, write_text_atomic  # noqa: E402
+
 
 def sha256(file):
     with Path(file).open("rb") as stream:
@@ -49,7 +52,7 @@ def extract_verified(file, destination, digest, size):
                 try:
                     with archive.open(entry) as source, temporary.open("wb") as destination:
                         shutil.copyfileobj(source, destination)
-                    os.replace(temporary, target)
+                    replace_with_retry(temporary, target)
                 finally:
                     temporary.unlink(missing_ok=True)
 
@@ -79,9 +82,11 @@ def main():
     records = []
 
     def receipt(status):
-        pending = home / "installed.json.tmp"
-        pending.write_text(json.dumps({"tool": args.tool, "status": status, "assets": records}, indent=2) + "\n")
-        pending.replace(home / "installed.json")
+        write_text_atomic(
+            home / "installed.json",
+            json.dumps({"tool": args.tool, "status": status, "assets": records}, indent=2) + "\n",
+            pending=home / "installed.json.tmp",
+        )
 
     for asset in profile.get("assets", []):
         if not asset["url"].startswith("https://"):

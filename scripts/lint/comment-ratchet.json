@@ -9,7 +9,6 @@
     "packages/film-kit/src/handheld.ts": 1,
     "packages/film-kit/src/lens.ts": 4,
     "packages/film-kit/src/transition.ts": 1,
-    "packages/film-stage/src/camera-pace.ts": 1,
     "packages/film-stage/src/camera-path.ts": 1,
     "packages/film-stage/src/camera.ts": 1,
     "packages/film-stage/src/dof.ts": 4,

@@ -1,0 +1,11 @@
+{
+  "name": "lion-stare",
+  "description": "Umbrella shared asset pack covering all 5 categories from lion-stare.",
+  "includes": [
+    "wildlife-actors",
+    "savanna-enclosure",
+    "savanna-plains",
+    "living-room-home",
+    "forest-clearing"
+  ]
+}

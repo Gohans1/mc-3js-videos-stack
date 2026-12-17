@@ -1,10 +1,12 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { loginNeeded, type Tab } from "./browser";
+import { partPath } from "./ledger";
 import { pickPicture, type Picture } from "./look";
+import { writeResponseToFile } from "./stream";
 import { megascanTile } from "./surface";
-import { unzipInside } from "./unzip";
+import { unzipFileInside } from "./unzip";
 
 export const FAB = "https://www.fab.com";
 export const FAB_LICENSE = "Fab Standard License (Personal tier)";
@@ -33,7 +35,8 @@ export type FabListing = {
 
 export function fabFile(files: FabFile[], want: string): FabFile & { res: string } {
   const order = Object.keys(TIER_OF_RES);
-  const fits = order.slice(0, order.indexOf(want) + 1).reverse();
+  const idx = order.indexOf(want);
+  const fits = order.slice(0, idx < 0 ? order.length : idx + 1).reverse();
   for (const res of fits) {
     const tier = TIER_OF_RES[res as keyof typeof TIER_OF_RES];
     const file = files.find((f) => f.name.endsWith(`_${tier}.zip`));
@@ -335,6 +338,7 @@ export async function fabFetchInto(
   listing: FabListing,
   file: FabFile,
   folder: string,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<string[]> {
   const got = await tab.evaluate<{
     url?: string;
@@ -343,15 +347,16 @@ export async function fabFetchInto(
   }>(CLAIM_AND_LINK, listing.uid, freeOffer(listing) ?? null, file.uid);
   if (got.login) throw loginNeeded("fab.com");
   if (!got.url) throw new Error(`${listing.title}: ${got.error}`);
-  const r = await fetch(got.url, { signal: AbortSignal.timeout(900_000) });
+  const r = await fetchImpl(got.url, { signal: AbortSignal.timeout(900_000) });
   if (!r.ok) throw new Error(`${listing.title}: download answered ${r.status}`);
-  const zip = new Uint8Array(await r.arrayBuffer());
-  if (zip.length !== file.size)
-    throw new Error(`${listing.title}: got ${zip.length} bytes, expected ${file.size}`);
-  const files = unzipInside(zip, listing.title);
-  for (const [name, bytes] of files) {
-    mkdirSync(dirname(join(folder, name)), { recursive: true });
-    writeFileSync(join(folder, name), bytes);
+  const tmpZip = partPath(folder, ".zip");
+  mkdirSync(dirname(tmpZip), { recursive: true });
+  try {
+    await writeResponseToFile(r, tmpZip, listing.title, file.size);
+    return unzipFileInside(tmpZip, folder, listing.title);
+  } finally {
+    try {
+      rmSync(tmpZip, { force: true, maxRetries: 6, retryDelay: 50 });
+    } catch {}
   }
-  return files.map(([name]) => name);
 }

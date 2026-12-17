@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fs_utils import write_text_atomic  # noqa: E402
 from ocr import second  # noqa: E402
 
 
@@ -160,9 +161,11 @@ def main():
                           "codeLicense": profile["codeLicense"], "modelLicense": profile.get("modelLicense")}}
 
     def save():
-        pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        write_text_atomic(
+            out / "result.json",
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+            pending=out / "result.json.tmp",
+        )
 
     def run(command, stdout=None, env=None):
         result["command"] = [str(value) for value in command]

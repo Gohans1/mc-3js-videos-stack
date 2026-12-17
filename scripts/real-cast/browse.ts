@@ -206,20 +206,30 @@ export function scanMpfbAssets(
     const kindDir = join(dataDir, kind);
     if (!existsSync(kindDir)) continue;
     const ext = kind === "skins" ? "mhmat" : "mhclo";
-    const folders = readdirSync(kindDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name)
-      .sort((a, b) => a.localeCompare(b));
-
-    for (const name of folders) {
-      const assetDir = join(kindDir, name);
-      const specFile = join(assetDir, `${name}.${ext}`);
-      if (!existsSync(specFile)) continue;
-      const parsed = parseMpfbHeader(readFileSync(specFile, "utf8"));
-      const thumbPath = join(assetDir, `${name}.thumb`);
+    const found: Array<{ name: string; dir: string; specFile: string }> = [];
+    const stack = [kindDir];
+    while (stack.length) {
+      const dir = stack.pop()!;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) {
+          stack.push(join(dir, entry.name));
+        } else if (entry.isFile() && entry.name.endsWith(`.${ext}`)) {
+          const name = entry.name.slice(0, -(ext.length + 1));
+          found.push({ name, dir, specFile: join(dir, entry.name) });
+        }
+      }
+    }
+    found.sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir));
+    const seen = new Set<string>();
+    for (const item of found) {
+      if (seen.has(item.name)) continue;
+      seen.add(item.name);
+      const parsed = parseMpfbHeader(readFileSync(item.specFile, "utf8"));
+      const thumbPath = join(item.dir, `${item.name}.thumb`);
       out.push({
         kind,
-        name,
+        name: item.name,
         author: parsed.author,
         license: parsed.license?.name ?? null,
         rawLicense: parsed.rawLicense,

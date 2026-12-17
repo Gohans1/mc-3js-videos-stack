@@ -170,13 +170,37 @@ async function writeFrameBatches({
   }
 }
 
+const RETRY_WAIT = new Int32Array(new SharedArrayBuffer(4));
+
+const renameWithRetrySync = (src, dst) => {
+  for (let i = 0; ; i++) {
+    try {
+      renameSync(src, dst);
+      return;
+    } catch (err) {
+      const code = err?.code;
+      if ((code === "EPERM" || code === "EACCES" || code === "EBUSY") && i < 10) {
+        Atomics.wait(RETRY_WAIT, 0, 0, 50);
+        continue;
+      }
+      throw err;
+    }
+  }
+};
+
 const MONO_FONTS = [
   "C:/Windows/Fonts/consolab.ttf",
   "C:/Windows/Fonts/consola.ttf",
+  "C:/Windows/Fonts/segoeui.ttf",
   "C:/Windows/Fonts/arialbd.ttf",
+  "C:/Windows/Fonts/arial.ttf",
+  "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+  "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
   "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
   "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
   "/System/Library/Fonts/Menlo.ttc",
+  "/System/Library/Fonts/Helvetica.ttc",
 ];
 
 const escapeFilterPath = (file) =>
@@ -341,12 +365,12 @@ function publishVideoWithEvidence(tempVideo, outPath, evidence) {
   try {
     writeRenderEvidence(tempVideo, evidence);
     if (existsSync(targetEvidence)) copyFileSync(targetEvidence, previousEvidence);
-    renameSync(stagedEvidence, targetEvidence);
+    renameWithRetrySync(stagedEvidence, targetEvidence);
     try {
-      renameSync(tempVideo, outPath);
+      renameWithRetrySync(tempVideo, outPath);
     } catch (error) {
       try {
-        if (existsSync(previousEvidence)) renameSync(previousEvidence, targetEvidence);
+        if (existsSync(previousEvidence)) renameWithRetrySync(previousEvidence, targetEvidence);
         else rmSync(targetEvidence, { force: true });
       } catch (restoreError) {
         retainPrevious = true;
@@ -393,7 +417,7 @@ async function runAtomicFfmpeg({
     if (ok) {
       try {
         if (evidence) publishVideoWithEvidence(tmpOut, outPath, evidence);
-        else renameSync(tmpOut, outPath);
+        else renameWithRetrySync(tmpOut, outPath);
       } catch (error) {
         ok = false;
         outputError = `could not publish output (${error.message})`;

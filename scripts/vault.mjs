@@ -1,12 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
+  rmdirSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -114,7 +119,8 @@ export function parseDotEnv(text, seed = {}, overrides = {}) {
 function loadRootEnv() {
   const cwd = resolve(process.cwd());
   const sameRoot =
-    process.platform === "win32" ? cwd.toLowerCase() === ROOT.toLowerCase() : cwd === ROOT;
+    typeof Bun !== "undefined" &&
+    (process.platform === "win32" ? cwd.toLowerCase() === ROOT.toLowerCase() : cwd === ROOT);
   if (
     sameRoot ||
     process.env.MC_ROOT_ENV_LOADED === ROOT ||
@@ -151,10 +157,27 @@ export function vaultPath(path) {
   return resolve(ROOT, path);
 }
 
+export function resolveExternalRoot(
+  vaultConfig = config,
+  env = process.env,
+  localVault = LOCAL,
+  existsCheck = existsSync,
+) {
+  const fromEnv = env?.MC_VAULT_EXTERNAL?.trim();
+  if (fromEnv) return vaultPath(fromEnv);
+  const raw = vaultConfig?.externalRoot?.trim();
+  if (!raw) return localVault;
+  const configured = vaultPath(raw);
+  if (existsCheck(configured)) return configured;
+  const drive = /^([A-Za-z]:)/.exec(raw) ?? /^([A-Za-z]:)/.exec(configured);
+  if (drive && !existsCheck(`${drive[1]}\\`) && !existsCheck(`${drive[1]}/`)) {
+    return join(localVault, "external");
+  }
+  return configured;
+}
+
 export const LOCAL = vaultPath(process.env.MC_VAULT_ROOT?.trim() || config.root);
-export const EXTERNAL = vaultPath(
-  process.env.MC_VAULT_EXTERNAL?.trim() || config.externalRoot || config.root,
-);
+export const EXTERNAL = resolveExternalRoot(config, process.env, LOCAL, existsSync);
 
 export function checkVault() {
   if (lstatSync(LOCAL, { throwIfNoEntry: false })?.isSymbolicLink())
@@ -178,6 +201,43 @@ export function checkVault() {
       );
 }
 
+const RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const sleepSync = (ms) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+function renameWithRetrySync(from, to, maxAttempts = 6) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (err) {
+      const code = err?.code;
+      if (attempt + 1 >= maxAttempts || !code || !RETRY_CODES.has(code)) throw err;
+      sleepSync(25 * (attempt + 1));
+    }
+  }
+}
+
+function hashFileSha256(file) {
+  const size = statSync(file).size;
+  if (size <= 4 * 1024 * 1024) {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  }
+  const hasher = createHash("sha256");
+  const buf = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(file, "r");
+  try {
+    let bytesRead = 0;
+    while ((bytesRead = readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hasher.update(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hasher.digest("hex");
+}
+
 export function copyDirectory(path, target) {
   path = resolve(path);
   target = resolve(target);
@@ -195,7 +255,7 @@ export function copyDirectory(path, target) {
       `Refusing to replace real files at ${path}; preserve them before preparing asset copies.`,
     );
   const previous = !linked && existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : {};
-  const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+  const hash = hashFileSha256;
   const files = { ...previous };
   const pending = [];
   const walk = (sub = "") => {
@@ -226,19 +286,41 @@ export function copyDirectory(path, target) {
     }
   };
   walk();
-  if (linked) unlinkSync(path);
+  if (linked) {
+    try {
+      unlinkSync(path);
+    } catch {
+      try {
+        rmdirSync(path);
+      } catch {
+        rmSync(path, { recursive: false, force: true });
+      }
+    }
+  }
   mkdirSync(path, { recursive: true });
-  if (!existsSync(marker)) writeFileSync(marker, JSON.stringify(files));
+  if (!existsSync(marker)) writeFileSync(marker, JSON.stringify({}));
   for (const rel of pending) {
     const dest = join(path, rel);
-    const partial = `${dest}.${process.pid}.part`;
+    const partial = `${dest}.${process.pid}.${randomUUID()}.part`;
     mkdirSync(dirname(dest), { recursive: true });
-    copyFileSync(join(target, rel), partial);
-    if (hash(partial) !== files[rel]) throw new Error(`Asset copy verification failed: ${partial}`);
-    renameSync(partial, dest);
+    try {
+      copyFileSync(join(target, rel), partial);
+      if (hash(partial) !== files[rel]) {
+        throw new Error(`Asset copy verification failed: ${partial}`);
+      }
+      renameWithRetrySync(partial, dest);
+    } catch (err) {
+      rmSync(partial, { force: true });
+      throw err;
+    }
   }
-  const partial = `${marker}.${process.pid}.part`;
-  writeFileSync(partial, JSON.stringify(files));
-  renameSync(partial, marker);
+  const partial = `${marker}.${process.pid}.${randomUUID()}.part`;
+  try {
+    writeFileSync(partial, JSON.stringify(files));
+    renameWithRetrySync(partial, marker);
+  } catch (err) {
+    rmSync(partial, { force: true });
+    throw err;
+  }
   console.log(`${path}: ${pending.length} asset file(s) copied`);
 }

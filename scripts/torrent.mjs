@@ -1,13 +1,20 @@
 import { createHash } from "node:crypto";
 
+const MAX_BENCODE_DEPTH = 64;
+
 function bdecode(buf) {
   let i = 0;
   let infoAt = null;
   const next = (depth) => {
+    if (depth > MAX_BENCODE_DEPTH || i >= buf.length) throw new Error("not a .torrent file");
     const c = buf[i];
     if (c === 0x69) {
-      const end = buf.indexOf(0x65, i);
-      const n = Number(buf.toString("latin1", i + 1, end));
+      const end = buf.indexOf(0x65, i + 1);
+      if (end < 0) throw new Error("not a .torrent file");
+      const raw = buf.toString("latin1", i + 1, end);
+      if (!/^-?\d+$/.test(raw)) throw new Error("not a .torrent file");
+      const n = Number(raw);
+      if (!Number.isFinite(n)) throw new Error("not a .torrent file");
       i = end + 1;
       return n;
     }
@@ -15,23 +22,35 @@ function bdecode(buf) {
       i++;
       const list = c === 0x6c ? [] : null,
         dict = c === 0x64 ? {} : null;
-      while (buf[i] !== 0x65) {
+      while (i < buf.length && buf[i] !== 0x65) {
         if (list) {
           list.push(next(depth + 1));
           continue;
         }
-        const key = next(depth + 1).toString("utf8");
+        const keyBuf = next(depth + 1);
+        if (!Buffer.isBuffer(keyBuf)) throw new Error("not a .torrent file");
+        const key = keyBuf.toString("utf8");
         const from = i;
-        dict[key] = next(depth + 1);
+        const val = next(depth + 1);
+        Object.defineProperty(dict, key, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
         if (depth === 0 && key === "info") infoAt = [from, i];
       }
+      if (i >= buf.length || buf[i] !== 0x65) throw new Error("not a .torrent file");
       i++;
       return list ?? dict;
     }
     const colon = buf.indexOf(0x3a, i);
     if (colon < 0) throw new Error("not a .torrent file");
+    const lenStr = buf.toString("latin1", i, colon);
+    if (!/^\d+$/.test(lenStr)) throw new Error("not a .torrent file");
     const from = colon + 1,
-      to = from + Number(buf.toString("latin1", i, colon));
+      to = from + Number(lenStr);
+    if (!Number.isSafeInteger(to) || to > buf.length) throw new Error("not a .torrent file");
     i = to;
     return buf.subarray(from, to);
   };

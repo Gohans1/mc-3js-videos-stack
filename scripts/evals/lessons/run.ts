@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,7 +54,13 @@ for (const set of sets) {
       right,
       sure,
       all: cases.length,
-      commit: execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim(),
+      commit: (
+        spawnSync("git", ["rev-parse", "--short", "HEAD"], {
+          encoding: "utf8",
+          timeout: 10_000,
+          windowsHide: true,
+        }).stdout ?? ""
+      ).trim(),
       at: new Date().toISOString(),
       note: flag("--note"),
     }) + "\n",

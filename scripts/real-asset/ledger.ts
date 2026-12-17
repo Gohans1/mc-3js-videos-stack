@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -14,9 +15,39 @@ import { lowerRes } from "./lists";
 const SOUND_EXTS = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"];
 const STAGE_MARKER = ".source";
 
-export const writeAtomic = (path: string, text: string) => {
-  writeFileSync(`${path}.part`, text);
-  renameSync(`${path}.part`, path);
+const RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const sleepSync = (ms: number) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+export const partPath = (target: string, suffix = ".part") =>
+  `${target}.${process.pid}.${randomUUID()}${suffix}`;
+
+export const renameWithRetrySync = (from: string, to: string, maxAttempts = 6) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (attempt + 1 >= maxAttempts || !code || !RETRY_CODES.has(code)) throw err;
+      sleepSync(25 * (attempt + 1));
+    }
+  }
+};
+
+export const parseJsonSafe = <T = any>(text: string): T =>
+  JSON.parse(text.replace(/^\uFEFF/, "")) as T;
+
+export const writeAtomic = (path: string, text: string | Uint8Array) => {
+  const tmp = partPath(path);
+  try {
+    writeFileSync(tmp, text);
+    renameWithRetrySync(tmp, path);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
 };
 
 export const stageDirOf = (folder: string) => `${folder}.part`;
@@ -35,13 +66,32 @@ export const prepareStageDir = (folder: string, url: string): string => {
 
 export const commitStageDir = (stage: string, folder: string) => {
   rmSync(join(stage, STAGE_MARKER), { force: true });
-  if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });
-  renameSync(stage, folder);
+  const backup = `${folder}.bak.${process.pid}.${randomUUID()}`;
+  const hadExisting = existsSync(folder);
+  if (hadExisting) {
+    rmSync(backup, { recursive: true, force: true });
+    renameWithRetrySync(folder, backup);
+  }
+  try {
+    renameWithRetrySync(stage, folder);
+  } catch (err) {
+    if (hadExisting && existsSync(backup) && !existsSync(folder)) {
+      try {
+        renameWithRetrySync(backup, folder);
+      } catch {}
+    }
+    throw err;
+  }
+  if (hadExisting) {
+    try {
+      rmSync(backup, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    } catch {}
+  }
 };
 
 export const readLedger = (dir: string): Record<string, any> => {
   const path = join(dir, "SOURCES.json");
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  return existsSync(path) ? parseJsonSafe(readFileSync(path, "utf8")) : {};
 };
 
 export const ledgersInDir = (dir: string): string[] =>
@@ -93,7 +143,7 @@ export const ledgerTargetExists = (
 export const liveLedgerEntries = (film: string, rootDir: string, kind: "assets" | "sound"): any[] =>
   ledgersInDir(rootDir).flatMap((path) => {
     const dir = dirname(path);
-    return Object.entries<any>(JSON.parse(readFileSync(path, "utf8")))
+    return Object.entries<any>(parseJsonSafe(readFileSync(path, "utf8")))
       .filter(([file]) => ledgerTargetExists(dir, file, kind))
       .map(([file, e]) => ({
         file: relative(film, join(dir, file)).replaceAll("\\", "/"),
@@ -104,7 +154,7 @@ export const liveLedgerEntries = (film: string, rootDir: string, kind: "assets" 
 export const liveFilmLicenses = (film: string): string[] =>
   ledgersInDir(join(film, "assets/public")).flatMap((path) => {
     const dir = dirname(path);
-    return Object.entries<{ license?: string }>(JSON.parse(readFileSync(path, "utf8")))
+    return Object.entries<{ license?: string }>(parseJsonSafe(readFileSync(path, "utf8")))
       .filter(([file]) => ledgerTargetExists(dir, file, "assets"))
       .map(([, e]) => String(e.license ?? ""));
   });

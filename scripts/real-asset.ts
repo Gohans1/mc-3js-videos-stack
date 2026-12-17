@@ -3,9 +3,9 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -14,6 +14,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import { Logger, NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS, KHRTextureBasisu } from "@gltf-transform/extensions";
+import { dedup, meshopt, metalRough, prune, textureCompress } from "@gltf-transform/functions";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
 
 import { type HdriSun, hdrSun, keyEdit } from "../packages/film-stage/src/hdri-sun";
@@ -28,11 +32,26 @@ import {
   type AcgAsset,
   acgDownload,
   acgKinds,
-  acgMaps,
+  acgMapsFromFile,
   acgTile,
 } from "./real-asset/ambientcg";
-import { BrowserBlocked, openLoggedInTab, type Tab } from "./real-asset/browser";
-import { checkModel, checkText } from "./real-asset/check";
+import {
+  BROWSER_PORT,
+  BROWSER_PROFILE,
+  BrowserBlocked,
+  closeActiveBrowsers,
+  openLoggedInTab,
+  type Tab,
+} from "./real-asset/browser";
+import { checkModel, checkText, inspectSurfaceDir, isKtx2Bytes } from "./real-asset/check";
+import {
+  bleedPngBuffer,
+  canUseKtx2Fallback,
+  encodeImageToKtx2,
+  hasToktxBinary,
+  shouldKeepRawForReadback,
+  wireModelAlphaFiles,
+} from "./real-asset/compress";
 import {
   FAB,
   FAB_ID,
@@ -57,7 +76,7 @@ import {
   searchFab,
 } from "./real-asset/fab";
 import {
-  downloadBytes,
+  downloadToFile,
   getJson as fetchJson,
   HttpError,
   searchSketchfabPages,
@@ -70,6 +89,7 @@ import {
   slimChange,
   SLIMMED,
   slimModel,
+  SPEC_GLOSS,
   toMetalRough,
   UNLIT,
   UNLIT_NOTE,
@@ -78,10 +98,14 @@ import {
   checkLedgerSlot,
   commitStageDir,
   fabShelfFilesIfSatisfied,
+  ledgersInDir,
   liveFilmLicenses,
   liveLedgerEntries,
+  parseJsonSafe,
+  partPath,
   prepareStageDir,
   readLedger,
+  renameWithRetrySync,
   stageDirOf,
   writeAtomic,
   writeLedgerEntry,
@@ -111,8 +135,18 @@ import {
   mixamoFile,
   searchMixamo,
 } from "./real-asset/mixamo";
+import {
+  exportPack,
+  type GetAssetFn,
+  installPack,
+  listPacks,
+} from "./real-asset/pack";
 import { modelParts, partsText } from "./real-asset/parts";
-import { polyhavenTextureFile, textureMaps } from "./real-asset/polyhaven";
+import {
+  polyhavenModelAlphaFiles,
+  polyhavenTextureFile,
+  textureMaps,
+} from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
@@ -126,6 +160,8 @@ glTF) and Mixamo (character motions, FBX). Fab downloads and every Mixamo call d
 9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
 REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
+  bun run real-asset login fab
+  bun run real-asset login mixamo
   bun run real-asset search "oil barrel" --type model
   bun run real-asset search "overcast field" --type hdri
   bun run real-asset search "fire hydrant" --source sketchfab
@@ -145,8 +181,17 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset sun assets/public/hdri/kloofendal_48d_partly_cloudy_1k.hdr
   bun run real-asset parts assets/public/models/street/street.glb
   bun run real-asset check assets/public/models/street/street.glb
+  bun run real-asset pack-surface assets/public/textures/Ground080
+  bun run real-asset compress assets/public/models/prop.glb --max-data-size 512
+  bun run real-asset pack list
+  bun run real-asset pack export lion-stare --from films/lion-stare
+  bun run real-asset pack install lion-stare --film films/my-film
   bun run real-asset credits
 
+login <fab|mixamo>  Open Fab (https://www.fab.com) or Mixamo (https://www.mixamo.com) in a visible Chrome window
+                    on CDP port 9334 using profile ~/.agent-browser/profiles/assets (override with REAL_BROWSER_PORT /
+                    REAL_BROWSER_PROFILE / REAL_BROWSER_CHROME) so you can sign in once before running stock fab.json
+                    or stock mixamo.json.
 search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven, ambientCG) or rating (Fab). Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
                     materials, decals, atlases); Sketchfab lists only downloadable
                     models under CC0 or CC BY by default (add --allow-share-alike for CC BY-SA; commercial use allowed); Fab lists free listings with a
@@ -224,12 +269,27 @@ parts <file>        What a local .glb, .gltf or .fbx holds, read offline: each n
                     it (spaces become _, dots go: pass it to pickPart) with its size in metres, the materials
                     and their texture slots, the skin's bone count and root, and every clip with its length (the
                     template's motion/ual1 library lists its 46 clips this way). --all lifts the 80-part limit.
-check <file|id>     Inspect a .glb, .gltf or .fbx (local file or shelved model id) before placing it in a film:
+check <file|dir|id> Inspect a .glb, .gltf, .fbx (or surface texture folder / shelved model id) before placing it:
                     renders a 6-panel neutral studio contact sheet (front, right, back, left, top 3/4, and side-by-side
                     with a 1.8 m human figure on a 1 m grid) via headless WebGL and flags broken scale, off-ground or
                     off-center pivots, missing textures/clay materials, spec/gloss, unlit, high polycount, heavy VRAM
-                    textures, and stacked variant kits. --no-render skips Chrome for instant structural checks;
-                    --out <path> sets where the JPG sheet is saved.
+                    textures, near-zero ARM green-channel roughness, probable DirectX inverted normal-Y, and stacked variant kits.
+                    --no-render skips Chrome for instant structural checks; --out <path> sets where the JPG sheet is saved.
+pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, *_AmbientOcclusion, *_Roughness,
+                    *_Metalness, *_Displacement) into Poly Haven / loadSurface layout (*_diff.jpg, *_nor_gl.jpg,
+                    *_arm.jpg packing AO->R, Roughness->G, Metalness->B, *_disp.jpg, and surface.json; add --ktx2
+                    for UASTC KTX2 output without unused Displacement).
+compress <in> [out] Compress a .glb/.gltf model or surface.json texture folder with dedup, prune, alpha-bleed,
+                    texture capping (--max-size, --max-data-size), and meshopt (or --ktx2 UASTC KTX2 via toktx or
+                    ktx2-encoder WASM). Overwrites in place if [out] omitted.
+metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .glb to metal/rough in place.
+pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
+pack export <pack> --from <film>
+                    Copy local pack files from <film>/assets/public/ into <shelf>/packs/<pack>/ (refuses restricted/Fab Personal licenses).
+pack install <pack> [--film <dir>] [--skip-fab]
+                    Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
+unused              List files/folders in assets/public not referenced by src/ or lab/.
+prune [--dry-run]   Remove unreferenced assets/public entries and prune SOURCES.json (--dry-run previews only).
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
@@ -238,14 +298,17 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 
 --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
                     textures, polyhaven for HDRIs; all leaves Mixamo out).
---type <t>          model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
+--type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
                     --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
                     ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
                     clips only.
--n <count>          Results per source (search; default 8, at most 24), or rows (shelf; default 30, at most 10000).
+-n <count>          (alias --limit) Results per source (search; default 8, at most 100), or rows (shelf; default 30, at most 10000).
+--limit <count>     Alias for -n.
+--skip-existing     Skip get if the target asset already exists in the film.
+--dry-run           With prune: list unused assets without deleting them (alias --dry).
 --again             Measure every clip again (facts), after the measuring rules change.
---res <r>           1k, 2k, 4k or 8k (get, Poly Haven, ambientCG and Fab; default the shelved resolution, else 1k,
-                    Fab 2k, HDRIs 4k, since a grounded backdrop smears below that; falls back to the largest offered below it).
+--res <r>           1k, 2k, 4k, 8k or 16k (get, Poly Haven, ambientCG and Fab; 16k for Poly Haven HDRIs/skies; default the shelved
+                    resolution, else 1k, Fab 2k, HDRIs 4k, since a grounded backdrop smears below that; falls back to largest offered below it).
 --as <name>         File or folder name: letters, digits, dot, dash, underscore (get; default the asset id,
                     or the model name for Sketchfab; not for Mixamo, whose name carries the clip id).
 --dir <dir>         Folder under assets/public, such as models/street (get; default models, hdri or textures by type).
@@ -258,7 +321,14 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 --all               List every part (parts; lifts the default 80-part limit).
 --out <path>        Where check writes its studio contact sheet JPG (default in the system temp folder).
 --no-render         Skip headless WebGL rendering in check (structural and texture diagnostics only).
+--max-size <px>     Max color texture resolution for compress (default 1024).
+--max-data-size <px> Max data map (normal/roughness/AO/metalness) resolution for compress (default 512).
+--ktx2              Encode textures as UASTC KTX2 in compress (uses toktx on PATH or ktx2-encoder WASM fallback).
+--keep-raw-manifest Export raw PNG copies + <out>.raw-manifest.json for CPU readback and skip KTX2 on flagged textures.
+--keep-raw <list>   Comma-separated texture names/URIs/slots to keep raw (non-KTX2) in compress.
 --film <path>       Film folder (default the current folder).
+--from <path>       Source film folder for pack export.
+--skip-fab          Skip Fab Standard License assets during pack install.
 --look              Download each result's picture and lay them out numbered in list order on contact sheets
                     (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
                     to look before you get). Shelf pictures are kept in <shelf>/_pictures; a Mixamo clip is drawn
@@ -274,58 +344,147 @@ model, keeping its cm scale, orientation and quantization), standModel (any down
 scatterModel (hundreds of copies as one instanced mesh: grass, stones, litter), loadSky, loadSurface, metreBox
 and metreUv; real-actor/perform moves people. Look at the result: bun run render stills --at <seconds>.`;
 
-const argv = cliArgs(
-  HELP,
-  [
-    "--source SOURCE",
-    "--type TYPE",
-    "--kind TYPE",
-    "-n COUNT",
-    "--res RES",
-    "--as NAME",
-    "--dir DIR",
-    "--film PATH",
-    "--json",
-    "--allow-share-alike",
-    "--in-place",
-    "--slim",
-    "--used",
-    "--look",
-    "--again",
-    "--all",
-    "--out PATH",
-    "--no-render",
-  ],
-  16,
-);
-const { values, positionals: words } = parseArgs({
-  args: argv,
-  allowPositionals: true,
-  options: {
-    source: { type: "string" },
-    type: { type: "string" },
-    kind: { type: "string" },
-    n: { type: "string", short: "n" },
-    res: { type: "string" },
-    as: { type: "string" },
-    dir: { type: "string" },
-    film: { type: "string" },
-    json: { type: "boolean" },
-    "allow-share-alike": { type: "boolean" },
-    "in-place": { type: "boolean" },
-    slim: { type: "boolean" },
-    used: { type: "boolean" },
-    look: { type: "boolean" },
-    again: { type: "boolean" },
-    all: { type: "boolean" },
-    out: { type: "string" },
-    "no-render": { type: "boolean" },
-  },
-});
+const LOGIN_HELP = `Usage: bun run real-asset login <fab|mixamo> [--json]
+
+Opens an interactive visible Chrome window on CDP port ${BROWSER_PORT} using profile ${BROWSER_PROFILE}
+at https://www.fab.com or https://www.mixamo.com so you can sign in once per machine.
+
+  bun run real-asset login fab
+  bun run real-asset login mixamo
+
+After signing in, close the Chrome window (or keep it open) and run:
+  bun run real-asset stock scripts/real-asset/stock/fab.json
+  bun run real-asset stock scripts/real-asset/stock/mixamo.json`;
+
+class UsageError extends Error {
+  readonly code = 2;
+}
+
+const rawCliArgs = process.argv.slice(2);
+if (import.meta.main && rawCliArgs[0] === "login" && (rawCliArgs.includes("--help") || rawCliArgs.includes("-h"))) {
+  console.log(LOGIN_HELP);
+  process.exit(0);
+}
+
+const argv = import.meta.main
+  ? cliArgs(
+      HELP,
+      [
+        "--source SOURCE",
+        "--type TYPE",
+        "--kind TYPE",
+        "-n COUNT",
+        "--limit COUNT",
+        "--res RES",
+        "--as NAME",
+        "--dir DIR",
+        "--film PATH",
+        "--from PATH",
+        "--skip-fab",
+        "--json",
+        "--allow-share-alike",
+        "--in-place",
+        "--slim",
+        "--skip-existing",
+        "--dry-run",
+        "--dry",
+        "--used",
+        "--look",
+        "--again",
+        "--all",
+        "--out PATH",
+        "--no-render",
+        "--max-size PX",
+        "--max-data-size PX",
+        "--ktx2",
+        "--keep-raw-manifest",
+        "--keep-raw PATTERNS",
+      ],
+      16,
+    )
+  : [];
+
+let values: {
+  source?: string;
+  type?: string;
+  kind?: string;
+  n?: string;
+  limit?: string;
+  res?: string;
+  as?: string;
+  dir?: string;
+  film?: string;
+  from?: string;
+  "skip-fab"?: boolean;
+  json?: boolean;
+  "allow-share-alike"?: boolean;
+  "in-place"?: boolean;
+  slim?: boolean;
+  "skip-existing"?: boolean;
+  "dry-run"?: boolean;
+  dry?: boolean;
+  used?: boolean;
+  look?: boolean;
+  again?: boolean;
+  all?: boolean;
+  out?: string;
+  "no-render"?: boolean;
+  "max-size"?: string;
+  "max-data-size"?: string;
+  ktx2?: boolean;
+  "keep-raw-manifest"?: boolean;
+  "keep-raw"?: string;
+} = {};
+let words: string[] = [];
+if (import.meta.main) {
+  try {
+    ({ values, positionals: words } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        source: { type: "string" },
+        type: { type: "string" },
+        kind: { type: "string" },
+        n: { type: "string", short: "n" },
+        limit: { type: "string" },
+        res: { type: "string" },
+        as: { type: "string" },
+        dir: { type: "string" },
+        film: { type: "string" },
+        from: { type: "string" },
+        "skip-fab": { type: "boolean" },
+        json: { type: "boolean" },
+        "allow-share-alike": { type: "boolean" },
+        "in-place": { type: "boolean" },
+        slim: { type: "boolean" },
+        "skip-existing": { type: "boolean" },
+        "dry-run": { type: "boolean" },
+        dry: { type: "boolean" },
+        used: { type: "boolean" },
+        look: { type: "boolean" },
+        again: { type: "boolean" },
+        all: { type: "boolean" },
+        out: { type: "string" },
+        "no-render": { type: "boolean" },
+        "max-size": { type: "string" },
+        "max-data-size": { type: "string" },
+        ktx2: { type: "boolean" },
+        "keep-raw-manifest": { type: "boolean" },
+        "keep-raw": { type: "string" },
+      },
+    }));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(2);
+  }
+}
 const json = Boolean(values.json);
-const fail = (why: string): never => {
+function fail(why: string): never {
   throw new Error(why);
-};
+}
+function usageFail(why: string): never {
+  throw new UsageError(why);
+}
 
 const UA = { "User-Agent": "mc-films-real-asset" };
 const CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/";
@@ -344,19 +503,30 @@ const getJson = (url: string, headers: Record<string, string> = {}) =>
   fetchJson(url, { ...UA, ...headers });
 
 const SAFE_NAME = /^[\w-][\w.-]*$/;
-const assetDirName = (fallback: string) => {
-  const dirName = values.dir ?? fallback;
+const assetDirName = (fallback: string, dirOverride?: string) => {
+  const dirName = dirOverride ?? values.dir ?? fallback;
   if (!dirName.split("/").every((part) => SAFE_NAME.test(part)))
-    fail(
+    usageFail(
       `--dir takes folder names under assets/public joined by /, such as models/street; got ${dirName}`,
     );
   return dirName;
 };
-const assetName = (fallback: string) => {
-  const name = values.as ?? fallback;
+const assetName = (fallback: string, asOverride?: string) => {
+  const name = asOverride ?? values.as ?? fallback;
   if (!SAFE_NAME.test(name))
-    fail(`--as takes letters, digits, dot, dash and underscore, such as oil-barrel; got ${name}`);
+    usageFail(`--as takes letters, digits, dot, dash and underscore, such as oil-barrel; got ${name}`);
   return name;
+};
+const usageNumberArg = (
+  name: string,
+  raw: string,
+  opts: { min?: number; max?: number; int?: boolean },
+) => {
+  try {
+    return numberArg(name, raw, opts);
+  } catch (err) {
+    return usageFail(err instanceof Error ? err.message : String(err));
+  }
 };
 
 const MISSING_TOKEN = `SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<token> to ${join(ROOT, ".env.local")} (token: sketchfab.com/settings/password)`;
@@ -371,21 +541,54 @@ const SHELF_ID = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):/;
 const parseId = (id: string | undefined) => {
   const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):(\S+)$/.exec(id ?? "");
   if (m?.[1] === "fab" && !FAB_ID.test(m[2]!))
-    fail(
+    usageFail(
       `${id} is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)`,
     );
   if (m?.[1] === "mixamo" && !MIXAMO_ID.test(m[2]!))
-    fail(
+    usageFail(
       `${id} is not a Mixamo id (a uuid from bun run real-asset search <words> --source mixamo)`,
     );
   return m
     ? { source: m[1] as Source, id: m[2]! }
-    : fail(
+    : usageFail(
         `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>`,
       );
 };
 
 const tabs = new Map<string, Tab>();
+let closingTabs: Promise<void> | null = null;
+const closeTabs = (keepBrowser: boolean) => {
+  if (closingTabs) return closingTabs;
+  closingTabs = (async () => {
+    const open = [...tabs.values()];
+    tabs.clear();
+    for (const tab of open) await tab.close(keepBrowser).catch(() => undefined);
+    if (!keepBrowser) await closeActiveBrowsers().catch(() => undefined);
+  })();
+  return closingTabs;
+};
+export const activeKtx2ScratchDirs = new Set<string>();
+const cleanupKtx2ScratchDirs = () => {
+  for (const dir of activeKtx2ScratchDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }
+  activeKtx2ScratchDirs.clear();
+};
+let signalExiting = false;
+export const onSignal = (code: number) => {
+  if (signalExiting) return;
+  signalExiting = true;
+  cleanupKtx2ScratchDirs();
+  void closeTabs(false).finally(() => process.exit(code));
+};
+const onSigInt = () => onSignal(130);
+const onSigTerm = () => onSignal(143);
+if (import.meta.main) {
+  process.on("SIGINT", onSigInt);
+  process.on("SIGTERM", onSigTerm);
+}
 const loggedInTab = async (site: string) => {
   const open = tabs.get(site) ?? (await openLoggedInTab(site));
   tabs.set(site, open);
@@ -396,7 +599,7 @@ const MIXAMO_DIR = join(LOCAL, "motion", "mixamo");
 const MIXAMO_CLIPS = join(MIXAMO_DIR, "_tools", "clips.json");
 const MIXAMO_FACTS = join(MIXAMO_DIR, "_tools", "facts.json");
 const readFacts = (): Record<string, ClipFacts> =>
-  existsSync(MIXAMO_FACTS) ? JSON.parse(readFileSync(MIXAMO_FACTS, "utf8")) : {};
+  existsSync(MIXAMO_FACTS) ? parseJsonSafe(readFileSync(MIXAMO_FACTS, "utf8")) : {};
 const MOTION_PICTURES = join(MIXAMO_DIR, "_tools", "pictures");
 const clipBuffer = (file: string) => {
   const b = readFileSync(join(MIXAMO_DIR, file));
@@ -428,7 +631,7 @@ const mentionsPath = (code: string, rel: string) =>
     `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(rel)}(?![A-Za-z0-9._-])`,
   ).test(code);
 const gltfImagePaths = (gltfPath: string) =>
-  ((JSON.parse(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
+  ((parseJsonSafe(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
     .map((i) => i.uri)
     .filter((u): u is string => Boolean(u && !u.startsWith("data:")))
     .map((u) => resolve(dirname(gltfPath), decodeURIComponent(u)));
@@ -458,7 +661,7 @@ const filmKeyId = (film?: string) => {
   try {
     const path = join(film, "src/timeline/lights.json");
     if (!existsSync(path)) return KEY_ID;
-    const id = JSON.parse(readFileSync(path, "utf8"))?.keys?.[0]?.id;
+    const id = parseJsonSafe(readFileSync(path, "utf8"))?.keys?.[0]?.id;
     return typeof id === "string" && id.trim() ? id.trim() : KEY_ID;
   } catch {
     return KEY_ID;
@@ -564,7 +767,7 @@ async function phInfo(id: string) {
   return a;
 }
 
-const readJsonList = (path: string) => JSON.parse(readFileSync(path, "utf8").trimStart());
+const readJsonList = (path: string) => parseJsonSafe(readFileSync(path, "utf8"));
 const ledgerEntryOf = (film: string, loadPath: string) => {
   const parts = loadPath.split("/").filter(Boolean);
   for (let i = parts.length - 1; i >= 1; i--) {
@@ -595,6 +798,7 @@ const noteLedgerChange = (dir: string, file: string, change: string) => {
 const refuseTracked = (film: string, path: string, what: string) => {
   const git = spawnSync("git", ["check-ignore", "-q", path], {
     cwd: film,
+    timeout: 10_000,
     windowsHide: true,
   });
   if (git.error)
@@ -610,11 +814,7 @@ const SHARE_ALIKE_INFO_NOTE =
 const filmLicenses = liveFilmLicenses;
 
 const download = async (url: string, at: string, size?: number) => {
-  mkdirSync(dirname(at), { recursive: true });
-  const bytes = await downloadBytes(url, { headers: UA, size });
-  const part = `${at}.part`;
-  writeFileSync(part, bytes);
-  renameSync(part, at);
+  await downloadToFile(url, at, { headers: UA, size });
 };
 
 const held = (at: string, size?: number) =>
@@ -691,9 +891,14 @@ const polyhavenModelCopies = (entry: ShelfEntry) => {
   ];
   const byBase = new Map(entry.files.map((f) => [f.split("/").pop()!, f]));
   if (uris.some((u) => !byBase.has(u.split("/").pop()!))) return undefined;
+  const uriBases = new Set(uris.map((u) => u.split("/").pop()!.toLowerCase()));
+  const extraAlphas = entry.files
+    .filter((f) => /_alpha(?:_\d+k)?\.(?:png|jpg|jpeg)$/i.test(f) && !uriBases.has(f.split("/").pop()!.toLowerCase()))
+    .map((f) => ({ from: join(SHELF, f), rel: `textures/${f.split("/").pop()!}` }));
   return [
     { from: gltfPath, rel: gltfRel.split("/").pop()! },
     ...uris.map((uri) => ({ from: join(SHELF, byBase.get(uri.split("/").pop()!)!), rel: uri })),
+    ...extraAlphas,
   ];
 };
 
@@ -725,6 +930,14 @@ type GetReport = {
 
 type ShelfFile = { url: string; size?: number; rel: string };
 
+export function pickPolyHavenTextureFormat(
+  mapAtRes: Record<string, { url: string; size: number }> | undefined,
+) {
+  if (mapAtRes?.jpg) return { format: "jpg" as const, file: mapAtRes.jpg };
+  if (mapAtRes?.png) return { format: "png" as const, file: mapAtRes.png };
+  return undefined;
+}
+
 async function phPlan(id: string, want: string, hdriWant = want) {
   const [a, files] = await Promise.all([phInfo(id), phJson("files", id)]);
   const type = typeOf(a.type);
@@ -751,13 +964,20 @@ async function phPlan(id: string, want: string, hdriWant = want) {
       size: f.size,
       rel,
     }));
-    return { a, type, res, files: [main, ...included] };
+    const alphas = polyhavenModelAlphaFiles(
+      files,
+      res,
+      included.map((f) => f.rel),
+    );
+    return { a, type, res, files: [main, ...included, ...alphas] };
   }
   const named = textureMaps(files);
   const res = pickRes(files[Object.values(named)[0]], want);
   const maps = Object.entries(named).flatMap(([short, key]) => {
-    const f = files[key]?.[res]?.jpg;
-    return f ? [{ url: f.url, size: f.size, rel: `${id}_${short}_${res}.jpg` }] : [];
+    const picked = pickPolyHavenTextureFormat(files[key]?.[res]);
+    return picked
+      ? [{ url: picked.file.url, size: picked.file.size, rel: `${id}_${short}_${res}.${picked.format}` }]
+      : [];
   });
   return { a, type, res, files: maps };
 }
@@ -768,6 +988,7 @@ async function getPolyHaven(
   want: string,
   hdriWant: string,
   shelvedEntry?: ShelfEntry,
+  opts: { dir?: string; as?: string } = {},
 ): Promise<GetReport & { fromShelf?: boolean; prefetched?: Awaited<ReturnType<typeof phPlan>> }> {
   const wantForShelf = shelvedEntry?.type === "hdri" ? hdriWant : want;
   const offlineCopies =
@@ -793,9 +1014,9 @@ async function getPolyHaven(
       ? [plan!.a.dimensions[0] / 1000, plan!.a.dimensions[1] / 1000]
       : undefined;
   const shelf = existsSync(EXTERNAL) && !belowShelf(`polyhaven:${id}`, res);
-  const dirName = assetDirName(DIRS[type]);
+  const dirName = assetDirName(DIRS[type], opts.dir);
   const dir = join(film, "assets/public", dirName);
-  const name = assetName(id);
+  const name = assetName(id, opts.as);
   const url = `https://polyhaven.com/a/${id}`;
   const credit = {
     author,
@@ -847,7 +1068,7 @@ async function getPolyHaven(
     };
   }
   if (type === "model") {
-    const entry = {
+    const entry: Record<string, string> & { url: string } = {
       title: `${titleName}, ${res}`,
       ...credit,
       ...(sizeText ? { size: sizeText } : {}),
@@ -875,10 +1096,23 @@ async function getPolyHaven(
       }
       commitStageDir(stage, folder);
     }
+    const fileList = useShelf ? offlineCopies!.map((f) => f.rel) : plan!.files.map((f) => f.rel);
+    const alphaRels = fileList.filter((rel) => /_alpha(?:_\d+k)?\.(?:png|jpg|jpeg)$/i.test(rel));
+    const wiredAlphas = mainRel.endsWith(".gltf")
+      ? await wireModelAlphaFiles(join(folder, mainRel), folder, alphaRels)
+      : [];
+    const converted = mainRel.endsWith(".glb") ? await toMetalRough(join(folder, mainRel)) : false;
+    const changeNotes = [
+      ...(wiredAlphas.length ? [`wired alpha cutout (${wiredAlphas.join(", ")})`] : []),
+      ...(converted ? [METAL_ROUGH_CHANGE] : []),
+    ];
+    if (changeNotes.length) {
+      entry.changes = changeNotes.join("; ");
+    }
     writeLedgerEntry(dir, name, entry);
     const loadPath = `${dirName}/${name}/${mainRel}`;
     const layout = mainRel.endsWith(".gltf")
-      ? gltfPieceLayout(JSON.parse(readFileSync(join(folder, mainRel), "utf8")))
+      ? gltfPieceLayout(parseJsonSafe(readFileSync(join(folder, mainRel), "utf8")))
       : { pieces: [], rigged: false, overlappingVariants: false };
     const layoutNote = layout.rigged
       ? [
@@ -898,7 +1132,11 @@ async function getPolyHaven(
       files: [`assets/public/${dirName}/${name}/ (${count} files)`],
       downloaded,
       loadPath,
-      notes: [`real size ${sizeText ?? "unknown"}, ${polycount ?? "?"} polygons`, ...layoutNote],
+      notes: [
+        `real size ${sizeText ?? "unknown"}, ${polycount ?? "?"} polygons`,
+        ...(wiredAlphas.length ? [`wired alpha cutout: ${wiredAlphas.join(", ")}`] : []),
+        ...layoutNote,
+      ],
       next: layout.overlappingVariants
         ? `in src/world.ts, const pack = await loadModel("${loadPath}", "${titleName}") (film-stage/assets; Poly Haven models are in real metres), then one piece with pickPart(pack, "${layout.pieces[0]}") or a field of them mixed with scatterModel(pack, { variants: true, count, radius })`
         : `in src/world.ts, await loadModel("${loadPath}", "${titleName}") (film-stage/assets; Poly Haven models are in real metres) and add it to the group`,
@@ -947,6 +1185,7 @@ async function getPolyHaven(
     surface = writeSurface(folder, mapFiles, tileNums);
   }
   writeLedgerEntry(dir, name, entry);
+  const surfCheck = await inspectSurfaceDir(folder).catch(() => null);
   return {
     ...report,
     files: written,
@@ -959,6 +1198,7 @@ async function getPolyHaven(
             `${surface.colors.length} colour variants: pass { variant: 1..${surface.colors.length} } to loadSurface`,
           ]
         : []),
+      ...(surfCheck?.warnings.map((w) => `warn (${w.code}): ${w.message}`) ?? []),
     ],
     next: surfaceNext(`${dirName}/${name}/`),
   };
@@ -983,6 +1223,7 @@ async function getSketchfab(
   uid: string,
   film: string,
   shelvedEntry?: ShelfEntry,
+  opts: { dir?: string; as?: string; allowShareAlike?: boolean } = {},
 ): Promise<GetReport & { fromShelf?: boolean; prefetched?: { m: any; dl: any } }> {
   const useShelf = shelfReady(shelvedEntry);
   let titleName: string;
@@ -1023,7 +1264,7 @@ async function getSketchfab(
     isCc0 = slug === "cc0";
     isBySa = slug === "by-sa";
   }
-  if (isBySa && !values["allow-share-alike"])
+  if (isBySa && !(opts.allowShareAlike ?? values["allow-share-alike"]))
     fail(
       `${titleName} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway`,
     );
@@ -1041,13 +1282,13 @@ async function getSketchfab(
     dlUrl = dl.glb.url;
     dlSize = dl.glb.size;
   }
-  const dirName = assetDirName(DIRS.model);
+  const dirName = assetDirName(DIRS.model, opts.dir);
   const dir = join(film, "assets/public", dirName);
   const slugged = titleName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  const file = `${assetName(slugged || uid)}.glb`;
+  const file = `${assetName(slugged || uid, opts.as)}.glb`;
   const entry = {
     title: titleName,
     author,
@@ -1118,10 +1359,18 @@ async function getSketchfab(
 
 const acgKey = (url: string) => `ambientcg/${new URL(url).searchParams.get("file")}`;
 
-async function acgZip(url: string, size: number) {
-  if (existsSync(EXTERNAL))
-    return new Uint8Array(readFileSync(await shelve(url, acgKey(url), size)));
-  return await downloadBytes(url, { headers: UA, size });
+async function acgZipToFile(url: string, size: number, fallbackBase: string) {
+  if (existsSync(EXTERNAL)) {
+    return { path: await shelve(url, acgKey(url), size), temp: false };
+  }
+  const tmpZip = partPath(fallbackBase, ".zip");
+  try {
+    await downloadToFile(url, tmpZip, { headers: UA, size });
+    return { path: tmpZip, temp: true };
+  } catch (err) {
+    rmSync(tmpZip, { force: true, maxRetries: 6, retryDelay: 50 });
+    throw err;
+  }
 }
 
 async function getAmbientCg(
@@ -1129,6 +1378,7 @@ async function getAmbientCg(
   film: string,
   want: string,
   shelvedEntry?: ShelfEntry,
+  opts: { dir?: string; as?: string } = {},
 ): Promise<GetReport & { fromShelf?: boolean; prefetched?: any }> {
   const useShelf = shelfReady(shelvedEntry, want);
   const a = useShelf ? undefined : await acgInfo(id);
@@ -1146,9 +1396,9 @@ async function getAmbientCg(
   const kinds = useShelf ? shelvedEntry!.categories : acgKinds(a!);
   const isDecal = useShelf ? kinds.includes("decal") : a!.type === "decal";
   const isAtlas = useShelf ? kinds.includes("atlas") : a!.type === "atlas";
-  const dirName = assetDirName(DIRS.texture);
+  const dirName = assetDirName(DIRS.texture, opts.dir);
   const dir = join(film, "assets/public", dirName);
-  const name = assetName(assetId);
+  const name = assetName(assetId, opts.as);
   const entry = {
     title: `${titleName}, ${res}`,
     author: "ambientCG",
@@ -1159,30 +1409,38 @@ async function getAmbientCg(
   };
   checkLedgerSlot(dir, name, `${dirName}/${name}`, entry.url);
   const folder = join(dir, name);
-  const zipBytes = useShelf
-    ? new Uint8Array(readFileSync(join(SHELF, shelvedEntry!.files[0]!)))
-    : await acgZip(zip!.url, zip!.size);
-  const maps = acgMaps(zipBytes, name);
-  const mapEntries = Object.entries(maps);
-  const alreadyHeld =
-    existsSync(folder) &&
-    !existsSync(stageDirOf(folder)) &&
-    existsSync(join(folder, "surface.json")) &&
-    mapEntries.every(([file, bytes]) => held(join(folder, file), bytes.length));
+  const zipSource = useShelf
+    ? { path: join(SHELF, shelvedEntry!.files[0]!), temp: false }
+    : await acgZipToFile(zip!.url, zip!.size, folder);
   let downloaded = false;
+  let mapFiles: string[];
+  let stage: string | undefined;
+  try {
+    const extracted = await acgMapsFromFile(zipSource.path, folder, name, {
+      alreadyHeld: (files) =>
+        existsSync(folder) &&
+        !existsSync(stageDirOf(folder)) &&
+        existsSync(join(folder, "surface.json")) &&
+        files.every(({ file, size: fileSize }) => held(join(folder, file), fileSize)),
+      prepareDest: () => {
+        stage = prepareStageDir(folder, entry.url);
+        return stage;
+      },
+      skipIfHeld: (filePath, fileSize) => held(filePath, fileSize),
+    });
+    mapFiles = extracted.files;
+    downloaded = extracted.downloaded;
+  } finally {
+    if (zipSource.temp) {
+      rmSync(zipSource.path, { force: true, maxRetries: 6, retryDelay: 50 });
+    }
+  }
   let surface: ReturnType<typeof writeSurface>;
-  if (!alreadyHeld) {
-    const stage = prepareStageDir(folder, entry.url);
-    for (const [file, bytes] of mapEntries)
-      if (!held(join(stage, file), bytes.length)) {
-        mkdirSync(stage, { recursive: true });
-        writeFileSync(join(stage, file), bytes);
-        downloaded = true;
-      }
-    surface = writeSurface(stage, Object.keys(maps), size, { decal: isDecal });
+  if (stage) {
+    surface = writeSurface(stage, mapFiles, size, { decal: isDecal });
     commitStageDir(stage, folder);
   } else {
-    surface = writeSurface(folder, Object.keys(maps), size, { decal: isDecal });
+    surface = writeSurface(folder, mapFiles, size, { decal: isDecal });
   }
   writeLedgerEntry(dir, name, entry);
   return {
@@ -1190,7 +1448,7 @@ async function getAmbientCg(
     type: "texture",
     license: "CC0 1.0",
     res,
-    files: Object.keys(maps).map((f) => `assets/public/${dirName}/${name}/${f}`),
+    files: mapFiles.map((f) => `assets/public/${dirName}/${name}/${f}`),
     downloaded,
     loadPath: `${dirName}/${name}/`,
     ...(useShelf ? { fromShelf: true } : {}),
@@ -1217,7 +1475,7 @@ const creditLine = (r: Record<string, string | undefined>) =>
     .join(", ");
 
 const readShelf = (): Record<string, ShelfEntry> =>
-  existsSync(SHELF_CATALOG) ? JSON.parse(readFileSync(SHELF_CATALOG, "utf8")) : {};
+  existsSync(SHELF_CATALOG) ? parseJsonSafe(readFileSync(SHELF_CATALOG, "utf8")) : {};
 const meaningScores = async (entries: ShelfEntry[], query: string) => {
   if (process.env.REAL_ASSET_MEANING === "off") return undefined;
   try {
@@ -1355,7 +1613,7 @@ async function stockFab(
       : undefined;
   const metaPath = metaRel ? join(SHELF, metaRel) : undefined;
   const meta =
-    metaPath && existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : undefined;
+    metaPath && existsSync(metaPath) ? parseJsonSafe(readFileSync(metaPath, "utf8")) : undefined;
   const { categories, size } = fabShelfMeta(listing, kept, meta);
   return {
     id: `fab:${uid}`,
@@ -1378,6 +1636,7 @@ async function getFab(
   film: string,
   want: string,
   shelvedEntry?: ShelfEntry,
+  opts: { dir?: string; as?: string } = {},
 ): Promise<GetReport & { fromShelf?: boolean }> {
   const useShelf = shelfReady(shelvedEntry, want);
   const listing = useShelf ? undefined : await megascanListing(uid);
@@ -1386,13 +1645,13 @@ async function getFab(
   const titleName = useShelf ? shelvedEntry!.name : listing!.title;
   const res = useShelf ? shelvedEntry!.res! : file!.res;
   const author = useShelf ? shelvedEntry!.author : listing!.user?.sellerName;
-  const dirName = assetDirName(DIRS[type]);
+  const dirName = assetDirName(DIRS[type], opts.dir);
   const dir = join(film, "assets/public", dirName);
   const slug = titleName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  const name = assetName(slug || uid);
+  const name = assetName(slug || uid, opts.as);
   refuseTracked(film, join(dir, name), "Fab files");
   if (filmLicenses(film).some((l) => SHARE_ALIKE.test(l)))
     fail(
@@ -1449,7 +1708,7 @@ async function getFab(
     const targetDir = stage ?? folder;
     const meta = files.find((f) => !f.includes("/") && f.endsWith(".json"));
     const tile = meta
-      ? megascanTile(JSON.parse(readFileSync(join(targetDir, meta), "utf8")))
+      ? megascanTile(parseJsonSafe(readFileSync(join(targetDir, meta), "utf8")))
       : undefined;
     const surface = writeSurface(
       targetDir,
@@ -1475,9 +1734,11 @@ async function getFab(
   if (stage) commitStageDir(stage, folder);
   writeLedgerEntry(dir, name, ledgerEntry);
   const mainRel = fabLoadPath(files);
+  const converted = mainRel?.endsWith(".glb") ? await toMetalRough(join(folder, mainRel)) : false;
+  if (converted) noteLedgerChange(dir, name, METAL_ROUGH_CHANGE);
   const loadPath = `${dirName}/${name}/${mainRel}`;
   const layout = mainRel?.endsWith(".gltf")
-    ? gltfPieceLayout(JSON.parse(readFileSync(join(folder, mainRel), "utf8")))
+    ? gltfPieceLayout(parseJsonSafe(readFileSync(join(folder, mainRel), "utf8")))
     : { pieces: [], rigged: false, overlappingVariants: false };
   const layoutNote = layout.rigged
     ? [
@@ -1509,7 +1770,7 @@ async function getFab(
 }
 
 const readClips = (): string[] =>
-  existsSync(MIXAMO_CLIPS) ? JSON.parse(readFileSync(MIXAMO_CLIPS, "utf8")) : [];
+  existsSync(MIXAMO_CLIPS) ? parseJsonSafe(readFileSync(MIXAMO_CLIPS, "utf8")) : [];
 const heldClip = (id: string, inplace: boolean) => {
   const file = heldMixamo(readLedger(MIXAMO_DIR) as ClipLedger, id, inplace);
   return file && existsSync(join(MIXAMO_DIR, file)) ? file : undefined;
@@ -1528,10 +1789,8 @@ async function stockMixamo(id: string, inplace: boolean) {
       inplace,
       (f) => Object.hasOwn(ledger, f) || existsSync(join(MIXAMO_DIR, f)),
     );
-  const bytes = await downloadBytes(got.url, { timeoutMs: 300_000 });
   mkdirSync(join(MIXAMO_DIR, "_tools"), { recursive: true });
-  writeFileSync(join(MIXAMO_DIR, `${file}.part`), bytes);
-  renameSync(join(MIXAMO_DIR, `${file}.part`), join(MIXAMO_DIR, file));
+  await downloadToFile(got.url, join(MIXAMO_DIR, file), { timeoutMs: 300_000 });
   const fresh = readLedger(MIXAMO_DIR);
   fresh[file] = {
     title: got.name,
@@ -1558,12 +1817,18 @@ async function stockMixamo(id: string, inplace: boolean) {
   return { file, downloaded: true };
 }
 
-async function getMixamo(id: string, film: string, inplace: boolean): Promise<GetReport> {
-  const dirName = assetDirName("motion/mixamo");
+async function getMixamo(
+  id: string,
+  film: string,
+  inplace: boolean,
+  ignoreAs = false,
+  opts: { dir?: string; as?: string } = {},
+): Promise<GetReport> {
+  const dirName = assetDirName("motion/mixamo", opts.dir);
   const dir = join(film, "assets/public", dirName);
   refuseTracked(film, dir, "Mixamo clips");
   const { file, downloaded } = await stockMixamo(id, inplace);
-  const name = assetName(file.replace(/\.fbx$/, ""));
+  const name = ignoreAs ? file.replace(/\.fbx$/, "") : assetName(file.replace(/\.fbx$/, ""), opts.as);
   const entry = readLedger(MIXAMO_DIR)[file];
   const ledgerEntry = {
     title: entry?.title ?? file,
@@ -1697,6 +1962,414 @@ const lookNote = ({ sheets, pictured, left }: Awaited<ReturnType<typeof look>>) 
     `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
   ].join("\n");
 
+const pickClipChoice = (
+  clip: { name?: string; try?: string[] },
+  choice?: { set?: string },
+): string | null => {
+  const name = typeof clip.name === "string" ? clip.name.trim() : "";
+  if (!name) return null;
+  const pick = typeof choice?.set === "string" ? choice.set.trim() : "";
+  if (pick === "off") return null;
+  if (pick && pick !== name && Array.isArray(clip.try) && clip.try.includes(pick)) {
+    return pick;
+  }
+  return name;
+};
+
+const hasDynamicAssetPaths = (rawCode: string): boolean =>
+  /(?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*(?:`[^`]*\$\{|[^,)\n]*\+)/.test(
+    rawCode,
+  );
+
+const mentionsAssetEntry = (code: string, relFromPublic: string, absPath: string): boolean => {
+  if (mentionsPath(code, relFromPublic)) return true;
+  if (existsSync(absPath) && statSync(absPath).isDirectory()) {
+    return new RegExp(
+      `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(relFromPublic)}(?:/[^"'\\\`\\s)]*)?(?![A-Za-z0-9._-])`,
+    ).test(code);
+  }
+  return false;
+};
+
+const collectUsedAudioNames = (film: string): Set<string> => {
+  const pkgPath = join(film, "package.json");
+  const pkg = existsSync(pkgPath) ? parseJsonSafe(readFileSync(pkgPath, "utf8")) : {};
+  const timelineRel =
+    typeof pkg?.["live-studio"]?.soundTimeline === "string" &&
+    pkg["live-studio"].soundTimeline.trim()
+      ? pkg["live-studio"].soundTimeline.trim()
+      : "src/timeline/audio.json";
+  const audioFile = resolve(film, timelineRel);
+  const relFromFilm = relative(film, audioFile);
+  const usedAudioNames = new Set<string>();
+  if (!relFromFilm || relFromFilm.startsWith("..") || !existsSync(audioFile)) {
+    return usedAudioNames;
+  }
+  const choicesFile = ["choices.json", "sound_choices.json"]
+    .map((f) => join(film, f))
+    .find(existsSync);
+  const choices = choicesFile ? parseJsonSafe(readFileSync(choicesFile, "utf8")) : {};
+  const audio = parseJsonSafe(readFileSync(audioFile, "utf8"));
+  const narrationName = typeof audio?.narration === "string" ? audio.narration : "narration";
+  for (const entry of [
+    ...(Array.isArray(audio?.beds) ? audio.beds : []),
+    ...(Array.isArray(audio?.sfx) ? audio.sfx : []),
+  ]) {
+    if (!entry || typeof entry !== "object") continue;
+    const rawName = typeof entry.name === "string" ? entry.name.trim() : "";
+    const choice = rawName ? (choices?.[rawName] ?? choices?.sound?.[rawName]) : undefined;
+    const picked = pickClipChoice(entry, choice);
+    const id = picked ?? rawName;
+    if (picked !== null && id && id !== narrationName) usedAudioNames.add(id);
+  }
+  return usedAudioNames;
+};
+
+export function collectUsedCredits(
+  film: string,
+  opts: { used?: boolean; localVault?: string } = {},
+) {
+  const localVault = opts.localVault ?? LOCAL;
+  const used = Boolean(opts.used);
+  const assetEntries = liveLedgerEntries(film, join(film, "assets/public"), "assets");
+  const soundEntries = liveLedgerEntries(film, join(film, "sound"), "sound");
+  const knownSoundIds = new Set(
+    soundEntries.flatMap((r) => {
+      const name = basename(r.file);
+      return [name, name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "")];
+    }),
+  );
+  const usedAudioNames = collectUsedAudioNames(film);
+  const vaultEntries: any[] = [];
+  if (usedAudioNames.size) {
+    for (const [sub, prefix] of [
+      ["sound/SOURCES.json", "vault/sound/"],
+      ["mc-sound/SOURCES.json", "vault/mc-sound/"],
+    ] as const) {
+      const vaultSoundFile = join(localVault, sub);
+      if (!existsSync(vaultSoundFile)) continue;
+      const vaultSources = parseJsonSafe(readFileSync(vaultSoundFile, "utf8")) as Record<string, any>;
+      for (const id of usedAudioNames) {
+        if (knownSoundIds.has(id) || !(id in vaultSources)) continue;
+        knownSoundIds.add(id);
+        vaultEntries.push({
+          file: `${prefix}${id}`,
+          ...vaultSources[id],
+        });
+      }
+    }
+  }
+  const all = [...assetEntries, ...soundEntries, ...vaultEntries];
+  const rawCode = used ? sourceText(join(film, "src")) : "";
+  const warnings =
+    used && hasDynamicAssetPaths(rawCode)
+      ? ["src/ constructs some asset paths dynamically; check dynamic loads manually"]
+      : [];
+  const code =
+    used && /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
+      ? `${rawCode}\n${Object.values(DANCE_OUTRO_CLIPS)
+          .map((c) => c.url)
+          .join("\n")}`
+      : rawCode;
+  const rows = used
+    ? all.filter((r) => {
+        if (r.file.startsWith("assets/public/")) {
+          const relFromPublic = r.file.slice("assets/public/".length);
+          return mentionsAssetEntry(code, relFromPublic, join(film, r.file));
+        }
+        if (r.file.startsWith("vault/sound/")) {
+          return usedAudioNames.has(r.file.slice("vault/sound/".length));
+        }
+        if (r.file.startsWith("vault/mc-sound/")) {
+          return usedAudioNames.has(r.file.slice("vault/mc-sound/".length));
+        }
+        const name = basename(r.file);
+        const stem = name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
+        return usedAudioNames.has(name) || usedAudioNames.has(stem) || mentionsPath(code, r.file);
+      })
+    : all;
+  const must = rows.filter((r) => ATTRIBUTION.test(r.license ?? ""));
+  const rest = rows.filter((r) => !must.includes(r));
+  return { rows, must, rest, warnings, allCount: all.length };
+}
+
+export type UnusedFilmAsset = {
+  file: string;
+  ledgerPath: string;
+  key: string;
+  title?: string;
+};
+
+export function findUnusedFilmAssets(film: string): {
+  unused: UnusedFilmAsset[];
+  warnings: string[];
+} {
+  const rawCode = sourceText(join(film, "src"));
+  const choicesText = ["choices.json", "sound_choices.json"]
+    .map((f) => join(film, f))
+    .filter(existsSync)
+    .map((p) => readFileSync(p, "utf8"))
+    .join("\n");
+  const warnings = hasDynamicAssetPaths(rawCode)
+    ? ["src/ constructs some asset paths dynamically; verify before pruning"]
+    : [];
+  const code = /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
+    ? `${rawCode}\n${choicesText}\n${Object.values(DANCE_OUTRO_CLIPS)
+        .map((c) => c.url)
+        .join("\n")}`
+    : `${rawCode}\n${choicesText}`;
+  const usedAudioNames = collectUsedAudioNames(film);
+  const unused: UnusedFilmAsset[] = [];
+  for (const [rootDir, kind] of [
+    [join(film, "assets/public"), "assets"],
+    [join(film, "sound"), "sound"],
+  ] as const) {
+    for (const ledgerPath of ledgersInDir(rootDir)) {
+      const dir = dirname(ledgerPath);
+      const ledger = parseJsonSafe(readFileSync(ledgerPath, "utf8")) as Record<string, any>;
+      for (const [key] of Object.entries(ledger)) {
+        const abs = join(dir, key);
+        const relFile = relative(film, abs).replaceAll("\\", "/");
+        if (kind === "assets") {
+          if (!existsSync(abs)) continue;
+          const relFromPublic = relFile.replace(/^assets\/public\//, "");
+          if (mentionsAssetEntry(code, relFromPublic, abs)) continue;
+        } else {
+          const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
+          if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
+            continue;
+          }
+        }
+        unused.push({
+          file: relFile,
+          ledgerPath,
+          key,
+          title: typeof ledger[key]?.title === "string" ? ledger[key].title : undefined,
+        });
+      }
+    }
+  }
+  return { unused, warnings };
+}
+
+function findExistingFilmAsset(
+  film: string,
+  source: Source,
+  id: string,
+  inplace: boolean,
+  customDir?: string,
+  customAs?: string,
+) {
+  const entries = liveLedgerEntries(film, join(film, "assets/public"), "assets");
+  const matchesEntry = (e: any): boolean => {
+    const url = typeof e.url === "string" ? e.url : "";
+    if (source === "polyhaven") return url === `https://polyhaven.com/a/${id}`;
+    if (source === "ambientcg") return url.includes(`id=${id}`) || url.endsWith(`/${id}`);
+    if (source === "fab") return url === `${FAB}/listings/${id}`;
+    if (source === "sketchfab") return url.endsWith(`/${id}`) || url.includes(id);
+    if (source === "mixamo") {
+      return e.id === id && Boolean(e.inplace) === inplace;
+    }
+    return false;
+  };
+  const hit = entries.find((e) => matchesEntry(e) && existsSync(join(film, e.file)));
+  if (hit) return { file: String(hit.file), title: hit.title };
+  if (customAs) {
+    const baseFolder = customDir ?? (source === "mixamo" ? "motion/mixamo" : DIRS.model);
+    for (const candidate of [
+      join(film, "assets/public", baseFolder, customAs),
+      join(film, "assets/public", baseFolder, `${customAs}.glb`),
+      join(film, "assets/public", baseFolder, `${customAs}.fbx`),
+    ]) {
+      if (existsSync(candidate)) {
+        return { file: relative(film, candidate).replaceAll("\\", "/") };
+      }
+    }
+  }
+  return undefined;
+}
+
+export async function packArmChannelsToPng(
+  sources: { ao?: string; rough?: string; metal?: string },
+  maxDataSize: number,
+): Promise<{ png: Buffer; width: number; height: number }> {
+  const probeSrc = sources.ao ?? sources.rough ?? sources.metal!;
+  const probeMeta = await sharp(probeSrc).metadata();
+  const srcW = probeMeta.width ?? 1024;
+  const srcH = probeMeta.height ?? 1024;
+  const scale = Math.min(1, maxDataSize / srcW, maxDataSize / srcH);
+  const targetW = Math.max(1, Math.round(srcW * scale));
+  const targetH = Math.max(1, Math.round(srcH * scale));
+  const loadChan = async (src: string | undefined, fallback: number) => {
+    if (!src) return new Uint8Array(targetW * targetH).fill(fallback);
+    const { data } = await sharp(src)
+      .resize(targetW, targetH, { fit: "fill" })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return new Uint8Array(data.buffer, data.byteOffset, targetW * targetH);
+  };
+  const [ao, rough, metal] = await Promise.all([
+    loadChan(sources.ao, 255),
+    loadChan(sources.rough, 255),
+    loadChan(sources.metal, 0),
+  ]);
+  const rgb = new Uint8Array(targetW * targetH * 3);
+  for (let i = 0; i < targetW * targetH; i++) {
+    rgb[i * 3] = ao[i]!;
+    rgb[i * 3 + 1] = rough[i]!;
+    rgb[i * 3 + 2] = metal[i]!;
+  }
+  const png = await sharp(rgb, { raw: { width: targetW, height: targetH, channels: 3 } })
+    .png()
+    .toBuffer();
+  return { png, width: targetW, height: targetH };
+}
+
+export type GetAssetOptions = {
+  film: string;
+  res?: string;
+  as?: string;
+  dir?: string;
+  slim?: boolean;
+  allowShareAlike?: boolean;
+  inPlace?: boolean;
+  skipExisting?: boolean;
+  quiet?: boolean;
+};
+
+export async function getAsset(
+  targetId: string | undefined,
+  opts: GetAssetOptions,
+): Promise<GetReport & { skipped?: boolean }> {
+  const { source, id } = parseId(targetId);
+  const shelvedEntry = existsSync(EXTERNAL) ? readShelf()[targetId!] : undefined;
+  const shelved = shelvedEntry?.res;
+  const want = defaultRes(targetId!, opts.res, shelved);
+  if (!RESOLUTIONS.includes(want)) usageFail(`--res takes ${RESOLUTIONS.join(", ")}, got ${want}`);
+  if ((source === "sketchfab" || source === "mixamo") && opts.res)
+    usageFail(`--res is not for ${source}: it offers one file`);
+  if (source !== "mixamo" && opts.inPlace) usageFail("--in-place is for Mixamo clips only");
+  if (opts.slim && (source === "ambientcg" || source === "mixamo"))
+    usageFail(`--slim is for models, and ${source} has none`);
+  let ignoreMixamoAs = false;
+  if (source === "mixamo" && opts.as) {
+    ignoreMixamoAs = true;
+    if (!opts.quiet) {
+      console.error(
+        `--as "${opts.as}" ignored for Mixamo: the file name carries the clip id and its version`,
+      );
+    }
+  }
+  const { film } = opts;
+  const existing = opts.skipExisting
+    ? findExistingFilmAsset(
+        film,
+        source,
+        id,
+        Boolean(opts.inPlace),
+        opts.dir,
+        ignoreMixamoAs ? undefined : opts.as,
+      )
+    : undefined;
+  if (existing) {
+    return {
+      id: targetId!,
+      type: "model",
+      license: "",
+      skipped: true,
+      downloaded: false,
+      files: [existing.file],
+      loadPath: existing.file.replace(/^assets\/public\//, ""),
+      notes: ["already in film (--skip-existing)"],
+      next: "",
+    };
+  }
+  const pathOpts = { dir: opts.dir, as: opts.as, allowShareAlike: opts.allowShareAlike };
+  const {
+    fromShelf,
+    prefetched,
+    ...report
+  }: GetReport & { fromShelf?: boolean; prefetched?: unknown } =
+    source === "polyhaven"
+      ? await getPolyHaven(
+          id,
+          film,
+          want,
+          defaultRes(targetId!, opts.res, shelved, "hdri"),
+          shelvedEntry,
+          pathOpts,
+        )
+      : source === "ambientcg"
+        ? await getAmbientCg(id, film, want, shelvedEntry, pathOpts)
+        : source === "fab"
+          ? await getFab(id, film, want, shelvedEntry, pathOpts)
+          : source === "mixamo"
+            ? await getMixamo(id, film, Boolean(opts.inPlace), ignoreMixamoAs, pathOpts)
+            : await getSketchfab(id, film, shelvedEntry, pathOpts);
+  const shareAlike = SHARE_ALIKE.test(report.license);
+  const main = join(film, "assets/public", report.loadPath);
+  const ledger = report.type === "model" ? ledgerEntryOf(film, report.loadPath) : undefined;
+  const used = report.type === "model" ? await extensionsUsed(main) : [];
+  if (opts.slim && report.type !== "model")
+    report.notes.push(`--slim is for models: this ${report.type} is left as it came`);
+  else if (opts.slim) {
+    const assetFolder = ledger ? join(ledger.dir, ledger.key) : dirname(main);
+    const ueImages: string[] = [];
+    if (main.endsWith("_nonUE.gltf")) {
+      const ueSibling = join(assetFolder, basename(main).replace(/_nonUE\.gltf$/, ".gltf"));
+      if (resolve(ueSibling) !== resolve(main) && existsSync(ueSibling)) {
+        const rootPrefix = `${resolve(assetFolder)}${sep}`;
+        ueImages.push(...gltfImagePaths(ueSibling).filter((p) => p.startsWith(rootPrefix)));
+        rmSync(ueSibling, { force: true });
+      }
+    }
+    const slim = await slimModel(main, main.endsWith(".gltf") ? assetFolder : dirname(main));
+    if (ueImages.length) {
+      const kept = new Set(
+        readdirSync(assetFolder, { recursive: true, encoding: "utf8" })
+          .filter((f) => f.endsWith(".gltf"))
+          .flatMap((f) => gltfImagePaths(join(assetFolder, f))),
+      );
+      for (const img of ueImages) if (!kept.has(img)) rmSync(img, { force: true });
+    }
+    if (main.endsWith(".gltf") && existsSync(assetFolder)) {
+      const finalCount = readdirSync(assetFolder, {
+        recursive: true,
+        withFileTypes: true,
+      }).filter((entry) => entry.isFile()).length;
+      report.files = report.files.map((entry) =>
+        entry.replace(/ \(\d+ files\)$/, ` (${finalCount} files)`),
+      );
+    }
+    if (ledger) {
+      dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
+      noteLedgerChange(ledger.dir, ledger.key, slimChange(slim.facesAfter));
+    }
+    report.notes.push(
+      `slimmed: ${slim.facesBefore} to ${slim.facesAfter} triangles${main.endsWith(".glb") ? `, ${(slim.bytesBefore / 1e6).toFixed(1)} to ${(slim.bytesAfter / 1e6).toFixed(1)} MB` : ""}; the shelf keeps the original`,
+    );
+  } else if (ledger && !used.includes("EXT_meshopt_compression"))
+    dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
+  if (used.includes(UNLIT)) report.notes.push(UNLIT_NOTE);
+  const got = report.res ?? want;
+  const restoreItem = () =>
+    remember(listItem(report.id, source === "sketchfab" ? undefined : got, report.license));
+  if (source !== "mixamo" && !existsSync(EXTERNAL)) restoreItem();
+  else if (!fromShelf && source !== "mixamo" && source !== "fab" && !belowShelf(report.id, got))
+    await stockShelfItem(source, id, got, shareAlike, prefetched)
+      .then(saveShelfEntry)
+      .catch((e: Error) => {
+        if (!opts.quiet) {
+          console.error(
+            `got it, but not catalogued on the shelf: ${e.message || e.name || "unknown error"}`,
+          );
+        }
+        restoreItem();
+      });
+  return report;
+}
+
 const [command, ...rest] = words;
 const target = command === "search" ? rest.join(" ") : rest[0];
 const filmDir = () => needFilm(resolve(values.film ?? process.cwd()), { warnProtected: false });
@@ -1709,21 +2382,38 @@ const resolveAssetFile = (file: string) => {
 };
 
 let failure: string | undefined;
+let failureCode = 1;
 let keepBrowser = false;
+if (import.meta.main) {
 try {
   if (values.type !== undefined && values.kind !== undefined)
-    fail("pass --type or --kind, not both");
+    usageFail("pass --type or --kind, not both");
   const requestedType = values.type ?? values.kind;
-  if (command === "credits" && rest.length) fail(`credits takes no words, got ${rest.join(" ")}`);
+  if (command === "credits" && rest.length) usageFail(`credits takes no words, got ${rest.join(" ")}`);
+  if ((command === "unused" || command === "prune") && rest.length)
+    usageFail(`${command} takes no words, got ${rest.join(" ")}`);
   if (command === "stock" && rest.length > 1)
-    fail(`stock takes one list file, got ${rest.join(" ")}`);
+    usageFail(`stock takes one list file, got ${rest.join(" ")}`);
   if ((command === "info" || command === "get") && rest.length > 1)
-    fail(`${command} takes one id, got ${rest.join(" ")}`);
+    usageFail(`${command} takes one id, got ${rest.join(" ")}`);
   if (command === "search") {
-    if (!target) fail(`search what? bun run real-asset search "oil barrel" --type model`);
-    const { source, type } = resolveSearchOptions({ source: values.source, type: requestedType });
+    if (!target) usageFail(`search what? bun run real-asset search "oil barrel" --type model`);
+    let resolvedSearch: ReturnType<typeof resolveSearchOptions>;
+    try {
+      resolvedSearch = resolveSearchOptions({ source: values.source, type: requestedType });
+    } catch (err) {
+      usageFail(err instanceof Error ? err.message : String(err));
+    }
+    const { source, type } = resolvedSearch!;
+    const limitRaw = values.n ?? values.limit;
     const n =
-      values.n === undefined ? 8 : numberArg("-n", values.n, { min: 1, max: 24, int: true });
+      limitRaw === undefined
+        ? 8
+        : usageNumberArg(values.n !== undefined ? "-n" : "--limit", limitRaw, {
+            min: 1,
+            max: 100,
+            int: true,
+          });
     if (source === "sketchfab" && !hasSketchfabToken()) fail(MISSING_TOKEN);
     const withSketchfab = (source === "all" || source === "sketchfab") && type === "model";
     const withFab = (source === "all" || source === "fab") && type !== "hdri";
@@ -2001,109 +2691,105 @@ try {
     }
     if (!json && gettable) console.log(`next: bun run real-asset get ${target}${nextFlags}`);
   } else if (command === "get") {
-    const { source, id } = parseId(target);
-    const shelvedEntry = existsSync(EXTERNAL) ? readShelf()[target!] : undefined;
-    const shelved = shelvedEntry?.res;
-    const want = defaultRes(target!, values.res, shelved);
-    if (!RESOLUTIONS.includes(want)) fail(`--res takes ${RESOLUTIONS.join(", ")}, got ${want}`);
-    if ((source === "sketchfab" || source === "mixamo") && values.res)
-      fail(`--res is not for ${source}: it offers one file`);
-    if (source !== "mixamo" && values["in-place"]) fail("--in-place is for Mixamo clips only");
-    if (values.slim && (source === "ambientcg" || source === "mixamo"))
-      fail(`--slim is for models, and ${source} has none`);
-    if (source === "mixamo" && values.as)
-      fail("--as is not for Mixamo: the file name carries the clip id and its version");
     const film = filmDir();
-    const {
-      fromShelf,
-      prefetched,
-      ...report
-    }: GetReport & { fromShelf?: boolean; prefetched?: unknown } =
-      source === "polyhaven"
-        ? await getPolyHaven(
-            id,
-            film,
-            want,
-            defaultRes(target!, values.res, shelved, "hdri"),
-            shelvedEntry,
-          )
-        : source === "ambientcg"
-          ? await getAmbientCg(id, film, want, shelvedEntry)
-          : source === "fab"
-            ? await getFab(id, film, want, shelvedEntry)
-            : source === "mixamo"
-              ? await getMixamo(id, film, Boolean(values["in-place"]))
-              : await getSketchfab(id, film, shelvedEntry);
-    const shareAlike = SHARE_ALIKE.test(report.license);
-    const main = join(film, "assets/public", report.loadPath);
-    const ledger = report.type === "model" ? ledgerEntryOf(film, report.loadPath) : undefined;
-    const used = report.type === "model" ? await extensionsUsed(main) : [];
-    if (values.slim && report.type !== "model")
-      report.notes.push(`--slim is for models: this ${report.type} is left as it came`);
-    else if (values.slim) {
-      const assetFolder = ledger ? join(ledger.dir, ledger.key) : dirname(main);
-      const ueImages: string[] = [];
-      if (main.endsWith("_nonUE.gltf")) {
-        const ueSibling = join(assetFolder, basename(main).replace(/_nonUE\.gltf$/, ".gltf"));
-        if (resolve(ueSibling) !== resolve(main) && existsSync(ueSibling)) {
-          const rootPrefix = `${resolve(assetFolder)}${sep}`;
-          ueImages.push(...gltfImagePaths(ueSibling).filter((p) => p.startsWith(rootPrefix)));
-          rmSync(ueSibling, { force: true });
+    const result = await getAsset(target, {
+      film,
+      res: values.res,
+      as: values.as,
+      dir: values.dir,
+      slim: values.slim,
+      allowShareAlike: values["allow-share-alike"],
+      inPlace: values["in-place"],
+      skipExisting: values["skip-existing"],
+      quiet: false,
+    });
+    if (result.skipped) {
+      if (json) console.log(JSON.stringify(result, null, 2));
+      else console.log(`already in film, skipped: ${result.files[0]}`);
+    } else if (json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      for (const f of result.files)
+        console.log(`${result.downloaded ? "wrote" : "already on disk:"} ${f}`);
+      for (const note of result.notes) console.log(note);
+      console.log(`next: ${result.next}`);
+    }
+  } else if (command === "pack") {
+    const sub = rest[0];
+    if (sub === "list") {
+      if (rest.length > 1) usageFail(`pack list takes no extra arguments, got ${rest.slice(1).join(" ")}`);
+      const listing = listPacks();
+      if (json) {
+        console.log(JSON.stringify(listing, null, 2));
+      } else {
+        console.log(`packs (${listing.packsRoot}${listing.usingFallback ? " [fallback]" : ""}):`);
+        for (const p of listing.packs) {
+          const total = p.counts.assets + p.counts.cast + p.counts.local;
+          const inc = p.includes.length ? ` includes=[${p.includes.join(", ")}]` : "";
+          const status = p.shelfReady.ready
+            ? "ready"
+            : `assets ${p.shelfReady.assetsReady}/${p.shelfReady.assetsTotal}, cast ${p.shelfReady.castReady}/${p.shelfReady.castTotal}, local ${p.shelfReady.localReady}/${p.shelfReady.localTotal}`;
+          console.log(
+            `  ${p.name.padEnd(20)} ${String(total).padStart(2)} items (${p.counts.assets} api, ${p.counts.cast} cast, ${p.counts.local} local) | ${status}${inc}`,
+          );
         }
       }
-      const slim = await slimModel(main, main.endsWith(".gltf") ? assetFolder : dirname(main));
-      if (ueImages.length) {
-        const kept = new Set(
-          readdirSync(assetFolder, { recursive: true, encoding: "utf8" })
-            .filter((f) => f.endsWith(".gltf"))
-            .flatMap((f) => gltfImagePaths(join(assetFolder, f))),
-        );
-        for (const img of ueImages) if (!kept.has(img)) rmSync(img, { force: true });
-      }
-      if (main.endsWith(".gltf") && existsSync(assetFolder)) {
-        const finalCount = readdirSync(assetFolder, {
-          recursive: true,
-          withFileTypes: true,
-        }).filter((entry) => entry.isFile()).length;
-        report.files = report.files.map((entry) =>
-          entry.replace(/ \(\d+ files\)$/, ` (${finalCount} files)`),
+    } else if (sub === "export") {
+      const packName = rest[1];
+      if (!packName || rest.length > 2) usageFail("pack export takes <pack> --from <filmDir>");
+      const fromArg = values.from;
+      if (!fromArg) usageFail("pack export requires --from <filmDir>");
+      const report = exportPack(packName, fromArg);
+      if (json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(
+          `exported ${report.pack} from ${report.from} -> ${report.packsRoot} (${report.exported.length} files${report.skippedOptional.length ? `, ${report.skippedOptional.length} optional skipped` : ""})`,
         );
       }
-      if (ledger) {
-        dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
-        noteLedgerChange(ledger.dir, ledger.key, slimChange(slim.facesAfter));
-      }
-      report.notes.push(
-        `slimmed: ${slim.facesBefore} to ${slim.facesAfter} triangles${main.endsWith(".glb") ? `, ${(slim.bytesBefore / 1e6).toFixed(1)} to ${(slim.bytesAfter / 1e6).toFixed(1)} MB` : ""}; the shelf keeps the original`,
+    } else if (sub === "install") {
+      const packName = rest[1];
+      if (!packName || rest.length > 2) usageFail("pack install takes <pack> [--film <dir>] [--skip-fab]");
+      const getAssetForPack: GetAssetFn = async (id, opts) =>
+        getAsset(id, { ...opts, quiet: true });
+      const report = await installPack(
+        packName,
+        { film: values.film, skipFab: Boolean(values["skip-fab"]) },
+        { getAsset: getAssetForPack },
       );
-    } else if (ledger && !used.includes("EXT_meshopt_compression"))
-      dropLedgerChange(ledger.dir, ledger.key, SLIMMED);
-    if (used.includes(UNLIT)) report.notes.push(UNLIT_NOTE);
-    const got = report.res ?? want;
-    const restoreItem = () =>
-      remember(listItem(report.id, source === "sketchfab" ? undefined : got, report.license));
-    if (source !== "mixamo" && !existsSync(EXTERNAL)) restoreItem();
-    else if (!fromShelf && source !== "mixamo" && source !== "fab" && !belowShelf(report.id, got))
-      await stockShelfItem(source, id, got, shareAlike, prefetched)
-        .then(saveShelfEntry)
-        .catch((e: Error) => {
-          console.error(`got it, but not catalogued on the shelf: ${e.message}`);
-          restoreItem();
-        });
-    if (json) console.log(JSON.stringify(report, null, 2));
-    else {
-      for (const f of report.files)
-        console.log(`${report.downloaded ? "wrote" : "already on disk:"} ${f}`);
-      for (const note of report.notes) console.log(note);
-      console.log(`next: ${report.next}`);
+      if (json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(
+          `installed ${report.pack} -> ${report.film}/assets/public (${report.installedAssets.length} api, ${report.installedCast.length} cast, ${report.installedLocal.length} local; ${report.verifiedFiles} required verified${report.skipped.length ? `, ${report.skipped.length} skipped` : ""})`,
+        );
+        for (const s of report.skipped) {
+          console.log(`  skipped ${s.item}: ${s.reason}`);
+        }
+        console.log("next: bun run real-asset credits --used");
+      }
+    } else {
+      usageFail("pack takes list, export <pack> --from <filmDir>, or install <pack> [--film <dir>] [--skip-fab]");
     }
   } else if (command === "stock") {
-    if (!target) fail("stock what? bun run real-asset stock <list.json>");
+    if (!target) usageFail("stock what? bun run real-asset stock <list.json>");
     const items = stockItems(target);
-    if (items.some((i) => "url" in i || !i.id.startsWith("mixamo:")) && !existsSync(EXTERNAL))
-      fail(
-        `${EXTERNAL} is not there: mount it, or set vault.json "externalRoot" (or MC_VAULT_EXTERNAL) to a drive with room`,
-      );
+    if (items.some((i) => "url" in i || !i.id.startsWith("mixamo:")) && !existsSync(EXTERNAL)) {
+      const drive = /^([A-Za-z]:)/.exec(EXTERNAL);
+      if (drive && !existsSync(`${drive[1]}\\`) && !existsSync(`${drive[1]}/`)) {
+        fail(
+          `${EXTERNAL} is not available: drive ${drive[1]} does not exist. Set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a folder on a drive with room`,
+        );
+      }
+      try {
+        mkdirSync(EXTERNAL, { recursive: true });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        fail(
+          `could not create ${EXTERNAL} (${why}): set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a writable folder with room`,
+        );
+      }
+    }
     const noToken = hasSketchfabToken()
       ? []
       : items.filter((i) => "id" in i && i.id.startsWith("sketchfab:"));
@@ -2160,12 +2846,19 @@ try {
     const rawQuery = rest.join(" ").trim();
     const kind = requestedType;
     if (kind && !["model", "hdri", "texture", "motion"].includes(kind))
-      fail(`shelf --type takes model, hdri, texture or motion, got ${kind}`);
+      usageFail(`shelf --type takes model, hdri, texture or motion, got ${kind}`);
     const from = values.source;
     if (from && !(SHELF_SOURCES as readonly string[]).includes(from))
-      fail(`shelf --source takes ${SHELF_SOURCES.join(", ")}, got ${from}`);
+      usageFail(`shelf --source takes ${SHELF_SOURCES.join(", ")}, got ${from}`);
+    const limitRaw = values.n ?? values.limit;
     const most =
-      values.n === undefined ? 30 : numberArg("-n", values.n, { min: 1, max: 10000, int: true });
+      limitRaw === undefined
+        ? 30
+        : usageNumberArg(values.n !== undefined ? "-n" : "--limit", limitRaw, {
+            min: 1,
+            max: 10000,
+            int: true,
+          });
     const clips = clipEntries(
       readLedger(MIXAMO_DIR),
       readFacts(),
@@ -2238,63 +2931,10 @@ try {
     }
   } else if (command === "credits") {
     const film = filmDir();
-    const assetEntries = liveLedgerEntries(film, join(film, "assets/public"), "assets");
-    const soundEntries = liveLedgerEntries(film, join(film, "sound"), "sound");
-    const knownSoundIds = new Set(
-      soundEntries.flatMap((r) => {
-        const name = basename(r.file);
-        return [name, name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "")];
-      }),
-    );
-    const vaultSoundFile = join(LOCAL, "sound/SOURCES.json");
-    const audioFile = join(film, "src/timeline/audio.json");
-    const usedAudioNames = new Set<string>();
-    if (existsSync(audioFile)) {
-      const audio = JSON.parse(readFileSync(audioFile, "utf8"));
-      const narrationName = typeof audio?.narration === "string" ? audio.narration : "narration";
-      for (const entry of [
-        ...(Array.isArray(audio?.beds) ? audio.beds : []),
-        ...(Array.isArray(audio?.sfx) ? audio.sfx : []),
-      ]) {
-        if (!entry || entry.dialogue) continue;
-        const id = typeof entry.name === "string" ? entry.name.trim() : "";
-        if (id && id !== narrationName) usedAudioNames.add(id);
-      }
-    }
-    const vaultEntries: any[] = [];
-    if (usedAudioNames.size && existsSync(vaultSoundFile)) {
-      const vaultSources = JSON.parse(readFileSync(vaultSoundFile, "utf8")) as Record<string, any>;
-      for (const id of usedAudioNames) {
-        if (knownSoundIds.has(id) || !(id in vaultSources)) continue;
-        vaultEntries.push({
-          file: `vault/sound/${id}`,
-          ...vaultSources[id],
-        });
-      }
-    }
-    const all = [...assetEntries, ...soundEntries, ...vaultEntries];
-    const rawCode = values.used ? sourceText(join(film, "src")) : "";
-    const code =
-      values.used && /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
-        ? `${rawCode}\n${Object.values(DANCE_OUTRO_CLIPS)
-            .map((c) => c.url)
-            .join("\n")}`
-        : rawCode;
-    const rows = values.used
-      ? all.filter((r) => {
-          if (r.file.startsWith("assets/public/")) {
-            return mentionsPath(code, r.file.slice("assets/public/".length));
-          }
-          if (r.file.startsWith("vault/sound/")) {
-            return usedAudioNames.has(r.file.slice("vault/sound/".length));
-          }
-          const name = basename(r.file);
-          const stem = name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
-          return usedAudioNames.has(name) || usedAudioNames.has(stem) || mentionsPath(code, r.file);
-        })
-      : all;
-    const must = rows.filter((r) => ATTRIBUTION.test(r.license ?? ""));
-    const rest = rows.filter((r) => !must.includes(r));
+    const { rows, must, rest: restRows, warnings, allCount } = collectUsedCredits(film, {
+      used: Boolean(values.used),
+    });
+    for (const w of warnings) console.error(`warn: ${w}`);
     if (json)
       console.log(
         JSON.stringify(
@@ -2305,7 +2945,7 @@ try {
       );
     else if (!rows.length)
       console.log(
-        all.length
+        allCount
           ? "src/ names none of the assets in SOURCES.json"
           : "no SOURCES.json under assets/public or sound/ yet",
       );
@@ -2315,14 +2955,50 @@ try {
           `must be credited in the video description (${must.length}, the licence demands attribution):`,
         );
       for (const line of new Set(must.map(creditLine))) console.log(line);
-      if (rest.length)
+      if (restRows.length)
         console.log(
-          `no attribution clause recorded (${rest.length}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):`,
+          `no attribution clause recorded (${restRows.length}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):`,
         );
-      for (const line of new Set(rest.map(creditLine))) console.log(line);
+      for (const line of new Set(restRows.map(creditLine))) console.log(line);
+    }
+  } else if (command === "unused" || command === "prune") {
+    const film = filmDir();
+    const dryRun = command === "unused" || Boolean(values["dry-run"] || values.dry);
+    const { unused, warnings } = findUnusedFilmAssets(film);
+    for (const w of warnings) console.error(`warn: ${w}`);
+    const removed: string[] = [];
+    if (!dryRun && unused.length) {
+      const byLedger = new Map<string, string[]>();
+      for (const item of unused) {
+        rmSync(join(film, item.file), { recursive: true, force: true });
+        removed.push(item.file);
+        const keys = byLedger.get(item.ledgerPath) ?? [];
+        keys.push(item.key);
+        byLedger.set(item.ledgerPath, keys);
+      }
+      for (const [ledgerPath, keys] of byLedger) {
+        const ledger = parseJsonSafe(readFileSync(ledgerPath, "utf8")) as Record<string, any>;
+        for (const k of keys) delete ledger[k];
+        writeAtomic(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+      }
+    }
+    const report = {
+      dryRun,
+      unused: unused.map((u) => ({ file: u.file, title: u.title })),
+      removed,
+      warnings,
+    };
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else if (!unused.length) console.log("no unused ledger assets found");
+    else if (dryRun) {
+      console.log(`unused assets (${unused.length}; pass prune without --dry-run to delete):`);
+      for (const u of unused) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""}`);
+    } else {
+      console.log(`pruned ${removed.length} unused assets:`);
+      for (const f of removed) console.log(`  ${f}`);
     }
   } else if (command === "facts") {
-    if (rest.length) fail(`facts takes no words, got ${rest.join(" ")}`);
+    if (rest.length) usageFail(`facts takes no words, got ${rest.join(" ")}`);
     const facts = readFacts();
     const todo = Object.keys(readLedger(MIXAMO_DIR)).filter((f) => values.again || !facts[f]);
     const failed: string[] = [];
@@ -2369,7 +3045,7 @@ try {
         });
         const metaPath = metaRel ? join(SHELF, metaRel) : undefined;
         const meta =
-          metaPath && existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : undefined;
+          metaPath && existsSync(metaPath) ? parseJsonSafe(readFileSync(metaPath, "utf8")) : undefined;
         const { kind, size } = fabBackfillMeta(e.files, meta);
         let changed = false;
         if (size && (values.again || !e.size || e.size !== size)) {
@@ -2402,7 +3078,7 @@ try {
     if (failed.length) process.exitCode = 1;
   } else if (command === "sun") {
     if (!target || rest.length > 1)
-      fail(
+      usageFail(
         "sun takes one .hdr file or shelf id: bun run real-asset sun assets/public/hdri/<file>.hdr",
       );
     const isShelfId = SHELF_ID.test(target);
@@ -2425,21 +3101,21 @@ try {
     );
   } else if (command === "parts") {
     if (!target || rest.length > 1)
-      fail(
+      usageFail(
         "parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb",
       );
     const path = resolveAssetFile(target);
     if (!existsSync(path)) fail(`no ${path}`);
     if (!/\.(glb|gltf|fbx)$/i.test(path))
-      fail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
+      usageFail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
     const model = await modelParts(path);
     console.log(
       json ? JSON.stringify(model, null, 2) : partsText(model, values.all ? Infinity : 80),
     );
   } else if (command === "check") {
     if (!target || rest.length > 1)
-      fail(
-        "check takes one .glb, .gltf or .fbx file (or shelved model id): bun run real-asset check assets/public/models/<dir>/<file>.glb",
+      usageFail(
+        "check takes one .glb, .gltf, .fbx file, surface folder (or shelved model id): bun run real-asset check assets/public/models/<dir>/<file>.glb",
       );
     const isShelfId = SHELF_ID.test(target);
     const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
@@ -2458,28 +3134,618 @@ try {
       path = resolveAssetFile(target!);
     }
     if (!existsSync(path)) fail(`no ${path}`);
-    if (!/\.(glb|gltf|fbx)$/i.test(path))
-      fail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
-    const report = await checkModel(path, {
-      render: !values["no-render"],
-      out: values.out,
-      label: shelved?.name,
-    });
+    const isSurfaceDir =
+      statSync(path).isDirectory() || basename(path).toLowerCase() === "surface.json";
+    if (!isSurfaceDir && !/\.(glb|gltf|fbx)$/i.test(path))
+      usageFail(`${basename(path)} is not a .glb, .gltf, .fbx file or surface texture folder`);
+    const report = isSurfaceDir
+      ? await inspectSurfaceDir(statSync(path).isDirectory() ? path : dirname(path))
+      : await checkModel(path, {
+          render: !values["no-render"],
+          out: values.out,
+          label: shelved?.name,
+        });
     console.log(json ? JSON.stringify(report, null, 2) : checkText(report));
     if (!report.ok) process.exitCode = 1;
+  } else if (command === "pack-surface" || (command === "compress" && target && existsSync(resolveAssetFile(target)) && (statSync(resolveAssetFile(target)).isDirectory() || basename(resolveAssetFile(target)).toLowerCase() === "surface.json"))) {
+    const isCompressSurface = command === "compress";
+    if (!target || rest.length > (isCompressSurface ? 2 : 1)) {
+      usageFail(
+        isCompressSurface
+          ? "compress takes <input.glb|surface-dir> [output]: bun run real-asset compress assets/public/textures/brick --ktx2"
+          : "pack-surface takes one texture folder: bun run real-asset pack-surface assets/public/textures/<dir> [--ktx2]",
+      );
+    }
+    const resolvedTarget = resolveAssetFile(target);
+    const srcDir = statSync(resolvedTarget).isDirectory() ? resolvedTarget : dirname(resolvedTarget);
+    const outDir = isCompressSurface && rest[1] ? resolveAssetFile(rest[1]) : srcDir;
+    if (!existsSync(srcDir) || !statSync(srcDir).isDirectory()) fail(`no texture folder ${srcDir}`);
+    const useKtx2 = Boolean(values.ktx2);
+    const maxSize =
+      values["max-size"] === undefined
+        ? 2048
+        : usageNumberArg("--max-size", values["max-size"], { min: 16, max: 8192, int: true });
+    const maxDataSize =
+      values["max-data-size"] === undefined
+        ? 2048
+        : usageNumberArg("--max-data-size", values["max-data-size"], { min: 16, max: 8192, int: true });
+    const hasToktx = useKtx2 ? hasToktxBinary() : false;
+    if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
+      fail("--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed");
+    }
+
+    const entries = readdirSync(srcDir);
+    const findMap = (suffix: string, rawOnly = false) =>
+      entries.find((f) =>
+        new RegExp(
+          `^(.+)_${suffix}(?:_\\d+[kK])?\\.(?:jpe?g|png|webp${rawOnly ? "" : "|ktx2"})$`,
+          "i",
+        ).exec(f),
+      );
+    const colorAll = entries
+      .filter((f) => /_(?:Color|diff|col_?\d+|B|B-O)(?:_\d+[kK])?\.(?:jpe?g|png|webp|ktx2)$/i.test(f))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    const colorSrc = findMap("Color") ?? findMap("diff") ?? colorAll[0];
+    const norSrc = findMap("NormalGL") ?? findMap("nor_gl") ?? findMap("N");
+    const aoSrc = findMap("AmbientOcclusion", true) ?? findMap("ao", true);
+    const roughSrc = findMap("Roughness", true) ?? findMap("rough", true);
+    const metalSrc = findMap("Metalness", true);
+    const dispSrc = findMap("Displacement", true) ?? findMap("disp", true) ?? findMap("D", true);
+    const armExisting = entries.find((f) => /_(?:arm|orm)(?:_\d+[kK])?\.[^.]+$/i.test(f));
+    const opacitySrc = findMap("Opacity");
+    const emissiveSrc = findMap("Emission") ?? findMap("emit");
+    if (
+      !colorSrc &&
+      !norSrc &&
+      !aoSrc &&
+      !roughSrc &&
+      !metalSrc &&
+      !dispSrc &&
+      !armExisting &&
+      !opacitySrc &&
+      !emissiveSrc
+    ) {
+      fail(
+        `no surface texture maps found in ${srcDir} (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)`,
+      );
+    }
+    const stemMatch = (
+      colorSrc ??
+      norSrc ??
+      roughSrc ??
+      aoSrc ??
+      metalSrc ??
+      dispSrc ??
+      opacitySrc ??
+      emissiveSrc ??
+      ""
+    ).match(
+      /^(.+?)_(?:Color|diff|col_?\d+|B|B-O|NormalGL|nor_gl|N|AmbientOcclusion|ao|Roughness|rough|Metalness|Displacement|disp|D|Opacity|Emission|emit)(?:_\d+[kK])?\./i,
+    );
+    const stem = stemMatch?.[1] ?? basename(srcDir);
+    const surfacePath = join(srcDir, "surface.json");
+    const existingSurface = existsSync(surfacePath)
+      ? (parseJsonSafe(readFileSync(surfacePath, "utf8")) as { tile?: [number, number]; decal?: boolean })
+      : {};
+
+    mkdirSync(outDir, { recursive: true });
+    const scratch = useKtx2 ? mkdtempSync(join(tmpdir(), "ra-surf-ktx2-")) : "";
+    if (scratch) activeKtx2ScratchDirs.add(scratch);
+    const outFiles: string[] = [];
+    const replacedSources = new Set<string>();
+    let bytesBefore = 0;
+    let bytesAfter = 0;
+
+    const writeSurfaceMap = async (
+      rawBytes: Uint8Array | Buffer,
+      baseName: string,
+      srgb: boolean,
+      maxPx: number,
+      tag: string,
+    ): Promise<string> => {
+      const ext = useKtx2 ? "ktx2" : isCompressSurface ? "webp" : "jpg";
+      const destName = `${baseName}.${ext}`;
+      const tmpPath = partPath(join(outDir, destName));
+      try {
+        if (useKtx2) {
+          const { bytes } = await encodeImageToKtx2(rawBytes, {
+            maxPx,
+            srgb,
+            hasToktx,
+            scratchDir: scratch,
+            tag,
+          });
+          writeFileSync(tmpPath, bytes);
+        } else {
+          const pipe = isCompressSurface
+            ? sharp(rawBytes).resize(maxPx, maxPx, { fit: "inside", withoutEnlargement: true }).webp({ quality: 88 })
+            : sharp(rawBytes)
+                .resize(maxPx, maxPx, { fit: "inside", withoutEnlargement: true })
+                .removeAlpha()
+                .jpeg({ quality: 94 });
+          await pipe.toFile(tmpPath);
+        }
+        renameWithRetrySync(tmpPath, join(outDir, destName));
+        bytesAfter += statSync(join(outDir, destName)).size;
+      } catch (err) {
+        rmSync(tmpPath, { force: true });
+        throw err;
+      }
+      return destName;
+    };
+
+    try {
+      const colorList = colorAll.length > 0 ? colorAll : colorSrc ? [colorSrc] : [];
+      for (let ci = 0; ci < colorList.length; ci++) {
+        const srcName = colorList[ci]!;
+        const srcPath = join(srcDir, srcName);
+        bytesBefore += statSync(srcPath).size;
+        if (srcName.toLowerCase().endsWith(".ktx2")) {
+          if (srcDir !== outDir) copyFileSync(srcPath, join(outDir, srcName));
+          bytesAfter += statSync(srcPath).size;
+          outFiles.push(srcName);
+          continue;
+        }
+        const rawBytes = readFileSync(srcPath);
+        const colMatch = /_(col_?\d+)(?:_\d+[kK])?\./i.exec(srcName);
+        const targetBase = colMatch ? `${stem}_${colMatch[1]}` : `${stem}_diff`;
+        const destName = await writeSurfaceMap(rawBytes, targetBase, true, maxSize, `col_${ci}`);
+        if (destName !== srcName) replacedSources.add(srcName);
+        outFiles.push(destName);
+      }
+
+      if (norSrc) {
+        const srcPath = join(srcDir, norSrc);
+        bytesBefore += statSync(srcPath).size;
+        if (norSrc.toLowerCase().endsWith(".ktx2")) {
+          if (srcDir !== outDir) copyFileSync(srcPath, join(outDir, norSrc));
+          bytesAfter += statSync(srcPath).size;
+          outFiles.push(norSrc);
+        } else {
+          const destName = await writeSurfaceMap(readFileSync(srcPath), `${stem}_nor_gl`, false, maxDataSize, "nor");
+          if (destName !== norSrc) replacedSources.add(norSrc);
+          outFiles.push(destName);
+        }
+      }
+
+      if (aoSrc || roughSrc || metalSrc) {
+        for (const s of [aoSrc, roughSrc, metalSrc]) {
+          if (s) {
+            bytesBefore += statSync(join(srcDir, s)).size;
+            replacedSources.add(s);
+          }
+        }
+        const { png: armPng } = await packArmChannelsToPng(
+          {
+            ao: aoSrc ? join(srcDir, aoSrc) : undefined,
+            rough: roughSrc ? join(srcDir, roughSrc) : undefined,
+            metal: metalSrc ? join(srcDir, metalSrc) : undefined,
+          },
+          maxDataSize,
+        );
+        const destName = await writeSurfaceMap(armPng, `${stem}_arm`, false, maxDataSize, "arm");
+        outFiles.push(destName);
+      } else if (armExisting) {
+        const srcPath = join(srcDir, armExisting);
+        bytesBefore += statSync(srcPath).size;
+        if (armExisting.toLowerCase().endsWith(".ktx2") || (!useKtx2 && !isCompressSurface)) {
+          if (srcDir !== outDir) copyFileSync(srcPath, join(outDir, armExisting));
+          bytesAfter += statSync(srcPath).size;
+          outFiles.push(armExisting);
+        } else {
+          const destName = await writeSurfaceMap(readFileSync(srcPath), `${stem}_arm`, false, maxDataSize, "arm");
+          if (destName !== armExisting) replacedSources.add(armExisting);
+          outFiles.push(destName);
+        }
+      }
+
+      if (dispSrc) {
+        if (useKtx2) {
+          replacedSources.add(dispSrc);
+        } else {
+          const srcPath = join(srcDir, dispSrc);
+          bytesBefore += statSync(srcPath).size;
+          const destName = await writeSurfaceMap(readFileSync(srcPath), `${stem}_disp`, false, maxDataSize, "disp");
+          if (destName !== dispSrc) replacedSources.add(dispSrc);
+          outFiles.push(destName);
+        }
+      }
+
+      if (opacitySrc) {
+        const srcPath = join(srcDir, opacitySrc);
+        bytesBefore += statSync(srcPath).size;
+        if (useKtx2 && !opacitySrc.toLowerCase().endsWith(".ktx2")) {
+          const destName = await writeSurfaceMap(readFileSync(srcPath), `${stem}_Opacity`, false, maxSize, "opacity");
+          if (destName !== opacitySrc) replacedSources.add(opacitySrc);
+          outFiles.push(destName);
+        } else {
+          if (srcDir !== outDir) copyFileSync(srcPath, join(outDir, opacitySrc));
+          bytesAfter += statSync(srcPath).size;
+          outFiles.push(opacitySrc);
+        }
+      }
+
+      if (emissiveSrc) {
+        const srcPath = join(srcDir, emissiveSrc);
+        bytesBefore += statSync(srcPath).size;
+        if (useKtx2 && !emissiveSrc.toLowerCase().endsWith(".ktx2")) {
+          const destName = await writeSurfaceMap(readFileSync(srcPath), `${stem}_emit`, true, maxSize, "emit");
+          if (destName !== emissiveSrc) replacedSources.add(emissiveSrc);
+          outFiles.push(destName);
+        } else {
+          if (srcDir !== outDir) copyFileSync(srcPath, join(outDir, emissiveSrc));
+          bytesAfter += statSync(srcPath).size;
+          outFiles.push(emissiveSrc);
+        }
+      }
+    } finally {
+      if (scratch) {
+        activeKtx2ScratchDirs.delete(scratch);
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+
+    if (isCompressSurface && outDir === srcDir) {
+      for (const oldFile of replacedSources) {
+        if (!outFiles.includes(oldFile)) rmSync(join(outDir, oldFile), { force: true });
+      }
+    }
+
+    const surface = writeSurface(outDir, outFiles, existingSurface.tile, {
+      decal: Boolean(existingSurface.decal),
+    });
+    const report = {
+      dir: relative(process.cwd(), outDir).replaceAll("\\", "/") || ".",
+      files: outFiles,
+      ktx2: useKtx2,
+      bytesBefore,
+      bytesAfter,
+      surface,
+    };
+    console.log(
+      json
+        ? JSON.stringify(report, null, 2)
+        : `packed ${outFiles.join(", ")} -> ${report.dir}/surface.json${useKtx2 ? " (ktx2)" : ""}`,
+    );
+  } else if (command === "metalrough") {
+    if (!target || rest.length > 2)
+      usageFail(
+        "metalrough takes <input.glb> [output.glb]: bun run real-asset metalrough assets/public/models/prop.glb",
+      );
+    const input = resolveAssetFile(target);
+    if (!existsSync(input)) fail(`no ${input}`);
+    if (!input.toLowerCase().endsWith(".glb"))
+      usageFail(`${basename(input)} is not a .glb file`);
+    const output = rest[1] ? resolveAssetFile(rest[1]) : input;
+    if (!output.toLowerCase().endsWith(".glb"))
+      usageFail(`metalrough writes .glb output; got ${basename(output)}`);
+    let converted = false;
+    if (resolve(output) !== resolve(input)) {
+      mkdirSync(dirname(output), { recursive: true });
+      const stageOut = partPath(output, ".glb");
+      copyFileSync(input, stageOut);
+      try {
+        converted = await toMetalRough(stageOut);
+        renameWithRetrySync(stageOut, output);
+      } catch (err) {
+        rmSync(stageOut, { force: true });
+        throw err;
+      }
+    } else {
+      converted = await toMetalRough(input);
+    }
+    if (converted) {
+      try {
+        const film = needFilm(resolve(values.film ?? process.cwd()), { warnProtected: false });
+        const rel = relative(join(film, "assets/public"), output).replaceAll("\\", "/");
+        if (rel && !rel.startsWith("..")) {
+          const le = ledgerEntryOf(film, rel);
+          if (le) noteLedgerChange(le.dir, le.key, METAL_ROUGH_CHANGE);
+        }
+      } catch {
+      }
+    }
+    const report = {
+      input: relative(process.cwd(), input).replaceAll("\\", "/") || basename(input),
+      output: relative(process.cwd(), output).replaceAll("\\", "/") || basename(output),
+      converted,
+    };
+    console.log(
+      json
+        ? JSON.stringify(report, null, 2)
+        : converted
+          ? `converted spec/gloss -> metal/rough: ${report.output}`
+          : `already metal/rough: ${report.input}`,
+    );
+  } else if (command === "compress") {
+    if (!target || rest.length > 2)
+      usageFail(
+        "compress takes <input.glb|surface-dir> [output.glb]: bun run real-asset compress assets/public/models/prop.glb",
+      );
+    const input = resolveAssetFile(target);
+    if (!existsSync(input)) fail(`no ${input}`);
+    if (!/\.(glb|gltf)$/i.test(input))
+      usageFail(`${basename(input)} is not a .glb, .gltf, or surface texture folder`);
+    const output = rest[1] ? resolveAssetFile(rest[1]) : input.replace(/\.gltf$/i, ".glb");
+    if (!output.toLowerCase().endsWith(".glb"))
+      usageFail(`compress writes binary .glb output; got ${basename(output)} (use a .glb output path)`);
+    const maxSize =
+      values["max-size"] === undefined
+        ? 1024
+        : usageNumberArg("--max-size", values["max-size"], { min: 16, max: 8192, int: true });
+    const maxDataSize =
+      values["max-data-size"] === undefined
+        ? 512
+        : usageNumberArg("--max-data-size", values["max-data-size"], { min: 16, max: 8192, int: true });
+    const useKtx2 = Boolean(values.ktx2);
+    const keepRawManifest = Boolean(values["keep-raw-manifest"]);
+    const keepRawPatterns = (values["keep-raw"] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const hasToktx = useKtx2 ? hasToktxBinary() : false;
+    if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
+      fail(
+        "--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed; omit --ktx2 for WebP + meshopt compression",
+      );
+    }
+
+    await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+    const io = new NodeIO()
+      .setLogger(new Logger(Logger.Verbosity.ERROR))
+      .registerExtensions(ALL_EXTENSIONS)
+      .registerDependencies({
+        "meshopt.decoder": MeshoptDecoder,
+        "meshopt.encoder": MeshoptEncoder,
+      });
+
+    const bytesBefore = statSync(input).size;
+    const doc = await io.read(input);
+    doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+    if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === SPEC_GLOSS)) {
+      await doc.transform(metalRough());
+    }
+    await doc.transform(dedup(), prune({ keepLeaves: true }));
+
+    const colorSlots = new Set([
+      "baseColorTexture",
+      "emissiveTexture",
+      "specularColorTexture",
+      "sheenColorTexture",
+      "diffuseTexture",
+    ]);
+    const cutoutTextures = new Set(
+      doc
+        .getRoot()
+        .listMaterials()
+        .filter((m) => m.getAlphaMode() === "MASK" || m.getAlphaMode() === "BLEND")
+        .map((m) => m.getBaseColorTexture())
+        .filter((t): t is NonNullable<typeof t> => Boolean(t)),
+    );
+    const textures = doc.getRoot().listTextures();
+
+    const manifestKeepSet = new Set<string>();
+    const rawManifestPath = `${output}.raw-manifest.json`;
+    if (keepRawManifest && existsSync(rawManifestPath)) {
+      try {
+        const existing = parseJsonSafe(readFileSync(rawManifestPath, "utf8")) as {
+          textures?: { name?: string; uri?: string; keepRaw?: boolean }[];
+        };
+        for (const item of existing.textures ?? []) {
+          if (item.keepRaw) {
+            if (item.name) manifestKeepSet.add(item.name.toLowerCase());
+            if (item.uri) manifestKeepSet.add(item.uri.toLowerCase());
+          }
+        }
+      } catch {
+      }
+    }
+
+    const rawEntries: {
+      index: number;
+      name: string;
+      uri: string;
+      slots: string[];
+      rawFile: string;
+      width: number;
+      height: number;
+      readbackSafe: boolean;
+      keptRaw: boolean;
+    }[] = [];
+    const rawDir = `${output}.raw`;
+
+    for (let i = 0; i < textures.length; i++) {
+      const tex = textures[i]!;
+      const img = tex.getImage();
+      if (!img || tex.getMimeType() === "image/ktx2" || isKtx2Bytes(img)) continue;
+      const slots = tex
+        .getGraph()
+        .listParentEdges(tex)
+        .map((e) => e.getName());
+      const srgb = slots.some((s) => colorSlots.has(s));
+      const isCutout = srgb && cutoutTextures.has(tex);
+      if (isCutout) {
+        const bled = await bleedPngBuffer(img);
+        if (bled !== img) tex.setImage(bled).setMimeType("image/png");
+      }
+      if (keepRawManifest) {
+        const label = tex.getURI() || tex.getName() || `texture_${i}`;
+        const meta = await sharp(tex.getImage()!).metadata();
+        const rawName = `${String(i).padStart(2, "0")}_${basename(label).replace(/[^\w.-]+/g, "_").replace(/\.[^.]+$/, "")}.png`;
+        mkdirSync(rawDir, { recursive: true });
+        await sharp(tex.getImage()!).png().toFile(join(rawDir, rawName));
+        const keptRaw =
+          shouldKeepRawForReadback(label, keepRawPatterns, manifestKeepSet) ||
+          (keepRawPatterns.length === 0 &&
+            manifestKeepSet.size === 0 &&
+            /(?:canvas|readback|skin|face|screen|sign|label|paper|poster)/i.test(label));
+        rawEntries.push({
+          index: i,
+          name: tex.getName() || `texture_${i}`,
+          uri: tex.getURI(),
+          slots,
+          rawFile: relative(dirname(output), join(rawDir, rawName)).replaceAll("\\", "/"),
+          width: meta.width ?? 0,
+          height: meta.height ?? 0,
+          readbackSafe: true,
+          keptRaw: useKtx2 ? keptRaw : true,
+        });
+      }
+    }
+
+    if (useKtx2) {
+      const scratch = mkdtempSync(join(tmpdir(), "ra-ktx2-"));
+      activeKtx2ScratchDirs.add(scratch);
+      const whole4 = (n: number) => Math.max(4, Math.round(n / 4) * 4);
+      let ktx2Count = 0;
+      try {
+        for (let i = 0; i < textures.length; i++) {
+          const tex = textures[i]!;
+          const img = tex.getImage();
+          if (!img) continue;
+          if (tex.getMimeType() === "image/ktx2" || isKtx2Bytes(img)) {
+            ktx2Count++;
+            continue;
+          }
+          const label = tex.getURI() || tex.getName() || `texture_${i}`;
+          const keptEntry = rawEntries.find((e) => e.index === i);
+          const skipKtx2 =
+            shouldKeepRawForReadback(label, keepRawPatterns, manifestKeepSet) ||
+            Boolean(keptEntry?.keptRaw);
+          const slots = tex
+            .getGraph()
+            .listParentEdges(tex)
+            .map((e) => e.getName());
+          const srgb = slots.some((s) => colorSlots.has(s));
+          const cap = srgb ? maxSize : maxDataSize;
+          if (skipKtx2) {
+            const pic = sharp(img);
+            const meta = await pic.metadata();
+            const w = meta.width ?? 4;
+            const h = meta.height ?? 4;
+            const scale = Math.min(1, cap / Math.max(w, h));
+            const rw = whole4(Math.max(4, Math.round(w * scale)));
+            const rh = whole4(Math.max(4, Math.round(h * scale)));
+            const rawPng = await pic.resize(rw, rh, { fit: "fill" }).png().toBuffer();
+            tex.setImage(new Uint8Array(rawPng)).setMimeType("image/png").setURI("");
+            continue;
+          }
+          const { bytes } = await encodeImageToKtx2(img, {
+            maxPx: cap,
+            srgb,
+            hasToktx,
+            scratchDir: scratch,
+            tag: `t_${i}`,
+          });
+          tex.setImage(bytes).setMimeType("image/ktx2").setURI("");
+          ktx2Count++;
+        }
+      } finally {
+        activeKtx2ScratchDirs.delete(scratch);
+        rmSync(scratch, { recursive: true, force: true });
+      }
+      if (ktx2Count > 0) doc.createExtension(KHRTextureBasisu).setRequired(true);
+      for (const ext of doc.getRoot().listExtensionsUsed()) {
+        if (ext.extensionName === "EXT_texture_webp") ext.dispose();
+      }
+    } else {
+      await doc.transform(
+        textureCompress({
+          encoder: sharp,
+          targetFormat: "webp",
+          resize: [maxSize, maxSize],
+          quality: 88,
+          slots: /^(baseColorTexture|emissiveTexture|specularColorTexture|sheenColorTexture|diffuseTexture)$/,
+        }),
+        textureCompress({
+          encoder: sharp,
+          targetFormat: "webp",
+          resize: [maxDataSize, maxDataSize],
+          quality: 88,
+          slots: /^(?!baseColorTexture$|emissiveTexture$|specularColorTexture$|sheenColorTexture$|diffuseTexture$)/,
+        }),
+      );
+    }
+
+    await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+    mkdirSync(dirname(output), { recursive: true });
+    const stageOut = partPath(output, ".glb");
+    try {
+      await io.write(stageOut, doc);
+      renameWithRetrySync(stageOut, output);
+    } catch (err) {
+      rmSync(stageOut, { force: true });
+      throw err;
+    }
+    if (keepRawManifest) {
+      writeAtomic(
+        rawManifestPath,
+        `${JSON.stringify({ model: basename(output), textures: rawEntries }, null, 2)}\n`,
+      );
+    }
+    const bytesAfter = statSync(output).size;
+    const textureCount = doc.getRoot().listTextures().length;
+    const report = {
+      input: relative(process.cwd(), input).replaceAll("\\", "/") || basename(input),
+      output: relative(process.cwd(), output).replaceAll("\\", "/") || basename(output),
+      bytesBefore,
+      bytesAfter,
+      textures: textureCount,
+      ktx2: useKtx2,
+      maxSize,
+      maxDataSize,
+      ...(keepRawManifest
+        ? {
+            rawManifest: relative(process.cwd(), rawManifestPath).replaceAll("\\", "/") || basename(rawManifestPath),
+          }
+        : {}),
+    };
+    console.log(
+      json
+        ? JSON.stringify(report, null, 2)
+        : `compressed ${report.input} -> ${report.output}: ${(bytesBefore / 1e6).toFixed(2)} -> ${(bytesAfter / 1e6).toFixed(2)} MB (${textureCount} textures, ${useKtx2 ? "ktx2" : "webp"}+meshopt)`,
+    );
+  } else if (command === "login") {
+    if (rest.length !== 1 || (target !== "fab" && target !== "mixamo"))
+      usageFail("login takes fab or mixamo: bun run real-asset login <fab|mixamo>");
+    const site = target === "fab" ? FAB : MIXAMO;
+    const stockList =
+      target === "fab"
+        ? "scripts/real-asset/stock/fab.json"
+        : "scripts/real-asset/stock/mixamo.json";
+    await loggedInTab(site);
+    keepBrowser = true;
+    const next = `bun run real-asset stock ${stockList}`;
+    if (json) {
+      console.log(
+        JSON.stringify(
+          { target, url: site, port: BROWSER_PORT, profile: BROWSER_PROFILE, next },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(
+        `Opened ${site} in Chrome (CDP port ${BROWSER_PORT}, profile ${BROWSER_PROFILE}).\nSign in to ${target} in the window, then close/confirm and run:\nnext: ${next}`,
+      );
+    }
   } else {
-    fail(
+    usageFail(
       command
-        ? `no ${command}: search, info, get, stock, shelf, facts, parts, check, credits or sun (--help for everything)`
+        ? `no ${command}: login, search, info, get, stock, shelf, facts, parts, check, pack, pack-surface, compress, metalrough, unused, prune, credits or sun (--help for everything)`
         : HELP,
     );
   }
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);
+  failureCode = e instanceof UsageError ? 2 : 1;
   keepBrowser = e instanceof BrowserBlocked && e.keepOpen;
 }
-for (const tab of tabs.values()) await tab.close(keepBrowser).catch(() => undefined);
+process.off("SIGINT", onSigInt);
+process.off("SIGTERM", onSigTerm);
+await closeTabs(keepBrowser);
 if (failure) {
   console.error(failure);
-  process.exit(2);
+  process.exit(failureCode);
+}
 }

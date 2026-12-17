@@ -13,10 +13,17 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 def _load_font(size: int = 16) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+  review_dir = str(Path(__file__).resolve().parent)
+  if review_dir not in sys.path:
+    sys.path.insert(0, review_dir)
   try:
-    return ImageFont.load_default(size=size)
-  except TypeError:
-    return ImageFont.load_default()
+    from sheet_view import load_caption_font
+    return load_caption_font(ImageFont, size)
+  except Exception:
+    try:
+      return ImageFont.load_default(size=size)
+    except TypeError:
+      return ImageFont.load_default()
 
 
 def _parse_rect(raw: str) -> tuple[float, float, float, float]:
@@ -33,7 +40,12 @@ def _parse_rect(raw: str) -> tuple[float, float, float, float]:
 
 
 def _srgb_to_linear(arr01: np.ndarray) -> np.ndarray:
-  return np.where(arr01 <= 0.04045, arr01 / 12.92, ((arr01 + 0.055) / 1.055) ** 2.4)
+  t = np.float32(0.04045)
+  k = np.float32(12.92)
+  a = np.float32(0.055)
+  d = np.float32(1.055)
+  g = np.float32(2.4)
+  return np.where(arr01 <= t, arr01 / k, ((arr01 + a) / d) ** g).astype(np.float32, copy=False)
 
 
 def _stats(arr: np.ndarray) -> dict[str, float]:
@@ -73,12 +85,20 @@ def cmd_box(image_path: str, rect_raw: str, normalized: bool) -> dict:
           f"Pixel box {x},{y},{w},{h} falls outside {img_w}x{img_h} image"
         )
 
-    patch = np.asarray(rgb_im.crop((x, y, x + w, y + h)), dtype=np.float64)
+    patch = np.asarray(rgb_im.crop((x, y, x + w, y + h)), dtype=np.float32)
 
-  srgb = patch / 255.0
+  srgb = patch / np.float32(255.0)
   lin = _srgb_to_linear(srgb)
-  y_srgb = 0.2126 * srgb[:, :, 0] + 0.7152 * srgb[:, :, 1] + 0.0722 * srgb[:, :, 2]
-  y_lin = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+  y_srgb = (
+    np.float32(0.2126) * srgb[:, :, 0]
+    + np.float32(0.7152) * srgb[:, :, 1]
+    + np.float32(0.0722) * srgb[:, :, 2]
+  )
+  y_lin = (
+    np.float32(0.2126) * lin[:, :, 0]
+    + np.float32(0.7152) * lin[:, :, 1]
+    + np.float32(0.0722) * lin[:, :, 2]
+  )
 
   min_lin = float(y_lin.min())
   max_lin = float(y_lin.max())
@@ -131,8 +151,8 @@ def cmd_compare(
       before_rgb = before_rgb.resize(after_rgb.size, Image.Resampling.BILINEAR)
 
     w, h = after_rgb.size
-    arr_b = np.asarray(before_rgb, dtype=np.float64)
-    arr_a = np.asarray(after_rgb, dtype=np.float64)
+    arr_b = np.asarray(before_rgb, dtype=np.float32)
+    arr_a = np.asarray(after_rgb, dtype=np.float32)
 
     abs_diff = np.abs(arr_a - arr_b)
     changed_mask = np.max(abs_diff, axis=2) > threshold
@@ -181,7 +201,11 @@ def cmd_compare(
 
 
 def _luma(arr: np.ndarray) -> np.ndarray:
-  return arr[..., 0] * 0.2126 + arr[..., 1] * 0.7152 + arr[..., 2] * 0.0722
+  return (
+    arr[..., 0] * np.float32(0.2126)
+    + arr[..., 1] * np.float32(0.7152)
+    + arr[..., 2] * np.float32(0.0722)
+  )
 
 
 def _sharpness(luma: np.ndarray) -> float:
@@ -190,7 +214,7 @@ def _sharpness(luma: np.ndarray) -> float:
   if luma.shape[0] < 3 or luma.shape[1] < 3:
     return 0.0
   lap = (
-    luma[:-2, 1:-1] + luma[2:, 1:-1] + luma[1:-1, :-2] + luma[1:-1, 2:] - 4 * luma[1:-1, 1:-1]
+    luma[:-2, 1:-1] + luma[2:, 1:-1] + luma[1:-1, :-2] + luma[1:-1, 2:] - np.float32(4) * luma[1:-1, 1:-1]
   )
   return float(lap.var())
 
@@ -198,7 +222,7 @@ def _sharpness(luma: np.ndarray) -> float:
 def _tones(arr: np.ndarray) -> dict[str, float]:
   luma = _luma(arr)
   hi = arr.max(axis=2)
-  sat = np.where(hi > 0, (hi - arr.min(axis=2)) / np.maximum(hi, 1e-9), 0.0)
+  sat = np.where(hi > 0, (hi - arr.min(axis=2)) / np.maximum(hi, np.float32(1e-9)), np.float32(0.0))
   p = lambda a, q: round(float(np.percentile(a, q)), 2)  # noqa: E731
   return {
     "lumaP5": p(luma, 5),
@@ -231,8 +255,8 @@ def cmd_vs(
       ours = ours.crop((0, 0, ours.width, picture_height))
     ref = im_r.convert("RGB").resize(ours.size, Image.Resampling.LANCZOS)
   w, h = ours.size
-  arr_r = np.asarray(ref, dtype=np.float64)
-  arr_o = np.asarray(ours, dtype=np.float64)
+  arr_r = np.asarray(ref, dtype=np.float32)
+  arr_o = np.asarray(ours, dtype=np.float32)
   tr, to = _tones(arr_r), _tones(arr_o)
   out: dict = {
     "size": {"width": w, "height": h},
@@ -258,7 +282,7 @@ def cmd_vs(
     }
   if out_path:
     header_h, gap = 36, 12
-    diff = Image.fromarray(np.clip(np.abs(arr_o - arr_r) * 3, 0, 255).astype(np.uint8))
+    diff = Image.fromarray(np.clip(np.abs(arr_o - arr_r) * np.float32(3), 0, 255).astype(np.uint8))
     sheet = Image.new("RGB", (w * 3 + gap * 2, h + header_h), (24, 24, 28))
     font = _load_font(15)
     draw = ImageDraw.Draw(sheet)

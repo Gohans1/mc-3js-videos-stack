@@ -130,7 +130,11 @@ export async function setupVault({
       });
       for (const p of restored.parts) restoredParts.add(p);
     } finally {
-      if (isLink) rmSync(zip, { force: true });
+      if (isLink) {
+        try {
+          rmSync(zip, { force: true, maxRetries: 6, retryDelay: 50 });
+        } catch {}
+      }
     }
   }
 

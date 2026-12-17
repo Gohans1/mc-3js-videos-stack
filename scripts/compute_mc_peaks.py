@@ -2,11 +2,13 @@
 Incrementally reuses unchanged entries from PEAKS.json and checkpoints every 500 files so interrupted runs lose nothing."""
 
 from concurrent.futures import ThreadPoolExecutor
+import errno
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 STEP = 0.02
 
@@ -40,7 +42,8 @@ def peaks_via_soundfile(path: Path):
 def peaks_via_ffmpeg(path: Path):
     rate = 8000
     res = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         timeout=30,
         check=True,
@@ -66,10 +69,35 @@ def compute_one(item):
     return name, {**info, "_s": size, "_m": mtime_ns}
 
 
+_RETRY_ERRNOS = {errno.EPERM, errno.EACCES, errno.EBUSY}
+
+
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 20, delay_s: float = 0.05):
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            is_retryable = (
+                isinstance(exc, PermissionError)
+                or exc.errno in _RETRY_ERRNOS
+                or getattr(exc, "winerror", None) in (5, 32)
+            )
+            if attempt + 1 >= attempts or not is_retryable:
+                raise
+            time.sleep(delay_s)
+
+
 def write_atomic(target: Path, payload: dict):
     tmp = target.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf8")
-    os.replace(tmp, target)
+    try:
+        tmp.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf8")
+        _replace_with_retry(tmp, target)
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def main():

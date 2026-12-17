@@ -33,3 +33,46 @@ export function polyhavenTextureFile(shelfFile: string, id: string, name: string
     : (SHELF_MAP[raw] ?? raw);
   return `${name}_${mapped}_${m[2]!.toLowerCase()}${m[3]!.toLowerCase()}`;
 }
+
+export type PolyhavenModelAlphaFile = {
+  key: string;
+  url: string;
+  size?: number;
+  rel: string;
+};
+
+const MODEL_RES_ORDER = ["1k", "2k", "4k", "8k", "16k"];
+
+export function polyhavenModelAlphaFiles(
+  files: Record<string, unknown>,
+  wantRes: string,
+  existingRels: Iterable<string> = [],
+): PolyhavenModelAlphaFile[] {
+  const knownBases = new Set(
+    [...existingRels].map((r) => r.split("/").pop()!.toLowerCase()),
+  );
+  const idx = MODEL_RES_ORDER.indexOf(wantRes);
+  const fitRes = MODEL_RES_ORDER.slice(0, idx < 0 ? MODEL_RES_ORDER.length : idx + 1).reverse();
+  const out: PolyhavenModelAlphaFile[] = [];
+  for (const [key, byRes] of Object.entries(files)) {
+    if (!/(?:^|_)alpha$/i.test(key)) continue;
+    if (!byRes || typeof byRes !== "object") continue;
+    const resMap = byRes as Record<string, Record<string, { url?: string; size?: number }>>;
+    const pickedRes =
+      fitRes.find((r) => resMap[r]?.png?.url || resMap[r]?.jpg?.url) ??
+      Object.keys(resMap).find((r) => resMap[r]?.png?.url || resMap[r]?.jpg?.url);
+    if (!pickedRes) continue;
+    const entry = resMap[pickedRes]?.png?.url ? resMap[pickedRes]?.png : resMap[pickedRes]?.jpg;
+    if (!entry?.url) continue;
+    const base = entry.url.split("/").pop()!;
+    if (knownBases.has(base.toLowerCase())) continue;
+    knownBases.add(base.toLowerCase());
+    out.push({
+      key,
+      url: entry.url,
+      size: entry.size,
+      rel: `textures/${base}`,
+    });
+  }
+  return out;
+}

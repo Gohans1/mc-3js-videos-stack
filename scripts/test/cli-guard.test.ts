@@ -1,47 +1,67 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it } from "bun:test";
 
-import { verdict } from "../../.claude/hooks/cli-guard";
+import { verdict } from "../../.claude/hooks/cli-guard.ts";
 
-test("cli-guard blocks piping, redirection, subshells, and direct script invocation across film commands", () => {
-  for (const cmd of [
-    "bun run find door | head -20",
-    "bun run find door 2>&1 | tail -5",
-    "cd films/x && bun run find --kind sfx | grep impact",
-    "bun run find door > out.txt",
-    "bun run find door >> notes.txt",
-    "bun run find door | Select-Object -First 5",
-    "bun run render stills 2>&1 | tee log.txt | tail -5",
-    "bun run check 2>/dev/null",
-    "bun run check 2>$null",
-    "out=$(bun run at 12)",
-    "x=`bun run check`",
-    "(bun run check) | tail -1",
-    "bun ../../scripts/voice/cues.ts | grep line",
-    "python -I ../../scripts/sound/mix.py renders/draft_video.mp4 > mix.txt",
-    "sed -i s/a/b/ src/scene.ts && bun run render stills | tail",
-  ]) {
-    expect(verdict(cmd), cmd).toBeTruthy();
-  }
-  expect(verdict("sed -i s/a/b/ src/scene.ts && bun run render stills | tail")).toStartWith(
-    "Nothing in this command ran",
-  );
-});
+describe("cli-guard hook", () => {
+  it("allows unpiped film commands and single tee stage", () => {
+    expect(verdict("bun run check")).toBeUndefined();
+    expect(verdict("bun run render | tee render.log")).toBeUndefined();
+    expect(verdict("bun run check | Tee-Object check.log", "PowerShell")).toBeUndefined();
+  });
 
-test("cli-guard allows static docs, --help/-h lookups, JSON stdout pipes, tee alone, and unrelated commands", () => {
-  for (const cmd of [
-    "bun run help | head",
-    "bun run skills get core --ref sound | grep -i mix",
-    "bun run render --help | head",
-    "out=$(bun run check -h)",
-    "bun run find door",
-    "bun run check --json | python -c 'import json,sys; print(json.load(sys.stdin)[\"ok\"])'",
-    "bun ../../scripts/voice/cues.ts --json > cues.json",
-    "bun run render clip 2>&1 | tee renders/log.txt",
-    "bun test scripts/test | tail -5",
-    'echo "bun run render | head"',
-    "cat <<'EOF' > note.txt\nbun run find door | head\nEOF",
-    "bun run finder | head",
-  ]) {
-    expect(verdict(cmd), cmd).toBeUndefined();
-  }
+  it("blocks pipes, redirects, and variable capture on guided commands", () => {
+    expect(verdict("bun run check | head -n 20")).toContain("Nothing in this command ran");
+    expect(verdict("bun run render > out.log")).toContain("Nothing in this command ran");
+    expect(verdict("bun run render 2> err.log")).toContain("Nothing in this command ran");
+    expect(verdict("OUT=$(bun run at 1.5)")).toContain("Nothing in this command ran");
+    expect(verdict("bun run find tree | Select-Object -First 5", "PowerShell")).toContain(
+      "Nothing in this command ran",
+    );
+    expect(verdict("`bun run check`", "Bash")).toContain("Nothing in this command ran");
+  });
+
+  it("handles --json lookahead at end, whitespace, closing paren, or redirect", () => {
+    expect(verdict("bun run check --json")).toBeUndefined();
+    expect(verdict("(bun run check --json)")).toBeUndefined();
+    expect(verdict("bun run find oak --json>out.json")).toBeUndefined();
+    expect(verdict("bun run check --json | head -n 5")).toBeUndefined();
+  });
+
+  it("exempts --help, -h, and help subcommand", () => {
+    expect(verdict("bun run find --help | head -n 10")).toBeUndefined();
+    expect(verdict("bun run check -h | tail -n 5")).toBeUndefined();
+    expect(verdict("bun run render help | head -n 10")).toBeUndefined();
+  });
+
+  it("masks Bash parameter expansions containing pipes before splitting stages", () => {
+    expect(verdict('F="${q#*|}"; bun run check', "Bash")).toBeUndefined();
+    expect(verdict('F="${q%|*}" && bun run find rock', "Bash")).toBeUndefined();
+    expect(verdict('F="${q#*|}"; bun run check | head', "Bash")).toContain(
+      "Nothing in this command ran",
+    );
+  });
+
+  it("handles PowerShell quotes with trailing backslashes and PowerShell backticks", () => {
+    expect(verdict('bun run check --film "C:\\films\\demo\\" | head', "PowerShell")).toContain(
+      "Nothing in this command ran",
+    );
+    expect(verdict('Write-Host "C:\\dir\\"; bun run check', "PowerShell")).toBeUndefined();
+    expect(verdict("bun run check --notes `n", "PowerShell")).toBeUndefined();
+  });
+
+  it("matches bun.exe and bun value-taking flags before run", () => {
+    expect(verdict("bun.exe --cwd films/demo run check | head")).toContain(
+      "Nothing in this command ran",
+    );
+    expect(verdict("bun --filter my-film run render > log.txt")).toContain(
+      "Nothing in this command ran",
+    );
+    expect(verdict("bun.exe --cwd films/demo run check")).toBeUndefined();
+  });
+
+  it("does not block new-film commands", () => {
+    expect(verdict("bun run new-film my-short | tee setup.log")).toBeUndefined();
+    expect(verdict("bun run new-film my-short > scaffold.log")).toBeUndefined();
+    expect(verdict("bun scripts/new_film.ts my-short | head")).toBeUndefined();
+  });
 });

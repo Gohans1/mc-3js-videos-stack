@@ -1,0 +1,101 @@
+{
+  "name": "crocodile-actors",
+  "description": "Crocodile, egret, and crow GLBs (CC BY 4.0) plus MIT Microsoft Rocketbox cast avatars (no Mixamo FBX files).",
+  "assets": [
+    { "id": "sketchfab:45a169ef98804f06a9b7a4af1a04d6f9", "rename": "crow" },
+    { "id": "sketchfab:e008aaf89caf4958a3a34c54b40652bb", "rename": "bird-crow" }
+  ],
+  "local": [
+    {
+      "relPath": "models/nile-crocodile-4k.glb",
+      "sourceMeta": {
+        "title": "Nile Crocodile (Crocodylus niloticus) Animated",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/nile-crocodile-crocodylus-niloticus-animated-e1c06a4e9d7044a1a72f4e5933b1a5a2",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "textures compressed to WebP (tools/pack-croc.ts) and inner palate/skin vertices mended (tools/mend-croc.ts)"
+      }
+    },
+    {
+      "relPath": "models/great-egret.glb",
+      "sourceMeta": {
+        "title": "Great egret",
+        "author": "Fayer Wildlife 3D",
+        "url": "https://sketchfab.com/3d-models/great-egret-90724aa379644f95bc1542b565232fa1",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "meshopt simplified and textures compressed to JPEG 1024px (tools/pack-egret.ts)"
+      }
+    }
+  ],
+  "cast": [
+    {
+      "name": "Medical_Male_01",
+      "build": "rocketbox:Medical_Male_01",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Medical_Male_01: medical male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Medical_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Medical_Female_01",
+      "build": "rocketbox:Medical_Female_01",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Medical_Female_01: medical female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Medical_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Medical_Female_02",
+      "build": "rocketbox:Medical_Female_02",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Medical_Female_02: medical female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Medical_Female_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Male_Adult_05",
+      "build": "rocketbox:Male_Adult_05",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "optional": true,
+      "sourceMeta": {
+        "title": "Male_Adult_05: man, about 60, white, grey beard, work vest",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Wood_Male_01",
+      "build": "rocketbox:Wood_Male_01",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "optional": true,
+      "sourceMeta": {
+        "title": "Wood_Male_01: wood male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Wood_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    }
+  ]
+}

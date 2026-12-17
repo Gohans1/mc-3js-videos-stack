@@ -4,6 +4,8 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { cliArgs, needFilm } from "../../../packages/live-studio/src/cli.mjs";
+import { acquireGpuRenderLock } from "../../../packages/live-studio/src/gpu-lock.mjs";
+import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../../webview-profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = cliArgs(
@@ -28,11 +30,49 @@ const result = {
   trials: [],
 };
 const save = () => writeFileSync(join(dir, "results.json"), JSON.stringify(result, null, 2));
-let server, view;
-const stop = setTimeout(() => {
+const WebViewCtor = globalThis.__frameWebView ?? Bun.WebView;
+let server, view, gpuLock, tmpProfile;
+let cleaned = false;
+let stop;
+const cleanup = () => {
+  if (cleaned) return;
+  cleaned = true;
+  clearTimeout(stop);
+  const hadView = Boolean(view);
+  try {
+    view?.close();
+  } catch {}
+  view = null;
+  if (hadView && typeof WebViewCtor?.closeAll === "function") {
+    try {
+      WebViewCtor.closeAll();
+    } catch {}
+  }
+  try {
+    server?.stop(true);
+  } catch {}
+  try {
+    gpuLock?.release();
+  } catch {}
+  gpuLock = null;
+  if (tmpProfile) {
+    const profileDir = tmpProfile;
+    tmpProfile = null;
+    removeProfileDir(profileDir);
+  }
+};
+const onSignal = (code) => {
+  try {
+    save();
+  } catch {}
+  cleanup();
+  process.exit(code);
+};
+process.on("SIGINT", () => onSignal(130));
+process.on("SIGTERM", () => onSignal(143));
+stop = setTimeout(() => {
   save();
-  view?.close();
-  server?.stop(true);
+  cleanup();
   process.exit(1);
 }, 180000);
 try {
@@ -58,7 +98,8 @@ try {
     .map((p) => `<link rel="stylesheet" href="${p}">`)
     .join("");
   const publicDir = join(film, "assets/public");
-  server = Bun.serve({
+  const serveFn = globalThis.__frameServe ?? Bun.serve;
+  server = serveFn({
     port: 0,
     async fetch(req) {
       const path = new URL(req.url).pathname,
@@ -75,11 +116,24 @@ try {
       return (await asset.exists()) ? new Response(asset) : new Response(null, { status: 404 });
     },
   });
-  view = new Bun.WebView({
+  gpuLock = await acquireGpuRenderLock({
+    film,
+    what: "eval:load:frame",
+    handleSignals: false,
+  });
+  tmpProfile = createWebViewProfile("frame-eval-chrome-");
+  view = new WebViewCtor({
     backend: {
       type: "chrome",
-      argv: ["--use-gl=angle", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
+      argv: [
+        "--use-gl=angle",
+        "--use-angle=d3d11",
+        "--enable-gpu",
+        "--ignore-gpu-blocklist",
+        ...CHROME_HYGIENE_ARGV,
+      ],
     },
+    dataStore: { directory: tmpProfile },
   });
   await view.navigate(server.url.href);
   for (let i = 0; !(await view.evaluate("!!window.frameReady")); i++) {
@@ -115,7 +169,5 @@ try {
   save();
   throw error;
 } finally {
-  clearTimeout(stop);
-  view?.close();
-  server?.stop(true);
+  cleanup();
 }

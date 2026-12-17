@@ -20,6 +20,9 @@
       "mc-actor/*": ["./packages/mc-actor/src/*"],
       "mc-assets/*": ["./packages/mc-assets/src/*"],
       "live-studio/edit": ["./packages/live-studio/src/edit.ts"],
+      "live-studio/lips": ["./packages/live-studio/src/lips.ts"],
+      "live-studio/beats": ["./packages/live-studio/src/beats.ts"],
+      "live-studio/shutter": ["./packages/live-studio/src/shutter.ts"],
       "live-studio/lab": ["./packages/live-studio/render/lab.ts"],
       "live-studio/targets": ["./packages/live-studio/render/target.ts"],
       "live-studio/src/*": ["./packages/live-studio/src/*"]

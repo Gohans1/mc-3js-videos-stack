@@ -1,0 +1,14 @@
+{
+  "name": "science-lab",
+  "description": "Category 5 science & chemistry lab set: HDRIs, plaster/tile/walnut/exterior ground textures, chem-lab GLB, plus mangrove-trees for exterior foliage.",
+  "includes": ["mangrove-trees"],
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:belfast_sunset_puresky", "res": "4k" },
+    { "id": "polyhaven:painted_plaster_wall", "res": "2k" },
+    { "id": "ambientcg:Tiles141", "res": "2k" },
+    { "id": "polyhaven:walnut_veneer_02", "res": "2k" },
+    { "id": "polyhaven:brown_mud_leaves_01", "res": "2k" },
+    { "id": "sketchfab:afe17ff6e7a346f88cad508a42b5a8ee", "rename": "chem-lab" }
+  ]
+}

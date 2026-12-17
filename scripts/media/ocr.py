@@ -7,7 +7,7 @@
   bun run media ocr reference.mp4 --from 0 --to 60 --frames 120 --crop 0,0.7,1,0.2
   bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --minutes 15
   bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --resume <previous-run-dir> --minutes 15
-  bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --snap-fps 30 --text-out src/timeline/text.json --preset zack-d-films
+  bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --snap-fps 30 --text-out src/timeline/text.json --preset default
 
 --at, --from and --to use input-file seconds, without film offsets or speed changes.
 Default: 12 evenly spaced video frames; images have no timestamp. Source frames,
@@ -24,7 +24,7 @@ Omit --to to scan to the exact probed duration. Studio draft MP4s carry a bottom
 caption's own line (a label on a prop or a watermark is left out). Similar reads join and change times are estimated.
 --snap-fps <fps> snaps caption from/to boundaries to the nearest frame grid (e.g. 30) and drops zero-length spans.
 --close-gap <sec> closes accidental 1-2 frame blank gaps between consecutive captions (default 0.07 with --snap-fps/--text-out; 0 to disable).
---text-out <path> writes a ready-to-use film text.json ({ preset, items }) directly from --captions (--preset defaults to zack-d-films; only built-in subtitle presets are allowed).
+--text-out <path> writes a ready-to-use film text.json ({ preset, items }) directly from --captions (--preset defaults to default, punctuation stripped; only built-in subtitle presets are allowed).
 For frame-accurate cues, verify the boundary on source frames with bun run sheet <video> frames <A-B/N>.
 captions.json lists {from, to, text, score} in input-file seconds, rewritten after every
 read ("complete": false and "readUntil" until the frames are read); a caption shown under 0.25 s can fall between
@@ -43,12 +43,15 @@ import math
 import os
 import re
 import shutil
+import unicodedata
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fs_utils import write_text_atomic  # noqa: E402
 from seconds import heard_second  # noqa: E402
 
 
@@ -315,20 +318,98 @@ def close_caption_gaps(captions, max_gap):
     return closed
 
 
-VALID_TEXT_PRESETS = ("zack-d-films",)
+VALID_TEXT_PRESETS = ("default",)
+
+_DROP_PUNCT = set(';!?"“”«»()[]{}¡¿、。，；：！？「」『』【】')
 
 
-def write_text_timeline(path, captions, preset="zack-d-films"):
+def _is_word_char(ch):
+    return bool(ch) and (ch.isalnum() or unicodedata.category(ch).startswith("M"))
+
+
+def _is_ascii_digit(ch):
+    return bool(ch) and ch.isascii() and ch.isdigit()
+
+
+def strip_subtitle_punctuation(text):
+    out = []
+    at_line_start = True
+
+    def trim_trailing(include_newlines=False):
+        while out and (out[-1] == " " or (include_newlines and out[-1] == "\n")):
+            out.pop()
+
+    def emit_space():
+        if not at_line_start and out and out[-1] not in (" ", "\n"):
+            out.append(" ")
+
+    n = len(text)
+    for i, ch in enumerate(text):
+        if ch == "\r":
+            continue
+        if ch == "\n":
+            trim_trailing(False)
+            if not at_line_start:
+                out.append("\n")
+                at_line_start = True
+            continue
+        if ch in (" ", "\t", "—", "–", "…"):
+            emit_space()
+            continue
+        prev = text[i - 1] if i > 0 else ""
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == ".":
+            if prev == "." or nxt == ".":
+                emit_space()
+            elif _is_ascii_digit(prev) and _is_ascii_digit(nxt):
+                out.append(ch)
+                at_line_start = False
+            continue
+        if ch in (",", ":"):
+            if _is_ascii_digit(prev) and _is_ascii_digit(nxt):
+                out.append(ch)
+                at_line_start = False
+            continue
+        if ch == "-":
+            if prev == "-" or nxt == "-":
+                emit_space()
+            elif (_is_word_char(prev) and _is_word_char(nxt)) or (
+                not _is_word_char(prev) and _is_ascii_digit(nxt)
+            ):
+                out.append(ch)
+                at_line_start = False
+            continue
+        if ch in ("'", "’", "‘"):
+            if _is_word_char(prev) and _is_word_char(nxt):
+                out.append(ch)
+                at_line_start = False
+            continue
+        if ch in _DROP_PUNCT:
+            continue
+        out.append(ch)
+        at_line_start = False
+    trim_trailing(True)
+    return "".join(out)
+
+
+def write_text_timeline(path, captions, preset="default"):
     if preset not in VALID_TEXT_PRESETS:
         raise ValueError(f"unsupported subtitle preset {preset!r}; allowed: {', '.join(VALID_TEXT_PRESETS)}")
+    items = []
+    for c in captions:
+        text = strip_subtitle_punctuation(c["text"])
+        if not text:
+            continue
+        items.append({"from": c["from"], "to": c["to"], "text": text})
     doc = {
         "preset": preset,
-        "items": [{"from": c["from"], "to": c["to"], "text": c["text"]} for c in captions],
+        "items": items,
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pending = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    pending.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    pending.replace(path)
+    write_text_atomic(
+        path,
+        json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
+        pending=path.with_name(f"{path.name}.{os.getpid()}.tmp"),
+    )
 
 
 def sha256_file(path):
@@ -391,7 +472,7 @@ def main():
     parser.add_argument("--snap-fps", type=float)
     parser.add_argument("--close-gap", type=float)
     parser.add_argument("--text-out", type=Path)
-    parser.add_argument("--preset", default="zack-d-films", choices=VALID_TEXT_PRESETS)
+    parser.add_argument("--preset", default="default", choices=VALID_TEXT_PRESETS)
     parser.add_argument("--score", type=float)
     parser.add_argument("--language")
     parser.add_argument("--config", type=Path)
@@ -482,9 +563,11 @@ def main():
     result = {"schemaVersion": 1, "status": "partial", "plan": plan, "frames": []}
 
     def save():
-        pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        write_text_atomic(
+            out / "result.json",
+            json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n",
+            pending=out / "result.json.tmp",
+        )
 
     save()
     try:
@@ -520,11 +603,13 @@ def main():
                 captions = snap_captions(captions, args.snap_fps)
             if eff_close_gap > 0:
                 captions = close_caption_gaps(captions, eff_close_gap)
-            pending = out / "captions.json.tmp"
-            pending.write_text(json.dumps({"source": str(source), "clock": "input-file seconds", "crop": args.crop,
-                                           "complete": complete, "readUntil": until, "captions": captions},
-                                          indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            pending.replace(out / "captions.json")
+            write_text_atomic(
+                out / "captions.json",
+                json.dumps({"source": str(source), "clock": "input-file seconds", "crop": args.crop,
+                            "complete": complete, "readUntil": until, "captions": captions},
+                           indent=2, ensure_ascii=False) + "\n",
+                pending=out / "captions.json.tmp",
+            )
             if complete and text_out:
                 write_text_timeline(text_out, captions, args.preset)
             return captions

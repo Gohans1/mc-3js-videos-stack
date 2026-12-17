@@ -200,21 +200,61 @@ interface EditDoc {
   [k: string]: unknown;
 }
 
-const parseGapArg = (args: readonly string[]): number | undefined => {
-  let gap: number | undefined;
+const parseNonNegSecArg = (args: readonly string[], flag: string): number | undefined => {
+  let val: number | undefined;
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a !== "--gap" && !a.startsWith("--gap=")) continue;
-    const raw = a.startsWith("--gap=") ? a.slice(6) : args[++i];
+    const a = args[i]!;
+    if (a !== flag && !a.startsWith(`${flag}=`)) continue;
+    const raw = a.startsWith(`${flag}=`) ? a.slice(flag.length + 1) : args[++i];
     const n = Number(raw);
     if (raw === undefined || raw === "" || !Number.isFinite(n) || n < 0) {
       throw new Error(
-        `--gap takes a non-negative number of seconds, got ${JSON.stringify(raw ?? "")}`,
+        `${flag} takes a non-negative number of seconds, got ${JSON.stringify(raw ?? "")}`,
       );
     }
-    gap = n;
+    val = n;
   }
-  return gap;
+  return val;
+};
+
+const TIMING_BOUNDS_FIELDS = new Set(["from", "to", "at", "start", "length"]);
+const isPreExistingTimingBoundsIssue = (
+  rawAudio: Record<string, unknown>,
+  issue: {
+    code: string;
+    path: readonly PropertyKey[];
+    message: string;
+  },
+) => {
+  const listName = issue.path[0];
+  if (listName !== "beds" && listName !== "sfx") return false;
+  const idx = issue.path[1];
+  if (typeof idx !== "number") return false;
+  const list = rawAudio[listName];
+  const row = Array.isArray(list) ? (list[idx] as Record<string, unknown> | null) : null;
+  if (!row || typeof row !== "object") return false;
+  if (
+    issue.path.length === 2 &&
+    issue.code === "custom" &&
+    issue.message === "to must come after from"
+  ) {
+    return (
+      typeof row.from === "number" &&
+      Number.isFinite(row.from) &&
+      typeof row.to === "number" &&
+      Number.isFinite(row.to)
+    );
+  }
+  const field = issue.path[2];
+  if (issue.path.length !== 3 || typeof field !== "string" || !TIMING_BOUNDS_FIELDS.has(field)) {
+    return false;
+  }
+  const val = row[field];
+  return (
+    typeof val === "number" &&
+    Number.isFinite(val) &&
+    (issue.code === "custom" || issue.code === "too_small" || issue.code === "too_big")
+  );
 };
 
 const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) => {
@@ -297,7 +337,7 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
     }
     const checked = SoundTimeline.safeParse({ beds: [], sfx: [], ...rawAudio });
     if (!checked.success) {
-      const issues = checked.error.issues.filter(
+      const nonNarrationIssues = checked.error.issues.filter(
         (issue) =>
           !(
             issue.code === "custom" &&
@@ -307,10 +347,21 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
             rawAudio.sfx[Number(issue.path[1])]?.name === rawAudio.narration
           ),
       );
-      if (issues.length)
+      const fatalIssues = nonNarrationIssues.filter(
+        (issue) => !isPreExistingTimingBoundsIssue(rawAudio, issue),
+      );
+      if (fatalIssues.length)
         throw new Error(
-          `${audioRel}: ${issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+          `${audioRel}: ${fatalIssues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
         );
+      const timingWarnings = nonNarrationIssues.filter((issue) =>
+        isPreExistingTimingBoundsIssue(rawAudio, issue),
+      );
+      if (timingWarnings.length) {
+        console.error(
+          `warning: ${audioRel} has pre-existing out-of-range timing bounds (run beats voice or beats retime after assembly): ${timingWarnings.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+        );
+      }
     }
     audio = rawAudio as AudioDoc;
   }
@@ -369,13 +420,19 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   };
 };
 
-export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: number } = {}) => {
+export const runAssemble = async (
+  opts: { cwd?: string; args?: string[]; gap?: number; pad?: number } = {},
+) => {
   const root = resolve(opts.cwd ?? process.cwd());
   const args = opts.args ?? process.argv.slice(2);
   const forceClips = args.includes("--clips");
-  const gap = opts.gap ?? parseGapArg(args);
+  const gap = opts.gap ?? parseNonNegSecArg(args, "--gap");
   if (gap !== undefined && (!Number.isFinite(gap) || gap < 0)) {
     throw new Error(`--gap takes a non-negative number of seconds, got ${String(gap)}`);
+  }
+  const pad = opts.pad ?? parseNonNegSecArg(args, "--pad") ?? 0.5;
+  if (!Number.isFinite(pad) || pad < 0) {
+    throw new Error(`--pad takes a non-negative number of seconds, got ${String(pad)}`);
   }
 
   const {
@@ -391,7 +448,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
   } = loadAndValidateInputs(root, forceClips, gap);
   const priorMap = (() => {
     try {
-      return JSON.parse(readFileSync(voiceMapPath, "utf8"));
+      return parseFileJson(readFileSync(voiceMapPath, "utf8"));
     } catch {
       return null;
     }
@@ -431,7 +488,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
       );
     }
   }
-  const maxNeed = placed.length ? r3(Math.max(...placed.map((p) => p.naturalEnd)) + 0.5) : 1;
+  const maxNeed = placed.length ? r3(Math.max(...placed.map((p) => p.naturalEnd)) + pad) : 1;
   const end = Math.max(edit.end ?? 0, maxNeed);
   edit.end = end;
 
@@ -443,6 +500,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
       const ff = spawnSync(
         "ffmpeg",
         [
+          "-nostdin",
           "-v",
           "error",
           "-y",
@@ -456,7 +514,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
           "pcm_s16le",
           freshWav,
         ],
-        { encoding: "utf8", timeout: 60_000, windowsHide: true },
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, windowsHide: true },
       );
       if (ff.error || ff.status !== 0) {
         const msg = ff.error?.message || ff.stderr?.trim() || `exit ${ff.status}`;
@@ -466,6 +524,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
       const ff = spawnSync(
         "ffmpeg",
         [
+          "-nostdin",
           "-v",
           "error",
           "-y",
@@ -482,7 +541,7 @@ export const runAssemble = async (opts: { cwd?: string; args?: string[]; gap?: n
           "pcm_s16le",
           freshWav,
         ],
-        { encoding: "utf8", timeout: 120_000, windowsHide: true },
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000, windowsHide: true },
       );
       if (ff.error || ff.status !== 0) {
         const msg = ff.error?.message || ff.stderr?.trim() || `exit ${ff.status}`;
@@ -586,12 +645,26 @@ src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
   --clips       rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
   --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
+  --pad <sec>   trailing silence padded after the last take (default 0.5)
 Next: bun run voice:cues for the heard second of every line, word and gap.`;
+
+const expandFlagEq = (rawArgs: readonly string[], flags: readonly string[]) =>
+  rawArgs.flatMap((a) => {
+    for (const f of flags) {
+      if (a.startsWith(`${f}=`)) return [f, a.slice(f.length + 1)];
+    }
+    return [a];
+  });
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  cliArgs(HELP, ["--clips", "--gap SEC"], 0);
+  const cleanArgs: string[] = cliArgs(
+    HELP,
+    ["--clips", "--gap SEC", "--pad SEC"],
+    0,
+    expandFlagEq(process.argv.slice(2), ["--gap", "--pad"]),
+  );
   envTypos(["LIVE_PROJECT"]);
   const film = needFilm(process.env.LIVE_PROJECT);
   const ended = await startJob(film, "voice:assemble", {
@@ -600,7 +673,7 @@ if (isMain) {
   });
   let res: Awaited<ReturnType<typeof runAssemble>>;
   try {
-    res = await runAssemble({ cwd: film });
+    res = await runAssemble({ cwd: film, args: cleanArgs });
   } catch (err) {
     const msg = (err as Error).message || String(err);
     await ended({ say: `voice:assemble failed: ${msg}`.slice(0, 200), level: "fail" });

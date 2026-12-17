@@ -1,11 +1,16 @@
 import argparse
 import json
+import math
+import os
 import subprocess
 import sys
+import uuid
 import wave
 from pathlib import Path
 
 import numpy as np
+
+from fs_utils import replace_with_retry, write_json_atomic
 
 HELP = """Shortens the pauses between the words of a narration take without touching its speed or pitch (no chipmunk voice).
 In every gap between two aligned words, the quiet run is cut down to --keep seconds and spliced with a short crossfade;
@@ -31,11 +36,27 @@ def stop(message):
     sys.exit(2)
 
 
+def _ffmpeg_timeout():
+    raw = os.environ.get("VOICE_FFMPEG_TIMEOUT_S", "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if math.isfinite(value) and value > 0:
+                return value
+        except ValueError:
+            pass
+    return 120.0
+
+
 def load(path):
-    done = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
-        capture_output=True,
-    )
+    try:
+        done = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+            capture_output=True,
+            timeout=_ffmpeg_timeout(),
+        )
+    except subprocess.TimeoutExpired as exc:
+        stop(f"ffmpeg timed out reading {path} after {exc.timeout}s")
     if done.returncode:
         stop(f"ffmpeg could not read {path}: {done.stderr.decode(errors='replace').strip()}")
     return np.frombuffer(done.stdout, np.float32).copy()
@@ -106,6 +127,10 @@ def find_cuts(x, words, keep, quiet, lead=0.08, tail=0.25):
     return cuts
 
 
+def _fade_ramp(n):
+    return (np.sin(np.linspace(0, np.pi / 2, n, dtype=np.float32)) ** 2).astype(np.float32)
+
+
 def splice(x, cuts):
     if not cuts:
         return x
@@ -116,33 +141,53 @@ def splice(x, cuts):
         pieces.append(x[last:end])
         last = max(0, min(len(x), int(c1 * SR) - (0 if c1 >= len(x) / SR else fade // 2)))
     pieces.append(x[last:])
-    y = pieces[0]
+    total_len = len(pieces[0])
+    overlaps = []
     for p in pieces[1:]:
-        n = min(fade, len(y), len(p))
+        n = min(fade, total_len, len(p))
+        overlaps.append(n)
+        total_len += len(p) - n
+    out = np.empty(total_len, dtype=np.float32)
+    pos = len(pieces[0])
+    out[:pos] = pieces[0]
+    full_ramp = _fade_ramp(fade) if fade > 0 else None
+    for p, n in zip(pieces[1:], overlaps):
         if n > 0:
-            ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2
-            y = np.concatenate([y[:-n], y[-n:] * ramp[::-1] + p[:n] * ramp, p[n:]])
+            ramp = full_ramp if n == fade else _fade_ramp(n)
+            out[pos - n : pos] = out[pos - n : pos] * ramp[::-1] + p[:n] * ramp
+            rest = len(p) - n
+            out[pos : pos + rest] = p[n:]
+            pos += rest
         else:
-            y = np.concatenate([y, p])
-    if cuts[0][0] == 0 and len(y) > 0:
-        n = min(fade, len(y))
-        ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2
-        y[:n] = y[:n] * ramp
-    if cuts[-1][1] >= len(x) / SR and len(y) > 0:
-        n = min(fade, len(y))
-        ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2
-        y[-n:] = y[-n:] * ramp[::-1]
-    return y
+            out[pos : pos + len(p)] = p
+            pos += len(p)
+    if cuts[0][0] == 0 and len(out) > 0:
+        n = min(fade, len(out))
+        ramp = full_ramp if n == fade else _fade_ramp(n)
+        out[:n] *= ramp
+    if cuts[-1][1] >= len(x) / SR and len(out) > 0:
+        n = min(fade, len(out))
+        ramp = full_ramp if n == fade else _fade_ramp(n)
+        out[-n:] *= ramp[::-1]
+    return out
 
 
 def moved_words(words, cuts):
     def at(t):
         return round(t - sum(min(max(t - c0, 0), c1 - c0) for c0, c1, *_ in cuts), 3)
 
+    starts = [at(w["s"]) for w in words]
     out = []
-    for w in words:
-        start = at(w["s"])
-        out.append({**w, "s": start, "e": round(start + (w["e"] - w["s"]), 3)})
+    for i, w in enumerate(words):
+        start = starts[i]
+        end = max(start, at(w["e"]))
+        next_start = starts[i + 1] if i + 1 < len(starts) else None
+        if end <= start and w["e"] > w["s"]:
+            cap = start + (w["e"] - w["s"])
+            end = round(min(cap, next_start) if next_start is not None else cap, 3)
+        if next_start is not None:
+            end = min(end, next_start)
+        out.append({**w, "s": start, "e": max(start, end)})
     return out
 
 
@@ -169,21 +214,28 @@ def main():
     timings = Path(f"{src}.words.json")
     if not timings.is_file():
         stop(f"no word timings {timings}: bun run voice:align {src.as_posix()} writes them")
-    sheet = json.loads(timings.read_text(encoding="utf8"))
+    sheet = json.loads(timings.read_text(encoding="utf-8-sig"))
     words = sheet["words"] if isinstance(sheet, dict) else sheet
     x = load(src)
     cuts = find_cuts(x, words, args.keep, args.quiet, args.lead, args.tail)
     y = splice(x, cuts)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(out), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(SR)
-        f.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+    tmp_wav = out.with_name(f".{out.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        with wave.open(str(tmp_wav), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(SR)
+            f.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+        replace_with_retry(tmp_wav, out)
+    except Exception:
+        tmp_wav.unlink(missing_ok=True)
+        raise
     tightened = moved_words(words, cuts)
-    Path(f"{out}.words.json").write_text(
-        json.dumps({**sheet, "dur": round(len(y) / SR, 2), "words": tightened} if isinstance(sheet, dict) else tightened),
-        encoding="utf8",
+    write_json_atomic(
+        Path(f"{out}.words.json"),
+        {**sheet, "dur": round(len(y) / SR, 2), "words": tightened} if isinstance(sheet, dict) else tightened,
+        indent=None,
     )
     taken = sum(c1 - c0 for c0, c1, *_ in cuts)
     print(

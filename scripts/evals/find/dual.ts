@@ -4,7 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
+  rmSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { cliArgs, numberArg } from "../../../packages/live-studio/src/cli.mjs";
 import { favoriteLists } from "../../../packages/live-studio/src/favorites.mjs";
+import { partPath, renameWithRetrySync } from "../../real-asset/ledger";
 import {
   allEntries,
   defaultSearchEntry,
@@ -248,9 +249,13 @@ export const runDualEval = async (argv: string[]) => {
     ],
     rows,
   };
-  const temporary = `${out}.${process.pid}.part`;
-  writeFileSync(temporary, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
-  renameSync(temporary, out);
+  const temporary = partPath(out);
+  try {
+    writeFileSync(temporary, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
+    renameWithRetrySync(temporary, out);
+  } finally {
+    rmSync(temporary, { force: true, maxRetries: 6, retryDelay: 50 });
+  }
   console.log(
     JSON.stringify(
       { report: out, checkpoint, complete, requestsThisRun: requests, summary: report.summary },

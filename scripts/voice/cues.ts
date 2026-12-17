@@ -2,7 +2,11 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DEFAULT_TEXT_PRESET } from "../../packages/film-stage/src/titles-catalog.ts";
+import {
+  DEFAULT_TEXT_PRESET,
+  stripSubtitlePunctuation,
+  textPresetOf,
+} from "../../packages/film-stage/src/titles-catalog.ts";
 import { cues as subtitleCues } from "../../packages/live-studio/src/captions.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
 import { TextTimeline } from "../../packages/live-studio/src/contract.ts";
@@ -31,6 +35,14 @@ import { warp } from "../../packages/live-studio/src/warp.mjs";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const MIN_NARRATION_GAP = 0.4;
+const DEFAULT_PRESET_PX =
+  typeof textPresetOf(DEFAULT_TEXT_PRESET)?.style?.size === "number"
+    ? (textPresetOf(DEFAULT_TEXT_PRESET)!.style.size as number)
+    : 75;
+export const CAPTION_MAX_LINE_CHARS = Math.max(
+  1,
+  Math.floor((1080 * 0.9) / (DEFAULT_PRESET_PX * 0.54)),
+);
 
 export interface VoiceGap {
   from: number;
@@ -309,7 +321,8 @@ const buildWordHighlight = (words: readonly NarrationWord[]): [number, number][]
   const out: [number, number][] = [];
   let wordIdx = 0;
   for (const entry of words) {
-    const tokens = entry.w.trim().split(/\s+/).filter(Boolean);
+    const cleaned = stripSubtitlePunctuation(entry.w);
+    const tokens = cleaned.trim().split(/\s+/).filter(Boolean);
     if (!tokens.length) continue;
     if (tokens.length === 1) {
       out.push([entry.s, wordIdx]);
@@ -343,11 +356,14 @@ function captionsToTextTimeline(
   highlight: boolean,
 ) {
   const items = subtitleCues(lines, undefined, {
+    chars: CAPTION_MAX_LINE_CHARS,
     maxWords: 4,
     maxPause: MIN_NARRATION_GAP,
     min: 0.12,
     gap: 0,
-  }).map(({ s, e, text, words }) => {
+  }).flatMap(({ s, e, text: rawText, words }) => {
+    const text = stripSubtitlePunctuation(rawText);
+    if (!text) return [];
     const item: Record<string, unknown> = {
       kind: "text",
       preset: DEFAULT_TEXT_PRESET,
@@ -360,7 +376,7 @@ function captionsToTextTimeline(
       const cues = buildWordHighlight(words);
       if (cues.length) item.highlight = cues;
     }
-    return item;
+    return [item];
   });
   return TextTimeline.parse(mapTimeline("text", { items }, clock, true));
 }
@@ -417,9 +433,9 @@ the film.
   bun run voice:cues          [NN] start -> end | text, then GAP lines
   bun run voice:cues --json   the same with every word's seconds
   bun run voice:cues --text [--no-highlight]
-      Print editable caption items from assembled narration with the zack-d-films preset and active-word highlight (#ffe475), mapped to the text timeline.
+      Print editable caption items from assembled narration with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
   bun run voice:cues --text-from-heard <mix.wav.words.json> [--no-highlight]
-      Print editable caption items with the zack-d-films preset and active-word highlight (#ffe475), mapped to the text timeline.
+      Print editable caption items with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
       Use words[].{w,s,e} from an aligned voice-only mix starting at film second 0.
       Both caption flags print JSON. Merge the items into the current text document with collab read/write text.`;
 

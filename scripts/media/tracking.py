@@ -15,8 +15,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from native import digest
-from ocr import second
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fs_utils import write_text_atomic  # noqa: E402
+from native import digest  # noqa: E402
+from ocr import second  # noqa: E402
 
 
 def extract_frames(source, out, start, end, fps, count):
@@ -45,6 +47,24 @@ def point(text):
         raise argparse.ArgumentTypeError("--point requires two finite nonnegative pixels: x,y")
 
 
+def _load_tapir_frames(cv2_mod, np_mod, out, frames, query_frame, points):
+    if not frames or query_frame >= len(frames):
+        raise ValueError("query frame/point falls outside the decoded frames")
+    resized = np_mod.empty((len(frames), 256, 256, 3), dtype=np_mod.uint8)
+    height = width = None
+    for i, row in enumerate(frames):
+        bgr = cv2_mod.imread(str(out / row["file"]))
+        if bgr is None:
+            raise ValueError(f"could not read decoded frame {row['file']}")
+        if height is None:
+            height, width = bgr.shape[:2]
+            if any(x >= width or y >= height for x, y in points):
+                raise ValueError("query frame/point falls outside the decoded frames")
+        rgb = cv2_mod.cvtColor(bgr, cv2_mod.COLOR_BGR2RGB)
+        resized[i] = cv2_mod.resize(rgb, (256, 256))
+    return resized, height, width
+
+
 def predict(args, model_path, frames, out):
     import cv2
     import numpy as np
@@ -53,14 +73,12 @@ def predict(args, model_path, frames, out):
     torch.manual_seed(0)
     if args.tool == "tapir":
         from tapnet.torch import tapir_model
-        images = [cv2.cvtColor(cv2.imread(str(out / row["file"])), cv2.COLOR_BGR2RGB) for row in frames]
-        height, width = images[0].shape[:2]
-        if args.query_frame >= len(frames) or any(x >= width or y >= height for x, y in args.point):
-            raise ValueError("query frame/point falls outside the decoded frames")
+        resized, height, width = _load_tapir_frames(cv2, np, out, frames, args.query_frame, args.point)
         model = tapir_model.TAPIR(pyramid_level=1)
         model.load_state_dict(torch.load(model_path, map_location="cpu", weights_only=True))
         model.eval()
-        values = torch.from_numpy(np.stack([cv2.resize(f, (256, 256)) for f in images])).float()[None] / 255 * 2 - 1
+        values = torch.from_numpy(resized).float()[None] / 255 * 2 - 1
+        del resized
         queries = torch.tensor([[[args.query_frame, y / height * 256, x / width * 256] for x, y in args.point]])
         with torch.inference_mode():
             output = model(values, queries)
@@ -170,9 +188,11 @@ def main():
               "backend": {"source": profile["source"], "codeLicense": profile["codeLicense"], "modelLicense": profile["modelLicense"]}}
 
     def save():
-        pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        write_text_atomic(
+            out / "result.json",
+            json.dumps(result, indent=2, allow_nan=False) + "\n",
+            pending=out / "result.json.tmp",
+        )
 
     save()
     try:

@@ -156,44 +156,47 @@ def look(source):
 
     cv2.setNumThreads(1)
     cap = cv2.VideoCapture(str(source))
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or not math.isfinite(fps):
-        raise ValueError("no frame rate in the source")
-    bins, prev, index = [], None, -1
-    recent = deque(maxlen=STILL_FRAMES)
-    focused = set()
-    while True:
-        index += 1
-        if index % STEP:
-            if not cap.grab():
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not fps or not math.isfinite(fps):
+            raise ValueError("no frame rate in the source")
+        bins, prev, index = [], None, -1
+        recent = deque(maxlen=STILL_FRAMES)
+        focused = set()
+        while True:
+            index += 1
+            if index % STEP:
+                if not cap.grab():
+                    break
+                continue
+            ok, image = cap.read()
+            if not ok:
                 break
-            continue
-        ok, image = cap.read()
-        if not ok:
-            break
-        k = int(index / fps / BIN + 1e-9)
-        while len(bins) <= k:
-            bins.append(fresh(round(len(bins) * BIN, 3)))
-        acc = bins[k]
-        h, w = image.shape[:2]
-        s = LONG_SIDE / max(h, w)
-        small = cv2.resize(image, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
-        lab = cv2.cvtColor(small.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
-        acc["frames"] += 1
-        acc["L"] += float(lab[..., 0].mean())
-        acc["a"] += float(lab[..., 1].mean())
-        acc["b"] += float(lab[..., 2].mean())
-        if k not in focused:
-            focused.add(k)
-            acc["focus"] = defocus(image)
-        grey = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-        recent.append(grey)
-        if prev is not None:
-            motion(prev, grey, recent, acc)
-        prev = grey
-    if index < STEP + 1:
-        raise ValueError(f"fewer than {STEP + 1} frames in the video")
-    return {"fps": fps, "bin": BIN, "bins": [summary(acc) for acc in bins]}
+            k = int(index / fps / BIN + 1e-9)
+            while len(bins) <= k:
+                bins.append(fresh(round(len(bins) * BIN, 3)))
+            acc = bins[k]
+            h, w = image.shape[:2]
+            s = LONG_SIDE / max(h, w)
+            small = cv2.resize(image, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+            lab = cv2.cvtColor(small.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+            acc["frames"] += 1
+            acc["L"] += float(lab[..., 0].mean())
+            acc["a"] += float(lab[..., 1].mean())
+            acc["b"] += float(lab[..., 2].mean())
+            if k not in focused:
+                focused.add(k)
+                acc["focus"] = defocus(image)
+            grey = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+            recent.append(grey)
+            if prev is not None:
+                motion(prev, grey, recent, acc)
+            prev = grey
+        if index < STEP + 1:
+            raise ValueError(f"fewer than {STEP + 1} frames in the video")
+        return {"fps": fps, "bin": BIN, "bins": [summary(acc) for acc in bins]}
+    finally:
+        cap.release()
 
 
 def main():

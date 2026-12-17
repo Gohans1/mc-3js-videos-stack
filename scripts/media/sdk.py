@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_sdk import audio_coverage, audio_replay_command, decode_audio, event_spans, pack_effect_input, process_audio
+from fs_utils import write_text_atomic  # noqa: E402
 from native import digest
 from ocr import second
 from timeline import process_timeline, validate_timeline
@@ -145,9 +146,11 @@ def main():
                           "modelLicense": profile.get("modelLicense")}}
 
     def save():
-        pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        write_text_atomic(
+            out / "result.json",
+            json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+            pending=out / "result.json.tmp",
+        )
 
     save()
     try:

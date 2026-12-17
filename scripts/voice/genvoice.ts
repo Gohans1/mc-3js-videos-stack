@@ -1,10 +1,11 @@
 import { lookup as dnsLookup } from "node:dns/promises";
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { isIP } from "node:net";
-import { basename, dirname, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isNonGlobalIp } from "../../packages/live-studio/src/network-address";
+import { writeAtomicSync } from "../../packages/live-studio/src/voice-map.mjs";
 
 export interface WordTiming {
   w: string;
@@ -209,18 +210,8 @@ const readBoundedBytes = async (
   return out;
 };
 
-let tmpSeq = 0;
 const atomicWrite = (out: string, bytes: Uint8Array) => {
-  const target = resolve(out),
-    part = `${target}.${process.pid}.${Date.now()}.${++tmpSeq}.part`;
-  mkdirSync(dirname(target), { recursive: true });
-  try {
-    writeFileSync(part, bytes);
-    renameSync(part, target);
-  } catch (err) {
-    rmSync(part, { force: true });
-    throw err;
-  }
+  writeAtomicSync(resolve(out), bytes);
 };
 
 const supportsStitching = (model: string) => !model.startsWith("eleven_v3");
@@ -287,6 +278,17 @@ const fetchSafe = async (input: string | URL, init: RequestInit, secret?: string
 
 export const detectLanguage = (text: string): "vi" | "en" =>
   VIET_RE.test(stripAudioTags(text)) ? "vi" : "en";
+
+export const resolveLanguage = (meta?: { text?: unknown; language?: unknown }): string => {
+  if (typeof meta?.language === "string" && meta.language.trim()) {
+    const base = meta.language.trim().toLowerCase().split(/[-_]/)[0] ?? "";
+    if (/^[a-z]{2,3}$/.test(base)) return base;
+  }
+  if (typeof meta?.text === "string" && meta.text.trim()) {
+    return detectLanguage(meta.text);
+  }
+  return "en";
+};
 
 export const tts = async (opts: TtsOptions): Promise<TtsResult> => {
   const resolved = resolveVoiceProvider(opts, opts.env ?? process.env);

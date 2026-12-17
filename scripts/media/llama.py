@@ -40,9 +40,10 @@ def infer(binary, model, projector, kind, file, prompt, tokens, context, threads
                         if response.status == 200:
                             break
                 except (OSError, urllib.error.URLError):
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("local model server did not become ready; inspect server.log")
-                    time.sleep(0.1)
+                    pass
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("local model server did not become ready; inspect server.log")
+                time.sleep(0.1)
             payload = {"messages": [{"role": "user", "content": media_content(kind, file, prompt)}],
                        "max_tokens": tokens, "temperature": 0, "stream": False, "seed": 0}
             request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions",

@@ -9,6 +9,7 @@ import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 import {
+  actingBeatEntries,
   allEntries,
   type Entry,
   FindError,
@@ -306,4 +307,61 @@ test("find --kind mocap points real-film searches to real-asset shelf --type mot
 
   const missOut = await run(["zzznomatch", "--kind", "mocap"], pool);
   expect(missOut).toContain("real-asset shelf zzznomatch --type motion");
+});
+
+test("find discovers the built-in default subtitle preset and --show prints exact text.json usage", async () => {
+  const pool = presetEntries();
+  const hits = keywordSearch(pool, "subtitle preset default").matches;
+  expect(hits[0]).toMatchObject({ kind: "text-preset", id: "default" });
+
+  const showOut = await run(["--show", "default", "--kind", "text-preset"], pool);
+  expect(showOut).toContain('top-level: {"preset": "default", "items": [...]}');
+  expect(showOut).toContain("bun run voice:cues --text");
+  expect(showOut).not.toContain('"fx": "default"');
+});
+
+test.each([
+  ["feet on desk", "beat/feet-on-desk-phone-call"],
+  ["crossed arms", "beat/police-crossed-arms-head-shake"],
+  ["desk slam", "beat/woman-crying-to-angry-desk-slam"],
+  ["crying", "beat/woman-crying-to-angry-desk-slam"],
+])("find matches acting beat for query %p (%p)", async (query, expectedId) => {
+  const pool = actingBeatEntries();
+  const hits = keywordSearch(pool, query).matches;
+  expect(hits[0]?.id).toBe(expectedId);
+
+  const out = await run([query], pool, noJev);
+  expect(out).toContain(expectedId);
+});
+
+test("find --kind beat and --show beat/<id> expose all acting beats, Mixamo IDs, paired sets, and snippets", async () => {
+  const pool = actingBeatEntries();
+  expect(pool).toHaveLength(3);
+  expect(allEntries().filter((entry) => entry.kind === "beat")).toHaveLength(3);
+
+  const listed = await run(["--kind", "beat"], pool, noJev);
+  expect(listed).toContain("beat/feet-on-desk-phone-call");
+  expect(listed).toContain("beat/police-crossed-arms-head-shake");
+  expect(listed).toContain("beat/woman-crying-to-angry-desk-slam");
+
+  const shown = await run(["--show", "beat/feet-on-desk-phone-call"], pool, noJev);
+  expect(shown).toContain("mixamo:c9ccab1b-b96c-11e4-a802-0aaa78deedf9");
+  expect(shown).toContain("mixamo:c9c6500d-b96c-11e4-a802-0aaa78deedf9");
+  expect(shown).toContain("bun run real-asset get mixamo:c9ccab1b-b96c-11e4-a802-0aaa78deedf9");
+  expect(shown).toContain(
+    "bun run real-asset get mixamo:c9c6500d-b96c-11e4-a802-0aaa78deedf9 --in-place",
+  );
+  expect(shown).toContain("Rocketbox: bun run real-cast rocketbox:Business_Male_02");
+  expect(shown).toContain("paired set: film-props/sets/executive-office");
+  expect(shown).toContain('import from "real-actor/beats"');
+  expect(shown).toContain("createFeetOnDeskPhoneCall");
+
+  const policeShown = await run(["--show", "beat/police-crossed-arms-head-shake"], pool, noJev);
+  expect(policeShown).toContain("bun run real-asset get mixamo:c9c6d0d5-b96c-11e4-a802-0aaa78deedf9");
+  expect(policeShown).toContain(
+    "bun run real-asset get mixamo:c9c90fbc-b96c-11e4-a802-0aaa78deedf9 --in-place",
+  );
+  expect(policeShown).not.toContain(
+    "mixamo:c9c6d0d5-b96c-11e4-a802-0aaa78deedf9 mixamo:c9c90fbc-b96c-11e4-a802-0aaa78deedf9",
+  );
 });

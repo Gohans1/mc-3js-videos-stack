@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { stripSubtitlePunctuation } from "../../packages/film-stage/src/titles-catalog.ts";
+
 const SCRIPT = fileURLToPath(new URL("../media/ocr.py", import.meta.url));
 const python = (args) => spawnSync("python", args, { encoding: "utf8", timeout: 15_000 });
 
@@ -125,9 +127,9 @@ test("extract_span_frames aligns midpoint frames and snap_captions/write_text_ti
       "def lbl(p): r,g,b=Image.open(p).convert('RGB').getpixel((32,32)); return 'red' if r>180 and g<80 else 'green' if g>180 and r<80 else 'blue'",
       "m=runpy.run_path(sys.argv[1]); d=Path(sys.argv[3]); d.mkdir(exist_ok=True)",
       "t=m['frame_times'](0.0,1.5,3,[],1.5); f=m['extract_span_frames'](Path(sys.argv[2]),d,0.0,1.5,t)",
-      "caps=[{'from':0.04,'to':0.51,'text':'it was','score':0.99},{'from':0.54,'to':1.0,'text':'under','score':0.99}]",
-      "sn=m['close_caption_gaps'](m['snap_captions'](caps,30),0.07); p=d/'text.json'; m['write_text_timeline'](p,sn,'zack-d-films')",
-      "rejected=[]\nfor bp in ('','clean-caption','custom-sub'):\n  try: m['write_text_timeline'](d/'bad.json',sn,bp)\n  except ValueError as err: rejected.append(str(err))",
+      "caps=[{'from':0.04,'to':0.51,'text':'it was, really?!','score':0.99},{'from':0.54,'to':1.0,'text':'under -40C, 3.5m; a\\u0301-b\\u0301.','score':0.99},{'from':1.1,'to':1.4,'text':'...','score':0.99}]",
+      "sn=m['close_caption_gaps'](m['snap_captions'](caps,30),0.07); p=d/'text.json'; m['write_text_timeline'](p,sn,'default')",
+      "rejected=[]\nfor bp in ('','zack-d-films','clean-caption','custom-sub'):\n  try: m['write_text_timeline'](d/'bad.json',sn,bp)\n  except ValueError as err: rejected.append(str(err))",
       "print(json.dumps({'colors':[lbl(f[i]) for i in range(3)],'snapped':sn,'doc':json.loads(p.read_text()),'rejected':rejected}))",
     ].join("\n"),
     SCRIPT,
@@ -138,8 +140,12 @@ test("extract_span_frames aligns midpoint frames and snap_captions/write_text_ti
   const res = JSON.parse(r.stdout);
   assert.deepEqual(res.colors, ["red", "green", "blue"]);
   assert.equal(res.snapped[0].to, res.snapped[1].from);
-  assert.equal(res.doc.preset, "zack-d-films");
-  assert.equal(res.rejected.length, 3);
+  assert.equal(res.doc.preset, "default");
+  assert.deepEqual(
+    res.doc.items.map((it) => it.text),
+    ["it was really", "under -40C 3.5m a\u0301-b\u0301"],
+  );
+  assert.equal(res.rejected.length, 4);
   for (const msg of res.rejected) assert.match(msg, /unsupported subtitle preset/);
 });
 
@@ -198,4 +204,35 @@ test("OCR --resume reuses saved reads without re-running inference and rejects m
   assert.equal(unsafe.status, 2, unsafe.stderr);
   assert.match(unsafe.stderr, /--text-out must be outside the previous OCR run/);
   assert.equal(readFileSync(captions, "utf8"), '{"complete":false}');
+});
+
+test("ocr.py strip_subtitle_punctuation matches film-stage stripSubtitlePunctuation across edge cases", () => {
+  const cases = [
+    "Wait, really?! Yes; first: go.",
+    "It dropped to -40 degrees; (-14 LUFS)!",
+    "3.5s, 30,000 FT, at 3:12.",
+    '"Hello," he said... One—two',
+    "'Hello,' she said — can't stop!",
+    "high-speed -- 24-hour test",
+    "Why you,\ncan't.\r\n  Next…line! ",
+    "a\u0301-b\u0301",
+    "Xin chào, thế giới! «100%»",
+    "   ...   ",
+    "...\n...",
+    "   \n  !  \n   ",
+    "—\nWait, really?",
+    "Hello,\n...",
+    "Line 1\n...\nLine 2",
+  ];
+  const r = python([
+    "-c",
+    "import json, runpy, sys; fn = runpy.run_path(sys.argv[1])['strip_subtitle_punctuation']; print(json.dumps([fn(s) for s in json.loads(sys.argv[2])]))",
+    SCRIPT,
+    JSON.stringify(cases),
+  ]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    JSON.parse(r.stdout),
+    cases.map((s) => stripSubtitlePunctuation(s)),
+  );
 });

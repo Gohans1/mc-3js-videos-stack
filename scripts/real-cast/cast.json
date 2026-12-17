@@ -514,5 +514,817 @@
         "joepal_crude_t-shirt_female"
       ]
     ]
+  },
+  "bj_m1": {
+    "who": "man, about 25, East Asian, polo shirt and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.5,
+      "muscle": 0.48,
+      "weight": 0.42,
+      "height": 0.5,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_male",
+    "targets": {
+      "head-oval": 0.6,
+      "nose-width2-decr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short02"
+      ],
+      [
+        "clothes",
+        "namuhekam_male_polo_shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ]
+    ]
+  },
+  "bj_m2": {
+    "who": "man, about 40, East Asian, polo and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.64,
+      "muscle": 0.5,
+      "weight": 0.56,
+      "height": 0.46,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_male",
+    "targets": {
+      "head-square": 0.7,
+      "nose-scale-horiz-incr": 0.5,
+      "mouth-scale-horiz-incr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short04"
+      ],
+      [
+        "clothes",
+        "namuhekam_male_polo_shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ]
+    ]
+  },
+  "bj_m3": {
+    "who": "man, about 50, East Asian, knitted tee and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.72,
+      "muscle": 0.45,
+      "weight": 0.66,
+      "height": 0.42,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_male",
+    "targets": {
+      "head-round": 0.8,
+      "neck-double-incr": 0.5,
+      "nose-volume-incr": 0.5
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow003"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short01"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes06"
+      ]
+    ]
+  },
+  "bj_m4": {
+    "who": "man, about 68, East Asian, knitted tee and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.86,
+      "muscle": 0.36,
+      "weight": 0.42,
+      "height": 0.4,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "old_asian_male",
+    "targets": {
+      "head-rectangular": 0.7,
+      "mouth-angles-down": 0.5
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow003"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short03"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes06"
+      ]
+    ]
+  },
+  "bj_m5": {
+    "who": "man, about 30, East Asian, t-shirt and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.56,
+      "muscle": 0.66,
+      "weight": 0.48,
+      "height": 0.5,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_male",
+    "targets": {
+      "head-diamond": 0.6,
+      "chin-width-incr": 0.5
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow002"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short02"
+      ],
+      [
+        "clothes",
+        "elvs_crude_t-shirt_male"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes05"
+      ]
+    ]
+  },
+  "bj_m6": {
+    "who": "man, about 42, East Asian, work suit",
+    "macro": {
+      "gender": 1,
+      "age": 0.67,
+      "muscle": 0.6,
+      "weight": 0.5,
+      "height": 0.48,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_male",
+    "targets": {
+      "head-triangular": 0.5,
+      "nose-hump-incr": 0.5,
+      "chin-prominent-incr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow002"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short04"
+      ],
+      [
+        "clothes",
+        "male_worksuit01"
+      ],
+      [
+        "clothes",
+        "shoes05"
+      ]
+    ]
+  },
+  "bj_m7": {
+    "who": "student, about 20, East Asian, tee and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.46,
+      "muscle": 0.42,
+      "weight": 0.4,
+      "height": 0.54,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_male",
+    "targets": {
+      "head-invertedtriangular": 0.6,
+      "nose-point-up": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow001"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "cortu_short_messy_hair"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ]
+    ]
+  },
+  "bj_m8": {
+    "who": "man, about 58, East Asian, polo and trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.79,
+      "muscle": 0.42,
+      "weight": 0.6,
+      "height": 0.42,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "old_asian_male",
+    "targets": {
+      "head-fat-incr": 0.4,
+      "nose-width3-incr": 0.6,
+      "mouth-lowerlip-volume-incr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow003"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short01"
+      ],
+      [
+        "clothes",
+        "namuhekam_male_polo_shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "shoes06"
+      ]
+    ]
+  },
+  "bj_m9": {
+    "who": "man, about 34, East Asian, stocky, t-shirt and cargo trousers",
+    "macro": {
+      "gender": 1,
+      "age": 0.59,
+      "muscle": 0.62,
+      "weight": 0.62,
+      "height": 0.44,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_male",
+    "targets": {
+      "head-square": 0.4,
+      "forehead-temple-incr": 0.4,
+      "mouth-upperlip-volume-incr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow002"
+      ],
+      [
+        "eyelashes",
+        "eyelashes01"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "short02"
+      ],
+      [
+        "clothes",
+        "elvs_crude_t-shirt_male"
+      ],
+      [
+        "clothes",
+        "cortu_cargo_pants"
+      ],
+      [
+        "clothes",
+        "shoes02"
+      ]
+    ]
+  },
+  "bj_w1": {
+    "who": "woman, about 24, East Asian, tee and long skirt, ponytail",
+    "macro": {
+      "gender": 0,
+      "age": 0.49,
+      "muscle": 0.42,
+      "weight": 0.42,
+      "height": 0.46,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_female",
+    "targets": {
+      "head-oval": 0.6
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "ponytail01"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_long_full_skirt"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ]
+    ]
+  },
+  "bj_w2": {
+    "who": "woman, about 42, East Asian, jumper and trousers, bob",
+    "macro": {
+      "gender": 0,
+      "age": 0.66,
+      "muscle": 0.42,
+      "weight": 0.52,
+      "height": 0.42,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_female",
+    "targets": {
+      "head-round": 0.6,
+      "nose-width2-incr": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "toigo_curled_under_bob"
+      ],
+      [
+        "clothes",
+        "janexx_old_female_sweater"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ]
+    ]
+  },
+  "bj_w3": {
+    "who": "woman, about 64, East Asian, jumper and trousers, short hair",
+    "macro": {
+      "gender": 0,
+      "age": 0.83,
+      "muscle": 0.36,
+      "weight": 0.55,
+      "height": 0.36,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "old_asian_female",
+    "targets": {
+      "head-square": 0.4,
+      "mouth-angles-down": 0.4
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "bob02"
+      ],
+      [
+        "clothes",
+        "janexx_old_female_sweater"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ]
+    ]
+  },
+  "bj_w4": {
+    "who": "woman, about 30, East Asian, tee and trousers, braid",
+    "macro": {
+      "gender": 0,
+      "age": 0.55,
+      "muscle": 0.48,
+      "weight": 0.46,
+      "height": 0.45,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "young_asian_female",
+    "targets": {
+      "head-diamond": 0.5,
+      "mouth-scale-horiz-decr": 0.3
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "braid01"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_wool_pants"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ]
+    ]
+  },
+  "bj_w5": {
+    "who": "woman, about 36, East Asian, tee and long skirt, fringe",
+    "macro": {
+      "gender": 0,
+      "age": 0.61,
+      "muscle": 0.4,
+      "weight": 0.4,
+      "height": 0.43,
+      "race": {
+        "caucasian": 0,
+        "african": 0,
+        "asian": 1
+      }
+    },
+    "skin": "middleage_asian_female",
+    "targets": {
+      "head-rectangular": 0.4,
+      "nose-point-up": 0.3
+    },
+    "assets": [
+      [
+        "eyes",
+        "high-poly"
+      ],
+      [
+        "eyebrows",
+        "eyebrow004"
+      ],
+      [
+        "eyelashes",
+        "eyelashes02"
+      ],
+      [
+        "teeth",
+        "teeth_base"
+      ],
+      [
+        "tongue",
+        "tongue01"
+      ],
+      [
+        "hair",
+        "toigo_blunt_bob_with_bangs"
+      ],
+      [
+        "clothes",
+        "toigo_basic_tucked_t-shirt"
+      ],
+      [
+        "clothes",
+        "toigo_long_full_skirt"
+      ],
+      [
+        "clothes",
+        "toigo_flats"
+      ]
+    ]
   }
 }

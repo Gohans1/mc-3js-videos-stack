@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
+import { renderIdentity, writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 import { mediaFixture } from "./media-fixture.mjs";
 
 const DELIVER = resolve(dirname(fileURLToPath(import.meta.url)), "../review/deliver.py");
@@ -16,7 +16,7 @@ const media = mediaFixture();
 const make = (file, { size = "2560x1440", dur = 1, preset = "superfast", audio = ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], extra = [] } = {}) => {
   const tone = `aevalsrc=0.2*sin(2*PI*997*t)|0.2*sin(2*PI*997*t):s=48000:d=${dur}`;
   media(file, [
-    "-f", "lavfi", "-i", `color=c=navy:s=${size}:r=30:d=${dur}`,
+    "-f", "lavfi", "-i", `color=c=navy:s=${size}:r=30:d=${dur},setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv`,
     ...(audio ? ["-f", "lavfi", "-i", tone] : []),
     "-c:v", "libx264", "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p",
     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
@@ -155,7 +155,7 @@ test("delivery runs cut-checked masking audit and aborts if timeline changes dur
 
 test("--youtube measures CAMBI bands and reports small-frame CAMBI unavailable", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "deliver-yt-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }));
   mkdirSync(join(dir, "renders"));
   spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "gradients=s=1280x720:c0=0x0a0c10:c1=0x1c2028:x0=0:y0=0:x1=1280:y1=0:d=1:r=30:speed=0:seed=42,noise=alls=4:allf=t:all_seed=42", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", join(dir, "renders/final.mp4")]);
   writeFileSync(join(dir, "renders/cuts.json"), "[]");
@@ -186,4 +186,150 @@ test("--youtube encodes AV1 preview for held VFR and TS long-GOP sources", (t) =
   const tsPrev = /^preview: (renders\/youtube_.*\/preview\.mp4);/m.exec(tsOut.stdout)?.[1];
   const sample = spawnSync("ffmpeg", ["-v", "error", "-i", join(dir, tsPrev), "-vf", "scale=1:1", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
   assert.ok(sample.stdout[0] > 220 && sample.stdout[2] < 40);
+});
+
+test("upright Shorts resolution rules accept 1440p/4K cleanly, advise on 1080p, reject <1080p, and distinguish video vs AAC priming elst", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deliver-shorts-res-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const s1440 = join(dir, "shorts-1440.mp4");
+  make(s1440, { size: "1440x2560", dur: 0.5, extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  const r1440 = deliver(s1440);
+  assert.equal(r1440.status, 0, r1440.stdout + r1440.stderr);
+  assert.doesNotMatch(r1440.stdout, /^(FIX|ADVICE) /m);
+
+  const s2160 = join(dir, "shorts-2160.mp4");
+  make(s2160, { size: "2160x3840", dur: 0.5, extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  const r2160 = deliver(s2160);
+  assert.equal(r2160.status, 0, r2160.stdout + r2160.stderr);
+  assert.doesNotMatch(r2160.stdout, /^(FIX|ADVICE) /m);
+
+  const s1080 = join(dir, "shorts-1080.mp4");
+  make(s1080, { size: "1080x1920", dur: 0.5, extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  const r1080 = deliver(s1080);
+  assert.equal(r1080.status, 0, r1080.stdout + r1080.stderr);
+  assert.doesNotMatch(r1080.stdout, /^FIX /m);
+  assert.match(r1080.stdout, /ADVICE 1080x1920:.*1440x2560.*TikTok\/Reels/);
+  assert.doesNotMatch(r1080.stdout, /edit list/);
+
+  const s720 = join(dir, "shorts-720.mp4");
+  make(s720, { size: "720x1280", dur: 0.5, extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  assert.equal(deliver(s720).status, 1);
+
+  const videoElst = join(dir, "video-elst.mp4");
+  make(videoElst, { size: "1440x2560", dur: 0.5, extra: ["-bf", "2", "-g", "15", "-movflags", "+faststart"] });
+  assert.match(deliver(videoElst).stdout, /ADVICE .*edit list/);
+});
+
+test("upright --youtube previews scale 1440p at 3M and 1080p at 1.5M while preserving BT.709 limited metadata", { timeout: 120_000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deliver-shorts-yt-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const s1440 = join(dir, "shorts-1440.mp4");
+  make(s1440, { size: "1440x2560", dur: 0.5, preset: "ultrafast", extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  const yt1440 = spawnSync("python", [DELIVER, s1440, "--youtube", "0-0.5"], { cwd: dir, encoding: "utf8", timeout: 90_000 });
+  assert.equal(yt1440.status, 0, yt1440.stdout + yt1440.stderr);
+  assert.match(yt1440.stderr, /AV1 3Mbps, 1440 wide/);
+  const prev1440 = /^preview: (renders\/youtube_.*\/preview\.mp4);/m.exec(yt1440.stdout)?.[1];
+  const probe1440 = JSON.parse(
+    spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,color_range,color_space,color_primaries,color_transfer", "-of", "json", join(dir, prev1440)], { encoding: "utf8" }).stdout,
+  ).streams[0];
+  assert.equal(probe1440.width, 1440);
+  assert.equal(probe1440.height, 2560);
+  assert.equal(probe1440.color_range, "tv");
+  assert.equal(probe1440.color_space, "bt709");
+  assert.equal(probe1440.color_primaries, "bt709");
+  assert.equal(probe1440.color_transfer, "bt709");
+
+  const s1080 = join(dir, "shorts-1080.mp4");
+  make(s1080, { size: "1080x1920", dur: 0.5, preset: "ultrafast", extra: ["-bf", "0", "-g", "15", "-movflags", "+faststart"] });
+  const yt1080 = spawnSync("python", [DELIVER, s1080, "--youtube", "0-0.5"], { cwd: dir, encoding: "utf8", timeout: 90_000 });
+  assert.equal(yt1080.status, 0, yt1080.stdout + yt1080.stderr);
+  assert.match(yt1080.stderr, /AV1 1\.5Mbps, 1080 wide/);
+  const prev1080 = /^preview: (renders\/youtube_.*\/preview\.mp4);/m.exec(yt1080.stdout)?.[1];
+  const probe1080 = JSON.parse(
+    spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,color_range,color_space,color_primaries,color_transfer", "-of", "json", join(dir, prev1080)], { encoding: "utf8" }).stdout,
+  ).streams[0];
+  assert.equal(probe1080.width, 1080);
+  assert.equal(probe1080.height, 1920);
+  assert.equal(probe1080.color_range, "tv");
+  assert.equal(probe1080.color_space, "bt709");
+  assert.equal(probe1080.color_primaries, "bt709");
+  assert.equal(probe1080.color_transfer, "bt709");
+});
+
+test("deliver boxes() handles ISO BMFF size==0 child boxes, 64-bit v1 elst, non-1.0 media_rate, large audio shifts, and truncated edts", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deliver-boxes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const py = `
+import struct, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import deliver
+
+def box(kind, body, size0=False, size1=False):
+    if size1:
+        return struct.pack(">I", 1) + kind + struct.pack(">Q", len(body) + 16) + body
+    sz = 0 if size0 else len(body) + 8
+    return struct.pack(">I", sz) + kind + body
+
+def hdlr(kind):
+    return box(b"hdlr", b"\\x00"*8 + kind + b"\\x00"*12)
+
+def elst_v0(entries):
+    body = struct.pack(">II", 0, len(entries))
+    for dur, mt, rate in entries:
+        body += struct.pack(">IiI", dur, mt, rate)
+    return box(b"elst", body)
+
+def elst_v1(entries):
+    body = struct.pack(">II", 1 << 24, len(entries))
+    for dur, mt, rate in entries:
+        body += struct.pack(">QqI", dur, mt, rate)
+    return box(b"elst", body)
+
+def write_mp4(name, moov_body, moov_size0=False):
+    p = Path(sys.argv[2]) / name
+    tail = b"" if moov_size0 else box(b"mdat", b"\\x00"*8)
+    p.write_bytes(box(b"ftyp", b"isom\\x00\\x00\\x02\\x00isom") + box(b"moov", moov_body, size0=moov_size0) + tail)
+    return deliver.boxes(p)[1]
+
+# size==0 trailing edts containing non-trivial video elst must be caught
+assert write_mp4("size0_edts.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v0([(1000, 500, 0x10000)]), size0=True))) is True
+# size==0 trailing trak containing non-trivial video elst must be caught
+assert write_mp4("size0_trak.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v0([(1000, 500, 0x10000)])), size0=True)) is True
+# top-level size==0 moov containing non-trivial video elst must be caught
+assert write_mp4("size0_moov.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v0([(1000, 500, 0x10000)]))), moov_size0=True) is True
+# 64-bit largesize (size==1) child box containing non-trivial video elst must be caught
+assert write_mp4("size1_edts.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v0([(1000, 500, 0x10000)]), size1=True))) is True
+# v1 identity vide + v1 AAC priming soun -> False
+assert write_mp4("v1_ok.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v1([(1000, 0, 0x10000)]))) + box(b"trak", box(b"mdia", hdlr(b"soun")) + box(b"edts", elst_v1([(1000, 1024, 0x10000)])))) is False
+# v1 non-zero vide media_time -> True
+assert write_mp4("v1_shift.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", elst_v1([(1000, 512, 0x10000)])))) is True
+# non-1.0 media_rate -> True
+assert write_mp4("rate.mp4", box(b"trak", box(b"mdia", hdlr(b"soun")) + box(b"edts", elst_v0([(1000, 1024, 0x20000)])))) is True
+# audio shift > 4096 samples -> True
+assert write_mp4("aud_shift.mp4", box(b"trak", box(b"mdia", hdlr(b"soun")) + box(b"edts", elst_v0([(1000, 4097, 0x10000)])))) is True
+# truncated edts / trak / moov child payloads -> fail-safe True
+assert write_mp4("trunc_edts.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + box(b"edts", b"\\x00\\x00\\x00\\x20elst\\x00"))) is True
+assert write_mp4("trunc_trak.mp4", box(b"trak", box(b"mdia", hdlr(b"vide")) + b"\\x00\\x00\\x00\\x20edts\\x00")) is True
+assert write_mp4("trunc_moov.mp4", b"\\x00\\x00\\x00\\x20trak\\x00") is True
+print("OK")
+`;
+  const res = spawnSync("python", ["-c", py, dirname(DELIVER), dir], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /^OK/m);
+});
+
+test("a sound file whose time sits a hair under the next millisecond is the same input for the mixer and the stale check", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mix-identity-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "slap.wav");
+  writeFileSync(file, "x");
+  mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  writeFileSync(join(dir, "src/timeline/audio.json"), "{}");
+  const py = "import json, os, sys; sys.path.insert(0, sys.argv[1]); import mix; os.utime(sys.argv[2], ns=(1794850133654999900,) * 2); print(json.dumps(mix.media_identity(sys.argv[2])))";
+  const res = spawnSync("python", ["-c", py, dirname(MIX), file], { encoding: "utf8", cwd: dir });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), renderIdentity(file));
 });

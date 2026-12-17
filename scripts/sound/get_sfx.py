@@ -17,6 +17,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -299,11 +300,24 @@ def _extract_meta(page, prop):
     return None
 
 
+def _replace_with_retry(src, dst, attempts=25, delay=0.15):
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            if isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in (5, 32):
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    continue
+            raise
+
+
 def _atomic_write_bytes(dest, data):
     tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, dest)
+        _replace_with_retry(tmp, dest)
     except OSError as exc:
         raise CliError(f"cannot write {dest}: {exc}") from exc
     finally:
@@ -315,7 +329,7 @@ def _atomic_write_text(dest, text):
     try:
         with tmp.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-        os.replace(tmp, dest)
+        _replace_with_retry(tmp, dest)
     except OSError as exc:
         raise CliError(f"cannot write {dest}: {exc}") from exc
     finally:
@@ -410,13 +424,18 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
         frames = 0
         for idx, lead in enumerate(leads):
             af = f"{lead}{trim}{fade}"
-            proc = subprocess.run(
-                ["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-ac", channels, "-ar", "48000", "-af", af, str(tmp_wav)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
+            try:
+                proc = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-ac", channels, "-ar", "48000", "-af", af, str(tmp_wav)],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise CliError(f"{name}: ffmpeg timed out decoding sound {sid}") from exc
             if proc.returncode != 0:
                 detail = (proc.stderr or "").strip().splitlines()
                 raise CliError(f"{name}: ffmpeg failed ({detail[-1] if detail else f'exit {proc.returncode}'})")
@@ -428,7 +447,7 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
         if frames <= 0:
             raise CliError(f"{name}: decoded 0 audio frames for sound {sid}")
         try:
-            os.replace(tmp_wav, dest_wav)
+            _replace_with_retry(tmp_wav, dest_wav)
         except OSError as exc:
             raise CliError(f"{name}: cannot write {dest_wav}: {exc}") from exc
     finally:
@@ -440,48 +459,97 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
 def main(argv=None):
     """Run sfx:get CLI entry point and return exit code 0, 1, or 2."""
     _utf8_stdio()
-    args = sys.argv[1:] if argv is None else list(argv)
-    if args[:1] == ["help"] or "-h" in args or "--help" in args:
+    raw_args = sys.argv[1:] if argv is None else list(argv)
+    if raw_args[:1] == ["help"] or "-h" in raw_args or "--help" in raw_args:
         print(__doc__)
         return 0
-    flags = [a for a in args if re.match(r"^--?[a-zA-Z]", a)]
-    if flags:
-        print(f'unknown option {flags[0]}: bun run sfx:get [find "words" [max seconds] | sweeteners] (--help for more)', file=sys.stderr)
-        return 2
-    if args[:1] == ["find"] and (len(args) < 2 or not args[1].strip()):
-        print('find what? words in quotes: bun run sfx:get find "cat meow" (the vault first: bun run find cat meow)', file=sys.stderr)
-        return 2
-    if not (args in ([], ["sweeteners"]) or (args[:1] == ["find"] and len(args) in (2, 3))):
-        hint = ' (put multi-word searches in quotes: find "cat meow" 10)' if args[:1] == ["find"] and len(args) > 3 else ""
-        print(f'usage: bun run sfx:get [find "words" [max seconds] | sweeteners] (--help for more); got {" ".join(args)}{hint}', file=sys.stderr)
-        return 2
-
-    if args[:1] == ["find"]:
-        try:
-            hi = float(args[2]) if len(args) > 2 else 60.0
-        except ValueError:
-            hi = math.nan
-        if not (math.isfinite(hi) and 0 < hi < 1e6):
-            hint = ' (put multi-word searches in quotes: find "cat meow" 10)' if len(args) > 2 else ""
-            print(f'max seconds is a number above 0, got {args[2]}: bun run sfx:get find "words" 10{hint}', file=sys.stderr)
+    out_flag = None
+    args = []
+    idx = 0
+    while idx < len(raw_args):
+        tok = raw_args[idx]
+        if tok == "--out":
+            if out_flag is not None:
+                print("--out may only be passed once", file=sys.stderr)
+                return 2
+            if idx + 1 >= len(raw_args) or not raw_args[idx + 1].strip() or re.match(r"^--?[a-zA-Z]", raw_args[idx + 1]):
+                print("--out needs a directory path", file=sys.stderr)
+                return 2
+            out_flag = raw_args[idx + 1].strip()
+            idx += 2
+            continue
+        if tok.startswith("--out="):
+            if out_flag is not None:
+                print("--out may only be passed once", file=sys.stderr)
+                return 2
+            out_flag = tok.split("=", 1)[1].strip()
+            if not out_flag:
+                print("--out needs a directory path", file=sys.stderr)
+                return 2
+            idx += 1
+            continue
+        if re.match(r"^--?[a-zA-Z]", tok):
+            print(f'unknown option {tok}: bun run sfx:get [find <words...> [max seconds] | sweeteners] [--out <dir>] (--help for more)', file=sys.stderr)
             return 2
-        hits = find(args[1], 0, hi)
+        args.append(tok)
+        idx += 1
+    if args[:1] == ["find"]:
+        tokens = [t.strip() for t in args[1:] if t.strip()]
+        if not tokens:
+            print('find what? words to search: bun run sfx:get find cat meow (the vault first: bun run find cat meow)', file=sys.stderr)
+            return 2
+        hi = 60.0
+        if len(tokens) >= 2 and re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", tokens[-1]):
+            try:
+                hi = float(tokens[-1])
+            except ValueError:
+                hi = math.nan
+            if not (math.isfinite(hi) and 0 < hi < 1e6):
+                print(f'max seconds is a number above 0, got {tokens[-1]}: bun run sfx:get find "words" 10', file=sys.stderr)
+                return 2
+            query = " ".join(tokens[:-1])
+        else:
+            query = " ".join(tokens)
+        if not query.strip():
+            print('find what? words to search: bun run sfx:get find cat meow (the vault first: bun run find cat meow)', file=sys.stderr)
+            return 2
+        hits = find(query, 0, hi)
         if not hits:
-            print(f'no CC0 sound on Freesound for "{args[1]}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
+            print(f'no CC0 sound on Freesound for "{query}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
             return 0
         for r in hits:
             print(*r, sep=" | ")
         print(f'next: add "{hits[0][0]}" to sound/sfx_list.json ("name": {{"id": {hits[0][0]}, "for": "what it is for"}}), then bun run sfx:get')
         return 0
+    if args not in ([], ["sweeteners"]):
+        print(f'usage: bun run sfx:get [find <words...> [max seconds] | sweeteners] [--out <dir>] (--help for more); got {" ".join(args)}', file=sys.stderr)
+        return 2
 
     film_dir = Path.cwd()
-    if not (film_dir / "src" / "scene.ts").exists():
-        print(f"{film_dir} is not a film (no src/scene.ts): cd films/<name> first, it fetches into the film's sound/sfx", file=sys.stderr)
+    if out_flag is None and not (film_dir / "src" / "scene.ts").exists() and not (film_dir / "package.json").exists():
+        print(f"{film_dir} is not a film (no src/scene.ts or package.json): cd films/<name> first or pass --out <dir>", file=sys.stderr)
         return 2
     if not shutil.which("ffmpeg"):
         raise CliError("ffmpeg not found on PATH: install ffmpeg so sfx:get can decode preview mp3s into 48 kHz wav")
 
-    out_dir, raw_dir, sources_path = _resolve_sfx_dir(film_dir)
+    if out_flag is not None:
+        out_cand = Path(out_flag)
+        out_abs = out_cand if out_cand.is_absolute() else (film_dir / out_cand)
+        if _is_reparse(out_abs):
+            raise CliError(f"--out uses a symlink or junction: {out_abs}")
+        out_dir = out_abs.resolve()
+        if out_dir == out_dir.parent:
+            raise CliError(f"--out cannot be filesystem root: {out_dir}")
+        raw_dir = out_dir / "raw"
+        sources_path = out_dir / "SOURCES.json"
+        if _is_reparse(raw_dir) or _is_reparse(sources_path):
+            raise CliError("--out contains a symlink or junction")
+        rel_out = out_dir.relative_to(film_dir.resolve()).as_posix() if out_dir.is_relative_to(film_dir.resolve()) else out_dir.as_posix()
+        check_root = out_dir
+    else:
+        out_dir, raw_dir, sources_path = _resolve_sfx_dir(film_dir)
+        rel_out = out_dir.relative_to(film_dir.resolve()).as_posix()
+        check_root = film_dir
     is_sweet = args == ["sweeteners"]
     if is_sweet:
         wanted = {k: (sid, keep, why, role) for k, (sid, keep, role, why) in SWEETENERS.items()}
@@ -490,7 +558,6 @@ def main(argv=None):
         sfx_map, beds_set, music_set = _load_sfx_list(film_dir)
         wanted = {k: (*v, None) for k, v in sfx_map.items()}
 
-    rel_out = out_dir.relative_to(film_dir.resolve()).as_posix()
     _check_dir_slot(out_dir, rel_out)
     _check_dir_slot(raw_dir, f"{rel_out}/raw")
     _ensure_file_slot(sources_path, f"{rel_out}/SOURCES.json")
@@ -506,8 +573,8 @@ def main(argv=None):
 
     for name, (sid, keep, why, role) in wanted.items():
         _validate_sound_name(name)
-        wav_path = _assert_in_root(out_dir / f"{name}.wav", film_dir, f"{rel_out}/{name}.wav")
-        raw_path = _assert_in_root(raw_dir / f"{sid}.mp3", film_dir, f"{rel_out}/raw/{sid}.mp3")
+        wav_path = _assert_in_root(out_dir / f"{name}.wav", check_root, f"{rel_out}/{name}.wav")
+        raw_path = _assert_in_root(raw_dir / f"{sid}.mp3", check_root, f"{rel_out}/raw/{sid}.mp3")
         _ensure_file_slot(wav_path, f"{rel_out}/{name}.wav")
         _ensure_file_slot(raw_path, f"{rel_out}/raw/{sid}.mp3")
         existing = known.get(name)

@@ -1,1 +1,5 @@
 scenedetect==0.7.3
+opencv-python-headless
+numpy
+scipy
+pyloudnorm

@@ -1,0 +1,8 @@
+pillow
+numpy
+scipy
+librosa==1.0.0
+soundfile
+scenedetect==0.7.3
+opencv-python-headless
+pyloudnorm

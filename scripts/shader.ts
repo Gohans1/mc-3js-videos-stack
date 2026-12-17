@@ -4,12 +4,15 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasStudyGlslFiles, writeGlslStudiesIndex } from "./setup_optics.ts";
+import { LOCAL } from "./vault.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..");
 const SKILL_DIR = join(REPO_ROOT, ".claude/skills/shader-art-coding");
 const SCRIPTS_DIR = join(SKILL_DIR, "scripts");
 const GLSL_TOOLS = join(SCRIPTS_DIR, "glsl_tools.py");
-const STUDIES_DIR = join(REPO_ROOT, "vault/glsl-studies");
+const STUDIES_DIR = join(LOCAL, "glsl-studies");
 const STUDIES_INDEX = join(STUDIES_DIR, "index.json");
 
 const DISPLAY_TONEMAP_FNS = [
@@ -60,16 +63,30 @@ Examples:
   bun run shader check my-pass.glsl --standalone --variants
   bun run shader studies search water --json`;
 
+export class CliFailError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode = 2,
+  ) {
+    super(message);
+    this.name = "CliFailError";
+  }
+}
+
 const fail = (message: string, code = 2): never => {
   console.error(message);
-  process.exit(code);
+  throw new CliFailError(message, code);
 };
 
 const resolvePython = (): string => {
   const candidates = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
   for (const bin of candidates) {
     const found = Bun.which(bin);
-    if (found) return found;
+    if (!found) continue;
+    if (process.platform === "win32" && /[\\/]microsoft[\\/]windowsapps[\\/]/i.test(found)) {
+      continue;
+    }
+    return found;
   }
   return candidates[0]!;
 };
@@ -98,6 +115,7 @@ const runPython = (args: string[], inheritStdio = false, timeout = 30_000) => {
     env: envWithScoop(),
     encoding: "utf8",
     timeout,
+    windowsHide: true,
     stdio: inheritStdio ? "inherit" : "pipe",
   });
   if (res.error) {
@@ -106,9 +124,9 @@ const runPython = (args: string[], inheritStdio = false, timeout = 30_000) => {
   return res;
 };
 
-const forwardToGlslTools = (args: string[], timeout = 30_000): never => {
+const forwardToGlslTools = (args: string[], timeout = 30_000): number => {
   const res = runPython([GLSL_TOOLS, ...args], true, timeout);
-  process.exit(res.status ?? 1);
+  return res.status ?? 1;
 };
 
 interface ModuleInfo {
@@ -166,7 +184,10 @@ const stripStubWrapper = (bundled: string): string => {
   return body.replace(/^\s+/, "").trimEnd();
 };
 
-const cmdSnippet = (args: string[]): void => {
+export const cmdSnippet = (
+  args: string[],
+  runPy: typeof runPython = runPython,
+): void => {
   let asJson = false;
   let noDocs = false;
   const symbols: string[] = [];
@@ -180,7 +201,7 @@ const cmdSnippet = (args: string[]): void => {
     fail("snippet requires at least one function name (e.g. bun run shader snippet waterWaveD)");
   }
 
-  const checkRes = runPython(["-c", PY_CHECK_SYMBOLS, SCRIPTS_DIR, ...symbols]);
+  const checkRes = runPy(["-c", PY_CHECK_SYMBOLS, SCRIPTS_DIR, ...symbols]);
   if (checkRes.status !== 0) {
     fail(checkRes.stderr?.trim() || "Failed to inspect GLSL library symbols", checkRes.status ?? 1);
   }
@@ -201,7 +222,7 @@ const cmdSnippet = (args: string[]): void => {
       "utf8",
     );
     const bundleArgs = [GLSL_TOOLS, "bundle", stubPath, ...(noDocs ? ["--no-docs"] : [])];
-    const bundleRes = runPython(bundleArgs);
+    const bundleRes = runPy(bundleArgs);
     if (bundleRes.status !== 0) {
       fail(bundleRes.stderr?.trim() || "glsl_tools.py bundle failed", bundleRes.status ?? 1);
     }
@@ -221,7 +242,7 @@ const cmdSnippet = (args: string[]): void => {
     }
     process.stdout.write(`${glsl}\n`);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
   }
 };
 
@@ -249,7 +270,13 @@ interface StudiesIndex {
 
 const loadStudiesIndex = (): StudiesIndex => {
   if (!existsSync(STUDIES_INDEX)) {
-    fail(`Missing glsl-studies index at ${STUDIES_INDEX}`, 1);
+    if (hasStudyGlslFiles(STUDIES_DIR)) {
+      return writeGlslStudiesIndex(STUDIES_DIR);
+    }
+    fail(
+      `Missing glsl-studies index at ${STUDIES_INDEX}. Run "bun run setup:optics --only glsl-studies" from the repo root to clone and index vault/glsl-studies.`,
+      1,
+    );
   }
   return JSON.parse(readFileSync(STUDIES_INDEX, "utf8")) as StudiesIndex;
 };
@@ -390,6 +417,12 @@ const cmdStudies = (args: string[]): void => {
     const study = findStudy(index, targets[0]!);
     const rel = live ? study.live : study.path;
     const abs = join(STUDIES_DIR, rel);
+    if (!existsSync(abs)) {
+      fail(
+        `Missing study file ${abs} (run "bun run setup:optics --only glsl-studies" to repair)`,
+        1,
+      );
+    }
     const code = readFileSync(abs, "utf8");
     if (asJson) {
       console.log(JSON.stringify({ id: study.id, file: rel, source: code }, null, 2));
@@ -402,39 +435,57 @@ const cmdStudies = (args: string[]): void => {
   fail(`Unknown studies action "${action}". Expected list, search, show, or source.`);
 };
 
-const argv = process.argv.slice(2);
-if (
-  argv.length === 0 ||
-  argv.includes("--help") ||
-  argv.includes("-h") ||
-  argv[0] === "help"
-) {
-  console.log(HELP);
-  process.exit(0);
-}
-
-const [sub, ...rest] = argv;
-if (sub === "modules") {
-  cmdModules(rest);
-} else if (sub === "snippet") {
-  cmdSnippet(rest);
-} else if (sub === "studies") {
-  cmdStudies(rest);
-} else if (sub === "search") {
-  if (rest.length === 0) fail("search requires at least one keyword: bun run shader search water");
-  forwardToGlslTools(["search", ...rest]);
-} else if (sub === "examples") {
-  if (rest.length !== 1 || rest[0]?.startsWith("-")) {
-    fail("examples requires one exact function name: bun run shader examples waterWaveD");
+export const runCli = (argv = process.argv.slice(2)): number => {
+  if (
+    argv.length === 0 ||
+    argv.includes("--help") ||
+    argv.includes("-h") ||
+    argv[0] === "help"
+  ) {
+    console.log(HELP);
+    return 0;
   }
-  forwardToGlslTools(["examples", rest[0]!]);
-} else if (sub === "bundle") {
-  if (rest.length === 0) fail("bundle requires a shader file: bun run shader bundle pass.glsl");
-  forwardToGlslTools(["bundle", ...rest]);
-} else if (sub === "check") {
-  forwardToGlslTools(["check", ...rest], 120_000);
-} else {
-  fail(
+
+  const [sub, ...rest] = argv;
+  if (sub === "modules") {
+    cmdModules(rest);
+    return 0;
+  }
+  if (sub === "snippet") {
+    cmdSnippet(rest);
+    return 0;
+  }
+  if (sub === "studies") {
+    cmdStudies(rest);
+    return 0;
+  }
+  if (sub === "search") {
+    if (rest.length === 0) fail("search requires at least one keyword: bun run shader search water");
+    return forwardToGlslTools(["search", ...rest]);
+  }
+  if (sub === "examples") {
+    if (rest.length !== 1 || rest[0]?.startsWith("-")) {
+      fail("examples requires one exact function name: bun run shader examples waterWaveD");
+    }
+    return forwardToGlslTools(["examples", rest[0]!]);
+  }
+  if (sub === "bundle") {
+    if (rest.length === 0) fail("bundle requires a shader file: bun run shader bundle pass.glsl");
+    return forwardToGlslTools(["bundle", ...rest]);
+  }
+  if (sub === "check") {
+    return forwardToGlslTools(["check", ...rest], 120_000);
+  }
+  return fail(
     `Unknown subcommand "${sub}". Expected modules, search, examples, snippet, bundle, check, or studies (--help for usage).`,
   );
+};
+
+if (import.meta.main) {
+  try {
+    process.exit(runCli());
+  } catch (err) {
+    if (err instanceof CliFailError) process.exit(err.exitCode);
+    throw err;
+  }
 }

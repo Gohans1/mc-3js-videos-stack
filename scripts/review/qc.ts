@@ -29,6 +29,315 @@ import { mapTimeline } from "../../packages/live-studio/src/timing-data.mjs";
 import { clockForTimeline } from "../../packages/live-studio/src/timing-state.mjs";
 import { auditLightingTarget } from "./lighting.ts";
 
+export interface IntentionalDeltaWindow {
+  fromSec: number;
+  toSec: number;
+  reason: "fast-pan" | "flash" | "transition";
+  detail: string;
+}
+
+type LightingAuditOk = Exclude<Awaited<ReturnType<typeof auditLightingTarget>>, string>;
+
+function vec3SubNormAngleDeg(
+  p1: [number, number, number],
+  l1: [number, number, number],
+  p2: [number, number, number],
+  l2: [number, number, number],
+): number {
+  const ax = l1[0] - p1[0];
+  const ay = l1[1] - p1[1];
+  const az = l1[2] - p1[2];
+  const bx = l2[0] - p2[0];
+  const by = l2[1] - p2[1];
+  const bz = l2[2] - p2[2];
+  const na = Math.hypot(ax, ay, az);
+  const nb = Math.hypot(bx, by, bz);
+  if (na <= 1e-8 || nb <= 1e-8) return 0;
+  const dot = (ax * bx + ay * by + az * bz) / (na * nb);
+  return (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI;
+}
+
+function mergeDeltaWindows(windows: IntentionalDeltaWindow[]): IntentionalDeltaWindow[] {
+  if (!windows.length) return [];
+  const sorted = [...windows].sort((a, b) => a.fromSec - b.fromSec || a.toSec - b.toSec);
+  const out: IntentionalDeltaWindow[] = [{ ...sorted[0]! }];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i]!;
+    const prev = out[out.length - 1]!;
+    if (cur.fromSec <= prev.toSec + 0.1) {
+      prev.toSec = Math.max(prev.toSec, cur.toSec);
+      if (prev.reason === cur.reason && !prev.detail.includes(cur.detail)) {
+        prev.detail = `${prev.detail}; ${cur.detail}`;
+      } else if (prev.reason !== cur.reason) {
+        prev.detail = `${prev.detail}; ${cur.detail}`;
+      }
+    } else {
+      out.push({ ...cur });
+    }
+  }
+  return out;
+}
+
+export function collectIntentionalDeltaWindows(opts: {
+  filmDir: string | null;
+  pkg?: Record<string, unknown> | null;
+}): IntentionalDeltaWindow[] {
+  if (!opts.filmDir) return [];
+  const baseDir = opts.filmDir;
+  const liveCfg = (opts.pkg?.["live-studio"] as Record<string, unknown> | undefined) ?? {};
+  const windows: IntentionalDeltaWindow[] = [];
+
+  const camRel =
+    typeof liveCfg.camTimeline === "string" ? liveCfg.camTimeline : "src/timeline/cam.json";
+  const camPath = resolve(baseDir, camRel);
+  if (existsSync(camPath)) {
+    const rawCam = readJson<unknown>(camPath);
+    const camKeys = Array.isArray(rawCam)
+      ? (rawCam as CamTimelineKey[])
+      : rawCam &&
+          typeof rawCam === "object" &&
+          Array.isArray((rawCam as { keys?: unknown }).keys)
+        ? ((rawCam as { keys: CamTimelineKey[] }).keys)
+        : [];
+    const motion = analyzeFilmMotion({ filmDir: baseDir, pkg: opts.pkg ?? null });
+    if (motion && !("error" in motion)) {
+      for (const pan of motion.fastPans ?? []) {
+        if (pan.speed < 90) continue;
+        const k0 = camKeys[pan.span[0]];
+        const k1 = camKeys[pan.span[1]];
+        const fromSec = Math.max(0, typeof k0?.t === "number" ? k0.t : pan.t - 0.25);
+        const toSec = Math.max(fromSec + 0.1, typeof k1?.t === "number" ? k1.t : pan.t + 0.25);
+        windows.push({
+          fromSec,
+          toSec,
+          reason: "fast-pan",
+          detail: `fast pan ${pan.speed.toFixed(0)} deg/s`,
+        });
+      }
+      for (const fov of motion.fastFovs ?? []) {
+        if (fov.rate < 60) continue;
+        const k0 = camKeys[fov.span[0]];
+        const k1 = camKeys[fov.span[1]];
+        const fromSec = Math.max(0, typeof k0?.t === "number" ? k0.t : fov.t - 0.2);
+        const toSec = Math.max(fromSec + 0.1, typeof k1?.t === "number" ? k1.t : fov.t + 0.2);
+        windows.push({
+          fromSec,
+          toSec,
+          reason: "fast-pan",
+          detail: `snap zoom ${fov.rate.toFixed(0)} deg/s`,
+        });
+      }
+    }
+    for (let i = 1; i < camKeys.length; i++) {
+      const a = camKeys[i - 1];
+      const b = camKeys[i];
+      if (!a || !b || b.cut || typeof a.t !== "number" || typeof b.t !== "number") continue;
+      const dt = b.t - a.t;
+      if (!(dt > 1e-4) || dt > 1.5) continue;
+      if (Array.isArray(a.p) && Array.isArray(b.p)) {
+        const posSpeed = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]) / dt;
+        const turnRate =
+          Array.isArray(a.l) && Array.isArray(b.l)
+            ? vec3SubNormAngleDeg(
+                a.p as [number, number, number],
+                a.l as [number, number, number],
+                b.p as [number, number, number],
+                b.l as [number, number, number],
+              ) / dt
+            : 0;
+        if (turnRate >= 90 || posSpeed >= 8) {
+          windows.push({
+            fromSec: Math.max(0, a.t),
+            toSec: Math.max(a.t + 0.1, b.t),
+            reason: "fast-pan",
+            detail:
+              turnRate >= 90
+                ? `fast camera turn ${turnRate.toFixed(0)} deg/s`
+                : `fast camera whip ${posSpeed.toFixed(1)} m/s`,
+          });
+        }
+      }
+    }
+  }
+
+  const fxRel =
+    typeof liveCfg.fxTimeline === "string" ? liveCfg.fxTimeline : "src/timeline/fx.json";
+  const fxDoc = readJson<unknown>(resolve(baseDir, fxRel));
+  if (fxDoc && typeof fxDoc === "object") {
+    const rec = fxDoc as Record<string, unknown>;
+    for (const keyName of ["flash", "flashes", "strobe", "exposure", "fade"]) {
+      const list = rec[keyName];
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || typeof item !== "object") continue;
+        const row = item as Record<string, unknown>;
+        const t = typeof row.t === "number" ? row.t : null;
+        if (t === null || !Number.isFinite(t)) continue;
+        const dur =
+          typeof row.dur === "number"
+            ? row.dur
+            : typeof row.duration === "number"
+              ? row.duration
+              : typeof row.len === "number"
+                ? row.len
+                : 0.25;
+        windows.push({
+          fromSec: Math.max(0, t - 0.1),
+          toSec: Math.max(t + 0.15, t + Math.max(0.1, dur) + 0.1),
+          reason: keyName === "fade" ? "transition" : "flash",
+          detail: `fx.${keyName} at ${t.toFixed(2)}s`,
+        });
+      }
+    }
+    if (Array.isArray(rec.black)) {
+      const blacks = rec.black as Array<{ t?: number; v?: number; value?: number }>;
+      for (let i = 1; i < blacks.length; i++) {
+        const a = blacks[i - 1];
+        const b = blacks[i];
+        if (!a || !b || typeof a.t !== "number" || typeof b.t !== "number") continue;
+        const va = typeof a.v === "number" ? a.v : typeof a.value === "number" ? a.value : 0;
+        const vb = typeof b.v === "number" ? b.v : typeof b.value === "number" ? b.value : 0;
+        if (Math.abs(vb - va) >= 0.2 && b.t - a.t <= 0.6) {
+          windows.push({
+            fromSec: Math.max(0, a.t - 0.05),
+            toSec: b.t + 0.1,
+            reason: "transition",
+            detail: `fx.black delta ${a.t.toFixed(2)}s-${b.t.toFixed(2)}s`,
+          });
+        }
+      }
+    }
+  }
+
+  const lightsRel =
+    typeof liveCfg.lightsTimeline === "string"
+      ? liveCfg.lightsTimeline
+      : "src/timeline/lights.json";
+  const lightsDoc = readJson<unknown>(resolve(baseDir, lightsRel));
+  const scanLightsNode = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      const timed = node.every((x) => x && typeof x === "object" && typeof (x as { t?: unknown }).t === "number");
+      if (timed && node.length >= 2) {
+        const rows = node as Array<Record<string, unknown>>;
+        for (let i = 1; i < rows.length; i++) {
+          const a = rows[i - 1]!;
+          const b = rows[i]!;
+          const ta = a.t as number;
+          const tb = b.t as number;
+          const dt = tb - ta;
+          if (dt < 0 || dt > 0.45) continue;
+          let spike = Boolean(b.cut || b.flash);
+          for (const field of ["intensity", "exposure", "power", "brightness", "v", "value"]) {
+            const va = a[field];
+            const vb = b[field];
+            if (typeof va === "number" && typeof vb === "number") {
+              const lo = Math.min(Math.abs(va), Math.abs(vb));
+              const hi = Math.max(Math.abs(va), Math.abs(vb));
+              if (Math.abs(vb - va) >= 2.0 || (lo > 1e-4 ? hi / lo >= 2.0 : hi >= 0.5)) {
+                spike = true;
+              }
+            }
+          }
+          if (spike) {
+            windows.push({
+              fromSec: Math.max(0, ta - 0.05),
+              toSec: tb + 0.15,
+              reason: "flash",
+              detail: `lights flash/step ${ta.toFixed(2)}s-${tb.toFixed(2)}s`,
+            });
+          }
+        }
+        return;
+      }
+      for (const item of node) scanLightsNode(item);
+      return;
+    }
+    for (const val of Object.values(node as Record<string, unknown>)) scanLightsNode(val);
+  };
+  scanLightsNode(lightsDoc);
+
+  const shotsRel =
+    typeof liveCfg.shotsTimeline === "string" ? liveCfg.shotsTimeline : "src/timeline/shots.json";
+  const shotsDoc = readJson<unknown>(resolve(baseDir, shotsRel));
+  if (Array.isArray(shotsDoc)) {
+    for (let i = 0; i < shotsDoc.length; i++) {
+      const s = shotsDoc[i] as Record<string, unknown> | null;
+      if (!s || typeof s.t !== "number") continue;
+      const trObj =
+        s.transition && typeof s.transition === "object"
+          ? (s.transition as Record<string, unknown>)
+          : null;
+      const tr =
+        typeof s.transition === "string"
+          ? s.transition
+          : typeof trObj?.fx === "string"
+            ? trObj.fx
+            : "";
+      const trLen =
+        typeof trObj?.len === "number" && Number.isFinite(trObj.len) && trObj.len > 0
+          ? trObj.len
+          : 0;
+      if (/flash|whip|dissolve|fade|strobe/i.test(tr)) {
+        const pre = Math.max(0.15, trLen * 0.5);
+        const post = Math.max(0.35, trLen + 0.1);
+        windows.push({
+          fromSec: Math.max(0, s.t - pre),
+          toSec: s.t + post,
+          reason: /flash|strobe/i.test(tr) ? "flash" : "transition",
+          detail: `shot transition (${tr}${trLen > 0 ? ` ${trLen}s` : ""}) at ${s.t.toFixed(2)}s`,
+        });
+      }
+    }
+  }
+
+  return mergeDeltaWindows(windows);
+}
+
+export function annotateLightingResult(
+  audit: LightingAuditOk,
+  windows: readonly IntentionalDeltaWindow[],
+): LightingAuditOk & { annotatedCount: number; annotatedWindows: IntentionalDeltaWindow[] } {
+  if (!windows.length) {
+    return { ...audit, annotatedCount: 0, annotatedWindows: [] };
+  }
+  const matchedWindows = new Set<IntentionalDeltaWindow>();
+  let annotatedCount = 0;
+  const findings = audit.result.findings.map((finding) => {
+    if (finding.kind !== "lighting-jump" || typeof finding.t !== "number") {
+      return finding;
+    }
+    const t = finding.t;
+    const hit = windows.find((w) => t >= w.fromSec - 0.1 && t <= w.toSec + 0.1);
+    if (!hit) return finding;
+    matchedWindows.add(hit);
+    annotatedCount += 1;
+    return {
+      ...finding,
+      severity: (finding.severity === "fail" ? "warn" : finding.severity) as typeof finding.severity,
+      message: `${finding.message} [intentional ${hit.reason}: ${hit.detail}]`,
+    };
+  });
+  const hasFail = findings.some((f) => f.severity === "fail");
+  const hasWarn = findings.some((f) => f.severity === "warn");
+  const status = hasFail ? "fail" : hasWarn ? "warn" : "pass";
+  const summary =
+    annotatedCount > 0
+      ? `${audit.result.summary} (annotated ${annotatedCount} lighting-jump as intentional fast-pan/flash)`
+      : audit.result.summary;
+  return {
+    ...audit,
+    result: {
+      ...audit.result,
+      status,
+      summary,
+      findings,
+    },
+    annotatedCount,
+    annotatedWindows: [...matchedWindows],
+  };
+}
+
 const ALL_CHECKS = [
   "probe",
   "forensics",
@@ -287,6 +596,31 @@ function selectPython(required: readonly PyPkg[] = []): PyEnv | null {
   return null;
 }
 
+function describeMissingPythonDeps(required: readonly PyPkg[]): string {
+  if (lastPyProbeTimedOut) {
+    return `skipped: Python capability probe timed out checking (${required.join("/")})`;
+  }
+  const partials: string[] = [];
+  const unionFound = new Set<PyPkg>();
+  for (const cmd of candidatePythons()) {
+    const env = probePythonCandidate(cmd);
+    if (!env) continue;
+    const have = required.filter((p) => env.caps[p]);
+    const miss = required.filter((p) => !env.caps[p]);
+    if (have.length > 0 && miss.length > 0) {
+      for (const p of have) unionFound.add(p);
+      partials.push(`${env.exe} has [${have.join(",")}] missing [${miss.join(",")}]`);
+    }
+  }
+  if (partials.length > 0 && required.every((p) => unionFound.has(p))) {
+    return `skipped: Python deps (${required.join("/")}) are split across environments (${partials.slice(0, 3).join("; ")}); co-locate them in .venv or set CINETIC_PYTHON`;
+  }
+  if (partials.length > 0) {
+    return `skipped: missing Python deps (${required.join("/")}) in one interpreter (${partials.slice(0, 3).join("; ")}); install into .venv or set CINETIC_PYTHON`;
+  }
+  return `skipped: missing optional Python deps (${required.join("/")}); install into .venv or set CINETIC_PYTHON`;
+}
+
 function pythonMissingError(command: string): string {
   return lastPyProbeTimedOut
     ? `error: Python capability probe timed out after 30s while starting ${command} (system busy); retry`
@@ -466,7 +800,120 @@ function probeVideoStream(video: string): { fps: number; frames: number } | stri
   return { fps, frames };
 }
 
-function extractReferenceFrames(
+function probeVideoPresentationTimes(video: string): number[] | null {
+  const s = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=time_base",
+      "-of",
+      "json",
+      video,
+    ],
+    { encoding: "utf8", windowsHide: true, timeout: 30_000 },
+  );
+  if (s.status !== 0) return null;
+  let tbNum = 0;
+  let tbDen = 0;
+  try {
+    const tbStr = String(JSON.parse(s.stdout || "{}").streams?.[0]?.time_base ?? "");
+    const [n, d] = tbStr.split("/").map(Number);
+    tbNum = n ?? 0;
+    tbDen = d ?? 0;
+  } catch {
+    return null;
+  }
+  if (!Number.isFinite(tbNum) || tbNum <= 0 || !Number.isFinite(tbDen) || tbDen <= 0) return null;
+  const p = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_packets",
+      "-show_entries",
+      "packet=pts,flags",
+      "-of",
+      "csv=p=0",
+      video,
+    ],
+    { encoding: "utf8", windowsHide: true, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (p.status !== 0 || !p.stdout) return null;
+  const ptsList: number[] = [];
+  for (const line of p.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const [ptsRaw, flags = ""] = trimmed.split(",");
+    if (flags.includes("D")) continue;
+    if (!ptsRaw || ptsRaw === "N/A") return null;
+    const pts = Number(ptsRaw);
+    if (!Number.isFinite(pts)) return null;
+    ptsList.push(pts);
+  }
+  if (!ptsList.length) return null;
+  ptsList.sort((a, b) => a - b);
+  for (let i = 1; i < ptsList.length; i++) {
+    if (ptsList[i] === ptsList[i - 1]) return null;
+  }
+  return ptsList.map((pts) => (pts * tbNum) / tbDen);
+}
+
+function tryFastExtractFrame(
+  video: string,
+  dest: string,
+  exactSec: number,
+  originSec = 0,
+): boolean {
+  const preroll = Math.max(0, exactSec - originSec - 5);
+  const tol = 0.000005;
+  const r = spawnSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-xerror",
+      "-v",
+      "info",
+      "-y",
+      "-ss",
+      preroll.toFixed(9),
+      "-copyts",
+      "-i",
+      video,
+      "-map",
+      "0:V:0",
+      "-frames:v",
+      "1",
+      "-vf",
+      `select='between(t\\,${(exactSec - tol).toFixed(9)}\\,${(exactSec + tol).toFixed(9)})',showinfo=checksum=0`,
+      "-noautoscale",
+      "-fps_mode",
+      "passthrough",
+      "-update",
+      "1",
+      dest,
+    ],
+    { encoding: "utf8", windowsHide: true, timeout: 90_000 },
+  );
+  if (r.status === 0 && existsSync(dest)) {
+    const info = r.stderr || "";
+    const tb = /config in time_base:\s*(\d+)\/(\d+)/.exec(info);
+    const pts = /\bn:\s*0\s+pts:\s*(-?\d+)/.exec(info);
+    if (tb && pts) {
+      const actualSec = (Number(pts[1]) * Number(tb[1])) / Number(tb[2]);
+      if (Math.abs(actualSec - exactSec) <= 0.000002) return true;
+    }
+  }
+  rmSync(dest, { force: true });
+  return false;
+}
+
+export function extractReferenceFrames(
   video: string,
   ats: number[],
   tmpDir: string,
@@ -484,35 +931,58 @@ function extractReferenceFrames(
     atToFrame.set(at, frame);
   }
   const sorted = [...uniqueFrames].sort((a, b) => a - b);
-  const selectExpr = sorted.map((f) => `eq(n\\,${f})`).join("+");
-  const pattern = join(tmpDir, "ref_%04d.png");
-  const r = spawnSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-nostdin",
-      "-y",
-      "-i",
-      video,
-      "-vf",
-      `select='${selectExpr}'`,
-      "-frames:v",
-      String(sorted.length),
-      "-fps_mode",
-      "passthrough",
-      pattern,
-    ],
-    { encoding: "utf8", windowsHide: true, timeout: Math.max(120_000, sorted.length * 10_000) },
-  );
   const frameToPng = new Map<number, string>();
-  const ffDetail = (r.stderr || r.error?.message || "").trim();
-  for (let i = 0; i < sorted.length; i++) {
-    const png = join(tmpDir, `ref_${String(i + 1).padStart(4, "0")}.png`);
-    if (r.status !== 0 || !existsSync(png))
-      return `ffmpeg could not read frame ${sorted[i]} of ${video}${ffDetail ? `: ${ffDetail}` : ""}`;
-    frameToPng.set(sorted[i]!, png);
+  const fastCandidates = sorted.filter((f) => f / fps > 4);
+  const seqNeeded: number[] = sorted.filter((f) => f / fps <= 4);
+
+  if (fastCandidates.length > 0) {
+    const ptsTimes = probeVideoPresentationTimes(video);
+    const originSec = ptsTimes?.[0] ?? 0;
+    for (const frame of fastCandidates) {
+      const exactSec = ptsTimes && frame < ptsTimes.length ? ptsTimes[frame]! : null;
+      if (exactSec !== null) {
+        const png = join(tmpDir, `ref_fast_${frame}.png`);
+        if (tryFastExtractFrame(video, png, exactSec, originSec)) {
+          frameToPng.set(frame, png);
+          continue;
+        }
+      }
+      seqNeeded.push(frame);
+    }
   }
+
+  seqNeeded.sort((a, b) => a - b);
+  if (seqNeeded.length > 0) {
+    const selectExpr = seqNeeded.map((f) => `eq(n\\,${f})`).join("+");
+    const pattern = join(tmpDir, "ref_%04d.png");
+    const r = spawnSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+        video,
+        "-vf",
+        `select='${selectExpr}'`,
+        "-frames:v",
+        String(seqNeeded.length),
+        "-fps_mode",
+        "passthrough",
+        pattern,
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: Math.max(120_000, seqNeeded.length * 10_000) },
+    );
+    const ffDetail = (r.stderr || r.error?.message || "").trim();
+    for (let i = 0; i < seqNeeded.length; i++) {
+      const png = join(tmpDir, `ref_${String(i + 1).padStart(4, "0")}.png`);
+      if (r.status !== 0 || !existsSync(png))
+        return `ffmpeg could not read frame ${seqNeeded[i]} of ${video}${ffDetail ? `: ${ffDetail}` : ""}`;
+      frameToPng.set(seqNeeded[i]!, png);
+    }
+  }
+
   const frameByAt = new Map<number, { frame: number; png: string }>();
   for (const [at, frame] of atToFrame) {
     frameByAt.set(at, { frame, png: frameToPng.get(frame)! });
@@ -1042,6 +1512,7 @@ function runJsonScriptCheck(
   args: string[],
   tmpDir: string,
   cwd: string,
+  timeoutMs = 120_000,
 ): CheckResult {
   const outFile = join(tmpDir, `${id}.json`);
   const fullArgs = [...py.slice(1), join(CINETIC_SCRIPTS, scriptName), ...args, "--json", outFile];
@@ -1049,7 +1520,7 @@ function runJsonScriptCheck(
     cwd,
     encoding: "utf8",
     windowsHide: true,
-    timeout: 120_000,
+    timeout: timeoutMs,
   });
   const data = readJson<Record<string, unknown>>(outFile);
   if (!data && r.status !== 0) {
@@ -1074,17 +1545,50 @@ function runJsonScriptCheck(
   };
 }
 
-function runFfmpegAudioCheck(videoPath: string, hasAudio: boolean): CheckResult {
+export interface FfmpegSpawnOptions {
+  encoding: "utf8";
+  stdio: ["ignore", "pipe", "pipe"];
+  windowsHide: true;
+  timeout: number;
+  maxBuffer: number;
+}
+
+export interface FfmpegSpawnResult {
+  error?: Error;
+  status: number | null;
+  stderr?: string | null;
+}
+
+export function runFfmpegAudioCheck(
+  videoPath: string,
+  hasAudio: boolean,
+  runFfmpeg: (
+    cmd: string,
+    args: string[],
+    opts: FfmpegSpawnOptions,
+  ) => FfmpegSpawnResult = spawnSync,
+): CheckResult {
   if (!hasAudio) {
     return { id: "audio", status: "skip", summary: "skipped: video has no audio stream" };
   }
-  const r = spawnSync(
+  const r = runFfmpeg(
     "ffmpeg",
-    ["-hide_banner", "-nostats", "-i", videoPath, "-af", "ebur128=peak=true", "-f", "null", "-"],
-    { encoding: "utf8", windowsHide: true, timeout: 60_000 },
+    ["-nostdin", "-hide_banner", "-nostats", "-i", videoPath, "-af", "ebur128=peak=true", "-f", "null", "-"],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      timeout: 60_000,
+      maxBuffer: 64 * 1024 * 1024,
+    },
   );
   if (r.error) {
-    return { id: "audio", status: "skip", summary: "skipped: ffmpeg not found on PATH" };
+    const err = r.error as NodeJS.ErrnoException;
+    if (err.code === "ENOENT") {
+      return { id: "audio", status: "skip", summary: "skipped: ffmpeg not found on PATH" };
+    }
+    const detail = err.message || err.code || "spawn error";
+    return { id: "audio", status: "fail", summary: `ffmpeg failed: ${detail}` };
   }
   if (r.status !== 0) {
     const firstErr =
@@ -1145,9 +1649,16 @@ function runTextCheck(film: ReturnType<typeof discoverFilm>): CheckResult {
   const heard = clock ? mapTimeline("text", text, clock, false, null, {}) : null;
   const end = ends && clock ? Math.min(ends.layers, clock.duration) : Infinity;
   const ratio = ratioOf(film.pkg);
+  const textDoc = {
+    ...text,
+    preset: text.preset ?? undefined,
+    ...(text.defaults
+      ? { defaults: { ...text.defaults, preset: text.defaults.preset ?? undefined } }
+      : {}),
+  };
   let checked = 0;
   const faults = text.items.flatMap((rawItem, row) => {
-    const item = resolveTextItem(rawItem, text);
+    const item = resolveTextItem(rawItem, textDoc);
     if (!isRead(item, text.tracks)) return [];
     const mapped = heard?.items?.[row];
     if (heard && (!mapped || mapped.to <= mapped.from || mapped.from >= end)) return [];
@@ -1173,7 +1684,7 @@ function runTextCheck(film: ReturnType<typeof discoverFilm>): CheckResult {
   };
 }
 
-function runUnifiedQc(argv: string[]): number {
+async function runUnifiedQc(argv: string[]): Promise<number> {
   let checksList: CheckId[] = [...ALL_CHECKS];
   let strict = false;
   let asJson = false;
@@ -1321,16 +1832,73 @@ function runUnifiedQc(argv: string[]): number {
           results.push({
             id,
             status: "skip",
-            summary: "skipped: missing optional Python package cv2 (opencv-python) + numpy",
+            summary: describeMissingPythonDeps(["cv2", "numpy"]),
           });
         } else {
           const withAudio = hasAudioStream(videoPath);
+          const cutsFile = join(baseDir, "renders/cuts.json");
+          const intentionalWindows = collectIntentionalDeltaWindows({
+            filmDir: film?.dir ?? null,
+            pkg: film?.pkg ?? null,
+          });
+          const probeFps =
+            typeof probeFacts?.fps === "number" && probeFacts.fps > 0 ? probeFacts.fps : null;
+          const streamMeta = probeFps ? null : probeVideoStream(videoPath);
+          const fps =
+            probeFps ??
+            (streamMeta && typeof streamMeta === "object" && streamMeta.fps > 0
+              ? streamMeta.fps
+              : null) ??
+            ((film?.pkg?.["live-studio"] as { renderFps?: number } | undefined)?.renderFps ?? 30);
+          const cutTokens: string[] = [];
+          if (existsSync(cutsFile)) {
+            const rawCuts = readJson<unknown>(cutsFile);
+            const cutTimes = Array.isArray(rawCuts)
+              ? rawCuts
+              : rawCuts &&
+                  typeof rawCuts === "object" &&
+                  Array.isArray((rawCuts as { times?: unknown }).times)
+                ? (rawCuts as { times: unknown[] }).times
+                : null;
+            if (cutTimes && cutTimes.length > 0) {
+              const nums = cutTimes.filter(
+                (v): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0,
+              );
+              const frames = [...new Set(nums.map((s) => Math.round(s * fps)))].sort(
+                (a, b) => a - b,
+              );
+              for (const f of frames) cutTokens.push(String(f));
+            }
+          }
+          for (const w of intentionalWindows) {
+            const fa = Math.max(0, Math.floor(w.fromSec * fps));
+            const fb = Math.max(fa, Math.ceil(w.toSec * fps));
+            cutTokens.push(fa === fb ? String(fa) : `${fa}-${fb}`);
+          }
+          const forensicsCutsArg = cutTokens.length > 0 ? cutTokens.join(",") : null;
           const args = [
             videoPath,
             ...(withAudio ? [] : ["--no-audio"]),
             ...(hasCues ? ["--cues", cuesFile] : []),
+            ...(forensicsCutsArg ? ["--cuts", forensicsCutsArg] : []),
           ];
-          results.push(runJsonScriptCheck(id, "forensics.py", py.cmd, args, tmpDir, baseDir));
+          const forensicsRes = runJsonScriptCheck(
+            id,
+            "forensics.py",
+            py.cmd,
+            args,
+            tmpDir,
+            baseDir,
+            300_000,
+          );
+          if (intentionalWindows.length > 0) {
+            forensicsRes.summary = `${forensicsRes.summary} [annotated ${intentionalWindows.length} fast-pan/flash window(s)]`;
+            forensicsRes.details = {
+              ...forensicsRes.details,
+              annotatedWindows: intentionalWindows,
+            };
+          }
+          results.push(forensicsRes);
         }
       } else if (id === "sync") {
         if (!hasAudioStream(videoPath)) {
@@ -1342,7 +1910,7 @@ function runUnifiedQc(argv: string[]): number {
           results.push({
             id,
             status: "skip",
-            summary: "skipped: missing optional Python audio deps (numpy/soundfile/scipy)",
+            summary: describeMissingPythonDeps(["numpy", "soundfile", "scipy"]),
           });
         } else if (!hasCues && !hasWav) {
           results.push({
@@ -1386,32 +1954,41 @@ function runUnifiedQc(argv: string[]): number {
           results.push({
             id,
             status: "skip",
-            summary: "skipped: missing optional Python package cv2 (opencv-python) + numpy",
+            summary: describeMissingPythonDeps(["cv2", "numpy"]),
           });
         } else {
           const args = [videoPath, "--look", ...(hasCues ? ["--cues", cuesFile] : [])];
           results.push(runJsonScriptCheck(id, "look-audit.py", py.cmd, args, tmpDir, baseDir));
         }
       } else if (id === "lighting") {
-        const audit = auditLightingTarget(videoPath, {
+        const rawAudit = await auditLightingTarget(videoPath, {
           filmDir: film?.dir ?? null,
           pkg: film?.pkg ?? null,
         });
-        if (typeof audit === "string") {
-          results.push({ id: "lighting", status: "fail", summary: audit });
+        if (typeof rawAudit === "string") {
+          results.push({ id: "lighting", status: "fail", summary: rawAudit });
         } else {
+          const intentionalWindows = collectIntentionalDeltaWindows({
+            filmDir: film?.dir ?? null,
+            pkg: film?.pkg ?? null,
+          });
+          const audit = annotateLightingResult(rawAudit, intentionalWindows);
           results.push({
             id: "lighting",
             status: audit.result.status,
             summary: audit.result.summary,
             metrics: audit.result.metrics as unknown as Record<string, unknown>,
-            details: audit.result.findings.length
-              ? {
-                  findings: audit.result.findings,
-                  cutsUsed: audit.cutsUsed,
-                  fadeWindows: audit.fadeWindows,
-                }
-              : undefined,
+            details:
+              audit.result.findings.length || audit.annotatedWindows.length
+                ? {
+                    findings: audit.result.findings,
+                    cutsUsed: audit.cutsUsed,
+                    fadeWindows: audit.fadeWindows,
+                    ...(audit.annotatedWindows.length
+                      ? { annotatedWindows: audit.annotatedWindows }
+                      : {}),
+                  }
+                : undefined,
           });
         }
       } else if (id === "speed") {
@@ -1420,7 +1997,7 @@ function runUnifiedQc(argv: string[]): number {
           results.push({
             id,
             status: "skip",
-            summary: "skipped: missing optional Python deps (cv2/numpy/scipy)",
+            summary: describeMissingPythonDeps(["cv2", "numpy", "scipy"]),
           });
         } else {
           const outFile = join(tmpDir, "speed.json");
@@ -1483,7 +2060,7 @@ function runUnifiedQc(argv: string[]): number {
   }
 }
 
-function runLightingCmd(argv: string[]): number {
+async function runLightingCmd(argv: string[]): Promise<number> {
   let fps: number | undefined;
   let cuts: number[] | undefined;
   let pictureHeight: number | null = null;
@@ -1540,9 +2117,10 @@ function runLightingCmd(argv: string[]): number {
     if (!existsSync(t)) failUsage(`Target not found: ${t}`);
   }
 
-  const reports = targets.map((t) => {
+  const reports = [];
+  for (const t of targets) {
     const owner = findOwningFilm(t) ?? filmFromCwd;
-    const res = auditLightingTarget(t, {
+    const res = await auditLightingTarget(t, {
       filmDir: owner?.dir ?? null,
       pkg: owner?.pkg ?? null,
       fps,
@@ -1550,8 +2128,8 @@ function runLightingCmd(argv: string[]): number {
       pictureHeight,
     });
     if (typeof res === "string") failUsage(res);
-    return res;
-  });
+    reports.push(res);
+  }
 
   if (reports.length === 1) {
     const r = reports[0]!;
@@ -1615,9 +2193,13 @@ function runLightingCmd(argv: string[]): number {
   return anyFail ? 1 : 0;
 }
 
-export { findAutoVideo, selectPython };
+export {
+  describeMissingPythonDeps,
+  findAutoVideo,
+  selectPython,
+};
 
-export function runQc(args: string[]): number {
+export async function runQc(args: string[]): Promise<number> {
   if (["help", "-h", "--help"].includes(args[0])) {
     console.log(HELP);
     return 0;
@@ -1626,8 +2208,8 @@ export function runQc(args: string[]): number {
   if (args[0] === "compare") return runCompare(args.slice(1));
   if (args[0] === "vs") return runVs(args.slice(1));
   if (args[0] === "motion") return runMotionCmd(args.slice(1));
-  if (args[0] === "lighting") return runLightingCmd(args.slice(1));
-  return runUnifiedQc(args);
+  if (args[0] === "lighting") return await runLightingCmd(args.slice(1));
+  return await runUnifiedQc(args);
 }
 
-if (import.meta.main) process.exit(runQc(process.argv.slice(2)));
+if (import.meta.main) runQc(process.argv.slice(2)).then((code) => process.exit(code));

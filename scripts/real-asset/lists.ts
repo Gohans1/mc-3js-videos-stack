@@ -1,4 +1,4 @@
-export const RESOLUTIONS = ["1k", "2k", "4k", "8k"];
+export const RESOLUTIONS = ["1k", "2k", "4k", "8k", "16k"];
 
 export type ListItem = {
   id: string;
@@ -57,7 +57,10 @@ export const wholeWordHits = (fields: readonly string[], terms: readonly string[
 };
 
 export const matchScore = (fields: readonly string[], name: string, terms: readonly string[]) =>
-  wordHits(fields, terms) + wholeWordHits(fields, terms) + 2 * wordHits([name], terms);
+  wordHits(fields, terms) +
+  2 * wholeWordHits(fields, terms) +
+  2 * wordHits([name], terms) +
+  3 * wholeWordHits([name], terms);
 
 const SEARCH_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "all"] as const;
 const SEARCH_TYPES = ["model", "hdri", "texture"] as const;

@@ -1,9 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
-import { unzipInside } from "../real-asset/unzip";
+import { writeAtomic } from "../real-asset/ledger";
+import { writeResponseToFile } from "../real-asset/stream";
+import { unzipFileInside } from "../real-asset/unzip";
+
+export { writeResponseToFile };
 
 export const MPFB = {
   version: "2.0.18",
@@ -13,16 +25,30 @@ export const MPFB = {
 };
 type Pack = { file: string; url: string; size: number };
 
+const STREAM_CHUNK_BYTES = 256 * 1024;
+
+const sha256File = (path: string): string => {
+  const hash = createHash("sha256");
+  const fd = openSync(path, "r");
+  const buf = new Uint8Array(STREAM_CHUNK_BYTES);
+  try {
+    while (true) {
+      const n = readSync(fd, buf, 0, STREAM_CHUNK_BYTES, null);
+      if (n === 0) break;
+      hash.update(buf.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+};
+
 const download = async (url: string, to: string, size?: number) => {
   if (existsSync(to) && (size === undefined || statSync(to).size === size)) return false;
   mkdirSync(dirname(to), { recursive: true });
   const r = await fetch(url, { signal: AbortSignal.timeout(1_800_000) });
   if (!r.ok) throw new Error(`${url} answered ${r.status}`);
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  if (size !== undefined && bytes.length !== size)
-    throw new Error(`${url}: got ${bytes.length} bytes, expected ${size}`);
-  writeFileSync(`${to}.part`, bytes);
-  renameSync(`${to}.part`, to);
+  await writeResponseToFile(r, to, url, size);
   return true;
 };
 
@@ -60,11 +86,7 @@ export async function setupMpfb(
     : undefined;
   if (installed !== MPFB.version) {
     await download(MPFB.url, plugin, MPFB.size);
-    if (
-      createHash("sha256")
-        .update(new Uint8Array(readFileSync(plugin)))
-        .digest("hex") !== MPFB.sha256
-    )
+    if (sha256File(plugin) !== MPFB.sha256)
       throw new Error(
         `${plugin} does not match the MPFB ${MPFB.version} checksum: delete it and rerun`,
       );
@@ -87,12 +109,9 @@ export async function setupMpfb(
     if (done.includes(pack.file)) continue;
     const zip = join(zips, pack.file);
     const fetched = await download(pack.url, zip, pack.size);
-    for (const [name, bytes] of unzipInside(new Uint8Array(readFileSync(zip)), pack.file)) {
-      mkdirSync(dirname(join(data, name)), { recursive: true });
-      writeFileSync(join(data, name), bytes);
-    }
+    unzipFileInside(zip, data, pack.file);
     done.push(pack.file);
-    writeFileSync(doneList, `${JSON.stringify(done, null, 2)}\n`);
+    writeAtomic(doneList, `${JSON.stringify(done, null, 2)}\n`);
     log(`[${i + 1}/${packs.length}] ${pack.file}${fetched ? " downloaded and" : ""} unpacked`);
   }
   return { data, packs: done.length };

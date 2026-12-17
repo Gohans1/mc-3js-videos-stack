@@ -18,7 +18,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "third-party/qc-skill/src"))
+from fs_utils import write_text_atomic  # noqa: E402
 from qc_skill.cli import main as native_main
 from qc_skill.contract import skill_contract
 from qc_skill.errors import QCError
@@ -74,9 +76,11 @@ def main():
     }
 
     def save():
-        pending = out / "result.json.tmp"
-        pending.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        pending.replace(out / "result.json")
+        write_text_atomic(
+            out / "result.json",
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+            pending=out / "result.json.tmp",
+        )
 
     save()
     try:

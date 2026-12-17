@@ -7,6 +7,11 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+_MEDIA_DIR = str(Path(__file__).resolve().parent)
+if _MEDIA_DIR not in sys.path:
+    sys.path.insert(0, _MEDIA_DIR)
+from fs_utils import rename_with_retry
+
 
 CLOCK_COMPENSATION = "async=1:min_comp=0:min_hard_comp=0.002"
 
@@ -36,7 +41,7 @@ def normalized_channel_layout(source):
     probe = subprocess.run(
         ["ffmpeg", "-hide_banner", "-nostats", "-v", "info", "-xerror", "-nostdin", "-copyts",
          "-i", str(source), "-vn", "-af", r"aselect=eq(n\,0),ashowinfo", "-c:a", "pcm_f32le", "-f", "null", "-"],
-        capture_output=True, timeout=120,
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
     )
     output = probe.stderr.decode("utf-8", errors="replace")
     if probe.returncode:
@@ -52,7 +57,7 @@ def normalized_channel_layout(source):
     if len(wider) <= 1:
         return next(iter(wider), None)
 
-    available = subprocess.run(["ffmpeg", "-layouts"], check=True, capture_output=True, text=True, timeout=10)
+    available = subprocess.run(["ffmpeg", "-layouts"], stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=10)
     native_channels, _, standard_layouts = available.stdout.partition("Standard channel layouts:")
     speakers = dict(re.findall(r"^(\S+)\s+([A-Z0-9]+(?:\+[A-Z0-9]+)+)\s*$", standard_layouts, flags=re.M))
     if set(speakers) >= wider:
@@ -191,11 +196,14 @@ def replay_audio(args, *, wavex):
         raise FileExistsError(f"Audio replay output already exists: {output}")
     with TemporaryDirectory(prefix="audio-replay-", dir=output.parent) as scratch:
         staged = Path(scratch) / output.name
-        subprocess.run(["ffmpeg", *args[:-1], str(staged)], check=True, timeout=120)
+        cmd = ["ffmpeg", *([] if "-nostdin" in args[:-1] else ["-nostdin"]), *args[:-1], str(staged)]
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, check=True, timeout=120)
         if wavex:
             pack_effect_input(staged)
         if os.name == "nt":
-            staged.rename(output)
+            if output.exists() or output.is_symlink():
+                raise FileExistsError(f"Audio replay output already exists: {output}")
+            rename_with_retry(staged, output)
         else:
             output.hardlink_to(staged)
 
@@ -214,7 +222,8 @@ def write_effect(output, samples, rate, layout):
         rendered = Path(scratch) / "processed.wav"
         sf.write(rendered, samples, rate, subtype="PCM_24")
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-ch_layout", layout,
-                        "-i", str(rendered), "-c:a", "copy", str(output)], check=True, timeout=120)
+                        "-i", str(rendered), "-c:a", "copy", str(output)],
+                       stdin=subprocess.DEVNULL, check=True, timeout=120)
 
 
 def process_audio(args, config, model, wav, out):

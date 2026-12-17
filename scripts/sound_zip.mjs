@@ -21,6 +21,9 @@ import { crc32 } from "node:zlib";
 import yauzl from "yauzl";
 import yazl from "yazl";
 
+import { attachChildToKillOnExit } from "../packages/live-studio/src/kill-process.mjs";
+import { awaitZipClose, trackZipClose } from "./zip-close.mjs";
+
 const SOUND_DIRS = ["sound", "sfx", "openfilm", "mc-sound"];
 export const CORE_DIRS = [
   "packs",
@@ -32,6 +35,11 @@ export const CORE_DIRS = [
   "mcprep",
   "voices",
   "props",
+  "glsl-studies",
+  "gobos",
+  "ies",
+  "luts",
+  "optics",
 ];
 export const CORE_FILES = ["packs_index.json", "packs_check.json", "favorites.json"];
 export const HEAVY_DIRS = ["sound", "openfilm", "references"];
@@ -82,8 +90,8 @@ export async function fetchVaultZip(
     partial = `${out}.part`;
   mkdirSync(dir, { recursive: true });
   if (existsSync(partial) && !startsAsZip(partial)) rmSync(partial);
-  const status = await new Promise((done, fail) =>
-    spawn(
+  const status = await new Promise((done, fail) => {
+    const child = spawn(
       process.platform === "win32" ? "curl.exe" : "curl",
       ["--fail", "--location", "--continue-at", "-", "--retry", "3", "--progress-bar"].concat([
         "--speed-limit",
@@ -95,10 +103,10 @@ export async function fetchVaultZip(
         driveDownloadUrl(link),
       ]),
       { stdio: ["ignore", "inherit", "inherit"], windowsHide: true },
-    )
-      .on("error", fail)
-      .on("close", done),
-  );
+    );
+    if (child.pid) attachChildToKillOnExit(child.pid);
+    child.on("error", fail).on("close", done);
+  });
   if (startsAsZip(partial)) {
     if (status !== 0)
       throw new Error(
@@ -108,9 +116,11 @@ export async function fetchVaultZip(
     return out;
   }
   rmSync(partial, { force: true });
-  const kind = flag === "--sound-zip" ? "sound zip" : "vault zip";
+  const kind =
+    flag === "--sound-zip" ? "sound zip" : flag === "--real-zip" ? "real-film zip" : "vault zip";
+  const flagHint = flag === "--real-zip" ? "--profile real-film --real-zip" : flag;
   throw new Error(
-    `${link} did not give the ${kind} (a private Drive file, a link past its download quota, or a wrong link): download it in a browser, then bun run setup ${flag} <the downloaded zip>`,
+    `${link} did not give the ${kind} (a private Drive file, a link past its download quota, or a wrong link): download it in a browser, then bun run setup ${flagHint} <the downloaded zip>`,
   );
 }
 
@@ -269,27 +279,42 @@ const crcOf = async (file) => {
 
 async function validateZipEntries({ zip, allowedDirs, allowedFiles, label, hint }) {
   const file = await promisify(yauzl.open)(zip, { lazyEntries: true });
-  await new Promise((done, fail) => {
-    file.on("error", fail);
-    file.on("end", done);
-    file.on("entry", (entry) => {
-      try {
-        validateEntryName(entry.fileName, {
-          zip,
-          allowedDirs,
-          allowedFiles,
-          label,
-          hint,
-          isDir: entry.fileName.endsWith("/"),
-        });
-        file.readEntry();
-      } catch (e) {
-        file.close();
-        fail(e);
-      }
+  trackZipClose(file);
+  try {
+    await new Promise((done, fail) => {
+      let settled = false;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        if (err !== undefined) {
+          if (file.isOpen) file.close();
+          fail(err);
+        } else {
+          done();
+        }
+      };
+      file.on("error", finish);
+      file.on("end", () => finish());
+      file.on("entry", (entry) => {
+        try {
+          validateEntryName(entry.fileName, {
+            zip,
+            allowedDirs,
+            allowedFiles,
+            label,
+            hint,
+            isDir: entry.fileName.endsWith("/"),
+          });
+          file.readEntry();
+        } catch (e) {
+          finish(e);
+        }
+      });
+      file.readEntry();
     });
-    file.readEntry();
-  });
+  } finally {
+    await awaitZipClose(file);
+  }
 }
 
 function assertRealDirectoryChain(base, entryName) {
@@ -311,89 +336,120 @@ function assertRealDirectoryChain(base, entryName) {
   }
 }
 
-async function restoreArchive({ zip, local, allowedDirs, allowedFiles, label, hint, log }) {
+async function restoreArchive({
+  zip,
+  local,
+  baseForTop,
+  allowedDirs,
+  allowedFiles,
+  label,
+  hint,
+  log,
+}) {
   await validateZipEntries({ zip, allowedDirs, allowedFiles, label, hint });
 
-  const base = resolve(local);
-  const basePrefix = base.endsWith(sep) ? base : base + sep;
+  const defaultBase = local ? resolve(local) : null;
+  const resolveBase = baseForTop ?? (() => defaultBase);
   const file = await promisify(yauzl.open)(zip, { lazyEntries: true });
+  trackZipClose(file);
   let written = 0,
     kept = 0;
   const parts = new Set();
 
-  await new Promise((done, fail) => {
-    file.on("error", fail);
-    file.on("end", done);
-    file.on("entry", async (entry) => {
-      try {
-        if (entry.fileName.endsWith("/")) return file.readEntry();
-        const top = validateEntryName(entry.fileName, {
-          zip,
-          allowedDirs,
-          allowedFiles,
-          label,
-          hint,
-        });
-        parts.add(top);
-        const target = resolve(base, entry.fileName);
-        if (!target.startsWith(basePrefix)) {
-          throw new Error(`${zip} is not a ${label}: ${entry.fileName} lies outside ${hint}`);
+  try {
+    await new Promise((done, fail) => {
+      let settled = false;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        if (err !== undefined) {
+          if (file.isOpen) file.close();
+          fail(err);
+        } else {
+          done();
         }
-        assertRealDirectoryChain(base, entry.fileName);
-        const existing = lstatSync(target, { throwIfNoEntry: false });
-        if (existing) {
-          if (existing.isSymbolicLink()) {
-            throw new Error(
-              `Refusing to overwrite symlink/junction ${target} with archive file ${entry.fileName}`,
-            );
-          }
-          if (existing.isDirectory()) {
-            throw new Error(
-              `Refusing to overwrite directory ${target} with archive file ${entry.fileName}`,
-            );
-          }
-          if (
-            existing.isFile() &&
-            existing.size === entry.uncompressedSize &&
-            (await crcOf(target)) === entry.crc32
-          ) {
-            kept++;
-            return file.readEntry();
-          }
-        }
-        mkdirSync(dirname(target), { recursive: true });
-        const partial = `${target}.${process.pid}.part`;
-        const stream = await promisify(file.openReadStream.bind(file))(entry);
-        // yauzl does not check CRC: a damaged download must not land in the vault
-        let crc = 0;
+      };
+      file.on("error", finish);
+      file.on("end", () => finish());
+      file.on("entry", async (entry) => {
+        let stream;
         try {
-          await pipeline(
-            stream,
-            async function* (chunks) {
-              for await (const chunk of chunks) {
-                crc = crc32(chunk, crc);
-                yield chunk;
-              }
-            },
-            createWriteStream(partial),
-          );
-          if (crc !== entry.crc32)
-            throw new Error(
-              `${entry.fileName} is damaged in ${zip} (a download cut short or changed): download it again`,
+          if (entry.fileName.endsWith("/")) return file.readEntry();
+          const top = validateEntryName(entry.fileName, {
+            zip,
+            allowedDirs,
+            allowedFiles,
+            label,
+            hint,
+          });
+          parts.add(top);
+          const base = resolve(resolveBase(top));
+          const basePrefix = base.endsWith(sep) ? base : base + sep;
+          const target = resolve(base, entry.fileName);
+          if (!target.startsWith(basePrefix)) {
+            throw new Error(`${zip} is not a ${label}: ${entry.fileName} lies outside ${hint}`);
+          }
+          assertRealDirectoryChain(base, entry.fileName);
+          const existing = lstatSync(target, { throwIfNoEntry: false });
+          if (existing) {
+            if (existing.isSymbolicLink()) {
+              throw new Error(
+                `Refusing to overwrite symlink/junction ${target} with archive file ${entry.fileName}`,
+              );
+            }
+            if (existing.isDirectory()) {
+              throw new Error(
+                `Refusing to overwrite directory ${target} with archive file ${entry.fileName}`,
+              );
+            }
+            if (
+              existing.isFile() &&
+              existing.size === entry.uncompressedSize &&
+              (await crcOf(target)) === entry.crc32
+            ) {
+              kept++;
+              return file.readEntry();
+            }
+          }
+          mkdirSync(dirname(target), { recursive: true });
+          const partial = `${target}.${process.pid}.part`;
+          stream = await promisify(file.openReadStream.bind(file))(entry);
+          // yauzl does not check CRC: a damaged download must not land in the vault
+          let crc = 0;
+          try {
+            await pipeline(
+              stream,
+              async function* (chunks) {
+                for await (const chunk of chunks) {
+                  crc = crc32(chunk, crc);
+                  yield chunk;
+                }
+              },
+              createWriteStream(partial),
             );
-          renameSync(partial, target);
-        } finally {
-          rmSync(partial, { force: true });
+            if (crc !== entry.crc32)
+              throw new Error(
+                `${entry.fileName} is damaged in ${zip} (a download cut short or changed): download it again`,
+              );
+            renameSync(partial, target);
+          } finally {
+            stream.destroy();
+            try {
+              rmSync(partial, { force: true, maxRetries: 6, retryDelay: 50 });
+            } catch {}
+          }
+          written++;
+          file.readEntry();
+        } catch (e) {
+          stream?.destroy();
+          finish(e);
         }
-        written++;
-        file.readEntry();
-      } catch (e) {
-        file.close();
-        fail(e);
-      }
+      });
+      file.readEntry();
     });
-    file.readEntry();
-  });
+  } finally {
+    await awaitZipClose(file);
+  }
   log(`${zip}: ${written} files restored, ${kept} already there`);
   return { written, kept, parts: [...parts].sort(codePointCompare) };
 }
@@ -415,4 +471,67 @@ export async function restoreVault({ zip, local, soundOnly = false, log = consol
 export async function restoreSound({ zip, local, log = console.log }) {
   const { written, kept } = await restoreVault({ zip, local, soundOnly: true, log });
   return { written, kept };
+}
+
+const REAL_ARCHIVE_DIRS = new Set(["real", "mpfb"]);
+
+export async function packRealAssets({ local, external, out, log = console.log }) {
+  const zip = new yazl.ZipFile();
+  let files = 0,
+    bytes = 0;
+  const parts = new Set();
+  const resolvedOut = resolve(out);
+  const sources = [
+    { prefix: "real", dir: join(external, "real") },
+    { prefix: "mpfb", dir: join(local, "tools", "mpfb") },
+  ];
+  for (const { prefix, dir } of sources) {
+    const dirStat = lstatSync(dir, { throwIfNoEntry: false });
+    if (!dirStat) {
+      log(`${prefix}: not present at ${dir}, left out of the zip`);
+      continue;
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      log(`${prefix}: skipped (not a real directory)`);
+      continue;
+    }
+    for (const { full, rel, size } of walkRealFiles(dir)) {
+      const name = `${prefix}/${rel}`;
+      if (SKIP.test(name) || resolve(full) === resolvedOut) continue;
+      zip.addFile(full, name, { compress: !STORED.test(name) });
+      files++;
+      bytes += size;
+      parts.add(prefix);
+    }
+  }
+  if (!files) {
+    throw new Error(
+      `No matching real-film assets found in ${join(external, "real")} or ${join(local, "tools", "mpfb")} to pack into ${out}`,
+    );
+  }
+  zip.end();
+  mkdirSync(dirname(out), { recursive: true });
+  const partial = `${out}.${process.pid}.part`;
+  try {
+    await pipeline(zip.outputStream, createWriteStream(partial));
+    renameSync(partial, out);
+  } finally {
+    rmSync(partial, { force: true });
+  }
+  log(`${out}: ${files} files, ${(bytes / 2 ** 30).toFixed(2)} GB`);
+  return { part: "real", out, files, bytes, parts: [...parts].sort(codePointCompare) };
+}
+
+export async function restoreRealAssets({ zip, local, external, log = console.log }) {
+  const extBase = resolve(external);
+  const toolsBase = resolve(local, "tools");
+  return restoreArchive({
+    zip,
+    baseForTop: (top) => (top === "real" ? extBase : toolsBase),
+    allowedDirs: REAL_ARCHIVE_DIRS,
+    allowedFiles: EMPTY_SET,
+    label: "real-film vault archive",
+    hint: "real/ and mpfb/ (bun run pack:vault --part real makes one)",
+    log,
+  });
 }

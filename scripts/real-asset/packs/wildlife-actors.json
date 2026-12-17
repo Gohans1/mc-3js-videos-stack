@@ -1,0 +1,158 @@
+{
+  "name": "wildlife-actors",
+  "description": "Category 1 & 2 shared assets: modified wildlife GLBs & repainted lion textures (CC BY 4.0 / CC0) plus Microsoft Rocketbox MIT cast avatars (no Mixamo FBX files).",
+  "local": [
+    {
+      "relPath": "models/lion.glb",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - Rigged & Animated",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "head and body colour repainted (tools/lion-skin.py); mane and fur regrown as strands"
+      }
+    },
+    {
+      "relPath": "textures/lion/head.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "lion",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - repainted skin & fur mask textures",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "head and body colour repainted (tools/lion-skin.py); head fur growth mask generated from lion.glb"
+      }
+    },
+    {
+      "relPath": "textures/lion/body.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "lion",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - repainted skin & fur mask textures",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "head and body colour repainted (tools/lion-skin.py); head fur growth mask generated from lion.glb"
+      }
+    },
+    {
+      "relPath": "textures/lion/head-fur.png",
+      "sourceDir": "textures",
+      "sourceKey": "lion",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - repainted skin & fur mask textures",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "head and body colour repainted (tools/lion-skin.py); head fur growth mask generated from lion.glb"
+      }
+    },
+    {
+      "relPath": "models/corgi.glb",
+      "sourceMeta": {
+        "title": "Welsh Corgi Pembroke",
+        "author": "ofekyovel",
+        "url": "https://sketchfab.com/3d-models/welsh-corgi-pembroke-559a1e8fe98f47dcaac30183d9b5a76f",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "rigged and reshaped (tools/rig-canine.py); fur grown as strands"
+      }
+    },
+    {
+      "relPath": "models/wolf.glb",
+      "sourceMeta": {
+        "title": "Gray Wolf",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/gray-wolf",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "rigged (tools/rig-canine.py); fur grown as strands"
+      }
+    },
+    {
+      "relPath": "models/elk.glb",
+      "sourceMeta": {
+        "title": "Realistic Animated Elk 3D Model",
+        "author": "WildMesh 3D",
+        "url": "https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+      }
+    }
+  ],
+  "cast": [
+    {
+      "name": "Male_Adult_11",
+      "build": "rocketbox:Male_Adult_11",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Male_Adult_11: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Male_Adult_15",
+      "build": "rocketbox:Male_Adult_15",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Male_Adult_15: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_15",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Female_Adult_08",
+      "build": "rocketbox:Female_Adult_08",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "Female_Adult_08: woman, about 30, white, long brown hair, grey T-shirt",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Male_Adult_05",
+      "build": "rocketbox:Male_Adult_05",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "optional": true,
+      "sourceMeta": {
+        "title": "Male_Adult_05: man, about 60, white, grey beard, work vest",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "name": "Male_Adult_08",
+      "build": "rocketbox:Male_Adult_08",
+      "licenseFile": "cast/LICENSE-rocketbox.txt",
+      "optional": true,
+      "sourceMeta": {
+        "title": "Male_Adult_08: man, about 35, white, light blue shirt",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    }
+  ]
+}

@@ -57,17 +57,18 @@ const makeFilm = (t, name, withStudioConf = true) => {
 const runCli = (args, cwd, envExtra = {}) =>
   spawnSync("bun", [CUES, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...envExtra } });
 
-test("voice:cues --text-from-heard exports zack-d-films captions on registered text clock and merges coincident words", (t) => {
+test("voice:cues --text-from-heard exports default preset captions without punctuation on registered text clock and merges coincident words", (t) => {
   const { dir, put } = makeFilm(t, "text-from-heard");
   put("src/timeline/timing.json", { speeds: [{ from: 0, to: 4, rate: 2 }] });
   const original = { items: [{ kind: "text", text: "Original title", from: 5, to: 6 }] };
   put("src/timeline/text.json", original);
   put("voice/mix.wav.words.json", {
     words: [
-      { w: "Look", s: 0.5, e: 0.65 },
+      { w: "Look,", s: 0.5, e: 0.65 },
+      { w: "—", s: 0.66, e: 0.67 },
       { w: "here.", s: 0.68, e: 0.8 },
       { w: "Over", s: 1.1, e: 1.2 },
-      { w: "there.", s: 1.25, e: 1.4 },
+      { w: "there?!", s: 1.25, e: 1.4 },
     ],
   });
   const result = runCli(["--text-from-heard", "voice/mix.wav.words.json"], dir);
@@ -76,9 +77,9 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
     items: [
       {
         kind: "text",
-        preset: "zack-d-films",
+        preset: "default",
         gen: "voice-cues",
-        text: "Look here.",
+        text: "Look here",
         from: 1,
         to: 1.6,
         highlight: [
@@ -88,9 +89,9 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
       },
       {
         kind: "text",
-        preset: "zack-d-films",
+        preset: "default",
         gen: "voice-cues",
-        text: "Over there.",
+        text: "Over there",
         from: 2.2,
         to: 2.8,
         highlight: [
@@ -106,8 +107,8 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
   assert.equal(plain.status, 0, plain.stderr);
   assert.deepEqual(JSON.parse(plain.stdout), {
     items: [
-      { kind: "text", preset: "zack-d-films", gen: "voice-cues", text: "Look here.", from: 1, to: 1.6 },
-      { kind: "text", preset: "zack-d-films", gen: "voice-cues", text: "Over there.", from: 2.2, to: 2.8 },
+      { kind: "text", preset: "default", gen: "voice-cues", text: "Look here", from: 1, to: 1.6 },
+      { kind: "text", preset: "default", gen: "voice-cues", text: "Over there", from: 2.2, to: 2.8 },
     ],
   });
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "src/timeline/text.json"), "utf8")), original);
@@ -140,9 +141,9 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
     items: [
       {
         kind: "text",
-        preset: "zack-d-films",
+        preset: "default",
         gen: "voice-cues",
-        text: "Ice cream melts.",
+        text: "Ice cream melts",
         from: 0.2,
         to: 1.1,
         highlight: [
@@ -167,7 +168,7 @@ test("voice:cues --text-from-heard exports zack-d-films captions on registered t
   assert.deepEqual(
     JSON.parse(coinRes.stdout).items.map(({ from, to, text }) => [from, to, text]),
     [
-      [1, 1.2, "One. Two"],
+      [1, 1.2, "One Two"],
       [5, 5.2, "Three"],
     ],
   );

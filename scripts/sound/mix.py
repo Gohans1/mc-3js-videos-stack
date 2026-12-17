@@ -23,6 +23,10 @@ import tempfile
 import time
 from functools import cache
 from pathlib import Path
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from process import render as process_audio  # noqa: E402
@@ -38,6 +42,106 @@ READ_DOCUMENTS = {}
 ALLOWED_AUDIO_FILTER = re.compile(
     r"^(?:lowpass|highpass|bandpass|bandreject|allpass|equalizer|lowshelf|highshelf|bass|treble|acompressor|alimiter|agate|asoftclip|aecho|aphaser|aflanger|achorus|vibrato|tremolo|stereowiden|extrastereo|volume|dynaudnorm|adeclick|adeclip|afftdn|deesser)(?:=[A-Za-z0-9_.:=|+ %-]+)?$"
 )
+
+
+def trim_acoustic_onset(samples, sr, ratio=0.08):
+    """Trim leading silence before `ratio` of peak amplitude, returning `(trimmed, onset_sec)`."""
+    if not _is_num(sr) or sr <= 0:
+        raise ValueError(f"sample rate must be positive, got {sr!r}")
+    if not _is_num(ratio) or not 0.0 <= ratio <= 1.0:
+        raise ValueError(f"ratio must be between 0 and 1, got {ratio!r}")
+    import numpy as np
+
+    is_list = isinstance(samples, (list, tuple))
+    arr = np.asarray(samples)
+    if arr.size == 0 or ratio == 0.0:
+        return (samples if is_list else arr), 0.0
+    mag = np.abs(arr.astype(np.float64, copy=False))
+    if mag.ndim > 1:
+        frame_peak = np.max(mag, axis=tuple(range(1, mag.ndim)))
+    else:
+        frame_peak = mag
+    peak = float(np.max(frame_peak))
+    if not math.isfinite(peak) or peak <= 0.0:
+        return (samples if is_list else arr), 0.0
+    hits = np.flatnonzero(frame_peak >= peak * float(ratio))
+    on = int(hits[0]) if len(hits) else 0
+    trimmed = arr[on:]
+    return (trimmed.tolist() if is_list else trimmed), round(on / float(sr), 9)
+
+
+def check_word_attack_collisions(sfx_cues, word_spans, pre_ms=30, post_ms=90):
+    """Flag SFX cues landing within `[-pre_ms, +post_ms]` of any spoken word attack."""
+    pre_sec = float(pre_ms) / 1000.0
+    post_sec = float(post_ms) / 1000.0
+    parsed_words = []
+    for w_idx, span in enumerate(word_spans or ()):
+        w_start = w_end = None
+        label = None
+        if isinstance(span, dict):
+            for k in ("start", "from", "at", "t"):
+                if _is_num(span.get(k)):
+                    w_start = float(span[k])
+                    break
+            for k in ("end", "to"):
+                if _is_num(span.get(k)):
+                    w_end = float(span[k])
+                    break
+            raw_label = span.get("word") if span.get("word") is not None else span.get("text")
+            if isinstance(raw_label, str):
+                label = raw_label
+        elif isinstance(span, (list, tuple)) and span:
+            if _is_num(span[0]):
+                w_start = float(span[0])
+            if len(span) > 1 and _is_num(span[1]):
+                w_end = float(span[1])
+            if len(span) > 2 and isinstance(span[2], str):
+                label = span[2]
+        elif _is_num(span):
+            w_start = float(span)
+        if w_start is None:
+            continue
+        parsed_words.append((w_idx, w_start, w_end if w_end is not None else w_start, label))
+
+    collisions = []
+    for c_idx, cue in enumerate(sfx_cues or ()):
+        at = None
+        name = None
+        if isinstance(cue, dict):
+            if cue.get("muted") is True or cue.get("_off") is True:
+                continue
+            for k in ("at", "t", "start"):
+                if _is_num(cue.get(k)):
+                    at = float(cue[k])
+                    break
+            if isinstance(cue.get("name"), str):
+                name = cue["name"]
+        elif isinstance(cue, (list, tuple)) and cue:
+            if _is_num(cue[0]):
+                at = float(cue[0])
+            if len(cue) > 1 and isinstance(cue[1], str):
+                name = cue[1]
+        elif _is_num(cue):
+            at = float(cue)
+        if at is None:
+            continue
+        for w_idx, w_start, w_end, label in parsed_words:
+            if w_start - pre_sec - 1e-9 <= at <= w_start + post_sec + 1e-9:
+                before_target = w_start - pre_sec - 0.005
+                after_target = w_start + post_sec + 0.005
+                suggested = before_target if (at < w_start and before_target >= 0.0) else after_target
+                collisions.append({
+                    "cueIndex": c_idx,
+                    "name": name,
+                    "at": round(at, 6),
+                    "wordIndex": w_idx,
+                    "wordStart": round(w_start, 6),
+                    "wordEnd": round(w_end, 6),
+                    **({"word": label} if label is not None else {}),
+                    "offsetMs": round((at - w_start) * 1000.0, 2),
+                    "suggestedAt": round(suggested, 4),
+                })
+    return collisions
 
 
 def _inside(base: Path, target: Path) -> bool:
@@ -74,7 +178,7 @@ def _is_num(v) -> bool:
 
 def media_identity(path):
     st = Path(path).stat()
-    return {"size": st.st_size, "mtimeMs": st.st_mtime_ns // 1_000_000}
+    return {"size": st.st_size, "mtimeMs": int(st.st_mtime_ns / 1_000_000)}
 
 
 def stored_path(path):
@@ -161,7 +265,7 @@ if _IS_MAIN:
             print(f"no {_VIDEO_ARG} (the pictures here: {', '.join(videos) or 'none yet'}); bun run render clip makes renders/draft_video.mp4", file=sys.stderr)
             raise SystemExit(2)
         _probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(_video_path)],
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         try:
             _streams = {stream.get("codec_type") for stream in json.loads(_probe.stdout).get("streams", [])}
             _streams.discard(None)
@@ -316,6 +420,7 @@ def _render_scene_samples(request: str):
     if not bun:
         raise RuntimeError("Bun is required to sample a film's named scene targets")
     env = {name: value for name, value in os.environ.items() if name != "LIVE_PROJECT"}
+    env.setdefault("LIVE_CHROME_SWIFTSHADER", "1")
     try:
         run = subprocess.run(
             [bun, str(renderer / "render.mjs"), "stills", "--entry", str(renderer / "render/spatial-samples.ts"),
@@ -431,7 +536,8 @@ def _decode_ir_stereo_f32(path: Path):
     from ir import normalize_stereo_ir
 
     r = subprocess.run(
-        ["ffmpeg", "-xerror", "-v", "error", "-i", str(path), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"],
+        ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-i", str(path), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         check=True,
         timeout=30,
@@ -636,7 +742,7 @@ def present(name):
 def loudness(name):
     """Mean level in dB, so an option comes in at the level of the sound it stands in for (the room hum is 28 dB up)."""
     src = present(name)
-    r = subprocess.run(["ffmpeg", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffmpeg failed"
         raise SystemExit(f"{src}: could not read loudness ({err})")
@@ -647,7 +753,7 @@ def loudness(name):
 @cache
 def seconds(name):
     src = present(name)
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffprobe failed"
         raise SystemExit(f"{src}: could not probe duration ({err})")
@@ -1034,14 +1140,40 @@ def prepare_timing(apply_choices=True, drop_off=True):
             legacy_lines = E.get("voice", {}).get("lines", []) if isinstance(E, dict) and isinstance(E.get("voice"), dict) else []
             if legacy_lines:
                 voice_clips_payload.insert(0, {"from": 0.0, "to": SOURCE_END, "intervals": [[a, b] for a, b in legacy_lines]})
-    payload = {"timing": timing, "duration": SOURCE_END, "audio": A,
+    shots_payload = []
+    shots_rel = CONFIG.get("shotsTimeline")
+    if isinstance(shots_rel, str) and shots_rel.strip():
+        try:
+            shots_path = _assert_in_root(ROOT / shots_rel, "shotsTimeline")
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if shots_path.is_file():
+            raw_shots = _read_json(shots_path, shots_rel)
+            if isinstance(raw_shots, list):
+                shots_payload = [
+                    {
+                        "t": warped(float(s["t"])),
+                        **({"cameraClock": s["cameraClock"]} if s.get("cameraClock") else {}),
+                    }
+                    for s in raw_shots
+                    if isinstance(s, dict) and _is_num(s.get("t"))
+                ]
+    payload = {"timing": timing, "duration": SOURCE_END, "shots": shots_payload, "audio": A,
                "durations": {c["name"]: seconds(c["name"]) for c in A["sfx"] if c.get("length") is None},
                "voiceIntervals": voice_intervals(),
                "voiceClips": voice_clips_payload}
     cli = Path(__file__).resolve().parents[2] / "packages/live-studio/src/timing-audio-cli.mjs"
     runner = shutil.which("bun") or shutil.which("node") or "node"
+    raw_timeout = os.environ.get("LIVE_TIMING_TIMEOUT_S", "").strip()
     try:
-        r = subprocess.run([runner, str(cli)], input=json.dumps(payload), capture_output=True, text=True, check=True, timeout=20)
+        timing_timeout = float(raw_timeout) if raw_timeout else 60.0
+    except ValueError:
+        timing_timeout = 60.0
+    if not math.isfinite(timing_timeout) or timing_timeout <= 0:
+        timing_timeout = 60.0
+    try:
+        r = subprocess.run([runner, str(cli)], input=json.dumps(payload), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", check=True, timeout=timing_timeout)
         result = json.loads(r.stdout)
     except subprocess.CalledProcessError as e:
         msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if (e.stderr or e.stdout) else str(e)
@@ -1119,7 +1251,7 @@ def picture_properties(path, *, decode=False):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
                         *(["-count_frames"] if decode else []),
                         "-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name",
-                        "-of", "json", str(path)], capture_output=True, text=True, timeout=600 if decode else 120)
+                        "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600 if decode else 120)
     if r.returncode or r.stderr.strip():
         raise ValueError(f"{path}: picture check failed; previous output kept. {r.stderr.strip()[-500:]}")
     data = json.loads(r.stdout)
@@ -1157,12 +1289,25 @@ def _replace_with_retry(src, dst, attempts=25, delay=0.15):
             raise
 
 
+def _write_text_atomic(path: Path, text: str, encoding: str = "utf-8"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding=encoding)
+        _replace_with_retry(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def publish(outputs, scratch):
     backups = []
     for i, (_, destination) in enumerate(outputs):
         backup = scratch / f"backup-{i}"
         if destination.exists():
-            os.link(destination, backup)
+            try:
+                os.link(destination, backup)
+            except OSError:
+                shutil.copy2(destination, backup)
         backups.append(backup)
     published = []
     try:
@@ -1256,17 +1401,30 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         if spatial_on or reverb_spec is not None:
             pre_wav = folder / f"{i}_pre.wav"
             pre_graph = f"[0:a]{','.join(f)}[p]"
+            pre_graph_file = None
+            if len(pre_graph) > 3500:
+                pre_graph_file = folder / f"{i}_pre.graph.txt"
+                pre_graph_file.write_text(pre_graph, encoding="utf8")
+                fc_args = ["-/filter_complex", str(pre_graph_file)]
+            else:
+                fc_args = ["-filter_complex", pre_graph]
             try:
                 subprocess.run(
-                    ["ffmpeg", "-xerror", "-v", "error", "-y", "-i", str(path), "-filter_complex", pre_graph, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", str(pre_wav)],
+                    ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(path), *fc_args, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", str(pre_wav)],
+                    stdin=subprocess.DEVNULL,
                     check=True,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=120,
                 )
             except subprocess.CalledProcessError as e:
                 detail = next(iter((e.stderr or "").splitlines()), f"exit {e.returncode}")
                 raise SystemExit(f"ffmpeg spatial pre-render failed for {path}: {detail}")
+            finally:
+                if pre_graph_file is not None:
+                    pre_graph_file.unlink(missing_ok=True)
             import numpy as np
             from scipy.io import wavfile
             from ir import apply_convolution_reverb
@@ -1351,7 +1509,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     drive_db = float(A.get("drive") or 0)
     graph = chains + [
         f"{''.join(f'[a{i}]' for i in range(clip_count))}amix=inputs={clip_count}:normalize=0,apad=whole_dur={end},asetpts=N/SR/TB,atrim=duration={end}"
-        + (f",volume={drive_db}dB,alimiter=limit=0.45:level=false:latency=true" if master else "")
+        + (f",volume={drive_db}dB,aresample=192000,alimiter=limit=0.45:level=false:latency=true,aresample=48000" if master else "")
         + (f",atrim={span[0]}:{span[1]},asetpts=PTS-STARTPTS" if span else "") + "[out]",
     ]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1359,8 +1517,8 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     script.write_text(";\r\n".join(graph), encoding="utf8")
     codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
     try:
-        subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
-                       check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
+        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
+                       stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
     except subprocess.CalledProcessError as e:
         source = re.search(r"\bin#(\d+)[/ ]", e.stderr)
         paths = [inputs[i + 1] for i, arg in enumerate(inputs) if arg == "-i"]
@@ -1397,7 +1555,7 @@ def measure_clip(kind, index):
     with tempfile.TemporaryDirectory(prefix="studio-loudness-") as folder:
         out = Path(folder) / "clip.wav"
         build(out, [c] if kind == "beds" else [], [c] if kind == "sfx" else [], voice=False, span=(start, start + length), master=False, float_output=True, end=start + length)
-        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=120)
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120)
         stats, _ = json.JSONDecoder().raw_decode(r.stderr[r.stderr.rfind("{"):])
         finite = lambda key: float(stats[key]) if math.isfinite(float(stats[key])) else None
         return {"loudness": finite("input_i"), "peak": finite("input_tp")}
@@ -1445,7 +1603,7 @@ def studio(out):
             opts.append({"id": o, "title": sources.get(o, {}).get("title", o), "files": [f"/agent/stems/{name}/{o}.webm"], "source": sources.get(o, {}).get("url", "")})
         kinds = "/".join(dict.fromkeys(kind for kind, _ in group))
         trials[name] = {"title": f"{name.replace('_', ' ')} ({kinds})", "kind": "stem", "from": span[0], "to": span[1], "options": opts}
-    out.with_name("trials.json").write_text(json.dumps(trials, ensure_ascii=False), encoding="utf8")
+    _write_text_atomic(out.with_name("trials.json"), json.dumps(trials, ensure_ascii=False))
 
 
 if _IS_MAIN and _MODE == "resolve_audio":
@@ -1483,7 +1641,7 @@ if _IS_MAIN:
             if _RAW_LIVE_LANES:
                 build(raw_out, [], [], master=False)
                 shutil.rmtree(_assert_in_root(STEMS, "Stems directory"), ignore_errors=True)
-                raw_out.with_name("trials.json").write_text("{}", encoding="utf8")
+                _write_text_atomic(raw_out.with_name("trials.json"), "{}")
             else:
                 studio(raw_out)
             raise SystemExit(0)
@@ -1510,6 +1668,8 @@ if _IS_MAIN:
               "replace it with the film's own sound (or remove it) before mixing the final; drafts still play it", file=sys.stderr)
         raise SystemExit(1)
     ended = job(ROOT, "mix", f"Mixing the sound{onto}")
+    created_run = None
+    published = False
     try:
         if _VIDEO_ARG:
             directory = _assert_in_root(ROOT / "renders", "Mux output directory")
@@ -1518,8 +1678,8 @@ if _IS_MAIN:
             if whole:
                 output = directory / ("final.mp4" if final else "draft.mp4")
             else:
-                run = Path(tempfile.mkdtemp(prefix="mixed_", dir=directory))
-                output = run / "preview.mp4"
+                created_run = Path(tempfile.mkdtemp(prefix="mixed_", dir=directory))
+                output = created_run / "preview.mp4"
             muxed = _assert_in_root(output, "Muxed mp4 output")
         if _VIDEO_ARG:
             print(f"Checking picture before replacing {output.relative_to(ROOT).as_posix()} (full decode; it may take several minutes) ...", file=sys.stderr)
@@ -1540,10 +1700,11 @@ if _IS_MAIN:
                 def mux(wav):
                     """Mux wav onto video with -aac_pns disable to prevent FFmpeg AAC PNS peak spikes."""
                     try:
-                        subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
+                        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
                                         "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                                        "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
                                         "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
-                                        "-movflags", "+faststart", str(staged)], check=True, timeout=300)
+                                        "-movflags", "+faststart", str(staged)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     except subprocess.CalledProcessError as e:
                         raise SystemExit(f"ffmpeg mux failed (exit {e.returncode})")
                     except subprocess.TimeoutExpired:
@@ -1595,18 +1756,24 @@ if _IS_MAIN:
                 outputs.extend([(staged, muxed), (sidecar, muxed.with_suffix(".mp4.review.json"))])
             else:
                 held, taken = level(raw, out, target_lufs), 0.0
+            is_silent_draft = (
+                A.get("voice") is False
+                and not [b for b in A.get("beds") or [] if chosen(b)]
+                and not [s for s in A.get("sfx") or [] if chosen(s)]
+            )
             if _VIDEO_ARG and not whole:
-                status = f"preview audio {measured_loudness(measured, peak)}"
+                status = f"preview audio {measured_loudness(measured, peak, silent_draft=is_silent_draft)}"
                 report = [status]
             else:
                 raw_output = _assert_in_root(ROOT / "sound/mix_raw.wav", "Mix raw output")
                 mix_output = _assert_in_root(ROOT / "sound/mix.wav", "Mix output")
                 raw_output.parent.mkdir(exist_ok=True)
                 outputs.extend([(raw, raw_output), (out, mix_output)])
-                report = loudness_report(out, target_lufs, held, float(A.get("drive") or 0), describe_upload=False)
+                report = loudness_report(out, target_lufs, held, float(A.get("drive") or 0), describe_upload=False, silent_draft=is_silent_draft)
                 report[0] = report[0].replace(str(out), "sound/mix.wav", 1)
                 status = report[0].split(": ", 1)[1]
             publish(outputs, scratch)
+            published = True
         print("\r\n".join(report))
         job_level = "ok"
         if _VIDEO_ARG:
@@ -1615,10 +1782,13 @@ if _IS_MAIN:
             if omitted:
                 print(f"  source tracks kept only in the source file: {', '.join(sorted(omitted))}")
             if whole:
-                status = f"encoded audio: {measured_loudness(measured, peak)}"
+                status = f"encoded audio: {measured_loudness(measured, peak, silent_draft=is_silent_draft)}"
                 print(f"  {status}")
                 if peak == float("-inf"):
-                    print("  encoded audio is silent")
+                    if is_silent_draft and not final:
+                        print("  silent draft track (no voice/beds/sfx configured)")
+                    else:
+                        print("  encoded audio is silent")
                     if final:
                         job_level = "warn"
                 elif measured is not None and measured < target_lufs - 1:
@@ -1643,3 +1813,6 @@ if _IS_MAIN:
     except Exception as e:
         ended(f"Mix failed: {e}", level="fail")
         raise SystemExit(f"mix failed: {e}")
+    finally:
+        if created_run is not None and not published:
+            shutil.rmtree(created_run, ignore_errors=True)

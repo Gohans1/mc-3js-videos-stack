@@ -6,11 +6,15 @@ import {
   openSync,
   readdirSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { killProcessTree } from "../../packages/live-studio/src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  killProcessTree,
+} from "../../packages/live-studio/src/kill-process.mjs";
 
 export async function runMediaJob({
   tool,
@@ -35,12 +39,20 @@ export async function runMediaJob({
     status: "running",
   };
   const save = () => {
-    writeFileSync(`${file}.tmp`, JSON.stringify(report, null, 2) + "\n");
-    renameSync(`${file}.tmp`, file);
+    const pending = `${file}.tmp`;
+    try {
+      writeFileSync(pending, JSON.stringify(report, null, 2) + "\n");
+      renameSync(pending, file);
+    } catch (error) {
+      try {
+        unlinkSync(pending);
+      } catch {}
+      throw error;
+    }
   };
   save();
   const log = openSync(join(folder, "process.log"), "a");
-  const stdout = stdoutFile ? openSync(join(folder, stdoutFile), "wx") : log;
+  let stdout;
   let child;
   let stopped;
   let timer;
@@ -51,6 +63,7 @@ export async function runMediaJob({
   };
   const interrupt = () => stop("interrupted");
   try {
+    stdout = stdoutFile ? openSync(join(folder, stdoutFile), "wx") : log;
     child = spawn(command[0], command.slice(1), {
       cwd,
       env: { ...process.env, ...env, MC_MEDIA_RUN_DIR: folder },
@@ -58,6 +71,7 @@ export async function runMediaJob({
       windowsHide: true,
       detached: process.platform !== "win32",
     });
+    if (child.pid) attachChildToKillOnExit(child.pid);
     timer = setTimeout(() => stop("timed_out"), minutes * 60_000);
     process.once("SIGINT", interrupt);
     process.once("SIGTERM", interrupt);
@@ -74,8 +88,14 @@ export async function runMediaJob({
     clearTimeout(timer);
     process.removeListener("SIGINT", interrupt);
     process.removeListener("SIGTERM", interrupt);
-    closeSync(log);
-    if (stdout !== log) closeSync(stdout);
+    try {
+      closeSync(log);
+    } catch {}
+    if (stdout !== undefined && stdout !== log) {
+      try {
+        closeSync(stdout);
+      } catch {}
+    }
   }
   report.finishedAt = new Date().toISOString();
   report.artifacts = readdirSync(folder).filter((name) => name !== "job.json");

@@ -2,10 +2,10 @@ import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { cliArgs } from "../packages/live-studio/src/cli.mjs";
-import { CORE_DIRS, CORE_FILES, HEAVY_DIRS, packVault } from "./sound_zip.mjs";
+import { CORE_DIRS, CORE_FILES, HEAVY_DIRS, packRealAssets, packVault } from "./sound_zip.mjs";
 import { EXTERNAL, LOCAL } from "./vault.mjs";
 
-const PARTS = new Set(["split", "core", "heavy", "all"]);
+const PARTS = new Set(["split", "core", "heavy", "all", "real"]);
 
 const HELP = `Packs pure static vault assets into private ZIP64 archives (excluding vault/tools/ and vault/cache/) for fast new-machine setup.
 
@@ -17,13 +17,15 @@ Usage (from the repo root):
   bun run pack:vault --part core [out]        writes only the light core archive (~1.2 GB, easy to re-pack after adding mods)
   bun run pack:vault --part heavy [out]       writes only the heavy archive (~13.8 GB: sound, openfilm, references)
   bun run pack:vault --part all [out]         writes one single archive of all pure assets (still excludes tools/ and cache/)
+  bun run pack:vault --part real [out]        opt-in: packs <externalRoot>/real + vault/tools/mpfb into mc-films-vault-real-<date>.zip
 
 Options:
-  --part <split|core|heavy|all>               which archive set to build (default: split)
+  --part <split|core|heavy|all|real>          which archive set to build (default: split)
   --json                                      print one JSON summary to stdout; progress goes to stderr
 
 Restore on a new machine:
   bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip>
+  bun run setup --profile real-film --real-zip <real.zip>      (--part real)
 
 Keep these archives private: they contain Sonniss and Mojang assets that cannot be redistributed.
 Local Python venvs and AI checkpoints in vault/tools/ are intentionally excluded; install tools cleanly on the new machine (INSTALL.md).`;
@@ -49,7 +51,7 @@ for (let i = 0; i < argv.length; i++) {
 part ??= "split";
 if (!PARTS.has(part)) {
   console.error(
-    `unknown --part ${JSON.stringify(part)}: expected split, core, heavy, or all (--help for everything)`,
+    `unknown --part ${JSON.stringify(part)}: expected split, core, heavy, all, or real (--help for everything)`,
   );
   process.exit(2);
 }
@@ -60,7 +62,7 @@ const existingOut = resolvedOut ? statSync(resolvedOut, { throwIfNoEntry: false 
 if (part === "split" && outArg) {
   if (isZipPath || (existingOut && !existingOut.isDirectory())) {
     console.error(
-      `split mode writes two archives (core and heavy): pass a directory instead of ${outArg}, or pass --part core|heavy|all`,
+      `split mode writes two archives (core and heavy): pass a directory instead of ${outArg}, or pass --part core|heavy|all|real`,
     );
     process.exit(2);
   }
@@ -98,7 +100,11 @@ const archives = [];
 for (const name of targets) {
   const out = targetPathFor(name);
   try {
-    archives.push(await packVault({ local: LOCAL, out, part: name, log }));
+    if (name === "real") {
+      archives.push(await packRealAssets({ local: LOCAL, external: EXTERNAL, out, log }));
+    } else {
+      archives.push(await packVault({ local: LOCAL, out, part: name, log }));
+    }
   } catch (err) {
     if (part === "split" && /No matching vault assets found/.test(err?.message ?? "")) {
       log(`${name}: skipped (no matching files in ${LOCAL})`);
@@ -114,7 +120,10 @@ if (!archives.length) {
   process.exit(1);
 }
 
-const next = `bun run setup ${archives.map((a) => `--vault-zip ${formatCliPath(a.out)}`).join(" ")}`;
+const next =
+  part === "real"
+    ? `bun run setup --profile real-film --real-zip ${formatCliPath(archives[0].out)}`
+    : `bun run setup ${archives.map((a) => `--vault-zip ${formatCliPath(a.out)}`).join(" ")}`;
 if (json) {
   console.log(JSON.stringify({ archives, next }));
 } else {

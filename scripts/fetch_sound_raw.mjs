@@ -17,6 +17,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { unzipSync } from "fflate";
 
 import { cliArgs } from "../packages/live-studio/src/cli.mjs";
+import { attachChildToKillOnExit } from "../packages/live-studio/src/kill-process.mjs";
 import { download } from "./download.mjs";
 import { readTorrent, torrentPaths } from "./torrent.mjs";
 import { EXTERNAL, ROOT } from "./vault.mjs";
@@ -80,6 +81,7 @@ const aria2 = (input, log) =>
     const child = spawn("aria2c", [`--input-file=${input}`, ...ARIA2, ...readout], {
       stdio: "inherit",
     });
+    if (child.pid) attachChildToKillOnExit(child.pid);
     child.on("error", (e) => {
       log(
         `aria2c could not start (${e.message}): install it (scoop install aria2, brew install aria2, apt install aria2)`,

@@ -1,0 +1,304 @@
+{
+  "groups": {
+    "gobos": {
+      "dir": "gobos",
+      "license": "CC0-1.0",
+      "source": "https://github.com/subsoap/kenney_particle_pack_defold",
+      "assets": [
+        {
+          "file": "light_01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/light_01.png",
+          "bytes": 60764,
+          "sha256": "c9e0e947892b87cb71e110e60d85798810142b11aed154542c50b17dc93033b0",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "light_02.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/light_02.png",
+          "bytes": 60327,
+          "sha256": "9ec3befd7a9fa4ef78d503fbb90a633a52a504eee1d57c5859a93226e09e9ddc",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "light_03.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/light_03.png",
+          "bytes": 62268,
+          "sha256": "adbef8446fe55f8a5ad1fe8423e2683f8102bca792164c95f276ab77abefeb5f",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "circle_01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/circle_01.png",
+          "bytes": 35915,
+          "sha256": "06f7db17cccbe850f22c937669fd4dc262e066f8cdbd2ae44fc54891c83062a4",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "circle_02.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/circle_02.png",
+          "bytes": 30403,
+          "sha256": "697e6fa5948cc35cc779ae0b22995f5b17f0e02746406d05ec8548921e82ad1b",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "circle_03.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/circle_03.png",
+          "bytes": 47065,
+          "sha256": "ecd5e1328a591878c9ad6055e551ff76a390ed5ca1a5bebee28dd850f875c00e",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "circle_05.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/circle_05.png",
+          "bytes": 27583,
+          "sha256": "05e87b80ad4e65ddc0904f91f8520bb22059ca05c053ec7f5c780118e1294012",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "flare_01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/flare_01.png",
+          "bytes": 17953,
+          "sha256": "439a58c4e3486031996af880a841067961218cb7f7cc513ded25dc480f50f840",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "star_01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/star_01.png",
+          "bytes": 29258,
+          "sha256": "fa4440aefefcf5eea5cb816194a216d865e241fc1c8794ed526dc006ac9bd397",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        },
+        {
+          "file": "smoke_01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/subsoap/kenney_particle_pack_defold/master/example/assets/kenney/particle_pack/smoke_01.png",
+          "bytes": 86344,
+          "sha256": "288b7a29b659030fe7da333159c641e2325e41e704c05b8c6db1531b59c09897",
+          "license": "CC0-1.0 (Kenney Particle Pack via subsoap/kenney_particle_pack_defold)"
+        }
+      ]
+    },
+    "ies": {
+      "dir": "ies",
+      "license": "MIT",
+      "source": "https://github.com/BitReign/IES-Light-Profiles",
+      "assets": [
+        {
+          "file": "profile_01.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/1.ies",
+          "bytes": 2825,
+          "sha256": "5af71adf47120f216373a4713bccecc3419267992030d556c8952dc6d96046c4",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_02.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/2.ies",
+          "bytes": 2825,
+          "sha256": "930439ef91072894eb9d840c4c1e60d2a68bcdebc9ecd9e189bdcc138f3a5c69",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_03.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/3.ies",
+          "bytes": 2825,
+          "sha256": "6a26a264f79a7461cc2485078e075f2446bb7da74bf11d1e564ae060d210aee5",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_04.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/4.ies",
+          "bytes": 2825,
+          "sha256": "a80d6d227817c4eccced1b4bcf0777ee636ed2064e9a20e07a25b1f05234188b",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_05.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/5.ies",
+          "bytes": 2825,
+          "sha256": "dc40ecac64fa0303f940337d3af12fc0862d572e1687a201ef46c91f0ee7e685",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_06.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/6.ies",
+          "bytes": 2825,
+          "sha256": "eeea3707ce9990afc5aca289760c5b04a5ac47df1bb39d4940ae98922105c3f6",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_07.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/7.ies",
+          "bytes": 2825,
+          "sha256": "8e6372b55cc23ec85bfdb3791dc930a51e88dd8ae373982d0ebacd4ad2ff64cc",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_08.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/8.ies",
+          "bytes": 2825,
+          "sha256": "c5c95f236a0cd7f84bc0bc23f3da4d9a315e78ad28d4808579b2ead51e8f966d",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_09.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/9.ies",
+          "bytes": 2825,
+          "sha256": "cee9fc8103bae914354117ef0c1c0b0af43ecfd50237b634651e091e934134a7",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_10.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/10.ies",
+          "bytes": 2825,
+          "sha256": "b244ab6608d99360fe273a322ff58e448cc08e713c1bffdb5f6462dff385376e",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_11.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/11.ies",
+          "bytes": 2825,
+          "sha256": "3ab5f36299fad69f2526ab76cb84ad2f982602402ea34a2f436e76a9b7c05a73",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        },
+        {
+          "file": "profile_12.ies",
+          "sourceUrl": "https://raw.githubusercontent.com/BitReign/IES-Light-Profiles/master/IES/12.ies",
+          "bytes": 2825,
+          "sha256": "3ba84150e3828a0a114efa4f4e20ab241d07a20a6cfa35f53e6c35b09ead9a7e",
+          "license": "MIT (BitReign/IES-Light-Profiles)"
+        }
+      ]
+    },
+    "luts": {
+      "dir": "luts/spectral-film",
+      "license": "MIT",
+      "assets": [
+        {
+          "file": "kodak_2383_print.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/cartesiancs/cartcut/main/assets/presets/luts/print-2383/lut.cube",
+          "bytes": 132686,
+          "sha256": "149a8bed0a8632f77cb0bacdf24280d23800da1360d5a0c2e10b61d0f8a7cd98",
+          "license": "MIT (cartesiancs/cartcut)"
+        },
+        {
+          "file": "kodak_2393_print.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/cartesiancs/cartcut/main/assets/presets/luts/print-2393/lut.cube",
+          "bytes": 132686,
+          "sha256": "3ab095b53e9c60e170a9026c0808c7741ac653ac1cc2023f4af5cef8948b7209",
+          "license": "MIT (cartesiancs/cartcut)"
+        },
+        {
+          "file": "fuji_3513_print.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/cartesiancs/cartcut/main/assets/presets/luts/print-3513/lut.cube",
+          "bytes": 132686,
+          "sha256": "472b4066bbed38c09a6e398237bc1158680b0a2b714dcf55f68fcba667b90a19",
+          "license": "MIT (cartesiancs/cartcut)"
+        },
+        {
+          "file": "kodak_vision3_500t.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/poptechstudio/ai-cinema-studio-engine/main/luts/film_stocks/kodak_vision3_500t.cube",
+          "bytes": 132740,
+          "sha256": "7e457b1ce564143628c814bf208b76eb62afce8984f6e1fe6db445221968ef9c",
+          "license": "MIT (poptechstudio/ai-cinema-studio-engine)"
+        },
+        {
+          "file": "kodak_vision3_250d.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/poptechstudio/ai-cinema-studio-engine/main/luts/film_stocks/kodak_vision3_250d.cube",
+          "bytes": 132740,
+          "sha256": "5b664ca07c62f4e705e7154bdaf829f2c3a58d1e1d8dd691fb128451c0acceda",
+          "license": "MIT (poptechstudio/ai-cinema-studio-engine)"
+        },
+        {
+          "file": "kodak_ektachrome_100d.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/poptechstudio/ai-cinema-studio-engine/main/luts/film_stocks/kodak_ektachrome_100d.cube",
+          "bytes": 132743,
+          "sha256": "5dc4b23053f6bc6f839de3b6b13ea80cc46c4ad540ec4d9d00d39db0f620c484",
+          "license": "MIT (poptechstudio/ai-cinema-studio-engine)"
+        },
+        {
+          "file": "fuji_eterna_250d.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/poptechstudio/ai-cinema-studio-engine/main/luts/film_stocks/fuji_eterna_250d.cube",
+          "bytes": 132738,
+          "sha256": "e9770c2c5c9df42f2b4b80961a63df60728a109e4e6153d7b16a01845dd30433",
+          "license": "MIT (poptechstudio/ai-cinema-studio-engine)"
+        },
+        {
+          "file": "kodak_doublex_5222_bw.cube",
+          "sourceUrl": "https://raw.githubusercontent.com/poptechstudio/ai-cinema-studio-engine/main/luts/film_stocks/kodak_doublex_5222_bw.cube",
+          "bytes": 132745,
+          "sha256": "4aac92b550d04b4ee0a5192f186dc5020d3ee075a3dc3d8056dc785ffc123313",
+          "license": "MIT (poptechstudio/ai-cinema-studio-engine)"
+        }
+      ]
+    },
+    "optics": {
+      "dir": "optics",
+      "license": "MIT",
+      "source": "https://github.com/sonicether/SE-Natural-Bloom-Dirty-Lens",
+      "assets": [
+        {
+          "file": "lensDirt01.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt1.png",
+          "bytes": 3084384,
+          "sha256": "7090ae5b48a1d0442400bc3fc76cd27254a4d29339efa03de912b7efa5a00d42",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt02.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt2.png",
+          "bytes": 3024169,
+          "sha256": "16272f4700b3c318c11902047b9a716ad45d6062703772c1a11b77876e837ff9",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt03.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt3.png",
+          "bytes": 1162888,
+          "sha256": "dd0fd89607da872b6eb8277cc0522aff44da5a821e6eb45c32c27f23d5b148da",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt04.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt4.png",
+          "bytes": 2933766,
+          "sha256": "d291ed122e4d30c97ea8bc5526730e19bb063808d2d631b472597466a13bafca",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt05.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt5.png",
+          "bytes": 1790965,
+          "sha256": "2f96b3cee90dc7c017df6d8a1f7dcf8dd578541a7f17421bdc01c5c152d29c58",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt06.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt6.png",
+          "bytes": 2619292,
+          "sha256": "e5150523aa797c0fd48039c78fef7a8ab2eedd0845c3a2c67393eda6a2140c7e",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt07.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt7.png",
+          "bytes": 2163639,
+          "sha256": "bbfedbbb1ee903f208d52cff5b38dbd93e72a8ef5970904e91591be8998011c6",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        },
+        {
+          "file": "lensDirt08.png",
+          "sourceUrl": "https://raw.githubusercontent.com/sonicether/SE-Natural-Bloom-Dirty-Lens/master/Assets/SE%20Natural%20Bloom/Lens%20Textures/lensDirt8.png",
+          "bytes": 2739725,
+          "sha256": "6eba248c1077780057a30004110b2e133dd3ddfe5b1b1b7af7b3aac10a0df14b",
+          "license": "MIT (sonicether/SE-Natural-Bloom-Dirty-Lens)"
+        }
+      ]
+    }
+  },
+  "glslStudies": {
+    "dir": "glsl-studies",
+    "repo": "https://github.com/gokayfem/glsl-studies.git",
+    "source": "https://github.com/gokayfem/glsl-studies",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "license": "MIT"
+  }
+}

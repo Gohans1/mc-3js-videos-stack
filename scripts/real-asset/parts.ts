@@ -3,10 +3,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { type Material, type Node, NodeIO } from "@gltf-transform/core";
+import { Accessor, type Material, type Node, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { getBounds } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
+import sharp from "sharp";
 
 import { type ClipFacts, clipFacts, factsLine } from "../../packages/real-actor/src/clip-facts";
 
@@ -23,6 +24,10 @@ export interface ModelParts {
   skins: { joints: number; root: string }[];
   shapes: number;
   clips: { name: string; seconds: number; facts?: ClipFacts }[];
+  tris?: number;
+  uvs?: string[];
+  quantized?: string[];
+  textureMB?: number;
 }
 
 const threeName = (name: string) => name.replace(/\s/g, "_").replace(/[[\].:/]/g, "");
@@ -69,6 +74,23 @@ const disposeTree = (node: Node) => {
   node.dispose();
 };
 
+const COMPONENT_TYPE_NAME: Record<number, string> = {
+  [Accessor.ComponentType.BYTE]: "INT8",
+  [Accessor.ComponentType.UNSIGNED_BYTE]: "UINT8",
+  [Accessor.ComponentType.SHORT]: "INT16",
+  [Accessor.ComponentType.UNSIGNED_SHORT]: "UINT16",
+  [Accessor.ComponentType.UNSIGNED_INT]: "UINT32",
+  [Accessor.ComponentType.FLOAT]: "FLOAT32",
+};
+
+const ktx2Dims = (bytes: Uint8Array): { width: number; height: number } | null => {
+  if (bytes.length < 28) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const w = view.getUint32(20, true);
+  const h = view.getUint32(24, true);
+  return w > 0 && h > 0 ? { width: w, height: h } : null;
+};
+
 async function gltfParts(path: string): Promise<ModelParts> {
   await MeshoptDecoder.ready;
   const doc = await new NodeIO()
@@ -88,11 +110,26 @@ async function gltfParts(path: string): Promise<ModelParts> {
   const scene = root.getDefaultScene() ?? scenes[0];
   const usedMaterials = new Set<Material>();
   const shapeNames = new Set<string>();
+  const uvSet = new Set<string>();
+  const quantSet = new Set<string>();
   let maxTargets = 0;
+  let tris = 0;
   for (const node of root.listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
     for (const prim of mesh.listPrimitives()) {
+      const idx = prim.getIndices();
+      const pos = prim.getAttribute("POSITION");
+      if (idx) tris += Math.floor(idx.getCount() / 3);
+      else if (pos) tris += Math.floor(pos.getCount() / 3);
+      for (const semantic of prim.listSemantics()) {
+        if (semantic.startsWith("TEXCOORD_")) uvSet.add(semantic);
+        const acc = prim.getAttribute(semantic);
+        if (acc && acc.getComponentType() !== Accessor.ComponentType.FLOAT) {
+          const typeName = COMPONENT_TYPE_NAME[acc.getComponentType()] ?? String(acc.getComponentType());
+          quantSet.add(`${semantic}:${typeName}`);
+        }
+      }
       const material = prim.getMaterial();
       if (material) usedMaterials.add(material);
       const targets = prim.listTargets();
@@ -102,6 +139,20 @@ async function gltfParts(path: string): Promise<ModelParts> {
         if (name) shapeNames.add(name);
       }
     }
+  }
+  let textureBytes = 0;
+  for (const tex of root.listTextures()) {
+    const img = tex.getImage();
+    if (!img) continue;
+    if (tex.getMimeType() === "image/ktx2") {
+      const dims = ktx2Dims(img);
+      if (dims) textureBytes += dims.width * dims.height * 4;
+      continue;
+    }
+    try {
+      const meta = await sharp(img).metadata();
+      if (meta.width && meta.height) textureBytes += meta.width * meta.height * 4;
+    } catch {}
   }
   const rootBounds = skins.length > 0 || !scene ? EMPTY_BOUNDS : boundsOf(scene);
   return {
@@ -137,6 +188,10 @@ async function gltfParts(path: string): Promise<ModelParts> {
         ),
       ),
     })),
+    tris,
+    uvs: [...uvSet].sort(),
+    quantized: [...quantSet].sort(),
+    textureMB: +(textureBytes / 1e6).toFixed(2),
   };
 }
 
@@ -358,6 +413,11 @@ export function partsText(model: ModelParts, limit = 80): string {
       (clip) =>
         `  ${clip.name}  ${clip.seconds} s${clip.facts ? `  (${factsLine(clip.facts)})` : ""}`,
     ),
+    ...(model.tris !== undefined
+      ? [
+          `mesh: ${model.tris} tris${model.uvs?.length ? `, UVs ${model.uvs.join(", ")}` : ""}${model.quantized?.length ? `, quantized ${model.quantized.join(", ")}` : ""}${model.textureMB !== undefined ? `, decoded textures ~${model.textureMB.toFixed(1)} MB` : ""}`,
+        ]
+      : []),
   ]
     .filter(Boolean)
     .join("\n");

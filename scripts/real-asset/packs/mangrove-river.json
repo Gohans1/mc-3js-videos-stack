@@ -1,0 +1,27 @@
+{
+  "name": "mangrove-river",
+  "description": "Category 4 mangrove swamp & murky river set: HDRIs, mud & forest-leaf textures, optional driftwood trunk & great egret, plus mangrove-trees.",
+  "includes": ["mangrove-trees"],
+  "assets": [
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:belfast_sunset_puresky", "res": "4k" },
+    { "id": "polyhaven:brown_mud_02", "res": "2k" },
+    { "id": "polyhaven:brown_mud_03", "res": "2k" },
+    { "id": "polyhaven:forest_leaves_02", "res": "2k" },
+    { "id": "polyhaven:dead_tree_trunk_02", "res": "1k", "slim": true, "optional": true }
+  ],
+  "local": [
+    {
+      "relPath": "models/great-egret.glb",
+      "optional": true,
+      "sourceMeta": {
+        "title": "Great egret",
+        "author": "Fayer Wildlife 3D",
+        "url": "https://sketchfab.com/3d-models/great-egret-90724aa379644f95bc1542b565232fa1",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "meshopt simplified and textures compressed to JPEG 1024px (tools/pack-egret.ts)"
+      }
+    }
+  ]
+}

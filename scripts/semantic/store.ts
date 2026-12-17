@@ -69,11 +69,11 @@ export const openIndex = (file: string, dimensions = 768) => {
       "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS meta(space TEXT NOT NULL); CREATE TABLE IF NOT EXISTS assets(key TEXT PRIMARY KEY, inputHash TEXT NOT NULL, definition TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs(asset TEXT, part INTEGER, fingerprint TEXT NOT NULL, spec TEXT NOT NULL, state TEXT NOT NULL, error TEXT, PRIMARY KEY(asset,part)); CREATE TABLE IF NOT EXISTS cache(key TEXT, fingerprint TEXT, vector BLOB NOT NULL, usage TEXT NOT NULL, PRIMARY KEY(key,fingerprint))",
     );
     if (!saved) db.query("INSERT INTO meta VALUES (?)").run(space);
+    db.run("CREATE TABLE IF NOT EXISTS asset_errors(key TEXT PRIMARY KEY,error TEXT NOT NULL)");
   } catch (error) {
     db.close();
     throw error;
   }
-  db.run("CREATE TABLE IF NOT EXISTS asset_errors(key TEXT PRIMARY KEY,error TEXT NOT NULL)");
   const get = (key: string) => {
     const row = db.query("SELECT inputHash,definition FROM assets WHERE key=?").get(key) as {
       inputHash: string;

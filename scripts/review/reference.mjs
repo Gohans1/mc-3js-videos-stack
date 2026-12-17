@@ -8,7 +8,6 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +16,10 @@ import { parseArgs } from "node:util";
 import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, needFilm, numberArg } from "../../packages/live-studio/src/cli.mjs";
 import { heardLength } from "../../packages/live-studio/src/film.mjs";
-import { killProcessTree } from "../../packages/live-studio/src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  killProcessTree,
+} from "../../packages/live-studio/src/kill-process.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
 import { compactJson } from "../../packages/live-studio/src/timeline_file.mjs";
 import { clockForTimeline } from "../../packages/live-studio/src/timing-state.mjs";
@@ -33,6 +35,7 @@ async function runWorker(executable, args, minutes) {
     windowsHide: true,
     detached: process.platform !== "win32",
   });
+  if (child.pid) attachChildToKillOnExit(child.pid);
   let stopped = false;
   const stop = () => {
     stopped = true;
@@ -87,7 +90,7 @@ async function addLook(compareJson, [reference, remake], minutes) {
     const [ref, ours] = JSON.parse(readFileSync(looks, "utf8")).videos;
     const scale = compared.scale ?? 1;
     const look = compareLooks(shots, { bin: ref.bin, scale, ref: ref.bins, ours: ours.bins });
-    writeFileSync(
+    writeAtomicSync(
       compareJson,
       `${JSON.stringify(
         {
@@ -486,73 +489,93 @@ const measured = files.map((f) => resolve(f));
 const began = Date.now();
 const picture = command === "compare" ? filmPicture(process.cwd(), measured[1]) : null;
 const pictureDir = join(out, "remake-picture");
-if (picture) {
-  mkdirSync(pictureDir);
-  const cropped = join(pictureDir, basename(files[1]));
-  const c = spawnSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-y",
-      "-i",
-      measured[1],
-      "-map",
-      "0:V:0",
-      "-map",
-      "0:a?",
-      "-vf",
-      `crop=${picture.width}:${picture.height}:0:0`,
-      "-c:v",
-      "libx264",
-      "-crf",
-      "12",
-      "-preset",
-      "veryfast",
-      "-c:a",
-      "copy",
-      cropped,
-    ],
-    { encoding: "utf8", windowsHide: true, timeout: minutes * 60_000 },
-  );
-  if (c.status === 0) {
-    measured[1] = cropped;
-    console.error(
-      `reference: comparing ${files[1]}'s picture (${picture.width}x${picture.height}), without the draft's strip under it`,
+let status = 1;
+let stopped = false;
+let cropStopped = false;
+try {
+  if (picture) {
+    mkdirSync(pictureDir);
+    const cropped = join(pictureDir, basename(files[1]));
+    const crop = await runWorker(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        measured[1],
+        "-map",
+        "0:V:0",
+        "-map",
+        "0:a?",
+        "-vf",
+        `crop=${picture.width}:${picture.height}:0:0`,
+        "-c:v",
+        "libx264",
+        "-crf",
+        "12",
+        "-preset",
+        "veryfast",
+        "-c:a",
+        "copy",
+        cropped,
+      ],
+      Math.max(0.01, minutes - (Date.now() - began) / 60_000),
     );
-  } else if (Date.now() - began >= minutes * 60_000) {
-    console.error(`reference: stopped after ${minutes} minute(s) cutting the draft's strip off`);
-    rmSync(pictureDir, { recursive: true, force: true });
-    await ended({ say: `Reference ${command} stopped`, level: "warn" });
-    process.exit(1);
-  } else
-    console.error(
-      `reference: could not cut the draft's strip off (${(c.stderr || c.error?.message || `exit ${c.status}`).trim()}); comparing the whole frame`,
-    );
+    if (crop.status === 0 && !crop.stopped) {
+      measured[1] = cropped;
+      console.error(
+        `reference: comparing ${files[1]}'s picture (${picture.width}x${picture.height}), without the draft's strip under it`,
+      );
+    } else if (crop.stopped) {
+      cropStopped = true;
+    } else {
+      console.error(
+        `reference: could not cut the draft's strip off (exit ${crop.status}); comparing the whole frame`,
+      );
+    }
+  }
+  if (!cropStopped) {
+    ({ status, stopped } = await runWorker(
+      process.execPath,
+      [
+        worker,
+        command,
+        ...measured,
+        "--out",
+        out,
+        ...(values.fit ? ["--fit"] : []),
+        ...(values.film ? ["--film", resolve(values.film)] : []),
+      ],
+      Math.max(0.01, minutes - (Date.now() - began) / 60_000),
+    ));
+    if (command === "compare" && !stopped && existsSync(join(out, "compare.json")))
+      await addLook(
+        join(out, "compare.json"),
+        measured,
+        Math.max(0.01, minutes - (Date.now() - began) / 60_000),
+      ).catch((error) =>
+        console.error(`reference: each shot's look was not measured (${error.message}); the rest stands`),
+      );
+  }
+} finally {
+  if (picture) {
+    try {
+      rmSync(pictureDir, { recursive: true, force: true });
+    } catch {}
+  }
 }
-const { status, stopped } = await runWorker(
-  process.execPath,
-  [
-    worker,
-    command,
-    ...measured,
-    "--out",
-    out,
-    ...(values.fit ? ["--fit"] : []),
-    ...(values.film ? ["--film", resolve(values.film)] : []),
-  ],
-  Math.max(0.01, minutes - (Date.now() - began) / 60_000),
-);
-if (command === "compare" && !stopped && existsSync(join(out, "compare.json")))
-  await addLook(
-    join(out, "compare.json"),
-    measured,
-    Math.max(0.01, minutes - (Date.now() - began) / 60_000),
-  ).catch((error) =>
-    console.error(`reference: each shot's look was not measured (${error.message}); the rest stands`),
+if (cropStopped) {
+  console.error(
+    Date.now() - began >= minutes * 60_000
+      ? `reference: stopped after ${minutes} minute(s) cutting the draft's strip off`
+      : "reference: stopped cutting the draft's strip off",
   );
+  await ended({ say: `Reference ${command} stopped`, level: "warn" });
+  process.exit(1);
+}
 if (picture) {
-  rmSync(pictureDir, { recursive: true, force: true });
   const compareJson = join(out, "compare.json");
   if (existsSync(compareJson)) {
     const compared = JSON.parse(readFileSync(compareJson, "utf8"));
@@ -561,7 +584,7 @@ if (picture) {
       remake: resolve(files[1]),
       remakePicture: measured[1] === resolve(files[1]) ? null : picture,
     };
-    writeFileSync(compareJson, `${JSON.stringify(named, null, 1)}\n`);
+    writeAtomicSync(compareJson, `${JSON.stringify(named, null, 1)}\n`);
   }
 }
 if (stopped)
@@ -576,22 +599,31 @@ if (command === "study" && !stopped && status === 0 && existsSync(studyJson)) {
       "reference: whip pans and camera motion need bun run media setup camera; cuts and changes stand",
     );
   else {
-    const m = spawnSync(
-      camera,
-      [
-        "-B",
-        fileURLToPath(new URL("../media/camera.py", import.meta.url)),
-        "motion",
-        resolve(files[0]),
-        "--out",
-        join(out, "camera"),
-      ],
-      { encoding: "utf8", windowsHide: true, timeout: minutes * 60_000 },
-    );
-    const motionFile = join(out, "camera", "motion.json");
-    if (m.status === 0 && existsSync(motionFile)) {
-      const motion = JSON.parse(readFileSync(motionFile, "utf8"));
-      rmSync(join(out, "camera"), { recursive: true });
+    const cameraDir = join(out, "camera");
+    const remainingMs = Math.max(600, Math.round(minutes * 60_000 - (Date.now() - began)));
+    let motion = null;
+    let m;
+    try {
+      m = spawnSync(
+        camera,
+        [
+          "-B",
+          fileURLToPath(new URL("../media/camera.py", import.meta.url)),
+          "motion",
+          resolve(files[0]),
+          "--out",
+          cameraDir,
+        ],
+        { encoding: "utf8", windowsHide: true, timeout: remainingMs },
+      );
+      const motionFile = join(cameraDir, "motion.json");
+      if (m.status === 0 && existsSync(motionFile)) {
+        motion = JSON.parse(readFileSync(motionFile, "utf8"));
+      }
+    } finally {
+      rmSync(cameraDir, { recursive: true, force: true });
+    }
+    if (motion) {
       const studied = JSON.parse(readFileSync(studyJson, "utf8"));
       const near = 1.5 / motion.fps;
       const cuts = studied.picture?.cuts ?? [];
@@ -599,7 +631,7 @@ if (command === "study" && !stopped && status === 0 && existsSync(studyJson)) {
         const cut = cuts.find((c) => c.at >= w.from - near && c.at <= w.to + near);
         if (cut) w.cut = cut.at;
       }
-      writeFileSync(studyJson, JSON.stringify({ ...studied, motion }));
+      writeAtomicSync(studyJson, JSON.stringify({ ...studied, motion }));
       const t = (s) => s.toFixed(3);
       appendFileSync(
         join(out, "study.md"),

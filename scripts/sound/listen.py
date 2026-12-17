@@ -8,6 +8,7 @@ bed and sound effect without it. Run inside the film.
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
   bun run listen --fresh       force a new render of the stems
   bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
+  bun run listen --allow-abrupt-end  suppress the abrupt-end warning for intentional hard endings
   bun run listen --sheet       spectrogram and events of the pre-master stems, with frames from the selected picture if available.
                                Writes renders/listen_sheet.png; add --at to limit the sheet to the same window.
   bun run listen --at 35.2     the 2 s either side of one heard second using rolling 400 ms LUFS readings: the voice, the rest, what
@@ -26,8 +27,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from seconds import heard_second, meant  # noqa: E402
@@ -38,12 +45,45 @@ GOOD, LOST = 15.0, 8.0
 FLOOR = -120.0
 
 
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 25, delay: float = 0.15):
+    for attempt in range(attempts):
+        try:
+            src.replace(dst)
+            return
+        except OSError as e:
+            if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32):
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    continue
+            raise
+
+
+def _write_atomic_text(dest: Path, text: str, encoding: str = "utf-8"):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding=encoding)
+        _replace_with_retry(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _write_atomic_bytes(dest: Path, data: bytes):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_bytes(data)
+        _replace_with_retry(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def momentary(wav, duration=None):
     """400 ms momentary LUFS, timed at the end of each 100 ms reporting block."""
     window = f"atrim=duration={duration:.9f},apad=whole_dur={math.ceil(duration * 10 - 1e-9) / 10:g}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
+    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
                         window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
-                       capture_output=True, text=True, timeout=600)
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg ebur128 failed on {wav}: {r.stderr.strip()[-300:] or f'exit {r.returncode}'}")
     pairs = re.findall(r"pts_time:(\S+)\s+lavfi\.r128\.M=(\S+)", r.stdout)
@@ -70,8 +110,8 @@ YOUTUBE = -14.0
 def loudness(media, audio="0:a:0", *, duration=None):
     """Integrated loudness (LUFS), loudness range (LU) and true peak (dBTP, 4x oversampled) of a file's sound: ffmpeg ebur128"""
     window = f"atrim=duration={duration:.9f}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
-                       capture_output=True, text=True, timeout=600)
+    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         details = r.stderr.rsplit("Summary:", 1)[0].strip()[-500:]
         raise RuntimeError(f"ffmpeg ebur128 failed on {media}: {details or f'exit {r.returncode}'}")
@@ -92,7 +132,9 @@ def loudness(media, audio="0:a:0", *, duration=None):
     return (integrated if integrated > -70 else None), read("LRA"), read("Peak")
 
 
-def measured_loudness(integrated, peak):
+def measured_loudness(integrated, peak, *, silent_draft=False):
+    if integrated is None and silent_draft:
+        return "silent draft track (no voice/beds/sfx configured)"
     level = f"{integrated:.1f} LUFS" if integrated is not None else "integrated loudness unavailable (EBU gate)"
     return f"{level}, peak {peak:+.1f} dBTP"
 
@@ -106,8 +148,8 @@ def level(raw, out, target, ceiling=CEILING):
     i, _, tp = loudness(raw)
     want = target - i if i is not None else 0.0
     gain = min(want, ceiling - tp) if math.isfinite(tp) else want
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
-                    "-c:a", "pcm_s16le", str(out)], check=True, timeout=300)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
+                    "-c:a", "pcm_s16le", str(out)], stdin=subprocess.DEVNULL, check=True, timeout=300)
     return round(max(0.0, want - gain), 1)
 
 
@@ -127,15 +169,15 @@ def fit_encoded(raw, out, target, encode, limit=-1.0):
     return held, taken, measured, tp
 
 
-DRIVE_MAX = 12
+DRIVE_MAX = 6
 
 
-def loudness_report(wav, target, held=0.0, drive=0.0, *, describe_upload=True):
+def loudness_report(wav, target, held=0.0, drive=0.0, *, describe_upload=True, silent_draft=False):
     """The finished mix as an upload is judged (ffmpeg ebur128, true peak 4x oversampled): what bun run mix prints last.
     held: what level() stopped short of the target to keep the true peak under the ceiling; drive: audio.json's."""
     i, lra, tp = loudness(wav)
     if i is None:
-        return [f"{wav}: {measured_loudness(i, tp)}"]
+        return [f"{wav}: {measured_loudness(i, tp, silent_draft=silent_draft)}"]
     out = [f"{wav}: {i:.1f} LUFS integrated, true peak {tp:.1f} dBTP, loudness range {lra:.1f} LU"]
     short = held > 1
     if short:
@@ -150,6 +192,10 @@ def loudness_report(wav, target, held=0.0, drive=0.0, *, describe_upload=True):
         out.append(f"  stopped {held:.1f} dB short so its true peak stays under {CEILING:g} dBTP; louder: {lever}")
     elif abs(i - target) > 1:
         out.append(f"  {abs(i - target):.1f} LU {'over' if i > target else 'under'} audio.json lufs ({target:g})")
+    if drive > DRIVE_MAX:
+        out.append(
+            f"  warning: audio.json drive is +{drive:g} dB (over {DRIVE_MAX} dB): heavy limiting crushes loud impacts into snare-like pops; keep drive <= {DRIVE_MAX} dB"
+        )
     if not describe_upload:
         return out
     if i > YOUTUBE + 1:
@@ -292,8 +338,8 @@ def mono(voice_wav, rest_wav, duration=None):
     with tempfile.TemporaryDirectory(prefix="mono-") as tmp:
         for stem, wav in (("voice", voice_wav), ("rest", rest_wav)):
             folded = Path(tmp) / f"{stem}.wav"
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
-                            str(folded)], check=True, timeout=600)
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
+                            str(folded)], stdin=subprocess.DEVNULL, check=True, timeout=600)
             wide, one = momentary(wav, duration), dict(momentary(folded, duration))
             heard = [(t, m, one.get(t, FLOOR)) for t, m in wide if m > -50]
             out[stem] = round(power_mean([m for _, m, _ in heard]) - power_mean([f for _, _, f in heard]), 1) if heard else 0.0
@@ -306,6 +352,303 @@ def mono(voice_wav, rest_wav, duration=None):
                 else:
                     out["stretches"].append({"stem": stem, "from": max(0.0, round(t - 0.4, 2)), "to": round(t, 2), "loss": round(m - f, 1)})
     return out
+
+
+PHONE_SUBBASS_MAX_DB = 6.0
+
+
+def _band_rms_db(wav, filter_chain, duration=None):
+    window = f"atrim=duration={duration:.9f}," if duration is not None else ""
+    r = subprocess.run(
+        ["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-v", "info", "-i", str(wav),
+         "-af", window + filter_chain + ",astats=measure_perchannel=0:measure_overall=RMS_level", "-f", "null", "-"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg astats failed on {wav}: {r.stderr.strip()[-300:] or f'exit {r.returncode}'}")
+    matches = re.findall(r"RMS level dB:\s+(\S+)", r.stderr)
+    if not matches:
+        return FLOOR
+    val = float(matches[-1])
+    return max(FLOOR, val) if math.isfinite(val) else FLOOR
+
+
+def phone_speaker_check(wav, duration=None, *, threshold_db=PHONE_SUBBASS_MAX_DB):
+    """Compare 300 Hz-8 kHz phone-speaker band RMS against < 300 Hz sub-bass RMS."""
+    sub_bass = _band_rms_db(wav, "lowpass=f=300:poles=2", duration=duration)
+    phone_band = _band_rms_db(wav, "highpass=f=300:poles=2,lowpass=f=8000:poles=2", duration=duration)
+    excess = sub_bass - phone_band
+    warn = sub_bass > -60.0 and excess > threshold_db
+    message = (
+        f"sub-bass (<300 Hz) {sub_bass:.1f} dB exceeds phone band (300 Hz-8 kHz) {phone_band:.1f} dB "
+        f"by {excess:.1f} dB: may vanish on phone speakers"
+        if warn else None
+    )
+    return {
+        "subBassDb": round(sub_bass, 1),
+        "phoneBandDb": round(phone_band, 1),
+        "marginDb": round(phone_band - sub_bass, 1),
+        "warn": warn,
+        "message": message,
+    }
+
+
+def _to_mono_f64(samples):
+    import numpy as np
+
+    arr = np.asarray(samples, dtype=np.float64)
+    if arr.ndim == 2:
+        arr = np.mean(arr, axis=1)
+    elif arr.ndim > 2:
+        arr = arr.reshape(arr.shape[0], -1).mean(axis=1)
+    return np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def _rms_db(arr) -> float:
+    import numpy as np
+
+    if arr.size == 0:
+        return FLOOR
+    ms = float(np.mean(arr * arr))
+    return max(FLOOR, 10.0 * math.log10(max(ms, 1e-20)))
+
+
+def _highpass_6pole_db(mono, sr: float, cutoff_hz: float) -> float:
+    from scipy.signal import butter, sosfilt
+
+    if mono.size == 0 or sr <= 2.0 * cutoff_hz:
+        return FLOOR
+    sos = butter(2, cutoff_hz, btype="highpass", fs=sr, output="sos")
+    hp = mono
+    for _ in range(3):
+        hp = sosfilt(sos, hp)
+    return _rms_db(hp)
+
+
+def check_high_freq_hiss(
+    samples,
+    sr,
+    *,
+    cutoff_hz: float = 7000.0,
+    raw_samples=None,
+    max_share_db: float = -16.0,
+    min_clean_drop_db: float = 3.0,
+):
+    """Measure >7 kHz 6-pole high-band share and optionally compare against uncleaned raw audio."""
+    if not math.isfinite(sr) or sr <= 0:
+        raise ValueError(f"sample rate must be positive, got {sr!r}")
+    if not math.isfinite(cutoff_hz) or cutoff_hz <= 0:
+        raise ValueError(f"cutoff_hz must be positive, got {cutoff_hz!r}")
+    mono = _to_mono_f64(samples)
+    full_db = _rms_db(mono)
+    high_db = _highpass_6pole_db(mono, float(sr), float(cutoff_hz))
+    share_db = high_db - full_db
+
+    raw_share_db = None
+    relative_drop_db = None
+    if raw_samples is not None:
+        raw_mono = _to_mono_f64(raw_samples)
+        raw_full = _rms_db(raw_mono)
+        raw_high = _highpass_6pole_db(raw_mono, float(sr), float(cutoff_hz))
+        raw_share_db = raw_high - raw_full
+        relative_drop_db = share_db - raw_share_db
+        warn = raw_high > -70.0 and raw_share_db > max_share_db and relative_drop_db > -min_clean_drop_db
+        message = (
+            f"high-band (>{cutoff_hz:g} Hz) share changed by {relative_drop_db:+.1f} dB vs raw "
+            f"(expected <= -{min_clean_drop_db:g} dB after noise cleaning)"
+            if warn
+            else None
+        )
+    else:
+        warn = full_db > -70.0 and high_db > -50.0 and share_db > max_share_db
+        message = (
+            f"high-frequency hiss (>{cutoff_hz:g} Hz) at {high_db:.1f} dB ({share_db:+.1f} dB share of full band)"
+            if warn
+            else None
+        )
+
+    out = {
+        "fullDb": round(full_db, 2),
+        "highDb": round(high_db, 2),
+        "shareDb": round(share_db, 2),
+        "cutoffHz": float(cutoff_hz),
+        "poles": 6,
+        "warn": bool(warn),
+        "message": message,
+    }
+    if raw_share_db is not None and relative_drop_db is not None:
+        out["rawShareDb"] = round(raw_share_db, 2)
+        out["relativeDropDb"] = round(relative_drop_db, 2)
+    return out
+
+
+def check_denoiser_word_drop(
+    raw_samples,
+    cleaned_samples,
+    sr,
+    *,
+    window_ms: float = 50.0,
+    min_duration_ms: float = 100.0,
+    raw_min_db: float = -48.0,
+    clean_max_db: float = -62.0,
+):
+    """Detect stretches >=100 ms where raw audio exceeds -48 dB but denoised audio drops below -62 dB."""
+    if not math.isfinite(sr) or sr <= 0:
+        raise ValueError(f"sample rate must be positive, got {sr!r}")
+    if not math.isfinite(window_ms) or window_ms <= 0:
+        raise ValueError(f"window_ms must be positive, got {window_ms!r}")
+    if not math.isfinite(min_duration_ms) or min_duration_ms <= 0:
+        raise ValueError(f"min_duration_ms must be positive, got {min_duration_ms!r}")
+    raw_mono = _to_mono_f64(raw_samples)
+    clean_mono = _to_mono_f64(cleaned_samples)
+    n = min(raw_mono.size, clean_mono.size)
+    sub_ms = min(float(window_ms), 10.0)
+    win = max(1, int(round(float(sr) * sub_ms / 1000.0)))
+    step = max(1, win // 2)
+    drops = []
+    cur = None
+
+    def flush(run):
+        if run is None:
+            return
+        dur_ms = (run["to"] - run["from"]) * 1000.0
+        if dur_ms >= min_duration_ms - 1e-6:
+            drops.append({
+                "from": round(run["from"], 4),
+                "to": round(run["to"], 4),
+                "durationMs": round(dur_ms, 1),
+                "rawDb": round(run["raw_max"], 2),
+                "cleanedDb": round(run["clean_min"], 2),
+            })
+
+    for start in range(0, n - win + 1, step):
+        end = start + win
+        r_db = _rms_db(raw_mono[start:end])
+        c_db = _rms_db(clean_mono[start:end])
+        t0 = start / float(sr)
+        t1 = end / float(sr)
+        if r_db > raw_min_db and c_db < clean_max_db:
+            if cur is None:
+                cur = {"from": t0, "to": t1, "raw_max": r_db, "clean_min": c_db}
+            else:
+                cur["to"] = t1
+                cur["raw_max"] = max(cur["raw_max"], r_db)
+                cur["clean_min"] = min(cur["clean_min"], c_db)
+        else:
+            flush(cur)
+            cur = None
+    flush(cur)
+
+    warn = len(drops) > 0
+    message = (
+        f"detected {len(drops)} denoiser word-drop span(s) >= {min_duration_ms:g} ms "
+        f"(raw > {raw_min_db:g} dB, cleaned < {clean_max_db:g} dB)"
+        if warn
+        else None
+    )
+    return {
+        "drops": drops,
+        "windowMs": float(window_ms),
+        "minDurationMs": float(min_duration_ms),
+        "warn": warn,
+        "message": message,
+    }
+
+
+DEFAULT_MASKING_BANDS = (
+    ("low", 60.0, 250.0),
+    ("low_mid", 250.0, 800.0),
+    ("mid", 800.0, 2500.0),
+    ("presence", 2500.0, 6000.0),
+    ("air", 6000.0, 14000.0),
+)
+
+
+def _band_power_map(mono, sr: float, bands) -> dict[str, float]:
+    import numpy as np
+
+    n = mono.size
+    if n == 0:
+        return {name: FLOOR for name, _, _ in bands}
+    spec = np.fft.rfft(mono)
+    power = (spec.real * spec.real + spec.imag * spec.imag) / float(n * n)
+    if power.size > 1:
+        power[1 : (-1 if n % 2 == 0 else None)] *= 2.0
+    freqs = np.fft.rfftfreq(n, 1.0 / sr)
+    nyquist = 0.49 * sr
+    out = {}
+    for name, lo, hi in bands:
+        hi_clamped = min(float(hi), nyquist)
+        if lo >= hi_clamped:
+            out[name] = FLOOR
+            continue
+        mask = (freqs >= lo) & (freqs < hi_clamped)
+        band_ms = float(np.sum(power[mask])) if np.any(mask) else 0.0
+        out[name] = max(FLOOR, 10.0 * math.log10(max(band_ms, 1e-20)))
+    return out
+
+
+def check_band_masking(sfx_samples, music_samples, sr, *, min_contrast_db: float = 0.0):
+    """Measure per-band SFX-vs-music contrast in the SFX's own frequency bands."""
+    if not math.isfinite(sr) or sr <= 0:
+        raise ValueError(f"sample rate must be positive, got {sr!r}")
+    sfx_mono = _to_mono_f64(sfx_samples)
+    music_mono = _to_mono_f64(music_samples)
+    sfx_bands = _band_power_map(sfx_mono, float(sr), DEFAULT_MASKING_BANDS)
+    music_bands = _band_power_map(music_mono, float(sr), DEFAULT_MASKING_BANDS)
+    max_sfx_db = max(sfx_bands.values()) if sfx_bands else FLOOR
+    music_full_db = _rms_db(music_mono)
+
+    bands_out = []
+    active_names = []
+    active_contrasts = []
+    for name, lo, hi in DEFAULT_MASKING_BANDS:
+        s_db = sfx_bands[name]
+        m_db = music_bands[name]
+        contrast = s_db - m_db
+        active = s_db > -70.0 and s_db >= max_sfx_db - 20.0
+        if active:
+            active_names.append(name)
+            active_contrasts.append(contrast)
+        bands_out.append({
+            "band": name,
+            "lowHz": lo,
+            "highHz": min(hi, round(0.49 * float(sr), 1)),
+            "sfxDb": round(s_db, 2),
+            "musicDb": round(m_db, 2),
+            "contrastDb": round(contrast, 2),
+            "active": active,
+        })
+
+    if active_contrasts:
+        ordered = sorted(active_contrasts)
+        mid_idx = len(ordered) // 2
+        median_contrast = (
+            ordered[mid_idx]
+            if len(ordered) % 2 == 1
+            else 0.5 * (ordered[mid_idx - 1] + ordered[mid_idx])
+        )
+        best_contrast = max(ordered)
+    else:
+        median_contrast = 0.0
+        best_contrast = 0.0
+
+    masked = bool(active_contrasts) and music_full_db > -70.0 and best_contrast < min_contrast_db
+    message = (
+        f"SFX masked by music across active bands ({', '.join(active_names)}): "
+        f"best contrast {best_contrast:+.1f} dB (< {min_contrast_db:g} dB)"
+        if masked
+        else None
+    )
+    return {
+        "bands": bands_out,
+        "activeBands": active_names,
+        "bestContrastDb": round(best_contrast, 2),
+        "medianContrastDb": round(median_contrast, 2),
+        "masked": masked,
+        "warn": masked,
+        "message": message,
+    }
 
 
 def _read_json(path, root):
@@ -512,7 +855,7 @@ def _fetch_at_rows(key):
     if not Path("src/scene.ts").exists():
         return []
     r = subprocess.run(["bun", str(Path(__file__).resolve().parents[1] / "at.ts"), key, "--json"],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     rows = []
     try:
         data = json.loads(r.stdout)
@@ -569,7 +912,7 @@ def encoded_audio_duration(video, context=None):
         return None, context.get("error") or (context["stale"] or {}).get("message") or f"{video.as_posix()} is outside the film render paths"
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
                         "-show_entries", "stream=duration", "-of", "json", str(video)],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     try:
         duration = float(json.loads(r.stdout)["streams"][0]["duration"])
         if r.returncode or not math.isfinite(duration) or duration <= 0:
@@ -677,10 +1020,13 @@ def main(args):
                 print(f"--at takes a heard second (35.2, 0:35.2 or 00:35.200; the clock bun run at reads), got {value or 'nothing'}{meant(value)}", file=sys.stderr)
                 return 2
             i += 2 if a == "--at" else 1
-        elif a in ("--sheet", "--fresh", "--final"):
+        elif a in ("--sheet", "--fresh", "--final", "--allow-abrupt-end"):
             i += 1
         else:
-            print(f"unknown {'option' if a.startswith('-') else 'word'} {a}: bun run listen [--sheet] [--at <second>] [--fresh] [--final] (--help for more)", file=sys.stderr)
+            hint = ""
+            if not a.startswith("-") and (a.lower().endswith((".mp4", ".mov", ".mkv", ".wav", ".webm")) or "/" in a or "\\" in a):
+                hint = " (did you mean --final or run without a path?)"
+            print(f"unknown {'option' if a.startswith('-') else 'word'} {a}{hint}: bun run listen [--sheet] [--at <second>] [--fresh] [--final] [--allow-abrupt-end] (--help for more)", file=sys.stderr)
             return 2
     root = Path(os.environ.get("LIVE_PROJECT") or Path.cwd()).resolve()
     if not (root / "src/scene.ts").exists():
@@ -710,6 +1056,7 @@ def main(args):
     ended = None
     try:
         final = "--final" in args
+        allow_abrupt_end = "--allow-abrupt-end" in args
         video = Path("renders/final.mp4" if final else "renders/draft.mp4")
         picture = video if final else Path("renders/draft_video.mp4")
         final_context, encoded_duration, identity = None, None, None
@@ -731,6 +1078,7 @@ def main(args):
                 print(why, file=sys.stderr)
                 return 1
             duration = encoded_duration if final else mix.END
+            drive_db = float(mix.A.get("drive") or 0)
             if at is not None and not 0 <= at <= duration:
                 print(f"--at {at:g} is outside the {'final' if final else 'film'}: it is {duration:.2f} s long (heard)", file=sys.stderr)
                 return 2
@@ -753,6 +1101,11 @@ def main(args):
                                       "voicePeakDbtp": voice_peak if math.isfinite(voice_peak) else None,
                                       "restPeakDbtp": rest_peak if math.isfinite(rest_peak) else None}
             folded = mono(voice, rest, duration=duration) if at is None and not got.get("shortWindow") else {"stretches": []}
+            phone = (
+                phone_speaker_check(rest, duration=duration)
+                if at is None and not got.get("shortWindow")
+                else {"subBassDb": FLOOR, "phoneBandDb": FLOOR, "marginDb": 0.0, "warn": False, "message": None}
+            )
             sheet_data = None
             if "--sheet" in args:
                 earshot = shutil.which("earshot")
@@ -761,15 +1114,15 @@ def main(args):
                 else:
                     full = Path(tmp) / "full.wav"
                     limit = ["-t", f"{encoded_duration:.9f}"] if final else []
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
-                                    "amix=inputs=2:normalize=0", *limit, str(full)], check=True, timeout=300)
+                    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
+                                    "amix=inputs=2:normalize=0", *limit, str(full)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     sheet_video = root / picture if cut_basis else None
                     sheet = Path(tmp) / "listen_sheet.png"
                     window = ["--from", f"{max(0, at - 2):g}", "--to", f"{min(got['length'], at + 2):g}"] if at is not None else []
                     cmd = [earshot, "sheet", str(full), "-o", str(sheet), *window,
                            *(["--video", str(sheet_video)] if sheet_video else []),
                            *(["--cues", ",".join(f"{c:.2f}" for c in cuts)] if cuts else [])]
-                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+                    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
                     if r.returncode:
                         print(f"earshot sheet failed: {r.stderr.strip()[-300:]}", file=sys.stderr)
                     else:
@@ -789,21 +1142,23 @@ def main(args):
                 "louder": [{**x, "playing": _over_rows(x, row_cache)} for x in got["over"]],
                 "buried": [{**b, "playing": at_rows(b["at"] + 0.05, row_cache)} for b in got["buried"]],
                 "quiet": [{**q, "playing": at_rows(q["at"] + 0.05, row_cache)} for q in got["quiet"]],
-                "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": got["abrupt_end"],
-                "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]]}
+                "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": False if allow_abrupt_end else got["abrupt_end"],
+                **({"abrupt_end_allowed": True} if allow_abrupt_end and got["abrupt_end"] else {}),
+                "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]],
+                "phone": phone}
         if final:
             verify_final_mix(video, identity)
-        curve_file.write_text(json.dumps({"sampleTime": "block-end", "samples": got["curve"]}), encoding="utf8")
+        _write_atomic_text(curve_file, json.dumps({"sampleTime": "block-end", "samples": got["curve"]}))
         sheet_rel = "renders/listen_sheet.png" if sheet_data is not None else None
         if sheet_rel:
-            (root / sheet_rel).write_bytes(sheet_data)
+            _write_atomic_bytes(root / sheet_rel, sheet_data)
         if at is not None:
             code = focus(got, at, last, cuts, sound_rel=sound_rel, sheet=sheet_rel, cache=row_cache,
                          video=video, encoded_duration=encoded_duration)
             ended(f"Listened at {at:g} s")
             return code
         every = root / "renders/listen.json"
-        every.write_text(json.dumps(report, indent=1), encoding="utf8")
+        _write_atomic_text(every, json.dumps(report, indent=1))
         more = "more (every one, with what plays: renders/listen.json)"
         if short := got.get("shortWindow"):
             print(short_window_line(short))
@@ -811,7 +1166,17 @@ def main(args):
                   "next: check the encoded audio with earshot measure FILE or bun run listen --at for timeline rows")
             ended("Listened to the short pre-master window")
             return 0
-        print(f"mix {got['loudness']} LUFS before the master ({sound_rel} sets the target), narration {got['voice']} LUFS, {got['length']} s")
+        silent_draft = (
+            mix.A.get("voice") is False
+            and not [b for b in mix.A.get("beds") or [] if mix.chosen(b)]
+            and not [s for s in mix.A.get("sfx") or [] if mix.chosen(s)]
+        )
+        if silent_draft:
+            print(f"silent draft track (no voice/beds/sfx configured in {sound_rel}; {got['length']} s)")
+        else:
+            print(f"mix {got['loudness']} LUFS before the master ({sound_rel} sets the target), narration {got['voice']} LUFS, {got['length']} s")
+        if drive_db > DRIVE_MAX:
+            print(f"WARN drive is +{drive_db:g} dB in {sound_rel} (over {DRIVE_MAX} dB): heavy limiting crushes loud impacts into snare-like pops; lower drive to <= {DRIVE_MAX} dB")
         bad = [x for x in lines if x["verdict"] != "clear"]
         if not lines:
             print("voice: no narration heard in the mix (bun run voice:cues says whether it is laid on the film)")
@@ -850,8 +1215,8 @@ def main(args):
                   "cuts: no renders/cuts.json usable for a current render; level jumps at cuts were skipped (bun run render clip)")
         for d in got["dead"]:
             print(f"near silence {d['from']:.2f}-{d['to']:.2f} (30 LU under the mix): dead air, unless meant")
-        if got["abrupt_end"]:
-            print("abrupt end: music or effects are still loud in the last 0.3 s (a voice ending on its last word is fine). Check the encoded ending with earshot.")
+        if got["abrupt_end"] and not allow_abrupt_end:
+            print("abrupt end: music or effects are still loud in the last 0.3 s (a voice ending on its last word is fine). Check the encoded ending with earshot (or pass --allow-abrupt-end for intentional hard endings).")
         for s in folded["stretches"][:5]:
             rows = at_rows((s["from"] + s["to"]) / 2, row_cache)
             print(f"MONO {s['from']:.2f}-{s['to']:.2f}: {'the narration' if s['stem'] == 'voice' else 'the rest'} loses {s['loss']:.1f} dB "
@@ -864,6 +1229,8 @@ def main(args):
         if not folded["stretches"]:
             print(f"mono (one speaker, as a phone plays it): the narration {-folded['voice']:+.1f} dB, the rest {-folded['rest']:+.1f} dB, "
                   "nothing cancels")
+        if phone["warn"]:
+            print(f"PHONE-BAND: {phone['message']}")
         if sheet_rel:
             print(f"sheet: {sheet_rel} (open it to look; its LUFS and peaks are the stems before the master "
                   "limiter and the loudness pass, so they run hotter than the upload: bun run mix prints the upload's)")
@@ -872,6 +1239,7 @@ def main(args):
                  + [{"at": b["at"], "say": f"BURIED {b['name']}"} for b in got["buried"]]
                  + [{"at": q["at"], "say": f"QUIET {q['name']}"} for q in got["quiet"]]
                  + [{"at": s["from"], "to": s["to"], "say": "MONO: cancels on a phone"} for s in folded["stretches"]]
+                 + ([{"at": 0, "say": "PHONE-BAND: sub-bass vanishes on phone speakers"}] if phone["warn"] else [])
                  + [{"at": x["from"], "to": x["to"], "say": "LOUD with no voice"} for x in got["over"] if not x["speaking"]]
                  + [{"at": d["from"], "to": d["to"], "say": "near silence"} for d in got["dead"]])
         ended(f"Measured the mix: {len(marks)} stretch{'es' if len(marks) != 1 else ''} to look at{' (the worst 20 lit)' if len(marks) > 20 else ''}"

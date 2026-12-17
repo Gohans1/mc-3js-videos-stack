@@ -1,0 +1,52 @@
+{
+  "name": "forest-clearing",
+  "description": "Category 5 forest clearing & camp set: Poly Haven HDRIs, boulders, ground/bark/leather textures, plus local CC0 fallen log and derived CC0 spruce-branch textures.",
+  "assets": [
+    { "id": "polyhaven:qwantani_night_puresky", "res": "4k" },
+    { "id": "polyhaven:kloofendal_48d_partly_cloudy_puresky", "res": "4k" },
+    { "id": "polyhaven:forest_ground_04", "res": "2k" },
+    { "id": "polyhaven:forest_leaves_02", "res": "2k" },
+    { "id": "polyhaven:pine_bark", "res": "2k" },
+    { "id": "polyhaven:brown_leather", "res": "2k" },
+    { "id": "polyhaven:namaqualand_boulder_04", "res": "1k", "slim": true },
+    { "id": "polyhaven:namaqualand_boulder_02", "res": "1k", "slim": true }
+  ],
+  "local": [
+    {
+      "relPath": "models/fallen-wooden-log.glb",
+      "sourceMeta": {
+        "title": "Fallen Wooden Log",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/fallen-wooden-log",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/spruce-branch/spruce_branch.png",
+      "sourceDir": "textures",
+      "sourceKey": "spruce-branch",
+      "sourceMeta": {
+        "title": "Fir Tree 01, twig maps 2k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fir_tree_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "photographed sprigs laid into whole branches (tools/bake-spruce.py)"
+      }
+    },
+    {
+      "relPath": "textures/spruce-branch/spruce_branch_nor.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "spruce-branch",
+      "sourceMeta": {
+        "title": "Fir Tree 01, twig maps 2k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fir_tree_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "photographed sprigs laid into whole branches (tools/bake-spruce.py)"
+      }
+    }
+  ]
+}

@@ -1,14 +1,4 @@
-import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,16 +14,19 @@ import {
   assertInsideDir,
   unalignedTakes,
   wordsCommand,
+  writeAtomicSync,
 } from "../../packages/live-studio/src/voice-map.mjs";
 import {
   fetchGenvoiceBalance,
   MAX_AUDIO_BYTES,
+  resolveLanguage,
   resolveVoiceProvider,
   sanitizeErrorText,
   stripAudioTags,
   sts,
   tts,
 } from "./genvoice.ts";
+import { runAsrWords } from "./words-runner.ts";
 
 const HELP = `Narration takes for the lines in src/edit.json "takes", from ElevenLabs (via genvoice.pro unless ELEVENLABS_API_KEY
 is set). Run inside the film. Each take names its "voice" (no default). Credits are spent only with --yes; without it every run only previews.
@@ -60,17 +53,8 @@ interface StoredRequestId {
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-let tmpSeq = 0;
 const atomicWriteText = (out: string, text: string) => {
-  const target = resolve(out);
-  const part = `${target}.${process.pid}.${Date.now()}.${++tmpSeq}.part`;
-  try {
-    writeFileSync(part, text, "utf8");
-    renameSync(part, target);
-  } catch (err) {
-    rmSync(part, { force: true });
-    throw err;
-  }
+  writeAtomicSync(resolve(out), text);
 };
 
 const readTextMap = (file: string, filmDir: string, label: string): Record<string, string> => {
@@ -452,6 +436,20 @@ export const runGen = async (opts: GenRunOptions = {}) => {
         "Speech-to-Speech (Voice Changer) here requires ELEVENLABS_API_KEY (api.genvoice.pro/v1 returns 405 on /speech-to-speech); with a GenVoice key: bun run voice:playground sources add <recording>, then voice:playground generate voice-changer (schema generate voice-changer shows its input)",
       );
     }
+    if (provider === "genvoice") {
+      const repeats = trying ? takesCount : 1;
+      const totalChars = ordered
+        .filter((t) => wantSet.has(t.id) && !guideFor(t))
+        .reduce((n, t) => n + (t.text ?? "").length * repeats, 0);
+      if (totalChars > 0) {
+        const balance = await fetchGenvoiceBalance(env);
+        if (balance !== null && balance < totalChars) {
+          throw new Error(
+            `GenVoice balance (${balance} credits) is below the ${totalChars} characters needed for this batch; top up before running --yes`,
+          );
+        }
+      }
+    }
     mkdirSync(takesDir, { recursive: true });
     if (trying) mkdirSync(tryDir, { recursive: true });
   }
@@ -572,25 +570,36 @@ const printUnheardWords = (film: string, hasExplicitIds: boolean) => {
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  cliArgs(HELP, ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"]);
-  envTypos(["LIVE_PROJECT", "ASR_PYTHON", "THREEJS_LAB", "RHUBARB"]);
+  const cliRest: string[] = cliArgs(HELP, ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"]);
+  envTypos(["LIVE_PROJECT", "ASR_PYTHON", "ASR_DEVICE", "THREEJS_LAB", "RHUBARB"]);
   const film = needFilm(process.env.LIVE_PROJECT);
-  const cliRest = process.argv.slice(2);
   const trying = cliRest.includes("--try");
   const sent = cliRest.includes("--yes") && !cliRest.includes("--dry-run");
-  const hasExplicitIds = cliRest.some((a) => !a.startsWith("-"));
+  const hasExplicitIds = cliRest.some(
+    (a, i) => !a.startsWith("-") && cliRest[i - 1] !== "--takes" && cliRest[i - 1] !== "--guide",
+  );
   const redact = (msg: string) =>
     sanitizeErrorText(msg, process.env.ELEVENLABS_API_KEY, process.env.GENVOICE_API_KEY);
   let ended: Awaited<ReturnType<typeof startJob>> | undefined;
+  let activeTakeId: string | undefined;
   const finishJob = async (payload: { say: string; level: "ok" | "warn" | "fail" }) => {
     const end = ended;
     ended = undefined;
+    activeTakeId = undefined;
     await end?.(payload);
   };
   const results = await runGen({
     cwd: film,
+    args: cliRest,
     onTake: sent
       ? async (t) => {
+          if (ended) {
+            await finishJob({
+              say: activeTakeId ? `Voiced take ${activeTakeId}` : "Voiced previous take",
+              level: "ok",
+            });
+          }
+          activeTakeId = t.id;
           ended = await startJob(film, "voice:gen", {
             surface: "sound",
             say: t.text
@@ -666,20 +675,34 @@ if (isMain) {
         writeMouthMap(film);
       }
     }
-    const unaligned =
-      sent && !trying
-        ? results.map((r) => r.out).filter((out) => !existsSync(`${out}.words.json`))
-        : [];
+    const unalignedItems =
+      sent && !trying ? results.filter((r) => !existsSync(`${r.out}.words.json`)) : [];
+    const unaligned = unalignedItems.map((r) => r.out);
     if (unaligned.length) {
+      const editForAlign = jsonFile(join(film, "src/edit.json"), film) as { takes?: TakeSpec[] };
+      const takeMetaById = new Map((editForAlign.takes ?? []).map((t) => [t.id, t]));
+      const langByAudio = Object.fromEntries(
+        unalignedItems.map((r) => [r.out, resolveLanguage(takeMetaById.get(r.id))]),
+      );
       const [py, ...args] = wordsCommand(unaligned);
       console.log(
         `aligning the words of ${unaligned.length === 1 ? "this take" : `these ${unaligned.length} takes`} with Cohere Transcribe 2 Nano...`,
       );
       const resolvedPy = resolveExecutable(py);
       const run = resolvedPy
-        ? spawnSync(resolvedPy, args, { encoding: "utf8", timeout: 20 * 60_000 })
+        ? await runAsrWords({
+            python: resolvedPy,
+            args,
+            film,
+            env: {
+              ...process.env,
+              ASR_LANGS: JSON.stringify(langByAudio),
+              PYTHONUTF8: "1",
+              PYTHONIOENCODING: "utf-8",
+            },
+            timeoutMs: (20 + 3 * unaligned.length) * 60_000,
+          })
         : null;
-      if (run?.stdout) process.stdout.write(run.stdout);
       if (run?.status !== 0) {
         if (run?.stderr) console.error(run.stderr.trim().split(/\r?\n/).slice(-15).join("\n"));
         else if (run?.error) console.error(run.error.message);

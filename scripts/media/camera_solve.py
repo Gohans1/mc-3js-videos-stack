@@ -42,27 +42,33 @@ def read_span(source, i_from, i_to):
     import cv2
 
     cap = cv2.VideoCapture(str(source))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, i_from)
-    frames = {}
-    for i in range(i_from, i_to + 1):
-        ok, image = cap.read()
-        if not ok:
-            break
-        frames[i] = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    return frames
+    try:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i_from)
+        frames = {}
+        for i in range(i_from, i_to + 1):
+            ok, image = cap.read()
+            if not ok:
+                break
+            frames[i] = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        return frames
+    finally:
+        cap.release()
 
 
 def read_frames(source, picks):
     import cv2
 
     cap = cv2.VideoCapture(str(source))
-    out = {}
-    for i in picks:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-        ok, image = cap.read()
-        if ok:
-            out[i] = image
-    return out
+    try:
+        out = {}
+        for i in picks:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+            ok, image = cap.read()
+            if ok:
+                out[i] = image
+        return out
+    finally:
+        cap.release()
 
 
 def follow(grey, i0, i1, p):
@@ -265,9 +271,11 @@ def solve(source, shot, out):
         print(text, flush=True)
 
     cap = cv2.VideoCapture(str(source))
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    width, height = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    cap.release()
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        width, height = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    finally:
+        cap.release()
     if not fps or not math.isfinite(fps):
         raise ValueError("no frame rate in the source")
     i_from, i_to = round(float(shot["from"]) * fps), round(float(shot["to"]) * fps)

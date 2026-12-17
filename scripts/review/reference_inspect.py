@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from seconds import heard_second
 from sheet_view import (
-    DECODE_BEFORE_TRIM, command, compact_filter, displayed_time, extract_displayed_frame,
+    DECODE_BEFORE_TRIM, _replace_with_retry, command, compact_filter, displayed_time, extract_displayed_frame,
     presentation_times, sample_aspects, seconds, video_bounds,
 )
 from reference_transcript import read_transcript
@@ -24,8 +24,11 @@ from reference_source import remote_source
 
 def save(path, data):
     pending = path.with_suffix(path.suffix + ".tmp")
-    pending.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
-    pending.replace(path)
+    try:
+        pending.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+        _replace_with_retry(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def frame_command(video, t, transcript, source_sha):
@@ -47,7 +50,7 @@ def write_overviews(out, entries):
         command(["ffmpeg", "-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", "tile_%03d.jpg",
                  "-vf", "tile=4x4", "-q:v", "2", "overview_%02d.jpg"], cwd=tiles)
         for overview in tiles.glob("overview_*.jpg"):
-            overview.replace(out / overview.name)
+            _replace_with_retry(overview, out / overview.name)
 
 
 def select_times(start, end, budget, pins, anchors=()):
@@ -95,8 +98,10 @@ def scene_times(source, start, end, origin, sequential, displayed):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf8")
-    sys.stderr.reconfigure(encoding="utf8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.epilog = ("Outputs: a fresh run folder with index.json, native JPEGs, 4x4 overview sheets and raw/normalized "
                      "captions. Read every overview; use native frames for text/details. All evidence uses SOURCE seconds, "
@@ -173,7 +178,7 @@ def main():
     if source and args.detail == "overview":
         try:
             meta = video_bounds(source, include_audio=True)
-        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
+        except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError) as e:
             probe_error = str(e)
         if meta:
             source_end = meta[3]["sourceDuration"]
@@ -216,7 +221,7 @@ def main():
     if not meta and source and not probe_error and (args.detail == "overview" or find_in_local_media):
         try:
             meta = video_bounds(source, include_audio=args.detail == "overview")
-        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
+        except (OSError, ValueError, KeyError, IndexError, RuntimeError, subprocess.SubprocessError) as e:
             probe_error = str(e)
     if end is None:
         known_duration = (data["source"].get("metadata") or {}).get("duration")
