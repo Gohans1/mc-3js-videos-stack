@@ -10,6 +10,7 @@
     "./openfilm-recipes": "./src/openfilm-recipes.ts",
     "./transition-extension": "./src/transition-extension.ts",
     "./camera": "./src/camera.ts",
+    "./flight": "./src/flight.ts",
     "./camera-meta": "./src/camera-meta.ts",
     "./lights": "./src/lights.ts",
     "./lights-meta": "./src/lights-meta.ts",
@@ -25,6 +26,9 @@
     "./water-fft": "./src/water-fft.ts",
     "./volumetric-fx": "./src/volumetric-fx.ts",
     "./grass": "./src/grass.ts",
+    "./bc3": "./src/bc3.ts",
+    "./foliage-mips": "./src/foliage-mips.ts",
+    "./impostor-octahedral": "./src/impostor-octahedral.ts",
     "./decals": "./src/decals.ts",
     "./vdb": "./src/vdb.ts",
     "./particles": "./src/particles.ts",
@@ -58,10 +62,19 @@
     "./vehicle-rig": "./src/vehicle-rig.ts",
     "./orbit": "./src/orbit.ts",
     "./eyelids": "./src/eyelids.ts",
+    "./eye-dive": "./src/eye-dive.ts",
     "./shaders": "./src/shaders.ts",
     "./material-hooks": "./src/material-hooks.ts",
     "./pbr-presets": "./src/pbr-presets.ts",
-    "./annotations": "./src/annotations.ts"
+    "./procedural-pbr": "./src/procedural-pbr.ts",
+    "./annotations": "./src/annotations.ts",
+    "./lookdev": "./src/lookdev.ts",
+    "./nature": "./src/nature.ts",
+    "./coastal-fx": "./src/coastal-fx.ts",
+    "./birds": "./src/birds.ts",
+    "./forest": "./src/forest.ts",
+    "./contact": "./src/contact.ts",
+    "./random": "./src/random.ts"
   },
   "scripts": {
     "test": "bun test"

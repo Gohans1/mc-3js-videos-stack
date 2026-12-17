@@ -1,6 +1,7 @@
 import { BlendFunction, Effect, EffectPass } from "postprocessing";
 import * as THREE from "three";
 
+import { getModelTextureLoader, getSurfaceTextureLoader } from "../../src/assets";
 import { DitherEffect } from "../../src/grade";
 import { createOutlineHighlight } from "../../src/highlight";
 import {
@@ -14,6 +15,7 @@ import {
   DEFAULT_LIGHTS,
   lightsAt,
 } from "../../src/lights";
+import { setupLookdev } from "../../src/lookdev";
 import { createParticleEmitter, createParticleField } from "../../src/particles";
 import {
   createFilmRenderer,
@@ -257,6 +259,7 @@ Object.assign(window, {
       raymarchSteps: 16,
     };
     pipeline.godrays!.update(activeGodrays);
+    const passesAfterGodrays = pipeline.composer.passes.length;
     const godraysBeforeOrtho = pipeline.godrays!.pass!.enabled;
 
     pipeline.render(persp, { aoEnabled: true });
@@ -270,7 +273,12 @@ Object.assign(window, {
     pipeline.render(ortho, { aoEnabled: true });
     const passesAfterOrtho = pipeline.composer.passes.length;
     const perspAoDuringOrtho = perspAoRef.enabled;
-    const activeAoDuringOrthoIsDifferent = pipeline.ao !== perspAoRef && pipeline.ao!.enabled;
+    const activeAoDuringOrthoIsSame = pipeline.ao === perspAoRef && pipeline.ao!.enabled;
+    const aoInternal = pipeline.ao as unknown as {
+      effectCompositerQuad: { material: THREE.ShaderMaterial };
+    };
+    const orthoShaderActive =
+      aoInternal.effectCompositerQuad.material.fragmentShader.includes("#define ORTHO");
     const godraysDuringOrtho = pipeline.godrays!.pass!.enabled;
     pipeline.godrays!.update(activeGodrays);
     const godraysAfterOrthoUpdate = pipeline.godrays!.pass!.enabled;
@@ -278,6 +286,8 @@ Object.assign(window, {
 
     pipeline.render(persp, { aoEnabled: true });
     const perspAoRestored = pipeline.ao === perspAoRef && perspAoRef.enabled;
+    const orthoShaderCleared =
+      !aoInternal.effectCompositerQuad.material.fragmentShader.includes("#define ORTHO");
     const godraysRestored = pipeline.godrays!.pass!.enabled;
 
     pipeline.setSize(160, 90);
@@ -294,12 +304,15 @@ Object.assign(window, {
       w: W,
       h: H,
       passesBefore,
+      passesAfterGodrays,
       passesAfterOrtho,
       perspAoOn,
       perspAoOff,
       perspAoDuringOrtho,
-      activeAoDuringOrthoIsDifferent,
+      activeAoDuringOrthoIsSame,
+      orthoShaderActive,
       perspAoRestored,
+      orthoShaderCleared,
       godraysBeforeOrtho,
       godraysDuringOrtho,
       godraysAfterOrthoUpdate,
@@ -1550,5 +1563,24 @@ Object.assign(window, {
       screenPassCountOff,
       wallGlErrors,
     };
+  },
+
+  testMultiSetupLookdevKtx2() {
+    const g = globalThis as { __gohansKtx2Loader?: unknown };
+    const sceneA = new THREE.Scene();
+    const sceneB = new THREE.Scene();
+    const camA = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
+    const camB = new THREE.PerspectiveCamera(45, W / H, 0.1, 50);
+    const a = setupLookdev({ canvas: makeCanvas(64, 64), width: 64, height: 64, scene: sceneA, camera: camA, draft: true });
+    const b = setupLookdev({ canvas: makeCanvas(64, 64), width: 64, height: 64, scene: sceneB, camera: camB, draft: true });
+    const aLoader = a.ktx2Loader;
+    const bLoader = b.ktx2Loader;
+    const bothCreated = Boolean(aLoader && bLoader && aLoader !== bLoader);
+    const activeIsB = g.__gohansKtx2Loader === bLoader && getModelTextureLoader() === bLoader && getSurfaceTextureLoader() === bLoader;
+    b.dispose();
+    const restoredToA = g.__gohansKtx2Loader === aLoader && getModelTextureLoader() === aLoader && getSurfaceTextureLoader() === aLoader;
+    a.dispose();
+    const clearedAfterA = g.__gohansKtx2Loader === undefined && getModelTextureLoader() === null && getSurfaceTextureLoader() === null;
+    return { bothCreated, activeIsB, restoredToA, clearedAfterA };
   },
 });

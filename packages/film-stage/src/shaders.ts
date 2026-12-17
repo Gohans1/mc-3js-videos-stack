@@ -412,6 +412,41 @@ float fsCausticLace(vec2 p, float time, float footprint) {
   float line = 1.0 - smoothstep(0.055, 0.055 + width, abs(f));
   return mix(line, 0.085, smoothstep(0.08, 0.32, footprint));
 }
+
+struct FsWaterWaveDeriv {
+  vec2 slope;
+  vec3 bend;
+};
+
+FsWaterWaveDeriv fsWaterLensAt(vec2 p, float time, float depth, float footprint, float rippleStrength) {
+  vec2 q = p + 0.35 * sin(p.yx * vec2(0.9, 1.1) + 1.3 * sin(p * 0.5));
+  vec2 slope = vec2(0.0);
+  vec3 bend = vec3(0.0);
+  float pxPerM = 1.0 / max(footprint, 1e-4);
+  float slopeAmp = rippleStrength * sqrt(2.0 / 8.0) * smoothstep(0.0, 0.25, depth);
+  for (int i = 0; i < 8; i++) {
+    float wl = 0.14 * pow(18.0, (float(i) + 0.5) / 8.0);
+    float k = 6.28318530718 / wl;
+    float turn = (fract(float(i) * 0.6180339887) - 0.5) * 2.8;
+    vec2 d = vec2(cos(turn) * 0.8 - sin(turn) * 0.6, sin(turn) * 0.8 + cos(turn) * 0.6);
+    float phase = k * dot(d, q) - sqrt(9.81 * k + 7.3e-5 * k * k * k) * time + float(i) * 2.4;
+    float seen = smoothstep(3.0, 9.0, wl * pxPerM);
+    slope += d * (slopeAmp * cos(phase) * seen);
+    bend -= vec3(d * d, d.x * d.y) * (slopeAmp * k * sin(phase) * seen);
+  }
+  return FsWaterWaveDeriv(slope, bend);
+}
+
+float fsAnalyticCaustic(vec2 bedXZ, float depth, vec3 sunDir, float time, float footprint, float rippleStrength) {
+  vec2 across = sunDir.xz / 1.333;
+  vec2 above = bedXZ + across * inversesqrt(max(1.0 - dot(across, across), 0.05)) * depth;
+  float reach = min(depth, 1.5) * 0.25;
+  FsWaterWaveDeriv w0 = fsWaterLensAt(above, time, depth, footprint, rippleStrength);
+  FsWaterWaveDeriv w1 = fsWaterLensAt(above - w0.slope * reach, time, depth, footprint, rippleStrength);
+  vec2 squeeze = vec2(1.0) + w1.bend.xy * reach;
+  float crossT = w1.bend.z * reach;
+  return min(1.0 / max(abs(squeeze.x * squeeze.y - crossT * crossT), 0.1), 6.0);
+}
 #endif`;
 
 const SDF_CHUNK = `#ifndef FS_CHUNK_SDF
@@ -886,6 +921,8 @@ vec3 fsMikkelsenPerturbNormalGrad(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float
   float absDet = abs(fDet);
   if (absDet < 1e-7) return vN;
   vec3 vGrad = sign(fDet) * (dHdxy.x * r1 + dHdxy.y * r2);
+  float maxGrad = absDet * 0.38;
+  vGrad *= min(1.0, maxGrad / max(length(vGrad), 1e-20));
   return normalize(absDet * vN - vGrad);
 }
 
@@ -1433,6 +1470,10 @@ export interface SurfaceWeatheringWetBand {
   noiseHeight?: number;
   scale?: number;
   porosity?: number;
+  capillaryDarken?: number;
+  capillaryRoughness?: number;
+  waterF0?: boolean;
+  glaze?: number;
 }
 
 export interface SurfaceWeatheringGrime {
@@ -1485,6 +1526,10 @@ export interface SurfaceWeatheringOptions {
   wetBand?: SurfaceWeatheringWetBand;
   grime?: SurfaceWeatheringGrime;
   porosity?: number;
+  capillaryDarken?: number;
+  capillaryRoughness?: number;
+  waterF0?: boolean;
+  glaze?: number;
   rainRipples?: SurfaceWeatheringRainRipples;
   snow?: SurfaceWeatheringSnow;
   edgeWear?: SurfaceWeatheringEdgeWear;
@@ -1507,6 +1552,11 @@ uniform float uWeatherWetRoughness;
 uniform float uWeatherWetNoiseHeight;
 uniform float uWeatherWetScale;
 uniform float uWeatherWetPorosity;
+uniform float uWeatherCapillaryDarken;
+uniform float uWeatherCapillaryRoughness;
+uniform float uWeatherCapillaryGlaze;
+uniform float uWeatherCapillaryOnly;
+uniform float uWeatherWaterF0;
 uniform float uWeatherGrimeStrength;
 uniform float uWeatherGrimeScale;
 uniform vec3 uWeatherGrimeColor;
@@ -1660,6 +1710,11 @@ export function applySurfaceWeathering<T extends THREE.Material>(
   const hasSnow = opts.snow !== undefined;
   const hasEdge = opts.edgeWear !== undefined;
   const hasPeel = opts.peelingPaint !== undefined;
+  const rawCapDarken = opts.capillaryDarken ?? opts.wetBand?.capillaryDarken;
+  const rawCapRough = opts.capillaryRoughness ?? opts.wetBand?.capillaryRoughness;
+  const hasWaterF0 = opts.waterF0 === true || opts.wetBand?.waterF0 === true;
+  const hasCapillary = rawCapDarken !== undefined || rawCapRough !== undefined || hasWaterF0;
+  const hasCapillaryOnly = opts.wetBand === undefined && !hasRain && hasCapillary;
   const hasAnyExplicit =
     opts.topCoat !== undefined ||
     opts.wetBand !== undefined ||
@@ -1667,7 +1722,8 @@ export function applySurfaceWeathering<T extends THREE.Material>(
     hasRain ||
     hasSnow ||
     hasEdge ||
-    hasPeel;
+    hasPeel ||
+    hasCapillary;
   const top = opts.topCoat;
   const wet = opts.wetBand;
   const grime = opts.grime ?? (hasAnyExplicit ? undefined : {});
@@ -1691,6 +1747,12 @@ export function applySurfaceWeathering<T extends THREE.Material>(
     0,
     1,
   );
+  const capillaryDarken = THREE.MathUtils.clamp(rawCapDarken ?? 0, 0, 1);
+  const capillaryRoughness =
+    typeof rawCapRough === "number" && Number.isFinite(rawCapRough)
+      ? THREE.MathUtils.clamp(rawCapRough, 0.04, 1)
+      : -1;
+  const capillaryGlaze = THREE.MathUtils.clamp(opts.glaze ?? wet?.glaze ?? 0, 0, 1);
 
   const grimeStrength = grime ? (grime.strength ?? 0.18) : 0;
   const grimeScale = grime?.scale ?? 0.65;
@@ -1705,6 +1767,7 @@ export function applySurfaceWeathering<T extends THREE.Material>(
     hasSnow ? "snow" : "",
     hasEdge ? "edge" : "",
     hasPeel ? "peel" : "",
+    hasWaterF0 ? "waterf0" : "",
   ]
     .filter(Boolean)
     .join("-");
@@ -1725,6 +1788,11 @@ export function applySurfaceWeathering<T extends THREE.Material>(
     uWeatherWetNoiseHeight: { value: wetNoiseHeight },
     uWeatherWetScale: { value: wetScale },
     uWeatherWetPorosity: { value: wetPorosity },
+    uWeatherCapillaryDarken: { value: capillaryDarken },
+    uWeatherCapillaryRoughness: { value: capillaryRoughness },
+    uWeatherCapillaryGlaze: { value: capillaryGlaze },
+    uWeatherCapillaryOnly: { value: hasCapillaryOnly ? 1 : 0 },
+    uWeatherWaterF0: { value: hasWaterF0 ? 1 : 0 },
     uWeatherGrimeStrength: { value: grimeStrength },
     uWeatherGrimeScale: { value: grimeScale },
     uWeatherGrimeColor: { value: grimeColor },
@@ -1845,14 +1913,22 @@ vWeatherWorldNormal = normalize(transformNormalByInverseViewMatrix(transformedNo
           `float stageWeatherTotalWet = clamp(max(stageWeatherW.z, stageWeatherRainMask), 0.0, 1.0);`,
         );
       } else {
-        mapExtras.push(`float stageWeatherTotalWet = stageWeatherW.z;`);
+        mapExtras.push(
+          `float stageWeatherTotalWet = uWeatherCapillaryOnly > 0.5 ? smoothstep(0.45, 0.8, stageWeatherWn.y) : stageWeatherW.z;`,
+        );
       }
 
       mapExtras.push(
-        `if (uWeatherWetPorosity > 0.0001 && stageWeatherTotalWet > 0.0001) {
-  diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(mix(1.0, 2.2, uWeatherWetPorosity * stageWeatherTotalWet)));
-} else {
-  diffuseColor.rgb *= mix(1.0, 1.0 - clamp(uWeatherWetDarken, 0.0, 0.9), stageWeatherTotalWet);
+        `if ((uWeatherWetEnabled > 0.5 || ${hasRain ? "true" : "false"}) && uWeatherCapillaryDarken <= 0.0001) {
+  if (uWeatherWetPorosity > 0.0001 && stageWeatherTotalWet > 0.0001) {
+    diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(mix(1.0, 2.2, uWeatherWetPorosity * stageWeatherTotalWet)));
+  } else {
+    diffuseColor.rgb *= mix(1.0, 1.0 - clamp(uWeatherWetDarken, 0.0, 0.9), stageWeatherTotalWet);
+  }
+}
+if (uWeatherCapillaryDarken > 0.0001 && stageWeatherTotalWet > 0.0001) {
+  float stageCapFactor = mix(1.0, mix(0.35, 0.76, uWeatherCapillaryGlaze), clamp(uWeatherCapillaryDarken, 0.0, 1.0));
+  diffuseColor.rgb *= mix(1.0, stageCapFactor, stageWeatherTotalWet);
 }`,
       );
 
@@ -1870,7 +1946,9 @@ vWeatherWorldNormal = normalize(transformNormalByInverseViewMatrix(transformedNo
             `float stageWeatherTotalWet = clamp(max(stageWeatherW.z, stageWeatherRainMask), 0.0, 1.0);`,
           );
         } else {
-          roughLines.push(`float stageWeatherTotalWet = stageWeatherW.z;`);
+          roughLines.push(
+            `float stageWeatherTotalWet = uWeatherCapillaryOnly > 0.5 ? smoothstep(0.45, 0.8, stageWeatherWn.y) : stageWeatherW.z;`,
+          );
         }
         if (hasPeel) roughLines.push(`vec3 stageWeatherPeel = fsWeatherPeelEval(vWeatherWorldPos);`);
         if (hasEdge) roughLines.push(`float stageWeatherEdge = fsWeatherEdgeWear(vWeatherWorldPos, stageWeatherWn);`);
@@ -1891,9 +1969,21 @@ vWeatherWorldNormal = normalize(transformNormalByInverseViewMatrix(transformedNo
       }
       roughLines.push(
         `float stageWetTargetRough = uWeatherWetPorosity > 0.0001 ? mix(roughnessFactor, min(roughnessFactor, uWeatherWetRoughness), clamp(0.4 + 0.6 * uWeatherWetPorosity, 0.0, 1.0)) : min(roughnessFactor, uWeatherWetRoughness);`,
-        `roughnessFactor = mix(roughnessFactor, stageWetTargetRough, stageWeatherTotalWet);`,
+        `if ((uWeatherWetEnabled > 0.5 || ${hasRain ? "true" : "false"}) && uWeatherCapillaryRoughness < 0.0) { roughnessFactor = mix(roughnessFactor, stageWetTargetRough, stageWeatherTotalWet); }`,
+        `if (uWeatherCapillaryRoughness >= 0.0) { roughnessFactor = mix(roughnessFactor, min(roughnessFactor, uWeatherCapillaryRoughness), stageWeatherTotalWet); }`,
       );
       frag = injectAfterChunk(frag, "roughnessmap_fragment", roughLines.join("\n"));
+
+      if (hasWaterF0) {
+        frag = injectAfterChunk(
+          frag,
+          "lights_physical_fragment",
+          `if (uWeatherWaterF0 > 0.5 && stageWeatherTotalWet > 0.0001) {
+  material.specularColor = mix(material.specularColor, vec3(0.02006), stageWeatherTotalWet);
+  material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
+}`,
+        );
+      }
 
       if (hasEdge) {
         frag = injectAfterChunk(
@@ -2490,6 +2580,21 @@ vec2 fsWindLocalDir(vec2 worldDir) {
   #ifdef USE_INSTANCING
     basis = basis * mat3(instanceMatrix);
   #endif
+  vec2 tgX = basis[0].xz;
+  vec2 tgZ = basis[2].xz;
+  float tgXL = length(tgX);
+  float tgZL = length(tgZ);
+  float tgDet = tgX.x * tgZ.y - tgX.y * tgZ.x;
+  if (tgXL > 1e-5 && tgZL > 1e-5 && abs(tgDet) > 1e-5 * tgXL * tgZL) {
+    vec2 adj = vec2(
+      dot(worldDir, vec2(tgZ.y, -tgZ.x)),
+      dot(worldDir, vec2(-tgX.y, tgX.x))
+    );
+    float adjLen = length(adj);
+    if (adjLen > 1e-5) {
+      return (adj / adjLen) * (tgDet < 0.0 ? -1.0 : 1.0);
+    }
+  }
   vec3 local = transpose(basis) * vec3(worldDir.x, 0.0, worldDir.y);
   float len = length(local.xz);
   return len > 1e-5 ? local.xz / len : worldDir;
@@ -2666,6 +2771,8 @@ if (uWindMode == 1) {
   return handle;
 }
 
+export type WaterCausticsMode = "lace" | "analytic";
+
 export interface WaterCausticsOptions {
   surfaceY?: number;
   maxDepth?: number;
@@ -2674,6 +2781,9 @@ export interface WaterCausticsOptions {
   intensity?: number;
   color?: THREE.ColorRepresentation;
   minUpNormal?: number;
+  mode?: WaterCausticsMode;
+  sunDir?: readonly [number, number, number] | THREE.Vector3;
+  rippleStrength?: number;
 }
 
 const WATER_CAUSTICS_GLSL = `
@@ -2685,6 +2795,8 @@ uniform float uCausticsSpeed;
 uniform float uCausticsIntensity;
 uniform vec3 uCausticsColor;
 uniform float uCausticsMinUpNormal;
+uniform vec3 uCausticsSunDir;
+uniform float uCausticsRippleStrength;
 varying vec3 vCausticsWorldPos;
 varying vec3 vCausticsWorldNormal;
 `;
@@ -2712,10 +2824,18 @@ export function applyWaterCaustics(
   const intensity = Math.max(opts.intensity ?? 0.65, 0);
   const color = new THREE.Color(opts.color ?? "#b8f0ff");
   const minUpNormal = THREE.MathUtils.clamp(opts.minUpNormal ?? 0.15, -1, 0.99);
+  const mode: WaterCausticsMode = opts.mode === "analytic" ? "analytic" : "lace";
+  const rawSun =
+    opts.sunDir instanceof THREE.Vector3
+      ? opts.sunDir.clone()
+      : new THREE.Vector3(...(opts.sunDir ?? [0.35, 0.88, 0.32]));
+  if (rawSun.lengthSq() > 1e-8) rawSun.normalize();
+  else rawSun.set(0.35, 0.88, 0.32).normalize();
+  const rippleStrength = Math.max(opts.rippleStrength ?? 0.025, 0);
 
   addMaterialHook(material, {
     id: "water-caustics",
-    key: "water-caustics",
+    key: mode === "analytic" ? "water-caustics-analytic" : "water-caustics",
     uniforms: {
       uCausticsTime: timeUniform,
       uCausticsSurfaceY: { value: surfaceY },
@@ -2725,6 +2845,8 @@ export function applyWaterCaustics(
       uCausticsIntensity: { value: intensity },
       uCausticsColor: { value: color },
       uCausticsMinUpNormal: { value: minUpNormal },
+      uCausticsSunDir: { value: rawSun },
+      uCausticsRippleStrength: { value: rippleStrength },
     },
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
@@ -2740,6 +2862,12 @@ vCausticsWorldPos = stageCausticsWorld.xyz;
 vCausticsWorldNormal = normalize(transformNormalByInverseViewMatrix(transformedNormal, viewMatrix));`,
         );
 
+      const patternExpr =
+        mode === "analytic"
+          ? `float stageCaustC = fsAnalyticCaustic(stageCaustUv, max(stageCaustDepth, 0.0), uCausticsSunDir, uCausticsTime * uCausticsSpeed, stageCaustFootprint, uCausticsRippleStrength);
+float stageCaustPattern = clamp((stageCaustC - 1.0) / 3.0, 0.0, 1.5);`
+          : `float stageCaustPattern = fsCausticLace(stageCaustUv, uCausticsTime * uCausticsSpeed, stageCaustFootprint);`;
+
       shader.fragmentShader = injectChunksAndBlock(
         shader.fragmentShader,
         ["water"],
@@ -2749,7 +2877,7 @@ vCausticsWorldNormal = normalize(transformNormalByInverseViewMatrix(transformedN
         `vec2 stageCaustUv = vCausticsWorldPos.xz * uCausticsScale;
 float stageCaustFootprint = max(length(fwidth(stageCaustUv)), 1e-4);
 float stageCaustDepth = uCausticsSurfaceY - vCausticsWorldPos.y;
-float stageCaustPattern = fsCausticLace(stageCaustUv, uCausticsTime * uCausticsSpeed, stageCaustFootprint);
+${patternExpr}
 float stageCaustSubmerged = smoothstep(0.0, 0.12, stageCaustDepth) * exp(-max(stageCaustDepth, 0.0) / max(uCausticsMaxDepth, 0.1));
 float stageCaustUp = smoothstep(uCausticsMinUpNormal, 0.85, normalize(vCausticsWorldNormal).y);
 outgoingLight += uCausticsColor * (stageCaustPattern * uCausticsIntensity * stageCaustSubmerged * stageCaustUp);
@@ -2859,6 +2987,8 @@ vBoxIblWorldPos = stageBoxIblWorld.xyz;`,
   return material;
 }
 
+export type ParallaxHeightChannel = "heightMap" | "aoMap.a";
+
 export interface ParallaxOcclusionOptions {
   scale?: number;
   minSteps?: number;
@@ -2868,11 +2998,21 @@ export interface ParallaxOcclusionOptions {
   shadowSteps?: number;
   lightDir?: readonly [number, number, number] | THREE.Vector3;
   invertHeight?: boolean;
+  heightChannel?: ParallaxHeightChannel;
 }
 
-const POM_GLSL = `
-uniform sampler2D uPomHeightMap;
-uniform float uPomScale;
+function buildPomGlsl(useAoMapAlpha: boolean): string {
+  const heightDecl = useAoMapAlpha ? "" : "uniform sampler2D uPomHeightMap;\n";
+  const heightSample = useAoMapAlpha
+    ? `#ifdef USE_AOMAP
+  float h = textureGrad(aoMap, uv, dUvDx, dUvDy).a;
+#else
+  float h = 1.0;
+#endif`
+    : `float h = textureGrad(uPomHeightMap, uv, dUvDx, dUvDy).r;`;
+
+  return `
+${heightDecl}uniform float uPomScale;
 uniform float uPomMinSteps;
 uniform float uPomMaxSteps;
 uniform float uPomInvert;
@@ -2883,7 +3023,7 @@ uniform vec3 uPomLightDir;
 varying vec2 vPomUv;
 
 float fsPomSampleHeight(vec2 uv, vec2 dUvDx, vec2 dUvDy) {
-  float h = textureGrad(uPomHeightMap, uv, dUvDx, dUvDy).r;
+${heightSample}
   return uPomInvert > 0.5 ? h : 1.0 - h;
 }
 
@@ -2962,6 +3102,7 @@ vec4 fsPomRaymarch(vec2 baseUv, vec3 viewPos, vec3 geomNormal) {
   return vec4(finalUv - baseUv, finalDepth, shadow);
 }
 `;
+}
 
 const POM_TARGET_CHUNKS = [
   "map_fragment",
@@ -2974,43 +3115,88 @@ const POM_TARGET_CHUNKS = [
 
 export function applyParallaxOcclusion<T extends THREE.Material>(
   material: T,
-  heightMap: THREE.Texture,
+  heightMap: THREE.Texture | null | undefined,
+  opts?: ParallaxOcclusionOptions,
+): T;
+export function applyParallaxOcclusion<T extends THREE.Material>(
+  material: T,
+  opts: ParallaxOcclusionOptions & { heightChannel: "aoMap.a" },
+): T;
+export function applyParallaxOcclusion<T extends THREE.Material>(
+  material: T,
+  heightMapOrOpts?: THREE.Texture | null | (ParallaxOcclusionOptions & { heightChannel: "aoMap.a" }),
   opts: ParallaxOcclusionOptions = {},
 ): T {
   if (hasMaterialHook(material, "parallax-occlusion")) return material;
 
-  const scale = Math.max(opts.scale ?? 0.04, 0);
-  const minSteps = THREE.MathUtils.clamp(Math.round(opts.minSteps ?? 8), 1, 64);
-  const maxSteps = THREE.MathUtils.clamp(Math.round(opts.maxSteps ?? 32), minSteps, 64);
-  const selfShadow = opts.selfShadow ?? false;
-  const shadowStrength = THREE.MathUtils.clamp(opts.shadowStrength ?? 0.65, 0, 1);
-  const shadowSteps = THREE.MathUtils.clamp(Math.round(opts.shadowSteps ?? 12), 1, 32);
-  const invertHeight = opts.invertHeight ?? false;
+  const isTexArg =
+    heightMapOrOpts !== null &&
+    heightMapOrOpts !== undefined &&
+    (heightMapOrOpts instanceof THREE.Texture || "isTexture" in heightMapOrOpts);
+  const resolvedOpts: ParallaxOcclusionOptions =
+    heightMapOrOpts && !isTexArg ? (heightMapOrOpts as ParallaxOcclusionOptions) : opts;
+  const resolvedHeightMap = isTexArg ? (heightMapOrOpts as THREE.Texture) : null;
+  const heightChannel: ParallaxHeightChannel = resolvedOpts.heightChannel ?? "heightMap";
+  const useAoMapAlpha = heightChannel === "aoMap.a";
+
+  const aoMat = material as unknown as { aoMap?: THREE.Texture | null };
+  let uvSourceTex: THREE.Texture;
+  if (useAoMapAlpha) {
+    if (!aoMat.aoMap || aoMat.aoMap.channel !== 0) {
+      throw new Error(
+        "applyParallaxOcclusion: heightChannel 'aoMap.a' requires material.aoMap != null and material.aoMap.channel === 0",
+      );
+    }
+    aoMat.aoMap.updateMatrix();
+    uvSourceTex = aoMat.aoMap;
+  } else {
+    if (!resolvedHeightMap) {
+      throw new Error(
+        "applyParallaxOcclusion: heightMap texture is required when heightChannel is 'heightMap'",
+      );
+    }
+    resolvedHeightMap.updateMatrix();
+    uvSourceTex = resolvedHeightMap;
+  }
+
+  const scale = Math.max(resolvedOpts.scale ?? 0.04, 0);
+  const minSteps = THREE.MathUtils.clamp(Math.round(resolvedOpts.minSteps ?? 8), 1, 64);
+  const maxSteps = THREE.MathUtils.clamp(Math.round(resolvedOpts.maxSteps ?? 32), minSteps, 64);
+  const selfShadow = resolvedOpts.selfShadow ?? false;
+  const shadowStrength = THREE.MathUtils.clamp(resolvedOpts.shadowStrength ?? 0.65, 0, 1);
+  const shadowSteps = THREE.MathUtils.clamp(Math.round(resolvedOpts.shadowSteps ?? 12), 1, 32);
+  const invertHeight = resolvedOpts.invertHeight ?? false;
   const rawLight =
-    opts.lightDir instanceof THREE.Vector3
-      ? opts.lightDir.clone()
-      : new THREE.Vector3(...(opts.lightDir ?? [0.4, 0.7, 0.55]));
+    resolvedOpts.lightDir instanceof THREE.Vector3
+      ? resolvedOpts.lightDir.clone()
+      : new THREE.Vector3(...(resolvedOpts.lightDir ?? [0.4, 0.7, 0.55]));
   if (rawLight.lengthSq() > 1e-8) rawLight.normalize();
   else rawLight.set(0, 1, 0);
 
-  heightMap.updateMatrix();
+  const keyParts = [
+    "parallax-occlusion",
+    useAoMapAlpha ? "aomap-alpha" : "",
+    selfShadow ? "shadow" : "",
+  ].filter(Boolean);
+
+  const uniforms: Record<string, THREE.IUniform> = {
+    ...(useAoMapAlpha ? {} : { uPomHeightMap: { value: resolvedHeightMap } }),
+    uPomScale: { value: scale },
+    uPomMinSteps: { value: minSteps },
+    uPomMaxSteps: { value: maxSteps },
+    uPomInvert: { value: invertHeight ? 1 : 0 },
+    uPomSelfShadow: { value: selfShadow ? 1 : 0 },
+    uPomShadowStrength: { value: shadowStrength },
+    uPomShadowSteps: { value: shadowSteps },
+    uPomLightDir: { value: rawLight },
+    uPomUvTransform: { value: uvSourceTex.matrix },
+  };
 
   addMaterialHook(material, {
     id: "parallax-occlusion",
-    key: selfShadow ? "parallax-occlusion-shadow" : "parallax-occlusion",
+    key: keyParts.join("-"),
     priority: 20,
-    uniforms: {
-      uPomHeightMap: { value: heightMap },
-      uPomScale: { value: scale },
-      uPomMinSteps: { value: minSteps },
-      uPomMaxSteps: { value: maxSteps },
-      uPomInvert: { value: invertHeight ? 1 : 0 },
-      uPomSelfShadow: { value: selfShadow ? 1 : 0 },
-      uPomShadowStrength: { value: shadowStrength },
-      uPomShadowSteps: { value: shadowSteps },
-      uPomLightDir: { value: rawLight },
-      uPomUvTransform: { value: heightMap.matrix },
-    },
+    uniforms,
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -3023,7 +3209,10 @@ export function applyParallaxOcclusion<T extends THREE.Material>(
 vPomUv = (uPomUvTransform * vec3(uv, 1.0)).xy;`,
         );
 
-      let frag = shader.fragmentShader.replace("#include <common>", `#include <common>\n${POM_GLSL}`);
+      const pomGlsl = buildPomGlsl(useAoMapAlpha);
+      let frag = useAoMapAlpha
+        ? injectAfterChunk(shader.fragmentShader, "aomap_pars_fragment", pomGlsl)
+        : shader.fragmentShader.replace("#include <common>", `#include <common>\n${pomGlsl}`);
 
       const initBlock = `#ifndef FLAT_SHADED
 vec3 stagePomNormal = vNormal;
@@ -3428,6 +3617,7 @@ export interface RealismDefaultsOptions {
   weathering?: false | SurfaceWeatheringOptions;
   heightFog?: false | HeightFogOptions;
   stochasticTiling?: false | StochasticTilingOptions;
+  specularAA?: boolean | SpecularAAOptions;
   filter?: (material: THREE.Material) => boolean;
 }
 
@@ -3502,6 +3692,11 @@ export function applyRealismDefaults(
 
     if (opts.heightFog && !hasMaterialHook(mat, "height-fog")) {
       applyHeightFog(mat, opts.heightFog);
+      modified = true;
+    }
+
+    if (opts.specularAA && !hasMaterialHook(mat, "specular-aa")) {
+      applySpecularAA(mat, opts.specularAA === true ? {} : opts.specularAA);
       modified = true;
     }
 
@@ -3623,6 +3818,709 @@ export function createShaderMaterial(opts: CreateShaderMaterialOptions): StageSh
       if (disposed) return;
       disposed = true;
       material.dispose();
+    },
+  };
+}
+
+export type SpecularAAMode = "quartic" | "linear";
+
+export interface SpecularAAOptions {
+  strength?: number;
+  minRoughness?: number;
+  maxRoughness?: number;
+  mode?: SpecularAAMode;
+  varianceScale?: number;
+  maxVariance?: number;
+  stabilizeNormals?: boolean;
+}
+
+export function applySpecularAA<T extends THREE.Material>(
+  material: T,
+  opts: SpecularAAOptions = {},
+): T {
+  if (hasMaterialHook(material, "specular-aa")) return material;
+  const mode: SpecularAAMode = opts.mode === "linear" ? "linear" : "quartic";
+  const strength =
+    typeof opts.strength === "number" && Number.isFinite(opts.strength)
+      ? Math.max(0, opts.strength)
+      : 0.5;
+  const minRough = THREE.MathUtils.clamp(
+    opts.minRoughness ?? (mode === "quartic" ? 0.045 : 0.085),
+    0.001,
+    1,
+  );
+  const maxRough = THREE.MathUtils.clamp(opts.maxRoughness ?? 0.98, minRough, 1);
+  const varianceScale =
+    typeof opts.varianceScale === "number" && Number.isFinite(opts.varianceScale)
+      ? Math.max(0, opts.varianceScale)
+      : 0.068;
+  const maxVariance =
+    typeof opts.maxVariance === "number" && Number.isFinite(opts.maxVariance)
+      ? Math.max(0, opts.maxVariance)
+      : 0.016;
+  const stabilize = opts.stabilizeNormals !== false ? 1 : 0;
+
+  addMaterialHook(material, {
+    id: "specular-aa",
+    key: "specular-aa",
+    priority: 30,
+    uniforms: {
+      uSpecularAaStrength: { value: strength },
+      uSpecularAaMin: { value: minRough },
+      uSpecularAaMax: { value: maxRough },
+      uSpecularAaMode: { value: mode === "linear" ? 0 : 1 },
+      uSpecularAaVarianceScale: { value: varianceScale },
+      uSpecularAaMaxVariance: { value: maxVariance },
+      uSpecularAaStabilize: { value: stabilize },
+    },
+    onBeforeCompile(shader) {
+      let frag = shader.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>
+uniform float uSpecularAaStrength;
+uniform float uSpecularAaMin;
+uniform float uSpecularAaMax;
+uniform float uSpecularAaMode;
+uniform float uSpecularAaVarianceScale;
+uniform float uSpecularAaMaxVariance;
+uniform float uSpecularAaStabilize;`,
+      );
+      const aaStmt = `if (uSpecularAaStabilize > 0.5) {
+  vec3 stViewDir = ( isOrthographic ) ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
+  vec3 stArea = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) );
+  vec3 stGeom = dot( stArea, stArea ) > 1e-30 ? normalize( stArea ) : normal;
+  if ( dot( stGeom, stViewDir ) < 0.0 ) stGeom = -stGeom;
+  float stGeoFacing = clamp( dot( stGeom, stViewDir ), 0.0, 1.0 );
+  float stInvalid = 1.0 - smoothstep( 0.0, 0.32, abs( dot( stGeom, normal ) ) );
+  float stCorr = max( 0.0, 0.14 * stGeoFacing - dot( normal, stViewDir ) );
+  normal = normalize( mix( normal, stGeom, stInvalid ) + stViewDir * stCorr );
+}
+if (uSpecularAaMode > 0.5) {
+  vec3 aaDx = dFdx( normal );
+  vec3 aaDy = dFdy( normal );
+  float aaVar = uSpecularAaVarianceScale * ( dot( aaDx, aaDx ) + dot( aaDy, aaDy ) );
+  float aaR2 = roughnessFactor * roughnessFactor;
+  roughnessFactor = clamp(
+    sqrt( sqrt( min( 1.0, aaR2 * aaR2 + min( uSpecularAaMaxVariance, aaVar ) ) ) ),
+    uSpecularAaMin,
+    uSpecularAaMax
+  );
+} else {
+  roughnessFactor = clamp(
+    max( roughnessFactor, length( fwidth(normal) ) * uSpecularAaStrength ),
+    uSpecularAaMin,
+    uSpecularAaMax
+  );
+}`;
+      if (frag.includes("#include <lights_physical_fragment>")) {
+        frag = frag.replace(
+          "#include <lights_physical_fragment>",
+          `${aaStmt}\n#include <lights_physical_fragment>`,
+        );
+      } else {
+        frag = injectAfterChunk(frag, "normal_fragment_maps", aaStmt);
+      }
+      shader.fragmentShader = frag;
+    },
+  });
+  return material;
+}
+
+export type FoliageCutoutDither = "ign" | "bayer4";
+
+export interface FoliageCutoutOptions {
+  radius?: number;
+  maxOpen?: number;
+  feetMargin?: number;
+  depthMargin?: number;
+  dither?: FoliageCutoutDither;
+  resolution?: readonly [number, number] | THREE.Vector2;
+}
+
+export interface FoliageCutoutHandle {
+  update(
+    heroScreenUv: readonly [number, number] | THREE.Vector2,
+    heroViewDepth: number,
+    feetY: number,
+    resW?: number,
+    resH?: number,
+  ): void;
+  dispose(): void;
+}
+
+const FOLIAGE_CUTOUT_GLSL = `
+uniform vec2 uCutHeroUv;
+uniform float uCutRadius;
+uniform float uCutMaxOpen;
+uniform vec2 uCutDepthFeet;
+uniform vec2 uCutResolution;
+uniform float uCutDitherMode;
+varying float vCutWorldY;
+
+float fsCutoutIgn(vec2 px) {
+  return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+}
+
+float fsCutoutBayer4(vec2 px) {
+  ivec2 p = ivec2(floor(px)) & 3;
+  int idx = p.x + p.y * 4;
+  int m = 0;
+  if (idx == 1) m = 8; else if (idx == 2) m = 2; else if (idx == 3) m = 10;
+  else if (idx == 4) m = 12; else if (idx == 5) m = 4; else if (idx == 6) m = 14; else if (idx == 7) m = 6;
+  else if (idx == 8) m = 3; else if (idx == 9) m = 11; else if (idx == 10) m = 1; else if (idx == 11) m = 9;
+  else if (idx == 12) m = 15; else if (idx == 13) m = 7; else if (idx == 14) m = 13; else if (idx == 15) m = 5;
+  return (float(m) + 0.5) / 16.0;
+}
+`;
+
+export function applyFoliageCutout(
+  material: THREE.Material,
+  opts: FoliageCutoutOptions = {},
+): FoliageCutoutHandle {
+  const radius = Math.max(opts.radius ?? 0.14, 0.001);
+  const maxOpen = THREE.MathUtils.clamp(opts.maxOpen ?? 0.92, 0, 1);
+  const feetMargin = Number.isFinite(opts.feetMargin) ? opts.feetMargin! : 0.45;
+  const depthMargin = Number.isFinite(opts.depthMargin) ? opts.depthMargin! : 0.25;
+  const ditherMode = opts.dither === "bayer4" ? 1 : 0;
+  const initRes =
+    opts.resolution instanceof THREE.Vector2
+      ? opts.resolution.clone()
+      : new THREE.Vector2(opts.resolution?.[0] ?? 1920, opts.resolution?.[1] ?? 1080);
+
+  const heroUvUniform = { value: new THREE.Vector2(0.5, 0.5) };
+  const radiusUniform = { value: radius };
+  const maxOpenUniform = { value: 0 };
+  const depthFeetUniform = { value: new THREE.Vector2(0, -1e6) };
+  const resolutionUniform = { value: initRes };
+  const ditherUniform = { value: ditherMode };
+
+  const hookHandle = addMaterialHook(material, {
+    id: "foliage-cutout",
+    key: "foliage-cutout",
+    priority: -10,
+    uniforms: {
+      uCutHeroUv: heroUvUniform,
+      uCutRadius: radiusUniform,
+      uCutMaxOpen: maxOpenUniform,
+      uCutDepthFeet: depthFeetUniform,
+      uCutResolution: resolutionUniform,
+      uCutDitherMode: ditherUniform,
+    },
+    onBeforeCompile(shader) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying float vCutWorldY;")
+        .replace(
+          "#include <project_vertex>",
+          `#include <project_vertex>
+${WORLD_POS_EXPR("stageCutWorld")}
+vCutWorldY = stageCutWorld.y;`,
+        );
+
+      const cutoutStmt = `#if !defined(DEPTH_PACKING) && !defined(DISTANCE)
+if (uCutMaxOpen > 0.001 && uCutRadius > 0.0001 && vViewPosition.z < uCutDepthFeet.x && vCutWorldY >= uCutDepthFeet.y) {
+  vec2 safeCutRes = max(uCutResolution, vec2(1.0));
+  vec2 cutFragUv = gl_FragCoord.xy / safeCutRes;
+  float cutAspect = safeCutRes.x / safeCutRes.y;
+  float cutAway = length((cutFragUv - uCutHeroUv) * vec2(cutAspect, 1.0)) / max(uCutRadius, 1e-4);
+  if (cutAway < 1.0) {
+    float cutOpen = uCutMaxOpen * (1.0 - smoothstep(0.55, 1.0, cutAway));
+    float cutThresh = uCutDitherMode > 0.5 ? fsCutoutBayer4(gl_FragCoord.xy) : fsCutoutIgn(gl_FragCoord.xy);
+    if (cutThresh < cutOpen) discard;
+  }
+}
+#endif`;
+
+      let frag = shader.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>\n${FOLIAGE_CUTOUT_GLSL}`,
+      );
+      if (frag.includes("#include <alphatest_fragment>")) {
+        frag = frag.replace("#include <alphatest_fragment>", `${cutoutStmt}\n#include <alphatest_fragment>`);
+      } else if (frag.includes("/*fs-after:alphatest_fragment*/")) {
+        frag = frag.replace("/*fs-after:alphatest_fragment*/", `/*fs-after:alphatest_fragment*/\n${cutoutStmt}`);
+      } else if (frag.includes("#include <normal_fragment_begin>")) {
+        frag = frag.replace("#include <normal_fragment_begin>", `${cutoutStmt}\n#include <normal_fragment_begin>`);
+      }
+      shader.fragmentShader = frag;
+    },
+  });
+
+  const live = getMaterialHookUniforms(material);
+  let disposed = false;
+  return {
+    update(heroScreenUv, heroViewDepth, feetY, resW, resH) {
+      if (disposed) return;
+      const hx = heroScreenUv instanceof THREE.Vector2 ? heroScreenUv.x : heroScreenUv[0];
+      const hy = heroScreenUv instanceof THREE.Vector2 ? heroScreenUv.y : heroScreenUv[1];
+      const uHero = (live.uCutHeroUv ?? heroUvUniform).value as THREE.Vector2;
+      const uDepthFeet = (live.uCutDepthFeet ?? depthFeetUniform).value as THREE.Vector2;
+      const uRes = (live.uCutResolution ?? resolutionUniform).value as THREE.Vector2;
+      const uOpen = live.uCutMaxOpen ?? maxOpenUniform;
+      uHero.set(Number.isFinite(hx) ? hx : 0.5, Number.isFinite(hy) ? hy : 0.5);
+      const safeDepth = Number.isFinite(heroViewDepth) ? heroViewDepth - depthMargin : 0;
+      const safeFeet = Number.isFinite(feetY) ? feetY + feetMargin : 1e6;
+      uDepthFeet.set(safeDepth, safeFeet);
+      uOpen.value = Number.isFinite(heroViewDepth) && heroViewDepth > 0 ? maxOpen : 0;
+      if (typeof resW === "number" && Number.isFinite(resW) && resW > 0 && typeof resH === "number" && Number.isFinite(resH) && resH > 0) {
+        uRes.set(resW, resH);
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      hookHandle.dispose();
+    },
+  };
+}
+
+export interface SurfaceDotGridOptions {
+  cellCount?: number | readonly [number, number];
+  radius?: number;
+  color?: THREE.ColorRepresentation;
+  opacity?: number;
+  emissive?: number;
+  reveal?: number;
+  coordinateSpace?: "uv" | "worldXZ" | "worldXY";
+}
+
+export function applySurfaceDotGrid<T extends THREE.Material>(
+  material: T,
+  opts: SurfaceDotGridOptions = {},
+): T {
+  if (hasMaterialHook(material, "surface-dot-grid")) return material;
+  const cellX = Array.isArray(opts.cellCount) ? opts.cellCount[0] : (opts.cellCount ?? 24);
+  const cellY = Array.isArray(opts.cellCount) ? opts.cellCount[1] : (opts.cellCount ?? 24);
+  const safeCellX = Number.isFinite(cellX) && cellX > 0 ? cellX : 24;
+  const safeCellY = Number.isFinite(cellY) && cellY > 0 ? cellY : 24;
+  const radius = THREE.MathUtils.clamp(opts.radius ?? 0.085, 0.005, 0.48);
+  const opacity = THREE.MathUtils.clamp(opts.opacity ?? 0.85, 0, 1);
+  const emissive =
+    typeof opts.emissive === "number" && Number.isFinite(opts.emissive)
+      ? Math.max(0, opts.emissive)
+      : 0.25;
+  const reveal = THREE.MathUtils.clamp(opts.reveal ?? 1, 0, 1);
+  const spaceIdx = opts.coordinateSpace === "worldXZ" ? 1 : opts.coordinateSpace === "worldXY" ? 2 : 0;
+
+  addMaterialHook(material, {
+    id: "surface-dot-grid",
+    key: "surface-dot-grid",
+    priority: 18,
+    uniforms: {
+      uDotCellCount: { value: new THREE.Vector2(safeCellX, safeCellY) },
+      uDotRadius: { value: radius },
+      uDotColor: { value: new THREE.Color(opts.color ?? "#8eeee0") },
+      uDotOpacity: { value: opacity },
+      uDotEmissive: { value: emissive },
+      uDotReveal: { value: reveal },
+      uDotSpace: { value: spaceIdx },
+    },
+    onBeforeCompile(shader) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec2 vDotGridUv;\nvarying vec3 vDotGridWorld;",
+        )
+        .replace(
+          "#include <project_vertex>",
+          `#include <project_vertex>
+vDotGridUv = uv;
+${WORLD_POS_EXPR("stageDotWorld")}
+vDotGridWorld = stageDotWorld.xyz;`,
+        );
+
+      let frag = shader.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>
+uniform vec2 uDotCellCount;
+uniform float uDotRadius;
+uniform vec3 uDotColor;
+uniform float uDotOpacity;
+uniform float uDotEmissive;
+uniform float uDotReveal;
+uniform float uDotSpace;
+varying vec2 vDotGridUv;
+varying vec3 vDotGridWorld;
+float stageDotGridMask() {
+  vec2 coord = uDotSpace < 0.5 ? vDotGridUv : (uDotSpace < 1.5 ? vDotGridWorld.xz : vDotGridWorld.xy);
+  vec2 grid = coord * uDotCellCount;
+  vec2 pixel = max(fwidth(grid), vec2(0.0001));
+  float d = length(fract(grid) - 0.5);
+  float aa = 0.5 * max(pixel.x, pixel.y);
+  float dotMask = 1.0 - smoothstep(uDotRadius - aa, uDotRadius + aa, d);
+  float unresolved = smoothstep(0.35, 1.0, max(pixel.x, pixel.y));
+  return mix(dotMask, 3.14159265 * uDotRadius * uDotRadius, unresolved) * clamp(uDotReveal, 0.0, 1.0);
+}`,
+      );
+      frag = injectAfterChunk(
+        frag,
+        "color_fragment",
+        `float stageDotCov = stageDotGridMask();
+diffuseColor.rgb = mix(diffuseColor.rgb, uDotColor, stageDotCov * uDotOpacity);`,
+      );
+      frag = injectAfterChunk(
+        frag,
+        "emissivemap_fragment",
+        "totalEmissiveRadiance += uDotColor * (stageDotCov * uDotEmissive);",
+      );
+      shader.fragmentShader = frag;
+    },
+  });
+  return material;
+}
+
+export interface WireframeScanRevealOptions {
+  origin?: THREE.Vector3 | readonly [number, number, number];
+  maxRadius?: number;
+  solidLag?: number;
+  rimWidth?: number;
+  wireTrail?: number;
+  wobbleAmp?: number;
+  wobbleFreq?: number;
+  color?: THREE.ColorRepresentation;
+  wireOpacity?: number;
+  trailDarken?: number;
+  edgeThresholdAngle?: number;
+  useWireframe?: boolean;
+  autoDisposeOnComplete?: boolean;
+}
+
+export interface WireframeScanRevealHandle {
+  readonly cages: readonly THREE.LineSegments[];
+  readonly materials: readonly THREE.Material[];
+  readonly maxRadius: number;
+  readonly origin: THREE.Vector3;
+  update: (progress: number) => void;
+  dispose: () => void;
+}
+
+const WIRE_SCAN_VERT = `out vec3 vScanWorldPos;
+void main() {
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vScanWorldPos = worldPos.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+  gl_Position.z -= 0.00013 * gl_Position.w;
+}`;
+
+const WIRE_SCAN_FRAG = `uniform vec3 uScanOrigin;
+uniform float uScanRadius;
+uniform float uScanEnabled;
+uniform float uScanRim;
+uniform float uScanTrail;
+uniform float uScanWireOpacity;
+uniform vec3 uScanColor;
+in vec3 vScanWorldPos;
+out vec4 fragColor;
+void main() {
+  if (uScanEnabled < 0.5) discard;
+  float d = distance(vScanWorldPos, uScanOrigin);
+  float rim = exp(-pow((d - uScanRadius) / max(uScanRim, 1e-4), 2.0));
+  float trail = smoothstep(uScanRadius - uScanTrail, uScanRadius, d) * (1.0 - smoothstep(uScanRadius, uScanRadius + uScanRim * 1.5, d));
+  float a = clamp((rim * 1.60 + trail * 0.34) * uScanWireOpacity, 0.0, 1.0);
+  if (a < 0.01) discard;
+  fragColor = vec4(uScanColor * a, a);
+}`;
+
+const smooth01 = (a: number, b: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export function applyWireframeScanReveal(
+  root: THREE.Object3D,
+  opts: WireframeScanRevealOptions = {},
+): WireframeScanRevealHandle {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root, true);
+  const size = new THREE.Vector3();
+  if (!box.isEmpty()) box.getSize(size);
+  const diag = Math.max(0.5, size.length());
+
+  const origin =
+    opts.origin instanceof THREE.Vector3
+      ? opts.origin.clone()
+      : Array.isArray(opts.origin)
+        ? new THREE.Vector3(opts.origin[0], opts.origin[1], opts.origin[2])
+        : box.isEmpty()
+          ? new THREE.Vector3(-1, -0.5, -1)
+          : new THREE.Vector3(
+              box.min.x - diag * 0.12,
+              box.min.y - diag * 0.08,
+              box.min.z - diag * 0.08,
+            );
+
+  const solidLag =
+    typeof opts.solidLag === "number" && Number.isFinite(opts.solidLag)
+      ? Math.max(0, opts.solidLag)
+      : Math.max(0.15, diag * 0.18);
+  const rimWidth =
+    typeof opts.rimWidth === "number" && Number.isFinite(opts.rimWidth)
+      ? Math.max(1e-3, opts.rimWidth)
+      : Math.max(0.05, diag * 0.06);
+  const wireTrail =
+    typeof opts.wireTrail === "number" && Number.isFinite(opts.wireTrail)
+      ? Math.max(1e-3, opts.wireTrail)
+      : Math.max(0.3, diag * 0.35);
+  const wobbleAmp =
+    typeof opts.wobbleAmp === "number" && Number.isFinite(opts.wobbleAmp)
+      ? Math.max(0, opts.wobbleAmp)
+      : Math.max(0.02, diag * 0.025);
+  const wobbleFreq =
+    typeof opts.wobbleFreq === "number" && Number.isFinite(opts.wobbleFreq)
+      ? Math.max(0, opts.wobbleFreq)
+      : 6.0 / diag;
+  const baseWireOpacity = THREE.MathUtils.clamp(opts.wireOpacity ?? 1, 0, 1);
+  const trailDarken = THREE.MathUtils.clamp(opts.trailDarken ?? 0.52, 0, 1);
+  const edgeAngle = opts.edgeThresholdAngle ?? 25;
+  const useWireframe = opts.useWireframe ?? true;
+  const autoDisposeOnComplete = opts.autoDisposeOnComplete ?? true;
+
+  let maxCornerDist = diag;
+  if (!box.isEmpty()) {
+    const corner = new THREE.Vector3();
+    maxCornerDist = 0;
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        for (let iz = 0; iz < 2; iz++) {
+          corner.set(
+            ix ? box.max.x : box.min.x,
+            iy ? box.max.y : box.min.y,
+            iz ? box.max.z : box.min.z,
+          );
+          maxCornerDist = Math.max(maxCornerDist, corner.distanceTo(origin));
+        }
+      }
+    }
+  }
+  const maxRadius =
+    typeof opts.maxRadius === "number" && Number.isFinite(opts.maxRadius) && opts.maxRadius > 0
+      ? opts.maxRadius
+      : maxCornerDist + solidLag + wobbleAmp * 1.6 + 5.0 * rimWidth + diag * 0.15 + 0.5;
+
+  const sharedUniforms = {
+    uScanOrigin: { value: origin.clone() },
+    uScanRadius: { value: 0 },
+    uScanEnabled: { value: 1 },
+    uScanLag: { value: solidLag },
+    uScanRim: { value: rimWidth },
+    uScanTrail: { value: wireTrail },
+    uScanWobbleAmp: { value: wobbleAmp },
+    uScanWobbleFreq: { value: wobbleFreq },
+    uScanWireOpacity: { value: baseWireOpacity },
+    uScanColor: { value: new THREE.Color(opts.color ?? "#2effea") },
+    uScanTrailDarken: { value: trailDarken },
+  };
+
+  const hookedMaterials: THREE.Material[] = [];
+  const hookHandles: Array<{ dispose(): void }> = [];
+  const targetMeshes: THREE.Mesh[] = [];
+  const seenMats = new Set<THREE.Material>();
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || obj.userData?.isScanWireCage) return;
+    if (obj.geometry) targetMeshes.push(obj);
+    for (const mat of [obj.material].flat()) {
+      if (!mat || seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      hookedMaterials.push(mat);
+      if (!hasMaterialHook(mat, "wireframe-scan-reveal")) {
+        const handle = addMaterialHook(mat, {
+          id: "wireframe-scan-reveal",
+          key: "wireframe-scan-reveal",
+          priority: 25,
+          uniforms: sharedUniforms,
+          onBeforeCompile(shader) {
+            shader.vertexShader = shader.vertexShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vScanWorldPos;")
+              .replace(
+                "#include <project_vertex>",
+                `#include <project_vertex>
+${WORLD_POS_EXPR("stageScanWorld")}
+vScanWorldPos = stageScanWorld.xyz;`,
+              );
+
+            let frag = shader.fragmentShader.replace(
+              "#include <common>",
+              `#include <common>
+uniform vec3 uScanOrigin;
+uniform float uScanRadius;
+uniform float uScanEnabled;
+uniform float uScanLag;
+uniform float uScanRim;
+uniform float uScanWobbleAmp;
+uniform float uScanWobbleFreq;
+uniform vec3 uScanColor;
+uniform float uScanTrailDarken;
+varying vec3 vScanWorldPos;
+float stageScanWobble(vec3 p) {
+  return (sin(p.y * uScanWobbleFreq + p.x * (uScanWobbleFreq * 0.63)) * 0.68
+        + sin(p.z * (uScanWobbleFreq * 1.91) + p.y * (uScanWobbleFreq * 1.18)) * 0.32) * uScanWobbleAmp;
+}`,
+            );
+
+            frag = injectAfterChunk(
+              frag,
+              "clipping_planes_fragment",
+              `if (uScanEnabled > 0.5) {
+  float scanDist = distance(vScanWorldPos, uScanOrigin);
+  float scanFront = uScanRadius - uScanLag + stageScanWobble(vScanWorldPos);
+  if (scanDist > scanFront) discard;
+}`,
+            );
+
+            if (frag.includes("#include <opaque_fragment>")) {
+              frag = frag.replace(
+                "#include <opaque_fragment>",
+                `if (uScanEnabled > 0.5) {
+  float scanD = (distance(vScanWorldPos, uScanOrigin) - (uScanRadius - uScanLag)) / max(uScanRim, 1e-4);
+  float scanRim = exp(-2.8 * scanD * scanD);
+  float scanTrail = smoothstep(-5.0, -1.2, scanD) * (1.0 - smoothstep(-0.2, 0.5, scanD));
+  outgoingLight = mix(outgoingLight, outgoingLight * (1.0 - uScanTrailDarken) + uScanColor * 0.08, scanTrail * 0.64);
+  outgoingLight = mix(outgoingLight, uScanColor, scanRim * 0.72);
+}
+#include <opaque_fragment>`,
+              );
+            }
+            shader.fragmentShader = frag;
+          },
+        });
+        hookHandles.push(handle);
+        const shadowHandle = shadowLike(
+          mat,
+          {
+            id: "wireframe-scan-reveal-shadow",
+            key: "wireframe-scan-reveal-shadow",
+            uniforms: sharedUniforms,
+            onBeforeCompile(shader) {
+              shader.vertexShader = shader.vertexShader
+                .replace("#include <common>", "#include <common>\nvarying vec3 vScanWorldPos;")
+                .replace(
+                  "#include <project_vertex>",
+                  `#include <project_vertex>
+${WORLD_POS_EXPR("stageScanWorld")}
+vScanWorldPos = stageScanWorld.xyz;`,
+                );
+              let frag = shader.fragmentShader.replace(
+                "#include <common>",
+                `#include <common>
+uniform vec3 uScanOrigin;
+uniform float uScanRadius;
+uniform float uScanEnabled;
+uniform float uScanLag;
+uniform float uScanWobbleAmp;
+uniform float uScanWobbleFreq;
+varying vec3 vScanWorldPos;
+float stageScanWobble(vec3 p) {
+  return (sin(p.y * uScanWobbleFreq + p.x * (uScanWobbleFreq * 0.63)) * 0.68
+        + sin(p.z * (uScanWobbleFreq * 1.91) + p.y * (uScanWobbleFreq * 1.18)) * 0.32) * uScanWobbleAmp;
+}`,
+              );
+              frag = injectAfterChunk(
+                frag,
+                "clipping_planes_fragment",
+                `if (uScanEnabled > 0.5) {
+  float scanDist = distance(vScanWorldPos, uScanOrigin);
+  float scanFront = uScanRadius - uScanLag + stageScanWobble(vScanWorldPos);
+  if (scanDist > scanFront) discard;
+}`,
+              );
+              shader.fragmentShader = frag;
+            },
+          },
+          { target: root },
+        );
+        hookHandles.push(shadowHandle);
+      }
+    }
+  });
+
+  const cages: THREE.LineSegments[] = [];
+  let cageMat: THREE.ShaderMaterial | null = null;
+
+  const buildCages = () => {
+    if (!useWireframe || targetMeshes.length === 0 || cages.length > 0 || cageMat !== null) return;
+    cageMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: sharedUniforms,
+      vertexShader: WIRE_SCAN_VERT,
+      fragmentShader: WIRE_SCAN_FRAG,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    try {
+      for (const mesh of targetMeshes) {
+        const edgeGeo =
+          edgeAngle < 0
+            ? new THREE.WireframeGeometry(mesh.geometry)
+            : new THREE.EdgesGeometry(mesh.geometry, edgeAngle);
+        const line = new THREE.LineSegments(edgeGeo, cageMat);
+        line.frustumCulled = mesh.frustumCulled;
+        line.userData = { ...line.userData, isScanWireCage: true };
+        cages.push(line);
+        mesh.add(line);
+      }
+    } catch (err) {
+      cleanupCages();
+      throw err;
+    }
+  };
+
+  const cleanupCages = () => {
+    while (cages.length > 0) {
+      const line = cages.pop()!;
+      line.removeFromParent();
+      line.geometry.dispose();
+    }
+    if (cageMat) {
+      cageMat.dispose();
+      cageMat = null;
+    }
+  };
+
+  try {
+    buildCages();
+  } catch (err) {
+    while (hookHandles.length > 0) hookHandles.pop()?.dispose();
+    throw err;
+  }
+
+  let disposed = false;
+
+  const update = (progress: number) => {
+    if (disposed) return;
+    const p = THREE.MathUtils.clamp(Number.isFinite(progress) ? progress : 0, 0, 1);
+    const eased = 1 - Math.pow(1 - p, 1.35);
+    const wireAlpha = Math.min(1, p / 0.06) * (1 - smooth01(0.72, 1, p));
+    sharedUniforms.uScanRadius.value = eased * maxRadius;
+    sharedUniforms.uScanWireOpacity.value = wireAlpha * baseWireOpacity;
+    sharedUniforms.uScanEnabled.value = p < 1 ? 1 : 0;
+
+    if (p >= 1) {
+      if (autoDisposeOnComplete) cleanupCages();
+      else {
+        for (const c of cages) c.visible = false;
+      }
+    } else if (useWireframe) {
+      if (cages.length === 0) buildCages();
+      for (const c of cages) c.visible = wireAlpha * baseWireOpacity > 0.005;
+    }
+  };
+
+  update(0);
+
+  return {
+    cages,
+    materials: hookedMaterials,
+    maxRadius,
+    origin,
+    update,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cleanupCages();
+      while (hookHandles.length > 0) hookHandles.pop()?.dispose();
     },
   };
 }

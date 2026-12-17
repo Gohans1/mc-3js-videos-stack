@@ -37,6 +37,33 @@ export type TransitionDef = {
   flip?: boolean;
 };
 
+export const THROUGH_THE_EYE = {
+  id: "throughTheEye" as const,
+  title: "Through the eye",
+  tip: "The next shot is the reflection in the pupil the camera dives into",
+  category: "Mask & Iris",
+  uniforms: {
+    uSpot: [0.5, 0.5] as [number, number],
+    uSize: [0.01, 0.6] as [number, number],
+    uSlopes: [0.03, 0.6] as [number, number],
+  },
+  glsl: `
+    uniform vec2 uSpot, uSize, uSlopes;
+    vec4 transition(vec2 uv) {
+      float u = min(progress * 2.0, 1.0);
+      float leaves = smoothstep(0.5, 0.63, progress);
+      if (leaves >= 1.0) { return getToColor(uv); }
+      float v = u * u, w = v * u;
+      float dive = 3.0 * v - 2.0 * w + uSlopes.x * (w - 2.0 * v + u) + uSlopes.y * (w - v);
+      float size = pow(uSize.x / uSize.y, 1.0 - dive);
+      vec2 spot = mix(uSpot, vec2(0.5), smoothstep(0.0, 0.7, u));
+      vec2 at = (uv - spot) / size;
+      float rim = length(at * 2.0) / (1.0 + 2.4 * leaves);
+      float seen = (1.0 - smoothstep(0.5, 1.0, rim)) * smoothstep(0.08, 0.35, u);
+      return mix(getFromColor(uv), getToColor(0.5 + at), seen);
+    }`,
+} satisfies TransitionDef;
+
 export const TRANSITIONS = [
   {
     id: "dissolve",
@@ -324,6 +351,80 @@ export const TRANSITIONS = [
       vec4 src = getFromColor(uv);
       if (x < edge + fr + sh) { return vec4(src.rgb * 0.62, 1.0); }
       return src;
+    }`,
+  },
+  {
+    id: "paperBurn",
+    title: "Paper Burn & Cinder",
+    tip: "Organic broad-front combustion with scorched paper ahead, flaky dark crust behind the lip, and glowing ember ramp",
+    category: "Wipe & Split",
+    glsl: `vec4 transition(vec2 uv) {
+      if (progress <= 0.0001) { return getFromColor(uv); }
+      if (progress >= 0.9999) { return getToColor(uv); }
+      float hx = uFlip > 0.5 ? 1.0 - uv.x : uv.x;
+      float pxH = 1080.0;
+      float front = -0.22 + 1.44 * progress;
+      float halfBand = mix(0.08, 0.18, uFeather);
+      float py = uv.y - 0.5;
+      float broad = 0.055 * sin(uv.y * 7.22 + 0.7) + 0.032 * sin(uv.y * 17.28 - 1.3 + uv.x * 1.4) + 0.014 * cos(uv.y * 33.3 + 2.1);
+      float fine = 0.011 * sin(uv.y * 106.8 + uv.x * 9.0 + progress * 4.5) + 0.005 * cos(uv.y * 232.4 - uv.x * 19.0 - progress * 7.2);
+      float fieldS = hx + broad + py * 0.04;
+      float field = fieldS + fine;
+      float T = front + halfBand * 0.5;
+      float grad = 1.0 / max(uRatio, 0.5);
+      float xc = (field - T) / grad * pxH;
+      float xBpx = (fieldS - T) / grad * pxH;
+      float aa = 1.5;
+      float reveal = clamp(0.5 - xc / aa, 0.0, 1.0);
+      float shimmerEnv = exp(-abs(xc) / 18.0);
+      vec2 shimmerOff = vec2(sin(uv.y * 75.0 + progress * 14.0), cos(uv.x * 58.0 - progress * 11.0)) * shimmerEnv * 0.0016;
+      vec2 ruv = clamp(uv + shimmerOff, vec2(0.0005), vec2(0.9995));
+      vec3 baseSrgb = mix(getFromColor(ruv).rgb, getToColor(ruv).rgb, reveal);
+      vec3 col = pow(clamp(baseSrgb, vec3(0.0), vec3(1.0)), vec3(2.2));
+      float sNoise = 0.5 + 0.5 * sin(uv.y * 47.0 + uv.x * 23.0) * cos(uv.y * 89.0 - uv.x * 41.0);
+      float tw = 22.0 + 18.0 * (0.5 + 0.5 * sin(uv.y * 21.0 + 1.5));
+      float tk = clamp(1.0 - xc / (tw * (0.65 + 0.70 * sNoise)), 0.0, 1.0);
+      float scA = tk * tk * (0.70 + 0.30 * sNoise) * step(0.0, xc);
+      float edgeMask = smoothstep(0.0, 0.04, progress) * (1.0 - smoothstep(0.96, 1.0, progress));
+      col = mix(col, col * mix(vec3(0.80, 0.62, 0.42), vec3(0.20, 0.10, 0.045), tk), scA * edgeMask);
+      float kbEdgeNLine = 0.60 * (0.5 + 0.5 * sin(uv.y * 29.0 + 3.1)) + 0.40 * (1.0 - abs(sin(uv.y * 79.0 + 7.3)));
+      float zoneW = mix(22.0, 42.0, 0.5 + 0.5 * sin(uv.y * 13.0 + progress * 3.0));
+      float bedW = mix(18.0, 32.0, uFeather);
+      float farEdge = zoneW + 12.0 + bedW * (0.35 + 1.10 * kbEdgeNLine) + 6.0 * sin(uv.y * 53.0 + uv.x * 31.0);
+      float behindPx = clamp(0.5 - xc / aa, 0.0, 1.0);
+      float bed = behindPx * max(clamp(0.5 + (farEdge + min(xBpx, 0.0)) / aa, 0.0, 1.0), clamp(0.5 + (zoneW * 1.12 + 3.0 + xc) / aa, 0.0, 1.0));
+      float poreField = 0.5 + 0.25 * sin(uv.y * 130.0 + uv.x * 95.0) + 0.25 * cos(uv.y * 290.0 - uv.x * 210.0);
+      float poreAge = clamp((-xc - 1.05 * zoneW) / 40.0, 0.0, 1.0);
+      float pores = clamp(0.5 + (poreField - (-0.12 + 0.95 * poreAge)) / 0.12, 0.0, 1.0);
+      float fiber = 0.5 + 0.5 * sin(uv.y * 340.0 + uv.x * 110.0);
+      vec3 charCol = vec3(0.0085, 0.0062, 0.0048) * (0.60 + 0.80 * fiber);
+      col = mix(col, charCol, bed * pores * edgeMask);
+      float distBehind = max(-xc, 0.0);
+      float lipD = zoneW * (0.78 + 0.24 * (0.5 + 0.5 * sin(uv.y * 37.0 + 6.0)));
+      float cw = 3.0 + 3.0 * (0.5 + 0.5 * sin(uv.y * 120.0 + 1.7));
+      float crustCov = clamp(0.5 + (distBehind - lipD) / aa, 0.0, 1.0) * clamp(0.5 + (lipD + cw - distBehind) / aa, 0.0, 1.0);
+      float flake = clamp(0.5 + ((0.5 + 0.5 * sin(uv.y * 260.0 + uv.x * 190.0)) - 0.52) / (0.30 * aa), 0.0, 1.0);
+      col = mix(col, mix(vec3(0.0030, 0.0022, 0.0016), vec3(0.022, 0.016, 0.011), flake), crustCov * edgeMask);
+      float heat = clamp(0.45 + 0.45 * sin(uv.y * 19.0 - progress * 8.0), 0.0, 1.0);
+      float bead = 0.50 + 1.00 * (0.5 + 0.5 * sin(uv.y * 91.0 - progress * 6.0));
+      float wc = max(0.7, (0.9 + 2.6 * heat) * bead);
+      float core = behindPx * exp(-distBehind / wc) + (1.0 - behindPx) * exp(-max(xc, 0.0) / 0.35) * 0.35;
+      float glow = exp(-abs(xc + 0.5 * wc) / (2.0 + 2.8 * heat)) * heat;
+      float k = distBehind / max(zoneW, 1.0);
+      float lit = clamp(0.5 + ((0.5 + 0.5 * sin(uv.y * 140.0 + uv.x * 60.0)) - (0.10 + 0.40 * k * k)) / (0.45 * aa), 0.0, 1.0) * behindPx * clamp(0.5 + (lipD - distBehind) / aa, 0.0, 1.0);
+      float tau = clamp(1.0 - k * (1.05 - 0.40 * heat) + 0.20 * sin(uv.y * 43.0 + progress * 7.0), 0.0, 1.0);
+      vec3 ember = mix(vec3(0.34, 0.022, 0.003), vec3(0.86, 0.20, 0.024), smoothstep(0.05, 0.42, tau));
+      ember = mix(ember, vec3(1.02, 0.38, 0.055), smoothstep(0.42, 0.76, tau));
+      ember = mix(ember, vec3(1.10, 0.64, 0.17), smoothstep(0.86, 1.0, tau) * (0.30 + 0.70 * heat));
+      vec3 coreC = mix(vec3(1.40, 0.56, 0.09), vec3(1.85, 1.02, 0.30), heat);
+      float band = lit * (0.20 + 0.82 * tau * tau);
+      vec3 flameHdr = (coreC * core + ember * band + vec3(0.95, 0.20, 0.022) * glow * 0.60) * edgeMask;
+      col += flameHdr;
+      vec3 hdrTone = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+      float flameMix = clamp(length(flameHdr), 0.0, 1.0);
+      col = mix(col, hdrTone, flameMix);
+      vec3 srgbOut = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(0.454545));
+      return vec4(srgbOut, 1.0);
     }`,
   },
   {
@@ -936,6 +1037,7 @@ export const TRANSITIONS = [
       return vec4(shot.rgb * visible, 1.0);
     }`,
   },
+  THROUGH_THE_EYE,
   {
     id: "shutterWipe",
     title: "Rotary Shutter Wipe",

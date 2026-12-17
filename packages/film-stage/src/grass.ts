@@ -2,6 +2,8 @@ import type { Tree as EzTree } from "@dgreenheck/ez-tree";
 import { InstancedMesh2 } from "@three.ez/instanced-mesh";
 import * as THREE from "three";
 
+import { bakeToStaticTexture } from "./canvas";
+import { addMaterialHook } from "./material-hooks";
 import { mulberry32 } from "./random";
 
 export type GrassVec3 = readonly [number, number, number] | THREE.Vector3;
@@ -30,6 +32,7 @@ export interface GrassFieldOptions {
   windSpeed?: number;
   sunDir?: GrassVec3;
   sunColor?: THREE.ColorRepresentation;
+  snowPack?: number;
   center?: readonly [number, number];
   heightAt?: (x: number, z: number) => number;
   maskAt?: (x: number, z: number) => number;
@@ -44,11 +47,35 @@ export interface GrassFieldHandle {
   farMesh: THREE.InstancedMesh;
   material: THREE.MeshStandardMaterial;
   depthMaterial: THREE.MeshDepthMaterial;
-  update: (t: number) => void;
+  uniforms: {
+    uSnow: THREE.IUniform<number>;
+    uTime: THREE.IUniform<number>;
+    uWindStrength: THREE.IUniform<number>;
+  };
+  update: (t: number, snowPack?: number) => void;
   setTramplers: (tramplers: readonly (GrassVec3 | GrassTrampler)[]) => void;
   setWind: (strength: number, dirRad?: number) => void;
   setSun: (dir: GrassVec3, color?: THREE.ColorRepresentation) => void;
+  setSnowPack: (snowPack: number) => void;
   dispose: () => void;
+}
+
+export const SNOW_COVER_COLOR = 0xf2f6fa;
+const SNOW_COVER_COLOR_OBJ = new THREE.Color(SNOW_COVER_COLOR);
+
+export function syncTerrainSnowColor(
+  target: THREE.Color | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+  baseColor: THREE.ColorRepresentation,
+  snowPack: number,
+  blendWeight = 0.8,
+): THREE.Color {
+  const out = target instanceof THREE.Color ? target : target.color;
+  out.set(baseColor);
+  const k = clamp(finiteOr(snowPack, 0), 0, 1) * clamp(finiteOr(blendWeight, 0.8), 0, 1);
+  if (k > 0.002) {
+    out.lerp(SNOW_COVER_COLOR_OBJ, k);
+  }
+  return out;
 }
 
 const TAU = Math.PI * 2;
@@ -76,6 +103,115 @@ function toVec3(input: GrassVec3 | undefined, fallback: readonly [number, number
     );
   }
   return new THREE.Vector3(fallback[0], fallback[1], fallback[2]);
+}
+
+export interface FoldedGrassBladeOptions {
+  width?: number;
+  height?: number;
+  segments?: number;
+  bend?: number;
+  twist?: number;
+  slant?: number;
+  fold?: number;
+  baseColor?: THREE.ColorRepresentation;
+  tipColor?: THREE.ColorRepresentation;
+}
+
+export function createFoldedGrassBladeGeometry(
+  opts: FoldedGrassBladeOptions = {},
+): THREE.BufferGeometry {
+  const width = positiveOr(opts.width, 0.048);
+  const height = positiveOr(opts.height, 0.42);
+  const rows = Math.max(2, Math.round(positiveOr(opts.segments, 4)) + 2);
+  const bend = finiteOr(opts.bend, 0.36);
+  const twist = finiteOr(opts.twist, 0);
+  const slant = finiteOr(opts.slant, 0.06);
+  const fold = clamp(finiteOr(opts.fold, 0.41), 0, 1);
+
+  const stride = 3;
+  const vertCount = stride * rows + 1;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const colors = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices: number[] = [];
+
+  const rootCol = new THREE.Color(opts.baseColor ?? "#3a6b28");
+  const tipCol = new THREE.Color(opts.tipColor ?? "#79a848");
+  const rowCol = new THREE.Color();
+
+  let v = 0;
+  for (let row = 0; row <= rows; row++) {
+    const f = row / rows;
+    const zAlong = height * f * (slant + bend * f * 0.74);
+    const y = height * f * (1 - bend * bend * f * f * 0.33);
+    const half = width * 0.5 * (1 - Math.pow(f, 1.62)) * (0.68 + 0.38 * Math.sin(Math.PI * f));
+    const side = twist * f;
+    const sx = Math.cos(side);
+    const sz = Math.sin(side);
+    const dyDf = Math.max(0.05, 1 - 0.99 * bend * bend * f * f);
+    const dzDf = slant + 1.48 * bend * f;
+    const tLen = Math.hypot(dyDf, dzDf);
+    const ty = dyDf / tLen;
+    const tz = dzDf / tLen;
+    const wx = sx;
+    const wy = tz * sz;
+    const wz = -ty * sz;
+    const fx = -sz;
+    const fy = tz * sx;
+    const fz = -ty * sx;
+
+    rowCol
+      .copy(rootCol)
+      .lerp(tipCol, f * f * 0.9)
+      .multiplyScalar(0.19 + 0.84 * Math.sqrt(f));
+
+    const cols = row === rows ? 1 : stride;
+    for (let col = 0; col < cols; col++) {
+      const h = row === rows ? 0 : col - 1;
+      const ridge = Math.abs(h) * fold * half;
+      const q = v * 3;
+      positions[q] = wx * half * h - fx * ridge;
+      positions[q + 1] = row === 0 ? 0 : y + wy * half * h - fy * ridge;
+      positions[q + 2] = zAlong + wz * half * h - fz * ridge;
+
+      const nx = fx + wx * h * fold;
+      const ny = fy + wy * h * fold;
+      const nz = fz + wz * h * fold;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      normals[q] = nx * inv;
+      normals[q + 1] = ny * inv;
+      normals[q + 2] = nz * inv;
+
+      const tint = h === 0 ? 1.19 : 0.94 + h * 0.085;
+      colors[q] = rowCol.r * tint;
+      colors[q + 1] = rowCol.g * tint;
+      colors[q + 2] = rowCol.b * tint;
+
+      uvs[v * 2] = 0.5 + 0.5 * h;
+      uvs[v * 2 + 1] = f;
+      v++;
+    }
+
+    if (row > 0) {
+      for (let col = 0; col < stride - 1; col++) {
+        const b = stride * (row - 1) + col;
+        indices.push(b, row === rows ? v - 1 : b + stride, b + 1);
+        if (row < rows) {
+          indices.push(b + 1, b + stride, b + stride + 1);
+        }
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 function buildCurvedBladeGeometry(segments: number, width: number, height: number): THREE.BufferGeometry {
@@ -252,6 +388,7 @@ export function createGrassField(opts: GrassFieldOptions = {}): GrassFieldHandle
     uTranslucency: { value: Math.max(0, finiteOr(opts.translucency, 0.55)) },
     uSunDir: { value: toVec3(opts.sunDir, [0.45, 0.72, 0.52]).normalize() },
     uSunColor: { value: new THREE.Color(opts.sunColor ?? "#fff2d4") },
+    uSnow: { value: clamp(finiteOr(opts.snowPack, 0), 0, 1) },
   };
 
   const material = new THREE.MeshStandardMaterial({
@@ -280,14 +417,17 @@ uniform vec3 uTranslucencyColor;
 uniform float uTranslucency;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
+uniform float uSnow;
 varying float vBladeT;
 varying float vBladeHue;`,
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-vec3 grassCol = mix(uBaseColor, uTipColor, pow(max(vBladeT, 0.0), 0.85));
-grassCol *= mix(0.82, 1.18, vBladeHue);
+float snowK = clamp(uSnow, 0.0, 1.0);
+vec3 gBase = mix(uBaseColor * mix(0.82, 1.18, vBladeHue), vec3(0.60, 0.65, 0.72), snowK * 0.86);
+vec3 gTip = mix(uTipColor * mix(0.82, 1.18, vBladeHue), vec3(0.90, 0.94, 1.00), snowK);
+vec3 grassCol = mix(gBase, gTip, pow(max(vBladeT, 0.0), 0.85));
 diffuseColor.rgb *= grassCol;`,
       )
       .replace(
@@ -296,10 +436,10 @@ diffuseColor.rgb *= grassCol;`,
 vec3 gViewDir = normalize(vViewPosition);
 vec3 gSunView = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
 float backScatter = pow(max(dot(-gViewDir, gSunView), 0.0), 3.0) * vBladeT;
-totalEmissiveRadiance += uTranslucencyColor * uSunColor * backScatter * uTranslucency;`,
+totalEmissiveRadiance += uTranslucencyColor * uSunColor * backScatter * uTranslucency * (1.0 - clamp(uSnow, 0.0, 1.0) * 0.85);`,
       );
   };
-  material.customProgramCacheKey = () => "film-stage-grass-pbr-v1";
+  material.customProgramCacheKey = () => "film-stage-grass-pbr-v2";
 
   const depthMaterial = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -388,8 +528,14 @@ totalEmissiveRadiance += uTranslucencyColor * uSunColor * backScatter * uTranslu
   group.name = "grass-field";
   group.add(nearMesh, farMesh);
 
-  const update = (t: number): void => {
+  const setSnowPack = (snowPack: number): void => {
+    if (!Number.isFinite(snowPack)) return;
+    sharedUniforms.uSnow.value = clamp(snowPack, 0, 1);
+  };
+
+  const update = (t: number, snowPack?: number): void => {
     sharedUniforms.uTime.value = Number.isFinite(t) ? t : 0;
+    if (snowPack !== undefined) setSnowPack(snowPack);
   };
 
   const setTramplers = (tramplers: readonly (GrassVec3 | GrassTrampler)[]): void => {
@@ -447,10 +593,16 @@ totalEmissiveRadiance += uTranslucencyColor * uSunColor * backScatter * uTranslu
     farMesh,
     material,
     depthMaterial,
+    uniforms: {
+      uSnow: sharedUniforms.uSnow,
+      uTime: sharedUniforms.uTime,
+      uWindStrength: sharedUniforms.uWindStrength,
+    },
     update,
     setTramplers,
     setWind,
     setSun,
+    setSnowPack,
     dispose,
   };
 }
@@ -687,20 +839,11 @@ export function createTreeImpostorAtlas(
   const sphere = new THREE.Sphere();
   let radius = 3;
 
-  let ownedRenderTarget: THREE.WebGLRenderTarget | null = null;
+  let ownedBaked: { texture: THREE.Texture; dispose: () => void } | null = null;
   let ownedDataTex: THREE.DataTexture | null = null;
   let texture: THREE.Texture;
 
   if (opts.renderer) {
-    ownedRenderTarget = new THREE.WebGLRenderTarget(atlasSize, atlasSize, {
-      format: THREE.RGBAFormat,
-      type: THREE.HalfFloatType,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      generateMipmaps: false,
-    });
-    ownedRenderTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
-
     const bakeScene = new THREE.Scene();
     const amb = new THREE.AmbientLight(0xffffff, 1.1);
     const dirLight = new THREE.DirectionalLight(0xfff4df, 1.8);
@@ -712,61 +855,74 @@ export function createTreeImpostorAtlas(
     const prevQuat = tree.quaternion.clone();
     const prevScale = tree.scale.clone();
 
-    const prevTarget = opts.renderer.getRenderTarget();
-    const prevViewport = new THREE.Vector4();
-    const prevScissor = new THREE.Vector4();
-    opts.renderer.getViewport(prevViewport);
-    opts.renderer.getScissor(prevScissor);
-    const prevScissorTest = opts.renderer.getScissorTest();
     const prevClearAlpha = opts.renderer.getClearAlpha();
     const prevClearColor = new THREE.Color();
     opts.renderer.getClearColor(prevClearColor);
     const prevAutoClear = opts.renderer.autoClear;
 
     try {
-      bakeScene.add(tree);
-      tree.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(tree);
-      if (box.isEmpty()) {
-        sphere.set(new THREE.Vector3(0, 3, 0), 3);
-      } else {
-        box.getBoundingSphere(sphere);
-      }
-      radius = Math.max(sphere.radius, 0.5);
+      ownedBaked = bakeToStaticTexture(
+        opts.renderer,
+        atlasSize,
+        atlasSize,
+        (bakeRt) => {
+          bakeScene.add(tree);
+          tree.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(tree);
+          if (box.isEmpty()) {
+            sphere.set(new THREE.Vector3(0, 3, 0), 3);
+          } else {
+            box.getBoundingSphere(sphere);
+          }
+          radius = Math.max(sphere.radius, 0.5);
 
-      const cam = new THREE.OrthographicCamera(-radius, radius, radius, -radius, 0.05, radius * 6);
-      opts.renderer.autoClear = false;
-      opts.renderer.setRenderTarget(ownedRenderTarget);
-      opts.renderer.setClearColor(0x000000, 0);
-      opts.renderer.clear(true, true, true);
-
-      const cellPx = atlasSize / gridSize;
-      for (let gy = 0; gy < gridSize; gy++) {
-        for (let gx = 0; gx < gridSize; gx++) {
-          const d = hemiOctaGridToDir(
-            gridSize > 1 ? gx / (gridSize - 1) : 0.5,
-            gridSize > 1 ? gy / (gridSize - 1) : 0.5,
+          const cam = new THREE.OrthographicCamera(
+            -radius,
+            radius,
+            radius,
+            -radius,
+            0.05,
+            radius * 6,
           );
-          cam.position.copy(sphere.center).addScaledVector(d, radius * 2.5);
-          if (Math.abs(d.y) > 0.99) cam.up.set(0, 0, 1);
-          else cam.up.set(0, 1, 0);
-          cam.lookAt(sphere.center);
-          cam.updateMatrixWorld(true);
-          const vx = Math.floor(gx * cellPx);
-          const vy = Math.floor(gy * cellPx);
-          const vw = Math.floor((gx + 1) * cellPx) - vx;
-          const vh = Math.floor((gy + 1) * cellPx) - vy;
-          opts.renderer.setViewport(vx, vy, vw, vh);
-          opts.renderer.setScissor(vx, vy, vw, vh);
-          opts.renderer.setScissorTest(true);
-          opts.renderer.render(bakeScene, cam);
-        }
-      }
+          opts.renderer!.autoClear = false;
+          opts.renderer!.setRenderTarget(bakeRt);
+          opts.renderer!.setClearColor(0x000000, 0);
+          opts.renderer!.clear(true, true, true);
+
+          const cellPx = atlasSize / gridSize;
+          for (let gy = 0; gy < gridSize; gy++) {
+            for (let gx = 0; gx < gridSize; gx++) {
+              const d = hemiOctaGridToDir(
+                gridSize > 1 ? gx / (gridSize - 1) : 0.5,
+                gridSize > 1 ? gy / (gridSize - 1) : 0.5,
+              );
+              cam.position.copy(sphere.center).addScaledVector(d, radius * 2.5);
+              if (Math.abs(d.y) > 0.99) cam.up.set(0, 0, 1);
+              else cam.up.set(0, 1, 0);
+              cam.lookAt(sphere.center);
+              cam.updateMatrixWorld(true);
+              const vx = Math.floor(gx * cellPx);
+              const vy = Math.floor(gy * cellPx);
+              const vw = Math.floor((gx + 1) * cellPx) - vx;
+              const vh = Math.floor((gy + 1) * cellPx) - vy;
+              opts.renderer!.setViewport(vx, vy, vw, vh);
+              opts.renderer!.setScissor(vx, vy, vw, vh);
+              opts.renderer!.setScissorTest(true);
+              opts.renderer!.render(bakeScene, cam);
+            }
+          }
+        },
+        {
+          samples: 4,
+          format: THREE.RGBAFormat,
+          type: THREE.HalfFloatType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          generateMipmaps: false,
+          colorSpace: THREE.LinearSRGBColorSpace,
+        },
+      );
     } finally {
-      opts.renderer.setRenderTarget(prevTarget);
-      opts.renderer.setViewport(prevViewport);
-      opts.renderer.setScissor(prevScissor);
-      opts.renderer.setScissorTest(prevScissorTest);
       opts.renderer.setClearColor(prevClearColor, prevClearAlpha);
       opts.renderer.autoClear = prevAutoClear;
 
@@ -778,7 +934,7 @@ export function createTreeImpostorAtlas(
       tree.scale.copy(prevScale);
       if (prevParent) prevParent.add(tree);
     }
-    texture = ownedRenderTarget.texture;
+    texture = ownedBaked.texture;
   } else {
     tree.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(tree);
@@ -820,7 +976,7 @@ export function createTreeImpostorAtlas(
     disposed = true;
     geometry.dispose();
     material.dispose();
-    ownedRenderTarget?.dispose();
+    ownedBaked?.dispose();
     ownedDataTex?.dispose();
   };
 
@@ -1090,23 +1246,28 @@ export function createForest(opts: ForestOptions = {}): ForestHandle {
   };
 
   const attachLeafWind = (mat: THREE.MeshStandardMaterial): void => {
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = windUniforms.uTime;
-      shader.uniforms.uWindStrength = windUniforms.uWindStrength;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          "#include <common>",
-          "#include <common>\nuniform float uTime;\nuniform float uWindStrength;",
-        )
-        .replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
+    addMaterialHook(mat, {
+      id: "film-stage-forest-leaves",
+      key: "film-stage-forest-leaves-v1",
+      uniforms: {
+        uTime: windUniforms.uTime,
+        uWindStrength: windUniforms.uWindStrength,
+      },
+      onBeforeCompile(shader) {
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float uTime;\nuniform float uWindStrength;",
+          )
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
 float swayH = clamp(position.y * 0.15, 0.0, 1.5);
 transformed.x += sin(uTime * 1.7 + position.z * 0.9 + position.y * 0.4) * uWindStrength * swayH;
 transformed.z += cos(uTime * 1.4 + position.x * 0.8 + position.y * 0.3) * uWindStrength * swayH * 0.7;`,
-        );
-    };
-    mat.customProgramCacheKey = () => "film-stage-forest-leaves-v1";
+          );
+      },
+    });
   };
 
   const group = new THREE.Group();
@@ -1114,79 +1275,136 @@ transformed.z += cos(uTime * 1.4 + position.x * 0.8 + position.y * 0.3) * uWindS
 
   let ownedProtoTree: THREE.Object3D | null = opts.tree ? null : buildFallbackTreeGroup(preset);
   const initialTree: THREE.Object3D = opts.tree ?? ownedProtoTree!;
-  const ownedGeos: THREE.BufferGeometry[] = [];
-  const ownedMats: THREE.Material[] = [];
 
-  const buildLayer = (
-    protoTree: THREE.Object3D,
-  ): {
+  interface ForestLayer {
     branches: InstancedMesh2;
     leaves: InstancedMesh2;
     impostorAtlas: TreeImpostorAtlasHandle;
-  } => {
-    const { branchesMesh, leavesMesh } = extractTreeMeshes(protoTree);
-    const branchGeo = branchesMesh.geometry.clone();
-    const leafGeo = leavesMesh.geometry.clone();
-    const branchMat = upgradeToStandardMaterial(branchesMesh.material, "#59402c", false);
-    const leafMat = upgradeToStandardMaterial(leavesMesh.material, "#3b6e2e", true);
-    attachLeafWind(leafMat);
-    ownedGeos.push(branchGeo, leafGeo);
-    ownedMats.push(branchMat, leafMat);
+    geos: THREE.BufferGeometry[];
+    mats: THREE.Material[];
+  }
 
-    const impostorAtlas = createTreeImpostorAtlas(protoTree, {
-      renderer: opts.renderer ?? null,
-      gridSize: opts.impostorGridSize ?? 8,
-      atlasSize: opts.impostorAtlasSize ?? 512,
-      seed: seed + 13,
-    });
-
-    const capacity = Math.max(1, transforms.length);
-    const branches = new InstancedMesh2(branchGeo, branchMat, {
-      capacity,
-      renderer: opts.renderer ?? undefined,
-    });
-    branches.name = "forest-branches";
-    branches.castShadow = opts.castShadow ?? true;
-    branches.receiveShadow = opts.receiveShadow ?? true;
-
-    const leaves = new InstancedMesh2(leafGeo, leafMat, {
-      capacity,
-      renderer: opts.renderer ?? undefined,
-    });
-    leaves.name = "forest-leaves";
-    leaves.castShadow = opts.castShadow ?? true;
-    leaves.receiveShadow = opts.receiveShadow ?? true;
-
-    branches.addInstances(transforms.length, (obj, i) => {
-      const tr = transforms[i];
-      obj.position.set(tr.x, tr.y, tr.z);
-      obj.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.yaw);
-      obj.scale.setScalar(tr.scale);
-      obj.color = new THREE.Color(0xffffff);
-    });
-    leaves.addInstances(transforms.length, (obj, i) => {
-      const tr = transforms[i];
-      obj.position.set(tr.x, tr.y, tr.z);
-      obj.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.yaw);
-      obj.scale.setScalar(tr.scale);
-      obj.color = tr.tint;
-    });
-
-    const emptyBranchGeo = new THREE.BufferGeometry();
-    emptyBranchGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
-    ownedGeos.push(emptyBranchGeo);
-    branches.addLOD(emptyBranchGeo, branchMat, impostorDistance, 0.15);
-    leaves.addLOD(impostorAtlas.geometry, impostorAtlas.material, impostorDistance, 0.15);
-    branches.computeBVH();
-    leaves.computeBVH();
-
-    return { branches, leaves, impostorAtlas };
+  const disposeInstancedMesh2 = (
+    mesh: InstancedMesh2,
+    renderer?: THREE.WebGLRenderer | null,
+  ): void => {
+    const objects = new Set<InstancedMesh2>([mesh, ...(mesh.LODinfo?.objects ?? [])]);
+    const deletedBuffers = new Set<WebGLBuffer>();
+    for (const obj of objects) {
+      const attr = (obj.instanceIndex ?? obj.geometry?.getAttribute("instanceIndex")) as unknown as
+        | { buffer?: WebGLBuffer | null }
+        | null
+        | undefined;
+      if (obj.geometry?.getAttribute("instanceIndex")) {
+        obj.geometry.deleteAttribute("instanceIndex");
+      }
+      (obj as unknown as { instanceIndex: unknown }).instanceIndex = null;
+      const buf = attr?.buffer ?? null;
+      if (buf && !deletedBuffers.has(buf)) {
+        const activeRenderer =
+          renderer ?? (obj as unknown as { _renderer?: THREE.WebGLRenderer | null })._renderer;
+        const gl =
+          activeRenderer && typeof activeRenderer.getContext === "function"
+            ? activeRenderer.getContext()
+            : null;
+        if (
+          gl &&
+          typeof gl.deleteBuffer === "function" &&
+          (typeof gl.isContextLost !== "function" || !gl.isContextLost())
+        ) {
+          deletedBuffers.add(buf);
+          gl.deleteBuffer(buf);
+        }
+      }
+    }
+    mesh.dispose();
   };
 
-  let layer = buildLayer(initialTree);
-  group.add(layer.branches, layer.leaves);
+  const disposeLayer = (target: ForestLayer): void => {
+    disposeInstancedMesh2(target.branches, opts.renderer);
+    disposeInstancedMesh2(target.leaves, opts.renderer);
+    target.impostorAtlas.dispose();
+    for (let i = 0; i < target.geos.length; i++) target.geos[i].dispose();
+    for (let i = 0; i < target.mats.length; i++) target.mats[i].dispose();
+    target.geos.length = 0;
+    target.mats.length = 0;
+  };
 
-  let disposed = false;
+  const buildLayer = (protoTree: THREE.Object3D): ForestLayer => {
+    const geos: THREE.BufferGeometry[] = [];
+    const mats: THREE.Material[] = [];
+    let impostorAtlas: TreeImpostorAtlasHandle | null = null;
+    let branches: InstancedMesh2 | null = null;
+    let leaves: InstancedMesh2 | null = null;
+    try {
+      const { branchesMesh, leavesMesh } = extractTreeMeshes(protoTree);
+      const branchGeo = branchesMesh.geometry.clone();
+      geos.push(branchGeo);
+      const leafGeo = leavesMesh.geometry.clone();
+      geos.push(leafGeo);
+      const branchMat = upgradeToStandardMaterial(branchesMesh.material, "#59402c", false);
+      mats.push(branchMat);
+      const leafMat = upgradeToStandardMaterial(leavesMesh.material, "#3b6e2e", true);
+      mats.push(leafMat);
+      attachLeafWind(leafMat);
+
+      impostorAtlas = createTreeImpostorAtlas(protoTree, {
+        renderer: opts.renderer ?? null,
+        gridSize: opts.impostorGridSize ?? 8,
+        atlasSize: opts.impostorAtlasSize ?? 512,
+        seed: seed + 13,
+      });
+
+      const capacity = Math.max(1, transforms.length);
+      branches = new InstancedMesh2(branchGeo, branchMat, {
+        capacity,
+        renderer: opts.renderer ?? undefined,
+      });
+      branches.name = "forest-branches";
+      branches.castShadow = opts.castShadow ?? true;
+      branches.receiveShadow = opts.receiveShadow ?? true;
+
+      leaves = new InstancedMesh2(leafGeo, leafMat, {
+        capacity,
+        renderer: opts.renderer ?? undefined,
+      });
+      leaves.name = "forest-leaves";
+      leaves.castShadow = opts.castShadow ?? true;
+      leaves.receiveShadow = opts.receiveShadow ?? true;
+
+      branches.addInstances(transforms.length, (obj, i) => {
+        const tr = transforms[i];
+        obj.position.set(tr.x, tr.y, tr.z);
+        obj.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.yaw);
+        obj.scale.setScalar(tr.scale);
+        obj.color = new THREE.Color(0xffffff);
+      });
+      leaves.addInstances(transforms.length, (obj, i) => {
+        const tr = transforms[i];
+        obj.position.set(tr.x, tr.y, tr.z);
+        obj.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.yaw);
+        obj.scale.setScalar(tr.scale);
+        obj.color = tr.tint;
+      });
+
+      const emptyBranchGeo = new THREE.BufferGeometry();
+      emptyBranchGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+      geos.push(emptyBranchGeo);
+      branches.addLOD(emptyBranchGeo, branchMat, impostorDistance, 0.15);
+      leaves.addLOD(impostorAtlas.geometry, impostorAtlas.material, impostorDistance, 0.15);
+      branches.computeBVH();
+      leaves.computeBVH();
+
+      return { branches, leaves, impostorAtlas, geos, mats };
+    } catch (err) {
+      if (branches) disposeInstancedMesh2(branches, opts.renderer);
+      if (leaves) disposeInstancedMesh2(leaves, opts.renderer);
+      impostorAtlas?.dispose();
+      for (let i = 0; i < geos.length; i++) geos[i].dispose();
+      for (let i = 0; i < mats.length; i++) mats[i].dispose();
+      throw err;
+    }
+  };
 
   const disposeTreeObj = (obj: THREE.Object3D | null): void => {
     if (!obj) return;
@@ -1201,6 +1419,18 @@ transformed.z += cos(uTime * 1.4 + position.x * 0.8 + position.y * 0.3) * uWindS
       }
     });
   };
+
+  let layer: ForestLayer;
+  try {
+    layer = buildLayer(initialTree);
+  } catch (err) {
+    disposeTreeObj(ownedProtoTree);
+    ownedProtoTree = null;
+    throw err;
+  }
+  group.add(layer.branches, layer.leaves);
+
+  let disposed = false;
 
   const handle: ForestHandle = {
     group,
@@ -1222,13 +1452,7 @@ transformed.z += cos(uTime * 1.4 + position.x * 0.8 + position.y * 0.3) * uWindS
       if (disposed) return;
       disposed = true;
       group.removeFromParent();
-      layer.branches.dispose();
-      layer.leaves.dispose();
-      layer.impostorAtlas.dispose();
-      for (let i = 0; i < ownedGeos.length; i++) ownedGeos[i].dispose();
-      for (let i = 0; i < ownedMats.length; i++) ownedMats[i].dispose();
-      ownedGeos.length = 0;
-      ownedMats.length = 0;
+      disposeLayer(layer);
       disposeTreeObj(ownedProtoTree);
       ownedProtoTree = null;
     },
@@ -1243,17 +1467,15 @@ transformed.z += cos(uTime * 1.4 + position.x * 0.8 + position.y * 0.3) * uWindS
               disposeTreeObj(ezTree);
               return handle;
             }
-            const prevGeoCount = ownedGeos.length;
-            const prevMatCount = ownedMats.length;
-            const nextLayer = buildLayer(ezTree);
+            let nextLayer: ForestLayer;
+            try {
+              nextLayer = buildLayer(ezTree);
+            } catch (err) {
+              disposeTreeObj(ezTree);
+              throw err;
+            }
             group.remove(layer.branches, layer.leaves);
-            layer.branches.dispose();
-            layer.leaves.dispose();
-            layer.impostorAtlas.dispose();
-            for (let i = 0; i < prevGeoCount; i++) ownedGeos[i].dispose();
-            for (let i = 0; i < prevMatCount; i++) ownedMats[i].dispose();
-            ownedGeos.splice(0, prevGeoCount);
-            ownedMats.splice(0, prevMatCount);
+            disposeLayer(layer);
             disposeTreeObj(ownedProtoTree);
             ownedProtoTree = ezTree;
             layer = nextLayer;

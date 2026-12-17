@@ -33,12 +33,38 @@ export {
 export { fovOf, mmOf, nearestPrime, PRIME_LENSES, PRIMES };
 export { SHAKES, type ShakeName };
 const curves = new WeakMap();
+const keyValueStamp = (v) => {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "object") return String(v);
+  if (Array.isArray(v)) return v.map(keyValueStamp).join(",");
+  return JSON.stringify(v);
+};
+const keysFingerprint = (keys) => {
+  let out = `${keys.length}`;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!k) {
+      out += "|";
+      continue;
+    }
+    out += `|${k.t},${k.cut ? 1 : 0},${k.muted ? 1 : 0},${k.motion ?? ""},${keyValueStamp(k.ease)},${keyValueStamp(k.easeChannels)},${k.matchSpeed ? 1 : 0},${keyValueStamp(k.p)},${keyValueStamp(k.l)},${keyValueStamp(k.inHandle)},${keyValueStamp(k.outHandle)},${k.railU ?? ""},${k.fov ?? ""},${k.mm ?? ""},${k.fstop ?? ""},${keyValueStamp(k.focus)},${k.roll ?? ""},${k.wave ?? ""},${k.bob ?? ""},${keyValueStamp(k.handheld)},${k.dollyZoomScale ?? ""}`;
+  }
+  return out;
+};
 const segments = (keys) => {
-  if (curves.has(keys)) return curves.get(keys);
+  const fingerprint = keysFingerprint(keys);
+  const cached = curves.get(keys);
+  if (cached && cached.fingerprint === fingerprint) return cached.built;
   const out = [];
   let cur = [];
   keys.forEach((k, i) => {
     if (i && !k.cut && k.muted) return;
+    if (typeof k?.t !== "number" || !Number.isFinite(k.t)) {
+      const cue = typeof k?.cue === "string" && k.cue ? ` (cue "${k.cue}")` : "";
+      throw new Error(
+        `camera key #${i}${cue} has no finite "t": run bun run beats retime before rendering`,
+      );
+    }
     if (k.cut && cur.length) {
       out.push(cur);
       cur = [];
@@ -55,7 +81,7 @@ const segments = (keys) => {
     channels: null,
     channelsKey: "",
   }));
-  curves.set(keys, built);
+  curves.set(keys, { fingerprint, built });
   return built;
 };
 
@@ -609,6 +635,265 @@ export function applyCameraFeel({
   return { roll, handheld: strongest?.kind, shakes: resolvedShakes };
 }
 
+export type CameraPathSample =
+  | THREE.Vector3
+  | readonly [number, number, number]
+  | {
+      p: THREE.Vector3 | readonly [number, number, number];
+      l?: THREE.Vector3 | readonly [number, number, number];
+      roll?: number;
+      up?: THREE.Vector3 | readonly [number, number, number];
+    };
+
+export interface CameraFeelFromPathOptions {
+  t0?: number;
+  stepSec?: number;
+  dt?: number;
+  minVelocity?: number;
+  strideMeters?: number;
+  p?: THREE.Vector3;
+  l?: THREE.Vector3 | readonly [number, number, number];
+  roll?: number;
+  up?: THREE.Vector3 | readonly [number, number, number];
+  wave?: number;
+  bob?: number;
+  breathScale?: number;
+  breathWindowSec?: number;
+  breathLagSec?: number;
+  sprintThreshold?: number;
+  shakes?: HandheldConfig[];
+  handheld?: unknown;
+}
+
+export interface CameraFeelPathResult {
+  p: THREE.Vector3;
+  l: THREE.Vector3;
+  roll: number;
+  walked: number;
+  speed: number;
+  breath: number;
+  handheld: ShakeName | undefined;
+  shakes: HandheldConfig[];
+}
+
+const copyPathVec3 = (
+  val: THREE.Vector3 | readonly [number, number, number],
+  out: THREE.Vector3,
+): THREE.Vector3 => {
+  if (Array.isArray(val)) return out.set(val[0], val[1], val[2]);
+  return out.copy(val as THREE.Vector3);
+};
+
+const extractPathPos = (sample: CameraPathSample, out: THREE.Vector3): THREE.Vector3 => {
+  if (Array.isArray(sample) || (sample as THREE.Vector3).isVector3) {
+    return copyPathVec3(sample as THREE.Vector3 | readonly [number, number, number], out);
+  }
+  return copyPathVec3((sample as { p: THREE.Vector3 | readonly [number, number, number] }).p, out);
+};
+
+export function applyCameraFeelFromPath(
+  pathFn: (u: number) => CameraPathSample,
+  t: number,
+  opts: CameraFeelFromPathOptions = {},
+): CameraFeelPathResult {
+  const t0 = typeof opts.t0 === "number" && Number.isFinite(opts.t0) ? opts.t0 : 0;
+  const tSafe = Number.isFinite(t) ? t : t0;
+  const baseStep = Math.max(
+    1 / 240,
+    typeof opts.stepSec === "number" && Number.isFinite(opts.stepSec) ? opts.stepSec : 1 / 60,
+  );
+  const dt = Math.max(
+    1e-4,
+    typeof opts.dt === "number" && Number.isFinite(opts.dt) ? opts.dt : 1 / 60,
+  );
+  const minVelocity = Math.max(
+    0,
+    typeof opts.minVelocity === "number" && Number.isFinite(opts.minVelocity)
+      ? opts.minVelocity
+      : 0.05,
+  );
+  const strideMeters = Math.max(
+    0.05,
+    typeof opts.strideMeters === "number" && Number.isFinite(opts.strideMeters)
+      ? opts.strideMeters
+      : 1,
+  );
+
+  const prevVec = new THREE.Vector3();
+  const curVec = new THREE.Vector3();
+  const lastMoveDir = new THREE.Vector3();
+  let hasLastMoveDir = false;
+  let arcLength = 0;
+
+  if (tSafe > t0) {
+    const span = tSafe - t0;
+    const step = Math.max(baseStep, span / 20000);
+    const fullSteps = Math.floor(span / step);
+    extractPathPos(pathFn(t0), prevVec);
+    for (let i = 1; i <= fullSteps; i++) {
+      extractPathPos(pathFn(t0 + i * step), curVec);
+      const ds = curVec.distanceTo(prevVec);
+      if (ds / step >= minVelocity) {
+        arcLength += ds;
+        if (ds > 1e-8) {
+          lastMoveDir.copy(curVec).sub(prevVec).divideScalar(ds);
+          hasLastMoveDir = true;
+        }
+      }
+      prevVec.copy(curVec);
+    }
+    const rem = tSafe - (t0 + fullSteps * step);
+    if (rem > 1e-6) {
+      extractPathPos(pathFn(tSafe), curVec);
+      const ds = curVec.distanceTo(prevVec);
+      if (ds / rem >= minVelocity) {
+        arcLength += ds;
+        if (ds > 1e-8) {
+          lastMoveDir.copy(curVec).sub(prevVec).divideScalar(ds);
+          hasLastMoveDir = true;
+        }
+      }
+    }
+  }
+  const walked = arcLength / strideMeters;
+
+  const speedAt = (u: number): number => {
+    if (u <= t0) return 0;
+    const dtActual = Math.min(dt, u - t0);
+    extractPathPos(pathFn(u), curVec);
+    extractPathPos(pathFn(u - dtActual), prevVec);
+    const spd = curVec.distanceTo(prevVec) / dtActual;
+    return spd >= minVelocity ? spd : 0;
+  };
+
+  const speed = speedAt(tSafe);
+
+  const breathWin = Math.max(
+    0.1,
+    typeof opts.breathWindowSec === "number" && Number.isFinite(opts.breathWindowSec)
+      ? opts.breathWindowSec
+      : 1.5,
+  );
+  const breathLag = Math.max(
+    0,
+    Math.min(
+      breathWin,
+      typeof opts.breathLagSec === "number" && Number.isFinite(opts.breathLagSec)
+        ? opts.breathLagSec
+        : 0.2,
+    ),
+  );
+  const sprintThreshold = Math.max(
+    0.1,
+    typeof opts.sprintThreshold === "number" && Number.isFinite(opts.sprintThreshold)
+      ? opts.sprintThreshold
+      : 2.5,
+  );
+  const breathScale = Math.max(
+    0,
+    typeof opts.breathScale === "number" && Number.isFinite(opts.breathScale)
+      ? opts.breathScale
+      : 1,
+  );
+
+  let breath = 0;
+  if (breathScale > 0 && tSafe > t0 + breathLag) {
+    const winStart = Math.max(t0, tSafe - breathWin);
+    const winEnd = Math.max(t0, tSafe - breathLag);
+    const fullSpan = Math.max(0.1, breathWin - breathLag);
+    const winFill = Math.min(1, (winEnd - winStart) / fullSpan);
+    const samples = 8;
+    let sumSpeed = 0;
+    for (let i = 0; i < samples; i++) {
+      const u = winStart + ((winEnd - winStart) * (i + 0.5)) / samples;
+      sumSpeed += speedAt(u);
+    }
+    const meanPastSpeed = sumSpeed / samples;
+    breath =
+      Math.max(0, (meanPastSpeed - sprintThreshold) / sprintThreshold) * breathScale * winFill;
+  }
+
+  const rawSample = pathFn(tSafe);
+  const p = opts.p
+    ? extractPathPos(rawSample, opts.p)
+    : extractPathPos(rawSample, new THREE.Vector3());
+
+  const rawObj =
+    !Array.isArray(rawSample) && !(rawSample as THREE.Vector3).isVector3
+      ? (rawSample as {
+          l?: THREE.Vector3 | readonly [number, number, number];
+          roll?: number;
+          up?: THREE.Vector3 | readonly [number, number, number];
+        })
+      : null;
+
+  const roll =
+    typeof opts.roll === "number" && Number.isFinite(opts.roll)
+      ? opts.roll
+      : typeof rawObj?.roll === "number" && Number.isFinite(rawObj.roll)
+        ? rawObj.roll
+        : 0;
+  const rawUp = opts.up ?? rawObj?.up;
+  const up = rawUp
+    ? Array.isArray(rawUp)
+      ? ([rawUp[0], rawUp[1], rawUp[2]] as const)
+      : (rawUp as THREE.Vector3).clone()
+    : undefined;
+
+  let l: THREE.Vector3;
+  if (opts.l) {
+    l = copyPathVec3(opts.l, new THREE.Vector3());
+  } else if (rawObj?.l) {
+    l = copyPathVec3(rawObj.l, new THREE.Vector3());
+  } else {
+    extractPathPos(pathFn(tSafe + dt), curVec);
+    curVec.sub(p);
+    if (curVec.lengthSq() > 1e-10) {
+      l = p.clone().add(curVec.normalize());
+    } else if (tSafe > t0) {
+      const backDt = Math.min(dt, tSafe - t0);
+      extractPathPos(pathFn(tSafe - backDt), prevVec);
+      curVec.copy(p).sub(prevVec);
+      l =
+        curVec.lengthSq() > 1e-10
+          ? p.clone().add(curVec.normalize())
+          : hasLastMoveDir
+            ? p.clone().add(lastMoveDir)
+            : p.clone().add(new THREE.Vector3(0, 0, -1));
+    } else {
+      l = p.clone().add(new THREE.Vector3(0, 0, -1));
+    }
+  }
+  const baseWave = typeof opts.wave === "number" && Number.isFinite(opts.wave) ? opts.wave : 0;
+  const effectiveWave = baseWave + breath * 0.35;
+  const bob = typeof opts.bob === "number" && Number.isFinite(opts.bob) ? opts.bob : undefined;
+
+  const feel = applyCameraFeel({
+    p,
+    l,
+    roll,
+    t: tSafe,
+    up,
+    wave: effectiveWave,
+    bob,
+    walked,
+    speed,
+    shakes: opts.shakes,
+    handheld: opts.handheld,
+  });
+
+  return {
+    p,
+    l,
+    roll: feel.roll,
+    walked,
+    speed,
+    breath,
+    handheld: feel.handheld,
+    shakes: feel.shakes,
+  };
+}
+
 const dollyPointsKnown = (
   ks,
   i: number,
@@ -648,12 +933,14 @@ export function cameraAt(
     optics?: CameraOpticsTracks;
     fovAxis?: FovAxis;
     rail?: readonly (readonly [number, number, number])[];
+    segmentAt?: number;
     extrapolation?: "hold" | "linear";
     up?: THREE.Vector3 | readonly [number, number, number];
   },
 ) {
   const aspect = opts?.aspect ?? 16 / 9;
-  const s = segmentFor(keys, t);
+  const s = segmentFor(keys, opts?.segmentAt ?? t);
+  const extrapolation = opts?.extrapolation ?? (opts?.segmentAt !== undefined ? "linear" : "hold");
   const ks = s.ks;
   const path = pathFor(s, opts);
   const idx = spanIndex(ks, t);
@@ -665,7 +952,7 @@ export function cameraAt(
   let railU = path.railAt(idx, u);
   const last = ks.length - 1;
   const edge = t < ks[0].t ? 0 : t > ks[last].t ? last : -1;
-  if (opts?.extrapolation === "linear" && last > 0 && edge >= 0) {
+  if (extrapolation === "linear" && last > 0 && edge >= 0) {
     const step = edge === 0 ? 0 : last - 1;
     const dt = ks[step + 1].t - ks[step].t;
     if (dt > 0 && ks[step + 1].motion !== "hold") {
@@ -799,10 +1086,152 @@ export function cameraAt(
   };
 }
 
+const focusScratch = new THREE.Vector3();
+const focusPosScratch = new THREE.Vector3();
+const focusForwardScratch = new THREE.Vector3();
+const lastValidFocusByCamera = new WeakMap<THREE.Camera, number>();
+
+export interface ResolveFocusOptions {
+  camera?: THREE.Camera;
+  forward?: THREE.Vector3;
+  lookAt?: THREE.Vector3;
+  lastValidFocus?: number;
+  near?: number;
+}
+
+export interface SignedBlurRadiusOptions {
+  depth: number;
+  focus: number;
+  mm: number;
+  fStop?: number;
+  fstop?: number;
+  sensorHeight?: number;
+  pixelsHigh: number;
+  pixelRatio?: number;
+}
+
+export function signedBlurRadius(opts: SignedBlurRadiusOptions): number {
+  const depth = opts.depth;
+  const focus = opts.focus;
+  const mm = opts.mm;
+  const fStop = opts.fStop ?? opts.fstop ?? 0;
+  const sensorHeight = opts.sensorHeight ?? 20.25;
+  const pixelRatio = opts.pixelRatio ?? 1;
+  const pixelsHigh = opts.pixelsHigh * pixelRatio;
+  if (
+    !Number.isFinite(depth) ||
+    !Number.isFinite(focus) ||
+    !Number.isFinite(mm) ||
+    !Number.isFinite(fStop) ||
+    !Number.isFinite(sensorHeight) ||
+    !Number.isFinite(pixelsHigh) ||
+    mm <= 0 ||
+    fStop <= 0 ||
+    sensorHeight <= 0 ||
+    pixelsHigh <= 0
+  ) {
+    return 0;
+  }
+  const f = mm * 0.001;
+  if (focus <= f) return 0;
+  const near = Math.max(depth, 0.001);
+  const diameter = ((f * f) / (fStop * (focus - f))) * (1 - focus / near);
+  return (diameter * 0.5 * pixelsHigh) / (sensorHeight * 0.001);
+}
+
+export function eyePlaneDepth(
+  camera: THREE.Camera,
+  targets: readonly (THREE.Object3D | THREE.Vector3)[],
+  scratch = focusScratch,
+): number | null {
+  camera.updateWorldMatrix(true, false);
+  let near = Infinity;
+  for (const target of targets) {
+    if (target instanceof THREE.Vector3) {
+      scratch.copy(target);
+    } else {
+      target.getWorldPosition(scratch);
+    }
+    scratch.applyMatrix4(camera.matrixWorldInverse);
+    if (scratch.z < 0) near = Math.min(near, -scratch.z);
+  }
+  const camNear = (camera as { near?: number }).near;
+  const minNear = typeof camNear === "number" && Number.isFinite(camNear) ? camNear : 0.05;
+  return Number.isFinite(near) ? Math.max(minNear, near) : null;
+}
+
+type FocusFrameContext = {
+  camPos: THREE.Vector3;
+  camera?: THREE.Camera;
+  forward?: THREE.Vector3;
+  lastValidFocus?: number;
+  minNear: number;
+};
+
+const buildFocusContext = (
+  camOrPos: THREE.Vector3 | THREE.Camera,
+  opts?: ResolveFocusOptions,
+): FocusFrameContext => {
+  const camera = opts?.camera ?? (camOrPos instanceof THREE.Camera ? camOrPos : undefined);
+  let camPos: THREE.Vector3;
+  if (camOrPos instanceof THREE.Camera) {
+    camOrPos.updateWorldMatrix(true, false);
+    camPos = camOrPos.getWorldPosition(focusPosScratch);
+  } else {
+    camPos = camOrPos;
+    if (camera) camera.updateWorldMatrix(true, false);
+  }
+  let forward: THREE.Vector3 | undefined;
+  if (opts?.forward && opts.forward.lengthSq() > 1e-12) {
+    forward = focusForwardScratch.copy(opts.forward).normalize();
+  } else if (opts?.lookAt) {
+    focusForwardScratch.subVectors(opts.lookAt, camPos);
+    if (focusForwardScratch.lengthSq() > 1e-12) {
+      forward = focusForwardScratch.normalize();
+    }
+  }
+  const camNear = (camera as { near?: number } | undefined)?.near;
+  const minNear = Math.max(
+    0.05,
+    typeof opts?.near === "number" && Number.isFinite(opts.near)
+      ? opts.near
+      : typeof camNear === "number" && Number.isFinite(camNear)
+        ? camNear
+        : 0.05,
+  );
+  const lastValidFocus =
+    opts?.lastValidFocus !== undefined && Number.isFinite(opts.lastValidFocus) && opts.lastValidFocus > 0
+      ? Math.max(0.05, opts.lastValidFocus)
+      : camera
+        ? lastValidFocusByCamera.get(camera)
+        : undefined;
+  return { camPos, camera, forward, lastValidFocus, minNear };
+};
+
+const projectPointDepth = (
+  point: THREE.Vector3,
+  ctx: FocusFrameContext,
+): number | null => {
+  if (ctx.camera) {
+    focusScratch.copy(point).applyMatrix4(ctx.camera.matrixWorldInverse);
+    if (focusScratch.z >= 0) return null;
+    const depth = Math.max(ctx.minNear, -focusScratch.z);
+    lastValidFocusByCamera.set(ctx.camera, depth);
+    return depth;
+  }
+  if (ctx.forward) {
+    const zDepth = focusScratch.subVectors(point, ctx.camPos).dot(ctx.forward);
+    if (zDepth <= 0) return null;
+    return Math.max(ctx.minNear, zDepth);
+  }
+  return Math.max(0.05, ctx.camPos.distanceTo(point));
+};
+
 const resolveSingleFocus = (
   spec: FocusTargetSpec | undefined,
-  camPos: THREE.Vector3,
+  camOrPos: THREE.Vector3 | THREE.Camera,
   resolveTarget: (name: string) => THREE.Vector3 | null,
+  ctx: FocusFrameContext = buildFocusContext(camOrPos),
 ) => {
   if (spec == null) return null;
   if (typeof spec === "number")
@@ -811,32 +1240,41 @@ const resolveSingleFocus = (
     const basePoint = resolveTarget(spec);
     if (!basePoint) return null;
     const point = basePoint.clone();
-    return { distance: Math.max(0.05, camPos.distanceTo(point)), point, label: spec };
+    const depth = projectPointDepth(point, ctx);
+    if (depth !== null) return { distance: depth, point, label: spec };
+    return ctx.lastValidFocus !== undefined
+      ? { distance: ctx.lastValidFocus, label: spec }
+      : null;
   }
   if ("point" in spec) {
     const point = new THREE.Vector3(...spec.point);
-    return {
-      distance: Math.max(0.05, camPos.distanceTo(point)),
-      point,
-      label: spec.label ?? "Surface",
-    };
+    const label = spec.label ?? "Surface";
+    const depth = projectPointDepth(point, ctx);
+    if (depth !== null) return { distance: depth, point, label };
+    return ctx.lastValidFocus !== undefined ? { distance: ctx.lastValidFocus, label } : null;
   }
   const basePoint = resolveTarget(spec.target);
   if (!basePoint) return null;
   const point = basePoint.clone();
   if (spec.offset) point.add(new THREE.Vector3(spec.offset[0], spec.offset[1], spec.offset[2]));
-  return { distance: Math.max(0.05, camPos.distanceTo(point)), point, label: spec.target };
+  const depth = projectPointDepth(point, ctx);
+  if (depth !== null) return { distance: depth, point, label: spec.target };
+  return ctx.lastValidFocus !== undefined
+    ? { distance: ctx.lastValidFocus, label: spec.target }
+    : null;
 };
 
 export function resolveFocusDistance(
   focus: FocusValue | undefined,
-  camPos: THREE.Vector3,
+  camPos: THREE.Vector3 | THREE.Camera,
   resolveTarget: (name: string) => THREE.Vector3 | null,
   renderedAimDistance?: number,
+  opts?: ResolveFocusOptions,
 ): { distance?: number; label?: string } {
   if (focus == null) return {};
+  const ctx = buildFocusContext(camPos, opts);
   if (isSingleFocus(focus)) {
-    const res = resolveSingleFocus(focus as FocusTargetSpec, camPos, resolveTarget);
+    const res = resolveSingleFocus(focus as FocusTargetSpec, camPos, resolveTarget, ctx);
     return res ? { distance: res.distance, label: res.label } : {};
   }
   const blend = focus as Exclude<FocusValue, FocusTargetSpec>;
@@ -845,14 +1283,18 @@ export function resolveFocusDistance(
   const resolve = (spec: FocusTargetSpec | undefined) =>
     spec === null && autoDistance !== undefined
       ? { distance: Math.max(0.05, autoDistance), label: "Auto" }
-      : resolveSingleFocus(spec, camPos, resolveTarget);
+      : resolveSingleFocus(spec, camPos, resolveTarget, ctx);
   const a = resolve(blend.from);
   const b = resolve(blend.to);
   if (a && b) {
-    const distance =
-      a.point && b.point
-        ? Math.max(0.05, a.point.clone().lerp(b.point, blend.u).distanceTo(camPos))
-        : Math.max(0.05, THREE.MathUtils.lerp(a.distance, b.distance, blend.u));
+    let distance: number;
+    if (a.point && b.point) {
+      const blended = a.point.clone().lerp(b.point, blend.u);
+      const depth = projectPointDepth(blended, ctx);
+      distance = depth ?? Math.max(0.05, THREE.MathUtils.lerp(a.distance, b.distance, blend.u));
+    } else {
+      distance = Math.max(0.05, THREE.MathUtils.lerp(a.distance, b.distance, blend.u));
+    }
     return { distance, label: `${a.label}->${b.label}` };
   }
   const only = b ?? a;
@@ -975,8 +1417,16 @@ export const inView = (frustum: THREE.Frustum, b: THREE.Box3) => {
   return false;
 };
 
-export function onScreenRanges(b, keys, end, aspect) {
-  const cam = new THREE.PerspectiveCamera(60, aspect, 0.02, 100),
+export function onScreenRanges(
+  b,
+  keys,
+  end,
+  aspect,
+  opts?: { near?: number; far?: number },
+) {
+  const near = typeof opts?.near === "number" && Number.isFinite(opts.near) ? opts.near : 0.02;
+  const far = typeof opts?.far === "number" && Number.isFinite(opts.far) ? opts.far : 1000;
+  const cam = new THREE.PerspectiveCamera(60, aspect, near, far),
     frustum = new THREE.Frustum(),
     m = new THREE.Matrix4();
   const out = [];

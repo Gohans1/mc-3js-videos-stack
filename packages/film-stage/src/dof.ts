@@ -244,6 +244,71 @@ export function makeDof(
   composer.addPass(pass);
   pass.enabled = false;
 
+  let lastW = 1;
+  let lastH = 1;
+  let targetsAllocated = true;
+
+  type DofInternals = {
+    renderTarget: { setSize: (w: number, h: number) => void; dispose: () => void };
+    renderTargetMasked: { setSize: (w: number, h: number) => void; dispose: () => void };
+    renderTargetNear: { setSize: (w: number, h: number) => void; dispose: () => void };
+    renderTargetFar: { setSize: (w: number, h: number) => void; dispose: () => void };
+    renderTargetCoC: { setSize: (w: number, h: number) => void; dispose: () => void };
+    renderTargetCoCBlurred: { setSize: (w: number, h: number) => void; dispose: () => void };
+    blurPass: {
+      renderTargetA?: { setSize: (w: number, h: number) => void; dispose: () => void };
+      renderTargetB?: { setSize: (w: number, h: number) => void; dispose: () => void };
+      setSize: (w: number, h: number) => void;
+    };
+    bokehNearBasePass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
+    bokehNearFillPass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
+    bokehFarBasePass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
+    bokehFarFillPass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
+  };
+  const internals = effect as unknown as DofInternals;
+  const baseSetSize = effect.setSize.bind(effect);
+
+  const releaseTargets = () => {
+    if (!targetsAllocated) return;
+    targetsAllocated = false;
+    const rts = [
+      internals.renderTarget,
+      internals.renderTargetMasked,
+      internals.renderTargetNear,
+      internals.renderTargetFar,
+      internals.renderTargetCoC,
+      internals.renderTargetCoCBlurred,
+      internals.blurPass?.renderTargetA,
+      internals.blurPass?.renderTargetB,
+    ];
+    for (const rt of rts) {
+      if (!rt) continue;
+      rt.setSize(1, 1);
+      rt.dispose();
+    }
+  };
+
+  const initialRes = effect.resolution;
+  if (initialRes.baseWidth > 1 || initialRes.baseHeight > 1) {
+    lastW = Math.max(1, Math.floor(initialRes.baseWidth));
+    lastH = Math.max(1, Math.floor(initialRes.baseHeight));
+  }
+  releaseTargets();
+
+  effect.setSize = (width: number, height: number) => {
+    lastW = Math.max(1, Math.floor(width));
+    lastH = Math.max(1, Math.floor(height));
+    if (pass.enabled) {
+      baseSetSize(lastW, lastH);
+      targetsAllocated = true;
+    } else {
+      internals.bokehNearBasePass?.fullscreenMaterial?.setSize?.(lastW, lastH);
+      internals.bokehNearFillPass?.fullscreenMaterial?.setSize?.(lastW, lastH);
+      internals.bokehFarBasePass?.fullscreenMaterial?.setSize?.(lastW, lastH);
+      internals.bokehFarFillPass?.fullscreenMaterial?.setSize?.(lastW, lastH);
+    }
+  };
+
   let lastCamera: Camera | null = camera;
   let lastNear = (camera as { near?: number }).near;
   let lastFar = (camera as { far?: number }).far;
@@ -252,6 +317,7 @@ export function makeDof(
     if (!(fstop > 0) || !Number.isFinite(fstop)) {
       effect.bokehScale = 0;
       pass.enabled = false;
+      releaseTargets();
       return false;
     }
     const p = dofParams({ mm, fstop, focus: focusDistance, widthPx, heightPx });
@@ -269,11 +335,22 @@ export function makeDof(
     effect.cocMaterial.focusDistance = p.focusDistance;
     effect.cocMaterial.focusRange = p.focusRange;
     effect.bokehScale = p.bokehScale;
-    pass.enabled = p.bokehScale > 1e-4;
-    return pass.enabled;
+    const enabled = p.bokehScale > 1e-4;
+    pass.enabled = enabled;
+    if (enabled) {
+      if (!targetsAllocated) {
+        baseSetSize(lastW, lastH);
+        targetsAllocated = true;
+      }
+    } else {
+      releaseTargets();
+    }
+    return enabled;
   };
 
   const dispose = () => {
+    releaseTargets();
+    effect.setSize = baseSetSize;
     effect.dispose();
     pass.dispose();
   };

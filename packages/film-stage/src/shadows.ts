@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { CSM, type CSMMode } from "three/addons/csm/CSM.js";
 
+import {
+  reapplyShareSkyLightShaderPatchIfActive,
+  shareSkyLight,
+  unshareSkyLight,
+} from "./lights";
 import type { Vec3 } from "./lights-meta";
+import { addMaterialHook, type MaterialHookHandle } from "./material-hooks";
 
 export type ShadowVec3Like = Vec3 | THREE.Vector3;
 
@@ -131,6 +137,7 @@ function readVec3(out: THREE.Vector3, v: ShadowVec3Like): THREE.Vector3 {
 const ORIGINAL_LIGHTS_FRAGMENT_BEGIN = THREE.ShaderChunk.lights_fragment_begin;
 const ORIGINAL_LIGHTS_PARS_BEGIN = THREE.ShaderChunk.lights_pars_begin;
 let activeCsmCount = 0;
+let csmHookSeq = 0;
 
 const ORIGINAL_SHADOWMAP_PARS_FRAGMENT = THREE.ShaderChunk.shadowmap_pars_fragment;
 
@@ -151,14 +158,8 @@ let activeStablePcf: StablePCFConfig | null = null;
 let activePcss: PCSSConfig | null = null;
 
 const GLSL_SHADOW_PCG_HELPERS = `
-uint fsShadowPcg1d( uint v ) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ( ( state >> ( ( state >> 28u ) + 4u ) ) ^ state ) * 277803737u;
-  return ( word >> 22u ) ^ word;
-}
-float fsShadowHash( vec2 p ) {
-  uvec2 q = uvec2( ivec2( floor( p ) ) );
-  return float( fsShadowPcg1d( q.x + fsShadowPcg1d( q.y ) ) >> 8u ) * ( 1.0 / 16777216.0 );
+float fsShadowIgn( vec2 p ) {
+  return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) );
 }
 vec2 fsShadowVogelDisk( int sampleIndex, int samplesCount, float phi ) {
   const float goldenAngle = 2.399963229728653;
@@ -186,7 +187,7 @@ float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowInte
   if ( frustumTest ) {
     vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
     vec2 radius = shadowRadius * ${rScale} * texelSize;
-    float phi = fsShadowHash( gl_FragCoord.xy ) * 6.283185307179586;
+    float phi = fsShadowIgn( gl_FragCoord.xy ) * 6.283185307179586;
     float sum = 0.0;
     for ( int i = 0; i < ${n}; i ++ ) {
       vec2 offset = fsShadowVogelDisk( i, ${n}, phi ) * radius;
@@ -219,7 +220,7 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
   bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
   if ( frustumTest ) {
     float receiverDepth = shadowCoord.z;
-    float phi = fsShadowHash( gl_FragCoord.xy ) * 6.283185307179586;
+    float phi = fsShadowIgn( gl_FragCoord.xy ) * 6.283185307179586;
     float radiusMul = max( shadowRadius, 0.25 );
     float lightWidth = ${lightSize} * radiusMul;
     float searchRadius = clamp( lightWidth, ${minPenumbra}, ${maxPenumbra} );
@@ -491,6 +492,39 @@ function fitDirectionalBounds(
   cam.updateProjectionMatrix();
 }
 
+function disposeRenderTarget(target: THREE.RenderTarget): void {
+  if (target.depthTexture) {
+    target.depthTexture.dispose();
+    target.depthTexture = null;
+  }
+  target.dispose();
+}
+
+function disposeShadowRenderTargets(
+  shadow: THREE.LightShadow,
+  keepSize?: { width: number; height: number },
+): void {
+  const shadowWithPass = shadow as THREE.LightShadow & {
+    mapPass?: THREE.RenderTarget | null;
+  };
+  const map = shadow.map;
+  if (map && (!keepSize || map.width !== keepSize.width || map.height !== keepSize.height)) {
+    disposeRenderTarget(map);
+    shadow.map = null;
+  }
+  const mapPass = shadowWithPass.mapPass;
+  if (
+    mapPass &&
+    (!keepSize ||
+      !shadow.map ||
+      mapPass.width !== keepSize.width ||
+      mapPass.height !== keepSize.height)
+  ) {
+    disposeRenderTarget(mapPass);
+    shadowWithPass.mapPass = null;
+  }
+}
+
 export function configureShadowLight<T extends ShadowCastingLight>(
   light: T,
   opts: ShadowLightConfig = {},
@@ -500,15 +534,18 @@ export function configureShadowLight<T extends ShadowCastingLight>(
 
   light.castShadow = opts.castShadow ?? true;
   const defaultMap = isDir ? 2048 : 1024;
+  let targetW: number;
+  let targetH: number;
   if (Array.isArray(opts.mapSize)) {
-    light.shadow.mapSize.set(
-      Math.max(64, Math.round(opts.mapSize[0])),
-      Math.max(64, Math.round(opts.mapSize[1])),
-    );
+    targetW = Math.max(64, Math.round(finiteOr(opts.mapSize[0], defaultMap)));
+    targetH = Math.max(64, Math.round(finiteOr(opts.mapSize[1], defaultMap)));
   } else {
     const mapSize = Math.max(64, Math.round(finiteOr(opts.mapSize as number | undefined, defaultMap)));
-    light.shadow.mapSize.set(mapSize, mapSize);
+    targetW = mapSize;
+    targetH = mapSize;
   }
+  disposeShadowRenderTargets(light.shadow, { width: targetW, height: targetH });
+  light.shadow.mapSize.set(targetW, targetH);
 
   const padding = Math.max(0, finiteOr(opts.padding, 0.5));
   if (isDir) {
@@ -530,11 +567,20 @@ export function configureShadowLight<T extends ShadowCastingLight>(
     }
 
     const cam = dirLight.shadow.camera;
-    const width = Math.max(1, cam.right - cam.left);
+    const width = Math.max(0.5, cam.right - cam.left);
     const depthRange = Math.max(1, cam.far - cam.near);
     const texel = width / Math.max(64, dirLight.shadow.mapSize.x);
-    dirLight.shadow.bias = finiteOr(opts.bias, -clamp(0.025 / depthRange, 0.00008, 0.0012));
-    dirLight.shadow.normalBias = finiteOr(opts.normalBias, clamp(1.25 * texel, 0.008, 0.08));
+    const macro = width <= 4;
+    dirLight.shadow.bias = finiteOr(
+      opts.bias,
+      macro
+        ? -clamp((width < 2 ? 0.0002 : 0.0005) / depthRange, 0.000005, 0.00005)
+        : -clamp(0.025 / depthRange, 0.00008, 0.0012),
+    );
+    dirLight.shadow.normalBias = finiteOr(
+      opts.normalBias,
+      clamp(1.25 * texel, macro ? 0.0002 : 0.001, 0.08),
+    );
     if (opts.snap) {
       snapShadowCamera(dirLight);
     }
@@ -553,7 +599,7 @@ export function configureShadowLight<T extends ShadowCastingLight>(
     }
     cam.updateProjectionMatrix();
     light.shadow.bias = finiteOr(opts.bias, isSpot ? -0.0003 : -0.0005);
-    light.shadow.normalBias = finiteOr(opts.normalBias, 0.02);
+    light.shadow.normalBias = finiteOr(opts.normalBias, 0.004);
   }
 
   light.shadow.radius = Math.max(0, finiteOr(opts.radius, 2.5));
@@ -590,7 +636,10 @@ export function createCascadedSun(
   const maxFar = Math.max(5, finiteOr(opts.maxFar, 120));
   const shadowMapSize = clamp(Math.round(finiteOr(opts.shadowMapSize, 2048)), 256, 4096);
   const shadowBias = finiteOr(opts.shadowBias, -0.00025);
-  const baseNormalBias = Math.max(0, finiteOr(opts.normalBias, 0.025));
+  const explicitNormalBias =
+    opts.normalBias !== undefined && Number.isFinite(opts.normalBias)
+      ? Math.max(0, opts.normalBias)
+      : null;
   const shadowRadius = Math.max(0, finiteOr(opts.shadowRadius, 2));
   const intensity = Math.max(0, finiteOr(opts.intensity, 3));
   const lightNear = Math.max(0.05, finiteOr(opts.lightNear, 0.5));
@@ -640,31 +689,47 @@ export function createCascadedSun(
       const worldW = Math.max(1, cam.right - cam.left);
       const texel = worldW / shadowMapSize;
       light.shadow.bias = shadowBias;
-      light.shadow.normalBias = Math.max(baseNormalBias, clamp(1.35 * texel, 0.01, 0.14));
+      const cascadeBias = clamp(1.25 * texel, 0.0015, 0.12);
+      light.shadow.normalBias =
+        explicitNormalBias !== null ? Math.max(explicitNormalBias, cascadeBias) : cascadeBias;
       light.target.updateMatrixWorld();
+      light.updateMatrixWorld();
     }
   };
   applyCascadeTuning();
 
+  const csmHookId = `cascaded-sun-${++csmHookSeq}`;
   const configuredMaterials = new Set<THREE.Material>();
-  const savedOnBeforeCompile = new Map<
+  const csmMaterialEntries = new Map<
     THREE.Material,
-    { prev: THREE.Material["onBeforeCompile"]; installed: THREE.Material["onBeforeCompile"] }
+    {
+      hookHandle: MaterialHookHandle;
+      hadOwnCompile: boolean;
+      hadOwnKey: boolean;
+    }
   >();
   let disposed = false;
 
   const setupMaterial = (material: THREE.Material) => {
     if (disposed || configuredMaterials.has(material)) return;
-    const prev = material.onBeforeCompile;
+    const hadOwnCompile = Object.prototype.hasOwnProperty.call(material, "onBeforeCompile");
+    const hadOwnKey = Object.prototype.hasOwnProperty.call(material, "customProgramCacheKey");
+    const prevCompile = material.onBeforeCompile;
     csm.setupMaterial(material);
     const csmHook = material.onBeforeCompile;
-    if (typeof prev === "function" && prev !== THREE.Material.prototype.onBeforeCompile) {
-      material.onBeforeCompile = function (shader, renderer) {
-        prev.call(this, shader, renderer);
-        csmHook.call(this, shader, renderer);
-      };
+    if (hadOwnCompile) {
+      material.onBeforeCompile = prevCompile;
+    } else {
+      delete (material as { onBeforeCompile?: unknown }).onBeforeCompile;
     }
-    savedOnBeforeCompile.set(material, { prev, installed: material.onBeforeCompile });
+    const hookHandle = addMaterialHook(material, {
+      id: csmHookId,
+      key: `csm:${cascades}:${csm.fade ? 1 : 0}`,
+      onBeforeCompile(shader, renderer) {
+        if (!disposed) csmHook.call(material, shader, renderer);
+      },
+    });
+    csmMaterialEntries.set(material, { hookHandle, hadOwnCompile, hadOwnKey });
     configuredMaterials.add(material);
     material.needsUpdate = true;
   };
@@ -745,30 +810,50 @@ export function createCascadedSun(
     disposed = true;
     csm.remove();
     for (const light of csm.lights) {
-      light.shadow.map?.dispose();
+      disposeShadowRenderTargets(light.shadow);
       light.dispose();
     }
-    const toRestore: [THREE.Material, THREE.Material["onBeforeCompile"]][] = [];
-    for (const [mat, entry] of savedOnBeforeCompile) {
-      if (mat.onBeforeCompile === entry.installed && typeof entry.prev === "function") {
-        toRestore.push([mat, entry.prev]);
-      }
+    const savedCurrent = new Map<
+      THREE.Material,
+      { compile: THREE.Material["onBeforeCompile"]; hasOwn: boolean }
+    >();
+    for (const mat of csmMaterialEntries.keys()) {
+      savedCurrent.set(mat, {
+        compile: mat.onBeforeCompile,
+        hasOwn: Object.prototype.hasOwnProperty.call(mat, "onBeforeCompile"),
+      });
     }
     csm.dispose();
-    for (const [mat, prev] of toRestore) {
-      if (prev !== THREE.Material.prototype.onBeforeCompile) {
-        mat.onBeforeCompile = prev;
+    for (const [mat, snap] of savedCurrent) {
+      if (snap.hasOwn) {
+        mat.onBeforeCompile = snap.compile;
       }
     }
-    for (const mat of savedOnBeforeCompile.keys()) {
+    for (const [mat, entry] of csmMaterialEntries) {
+      entry.hookHandle.detach();
+      if (
+        !entry.hadOwnCompile &&
+        mat.onBeforeCompile === THREE.Material.prototype.onBeforeCompile &&
+        Object.prototype.hasOwnProperty.call(mat, "onBeforeCompile")
+      ) {
+        delete (mat as { onBeforeCompile?: unknown }).onBeforeCompile;
+      }
+      if (
+        !entry.hadOwnKey &&
+        mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey &&
+        Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey")
+      ) {
+        delete (mat as { customProgramCacheKey?: unknown }).customProgramCacheKey;
+      }
       mat.needsUpdate = true;
     }
-    savedOnBeforeCompile.clear();
+    csmMaterialEntries.clear();
     configuredMaterials.clear();
     activeCsmCount = Math.max(0, activeCsmCount - 1);
     if (activeCsmCount === 0) {
       THREE.ShaderChunk.lights_fragment_begin = ORIGINAL_LIGHTS_FRAGMENT_BEGIN;
       THREE.ShaderChunk.lights_pars_begin = ORIGINAL_LIGHTS_PARS_BEGIN;
+      reapplyShareSkyLightShaderPatchIfActive();
     }
   };
 
@@ -785,5 +870,284 @@ export function createCascadedSun(
     updateFrustums,
     update,
     dispose,
+  };
+}
+
+export interface ShadowCastHierarchyOptions {
+  minCastRadius?: number;
+  minRadius?: number;
+  excludeFromGIBake?: boolean;
+  receiveShadowOnSmall?: boolean;
+  forceEnableLarge?: boolean;
+}
+
+export interface ShadowCastHierarchyResult {
+  total: number;
+  casters: number;
+  excluded: number;
+}
+
+const _hColX = new THREE.Vector3();
+const _hColY = new THREE.Vector3();
+const _hColZ = new THREE.Vector3();
+const _hInstMat = new THREE.Matrix4();
+const _hCombMat = new THREE.Matrix4();
+
+function maxMatrixScale(m: THREE.Matrix4): number {
+  const e = m.elements;
+  _hColX.set(e[0]!, e[1]!, e[2]!);
+  _hColY.set(e[4]!, e[5]!, e[6]!);
+  _hColZ.set(e[8]!, e[9]!, e[10]!);
+  return Math.max(_hColX.length(), _hColY.length(), _hColZ.length());
+}
+
+export function applyShadowCastHierarchy(
+  root: THREE.Object3D,
+  opts: ShadowCastHierarchyOptions = {},
+): ShadowCastHierarchyResult {
+  const minRadius = Math.max(
+    0,
+    finiteOr(opts.minCastRadius ?? opts.minRadius, 0.08),
+  );
+  const excludeFromGIBake = opts.excludeFromGIBake !== false;
+  const forceEnableLarge = opts.forceEnableLarge !== false;
+  root.updateWorldMatrix(true, true);
+
+  let total = 0;
+  let casters = 0;
+  let excluded = 0;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    total++;
+    const geo = obj.geometry;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const baseRadius = geo.boundingSphere ? geo.boundingSphere.radius : 0;
+
+    let worldScale = maxMatrixScale(obj.matrixWorld);
+    if (obj instanceof THREE.InstancedMesh && obj.count > 0) {
+      let maxInstScale = 0;
+      const sampleCap = Math.min(obj.count, 32);
+      for (let i = 0; i < sampleCap; i++) {
+        obj.getMatrixAt(i, _hInstMat);
+        _hCombMat.multiplyMatrices(obj.matrixWorld, _hInstMat);
+        maxInstScale = Math.max(maxInstScale, maxMatrixScale(_hCombMat));
+      }
+      if (maxInstScale > 0) worldScale = maxInstScale;
+    }
+
+    const radius = baseRadius * worldScale;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const skipAutoEnable =
+      obj.userData?.keepOutOfDepthPasses === true ||
+      obj.userData?.skipDepthPass === true ||
+      obj.userData?.noShadowCast === true ||
+      (mats.length > 0 &&
+        mats.every(
+          (m) =>
+            m instanceof THREE.Material &&
+            (m.transparent || (m instanceof THREE.MeshPhysicalMaterial && m.transmission > 0)),
+        ));
+    if (radius < minRadius) {
+      obj.castShadow = false;
+      if (excludeFromGIBake) {
+        obj.userData.excludeFromGIBake = true;
+      }
+      if (opts.receiveShadowOnSmall !== undefined) {
+        obj.receiveShadow = opts.receiveShadowOnSmall;
+      }
+      excluded++;
+    } else if (skipAutoEnable) {
+      if (obj.userData?.noShadowCast === true) obj.castShadow = false;
+      if (obj.castShadow) casters++;
+      else excluded++;
+    } else {
+      if (forceEnableLarge) {
+        obj.castShadow = true;
+      }
+      if (excludeFromGIBake && obj.userData.excludeFromGIBake === true) {
+        delete obj.userData.excludeFromGIBake;
+      }
+      if (obj.castShadow) casters++;
+      else excluded++;
+    }
+  });
+
+  return { total, casters, excluded };
+}
+
+export interface SplitShadowRigOptions {
+  scene?: THREE.Scene;
+  direction?: ShadowVec3Like;
+  sunDir?: ShadowVec3Like;
+  color?: THREE.ColorRepresentation;
+  intensity?: number;
+  staticBounds?: THREE.Box3 | THREE.Object3D;
+  staticExtent?: number;
+  staticMapSize?: number;
+  dynamicExtent?: number;
+  dynamicMapSize?: number;
+  dynamicTarget?: ShadowVec3Like;
+  staticBias?: number;
+  staticNormalBias?: number;
+  dynamicBias?: number;
+  dynamicNormalBias?: number;
+  radius?: number;
+  distance?: number;
+  snap?: boolean;
+  shareSkyLight?: boolean;
+}
+
+export interface SplitShadowRigHandle {
+  staticLight: THREE.DirectionalLight;
+  dynamicLight: THREE.DirectionalLight;
+  staticHandle: ShadowLightHandle<THREE.DirectionalLight>;
+  dynamicHandle: ShadowLightHandle<THREE.DirectionalLight>;
+  refreshStatic(): void;
+  trackDynamicTarget(target: ShadowVec3Like | THREE.Object3D, extent?: number): void;
+  setSunDirection(sunDir: ShadowVec3Like): void;
+  dispose(): void;
+}
+
+export function createSplitShadowRig(opts: SplitShadowRigOptions = {}): SplitShadowRigHandle {
+  const color = opts.color ?? 0xfff4e4;
+  const intensity = Math.max(0, finiteOr(opts.intensity, 3));
+  const dist = Math.max(2, finiteOr(opts.distance, 30));
+  const useShare = opts.shareSkyLight !== false;
+  if (useShare) shareSkyLight();
+
+  const sunFrom = new THREE.Vector3(0.45, 0.85, 0.4).normalize();
+  if (opts.sunDir) {
+    readVec3(sunFrom, opts.sunDir);
+    if (sunFrom.lengthSq() > 1e-8) sunFrom.normalize();
+    else sunFrom.set(0.45, 0.85, 0.4).normalize();
+  } else if (opts.direction) {
+    readVec3(sunFrom, opts.direction).negate();
+    if (sunFrom.lengthSq() > 1e-8) sunFrom.normalize();
+    else sunFrom.set(0.45, 0.85, 0.4).normalize();
+  }
+
+  const dynamicLight = new THREE.DirectionalLight(color, intensity);
+  dynamicLight.name = "split-shadow-dynamic";
+  const staticLight = new THREE.DirectionalLight(color, intensity);
+  staticLight.name = "split-shadow-static";
+
+  const dynCenter = new THREE.Vector3();
+  if (opts.dynamicTarget) readVec3(dynCenter, opts.dynamicTarget);
+  dynamicLight.target.position.copy(dynCenter);
+  dynamicLight.position.copy(dynCenter).addScaledVector(sunFrom, dist);
+  dynamicLight.updateMatrixWorld();
+  dynamicLight.target.updateMatrixWorld();
+
+  staticLight.target.position.set(0, 0, 0);
+  staticLight.position.copy(sunFrom).multiplyScalar(dist);
+  staticLight.updateMatrixWorld();
+  staticLight.target.updateMatrixWorld();
+
+  const dynamicExtent = Math.max(0.5, finiteOr(opts.dynamicExtent, 4.5));
+  const staticExtent = Math.max(dynamicExtent, finiteOr(opts.staticExtent, 24));
+  const dynamicDepthHalf = Math.min(dist - 0.5, Math.max(dynamicExtent * 2, 12));
+  const dynamicNear = Math.max(0.5, dist - dynamicDepthHalf);
+  const dynamicFar = Math.max(dynamicNear + 1, 2 * dist - dynamicNear);
+  const dynamicHandle = configureShadowLight(dynamicLight, {
+    castShadow: true,
+    autoUpdate: true,
+    extent: dynamicExtent,
+    near: dynamicNear,
+    far: dynamicFar,
+    mapSize: opts.dynamicMapSize ?? 2048,
+    bias: opts.dynamicBias,
+    normalBias: opts.dynamicNormalBias,
+    radius: opts.radius ?? 2.0,
+    snap: opts.snap ?? true,
+  });
+  const staticDepthHalf = Math.min(dist - 0.5, Math.max(staticExtent * 2, 24));
+  const staticNear = Math.max(0.5, dist - staticDepthHalf);
+  const staticFar = Math.max(staticNear + 1, 2 * dist - staticNear);
+  const staticHandle = configureShadowLight(staticLight, {
+    castShadow: true,
+    staticShadow: true,
+    bounds: opts.staticBounds,
+    ...(opts.staticBounds ? {} : { extent: staticExtent, near: staticNear, far: staticFar }),
+    mapSize: opts.staticMapSize ?? 2048,
+    bias: opts.staticBias,
+    normalBias: opts.staticNormalBias,
+    radius: opts.radius ?? 2.0,
+    snap: opts.snap ?? true,
+  });
+
+  if (opts.scene) {
+    opts.scene.add(dynamicLight, dynamicLight.target, staticLight, staticLight.target);
+  }
+
+  let disposed = false;
+
+  const trackDynamicTarget = (target: ShadowVec3Like | THREE.Object3D, extent?: number) => {
+    if (disposed) return;
+    if (target instanceof THREE.Object3D) {
+      target.updateWorldMatrix(true, false);
+      target.getWorldPosition(_tmpTarget);
+    } else {
+      readVec3(_tmpTarget, target);
+    }
+    _tmpForward.subVectors(dynamicLight.position, dynamicLight.target.position);
+    const curDist = _tmpForward.length() > 1e-5 ? _tmpForward.length() : dist;
+    if (_tmpForward.lengthSq() > 1e-10) _tmpForward.normalize();
+    else _tmpForward.copy(sunFrom);
+
+    dynamicLight.target.position.copy(_tmpTarget);
+    dynamicLight.position.copy(_tmpTarget).addScaledVector(_tmpForward, curDist);
+    if (extent !== undefined && Number.isFinite(extent) && extent >= 0.5) {
+      const cam = dynamicLight.shadow.camera;
+      cam.left = -extent;
+      cam.right = extent;
+      cam.bottom = -extent;
+      cam.top = extent;
+      cam.updateProjectionMatrix();
+    }
+    if (opts.snap !== false) {
+      snapShadowCamera(dynamicLight, _tmpTarget);
+    } else {
+      dynamicLight.updateMatrixWorld();
+      dynamicLight.target.updateMatrixWorld();
+    }
+  };
+
+  const setSunDirection = (dir: ShadowVec3Like) => {
+    if (disposed) return;
+    readVec3(sunFrom, dir);
+    if (sunFrom.lengthSq() > 1e-8) sunFrom.normalize();
+    else return;
+    for (const l of [dynamicLight, staticLight]) {
+      const d = Math.max(2, l.position.distanceTo(l.target.position));
+      l.position.copy(l.target.position).addScaledVector(sunFrom, d);
+      l.updateMatrixWorld();
+    }
+    staticHandle.refresh();
+  };
+
+  return {
+    staticLight,
+    dynamicLight,
+    staticHandle,
+    dynamicHandle,
+    refreshStatic() {
+      if (!disposed) staticHandle.refresh();
+    },
+    trackDynamicTarget,
+    setSunDirection,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (useShare) unshareSkyLight();
+      dynamicLight.removeFromParent();
+      dynamicLight.target.removeFromParent();
+      staticLight.removeFromParent();
+      staticLight.target.removeFromParent();
+      disposeShadowRenderTargets(dynamicLight.shadow);
+      disposeShadowRenderTargets(staticLight.shadow);
+      dynamicLight.dispose();
+      staticLight.dispose();
+    },
   };
 }

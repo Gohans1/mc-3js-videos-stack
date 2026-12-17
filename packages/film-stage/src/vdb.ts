@@ -101,6 +101,7 @@ export interface VdbVolumeHandle {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const DISPOSED_SENTINEL = Symbol("vdb-disposed");
 const finiteOr = (v: number | undefined, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
 const positiveOr = (v: number | undefined, fallback: number): number =>
@@ -513,19 +514,70 @@ const EMISSION_GRID_CANDIDATES = ["temperature", "flames", "flame", "heat", "emi
     }
   };
 
+  let resolveDisposed!: () => void;
+  const disposedPromise = new Promise<typeof DISPOSED_SENTINEL>((resolve) => {
+    resolveDisposed = () => resolve(DISPOSED_SENTINEL);
+  });
+  const inFlightFrames = new Map<number, Promise<void>>();
+
+  const raceDisposed = <T>(promise: Promise<T>): Promise<T | typeof DISPOSED_SENTINEL> => {
+    if (disposed) {
+      promise.catch(() => {});
+      return Promise.resolve(DISPOSED_SENTINEL);
+    }
+    const guarded: Promise<T | typeof DISPOSED_SENTINEL> = promise.then(
+      (value): T => value,
+      (err): typeof DISPOSED_SENTINEL => {
+        if (disposed) return DISPOSED_SENTINEL;
+        throw err;
+      },
+    );
+    return Promise.race([guarded, disposedPromise]);
+  };
+
+  const loadSequenceFrame = (
+    seq: RawVdbSequence,
+    frameIdx: number,
+    trimAfter: boolean,
+  ): Promise<void> => {
+    if (disposed || frameIdx < 0 || frameIdx >= seq.frameCount || seq.cache.has(frameIdx)) {
+      return Promise.resolve();
+    }
+    const existing = inFlightFrames.get(frameIdx);
+    if (existing) return existing;
+
+    let settled = false;
+    let task!: Promise<void>;
+    task = (async () => {
+      try {
+        const fetchedRes = await raceDisposed(seq.fetched(frameIdx));
+        if (disposed || fetchedRes === DISPOSED_SENTINEL) return;
+        const inFlight = seq.pending.get(frameIdx);
+        const decoded = await raceDisposed(
+          inFlight ?? seq.decode(frameIdx, seq.options, seq.manifest.valueRange ?? {}),
+        );
+        if (disposed || decoded === DISPOSED_SENTINEL) return;
+        seq.cache.set(frameIdx, decoded);
+        if (trimAfter) seq.trim?.();
+      } finally {
+        settled = true;
+        if (inFlightFrames.get(frameIdx) === task) {
+          inFlightFrames.delete(frameIdx);
+        }
+      }
+    })();
+    if (!settled && !disposed) {
+      inFlightFrames.set(frameIdx, task);
+    }
+    return task;
+  };
+
   const ensureSequenceFrame = async (seq: RawVdbSequence, frameIdx: number): Promise<void> => {
     if (disposed || frameIdx < 0 || frameIdx >= seq.frameCount) return;
     seq.wanted = frameIdx;
     if (!seq.cache.has(frameIdx)) {
-      await seq.fetched(frameIdx);
+      await loadSequenceFrame(seq, frameIdx, true);
       if (disposed) return;
-      const inFlight = seq.pending.get(frameIdx);
-      const decoded = inFlight
-        ? await inFlight
-        : await seq.decode(frameIdx, seq.options, seq.manifest.valueRange ?? {});
-      if (disposed) return;
-      seq.cache.set(frameIdx, decoded);
-      seq.trim?.();
     }
     seq.show(frameIdx);
     syncSequenceRanges();
@@ -596,6 +648,8 @@ const EMISSION_GRID_CANDIDATES = ["temperature", "flames", "flame", "heat", "emi
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    resolveDisposed();
+    inFlightFrames.clear();
     mesh.removeFromParent();
     geometry.dispose();
     material.dispose();
@@ -631,9 +685,14 @@ const EMISSION_GRID_CANDIDATES = ["temperature", "flames", "flame", "heat", "emi
 
   let readyPromise: Promise<VdbVolumeHandle>;
   if (isArrayBufferLike(urlOrBuffer)) {
-    const loader = configureLoader(new VDBLoader());
-    const parsed = loader.parse(toArrayBuffer(urlOrBuffer)) as VdbGridInfo[];
-    applyGrids(parsed);
+    try {
+      const loader = configureLoader(new VDBLoader());
+      const parsed = loader.parse(toArrayBuffer(urlOrBuffer)) as VdbGridInfo[];
+      applyGrids(parsed);
+    } catch (err) {
+      dispose();
+      throw err;
+    }
     readyPromise = Promise.resolve(handle);
   } else if (isSequenceSource(urlOrBuffer)) {
     const seqLoader = configureLoader(new VDBSequenceLoader());
@@ -653,47 +712,66 @@ const EMISSION_GRID_CANDIDATES = ["temperature", "flames", "flame", "heat", "emi
             ...urlOrBuffer,
             frames: [...urlOrBuffer.frames],
           };
-    readyPromise = (seqLoader.loadAsync(seqInput) as Promise<RawVdbSequence>).then(async (seq) => {
-      if (disposed) {
-        seq.dispose();
-        return handle;
-      }
-      sequence = seq;
-      applyGrids(seq.grids);
-      const shouldPreload =
-        opts.preloadAll === true || (opts.preloadAll !== false && seq.frameCount <= targetCache);
-      const safeLookahead = Math.max(0, Math.min(shouldPreload ? seq.frameCount - 1 : 8, seq.frameCount - 1));
-      seq.loader.lookahead = safeLookahead;
-      if (shouldPreload && seq.frameCount > 1) {
-        seq.loader.cacheSize = Math.max(seq.loader.cacheSize, seq.frameCount);
-        for (let i = 0; i < seq.frameCount; i++) {
-          if (disposed) return handle;
-          if (!seq.cache.has(i)) {
-            await seq.fetched(i);
-            if (disposed) return handle;
-            const inFlight = seq.pending.get(i);
-            const decoded = inFlight
-              ? await inFlight
-              : await seq.decode(i, seq.options, seq.manifest.valueRange ?? {});
-            if (disposed) return handle;
-            seq.cache.set(i, decoded);
-          }
+    const rawSeqLoad = seqLoader.loadAsync(seqInput) as Promise<RawVdbSequence>;
+    rawSeqLoad.then(
+      (seq) => {
+        if (disposed && sequence !== seq) seq.dispose();
+      },
+      () => {},
+    );
+    readyPromise = raceDisposed(rawSeqLoad)
+      .then(async (seq) => {
+        if (disposed || seq === DISPOSED_SENTINEL) {
+          if (seq !== DISPOSED_SENTINEL && sequence !== seq) seq.dispose();
+          return handle;
         }
-        seq.show(0);
-        syncSequenceRanges();
-      }
-      return handle;
-    });
+        sequence = seq;
+        applyGrids(seq.grids);
+        const shouldPreload =
+          opts.preloadAll === true || (opts.preloadAll !== false && seq.frameCount <= targetCache);
+        const safeLookahead = Math.max(0, Math.min(shouldPreload ? seq.frameCount - 1 : 8, seq.frameCount - 1));
+        seq.loader.lookahead = safeLookahead;
+        if (shouldPreload && seq.frameCount > 1) {
+          seq.loader.cacheSize = Math.max(seq.loader.cacheSize, seq.frameCount);
+          for (let i = 0; i < seq.frameCount; i++) {
+            if (disposed) return handle;
+            if (!seq.cache.has(i)) {
+              await loadSequenceFrame(seq, i, false);
+              if (disposed) return handle;
+            }
+          }
+          seq.show(0);
+          syncSequenceRanges();
+        }
+        return handle;
+      })
+      .catch((err) => {
+        dispose();
+        throw err;
+      });
   } else {
     const loader = configureLoader(new VDBLoader());
-    readyPromise = (loader.loadAsync(urlOrBuffer) as Promise<VdbGridInfo[]>).then((parsed) => {
-      if (disposed) {
-        for (let i = 0; i < parsed.length; i++) parsed[i].texture?.dispose();
+    const rawLoad = loader.loadAsync(urlOrBuffer) as Promise<VdbGridInfo[]>;
+    rawLoad.then(
+      (parsed) => {
+        if (disposed && !loaded) {
+          for (let i = 0; i < parsed.length; i++) parsed[i].texture?.dispose();
+        }
+      },
+      () => {},
+    );
+    readyPromise = raceDisposed(rawLoad)
+      .then((parsed) => {
+        if (disposed || parsed === DISPOSED_SENTINEL) {
+          return handle;
+        }
+        applyGrids(parsed);
         return handle;
-      }
-      applyGrids(parsed);
-      return handle;
-    });
+      })
+      .catch((err) => {
+        dispose();
+        throw err;
+      });
   }
 
   return handle;

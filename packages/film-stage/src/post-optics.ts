@@ -1,8 +1,9 @@
 import {
   BlendFunction,
+  CopyMaterial,
   Effect,
   EffectAttribute,
-  GaussianBlurPass,
+  GaussianBlurMaterial,
   Pass,
 } from "postprocessing";
 import * as THREE from "three";
@@ -29,6 +30,12 @@ import {
   type SkinSSSConfig,
   type VolumetricFogConfig,
 } from "./post-meta";
+
+type GaussianBlurMatLike = GaussianBlurMaterial & {
+  direction: THREE.Vector2;
+  inputBuffer: THREE.Texture | null;
+  setSize: (width: number, height: number) => void;
+};
 
 const clampNum = (v: number | undefined, lo: number, hi: number, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
@@ -414,11 +421,12 @@ export class PhysicalHalationEffect extends Effect {
   private extractMaterial: THREE.ShaderMaterial | null = null;
   private extractMesh: THREE.Mesh | null = null;
   private extractTarget: THREE.WebGLRenderTarget | null = null;
-  private tightTarget: THREE.WebGLRenderTarget | null = null;
+  private tightScratch: THREE.WebGLRenderTarget | null = null;
+  private wideScratch: THREE.WebGLRenderTarget | null = null;
   private wideTarget: THREE.WebGLRenderTarget | null = null;
-  private tightBlur: GaussianBlurPass | null = null;
-  private wideBlur: GaussianBlurPass | null = null;
-  private initArgs: [THREE.WebGLRenderer, boolean, THREE.TextureDataType] | null = null;
+  private tightBlurMat: GaussianBlurMatLike | null = null;
+  private wideBlurMat: GaussianBlurMatLike | null = null;
+  private frameBufferType: THREE.TextureDataType = THREE.HalfFloatType;
   private size: [number, number] = [1, 1];
   private thresholdVal: number;
   private smoothingVal: number;
@@ -450,7 +458,9 @@ export class PhysicalHalationEffect extends Effect {
   }
 
   set intensity(v: number) {
-    this.uniforms.get("uHalationIntensity")!.value = clampNum(v, 0, 4, this.intensity);
+    const next = clampNum(v, 0, 4, this.intensity);
+    this.uniforms.get("uHalationIntensity")!.value = next;
+    if (next <= 0) this.releaseTargets();
   }
 
   get threshold(): number {
@@ -479,36 +489,71 @@ export class PhysicalHalationEffect extends Effect {
     );
   }
 
+  releaseTargets(): void {
+    this.extractTarget?.dispose();
+    this.tightScratch?.dispose();
+    this.wideScratch?.dispose();
+    this.wideTarget?.dispose();
+    this.extractTarget = null;
+    this.tightScratch = null;
+    this.wideScratch = null;
+    this.wideTarget = null;
+    this.uniforms.get("uHalationTight")!.value = null;
+    this.uniforms.get("uHalationWide")!.value = null;
+    if (this.extractMaterial) this.extractMaterial.uniforms.uInput.value = null;
+    if (this.tightBlurMat) this.tightBlurMat.inputBuffer = null;
+    if (this.wideBlurMat) this.wideBlurMat.inputBuffer = null;
+  }
+
   private ensureResources(): void {
+    if (!this.extractMaterial) {
+      this.extractMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+          uInput: { value: null },
+          uThreshold: { value: this.thresholdVal },
+          uSmoothing: { value: this.smoothingVal },
+        },
+        vertexShader: FULLSCREEN_VERT_GLSL1,
+        fragmentShader: HALATION_EXTRACT_FRAG,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      this.extractMesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMaterial);
+      this.extractMesh.frustumCulled = false;
+      this.extractScene = new THREE.Scene();
+      this.extractScene.add(this.extractMesh);
+      this.extractCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+      const tightKernel = this.spreadVal < 0.75 ? 11 : 15;
+      const wideKernel = this.spreadVal > 1.25 ? 43 : 35;
+      this.tightBlurMat = new GaussianBlurMaterial({
+        kernelSize: tightKernel,
+      }) as GaussianBlurMatLike;
+      this.wideBlurMat = new GaussianBlurMaterial({
+        kernelSize: wideKernel,
+      }) as GaussianBlurMatLike;
+      if (this.frameBufferType !== THREE.UnsignedByteType) {
+        this.tightBlurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+        this.wideBlurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+      }
+    }
+
     if (this.extractTarget) return;
     const w = Math.max(1, Math.floor(this.size[0] * 0.5));
     const h = Math.max(1, Math.floor(this.size[1] * 0.5));
     const qw = Math.max(1, Math.floor(this.size[0] * 0.25));
     const qh = Math.max(1, Math.floor(this.size[1] * 0.25));
 
-    this.extractMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uInput: { value: null },
-        uThreshold: { value: this.thresholdVal },
-        uSmoothing: { value: this.smoothingVal },
-      },
-      vertexShader: FULLSCREEN_VERT_GLSL1,
-      fragmentShader: HALATION_EXTRACT_FRAG,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.extractMesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMaterial);
-    this.extractMesh.frustumCulled = false;
-    this.extractScene = new THREE.Scene();
-    this.extractScene.add(this.extractMesh);
-    this.extractCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
     this.extractTarget = new THREE.WebGLRenderTarget(w, h, {
       depthBuffer: false,
       type: THREE.HalfFloatType,
     });
-    this.tightTarget = new THREE.WebGLRenderTarget(w, h, {
+    this.tightScratch = new THREE.WebGLRenderTarget(w, h, {
+      depthBuffer: false,
+      type: THREE.HalfFloatType,
+    });
+    this.wideScratch = new THREE.WebGLRenderTarget(qw, qh, {
       depthBuffer: false,
       type: THREE.HalfFloatType,
     });
@@ -516,29 +561,28 @@ export class PhysicalHalationEffect extends Effect {
       depthBuffer: false,
       type: THREE.HalfFloatType,
     });
-    const tightKernel = this.spreadVal < 0.75 ? 11 : 15;
-    const wideKernel = this.spreadVal > 1.25 ? 43 : 35;
-    this.tightBlur = new GaussianBlurPass({ kernelSize: tightKernel, resolutionScale: 0.5 });
-    this.wideBlur = new GaussianBlurPass({ kernelSize: wideKernel, resolutionScale: 0.25 });
-
-    if (this.initArgs) {
-      this.tightBlur.initialize(...this.initArgs);
-      this.wideBlur.initialize(...this.initArgs);
-    }
-    this.tightBlur.setSize(this.size[0], this.size[1]);
-    this.wideBlur.setSize(this.size[0], this.size[1]);
-    this.uniforms.get("uHalationTight")!.value = this.tightTarget.texture;
+    this.tightBlurMat!.setSize(w, h);
+    this.wideBlurMat!.setSize(qw, qh);
+    this.uniforms.get("uHalationTight")!.value = this.extractTarget.texture;
     this.uniforms.get("uHalationWide")!.value = this.wideTarget.texture;
   }
 
   override initialize(
-    renderer: THREE.WebGLRenderer,
-    alpha: boolean,
+    _renderer: THREE.WebGLRenderer,
+    _alpha: boolean,
     frameBufferType: THREE.TextureDataType,
   ): void {
-    this.initArgs = [renderer, alpha, frameBufferType];
-    this.tightBlur?.initialize(renderer, alpha, frameBufferType);
-    this.wideBlur?.initialize(renderer, alpha, frameBufferType);
+    this.frameBufferType = frameBufferType;
+    if (frameBufferType !== THREE.UnsignedByteType) {
+      if (this.tightBlurMat) {
+        this.tightBlurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+        this.tightBlurMat.needsUpdate = true;
+      }
+      if (this.wideBlurMat) {
+        this.wideBlurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+        this.wideBlurMat.needsUpdate = true;
+      }
+    }
   }
 
   override setSize(width: number, height: number): void {
@@ -547,38 +591,65 @@ export class PhysicalHalationEffect extends Effect {
     const h = Math.max(1, Math.floor(this.size[1] * 0.5));
     const qw = Math.max(1, Math.floor(this.size[0] * 0.25));
     const qh = Math.max(1, Math.floor(this.size[1] * 0.25));
-    this.extractTarget?.setSize(w, h);
-    this.tightTarget?.setSize(w, h);
+    this.tightBlurMat?.setSize(w, h);
+    this.wideBlurMat?.setSize(qw, qh);
+    if (!this.extractTarget) return;
+    this.extractTarget.setSize(w, h);
+    this.tightScratch?.setSize(w, h);
+    this.wideScratch?.setSize(qw, qh);
     this.wideTarget?.setSize(qw, qh);
-    this.tightBlur?.setSize(this.size[0], this.size[1]);
-    this.wideBlur?.setSize(this.size[0], this.size[1]);
   }
 
   override update(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    if (this.intensity <= 0) return;
+    if (this.intensity <= 0) {
+      if (this.extractTarget) this.releaseTargets();
+      return;
+    }
     this.ensureResources();
     const prevTarget = renderer.getRenderTarget();
+    const mesh = this.extractMesh!;
+    const scene = this.extractScene!;
+    const cam = this.extractCamera!;
+
     this.extractMaterial!.uniforms.uInput.value = inputBuffer.texture;
+    mesh.material = this.extractMaterial!;
     renderer.setRenderTarget(this.extractTarget);
-    renderer.render(this.extractScene!, this.extractCamera!);
-    this.tightBlur!.render(renderer, this.extractTarget!, this.tightTarget!);
-    this.wideBlur!.render(renderer, this.tightTarget!, this.wideTarget!);
+    renderer.render(scene, cam);
+
+    const tightMat = this.tightBlurMat!;
+    mesh.material = tightMat;
+    tightMat.direction.set(1, 0);
+    tightMat.inputBuffer = this.extractTarget!.texture;
+    renderer.setRenderTarget(this.tightScratch);
+    renderer.render(scene, cam);
+    tightMat.direction.set(0, 1);
+    tightMat.inputBuffer = this.tightScratch!.texture;
+    renderer.setRenderTarget(this.extractTarget);
+    renderer.render(scene, cam);
+
+    const wideMat = this.wideBlurMat!;
+    mesh.material = wideMat;
+    wideMat.direction.set(1, 0);
+    wideMat.inputBuffer = this.extractTarget!.texture;
+    renderer.setRenderTarget(this.wideScratch);
+    renderer.render(scene, cam);
+    wideMat.direction.set(0, 1);
+    wideMat.inputBuffer = this.wideScratch!.texture;
+    renderer.setRenderTarget(this.wideTarget);
+    renderer.render(scene, cam);
+
+    mesh.material = this.extractMaterial!;
     renderer.setRenderTarget(prevTarget);
   }
 
   override dispose(): void {
-    this.tightBlur?.dispose();
-    this.wideBlur?.dispose();
-    this.extractTarget?.dispose();
-    this.tightTarget?.dispose();
-    this.wideTarget?.dispose();
+    this.releaseTargets();
+    this.tightBlurMat?.dispose();
+    this.wideBlurMat?.dispose();
     this.extractMaterial?.dispose();
     this.extractMesh?.geometry.dispose();
-    this.tightBlur = null;
-    this.wideBlur = null;
-    this.extractTarget = null;
-    this.tightTarget = null;
-    this.wideTarget = null;
+    this.tightBlurMat = null;
+    this.wideBlurMat = null;
     this.extractMaterial = null;
     this.extractMesh = null;
     this.extractScene = null;
@@ -620,6 +691,25 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   }
 
   vec3 origin = csViewPos(uv, rawDepth);
+  vec3 rawN = cross(dFdx(origin), dFdy(origin));
+  float nLen = length(rawN);
+  if (nLen < 1e-8) {
+    outputColor = inputColor;
+    return;
+  }
+  vec3 viewN = rawN / nLen;
+  if (dot(viewN, -origin) < 0.0) viewN = -viewN;
+  float nDotL = dot(viewN, uCsSunDirView);
+  float facingAtten = smoothstep(0.05, 0.25, nDotL);
+  if (facingAtten <= 0.001) {
+    outputColor = inputColor;
+    return;
+  }
+  float viewDist = max(abs(origin.z), 0.1);
+  vec3 rayOrigin = origin + viewN * (0.002 * viewDist);
+  float scaledBias = uCsBias * max(1.0, viewDist * 0.15);
+  float scaledThickness = uCsThickness * max(1.0, viewDist * 0.1);
+
   float steps = clamp(uCsSteps, 4.0, 16.0);
   float stepLen = uCsMaxDistance / steps;
   float qFrame = mod(floor(uCsTime * 24.0), 65536.0);
@@ -629,7 +719,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   for (int i = 0; i < 16; i++) {
     if (float(i) >= steps) break;
     float dist = (float(i) + 0.35 + jitter * 0.65) * stepLen;
-    vec3 rayPos = origin + uCsSunDirView * dist;
+    vec3 rayPos = rayOrigin + uCsSunDirView * dist;
     vec4 clip = uCsProjection * vec4(rayPos, 1.0);
     if (abs(clip.w) < 1e-6) break;
     vec3 ndc = clip.xyz / clip.w;
@@ -640,16 +730,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     if (sampleDepth >= 0.9999 || sampleDepth <= 0.0001) continue;
     float sceneZ = getViewZ(sampleDepth);
     float diff = sceneZ - rayPos.z;
-    if (diff > uCsBias && diff < uCsThickness) {
+    if (diff > scaledBias && diff < scaledThickness) {
       float edgeDist = min(min(sUv.x, 1.0 - sUv.x), min(sUv.y, 1.0 - sUv.y));
       float edgeAtten = smoothstep(0.0, max(uCsEdgeFade, 0.001), edgeDist);
       float distAtten = 1.0 - (dist / max(uCsMaxDistance, 0.001));
-      float thickAtten = 1.0 - smoothstep(uCsThickness * 0.55, uCsThickness, diff);
+      float thickAtten = 1.0 - smoothstep(scaledThickness * 0.55, scaledThickness, diff);
       occl = max(occl, edgeAtten * distAtten * thickAtten);
     }
   }
 
-  float shadow = 1.0 - clamp(occl * uCsIntensity, 0.0, 0.92);
+  float shadow = 1.0 - clamp(occl * uCsIntensity * facingAtten, 0.0, 0.92);
   outputColor = vec4(max(inputColor.rgb, vec3(0.0)) * shadow, inputColor.a);
 }
 `;
@@ -742,8 +832,10 @@ export class ContactShadowEffect extends Effect {
     }
     if ((dir as THREE.Light).isLight) {
       const light = dir as THREE.DirectionalLight;
+      light.updateWorldMatrix(true, false);
       light.getWorldPosition(this.tmpVec);
       if (light.target) {
+        light.target.updateWorldMatrix(true, false);
         light.target.getWorldPosition(this.tmpTarget);
         this.tmpVec.sub(this.tmpTarget);
       }
@@ -897,8 +989,8 @@ export class LensFlareEffect extends Effect {
   private extractMesh: THREE.Mesh | null = null;
   private extractTarget: THREE.WebGLRenderTarget | null = null;
   private blurTarget: THREE.WebGLRenderTarget | null = null;
-  private blurPass: GaussianBlurPass | null = null;
-  private initArgs: [THREE.WebGLRenderer, boolean, THREE.TextureDataType] | null = null;
+  private blurMat: GaussianBlurMatLike | null = null;
+  private frameBufferType: THREE.TextureDataType = THREE.HalfFloatType;
   private size: [number, number] = [1, 1];
   private thresholdVal: number;
 
@@ -938,7 +1030,9 @@ export class LensFlareEffect extends Effect {
   }
 
   set intensity(v: number) {
-    this.uniforms.get("uFlareIntensity")!.value = clampNum(v, 0, 4, this.intensity);
+    const next = clampNum(v, 0, 4, this.intensity);
+    this.uniforms.get("uFlareIntensity")!.value = next;
+    if (next <= 0) this.releaseTargets();
   }
 
   get threshold(): number {
@@ -955,28 +1049,45 @@ export class LensFlareEffect extends Effect {
     this.uniforms.get("uHasLensDirt")!.value = texture ? 1 : 0;
   }
 
+  releaseTargets(): void {
+    this.extractTarget?.dispose();
+    this.blurTarget?.dispose();
+    this.extractTarget = null;
+    this.blurTarget = null;
+    this.uniforms.get("uFlareBuffer")!.value = null;
+    if (this.extractMaterial) this.extractMaterial.uniforms.uInput.value = null;
+    if (this.blurMat) this.blurMat.inputBuffer = null;
+  }
+
   private ensureResources(): void {
+    if (!this.extractMaterial) {
+      this.extractMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+          uInput: { value: null },
+          uThreshold: { value: this.thresholdVal },
+        },
+        vertexShader: FULLSCREEN_VERT_GLSL1,
+        fragmentShader: LENS_FLARE_EXTRACT_FRAG,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMaterial);
+      mesh.frustumCulled = false;
+      this.extractMesh = mesh;
+      this.extractScene = new THREE.Scene();
+      this.extractScene.add(mesh);
+      this.extractCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+      this.blurMat = new GaussianBlurMaterial({ kernelSize: 15 }) as GaussianBlurMatLike;
+      if (this.frameBufferType !== THREE.UnsignedByteType) {
+        this.blurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+      }
+    }
+
     if (this.extractTarget) return;
     const qw = Math.max(1, Math.floor(this.size[0] * 0.25));
     const qh = Math.max(1, Math.floor(this.size[1] * 0.25));
-    this.extractMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uInput: { value: null },
-        uThreshold: { value: this.thresholdVal },
-      },
-      vertexShader: FULLSCREEN_VERT_GLSL1,
-      fragmentShader: LENS_FLARE_EXTRACT_FRAG,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMaterial);
-    mesh.frustumCulled = false;
-    this.extractMesh = mesh;
-    this.extractScene = new THREE.Scene();
-    this.extractScene.add(mesh);
-    this.extractCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
     this.extractTarget = new THREE.WebGLRenderTarget(qw, qh, {
       depthBuffer: false,
       type: THREE.HalfFloatType,
@@ -985,50 +1096,69 @@ export class LensFlareEffect extends Effect {
       depthBuffer: false,
       type: THREE.HalfFloatType,
     });
-    this.blurPass = new GaussianBlurPass({ kernelSize: 15, resolutionScale: 0.25 });
-    if (this.initArgs) this.blurPass.initialize(...this.initArgs);
-    this.blurPass.setSize(this.size[0], this.size[1]);
-    this.uniforms.get("uFlareBuffer")!.value = this.blurTarget.texture;
+    this.blurMat!.setSize(qw, qh);
+    this.uniforms.get("uFlareBuffer")!.value = this.extractTarget.texture;
   }
 
   override initialize(
-    renderer: THREE.WebGLRenderer,
-    alpha: boolean,
+    _renderer: THREE.WebGLRenderer,
+    _alpha: boolean,
     frameBufferType: THREE.TextureDataType,
   ): void {
-    this.initArgs = [renderer, alpha, frameBufferType];
-    this.blurPass?.initialize(renderer, alpha, frameBufferType);
+    this.frameBufferType = frameBufferType;
+    if (frameBufferType !== THREE.UnsignedByteType && this.blurMat) {
+      this.blurMat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+      this.blurMat.needsUpdate = true;
+    }
   }
 
   override setSize(width: number, height: number): void {
     this.size = [Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height))];
     const qw = Math.max(1, Math.floor(this.size[0] * 0.25));
     const qh = Math.max(1, Math.floor(this.size[1] * 0.25));
-    this.extractTarget?.setSize(qw, qh);
+    this.blurMat?.setSize(qw, qh);
+    if (!this.extractTarget) return;
+    this.extractTarget.setSize(qw, qh);
     this.blurTarget?.setSize(qw, qh);
-    this.blurPass?.setSize(this.size[0], this.size[1]);
   }
 
   override update(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    if (this.intensity <= 0) return;
+    if (this.intensity <= 0) {
+      if (this.extractTarget) this.releaseTargets();
+      return;
+    }
     this.ensureResources();
     const prevTarget = renderer.getRenderTarget();
+    const mesh = this.extractMesh!;
+    const scene = this.extractScene!;
+    const cam = this.extractCamera!;
+
     this.extractMaterial!.uniforms.uInput.value = inputBuffer.texture;
+    mesh.material = this.extractMaterial!;
     renderer.setRenderTarget(this.extractTarget);
-    renderer.render(this.extractScene!, this.extractCamera!);
-    this.blurPass!.render(renderer, this.extractTarget!, this.blurTarget!);
+    renderer.render(scene, cam);
+
+    const blurMat = this.blurMat!;
+    mesh.material = blurMat;
+    blurMat.direction.set(1, 0);
+    blurMat.inputBuffer = this.extractTarget!.texture;
+    renderer.setRenderTarget(this.blurTarget);
+    renderer.render(scene, cam);
+    blurMat.direction.set(0, 1);
+    blurMat.inputBuffer = this.blurTarget!.texture;
+    renderer.setRenderTarget(this.extractTarget);
+    renderer.render(scene, cam);
+
+    mesh.material = this.extractMaterial!;
     renderer.setRenderTarget(prevTarget);
   }
 
   override dispose(): void {
-    this.blurPass?.dispose();
-    this.extractTarget?.dispose();
-    this.blurTarget?.dispose();
+    this.releaseTargets();
+    this.blurMat?.dispose();
     this.extractMaterial?.dispose();
     this.extractMesh?.geometry.dispose();
-    this.blurPass = null;
-    this.extractTarget = null;
-    this.blurTarget = null;
+    this.blurMat = null;
     this.extractMaterial = null;
     this.extractMesh = null;
     this.extractScene = null;
@@ -1128,7 +1258,9 @@ export class AnamorphicStreakEffect extends Effect {
   }
 
   set intensity(v: number) {
-    this.uniforms.get("uStreakIntensity")!.value = clampNum(v, 0, 4, this.intensity);
+    const next = clampNum(v, 0, 4, this.intensity);
+    this.uniforms.get("uStreakIntensity")!.value = next;
+    if (next <= 0) this.releaseTargets();
   }
 
   get stretch(): number {
@@ -1148,39 +1280,51 @@ export class AnamorphicStreakEffect extends Effect {
     if (this.extractMat) this.extractMat.uniforms.uThreshold.value = this.thresholdVal;
   }
 
+  releaseTargets(): void {
+    this.rtA?.dispose();
+    this.rtB?.dispose();
+    this.rtA = null;
+    this.rtB = null;
+    this.uniforms.get("uStreakBuffer")!.value = null;
+    if (this.extractMat) this.extractMat.uniforms.uInput.value = null;
+    if (this.blurMat) this.blurMat.uniforms.uInput.value = null;
+  }
+
   private ensureResources(): void {
+    if (!this.extractMat) {
+      this.extractMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uInput: { value: null },
+          uThreshold: { value: this.thresholdVal },
+          uSmoothing: { value: this.smoothingVal },
+        },
+        vertexShader: FULLSCREEN_VERT_GLSL1,
+        fragmentShader: STREAK_EXTRACT_FRAG,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      this.blurMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uInput: { value: null },
+          uStepX: { value: 0.01 },
+        },
+        vertexShader: FULLSCREEN_VERT_GLSL1,
+        fragmentShader: STREAK_BLUR_H_FRAG,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      this.quadMesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMat);
+      this.quadMesh.frustumCulled = false;
+      this.quadScene = new THREE.Scene();
+      this.quadScene.add(this.quadMesh);
+      this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+
     if (this.rtA) return;
     const w = Math.max(1, Math.floor(this.size[0] * 0.25));
     const h = Math.max(1, Math.floor(this.size[1] * 0.5));
-    this.extractMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uInput: { value: null },
-        uThreshold: { value: this.thresholdVal },
-        uSmoothing: { value: this.smoothingVal },
-      },
-      vertexShader: FULLSCREEN_VERT_GLSL1,
-      fragmentShader: STREAK_EXTRACT_FRAG,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.blurMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uInput: { value: null },
-        uStepX: { value: 0.01 },
-      },
-      vertexShader: FULLSCREEN_VERT_GLSL1,
-      fragmentShader: STREAK_BLUR_H_FRAG,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.quadMesh = new THREE.Mesh(createFullscreenTriangleGeometry(), this.extractMat);
-    this.quadMesh.frustumCulled = false;
-    this.quadScene = new THREE.Scene();
-    this.quadScene.add(this.quadMesh);
-    this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
     this.rtA = new THREE.WebGLRenderTarget(w, h, {
       depthBuffer: false,
       type: THREE.HalfFloatType,
@@ -1194,14 +1338,18 @@ export class AnamorphicStreakEffect extends Effect {
 
   override setSize(width: number, height: number): void {
     this.size = [Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height))];
+    if (!this.rtA) return;
     const w = Math.max(1, Math.floor(this.size[0] * 0.25));
     const h = Math.max(1, Math.floor(this.size[1] * 0.5));
-    this.rtA?.setSize(w, h);
+    this.rtA.setSize(w, h);
     this.rtB?.setSize(w, h);
   }
 
   override update(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    if (this.intensity <= 0) return;
+    if (this.intensity <= 0) {
+      if (this.rtA) this.releaseTargets();
+      return;
+    }
     this.ensureResources();
     const prevTarget = renderer.getRenderTarget();
     const invW = 1 / Math.max(1, this.rtA!.width);
@@ -1226,13 +1374,10 @@ export class AnamorphicStreakEffect extends Effect {
   }
 
   override dispose(): void {
-    this.rtA?.dispose();
-    this.rtB?.dispose();
+    this.releaseTargets();
     this.extractMat?.dispose();
     this.blurMat?.dispose();
     this.quadMesh?.geometry.dispose();
-    this.rtA = null;
-    this.rtB = null;
     this.extractMat = null;
     this.blurMat = null;
     this.quadMesh = null;
@@ -1399,6 +1544,11 @@ uniform float uRainBlur;
 uniform float uRainRefraction;
 uniform float uRainTrailLength;
 uniform float uRainTime;
+uniform float uBevelDispersion;
+uniform float uBevelWidth;
+uniform float uRimSplash;
+uniform float uSprayExposure;
+uniform float uSnellDroplets;
 
 vec3 rainLayer(vec2 uv, float scale, float speed, float trailLen, float t, float seedOffset) {
   vec2 grid = vec2(scale * aspect, scale * 0.55);
@@ -1421,22 +1571,138 @@ vec3 rainLayer(vec2 uv, float scale, float speed, float trailLen, float t, float
   return vec3(normal, mask);
 }
 
+vec2 rainWetPearl(vec2 p, vec2 radii) {
+  vec2 q = p / max(radii, vec2(0.05));
+  float d = length(q);
+  float aa = 0.58 / max(0.15, min(radii.x, radii.y));
+  float body = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+  float edge = 1.0 - smoothstep(0.94, 1.0 + aa * 1.6, d);
+  vec2 cOff = q - vec2(-0.31, 0.39);
+  float catchlight = exp(-11.0 * dot(cOff, cOff));
+  float foot = exp(-18.0 * pow(abs(q.y + 0.61), 2.0)) * exp(-1.8 * q.x * q.x);
+  return vec2(edge * (0.28 + 0.48 * smoothstep(0.28, 1.0, d)), body * (0.10 + 0.64 * foot + 1.32 * catchlight + 0.27 * smoothstep(0.66, 0.96, d)));
+}
+
+vec2 rainSprayDrop(vec2 p, vec2 v, float size, float exposureSec) {
+  vec2 trail = v * exposureSec;
+  float along = clamp(dot(p, trail) / max(0.001, dot(trail, trail)), -0.5, 0.5);
+  return rainWetPearl(p - trail * along, vec2(size)) / (1.0 + 0.13 * length(trail));
+}
+
+vec2 rainCrownSplash(vec2 uv, float t, float exposureSec) {
+  vec2 px = vec2(uv.x * aspect, uv.y) * 600.0;
+  float rimY = 18.0;
+  vec2 shine = vec2(0.0);
+  float line = px.y - rimY;
+  if (abs(line) > 90.0) return shine;
+  for (int j = 0; j < 6; j++) {
+    float seed = float(j) + 1.0;
+    float s0 = opticsHash12(vec2(seed, 17.0));
+    float period = 1.84 + 0.86 * s0;
+    float u = t / period + fract(0.61803 * float(j) + 0.14 * s0);
+    float k = seed * 53.0 + floor(u);
+    float dt = fract(u) * period - 0.175;
+    float x = ((float(j) + 0.08 + 0.84 * opticsHash12(vec2(k, 5.0))) / 6.0) * (600.0 * aspect);
+    vec2 hit = px - vec2(x, rimY);
+    if (abs(hit.x) > 40.0 || dt < 0.0 || dt >= 0.43) continue;
+    float size = 0.80 + 0.46 * opticsHash12(vec2(k, 8.0));
+    float life = dt / 0.43;
+    float fade = 1.0 - smoothstep(0.21, 1.0, life);
+    float wave = length(vec2(hit.x, line * 4.2));
+    float ring = exp(-0.58 * pow(abs(wave - 17.0 * (1.0 - exp(-6.0 * life))), 2.0));
+    shine += vec2(0.31, 0.63) * ring * fade * smoothstep(0.0, 0.025, dt);
+    for (int n = 0; n < 4; n++) {
+      float a = float(n);
+      float salt = opticsHash12(vec2(k, 2.7 * a));
+      vec2 v = vec2((a - 1.67) * 36.0 + 12.0 * salt, (61.0 + 52.0 * salt) * size);
+      vec2 loc = dt * (v - vec2(0.0, 336.0 * dt));
+      float strength = fade * smoothstep(-1.0, 2.0, loc.y);
+      shine += rainSprayDrop(hit - loc, v - vec2(0.0, 672.0 * dt), (0.79 + 0.56 * salt) * size, exposureSec) * strength;
+    }
+  }
+  return shine;
+}
+
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  if (uRainIntensity <= 0.0) {
+  if (uRainIntensity <= 0.0 && uBevelDispersion <= 0.0 && uRimSplash <= 0.0) {
     outputColor = inputColor;
     return;
   }
 
   float t = floor(uRainTime * 60.0) / 60.0;
-  vec3 l1 = rainLayer(uv, uRainScale, uRainSpeed, uRainTrailLength, t, 11.0);
-  vec3 l2 = rainLayer(uv + vec2(0.37, 0.19), uRainScale * 1.65, uRainSpeed * 0.72, uRainTrailLength * 0.7, t, 53.0);
+  vec3 l1 = uRainIntensity > 0.0
+    ? rainLayer(uv, uRainScale, uRainSpeed, uRainTrailLength, t, 11.0)
+    : vec3(0.0);
+  vec3 l2 = uRainIntensity > 0.0
+    ? rainLayer(uv + vec2(0.37, 0.19), uRainScale * 1.65, uRainSpeed * 0.72, uRainTrailLength * 0.7, t, 53.0)
+    : vec3(0.0);
   float mask = clamp(max(l1.z, l2.z * 0.85) * uRainIntensity, 0.0, 1.0);
   vec2 refr = (l1.xy + l2.xy * 0.7) * uRainRefraction * uRainIntensity;
 
-  vec2 sharpUv = clamp(uv - refr, vec2(0.001), vec2(0.999));
-  vec4 sharpCol = texture2D(inputBuffer, sharpUv);
+  float bevelW = max(uBevelWidth, 0.005);
+  vec2 bevelOffset = vec2(0.0);
+  float bevelRim = 0.0;
+  float bevelMask = 0.0;
+  if (uBevelDispersion > 0.0) {
+    vec2 centered = uv - 0.5;
+    float edgeDist = 0.5 - max(abs(centered.x), abs(centered.y));
+    float shoulder = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
+    if (shoulder > 0.001) {
+      float slope = shoulder * shoulder * (2.30 - 1.31 * shoulder);
+      vec2 outward = normalize(centered + vec2(1e-5));
+      vec3 bevelN = normalize(vec3(outward * slope, sqrt(max(1.0 - slope * slope, 0.001))));
+      vec3 ray = refract(vec3(0.0, 0.0, -1.0), bevelN, 1.0 / 1.46);
+      bevelOffset = (bevelW * 0.45) * ray.xy / max(0.15, -ray.z);
+      float fresnel = 0.04 + 0.96 * pow(max(0.0, 1.0 - bevelN.z), 5.0);
+      float band = exp(-pow(abs(edgeDist - bevelW * 0.22) / max(bevelW * 0.18, 0.002), 2.0));
+      bevelRim = shoulder * (0.10 + fresnel * 0.34 + 0.075 * band) * clamp(uBevelDispersion, 0.0, 1.0);
+      bevelMask = shoulder;
+    }
+  }
+
+  vec2 q = clamp(uv - refr - bevelOffset, vec2(0.001), vec2(0.999));
+  vec4 sharpCol;
+  if (uBevelDispersion > 0.0 && bevelMask > 0.001) {
+    vec2 disp = (q - uv) * 0.045 * uBevelDispersion;
+    float r = texture2D(inputBuffer, clamp(q + disp, vec2(0.001), vec2(0.999))).r;
+    vec4 gSample = texture2D(inputBuffer, q);
+    float b = texture2D(inputBuffer, clamp(q - disp, vec2(0.001), vec2(0.999))).b;
+    sharpCol = vec4(r, gSample.g, b, gSample.a);
+    vec2 reflUv = clamp(uv + normalize(uv - 0.5 + vec2(1e-5)) * bevelW * 0.35, vec2(0.001), vec2(0.999));
+    sharpCol.rgb = mix(sharpCol.rgb, texture2D(inputBuffer, reflUv).rgb, bevelRim);
+  } else {
+    sharpCol = texture2D(inputBuffer, q);
+  }
+
+  if (uSnellDroplets > 0.0 && mask > 0.015) {
+    vec2 snellN = (l1.xy + l2.xy * 0.7) * 3.2;
+    float nr2 = dot(snellN, snellN);
+    if (nr2 > 0.995) snellN *= sqrt(0.995 / nr2);
+    float r2 = min(0.995, dot(snellN, snellN));
+    const float eta = 1.0 / 1.333;
+    float cosine = sqrt(max(0.0, 1.0 - r2));
+    float k = sqrt(max(0.0, 1.0 - eta * eta * r2)) - eta * cosine;
+    vec2 aspectScale = vec2(max(aspect, 0.1), 1.0);
+    vec2 bend = snellN / aspectScale;
+    vec2 path = clamp(
+      q - 0.157 * bend * k / max(eta + k * cosine, 0.05) * clamp(uSnellDroplets, 0.0, 2.0),
+      vec2(0.001),
+      vec2(0.999)
+    );
+    vec2 across = 0.0058 * vec2(-snellN.y, snellN.x) / aspectScale;
+    vec3 snellImg = 0.44 * texture2D(inputBuffer, path).rgb + 0.28 * (
+      texture2D(inputBuffer, clamp(path + across, vec2(0.001), vec2(0.999))).rgb +
+      texture2D(inputBuffer, clamp(path - across, vec2(0.001), vec2(0.999))).rgb
+    );
+    float edge = 1.0 - cosine;
+    float fresnel = 0.0204 + 0.9796 * edge * edge * edge * edge * edge;
+    vec3 rimSample = texture2D(inputBuffer, clamp(uv + 0.026 * bend, vec2(0.001), vec2(0.999))).rgb;
+    vec3 droplet = mix(snellImg, rimSample, fresnel * 0.65);
+    sharpCol.rgb = mix(sharpCol.rgb, droplet, clamp(mask * 0.78 * uSnellDroplets, 0.0, 1.0));
+  }
 
   float blurRad = uRainBlur * 0.0045 * uRainIntensity * (1.0 - mask);
+  vec4 outCol;
   if (blurRad > 0.0001) {
     vec2 bx = vec2(blurRad / max(aspect, 0.1), 0.0);
     vec2 by = vec2(0.0, blurRad);
@@ -1446,16 +1712,29 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       texture2D(inputBuffer, clamp(uv + bx - by, vec2(0.001), vec2(0.999))) +
       texture2D(inputBuffer, clamp(uv - bx - by, vec2(0.001), vec2(0.999)))
     ) * 0.25;
-    outputColor = mix(blurred, sharpCol, mask);
-    return;
+    outCol = mix(blurred, sharpCol, max(mask, bevelMask));
+  } else {
+    outCol = mix(inputColor, sharpCol, max(mask, bevelMask));
   }
 
-  outputColor = mix(inputColor, sharpCol, mask);
+  if (uRimSplash > 0.0) {
+    vec2 splash = rainCrownSplash(uv, t, uSprayExposure);
+    float wet = clamp(uRimSplash, 0.0, 2.0);
+    outCol.rgb = mix(outCol.rgb, vec3(0.016, 0.042, 0.063), min(0.83, splash.x * wet));
+    outCol.rgb = mix(outCol.rgb, vec3(0.96, 0.99, 1.0), clamp(1.0 - exp(-1.52 * splash.y * wet), 0.0, 1.0));
+  }
+
+  outputColor = outCol;
 }
 `;
 
 export interface RainGlassOptions extends Partial<RainGlassConfig> {
   blendFunction?: BlendFunction;
+  bevelDispersion?: number;
+  bevelWidth?: number;
+  rimSplash?: number;
+  sprayExposureSec?: number;
+  snellDroplets?: number;
 }
 
 export class RainGlassEffect extends Effect {
@@ -1471,6 +1750,11 @@ export class RainGlassEffect extends Effect {
         ["uRainRefraction", new THREE.Uniform(clampNum(opts.refraction, 0, 0.15, DEFAULT_RAIN_GLASS.refraction))],
         ["uRainTrailLength", new THREE.Uniform(clampNum(opts.trailLength, 0.1, 1.2, DEFAULT_RAIN_GLASS.trailLength))],
         ["uRainTime", new THREE.Uniform(0)],
+        ["uBevelDispersion", new THREE.Uniform(clampNum(opts.bevelDispersion, 0, 2, 0))],
+        ["uBevelWidth", new THREE.Uniform(clampNum(opts.bevelWidth, 0.005, 0.25, 0.06))],
+        ["uRimSplash", new THREE.Uniform(clampNum(opts.rimSplash, 0, 2, 0))],
+        ["uSprayExposure", new THREE.Uniform(clampNum(opts.sprayExposureSec, 0.001, 0.05, 0.011))],
+        ["uSnellDroplets", new THREE.Uniform(clampNum(opts.snellDroplets, 0, 2, 0))],
       ]),
     });
   }
@@ -1481,6 +1765,38 @@ export class RainGlassEffect extends Effect {
 
   set intensity(v: number) {
     this.uniforms.get("uRainIntensity")!.value = clampNum(v, 0, 1, this.intensity);
+  }
+
+  get bevelDispersion(): number {
+    return this.uniforms.get("uBevelDispersion")!.value as number;
+  }
+
+  set bevelDispersion(v: number) {
+    this.uniforms.get("uBevelDispersion")!.value = clampNum(v, 0, 2, this.bevelDispersion);
+  }
+
+  get rimSplash(): number {
+    return this.uniforms.get("uRimSplash")!.value as number;
+  }
+
+  set rimSplash(v: number) {
+    this.uniforms.get("uRimSplash")!.value = clampNum(v, 0, 2, this.rimSplash);
+  }
+
+  get sprayExposureSec(): number {
+    return this.uniforms.get("uSprayExposure")!.value as number;
+  }
+
+  set sprayExposureSec(v: number) {
+    this.uniforms.get("uSprayExposure")!.value = clampNum(v, 0.001, 0.05, this.sprayExposureSec);
+  }
+
+  get snellDroplets(): number {
+    return this.uniforms.get("uSnellDroplets")!.value as number;
+  }
+
+  set snellDroplets(v: number) {
+    this.uniforms.get("uSnellDroplets")!.value = clampNum(v, 0, 2, this.snellDroplets);
   }
 
   setTime(t: number): void {
@@ -1582,7 +1898,7 @@ export interface SkinSSSPassOptions extends Partial<SkinSSSConfig> {
 export class SkinSSSPass extends Pass {
   private readonly matH: THREE.ShaderMaterial;
   private readonly matV: THREE.ShaderMaterial;
-  private readonly tempTarget: THREE.WebGLRenderTarget;
+  private tempTarget: THREE.WebGLRenderTarget | null = null;
   private depthTexture: THREE.Texture | null = null;
   private widthPx = 1;
   private heightPx = 1;
@@ -1631,11 +1947,25 @@ export class SkinSSSPass extends Pass {
     this.matH = makeMat();
     this.matV = makeMat();
     this.fullscreenMaterial = this.matH;
-    this.tempTarget = new THREE.WebGLRenderTarget(1, 1, {
-      depthBuffer: false,
-      type: THREE.HalfFloatType,
-    });
     this.syncCamera(camera);
+  }
+
+  private releaseTempTarget(): void {
+    if (!this.tempTarget) return;
+    this.tempTarget.dispose();
+    this.tempTarget = null;
+  }
+
+  private ensureTempTarget(): THREE.WebGLRenderTarget {
+    if (!this.tempTarget) {
+      this.tempTarget = new THREE.WebGLRenderTarget(this.widthPx, this.heightPx, {
+        depthBuffer: false,
+        type: THREE.HalfFloatType,
+      });
+    } else if (this.tempTarget.width !== this.widthPx || this.tempTarget.height !== this.heightPx) {
+      this.tempTarget.setSize(this.widthPx, this.heightPx);
+    }
+    return this.tempTarget;
   }
 
   get strength(): number {
@@ -1646,6 +1976,7 @@ export class SkinSSSPass extends Pass {
     const safe = clampNum(v, 0, 1, this.strength);
     this.matH.uniforms.uStrength.value = safe;
     this.matV.uniforms.uStrength.value = safe;
+    if (safe <= 0) this.releaseTempTarget();
   }
 
   setMaskTexture(tex: THREE.Texture | null): void {
@@ -1679,6 +2010,10 @@ export class SkinSSSPass extends Pass {
     this.syncCamera(camera);
   }
 
+  override getDepthTexture(): THREE.Texture {
+    return this.depthTexture as unknown as THREE.Texture;
+  }
+
   override setDepthTexture(depthTexture: THREE.Texture): void {
     this.depthTexture = depthTexture;
     this.matH.uniforms.uDepthBuffer.value = depthTexture;
@@ -1688,7 +2023,7 @@ export class SkinSSSPass extends Pass {
   override setSize(width: number, height: number): void {
     this.widthPx = Math.max(1, Math.floor(width));
     this.heightPx = Math.max(1, Math.floor(height));
-    this.tempTarget.setSize(this.widthPx, this.heightPx);
+    this.tempTarget?.setSize(this.widthPx, this.heightPx);
   }
 
   override render(
@@ -1696,6 +2031,22 @@ export class SkinSSSPass extends Pass {
     inputBuffer: THREE.WebGLRenderTarget,
     outputBuffer: THREE.WebGLRenderTarget | null,
   ): void {
+    if (this.strength <= 0) {
+      this.releaseTempTarget();
+      if (!this.renderToScreen) {
+        this.needsSwap = false;
+        return;
+      }
+      this.needsSwap = false;
+      this.matH.uniforms.uColorBuffer.value = inputBuffer.texture;
+      this.matH.uniforms.uDepthBuffer.value = this.depthTexture;
+      this.fullscreenMaterial = this.matH;
+      renderer.setRenderTarget(null);
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.needsSwap = true;
+    const temp = this.ensureTempTarget();
     if (this.boundCamera) this.syncCamera(this.boundCamera);
     const aspect = this.widthPx / Math.max(1, this.heightPx);
     (this.matH.uniforms.uDir.value as THREE.Vector2).set(1 / Math.max(aspect, 0.1), 0);
@@ -1704,10 +2055,10 @@ export class SkinSSSPass extends Pass {
     this.matH.uniforms.uColorBuffer.value = inputBuffer.texture;
     this.matH.uniforms.uDepthBuffer.value = this.depthTexture;
     this.fullscreenMaterial = this.matH;
-    renderer.setRenderTarget(this.tempTarget);
+    renderer.setRenderTarget(temp);
     renderer.render(this.scene, this.camera);
 
-    this.matV.uniforms.uColorBuffer.value = this.tempTarget.texture;
+    this.matV.uniforms.uColorBuffer.value = temp.texture;
     this.matV.uniforms.uDepthBuffer.value = this.depthTexture;
     this.fullscreenMaterial = this.matV;
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
@@ -1715,12 +2066,21 @@ export class SkinSSSPass extends Pass {
   }
 
   override dispose(): void {
-    this.tempTarget.dispose();
+    this.depthTexture = null;
+    this.boundCamera = null;
+    for (const m of [this.matH, this.matV]) {
+      m.uniforms.uColorBuffer.value = null;
+      m.uniforms.uDepthBuffer.value = null;
+      m.uniforms.uSkinMask.value = null;
+    }
+    this.releaseTempTarget();
     this.matH.dispose();
     this.matV.dispose();
     super.dispose();
   }
 }
+
+export const MAX_FOG_ROOMS = 8;
 
 const VOL_FOG_MARCH_FRAG_GLSL3 = `
 precision highp float;
@@ -1728,6 +2088,10 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uDepthBuffer;
+uniform sampler2D uSolarDepthTex;
+uniform float uHasSolarDepth;
+uniform mat4 uSolarMatrix;
+uniform float uSolarShadowBias;
 uniform mat4 uInvProjection;
 uniform mat4 uCameraMatrixWorld;
 uniform vec3 uCameraPos;
@@ -1736,6 +2100,7 @@ uniform vec3 uSunColor;
 uniform vec3 uFogColor;
 uniform float uIntensity;
 uniform float uDensity;
+uniform float uScatteringAlbedo;
 uniform float uHeightFalloff;
 uniform float uBaseHeight;
 uniform float uAnisotropy;
@@ -1745,6 +2110,29 @@ uniform float uNoiseStrength;
 uniform float uNoiseScale;
 uniform float uTime;
 uniform float uIsOrtho;
+uniform float uBlindEnabled;
+uniform vec3 uWindowOrigin;
+uniform vec3 uWindowNormal;
+uniform vec2 uWindowSize;
+uniform float uBlindPitch;
+uniform float uBlindHalfProjY;
+uniform float uBlindSlatCount;
+uniform float uBlindMullionX;
+uniform float uBlindMullionHalfWidth;
+uniform float uRoomBoundsEnabled;
+uniform vec3 uRoomBoxMin;
+uniform vec3 uRoomBoxMax;
+uniform int uRoomCount;
+uniform vec3 uRoomMins[${MAX_FOG_ROOMS}];
+uniform vec3 uRoomMaxs[${MAX_FOG_ROOMS}];
+uniform float uRoomDensityScales[${MAX_FOG_ROOMS}];
+uniform float uSpotEnabled;
+uniform vec3 uSpotPosition;
+uniform vec3 uSpotDirection;
+uniform vec3 uSpotColor;
+uniform float uSpotRadius;
+uniform float uSpotCosCutoff;
+uniform float uSpotIntensity;
 
 uint vfPcg(uint v) {
   uint state = v * 747796405u + 2891336453u;
@@ -1783,6 +2171,84 @@ float hgPhase(float cosTheta, float g) {
   return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(denom, 0.001), 1.5));
 }
 
+float openingIntegral(float y, float spacing, float halfProj) {
+  float safeSpacing = max(spacing, 1e-4);
+  float q = y / safeSpacing;
+  float f = fract(q);
+  float clearHalf = max(0.0, 0.5 - halfProj / safeSpacing);
+  return safeSpacing * (floor(q) * 2.0 * clearHalf + min(f, clearHalf) + max(0.0, f - (1.0 - clearHalf)));
+}
+
+float airSpan(vec3 p, vec3 invRay, float limit, vec3 lo, vec3 hi, out float nearT, out float farT) {
+  vec3 a = (lo - p) * invRay;
+  vec3 b = (hi - p) * invRay;
+  vec3 n = min(a, b);
+  vec3 f = max(a, b);
+  nearT = max(0.0, max(n.x, max(n.y, n.z)));
+  farT = min(limit, min(f.x, min(f.y, f.z)));
+  return max(0.0, farT - nearT);
+}
+
+float roomDensityAt(vec3 p) {
+  if (uRoomCount <= 0) return 1.0;
+  float scale = 0.0;
+  for (int r = 0; r < ${MAX_FOG_ROOMS}; r++) {
+    if (r >= uRoomCount) break;
+    if (all(greaterThanEqual(p, uRoomMins[r])) && all(lessThanEqual(p, uRoomMaxs[r]))) {
+      scale = max(scale, uRoomDensityScales[r]);
+    }
+  }
+  return scale;
+}
+
+float solarVisibility(vec3 p) {
+  if (uHasSolarDepth < 0.5) return 1.0;
+  vec4 s = uSolarMatrix * vec4(p, 1.0);
+  if (s.w <= 1e-5) return 1.0;
+  vec3 q = (s.xyz / s.w) * 0.5 + 0.5;
+  vec3 edge = min(q, 1.0 - q);
+  float coverage = smoothstep(0.006, 0.12, min(edge.x, min(edge.y, edge.z)));
+  vec2 penumbra = vec2(0.0028, 0.0017);
+  float depth = q.z - uSolarShadowBias;
+  float a = smoothstep(depth - 0.0018, depth + 0.0018, texture(uSolarDepthTex, clamp(q.xy + penumbra, 0.0, 1.0)).r);
+  float b = smoothstep(depth - 0.0018, depth + 0.0018, texture(uSolarDepthTex, clamp(q.xy - penumbra, 0.0, 1.0)).r);
+  float c = smoothstep(depth - 0.0018, depth + 0.0018, texture(uSolarDepthTex, clamp(q.xy + penumbra.yx * vec2(-1.0, 1.0), 0.0, 1.0)).r);
+  float d = smoothstep(depth - 0.0018, depth + 0.0018, texture(uSolarDepthTex, clamp(q.xy + penumbra.yx * vec2(1.0, -1.0), 0.0, 1.0)).r);
+  return mix(1.0, (a + b + c + d) * 0.25, coverage);
+}
+
+float venetianBlindGobo(vec3 p, vec3 rayDir, float dt) {
+  if (uBlindEnabled < 0.5) return 1.0;
+  if (uRoomBoundsEnabled > 0.5) {
+    if (any(lessThan(p, uRoomBoxMin)) || any(greaterThan(p, uRoomBoxMax))) return 0.0;
+  }
+  vec3 winN = normalize(uWindowNormal);
+  float sunPerp = dot(uSunDir, winN);
+  float safeSunPerp = sunPerp >= 0.0 ? max(sunPerp, 1e-4) : min(sunPerp, -1e-4);
+  float rayT = dot(uWindowOrigin - p, winN) / safeSunPerp;
+  if (rayT < 0.0) return 0.0;
+  vec3 pane = p + uSunDir * rayT;
+  vec3 winUp = abs(winN.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec3 winRight = normalize(cross(winUp, winN));
+  vec3 paneRel = pane - uWindowOrigin;
+  float paneU = dot(paneRel, winRight);
+  float y = uWindowSize.y * 0.5 - paneRel.y;
+  float windowMask = step(-uWindowSize.x * 0.5, paneU)
+    * step(paneU, uWindowSize.x * 0.5)
+    * step(0.0, y)
+    * step(y, uWindowSize.y);
+  if (uBlindMullionHalfWidth > 0.0) {
+    windowMask *= smoothstep(uBlindMullionHalfWidth * 0.5, uBlindMullionHalfWidth, abs(paneU - uBlindMullionX));
+  }
+  float dirPerp = dot(rayDir, winN);
+  float footprint = max(0.003, 0.5 * dt * abs(rayDir.y - dirPerp * uSunDir.y / safeSunPerp));
+  float coverage = (openingIntegral(y + footprint, uBlindPitch, uBlindHalfProjY)
+                  - openingIntegral(y - footprint, uBlindPitch, uBlindHalfProjY)) / (2.0 * footprint);
+  float stackHeight = uBlindSlatCount * uBlindPitch;
+  float blind = mix(1.0, clamp(coverage, 0.0, 1.0), 1.0 - smoothstep(stackHeight - footprint, stackHeight + footprint, y));
+  return windowMask * blind;
+}
+
 void main() {
   if (uIntensity <= 0.0 || uDensity <= 0.0) {
     fragColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -1805,9 +2271,33 @@ void main() {
   vec3 rayDir = rayVec / max(length(rayVec), 1e-5);
 
   float steps = clamp(uSteps, 6.0, 48.0);
-  float dt = rayDist / steps;
-  float qFrame = mod(floor(uTime * 24.0), 65536.0);
-  float jitter = vfHash13(vec3(floor(gl_FragCoord.xy), qFrame));
+  float marchStart = 0.0;
+  float marchEnd = rayDist;
+  if (uRoomCount > 0) {
+    vec3 invRay = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), rayDir)) / max(abs(rayDir), vec3(1e-6));
+    float totalAir = 0.0;
+    float minNear = rayDist;
+    float maxFar = 0.0;
+    for (int r = 0; r < ${MAX_FOG_ROOMS}; r++) {
+      if (r >= uRoomCount) break;
+      float rNear = 0.0;
+      float rFar = 0.0;
+      float span = airSpan(rayStart, invRay, rayDist, uRoomMins[r], uRoomMaxs[r], rNear, rFar);
+      if (span > 0.0) {
+        totalAir += span;
+        minNear = min(minNear, rNear);
+        maxFar = max(maxFar, rFar);
+      }
+    }
+    if (totalAir <= 1e-5) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+    marchStart = minNear;
+    marchEnd = maxFar;
+  }
+  float dt = max(0.0, marchEnd - marchStart) / steps;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float phase = hgPhase(dot(rayDir, uSunDir), clamp(uAnisotropy, -0.9, 0.92));
 
   vec3 scatter = vec3(0.0);
@@ -1815,19 +2305,52 @@ void main() {
 
   for (int i = 0; i < 48; i++) {
     if (float(i) >= steps) break;
-    float dist = (float(i) + jitter) * dt;
+    float dist = marchStart + (float(i) + jitter) * dt;
     vec3 pos = rayStart + rayDir * dist;
+    float roomScale = roomDensityAt(pos);
+    if (roomScale <= 0.0) continue;
     float h = max(pos.y - uBaseHeight, 0.0);
     float heightDensity = exp(-h * uHeightFalloff);
     float n = uNoiseStrength > 0.0
       ? mix(1.0, 0.55 + 0.9 * vfNoise3(pos * uNoiseScale + vec3(uTime * 0.08, 0.0, 0.0)), uNoiseStrength)
       : 1.0;
-    float localDensity = uDensity * heightDensity * n;
+    float localDensity = uDensity * heightDensity * n * roomScale;
     float stepTrans = exp(-localDensity * dt);
-    vec3 lightTerm = uFogColor * 0.65 + uSunColor * (phase * 1.8);
-    scatter += transmittance * lightTerm * (1.0 - stepTrans);
+    float sunVis = solarVisibility(pos) * venetianBlindGobo(pos, rayDir, dt);
+    vec3 lightTerm = uFogColor * 0.65 + uSunColor * (phase * 1.8 * sunVis);
+    scatter += transmittance * lightTerm * (1.0 - stepTrans) * uScatteringAlbedo;
     transmittance *= stepTrans;
     if (transmittance < 0.01) break;
+  }
+
+  if (uSpotEnabled > 0.5 && uSpotRadius > 0.0 && uSpotIntensity > 0.0) {
+    vec3 spStart = rayStart - uSpotPosition;
+    float nearest = -dot(spStart, rayDir);
+    float offsetSq = dot(spStart, spStart) - nearest * nearest;
+    float r2 = uSpotRadius * uSpotRadius;
+    if (offsetSq < r2) {
+      float chord = sqrt(max(0.0, r2 - offsetSq));
+      float cStart = max(0.0, nearest - chord);
+      float cEnd = min(rayDist, nearest + chord);
+      if (cEnd > cStart) {
+        float cDt = (cEnd - cStart) / 16.0;
+        vec3 spDir = normalize(uSpotDirection);
+        for (int j = 0; j < 16; j++) {
+          float dAlong = cStart + (float(j) + jitter) * cDt;
+          vec3 sp = rayStart + rayDir * dAlong;
+          vec3 toP = sp - uSpotPosition;
+          float distToSpot = length(toP);
+          vec3 lDir = toP / max(distToSpot, 1e-4);
+          float cone = smoothstep(uSpotCosCutoff, min(1.0, uSpotCosCutoff + 0.12), dot(lDir, spDir));
+          float radialFade = 1.0 - smoothstep(uSpotRadius * 0.65, uSpotRadius, distToSpot);
+          float falloff = cone * radialFade / (1.0 + 0.08 * distToSpot * distToSpot);
+          float hSpot = max(sp.y - uBaseHeight, 0.0);
+          float dSpot = uDensity * exp(-hSpot * uHeightFalloff) * roomDensityAt(sp);
+          float spotPhase = hgPhase(dot(rayDir, -lDir), clamp(uAnisotropy, -0.9, 0.92));
+          scatter += uSpotColor * (uSpotIntensity * falloff * spotPhase * dSpot * cDt * uScatteringAlbedo * exp(-dSpot * dAlong * 0.25));
+        }
+      }
+    }
   }
 
   fragColor = vec4(scatter * uIntensity, mix(1.0, transmittance, clamp(uIntensity, 0.0, 1.0)));
@@ -1872,14 +2395,102 @@ void main() {
 }
 `;
 
-export interface VolumetricFogPassOptions extends Partial<VolumetricFogConfig> {}
+export interface VolumetricFogVenetianBlindsOptions {
+  enabled?: boolean;
+  windowOrigin: readonly [number, number, number];
+  windowNormal: readonly [number, number, number];
+  windowSize: readonly [number, number];
+  pitch: number;
+  slatDepth?: number;
+  slatThickness?: number;
+  tiltRad?: number;
+  halfProjY?: number;
+  slatCount?: number;
+  mullionX?: number;
+  mullionHalfWidth?: number;
+  roomBounds?: {
+    min: readonly [number, number, number];
+    max: readonly [number, number, number];
+  };
+}
+
+export interface VolumetricFogSpotlightOptions {
+  enabled?: boolean;
+  position: readonly [number, number, number];
+  direction: readonly [number, number, number];
+  color?: readonly [number, number, number];
+  radius?: number;
+  angleRad?: number;
+  intensity?: number;
+}
+
+export interface VolumetricFogRoomBounds {
+  min: THREE.Vector3Tuple | readonly [number, number, number];
+  max: THREE.Vector3Tuple | readonly [number, number, number];
+  densityScale?: number;
+}
+
+export interface VolumetricFogPassOptions extends Partial<VolumetricFogConfig> {
+  scatteringAlbedo?: number;
+  solarDepthTexture?: THREE.Texture | null;
+  solarMatrix?: THREE.Matrix4 | null;
+  solarShadowBias?: number;
+  venetianBlinds?: VolumetricFogVenetianBlindsOptions | null;
+  spotlight?: VolumetricFogSpotlightOptions | null;
+  roomBounds?: {
+    min: THREE.Vector3Tuple | readonly [number, number, number];
+    max: THREE.Vector3Tuple | readonly [number, number, number];
+  } | null;
+  rooms?: ReadonlyArray<VolumetricFogRoomBounds> | null;
+}
+
+export function computeBlindProjectedHalfY(
+  slatDepth: number,
+  slatThickness: number,
+  tiltRad: number,
+  sunDir: readonly [number, number, number] | THREE.Vector3,
+  winNormal: readonly [number, number, number] | THREE.Vector3,
+): number {
+  const sx = Array.isArray(sunDir) ? sunDir[0] : (sunDir as THREE.Vector3).x;
+  const sy = Array.isArray(sunDir) ? sunDir[1] : (sunDir as THREE.Vector3).y;
+  const sz = Array.isArray(sunDir) ? sunDir[2] : (sunDir as THREE.Vector3).z;
+  const wx = Array.isArray(winNormal) ? winNormal[0] : (winNormal as THREE.Vector3).x;
+  const wy = Array.isArray(winNormal) ? winNormal[1] : (winNormal as THREE.Vector3).y;
+  const wz = Array.isArray(winNormal) ? winNormal[2] : (winNormal as THREE.Vector3).z;
+  const wLen = Math.hypot(wx, wy, wz) || 1;
+  const sLen = Math.hypot(sx, sy, sz) || 1;
+  const nwx = wx / wLen;
+  const nwy = wy / wLen;
+  const nwz = wz / wLen;
+  const nsx = sx / sLen;
+  const nsy = sy / sLen;
+  const nsz = sz / sLen;
+  const sunDotWin = nsx * nwx + nsy * nwy + nsz * nwz;
+  const denom = (sunDotWin >= 0 ? 1 : -1) * Math.max(Math.abs(sunDotWin), 1e-3);
+  const alpha = nsy / denom;
+  return (
+    0.5 *
+    (Math.max(0, slatDepth) * Math.abs(Math.sin(tiltRad) + alpha * Math.cos(tiltRad)) +
+      Math.max(0, slatThickness) * Math.abs(Math.cos(tiltRad) - alpha * Math.sin(tiltRad)))
+  );
+}
 
 export class VolumetricFogPass extends Pass {
   private readonly marchMat: THREE.ShaderMaterial;
   private readonly compositeMat: THREE.ShaderMaterial;
-  private readonly fogTarget: THREE.WebGLRenderTarget;
+  private readonly fallbackSolarTex: THREE.DataTexture;
+  private copyMat: CopyMaterial | null = null;
+  private fogTarget: THREE.WebGLRenderTarget | null = null;
+  private fogWidth = 1;
+  private fogHeight = 1;
   private depthTexture: THREE.Texture | null = null;
   private boundCamera: THREE.Camera | null;
+  private blindSpec: {
+    slatDepth: number;
+    slatThickness: number;
+    tiltRad: number;
+    explicitHalfProjY: number | undefined;
+  } | null = null;
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpTarget = new THREE.Vector3();
 
@@ -1891,6 +2502,8 @@ export class VolumetricFogPass extends Pass {
     const fogColor = opts.fogColor ?? DEFAULT_VOLUMETRIC_FOG.fogColor;
     const sunColor = opts.sunColor ?? DEFAULT_VOLUMETRIC_FOG.sunColor;
     const sunDir = opts.sunDir ?? [0.4, 0.75, 0.52];
+    this.fallbackSolarTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.fallbackSolarTex.needsUpdate = true;
 
     this.marchMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -1901,6 +2514,10 @@ export class VolumetricFogPass extends Pass {
       toneMapped: false,
       uniforms: {
         uDepthBuffer: { value: null },
+        uSolarDepthTex: { value: opts.solarDepthTexture ?? this.fallbackSolarTex },
+        uHasSolarDepth: { value: opts.solarDepthTexture ? 1 : 0 },
+        uSolarMatrix: { value: opts.solarMatrix ? opts.solarMatrix.clone() : new THREE.Matrix4() },
+        uSolarShadowBias: { value: clampNum(opts.solarShadowBias, 0, 0.05, 0.0017) },
         uInvProjection: { value: new THREE.Matrix4() },
         uCameraMatrixWorld: { value: new THREE.Matrix4() },
         uCameraPos: { value: new THREE.Vector3() },
@@ -1909,6 +2526,7 @@ export class VolumetricFogPass extends Pass {
         uFogColor: { value: new THREE.Vector3(fogColor[0], fogColor[1], fogColor[2]) },
         uIntensity: { value: clampNum(opts.intensity, 0, 2, DEFAULT_VOLUMETRIC_FOG.intensity) },
         uDensity: { value: clampNum(opts.density, 0, 2, DEFAULT_VOLUMETRIC_FOG.density) },
+        uScatteringAlbedo: { value: clampNum(opts.scatteringAlbedo, 0, 2, 1.0) },
         uHeightFalloff: {
           value: clampNum(opts.heightFalloff, 0.001, 4, DEFAULT_VOLUMETRIC_FOG.heightFalloff),
         },
@@ -1922,6 +2540,33 @@ export class VolumetricFogPass extends Pass {
         uNoiseScale: { value: clampNum(opts.noiseScale, 0.005, 4, DEFAULT_VOLUMETRIC_FOG.noiseScale) },
         uTime: { value: 0 },
         uIsOrtho: { value: 0 },
+        uBlindEnabled: { value: 0 },
+        uWindowOrigin: { value: new THREE.Vector3() },
+        uWindowNormal: { value: new THREE.Vector3(1, 0, 0) },
+        uWindowSize: { value: new THREE.Vector2(2, 2) },
+        uBlindPitch: { value: 0.05 },
+        uBlindHalfProjY: { value: 0.015 },
+        uBlindSlatCount: { value: 20 },
+        uBlindMullionX: { value: 0 },
+        uBlindMullionHalfWidth: { value: 0 },
+        uRoomBoundsEnabled: { value: 0 },
+        uRoomBoxMin: { value: new THREE.Vector3(-10, -10, -10) },
+        uRoomBoxMax: { value: new THREE.Vector3(10, 10, 10) },
+        uRoomCount: { value: 0 },
+        uRoomMins: {
+          value: Array.from({ length: MAX_FOG_ROOMS }, () => new THREE.Vector3(-10, -10, -10)),
+        },
+        uRoomMaxs: {
+          value: Array.from({ length: MAX_FOG_ROOMS }, () => new THREE.Vector3(10, 10, 10)),
+        },
+        uRoomDensityScales: { value: Array.from({ length: MAX_FOG_ROOMS }, () => 1) },
+        uSpotEnabled: { value: 0 },
+        uSpotPosition: { value: new THREE.Vector3() },
+        uSpotDirection: { value: new THREE.Vector3(0, -1, 0) },
+        uSpotColor: { value: new THREE.Vector3(1, 0.9, 0.75) },
+        uSpotRadius: { value: 18 },
+        uSpotCosCutoff: { value: Math.cos(Math.PI / 4) },
+        uSpotIntensity: { value: 0 },
       },
     });
 
@@ -1940,13 +2585,35 @@ export class VolumetricFogPass extends Pass {
       },
     });
 
-    this.fogTarget = new THREE.WebGLRenderTarget(1, 1, {
-      depthBuffer: false,
-      type: THREE.HalfFloatType,
-    });
-    this.compositeMat.uniforms.uFogBuffer.value = this.fogTarget.texture;
     this.fullscreenMaterial = this.marchMat;
     this.syncCamera(camera);
+    if (opts.venetianBlinds) this.setVenetianBlinds(opts.venetianBlinds);
+    if (opts.roomBounds) this.setRoomBounds(opts.roomBounds);
+    if (opts.rooms) this.setRooms(opts.rooms);
+    if (opts.spotlight) this.setSpotlight(opts.spotlight);
+  }
+
+  private releaseFogTarget(): void {
+    if (!this.fogTarget) return;
+    this.fogTarget.dispose();
+    this.fogTarget = null;
+    this.compositeMat.uniforms.uFogBuffer.value = null;
+  }
+
+  private ensureFogTarget(): THREE.WebGLRenderTarget {
+    if (!this.fogTarget) {
+      this.fogTarget = new THREE.WebGLRenderTarget(this.fogWidth, this.fogHeight, {
+        depthBuffer: false,
+        type: THREE.HalfFloatType,
+      });
+    } else if (
+      this.fogTarget.width !== this.fogWidth ||
+      this.fogTarget.height !== this.fogHeight
+    ) {
+      this.fogTarget.setSize(this.fogWidth, this.fogHeight);
+    }
+    this.compositeMat.uniforms.uFogBuffer.value = this.fogTarget.texture;
+    return this.fogTarget;
   }
 
   get intensity(): number {
@@ -1955,6 +2622,7 @@ export class VolumetricFogPass extends Pass {
 
   set intensity(v: number) {
     this.marchMat.uniforms.uIntensity.value = clampNum(v, 0, 2, this.intensity);
+    if (this.intensity <= 0 || this.density <= 0) this.releaseFogTarget();
   }
 
   get density(): number {
@@ -1963,31 +2631,202 @@ export class VolumetricFogPass extends Pass {
 
   set density(v: number) {
     this.marchMat.uniforms.uDensity.value = clampNum(v, 0, 2, this.density);
+    if (this.intensity <= 0 || this.density <= 0) this.releaseFogTarget();
+  }
+
+  get scatteringAlbedo(): number {
+    return this.marchMat.uniforms.uScatteringAlbedo.value as number;
+  }
+
+  set scatteringAlbedo(v: number) {
+    this.marchMat.uniforms.uScatteringAlbedo.value = clampNum(v, 0, 2, this.scatteringAlbedo);
+  }
+
+  setShadowMap(tex: THREE.Texture | null, matrix?: THREE.Matrix4, bias?: number): void {
+    this.marchMat.uniforms.uSolarDepthTex.value = tex ?? this.fallbackSolarTex;
+    this.marchMat.uniforms.uHasSolarDepth.value = tex ? 1 : 0;
+    if (matrix) {
+      (this.marchMat.uniforms.uSolarMatrix.value as THREE.Matrix4).copy(matrix);
+    }
+    if (bias !== undefined) {
+      this.marchMat.uniforms.uSolarShadowBias.value = clampNum(bias, 0, 0.05, 0.0017);
+    }
+  }
+
+  setRoomBounds(
+    bounds: {
+      min: THREE.Vector3Tuple | readonly [number, number, number];
+      max: THREE.Vector3Tuple | readonly [number, number, number];
+    } | null,
+  ): void {
+    if (!bounds) {
+      this.marchMat.uniforms.uRoomBoundsEnabled.value = 0;
+      return;
+    }
+    const minX = Number.isFinite(bounds.min[0]) ? bounds.min[0] : -10;
+    const minY = Number.isFinite(bounds.min[1]) ? bounds.min[1] : -10;
+    const minZ = Number.isFinite(bounds.min[2]) ? bounds.min[2] : -10;
+    const maxX = Number.isFinite(bounds.max[0]) ? bounds.max[0] : 10;
+    const maxY = Number.isFinite(bounds.max[1]) ? bounds.max[1] : 10;
+    const maxZ = Number.isFinite(bounds.max[2]) ? bounds.max[2] : 10;
+    this.marchMat.uniforms.uRoomBoundsEnabled.value = 1;
+    (this.marchMat.uniforms.uRoomBoxMin.value as THREE.Vector3).set(
+      Math.min(minX, maxX),
+      Math.min(minY, maxY),
+      Math.min(minZ, maxZ),
+    );
+    (this.marchMat.uniforms.uRoomBoxMax.value as THREE.Vector3).set(
+      Math.max(minX, maxX),
+      Math.max(minY, maxY),
+      Math.max(minZ, maxZ),
+    );
+  }
+
+  setRooms(rooms: ReadonlyArray<VolumetricFogRoomBounds> | null): void {
+    if (!rooms || rooms.length === 0) {
+      this.marchMat.uniforms.uRoomCount.value = 0;
+      return;
+    }
+    const mins = this.marchMat.uniforms.uRoomMins.value as THREE.Vector3[];
+    const maxs = this.marchMat.uniforms.uRoomMaxs.value as THREE.Vector3[];
+    const scales = this.marchMat.uniforms.uRoomDensityScales.value as number[];
+    const count = Math.min(MAX_FOG_ROOMS, rooms.length);
+    for (let i = 0; i < count; i++) {
+      const r = rooms[i]!;
+      const ax = Number.isFinite(r.min[0]) ? r.min[0] : 0;
+      const ay = Number.isFinite(r.min[1]) ? r.min[1] : 0;
+      const az = Number.isFinite(r.min[2]) ? r.min[2] : 0;
+      const bx = Number.isFinite(r.max[0]) ? r.max[0] : 0;
+      const by = Number.isFinite(r.max[1]) ? r.max[1] : 0;
+      const bz = Number.isFinite(r.max[2]) ? r.max[2] : 0;
+      mins[i]!.set(Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz));
+      maxs[i]!.set(Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz));
+      scales[i] = clampNum(r.densityScale, 0, 10, 1);
+    }
+    this.marchMat.uniforms.uRoomCount.value = count;
+  }
+
+  setVenetianBlinds(cfg: VolumetricFogVenetianBlindsOptions | null): void {
+    if (!cfg || cfg.enabled === false) {
+      this.blindSpec = null;
+      this.marchMat.uniforms.uBlindEnabled.value = 0;
+      this.marchMat.uniforms.uRoomBoundsEnabled.value = 0;
+      return;
+    }
+    this.marchMat.uniforms.uBlindEnabled.value = 1;
+    (this.marchMat.uniforms.uWindowOrigin.value as THREE.Vector3).set(
+      cfg.windowOrigin[0],
+      cfg.windowOrigin[1],
+      cfg.windowOrigin[2],
+    );
+    const winNorm = (this.marchMat.uniforms.uWindowNormal.value as THREE.Vector3).set(
+      cfg.windowNormal[0],
+      cfg.windowNormal[1],
+      cfg.windowNormal[2],
+    );
+    if (winNorm.lengthSq() > 1e-8) winNorm.normalize();
+    else winNorm.set(1, 0, 0);
+    (this.marchMat.uniforms.uWindowSize.value as THREE.Vector2).set(
+      Math.max(0.05, cfg.windowSize[0]),
+      Math.max(0.05, cfg.windowSize[1]),
+    );
+    this.marchMat.uniforms.uBlindPitch.value = Math.max(0.002, cfg.pitch);
+    const slatDepth = cfg.slatDepth ?? 0.025;
+    const slatThickness = cfg.slatThickness ?? 0.0008;
+    const tiltRad = cfg.tiltRad ?? 0;
+    this.blindSpec = {
+      slatDepth,
+      slatThickness,
+      tiltRad,
+      explicitHalfProjY: cfg.halfProjY,
+    };
+    const halfProjY =
+      cfg.halfProjY !== undefined
+        ? Math.max(0, cfg.halfProjY)
+        : computeBlindProjectedHalfY(
+            slatDepth,
+            slatThickness,
+            tiltRad,
+            this.marchMat.uniforms.uSunDir.value as THREE.Vector3,
+            this.marchMat.uniforms.uWindowNormal.value as THREE.Vector3,
+          );
+    this.marchMat.uniforms.uBlindHalfProjY.value = halfProjY;
+    this.marchMat.uniforms.uBlindSlatCount.value = Math.max(1, cfg.slatCount ?? 20);
+    this.marchMat.uniforms.uBlindMullionX.value = cfg.mullionX ?? 0;
+    this.marchMat.uniforms.uBlindMullionHalfWidth.value = Math.max(0, cfg.mullionHalfWidth ?? 0);
+    this.setRoomBounds(cfg.roomBounds ?? null);
+  }
+
+  setSpotlight(cfg: VolumetricFogSpotlightOptions | null): void {
+    if (!cfg || cfg.enabled === false) {
+      this.marchMat.uniforms.uSpotEnabled.value = 0;
+      return;
+    }
+    this.marchMat.uniforms.uSpotEnabled.value = 1;
+    (this.marchMat.uniforms.uSpotPosition.value as THREE.Vector3).set(
+      cfg.position[0],
+      cfg.position[1],
+      cfg.position[2],
+    );
+    const spotDir = (this.marchMat.uniforms.uSpotDirection.value as THREE.Vector3).set(
+      cfg.direction[0],
+      cfg.direction[1],
+      cfg.direction[2],
+    );
+    if (spotDir.lengthSq() > 1e-8) spotDir.normalize();
+    else spotDir.set(0, -1, 0);
+    const col = cfg.color ?? [1, 0.9, 0.75];
+    (this.marchMat.uniforms.uSpotColor.value as THREE.Vector3).set(col[0], col[1], col[2]);
+    this.marchMat.uniforms.uSpotRadius.value = Math.max(0.1, cfg.radius ?? 18);
+    this.marchMat.uniforms.uSpotCosCutoff.value = Math.cos(clampNum(cfg.angleRad, 0.05, Math.PI * 0.48, Math.PI / 4));
+    this.marchMat.uniforms.uSpotIntensity.value = Math.max(0, cfg.intensity ?? 1.5);
   }
 
   setTime(t: number): void {
     this.marchMat.uniforms.uTime.value = safeTime(t);
   }
 
+  private syncBlindHalfProjY(): void {
+    if (!this.blindSpec || this.blindSpec.explicitHalfProjY !== undefined) return;
+    this.marchMat.uniforms.uBlindHalfProjY.value = computeBlindProjectedHalfY(
+      this.blindSpec.slatDepth,
+      this.blindSpec.slatThickness,
+      this.blindSpec.tiltRad,
+      this.marchMat.uniforms.uSunDir.value as THREE.Vector3,
+      this.marchMat.uniforms.uWindowNormal.value as THREE.Vector3,
+    );
+  }
+
   setSunDirection(dir: THREE.Vector3 | readonly [number, number, number] | THREE.Light): void {
     const out = this.marchMat.uniforms.uSunDir.value as THREE.Vector3;
     if ((dir as THREE.Light).isLight) {
       const light = dir as THREE.DirectionalLight;
+      light.updateWorldMatrix(true, false);
       light.getWorldPosition(this.tmpVec);
       if (light.target) {
+        light.target.updateWorldMatrix(true, false);
         light.target.getWorldPosition(this.tmpTarget);
         this.tmpVec.sub(this.tmpTarget);
       }
-      if (this.tmpVec.lengthSq() > 1e-8) out.copy(this.tmpVec).normalize();
+      if (this.tmpVec.lengthSq() > 1e-8) {
+        out.copy(this.tmpVec).normalize();
+        this.syncBlindHalfProjY();
+      }
       return;
     }
     if (Array.isArray(dir)) {
       this.tmpVec.set(dir[0], dir[1], dir[2]);
-      if (this.tmpVec.lengthSq() > 1e-8) out.copy(this.tmpVec).normalize();
+      if (this.tmpVec.lengthSq() > 1e-8) {
+        out.copy(this.tmpVec).normalize();
+        this.syncBlindHalfProjY();
+      }
       return;
     }
     const vec = dir as THREE.Vector3;
-    if (vec.lengthSq() > 1e-8) out.copy(vec).normalize();
+    if (vec.lengthSq() > 1e-8) {
+      out.copy(vec).normalize();
+      this.syncBlindHalfProjY();
+    }
   }
 
   syncCamera(camera: THREE.Camera): void {
@@ -2007,6 +2846,10 @@ export class VolumetricFogPass extends Pass {
     this.syncCamera(camera);
   }
 
+  override getDepthTexture(): THREE.Texture {
+    return this.depthTexture as unknown as THREE.Texture;
+  }
+
   override setDepthTexture(depthTexture: THREE.Texture): void {
     this.depthTexture = depthTexture;
     this.marchMat.uniforms.uDepthBuffer.value = depthTexture;
@@ -2016,7 +2859,9 @@ export class VolumetricFogPass extends Pass {
   override setSize(width: number, height: number): void {
     const hw = Math.max(1, Math.floor(width * 0.5));
     const hh = Math.max(1, Math.floor(height * 0.5));
-    this.fogTarget.setSize(hw, hh);
+    this.fogWidth = hw;
+    this.fogHeight = hh;
+    this.fogTarget?.setSize(hw, hh);
     (this.compositeMat.uniforms.uFogTexelSize.value as THREE.Vector2).set(1 / hw, 1 / hh);
   }
 
@@ -2025,10 +2870,26 @@ export class VolumetricFogPass extends Pass {
     inputBuffer: THREE.WebGLRenderTarget,
     outputBuffer: THREE.WebGLRenderTarget | null,
   ): void {
+    if (this.intensity <= 0 || this.density <= 0) {
+      this.releaseFogTarget();
+      if (!this.renderToScreen) {
+        this.needsSwap = false;
+        return;
+      }
+      this.needsSwap = false;
+      this.copyMat ??= new CopyMaterial();
+      this.copyMat.inputBuffer = inputBuffer.texture;
+      this.fullscreenMaterial = this.copyMat;
+      renderer.setRenderTarget(null);
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.needsSwap = true;
+    const fogRt = this.ensureFogTarget();
     if (this.boundCamera) this.syncCamera(this.boundCamera);
     this.marchMat.uniforms.uDepthBuffer.value = this.depthTexture;
     this.fullscreenMaterial = this.marchMat;
-    renderer.setRenderTarget(this.fogTarget);
+    renderer.setRenderTarget(fogRt);
     renderer.render(this.scene, this.camera);
 
     this.compositeMat.uniforms.uColorBuffer.value = inputBuffer.texture;
@@ -2039,9 +2900,96 @@ export class VolumetricFogPass extends Pass {
   }
 
   override dispose(): void {
-    this.fogTarget.dispose();
+    this.depthTexture = null;
+    this.boundCamera = null;
+    this.marchMat.uniforms.uDepthBuffer.value = null;
+    this.marchMat.uniforms.uSolarDepthTex.value = null;
+    this.compositeMat.uniforms.uColorBuffer.value = null;
+    this.compositeMat.uniforms.uDepthBuffer.value = null;
+    this.releaseFogTarget();
+    if (this.copyMat) {
+      this.copyMat.inputBuffer = null as unknown as THREE.Texture;
+      this.copyMat.dispose();
+      this.copyMat = null;
+    }
+    this.fallbackSolarTex.dispose();
     this.marchMat.dispose();
     this.compositeMat.dispose();
     super.dispose();
   }
+}
+
+export const BLOOM_PREFILTER_DEFAULT_CAP = 0.55;
+
+export const BLOOM_PREFILTER_CAP_GLSL = `
+vec3 bloomPrefilterCap(vec3 c, float threshold, float knee, float cap) {
+  float br = max(c.r, max(c.g, c.b));
+  float soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+  soft = soft * soft / (4.0 * knee + 1e-4);
+  return c * min(max(soft, br - threshold), cap) / max(br, 1e-4);
+}
+
+vec3 bloomPrefilterCap(vec3 c, float threshold, float knee) {
+  return bloomPrefilterCap(c, threshold, knee, ${BLOOM_PREFILTER_DEFAULT_CAP});
+}
+`;
+
+export function bloomPrefilterCap(
+  color: readonly [number, number, number] | THREE.Vector3 | THREE.Color,
+  threshold = 1.3,
+  knee = 0.6,
+  cap = BLOOM_PREFILTER_DEFAULT_CAP,
+): [number, number, number] {
+  const r = Array.isArray(color) ? color[0] : (color as THREE.Vector3).x ?? (color as THREE.Color).r;
+  const g = Array.isArray(color) ? color[1] : (color as THREE.Vector3).y ?? (color as THREE.Color).g;
+  const b = Array.isArray(color) ? color[2] : (color as THREE.Vector3).z ?? (color as THREE.Color).b;
+  const br = Math.max(r, g, b);
+  const k = Math.max(0, knee);
+  const softRaw = Math.min(2 * k, Math.max(0, br - threshold + k));
+  const soft = (softRaw * softRaw) / (4 * k + 1e-4);
+  const weight = Math.min(Math.max(soft, br - threshold), Math.max(0, cap)) / Math.max(br, 1e-4);
+  return [r * weight, g * weight, b * weight];
+}
+
+export const SELECTIVE_ALPHA_FXAA_GLSL = `
+float fxaaLuma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec4 selectiveAlphaFxaa(sampler2D tSrc, vec2 uv, vec2 px, float alphaThreshold) {
+  vec4 M = texture(tSrc, uv);
+  vec4 NW = texture(tSrc, uv + vec2(-1.0, -1.0) * px);
+  vec4 NE = texture(tSrc, uv + vec2(1.0, -1.0) * px);
+  vec4 SW = texture(tSrc, uv + vec2(-1.0, 1.0) * px);
+  vec4 SE = texture(tSrc, uv + vec2(1.0, 1.0) * px);
+  float mask = max(max(M.a, NW.a), max(max(NE.a, SW.a), SE.a));
+  if (mask < alphaThreshold) {
+    return vec4(M.rgb, 1.0);
+  }
+  float lM = fxaaLuma(M.rgb);
+  float lNW = fxaaLuma(NW.rgb);
+  float lNE = fxaaLuma(NE.rgb);
+  float lSW = fxaaLuma(SW.rgb);
+  float lSE = fxaaLuma(SE.rgb);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+  dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * px;
+  vec3 A = 0.5 * (texture(tSrc, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(tSrc, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 B = A * 0.5 + 0.25 * (texture(tSrc, uv - dir * 0.5).rgb + texture(tSrc, uv + dir * 0.5).rgb);
+  float lB = fxaaLuma(B);
+  return vec4((lB < lMin || lB > lMax) ? A : B, 1.0);
+}
+`;
+
+export function selectiveAlphaFxaa(opts: { alphaThreshold?: number; glsl3?: boolean } = {}): string {
+  const thresh = clampNum(opts.alphaThreshold, 0.01, 0.99, 0.5);
+  const body = opts.glsl3 === false ? SELECTIVE_ALPHA_FXAA_GLSL.replaceAll("texture(", "texture2D(") : SELECTIVE_ALPHA_FXAA_GLSL;
+  return `${body}
+vec4 runSelectiveAlphaFxaa(sampler2D tSrc, vec2 uv, vec2 texelSize) {
+  return selectiveAlphaFxaa(tSrc, uv, texelSize, ${thresh.toFixed(3)});
+}
+`;
 }

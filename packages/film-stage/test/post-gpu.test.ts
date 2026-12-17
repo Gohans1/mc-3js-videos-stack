@@ -73,16 +73,19 @@ test("createPostPipeline renders core lookdev profiles cleanly in HalfFloat WebG
   }
 }, 30_000);
 
-test("aoEnabled toggle, lazy ortho parallelAO, and godrays ortho suppression/restoration work cleanly", async () => {
+test("aoEnabled toggle, single-instance ortho N8AO reconfigure, and godrays ortho suppression/restoration work cleanly", async () => {
   const r = await page.run<{
     w: number;
     passesBefore: number;
+    passesAfterGodrays: number;
     passesAfterOrtho: number;
     perspAoOn: boolean;
     perspAoOff: boolean;
     perspAoDuringOrtho: boolean;
-    activeAoDuringOrthoIsDifferent: boolean;
+    activeAoDuringOrthoIsSame: boolean;
+    orthoShaderActive: boolean;
     perspAoRestored: boolean;
+    orthoShaderCleared: boolean;
     godraysBeforeOrtho: boolean;
     godraysDuringOrtho: boolean;
     godraysAfterOrthoUpdate: boolean;
@@ -96,14 +99,17 @@ test("aoEnabled toggle, lazy ortho parallelAO, and godrays ortho suppression/res
 
   expect(r.glErrors).toEqual([]);
   expect(r.disposeGlErrors).toEqual([]);
-  expect(r.passesAfterOrtho).toBe(r.passesBefore + 1);
+  expect(r.passesAfterGodrays).toBe(r.passesBefore + 1);
+  expect(r.passesAfterOrtho).toBe(r.passesAfterGodrays);
   expect([
     r.perspAoOn,
     r.perspAoOff,
     r.perspAoDuringOrtho,
-    r.activeAoDuringOrthoIsDifferent,
+    r.activeAoDuringOrthoIsSame,
+    r.orthoShaderActive,
     r.perspAoRestored,
-  ]).toEqual([true, false, false, true, true]);
+    r.orthoShaderCleared,
+  ]).toEqual([true, false, true, true, true, true, true]);
   expect([
     r.godraysBeforeOrtho,
     r.godraysDuringOrtho,
@@ -482,4 +488,11 @@ test("Photoreal profile uses additive bloom, keeps diffuse walls glare-free, dis
   const baseMid = decodeRgb(r.rgbBase, r.w).meanLuma(100, 60, 220, 150);
   const punchyMid = decodeRgb(r.rgbPunchy, r.w).meanLuma(100, 60, 220, 150);
   expect(punchyMid).toBeLessThan(baseMid - 5);
+}, 30_000);
+
+test("multi-instance setupLookdev preserves surviving KTX2Loader across disposal", async () => {
+  const r = await page.run<{ bothCreated: boolean; activeIsB: boolean; restoredToA: boolean; clearedAfterA: boolean }>(
+    "testMultiSetupLookdevKtx2()",
+  );
+  expect([r.bothCreated, r.activeIsB, r.restoredToA, r.clearedAfterA]).toEqual([true, true, true, true]);
 }, 30_000);

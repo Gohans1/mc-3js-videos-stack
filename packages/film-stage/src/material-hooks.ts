@@ -39,8 +39,11 @@ interface HookLayer {
   material: THREE.Material;
   baseCompile: THREE.Material["onBeforeCompile"];
   baseKey: THREE.Material["customProgramCacheKey"];
+  baseClone: THREE.Material["clone"];
+  hadOwnClone: boolean;
   installedCompile: THREE.Material["onBeforeCompile"];
   installedKey: THREE.Material["customProgramCacheKey"];
+  installedClone: THREE.Material["clone"];
   uniforms: Record<string, THREE.IUniform>;
   entries: HookEntry[];
   nextOrder: number;
@@ -50,6 +53,44 @@ interface HookLayer {
 const HOOK_LAYERS = new WeakMap<THREE.Material, HookLayer>();
 const SHADOW_LIKE_ATTR_CACHE = new WeakMap<THREE.Material, ShadowLikeResult>();
 let anonymousHookSeq = 0;
+
+function cloneHookUniformValue(value: unknown): unknown {
+  if (
+    value instanceof THREE.Vector2 ||
+    value instanceof THREE.Vector3 ||
+    value instanceof THREE.Vector4 ||
+    value instanceof THREE.Color ||
+    value instanceof THREE.Matrix3 ||
+    value instanceof THREE.Matrix4
+  ) {
+    return value.clone();
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneHookUniformValue(item));
+  }
+  return value;
+}
+
+function cloneHookUniforms(
+  uniforms: Record<string, THREE.IUniform>,
+): Record<string, THREE.IUniform> {
+  const out: Record<string, THREE.IUniform> = {};
+  for (const [k, u] of Object.entries(uniforms)) {
+    out[k] = { value: cloneHookUniformValue(u?.value) };
+  }
+  return out;
+}
+
+function collectOrderedLayers(topLayer: HookLayer): HookLayer[] {
+  const layers: HookLayer[] = [];
+  let cursor: HookLayer | null = topLayer;
+  while (cursor) {
+    layers.push(cursor);
+    cursor = cursor.prevLayer;
+  }
+  layers.reverse();
+  return layers;
+}
 
 function formatCacheSegment(key: string): string {
   if (!key) return "";
@@ -77,13 +118,18 @@ function createLayer(
 ): HookLayer {
   const baseCompile = material.onBeforeCompile;
   const baseKey = material.customProgramCacheKey;
+  const hadOwnClone = Object.prototype.hasOwnProperty.call(material, "clone");
+  const baseClone = material.clone;
 
   const layer: HookLayer = {
     material,
     baseCompile,
     baseKey,
+    baseClone,
+    hadOwnClone,
     installedCompile: baseCompile,
     installedKey: baseKey,
+    installedClone: baseClone,
     uniforms: sharedUniforms,
     entries: [],
     nextOrder: 0,
@@ -118,10 +164,45 @@ function createLayer(
     }
   };
 
+  const wrappedClone: THREE.Material["clone"] = function cloneWithHooks(this: THREE.Material) {
+    const topLayer = HOOK_LAYERS.get(this) ?? layer;
+    const layers = collectOrderedLayers(topLayer);
+    const root = layers[0]!;
+    const cloned = root.baseClone.call(this);
+    if (cloned.onBeforeCompile === topLayer.installedCompile) {
+      cloned.onBeforeCompile = root.baseCompile;
+    }
+    if (cloned.customProgramCacheKey === topLayer.installedKey) {
+      cloned.customProgramCacheKey = root.baseKey;
+    }
+    if (cloned.clone === topLayer.installedClone) {
+      if (root.hadOwnClone) {
+        cloned.clone = root.baseClone;
+      } else if (Object.prototype.hasOwnProperty.call(cloned, "clone")) {
+        delete (cloned as { clone?: unknown }).clone;
+      }
+    }
+    for (const srcLayer of layers) {
+      for (const entry of getSortedEntries(srcLayer.entries)) {
+        if (entry.detached) continue;
+        addMaterialHook(cloned, {
+          id: entry.id,
+          key: entry.key,
+          priority: entry.priority,
+          uniforms: cloneHookUniforms(entry.uniforms),
+          onBeforeCompile: entry.onBeforeCompile,
+        });
+      }
+    }
+    return cloned;
+  };
+
   layer.installedKey = dispatchKey;
   layer.installedCompile = dispatchCompile;
+  layer.installedClone = wrappedClone;
   material.customProgramCacheKey = dispatchKey;
   material.onBeforeCompile = dispatchCompile;
+  material.clone = wrappedClone;
   HOOK_LAYERS.set(material, layer);
   return layer;
 }
@@ -136,6 +217,13 @@ function cleanupLayerIfEmpty(layer: HookLayer): void {
   ) {
     layer.material.onBeforeCompile = layer.baseCompile;
     layer.material.customProgramCacheKey = layer.baseKey;
+    if (layer.material.clone === layer.installedClone) {
+      if (layer.hadOwnClone) {
+        layer.material.clone = layer.baseClone;
+      } else {
+        delete (layer.material as { clone?: unknown }).clone;
+      }
+    }
     if (layer.prevLayer) {
       HOOK_LAYERS.set(layer.material, layer.prevLayer);
     } else {
@@ -414,6 +502,7 @@ function getDiscardDepthMaterial(): THREE.MeshDepthMaterial {
       depthWrite: false,
       colorWrite: false,
     });
+    discardDepthMat.userData = { ...discardDepthMat.userData, shared: true };
     addMaterialHook(discardDepthMat, {
       id: "keep-out-of-depth-passes",
       key: "keep-out-of-depth-passes",
@@ -434,6 +523,7 @@ function getDiscardDistanceMaterial(): THREE.MeshDistanceMaterial {
       depthWrite: false,
       colorWrite: false,
     });
+    discardDistanceMat.userData = { ...discardDistanceMat.userData, shared: true };
     addMaterialHook(discardDistanceMat, {
       id: "keep-out-of-distance-passes",
       key: "keep-out-of-distance-passes",

@@ -640,7 +640,7 @@ export function sunStateAt(hour: number, opts: SunArcOptions = {}): SunArcState 
     azimuth,
     elevation,
     castShadow: true,
-    shadowRadius: overcast ? 5 : lerp(3.5, 2, highFactor),
+    shadowRadius: overcast ? 3.5 : lerp(3.5, 2, highFactor),
   };
   const world: Partial<WorldLightState> = {
     skyColor,

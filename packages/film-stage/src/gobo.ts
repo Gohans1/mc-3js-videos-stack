@@ -223,6 +223,7 @@ export function getCachedGoboTexture(preset: GoboPresetId): THREE.DataTexture {
   const existing = goboCache.get(preset);
   if (existing) return existing;
   const tex = createGoboTexture(preset);
+  tex.userData = { ...tex.userData, shared: true };
   goboCache.set(preset, tex);
   return tex;
 }
@@ -746,6 +747,248 @@ export function createAnimatedGobo(
       if (disposed) return;
       disposed = true;
       texture.dispose();
+    },
+  };
+}
+
+export interface StainedGlassLightOptions {
+  size?: number;
+  seed?: number;
+  palette?: readonly THREE.ColorRepresentation[];
+  leadWidth?: number;
+  cells?: number;
+  paneWidth?: number;
+  paneHeight?: number;
+  position?: readonly [number, number, number] | THREE.Vector3;
+  target?: readonly [number, number, number] | THREE.Vector3;
+  lightOffset?: number;
+  intensity?: number;
+  distance?: number;
+  angle?: number;
+  penumbra?: number;
+  decay?: number;
+  castShadow?: boolean;
+  shadowMapSize?: number;
+  emissiveIntensity?: number;
+  transmission?: number;
+  bounceIntensity?: number;
+  name?: string;
+}
+
+export interface StainedGlassLightHandle {
+  group: THREE.Group;
+  texture: THREE.DataTexture;
+  pane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshPhysicalMaterial>;
+  material: THREE.MeshPhysicalMaterial;
+  light: THREE.SpotLight;
+  bounceLight: THREE.PointLight;
+  bounceColor: THREE.Color;
+  dispose(): void;
+}
+
+const DEFAULT_STAINED_GLASS_PALETTE: readonly number[] = [
+  0x2357b8,
+  0xd98a2b,
+  0xb8293d,
+  0x248c5a,
+  0x6e3ca6,
+];
+
+function disposeShadowRenderTargets(shadow: THREE.LightShadow): void {
+  const shadowWithPass = shadow as THREE.LightShadow & {
+    mapPass?: THREE.RenderTarget | null;
+  };
+  if (shadow.map) {
+    if (shadow.map.depthTexture) {
+      shadow.map.depthTexture.dispose();
+      shadow.map.depthTexture = null;
+    }
+    shadow.map.dispose();
+    shadow.map = null;
+  }
+  if (shadowWithPass.mapPass) {
+    if (shadowWithPass.mapPass.depthTexture) {
+      shadowWithPass.mapPass.depthTexture.dispose();
+      shadowWithPass.mapPass.depthTexture = null;
+    }
+    shadowWithPass.mapPass.dispose();
+    shadowWithPass.mapPass = null;
+  }
+}
+
+export function createStainedGlassLight(
+  opts: StainedGlassLightOptions = {},
+): StainedGlassLightHandle {
+  const size = clamp(Math.round(opts.size ?? 256), 32, 1024);
+  const seed = Math.round(opts.seed ?? 41);
+  const cellCount = clamp(Math.round(opts.cells ?? 18), 4, 64);
+  const leadWidth = clamp(opts.leadWidth ?? 0.06, 0.01, 0.25);
+  const paneWidth = Math.max(0.1, opts.paneWidth ?? 1.6);
+  const paneHeight = Math.max(0.1, opts.paneHeight ?? 2.4);
+  const rawPalette = opts.palette && opts.palette.length > 0 ? opts.palette : DEFAULT_STAINED_GLASS_PALETTE;
+  const palette = rawPalette.map((c) => new THREE.Color(c));
+
+  const sites: Array<{ x: number; y: number; color: THREE.Color }> = [];
+  for (let i = 0; i < cellCount; i++) {
+    const sx = 0.08 + 0.84 * hash2d(i, 1, seed);
+    const sy = 0.08 + 0.84 * hash2d(i, 7, seed + 13);
+    const col = palette[i % palette.length]!;
+    sites.push({ x: sx, y: sy, color: col });
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  const totalPixels = size * size;
+
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      let d1 = 9;
+      let d2 = 9;
+      let nearest = sites[0]!;
+      for (let i = 0; i < sites.length; i++) {
+        const s = sites[i]!;
+        const d = Math.hypot(u - s.x, v - s.y);
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          nearest = s;
+        } else if (d < d2) {
+          d2 = d;
+        }
+      }
+      const edgeGap = (d2 - d1) * Math.sqrt(cellCount);
+      const borderEdge = Math.min(u, 1 - u, v, 1 - v);
+      const leadMask =
+        smoothstep(leadWidth * 0.55, leadWidth * 1.15, edgeGap) *
+        smoothstep(0.02, 0.05, borderEdge);
+      const ripple = 0.86 + 0.14 * valueNoise(u, v, 12, seed + 29);
+      const lr = clamp01(nearest.color.r * ripple * leadMask);
+      const lg = clamp01(nearest.color.g * ripple * leadMask);
+      const lb = clamp01(nearest.color.b * ripple * leadMask);
+      const sr = linearToSrgb(lr);
+      const sg = linearToSrgb(lg);
+      const sb = linearToSrgb(lb);
+      sumR += lr;
+      sumG += lg;
+      sumB += lb;
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(sr * 255);
+      data[idx + 1] = Math.round(sg * 255);
+      data[idx + 2] = Math.round(sb * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+
+  const bounceColor = new THREE.Color(
+    sumR / totalPixels,
+    sumG / totalPixels,
+    sumB / totalPixels,
+  );
+
+  const pos =
+    opts.position instanceof THREE.Vector3
+      ? opts.position.clone()
+      : new THREE.Vector3(...(opts.position ?? [0, 2.4, -3]));
+  const targetPos =
+    opts.target instanceof THREE.Vector3
+      ? opts.target.clone()
+      : new THREE.Vector3(...(opts.target ?? [0, 0, 1.5]));
+  const forward = new THREE.Vector3().subVectors(targetPos, pos);
+  if (forward.lengthSq() > 1e-6) forward.normalize();
+  else forward.set(0, -0.4, 0.9).normalize();
+
+  const paneGeo = new THREE.PlaneGeometry(paneWidth, paneHeight);
+  const material = new THREE.MeshPhysicalMaterial({
+    name: `${opts.name ?? "stained-glass"}-pane-mat`,
+    color: 0xffffff,
+    map: texture,
+    emissive: 0xffffff,
+    emissiveMap: texture,
+    emissiveIntensity: Math.max(0, opts.emissiveIntensity ?? 1.1),
+    transmission: clamp01(opts.transmission ?? 0.65),
+    transparent: false,
+    roughness: 0.18,
+    metalness: 0,
+    ior: 1.52,
+    thickness: 0.04,
+    side: THREE.DoubleSide,
+  });
+
+  const pane = new THREE.Mesh(paneGeo, material);
+  pane.name = `${opts.name ?? "stained-glass"}-pane`;
+  pane.castShadow = false;
+  pane.userData.noShadowCast = true;
+  pane.position.copy(pos);
+  pane.lookAt(targetPos);
+
+  const intensity = Math.max(0, opts.intensity ?? 18);
+  const lightOffset = Math.max(0.2, opts.lightOffset ?? 2.0);
+  const light = new THREE.SpotLight(
+    0xffffff,
+    intensity,
+    opts.distance ?? 24,
+    opts.angle ?? Math.PI / 5,
+    clamp01(opts.penumbra ?? 0.25),
+    opts.decay ?? 2,
+  );
+  light.name = `${opts.name ?? "stained-glass"}-spot`;
+  light.map = texture;
+  light.position.copy(pos).addScaledVector(forward, -lightOffset);
+  light.target.position.copy(targetPos);
+  light.castShadow = opts.castShadow ?? true;
+  const shadowMapSize = clamp(Math.round(opts.shadowMapSize ?? 1024), 128, 4096);
+  light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  light.shadow.bias = -0.0003;
+  light.shadow.normalBias = 0.004;
+
+  const bounceLight = new THREE.PointLight(
+    bounceColor.clone(),
+    Math.max(0, opts.bounceIntensity ?? intensity * 0.12),
+    opts.distance ?? 18,
+    opts.decay ?? 2,
+  );
+  bounceLight.name = `${opts.name ?? "stained-glass"}-bounce`;
+  bounceLight.castShadow = false;
+  bounceLight.position.copy(targetPos).addScaledVector(forward, -0.4);
+
+  const group = new THREE.Group();
+  group.name = opts.name ?? "stained-glass-light";
+  group.add(pane, light, light.target, bounceLight);
+
+  let disposed = false;
+  return {
+    group,
+    texture,
+    pane,
+    material,
+    light,
+    bounceLight,
+    bounceColor,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.removeFromParent();
+      paneGeo.dispose();
+      material.dispose();
+      texture.dispose();
+      disposeShadowRenderTargets(light.shadow);
+      disposeShadowRenderTargets(bounceLight.shadow);
+      light.dispose();
+      bounceLight.dispose();
     },
   };
 }

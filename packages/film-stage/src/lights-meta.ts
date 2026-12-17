@@ -86,11 +86,16 @@ export interface PracticalState {
   gobo?: GoboPresetId;
   flicker?: PracticalFlicker;
   castShadow?: boolean;
+  shadowMapSize?: number;
+  shadowBias?: number;
+  shadowNormalBias?: number;
+  shadowRadius?: number;
 }
 
 export type PracticalInput = Omit<PracticalState, "distance" | "decay"> & {
   distance?: number;
   decay?: number;
+  remove?: boolean;
 };
 
 export interface GodraysState {
@@ -123,6 +128,8 @@ export interface LightKey {
   id?: string;
   t: number;
   cut?: boolean;
+  reset?: boolean;
+  replacePracticals?: boolean;
   ease?: LightEase;
   preset?: LightPresetId | (string & {});
   target?: Vec3;
@@ -1788,7 +1795,7 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
         intensity: 0.85,
         azimuth: 40,
         elevation: 52,
-        shadowRadius: 5.0,
+        shadowRadius: 3.5,
         castShadow: true,
       },
       fill: {
@@ -1877,16 +1884,54 @@ export const LIGHT_PRESETS: Record<LightPresetId, LightPreset> = {
 export const LIGHT_PRESET_IDS = Object.keys(LIGHT_PRESETS) as LightPresetId[];
 
 function clonePractical(p: PracticalInput): PracticalState {
+  const { remove: _remove, ...rest } = p;
   return {
-    ...p,
+    ...rest,
     at: [...p.at] as Vec3,
     distance: typeof p.distance === "number" && Number.isFinite(p.distance) ? Math.max(0, p.distance) : 0,
     decay: typeof p.decay === "number" && Number.isFinite(p.decay) ? clamp(p.decay, 0, 10) : 2,
     ...(p.target ? { target: [...p.target] as Vec3 } : {}),
     ...(typeof p.width === "number" && Number.isFinite(p.width) ? { width: Math.max(0.01, p.width) } : {}),
     ...(typeof p.height === "number" && Number.isFinite(p.height) ? { height: Math.max(0.01, p.height) } : {}),
+    ...(typeof p.shadowMapSize === "number" && Number.isFinite(p.shadowMapSize)
+      ? { shadowMapSize: Math.max(64, Math.round(p.shadowMapSize)) }
+      : {}),
+    ...(typeof p.shadowBias === "number" && Number.isFinite(p.shadowBias)
+      ? { shadowBias: p.shadowBias }
+      : {}),
+    ...(typeof p.shadowNormalBias === "number" && Number.isFinite(p.shadowNormalBias)
+      ? { shadowNormalBias: Math.max(0, p.shadowNormalBias) }
+      : {}),
+    ...(typeof p.shadowRadius === "number" && Number.isFinite(p.shadowRadius)
+      ? { shadowRadius: Math.max(0, p.shadowRadius) }
+      : {}),
     ...(typeof p.flicker === "object" && p.flicker !== null ? { flicker: { ...p.flicker } } : {}),
   };
+}
+
+function mergePracticals(
+  base: readonly PracticalState[],
+  patch: readonly PracticalInput[] | undefined,
+  replace: boolean | undefined,
+): PracticalState[] {
+  if (patch === undefined) return base.map(clonePractical);
+  if (patch.length === 0) return [];
+  if (replace) return patch.filter((p) => !p.remove).map(clonePractical);
+  const merged = base.map(clonePractical);
+  for (let i = 0; i < patch.length; i++) {
+    const p = patch[i]!;
+    const idx = merged.findIndex((item) => item.id === p.id);
+    if (p.remove) {
+      if (idx >= 0) merged.splice(idx, 1);
+      continue;
+    }
+    if (idx >= 0) {
+      merged[idx] = clonePractical({ ...merged[idx]!, ...p });
+    } else {
+      merged.push(clonePractical(p));
+    }
+  }
+  return merged;
 }
 
 export function cloneLightsState(s: LightsState): LightsState {
@@ -1918,7 +1963,7 @@ function mergeStates(base: LightsState, patch: LightKey, docTarget?: Vec3): Ligh
     rim: { ...base.rim, ...patch.rim },
     world: { ...base.world, ...patch.world },
     fog: { ...base.fog, ...patch.fog },
-    practicals: (patch.practicals ?? base.practicals).map(clonePractical),
+    practicals: mergePracticals(base.practicals, patch.practicals, patch.replacePracticals),
     godrays: { ...base.godrays, ...patch.godrays },
   };
 }
@@ -1949,12 +1994,16 @@ export function resolveLightKeys(
 
   for (let i = 0; i < sorted.length; i++) {
     const key = sorted[i];
-    const presetState =
-      key.preset && Object.hasOwn(LIGHT_PRESETS, key.preset)
-        ? LIGHT_PRESETS[key.preset as LightPresetId].state
-        : null;
+    const hasPreset = typeof key.preset === "string" && key.preset.length > 0;
+    const validPreset = hasPreset && Object.hasOwn(LIGHT_PRESETS, key.preset!);
+    if (hasPreset && !validPreset) {
+      console.warn(
+        `resolveLightKeys: unknown light preset "${key.preset}" at t=${key.t}; falling back to ${i === 0 || key.reset ? "DEFAULT_LIGHTS" : "previous key state"}`,
+      );
+    }
+    const presetState = validPreset ? LIGHT_PRESETS[key.preset as LightPresetId].state : null;
     const base =
-      i === 0 || key.cut
+      i === 0 || key.reset
         ? cloneLightsState(presetState ?? DEFAULT_LIGHTS)
         : presetState
           ? cloneLightsState(presetState)
@@ -2020,6 +2069,12 @@ function interpolatePractical(
       ? { height: Math.max(0.01, lerp(pa.height ?? 2, pb.height ?? 2, u)) }
       : {}),
     ...(chosen.castShadow !== undefined ? { castShadow: chosen.castShadow } : {}),
+    ...(chosen.shadowMapSize !== undefined ? { shadowMapSize: chosen.shadowMapSize } : {}),
+    ...(chosen.shadowBias !== undefined ? { shadowBias: chosen.shadowBias } : {}),
+    ...(chosen.shadowNormalBias !== undefined
+      ? { shadowNormalBias: chosen.shadowNormalBias }
+      : {}),
+    ...(chosen.shadowRadius !== undefined ? { shadowRadius: chosen.shadowRadius } : {}),
     ...(chosen.gobo !== undefined ? { gobo: chosen.gobo } : {}),
     ...(chosen.flicker !== undefined
       ? {

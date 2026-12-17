@@ -23,6 +23,7 @@ export interface VehicleRig {
   wheels: VehicleWheel[];
   brakeLights: THREE.MeshStandardMaterial[];
   length: number;
+  dispose: () => void;
 }
 
 export interface VehicleGlassSpec {
@@ -146,18 +147,19 @@ function windowMasks(
 ): { paint: THREE.DataTexture; glass: THREE.DataTexture } {
   const rgba = readTextureRgba(map);
   if (!rgba) {
-    const solid = new Uint8Array([255, 255, 255, 255]);
-    const empty = new Uint8Array([0, 0, 0, 0]);
+    const solid = new Uint8Array([255, 255]);
+    const empty = new Uint8Array([0, 0]);
     const makeOne = (data: Uint8Array) => {
-      const t = new THREE.DataTexture(data, 1, 1);
+      const t = new THREE.DataTexture(data, 1, 1, THREE.RGFormat);
+      t.unpackAlignment = 1;
       t.needsUpdate = true;
       return t;
     };
     return { paint: makeOne(solid), glass: makeOne(empty) };
   }
   const { width: w, height: h, data: px } = rgba;
-  const glass = new Uint8Array(w * h * 4);
-  const paint = new Uint8Array(w * h * 4).fill(255);
+  const glass = new Uint8Array(w * h * 2);
+  const paint = new Uint8Array(w * h * 2).fill(255);
   for (const [u0, v0, u1, v1] of boxes) {
     const yStart = Math.max(0, Math.floor(v0 * h));
     const yEnd = Math.min(h, Math.ceil(v1 * h));
@@ -165,16 +167,21 @@ function windowMasks(
     const xEnd = Math.min(w, Math.ceil(u1 * w));
     for (let y = yStart; y < yEnd; y++) {
       for (let x = xStart; x < xEnd; x++) {
-        const i = (y * w + x) * 4;
-        const luma = 0.2126 * px[i]! + 0.7152 * px[i + 1]! + 0.0722 * px[i + 2]!;
+        const p = y * w + x;
+        const src = p * 4;
+        const luma = 0.2126 * px[src]! + 0.7152 * px[src + 1]! + 0.0722 * px[src + 2]!;
         if (luma >= darkThreshold) continue;
-        glass.fill(255, i, i + 4);
-        paint.fill(0, i, i + 4);
+        const dst = p * 2;
+        glass[dst] = 255;
+        glass[dst + 1] = 255;
+        paint[dst] = 0;
+        paint[dst + 1] = 0;
       }
     }
   }
   const makeTex = (data: Uint8Array) => {
-    const t = new THREE.DataTexture(data, w, h);
+    const t = new THREE.DataTexture(data, w, h, THREE.RGFormat);
+    t.unpackAlignment = 1;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
@@ -251,231 +258,379 @@ export function findWheelSpecs(
   return wheels;
 }
 
+function isSharedResource(
+  resource: { userData?: Record<string, unknown> } | null | undefined,
+): boolean {
+  const ud = resource?.userData;
+  return Boolean(ud?.shared || ud?.cached || ud?.isPersistent);
+}
+
+interface UnsharedResourceSnapshot {
+  geometries: Set<THREE.BufferGeometry>;
+  materials: Set<THREE.Material>;
+  textures: Set<THREE.Texture>;
+  skeletons: Set<THREE.Skeleton>;
+}
+
+function collectUnsharedResources(root: THREE.Object3D): UnsharedResourceSnapshot {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const skeletons = new Set<THREE.Skeleton>();
+  const visitTexture = (tex: THREE.Texture) => {
+    if (!isSharedResource(tex)) textures.add(tex);
+  };
+  root.traverse((o) => {
+    if (o instanceof THREE.SkinnedMesh && o.skeleton) skeletons.add(o.skeleton);
+    const withGeo = o as THREE.Object3D & { geometry?: THREE.BufferGeometry };
+    if (withGeo.geometry && !isSharedResource(withGeo.geometry)) geometries.add(withGeo.geometry);
+    const withMat = o as THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
+    if (!withMat.material) return;
+    for (const mat of Array.isArray(withMat.material) ? withMat.material : [withMat.material]) {
+      if (!mat) continue;
+      if (!isSharedResource(mat)) materials.add(mat);
+      for (const val of Object.values(mat)) {
+        if (val instanceof THREE.Texture) visitTexture(val);
+      }
+      if (mat instanceof THREE.ShaderMaterial) {
+        for (const uniform of Object.values(mat.uniforms)) {
+          if (uniform?.value instanceof THREE.Texture) visitTexture(uniform.value);
+        }
+      }
+    }
+  });
+  return { geometries, materials, textures, skeletons };
+}
+
+function buildVehicleRigInternal(
+  root: THREE.Object3D,
+  spec: Omit<VehicleRigSpec, "url">,
+  ownsRoot: boolean,
+): VehicleRig {
+  const rootSnapshot = ownsRoot ? collectUnsharedResources(root) : null;
+  const partGeometries: THREE.BufferGeometry[] = [];
+  const ownedGeometries: THREE.BufferGeometry[] = [];
+  const tailMaterial = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const coat = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
+  const maskCache = new Map<
+    THREE.Texture,
+    { paint: THREE.DataTexture; glass: THREE.DataTexture }
+  >();
+  const paintedCache = new Map<
+    THREE.Material,
+    Map<THREE.DataTexture, THREE.MeshStandardMaterial>
+  >();
+  const glassMaterialCache = new Map<THREE.DataTexture, THREE.MeshPhysicalMaterial>();
+  const group = new THREE.Group();
+  group.name = spec.name;
+
+  const disposeAll = (includeGroupUnshared: boolean) => {
+    group.removeFromParent();
+    const geos = new Set<THREE.BufferGeometry>(ownedGeometries);
+    for (const g of partGeometries) geos.add(g);
+    if (rootSnapshot) {
+      for (const g of rootSnapshot.geometries) geos.add(g);
+    }
+    const mats = new Set<THREE.Material>();
+    for (const m of tailMaterial.values()) mats.add(m);
+    for (const m of coat.values()) mats.add(m);
+    for (const byMask of paintedCache.values()) {
+      for (const m of byMask.values()) mats.add(m);
+    }
+    for (const m of glassMaterialCache.values()) mats.add(m);
+    const texs = new Set<THREE.Texture>();
+    for (const masks of maskCache.values()) {
+      texs.add(masks.paint);
+      texs.add(masks.glass);
+    }
+    if (includeGroupUnshared) {
+      const groupRes = collectUnsharedResources(group);
+      for (const m of groupRes.materials) mats.add(m);
+      if (ownsRoot) {
+        for (const t of groupRes.textures) texs.add(t);
+      }
+    }
+    if (rootSnapshot) {
+      for (const s of rootSnapshot.skeletons) s.dispose();
+      for (const m of rootSnapshot.materials) mats.add(m);
+      for (const t of rootSnapshot.textures) texs.add(t);
+      rootSnapshot.skeletons.clear();
+      rootSnapshot.geometries.clear();
+      rootSnapshot.materials.clear();
+      rootSnapshot.textures.clear();
+    }
+    for (const g of geos) g.dispose();
+    for (const t of texs) t.dispose();
+    for (const m of mats) m.dispose();
+    ownedGeometries.length = 0;
+    partGeometries.length = 0;
+    tailMaterial.clear();
+    coat.clear();
+    paintedCache.clear();
+    glassMaterialCache.clear();
+    maskCache.clear();
+  };
+
+  try {
+    if (!Number.isFinite(spec.length) || spec.length <= 0) {
+      throw new Error(`${spec.name}: length must be a positive finite number, got ${spec.length}`);
+    }
+    for (const [steered, ref] of spec.straighten ?? []) {
+      const targets: THREE.Object3D[] = [];
+      let source: THREE.Object3D | undefined;
+      root.traverse((o) => {
+        if (steered.test(o.name)) targets.push(o);
+        if (ref.test(o.name)) source ??= o;
+      });
+      if (!source || !targets.length) {
+        throw new Error(`${spec.name}: nothing to straighten for ${steered}`);
+      }
+      for (const t of targets) t.quaternion.copy(source.quaternion);
+    }
+
+    if (spec.drop) {
+      const gone: THREE.Object3D[] = [];
+      root.traverse((o) => {
+        if (spec.drop!.test(o.name)) gone.push(o);
+      });
+      for (const o of gone) o.removeFromParent();
+    }
+
+    const holder = new THREE.Group();
+    holder.add(root);
+    holder.rotation.y = spec.yaw ?? 0;
+    holder.updateMatrixWorld(true);
+
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.visible) meshes.push(o);
+    });
+    const box = new THREE.Box3();
+    for (const m of meshes) box.expandByObject(m);
+    if (box.isEmpty()) throw new Error(`${spec.name}: model has no visible mesh geometry`);
+    const spanZ = box.max.z - box.min.z;
+    if (!(spanZ > 1e-6)) throw new Error(`${spec.name}: model has zero Z length`);
+
+    const scale = spec.length / spanZ;
+    const centre = box.getCenter(new THREE.Vector3());
+    const toVehicle = new THREE.Matrix4()
+      .makeScale(scale, scale, scale)
+      .multiply(new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z));
+
+    const parts = meshes.map((m) => {
+      const geo = m.geometry.clone();
+      partGeometries.push(geo);
+      const matrix = toVehicle.clone().multiply(m.matrixWorld);
+      geo.applyMatrix4(matrix);
+      if (!geo.index) {
+        const count = geo.attributes.position!.count;
+        const seq = new Uint32Array(count);
+        for (let i = 0; i < count; i++) seq[i] = i;
+        geo.setIndex(new THREE.BufferAttribute(seq, 1));
+      }
+      if (matrix.determinant() < 0) {
+        const idx = geo.index!;
+        for (let i = 0; i < idx.count; i += 3) {
+          const a = idx.getX(i + 1);
+          idx.setX(i + 1, idx.getX(i + 2));
+          idx.setX(i + 2, a);
+        }
+      }
+      const rawMat = Array.isArray(m.material) ? m.material[0]! : m.material;
+      const material = rawMat as THREE.MeshStandardMaterial;
+      const label = `${material.name} ${pathOf(m)}`;
+      return { geo, material, label };
+    });
+
+    const tyrePoints: THREE.Vector3[] = [];
+    for (const p of parts) {
+      if (!spec.tires.test(p.label)) continue;
+      const pos = p.geo.attributes.position!;
+      for (let i = 0; i < pos.count; i++) {
+        tyrePoints.push(new THREE.Vector3().fromBufferAttribute(pos, i));
+      }
+    }
+    const wheelSpecs = findWheelSpecs(tyrePoints);
+    if (wheelSpecs.length < 4) {
+      throw new Error(`${spec.name}: found ${wheelSpecs.length} wheels from ${spec.tires}`);
+    }
+
+    const body = new THREE.Group();
+    body.name = `${spec.name} body`;
+    group.add(body);
+
+    const wheels: VehicleWheel[] = wheelSpecs.map((w, k) => {
+      const hub = new THREE.Group();
+      hub.name = `${spec.name} wheel ${k + 1}`;
+      hub.position.set(w.x, w.y, w.z);
+      const spin = new THREE.Group();
+      hub.add(spin);
+      group.add(hub);
+      return { spec: w, hub, spin };
+    });
+
+    const brakeLights: THREE.MeshStandardMaterial[] = [];
+
+    const materialFor = (p: (typeof parts)[number]) => {
+      const isTire = spec.tires.test(p.label);
+      if (spec.tail?.test(p.label)) {
+        let lit = tailMaterial.get(p.material);
+        if (!lit) {
+          lit = spec.clearcoat && !isTire ? applyClearcoat(p.material) : p.material.clone();
+          lit.emissive = new THREE.Color(0xff2010);
+          lit.emissiveIntensity = 0;
+          tailMaterial.set(p.material, lit);
+          brakeLights.push(lit);
+        }
+        return lit;
+      }
+      if (spec.clearcoat && !isTire) {
+        if (!coat.has(p.material)) coat.set(p.material, applyClearcoat(p.material));
+        return coat.get(p.material)!;
+      }
+      return p.material;
+    };
+
+    const c = new THREE.Vector3();
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+
+    for (const p of parts) {
+      const pos = p.geo.attributes.position!;
+      const idx = p.geo.index!;
+      const buckets: number[][] = wheels.map(() => []);
+      const rest: number[] = [];
+      for (let i = 0; i < idx.count; i += 3) {
+        const i0 = idx.getX(i);
+        const i1 = idx.getX(i + 1);
+        const i2 = idx.getX(i + 2);
+        c.fromBufferAttribute(pos, i0);
+        a.fromBufferAttribute(pos, i1);
+        b.fromBufferAttribute(pos, i2);
+        c.add(a).add(b).multiplyScalar(1 / 3);
+        const k = wheelSpecs.findIndex(
+          (w) =>
+            Math.abs(c.x - w.x) < w.w / 2 + 0.04 && Math.hypot(c.y - w.y, c.z - w.z) < w.r * 1.03,
+        );
+        (k >= 0 ? buckets[k]! : rest).push(i0, i1, i2);
+      }
+
+      const material = materialFor(p);
+      const makePiece = (indices: number[]) => {
+        const g = new THREE.BufferGeometry();
+        for (const [name, attr] of Object.entries(p.geo.attributes)) g.setAttribute(name, attr);
+        g.setIndex(indices);
+        ownedGeometries.push(g);
+        const mesh = new THREE.Mesh(g, material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        return mesh;
+      };
+
+      if (spec.glass?.on.test(p.label) && p.material.map && p.geo.attributes.uv) {
+        if (rest.length) {
+          const uv = p.geo.attributes.uv;
+          const overlaps = (i: number) => {
+            const u0v = uv.getX(rest[i]!);
+            const u1v = uv.getX(rest[i + 1]!);
+            const u2v = uv.getX(rest[i + 2]!);
+            const v0v = uv.getY(rest[i]!);
+            const v1v = uv.getY(rest[i + 1]!);
+            const v2v = uv.getY(rest[i + 2]!);
+            const uMin = Math.min(u0v, u1v, u2v);
+            const uMax = Math.max(u0v, u1v, u2v);
+            const vMin = Math.min(v0v, v1v, v2v);
+            const vMax = Math.max(v0v, v1v, v2v);
+            return spec.glass!.boxes.some(
+              ([bu0, bv0, bu1, bv1]) => uMin <= bu1 && uMax >= bu0 && vMin <= bv1 && vMax >= bv0,
+            );
+          };
+          const glazed: number[] = [];
+          for (let i = 0; i < rest.length; i += 3) {
+            if (overlaps(i)) glazed.push(rest[i]!, rest[i + 1]!, rest[i + 2]!);
+          }
+          if (glazed.length === 0) {
+            body.add(makePiece(rest));
+          } else {
+            let masks = maskCache.get(p.material.map);
+            if (!masks) {
+              masks = windowMasks(
+                p.material.map,
+                spec.glass.boxes,
+                spec.glass.darkThreshold ?? DEFAULT_WINDOW_DARK,
+              );
+              maskCache.set(p.material.map, masks);
+            }
+            let byMask = paintedCache.get(material);
+            if (!byMask) {
+              byMask = new Map();
+              paintedCache.set(material, byMask);
+            }
+            let painted = byMask.get(masks.paint);
+            if (!painted) {
+              painted = (material as THREE.MeshStandardMaterial).clone();
+              painted.alphaMap = masks.paint;
+              painted.alphaTest = 0.5;
+              byMask.set(masks.paint, painted);
+            }
+            let glassMat = glassMaterialCache.get(masks.glass);
+            if (!glassMat) {
+              glassMat = createGlassMaterial(masks.glass);
+              glassMaterialCache.set(masks.glass, glassMat);
+            }
+            const solid = makePiece(rest);
+            solid.material = painted;
+            body.add(solid);
+            const pane = makePiece(glazed);
+            pane.material = glassMat;
+            pane.castShadow = false;
+            body.add(pane);
+          }
+        }
+      } else if (rest.length) {
+        body.add(makePiece(rest));
+      }
+
+      buckets.forEach((indices, k) => {
+        if (!indices.length) return;
+        const mesh = makePiece(indices);
+        const w = wheelSpecs[k]!;
+        mesh.position.set(-w.x, -w.y, -w.z);
+        wheels[k]!.spin.add(mesh);
+      });
+    }
+
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      disposeAll(true);
+    };
+
+    return {
+      name: spec.name,
+      group,
+      body,
+      wheels,
+      brakeLights,
+      length: spec.length,
+      dispose,
+    };
+  } catch (err) {
+    disposeAll(false);
+    throw err;
+  }
+}
+
 export function buildVehicleRig(
   root: THREE.Object3D,
   spec: Omit<VehicleRigSpec, "url">,
 ): VehicleRig {
-  if (!Number.isFinite(spec.length) || spec.length <= 0) {
-    throw new Error(`${spec.name}: length must be a positive finite number, got ${spec.length}`);
-  }
-  for (const [steered, ref] of spec.straighten ?? []) {
-    const targets: THREE.Object3D[] = [];
-    let source: THREE.Object3D | undefined;
-    root.traverse((o) => {
-      if (steered.test(o.name)) targets.push(o);
-      if (ref.test(o.name)) source ??= o;
-    });
-    if (!source || !targets.length) {
-      throw new Error(`${spec.name}: nothing to straighten for ${steered}`);
-    }
-    for (const t of targets) t.quaternion.copy(source.quaternion);
-  }
-
-  if (spec.drop) {
-    const gone: THREE.Object3D[] = [];
-    root.traverse((o) => {
-      if (spec.drop!.test(o.name)) gone.push(o);
-    });
-    for (const o of gone) o.removeFromParent();
-  }
-
-  const holder = new THREE.Group();
-  holder.add(root);
-  holder.rotation.y = spec.yaw ?? 0;
-  holder.updateMatrixWorld(true);
-
-  const meshes: THREE.Mesh[] = [];
-  root.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.visible) meshes.push(o);
-  });
-  const box = new THREE.Box3();
-  for (const m of meshes) box.expandByObject(m);
-  if (box.isEmpty()) throw new Error(`${spec.name}: model has no visible mesh geometry`);
-  const spanZ = box.max.z - box.min.z;
-  if (!(spanZ > 1e-6)) throw new Error(`${spec.name}: model has zero Z length`);
-
-  const scale = spec.length / spanZ;
-  const centre = box.getCenter(new THREE.Vector3());
-  const toVehicle = new THREE.Matrix4()
-    .makeScale(scale, scale, scale)
-    .multiply(new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z));
-
-  const parts = meshes.map((m) => {
-    const geo = m.geometry.clone();
-    const matrix = toVehicle.clone().multiply(m.matrixWorld);
-    geo.applyMatrix4(matrix);
-    if (!geo.index) {
-      const count = geo.attributes.position!.count;
-      const seq = new Uint32Array(count);
-      for (let i = 0; i < count; i++) seq[i] = i;
-      geo.setIndex(new THREE.BufferAttribute(seq, 1));
-    }
-    if (matrix.determinant() < 0) {
-      const idx = geo.index!;
-      for (let i = 0; i < idx.count; i += 3) {
-        const a = idx.getX(i + 1);
-        idx.setX(i + 1, idx.getX(i + 2));
-        idx.setX(i + 2, a);
-      }
-    }
-    const rawMat = Array.isArray(m.material) ? m.material[0]! : m.material;
-    const material = rawMat as THREE.MeshStandardMaterial;
-    const label = `${material.name} ${pathOf(m)}`;
-    return { geo, material, label };
-  });
-
-  const tyrePoints: THREE.Vector3[] = [];
-  for (const p of parts) {
-    if (!spec.tires.test(p.label)) continue;
-    const pos = p.geo.attributes.position!;
-    for (let i = 0; i < pos.count; i++) {
-      tyrePoints.push(new THREE.Vector3().fromBufferAttribute(pos, i));
-    }
-  }
-  const wheelSpecs = findWheelSpecs(tyrePoints);
-  if (wheelSpecs.length < 4) {
-    throw new Error(`${spec.name}: found ${wheelSpecs.length} wheels from ${spec.tires}`);
-  }
-
-  const group = new THREE.Group();
-  group.name = spec.name;
-  const body = new THREE.Group();
-  body.name = `${spec.name} body`;
-  group.add(body);
-
-  const wheels: VehicleWheel[] = wheelSpecs.map((w, k) => {
-    const hub = new THREE.Group();
-    hub.name = `${spec.name} wheel ${k + 1}`;
-    hub.position.set(w.x, w.y, w.z);
-    const spin = new THREE.Group();
-    hub.add(spin);
-    group.add(hub);
-    return { spec: w, hub, spin };
-  });
-
-  const brakeLights: THREE.MeshStandardMaterial[] = [];
-  const tailMaterial = new Map<THREE.Material, THREE.MeshStandardMaterial>();
-  const coat = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
-
-  const materialFor = (p: (typeof parts)[number]) => {
-    const isTire = spec.tires.test(p.label);
-    if (spec.tail?.test(p.label)) {
-      let lit = tailMaterial.get(p.material);
-      if (!lit) {
-        lit = spec.clearcoat && !isTire ? applyClearcoat(p.material) : p.material.clone();
-        lit.emissive = new THREE.Color(0xff2010);
-        lit.emissiveIntensity = 0;
-        tailMaterial.set(p.material, lit);
-        brakeLights.push(lit);
-      }
-      return lit;
-    }
-    if (spec.clearcoat && !isTire) {
-      if (!coat.has(p.material)) coat.set(p.material, applyClearcoat(p.material));
-      return coat.get(p.material)!;
-    }
-    return p.material;
-  };
-
-  const c = new THREE.Vector3();
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-
-  for (const p of parts) {
-    const pos = p.geo.attributes.position!;
-    const idx = p.geo.index!;
-    const buckets: number[][] = wheels.map(() => []);
-    const rest: number[] = [];
-    for (let i = 0; i < idx.count; i += 3) {
-      const i0 = idx.getX(i);
-      const i1 = idx.getX(i + 1);
-      const i2 = idx.getX(i + 2);
-      c.fromBufferAttribute(pos, i0);
-      a.fromBufferAttribute(pos, i1);
-      b.fromBufferAttribute(pos, i2);
-      c.add(a).add(b).multiplyScalar(1 / 3);
-      const k = wheelSpecs.findIndex(
-        (w) => Math.abs(c.x - w.x) < w.w / 2 + 0.04 && Math.hypot(c.y - w.y, c.z - w.z) < w.r * 1.03,
-      );
-      (k >= 0 ? buckets[k]! : rest).push(i0, i1, i2);
-    }
-
-    const material = materialFor(p);
-    const makePiece = (indices: number[]) => {
-      const g = new THREE.BufferGeometry();
-      for (const [name, attr] of Object.entries(p.geo.attributes)) g.setAttribute(name, attr);
-      g.setIndex(indices);
-      const mesh = new THREE.Mesh(g, material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    };
-
-    if (spec.glass?.on.test(p.label) && p.material.map && p.geo.attributes.uv) {
-      const masks = windowMasks(
-        p.material.map,
-        spec.glass.boxes,
-        spec.glass.darkThreshold ?? DEFAULT_WINDOW_DARK,
-      );
-      const painted = (material as THREE.MeshStandardMaterial).clone();
-      painted.alphaMap = masks.paint;
-      painted.alphaTest = 0.5;
-      const uv = p.geo.attributes.uv;
-      const overlaps = (i: number) => {
-        const u0v = uv.getX(rest[i]!);
-        const u1v = uv.getX(rest[i + 1]!);
-        const u2v = uv.getX(rest[i + 2]!);
-        const v0v = uv.getY(rest[i]!);
-        const v1v = uv.getY(rest[i + 1]!);
-        const v2v = uv.getY(rest[i + 2]!);
-        const uMin = Math.min(u0v, u1v, u2v);
-        const uMax = Math.max(u0v, u1v, u2v);
-        const vMin = Math.min(v0v, v1v, v2v);
-        const vMax = Math.max(v0v, v1v, v2v);
-        return spec.glass!.boxes.some(
-          ([bu0, bv0, bu1, bv1]) => uMin <= bu1 && uMax >= bu0 && vMin <= bv1 && vMax >= bv0,
-        );
-      };
-      const glazed: number[] = [];
-      for (let i = 0; i < rest.length; i += 3) {
-        if (overlaps(i)) glazed.push(rest[i]!, rest[i + 1]!, rest[i + 2]!);
-      }
-      if (rest.length) {
-        const solid = makePiece(rest);
-        solid.material = painted;
-        body.add(solid);
-      }
-      if (glazed.length) {
-        const pane = makePiece(glazed);
-        pane.material = createGlassMaterial(masks.glass);
-        pane.castShadow = false;
-        body.add(pane);
-      }
-    } else if (rest.length) {
-      body.add(makePiece(rest));
-    }
-
-    buckets.forEach((indices, k) => {
-      if (!indices.length) return;
-      const mesh = makePiece(indices);
-      const w = wheelSpecs[k]!;
-      mesh.position.set(-w.x, -w.y, -w.z);
-      wheels[k]!.spin.add(mesh);
-    });
-  }
-
-  return {
-    name: spec.name,
-    group,
-    body,
-    wheels,
-    brakeLights,
-    length: spec.length,
-  };
+  return buildVehicleRigInternal(root, spec, false);
 }
 
 export async function loadVehicleRig(spec: VehicleRigSpec): Promise<VehicleRig> {
   const root = await loadModel(spec.url, { name: spec.name });
-  return buildVehicleRig(root, spec);
+  return buildVehicleRigInternal(root, spec, true);
 }
 
 function hermiteTrack(ts: number[], vs: number[], ms: number[]): MotionAxisTrack {
@@ -1009,4 +1164,193 @@ export function createTireContactShadows(
   };
 
   return { group, update, dispose };
+}
+
+export interface VehicleTripLimits {
+  maxAccel: number;
+  maxDecel: number;
+  length?: number;
+  width?: number;
+}
+
+export interface ValidatedVehicleEntry {
+  name: string;
+  trips: readonly VehicleTrip[];
+  limits?: Partial<VehicleTripLimits>;
+  length?: number;
+  width?: number;
+}
+
+export interface ValidateVehicleTripsOptions {
+  dt?: number;
+  defaultMaxAccel?: number;
+  defaultMaxDecel?: number;
+  defaultLength?: number;
+  defaultWidth?: number;
+  minGap?: number;
+  inFrame?: (t: number, x: number, z: number) => boolean;
+}
+
+export interface VehicleTripFinding {
+  kind: "accel" | "decel" | "overlap";
+  vehicle: string;
+  other?: string;
+  from: number;
+  to: number;
+  peak: number;
+  limit: number;
+  message: string;
+}
+
+export interface VehicleTripValidationReport {
+  ok: boolean;
+  findings: VehicleTripFinding[];
+  summary: { name: string; from: number; to: number; topSpeedMps: number; topSpeedKmh: number }[];
+}
+
+export function validateVehicleTrips(
+  entriesOrMap: readonly ValidatedVehicleEntry[] | Record<string, readonly VehicleTrip[]>,
+  opts: ValidateVehicleTripsOptions = {},
+): VehicleTripValidationReport {
+  const dt = opts.dt !== undefined && Number.isFinite(opts.dt) && opts.dt > 0 ? opts.dt : 1 / 60;
+  const defaultMaxAccel =
+    opts.defaultMaxAccel !== undefined && Number.isFinite(opts.defaultMaxAccel)
+      ? Math.max(0.1, opts.defaultMaxAccel)
+      : 6;
+  const defaultMaxDecel =
+    opts.defaultMaxDecel !== undefined && Number.isFinite(opts.defaultMaxDecel)
+      ? Math.max(0.1, opts.defaultMaxDecel)
+      : 9;
+  const defaultLength =
+    opts.defaultLength !== undefined && Number.isFinite(opts.defaultLength)
+      ? Math.max(0.5, opts.defaultLength)
+      : 4.6;
+  const defaultWidth =
+    opts.defaultWidth !== undefined && Number.isFinite(opts.defaultWidth)
+      ? Math.max(0.5, opts.defaultWidth)
+      : 2.0;
+  const minGap =
+    opts.minGap !== undefined && Number.isFinite(opts.minGap) ? Math.max(0, opts.minGap) : 0.5;
+  const inFrame = opts.inFrame ?? (() => true);
+
+  const entries: ValidatedVehicleEntry[] = Array.isArray(entriesOrMap)
+    ? [...entriesOrMap]
+    : Object.entries(entriesOrMap).map(([name, trips]) => ({ name, trips }));
+
+  const paths = entries.flatMap((entry) =>
+    entry.trips.map((trip, i) => ({
+      name: entry.trips.length > 1 ? `${entry.name} ${i}` : entry.name,
+      trip,
+      maxAccel: entry.limits?.maxAccel ?? defaultMaxAccel,
+      maxDecel: entry.limits?.maxDecel ?? defaultMaxDecel,
+      length: entry.length ?? entry.limits?.length ?? defaultLength,
+      width: entry.width ?? entry.limits?.width ?? defaultWidth,
+    })),
+  );
+
+  const speedAt = (trip: VehicleTrip, t: number) => Math.hypot(trip.z.vel(t), trip.x.vel(t));
+  const mergeWindow = Math.max(0.1, dt * 3);
+
+  interface RunRecord {
+    kind: VehicleTripFinding["kind"];
+    vehicle: string;
+    other?: string;
+    from: number;
+    to: number;
+    peak: number;
+    limit: number;
+  }
+
+  const findings: VehicleTripFinding[] = [];
+  const runs = new Map<string, RunRecord>();
+
+  const formatFinding = (r: RunRecord): VehicleTripFinding => {
+    const span = `${r.from.toFixed(2)}-${r.to.toFixed(2)} s`;
+    const message =
+      r.kind === "accel"
+        ? `${r.vehicle}: accelerates at ${r.peak.toFixed(1)} m/s^2 (limit ${r.limit}) ${span}`
+        : r.kind === "decel"
+          ? `${r.vehicle}: brakes at ${r.peak.toFixed(1)} m/s^2 (limit ${r.limit}) ${span}`
+          : `${r.vehicle} / ${r.other}: overlap gap ${r.peak.toFixed(2)} m (min ${r.limit.toFixed(2)} m) ${span}`;
+    return {
+      kind: r.kind,
+      vehicle: r.vehicle,
+      ...(r.other !== undefined ? { other: r.other } : {}),
+      from: r.from,
+      to: r.to,
+      peak: r.peak,
+      limit: r.limit,
+      message,
+    };
+  };
+
+  const recordHit = (
+    key: string,
+    kind: VehicleTripFinding["kind"],
+    vehicle: string,
+    other: string | undefined,
+    t: number,
+    value: number,
+    limit: number,
+  ) => {
+    const prev = runs.get(key);
+    if (prev && t - prev.to <= mergeWindow) {
+      prev.to = t;
+      prev.peak = kind === "overlap" ? Math.min(prev.peak, value) : Math.max(prev.peak, value);
+    } else {
+      if (prev) findings.push(formatFinding(prev));
+      runs.set(key, { kind, vehicle, other, from: t, to: t, peak: value, limit });
+    }
+  };
+
+  const summary: VehicleTripValidationReport["summary"] = [];
+  for (const p of paths) {
+    let top = 0;
+    for (let t = p.trip.from; t < p.trip.to - dt * 0.5; t += dt) {
+      if (!inFrame(t, p.trip.x(t), p.trip.z(t))) continue;
+      const v0 = speedAt(p.trip, t);
+      const v1 = speedAt(p.trip, t + dt);
+      if (v0 > top) top = v0;
+      const a = (v1 - v0) / dt;
+      if (a > p.maxAccel) {
+        recordHit(`${p.name}:accel`, "accel", p.name, undefined, t, a, p.maxAccel);
+      } else if (-a > p.maxDecel) {
+        recordHit(`${p.name}:decel`, "decel", p.name, undefined, t, -a, p.maxDecel);
+      }
+    }
+    summary.push({
+      name: p.name,
+      from: p.trip.from,
+      to: p.trip.to,
+      topSpeedMps: top,
+      topSpeedKmh: top * 3.6,
+    });
+  }
+
+  for (let i = 0; i < paths.length; i++) {
+    const a = paths[i]!;
+    for (let j = i + 1; j < paths.length; j++) {
+      const b = paths[j]!;
+      const from = Math.max(a.trip.from, b.trip.from);
+      const to = Math.min(a.trip.to, b.trip.to);
+      if (to <= from) continue;
+      const latLimit = (a.width + b.width) * 0.5;
+      const longLimit = (a.length + b.length) * 0.5 + minGap;
+      for (let t = from; t <= to; t += dt) {
+        const ax = a.trip.x(t);
+        const az = a.trip.z(t);
+        const bx = b.trip.x(t);
+        const bz = b.trip.z(t);
+        if (!inFrame(t, ax, az) && !inFrame(t, bx, bz)) continue;
+        const dx = Math.abs(ax - bx);
+        const dz = Math.abs(az - bz);
+        if (dx < latLimit && dz < longLimit) {
+          recordHit(`${a.name}|${b.name}:overlap`, "overlap", a.name, b.name, t, dz, longLimit);
+        }
+      }
+    }
+  }
+
+  for (const r of runs.values()) findings.push(formatFinding(r));
+  return { ok: findings.length === 0, findings, summary };
 }

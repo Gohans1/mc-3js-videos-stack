@@ -5,7 +5,7 @@ import {
   EffectComposer,
   EffectMaterial,
   EffectPass,
-  GaussianBlurPass,
+  GaussianBlurMaterial,
   LookupTexture,
   LUT3DEffect,
   NoiseEffect,
@@ -14,14 +14,21 @@ import {
   VignetteTechnique,
 } from "postprocessing";
 import {
+  BufferGeometry,
   type Camera,
   Color,
+  Float32BufferAttribute,
   FramebufferTexture,
   HalfFloatType,
+  Mesh,
+  OrthographicCamera,
   PerspectiveCamera,
+  Scene,
   SRGBColorSpace,
+  type Texture,
   type TextureDataType,
   Uniform,
+  UnsignedByteType,
   Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
@@ -61,6 +68,12 @@ export function finishStrength(basic: BasicGrade) {
   };
 }
 
+export function fisheyeCaptureTan(baseTan: number, curve: number): number {
+  if (!Number.isFinite(baseTan) || baseTan <= 0) return 0;
+  const safeCurve = Number.isFinite(curve) ? curve : 0;
+  return baseTan * Math.max(1 + safeCurve, 0.001);
+}
+
 export interface LensDistortionOptions {
   fringe?: number;
   fisheye?: number;
@@ -70,10 +83,17 @@ export interface LensDistortionOptions {
   p2?: number;
   spectralCa?: number;
   longitudinalCa?: number;
+  center?: readonly [number, number];
 }
 
 const clampLens = (v: number | undefined, lo: number, hi: number, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+const clampCenter = (c: readonly [number, number] | undefined): Vector2 =>
+  new Vector2(
+    clampLens(c?.[0], 0, 1, 0.5),
+    clampLens(c?.[1], 0, 1, 0.5),
+  );
 
 export class LensEffect extends Effect {
   constructor(opts: LensDistortionOptions = {}) {
@@ -81,10 +101,13 @@ export class LensEffect extends Effect {
       "ShotLens",
       `
       uniform float fringe, fisheye, k1, k2, p1, p2, spectralCa, longitudinalCa;
+      uniform vec2 lensCenter;
       vec2 lensUv(vec2 uv, float scale) {
-        vec2 d = (uv - 0.5) * vec2(aspect, 1.0);
-        float normDenom = 0.25 * (aspect * aspect + 1.0);
-        float r2 = dot(d, d) / normDenom;
+        vec2 d = (uv - lensCenter) * vec2(aspect, 1.0);
+        float maxDx = max(lensCenter.x, 1.0 - lensCenter.x) * aspect;
+        float maxDy = max(lensCenter.y, 1.0 - lensCenter.y);
+        float normDenom = maxDx * maxDx + maxDy * maxDy;
+        float r2 = dot(d, d) / max(normDenom, 1e-5);
         vec2 warped = d * ((1.0 + (fisheye + k1) * r2 + k2 * r2 * r2) / max(1.0 + fisheye, 0.001));
         if (p1 != 0.0 || p2 != 0.0) {
           vec2 n = d / sqrt(max(normDenom, 1e-5));
@@ -95,7 +118,7 @@ export class LensEffect extends Effect {
           );
           warped += tang * sqrt(max(normDenom, 1e-5));
         }
-        return warped * scale / vec2(aspect, 1.0) + 0.5;
+        return warped * scale / vec2(aspect, 1.0) + lensCenter;
       }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec4 center = texture2D(inputBuffer, clamp(lensUv(uv, 1.0), vec2(0.0005), vec2(0.9995)));
@@ -118,8 +141,10 @@ export class LensEffect extends Effect {
           col = vec3(r, center.g, b);
         }
         if (longitudinalCa > 0.0) {
-          vec2 d = (uv - 0.5) * vec2(aspect, 1.0);
-          float rNorm = clamp(length(d) / max(0.5 * length(vec2(aspect, 1.0)), 0.001), 0.0, 1.0);
+          vec2 d = (uv - lensCenter) * vec2(aspect, 1.0);
+          float maxDx = max(lensCenter.x, 1.0 - lensCenter.x) * aspect;
+          float maxDy = max(lensCenter.y, 1.0 - lensCenter.y);
+          float rNorm = clamp(length(d) / max(length(vec2(maxDx, maxDy)), 0.001), 0.0, 1.0);
           vec3 nb = texture2D(inputBuffer, clamp(lensUv(uv + texelSize * 1.5, 1.0), vec2(0.0005), vec2(0.9995))).rgb;
           float edge = clamp(length(col - nb), 0.0, 1.0);
           float lumaDiff = dot(col - nb, vec3(0.2126, 0.7152, 0.0722));
@@ -140,6 +165,7 @@ export class LensEffect extends Effect {
           ["p2", new Uniform(clampLens(opts.p2, -0.25, 0.25, 0))],
           ["spectralCa", new Uniform(clampLens(opts.spectralCa, 0, 0.04, 0))],
           ["longitudinalCa", new Uniform(clampLens(opts.longitudinalCa, 0, 1, 0))],
+          ["lensCenter", new Uniform(clampCenter(opts.center))],
         ]),
       },
     );
@@ -165,14 +191,27 @@ export class LensEffect extends Effect {
     if (opts.longitudinalCa !== undefined) {
       this.uniforms.get("longitudinalCa")!.value = clampLens(opts.longitudinalCa, 0, 1, 0);
     }
+    if (opts.center !== undefined) {
+      (this.uniforms.get("lensCenter")!.value as Vector2).copy(clampCenter(opts.center));
+    }
   }
 }
 
+type GaussianBlurMatLike = GaussianBlurMaterial & {
+  direction: Vector2;
+  inputBuffer: Texture | null;
+  setSize: (width: number, height: number) => void;
+};
+
 class DetailEffect extends Effect {
   // 7 is postprocessing's smallest Gaussian that blurs: its 5 keeps only the centre tap (GaussKernel trims edgeBias 2 a side)
-  private blur: [GaussianBlurPass | null, GaussianBlurPass | null] = [null, null];
+  private blur: [GaussianBlurMatLike | null, GaussianBlurMatLike | null] = [null, null];
+  private scratch: [WebGLRenderTarget | null, WebGLRenderTarget | null] = [null, null];
   private targets: [WebGLRenderTarget | null, WebGLRenderTarget | null] = [null, null];
-  private initArgs: [WebGLRenderer, boolean, TextureDataType] | null = null;
+  private quadMesh: Mesh | null = null;
+  private quadScene: Scene | null = null;
+  private quadCamera: OrthographicCamera | null = null;
+  private frameBufferType: TextureDataType = HalfFloatType;
   private size: [number, number] | null = null;
   strength = [0, 0, 0, 0];
 
@@ -212,31 +251,94 @@ class DetailEffect extends Effect {
     );
   }
 
+  private slotSize(index: 0 | 1, width: number, height: number): [number, number] {
+    const scale = index === 0 ? 1 : 0.5;
+    return [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
+  }
+
+  private ensureQuad() {
+    if (this.quadScene) return;
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    geo.setAttribute("uv", new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.quadMesh = new Mesh(geo);
+    this.quadMesh.frustumCulled = false;
+    this.quadScene = new Scene();
+    this.quadScene.add(this.quadMesh);
+    this.quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
   private ensureSlot(index: 0 | 1) {
-    if (this.targets[index] && this.blur[index]) return;
-    const target = new WebGLRenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType });
-    const pass =
-      index === 0
-        ? new GaussianBlurPass({ kernelSize: 7 })
-        : new GaussianBlurPass({ kernelSize: 35, resolutionScale: 0.5 });
-    if (this.initArgs) pass.initialize(...this.initArgs);
-    if (this.size) {
-      pass.setSize(...this.size);
-      target.setSize(...this.size);
+    if (this.targets[index] && this.scratch[index] && this.blur[index]) return;
+    this.ensureQuad();
+    const [w, h] = this.size ? this.slotSize(index, this.size[0], this.size[1]) : [1, 1];
+    const target = new WebGLRenderTarget(w, h, { depthBuffer: false, type: HalfFloatType });
+    const scratch = new WebGLRenderTarget(w, h, { depthBuffer: false, type: HalfFloatType });
+    let mat = this.blur[index];
+    if (!mat) {
+      mat = new GaussianBlurMaterial({ kernelSize: index === 0 ? 7 : 35 }) as GaussianBlurMatLike;
+      if (this.frameBufferType !== UnsignedByteType) {
+        mat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+      }
+      if (this.size) mat.setSize(this.size[0], this.size[1]);
+      this.blur[index] = mat;
     }
     this.targets[index] = target;
-    this.blur[index] = pass;
+    this.scratch[index] = scratch;
     this.uniforms.get(index === 0 ? "fine" : "broad")!.value = target.texture;
   }
 
-  override initialize(renderer: WebGLRenderer, alpha: boolean, frameBufferType: TextureDataType) {
-    this.initArgs = [renderer, alpha, frameBufferType];
-    this.blur.forEach((pass) => pass?.initialize(renderer, alpha, frameBufferType));
+  releaseSlot(index: 0 | 1) {
+    if (this.targets[index] === null && this.scratch[index] === null) return;
+    this.targets[index]?.dispose();
+    this.scratch[index]?.dispose();
+    this.targets[index] = null;
+    this.scratch[index] = null;
+    this.uniforms.get(index === 0 ? "fine" : "broad")!.value = null;
+  }
+
+  release() {
+    this.releaseSlot(0);
+    this.releaseSlot(1);
+  }
+
+  private runBlur(renderer: WebGLRenderer, index: 0 | 1, inputBuffer: WebGLRenderTarget) {
+    this.ensureSlot(index);
+    const mat = this.blur[index]!;
+    const scratch = this.scratch[index]!;
+    const target = this.targets[index]!;
+    const prevTarget = renderer.getRenderTarget();
+    this.quadMesh!.material = mat;
+    mat.direction.set(1, 0);
+    mat.inputBuffer = inputBuffer.texture;
+    renderer.setRenderTarget(scratch);
+    renderer.render(this.quadScene!, this.quadCamera!);
+    mat.direction.set(0, 1);
+    mat.inputBuffer = scratch.texture;
+    renderer.setRenderTarget(target);
+    renderer.render(this.quadScene!, this.quadCamera!);
+    renderer.setRenderTarget(prevTarget);
+  }
+
+  override initialize(_renderer: WebGLRenderer, _alpha: boolean, frameBufferType: TextureDataType) {
+    this.frameBufferType = frameBufferType;
+    if (frameBufferType !== UnsignedByteType) {
+      this.blur.forEach((mat) => {
+        if (mat) {
+          mat.defines.FRAMEBUFFER_PRECISION_HIGH = "1";
+          mat.needsUpdate = true;
+        }
+      });
+    }
   }
   override setSize(width: number, height: number) {
-    this.size = [width, height];
-    this.blur.forEach((pass) => pass?.setSize(width, height));
-    this.targets.forEach((target) => target?.setSize(width, height));
+    this.size = [Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height))];
+    for (const index of [0, 1] as const) {
+      this.blur[index]?.setSize(this.size[0], this.size[1]);
+      const [w, h] = this.slotSize(index, this.size[0], this.size[1]);
+      this.scratch[index]?.setSize(w, h);
+      this.targets[index]?.setSize(w, h);
+    }
   }
   override update(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget) {
     this.uniforms.get("sharpen")!.value = this.strength[0];
@@ -244,19 +346,24 @@ class DetailEffect extends Effect {
     this.uniforms.get("halation")!.value = this.strength[2];
     this.uniforms.get("soften")!.value = this.strength[3];
     if (this.strength[0] || this.strength[3]) {
-      this.ensureSlot(0);
-      this.blur[0]!.render(renderer, inputBuffer, this.targets[0]!);
+      this.runBlur(renderer, 0, inputBuffer);
+    } else {
+      this.releaseSlot(0);
     }
     if (this.strength[1] || this.strength[2]) {
-      this.ensureSlot(1);
-      this.blur[1]!.render(renderer, inputBuffer, this.targets[1]!);
+      this.runBlur(renderer, 1, inputBuffer);
+    } else {
+      this.releaseSlot(1);
     }
   }
   override dispose() {
-    this.blur.forEach((pass) => pass?.dispose());
-    this.targets.forEach((target) => target?.dispose());
+    this.release();
+    this.blur.forEach((mat) => mat?.dispose());
+    this.quadMesh?.geometry.dispose();
     this.blur = [null, null];
-    this.targets = [null, null];
+    this.quadMesh = null;
+    this.quadScene = null;
+    this.quadCamera = null;
     super.dispose();
   }
 }
@@ -371,6 +478,9 @@ function makeGradeStage(
     lensPass.enabled = active && !!(basic.fringe || basic.fisheye);
     customPass.enabled = active && useCustom;
     colorPass.enabled = finishPass.enabled = active;
+    if (!detailPass.enabled) {
+      detail.release();
+    }
     if (!active) {
       userDither = 0;
       dither.amount = 0;
@@ -391,6 +501,8 @@ function makeGradeStage(
     custom.blendMode.opacity.value = (importedLut?.amount ?? 100) / 100;
     const k = finishStrength(basic);
     detail.strength = [k.sharpen, k.clarity, k.halation, k.soften];
+    if (!(k.sharpen || k.soften)) detail.releaseSlot(0);
+    if (!(k.clarity || k.halation)) detail.releaseSlot(1);
     lens.strength = [k.fringe, k.fisheye];
     vignette.darkness = (basic.vignette ?? 0) >= 0 ? 1 : 0;
     vignette.blendMode.opacity.value = Math.abs(basic.vignette ?? 0) / 100;
@@ -405,26 +517,65 @@ function makeGradeStage(
   apply.syncScreenDither = (isScreen: boolean, fallbackAmount: number) => {
     dither.amount = userDither > 0 ? userDither : isScreen ? fallbackAmount : 0;
   };
+  let stageDisposed = false;
   apply.dispose = () => {
+    if (stageDisposed) return;
+    stageDisposed = true;
     cache.forEach(({ texture }) => texture.dispose());
+    cache.clear();
     identity.dispose();
-    passes.forEach((pass) => pass.dispose());
+    for (const pass of passes) {
+      pass.enabled = false;
+      if (typeof composer.removePass === "function") {
+        composer.removePass(pass);
+      } else if (Array.isArray(composer.passes)) {
+        const idx = composer.passes.indexOf(pass);
+        if (idx >= 0) composer.passes.splice(idx, 1);
+      }
+      pass.dispose();
+    }
   };
   return apply;
+}
+
+class AuxiliaryEffectComposer extends EffectComposer {
+  override dispose(): void {
+    for (const pass of this.passes) {
+      pass.dispose();
+    }
+    const internals = this as unknown as {
+      deleteDepthTexture?: () => void;
+      copyPass?: { dispose(): void };
+    };
+    internals.deleteDepthTexture?.();
+    this.inputBuffer.dispose();
+    this.outputBuffer.dispose();
+    internals.copyPass?.dispose();
+    this.getTimer().dispose();
+    this.passes = [];
+  }
 }
 
 export function makeAdjustments(
   composer: EffectComposer,
   camera: Camera,
-  opts?: { tailDithered?: boolean; stageDither?: number },
+  opts?: {
+    tailDithered?: boolean;
+    stageDither?: number;
+    sharedImported?: Map<string, LookupTexture>;
+  },
 ) {
   const tail = composer.passes.at(-1)!;
   const tailDithered = opts?.tailDithered === true;
+  const initialTailDithering = tail instanceof EffectPass ? tail.dithering : undefined;
   const stageDither = opts?.stageDither ?? (tail instanceof EffectPass ? 50 : 0);
-  const imported = new Map<string, LookupTexture>(),
+  const ownsImported = !opts?.sharedImported;
+  const imported = opts?.sharedImported ?? new Map<string, LookupTexture>(),
     loading = new Map<string, Promise<void>>();
   const stages: ReturnType<typeof makeGradeStage>[] = [];
+  let disposed = false;
   const prepare = async (settings: (Grade | undefined)[]) => {
+    if (disposed) return;
     await Promise.all(
       settings.flatMap((g) => {
         const url = resolveGrade(g).lut?.url;
@@ -434,8 +585,16 @@ export function makeAdjustments(
             url,
             fetch(url)
               .then(async (r) => {
-                if (!r.ok) throw new Error(`LUT could not load: ${url} (${r.status})`);
-                imported.set(url, readLUT(await r.text(), url.endsWith(".3dl") ? "3dl" : "cube"));
+                if (!r.ok) {
+                  if (disposed) return;
+                  throw new Error(`LUT could not load: ${url} (${r.status})`);
+                }
+                const lut = readLUT(await r.text(), url.endsWith(".3dl") ? "3dl" : "cube");
+                if (disposed || imported.has(url)) {
+                  lut.dispose();
+                  return;
+                }
+                imported.set(url, lut);
               })
               .finally(() => loading.delete(url)),
           );
@@ -451,6 +610,7 @@ export function makeAdjustments(
     bypass = false,
     layers: { grade: Grade }[] = [],
   ) => {
+    if (disposed) return;
     const grades = [settings, ...layers.map((it) => it.grade)];
     for (let i = 0; i < grades.length; i++) {
       stages[i] ??= makeGradeStage(composer, camera, imported);
@@ -476,8 +636,27 @@ export function makeAdjustments(
   apply.isActive = () => active;
   apply.prepare = prepare;
   apply.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    active = false;
     stages.forEach((stage) => stage.dispose());
-    imported.forEach((texture) => texture.dispose());
+    stages.length = 0;
+    if (tail) {
+      tail.renderToScreen = true;
+      if (
+        tail instanceof EffectPass &&
+        !tailDithered &&
+        initialTailDithering !== undefined &&
+        tail.dithering !== initialTailDithering
+      ) {
+        tail.dithering = initialTailDithering;
+      }
+    }
+    loading.clear();
+    if (ownsImported) {
+      imported.forEach((texture) => texture.dispose());
+      imported.clear();
+    }
   };
   return apply;
 }
@@ -492,9 +671,13 @@ class FramebufferEffect extends TextureEffect {
 
 export const hasGradeEffect = (g?: Grade | null) => !!g && hasActiveGrade(resolveGrade(g));
 
-export function makeLayerAdjustments(renderer: WebGLRenderer) {
+export function makeLayerAdjustments(
+  renderer: WebGLRenderer,
+  opts?: { sharedImported?: Map<string, LookupTexture> },
+) {
   const bufferSize = new Vector2();
   const logicalSize = new Vector2();
+  let disposed = false;
   let state: {
     texture: FramebufferTexture;
     composer: EffectComposer;
@@ -505,18 +688,34 @@ export function makeLayerAdjustments(renderer: WebGLRenderer) {
     renderer.getDrawingBufferSize(bufferSize);
     const texture = new FramebufferTexture(Math.max(1, bufferSize.x), Math.max(1, bufferSize.y));
     const camera = new PerspectiveCamera();
-    const composer = new EffectComposer(renderer, {
+    const composer = new AuxiliaryEffectComposer(renderer, {
       depthBuffer: false,
       frameBufferType: HalfFloatType,
     });
     composer.addPass(new EffectPass(camera, new FramebufferEffect(texture)));
-    const apply = makeAdjustments(composer, camera, { tailDithered: true, stageDither: 25 });
+    const apply = makeAdjustments(composer, camera, {
+      tailDithered: true,
+      stageDither: 25,
+      sharedImported: opts?.sharedImported,
+    });
     apply(0, undefined, 0, true);
     state = { texture, composer, apply };
     return state;
   };
+  const release = () => {
+    if (!state) return;
+    const current = state;
+    state = null;
+    current.apply.dispose();
+    current.composer.dispose();
+    current.texture.dispose();
+  };
   const draw = (layers: { grade: Grade }[], t: number, bypass = false) => {
-    if (bypass || !layers.some(({ grade: g }) => hasGradeEffect(g))) return;
+    if (disposed) return;
+    if (bypass || !layers.some(({ grade: g }) => hasGradeEffect(g))) {
+      release();
+      return;
+    }
     const { texture, composer, apply } = ensure();
     renderer.getDrawingBufferSize(bufferSize);
     if (texture.image.width !== bufferSize.x || texture.image.height !== bufferSize.y) {
@@ -533,17 +732,17 @@ export function makeLayerAdjustments(renderer: WebGLRenderer) {
     composer.render(0);
   };
   draw.prepare = (settings: (Grade | undefined)[]) => {
+    if (disposed) return Promise.resolve();
     if (!settings.some((g) => hasGradeEffect(g) || Boolean(resolveGrade(g).lut?.url))) {
       return Promise.resolve();
     }
     return ensure().apply.prepare(settings);
   };
+  draw.release = release;
   draw.dispose = () => {
-    if (!state) return;
-    state.apply.dispose();
-    state.composer.dispose();
-    state.texture.dispose();
-    state = null;
+    if (disposed) return;
+    disposed = true;
+    release();
   };
   return draw;
 }

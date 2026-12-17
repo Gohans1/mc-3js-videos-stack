@@ -2,12 +2,16 @@ import { N8AOPostPass } from "n8ao";
 import {
   BlendFunction,
   BloomEffect,
+  ClearMaskPass,
   type DepthOfFieldEffect,
   Effect,
   EffectAttribute,
   EffectComposer,
   EffectPass,
   HueSaturationEffect,
+  type LookupTexture,
+  MaskPass,
+  type Pass,
   RenderPass,
   SMAAEffect,
   ToneMappingEffect,
@@ -17,11 +21,18 @@ import * as THREE from "three";
 import type { GodraysPass } from "three-good-godrays";
 
 import { makeDof } from "./dof";
-import { DitherEffect, hasGradeEffect, makeAdjustments, makeLayerAdjustments } from "./grade";
+import {
+  DitherEffect,
+  type Grade,
+  hasGradeEffect,
+  makeAdjustments,
+  makeLayerAdjustments,
+} from "./grade";
 import { createGodraysPass, type GodraysHandle, type GodraysOptions } from "./lights";
 import type { GodraysState } from "./lights-meta";
 import {
   type AOConfig,
+  DEFAULT_NAN_SCRUB_MAX_RADIANCE,
   type OpticalFinishConfig,
   type PostConfigOptions,
   type ResolvedPostConfig,
@@ -44,10 +55,12 @@ import {
   SkinSSSPass,
   VolumetricFogPass,
 } from "./post-optics";
+import { consumeFreshShadowPass, withSharedShadows } from "./shadow-frame";
 import { toneMappingMode } from "./tone";
 
 export * from "./post-meta";
 export * from "./post-optics";
+export { withSharedShadows };
 
 export interface FilmRendererOptions {
   alpha?: boolean;
@@ -74,7 +87,7 @@ export function createFilmRenderer(
     powerPreference: opts.powerPreference ?? "high-performance",
     preserveDrawingBuffer: opts.preserveDrawingBuffer ?? true,
   });
-  renderer.debug.checkShaderErrors = opts.checkShaderErrors ?? false;
+  renderer.debug.checkShaderErrors = opts.checkShaderErrors ?? true;
   if (opts.pixelRatio !== undefined) renderer.setPixelRatio(opts.pixelRatio);
   renderer.setSize(W, H, false);
   renderer.shadowMap.enabled = opts.shadowMap ?? true;
@@ -785,16 +798,20 @@ interface QuadLike {
   material?: DisposableLike | null;
 }
 
+interface RenderTargetLike extends DisposableLike {
+  depthTexture?: DisposableLike | null;
+}
+
 interface N8AOInternals {
-  writeTargetInternal?: DisposableLike | null;
-  readTargetInternal?: DisposableLike | null;
-  outputTargetInternal?: DisposableLike | null;
-  accumulationRenderTarget?: DisposableLike | null;
+  writeTargetInternal?: RenderTargetLike | null;
+  readTargetInternal?: RenderTargetLike | null;
+  outputTargetInternal?: RenderTargetLike | null;
+  accumulationRenderTarget?: RenderTargetLike | null;
   bluenoise?: DisposableLike | null;
-  depthDownsampleTarget?: DisposableLike | null;
+  depthDownsampleTarget?: RenderTargetLike | null;
   depthDownsampleQuad?: QuadLike | null;
-  transparencyRenderTargetDWFalse?: DisposableLike | null;
-  transparencyRenderTargetDWTrue?: DisposableLike | null;
+  transparencyRenderTargetDWFalse?: RenderTargetLike | null;
+  transparencyRenderTargetDWTrue?: RenderTargetLike | null;
   depthCopyPass?: QuadLike | null;
   effectShaderQuad?: QuadLike | null;
   poissonBlurQuad?: QuadLike | null;
@@ -803,21 +820,634 @@ interface N8AOInternals {
   effectCompositerQuad?: QuadLike | null;
   copyQuad?: QuadLike | null;
   accumulationQuad?: QuadLike | null;
+  configureAOPass?: (depthBufferType: number, ortho: boolean) => void;
+  configureDenoisePass?: (depthBufferType: number, ortho: boolean) => void;
   configureEffectCompositer?: (depthBufferType: number, ortho: boolean) => void;
+}
+
+const N8AO_DEPTH_TYPE_DEFAULT = 1;
+const N8AO_DEPTH_TYPE_LOG = 2;
+const N8AO_DEPTH_TYPE_REVERSE = 3;
+
+class LeanN8AOPostPass extends N8AOPostPass {
+  private readonly _tmpProjView = new THREE.Matrix4();
+  private readonly _tmpCamPos = new THREE.Vector3();
+  private readonly _tmpBias = new THREE.Vector2();
+  private readonly _tmpHalfRes = new THREE.Vector2();
+
+  constructor(scene: THREE.Scene, camera: THREE.Camera, width?: number, height?: number) {
+    super(scene, camera, width, height);
+    this.outputTargetInternal.texture.type = THREE.HalfFloatType;
+    this.outputTargetInternal.setSize(1, 1);
+    this.outputTargetInternal.dispose();
+    this.accumulationRenderTarget.setSize(1, 1);
+    this.accumulationRenderTarget.dispose();
+  }
+
+  override configureHalfResTargets(): void {
+    super.configureHalfResTargets();
+    const rt = this.depthDownsampleTarget;
+    if (rt && (rt.depthBuffer || rt.stencilBuffer)) {
+      rt.depthBuffer = false;
+      rt.stencilBuffer = false;
+      rt.dispose();
+    }
+  }
+
+  override setSize(width: number, height: number): void {
+    const self = this as unknown as {
+      firstFrame: () => void;
+      width: number;
+      height: number;
+      configuration: {
+        halfRes: boolean;
+        transparencyAware: boolean;
+        accumulate: boolean;
+      };
+      writeTargetInternal: THREE.WebGLRenderTarget;
+      readTargetInternal: THREE.WebGLRenderTarget;
+      accumulationRenderTarget: THREE.WebGLRenderTarget;
+      depthDownsampleTarget: THREE.WebGLRenderTarget | null;
+      transparencyRenderTargetDWFalse: THREE.WebGLRenderTarget | null;
+      transparencyRenderTargetDWTrue: THREE.WebGLRenderTarget | null;
+    };
+    self.firstFrame();
+    self.width = Math.max(1, Math.floor(width));
+    self.height = Math.max(1, Math.floor(height));
+    const internalW = self.configuration.halfRes ? Math.max(1, Math.floor(self.width / 2)) : self.width;
+    const internalH = self.configuration.halfRes ? Math.max(1, Math.floor(self.height / 2)) : self.height;
+    self.writeTargetInternal.setSize(internalW, internalH);
+    self.readTargetInternal.setSize(internalW, internalH);
+    if (self.configuration.accumulate) {
+      self.accumulationRenderTarget.setSize(internalW, internalH);
+    } else if (
+      self.accumulationRenderTarget.width !== 1 ||
+      self.accumulationRenderTarget.height !== 1
+    ) {
+      self.accumulationRenderTarget.setSize(1, 1);
+      self.accumulationRenderTarget.dispose();
+    }
+    if (self.configuration.halfRes && self.depthDownsampleTarget) {
+      self.depthDownsampleTarget.setSize(internalW, internalH);
+    }
+    if (self.configuration.transparencyAware) {
+      self.transparencyRenderTargetDWFalse?.setSize(self.width, self.height);
+      const dwTrue = self.transparencyRenderTargetDWTrue;
+      if (dwTrue && (dwTrue.width !== self.width || dwTrue.height !== self.height)) {
+        dwTrue.depthTexture?.dispose();
+        dwTrue.depthTexture = new THREE.DepthTexture(self.width, self.height, THREE.UnsignedIntType);
+        dwTrue.setSize(self.width, self.height);
+      }
+    }
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    inputBuffer: THREE.WebGLRenderTarget,
+    outputBuffer: THREE.WebGLRenderTarget | null,
+  ): void {
+    const self = this as unknown as {
+      scene: THREE.Scene;
+      camera: THREE.PerspectiveCamera & { isOrthographicCamera?: boolean };
+      width: number;
+      height: number;
+      frame: number;
+      needsFrame: boolean;
+      debugMode: boolean;
+      autosetGamma: boolean;
+      renderToScreen: boolean;
+      depthTexture: THREE.Texture | null;
+      samples: THREE.Vector3[];
+      samplesDenoise: THREE.Vector2[];
+      bluenoise: THREE.DataTexture;
+      lastViewMatrix: THREE.Matrix4;
+      lastProjectionMatrix: THREE.Matrix4;
+      _r: THREE.Vector2;
+      _c: THREE.Color;
+      configuration: {
+        aoSamples: number;
+        aoRadius: number;
+        aoTones: number;
+        distanceFalloff: number;
+        denoiseSamples: number;
+        denoiseRadius: number;
+        denoiseIterations: number;
+        intensity: number;
+        renderMode: number;
+        color: THREE.Color;
+        colorMultiply: boolean;
+        gammaCorrection: boolean;
+        halfRes: boolean;
+        screenSpaceRadius: boolean;
+        accumulate: boolean;
+        transparencyAware: boolean;
+        depthBufferType: number;
+        biasOffset: number;
+        biasMultiplier: number;
+      };
+      writeTargetInternal: THREE.WebGLRenderTarget;
+      readTargetInternal: THREE.WebGLRenderTarget;
+      accumulationRenderTarget: THREE.WebGLRenderTarget;
+      depthDownsampleTarget: { textures: THREE.Texture[] } | null;
+      transparencyRenderTargetDWFalse: THREE.WebGLRenderTarget | null;
+      transparencyRenderTargetDWTrue: THREE.WebGLRenderTarget | null;
+      depthDownsampleQuad: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void } | null;
+      effectShaderQuad: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void };
+      poissonBlurQuad: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void };
+      standardDenoiseMaterial: THREE.ShaderMaterial;
+      neuralDenoiseMaterial: THREE.ShaderMaterial | null;
+      accumulationQuad: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void };
+      effectCompositerQuad: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void };
+      configureAOPass: (depthBufferType: number, ortho: boolean) => void;
+      configureDenoisePass: (depthBufferType: number, ortho: boolean) => void;
+      configureEffectCompositer: (depthBufferType: number, ortho: boolean) => void;
+      detectTransparency: () => void;
+      renderTransparency: (r: THREE.WebGLRenderer) => void;
+      shouldUseNeuralDenoise: () => boolean;
+    };
+
+    const xrEnabled = renderer.xr.enabled;
+    renderer.xr.enabled = false;
+    try {
+      const caps = renderer.capabilities as {
+        reversedDepthBuffer?: boolean;
+        reverseDepthBuffer?: boolean;
+        logarithmicDepthBuffer?: boolean;
+      };
+      const rendererUsesReverseDepth =
+        caps.reversedDepthBuffer === true || caps.reverseDepthBuffer === true;
+      const rendererDepthType = rendererUsesReverseDepth
+        ? N8AO_DEPTH_TYPE_REVERSE
+        : caps.logarithmicDepthBuffer
+          ? N8AO_DEPTH_TYPE_LOG
+          : N8AO_DEPTH_TYPE_DEFAULT;
+      const isOrtho = Boolean(self.camera.isOrthographicCamera);
+      if (self.configuration.depthBufferType !== rendererDepthType) {
+        self.configuration.depthBufferType = rendererDepthType;
+        self.configureAOPass(rendererDepthType, isOrtho);
+        self.configureDenoisePass(rendererDepthType, isOrtho);
+        self.configureEffectCompositer(rendererDepthType, isOrtho);
+      }
+      self.detectTransparency();
+      self.camera.updateMatrixWorld();
+
+      const accumulate = self.configuration.accumulate;
+      if (
+        accumulate &&
+        self.lastViewMatrix.equals(self.camera.matrixWorldInverse) &&
+        self.lastProjectionMatrix.equals(self.camera.projectionMatrix) &&
+        !self.needsFrame
+      ) {
+        self.frame++;
+      } else {
+        if (accumulate) {
+          const internalW = self.configuration.halfRes
+            ? Math.max(1, Math.floor(self.width / 2))
+            : self.width;
+          const internalH = self.configuration.halfRes
+            ? Math.max(1, Math.floor(self.height / 2))
+            : self.height;
+          if (
+            self.accumulationRenderTarget.width !== internalW ||
+            self.accumulationRenderTarget.height !== internalH
+          ) {
+            self.accumulationRenderTarget.setSize(internalW, internalH);
+          }
+          renderer.setRenderTarget(self.accumulationRenderTarget);
+          renderer.clear(true, true, true);
+        }
+        self.frame = 0;
+        self.needsFrame = false;
+      }
+      self.lastViewMatrix.copy(self.camera.matrixWorldInverse);
+      self.lastProjectionMatrix.copy(self.camera.projectionMatrix);
+
+      if (self.configuration.transparencyAware) self.renderTransparency(renderer);
+      self._r.set(self.width, self.height);
+      let trueRadius = self.configuration.aoRadius;
+      if (self.configuration.halfRes && self.configuration.screenSpaceRadius) trueRadius *= 0.5;
+
+      const internalRes = self.configuration.halfRes
+        ? this._tmpHalfRes.copy(self._r).multiplyScalar(0.5).floor()
+        : self._r;
+      const camPos = self.camera.getWorldPosition(this._tmpCamPos);
+      const nowSec = performance.now() / 1000;
+
+      if (self.frame < 1024 / self.configuration.aoSamples) {
+        if (self.configuration.halfRes && self.depthDownsampleTarget && self.depthDownsampleQuad) {
+          renderer.setRenderTarget(self.depthDownsampleTarget as unknown as THREE.WebGLRenderTarget);
+          const du = self.depthDownsampleQuad.material.uniforms;
+          du.sceneDepth.value = self.depthTexture;
+          du.resolution.value = self._r;
+          du.near.value = self.camera.near;
+          du.far.value = self.camera.far;
+          du.projectionMatrixInv.value = self.camera.projectionMatrixInverse;
+          du.viewMatrixInv.value = self.camera.matrixWorld;
+          du.logDepth.value = self.configuration.depthBufferType === N8AO_DEPTH_TYPE_LOG;
+          du.ortho.value = isOrtho;
+          self.depthDownsampleQuad.render(renderer);
+        }
+
+        const eu = self.effectShaderQuad.material.uniforms;
+        this._tmpProjView.multiplyMatrices(
+          self.camera.projectionMatrix,
+          self.camera.matrixWorldInverse,
+        );
+        this._tmpBias.set(self.configuration.biasOffset, self.configuration.biasMultiplier);
+        eu.sceneDiffuse.value = inputBuffer.texture;
+        eu.sceneDepth.value =
+          self.configuration.halfRes && self.depthDownsampleTarget
+            ? self.depthDownsampleTarget.textures[0]
+            : self.depthTexture;
+        eu.sceneNormal.value =
+          self.configuration.halfRes && self.depthDownsampleTarget
+            ? self.depthDownsampleTarget.textures[1]
+            : null;
+        eu.projMat.value = self.camera.projectionMatrix;
+        eu.viewMat.value = self.camera.matrixWorldInverse;
+        eu.projViewMat.value = this._tmpProjView;
+        eu.projectionMatrixInv.value = self.camera.projectionMatrixInverse;
+        eu.viewMatrixInv.value = self.camera.matrixWorld;
+        eu.cameraPos.value = camPos;
+        eu.biasAdjustment.value = this._tmpBias;
+        eu.resolution.value = internalRes;
+        eu.time.value = nowSec;
+        eu.samples.value = self.samples;
+        eu.bluenoise.value = self.bluenoise;
+        eu.radius.value = trueRadius;
+        eu.distanceFalloff.value = self.configuration.distanceFalloff;
+        eu.near.value = self.camera.near;
+        eu.far.value = self.camera.far;
+        eu.ortho.value = isOrtho;
+        eu.screenSpaceRadius.value = self.configuration.screenSpaceRadius;
+        eu.frame.value = self.frame;
+
+        renderer.setRenderTarget(self.writeTargetInternal);
+        self.effectShaderQuad.render(renderer);
+
+        const useNeuralDenoise = self.shouldUseNeuralDenoise();
+        for (let i = 0; i < self.configuration.denoiseIterations; i++) {
+          [self.writeTargetInternal, self.readTargetInternal] = [
+            self.readTargetInternal,
+            self.writeTargetInternal,
+          ];
+          self.poissonBlurQuad.material =
+            useNeuralDenoise && i === 1 && self.neuralDenoiseMaterial
+              ? self.neuralDenoiseMaterial
+              : self.standardDenoiseMaterial;
+          const pu = self.poissonBlurQuad.material.uniforms;
+          pu.tDiffuse.value = self.readTargetInternal.texture;
+          pu.sceneDepth.value =
+            self.configuration.halfRes && self.depthDownsampleTarget
+              ? self.depthDownsampleTarget.textures[0]
+              : self.depthTexture;
+          pu.projMat.value = self.camera.projectionMatrix;
+          pu.viewMat.value = self.camera.matrixWorldInverse;
+          pu.projectionMatrixInv.value = self.camera.projectionMatrixInverse;
+          pu.viewMatrixInv.value = self.camera.matrixWorld;
+          pu.cameraPos.value = camPos;
+          pu.resolution.value = internalRes;
+          pu.time.value = nowSec;
+          pu.blueNoise.value = self.bluenoise;
+          pu.radius.value =
+            self.configuration.denoiseRadius * (self.configuration.halfRes ? 0.5 : 1);
+          pu.worldRadius.value = trueRadius;
+          pu.distanceFalloff.value = self.configuration.distanceFalloff;
+          pu.index.value = i;
+          pu.poissonDisk.value = self.samplesDenoise;
+          pu.near.value = self.camera.near;
+          pu.far.value = self.camera.far;
+          pu.screenSpaceRadius.value = self.configuration.screenSpaceRadius;
+          renderer.setRenderTarget(self.writeTargetInternal);
+          self.poissonBlurQuad.render(renderer);
+        }
+
+        if (accumulate) {
+          renderer.setRenderTarget(self.accumulationRenderTarget);
+          const oldAutoClear = renderer.autoClear;
+          renderer.autoClear = false;
+          try {
+            self.accumulationQuad.material.uniforms.tDiffuse.value =
+              self.writeTargetInternal.texture;
+            self.accumulationQuad.material.uniforms.frame.value = self.frame;
+            self.accumulationQuad.render(renderer);
+          } finally {
+            renderer.autoClear = oldAutoClear;
+          }
+        }
+      }
+
+      const cu = self.effectCompositerQuad.material.uniforms;
+      if (self.configuration.transparencyAware) {
+        cu.transparencyDWFalse.value = self.transparencyRenderTargetDWFalse?.texture ?? null;
+        cu.transparencyDWTrue.value = self.transparencyRenderTargetDWTrue?.texture ?? null;
+        cu.transparencyDWTrueDepth.value =
+          self.transparencyRenderTargetDWTrue?.depthTexture ?? null;
+        cu.transparencyAware.value = true;
+      }
+      cu.sceneDiffuse.value = inputBuffer.texture;
+      cu.sceneDepth.value = self.depthTexture;
+      cu.aoTones.value = self.configuration.aoTones;
+      cu.near.value = self.camera.near;
+      cu.far.value = self.camera.far;
+      cu.projectionMatrixInv.value = self.camera.projectionMatrixInverse;
+      cu.ortho.value = isOrtho;
+      cu.downsampledDepth.value =
+        self.configuration.halfRes && self.depthDownsampleTarget
+          ? self.depthDownsampleTarget.textures[0]
+          : self.depthTexture;
+      cu.resolution.value = self._r;
+      cu.blueNoise.value = self.bluenoise;
+      cu.intensity.value = self.configuration.intensity;
+      cu.renderMode.value = self.configuration.renderMode;
+      cu.screenSpaceRadius.value = self.configuration.screenSpaceRadius;
+      cu.radius.value = trueRadius;
+      cu.distanceFalloff.value = self.configuration.distanceFalloff;
+      cu.gammaCorrection.value = self.autosetGamma
+        ? self.renderToScreen
+        : self.configuration.gammaCorrection;
+      cu.tDiffuse.value = accumulate
+        ? self.accumulationRenderTarget.texture
+        : self.writeTargetInternal.texture;
+      cu.color.value = self._c.copy(self.configuration.color).convertSRGBToLinear();
+      cu.colorMultiply.value = self.configuration.colorMultiply;
+      cu.fog.value = Boolean(self.scene.fog);
+      if (self.scene.fog) {
+        if ((self.scene.fog as THREE.Fog).isFog) {
+          const f = self.scene.fog as THREE.Fog;
+          cu.fogExp.value = false;
+          cu.fogNear.value = f.near;
+          cu.fogFar.value = f.far;
+        } else if ((self.scene.fog as THREE.FogExp2).isFogExp2) {
+          const f = self.scene.fog as THREE.FogExp2;
+          cu.fogExp.value = true;
+          cu.fogDensity.value = f.density;
+        }
+      }
+
+      self.effectCompositerQuad.material.depthTest = false;
+      self.effectCompositerQuad.material.depthWrite = false;
+      renderer.setRenderTarget(self.renderToScreen ? null : outputBuffer);
+      self.effectCompositerQuad.render(renderer);
+    } finally {
+      renderer.xr.enabled = xrEnabled;
+    }
+  }
+}
+
+export class LeanEffectComposer extends EffectComposer {
+  private postScratchBuffer: THREE.WebGLRenderTarget | null = null;
+  private renderedBuffer: THREE.WebGLRenderTarget;
+
+  constructor(
+    renderer?: THREE.WebGLRenderer,
+    options?: ConstructorParameters<typeof EffectComposer>[1],
+  ) {
+    super(renderer, options);
+    this.renderedBuffer = this.inputBuffer;
+    this.inputBuffer.resolveDepthBuffer = true;
+    this.inputBuffer.storeMultisampledDepthBuffer = false;
+    this.stripNonSceneBuffer(this.outputBuffer);
+  }
+
+  get lastOutputBuffer(): THREE.WebGLRenderTarget {
+    return this.renderedBuffer;
+  }
+
+  private stripNonSceneBuffer(buf: THREE.WebGLRenderTarget): void {
+    let dirty = false;
+    if (buf.samples !== 0) {
+      buf.samples = 0;
+      dirty = true;
+    }
+    if (buf.depthBuffer) {
+      buf.depthBuffer = false;
+      dirty = true;
+    }
+    if (buf.stencilBuffer) {
+      buf.stencilBuffer = false;
+      dirty = true;
+    }
+    if (buf.depthTexture) {
+      buf.depthTexture.dispose();
+      buf.depthTexture = null;
+      dirty = true;
+    }
+    if (dirty) buf.dispose();
+  }
+
+  private ensurePostScratchBuffer(): THREE.WebGLRenderTarget {
+    if (this.postScratchBuffer === null) {
+      const target = new THREE.WebGLRenderTarget(
+        Math.max(1, this.outputBuffer.width),
+        Math.max(1, this.outputBuffer.height),
+        {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          samples: 0,
+          depthBuffer: false,
+          stencilBuffer: false,
+          type: this.outputBuffer.texture.type,
+        },
+      );
+      target.texture.colorSpace = this.outputBuffer.texture.colorSpace;
+      target.texture.name = "LeanEffectComposer.PostScratch";
+      target.texture.generateMipmaps = false;
+      this.postScratchBuffer = target;
+    } else if (
+      this.postScratchBuffer.width !== this.outputBuffer.width ||
+      this.postScratchBuffer.height !== this.outputBuffer.height
+    ) {
+      this.postScratchBuffer.setSize(this.outputBuffer.width, this.outputBuffer.height);
+    }
+    return this.postScratchBuffer;
+  }
+
+  override get multisampling(): number {
+    return super.multisampling;
+  }
+
+  override set multisampling(value: number) {
+    super.multisampling = value;
+    if (this.outputBuffer && this.outputBuffer.samples !== 0) {
+      this.outputBuffer.samples = 0;
+      this.outputBuffer.dispose();
+    }
+  }
+
+  get stableDepthTexture(): THREE.DepthTexture | null {
+    return this.inputBuffer.depthTexture;
+  }
+
+  createDepthTexture(): void {
+    if (this.inputBuffer.depthTexture !== null) return;
+    const depthTexture = new THREE.DepthTexture(this.inputBuffer.width, this.inputBuffer.height);
+    depthTexture.name = "LeanEffectComposer.InputDepth";
+    if (this.inputBuffer.stencilBuffer) {
+      depthTexture.format = THREE.DepthStencilFormat;
+      depthTexture.type = THREE.UnsignedInt248Type;
+    } else {
+      depthTexture.type = THREE.FloatType;
+    }
+    this.inputBuffer.depthTexture = depthTexture;
+    this.inputBuffer.resolveDepthBuffer = true;
+    this.inputBuffer.storeMultisampledDepthBuffer = false;
+    this.inputBuffer.dispose();
+  }
+
+  deleteDepthTexture(): void {
+    const depthTex = this.inputBuffer.depthTexture;
+    if (depthTex !== null) {
+      for (const pass of this.passes) {
+        if (pass.getDepthTexture() === depthTex) {
+          pass.setDepthTexture(null as unknown as THREE.Texture);
+        }
+      }
+      depthTex.dispose();
+      this.inputBuffer.depthTexture = null;
+      this.inputBuffer.dispose();
+    }
+    if (this.outputBuffer.depthTexture !== null) {
+      this.outputBuffer.depthTexture.dispose();
+      this.outputBuffer.depthTexture = null;
+    }
+  }
+
+  override addPass(pass: Pass, index?: number): void {
+    const passes = this.passes;
+    const renderer = this.getRenderer();
+    const drawingBufferSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const alpha = Boolean(renderer.getContext().getContextAttributes()?.alpha);
+    const frameBufferType = this.inputBuffer.texture.type;
+    (pass as unknown as { renderer: THREE.WebGLRenderer }).renderer = renderer;
+    pass.setSize(drawingBufferSize.width, drawingBufferSize.height);
+    pass.initialize(renderer, alpha, frameBufferType);
+    if (this.autoRenderToScreen) {
+      if (passes.length > 0) {
+        passes[passes.length - 1]!.renderToScreen = false;
+      }
+      if (pass.renderToScreen) {
+        this.autoRenderToScreen = false;
+      }
+    }
+    if (index !== undefined) {
+      passes.splice(index, 0, pass);
+    } else {
+      passes.push(pass);
+    }
+    if (this.autoRenderToScreen) {
+      passes[passes.length - 1]!.renderToScreen = true;
+    }
+    if (pass.needsDepthTexture || this.stableDepthTexture !== null) {
+      if (this.stableDepthTexture === null) {
+        this.createDepthTexture();
+        for (const existingPass of passes) {
+          existingPass.setDepthTexture(this.stableDepthTexture!);
+        }
+      } else {
+        pass.setDepthTexture(this.stableDepthTexture);
+      }
+    }
+  }
+
+  override render(deltaTime?: number): void {
+    const renderer = this.getRenderer();
+    const copyPass = (this as unknown as { copyPass: Pass }).copyPass;
+    let readBuffer: THREE.WebGLRenderTarget = this.inputBuffer;
+    let writeBuffer: THREE.WebGLRenderTarget | null = this.outputBuffer;
+    let stencilTest = false;
+
+    if (deltaTime === undefined) {
+      const timer = this.getTimer();
+      timer.update();
+      deltaTime = timer.getDelta();
+    }
+
+    for (const pass of this.passes) {
+      if (!pass.enabled) continue;
+
+      const willSkipWrite =
+        pass.renderToScreen ||
+        (pass instanceof SkinSSSPass
+          ? pass.strength <= 0
+          : pass instanceof VolumetricFogPass
+            ? pass.intensity <= 0 || pass.density <= 0
+            : !pass.needsSwap);
+      let targetBuffer: THREE.WebGLRenderTarget;
+      if (writeBuffer !== null) {
+        targetBuffer = writeBuffer;
+      } else if (willSkipWrite) {
+        targetBuffer = this.outputBuffer;
+      } else {
+        targetBuffer = this.ensurePostScratchBuffer();
+        writeBuffer = targetBuffer;
+      }
+
+      pass.render(renderer, readBuffer, targetBuffer, deltaTime, stencilTest);
+
+      if (pass.needsSwap && !pass.renderToScreen) {
+        if (stencilTest) {
+          copyPass.renderToScreen = pass.renderToScreen;
+          const context = renderer.getContext();
+          const stencil = renderer.state.buffers.stencil;
+          stencil.setFunc(context.NOTEQUAL, 1, 0xffffffff);
+          copyPass.render(renderer, readBuffer, targetBuffer, deltaTime, stencilTest);
+          stencil.setFunc(context.EQUAL, 1, 0xffffffff);
+        }
+        if (readBuffer === this.inputBuffer) {
+          readBuffer = targetBuffer;
+          writeBuffer = null;
+        } else {
+          const prevRead = readBuffer;
+          readBuffer = targetBuffer;
+          writeBuffer = prevRead;
+        }
+      }
+
+      if (pass instanceof MaskPass) {
+        stencilTest = true;
+      } else if (pass instanceof ClearMaskPass) {
+        stencilTest = false;
+      }
+    }
+    this.renderedBuffer = readBuffer;
+  }
+
+  override setSize(width: number, height: number, updateStyle?: boolean): void {
+    super.setSize(width, height, updateStyle);
+    if (this.postScratchBuffer) {
+      this.postScratchBuffer.setSize(this.outputBuffer.width, this.outputBuffer.height);
+    }
+  }
+
+  override dispose(): void {
+    if (this.postScratchBuffer) {
+      this.postScratchBuffer.dispose();
+      this.postScratchBuffer = null;
+    }
+    this.renderedBuffer = this.inputBuffer;
+    super.dispose();
+  }
 }
 
 function disposeN8AO(pass: N8AOPostPass | null): void {
   if (!pass) return;
   const internals = pass as unknown as N8AOInternals;
-  const resources: (DisposableLike | null | undefined)[] = [
+  const targets: (RenderTargetLike | null | undefined)[] = [
     internals.writeTargetInternal,
     internals.readTargetInternal,
     internals.outputTargetInternal,
     internals.accumulationRenderTarget,
-    internals.bluenoise,
     internals.depthDownsampleTarget,
     internals.transparencyRenderTargetDWFalse,
     internals.transparencyRenderTargetDWTrue,
+  ];
+  for (const rt of targets) {
+    rt?.depthTexture?.dispose?.();
+    rt?.dispose?.();
+  }
+  const resources: (DisposableLike | null | undefined)[] = [
+    internals.bluenoise,
     internals.standardDenoiseMaterial,
     internals.neuralDenoiseMaterial,
   ];
@@ -849,10 +1479,17 @@ export interface PostSyncCameraOptions {
   aoEnabled?: boolean;
 }
 
+export type PostPreRenderHook = (
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+) => void;
+
 export interface PostRenderOptions extends PostSyncCameraOptions {
   deltaTime?: number;
   clear?: boolean;
   time?: number;
+  beforeRender?: PostPreRenderHook;
 }
 
 export interface PostPipeline {
@@ -891,6 +1528,7 @@ export interface PostPipeline {
   setFalseColor: (enabled: boolean) => void;
   isFalseColorEnabled: () => boolean;
   syncCamera: (cam: THREE.Camera, opts?: PostSyncCameraOptions) => void;
+  addPreRender: (hook: PostPreRenderHook) => () => void;
   render: (cam?: THREE.Camera, opts?: PostRenderOptions) => void;
   setSize: (w: number, h: number) => void;
   dispose: () => void;
@@ -907,7 +1545,7 @@ export function createPostPipeline(
   const initialW = opts.width ?? Math.max(1, Math.floor(rendererSize.x));
   const initialH = opts.height ?? Math.max(1, Math.floor(rendererSize.y));
 
-  const composer = new EffectComposer(renderer, {
+  const composer = new LeanEffectComposer(renderer, {
     frameBufferType: THREE.HalfFloatType,
     multisampling:
       opts.multisampling === undefined && config.draft && config.smaa ? 0 : config.multisampling,
@@ -922,7 +1560,7 @@ export function createPostPipeline(
   const makeAO = (cam: THREE.Camera, aoCfg: AOConfig): N8AOPostPass => {
     const isOrtho = Boolean((cam as THREE.OrthographicCamera).isOrthographicCamera);
     renderer.getDrawingBufferSize(dbSize);
-    const pass = new N8AOPostPass(scene, cam, Math.max(1, dbSize.x), Math.max(1, dbSize.y));
+    const pass = new LeanN8AOPostPass(scene, cam, Math.max(1, dbSize.x), Math.max(1, dbSize.y));
     const qualityMode = aoCfg.qualityMode ?? (config.draft ? "Medium" : "High");
     pass.setQualityMode(qualityMode);
     pass.configuration.aoRadius = aoCfg.aoRadius;
@@ -945,23 +1583,16 @@ export function createPostPipeline(
     if (pass.configuration.transparencyAware !== wantsTransparencyAware) {
       pass.configuration.transparencyAware = wantsTransparencyAware;
     }
-    pass.outputTargetInternal.texture.type = THREE.HalfFloatType;
     return pass;
   };
 
-  let perspAO: N8AOPostPass | null = null;
-  let orthoAO: N8AOPostPass | null = null;
+  let aoPass: N8AOPostPass | null = null;
   let isCurrentOrtho = Boolean((perspectiveCamera as THREE.OrthographicCamera).isOrthographicCamera);
+  let aoIsOrtho = isCurrentOrtho;
 
   if (config.ao !== false) {
-    const initialAO = makeAO(perspectiveCamera, config.ao);
-    if (isCurrentOrtho) orthoAO = initialAO;
-    else perspAO = initialAO;
-    composer.addPass(initialAO);
-  }
-
-  if (config.smaa) {
-    composer.addPass(new EffectPass(perspectiveCamera, new SMAAEffect()));
+    aoPass = makeAO(perspectiveCamera, config.ao);
+    composer.addPass(aoPass);
   }
 
   const nanScrub =
@@ -969,11 +1600,21 @@ export function createPostPipeline(
   const contactShadow =
     config.contactShadow === false ? null : new ContactShadowEffect(config.contactShadow);
   if (contactShadow) contactShadow.syncCamera(perspectiveCamera);
+  const splitContactShadow = Boolean(
+    contactShadow &&
+      nanScrub &&
+      config.nanScrub !== false &&
+      config.nanScrub < DEFAULT_NAN_SCRUB_MAX_RADIANCE,
+  );
   const preSurfaceEffects: Effect[] = [];
+  if (config.smaa) preSurfaceEffects.push(new SMAAEffect());
   if (nanScrub) preSurfaceEffects.push(nanScrub);
-  if (contactShadow) preSurfaceEffects.push(contactShadow);
+  if (contactShadow && !splitContactShadow) preSurfaceEffects.push(contactShadow);
   if (preSurfaceEffects.length > 0) {
     composer.addPass(new EffectPass(perspectiveCamera, ...preSurfaceEffects));
+  }
+  if (contactShadow && splitContactShadow) {
+    composer.addPass(new EffectPass(perspectiveCamera, contactShadow));
   }
 
   const explicitSkinFovDeg =
@@ -1180,7 +1821,9 @@ export function createPostPipeline(
     return true;
   };
 
-  ensureGodrays(perspectiveCamera);
+  if (opts.godraysOptions?.enabled === true) {
+    ensureGodrays(perspectiveCamera);
+  }
 
   const godrays: GodraysHandle | null = godraysLight
     ? {
@@ -1195,10 +1838,21 @@ export function createPostPipeline(
           if (godraysLifecycle.kind === "disposed" || godraysLifecycle.kind === "unsupported")
             return;
           if (godraysLifecycle.kind === "pending") {
+            const wantsEnable = Boolean(state.enabled && state.weight > 0 && state.density > 0);
+            if (!wantsEnable) {
+              godraysLifecycle = { kind: "pending", pendingState: null };
+              return;
+            }
             godraysLifecycle = {
               kind: "pending",
               pendingState: { state: { ...state }, fallbackColor },
             };
+            if (!isCurrentOrtho) {
+              if (ensureGodrays(composerCamera)) {
+                composer.setMainCamera(composerCamera);
+                passCount = composer.passes.length;
+              }
+            }
             return;
           }
           godraysLifecycle.handle.update(state, fallbackColor);
@@ -1224,14 +1878,19 @@ export function createPostPipeline(
     }
   }
 
+  const sharedLutCache = new Map<string, LookupTexture>();
   const rawAdjust = makeAdjustments(composer, perspectiveCamera, {
     tailDithered: true,
+    sharedImported: sharedLutCache,
   });
   const syncDither = () => {
     if (!dither) return;
     dither.amount = rawAdjust.isActive() ? 0 : config.dither;
   };
+  let lastInlineLayers: { grade: Grade }[] | null = null;
   const adjust = ((...args: Parameters<typeof rawAdjust>) => {
+    const [, , , bypass = false, layers] = args;
+    lastInlineLayers = !bypass && layers && layers.length > 0 ? layers : null;
     rawAdjust(...args);
     syncDither();
   }) as ReturnType<typeof makeAdjustments>;
@@ -1241,16 +1900,35 @@ export function createPostPipeline(
 
   let rawLayerAdjust: ReturnType<typeof makeLayerAdjustments> | null = null;
   const ensureLayerAdjust = () => {
-    rawLayerAdjust ??= makeLayerAdjustments(renderer);
+    rawLayerAdjust ??= makeLayerAdjustments(renderer, { sharedImported: sharedLutCache });
     return rawLayerAdjust;
   };
   const layerAdjust = ((layers, t, bypass) => {
-    if (bypass || !layers.some(({ grade: g }) => hasGradeEffect(g))) return;
+    if (disposed) return;
+    if (
+      !bypass &&
+      layers.length > 0 &&
+      lastInlineLayers &&
+      layers.length === lastInlineLayers.length &&
+      layers.every((it, idx) => it.grade === lastInlineLayers![idx]!.grade)
+    ) {
+      lastInlineLayers = null;
+      rawLayerAdjust?.release();
+      return;
+    }
+    lastInlineLayers = null;
+    if (bypass || !layers.some(({ grade: g }) => hasGradeEffect(g))) {
+      rawLayerAdjust?.release();
+      return;
+    }
     ensureLayerAdjust()(layers, t, bypass);
   }) as ReturnType<typeof makeLayerAdjustments>;
   layerAdjust.prepare = (settings) => {
-    if (!settings.some((g) => Boolean(g))) return Promise.resolve();
-    return ensureLayerAdjust().prepare(settings);
+    if (disposed || !settings.some((g) => Boolean(g))) return Promise.resolve();
+    return rawAdjust.prepare(settings);
+  };
+  layerAdjust.release = () => {
+    rawLayerAdjust?.release();
   };
   layerAdjust.dispose = () => {
     rawLayerAdjust?.dispose();
@@ -1311,19 +1989,8 @@ export function createPostPipeline(
     setExposure(renderer.toneMappingExposure);
   }
 
-  const copyLiveAOConfig = (source: N8AOPostPass | null, target: N8AOPostPass) => {
-    if (!source) return;
-    target.configuration.aoRadius = source.configuration.aoRadius;
-    target.configuration.distanceFalloff = source.configuration.distanceFalloff;
-    target.configuration.intensity = source.configuration.intensity;
-    target.configuration.color.copy(source.configuration.color);
-  };
-
   const insertAONext = (pass: N8AOPostPass) => {
-    const anchor = perspAO ?? orthoAO;
-    const anchorIdx = anchor ? composer.passes.indexOf(anchor) : -1;
-    const insertIdx =
-      anchorIdx >= 0 ? anchorIdx + 1 : composer.passes.indexOf(renderPass) + 1;
+    const insertIdx = composer.passes.indexOf(renderPass) + 1;
     composer.addPass(pass, insertIdx);
   };
 
@@ -1336,30 +2003,22 @@ export function createPostPipeline(
     const aoWanted = (syncOpts?.aoEnabled ?? true) && !isRawDebugMode(debugMode);
 
     if (config.ao !== false) {
-      if (isOrtho) {
-        if (aoWanted && !orthoAO) {
-          const nextPass = makeAO(cam, config.ao);
-          copyLiveAOConfig(perspAO, nextPass);
-          insertAONext(nextPass);
-          orthoAO = nextPass;
+      if (aoWanted && !aoPass) {
+        aoPass = makeAO(cam, config.ao);
+        aoIsOrtho = isOrtho;
+        insertAONext(aoPass);
+      }
+      if (aoPass) {
+        aoPass.camera = cam;
+        if (aoWanted && isOrtho !== aoIsOrtho) {
+          const aoInternal = aoPass as unknown as N8AOInternals;
+          const depthType = aoPass.configuration.depthBufferType;
+          aoInternal.configureAOPass?.(depthType, isOrtho);
+          aoInternal.configureDenoisePass?.(depthType, isOrtho);
+          aoInternal.configureEffectCompositer?.(depthType, isOrtho);
+          aoIsOrtho = isOrtho;
         }
-        if (perspAO) perspAO.enabled = false;
-        if (orthoAO) {
-          orthoAO.camera = cam;
-          orthoAO.enabled = aoWanted;
-        }
-      } else {
-        if (aoWanted && !perspAO) {
-          const nextPass = makeAO(cam, config.ao);
-          copyLiveAOConfig(orthoAO, nextPass);
-          insertAONext(nextPass);
-          perspAO = nextPass;
-        }
-        if (orthoAO) orthoAO.enabled = false;
-        if (perspAO) {
-          perspAO.camera = cam;
-          perspAO.enabled = aoWanted;
-        }
+        aoPass.enabled = aoWanted;
       }
     }
 
@@ -1369,7 +2028,10 @@ export function createPostPipeline(
         godraysLifecycle.handle.pass.enabled = false;
       }
     } else {
-      const justCreated = ensureGodrays(cam);
+      const justCreated =
+        godraysLifecycle.kind === "pending" && Boolean(godraysLifecycle.pendingState?.state.enabled)
+          ? ensureGodrays(cam)
+          : false;
       if (godraysLifecycle.kind === "active" && godraysLifecycle.handle.pass) {
         if (wasOrtho && !justCreated) {
           godraysLifecycle.handle.pass.enabled = godraysLifecycle.wanted;
@@ -1429,8 +2091,7 @@ export function createPostPipeline(
     opticalVignette?: number;
     opticalGrain?: number;
     opticalGateWeave?: number;
-    perspAoEnabled?: boolean;
-    orthoAoEnabled?: boolean;
+    aoEnabled?: boolean;
   } | null = null;
 
   const suppressRawDebugPost = () => {
@@ -1450,8 +2111,7 @@ export function createPostPipeline(
       opticalVignette: opticalFinish ? opticalFinish.vignette : undefined,
       opticalGrain: opticalFinish ? opticalFinish.grain : undefined,
       opticalGateWeave: opticalFinish ? opticalFinish.gateWeave : undefined,
-      perspAoEnabled: perspAO ? perspAO.enabled : undefined,
-      orthoAoEnabled: orthoAO ? orthoAO.enabled : undefined,
+      aoEnabled: aoPass ? aoPass.enabled : undefined,
     };
     if (bloom) bloom.intensity = 0;
     if (physicalHalation) physicalHalation.intensity = 0;
@@ -1469,8 +2129,7 @@ export function createPostPipeline(
       opticalFinish.grain = 0;
       if (opticalFinish.gateWeave > 0) opticalFinish.gateWeave = 0;
     }
-    if (perspAO) perspAO.enabled = false;
-    if (orthoAO) orthoAO.enabled = false;
+    if (aoPass) aoPass.enabled = false;
   };
 
   const restoreRawDebugPost = () => {
@@ -1509,8 +2168,7 @@ export function createPostPipeline(
         opticalFinish.gateWeave = prev.opticalGateWeave;
       }
     }
-    if (perspAO && prev.perspAoEnabled !== undefined) perspAO.enabled = prev.perspAoEnabled;
-    if (orthoAO && prev.orthoAoEnabled !== undefined) orthoAO.enabled = prev.orthoAoEnabled;
+    if (aoPass && prev.aoEnabled !== undefined) aoPass.enabled = prev.aoEnabled;
   };
 
   const hideUtilityMeshesForOverride = () => {
@@ -1679,9 +2337,19 @@ export function createPostPipeline(
     debugMode = mode;
   };
 
+  const preRenderHooks = new Set<PostPreRenderHook>();
+
+  const addPreRender = (hook: PostPreRenderHook): (() => void) => {
+    preRenderHooks.add(hook);
+    return () => {
+      preRenderHooks.delete(hook);
+    };
+  };
+
   const render = (cam?: THREE.Camera, renderOpts?: PostRenderOptions) => {
+    const activeCam = cam ?? composerCamera;
     if (renderOpts?.time !== undefined) setOpticalTime(renderOpts.time);
-    syncCamera(cam ?? composerCamera, renderOpts);
+    syncCamera(activeCam, renderOpts);
     syncDither();
     syncFalseColorPass();
     const liveExposure = renderer.toneMappingExposure;
@@ -1689,17 +2357,53 @@ export function createPostPipeline(
       appliedExposure = Math.min(16, Math.max(0, liveExposure));
       syncBloomToExposure(appliedExposure);
     }
-    if (renderOpts?.clear !== false) renderer.clear();
-    const prevAutoUpdate = scene.matrixWorldAutoUpdate;
-    if (prevAutoUpdate) {
-      scene.updateMatrixWorld();
-      scene.matrixWorldAutoUpdate = false;
+    const runComposer = () => {
+      if (renderOpts?.clear !== false) renderer.clear();
+      const prevAutoUpdate = scene.matrixWorldAutoUpdate;
+      if (prevAutoUpdate) {
+        scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate = false;
+      }
+      try {
+        composer.render(renderOpts?.deltaTime ?? 0);
+      } finally {
+        scene.matrixWorldAutoUpdate = prevAutoUpdate;
+      }
+    };
+    const hasPreRender = preRenderHooks.size > 0 || renderOpts?.beforeRender !== undefined;
+    if (hasPreRender) {
+      const alreadyFresh = consumeFreshShadowPass(renderer, scene, activeCam.layers.mask);
+      const runPreAndCompose = () => {
+        for (const hook of preRenderHooks) hook(renderer, scene, activeCam);
+        renderOpts?.beforeRender?.(renderer, scene, activeCam);
+        runComposer();
+      };
+      if (alreadyFresh) {
+        const shadowMap = renderer.shadowMap;
+        const prevShadowAutoUpdate = shadowMap.autoUpdate;
+        shadowMap.autoUpdate = false;
+        try {
+          runPreAndCompose();
+        } finally {
+          shadowMap.autoUpdate = prevShadowAutoUpdate;
+        }
+        return;
+      }
+      withSharedShadows(renderer, runPreAndCompose);
+      return;
     }
-    try {
-      composer.render(renderOpts?.deltaTime ?? 0);
-    } finally {
-      scene.matrixWorldAutoUpdate = prevAutoUpdate;
+    if (consumeFreshShadowPass(renderer, scene, activeCam.layers.mask)) {
+      const shadowMap = renderer.shadowMap;
+      const prevShadowAutoUpdate = shadowMap.autoUpdate;
+      shadowMap.autoUpdate = false;
+      try {
+        runComposer();
+      } finally {
+        shadowMap.autoUpdate = prevShadowAutoUpdate;
+      }
+      return;
     }
+    runComposer();
   };
 
   const setSize = (w: number, h: number) => {
@@ -1709,6 +2413,7 @@ export function createPostPipeline(
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    preRenderHooks.clear();
     restoreMaterialDebug();
     restoreRawDebugPost();
     debugMode = "off";
@@ -1718,12 +2423,12 @@ export function createPostPipeline(
     clayMaterial = null;
     adjust.dispose();
     layerAdjust.dispose();
+    sharedLutCache.forEach((tex) => tex.dispose());
+    sharedLutCache.clear();
     dof?.dispose();
     godrays?.dispose();
-    disposeN8AO(perspAO);
-    disposeN8AO(orthoAO);
-    perspAO = null;
-    orthoAO = null;
+    disposeN8AO(aoPass);
+    aoPass = null;
     if (falseColorPass && !composer.passes.includes(falseColorPass)) {
       falseColorPass.dispose();
     } else if (!falseColorPass) {
@@ -1736,7 +2441,7 @@ export function createPostPipeline(
   return {
     composer,
     get ao() {
-      return isCurrentOrtho ? (orthoAO ?? perspAO) : (perspAO ?? orthoAO);
+      return aoPass;
     },
     dof,
     godrays,
@@ -1782,6 +2487,7 @@ export function createPostPipeline(
       return falseColor.enabled;
     },
     syncCamera,
+    addPreRender,
     render,
     setSize,
     dispose,

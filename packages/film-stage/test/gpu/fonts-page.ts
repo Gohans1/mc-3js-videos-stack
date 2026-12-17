@@ -15,10 +15,12 @@ Object.assign(window, {
   },
   async missingFonts() {
     const missing: string[] = [];
-    for (const f of FONTS)
+    for (const f of FONTS) {
+      if (f.system) continue;
       for (const w of [400, 700])
         if (!(await document.fonts.load(`${w} 40px ${f.css}`, "AÀaà0")).length)
           missing.push(`${f.id} ${w}`);
+    }
     return missing;
   },
 });

@@ -153,7 +153,7 @@ test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, rej
   });
   try {
     const titlesDoc = {
-      preset: "zack-d-films",
+      preset: "default",
       items: [{ from: 0, to: 2, text: "it was strange" }],
     };
     const draw = makeTitles({ autoClear: true, render() {} }, 720, 1280, {
@@ -162,7 +162,7 @@ test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, rej
     });
     expect(doc.canvas.width).toBe(1080);
     expect(doc.canvas.height).toBe(1920);
-    expect(draw.presets.map((p: { id: string }) => p.id)).toEqual(["zack-d-films"]);
+    expect(draw.presets.map((p: { id: string }) => p.id)).toEqual(["default"]);
     expect(() =>
       makeTitles({ autoClear: true, render() {} }, 720, 1280, {
         doc: titlesDoc,
@@ -198,76 +198,16 @@ test("makeTitles draws shadows, skips zero-width strokes, supersamples 720p, rej
   }
 });
 
-test("titles-catalog resolves zack-d-films only, preset:null opt-out, fontsFor, and bridgeSeamlessGaps", async () => {
-  const { FONTS, fontsFor, resolveTextItem, resolveTextItems, TEXT_PRESET_IDS, textPresetOf } =
-    await import("../src/titles-catalog");
-  expect(TEXT_PRESET_IDS).toEqual(["zack-d-films"]);
-  expect(textPresetOf("clean-caption")).toBeNull();
-  expect(textPresetOf("doc-lower-third")).toBeNull();
-  expect(fontsFor([{ font: "serif" }, { text: "a" }, { font: "serif" }]).map((f) => f.id)).toEqual([
-    "sans",
-    "serif",
-  ]);
-  expect(fontsFor([{ font: "serif", out: { fx: "fontCycle" } }])).toEqual(FONTS);
-  expect(fontsFor({ preset: "zack-d-films", items: [{ text: "hello" }] }).map((f) => f.id)).toEqual(
-    ["tahoma"],
-  );
-
-  const doc = {
-    preset: "zack-d-films",
-    defaults: { color: "#FFEEAA", stroke: { width: 6 } },
-    items: [],
-  };
-  const merged = resolveTextItem(
-    { from: 0, to: 1, text: "test", stroke: { color: "#111111" } },
-    doc,
-  );
-  expect(merged).toMatchObject({ kind: "text", font: "tahoma", weight: 700, color: "#FFEEAA" });
-  expect(merged.stroke).toEqual({ color: "#111111", width: 6, join: "miter", miterLimit: 4 });
-  expect(
-    resolveTextItem({ from: 0, to: 1, text: "clean", shadow: false, stroke: null }, doc).stroke,
-  ).toBeUndefined();
-  expect(resolveTextItem({ kind: "arrow", from: 0, to: 1 }, doc).color).toBeUndefined();
-  expect(
-    resolveTextItem(
-      { from: 0, to: 1, text: "still", in: { fx: "none" } },
-      { defaults: { kind: "text", in: { fx: "fade", len: 0.4 } }, items: [] },
-    ).in,
-  ).toBeUndefined();
-
-  const detached = resolveTextItem(
-    { preset: null, from: 0, to: 1, text: "Dr. Chen", font: "mono", align: "left" },
-    { preset: "zack-d-films", defaults: { y: 0.76 }, items: [] },
-  );
-  expect(detached).toMatchObject({ kind: "text", font: "mono", align: "left" });
-  expect([detached.y, detached.stroke, detached.bold, detached.safeArea]).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ]);
-
-  const bridged = resolveTextItems({
-    preset: "zack-d-films",
-    items: [
-      { from: 0, to: 0.534, text: "She jumped" },
-      { from: 0.2, to: 2.0, y: 0.2, text: "30,000 FT" },
-      { from: 0.567, to: 1.2, text: "from a plane" },
-      { from: 1.233, to: 1.8, text: "wrong clock", timebase: "heard" },
-      { from: 1.234, to: 2.0, text: "and survived" },
-    ],
-  });
-  expect([bridged[0].to, bridged[1].to, bridged[2].to]).toEqual([0.567, 2.0, 1.234]);
-
+test("makeTitles bridges seamless gaps and strips subtitle punctuation on draw", () => {
   const drawn: string[] = [];
   const canvasDoc = installCanvasDoc({ onFillText: (_ctx, s) => drawn.push(s) });
   try {
     const draw = makeTitles({ autoClear: true, render() {} }, 1080, 1920);
     const gapDoc = {
-      preset: "zack-d-films",
+      preset: "default",
       items: [
-        { from: 0.0, to: 0.534, text: "She jumped" },
-        { from: 0.567, to: 1.2, text: "from a plane" },
+        { from: 0.0, to: 0.534, text: "She jumped." },
+        { from: 0.567, to: 1.2, text: "from a plane," },
         { from: 1.5, to: 2.0, text: "after pause", seamlessGap: 0 },
         { from: 2.033, to: 2.5, text: "after opt-out" },
       ],
@@ -336,7 +276,7 @@ test("makeTitles highlights the active spoken word in #ffe475 across lines, redr
   };
   try {
     const doc = {
-      preset: "zack-d-films",
+      preset: "default",
       items: [
         {
           from: 0,

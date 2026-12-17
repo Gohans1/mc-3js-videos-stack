@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createFlight, SPRINT } from "../app/picture/flight.ts";
+import { createFlight, SPRINT } from "../src/flight.ts";
 
 const hold = (flight, seconds, fps, speed = 4) => {
   let forward = 0,

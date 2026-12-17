@@ -9,6 +9,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
 import { getCachedGoboTexture } from "./gobo";
+import { withSharedShadows } from "./shadow-frame";
 import {
   DEFAULT_LIGHTS,
   type FogMode,
@@ -31,6 +32,7 @@ import {
 
 export * from "./gobo";
 export * from "./lights-meta";
+export { withSharedShadows };
 
 export type Vec3Like = Vec3 | THREE.Vector3;
 
@@ -39,12 +41,19 @@ export interface LightingRigOptions {
   distance?: number;
   shadowExtent?: number;
   shadowMapSize?: number;
+  practicalShadowMapSize?: number;
 }
 
 export interface PracticalHandle {
   kind: PracticalKind;
   light: THREE.PointLight | THREE.SpotLight | THREE.RectAreaLight;
   target?: THREE.Object3D;
+}
+
+export function isShadowPractical(
+  handle: PracticalHandle | undefined,
+): handle is PracticalHandle & { light: THREE.PointLight | THREE.SpotLight } {
+  return Boolean(handle && handle.kind !== "area");
 }
 
 export interface LightingRig {
@@ -78,6 +87,7 @@ const practicalBucketKey = (kind: PracticalKind, castShadow: boolean): Practical
 
 interface InternalLightingRig extends LightingRig {
   _practicalPool?: Map<PracticalBucketKey, PracticalHandle[]>;
+  _practicalShadowMapSize?: number;
   _syncBg?: (bg: THREE.ColorRepresentation | null) => void;
   _syncEnvIntensity?: (value: number | undefined) => void;
   _syncExposure?: (
@@ -125,6 +135,7 @@ function placeDirectional(
   );
   light.target.position.set(target[0], target[1], target[2]);
   light.target.updateMatrixWorld();
+  light.updateMatrixWorld();
 }
 
 function placeDirectionalBySpec(
@@ -146,6 +157,7 @@ function placeDirectionalBySpec(
     light.position.copy(focus).add(_dir);
     light.target.position.copy(focus);
     light.target.updateMatrixWorld();
+    light.updateMatrixWorld();
     return;
   }
   if (spec.dir) {
@@ -156,6 +168,7 @@ function placeDirectionalBySpec(
     light.position.copy(focus).addScaledVector(_dir, dist);
     light.target.position.copy(focus);
     light.target.updateMatrixWorld();
+    light.updateMatrixWorld();
     return;
   }
   placeDirectional(
@@ -173,13 +186,16 @@ export function computeDirectionalShadowBias(
   near: number,
   far: number,
 ): { bias: number; normalBias: number } {
-  const safeExtent = Math.max(0.5, Number.isFinite(extent) ? extent : 12);
+  const safeExtent = Math.max(0.25, Number.isFinite(extent) ? extent : 12);
   const safeMapSize = Math.max(64, Number.isFinite(mapSize) ? mapSize : 2048);
   const depthRange = Math.max(1, (Number.isFinite(far) ? far : 54) - (Number.isFinite(near) ? near : 0.5));
   const texel = (2 * safeExtent) / safeMapSize;
+  const macro = safeExtent <= 2;
   return {
-    bias: -clamp(0.025 / depthRange, 0.00008, 0.0012),
-    normalBias: clamp(1.25 * texel, 0.008, 0.08),
+    bias: macro
+      ? -clamp((safeExtent < 1 ? 0.0002 : 0.0005) / depthRange, 0.000005, 0.00005)
+      : -clamp(0.025 / depthRange, 0.00008, 0.0012),
+    normalBias: clamp(1.25 * texel, macro ? 0.0002 : 0.001, 0.08),
   };
 }
 
@@ -207,6 +223,10 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   const distance = opts.distance ?? 18;
   const shadowExtent = opts.shadowExtent ?? 12;
   const shadowMapSize = opts.shadowMapSize ?? 2048;
+  const practicalShadowMapSize =
+    typeof opts.practicalShadowMapSize === "number" && Number.isFinite(opts.practicalShadowMapSize)
+      ? Math.max(64, Math.round(opts.practicalShadowMapSize))
+      : undefined;
   const defaultNear = 0.5;
   const defaultFar = distance * 3;
 
@@ -250,6 +270,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     ambient,
     practicals,
     _practicalPool: practicalPool,
+    _practicalShadowMapSize: practicalShadowMapSize,
     _syncBg(bg: THREE.ColorRepresentation | null) {
       if (bg !== null) {
         if (!ownedBg) {
@@ -356,7 +377,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
     },
     _syncShadow(extent: number, near?: number, far?: number, keyDistance?: number) {
       const safeExtent = Number.isFinite(extent) ? extent : shadowExtent;
-      const nextExtent = Math.max(0.5, safeExtent);
+      const nextExtent = Math.max(0.25, safeExtent);
       const safeNear = near !== undefined && Number.isFinite(near) ? near : defaultNear;
       const nextNear = Math.max(0.05, safeNear);
       const safeKeyDist =
@@ -391,6 +412,9 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
       const disposePractical = (handle: PracticalHandle) => {
         scene.remove(handle.light);
         if (handle.target) scene.remove(handle.target);
+        if (handle.kind !== "area") {
+          disposeShadowTargets((handle.light as THREE.PointLight | THREE.SpotLight).shadow);
+        }
         handle.light.dispose();
       };
       for (const handle of practicals.values()) disposePractical(handle);
@@ -399,7 +423,7 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         for (const handle of bucket) disposePractical(handle);
       }
       practicalPool.clear();
-      key.shadow.map?.dispose();
+      disposeShadowTargets(key.shadow);
       key.dispose();
       fill.dispose();
       rim.dispose();
@@ -437,6 +461,28 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
   return rig;
 }
 
+function disposeShadowTargets(shadow: THREE.LightShadow): void {
+  const shadowWithPass = shadow as THREE.LightShadow & {
+    mapPass?: THREE.WebGLRenderTarget | null;
+  };
+  if (shadow.map) {
+    if (shadow.map.depthTexture) {
+      shadow.map.depthTexture.dispose();
+      shadow.map.depthTexture = null;
+    }
+    shadow.map.dispose();
+    shadow.map = null;
+  }
+  if (shadowWithPass.mapPass) {
+    if (shadowWithPass.mapPass.depthTexture) {
+      shadowWithPass.mapPass.depthTexture.dispose();
+      shadowWithPass.mapPass.depthTexture = null;
+    }
+    shadowWithPass.mapPass.dispose();
+    shadowWithPass.mapPass = null;
+  }
+}
+
 function retirePractical(
   practicals: Map<string, PracticalHandle>,
   pool: Map<PracticalBucketKey, PracticalHandle[]>,
@@ -452,6 +498,7 @@ function retirePractical(
     shadowLight.shadow.intensity = 0;
     shadowLight.shadow.autoUpdate = false;
     shadowLight.shadow.needsUpdate = false;
+    disposeShadowTargets(shadowLight.shadow);
     if (existing.kind === "spot") {
       (shadowLight as THREE.SpotLight).map = null;
     }
@@ -477,6 +524,7 @@ function allocatePractical(
   scene: THREE.Scene,
   kind: PracticalKind,
   wantsShadow: boolean,
+  defaultShadowMapSize = 1024,
 ): PracticalHandle {
   if (kind === "area") {
     ensureRectAreaLightUniforms();
@@ -499,9 +547,9 @@ function allocatePractical(
   shadowLight.visible = true;
   shadowLight.intensity = 0;
   shadowLight.castShadow = wantsShadow;
-  shadowLight.shadow.mapSize.set(1024, 1024);
+  shadowLight.shadow.mapSize.set(defaultShadowMapSize, defaultShadowMapSize);
   shadowLight.shadow.bias = -0.0004;
-  shadowLight.shadow.normalBias = 0.02;
+  shadowLight.shadow.normalBias = 0.004;
   shadowLight.shadow.intensity = 0;
   shadowLight.shadow.autoUpdate = false;
   shadowLight.shadow.needsUpdate = false;
@@ -551,7 +599,8 @@ function syncPracticals(
     if (!handle) {
       handle = pool.get(bucketKey)?.pop();
       if (!handle) {
-        handle = allocatePractical(scene, p.kind, wantsShadow);
+        const initMapSize = internal._practicalShadowMapSize ?? 1024;
+        handle = allocatePractical(scene, p.kind, wantsShadow, initMapSize);
         const chunk = wantsShadow ? 1 : PRACTICAL_POOL_CHUNK;
         if (chunk > 1) {
           let bucket = pool.get(bucketKey);
@@ -560,7 +609,7 @@ function syncPracticals(
             pool.set(bucketKey, bucket);
           }
           for (let extra = 1; extra < chunk; extra++) {
-            bucket.push(allocatePractical(scene, p.kind, wantsShadow));
+            bucket.push(allocatePractical(scene, p.kind, wantsShadow, initMapSize));
           }
         }
       }
@@ -595,6 +644,23 @@ function syncPracticals(
     shadowLight.distance = pDistance;
     shadowLight.decay = pDecay;
     shadowLight.castShadow = wantsShadow;
+    const explicitMapSize =
+      typeof p.shadowMapSize === "number" && Number.isFinite(p.shadowMapSize)
+        ? Math.max(64, Math.round(p.shadowMapSize))
+        : internal._practicalShadowMapSize !== undefined
+          ? Math.max(64, Math.round(internal._practicalShadowMapSize))
+          : null;
+    if (
+      explicitMapSize !== null &&
+      (shadowLight.shadow.mapSize.x !== explicitMapSize ||
+        shadowLight.shadow.mapSize.y !== explicitMapSize)
+    ) {
+      shadowLight.shadow.mapSize.set(explicitMapSize, explicitMapSize);
+      disposeShadowTargets(shadowLight.shadow);
+    }
+    shadowLight.shadow.bias = finiteOr(p.shadowBias, -0.0004);
+    shadowLight.shadow.normalBias = nonNegFinite(p.shadowNormalBias, 0.004);
+    shadowLight.shadow.radius = nonNegFinite(p.shadowRadius, 1);
     const activeShadow = wantsShadow && nextIntensity > 1e-4;
     shadowLight.shadow.intensity = activeShadow ? 1 : 0;
     shadowLight.shadow.autoUpdate = activeShadow;
@@ -615,6 +681,7 @@ function syncPracticals(
 export interface ApplyLightingRigOptions {
   renderer?: THREE.WebGLRenderer;
   setExposure?: (exposure: number) => void;
+  preserveEnvironmentIntensity?: boolean;
 }
 
 export function applyLightingRig(
@@ -657,7 +724,9 @@ export function applyLightingRig(
   rig.hemisphere.intensity = ambientLevel * bounceScale;
   rig.ambient.color.set(sample.world.skyColor);
   rig.ambient.intensity = 0;
-  internal._syncEnvIntensity?.(sample.world.environmentIntensity);
+  if (!opts.preserveEnvironmentIntensity) {
+    internal._syncEnvIntensity?.(sample.world.environmentIntensity);
+  }
 
   internal._syncBg?.(sample.world.background);
   internal._syncFog?.(sample.fog);
@@ -943,6 +1012,93 @@ export function createGodraysPass(
   const upsampleQuality = opts.upsampleQuality ?? GodraysUpsampleQuality.LOW;
 
   let pass: GodraysPass | null = null;
+  type GodraysInternals = {
+    lastWidth?: number;
+    lastHeight?: number;
+    godraysRenderTarget?: THREE.WebGLRenderTarget | null;
+    blurRenderTarget?: THREE.WebGLRenderTarget | null;
+    maybeInitBlur?: (input: THREE.Texture) => void;
+    blurPass?: { dispose?: () => void } | null;
+    illumPass?: {
+      shadowMapSet?: boolean;
+      needsDepthCopy?: boolean;
+      originalShadowMap?: THREE.Texture | null;
+      depthCopyTarget?: {
+        depthTexture?: { dispose?: () => void } | null;
+        dispose?: () => void;
+      } | null;
+    } | null;
+    compositorPass?: {
+      fullscreenMaterial?: {
+        uniforms?: {
+          godrays?: { value: THREE.Texture | null };
+        };
+      };
+      depthCopyTarget?: {
+        width?: number;
+        height?: number;
+        depthTexture?: { dispose?: () => void } | null;
+        dispose?: () => void;
+      } | null;
+      maybeInitDepthCopyTarget?: (width: number, height: number) => void;
+    } | null;
+  };
+  const stripDepthFromRt = (rt: THREE.WebGLRenderTarget | null | undefined) => {
+    if (!rt) return;
+    if (rt.depthBuffer || rt.stencilBuffer) {
+      rt.depthBuffer = false;
+      rt.stencilBuffer = false;
+      rt.dispose();
+    }
+  };
+  const releaseDepthCopy = (internal: GodraysInternals) => {
+    if (!internal.illumPass) return;
+    const rt = internal.illumPass.depthCopyTarget;
+    if (rt) {
+      rt.depthTexture?.dispose?.();
+      rt.dispose?.();
+      internal.illumPass.depthCopyTarget = null;
+    }
+    internal.illumPass.shadowMapSet = false;
+    internal.illumPass.needsDepthCopy = false;
+    internal.illumPass.originalShadowMap = null;
+  };
+  let lastWidth = 1;
+  let lastHeight = 1;
+  let targetsReleased = opts.enabled === false;
+  let origSetSize: ((width: number, height: number) => void) | null = null;
+  const restoreTargets = () => {
+    if (!targetsReleased || !origSetSize) return;
+    targetsReleased = false;
+    origSetSize(lastWidth, lastHeight);
+  };
+  const releaseTargets = (internal: GodraysInternals) => {
+    targetsReleased = true;
+    releaseDepthCopy(internal);
+    if (internal.compositorPass?.depthCopyTarget) {
+      internal.compositorPass.depthCopyTarget.depthTexture?.dispose?.();
+      internal.compositorPass.depthCopyTarget.dispose?.();
+      internal.compositorPass.depthCopyTarget = null;
+    }
+    if (internal.blurRenderTarget) {
+      internal.blurRenderTarget.depthTexture?.dispose?.();
+      internal.blurRenderTarget.dispose();
+      internal.blurRenderTarget = null;
+    }
+    if (internal.godraysRenderTarget) {
+      const compGodrays = internal.compositorPass?.fullscreenMaterial?.uniforms?.godrays;
+      if (compGodrays) compGodrays.value = internal.godraysRenderTarget.texture;
+      if (
+        internal.godraysRenderTarget.width !== 1 ||
+        internal.godraysRenderTarget.height !== 1
+      ) {
+        internal.godraysRenderTarget.setSize(1, 1);
+      } else {
+        internal.godraysRenderTarget.dispose();
+      }
+    }
+  };
+
   try {
     pass = new GodraysPass(typedLight, camera as THREE.PerspectiveCamera, {
       gammaCorrection,
@@ -950,6 +1106,52 @@ export function createGodraysPass(
       upsampleQuality,
       raymarchSteps: 60,
     });
+    const internal = pass as unknown as GodraysInternals;
+    stripDepthFromRt(internal.godraysRenderTarget);
+    if (typeof internal.maybeInitBlur === "function") {
+      const origInitBlur = internal.maybeInitBlur.bind(pass);
+      internal.maybeInitBlur = (input: THREE.Texture) => {
+        origInitBlur(input);
+        stripDepthFromRt(internal.blurRenderTarget);
+      };
+    }
+    if (typeof internal.compositorPass?.maybeInitDepthCopyTarget === "function") {
+      const origInitDepthCopy = internal.compositorPass.maybeInitDepthCopyTarget.bind(
+        internal.compositorPass,
+      );
+      internal.compositorPass.maybeInitDepthCopyTarget = (width: number, height: number) => {
+        const existing = internal.compositorPass?.depthCopyTarget;
+        if (existing && (existing.width !== width || existing.height !== height)) {
+          existing.depthTexture?.dispose?.();
+        }
+        origInitDepthCopy(width, height);
+      };
+    }
+    origSetSize = pass.setSize.bind(pass);
+    pass.setSize = (width: number, height: number) => {
+      lastWidth = Math.max(1, Math.floor(width));
+      lastHeight = Math.max(1, Math.floor(height));
+      const compDepthCopy = internal.compositorPass?.depthCopyTarget;
+      if (
+        compDepthCopy &&
+        (compDepthCopy.width !== lastWidth || compDepthCopy.height !== lastHeight)
+      ) {
+        compDepthCopy.depthTexture?.dispose?.();
+        compDepthCopy.dispose?.();
+        internal.compositorPass!.depthCopyTarget = null;
+      }
+      if (targetsReleased) {
+        internal.lastWidth = lastWidth;
+        internal.lastHeight = lastHeight;
+        return;
+      }
+      origSetSize!(lastWidth, lastHeight);
+    };
+    const origRender = pass.render.bind(pass);
+    pass.render = (renderer, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
+      if (targetsReleased) restoreTargets();
+      origRender(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest);
+    };
     if (opts.enabled === false) pass.enabled = false;
   } catch {
     return { supported: false, pass: null, update() {}, dispose() {} };
@@ -975,7 +1177,11 @@ export function createGodraysPass(
         state.density > 0,
       );
       pass.enabled = active;
-      if (!active) return;
+      if (!active) {
+        releaseTargets(pass as unknown as GodraysInternals);
+        return;
+      }
+      restoreTargets();
       const illumUniforms = (
         pass as unknown as {
           illumPass?: {
@@ -1024,6 +1230,7 @@ export function createGodraysPass(
         lastKernel = next.kernel;
       } catch {
         pass.enabled = false;
+        releaseTargets(pass as unknown as GodraysInternals);
       }
     },
     dispose() {
@@ -1402,31 +1609,33 @@ export function createPhysicalSkyEnvironment(
   cloudOpts?: PhysicalSkyCloudOptions | false,
 ): EnvironmentHandle {
   const envScene = new THREE.Scene();
-  const sky = createPhysicalSkyDome({ ...skyOpts, radius: 50 });
-  envScene.add(sky.mesh);
+  let sky: ReturnType<typeof createPhysicalSkyDome> | null = null;
   let clouds: ReturnType<typeof createVolumetricCloudDome> | null = null;
-  if (cloudOpts && typeof cloudOpts === "object") {
-    clouds = createVolumetricCloudDome({ ...cloudOpts, radius: 48 });
-    if (cloudOpts.sunDir === undefined) {
-      clouds.syncWithSun(sky.uniforms.uSunDir.value);
-    }
-    if (cloudOpts.time !== undefined) {
-      clouds.update(cloudOpts.time);
-    }
-    envScene.add(clouds.mesh);
-  }
-  const sigma = nonNegFinite(skyOpts.sigma, 0.02);
-  const near = Math.max(0.001, finiteOr(skyOpts.near, 0.1));
-  const far = Math.max(near + 1, finiteOr(skyOpts.far, 100));
-  const size = Math.max(16, Math.round(finiteOr(skyOpts.size, 256)));
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  let pmrem: THREE.PMREMGenerator | null = null;
   let target: THREE.WebGLRenderTarget | null = null;
   try {
+    sky = createPhysicalSkyDome({ ...skyOpts, radius: 50 });
+    envScene.add(sky.mesh);
+    if (cloudOpts && typeof cloudOpts === "object") {
+      clouds = createVolumetricCloudDome({ ...cloudOpts, radius: 48 });
+      if (cloudOpts.sunDir === undefined) {
+        clouds.syncWithSun(sky.uniforms.uSunDir.value);
+      }
+      if (cloudOpts.time !== undefined) {
+        clouds.update(cloudOpts.time);
+      }
+      envScene.add(clouds.mesh);
+    }
+    const sigma = nonNegFinite(skyOpts.sigma, 0.02);
+    const near = Math.max(0.001, finiteOr(skyOpts.near, 0.1));
+    const far = Math.max(near + 1, finiteOr(skyOpts.far, 100));
+    const size = Math.max(16, Math.round(finiteOr(skyOpts.size, 256)));
+    pmrem = new THREE.PMREMGenerator(renderer);
     target = pmrem.fromScene(envScene, sigma, near, far, { size });
   } finally {
-    pmrem.dispose();
+    pmrem?.dispose();
     clouds?.dispose();
-    sky.dispose();
+    sky?.dispose();
   }
   return wrapTargetHandle(target);
 }
@@ -1492,7 +1701,9 @@ export function bakeSceneProbe(
   const pmrem = new THREE.PMREMGenerator(renderer);
   let target: THREE.WebGLRenderTarget | null = null;
   try {
-    target = pmrem.fromScene(scene, sigma, near, far, { size, position });
+    target = withSharedShadows(renderer, () =>
+      pmrem.fromScene(scene, sigma, near, far, { size, position }),
+    );
   } finally {
     pmrem.dispose();
   }
@@ -1567,7 +1778,9 @@ export function bakeBoxProbe(
   let target: THREE.WebGLRenderTarget | null = null;
   try {
     for (const o of hidden) o.visible = false;
-    target = pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos });
+    target = withSharedShadows(renderer, () =>
+      pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos }),
+    );
   } finally {
     for (const o of hidden) o.visible = true;
     pmrem.dispose();
@@ -1745,6 +1958,126 @@ export function createLookdevBalls(opts: LookdevBallsOptions = {}): LookdevBalls
       geo.dispose();
       greyMat.dispose();
       chromeMat.dispose();
+    },
+  };
+}
+
+const DUAL_CASCADE_SHADED_MARKER = "vDirectionalShadowCoord[ i ] ) : 1.0;";
+const DUAL_CASCADE_START = "\n/*dual-cascade-start*/";
+const DUAL_CASCADE_END = "/*dual-cascade-end*/";
+const DUAL_CASCADE_SNIPPET = `${DUAL_CASCADE_SHADED_MARKER}${DUAL_CASCADE_START}
+		#if NUM_DIR_LIGHT_SHADOWS >= 2
+		{
+			vec3 nearSunCascade = abs( vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w * 2.0 - 1.0 );
+			float rim = smoothstep( 0.86, 0.98, max( nearSunCascade.x, max( nearSunCascade.y, nearSunCascade.z ) ) );
+			#if UNROLLED_LOOP_INDEX == 0
+			directLight.color *= 1.0 - rim;
+			#elif UNROLLED_LOOP_INDEX == 1
+			directLight.color *= rim;
+			#endif
+		}
+		#endif
+${DUAL_CASCADE_END}`;
+let shareSkyLightRefCount = 0;
+
+function installShareSkyLightShaderPatch(): void {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  if (chunk.includes(DUAL_CASCADE_START)) return;
+  if (!chunk.includes(DUAL_CASCADE_SHADED_MARKER)) {
+    throw new Error("shareSkyLight: unexpected Three.js lights_fragment_begin shader chunk");
+  }
+  THREE.ShaderChunk.lights_fragment_begin = chunk.replace(
+    DUAL_CASCADE_SHADED_MARKER,
+    DUAL_CASCADE_SNIPPET,
+  );
+}
+
+export function shareSkyLight(): void {
+  installShareSkyLightShaderPatch();
+  shareSkyLightRefCount++;
+}
+
+export function reapplyShareSkyLightShaderPatchIfActive(): void {
+  if (shareSkyLightRefCount > 0) {
+    installShareSkyLightShaderPatch();
+  }
+}
+
+export function unshareSkyLight(): void {
+  if (shareSkyLightRefCount > 0) shareSkyLightRefCount--;
+  if (shareSkyLightRefCount > 0) return;
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  const start = chunk.indexOf(DUAL_CASCADE_START);
+  const end = chunk.indexOf(DUAL_CASCADE_END);
+  if (start !== -1 && end !== -1 && end >= start) {
+    THREE.ShaderChunk.lights_fragment_begin =
+      chunk.slice(0, start) + chunk.slice(end + DUAL_CASCADE_END.length);
+  }
+}
+
+export interface DualCascadeSunOptions {
+  mapSize?: number;
+  shadowRadius?: number;
+  installShaderPatch?: boolean;
+  name?: string;
+}
+
+export interface DualCascadeSunHandle {
+  light: THREE.DirectionalLight;
+  follow: (
+    key: THREE.DirectionalLight,
+    center: Vec3Like,
+    reach: number,
+  ) => void;
+  dispose: () => void;
+}
+
+export function createDualCascadeSun(
+  opts: DualCascadeSunOptions = {},
+): DualCascadeSunHandle {
+  const installPatch = opts.installShaderPatch ?? true;
+  if (installPatch) shareSkyLight();
+  const mapSize = Math.max(64, Math.round(finiteOr(opts.mapSize, 4096)));
+  const light = new THREE.DirectionalLight();
+  light.name = opts.name ?? "Far sun";
+  light.castShadow = true;
+  light.shadow.mapSize.set(mapSize, mapSize);
+  light.shadow.radius = nonNegFinite(opts.shadowRadius, 1.2);
+  const centerVec = new THREE.Vector3();
+  const wayVec = new THREE.Vector3();
+  let disposed = false;
+
+  return {
+    light,
+    follow(key, center, reach) {
+      if (disposed) return;
+      const safeReach = Math.max(1, finiteOr(reach, 40));
+      writeVec3(centerVec, center);
+      wayVec.subVectors(key.position, key.target.position);
+      if (wayVec.lengthSq() > 1e-12) wayVec.normalize();
+      else wayVec.set(0, 1, 0);
+      light.target.position.copy(centerVec);
+      light.target.updateMatrixWorld();
+      light.position.copy(centerVec).addScaledVector(wayVec, safeReach * 2);
+      light.color.copy(key.color);
+      light.intensity = key.intensity;
+      const cam = light.shadow.camera;
+      cam.left = cam.bottom = -safeReach;
+      cam.right = cam.top = safeReach;
+      cam.near = 1;
+      cam.far = safeReach * 4;
+      cam.updateProjectionMatrix();
+      light.shadow.bias = -0.0002;
+      light.shadow.normalBias = (2.4 * safeReach) / mapSize;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (installPatch) unshareSkyLight();
+      light.removeFromParent();
+      light.target.removeFromParent();
+      disposeShadowTargets(light.shadow);
+      light.dispose();
     },
   };
 }

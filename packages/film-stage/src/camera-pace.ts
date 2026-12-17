@@ -42,6 +42,15 @@ const safeSlope = (speed: number, rate: number) => {
   return Number.isFinite(slope) ? Math.min(MAX_SLOPE, slope) : 0;
 };
 
+const BEND_FULL_COS = Math.cos((30 * Math.PI) / 180);
+
+const bendContinuity = (cosAngle: number): number => {
+  if (!(cosAngle > 0)) return 0;
+  if (cosAngle >= BEND_FULL_COS) return 1;
+  const u = cosAngle / BEND_FULL_COS;
+  return u * u * (3 - 2 * u);
+};
+
 export const spatialJoinSlopes = (
   leftTime: number,
   rightTime: number,
@@ -52,14 +61,12 @@ export const spatialJoinSlopes = (
 ): JoinSlopes => {
   const leftLength = leftVector.length(),
     rightLength = rightVector.length();
-  // 1e-4 (~0.8 deg) tolerates 3-decimal JSON handle rounding while braking real corners to zero.
-  const aligned =
-    leftLength > 0 &&
-    rightLength > 0 &&
-    leftVector.dot(rightVector) >= (1 - 1e-4) * leftLength * rightLength;
+  const cosAngle =
+    leftLength > 0 && rightLength > 0 ? leftVector.dot(rightVector) / (leftLength * rightLength) : -1;
+  const continuity = bendContinuity(cosAngle);
   const leftAvgRate = leftSpanLength / leftTime;
   const rightAvgRate = rightSpanLength / rightTime;
-  const speed = aligned ? pchip(leftTime, rightTime, leftAvgRate, rightAvgRate) : 0;
+  const speed = continuity > 0 ? pchip(leftTime, rightTime, leftAvgRate, rightAvgRate) * continuity : 0;
   const leftLocal = leftLength / (paceSample * leftTime);
   const rightLocal = rightLength / (paceSample * rightTime);
   const effectiveRate = (local: number, avg: number) => Math.max(local, avg * 0.5);
@@ -90,13 +97,14 @@ export const pairJoinSlopes = (
 ): JoinSlopes => {
   const leftLength = Math.hypot(leftA, leftB),
     rightLength = Math.hypot(rightA, rightB);
-  const aligned =
-    leftLength > 0 &&
-    rightLength > 0 &&
-    leftA * rightA + leftB * rightB >= (1 - 1e-4) * leftLength * rightLength;
+  const cosAngle =
+    leftLength > 0 && rightLength > 0
+      ? (leftA * rightA + leftB * rightB) / (leftLength * rightLength)
+      : -1;
+  const continuity = bendContinuity(cosAngle);
   const leftRate = leftLength / leftTime,
     rightRate = rightLength / rightTime;
-  const speed = aligned ? pchip(leftTime, rightTime, leftRate, rightRate) : 0;
+  const speed = continuity > 0 ? pchip(leftTime, rightTime, leftRate, rightRate) * continuity : 0;
   return [safeSlope(speed, leftRate), safeSlope(speed, rightRate)];
 };
 

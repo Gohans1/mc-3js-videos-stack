@@ -54,7 +54,7 @@ test("createHighlight clones only emissive slots, isolates siblings, and restore
   basic.dispose();
 });
 
-test("createOutlineHighlight manages BackSide outline, additive rim, instanced skip, and SkinnedMesh binding non-destructively", () => {
+test("createOutlineHighlight manages BackSide outline, additive rim, instanced support, and SkinnedMesh binding non-destructively", () => {
   const geo = new THREE.BoxGeometry(1, 1, 1);
   const mat = new THREE.MeshStandardMaterial({ color: 0x336699 });
   const mesh = new THREE.Mesh(geo, mat);
@@ -98,8 +98,16 @@ test("createOutlineHighlight manages BackSide outline, additive rim, instanced s
   const instanced = new THREE.InstancedMesh(geo, mat, 4);
   const instRoot = new THREE.Group().add(instanced);
   const instHl = createOutlineHighlight(instRoot);
-  expect(instHl.count).toBe(0);
+  expect(instHl.count).toBe(1);
+  const instOverlay = instanced.children[0] as THREE.InstancedMesh;
+  expect(instOverlay).toBeInstanceOf(THREE.InstancedMesh);
+  expect(instOverlay.instanceMatrix).toBe(instanced.instanceMatrix);
+  instanced.count = 2;
+  instHl.set(1);
+  expect(instOverlay.count).toBe(2);
+  expect(instOverlay.visible).toBe(true);
   instHl.dispose();
+  expect(instanced.children).toHaveLength(0);
   instanced.dispose();
 
   const count = geo.attributes.position.count;
@@ -134,9 +142,41 @@ test("createOutlineHighlight overlay follows the face shapes of the mesh it cove
   geometry.morphAttributes.position = [smile];
   const face = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
 
+  face.morphTargetDictionary = { mouthSmile: 0 };
   createOutlineHighlight(face, { mode: "rim" });
   face.morphTargetInfluences![0] = 0.8;
 
   const overlay = face.children[0] as THREE.Mesh;
   expect(overlay.morphTargetInfluences![0]).toBe(0.8);
+  expect(overlay.morphTargetDictionary).toEqual({ mouthSmile: 0 });
+});
+
+test("createOutlineHighlight syncs lazily hydrated morph geometry and influences on set()", () => {
+  const staticGeo = new THREE.BoxGeometry();
+  const morphedGeo = new THREE.BoxGeometry();
+  const smile = morphedGeo.getAttribute("position").clone();
+  smile.name = "smile";
+  morphedGeo.morphAttributes.position = [smile];
+
+  const face = new THREE.Mesh(staticGeo, new THREE.MeshStandardMaterial());
+  expect(face.morphTargetInfluences).toBeUndefined();
+
+  const hl = createOutlineHighlight(face, { mode: "rim" });
+  const overlay = face.children[0] as THREE.Mesh;
+  expect(overlay.geometry).toBe(staticGeo);
+  expect(overlay.morphTargetInfluences).toBeUndefined();
+
+  face.geometry = morphedGeo;
+  face.morphTargetDictionary = { smile: 0 };
+  face.morphTargetInfluences = [0.65];
+
+  hl.set(1);
+  expect(overlay.geometry).toBe(morphedGeo);
+  expect(overlay.morphTargetDictionary).toBe(face.morphTargetDictionary);
+  expect(overlay.morphTargetInfluences).toBe(face.morphTargetInfluences);
+  expect(overlay.morphTargetInfluences![0]).toBeCloseTo(0.65, 6);
+
+  hl.dispose();
+  staticGeo.dispose();
+  morphedGeo.dispose();
 });

@@ -33,24 +33,17 @@ export function makeVelocity(
   renderer: THREE.WebGLRenderer,
   extra?: Record<string, CustomVelocityHandler>,
 ) {
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const source = new THREE.FramebufferTexture(size.x, size.y);
-  source.colorSpace = THREE.NoColorSpace;
-  source.minFilter = THREE.LinearFilter;
-  source.magFilter = THREE.LinearFilter;
+  const size = new THREE.Vector2(1, 1);
   const targetOpts = {
     depthBuffer: false,
     stencilBuffer: false,
     type: THREE.UnsignedByteType,
     colorSpace: THREE.NoColorSpace,
   };
-  const blurA = new THREE.WebGLRenderTarget(
-    Math.max(1, Math.round(size.x / 2)),
-    Math.max(1, Math.round(size.y / 2)),
-    targetOpts,
-  );
-  const blurB = new THREE.WebGLRenderTarget(blurA.width, blurA.height, targetOpts);
-  const composed = new THREE.WebGLRenderTarget(size.x, size.y, targetOpts);
+  let source: THREE.FramebufferTexture | null = null;
+  let blurA: THREE.WebGLRenderTarget | null = null;
+  let blurB: THREE.WebGLRenderTarget | null = null;
+  let composed: THREE.WebGLRenderTarget | null = null;
   const quad = new FullScreenQuad();
 
   const downMaterial = new THREE.ShaderMaterial({
@@ -58,8 +51,8 @@ export function makeVelocity(
     depthWrite: false,
     toneMapped: false,
     uniforms: {
-      tex: { value: source },
-      texel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) },
+      tex: { value: null },
+      texel: { value: new THREE.Vector2(1, 1) },
     },
     vertexShader: VERT,
     fragmentShader: `
@@ -99,8 +92,8 @@ export function makeVelocity(
     depthWrite: false,
     toneMapped: false,
     uniforms: {
-      baseTex: { value: source },
-      blurTex: { value: blurA.texture },
+      baseTex: { value: null },
+      blurTex: { value: null },
       mode: { value: 0 },
       amount: { value: 0 },
       phase: { value: 0 },
@@ -191,8 +184,8 @@ export function makeVelocity(
     depthWrite: false,
     toneMapped: false,
     uniforms: {
-      baseTex: { value: source },
-      blurTex: { value: blurA.texture },
+      baseTex: { value: null },
+      blurTex: { value: null },
       blur: { value: 0 },
       exposure: { value: 0 },
       fringe: { value: 0 },
@@ -245,47 +238,90 @@ export function makeVelocity(
       }`,
   });
 
-  const ensureSize = () => {
-    renderer.getDrawingBufferSize(size);
-    if (source.image.width !== size.x || source.image.height !== size.y) {
-      source.dispose();
-      source.image.width = size.x;
-      source.image.height = size.y;
-      source.needsUpdate = true;
-      const w = Math.max(1, Math.round(size.x / 2)),
-        h = Math.max(1, Math.round(size.y / 2));
-      blurA.setSize(w, h);
-      blurB.setSize(w, h);
-      composed.setSize(size.x, size.y);
-    }
+  const releaseTargets = () => {
+    source?.dispose();
+    source = null;
+    blurA?.dispose();
+    blurA = null;
+    blurB?.dispose();
+    blurB = null;
+    composed?.dispose();
+    composed = null;
+    downMaterial.uniforms.tex.value = null;
+    blurMaterial.uniforms.tex.value = null;
+    material.uniforms.baseTex.value = null;
+    material.uniforms.blurTex.value = null;
+    opticsMaterial.uniforms.baseTex.value = null;
+    opticsMaterial.uniforms.blurTex.value = null;
   };
 
-  const blur = (amount: number, input: THREE.Texture = source) => {
+  const ensureSource = (): THREE.FramebufferTexture => {
+    renderer.getDrawingBufferSize(size);
+    const w = Math.max(1, Math.floor(size.x));
+    const h = Math.max(1, Math.floor(size.y));
+    if (!source) {
+      source = new THREE.FramebufferTexture(w, h);
+      source.colorSpace = THREE.NoColorSpace;
+      source.minFilter = THREE.LinearFilter;
+      source.magFilter = THREE.LinearFilter;
+    } else if (source.image.width !== w || source.image.height !== h) {
+      source.dispose();
+      source.image.width = w;
+      source.image.height = h;
+      source.needsUpdate = true;
+    }
+    return source;
+  };
+
+  const ensureBlurTargets = () => {
+    const w = Math.max(1, Math.round(size.x / 2));
+    const h = Math.max(1, Math.round(size.y / 2));
+    if (!blurA) blurA = new THREE.WebGLRenderTarget(w, h, targetOpts);
+    else if (blurA.width !== w || blurA.height !== h) blurA.setSize(w, h);
+    if (!blurB) blurB = new THREE.WebGLRenderTarget(w, h, targetOpts);
+    else if (blurB.width !== w || blurB.height !== h) blurB.setSize(w, h);
+    return { blurA, blurB };
+  };
+
+  const ensureComposed = (): THREE.WebGLRenderTarget => {
+    const w = Math.max(1, Math.floor(size.x));
+    const h = Math.max(1, Math.floor(size.y));
+    if (!composed) composed = new THREE.WebGLRenderTarget(w, h, targetOpts);
+    else if (composed.width !== w || composed.height !== h) composed.setSize(w, h);
+    return composed;
+  };
+
+  const blur = (amount: number, input: THREE.Texture) => {
+    const { blurA: bA, blurB: bB } = ensureBlurTargets();
     downMaterial.uniforms.tex.value = input;
-    downMaterial.uniforms.texel.value.set(1 / size.x, 1 / size.y);
+    downMaterial.uniforms.texel.value.set(1 / Math.max(1, size.x), 1 / Math.max(1, size.y));
     quad.material = downMaterial;
-    renderer.setRenderTarget(blurA);
+    renderer.setRenderTarget(bA);
     quad.render(renderer);
-    const w = Math.max(1, blurA.width),
-      h = Math.max(1, blurA.height);
+    const w = Math.max(1, bA.width),
+      h = Math.max(1, bA.height);
     quad.material = blurMaterial;
     for (let i = 0; i < 2; i++) {
       const step = (amount * (1.4 + i * 1.6) + 0.6) / w;
-      blurMaterial.uniforms.tex.value = blurA.texture;
+      blurMaterial.uniforms.tex.value = bA.texture;
       blurMaterial.uniforms.offset.value.set(step, 0);
-      renderer.setRenderTarget(blurB);
+      renderer.setRenderTarget(bB);
       quad.render(renderer);
-      blurMaterial.uniforms.tex.value = blurB.texture;
+      blurMaterial.uniforms.tex.value = bB.texture;
       blurMaterial.uniforms.offset.value.set(0, step * (w / h));
-      renderer.setRenderTarget(blurA);
+      renderer.setRenderTarget(bA);
       quad.render(renderer);
     }
   };
 
-  const drawOptics = (target: THREE.WebGLRenderTarget | null, opts: CameraOptics) => {
+  const drawOptics = (
+    target: THREE.WebGLRenderTarget | null,
+    opts: CameraOptics,
+    src: THREE.FramebufferTexture,
+  ) => {
     const u = opticsMaterial.uniforms;
-    u.baseTex.value = source;
-    u.blurTex.value = blurA.texture;
+    u.baseTex.value = src;
+    u.blurTex.value = blurA?.texture ?? src;
     u.exposure.value = Math.min(1, Math.max(0, opts.exposure));
     u.fringe.value = Math.min(1, Math.max(0, opts.fringe));
     u.bulge.value = Math.min(1, Math.max(-1, opts.bulge));
@@ -314,7 +350,7 @@ export function makeVelocity(
     u.amount.value = w;
     u.phase.value = p;
     u.sign.value = bi % 2 ? -1 : 1;
-    u.blurTex.value = blurA.texture;
+    u.blurTex.value = blurA?.texture ?? base;
     if (mode === 4) {
       const env = (1 - p) * (1 - p) * w;
       u.flash.value.set(0.46 * env, 0.18 * env);
@@ -353,32 +389,36 @@ export function makeVelocity(
     const builtinMode = activeFrame && !customFn ? BUILTIN_MODES[activeFrame.effect] : undefined;
     const runVel = builtinMode !== undefined;
     const runOpt = hasOptics(effOptics);
-    if (!runVel && !runOpt) return;
-    ensureSize();
+    if (!runVel && !runOpt) {
+      releaseTargets();
+      return;
+    }
+    const src = ensureSource();
     const auto = renderer.autoClear;
     renderer.autoClear = false;
     try {
       renderer.setRenderTarget(null);
-      renderer.copyFramebufferToTexture(source);
+      renderer.copyFramebufferToTexture(src);
       const w = runVel && activeFrame ? Math.min(1, Math.max(0, activeFrame.amount)) : 0;
       const p = runVel && activeFrame ? Math.min(1, Math.max(0, activeFrame.phase)) : 0;
       const velBlur = runVel && (builtinMode === 1 || builtinMode === 2) ? w : 0;
       const lensBlur = runOpt ? Math.min(1, Math.max(0, effOptics!.blur)) : 0;
       if (runOpt) {
         opticsMaterial.uniforms.blur.value = lensBlur;
-        if (lensBlur > 1e-3) blur(lensBlur, source);
+        if (lensBlur > 1e-3) blur(lensBlur, src);
       }
       if (runVel && activeFrame) {
         if (runOpt) {
-          drawOptics(composed, effOptics!);
-          if (velBlur > 1e-3) blur(velBlur, composed.texture);
-          drawVelocity(activeFrame, builtinMode, composed.texture, w, p);
+          const comp = ensureComposed();
+          drawOptics(comp, effOptics!, src);
+          if (velBlur > 1e-3) blur(velBlur, comp.texture);
+          drawVelocity(activeFrame, builtinMode, comp.texture, w, p);
         } else {
-          if (velBlur > 1e-3) blur(velBlur, source);
-          drawVelocity(activeFrame, builtinMode, source, w, p);
+          if (velBlur > 1e-3) blur(velBlur, src);
+          drawVelocity(activeFrame, builtinMode, src, w, p);
         }
       } else {
-        drawOptics(null, effOptics!);
+        drawOptics(null, effOptics!, src);
       }
     } finally {
       renderer.setRenderTarget(null);
@@ -389,11 +429,9 @@ export function makeVelocity(
     ...VELOCITY_EFFECTS,
     ...Object.keys(extra ?? {}).filter((k) => !(k in BUILTIN_MODES)),
   ];
+  draw.release = releaseTargets;
   draw.disposeVelocity = () => {
-    source.dispose();
-    blurA.dispose();
-    blurB.dispose();
-    composed.dispose();
+    releaseTargets();
     downMaterial.dispose();
     blurMaterial.dispose();
     material.dispose();

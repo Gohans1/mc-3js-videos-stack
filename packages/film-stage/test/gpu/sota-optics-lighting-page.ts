@@ -19,6 +19,7 @@ import {
   createFilmRenderer,
   createPostPipeline,
   createScreenEffect,
+  LeanEffectComposer,
   type PostPipeline,
 } from "../../src/post";
 import {
@@ -203,7 +204,11 @@ function countNonFinitePipeline(renderer: THREE.WebGLRenderer, pipe: PostPipelin
   if (!lastScreen) return 0;
   lastScreen.renderToScreen = false;
   pipe.render(undefined, { clear: true });
-  const bad = countNonFiniteRenderTarget(renderer, pipe.composer.inputBuffer);
+  const target =
+    pipe.composer instanceof LeanEffectComposer
+      ? pipe.composer.lastOutputBuffer
+      : pipe.composer.inputBuffer;
+  const bad = countNonFiniteRenderTarget(renderer, target);
   lastScreen.renderToScreen = true;
   return bad;
 }

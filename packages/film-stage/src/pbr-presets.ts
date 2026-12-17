@@ -498,59 +498,121 @@ function normalMapFromHeightField(
   return out;
 }
 
+interface PresetTextureLease {
+  tex: THREE.DataTexture;
+  retain: () => PresetTextureLease;
+  release: () => void;
+}
+
+interface PresetTextureCacheEntry {
+  tex: THREE.DataTexture;
+  refs: number;
+  baseDispose: () => void;
+}
+
+const pbrPresetTextureCache = new Map<string, PresetTextureCacheEntry>();
+
+function makePresetLease(
+  key: string,
+  entry: PresetTextureCacheEntry,
+): PresetTextureLease {
+  let released = false;
+  return {
+    tex: entry.tex,
+    retain: () => {
+      const wasZero = entry.refs === 0;
+      entry.refs++;
+      if (wasZero) {
+        if (!pbrPresetTextureCache.has(key)) {
+          pbrPresetTextureCache.set(key, entry);
+        }
+        entry.tex.needsUpdate = true;
+      }
+      return makePresetLease(key, entry);
+    },
+    release: () => {
+      if (released) return;
+      released = true;
+      entry.refs = Math.max(0, entry.refs - 1);
+      if (entry.refs === 0) {
+        if (pbrPresetTextureCache.get(key) === entry) pbrPresetTextureCache.delete(key);
+        entry.baseDispose();
+      }
+    },
+  };
+}
+
+function acquirePresetTexture(key: string, build: () => THREE.DataTexture): PresetTextureLease {
+  let cached = pbrPresetTextureCache.get(key);
+  if (cached) {
+    cached.refs++;
+  } else {
+    const tex = build();
+    const baseDispose = tex.dispose.bind(tex);
+    cached = { tex, refs: 1, baseDispose };
+    tex.dispose = () => {
+      if (cached!.refs <= 0) baseDispose();
+    };
+    pbrPresetTextureCache.set(key, cached);
+  }
+  return makePresetLease(key, cached);
+}
+
 function createMetallicFlakeNormalTexture(
   size: number,
   flakeCount: number,
   repeat: number,
   seed: number,
-): THREE.DataTexture {
-  const rand = createPrng(seed);
-  const data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    data[i * 4] = 128;
-    data[i * 4 + 1] = 128;
-    data[i * 4 + 2] = 255;
-    data[i * 4 + 3] = 255;
-  }
+): PresetTextureLease {
+  return acquirePresetTexture(`flake:${size}:${flakeCount}:${repeat}:${seed}`, () => {
+    const rand = createPrng(seed);
+    const data = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size * size; i++) {
+      data[i * 4] = 128;
+      data[i * 4 + 1] = 128;
+      data[i * 4 + 2] = 255;
+      data[i * 4 + 3] = 255;
+    }
 
-  for (let f = 0; f < flakeCount; f++) {
-    const cx = rand() * size;
-    const cy = rand() * size;
-    const radius = 1.0 + rand() * 1.8;
-    const r2 = radius * radius;
-    let nx = rand() * 2 - 1;
-    let ny = rand() * 2 - 1;
-    let nz = 1.5;
-    const len = Math.hypot(nx, ny, nz);
-    nx /= len;
-    ny /= len;
-    nz /= len;
+    for (let f = 0; f < flakeCount; f++) {
+      const cx = rand() * size;
+      const cy = rand() * size;
+      const radius = 1.0 + rand() * 1.8;
+      const r2 = radius * radius;
+      let nx = rand() * 2 - 1;
+      let ny = rand() * 2 - 1;
+      let nz = 1.5;
+      const len = Math.hypot(nx, ny, nz);
+      nx /= len;
+      ny /= len;
+      nz /= len;
 
-    const encX = Math.round(THREE.MathUtils.clamp(nx * 0.5 + 0.5, 0, 1) * 255);
-    const encY = Math.round(THREE.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1) * 255);
-    const encZ = Math.round(THREE.MathUtils.clamp(nz * 0.5 + 0.5, 0, 1) * 255);
+      const encX = Math.round(THREE.MathUtils.clamp(nx * 0.5 + 0.5, 0, 1) * 255);
+      const encY = Math.round(THREE.MathUtils.clamp(ny * 0.5 + 0.5, 0, 1) * 255);
+      const encZ = Math.round(THREE.MathUtils.clamp(nz * 0.5 + 0.5, 0, 1) * 255);
 
-    const minX = Math.floor(cx - radius);
-    const maxX = Math.ceil(cx + radius);
-    const minY = Math.floor(cy - radius);
-    const maxY = Math.ceil(cy + radius);
+      const minX = Math.floor(cx - radius);
+      const maxX = Math.ceil(cx + radius);
+      const minY = Math.floor(cy - radius);
+      const maxY = Math.ceil(cy + radius);
 
-    for (let py = minY; py <= maxY; py++) {
-      const dy = py - cy;
-      const wy = ((py % size) + size) % size;
-      for (let px = minX; px <= maxX; px++) {
-        const dx = px - cx;
-        if (dx * dx + dy * dy > r2) continue;
-        const wx = ((px % size) + size) % size;
-        const idx = (wy * size + wx) * 4;
-        data[idx] = encX;
-        data[idx + 1] = encY;
-        data[idx + 2] = encZ;
+      for (let py = minY; py <= maxY; py++) {
+        const dy = py - cy;
+        const wy = ((py % size) + size) % size;
+        for (let px = minX; px <= maxX; px++) {
+          const dx = px - cx;
+          if (dx * dx + dy * dy > r2) continue;
+          const wx = ((px % size) + size) % size;
+          const idx = (wy * size + wx) * 4;
+          data[idx] = encX;
+          data[idx + 1] = encY;
+          data[idx + 2] = encZ;
+        }
       }
     }
-  }
 
-  return createTiledDataTexture(data, size, false, repeat);
+    return createTiledDataTexture(data, size, false, repeat);
+  });
 }
 
 export interface CarPaintMaterialOptions {
@@ -575,18 +637,24 @@ export interface CarPaintMaterialOptions {
 
 function bindOwnedTexturesDispose(
   mat: THREE.MeshPhysicalMaterial,
-  owned: readonly (THREE.Texture | null | undefined)[],
+  owned: readonly (PresetTextureLease | null | undefined)[],
 ): THREE.MeshPhysicalMaterial {
-  const textures = owned.filter((t): t is THREE.Texture => Boolean(t));
-  if (textures.length === 0) return mat;
+  const leases = owned.filter((t): t is PresetTextureLease => Boolean(t));
+  if (leases.length === 0) return mat;
   const baseDispose = mat.dispose.bind(mat);
+  const baseClone = mat.clone;
   let texturesDisposed = false;
   mat.dispose = () => {
     if (!texturesDisposed) {
       texturesDisposed = true;
-      for (let i = 0; i < textures.length; i++) textures[i]!.dispose();
+      for (let i = 0; i < leases.length; i++) leases[i]!.release();
     }
     baseDispose();
+  };
+  mat.clone = function cloneWithOwnedTextures(this: THREE.MeshPhysicalMaterial) {
+    const cloned = baseClone.call(this);
+    const retainedLeases = leases.map((lease) => lease.retain());
+    return bindOwnedTexturesDispose(cloned, retainedLeases);
   };
   return mat;
 }
@@ -607,7 +675,7 @@ export function createCarPaintMaterial(
   const flakeCount = THREE.MathUtils.clamp(rawCount, 1, size * size);
   const flakeScale = Math.max(opts.flakeScale ?? 10, 0.25);
   const flakeIntensity = THREE.MathUtils.clamp(opts.flakeNormalIntensity ?? 0.18, 0, 2);
-  const flakeMap = createMetallicFlakeNormalTexture(size, flakeCount, flakeScale, opts.seed ?? 1337);
+  const flakeLease = createMetallicFlakeNormalTexture(size, flakeCount, flakeScale, opts.seed ?? 1337);
 
   const mat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(opts.color ?? "#b81d24"),
@@ -615,7 +683,7 @@ export function createCarPaintMaterial(
     roughness: THREE.MathUtils.clamp(opts.roughness ?? 0.26, 0.04, 1),
     clearcoat: THREE.MathUtils.clamp(opts.clearcoat ?? 1.0, 0, 1),
     clearcoatRoughness: THREE.MathUtils.clamp(opts.clearcoatRoughness ?? 0.045, 0.02, 1),
-    normalMap: flakeMap,
+    normalMap: flakeLease.tex,
     normalScale: new THREE.Vector2(flakeIntensity, flakeIntensity),
     sheen: THREE.MathUtils.clamp(opts.sheen ?? 0.2, 0, 1),
     sheenColor: new THREE.Color(opts.sheenColor ?? "#ff8b7b"),
@@ -626,7 +694,7 @@ export function createCarPaintMaterial(
     iridescenceThicknessMaximum: opts.iridescenceThicknessMaximum ?? 420,
   });
 
-  return bindOwnedTexturesDispose(mat, [flakeMap]);
+  return bindOwnedTexturesDispose(mat, [flakeLease]);
 }
 
 export type MacroMaterialKind = "cloth" | "wood" | "metal" | "paper";
@@ -897,14 +965,20 @@ export function createMacroMaterial(
   if (kind === "cloth") {
     const base = new THREE.Color(opts.color ?? "#5e6a78");
     const secondary = new THREE.Color(opts.secondaryColor ?? "#47525e");
-    const maps = buildClothMaps(size, base, secondary, repeat, opts.normalStrength ?? 1.8, seed);
+    const ns = opts.normalStrength ?? 1.8;
+    const k = `cloth:${size}:${base.getHexString()}:${secondary.getHexString()}:${repeat}:${ns}:${seed}`;
+    let built: ReturnType<typeof buildClothMaps> | null = null;
+    const get = () => (built ??= buildClothMaps(size, base, secondary, repeat, ns, seed));
+    const map = acquirePresetTexture(`${k}:map`, () => get().map);
+    const normalMap = acquirePresetTexture(`${k}:normal`, () => get().normalMap);
+    const roughnessMap = acquirePresetTexture(`${k}:rough`, () => get().roughnessMap);
     return bindOwnedTexturesDispose(
       new THREE.MeshPhysicalMaterial({
         name: "macro-cloth",
-        map: maps.map,
-        normalMap: maps.normalMap,
+        map: map.tex,
+        normalMap: normalMap.tex,
         normalScale: new THREE.Vector2(0.85, 0.85),
-        roughnessMap: maps.roughnessMap,
+        roughnessMap: roughnessMap.tex,
         roughness: opts.roughness ?? 0.92,
         metalness: 0,
         diffuseRoughness: 0.85,
@@ -912,59 +986,76 @@ export function createMacroMaterial(
         sheenColor: base.clone().lerp(new THREE.Color(0xffffff), 0.35),
         sheenRoughness: 0.58,
       }),
-      [maps.map, maps.normalMap, maps.roughnessMap],
+      [map, normalMap, roughnessMap],
     );
   }
 
   if (kind === "wood") {
     const base = new THREE.Color(opts.color ?? "#8a5c38");
     const secondary = new THREE.Color(opts.secondaryColor ?? "#54331b");
-    const maps = buildWoodMaps(size, base, secondary, repeat, opts.normalStrength ?? 1.2, seed);
+    const ns = opts.normalStrength ?? 1.2;
+    const k = `wood:${size}:${base.getHexString()}:${secondary.getHexString()}:${repeat}:${ns}:${seed}`;
+    let built: ReturnType<typeof buildWoodMaps> | null = null;
+    const get = () => (built ??= buildWoodMaps(size, base, secondary, repeat, ns, seed));
+    const map = acquirePresetTexture(`${k}:map`, () => get().map);
+    const normalMap = acquirePresetTexture(`${k}:normal`, () => get().normalMap);
+    const roughnessMap = acquirePresetTexture(`${k}:rough`, () => get().roughnessMap);
     return bindOwnedTexturesDispose(
       new THREE.MeshPhysicalMaterial({
         name: "macro-wood",
-        map: maps.map,
-        normalMap: maps.normalMap,
+        map: map.tex,
+        normalMap: normalMap.tex,
         normalScale: new THREE.Vector2(0.55, 0.55),
-        roughnessMap: maps.roughnessMap,
+        roughnessMap: roughnessMap.tex,
         roughness: opts.roughness ?? 0.72,
         metalness: 0,
         clearcoat: 0.18,
         clearcoatRoughness: 0.35,
       }),
-      [maps.map, maps.normalMap, maps.roughnessMap],
+      [map, normalMap, roughnessMap],
     );
   }
 
   if (kind === "metal") {
     const base = new THREE.Color(opts.color ?? "#c9ced4");
-    const maps = buildBrushedMetalMaps(size, repeat, opts.normalStrength ?? 1.4, seed);
+    const ns = opts.normalStrength ?? 1.4;
+    const k = `metal:${size}:${repeat}:${ns}:${seed}`;
+    let built: ReturnType<typeof buildBrushedMetalMaps> | null = null;
+    const get = () => (built ??= buildBrushedMetalMaps(size, repeat, ns, seed));
+    const normalMap = acquirePresetTexture(`${k}:normal`, () => get().normalMap);
+    const roughnessMap = acquirePresetTexture(`${k}:rough`, () => get().roughnessMap);
     return bindOwnedTexturesDispose(
       new THREE.MeshPhysicalMaterial({
         name: "macro-metal",
         color: base,
-        normalMap: maps.normalMap,
+        normalMap: normalMap.tex,
         normalScale: new THREE.Vector2(0.35, 0.35),
-        roughnessMap: maps.roughnessMap,
+        roughnessMap: roughnessMap.tex,
         roughness: opts.roughness ?? 0.32,
         metalness: 1.0,
         anisotropy: THREE.MathUtils.clamp(opts.anisotropy ?? 0.75, 0, 1),
         anisotropyRotation: opts.anisotropyRotation ?? 0,
       }),
-      [maps.normalMap, maps.roughnessMap],
+      [normalMap, roughnessMap],
     );
   }
 
   const base = new THREE.Color(opts.color ?? "#efe9dd");
   const secondary = new THREE.Color(opts.secondaryColor ?? "#dcd3c2");
-  const maps = buildPaperMaps(size, base, secondary, repeat, opts.normalStrength ?? 1.1, seed);
+  const ns = opts.normalStrength ?? 1.1;
+  const k = `paper:${size}:${base.getHexString()}:${secondary.getHexString()}:${repeat}:${ns}:${seed}`;
+  let built: ReturnType<typeof buildPaperMaps> | null = null;
+  const get = () => (built ??= buildPaperMaps(size, base, secondary, repeat, ns, seed));
+  const map = acquirePresetTexture(`${k}:map`, () => get().map);
+  const normalMap = acquirePresetTexture(`${k}:normal`, () => get().normalMap);
+  const roughnessMap = acquirePresetTexture(`${k}:rough`, () => get().roughnessMap);
   return bindOwnedTexturesDispose(
     new THREE.MeshPhysicalMaterial({
       name: "macro-paper",
-      map: maps.map,
-      normalMap: maps.normalMap,
+      map: map.tex,
+      normalMap: normalMap.tex,
       normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: maps.roughnessMap,
+      roughnessMap: roughnessMap.tex,
       roughness: opts.roughness ?? 0.94,
       metalness: 0,
       diffuseRoughness: 0.9,
@@ -972,6 +1063,6 @@ export function createMacroMaterial(
       sheenColor: base,
       sheenRoughness: 0.85,
     }),
-    [maps.map, maps.normalMap, maps.roughnessMap],
+    [map, normalMap, roughnessMap],
   );
 }

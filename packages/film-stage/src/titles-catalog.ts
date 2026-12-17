@@ -3,6 +3,7 @@ export interface Font {
   title: string;
   css: string;
   tip?: string;
+  system?: boolean;
 }
 export interface TitleVoice {
   id: string;
@@ -113,12 +114,14 @@ export const FONTS: readonly Font[] = [
     title: "Tahoma",
     css: "'Tahoma', 'DejaVu Sans', sans-serif",
     tip: "Crisp humanist sans: YouTube Shorts captions (Windows/macOS system font)",
+    system: true,
   },
   {
     id: "verdana",
     title: "Verdana",
     css: "'Verdana', 'DejaVu Sans', sans-serif",
     tip: "Wide humanist sans: legible screen captions (Windows/macOS system font)",
+    system: true,
   },
 ];
 export const fontOf = (id?: string, own: readonly Font[] = []) =>
@@ -152,9 +155,9 @@ export interface TextStylePreset {
 }
 export const TEXT_PRESETS: readonly TextStylePreset[] = [
   {
-    id: "zack-d-films",
-    title: "Zack D. Films",
-    tip: "Pixel-matched 9:16 narration captions: Tahoma Bold 75px, 2px black miter outline, tight drop shadow, y=78.4%, active word highlight #ffe475",
+    id: "default",
+    title: "Default",
+    tip: "Default 9:16 narration subtitle preset: Tahoma Bold 75px, 2px black miter outline, tight drop shadow, y=78.4%, active word highlight #ffe475, punctuation stripped",
     style: {
       kind: "text",
       font: "tahoma",
@@ -172,6 +175,7 @@ export const TEXT_PRESETS: readonly TextStylePreset[] = [
       shadow: { color: "rgba(0,0,0,1)", blur: 0.015, x: 0.034, y: 0.034 },
       safeArea: { bottom: 0.18 },
       seamlessGap: 0.06,
+      stripPunctuation: true,
     },
   },
 ];
@@ -190,9 +194,184 @@ export const PRESET_LOCKED_STYLE_KEYS = [
   "stroke",
   "shadow",
   "background",
+  "stripPunctuation",
 ] as const;
 export const textPresetOf = (id?: string) =>
   id ? (TEXT_PRESETS.find((p) => p.id === id) ?? null) : null;
+
+const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+const DIGIT_RE = /\d/;
+const DROP_PUNCT = new Set([
+  ";",
+  "!",
+  "?",
+  '"',
+  "“",
+  "”",
+  "«",
+  "»",
+  "(",
+  ")",
+  "[",
+  "]",
+  "{",
+  "}",
+  "¡",
+  "¿",
+  "、",
+  "。",
+  "，",
+  "；",
+  "：",
+  "！",
+  "？",
+  "「",
+  "」",
+  "『",
+  "』",
+  "【",
+  "】",
+]);
+
+const stripSubtitlePunctuationWithMap = (text: string): { text: string; map: number[] } => {
+  const out: string[] = [];
+  const map: number[] = Array.from({ length: text.length + 1 }, () => 0);
+  let atLineStart = true;
+  const trimTrailing = (uptoInput: number, includeNewlines: boolean) => {
+    while (
+      out.length > 0 &&
+      (out[out.length - 1] === " " || (includeNewlines && out[out.length - 1] === "\n"))
+    ) {
+      out.pop();
+    }
+    for (let k = uptoInput; k >= 0; k--) {
+      if (map[k]! > out.length) map[k] = out.length;
+      else break;
+    }
+  };
+  const emitSpace = () => {
+    if (!atLineStart && out.length > 0 && out[out.length - 1] !== " " && out[out.length - 1] !== "\n") {
+      out.push(" ");
+    }
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    map[i] = out.length;
+    if (ch === "\r") continue;
+    if (ch === "\n") {
+      trimTrailing(i, false);
+      map[i] = out.length;
+      if (!atLineStart) {
+        out.push("\n");
+        atLineStart = true;
+      }
+      continue;
+    }
+    if (ch === " " || ch === "\t") {
+      emitSpace();
+      continue;
+    }
+    if (ch === "—" || ch === "–" || ch === "…") {
+      emitSpace();
+      continue;
+    }
+    if (ch === ".") {
+      const prev = i > 0 ? text[i - 1]! : "";
+      const next = i + 1 < text.length ? text[i + 1]! : "";
+      if (prev === "." || next === ".") {
+        emitSpace();
+      } else if (DIGIT_RE.test(prev) && DIGIT_RE.test(next)) {
+        out.push(ch);
+        atLineStart = false;
+      }
+      continue;
+    }
+    if (ch === "," || ch === ":") {
+      const prev = i > 0 ? text[i - 1]! : "";
+      const next = i + 1 < text.length ? text[i + 1]! : "";
+      if (DIGIT_RE.test(prev) && DIGIT_RE.test(next)) {
+        out.push(ch);
+        atLineStart = false;
+      }
+      continue;
+    }
+    if (ch === "-") {
+      const prev = i > 0 ? text[i - 1]! : "";
+      const next = i + 1 < text.length ? text[i + 1]! : "";
+      if (prev === "-" || next === "-") {
+        emitSpace();
+      } else if (
+        (WORD_CHAR_RE.test(prev) && WORD_CHAR_RE.test(next)) ||
+        (!WORD_CHAR_RE.test(prev) && DIGIT_RE.test(next))
+      ) {
+        out.push(ch);
+        atLineStart = false;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === "’" || ch === "‘") {
+      const prev = i > 0 ? text[i - 1]! : "";
+      const next = i + 1 < text.length ? text[i + 1]! : "";
+      if (WORD_CHAR_RE.test(prev) && WORD_CHAR_RE.test(next)) {
+        out.push(ch);
+        atLineStart = false;
+      }
+      continue;
+    }
+    if (DROP_PUNCT.has(ch)) continue;
+    out.push(ch);
+    atLineStart = false;
+  }
+  map[text.length] = out.length;
+  trimTrailing(text.length, true);
+  return { text: out.join(""), map };
+};
+
+export const stripSubtitlePunctuation = (text: string): string =>
+  stripSubtitlePunctuationWithMap(text).text;
+
+const applyStripPunctuation = <T extends Record<string, unknown>>(item: T): T => {
+  if (item.stripPunctuation !== true || typeof item.text !== "string") return item;
+  const { text, map } = stripSubtitlePunctuationWithMap(item.text);
+  if (text === item.text) return item;
+  const out: Record<string, unknown> = { ...item, text };
+  if (Array.isArray(item.runs)) {
+    const remapped = [];
+    for (const run of item.runs) {
+      if (!isObj(run) || typeof run.start !== "number" || typeof run.end !== "number") continue;
+      const s = map[Math.max(0, Math.min(item.text.length, run.start))]!;
+      const e = map[Math.max(0, Math.min(item.text.length, run.end))]!;
+      if (e > s) remapped.push({ ...run, start: s, end: e });
+    }
+    out.runs = remapped;
+  }
+  if (Array.isArray(item.highlight)) {
+    const origWords = [...item.text.matchAll(/\S+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+    const newWords = [...text.matchAll(/\S+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+    const remappedHighlight: TextWordHighlight[] = [];
+    for (const cue of item.highlight) {
+      if (!Array.isArray(cue) || cue.length < 2) continue;
+      const [at, oldWordIdx] = cue;
+      if (
+        typeof at !== "number" ||
+        !Number.isFinite(at) ||
+        typeof oldWordIdx !== "number" ||
+        !Number.isInteger(oldWordIdx)
+      ) {
+        continue;
+      }
+      const span = origWords[oldWordIdx];
+      if (!span) continue;
+      const ns = map[span[0]!]!;
+      const ne = map[span[1]!]!;
+      if (ne <= ns) continue;
+      const newIdx = newWords.findIndex(([ws, we]) => ws! < ne && we! > ns);
+      if (newIdx >= 0) remappedHighlight.push([at, newIdx]);
+    }
+    out.highlight = remappedHighlight;
+  }
+  return out as T;
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -266,10 +445,10 @@ export const resolveTextItem = <T extends Record<string, unknown>>(
     const cleaned =
       (isObj(it?.in) && (it.in as Record<string, unknown>).fx === "none") ||
       (isObj(it?.out) && (it.out as Record<string, unknown>).fx === "none");
-    if (!cleaned) return it.kind ? it : ({ kind: "text", ...it } as T);
+    if (!cleaned) return applyStripPunctuation(it.kind ? it : ({ kind: "text", ...it } as T));
     const out = mergeStyleLayer({}, it);
     if (!out.kind) out.kind = "text";
-    return out as T;
+    return applyStripPunctuation(out as T);
   }
   let merged: Record<string, unknown> = {};
   if (!itemPreset && docPreset) merged = mergeStyleLayer(merged, docPreset);
@@ -277,7 +456,7 @@ export const resolveTextItem = <T extends Record<string, unknown>>(
   if (itemPreset) merged = mergeStyleLayer(merged, itemPreset);
   merged = mergeStyleLayer(merged, it);
   if (!merged.kind) merged.kind = "text";
-  return merged as T;
+  return applyStripPunctuation(merged as T);
 };
 
 const sameTimebase = (a: unknown, b: unknown) =>
@@ -965,6 +1144,7 @@ export const TEXT_ITEM_KEYS = [
   "read",
   "safeArea",
   "seamlessGap",
+  "stripPunctuation",
   "x",
   "y",
   "at",

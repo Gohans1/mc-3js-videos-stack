@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
 
+import { openPage } from "./gpu";
+
 interface Diag {
   w: number;
   h: number;
@@ -10,11 +12,9 @@ interface Diag {
   consoleWarns: string[];
 }
 
-async function openBundledPage(entry: string) {
+function openBundledPage(entry: string) {
   const pkgRoot = resolve(import.meta.dir, "..");
-  const built = await Bun.build({
-    entrypoints: [entry],
-    target: "browser",
+  return openPage(entry, undefined, {
     plugins: [
       {
         name: "resolve-template-workspace",
@@ -29,30 +29,6 @@ async function openBundledPage(entry: string) {
       },
     ],
   });
-  if (!built.success) throw new AggregateError(built.logs, `could not bundle ${entry}`);
-  const files = new Map(built.outputs.map((o) => [o.path.replace(/^\.\//, "/"), o]));
-  const entryJs = built.outputs.find((o) => o.kind === "entry-point")!.path.replace(/^\.\//, "/");
-  const server = Bun.serve({
-    port: 0,
-    fetch: (req) => {
-      const file = files.get(new URL(req.url).pathname);
-      if (file) return new Response(file);
-      return new Response(`<!doctype html><script type="module" src="${entryJs}"></script>`, {
-        headers: { "content-type": "text/html" },
-      });
-    },
-  });
-  const view = new Bun.WebView({
-    backend: { type: "chrome", argv: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] },
-  });
-  await view.navigate(server.url.href);
-  return {
-    run: <T>(expr: string) => view.evaluate(expr) as Promise<T>,
-    close: () => {
-      view.close();
-      server.stop(true);
-    },
-  };
 }
 
 let page: Awaited<ReturnType<typeof openBundledPage>>;

@@ -53,9 +53,10 @@ export interface OpenFilmTimeline {
 const resourceUrl = (path: string) =>
   `/_openfilm/library/${path.split("/").map(encodeURIComponent).join("/")}`;
 const compositorUrl = "/_openfilm/compositor.html";
-const disposePage = (page?: ReturnType<typeof loadOpenFilmPage>) => {
+type LoadedOpenFilmPage = Awaited<ReturnType<typeof loadOpenFilmPage>>;
+const disposePage = (page?: Promise<LoadedOpenFilmPage | null>) => {
   void page?.then(
-    (loaded) => loaded.dispose(),
+    (loaded) => loaded?.dispose(),
     () => {},
   );
 };
@@ -76,10 +77,12 @@ function makeScreen(renderer: THREE.WebGLRenderer) {
     depthWrite: false,
   });
   const quad = new FullScreenQuad(material);
+  let disposed = false;
   return {
     canvas,
     ctx,
     draw() {
+      if (disposed) return;
       texture.needsUpdate = true;
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -91,9 +94,13 @@ function makeScreen(renderer: THREE.WebGLRenderer) {
       }
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       texture.dispose();
       material.dispose();
       quad.dispose();
+      canvas.width = 0;
+      canvas.height = 0;
     },
   };
 }
@@ -310,14 +317,17 @@ export function makeOpenFilmLayers(renderer: THREE.WebGLRenderer, recipes: OpenF
   motion.width = screen.canvas.width;
   motion.height = screen.canvas.height;
   const motionCtx = motion.getContext("2d")!;
-  const pages = new Map<string, Promise<Awaited<ReturnType<typeof loadOpenFilmPage>>>>();
+  const pages = new Map<string, Promise<LoadedOpenFilmPage | null>>();
   const catalog = new Map(recipes.map((r) => [r.id, r]));
+  let disposed = false;
+  let queue = Promise.resolve();
   let inspected: {
     placement: OverlayPlacement;
-    page: Awaited<ReturnType<typeof loadOpenFilmPage>>;
+    page: LoadedOpenFilmPage;
   }[] = [];
   return {
     inspect(): OverlayInspection[] {
+      if (disposed) return [];
       return inspected.map(({ placement, page }) => ({
         ...placement,
         elements: page.elements(),
@@ -325,45 +335,48 @@ export function makeOpenFilmLayers(renderer: THREE.WebGLRenderer, recipes: OpenF
         vars: page.variables(),
       }));
     },
-    async render(
+    render(
       items: OpenFilmItem[],
       t: number,
       timeAt: (item: OpenFilmItem) => number = () => t,
     ) {
-      inspected = [];
-      const active = items
-        .filter((it) => it.enabled !== false && timeAt(it) >= it.from && timeAt(it) < it.to)
-        .sort((a, b) => (a.track ?? 0) - (b.track ?? 0));
-      if (!active.length) {
-        for (const page of pages.values()) disposePage(page);
-        pages.clear();
-        return;
-      }
-      const used = new Set<string>();
-      screen.ctx.globalCompositeOperation = "copy";
-      screen.ctx.drawImage(renderer.domElement, 0, 0);
-      screen.ctx.globalCompositeOperation = "source-over";
-      for (const it of active) {
-        const recipe =
-          catalog.get(it.asset) ??
-          resolveOpenFilmRecipe(it.asset, [], screen.canvas.width, screen.canvas.height);
-        if (!recipe) throw new Error(`Unknown OpenFilm asset: ${it.asset}`);
-        if (!["page", "motion"].includes(recipe.render))
-          throw new Error(`Apply ${recipe.id} using its native ${recipe.cat} lane`);
-        const { width: w, height: h } = screen.canvas;
-        const full =
-          recipe.cat === "effect" || recipe.cat === "transition" || recipe.render === "motion";
-        const ph = full ? h : Math.max(1, Math.round(h * (it.size ?? recipe.fit ?? 0.25)));
-        const pw = full ? w : Math.max(1, Math.round((ph * (recipe.w ?? 1)) / (recipe.h ?? 1)));
-        const pageWidth = recipe.render === "motion" ? pw : (recipe.w ?? pw);
-        const pageHeight = recipe.render === "motion" ? ph : (recipe.h ?? ph);
-        const vars = { ...recipe.vars, "--clip-length": `${it.to - it.from}s`, ...it.vars };
-        const key = JSON.stringify([it.id, it.asset, pageWidth, pageHeight, vars, it.text]);
-        used.add(key);
-        if (!pages.has(key))
-          pages.set(
-            key,
-            loadOpenFilmPage(
+      if (disposed) return Promise.resolve();
+      const run = async () => {
+        if (disposed) return;
+        inspected = [];
+        const active = items
+          .filter((it) => it.enabled !== false && timeAt(it) >= it.from && timeAt(it) < it.to)
+          .sort((a, b) => (a.track ?? 0) - (b.track ?? 0));
+        if (!active.length) {
+          for (const page of pages.values()) disposePage(page);
+          pages.clear();
+          return;
+        }
+        const used = new Set<string>();
+        screen.ctx.globalCompositeOperation = "copy";
+        screen.ctx.drawImage(renderer.domElement, 0, 0);
+        screen.ctx.globalCompositeOperation = "source-over";
+        for (const it of active) {
+          if (disposed) return;
+          const recipe =
+            catalog.get(it.asset) ??
+            resolveOpenFilmRecipe(it.asset, [], screen.canvas.width, screen.canvas.height);
+          if (!recipe) throw new Error(`Unknown OpenFilm asset: ${it.asset}`);
+          if (!["page", "motion"].includes(recipe.render))
+            throw new Error(`Apply ${recipe.id} using its native ${recipe.cat} lane`);
+          const { width: w, height: h } = screen.canvas;
+          const full =
+            recipe.cat === "effect" || recipe.cat === "transition" || recipe.render === "motion";
+          const ph = full ? h : Math.max(1, Math.round(h * (it.size ?? recipe.fit ?? 0.25)));
+          const pw = full ? w : Math.max(1, Math.round((ph * (recipe.w ?? 1)) / (recipe.h ?? 1)));
+          const pageWidth = recipe.render === "motion" ? pw : (recipe.w ?? pw);
+          const pageHeight = recipe.render === "motion" ? ph : (recipe.h ?? ph);
+          const vars = { ...recipe.vars, "--clip-length": `${it.to - it.from}s`, ...it.vars };
+          const key = JSON.stringify([it.id, it.asset, pageWidth, pageHeight, vars, it.text]);
+          used.add(key);
+          let pagePromise = pages.get(key);
+          if (!pagePromise) {
+            const loading: Promise<LoadedOpenFilmPage | null> = loadOpenFilmPage(
               recipe.render === "motion"
                 ? compositorUrl
                 : (recipe.url ?? resourceUrl(recipe.path!)),
@@ -373,6 +386,11 @@ export function makeOpenFilmLayers(renderer: THREE.WebGLRenderer, recipes: OpenF
               { resetCanvasState: recipe.render === "page" },
             )
               .then((page) => {
+                if (disposed) {
+                  page.dispose();
+                  pages.delete(key);
+                  return null;
+                }
                 if (recipe.render === "motion") {
                   const doc = page.iframe.contentDocument!,
                     canvas = doc.createElement("canvas");
@@ -394,87 +412,105 @@ export function makeOpenFilmLayers(renderer: THREE.WebGLRenderer, recipes: OpenF
                 return page;
               })
               .catch((error) => {
-                pages.delete(key);
+                if (pages.get(key) === loading) pages.delete(key);
+                if (disposed) return null;
                 throw error;
-              }),
-          );
-        const page = await pages.get(key)!;
-        page.setOverrides(it.elements ?? []);
-        if (recipe.render === "motion")
-          (page.iframe.contentDocument!.getElementById("picture") as HTMLCanvasElement)
-            .getContext("2d")!
-            .drawImage(screen.canvas, 0, 0);
-        const itemTime = timeAt(it);
-        let local = (itemTime - it.from) * (it.rate ?? 1) + (it.offset ?? 0);
-        if (it.loop && recipe.durationMs) local %= recipe.durationMs / 1000;
-        let image: HTMLCanvasElement;
-        try {
-          image = await page.seek(local);
-        } catch (error) {
-          pages.delete(key);
-          page.dispose();
-          throw error;
+              });
+            pages.set(key, loading);
+            pagePromise = loading;
+          }
+          const page = await pagePromise;
+          if (disposed || !page) return;
+          page.setOverrides(it.elements ?? []);
+          if (recipe.render === "motion")
+            (page.iframe.contentDocument!.getElementById("picture") as HTMLCanvasElement)
+              .getContext("2d")!
+              .drawImage(screen.canvas, 0, 0);
+          const itemTime = timeAt(it);
+          let local = (itemTime - it.from) * (it.rate ?? 1) + (it.offset ?? 0);
+          if (it.loop && recipe.durationMs) local %= recipe.durationMs / 1000;
+          let image: HTMLCanvasElement;
+          try {
+            image = await page.seek(local);
+          } catch (error) {
+            if (disposed) return;
+            pages.delete(key);
+            page.dispose();
+            throw error;
+          }
+          if (disposed) return;
+          const alpha =
+            (it.opacity ?? 1) *
+            Math.min(
+              1,
+              it.fadeIn ? (itemTime - it.from) / it.fadeIn : 1,
+              it.fadeOut ? (it.to - itemTime) / it.fadeOut : 1,
+            );
+          const isMotion = recipe.render === "motion";
+          const ctx = isMotion ? motionCtx : screen.ctx;
+          ctx.save();
+          if (isMotion) {
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = "copy";
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, w, h);
+            ctx.globalCompositeOperation = "source-over";
+          } else {
+            ctx.globalCompositeOperation = it.blend ?? page.blend;
+            ctx.globalAlpha = alpha;
+          }
+          ctx.translate((it.x ?? 0.5) * w, (it.y ?? 0.5) * h);
+          ctx.rotate(((it.rotate ?? 0) * Math.PI) / 180);
+          ctx.drawImage(image, -pw / 2, -ph / 2, pw, ph);
+          ctx.restore();
+          if (!isMotion && alpha > 0)
+            inspected.push({
+              page,
+              placement: {
+                id: it.id,
+                width: pageWidth,
+                height: pageHeight,
+                displayWidth: pw,
+                displayHeight: ph,
+                frameWidth: w,
+                frameHeight: h,
+                x: it.x ?? 0.5,
+                y: it.y ?? 0.5,
+                rotate: it.rotate ?? 0,
+              },
+            });
+          if (isMotion) {
+            screen.ctx.save();
+            screen.ctx.globalAlpha = alpha;
+            screen.ctx.globalCompositeOperation = it.blend ?? "source-over";
+            screen.ctx.drawImage(motion, 0, 0);
+            screen.ctx.restore();
+          }
         }
-        const alpha =
-          (it.opacity ?? 1) *
-          Math.min(
-            1,
-            it.fadeIn ? (itemTime - it.from) / it.fadeIn : 1,
-            it.fadeOut ? (it.to - itemTime) / it.fadeOut : 1,
-          );
-        const isMotion = recipe.render === "motion";
-        const ctx = isMotion ? motionCtx : screen.ctx;
-        ctx.save();
-        if (isMotion) {
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = "copy";
-          ctx.fillStyle = "black";
-          ctx.fillRect(0, 0, w, h);
-          ctx.globalCompositeOperation = "source-over";
-        } else {
-          ctx.globalCompositeOperation = it.blend ?? page.blend;
-          ctx.globalAlpha = alpha;
+        if (disposed) return;
+        screen.draw();
+        for (const [key, page] of pages) {
+          if (!used.has(key)) {
+            pages.delete(key);
+            disposePage(page);
+          }
         }
-        ctx.translate((it.x ?? 0.5) * w, (it.y ?? 0.5) * h);
-        ctx.rotate(((it.rotate ?? 0) * Math.PI) / 180);
-        ctx.drawImage(image, -pw / 2, -ph / 2, pw, ph);
-        ctx.restore();
-        if (!isMotion && alpha > 0)
-          inspected.push({
-            page,
-            placement: {
-              id: it.id,
-              width: pageWidth,
-              height: pageHeight,
-              displayWidth: pw,
-              displayHeight: ph,
-              frameWidth: w,
-              frameHeight: h,
-              x: it.x ?? 0.5,
-              y: it.y ?? 0.5,
-              rotate: it.rotate ?? 0,
-            },
-          });
-        if (isMotion) {
-          screen.ctx.save();
-          screen.ctx.globalAlpha = alpha;
-          screen.ctx.globalCompositeOperation = it.blend ?? "source-over";
-          screen.ctx.drawImage(motion, 0, 0);
-          screen.ctx.restore();
-        }
-      }
-      screen.draw();
-      for (const [key, page] of pages) {
-        if (!used.has(key)) {
-          pages.delete(key);
-          disposePage(page);
-        }
-      }
+      };
+      const next = queue.then(run);
+      queue = next.catch(() => {});
+      return next;
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      inspected = [];
       pages.forEach(disposePage);
       pages.clear();
       screen.dispose();
+      screen.canvas.width = 0;
+      screen.canvas.height = 0;
+      motion.width = 0;
+      motion.height = 0;
     },
   };
 }

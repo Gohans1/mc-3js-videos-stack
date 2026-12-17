@@ -15,6 +15,21 @@ import {
 } from "../src/set-kit";
 
 describe("box, wall & shadowed", () => {
+  it("runs the texture of a wall on across its openings, on both faces", () => {
+    const hole = { u0: 1.3, u1: 2.1, v0: 0.9, v1: 2.1 };
+    const w = wall(4, 3, 0.2, new THREE.MeshStandardMaterial(), [hole]);
+    for (const child of w.children as THREE.Mesh[]) {
+      const g = child.geometry;
+      const [p, n, uv] = [g.getAttribute("position"), g.getAttribute("normal"), g.getAttribute("uv")];
+      for (let i = 0; i < p.count; i++) {
+        if (Math.abs(n.getZ(i)) < 0.5) continue;
+        const along = p.getX(i) + child.position.x;
+        expect(uv.getX(i)).toBeCloseTo(n.getZ(i) > 0 ? along : 4 - along, 5);
+        expect(uv.getY(i)).toBeCloseTo(p.getY(i) + child.position.y, 5);
+      }
+    }
+  });
+
   it("places corner boxes with metre UVs and decomposes walls around rectangular holes", () => {
     const mat = new THREE.MeshStandardMaterial({ color: "#888888" });
     const parent = new THREE.Group();
@@ -234,9 +249,13 @@ describe("gpuResidency & createInstancedBoxBatch", () => {
       fragmentShader: "",
       uniforms: {},
     } as unknown as THREE.WebGLProgramParametersWithUniforms;
-    matA.onBeforeCompile(fakeShader, {} as THREE.WebGLRenderer);
+    const batchMatA = instA.material as THREE.Material;
+    expect(batchMatA).not.toBe(matA);
+    expect(matA.customProgramCacheKey()).not.toContain("world-metre-uv");
+    batchMatA.onBeforeCompile(fakeShader, {} as THREE.WebGLRenderer);
     expect(fakeShader.vertexShader).toContain("instanceMatrix[0].xyz");
     expect(fakeShader.vertexShader).toContain("vMapUv *= instFaceSpan");
-    expect(matA.customProgramCacheKey()).toContain("world-metre-uv");
+    expect(batchMatA.customProgramCacheKey()).toContain("world-metre-uv");
+    batch.dispose();
   });
 });

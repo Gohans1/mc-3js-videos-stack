@@ -1,8 +1,21 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
-import { loadModel } from "./assets";
+import { clearModelTextureLoader, loadModel, setModelTextureLoader } from "./assets";
+
+export function bindCheckModelKtx2Loader(renderer: THREE.WebGLRenderer): () => void {
+  const ktx2 = new KTX2Loader().setTranscoderPath("/__basis/").detectSupport(renderer);
+  setModelTextureLoader(ktx2);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    clearModelTextureLoader(ktx2);
+    ktx2.dispose();
+  };
+}
 
 const TILE = 512;
 
@@ -69,7 +82,54 @@ function frameBox(
   camera.lookAt(center);
 }
 
-async function renderCheckViews(url: string): Promise<RenderResult> {
+function disposeObjectTree(roots: readonly THREE.Object3D[]): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const skeletons = new Set<THREE.Skeleton>();
+  const instanced = new Set<THREE.InstancedMesh>();
+
+  for (const root of roots) {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) instanced.add(obj);
+      if (obj instanceof THREE.SkinnedMesh && obj.skeleton) skeletons.add(obj.skeleton);
+      const withGeo = obj as THREE.Object3D & { geometry?: THREE.BufferGeometry };
+      if (withGeo.geometry) geometries.add(withGeo.geometry);
+      const withMat = obj as THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
+      if (withMat.material) {
+        const list = Array.isArray(withMat.material) ? withMat.material : [withMat.material];
+        for (const mat of list) {
+          if (!mat) continue;
+          materials.add(mat);
+          for (const val of Object.values(mat)) {
+            if (val instanceof THREE.Texture) textures.add(val);
+          }
+          if (mat instanceof THREE.ShaderMaterial) {
+            for (const uniform of Object.values(mat.uniforms)) {
+              if (uniform?.value instanceof THREE.Texture) textures.add(uniform.value);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  for (const mesh of instanced) mesh.dispose();
+  for (const skel of skeletons) skel.dispose();
+  for (const geo of geometries) geo.dispose();
+  for (const tex of textures) tex.dispose();
+  for (const mat of materials) mat.dispose();
+}
+
+export interface CheckViewsOptions {
+  createRenderer?: () => THREE.WebGLRenderer;
+  createPmrem?: (renderer: THREE.WebGLRenderer) => THREE.PMREMGenerator;
+}
+
+export async function renderCheckViews(
+  url: string,
+  options: CheckViewsOptions = {},
+): Promise<RenderResult> {
   const runtimeErrors: string[] = [];
   const origError = console.error;
   console.error = (...args: unknown[]) => {
@@ -79,163 +139,198 @@ async function renderCheckViews(url: string): Promise<RenderResult> {
   const onErr = (ev: ErrorEvent) => runtimeErrors.push(ev.message);
   window.addEventListener("error", onErr);
 
-  const renderer = new THREE.WebGLRenderer({
-    preserveDrawingBuffer: true,
-    antialias: true,
-  });
-  renderer.setPixelRatio(1);
-  renderer.setSize(TILE, TILE, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  let renderer: THREE.WebGLRenderer | null = null;
+  let releaseKtx2: (() => void) | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envTarget: THREE.WebGLRenderTarget | null = null;
+  let key: THREE.DirectionalLight | null = null;
+  let fill: THREE.DirectionalLight | null = null;
+  const disposables: THREE.Object3D[] = [];
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x2a2f38);
-
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.85;
-
-  const key = new THREE.DirectionalLight(0xfffaf0, 1.9);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.bias = -0.0005;
-  scene.add(key);
-
-  const fill = new THREE.DirectionalLight(0xd8e6ff, 0.45);
-  fill.position.set(-4, 2, -5);
-  scene.add(fill);
-
-  let model: THREE.Object3D;
   try {
-    if (/\.fbx(?:$|\?)/i.test(url)) {
-      model = await new FBXLoader().loadAsync(url);
-      model.traverse((o: THREE.Object3D) => {
-        if (o instanceof THREE.Mesh) {
-          if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
-          o.castShadow = o.receiveShadow = true;
-        }
+    renderer =
+      options.createRenderer?.() ??
+      new THREE.WebGLRenderer({
+        preserveDrawingBuffer: true,
+        antialias: true,
       });
-    } else {
-      model = await loadModel(url);
+    renderer.setPixelRatio(1);
+    renderer.setSize(TILE, TILE, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    releaseKtx2 = bindCheckModelKtx2Loader(renderer);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a2f38);
+
+    pmrem = options.createPmrem?.(renderer) ?? new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    try {
+      envTarget = pmrem.fromScene(room, 0.04);
+    } finally {
+      room.dispose();
     }
-  } catch (err) {
-    runtimeErrors.push(err instanceof Error ? err.message : String(err));
-    window.removeEventListener("error", onErr);
-    console.error = origError;
-    pmrem.dispose();
-    envTex.dispose();
-    renderer.dispose();
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.85;
+
+    key = new THREE.DirectionalLight(0xfffaf0, 1.9);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0005;
+    scene.add(key);
+
+    fill = new THREE.DirectionalLight(0xd8e6ff, 0.45);
+    fill.position.set(-4, 2, -5);
+    scene.add(fill);
+
+    let model: THREE.Object3D;
+    try {
+      if (/\.fbx(?:$|\?)/i.test(url)) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+        const buf = await res.arrayBuffer();
+        const slash = url.lastIndexOf("/");
+        const basePath = slash >= 0 ? url.slice(0, slash + 1) : "";
+        model = new FBXLoader().parse(buf, basePath);
+        model.traverse((o: THREE.Object3D) => {
+          if (o instanceof THREE.Mesh) {
+            if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
+            o.castShadow = o.receiveShadow = true;
+          }
+        });
+      } else {
+        model = await loadModel(url, { cache: false });
+      }
+    } catch (err) {
+      runtimeErrors.push(err instanceof Error ? err.message : String(err));
+      return {
+        views: [],
+        runtimeSize: null,
+        runtimeMin: null,
+        runtimeMax: null,
+        runtimeErrors,
+      };
+    }
+
+    disposables.push(model);
+    scene.add(model);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model, true);
+    const hasGeo = !box.isEmpty();
+    const size = hasGeo ? box.getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1);
+    const center = hasGeo ? box.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.5, 0);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.05);
+
+    const keySpan = Math.max(maxDim * 1.4, 3);
+    key.position.set(center.x + keySpan * 0.9, center.y + keySpan * 1.4, center.z + keySpan * 1.0);
+    key.target.position.copy(center);
+    scene.add(key.target);
+    const shadowCam = key.shadow.camera;
+    shadowCam.left = -keySpan;
+    shadowCam.right = keySpan;
+    shadowCam.top = keySpan;
+    shadowCam.bottom = -keySpan;
+    shadowCam.near = 0.05;
+    shadowCam.far = keySpan * 6;
+    shadowCam.updateProjectionMatrix();
+
+    const gridExtent = Math.max(8, Math.ceil(Math.max(maxDim * 2.5, 4) / 2) * 2);
+    const grid = new THREE.GridHelper(gridExtent, gridExtent, 0x7e8a9c, 0x454d59);
+    disposables.push(grid);
+    grid.position.set(Math.round(center.x), 0, Math.round(center.z));
+    scene.add(grid);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(gridExtent * 2, gridExtent * 2),
+      new THREE.ShadowMaterial({ opacity: 0.38 }),
+    );
+    disposables.push(ground);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(Math.round(center.x), 0.001, Math.round(center.z));
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const fineGrid = maxDim < 0.4 ? new THREE.GridHelper(2, 20, 0x627084, 0x3b424d) : null;
+    if (fineGrid) {
+      disposables.push(fineGrid);
+      fineGrid.position.set(center.x, 0.002, center.z);
+      scene.add(fineGrid);
+    }
+
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 200);
+    const activeRenderer = renderer;
+    const capture = (label: string) => {
+      activeRenderer.render(scene, camera);
+      const dataUrl = activeRenderer.domElement.toDataURL("image/jpeg", 0.9);
+      return { label, jpegBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+    };
+
+    const viewBox = hasGeo
+      ? box
+      : new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
+    const specs: [string, number, number][] = [
+      ["FRONT", 0, 12],
+      ["RIGHT", 90, 12],
+      ["BACK", 180, 12],
+      ["LEFT", 270, 12],
+      ["TOP 3/4", 38, 42],
+    ];
+    const views = specs.map(([label, az, el]) => {
+      frameBox(camera, viewBox, az, el);
+      return capture(label);
+    });
+
+    if (fineGrid) fineGrid.visible = false;
+    const human = makeHumanRef();
+    disposables.push(human);
+    const gap = Math.max(0.35, Math.min(1.0, maxDim * 0.14));
+    human.position.set(viewBox.min.x - gap - 0.25, 0, center.z);
+    scene.add(human);
+    human.updateMatrixWorld(true);
+    const scaleBox = viewBox.clone().union(new THREE.Box3().setFromObject(human, true));
+    const scaleSpan = Math.max(scaleBox.getSize(new THREE.Vector3()).length(), 2.5);
+    const scaleExtent = Math.max(gridExtent, Math.ceil((scaleSpan * 2) / 2) * 2);
+    if (scaleExtent > gridExtent) {
+      scene.remove(grid);
+      const bigGrid = new THREE.GridHelper(scaleExtent, scaleExtent, 0x7e8a9c, 0x454d59);
+      disposables.push(bigGrid);
+      bigGrid.position.set(
+        Math.round(scaleBox.getCenter(new THREE.Vector3()).x),
+        0,
+        Math.round(center.z),
+      );
+      scene.add(bigGrid);
+    }
+    frameBox(camera, scaleBox, 18, 12, 1.2);
+    views.push(capture("SCALE vs 1.8m"));
+
     return {
-      views: [],
-      runtimeSize: null,
-      runtimeMin: null,
-      runtimeMax: null,
+      views,
+      runtimeSize: hasGeo ? [r3(size.x), r3(size.y), r3(size.z)] : null,
+      runtimeMin: hasGeo ? [r3(box.min.x), r3(box.min.y), r3(box.min.z)] : null,
+      runtimeMax: hasGeo ? [r3(box.max.x), r3(box.max.y), r3(box.max.z)] : null,
       runtimeErrors,
     };
+  } finally {
+    window.removeEventListener("error", onErr);
+    console.error = origError;
+    releaseKtx2?.();
+    disposeObjectTree(disposables);
+    key?.dispose();
+    fill?.dispose();
+    pmrem?.dispose();
+    envTarget?.dispose();
+    if (renderer) {
+      renderer.dispose();
+      renderer.forceContextLoss();
+    }
   }
-
-  scene.add(model);
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model, true);
-  const hasGeo = !box.isEmpty();
-  const size = hasGeo ? box.getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1);
-  const center = hasGeo ? box.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.5, 0);
-  const maxDim = Math.max(size.x, size.y, size.z, 0.05);
-
-  const keySpan = Math.max(maxDim * 1.4, 3);
-  key.position.set(center.x + keySpan * 0.9, center.y + keySpan * 1.4, center.z + keySpan * 1.0);
-  key.target.position.copy(center);
-  scene.add(key.target);
-  const shadowCam = key.shadow.camera;
-  shadowCam.left = -keySpan;
-  shadowCam.right = keySpan;
-  shadowCam.top = keySpan;
-  shadowCam.bottom = -keySpan;
-  shadowCam.near = 0.05;
-  shadowCam.far = keySpan * 6;
-  shadowCam.updateProjectionMatrix();
-
-  const gridExtent = Math.max(8, Math.ceil(Math.max(maxDim * 2.5, 4) / 2) * 2);
-  const grid = new THREE.GridHelper(gridExtent, gridExtent, 0x7e8a9c, 0x454d59);
-  grid.position.set(Math.round(center.x), 0, Math.round(center.z));
-  scene.add(grid);
-
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(gridExtent * 2, gridExtent * 2),
-    new THREE.ShadowMaterial({ opacity: 0.38 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(Math.round(center.x), 0.001, Math.round(center.z));
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  const fineGrid = maxDim < 0.4 ? new THREE.GridHelper(2, 20, 0x627084, 0x3b424d) : null;
-  if (fineGrid) {
-    fineGrid.position.set(center.x, 0.002, center.z);
-    scene.add(fineGrid);
-  }
-
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 200);
-  const capture = (label: string) => {
-    renderer.render(scene, camera);
-    const dataUrl = renderer.domElement.toDataURL("image/jpeg", 0.9);
-    return { label, jpegBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
-  };
-
-  const viewBox = hasGeo
-    ? box
-    : new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
-  const specs: [string, number, number][] = [
-    ["FRONT", 0, 12],
-    ["RIGHT", 90, 12],
-    ["BACK", 180, 12],
-    ["LEFT", 270, 12],
-    ["TOP 3/4", 38, 42],
-  ];
-  const views = specs.map(([label, az, el]) => {
-    frameBox(camera, viewBox, az, el);
-    return capture(label);
-  });
-
-  if (fineGrid) fineGrid.visible = false;
-  const human = makeHumanRef();
-  const gap = Math.max(0.35, Math.min(1.0, maxDim * 0.14));
-  human.position.set(viewBox.min.x - gap - 0.25, 0, center.z);
-  scene.add(human);
-  human.updateMatrixWorld(true);
-  const scaleBox = viewBox.clone().union(new THREE.Box3().setFromObject(human, true));
-  const scaleSpan = Math.max(scaleBox.getSize(new THREE.Vector3()).length(), 2.5);
-  const scaleExtent = Math.max(gridExtent, Math.ceil((scaleSpan * 2) / 2) * 2);
-  if (scaleExtent > gridExtent) {
-    scene.remove(grid);
-    const bigGrid = new THREE.GridHelper(scaleExtent, scaleExtent, 0x7e8a9c, 0x454d59);
-    bigGrid.position.set(
-      Math.round(scaleBox.getCenter(new THREE.Vector3()).x),
-      0,
-      Math.round(center.z),
-    );
-    scene.add(bigGrid);
-  }
-  frameBox(camera, scaleBox, 18, 12, 1.2);
-  views.push(capture("SCALE vs 1.8m"));
-
-  window.removeEventListener("error", onErr);
-  console.error = origError;
-  pmrem.dispose();
-  envTex.dispose();
-  renderer.dispose();
-
-  return {
-    views,
-    runtimeSize: hasGeo ? [r3(size.x), r3(size.y), r3(size.z)] : null,
-    runtimeMin: hasGeo ? [r3(box.min.x), r3(box.min.y), r3(box.min.z)] : null,
-    runtimeMax: hasGeo ? [r3(box.max.x), r3(box.max.y), r3(box.max.z)] : null,
-    runtimeErrors,
-  };
 }
 
-Object.assign(window, { renderCheckViews });
+if (typeof window !== "undefined") {
+  Object.assign(window, { renderCheckViews });
+}

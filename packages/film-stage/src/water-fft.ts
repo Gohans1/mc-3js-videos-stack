@@ -1089,17 +1089,19 @@ export function createFftOcean(
   mesh.position.y = finiteOr(opts.y, 0);
 
   let disposed = false;
+  let lastFftTime = Number.NaN;
 
   const update = (t: number): void => {
     if (disposed) return;
     const time = Number.isFinite(t) ? t : 0;
     material.uniforms.uTime.value = time;
-    if (!renderer) return;
+    if (!renderer || time === lastFftTime) return;
 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
     renderer.autoClear = false;
     try {
+      lastFftTime = Number.NaN;
       for (let i = 0; i < cascades.length; i++) {
         const c = cascades[i];
         run2DIfft(renderer, c, time, 0, batch0RT);
@@ -1107,6 +1109,7 @@ export function createFftOcean(
         runPass(renderer, combineDispMat, c.dispFoamRT);
         runPass(renderer, combineSlopeMat, c.slopeVarRT);
       }
+      lastFftTime = time;
     } finally {
       renderer.setRenderTarget(prevTarget);
       renderer.autoClear = prevAutoClear;
@@ -1134,6 +1137,7 @@ export function createFftOcean(
   };
 
   const setWind = (speed: number, dirRad: number): void => {
+    lastFftTime = Number.NaN;
     windSpeed = positiveOr(speed, windSpeed);
     windDirection = finiteOr(dirRad, windDirection);
     for (let i = 0; i < cascades.length; i++) {

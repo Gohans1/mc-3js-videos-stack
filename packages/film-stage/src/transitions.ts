@@ -45,11 +45,17 @@ export function transitionProgress(rawProgress: number, ease?: TransitionEase) {
 const normalizeFeather = (feather?: number) =>
   typeof feather === "number" && Number.isFinite(feather) ? Math.max(0, Math.min(1, feather)) : 0.5;
 
+const TRANSITION_ALIASES: Readonly<Record<string, string>> = {
+  burnPaper: "paperBurn",
+};
+
 function findTransition(fx: string, extra?: readonly TransitionDef[]): TransitionDef | null {
+  const resolved = TRANSITION_ALIASES[fx] ?? fx;
   return (
-    extra?.find((x) => x.id === fx) ??
-    TRANSITIONS.find((x) => x.id === fx) ??
+    extra?.find((x) => x.id === fx || x.id === resolved) ??
+    TRANSITIONS.find((x) => x.id === fx || x.id === resolved) ??
     transitionExtension(fx)?.definition ??
+    transitionExtension(resolved)?.definition ??
     null
   );
 }
@@ -100,6 +106,13 @@ export function transitionAt(
 export const viewTime = (shots: Shot[], end: number, i: number, t: number) =>
   Math.max(shots[i].t, Math.min(t, (shots[i + 1]?.t ?? end) - 1e-6));
 
+export function transitionViewTimes(shots: Shot[], end: number, i: number, t: number) {
+  return {
+    time: t,
+    segmentAt: viewTime(shots, end, i, t),
+  };
+}
+
 export function makeTransitions(
   renderer: THREE.WebGLRenderer,
   frame: (t: number, shot?: number) => void,
@@ -110,10 +123,44 @@ export function makeTransitions(
   enabled?: (cut: number) => boolean,
   extra?: readonly TransitionDef[],
 ) {
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const a = new THREE.FramebufferTexture(size.x, size.y);
-  const b = new THREE.FramebufferTexture(size.x, size.y);
-  a.wrapS = a.wrapT = b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping;
+  const size = new THREE.Vector2(1, 1);
+  let a: THREE.FramebufferTexture | null = null;
+  let b: THREE.FramebufferTexture | null = null;
+  const ensureBuffers = () => {
+    renderer.getDrawingBufferSize(size);
+    const w = Math.max(1, Math.floor(size.x));
+    const h = Math.max(1, Math.floor(size.y));
+    if (!a) {
+      a = new THREE.FramebufferTexture(w, h);
+      a.wrapS = a.wrapT = THREE.ClampToEdgeWrapping;
+    } else if (a.image.width !== w || a.image.height !== h) {
+      a.dispose();
+      a.image.width = w;
+      a.image.height = h;
+      a.needsUpdate = true;
+    }
+    if (!b) {
+      b = new THREE.FramebufferTexture(w, h);
+      b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping;
+    } else if (b.image.width !== w || b.image.height !== h) {
+      b.dispose();
+      b.image.width = w;
+      b.image.height = h;
+      b.needsUpdate = true;
+    }
+    return { a, b };
+  };
+  const releaseBuffers = () => {
+    if (!a && !b) return;
+    a?.dispose();
+    b?.dispose();
+    a = null;
+    b = null;
+    materials.forEach((m) => {
+      m.uniforms.a.value = null;
+      m.uniforms.b.value = null;
+    });
+  };
 
   const additions = [...extendedTransitions(), ...(extra ?? [])];
   const catalogue: readonly TransitionDef[] = [
@@ -122,7 +169,9 @@ export function makeTransitions(
   ];
   const external = new Map<string, TransitionRenderer>();
   const prepared = new Map<string, number>();
+  let disposed = false;
   const extensionFor = (id: string) => {
+    if (disposed) return null;
     const extension = transitionExtension(id);
     if (!extension?.create) return null;
     if (!external.has(id)) external.set(id, extension.create(renderer));
@@ -138,8 +187,8 @@ export function makeTransitions(
         depthWrite: false,
         toneMapped: false,
         uniforms: {
-          a: { value: a },
-          b: { value: b },
+          a: { value: null },
+          b: { value: null },
           progress: { value: 0 },
           uRawProgress: { value: 0 },
           uFeather: { value: 0.5 },
@@ -169,42 +218,39 @@ export function makeTransitions(
   const active = (t: number) =>
     free.on && !free.previewEffects ? null : transitionAt(shots(), end(), t, catalogue);
   const draw = (t: number) => {
+    if (disposed) return;
     const tr = active(t);
     const def = tr ? findTransition(tr.fx, catalogue) : null;
     if (!tr || !def || enabled?.(shots()[tr.shot].t) === false) {
+      releaseBuffers();
       frame(t);
       finish?.(t);
       return;
     }
     const extension = extensionFor(tr.fx);
     if (extension) {
+      releaseBuffers();
       if (prepared.get(tr.fx) === t) extension.draw();
       else frame(t, t < shots()[tr.shot].t ? tr.shot - 1 : tr.shot);
       finish?.(t);
       return;
     }
-    renderer.getDrawingBufferSize(size);
-    for (const tex of [a, b]) {
-      if (tex.image.width !== size.x || tex.image.height !== size.y) {
-        tex.dispose();
-        tex.image.width = size.x;
-        tex.image.height = size.y;
-        tex.needsUpdate = true;
-      }
-    }
+    const { a: texA, b: texB } = ensureBuffers();
     const capture = (shot: number, texture: THREE.FramebufferTexture) => {
       frame(t, shot);
       renderer.setRenderTarget(null);
       renderer.copyFramebufferToTexture(texture);
     };
     if (t < shots()[tr.shot].t) {
-      capture(tr.shot, b);
-      capture(tr.shot - 1, a);
+      capture(tr.shot, texB);
+      capture(tr.shot - 1, texA);
     } else {
-      capture(tr.shot - 1, a);
-      capture(tr.shot, b);
+      capture(tr.shot - 1, texA);
+      capture(tr.shot, texB);
     }
     const material = materialFor(def);
+    material.uniforms.a.value = texA;
+    material.uniforms.b.value = texB;
     material.uniforms.progress.value = tr.progress;
     material.uniforms.uRawProgress.value = tr.rawProgress;
     material.uniforms.uFeather.value = tr.feather;
@@ -230,6 +276,7 @@ export function makeTransitions(
     return !!tr && !!transitionExtension(tr.fx)?.create;
   };
   draw.prepareFrame = async (t: number) => {
+    if (disposed) return;
     const tr = active(t);
     if (!tr || enabled?.(shots()[tr.shot].t) === false) return;
     const extension = extensionFor(tr.fx);
@@ -238,25 +285,41 @@ export function makeTransitions(
       await extension.prepare(
         tr.progress,
         (incoming) => {
+          if (disposed) return renderer.domElement;
           frame(t, tr.shot - (incoming ? 0 : 1));
           return renderer.domElement;
         },
         shots()[tr.shot].transition?.props,
       );
+      if (disposed) {
+        if (external.get(tr.fx) === extension) {
+          external.delete(tr.fx);
+          extension.dispose();
+        }
+        prepared.delete(tr.fx);
+        return;
+      }
       prepared.set(tr.fx, t);
     } catch (error) {
       prepared.delete(tr.fx);
-      external.delete(tr.fx);
-      extension.dispose();
+      if (external.get(tr.fx) === extension) {
+        external.delete(tr.fx);
+        extension.dispose();
+      }
+      if (disposed) return;
       throw error;
     }
   };
+  draw.release = releaseBuffers;
   draw.disposeTransitions = () => {
-    a.dispose();
-    b.dispose();
+    if (disposed) return;
+    disposed = true;
+    releaseBuffers();
     materials.forEach((m) => m.dispose());
     materials.clear();
     external.forEach((value) => value.dispose());
+    external.clear();
+    prepared.clear();
     quad.dispose();
   };
   return draw;

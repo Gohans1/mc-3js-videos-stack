@@ -24,11 +24,11 @@ export const expInOut = (k = 6) => {
 };
 export const lmix = (a, b, u) => a * Math.pow(b / a, u);
 
-const monotone = (ys) => {
+const monotone = (ys, restEnds = false) => {
   const n = ys.length - 1;
   const d = Array.from({ length: n }, (_, i) => (ys[i + 1] - ys[i]) * n);
   const m = Array.from({ length: n + 1 }, (_, i) =>
-    i === 0 ? d[0] : i === n ? d[n - 1] : 0.5 * (d[i - 1] + d[i]),
+    i === 0 ? (restEnds ? 0 : d[0]) : i === n ? (restEnds ? 0 : d[n - 1]) : 0.5 * (d[i - 1] + d[i]),
   );
   for (let i = 0; i < n; i++) {
     if (Math.abs(d[i]) < 1e-12) {
@@ -102,14 +102,14 @@ export const EASES = {
   liftOut: BezierEasing(0.399, 0.329, 0.148, 0.966),
   jump: expOut(12),
   xpArrive: expOut(7),
-  stdInOut: monotone([0, 0.04, 0.127, 0.316, 0.55, 0.756, 0.871, 0.924, 0.962, 0.986, 1]),
-  strongInOut: BezierEasing(0.673, 0.077, 0.288, 0.943),
-  whipBuild: monotone([0, 0.017, 0.041, 0.083, 0.143, 0.279, 0.522, 0.757, 0.902, 0.976, 1]),
+  stdInOut: monotone([0, 0.04, 0.127, 0.316, 0.55, 0.756, 0.871, 0.924, 0.962, 0.986, 1], true),
+  strongInOut: BezierEasing(0.673, 0, 0.288, 1),
+  whipBuild: monotone([0, 0.017, 0.041, 0.083, 0.143, 0.279, 0.522, 0.757, 0.902, 0.976, 1], true),
   anticipate: BezierEasing(0.56, -0.303, 0.132, 0.795),
   xpTravel: expInOut(7),
-  softIn: BezierEasing(0.571, 0.245, 0.76, 0.612),
-  buildIn: BezierEasing(0.525, 0.079, 0.724, 0.331),
-  launchIn: BezierEasing(0.556, 0.053, 0.835, 0.188),
+  softIn: BezierEasing(0.55, 0, 0.78, 0.62),
+  buildIn: BezierEasing(0.525, 0, 0.724, 0.331),
+  launchIn: BezierEasing(0.556, 0, 0.835, 0.188),
   xpLeave: expIn(6),
 };
 const beziers = new WeakMap();

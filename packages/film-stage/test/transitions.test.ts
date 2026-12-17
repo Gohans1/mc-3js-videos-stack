@@ -104,7 +104,7 @@ const smooth1 = (e0: number, e1: number, x: number) => {
 function evalGlslTransition(
   glsl: string,
   uv: [number, number],
-  u: { progress: number; uFeather: number; uFlip: number; uRatio: number },
+  u: { progress: number; uFeather: number; uFlip: number; uRatio: number } & Record<string, GlVal>,
   fromFn: (p: [number, number]) => [number, number, number, number],
   toFn: (p: [number, number]) => [number, number, number, number],
 ): [number, number, number, number] {
@@ -310,11 +310,18 @@ function evalGlslTransition(
         continue;
       }
       if (["float", "int", "vec2", "vec3", "vec4"].includes(toks[p])) p++;
-      const id = toks[p++];
-      const op = toks[p++];
-      const val = expr();
-      p++;
-      env[id] = op === "+=" ? vMap(env[id], val, (a, b) => a + b) : val;
+      while (true) {
+        const id = toks[p++];
+        const op = toks[p++];
+        const val = expr();
+        env[id] = op === "+=" ? vMap(env[id], val, (a, b) => a + b) : val;
+        if (toks[p] === ",") {
+          p++;
+          continue;
+        }
+        p++;
+        break;
+      }
     }
     return undefined;
   };
@@ -341,13 +348,19 @@ test("every transition shader starts cleanly on From at progress=0, lands cleanl
     [0.23, 0.67],
   ];
   for (const tr of TRANSITIONS) {
+    const extraUniforms: Record<string, GlVal> = {};
+    if (tr.uniforms) {
+      for (const [k, v] of Object.entries(tr.uniforms)) {
+        extraUniforms[k] = Array.isArray(v) ? [...v] : v;
+      }
+    }
     for (const uFlip of [0, 1]) {
       for (const uFeather of [0, 1]) {
         for (const uv of uvs) {
           const at0 = evalGlslTransition(
             tr.glsl,
             uv,
-            { progress: 0, uFeather, uFlip, uRatio: 16 / 9 },
+            { ...extraUniforms, progress: 0, uFeather, uFlip, uRatio: 16 / 9 },
             fromPat,
             toPat,
           );
@@ -361,7 +374,7 @@ test("every transition shader starts cleanly on From at progress=0, lands cleanl
           const at1 = evalGlslTransition(
             tr.glsl,
             uv,
-            { progress: 1, uFeather, uFlip, uRatio: 16 / 9 },
+            { ...extraUniforms, progress: 1, uFeather, uFlip, uRatio: 16 / 9 },
             fromPat,
             toPat,
           );

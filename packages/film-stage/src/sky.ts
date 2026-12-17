@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { type HdriSun, loadSky } from "./assets";
+import { createCanvas } from "./canvas";
 import { mulberry32 } from "./random";
 
 export type Vec3Tuple = readonly [number, number, number];
@@ -869,12 +871,14 @@ export interface StarfieldOptions {
   twinkleSpeed?: number;
   twinkleAmount?: number;
   minElevation?: number;
+  pixelRatio?: number;
 }
 
 export interface StarfieldHandle {
   points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   material: THREE.ShaderMaterial;
   follow: (camera: THREE.Object3D | THREE.Vector3) => void;
+  setPixelRatio: (pixelRatio: number) => void;
   update: (t: number) => void;
   dispose: () => void;
 }
@@ -892,6 +896,7 @@ attribute float aPhase;
 attribute vec3 aColor;
 uniform float uTime;
 uniform float uScale;
+uniform float uPixelRatio;
 uniform float uTwinkleSpeed;
 uniform float uTwinkleAmount;
 varying vec3 vColor;
@@ -905,7 +910,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  gl_PointSize = max(1.0, aSize * uScale * (0.85 + 0.15 * tw));
+  gl_PointSize = max(1.0, aSize * uScale * uPixelRatio * (0.85 + 0.15 * tw));
   vec4 p = projectionMatrix * mv;
   gl_Position = p.xyww;
 }`;
@@ -959,10 +964,17 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
   geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
   geometry.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
 
+  const defaultDpr =
+    typeof window !== "undefined" && typeof window.devicePixelRatio === "number"
+      ? Math.min(window.devicePixelRatio || 1, 2)
+      : 1;
+  const pixelRatio = Math.max(0.5, finiteOr(opts.pixelRatio, defaultDpr));
+
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uScale: { value: Math.max(0.5, finiteOr(opts.size, 2.2)) },
+      uPixelRatio: { value: pixelRatio },
       uBrightness: { value: Math.max(0, finiteOr(opts.brightness, 1.4)) },
       uTwinkleSpeed: { value: Math.max(0, finiteOr(opts.twinkleSpeed, 1.8)) },
       uTwinkleAmount: { value: Math.min(1, Math.max(0, finiteOr(opts.twinkleAmount, 0.25))) },
@@ -990,6 +1002,10 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
     follow(camera: THREE.Object3D | THREE.Vector3) {
       readWorldPos(points.position, camera);
     },
+    setPixelRatio(dpr: number) {
+      if (disposed || !Number.isFinite(dpr) || dpr <= 0) return;
+      (material.uniforms.uPixelRatio as { value: number }).value = Math.max(0.5, dpr);
+    },
     update(t: number) {
       (material.uniforms.uTime as { value: number }).value = Number.isFinite(t) ? t : 0;
     },
@@ -1001,6 +1017,260 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
       material.dispose();
     },
   };
+}
+
+export interface ProceduralMoonTextureOptions {
+  size?: number;
+  seed?: number;
+  mareContrast?: number;
+  craterCount?: number;
+  limbFeather?: boolean;
+}
+
+function drawFbmCanvas(
+  w: number,
+  h: number,
+  seed: number,
+  octaves: number,
+  baseCells: number,
+  contrast: number,
+) {
+  const out = createCanvas(w, h);
+  const o = out.getContext("2d");
+  if (!o) return out;
+  o.fillStyle = "#808080";
+  o.fillRect(0, 0, w, h);
+  let cells = Math.max(2, Math.round(baseCells));
+  let alpha = 1;
+  for (let i = 0; i < octaves; i++) {
+    const n = createCanvas(cells, cells);
+    const nx = n.getContext("2d");
+    if (!nx) break;
+    const im = nx.createImageData(cells, cells);
+    const d = im.data;
+    const r = mulberry32(seed + i * 977);
+    for (let k = 0; k < cells * cells; k++) {
+      const v = Math.min(255, Math.max(0, 128 + (r() - 0.5) * 255 * contrast));
+      d[k * 4] = v;
+      d[k * 4 + 1] = v;
+      d[k * 4 + 2] = v;
+      d[k * 4 + 3] = 255;
+    }
+    nx.putImageData(im, 0, 0);
+    o.globalAlpha = alpha;
+    o.globalCompositeOperation = i === 0 ? "source-over" : "overlay";
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(n as unknown as CanvasImageSource, 0, 0, w, h);
+    cells *= 2;
+    alpha *= 0.62;
+  }
+  o.globalAlpha = 1;
+  o.globalCompositeOperation = "source-over";
+  return out;
+}
+
+export function createProceduralMoonTexture(
+  opts: ProceduralMoonTextureOptions = {},
+): THREE.CanvasTexture {
+  const S = Math.max(64, Math.min(2048, Math.round(finiteOr(opts.size, 512))));
+  const seed = Math.round(finiteOr(opts.seed, 91));
+  const mareContrast = Math.max(0.2, Math.min(2.0, finiteOr(opts.mareContrast, 1.0)));
+  const craterCount = Math.max(0, Math.min(1500, Math.round(finiteOr(opts.craterCount, 620))));
+  const limbFeather = opts.limbFeather ?? true;
+
+  const canvas = createCanvas(S, S);
+  const x = canvas.getContext("2d");
+  const TAU = Math.PI * 2;
+  if (x) {
+    const R = S / 2 - 1;
+    const rnd = mulberry32(seed);
+    const px = (u: number, v: number): [number, number] => [S / 2 + u * R, S / 2 + v * R];
+
+    x.beginPath();
+    x.arc(S / 2, S / 2, R, 0, TAU);
+    x.closePath();
+    x.save();
+    x.clip();
+
+    const g = x.createRadialGradient(S * 0.46, S * 0.44, S * 0.05, S / 2, S / 2, R);
+    g.addColorStop(0, "rgb(150,150,150)");
+    g.addColorStop(0.55, "rgb(158,158,158)");
+    g.addColorStop(0.86, "rgb(178,178,178)");
+    g.addColorStop(1, "rgb(196,196,196)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, S, S);
+
+    x.globalCompositeOperation = "overlay";
+    x.globalAlpha = 0.5;
+    x.drawImage(drawFbmCanvas(256, 256, seed + 426, 6, 4, 1.1) as unknown as CanvasImageSource, 0, 0, S, S);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+
+    const seas: readonly [number, number, number, number][] = [
+      [-0.52, -0.06, 0.46, 0.8],
+      [-0.26, -0.38, 0.31, 0.92],
+      [0.13, -0.31, 0.2, 0.88],
+      [0.3, -0.08, 0.23, 0.84],
+      [0.45, 0.12, 0.15, 0.78],
+      [0.27, 0.27, 0.12, 0.74],
+      [0.57, -0.3, 0.12, 0.95],
+      [-0.27, 0.3, 0.19, 0.7],
+      [-0.47, 0.25, 0.13, 0.72],
+    ];
+    const sea = createCanvas(S, S);
+    const sx = sea.getContext("2d");
+    if (sx) {
+      for (const [u, v, rad, dk] of seas) {
+        for (let i = 0; i < 22; i++) {
+          const a = rnd() * TAU;
+          const off = rnd() * rad * 0.66;
+          const [bx, by] = px(u + Math.cos(a) * off, v + Math.sin(a) * off * 0.8);
+          const rr = rad * R * (0.3 + rnd() * 0.46);
+          const bg = sx.createRadialGradient(bx, by, rr * 0.2, bx, by, rr);
+          bg.addColorStop(0, `rgba(0,0,0,${(dk * 0.14 * mareContrast).toFixed(3)})`);
+          bg.addColorStop(1, "rgba(0,0,0,0)");
+          sx.fillStyle = bg;
+          sx.beginPath();
+          sx.arc(bx, by, rr, 0, TAU);
+          sx.fill();
+        }
+      }
+      x.save();
+      x.filter = `blur(${(9 * (S / 512)).toFixed(1)}px)`;
+      x.globalAlpha = 0.9;
+      x.drawImage(sea as unknown as CanvasImageSource, 0, 0);
+      x.restore();
+    }
+
+    x.globalCompositeOperation = "overlay";
+    x.globalAlpha = 0.18;
+    x.drawImage(drawFbmCanvas(256, 256, seed + 720, 4, 11, 1.2) as unknown as CanvasImageSource, 0, 0, S, S);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+
+    const ray = createCanvas(S, S);
+    const rx2 = ray.getContext("2d");
+    if (rx2) {
+      const rayCenters: readonly [number, number, number, number][] = [
+        [-0.1, 0.54, 150, 1],
+        [-0.28, -0.07, 80, 0.6],
+        [-0.46, -0.04, 60, 0.45],
+      ];
+      for (const [u, v, n, str] of rayCenters) {
+        const [ox, oy] = px(u, v);
+        for (let i = 0; i < n; i++) {
+          const a = rnd() * TAU;
+          const len = R * (0.3 + rnd() * rnd() * 1.3);
+          const t0 = R * (0.08 + rnd() * 0.06);
+          const p0x = ox + Math.cos(a) * t0;
+          const p0y = oy + Math.sin(a) * t0;
+          const p1x = ox + Math.cos(a) * len;
+          const p1y = oy + Math.sin(a) * len;
+          const rg = rx2.createLinearGradient(p0x, p0y, p1x, p1y);
+          rg.addColorStop(0, `rgba(255,255,255,${(0.085 * str).toFixed(3)})`);
+          rg.addColorStop(0.4, `rgba(255,255,255,${(0.055 * str).toFixed(3)})`);
+          rg.addColorStop(1, "rgba(255,255,255,0)");
+          rx2.strokeStyle = rg;
+          rx2.lineWidth = (0.8 + rnd() * 2.4) * (S / 512);
+          rx2.lineCap = "round";
+          rx2.beginPath();
+          rx2.moveTo(p0x, p0y);
+          rx2.quadraticCurveTo(
+            ox + Math.cos(a + 0.06) * len * 0.55,
+            oy + Math.sin(a + 0.06) * len * 0.55,
+            p1x,
+            p1y,
+          );
+          rx2.stroke();
+        }
+      }
+      x.save();
+      x.filter = `blur(${(2.4 * (S / 512)).toFixed(2)}px)`;
+      x.globalCompositeOperation = "lighter";
+      x.globalAlpha = 0.62;
+      x.drawImage(ray as unknown as CanvasImageSource, 0, 0);
+      x.restore();
+    }
+
+    const inSea = (u: number, v: number) =>
+      seas.some(([su, sv, rad]) => Math.hypot(u - su, (v - sv) * 1.15) < rad * 0.82);
+
+    for (let i = 0; i < craterCount; i++) {
+      const a = rnd() * TAU;
+      const rr = Math.sqrt(rnd()) * 0.97;
+      const u = Math.cos(a) * rr;
+      const v = Math.sin(a) * rr;
+      if (inSea(u, v) && rnd() > 0.12) continue;
+      const [cx2, cy] = px(u, v);
+      const big = rnd() > 0.975;
+      const r = (1 + rnd() * rnd() * rnd() * (big ? 34 : 11)) * (S / 512);
+      const fade = 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - rr * rr));
+      const sq = Math.sqrt(Math.max(0, 1 - rr * rr)) * 0.72 + 0.28;
+      x.save();
+      x.translate(cx2, cy);
+      x.rotate(Math.atan2(v, u));
+      x.scale(sq, 1);
+      x.rotate(-Math.atan2(v, u));
+      const rimW = Math.max(0.8, r * 0.26);
+      const lg = x.createLinearGradient(-r, -r, r, r);
+      lg.addColorStop(0, `rgba(255,255,255,${(0.34 * fade).toFixed(3)})`);
+      lg.addColorStop(0.5, "rgba(255,255,255,0)");
+      lg.addColorStop(1, `rgba(0,0,0,${(0.38 * fade).toFixed(3)})`);
+      x.strokeStyle = lg;
+      x.lineWidth = rimW;
+      x.beginPath();
+      x.arc(0, 0, Math.max(0.6, r - rimW * 0.5), 0, TAU);
+      x.stroke();
+      if (r > 3) {
+        const fg = x.createLinearGradient(-r, -r, r, r);
+        fg.addColorStop(0, `rgba(0,0,0,${(0.21 * fade).toFixed(3)})`);
+        fg.addColorStop(1, `rgba(255,255,255,${(0.07 * fade).toFixed(3)})`);
+        x.fillStyle = fg;
+        x.beginPath();
+        x.arc(0, 0, Math.max(0.1, r - rimW), 0, TAU);
+        x.fill();
+      }
+      if (r > 13) {
+        x.fillStyle = `rgba(255,255,255,${(0.14 * fade).toFixed(3)})`;
+        x.beginPath();
+        x.arc(-r * 0.04, -r * 0.04, r * 0.11, 0, TAU);
+        x.fill();
+      }
+      x.restore();
+    }
+
+    x.globalCompositeOperation = "overlay";
+    x.globalAlpha = 0.13;
+    x.drawImage(drawFbmCanvas(S, S, seed + 886, 2, 210, 1.3) as unknown as CanvasImageSource, 0, 0, S, S);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+
+    const sh = x.createRadialGradient(S * 0.4, S * 0.38, S * 0.18, S * 0.52, S * 0.56, S * 0.72);
+    sh.addColorStop(0, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.30)");
+    x.fillStyle = sh;
+    x.fillRect(0, 0, S, S);
+    x.restore();
+
+    if (limbFeather) {
+      const fe = x.createRadialGradient(S / 2, S / 2, Math.max(0, R - 2.5), S / 2, S / 2, R);
+      fe.addColorStop(0, "rgba(0,0,0,1)");
+      fe.addColorStop(1, "rgba(0,0,0,0)");
+      x.globalCompositeOperation = "destination-in";
+      x.fillStyle = fe;
+      x.fillRect(0, 0, S, S);
+      x.globalCompositeOperation = "source-over";
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas as unknown as HTMLCanvasElement);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export type CelestialKind = "sun" | "moon";
@@ -1019,14 +1289,32 @@ export interface CelestialDiscSpec {
 export interface CelestialDiscOptions extends CelestialDiscSpec {
   kind?: CelestialKind;
   size?: number;
+  proceduralMoon?: boolean | ProceduralMoonTextureOptions;
 }
 
 export interface CelestialDiscHandle {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   material: THREE.ShaderMaterial;
+  moonTexture?: THREE.CanvasTexture;
   set: (patch: CelestialDiscSpec) => void;
   follow: (camera: THREE.Object3D | THREE.Vector3) => void;
   dispose: () => void;
+}
+
+let fallbackWhiteTex: THREE.DataTexture | null = null;
+function getFallbackWhiteTex(): THREE.DataTexture {
+  if (!fallbackWhiteTex) {
+    fallbackWhiteTex = new THREE.DataTexture(
+      new Uint8Array([255, 255, 255, 255]),
+      1,
+      1,
+      THREE.RGBAFormat,
+    );
+    fallbackWhiteTex.colorSpace = THREE.SRGBColorSpace;
+    fallbackWhiteTex.userData = { ...fallbackWhiteTex.userData, shared: true };
+    fallbackWhiteTex.needsUpdate = true;
+  }
+  return fallbackWhiteTex;
 }
 
 const DISC_VERT = `varying vec2 vUv;
@@ -1042,6 +1330,8 @@ uniform float uHalo;
 uniform float uSquare;
 uniform vec3 uPhaseDir;
 uniform float uHasPhase;
+uniform sampler2D uMoonMap;
+uniform float uHasMoonMap;
 varying vec2 vUv;
 float lunarDiskLight(vec2 xy, vec3 lightDirection) {
   float r2 = dot(xy, xy);
@@ -1061,9 +1351,15 @@ void main() {
     phaseCore = mix(0.035, 1.0, lit);
     phaseHalo = mix(0.12, 1.0, lit);
   }
+  vec3 discColor = uColor;
+  if (uHasMoonMap > 0.5 && uSquare < 0.5) {
+    vec2 moonUv = clamp((p / 0.42) * 0.5 + 0.5, vec2(0.0), vec2(1.0));
+    vec4 moonSample = texture2D(uMoonMap, moonUv);
+    discColor *= mix(vec3(1.0), moonSample.rgb, core);
+  }
   float a = clamp(core * phaseCore + glow * 0.55 * phaseHalo, 0.0, 1.0);
   if (a < 0.001) discard;
-  gl_FragColor = vec4(uColor * max(uIntensity, 0.0), a);
+  gl_FragColor = vec4(discColor * max(uIntensity, 0.0), a);
 }`;
 
 export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialDiscHandle {
@@ -1077,6 +1373,12 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
   setNormalizedDir(dir, opts.dir ?? (kind === "moon" ? [0.4, 0.6, -0.68] : [-0.45, 0.72, -0.52]));
   let distance = Math.max(1, finiteOr(opts.distance, 380));
   const size = Math.max(0.5, finiteOr(opts.size, kind === "moon" ? 26 : 38));
+  const useMoonMap = kind === "moon" && Boolean(opts.proceduralMoon);
+  const moonTexture = useMoonMap
+    ? createProceduralMoonTexture(
+        typeof opts.proceduralMoon === "object" ? opts.proceduralMoon : {},
+      )
+    : undefined;
 
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -1086,6 +1388,8 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
       uSquare: { value: shape === "square" ? 1 : 0 },
       uPhaseDir: { value: phaseDir },
       uHasPhase: { value: hasPhase ? 1 : 0 },
+      uMoonMap: { value: moonTexture ?? getFallbackWhiteTex() },
+      uHasMoonMap: { value: moonTexture ? 1 : 0 },
     },
     transparent: true,
     depthWrite: false,
@@ -1114,6 +1418,7 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
   return {
     mesh,
     material,
+    ...(moonTexture ? { moonTexture } : {}),
     set(patch: CelestialDiscSpec) {
       let moved = false;
       if (patch.dir !== undefined) {
@@ -1152,6 +1457,7 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
       mesh.removeFromParent();
       geometry.dispose();
       material.dispose();
+      moonTexture?.dispose();
     },
   };
 }
@@ -2332,6 +2638,746 @@ export function createVolumetricCloudDome(
     },
     follow(camera: THREE.Object3D | THREE.Vector3) {
       readWorldPos(mesh.position, camera);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export interface HorizonSkirtOptions {
+  radius?: number;
+  groundY?: number;
+  groundColor?: THREE.ColorRepresentation;
+  hazeColor?: THREE.ColorRepresentation;
+  fadeLow?: number;
+  fadeHigh?: number;
+  segments?: number;
+  name?: string;
+}
+
+export interface HorizonSkirtHandle {
+  group: THREE.Group;
+  ground: THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
+  dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  update: (
+    camera: THREE.Object3D | THREE.Vector3,
+    fog?: THREE.Fog | THREE.FogExp2 | null,
+  ) => void;
+  setColor: (color: THREE.ColorRepresentation) => void;
+  dispose: () => void;
+}
+
+const HORIZON_SKIRT_VERT = `varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const HORIZON_SKIRT_FRAG = `uniform vec3 uColor;
+uniform float uFadeLow;
+uniform float uFadeHigh;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  gl_FragColor = vec4(uColor, 1.0 - smoothstep(uFadeLow, uFadeHigh, d.y));
+}`;
+
+export function createHorizonSkirt(opts: HorizonSkirtOptions = {}): HorizonSkirtHandle {
+  const radius = Math.max(10, finiteOr(opts.radius, 800));
+  const segments = Math.max(16, Math.round(finiteOr(opts.segments, 48)));
+  const fadeLow = finiteOr(opts.fadeLow, -0.02);
+  const fadeHigh = Math.max(fadeLow + 1e-4, finiteOr(opts.fadeHigh, 0.14));
+
+  const group = new THREE.Group();
+  group.name = opts.name ?? "HorizonSkirt";
+
+  const groundGeo = new THREE.CircleGeometry(radius, segments);
+  groundGeo.rotateX(-Math.PI / 2);
+  const groundMat = new THREE.MeshStandardMaterial({
+    name: "horizon-far-ground",
+    color: opts.groundColor ?? 0x8e8f8a,
+    roughness: 1,
+    metalness: 0,
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.position.y = finiteOr(opts.groundY, -3);
+  ground.receiveShadow = false;
+  ground.frustumCulled = false;
+
+  const hazeMat = new THREE.ShaderMaterial({
+    name: "horizon-haze-band",
+    uniforms: {
+      uColor: { value: new THREE.Color(opts.hazeColor ?? 0xb8c6d0) },
+      uFadeLow: { value: fadeLow },
+      uFadeHigh: { value: fadeHigh },
+    },
+    vertexShader: HORIZON_SKIRT_VERT,
+    fragmentShader: HORIZON_SKIRT_FRAG,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const domeGeo = new THREE.SphereGeometry(radius * 0.98, segments, 24);
+  const dome = new THREE.Mesh(domeGeo, hazeMat);
+  dome.renderOrder = -1;
+  dome.frustumCulled = false;
+  group.add(ground, dome);
+
+  const camPos = new THREE.Vector3();
+  let disposed = false;
+
+  return {
+    group,
+    ground,
+    dome,
+    update(camera, fog) {
+      readWorldPos(camPos, camera);
+      ground.position.x = camPos.x;
+      ground.position.z = camPos.z;
+      dome.position.copy(camPos);
+      if (fog) (hazeMat.uniforms.uColor as { value: THREE.Color }).value.copy(fog.color);
+    },
+    setColor(color) {
+      (hazeMat.uniforms.uColor as { value: THREE.Color }).value.set(color);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.removeFromParent();
+      groundGeo.dispose();
+      groundMat.dispose();
+      domeGeo.dispose();
+      hazeMat.dispose();
+    },
+  };
+}
+
+export interface DualHdriSkyEntry {
+  url: string;
+  sunOffsetDeg?: number;
+  displayGain?: number;
+  crisp?: number;
+  tint?: THREE.ColorRepresentation;
+  tintEnvironment?: boolean;
+}
+
+export const TROPICAL_SKY_FILES = {
+  day: {
+    url: "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+    sunOffsetDeg: 56,
+    displayGain: 1.14,
+  },
+  sunset: {
+    url: "hdri/belfast_sunset_puresky_4k.hdr",
+    sunOffsetDeg: 54,
+    displayGain: 1,
+  },
+} as const satisfies Record<string, DualHdriSkyEntry>;
+
+export interface DualHdriSkyOptions {
+  skies: Record<string, DualHdriSkyEntry>;
+  crispUrl?: string;
+  crispStops?: number;
+  crispZero?: number;
+  groundBounce?: boolean | THREE.ColorRepresentation;
+  tintEnvironment?: boolean;
+}
+
+export interface DualHdriSkyMix {
+  from: string;
+  to: string;
+  mix: number;
+  turnFrom: number;
+  turnTo: number;
+  gainFrom: number;
+  gainTo: number;
+  tintFrom?: THREE.ColorRepresentation;
+  tintTo?: THREE.ColorRepresentation;
+  disc?: {
+    azimuth: number;
+    elevation: number;
+    size: number;
+    color: THREE.ColorRepresentation;
+    glow: number;
+    veil?: number;
+  };
+  haze: THREE.ColorRepresentation;
+  hazeAmount: number;
+  cover?: number;
+}
+
+export interface DualHdriSkyHandle {
+  dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  sun: HdriSun;
+  light: THREE.Color;
+  envTint: THREE.Color;
+  skies: Record<
+    string,
+    { env: THREE.Texture; equirect: THREE.DataTexture; sun: HdriSun; average: THREE.Color }
+  >;
+  set: (scene: THREE.Scene, mix: DualHdriSkyMix, envIntensity: number) => void;
+  dispose: () => void;
+}
+
+const DUAL_SKY_PCG_NOISE = `uint dualSkyPcg(uint v) {
+  uint state = v * 747796405u + 2891336453u;
+  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+float dualSkyHash(vec2 p) {
+  ivec2 q = ivec2(floor(p));
+  uint h = dualSkyPcg(uint(q.x) + dualSkyPcg(uint(q.y) + 1013904223u));
+  return float(h >> 8u) * (1.0 / 16777216.0);
+}
+float dualSkyValue(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(dualSkyHash(i), dualSkyHash(i + vec2(1.0, 0.0)), f.x),
+    mix(dualSkyHash(i + vec2(0.0, 1.0)), dualSkyHash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float dualSkyFbm(vec2 p) {
+  float s = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    s += a * dualSkyValue(p);
+    p = mat2(1.6, -1.2, 1.2, 1.6) * p + 7.7;
+    a *= 0.5;
+  }
+  return s;
+}`;
+
+const DUAL_SKY_VERT = `varying vec3 vDir;
+void main() {
+  vDir = position;
+  vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+  gl_Position = p.xyww;
+}`;
+
+function averageUpperSky(equirect: THREE.DataTexture): THREE.Color {
+  const image = equirect.image as unknown as
+    | {
+        data?: Uint16Array | Float32Array | null;
+        width?: number;
+        height?: number;
+      }
+    | null
+    | undefined;
+  const data = image?.data;
+  const width = image?.width ?? 0;
+  const height = image?.height ?? 0;
+  if (!data || !(width > 0) || !(height > 0)) {
+    throw new Error(
+      "averageUpperSky requires a live equirect texture with pixel data; pass { keepEquirect: true } to loadSky when using backdrop: 'none'",
+    );
+  }
+  const isHalf = data instanceof Uint16Array;
+  const read = (idx: number) => (isHalf ? THREE.DataUtils.fromHalfFloat(data[idx]!) : data[idx]!);
+  const stepY = Math.max(1, Math.min(16, Math.floor(height / 16)));
+  const stepX = Math.max(1, Math.min(16, Math.floor(width / 16)));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let weight = 0;
+  for (let row = 0; row < height / 2; row += stepY) {
+    const el = (0.5 - (row + 0.5) / height) * Math.PI;
+    const w = Math.max(0, Math.cos(el) * Math.sin(el));
+    for (let col = 0; col < width; col += stepX) {
+      const i = (row * width + col) * 4;
+      r += Math.min(read(i), 6) * w;
+      g += Math.min(read(i + 1), 6) * w;
+      b += Math.min(read(i + 2), 6) * w;
+      weight += w;
+    }
+  }
+  if (!(weight > 1e-8)) return new THREE.Color(1, 1, 1);
+  return new THREE.Color(r / weight, g / weight, b / weight);
+}
+
+export async function createDualHdriSky(
+  renderer: THREE.WebGLRenderer,
+  opts: DualHdriSkyOptions,
+): Promise<DualHdriSkyHandle> {
+  const names = Object.keys(opts.skies);
+  if (!names.length) {
+    throw new Error("createDualHdriSky: at least one sky entry is required");
+  }
+  const crispStops = Math.max(1e-4, finiteOr(opts.crispStops, 48 / 255));
+  const crispZero = finiteOr(opts.crispZero, 128 / 255);
+
+  const fallbackCrisp = new THREE.DataTexture(new Uint8Array([128]), 1, 1, THREE.RedFormat);
+  fallbackCrisp.minFilter = THREE.LinearFilter;
+  fallbackCrisp.magFilter = THREE.LinearFilter;
+  fallbackCrisp.needsUpdate = true;
+
+  const [crispSettled, ...skySettled] = await Promise.allSettled([
+    opts.crispUrl ? new THREE.TextureLoader().loadAsync(opts.crispUrl) : Promise.resolve(null),
+    ...names.map((n) =>
+      loadSky(renderer, opts.skies[n]!.url, {
+        backdrop: "none",
+        sun: "key",
+        groundBounce: opts.groundBounce,
+        keepEquirect: true,
+        keepLightEquirect: true,
+        lightEquirectMaxWidth: 1024,
+      }),
+    ),
+  ]);
+  const failed =
+    crispSettled.status === "rejected"
+      ? crispSettled
+      : skySettled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) {
+    fallbackCrisp.dispose();
+    if (crispSettled.status === "fulfilled") crispSettled.value?.dispose();
+    for (const r of skySettled) {
+      if (r.status === "fulfilled") r.value.dispose();
+    }
+    throw failed.reason;
+  }
+  const crispLoaded = (crispSettled as PromiseFulfilledResult<THREE.Texture | null>).value;
+  const loaded = skySettled.map(
+    (r) => (r as PromiseFulfilledResult<Awaited<ReturnType<typeof loadSky>>>).value,
+  );
+
+  let crispTex: THREE.Texture = fallbackCrisp;
+  const loadedByName: Record<string, (typeof loaded)[number] & { average: THREE.Color }> = {};
+  try {
+    if (crispLoaded) {
+      crispLoaded.format = THREE.RedFormat;
+      crispLoaded.wrapS = THREE.RepeatWrapping;
+      crispLoaded.generateMipmaps = false;
+      crispLoaded.minFilter = THREE.LinearFilter;
+      crispLoaded.needsUpdate = true;
+      crispTex = crispLoaded;
+    }
+
+    names.forEach((n, i) => {
+      const item = loaded[i]!;
+      const t = item.equirect as THREE.DataTexture;
+      t.minFilter = THREE.LinearFilter;
+      t.wrapS = THREE.RepeatWrapping;
+      t.needsUpdate = true;
+      loadedByName[n] = { ...item, average: averageUpperSky(t) };
+    });
+  } catch (err) {
+    fallbackCrisp.dispose();
+    crispLoaded?.dispose();
+    for (const item of loaded) item.dispose();
+    throw err;
+  }
+
+  const first = loadedByName[names[0]!]!;
+  const uniforms = {
+    tA: { value: first.equirect as THREE.Texture },
+    tB: { value: first.equirect as THREE.Texture },
+    tCrisp: { value: crispTex },
+    uCrisp: { value: new THREE.Vector2(0, 0) },
+    uTurnA: { value: 0 },
+    uTurnB: { value: 0 },
+    uGainA: { value: new THREE.Color(1, 1, 1) },
+    uGainB: { value: new THREE.Color(1, 1, 1) },
+    uMix: { value: 0 },
+    uDisc: { value: new THREE.Vector4(0, 1, 0, 0) },
+    uDiscColor: { value: new THREE.Color(0, 0, 0) },
+    uGlow: { value: 0 },
+    uVeil: { value: 0 },
+    uHaze: { value: new THREE.Color() },
+    uHazeAmount: { value: 0 },
+    uCover: { value: 0 },
+  };
+
+  const fragmentShader = `#include <common>
+${DUAL_SKY_PCG_NOISE}
+varying vec3 vDir;
+uniform sampler2D tA, tB, tCrisp;
+uniform vec2 uCrisp;
+uniform float uTurnA, uTurnB, uMix, uGlow, uVeil, uHazeAmount, uCover;
+uniform vec3 uGainA, uGainB, uDiscColor, uHaze;
+uniform vec4 uDisc;
+vec3 dualSkyPano(sampler2D t, vec3 d, float a, float crisp) {
+  float c = cos(a), s = sin(a);
+  d.xz = vec2(c * d.x - s * d.z, s * d.x + c * d.z);
+  vec2 uv = vec2(atan(d.z, d.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);
+  vec3 sky = textureLod(t, uv, 0.0).rgb;
+  if (crisp > 0.0) {
+    sky *= exp2((textureLod(tCrisp, vec2(uv.x, uv.y * 2.0 - 1.0), 0.0).r - ${crispZero.toFixed(5)}) / ${crispStops.toFixed(5)} * crisp);
+    float blue = smoothstep(0.08, 0.5, 1.0 - sky.r / max(sky.b, 1e-4));
+    sky = mix(vec3(dot(sky, vec3(0.3, 0.55, 0.15))), sky, 1.0 + 0.35 * blue) * mix(vec3(1.1), vec3(0.6, 0.86, 1.22), blue);
+  }
+  return max(sky, vec3(0.0));
+}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 q = d;
+  q.y = max(q.y, 0.002);
+  vec3 skyA = dualSkyPano(tA, q, uTurnA, uCrisp.x);
+  vec3 skyB = dualSkyPano(tB, q, uTurnB, uCrisp.y);
+  vec3 c = mix(skyA * uGainA, skyB * uGainB, uMix);
+  if (uCover > 0.0) {
+    vec2 at = q.xz / (q.y + 0.12);
+    float lumps = dualSkyFbm(at * 1.3 + 4.0) * 0.65 + dualSkyFbm(at * 4.1) * 0.35;
+    vec3 grey = mix(vec3(0.2, 0.22, 0.26), vec3(0.78, 0.8, 0.84), smoothstep(0.24, 0.66, lumps));
+    c = mix(c, grey, uCover * smoothstep(0.0, 0.1, q.y + 0.04));
+  }
+  c = mix(c, uHaze, uHazeAmount * exp(-max(d.y, 0.0) * 9.0));
+  if (uDisc.w > 0.0) {
+    float a = acos(clamp(dot(d, uDisc.xyz), -1.0, 1.0));
+    vec3 behind = mix(skyA, skyB, uMix);
+    float cloud = smoothstep(0.62, 0.9, behind.r / max(behind.b, 1e-4)) * uVeil;
+    vec3 side = normalize(vec3(uDisc.z, 0.0, -uDisc.x) + vec3(1e-5, 0.0, 0.0));
+    vec2 face = vec2(dot(d, side), d.y - uDisc.y) / uDisc.w;
+    float seas = 1.0 - uVeil * (0.35 + 0.5 * smoothstep(0.35, 0.65, dualSkyFbm(face * 1.5 + 5.0)));
+    c += uDiscColor * ((1.0 - smoothstep(uDisc.w * 0.86, uDisc.w, a)) * (1.0 - 0.8 * cloud) * seas + uGlow * exp(-a * 9.0) * 0.05 + uGlow * exp(-a * 40.0) * 0.12);
+  }
+  gl_FragColor = vec4(min(c, vec3(60.0)), 1.0);
+}`;
+
+  const domeGeo = new THREE.SphereGeometry(1, 48, 32);
+  const domeMat = new THREE.ShaderMaterial({
+    name: "dual-hdri-sky",
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    vertexShader: DUAL_SKY_VERT,
+    fragmentShader,
+  });
+  const dome = new THREE.Mesh(domeGeo, domeMat);
+  dome.name = "DualHdriSky";
+  dome.frustumCulled = false;
+  dome.renderOrder = -10;
+  dome.castShadow = false;
+
+  const light = new THREE.Color();
+  const envTint = new THREE.Color(1, 1, 1);
+  const scratchA = new THREE.Color();
+  const scratchB = new THREE.Color();
+  const want = new THREE.Color();
+  const entryTintScratch = new THREE.Color();
+  const tintedPmremCache = new Map<string, THREE.WebGLRenderTarget>();
+  let tintQuadGeo: THREE.PlaneGeometry | null = null;
+  let tintMat: THREE.ShaderMaterial | null = null;
+  let tintScene: THREE.Scene | null = null;
+  let tintCam: THREE.OrthographicCamera | null = null;
+  let tintPmrem: THREE.PMREMGenerator | null = null;
+  let tintPmremRenderer: THREE.WebGLRenderer | null = null;
+  let disposed = false;
+
+  const ensureTintedEnv = (
+    mainKey: string,
+    srcEquirect: THREE.Texture,
+    srcEnv: THREE.Texture,
+    chroma: THREE.Color,
+  ): THREE.Texture => {
+    if (disposed) return srcEnv;
+    const img = srcEquirect.image as { width?: number; height?: number } | undefined;
+    const w = img?.width ?? 0;
+    const h = img?.height ?? 0;
+    if (
+      w <= 0 ||
+      h <= 0 ||
+      typeof renderer?.render !== "function" ||
+      typeof renderer?.setRenderTarget !== "function"
+    ) {
+      return srcEnv;
+    }
+    const rtW = Math.min(w, 1024);
+    const rtH = Math.max(1, Math.round((h * rtW) / w));
+    const qR = Math.round(chroma.r * 24) / 24;
+    const qG = Math.round(chroma.g * 24) / 24;
+    const qB = Math.round(chroma.b * 24) / 24;
+    if (qR === 1 && qG === 1 && qB === 1) return srcEnv;
+    const key = `${mainKey}:${qR.toFixed(3)}:${qG.toFixed(3)}:${qB.toFixed(3)}:${rtW}x${rtH}`;
+    const existing = tintedPmremCache.get(key);
+    if (existing) {
+      tintedPmremCache.delete(key);
+      tintedPmremCache.set(key, existing);
+      return existing.texture;
+    }
+
+    if (!tintMat || !tintQuadGeo || !tintScene || !tintCam) {
+      tintQuadGeo = new THREE.PlaneGeometry(2, 2);
+      tintMat = new THREE.ShaderMaterial({
+        name: "dual-hdri-env-tint",
+        uniforms: {
+          tEnv: { value: srcEquirect },
+          uChroma: { value: new THREE.Color(qR, qG, qB) },
+        },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+        fragmentShader: `varying vec2 vUv; uniform sampler2D tEnv; uniform vec3 uChroma; void main() { vec4 c = texture2D(tEnv, vUv); gl_FragColor = vec4(c.rgb * uChroma, c.a); }`,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        blending: THREE.NoBlending,
+      });
+      tintScene = new THREE.Scene();
+      tintScene.add(new THREE.Mesh(tintQuadGeo, tintMat));
+      tintCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+    const tintedEquirectTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      generateMipmaps: false,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
+    tintedEquirectTarget.texture.mapping = THREE.EquirectangularReflectionMapping;
+    tintedEquirectTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    tintMat.uniforms.tEnv!.value = srcEquirect;
+    (tintMat.uniforms.uChroma!.value as THREE.Color).setRGB(qR, qG, qB);
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoClear = renderer.autoClear;
+    try {
+      renderer.autoClear = true;
+      renderer.setRenderTarget(tintedEquirectTarget);
+      renderer.render(tintScene, tintCam);
+      if (!tintPmrem || tintPmremRenderer !== renderer) {
+        tintPmrem?.dispose();
+        tintPmrem = new THREE.PMREMGenerator(renderer);
+        tintPmremRenderer = renderer;
+      }
+      const pmremTarget = tintPmrem.fromEquirectangular(tintedEquirectTarget.texture);
+      if (tintedPmremCache.size >= 8) {
+        const oldestKey = tintedPmremCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          tintedPmremCache.get(oldestKey)?.dispose();
+          tintedPmremCache.delete(oldestKey);
+        }
+      }
+      tintedPmremCache.set(key, pmremTarget);
+      return pmremTarget.texture;
+    } finally {
+      tintedEquirectTarget.dispose();
+      tintMat.uniforms.tEnv!.value = null;
+      renderer.setRenderTarget(prevTarget);
+      renderer.autoClear = prevAutoClear;
+    }
+  };
+
+  const skiesOut = Object.fromEntries(
+    names.map((n) => {
+      const s = loadedByName[n]!;
+      return [n, { env: s.env, equirect: s.equirect as THREE.DataTexture, sun: s.sun, average: s.average }];
+    }),
+  );
+
+  return {
+    dome,
+    sun: first.sun,
+    light,
+    envTint,
+    skies: skiesOut,
+    set(scene, m, envIntensity) {
+      const fromKey = Object.hasOwn(loadedByName, m.from) ? m.from : names[0]!;
+      const toKey = Object.hasOwn(loadedByName, m.to) ? m.to : names[0]!;
+      const fromSky = loadedByName[fromKey]!;
+      const toSky = loadedByName[toKey]!;
+      const fromSpec = opts.skies[fromKey]!;
+      const toSpec = opts.skies[toKey]!;
+
+      uniforms.tA.value = fromSky.equirect;
+      uniforms.tB.value = toSky.equirect;
+      uniforms.uTurnA.value = THREE.MathUtils.degToRad(m.turnFrom - (fromSpec.sunOffsetDeg ?? 0));
+      uniforms.uTurnB.value = THREE.MathUtils.degToRad(m.turnTo - (toSpec.sunOffsetDeg ?? 0));
+      uniforms.uGainA.value
+        .set(m.tintFrom ?? fromSpec.tint ?? 0xffffff)
+        .multiplyScalar(Math.max(0, finiteOr(m.gainFrom, 1)));
+      if (m.tintFrom !== undefined && fromSpec.tint !== undefined) {
+        uniforms.uGainA.value.multiply(entryTintScratch.set(fromSpec.tint));
+      }
+      uniforms.uGainB.value
+        .set(m.tintTo ?? toSpec.tint ?? 0xffffff)
+        .multiplyScalar(Math.max(0, finiteOr(m.gainTo, 1)));
+      if (m.tintTo !== undefined && toSpec.tint !== undefined) {
+        uniforms.uGainB.value.multiply(entryTintScratch.set(toSpec.tint));
+      }
+      uniforms.uCrisp.value.set(
+        crispLoaded ? (fromSpec.crisp ?? 0) : 0,
+        crispLoaded ? (toSpec.crisp ?? 0) : 0,
+      );
+      const blend = Math.min(1, Math.max(0, finiteOr(m.mix, 0)));
+      uniforms.uMix.value = blend;
+      uniforms.uHaze.value.set(m.haze);
+      uniforms.uHazeAmount.value = Math.max(0, finiteOr(m.hazeAmount, 0));
+      uniforms.uCover.value = Math.min(1, Math.max(0, finiteOr(m.cover, 0)));
+
+      if (m.disc && m.disc.size > 0) {
+        const a = THREE.MathUtils.degToRad(m.disc.azimuth);
+        const e = THREE.MathUtils.degToRad(m.disc.elevation);
+        uniforms.uDisc.value.set(
+          Math.cos(e) * Math.sin(a),
+          Math.sin(e),
+          Math.cos(e) * Math.cos(a),
+          m.disc.size,
+        );
+        uniforms.uDiscColor.value.set(m.disc.color);
+        uniforms.uGlow.value = Math.max(0, finiteOr(m.disc.glow, 0));
+        uniforms.uVeil.value = Math.min(1, Math.max(0, finiteOr(m.disc.veil, 0)));
+      } else {
+        uniforms.uDisc.value.w = 0;
+      }
+
+      const mainKey = blend < 0.5 ? fromKey : toKey;
+      const mainSky = loadedByName[mainKey]!;
+      const mainSpec = opts.skies[mainKey]!;
+      scratchA.copy(fromSky.average).multiply(uniforms.uGainA.value);
+      scratchB.copy(toSky.average).multiply(uniforms.uGainB.value);
+      want.copy(scratchA).lerp(scratchB, blend);
+      const have = mainSky.average;
+      const lum = (c: THREE.Color) => c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+      const safeEnv = Math.max(0, finiteOr(envIntensity, 1));
+      const lumWant = lum(want);
+      const lumHave = Math.max(lum(have), 1e-5);
+      const scaleRatio = lumWant / lumHave;
+      const allowEnvTint = (mainSpec.tintEnvironment ?? opts.tintEnvironment) !== false;
+      if (allowEnvTint && lumWant > 1e-6) {
+        envTint.setRGB(
+          (want.r / Math.max(have.r, 1e-5)) / scaleRatio,
+          (want.g / Math.max(have.g, 1e-5)) / scaleRatio,
+          (want.b / Math.max(have.b, 1e-5)) / scaleRatio,
+        );
+      } else {
+        envTint.setRGB(1, 1, 1);
+      }
+      const needsChroma =
+        allowEnvTint &&
+        Math.max(
+          Math.abs(envTint.r - 1),
+          Math.abs(envTint.g - 1),
+          Math.abs(envTint.b - 1),
+        ) >= 0.015;
+      scene.environment = needsChroma
+        ? ensureTintedEnv(mainKey, mainSky.lightEquirect ?? mainSky.equirect, mainSky.env, envTint)
+        : mainSky.env;
+      scene.environmentRotation.set(
+        0,
+        THREE.MathUtils.degToRad((blend < 0.5 ? m.turnFrom : m.turnTo) - (mainSpec.sunOffsetDeg ?? 0)),
+        0,
+      );
+      scene.environmentIntensity = safeEnv * scaleRatio;
+      light.copy(want).multiplyScalar(safeEnv);
+
+      uniforms.uGainA.value.multiplyScalar(fromSpec.displayGain ?? 1);
+      uniforms.uGainB.value.multiplyScalar(toSpec.displayGain ?? 1);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      dome.removeFromParent();
+      domeGeo.dispose();
+      domeMat.dispose();
+      fallbackCrisp.dispose();
+      crispLoaded?.dispose();
+      for (const rt of tintedPmremCache.values()) rt.dispose();
+      tintedPmremCache.clear();
+      tintPmrem?.dispose();
+      tintPmrem = null;
+      tintPmremRenderer = null;
+      tintQuadGeo?.dispose();
+      tintMat?.dispose();
+      tintQuadGeo = null;
+      tintMat = null;
+      tintScene = null;
+      tintCam = null;
+      for (const item of loaded) item.dispose();
+    },
+  };
+}
+
+export interface DuskDomeOptions {
+  radius?: number;
+  lowColor?: THREE.ColorRepresentation;
+  highColor?: THREE.ColorRepresentation;
+  amount?: number;
+  lowAlpha?: number;
+  highAlpha?: number;
+  exponent?: number;
+  name?: string;
+}
+
+export interface DuskDomeHandle {
+  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  material: THREE.ShaderMaterial;
+  uniforms: {
+    amount: { value: number };
+    low: { value: THREE.Color };
+    high: { value: THREE.Color };
+  };
+  setAmount: (amount: number) => void;
+  setColors: (lowColor: THREE.ColorRepresentation, highColor?: THREE.ColorRepresentation) => void;
+  follow: (target: THREE.Object3D | THREE.Vector3 | Vec3Tuple) => void;
+  dispose: () => void;
+}
+
+export function createDuskDome(opts: DuskDomeOptions = {}): DuskDomeHandle {
+  const radius = Math.max(10, finiteOr(opts.radius, 300));
+  const lowAlpha = Math.min(1, Math.max(0, finiteOr(opts.lowAlpha, 0.85)));
+  const highAlpha = Math.min(1, Math.max(0, finiteOr(opts.highAlpha, 0.8)));
+  const exponent = Math.max(0.1, finiteOr(opts.exponent, 0.6));
+  const uniforms = {
+    amount: { value: Math.min(1, Math.max(0, finiteOr(opts.amount, 0))) },
+    low: { value: new THREE.Color(opts.lowColor ?? "#ffbe7c") },
+    high: { value: new THREE.Color(opts.highColor ?? "#6c84b8") },
+  };
+  const geometry = new THREE.SphereGeometry(radius, 48, 24);
+  const material = new THREE.ShaderMaterial({
+    name: opts.name ?? "dusk-dome",
+    uniforms,
+    vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float amount;
+uniform vec3 low;
+uniform vec3 high;
+varying vec3 vDir;
+void main() {
+  float h = clamp(vDir.y, 0.0, 1.0);
+  gl_FragColor = vec4(mix(low, high, pow(h, ${exponent.toFixed(4)})), amount * mix(${lowAlpha.toFixed(4)}, ${highAlpha.toFixed(4)}, h));
+}`,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = opts.name ?? "DuskDome";
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -5;
+  const posScratch = new THREE.Vector3();
+  let disposed = false;
+
+  return {
+    mesh,
+    material,
+    uniforms,
+    setAmount(amount) {
+      if (disposed) return;
+      uniforms.amount.value = Math.min(1, Math.max(0, finiteOr(amount, 0)));
+    },
+    setColors(lowColor, highColor) {
+      if (disposed) return;
+      uniforms.low.value.set(lowColor);
+      if (highColor !== undefined) uniforms.high.value.set(highColor);
+    },
+    follow(target) {
+      if (disposed) return;
+      if (target instanceof THREE.Object3D) {
+        target.updateWorldMatrix(true, false);
+        target.getWorldPosition(posScratch);
+        mesh.position.copy(posScratch);
+      } else if (target instanceof THREE.Vector3) {
+        mesh.position.copy(target);
+      } else {
+        mesh.position.set(target[0], target[1], target[2]);
+      }
     },
     dispose() {
       if (disposed) return;

@@ -341,10 +341,11 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
     expect([rig.practicals.size, removed, mapDisposed, spot1.intensity, spot1.visible]).toEqual([
       0,
       0,
-      0,
+      1,
       0,
       false,
     ]);
+    expect(spot1.shadow.map).toBeNull();
     expect(
       spot1.shadow.intensity === 0 && !spot1.shadow.autoUpdate && !spot1.shadow.needsUpdate,
     ).toBe(true);

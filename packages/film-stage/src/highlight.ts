@@ -63,6 +63,11 @@ export function createHighlight(
       : 0.85;
   const clones = new Map<THREE.Material, THREE.Material>();
   const entries: Entry[] = [];
+  const bindings: {
+    mesh: THREE.Mesh;
+    original: THREE.Material | THREE.Material[];
+    replaced: THREE.Material | THREE.Material[];
+  }[] = [];
   const scratch = new THREE.Color();
 
   const cloneIfEmissive = (mat: THREE.Material): THREE.Material => {
@@ -83,9 +88,24 @@ export function createHighlight(
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.material) return;
     if (Array.isArray(mesh.material)) {
-      mesh.material = mesh.material.map(cloneIfEmissive);
+      const original = mesh.material;
+      let changed = false;
+      const next = original.map((mat) => {
+        const cloned = cloneIfEmissive(mat);
+        if (cloned !== mat) changed = true;
+        return cloned;
+      });
+      if (changed) {
+        mesh.material = next;
+        bindings.push({ mesh, original, replaced: next });
+      }
     } else {
-      mesh.material = cloneIfEmissive(mesh.material);
+      const original = mesh.material;
+      const next = cloneIfEmissive(original);
+      if (next !== original) {
+        mesh.material = next;
+        bindings.push({ mesh, original, replaced: next });
+      }
     }
   });
 
@@ -128,6 +148,10 @@ export function createHighlight(
   };
 
   const dispose = () => {
+    for (const { mesh, original, replaced } of bindings) {
+      if (mesh.material === replaced) mesh.material = original;
+    }
+    bindings.length = 0;
     for (const cloned of clones.values()) cloned.dispose();
     clones.clear();
     entries.length = 0;
@@ -170,7 +194,11 @@ void main() {
   #include <skinning_vertex>
   vec3 n = length(objectNormal) > 0.0001 ? normalize(objectNormal) : vec3(0.0, 1.0, 0.0);
   transformed += n * uThickness;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+  vec4 mvPos = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mvPos = instanceMatrix * mvPos;
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * mvPos;
 }`;
 
 const OUTLINE_FRAG = `uniform vec3 uColor;
@@ -196,8 +224,16 @@ void main() {
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
-  vec4 mvPos = modelViewMatrix * vec4(transformed, 1.0);
-  vec3 nv = normalMatrix * objectNormal;
+  vec3 instNormal = objectNormal;
+  vec4 mvPos = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mat3 im = mat3(instanceMatrix);
+    vec3 scale2 = max(vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])), vec3(1e-8));
+    instNormal = im * (instNormal / scale2);
+    mvPos = instanceMatrix * mvPos;
+  #endif
+  mvPos = modelViewMatrix * mvPos;
+  vec3 nv = normalMatrix * instNormal;
   vNormalView = length(nv) > 0.0001 ? normalize(nv) : vec3(0.0, 0.0, 1.0);
   vViewPos = -mvPos.xyz;
   gl_Position = projectionMatrix * mvPos;
@@ -266,16 +302,25 @@ export function createOutlineHighlight(
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
-    if ((mesh as THREE.InstancedMesh).isInstancedMesh) return;
     if (mesh.userData.__outlineHighlightOverlay) return;
     if (opts.include && !opts.include(mesh)) return;
     sources.push(mesh);
   });
 
   const overlays: THREE.Mesh[] = [];
+  const overlayPairs: [THREE.Mesh, THREE.Mesh][] = [];
+  const instancedPairs: [THREE.InstancedMesh, THREE.InstancedMesh][] = [];
   for (const src of sources) {
     let overlay: THREE.Mesh;
-    if ((src as THREE.SkinnedMesh).isSkinnedMesh && (src as THREE.SkinnedMesh).skeleton) {
+    if ((src as THREE.InstancedMesh).isInstancedMesh) {
+      const instSrc = src as THREE.InstancedMesh;
+      const instOverlay = new THREE.InstancedMesh(instSrc.geometry, material, 0);
+      instOverlay.instanceMatrix = instSrc.instanceMatrix;
+      if (instSrc.instanceColor) instOverlay.instanceColor = instSrc.instanceColor;
+      instOverlay.count = instSrc.count;
+      instancedPairs.push([instOverlay, instSrc]);
+      overlay = instOverlay;
+    } else if ((src as THREE.SkinnedMesh).isSkinnedMesh && (src as THREE.SkinnedMesh).skeleton) {
       const skinnedSrc = src as THREE.SkinnedMesh;
       const skinnedOverlay = new THREE.SkinnedMesh(skinnedSrc.geometry, material);
       skinnedOverlay.bindMode = skinnedSrc.bindMode;
@@ -284,7 +329,10 @@ export function createOutlineHighlight(
     } else {
       overlay = new THREE.Mesh(src.geometry, material);
     }
-    if (src.morphTargetInfluences) overlay.morphTargetInfluences = src.morphTargetInfluences;
+    if (src.morphTargetInfluences) {
+      overlay.morphTargetInfluences = src.morphTargetInfluences;
+      overlay.morphTargetDictionary = src.morphTargetDictionary;
+    }
     overlay.userData.__outlineHighlightOverlay = true;
     overlay.castShadow = false;
     overlay.receiveShadow = false;
@@ -292,6 +340,7 @@ export function createOutlineHighlight(
     overlay.visible = false;
     src.add(overlay);
     overlays.push(overlay);
+    overlayPairs.push([overlay, src]);
   }
 
   let disposed = false;
@@ -311,7 +360,22 @@ export function createOutlineHighlight(
         ? Math.max(0, intensityOverride)
         : intensity;
     const show = !disposed && w > 0;
-    for (const overlay of overlays) overlay.visible = show;
+    for (const [instOverlay, instSrc] of instancedPairs) {
+      instOverlay.count = instSrc.count;
+      instOverlay.instanceMatrix = instSrc.instanceMatrix;
+      if (instSrc.instanceColor) instOverlay.instanceColor = instSrc.instanceColor;
+      instOverlay.boundingSphere = instSrc.boundingSphere;
+    }
+    for (const [overlay, src] of overlayPairs) {
+      if (overlay.geometry !== src.geometry) overlay.geometry = src.geometry;
+      if (overlay.morphTargetInfluences !== src.morphTargetInfluences) {
+        overlay.morphTargetInfluences = src.morphTargetInfluences;
+      }
+      if (overlay.morphTargetDictionary !== src.morphTargetDictionary) {
+        overlay.morphTargetDictionary = src.morphTargetDictionary;
+      }
+      overlay.visible = show;
+    }
   };
 
   const apply = (t: number, spans: readonly HighlightSpan[]) => {
@@ -337,6 +401,8 @@ export function createOutlineHighlight(
     disposed = true;
     for (const overlay of overlays) overlay.removeFromParent();
     overlays.length = 0;
+    overlayPairs.length = 0;
+    instancedPairs.length = 0;
     material.dispose();
   };
 

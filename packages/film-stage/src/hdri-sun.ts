@@ -19,7 +19,12 @@ export interface HdriSun {
 
 const SUN_RADIUS_DEG = 10;
 
-export function splitSun({ data, width, height }: Equirect) {
+export interface SplitSunOptions {
+  inPlace?: boolean;
+  stripSun?: "auto" | "key" | "sky";
+}
+
+export function splitSun({ data, width, height }: Equirect, opts?: SplitSunOptions) {
   const channels = data.length / (width * height);
   const pixelSolidAngle = ((2 * Math.PI) / width) * (Math.PI / height);
   const elevationOf = (row: number) => (0.5 - (row + 0.5) / height) * Math.PI;
@@ -51,7 +56,6 @@ export function splitSun({ data, width, height }: Equirect) {
     else cap = Math.max(cap, lum[i]!);
   }
 
-  const sky = data.slice();
   const taken = new THREE.Vector3();
   const rgb = [0, 0, 0];
   let total = 0;
@@ -69,7 +73,6 @@ export function splitSun({ data, width, height }: Equirect) {
     for (let c = 0; c < 3; c++) {
       const v = data[i * channels + c]!;
       rgb[c] += v * (1 - keep) * dOmega;
-      sky[i * channels + c] = v * keep;
     }
     const flux = (lum[i]! - cap) * dOmega;
     sunFlux += flux;
@@ -80,11 +83,25 @@ export function splitSun({ data, width, height }: Equirect) {
   const direction = sunFlux ? taken.normalize() : peak;
   const strongest = Math.max(...rgb);
   const share = total ? sunFlux / total : 0;
+  const hard = share > 0.1;
+  const stripMode = opts?.stripSun ?? "key";
+  const shouldStrip = stripMode === "key" || (stripMode === "auto" && hard);
+  const sky = opts?.inPlace ? data : data.slice();
+  if (shouldStrip) {
+    for (let i = 0; i < lum.length; i++) {
+      if (!inSun[i] || !(lum[i]! > cap)) continue;
+      const keep = cap / lum[i]!;
+      const at = i * channels;
+      sky[at] = data[at]! * keep;
+      sky[at + 1] = data[at + 1]! * keep;
+      sky[at + 2] = data[at + 2]! * keep;
+    }
+  }
   const sun: HdriSun = {
     azimuth: THREE.MathUtils.radToDeg(Math.atan2(direction.x, direction.z)),
     elevation: THREE.MathUtils.radToDeg(Math.asin(direction.y)),
     share,
-    hard: share > 0.1,
+    hard,
     intensity: sunFlux,
     color: strongest
       ? `#${new THREE.Color().setRGB(rgb[0]! / strongest, rgb[1]! / strongest, rgb[2]! / strongest, THREE.LinearSRGBColorSpace).getHexString()}`
@@ -94,7 +111,8 @@ export function splitSun({ data, width, height }: Equirect) {
   return { sun, sky };
 }
 
-export const hdriSun = (image: Equirect) => splitSun(image).sun;
+export const hdriSun = (image: Equirect) =>
+  splitSun(image, { inPlace: true, stripSun: "sky" }).sun;
 
 export const unclippedHdr = () => new HDRLoader().setDataType(THREE.FloatType);
 

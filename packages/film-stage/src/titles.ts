@@ -803,9 +803,9 @@ export const preloadTitleFonts = (itemsOrDoc, fonts?) => {
   }
   const list = [...weights];
   return Promise.all(
-    fontsFor(itemsOrDoc, fonts).flatMap((f) =>
-      list.map((w) => document.fonts.load(`${w} 40px ${f.css}`, "AÀaà0")),
-    ),
+    fontsFor(itemsOrDoc, fonts)
+      .filter((f) => !f.system)
+      .flatMap((f) => list.map((w) => document.fonts.load(`${w} 40px ${f.css}`, "AÀaà0"))),
   ).catch(() => {});
 };
 

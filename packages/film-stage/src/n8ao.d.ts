@@ -34,6 +34,7 @@ declare module "n8ao" {
     depthAwareUpsampling: boolean;
     colorMultiply: boolean;
     transparencyAware: boolean;
+    autoDetectTransparency: boolean;
     accumulate: boolean;
     neuralDenoise: boolean;
   }
@@ -49,7 +50,9 @@ declare module "n8ao" {
     writeTargetInternal: THREE.WebGLRenderTarget;
     readTargetInternal: THREE.WebGLRenderTarget;
     accumulationRenderTarget: THREE.WebGLRenderTarget;
+    depthDownsampleTarget?: THREE.WebGLRenderTarget | null;
     bluenoise: THREE.DataTexture;
+    configureHalfResTargets(): void;
     setQualityMode(mode: N8AOQualityMode): void;
     setDisplayMode(mode: N8AODisplayMode): void;
     enableDebugMode(): void;
