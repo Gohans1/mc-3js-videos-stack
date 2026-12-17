@@ -174,9 +174,12 @@ test("notes CLI supports --grep and --state claimed, and note CLI supports multi
     },
   ]);
 
-  const listHint = runCli(NOTE_CLI, dir, ["list"]);
-  assert.equal(listHint.status, 2);
-  assert.match(listHint.stderr, /Use "bun run notes" to list notes/);
+  const listAlias = runCli(NOTE_CLI, dir, ["list", "--json"]);
+  assert.equal(listAlias.status, 0, listAlias.stderr);
+  assert.deepEqual(
+    JSON.parse(listAlias.stdout).notes.map((n) => n.id),
+    ["alpha1", "beta2", "gamma3"],
+  );
 
   const grepHit = runCli(NOTES_CLI, dir, ["--grep", "GLARE", "--json"]);
   assert.equal(grepHit.status, 0, grepHit.stderr);

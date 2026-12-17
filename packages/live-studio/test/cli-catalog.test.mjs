@@ -298,7 +298,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
       ...pList(
         "scripts/media/",
-        "ocr qc native install sdk audio_sdk timeline tracking camera camera_solve shot_look library llama",
+        "ocr qc native install sdk audio_sdk timeline tracking camera camera_solve shot_look library llama fs_utils",
       ),
       ...pList("scripts/sound/", "beats match_ref ir process spatial"),
       ...pList("scripts/real-cast/", "build rocketbox"),
