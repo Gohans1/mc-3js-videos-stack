@@ -42,9 +42,8 @@ export const frozenDissolves = (shots, keys, { aspect, heard }) => {
     const first = Math.max(0, track.findLastIndex((k) => k.cut && k.t <= from));
     const next = track.findIndex((k) => k.cut && k.t > end);
     const segment = track.slice(first, next < 0 ? undefined : next);
-    // where an actor-anchored point is in the world is only known with the scene built
-    const anchored = segment.some((k) => !Array.isArray(k.p) || !Array.isArray(k.l));
-    if (anchored) return [];
+    const needsBuiltScene = segment.some((k) => !Array.isArray(k.p) || !Array.isArray(k.l));
+    if (needsBuiltScene) return [];
     const rig = shots[i - 1].camera;
     const sample = (t) => cameraAt(t, track, { aspect, ...cameraTrackOptions(rig) });
     const poseAt = (t) => {
