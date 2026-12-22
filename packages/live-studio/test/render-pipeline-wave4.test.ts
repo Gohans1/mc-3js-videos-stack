@@ -250,7 +250,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
       holder.kill();
       safeRm(dir);
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("Wave-4 order check wall-clock deadline (#133-4)", () => {

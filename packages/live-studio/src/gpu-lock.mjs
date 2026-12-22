@@ -659,7 +659,7 @@ export async function acquireGpuRenderLock({
                     : "";
                 const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
                 throw new Error(
-                  `timed out waiting for GPU free VRAM after ${formatWait(now() - vramSince)}, nothing was rendered (${freeMb} MB free < ${minVram} MB required${holderNote}); close what holds the memory or run again later. ${BYPASS_ONLY_WHEN_IDLE}`,
+                  `timed out waiting for GPU free VRAM after ${formatWait(now() - vramSince)} (${freeMb} MB free < ${minVram} MB required${holderNote}); close what holds the memory or run again later. ${BYPASS_ONLY_WHEN_IDLE}`,
                 );
               }
               await sleep(Math.min(pollMs, vramRemaining));
@@ -700,7 +700,7 @@ export async function acquireGpuRenderLock({
         const holderPid = latest.info?.pid ?? "?";
         const holderFilm = latest.info?.film || "unknown";
         throw new Error(
-          `timed out waiting for GPU render lock after ${formatWait(timeoutMs)} in the queue, nothing was rendered (held by pid ${holderPid} film ${holderFilm}); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. ${BYPASS_ONLY_WHEN_IDLE}`,
+          `timed out waiting for GPU render lock after ${formatWait(timeoutMs)} in the queue (held by pid ${holderPid} film ${holderFilm}); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. ${BYPASS_ONLY_WHEN_IDLE}`,
         );
       }
       await sleep(Math.min(pollMs, remaining));

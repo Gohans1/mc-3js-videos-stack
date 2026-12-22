@@ -47,7 +47,8 @@ test("render status lists whose turn is whose, and cancel only ends this session
   const status = render("status").stdout;
   assert.match(status, new RegExp(`held by pid ${theirs.pid} .*another session`));
   assert.match(status, new RegExp(`1\\. pid ${mine.pid} .*yours`));
-  assert.match(status, new RegExp(`next: bun run render cancel ${mine.pid}`));
+  assert.match(status, new RegExp(`only to drop a render you no longer need: bun run render cancel ${mine.pid}`));
+  assert.doesNotMatch(status, /next:/);
 
   const refused = render("cancel", String(theirs.pid));
   assert.equal(refused.status, 2, refused.stderr);
@@ -59,7 +60,7 @@ test("render status lists whose turn is whose, and cancel only ends this session
   assert.doesNotMatch(render("status").stdout, new RegExp(`pid ${mine.pid}`));
 });
 
-test("a render that queued says which film files changed after its code was built", { timeout: 120_000 }, async (t) => {
+const renderAfterQueueing = async (t, whileQueued) => {
   const dir = mkdtempSync(join(tmpdir(), "render-queued-code-"));
   const lockPath = join(dir, "gpu.lock");
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
@@ -70,7 +71,10 @@ test("a render that queued says which film files changed after its code was buil
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 5 }));
   writeFileSync(lockPath, JSON.stringify({ pid: process.pid, film: "holder", what: "final", startedAt: Date.now(), token: "held" }));
 
-  const render = spawn("bun", [RENDER_CLI, "stills", "--at", "1"], { cwd: dir, env: { ...process.env, LIVE_GPU_LOCK: lockPath } });
+  const render = spawn("bun", [RENDER_CLI, "stills", "--at", "1"], {
+    cwd: dir,
+    env: { ...process.env, LIVE_GPU_LOCK: lockPath, CLAUDE_CODE_SESSION_ID: "" },
+  });
   t.after(() => render.kill("SIGKILL"));
   let output = "";
   const ended = new Promise((done) => render.on("close", done));
@@ -82,10 +86,25 @@ test("a render that queued says which film files changed after its code was buil
       });
   });
   await Promise.race([queued, ended]);
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
+  whileQueued(dir);
   unlinkSync(lockPath);
   await ended;
+  return output;
+};
+
+test("a render that queued says which film files changed after its code was built", { timeout: 120_000 }, async (t) => {
+  const output = await renderAfterQueueing(t, (dir) => writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 })));
 
   assert.match(output, /drawing the code as of \d\d:\d\d/);
   assert.match(output, /changed since[^\n]*src\/edit\.json/);
+  assert.match(output, /next: [^\n]*stop this task/);
+});
+
+test("a queued render still draws when the film's files cannot be listed at its turn", { timeout: 120_000 }, async (t) => {
+  const output = await renderAfterQueueing(t, (dir) => {
+    rmSync(join(dir, "src"), { recursive: true, force: true });
+    writeFileSync(join(dir, "src"), "");
+  });
+
+  assert.match(output, /Chrome exited/);
 });

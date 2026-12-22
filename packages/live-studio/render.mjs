@@ -889,7 +889,7 @@ if (what === "status") {
       log(`  ${index + 1}. pid ${job.pid} (${job.film ?? "?"} ${job.what ?? "?"})${jobDetail(job)}`);
     const mine = jobs.filter((job) => job.owner === "this session").map((job) => job.pid);
     if (mine.length)
-      log(`next: bun run render cancel ${mine[0]} stops a render of yours${mine.length > 1 ? ` (yours: ${mine.join(", ")})` : ""}`);
+      log(`only to drop a render you no longer need: bun run render cancel ${mine[0]}${mine.length > 1 ? ` (yours: ${mine.join(", ")})` : ""}`);
     log(
       `chunks: draft ${draftChunks.chunks} (${draftChunks.stamped} stamped), final ${finalChunks.chunks} (${finalChunks.stamped} stamped)`,
     );
@@ -2505,14 +2505,19 @@ const acquireLockOrExit = async ({ queuedAt }) => {
       log,
     });
     waitedMs += lock.waitedMs;
-    const changed = changedSources(builtFrom.files, filmSources()).map((file) =>
-      relative(PROJECT, file).replaceAll("\\", "/"),
-    );
+    let changed = [];
+    try {
+      changed = changedSources(builtFrom.files, filmSources()).map((file) =>
+        relative(PROJECT, file).replaceAll("\\", "/"),
+      );
+    } catch (err) {
+      log(`WARN what changed while queued is unknown: ${err.message}`);
+    }
     if (lock.waitedMs > 2000 || changed.length) {
       log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now, drawing the code as of ${builtFrom.at}`);
       if (changed.length)
         log(
-          `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, bun run render cancel ${process.pid}, then the same command again (it queues from the back)`,
+          `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, ${process.env.CLAUDE_CODE_SESSION_ID ? `bun run render cancel ${process.pid}` : "stop this task"}, then the same command again (it queues from the back)`,
         );
     }
     return lock;
