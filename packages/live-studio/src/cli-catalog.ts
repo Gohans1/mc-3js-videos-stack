@@ -8100,7 +8100,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "prune",
         label: "prune",
         summary:
-          "Delete what unused lists and its SOURCES.json rows; while the code builds asset paths at run time it deletes nothing without --force.",
+          "Delete what unused lists and its SOURCES.json rows; while the code builds asset paths at run time or has an import that does not resolve it deletes nothing without --force.",
         inheritFlags: true,
         flags: [
           {
@@ -8113,7 +8113,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           {
             key: "--force",
             flag: "--force",
-            label: "Delete although the code builds asset paths at run time",
+            label: "Delete although the list may be incomplete (run-time paths, unresolved imports)",
             type: "boolean",
           },
         ],

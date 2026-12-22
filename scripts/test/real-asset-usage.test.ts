@@ -167,6 +167,45 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(asked.why).toContain("models/tank.glb");
   });
 
+  it("keeps a possible source of a model that only a built path loads and that has no source row", () => {
+    const film = makeFilm(
+      { "src/world.ts": "export const wear = (k: string) => loadModel(`cast/wear/${k}.glb`);" },
+      ["models/coat.glb"],
+    );
+    mkdirSync(join(film, "assets/public/cast/wear"), { recursive: true });
+    writeModel(film, "cast/wear/red.glb");
+    expect(unusedIn(film)).toEqual([]);
+    expect(short(collectUsedCredits(film, { used: true }).maybe)).toEqual(["models/coat.glb"]);
+  });
+
+  it("warns about an import it cannot follow, and only about those", () => {
+    const film = makeFilm(
+      {
+        "src/world.ts": `import * as THREE from "three";
+          import { readFileSync } from "node:fs";
+          import { buildLivingRoomHome } from "film-props/sets/living-room-home";
+          import { compileTiming } from "live-studio/src/timing.mjs";
+          import "film-nowhere/set";`,
+        "lab/old.ts": `import "./gone";`,
+      },
+      [],
+    );
+    const [warning, ...more] = findUnusedFilmAssets(film).warnings;
+    expect(more).toEqual([]);
+    expect(warning).toContain('src/world.ts "film-nowhere/set"');
+    expect(warning).toContain('lab/old.ts "./gone"');
+    expect(warning).not.toContain("three");
+    expect(warning).not.toContain("live-studio");
+  });
+
+  it("warns that a path joined with + for the film's own loader is built at run time", () => {
+    const film = makeFilm(
+      { "src/world.ts": `export const truck = (k: string) => park("vehicles/truck_" + k + ".glb");` },
+      [],
+    );
+    expect(findUnusedFilmAssets(film).warnings.join()).toContain("at run time");
+  });
+
   it("does not take a loaded clip without a source row for a model built from another", () => {
     const film = makeFilm({ "src/world.ts": `motionLibrary("motion/Walk.fbx");` }, ["models/dog.glb"]);
     mkdirSync(join(film, "assets/public/motion"), { recursive: true });

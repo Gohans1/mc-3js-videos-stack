@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 
-const PACKAGES = resolve(import.meta.dir, "../../packages");
+const REPO = resolve(import.meta.dir, "../..");
+const PACKAGES = join(REPO, "packages");
 const CODE = /\.(tsx?|jsx?|mjs|json|py)$/;
 const LOADERS: Record<string, "ts" | "tsx" | "js" | "jsx"> = {
   ".ts": "ts",
@@ -27,32 +28,52 @@ const scan = (file: string, loader: "ts" | "tsx" | "js" | "jsx") => {
   }
 };
 
-const importsOf = (file: string): string[] => {
+const resolved = (path: string, from: string): string | undefined => {
+  try {
+    return Bun.resolveSync(path, from);
+  } catch {
+    return undefined;
+  }
+};
+
+const importsOf = (file: string): { found: string[]; lost: string[] } => {
+  const found: string[] = [];
+  const lost: string[] = [];
   const loader = LOADERS[extname(file)];
-  if (!loader) return [];
-  return scan(file, loader).flatMap(({ path }) => {
+  for (const { path } of loader ? scan(file, loader) : []) {
     const pkg = join(PACKAGES, path.split("/")[0]!);
-    const from = path.startsWith(".") ? dirname(file) : existsSync(pkg) ? pkg : null;
-    if (!from) return [];
-    try {
-      return [Bun.resolveSync(path, from)];
-    } catch {
-      return [];
-    }
-  });
+    const relativePath = path.startsWith(".");
+    const ours = relativePath || existsSync(pkg);
+    const froms = relativePath ? [dirname(file)] : [dirname(file), REPO, ...(ours ? [pkg] : [])];
+    const at = froms.map((from) => resolved(path.split("?")[0]!, from)).find(Boolean);
+    if (!at) lost.push(path);
+    else if (ours) found.push(at);
+  }
+  return { found, lost };
 };
 
 const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8")).join("\n");
 
-const filmCode = (film: string): { own: string; imported: string } => {
+const filmCode = (film: string) => {
   const own = ["src", "lab", "tools"].flatMap((dir) => codeFiles(join(film, dir)));
   const files = new Set(own);
-  for (const file of files) for (const next of importsOf(file)) files.add(next);
-  return { own: read(own), imported: read([...files].slice(own.length).filter((f) => CODE.test(f))) };
+  const lost: string[] = [];
+  for (const file of files) {
+    const imports = importsOf(file);
+    for (const next of imports.found) files.add(next);
+    const inFilm = relative(film, file);
+    const at = (inFilm.startsWith("..") ? relative(REPO, file) : inFilm).replaceAll("\\", "/");
+    lost.push(...imports.lost.map((path) => `${at} "${path}"`));
+  }
+  return {
+    own: read(own),
+    imported: read([...files].slice(own.length).filter((f) => CODE.test(f))),
+    lost,
+  };
 };
 
 const buildsAssetPaths = (code: string): boolean =>
-  /(?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*(?:`[^`]*\$\{|[^,)\n]*\+)|`(?:cast|demo|hdri|models|motion|textures|vfx)\/[^`\n]*\$\{|\$\{[^`\n]*\.(?:glb|gltf|fbx|hdr|exr|ktx2)/.test(
+  /(?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*(?:`[^`]*\$\{|[^,)\n]*\+)|`(?:cast|demo|hdri|models|motion|textures|vfx)\/[^`\n]*\$\{|\$\{[^`\n]*\.(?:glb|gltf|fbx|hdr|exr|ktx2)|\+\s*["'`][^"'`\n]*\.(?:glb|gltf|fbx|hdr|exr|ktx2)["'`]/.test(
     code,
   );
 
@@ -166,28 +187,37 @@ const unsourcedModels = (
 };
 
 export const filmUse = (film: string, sourced: string[]) => {
-  const { own, imported } = filmCode(film);
+  const { own, imported, lost } = filmCode(film);
   const choices = ["choices.json", "sound_choices.json"]
     .map((f) => join(film, f))
     .filter(existsSync);
   const code = `${own}\n${imported}\n${read(choices)}`;
   const { loads, builtBy } = assetUse(own, code);
   const assets = join(film, "assets/public");
-  const unrowed = unsourcedModels(assets, sourced, loads);
+  const unrowed = unsourcedModels(assets, sourced, (f) => loads(f) || builtBy(f) !== undefined);
+  const warnings = buildsAssetPaths(own)
+    ? ["the film's code builds some asset paths at run time, so a file it does not name may be in use"]
+    : [];
+  if (lost.length) {
+    const more = lost.length > 5 ? ` and ${lost.length - 5} more` : "";
+    warnings.push(
+      `imports that do not resolve, so what they load is not counted: ${lost.slice(0, 5).join(", ")}${more}`,
+    );
+  }
   const [model, ...others] = unrowed
     .filter(hasMesh)
     .map((f) => relative(assets, f).replaceAll("\\", "/"));
   return {
     code,
     loads,
-    builds: buildsAssetPaths(own),
+    warnings,
     unrowed: unrowed.map((f) => relative(assets, f).replaceAll("\\", "/")),
     doubt: (absPath: string, credited: boolean): string | undefined => {
       const by = builtBy(absPath);
       if (by) return `${by} is built at run time`;
       if (!model || !credited) return undefined;
       const more = others.length ? ` and ${others.length} more` : "";
-      return `possible source of ${model}${more}, loaded without a SOURCES.json row`;
+      return `possible source of ${model}${more} (no SOURCES.json row)`;
     },
   };
 };

@@ -293,7 +293,8 @@ unused              List assets/public entries no string in the film names: its 
                     \${x} path whose file name starts with its own text (cast/runner_\${x}.glb), and every
                     file under a worlds/<place>/ folder that code declares.
 prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
-                    builds asset paths at run time it deletes nothing without --force (exit 2). Listed apart as
+                    builds asset paths at run time or has an import that does not resolve, it deletes nothing
+                    without --force (exit 2). Listed apart as
                     "cannot tell" and never deleted: a file such a path reaches, and, while a loaded model has no
                     SOURCES.json row, a CC BY file nothing names (it may be that model's source).
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
@@ -2048,9 +2049,7 @@ export function collectUsedCredits(
         assetEntries.map((r) => join(film, r.file)),
       )
     : undefined;
-  const warnings = use?.builds
-    ? ["the film's code builds some asset paths at run time; check those loads by hand"]
-    : [];
+  const warnings = [...(use?.warnings ?? [])];
   const missing = use?.unrowed ?? [];
   if (missing.length)
     warnings.push(
@@ -2100,9 +2099,6 @@ export function findUnusedFilmAssets(film: string): {
     film,
     liveLedgerEntries(film, join(film, "assets/public"), "assets").map((r) => join(film, r.file)),
   );
-  const warnings = use.builds
-    ? ["the film's code builds some asset paths at run time, so a listed file may be in use"]
-    : [];
   const usedAudioNames = collectUsedAudioNames(film);
   const unused: UnusedFilmAsset[] = [];
   const unsure: (UnusedFilmAsset & { why: string })[] = [];
@@ -2138,7 +2134,7 @@ export function findUnusedFilmAssets(film: string): {
       }
     }
   }
-  return { unused, unsure, warnings };
+  return { unused, unsure, warnings: use.warnings };
 }
 
 function findExistingFilmAsset(
