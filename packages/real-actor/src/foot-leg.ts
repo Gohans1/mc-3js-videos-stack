@@ -113,7 +113,7 @@ export function legCorrector(leg: LegBones) {
     bone.quaternion.copy(parentQ.invert().multiply(world)).normalize();
     bone.updateWorldMatrix(false, true);
   };
-  return (toe: THREE.Vector3, turn: THREE.Quaternion) => {
+  return (toe: THREE.Vector3, turn: THREE.Quaternion, left: THREE.Vector3) => {
     at.hip.setFromMatrixPosition(leg.upper.matrixWorld);
     at.knee.setFromMatrixPosition(leg.lower.matrixWorld);
     at.ankle.setFromMatrixPosition(leg.foot.matrixWorld);
@@ -137,7 +137,7 @@ export function legCorrector(leg: LegBones) {
 
     thigh.subVectors(at.knee, at.hip).divideScalar(a);
     shin.subVectors(at.ankle, at.knee).divideScalar(b);
-    side.subVectors(at.toe, at.ankle).cross(thigh).normalize();
+    side.copy(left).addScaledVector(thigh, -left.dot(thigh)).normalize();
     axis.crossVectors(thigh, shin);
     let now = thigh.angleTo(shin);
     if (now < HYPEREXTENDED && axis.dot(side) < 0) {

@@ -127,10 +127,12 @@ export function createFootPlant(source: FootPlantSource) {
     const toes: [THREE.Vector3[], THREE.Vector3[]] = [[], []];
     const out = legPoints();
     const root = new THREE.Vector3();
+    let upright = true;
     for (let k = 0; k <= n; k++) {
       const time = Math.min((k / n) * act.duration, act.duration - 1e-4);
       const yaw = source.carried(name, time, root);
       sample(poseOf(name, time), root, yaw, out);
+      upright &&= standing(out, root.y);
       toes[0].push(out[0].toe.clone());
       toes[1].push(out[1].toe.clone());
     }
@@ -166,7 +168,7 @@ export function createFootPlant(source: FootPlantSource) {
         return track.every((p) => Math.hypot(p.x - cx, p.z - cz) < STAYS * scale);
       });
     return {
-      plants: (travels: boolean) => (travels ? gait : stays),
+      plants: (travels: boolean) => upright && (travels ? gait : stays),
       floor,
       still: (side: number, time: number) => {
         const track = still[side]!;
@@ -202,7 +204,7 @@ export function createFootPlant(source: FootPlantSource) {
     const u = THREE.MathUtils.clamp((x * ax + z * az) / Math.max(ax * ax + az * az, 1e-8), 0, 1);
     return (
       Math.hypot(x - ax * u, z - az * u) < 0.35 * reach &&
-      Math.min(l.hip.y, r.hip.y) - ground > 0.35 * reach &&
+      Math.min(l.hip.y, r.hip.y) - ground > 0.65 * reach &&
       Math.min(l.knee.y, r.knee.y) - ground > 0.22 * reach
     );
   };
@@ -274,6 +276,8 @@ export function createFootPlant(source: FootPlantSource) {
 
   const correct = [legCorrector(legs[0]), legCorrector(legs[1])];
   const toe = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const rightHip = new THREE.Vector3();
   const up = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   const toParent = new THREE.Matrix4();
@@ -292,6 +296,10 @@ export function createFootPlant(source: FootPlantSource) {
       const f = x - i;
       const parent = person.parent?.matrixWorld ?? identity;
       toParent.copy(parent).invert();
+      left
+        .setFromMatrixPosition(legs[0].upper.matrixWorld)
+        .sub(rightHip.setFromMatrixPosition(legs[1].upper.matrixWorld))
+        .normalize();
       for (let side = 0; side < 2; side++) {
         const b = plan(i + 1, side, after);
         const a = plan(i, side, before);
@@ -304,7 +312,7 @@ export function createFootPlant(source: FootPlantSource) {
         toe.setFromMatrixPosition(legs[side]!.toe.matrixWorld).applyMatrix4(toParent);
         toe.set(toe.x + dx, toe.y + dy, toe.z + dz);
         turn.setFromAxisAngle(up.set(0, 1, 0).transformDirection(parent), yaw);
-        correct[side]!(toe.applyMatrix4(parent), turn);
+        correct[side]!(toe.applyMatrix4(parent), turn, left);
       }
     },
   };

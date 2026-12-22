@@ -139,6 +139,7 @@ interface Drawn {
   legs: number[];
   across: number;
   knees: number[];
+  headings: number[];
 }
 
 const rate = 60;
@@ -169,6 +170,10 @@ const play = (
         const knee = where(knees![k]!).sub(where(hip));
         return knee.addScaledVector(along, -knee.dot(along) / along.lengthSq()).dot(front);
       }),
+      headings: ankles!.map((ankle, k) => {
+        const along = toes[k]!.clone().sub(where(ankle));
+        return Math.atan2(along.x, along.z);
+      }),
       toes,
       joints: [...toes, ...knees!.map(where)],
       legs: hips!.map((hip, k) => where(hip).distanceTo(where(ankles![k]!))),
@@ -184,6 +189,16 @@ const both = (cues: Cue[], seconds: number, options: PerformOptions = {}, scale 
 
 const apart = (a: Drawn[], b: Drawn[]) =>
   Math.max(...a.flatMap((frame, i) => frame.joints.map((p, k) => p.distanceTo(b[i]!.joints[k]!))));
+
+const headingLag = (planted: Drawn[], clip: Drawn[]) =>
+  Math.max(
+    ...planted.flatMap((frame, i) =>
+      frame.headings.map((heading, k) => {
+        const off = heading - clip[i]!.headings[k]!;
+        return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+      }),
+    ),
+  );
 
 const floorOf = (frames: Drawn[]) => Math.min(...frames[0]!.toes.map((toe) => toe.y));
 
@@ -283,13 +298,30 @@ describe("perform keeps standing feet on their spots", () => {
       expect(Math.min(...frame.toes.map((toe) => toe.y))).toBeLessThan(floor + 0.025);
   });
 
-  test.each([1, 1.25])("a quick turn on the spot never crosses the feet at scale %d", (scale) => {
+  test.each([1, 1.25])("a quick turn on the spot takes the feet round with it at scale %d", (scale) => {
     for (const act of ["narrow", "wide"]) {
       const cues = [stand(0, act, 0, { yaw: 0 }), stand(0.5, act, 0, { yaw: 3 })];
       const { planted, clip } = both(cues, 2, {}, scale);
       expect(Math.min(...planted.map((frame) => frame.across))).toBeGreaterThan(0.08 * scale);
       expect(apart([planted.at(-1)!], [clip.at(-1)!])).toBeLessThan(0.07 * scale);
+      expect(headingLag(planted, clip)).toBeLessThan(0.75);
     }
+  });
+
+  test.each([
+    ["stroll", -45, 1.7],
+    ["walk", 90, 1.95],
+    ["walk", 180, 1.95],
+  ])("a %s round a %i degree corner keeps the feet apart and facing along", (act, degrees, at) => {
+    const turn = THREE.MathUtils.degToRad(degrees);
+    const cues = [
+      stand(0, act),
+      stand(at, act, at),
+      { t: 4, at: [2 * Math.sin(turn), at + 2 * Math.cos(turn)], act } as Cue,
+    ];
+    const { planted, clip } = both(cues, 4);
+    expect(Math.min(...planted.map((frame) => frame.across))).toBeGreaterThan(0.15);
+    expect(headingLag(planted, clip)).toBeLessThan(0.75);
   });
 
   test("a leg the clip locks straight still bends its knee forward", () => {

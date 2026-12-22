@@ -41,6 +41,7 @@ const MOVE_PER_FRAME = 0.04;
 const TURN_PER_FRAME = 0.08;
 const RISE_PER_FRAME = 0.015;
 const MAX_LAG = 0.7;
+const OWN_SIDE = 0.075;
 const STORED = 4;
 
 interface Pin {
@@ -147,7 +148,7 @@ export function footPlan(
     const z = pin.z - before.feet[side]!.toe.z;
     const yaw = turnBetween(before.facing, pin.yaw);
     const settling = framesToSettle(i, side);
-    const stepping = !read(i).travels && !read(i + settling).travels && read(i + settling).ok;
+    const stepping = !read(i).travels && !read(i + settling).travels;
     const behind = Math.hypot(x, z);
     const turned = Math.ceil((1.5 * Math.abs(yaw)) / TURN_PER_FRAME);
     let away: number;
@@ -179,7 +180,6 @@ export function footPlan(
     const settled = read(i + framesToSettle(i, side));
     return (
       !settled.travels &&
-      settled.ok &&
       read(i + SOON).feet[side]!.lift < TOUCH * scale &&
       speedAt(i, side, SOON) > LAND_SPEED * scale
     );
@@ -207,7 +207,9 @@ export function footPlan(
   const turnWithBody = (frame: Frame, held: Pin) => {
     const over = turnBetween(frame.facing, held.yaw);
     const excess = over - THREE.MathUtils.clamp(over, -MAX_LAG, MAX_LAG);
-    if (!excess || frame.travels) return;
+    if (!excess) return;
+    held.yaw -= excess;
+    if (frame.travels) return;
     const [left, right] = frame.feet;
     const cx = (left.hip.x + right.hip.x) / 2;
     const cz = (left.hip.z + right.hip.z) / 2;
@@ -215,7 +217,19 @@ export function footPlan(
     const z = held.z - cz;
     held.x = cx + x * Math.cos(excess) - z * Math.sin(excess);
     held.z = cz + x * Math.sin(excess) + z * Math.cos(excess);
-    held.yaw -= excess;
+  };
+
+  const ownSidePush = ({ feet: [l, r] }: Frame, side: number, dx: number, dz: number) => {
+    const sign = side ? -1 : 1;
+    let ax = l.hip.x - r.hip.x;
+    let az = l.hip.z - r.hip.z;
+    const length = Math.hypot(ax, az) || 1;
+    ax = (sign * ax) / length;
+    az = (sign * az) / length;
+    const { toe } = side ? r : l;
+    const clip = (toe.x - (l.hip.x + r.hip.x) / 2) * ax + (toe.z - (l.hip.z + r.hip.z) / 2) * az;
+    const push = Math.max(0, Math.min(clip, OWN_SIDE * scale) - (clip + dx * ax + dz * az));
+    return { x: push * ax, z: push * az };
   };
 
   const step = (i: number, side: number) => {
@@ -272,6 +286,13 @@ export function footPlan(
       dx = foot.pin.x - toe.x;
       dz = foot.pin.z - toe.z;
       yaw = turnBetween(frame.facing, foot.pin.yaw);
+    }
+    const push = ownSidePush(frame, side, dx, dz);
+    dx += push.x;
+    dz += push.z;
+    if (foot.pin) {
+      foot.pin.x += push.x;
+      foot.pin.z += push.z;
     }
 
     const ground =
