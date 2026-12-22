@@ -261,8 +261,13 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
 
   fs.mkdirSync(path.join(dir, "sound"), { recursive: true });
   fs.writeFileSync(path.join(dir, "sound/sfx_list.json"), JSON.stringify({ meow: { id: 1, for: "cat" } }));
+  fs.writeFileSync(last[0], "not an mp3");
+  const broken = await sfx([], [tools]);
+  assert.equal(broken.status, 1, broken.stdout);
+  assert.equal(fs.existsSync(last[0]), false);
+  assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
   const pinned = await sfx([], [tools]);
   assert.equal(pinned.status, 0, pinned.stderr);
   assert.ok(readWavInfo(path.join(dir, "sound/sfx/meow.wav")).frames > 1000);
-  assert.equal(served["/previews/1_7-hq.mp3"], 1);
+  assert.equal(served["/previews/1_7-hq.mp3"], 2);
 });

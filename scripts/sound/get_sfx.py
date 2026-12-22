@@ -382,6 +382,14 @@ def _saved(path):
     return path.is_file() and path.stat().st_size > 0
 
 
+def _forget(*paths):
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def save_preview(listed):
     """Path of one hit's saved preview, or None when it cannot be had."""
     if not listed:
@@ -484,14 +492,16 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
                 raise CliError(f"{name}: ffmpeg timed out decoding sound {sid}") from exc
             if proc.returncode != 0:
                 detail = (proc.stderr or "").strip().splitlines()
-                raise CliError(f"{name}: ffmpeg failed ({detail[-1] if detail else f'exit {proc.returncode}'})")
+                _forget(raw, _preview_path(mp3))
+                raise CliError(f"{name}: ffmpeg failed ({detail[-1] if detail else f'exit {proc.returncode}'}); dropped the cached mp3, run again to fetch it")
             frames = _wav_frames(tmp_wav)
             if frames > 0:
                 if idx == 1:
                     print(f"note: {name} stayed below -45dB; kept without silenceremove", file=sys.stderr)
                 break
         if frames <= 0:
-            raise CliError(f"{name}: decoded 0 audio frames for sound {sid}")
+            _forget(raw, _preview_path(mp3))
+            raise CliError(f"{name}: decoded 0 audio frames for sound {sid}; dropped the cached mp3, run again to fetch it")
         try:
             _replace_with_retry(tmp_wav, dest_wav)
         except OSError as exc:
