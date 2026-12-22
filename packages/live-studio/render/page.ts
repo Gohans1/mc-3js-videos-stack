@@ -269,13 +269,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     const len = transitionLength(SHOTS, DURATION, i, render.transitions);
     return [s.t - len / 2, s.t + len / 2];
   }).filter(([a, b]) => b > a);
-  const lens = render.tools?.camera;
   const lensAt = async (t) => {
     await (render.renderFrame?.bind(render) ?? render)(t, {
       pictureVisible: false,
       layersVisible: false,
       adjustmentsVisible: false,
     });
+    const lens = render.tools.camera;
     lens.updateMatrixWorld(true);
     return {
       at: lens.matrixWorld.elements.slice(12, 15),
@@ -285,7 +285,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   };
   const readsCuts = cfg.clip || cfg.finalPops || (cfg.checks ?? []).some(([name]) => name === "pops" || name === "lens");
   const pictureCuts =
-    lens && readsCuts
+    render.tools?.camera && readsCuts
       ? await pictureCutTimes(
           shotStarts,
           EDIT.cam,
