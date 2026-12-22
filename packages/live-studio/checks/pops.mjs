@@ -109,6 +109,28 @@ export function findPops(tracks, cuts, windows = []) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+const surfaceOf = (support, id) =>
+  support.id === id ? support : support.under?.find((surface) => surface.id === id);
+
+const driftOn = (support, id, start, end) => {
+  const first = surfaceOf(support[start], id);
+  let far = 0;
+  for (let k = start + 1; k < end; k++) {
+    const next = surfaceOf(support[k], id)?.position;
+    if (!next) return Infinity;
+    const { position, scale } = first;
+    far = Math.max(
+      far,
+      Math.hypot(
+        (next[0] - position[0]) * scale[0],
+        (next[1] - position[1]) * scale[1],
+        (next[2] - position[2]) * scale[2],
+      ),
+    );
+  }
+  return far;
+};
+
 export function findSlides(soles, cuts) {
   const runs = [];
   for (const sole of soles) {
@@ -132,37 +154,45 @@ export function findSlides(soles, cuts) {
         (start < 0 || (support[i].id === support[start].id && !crossesCut(t[i - 1], t[i], cuts)));
       if (on && start < 0) start = i;
       if (on) continue;
-      if (start >= 0) {
-        let far = 0;
-        const { position, scale } = support[start];
-        for (let k = start + 1; k < i; k++) {
-          const next = support[k].position;
-          far = Math.max(
+      if (start >= 0 && i - start >= SLIDE.minFrames) {
+        const resting = [support[start], ...(support[start].under ?? [])];
+        const far = Math.min(...resting.map(({ id }) => driftOn(support, id, start, i)));
+        if (far > SLIDE.far)
+          runs.push({
+            owner: sole.owner,
+            actor: sole.actor,
+            part: sole.part,
+            from: t[start],
+            to: t[i - 1],
             far,
-            Math.hypot(
-              (next[0] - position[0]) * scale[0],
-              (next[1] - position[1]) * scale[1],
-              (next[2] - position[2]) * scale[2],
-            ),
-          );
-        }
-        if (i - start >= SLIDE.minFrames && far > SLIDE.far)
-          runs.push({ owner: sole.owner, part: sole.part, from: t[start], to: t[i - 1], far });
+          });
       }
       start = i < t.length && planted[i] ? i : -1;
     }
   }
   runs.sort((a, b) => a.from - b.from);
   const out = [];
+  const latest = new Map();
   for (const r of runs) {
-    const last = out.findLast((s) => s.owner === r.owner);
+    const key = `${r.actor}|${r.owner}`;
+    const last = latest.get(key);
     if (last && r.from - last.to <= SLIDE.merge) {
       last.to = Math.max(last.to, r.to);
       last.worst = Math.max(last.worst, r.far);
       last.runs++;
       if (!last.parts.includes(r.part)) last.parts.push(r.part);
-    } else
-      out.push({ owner: r.owner, parts: [r.part], from: r.from, to: r.to, worst: r.far, runs: 1 });
+    } else {
+      const slide = {
+        owner: r.owner,
+        parts: [r.part],
+        from: r.from,
+        to: r.to,
+        worst: r.far,
+        runs: 1,
+      };
+      latest.set(key, slide);
+      out.push(slide);
+    }
   }
   return out;
 }
@@ -171,7 +201,40 @@ const fmt = (x) => x.toFixed(2);
 const amount = (p) =>
   `${p.kind === "turn" ? Math.round(p.step) : p.step.toFixed(2)}${POP[p.kind].unit}${p.frames > 1 ? ` over ${p.frames} frames` : ""}`;
 
-export function report({ from, to, fps, tracks, owners, pops, slides }) {
+const NAMED = 12;
+const names = (list) => {
+  const unique = [...new Set(list)];
+  const rest = unique.length - NAMED;
+  return `${unique.slice(0, NAMED).join(", ")}${rest > 0 ? ` and ${rest} more (renders/pops.json)` : ""}`;
+};
+
+const footNotes = ({ notWatched, neverOnGround }) => {
+  const notes = [];
+  for (const why of new Set(notWatched.map((rig) => rig.why)))
+    notes.push(
+      `  NOT WATCHED feet, ${why}: ${names(notWatched.filter((rig) => rig.why === why).map((rig) => rig.name))}: judge their walking by eye`,
+    );
+  if (neverOnGround.length)
+    notes.push(
+      `  NOT JUDGED for sliding, no ground found within 3 cm of the soles: ${names(neverOnGround)}`,
+    );
+  return notes;
+};
+
+const cleanLine = ({ watched, notWatched, neverOnGround }) => {
+  const gaps = notWatched.length + neverOnGround.length;
+  if (!watched.length)
+    return gaps
+      ? "no pops; foot sliding NOT CHECKED, no feet could be judged"
+      : "no pops; no feet found to check for sliding";
+  return gaps
+    ? "no pops; no planted sole sliding on the feet judged, the others are listed above"
+    : "no pops, no planted sole sliding";
+};
+
+const NO_FEET = { watched: [], notWatched: [], neverOnGround: [] };
+
+export function report({ from, to, fps, tracks, owners, pops, slides, feet = NO_FEET }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
   ];
@@ -191,7 +254,8 @@ export function report({ from, to, fps, tracks, owners, pops, slides }) {
     lines.push(
       `  SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`,
     );
-  if (!frames.size && !slides.length) lines.push("no pops, no planted sole sliding");
+  lines.push(...footNotes(feet));
+  if (!frames.size && !slides.length) lines.push(cleanLine(feet));
   else
     lines.push(
       `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,

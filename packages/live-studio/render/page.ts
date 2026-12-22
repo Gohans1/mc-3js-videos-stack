@@ -356,15 +356,28 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   }
   if (cfg.finalPops) {
     const tPops = performance.now();
-    await log("final: checking the whole film for pops and foot slides");
-    const found = await builtin.pops("", 0, DURATION);
+    const span = cfg.clip?.span;
+    const [from, to] = span
+      ? [Math.max(0, span[0] / FPS - 0.5), Math.min(DURATION, (span[1] + 1) / FPS + 0.5)]
+      : [0, DURATION];
+    await log(
+      `final: checking ${span ? `${from.toFixed(2)}-${to.toFixed(2)} s` : "the whole film"} for pops and foot slides`,
+    );
+    const found = await builtin.pops("", from, to);
     failOnLostContext();
     const lines = cfg.acceptPops
       ? found.map((line) => line.replace(/^ERROR pops:/, "ACCEPTED pops (--accept-pops):"))
       : found;
-    for (const line of lines) await log(line);
+    const errorAt = lines.findIndex((line) => line.startsWith("ERROR"));
+    if (errorAt >= 0)
+      lines.splice(
+        errorAt,
+        0,
+        "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops encodes anyway: only for findings the creator has watched and approved, never add it on your own.",
+      );
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
-    if (lines.some((line) => line.startsWith("ERROR"))) return;
+    for (const line of lines) await log(line);
+    if (errorAt >= 0) return;
     await post("/work-done", JSON.stringify({ kind: "finalPops" }));
   }
   const hasViewCams = (cfg.stills ?? []).some((s) => s.cam);

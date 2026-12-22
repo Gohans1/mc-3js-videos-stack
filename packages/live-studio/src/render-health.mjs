@@ -24,7 +24,7 @@ export const evaluateWatchdogTick = ({
   if (finalPopsPending && nowMs > finalPopsDeadline) {
     return {
       kind: "fatal",
-      message: `ERROR final: the pops check exceeded ${Math.round(finalPopsBudgetMs / 60_000)} minutes before encoding`,
+      message: `ERROR final: the pops check exceeded ${Math.round(finalPopsBudgetMs / 60_000)} minutes before encoding: render final --span <from s>,<to s> checks and encodes one stretch at a time, render final --join-spans joins them`,
     };
   }
   if (orderPending && nowMs > orderDeadline) {

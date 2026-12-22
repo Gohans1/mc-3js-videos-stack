@@ -5574,7 +5574,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "render",
     category: "render",
     summary:
-      "Render drafts, captions, posters or final video. Use --check-pops with final for an optional pre-encode scan, or --check with stills for scene diagnostics.",
+      "Render drafts, captions, posters or final video. Final always checks pops and foot slides before encoding; use --check with stills for scene diagnostics.",
     runner: "bun-script",
     target: "render",
     cwdModes: ["film"],
@@ -5724,20 +5724,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--accept-pops",
         flag: "--accept-pops",
-        label: "Keep approved pops",
+        label: "Encode with approved pops",
         type: "boolean",
         visibleWhen: { field: "target", in: ["final"] },
         tier: "advanced",
-        hint: "Run and report the pops check, then encode. Use when the creator has watched and approved the findings.",
-      },
-      {
-        key: "--check-pops",
-        flag: "--check-pops",
-        label: "Check pops before encoding",
-        type: "boolean",
-        visibleWhen: { field: "target", in: ["final"] },
-        tier: "advanced",
-        hint: "Scan the final scene for pops and foot slides before encoding. Findings stop the render.",
+        hint: "Encode although the final's pops check reported findings. Only for findings the creator has watched and approved.",
       },
       {
         key: "--samples",
@@ -5860,7 +5851,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "target", in: ["stills", "all", "final"] },
         tier: "advanced",
         placeholder: "renders/pops.json",
-        hint: "Write --check pops / --check-pops JSON report to this path instead of renders/pops.json.",
+        hint: "Write the --check pops or final's JSON report to this path instead of renders/pops.json.",
       },
       {
         key: "--ignore-bones",
@@ -5869,7 +5860,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "csv",
         visibleWhen: { field: "target", in: ["stills", "all", "final"] },
         tier: "advanced",
-        hint: "With --check pops: ignore bone/part names matching any comma-separated substring.",
+        hint: "With --check pops or final: ignore bone/part names matching any comma-separated substring.",
       },
       {
         key: "--ignore-actors",
@@ -5878,7 +5869,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "csv",
         visibleWhen: { field: "target", in: ["stills", "all", "final"] },
         tier: "advanced",
-        hint: "With --check pops: ignore actor/owner names in this comma-separated list.",
+        hint: "With --check pops or final: ignore actor/owner names in this comma-separated list.",
       },
       {
         key: "--retries",
@@ -6046,10 +6037,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         mode: "when-flagged",
         whenArgIn: { key: "target", values: ["final"] },
         message:
-          "Final encodes at full quality. The optional --check-pops scan can take up to 10 minutes. Use --accept-pops to scan and encode with approved findings.",
+          "Final encodes at full quality. It first checks pops and foot slides (minutes on a long or crowded film) and stops on findings.",
       },
       outputsHint:
-        "Writes into renders/ inside the film. Final writes final_video.mp4. Optional pop checks write pops.json.",
+        "Writes into renders/ inside the film. Final writes final_video.mp4 and pops.json.",
     },
   },
   {

@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { demoFilm } from "./helpers/demo-film.mjs";
+
+test(
+  "render final checks pops before encoding unless the findings are accepted",
+  { timeout: 340_000 },
+  (t) => {
+    const film = demoFilm(t, { chrome: true });
+    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+    writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
+    const sceneFile = join(film.dir, "src/scene.ts");
+    const sceneSource = `import * as THREE from "three";
+export const DURATION = 1, SHOTS_OUT = [{ t: 0 }];
+VideoEncoder.prototype.encode = () => { throw new Error("test final reached encoder"); };
+export function buildScene(canvas, width, height, draft) {
+  const ctx = canvas.getContext("2d"), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
+  camera.position.z = 5;
+  const actor = new THREE.Group();
+  actor.name = "steve";
+  actor.soleNow = (_, out) => out.copy(actor.position);
+  scene.add(actor);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 10), new THREE.MeshBasicMaterial());
+  floor.position.y = -0.1;
+  scene.add(floor);
+  const draw = (t) => { actor.rotation.y = !draft && t >= 0.5 ? Math.PI : 0; ctx.fillRect(0, 0, width, height); };
+  draw.tools = { scene, camera };
+  draw.checks = { pops: () => ["film-defined check would incorrectly bypass final preflight"] };
+  return draw;
+}`;
+    writeFileSync(sceneFile, sceneSource);
+    const runFinal = (...flags) =>
+      film.render(
+        "final",
+        ["--chunks", "0", "--samples", "1", "--res", "1080", "--fresh-cache", ...flags],
+        {},
+        160000,
+      );
+    const out = runFinal();
+    const log = out.stdout + out.stderr;
+    assert.equal(out.status, 1, log || out.error?.message);
+    assert.match(log, /POP 0\.50 steve: root rotation 180°/);
+    assert.match(log, /never add it on your own/);
+    assert.doesNotMatch(
+      log,
+      /test final reached encoder|film-defined check would incorrectly bypass/,
+    );
+    assert.equal(existsSync(join(film.dir, "renders/final_video.mp4")), false);
+
+    const accepted = runFinal("--accept-pops");
+    assert.match(accepted.stdout, /ACCEPTED pops/);
+    assert.match(accepted.stderr, /test final reached encoder/);
+
+    writeFileSync(join(film.dir, "src/edit.json"), '{"end":2}');
+    writeFileSync(
+      sceneFile,
+      sceneSource.replace("DURATION = 1,", "DURATION = 2,").replace("t >= 0.5", "t >= 1.5"),
+    );
+    const span = film.render(
+      "final",
+      ["--span", "0,0.4", "--samples", "1", "--res", "1080", "--fresh-cache"],
+      {},
+      160000,
+    );
+    assert.match(span.stdout, /checking 0\.00-0\.90 s for pops/);
+    assert.match(span.stderr, /test final reached encoder/);
+
+    writeFileSync(join(film.dir, "src/edit.json"), '{"end":1.02}');
+    writeFileSync(
+      sceneFile,
+      sceneSource
+        .replace("DURATION = 1,", "DURATION = 1.02,")
+        .replace("!draft && t >= 0.5", "t >= 1"),
+    );
+    const clean = runFinal("--check-pops");
+    assert.match(clean.stdout, /no pops, no planted sole sliding/);
+    assert.match(clean.stderr, /test final reached encoder/);
+  },
+);

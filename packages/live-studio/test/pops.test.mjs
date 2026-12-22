@@ -297,3 +297,88 @@ test("popsCheck detects root turns and floor slides in pose-only mode while skip
     else globalThis.window = windowBefore;
   }
 });
+
+const checkFeet = async (scene, draw) => {
+  const fetchBefore = globalThis.fetch;
+  const windowBefore = globalThis.window;
+  globalThis.window = {};
+  globalThis.fetch = async () => new Response();
+  try {
+    const { popsCheck } = await import("../render/pops.ts");
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(0, 1.5, 6);
+    camera.lookAt(0, 0.5, 0);
+    draw.tools = { scene, camera };
+    return (await popsCheck(draw)("", 0, 1)).join("\n");
+  } finally {
+    globalThis.fetch = fetchBefore;
+    if (windowBefore === undefined) delete globalThis.window;
+    else globalThis.window = windowBefore;
+  }
+};
+
+const floorScene = () => {
+  const scene = new THREE.Scene();
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 10), new THREE.MeshBasicMaterial());
+  floor.position.y = -0.1;
+  scene.add(floor);
+  return scene;
+};
+
+const skinned = (name, boneNames) => {
+  const root = new THREE.Group();
+  root.name = name;
+  const hips = new THREE.Bone();
+  const bones = boneNames.map((boneName, i) => {
+    const bone = new THREE.Bone();
+    bone.name = boneName;
+    bone.position.x = i % 2 ? 0.1 : -0.1;
+    hips.add(bone);
+    return bone;
+  });
+  const mesh = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  root.add(hips, mesh);
+  mesh.bind(new THREE.Skeleton([hips, ...bones]));
+  return root;
+};
+
+test("popsCheck watches the soles of a Mixamo rig without soleNow and never passes unwatched feet as clean", async () => {
+  const scene = floorScene();
+  const man = skinned("man", ["mixamorigLeftToeBase", "mixamorigRightToeBase"]);
+  const dog = skinned("dog", ["paw_l", "paw_r"]);
+  const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  crowd.name = "crowd";
+  crowd.geometry.setAttribute("aPose", new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+  crowd.position.y = 1;
+  scene.add(man, dog, crowd);
+
+  const sliding = await checkFeet(scene, (t) => (man.position.x = t));
+  assert.match(sliding, /SLIDE .* man: L\/R sole slides while planted/);
+
+  man.position.x = 0;
+  const standing = await checkFeet(scene, () => {});
+  assert.match(standing, /NOT WATCHED feet, no Mixamo-named foot bones: dog:/);
+  assert.match(standing, /NOT WATCHED feet, instanced crowd with no skeleton: crowd:/);
+  assert.doesNotMatch(standing, /no planted sole sliding$|ERROR/m);
+});
+
+test("popsCheck does not read a wheel turning through the floor under a still foot as a slide", async () => {
+  const scene = floorScene();
+  const wheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 0.4, 32).rotateZ(Math.PI / 2),
+    new THREE.MeshBasicMaterial(),
+  );
+  wheel.position.y = -0.49;
+  const rider = new THREE.Group();
+  rider.name = "rider";
+  rider.soleNow = (_side, out) => out.set(rider.position.x, 0, 0);
+  scene.add(wheel, rider);
+  const spin = (t) => (wheel.rotation.x = t * 2);
+
+  assert.doesNotMatch(await checkFeet(scene, spin), /SLIDE/);
+  const dragged = await checkFeet(scene, (t) => {
+    spin(t);
+    rider.position.x = t * 0.15;
+  });
+  assert.match(dragged, /SLIDE .* rider: L\/R sole slides while planted .*worst 1[0-5] cm/);
+});

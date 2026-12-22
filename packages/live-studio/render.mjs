@@ -108,11 +108,13 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               8 sub-frames a frame (180-degree shutter motion blur averaged as light), YouTube's H.264
                               (GOP half a second; 16/32/60 Mbps at 30 fps, 24/48/90 Mbps at 60 fps for 1080/1440/2160),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
+                              Before encoding it always runs --check pops over the whole film (--chunks too; a --span
+                              final: that span and 0.5 s either side), minutes on a long or crowded one; any POP or
+                              SLIDE stops it with nothing encoded. Drafts, clips and stills do not run it.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
-  --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
-                            (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
-  --accept-pops             with final, run the check and encode with reported findings the creator has approved.
+  --accept-pops             with final, encode although its pops check reported findings. Only for findings the creator
+                            has watched and approved. --check-pops is still accepted and changes nothing.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
@@ -193,7 +195,9 @@ Nothing is written outside the film. Options come after the target:
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
                              jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
                              between eligible frames counts) and planted soles sliding relative to the surface underfoot
-                             (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
+                             (SLIDE). Feet: perform() actors and visible skinned people with Mixamo foot bones; animals,
+                             other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
+                             Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
@@ -212,9 +216,9 @@ Nothing is written outside the film. Options come after the target:
                              the lens's own, as a final with shutter.apertureSamples shows it; the DOF post pass (drafts, and finals without it) tops out short of strong blur
   --entry lab/prop.ts        run a page of the film's own instead (it imports "live-studio/lab"); unavailable for final
   --lab view=desk            reaches an --entry page as cfg.lab.view; one --lab per key
-  --pops-out <path>          with --check pops or final --check-pops: write pops JSON to this path instead of renders/pops.json
-  --ignore-bones <csv>       with --check pops: ignore bone/part names matching any comma-separated substring (case-insensitive)
-  --ignore-actors <csv>      with --check pops: ignore actor/owner names in this comma-separated list (case-insensitive)
+  --pops-out <path>          with --check pops or final: write pops JSON to this path instead of renders/pops.json
+  --ignore-bones <csv>       with --check pops or final: ignore bone/part names matching any comma-separated substring (case-insensitive)
+  --ignore-actors <csv>      with --check pops or final: ignore actor/owner names in this comma-separated list (case-insensitive)
   --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
   --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
@@ -1451,7 +1455,7 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
-  finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
+  finalPops: final,
   acceptPops: Boolean(opt.acceptPops),
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
@@ -2830,7 +2834,7 @@ if (checkFailed && !failed)
   );
 else if (failed)
   log(
-    `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
+    "next: fix what the ERROR above says, then run the same render again",
   );
 failed ||= checkFailed;
 await ended({

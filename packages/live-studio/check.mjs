@@ -86,7 +86,7 @@ every take said on screen ("by") has its mouth shapes (bun run voice:lips). Warn
 both "mm" and "fov", shot "hits[].t" outside its shot, unpicked mod blocks, invalid blockstate property values, stale picked.zip,
 and on-screen text too brief to read or too small for a phone, keyFiles arrays hiding nested {t} rows that Studio cannot load,
 and lookdev source-hygiene hazards (deprecated PCFSoftShadowMap, shadow.radius > 4, un-disposed PMREMGenerator, per-frame Fog, shader tone-map/colorspace includes under EffectComposer, unwired lights.json, ad-hoc EffectComposer+N8AO); where text sits and how it reads over the picture: bun run render stills --check text.
-For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range), or opt in before encoding with bun run render final --check-pops.
+For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range), and bun run render final runs it before encoding.
 Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 

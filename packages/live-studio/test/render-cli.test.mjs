@@ -1,42 +1,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { STUDIO } from "../src/film.mjs";
-
-const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
-
-const copyDemo = (dir) => {
-  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
-  mkdirSync(join(dir, "node_modules"));
-  symlinkSync(
-    resolve(STUDIO, "../film-stage"),
-    join(dir, "node_modules/film-stage"),
-    process.platform === "win32" ? "junction" : "dir",
-  );
-};
-
-const cleanDir = (dir) => {
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 150 });
-  } catch (error) {
-    if (error?.code !== "EBUSY") throw error;
-  }
-};
+import { demoFilm, RENDER } from "./helpers/demo-film.mjs";
 
 const findBrowser = () =>
   [
@@ -47,53 +26,6 @@ const findBrowser = () =>
   ]
     .filter(Boolean)
     .find((p) => existsSync(p)) ?? null;
-
-const vaultChrome = () =>
-  resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
-
-const demoFilm = (
-  t,
-  {
-    chrome = false,
-    browser = null,
-    end = null,
-    conf = {},
-    replaceSceneEnd = false,
-    prefix = "render-cli-",
-  } = {},
-) => {
-  const chromeBin = browser ?? (chrome ? vaultChrome() : null);
-  if (chrome && (!chromeBin || !existsSync(chromeBin))) return null;
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => cleanDir(dir));
-  copyDemo(dir);
-  if (end != null) {
-    if (replaceSceneEnd) {
-      const scene = join(dir, "src/scene.ts");
-      writeFileSync(
-        scene,
-        readFileSync(scene, "utf8").replace("const END = 16;", `const END = ${end};`),
-      );
-    }
-    const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
-    writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ ...edit, end }));
-  }
-  const liveCfg = {
-    ...(chromeBin
-      ? { chrome: chromeBin === process.execPath ? process.execPath : relative(dir, chromeBin) }
-      : {}),
-    ...conf,
-  };
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": liveCfg }));
-  const render = (what, flags = [], env = {}, timeout = 180000) =>
-    spawnSync("bun", [RENDER, what, ...flags], {
-      cwd: dir,
-      encoding: "utf8",
-      timeout,
-      env: { ...process.env, LIVE_CHROME_SWIFTSHADER: "1", ...env, LIVE_PROJECT: dir },
-    });
-  return { dir, render };
-};
 
 const sampleRgb = (imagePath, { center = false } = {}) => {
   let w = 0,
@@ -341,69 +273,6 @@ export function buildScene(canvas, width, height) {
   assert.match(timedOut.stderr, /render reached the --minutes 0\.05 deadline/);
   assert.equal(readFileSync(draft, "utf8"), "previous draft");
 });
-
-test(
-  "render final checks pops only when explicitly requested and honors --accept-pops",
-  { timeout: 340_000 },
-  (t) => {
-    const film = demoFilm(t, { chrome: true });
-    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
-    writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
-    const sceneFile = join(film.dir, "src/scene.ts");
-    const sceneSource = `import * as THREE from "three";
-export const DURATION = 1, SHOTS_OUT = [{ t: 0 }];
-VideoEncoder.prototype.encode = () => { throw new Error("test final reached encoder"); };
-export function buildScene(canvas, width, height, draft) {
-  const ctx = canvas.getContext("2d"), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
-  camera.position.z = 5;
-  const actor = new THREE.Group();
-  actor.name = "steve";
-  actor.soleNow = (_, out) => out.copy(actor.position);
-  scene.add(actor);
-  const draw = (t) => { actor.rotation.y = !draft && t >= 0.5 ? Math.PI : 0; ctx.fillRect(0, 0, width, height); };
-  draw.tools = { scene, camera };
-  draw.checks = { pops: () => ["film-defined check would incorrectly bypass final preflight"] };
-  return draw;
-}`;
-    writeFileSync(sceneFile, sceneSource);
-    const runFinal = (...flags) =>
-      film.render(
-        "final",
-        ["--chunks", "0", "--samples", "1", "--res", "1080", "--fresh-cache", ...flags],
-        {},
-        160000,
-      );
-    const normal = runFinal();
-    assert.match(normal.stderr, /test final reached encoder/);
-    assert.doesNotMatch(normal.stdout + normal.stderr, /checking the whole film|POP 0\.50/);
-    assert.equal(existsSync(join(film.dir, "renders/pops.json")), false);
-
-    const out = runFinal("--check-pops");
-    const log = out.stdout + out.stderr;
-    assert.equal(out.status, 1, log || out.error?.message);
-    assert.match(log, /POP 0\.50 steve: root rotation 180°/);
-    assert.doesNotMatch(
-      log,
-      /test final reached encoder|film-defined check would incorrectly bypass/,
-    );
-    assert.equal(existsSync(join(film.dir, "renders/final_video.mp4")), false);
-
-    const accepted = runFinal("--accept-pops");
-    assert.match(accepted.stdout, /ACCEPTED pops/);
-    assert.match(accepted.stderr, /test final reached encoder/);
-
-    writeFileSync(join(film.dir, "src/edit.json"), '{"end":1.02}');
-    writeFileSync(
-      sceneFile,
-      sceneSource
-        .replace("DURATION = 1,", "DURATION = 1.02,")
-        .replace("!draft && t >= 0.5", "t >= 1"),
-    );
-    const clean = runFinal("--check-pops");
-    assert.match(clean.stdout, /no pops, no planted sole sliding/);
-    assert.match(clean.stderr, /test final reached encoder/);
-  },
-);
 
 test("render poster draws PNG at requested size, keeps draft stills, and render final names captions for upload", (t) => {
   const film = demoFilm(t, { chrome: true, end: 1, replaceSceneEnd: true });

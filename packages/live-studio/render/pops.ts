@@ -1,114 +1,38 @@
 // @ts-nocheck
 import * as THREE from "three";
 
-import { findPops, findSlides, isDistalBone, pickSupportHit, report } from "../checks/pops.mjs";
+import { findPops, findSlides, isDistalBone, report, SLIDE } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
-import { inside, pairOf } from "./target";
+import { rigFinder } from "./pops-feet";
+import { supportSampler } from "./pops-support";
+import { pairOf } from "./target";
 
 const FPS = 30;
 const SIDES = ["L", "R"];
-const SOLE_CLEARANCE = 0.03;
-const AABB_PAD = 1e-4;
 const POSE_ONLY = Object.freeze({
   pictureVisible: false,
   layersVisible: false,
   adjustmentsVisible: false,
 });
 
-const hasOpaqueMaterial = (material) => {
-  if (!material) return false;
-  if (Array.isArray(material)) return material.some(hasOpaqueMaterial);
-  return Boolean(material.visible && (!material.transparent || material.opacity >= 0.5));
-};
+const isShown = (material) =>
+  Array.isArray(material) ? material.some((m) => m?.visible) : Boolean(material?.visible);
 
-const supportSampler = (scene) => {
-  const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0), 0, SOLE_CLEARANCE * 2);
-  const matrix = new THREE.Matrix4();
-  const local = new THREE.Matrix4();
-  const normal = new THREE.Vector3();
-  const normalMatrix = new THREE.Matrix3();
-  const scale = new THREE.Vector3();
-  const position = new THREE.Vector3();
-  let meshes;
-
+const feetSummary = (tracks, unwatched) => {
+  const actors = new Map();
+  for (const { kind, owner, actor, seen, support } of tracks) {
+    if (kind !== "sole") continue;
+    const entry = actors.get(actor) ?? { owner, seen: 0, stood: 0 };
+    entry.seen += seen.filter(Boolean).length;
+    entry.stood += support.filter(Boolean).length;
+    actors.set(actor, entry);
+  }
+  const owners = [...actors.values()];
   return {
-    nextFrame() {
-      meshes = undefined;
-    },
-    at(sole, actor) {
-      if (!meshes) {
-        meshes = [];
-        scene.traverseVisible((object) => {
-          if (!object.isMesh || object.isSkinnedMesh || !hasOpaqueMaterial(object.material)) return;
-          let box = null;
-          if (!object.isInstancedMesh && !object.isBatchedMesh && object.geometry) {
-            if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
-            if (object.geometry.boundingBox && !object.geometry.boundingBox.isEmpty())
-              box = object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld);
-          }
-          meshes.push({ object, box });
-        });
-      }
-      const x = sole.x;
-      const yMin = sole.y - SOLE_CLEARANCE - AABB_PAD;
-      const yMax = sole.y + SOLE_CLEARANCE + AABB_PAD;
-      const z = sole.z;
-      const candidates = [];
-      for (const entry of meshes) {
-        const { box, object } = entry;
-        if (
-          box &&
-          (x < box.min.x - AABB_PAD ||
-            x > box.max.x + AABB_PAD ||
-            z < box.min.z - AABB_PAD ||
-            z > box.max.z + AABB_PAD ||
-            yMax < box.min.y ||
-            yMin > box.max.y)
-        )
-          continue;
-        candidates.push(object);
-      }
-      if (!candidates.length) return null;
-      ray.ray.origin.copy(sole);
-      ray.ray.origin.y += SOLE_CLEARANCE;
-      const validHits = [];
-      let minDist = Infinity;
-      for (const hit of ray.intersectObjects(candidates, false)) {
-        if (hit.distance > minDist + 1e-4) break;
-        const { object, face, instanceId, batchId, point, distance } = hit;
-        const itemId = instanceId ?? batchId;
-        const material = Array.isArray(object.material)
-          ? object.material[face?.materialIndex]
-          : object.material;
-        if (
-          !face ||
-          inside(actor, object) ||
-          !material?.visible ||
-          (material.transparent && material.opacity < 0.5)
-        )
-          continue;
-        matrix.copy(object.matrixWorld);
-        if (itemId !== undefined) {
-          object.getMatrixAt(itemId, local);
-          matrix.multiply(local);
-        }
-        normal.copy(face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(matrix));
-        if (normal.y <= 0.45) continue;
-        if (distance < minDist) minDist = distance;
-        validHits.push({
-          distance,
-          id: itemId === undefined ? object.uuid : `${object.uuid}:${itemId}`,
-          position: position.copy(point).applyMatrix4(local.copy(matrix).invert()).toArray(),
-          scale: scale.setFromMatrixScale(matrix).toArray(),
-          height: sole.y - point.y,
-        });
-      }
-      const best = pickSupportHit(validHits);
-      return best
-        ? { id: best.id, position: best.position, scale: best.scale, height: best.height }
-        : null;
-    },
+    watched: owners.filter((a) => a.stood).map((a) => a.owner),
+    notWatched: [...unwatched].map(([name, why]) => ({ name, why })),
+    neverOnGround: owners.filter((a) => a.seen >= SLIDE.minFrames && !a.stood).map((a) => a.owner),
   };
 };
 
@@ -142,7 +66,9 @@ export const popsCheck =
     const draw = render.renderFrame?.bind(render) ?? render;
     const { scene, camera, objects = [] } = render.tools ?? {};
     if (!scene || !camera)
-      return ["ERROR --check pops requires draw.tools.scene and draw.tools.camera on the film"];
+      return [
+        "ERROR pops: not checked, --check pops requires draw.tools.scene and draw.tools.camera on the film",
+      ];
 
     const labelled = new Map(objects.map((entry) => pairOf(entry)));
     const actors = new Map();
@@ -185,6 +111,20 @@ export const popsCheck =
     const wp = new THREE.Vector3(),
       sole = new THREE.Vector3(),
       rotation = new THREE.Quaternion();
+    const rigOf = rigFinder(labelled);
+    const unwatched = new Map();
+    const watchSole = (actor, owner, side, i, t, exclude) => {
+      const visible = inView(sole);
+      const track = sample(
+        `${actor}|sole${side}`,
+        () => ({ owner, actor, part: side, kind: "sole", support: [] }),
+        i,
+        t,
+        null,
+        visible,
+      );
+      track.support[i] = visible ? support.at(sole, exclude) : null;
+    };
     let lastHeartbeat = performance.now();
     for (let frame = first; frame <= last; frame++) {
       const i = frame - first;
@@ -197,7 +137,21 @@ export const popsCheck =
         await post("/alive", "").catch(() => {});
       }
       support.nextFrame();
+      const rigs = new Set();
       scene.traverseVisible((o) => {
+        if (o.isSkinnedMesh && isShown(o.material)) {
+          const rig = rigOf(o);
+          if (rig && !rigs.has(rig)) {
+            rigs.add(rig);
+            if (!rig.feet) unwatched.set(rig.name, "no Mixamo-named foot bones");
+            else
+              for (const [side, bone] of rig.feet) {
+                rig.at(bone, sole);
+                watchSole(rig.key, rig.name, side, i, t, rig.exclude);
+              }
+          }
+        } else if (o.isInstancedMesh && o.geometry.attributes.aPose)
+          unwatched.set(o.name || "instanced crowd", "instanced crowd with no skeleton");
         if (o.isBone) {
           o.getWorldPosition(wp);
           const seen = inView(wp);
@@ -268,16 +222,7 @@ export const popsCheck =
           );
           for (const sd of SIDES) {
             o.soleNow(sd, sole);
-            const visible = inView(sole);
-            const track = sample(
-              `${o.uuid}|sole${sd}`,
-              () => ({ owner: ownerOf(o), part: sd, kind: "sole", support: [] }),
-              i,
-              t,
-              null,
-              visible,
-            );
-            track.support[i] = visible ? support.at(sole, o) : null;
+            watchSole(o.uuid, ownerOf(o), sd, i, t, o);
           }
         }
         if (labelled.has(o) && !o.isBone) {
@@ -315,6 +260,7 @@ export const popsCheck =
     const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
     const droppedPops = rawPops.length - pops.length;
     const droppedSlides = rawSlides.length - slides.length;
+    const feet = feetSummary(all, unwatched);
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
       "/still/pops.json",
@@ -328,6 +274,7 @@ export const popsCheck =
           transitions: windows,
           pops,
           slides,
+          feet,
           ...(ignoreBones.length || ignoreActors.length
             ? { ignored: { bones: ignoreBones, actors: ignoreActors, droppedPops, droppedSlides } }
             : {}),
@@ -336,7 +283,7 @@ export const popsCheck =
         1,
       ),
     );
-    const lines = report({ from, to, fps, tracks: all.length, owners, pops, slides }).map(
+    const lines = report({ from, to, fps, tracks: all.length, owners, pops, slides, feet }).map(
       (line) =>
         outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
     );
