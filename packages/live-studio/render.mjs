@@ -135,7 +135,8 @@ Nothing is written outside the film. Options come after the target:
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
                              For --span, writes {path, span}; for probe, writes the probe report object (or {probes}).
   --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
-                             default). Already written pictures and chunks are kept. Build and post-processing are separate.
+                             default). The clock runs while the render queues for the GPU lock, so leave room for another
+                             film's render. Already written pictures and chunks are kept. Build and post-processing are separate.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
