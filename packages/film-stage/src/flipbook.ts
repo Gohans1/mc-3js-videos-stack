@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { loadTexture } from "./assets";
+
 export interface FlipbookSheet {
   texture: THREE.Texture;
   cols: number;
@@ -32,8 +34,7 @@ export async function loadFlipbook(
   url: string,
   grid: { cols: number; rows: number } = flipbookGrid(url),
 ): Promise<FlipbookSheet> {
-  const texture = await new THREE.TextureLoader().loadAsync(url);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = await loadTexture(url, { wrap: THREE.ClampToEdgeWrapping });
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;
   return { texture, ...grid };
@@ -84,6 +85,7 @@ export function createFlipbook(sheet: FlipbookSheet, opts: FlipbookOptions = {})
   };
   material.customProgramCacheKey = () => "film-stage/flipbook";
   const sprite = new THREE.Sprite(material);
+  sprite.scale.set((image.width * rows) / (image.height * cols), 1, 1);
   return {
     sprite,
     material,

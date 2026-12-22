@@ -7652,6 +7652,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "sketchfab",
               "fab",
               "mixamo",
+              "unity",
               "all",
             ],
           },
@@ -7813,7 +7814,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             flag: "--source",
             label: "Source",
             type: "enum",
-            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"],
+            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"],
           },
           { key: "-n", flag: "-n", label: "Rows (1-10000)", type: "number" },
           {

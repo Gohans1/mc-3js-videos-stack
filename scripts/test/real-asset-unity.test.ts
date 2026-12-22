@@ -7,6 +7,7 @@ import { zipSync } from "fflate";
 import sharp from "sharp";
 
 import stock from "../real-asset/stock/files.json";
+import { unitySheet } from "../real-asset/unity";
 
 const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
@@ -91,4 +92,44 @@ test("get takes several ids, gives the next step once per source and goes on pas
   expect(got.stderr.toString()).toContain("unity:nope");
   expect(existsSync(join(film, "assets/public/vfx/Explosion02HD_5x5.webp"))).toBe(true);
   expect(got.stdout.toString().match(/^next/gm)).toHaveLength(1);
+});
+
+test("a sheet Unity ships without alpha gets it from its brightness, so black draws nothing", async () => {
+  const side = 8;
+  const rgb = new Uint8Array(18 + side * side * 3);
+  rgb[2] = 2;
+  rgb[12] = side;
+  rgb[14] = side;
+  rgb[16] = 24;
+  for (let i = (side * side) / 2; i < side * side; i++) rgb.set([0, 64, 128], 18 + i * 3);
+  const { webp } = await unitySheet(zipSync({ "FireBall01_1x1.tga": rgb }), "FireBall01");
+
+  const { data } = await sharp(webp).raw().toBuffer({ resolveWithObject: true });
+  const top = [...data.subarray(0, 4)];
+  const bottom = [...data.subarray((side * side - 1) * 4, side * side * 4)];
+  expect(Math.abs(top[3]! - 128)).toBeLessThan(6);
+  expect([top[0]! > 240, Math.abs(top[1]! - 128) < 12, top[2]! < 20]).toEqual([true, true, true]);
+  expect(bottom[3]).toBe(0);
+});
+
+test("search finds a Unity flipbook by what it shows, shelf lists the downloaded ones", () => {
+  const ext = tempDir("ra-unity-");
+  mkdirSync(join(ext, "real/unity-vfx"), { recursive: true });
+  writeFileSync(join(ext, "real/unity-vfx/FireBall01-flipbooks.zip"), "");
+  const rows = (...args: string[]) => {
+    const got = Bun.spawnSync(["bun", CLI, ...args, "--json"], {
+      env: { ...process.env, MC_VAULT_EXTERNAL: ext },
+    });
+    expect(got.exitCode).toBe(0);
+    return JSON.parse(got.stdout.toString()).map((row: { id: string }) => row.id);
+  };
+
+  expect(rows("search", "explosion", "--source", "unity")).toContain("unity:Explosion02HD");
+  expect(rows("search", "smoke", "--source", "unity")).not.toContain("unity:FireBall01");
+  expect(rows("shelf", "--source", "unity")).toEqual(["unity:FireBall01"]);
+});
+
+test("the two flame sheets Unity misnames get the grid their pixels hold", async () => {
+  const zip = zipSync({ "Flame03-hollow_16x4.tga": tga(8) });
+  expect(await unitySheet(zip, "Flame03-hollow")).toMatchObject({ cols: 16, rows: 5 });
 });

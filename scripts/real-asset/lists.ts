@@ -62,7 +62,15 @@ export const matchScore = (fields: readonly string[], name: string, terms: reado
   2 * wordHits([name], terms) +
   3 * wholeWordHits([name], terms);
 
-const SEARCH_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "all"] as const;
+const SEARCH_SOURCES = [
+  "polyhaven",
+  "ambientcg",
+  "sketchfab",
+  "fab",
+  "mixamo",
+  "unity",
+  "all",
+] as const;
 const SEARCH_TYPES = ["model", "hdri", "texture"] as const;
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
 export type SearchType = (typeof SEARCH_TYPES)[number] | "motion";
@@ -75,7 +83,11 @@ export function resolveSearchOptions(opts: { source?: string; type?: string }): 
     throw new Error(`--source takes ${SEARCH_SOURCES.join(", ")}, got ${opts.source}`);
   const type =
     opts.type ??
-    (opts.source === "ambientcg" ? "texture" : opts.source === "mixamo" ? "motion" : "model");
+    (opts.source === "ambientcg" || opts.source === "unity"
+      ? "texture"
+      : opts.source === "mixamo"
+        ? "motion"
+        : "model");
   if (type === "motion") {
     if (opts.source !== "mixamo")
       throw new Error(
@@ -95,5 +107,7 @@ export function resolveSearchOptions(opts: { source?: string; type?: string }): 
     throw new Error("ambientCG is searched for textures only here: add --type texture");
   if (source === "mixamo" && type !== "motion")
     throw new Error("Mixamo has motion clips only: drop --type or pass --type motion");
+  if (source === "unity" && type !== "texture")
+    throw new Error("Unity Labs flipbooks are textures only: drop --type");
   return { source, type: type as SearchType };
 }

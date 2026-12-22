@@ -118,6 +118,7 @@ import {
   lowerRes,
   matchScore,
   queryWords,
+  wordHits,
   RESOLUTIONS,
   resolveSearchOptions,
   upsertItem,
@@ -149,7 +150,7 @@ import {
 } from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
-import { UNITY_EFFECTS, unitySheet, unityZip } from "./real-asset/unity";
+import { UNITY_EFFECTS, unityEntries, unitySheet, unityZip } from "./real-asset/unity";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -228,7 +229,8 @@ get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author
                     (the travelling and the in-place version are separate files); move people with perform from
                     real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
                     looping travel clip under plain actOut jumps back each cycle). Same rule and the same git check: never share the raw FBX.
-                    Unity Labs VFX flipbooks (unity:<effect>, CC0; a wrong name lists them): vfx/<effect>_<cols>x<rows>.webp,
+                    Unity Labs VFX flipbooks (unity:<effect>, CC0; search explosion|fire|smoke|cloud finds them, shelf lists the
+                    downloaded ones): vfx/<effect>_<cols>x<rows>.webp,
                     played by createFlipbook from film-stage/flipbook. No --res.
                     Multi-file assets stage into <name>.part and rename into place once complete, before writing
                     SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
@@ -301,8 +303,8 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
                     --used keeps only what the film's src/ names (the template copies every cast person and
                     sky, most of them never on screen).
 
---source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
-                    textures, polyhaven for HDRIs; all leaves Mixamo out).
+--source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo, unity or all (search, or shelf without all; search default all for
+                    models and textures, polyhaven for HDRIs; all leaves Mixamo out).
 --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
                     --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
                     ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
@@ -541,7 +543,7 @@ const sketchfab = (path: string) =>
   getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
 
 type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo" | "unity";
-const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
+const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"] as const;
 const SHELF_ID = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):/;
 const parseId = (id: string | undefined) => {
   const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo|unity):(\S+)$/.exec(id ?? "");
@@ -738,6 +740,21 @@ async function acgInfo(id: string) {
       `${id} is an ambientCG ${a!.type}; only ${ACG_TYPES.replaceAll(",", ", ")} sets are fetched here`,
     );
   return a!;
+}
+
+function searchUnity(query: string, n: number) {
+  const terms = queryWords(query);
+  return unityEntries()
+    .filter((e) => wordHits([e.name, ...e.categories, ...e.tags], terms) === terms.length)
+    .slice(0, n)
+    .map(({ id, name, license, author, tags }) => ({
+      id,
+      name,
+      license,
+      author,
+      kind: `VFX flipbook, ${tags.join(" ")}`,
+      thumb: undefined as string | undefined,
+    }));
 }
 
 async function searchAmbientCg(query: string, n: number) {
@@ -1908,7 +1925,7 @@ async function getUnity(
     url,
     license,
     licenseUrl: CC0_URL,
-    changes: "TGA sheet re-encoded as WebP",
+    changes: `TGA sheet re-encoded as WebP${sheet.madeAlpha ? ", alpha made from its brightness" : ""}`,
   });
   return {
     id: `unity:${name}`,
@@ -2483,6 +2500,8 @@ try {
     if (withSketchfab && !hasSketchfabToken())
       console.error(`Sketchfab left out: ${MISSING_TOKEN}`);
     const withAmbientCg = (source === "all" || source === "ambientcg") && type === "texture";
+    const withUnity =
+      (source === "all" || source === "unity") && (!requestedType || requestedType === "texture");
     const rows = [
       ...(source === "all" || source === "polyhaven"
         ? await searchPolyHaven(target, type as AssetType, n).catch((e: Error) =>
@@ -2510,6 +2529,7 @@ try {
             source === "fab" ? fail(e.message) : (console.error(`Fab left out: ${e.message}`), []),
           )
         : []),
+      ...(withUnity ? searchUnity(target, n) : []),
       ...(source === "mixamo"
         ? (await searchMixamo(await loggedInTab(MIXAMO), target, n)).map((r) => ({
             id: `mixamo:${r.id}`,
@@ -2955,7 +2975,8 @@ try {
           1,
         ),
     );
-    const everything = [...Object.values(readShelf()), ...clips];
+    const flipbooks = unityEntries().filter((e) => existsSync(join(SHELF, e.files[0]!)));
+    const everything = [...Object.values(readShelf()), ...clips, ...flipbooks];
     const meaning = queryWords(rawQuery).length
       ? await meaningScores(everything, rawQuery)
       : undefined;
