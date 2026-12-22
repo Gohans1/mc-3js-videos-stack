@@ -230,7 +230,7 @@ setFace(person, seq.face(t));
 
 ### Reusable Acting Beats (`real-actor/beats` — 3 Beats, Rocketbox Actors)
 
-Discover beats via `bun run find --kind beat` (`bun run find --show beat/<id>`) or `listActingBeats()` / `getActingBeat(query)`. Fetch a Rocketbox actor via `bun run real-cast rocketbox:<Name>`, fetch each Mixamo clip one per call via `bun run real-asset get <mixamo-id>` (adding `--in-place` for clips marked `inplace`) into `assets/public/motion/mixamo/`, pair with its `film-props` set, and drive `create*` inside `draw(t)` right after `run.at(t)` (for `police-crossed-arms-head-shake`, use `handPose: "tuck"` in front/3-4 shots and default `"clip"` for over-shoulder parity):
+Discover beats via `bun run find --kind beat` (`bun run find --show beat/<id>`) or `listActingBeats()` / `getActingBeat(query)`. Fetch a Rocketbox actor via `bun run real-cast rocketbox:<Name>`, fetch its Mixamo clips via `bun run real-asset get <mixamo-id> [<id>...]` (a separate call with `--in-place` for clips marked `inplace`) into `assets/public/motion/mixamo/`, pair with its `film-props` set, and drive `create*` inside `draw(t)` right after `run.at(t)` (for `police-crossed-arms-head-shake`, use `handPose: "tuck"` in front/3-4 shots and default `"clip"` for over-shoulder parity):
 
 ```ts
 import {

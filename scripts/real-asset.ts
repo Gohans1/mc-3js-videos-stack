@@ -202,7 +202,8 @@ search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven
                     version exists. Ids print as source:id.
                     Without a Sketchfab token a model search leaves Sketchfab out.
 info <id>           License, author, real-world size, polycount and the resolutions on offer.
-get <id>            Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
+get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
+                    Several ids share the flags (not --as); one that fails is listed at the end, the rest still come.
                     Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
                     Poly Haven HDRI: <dir>/<id>_<res>.hdr, with where its sun is (loadSky from film-stage/assets: image-based
                     light plus a grounded, far or no backdrop).
@@ -2454,8 +2455,10 @@ try {
     usageFail(`${command} takes no words, got ${rest.join(" ")}`);
   if (command === "stock" && rest.length > 1)
     usageFail(`stock takes one list file, got ${rest.join(" ")}`);
-  if ((command === "info" || command === "get") && rest.length > 1)
-    usageFail(`${command} takes one id, got ${rest.join(" ")}`);
+  if (command === "info" && rest.length > 1)
+    usageFail(`info takes one id, got ${rest.join(" ")}`);
+  if (command === "get" && rest.length > 1 && values.as)
+    usageFail("--as names one asset: get those ids one at a time");
   if (command === "search") {
     if (!target) usageFail(`search what? bun run real-asset search "oil barrel" --type model`);
     let resolvedSearch: ReturnType<typeof resolveSearchOptions>;
@@ -2754,28 +2757,49 @@ try {
     if (!json && gettable) console.log(`next: bun run real-asset get ${target}${nextFlags}`);
   } else if (command === "get") {
     const film = filmDir();
-    const result = await getAsset(target, {
-      film,
-      res: values.res,
-      as: values.as,
-      dir: values.dir,
-      slim: values.slim,
-      allowShareAlike: values["allow-share-alike"],
-      inPlace: values["in-place"],
-      skipExisting: values["skip-existing"],
-      quiet: false,
-    });
-    if (result.skipped) {
-      if (json) console.log(JSON.stringify(result, null, 2));
-      else console.log(`already in film, skipped: ${result.files[0]}`);
-    } else if (json) {
-      console.log(JSON.stringify(result, null, 2));
-    } else {
-      for (const f of result.files)
-        console.log(`${result.downloaded ? "wrote" : "already on disk:"} ${f}`);
-      for (const note of result.notes) console.log(note);
-      console.log(`next: ${result.next}`);
+    const ids = rest.length > 1 ? rest : [target];
+    const reports: (GetReport & { skipped?: boolean })[] = [];
+    const failed: { id: string; error: unknown }[] = [];
+    for (const assetId of ids) {
+      try {
+        const result = await getAsset(assetId, {
+          film,
+          res: values.res,
+          as: values.as,
+          dir: values.dir,
+          slim: values.slim,
+          allowShareAlike: values["allow-share-alike"],
+          inPlace: values["in-place"],
+          skipExisting: values["skip-existing"],
+          quiet: false,
+        });
+        reports.push(result);
+        if (json) continue;
+        if (result.skipped) console.log(`already in film, skipped: ${result.files[0]}`);
+        else {
+          for (const f of result.files)
+            console.log(`${result.downloaded ? "wrote" : "already on disk:"} ${f}`);
+          for (const note of result.notes) console.log(note);
+        }
+      } catch (error) {
+        if (ids.length === 1 || error instanceof BrowserBlocked) throw error;
+        failed.push({ id: assetId!, error });
+      }
     }
+    if (json) console.log(JSON.stringify(ids.length === 1 ? reports[0] : reports, null, 2));
+    else {
+      const hinted = new Set<string>();
+      for (const { id: got, next, skipped } of reports) {
+        const { source } = parseId(got);
+        if (skipped || hinted.has(source)) continue;
+        hinted.add(source);
+        console.log(ids.length === 1 ? `next: ${next}` : `next (${got}, likewise each ${source} file): ${next}`);
+      }
+    }
+    if (failed.length)
+      fail(
+        `${failed.length} of ${ids.length} failed:\n${failed.map((f) => `${f.id}: ${f.error instanceof Error ? f.error.message : f.error}`).join("\n")}`,
+      );
   } else if (command === "pack") {
     const sub = rest[0];
     if (sub === "list") {

@@ -71,3 +71,24 @@ test("get unity:<effect> turns the shelved TGA sheet into a WebP named by its gr
   const ledger = JSON.parse(readFileSync(join(film, "assets/public/vfx/SOURCES.json"), "utf8"));
   expect(ledger["Explosion02HD_5x5.webp"].license).toBe("CC0 1.0");
 });
+
+test("get takes several ids, gives the next step once per source and goes on past a bad one", () => {
+  const ext = tempDir("ra-unity-");
+  mkdirSync(join(ext, "real/unity-vfx"), { recursive: true });
+  const { size } = stock.find((f) => f.to === "unity-vfx/Explosion02HD-flipbooks.zip")!;
+  writeFileSync(join(ext, "real/unity-vfx/Explosion02HD-flipbooks.zip"), shelvedZip(size!));
+  const film = tempDir("ra-unity-film-");
+  mkdirSync(join(film, "src"));
+  writeFileSync(join(film, "src/scene.ts"), "");
+
+  const got = Bun.spawnSync(
+    ["bun", CLI, "get", "unity:nope", "unity:Explosion02HD", "unity:explosion02hd", "--film", film],
+    { env: { ...process.env, MC_VAULT_EXTERNAL: ext } },
+  );
+
+  expect(got.exitCode).toBe(1);
+  expect(got.stderr.toString()).toContain("1 of 3 failed");
+  expect(got.stderr.toString()).toContain("unity:nope");
+  expect(existsSync(join(film, "assets/public/vfx/Explosion02HD_5x5.webp"))).toBe(true);
+  expect(got.stdout.toString().match(/^next/gm)).toHaveLength(1);
+});
