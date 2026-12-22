@@ -11,7 +11,8 @@ In this repo it is optional: for a frame that looks CG when you cannot name why.
    exactly the same composition, camera position, horizon line and placement of every element … Replace the CG look with
    real materials, real atmosphere and real optics … Shot on ARRI Alexa 65, Kodak Vision3 500T, fine organic film
    grain … Drop any caption; add no new objects. Aspect ratio 9:16."*
-   Describe the frame's content in the prompt and give the film's aspect as a ratio.
+   Describe the frame's content in the prompt and give the film's aspect as a ratio. End it with the exact path to save to,
+   `<film folder>/references/agy/repaint_<s>s.png`.
 3. Put the render beside the repaint and **list the differences**, then implement them in the scene. On *Last Autumn on
    Earth* this produced the whole v3.7 round:
    - one sepia over everything → warm light, cool shadows, blue-grey sky, deeper blacks;
