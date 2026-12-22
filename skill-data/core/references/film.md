@@ -2,6 +2,8 @@
 
 ## Create and connect
 
+Before building, read the script, voice words, reference, brief and notes against each other, and tell the creator where they contradict, one line each with your pick.
+
 On a new machine for photoreal films (`templates/real-film`, no Minecraft vault needed), run `bun run setup --profile real-film` (or `bun run setup:real`, see `--ref setup`). For legacy Minecraft films, run `bun run setup` at the root (a missing local vault exits 1 with recovery instructions). On a prepared machine run `bun run new-film my-film` (`--template real-film` is default; pass `bun run new-film cave-escape 47920 --template film` for legacy Minecraft), enter `films/<name>`, then run `bun run check` and `bun run studio:lite --detach` (lightweight desktop/mobile MP4 review + notes, `--status`/`--stop`; use `bun run studio --detach` when you need the full 3D Studio).
 
 Studio detach waits up to 60 seconds for a cold start. If it times out, read the printed log tail and use `bun run studio --status` (or `bun run studio:lite --status`) before retrying. **Windows Job Object warning:** inside harnesses that run commands inside a Job Object (`exebox-*`), a child spawned by `--detach` can be reaped as soon as the command exits (or after long-running session limits); always confirm with `bun run studio:lite --status`, and run Studio as an explicit daemon/background task or separate terminal if the status check shows it exited.

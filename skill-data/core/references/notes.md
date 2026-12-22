@@ -34,6 +34,8 @@ bun run note release 3                        # return unfinished work to open
 bun run note learned 3 "the rule, where kept"   # for a note they asked you to remember, once the rule is kept
 ```
 
+Everything a note does not name stays as it was. Before editing, `bun run render stills --at` the note's second and one on each side; after the fix, the same command with `--compare` writes old beside new: check the neighbours did not change.
+
 For `bun run note done`, assess your fix on a 0–10 scale and pass `--rating`. Provide an After image or a reason with `--no-after` when the fix is non-visual. If the saved angle no longer frames the fix well, use `bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>`, then pass `--cam px,py,pz,lx,ly,lz[,fov] --t <s>` with the After image. The After button applies that view in Studio.
 
 Click the video in Studio Compare or Studio Lite to pin feedback at that frame. Lite opens the feedback form beside the pin. Select any number of topics, one rating (1–10), one reference direction (More like ref or Less like ref), and optionally Key action. Select an active field again to clear it. A note can contain text, selected fields, or both. Use Key action to mark the moment the voice script should emphasize and name the action when it needs context.
