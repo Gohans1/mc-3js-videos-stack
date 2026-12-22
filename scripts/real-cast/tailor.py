@@ -2,10 +2,35 @@
 hang it on the body's bones, export it. The GLB is what real-actor/wardrobe's wardrobeOf reads.
 
 All Rocketbox men share one skeleton and all the women another, so one garment fits every adult of
-the sex it was cut on. A film's tailoring script (blender -b --python tools/<name>.py) imports this:
-    sys.path.insert(0, <repo>/scripts/real-cast); import tailor
-The object's name is the part's name in dress(); `_joint` and `_weight` vertex colours carry its bones,
-named in the object's `bones` property.
+the sex it was cut on. Each exported object's name is its part name in dress(); `_joint` and `_weight`
+vertex colours carry its bones, named in the object's `bones` property. A whole film script, tools/coat.py:
+
+    import sys
+
+    import bpy
+
+    sys.path.insert(0, "<repo>/scripts/real-cast")
+    import tailor
+
+    public = sys.argv[-1]
+    tailor.reset()
+    body = tailor.Body(f"{public}/cast/Male_Adult_08.glb")
+    made = tailor.load(f"{public}/models/coat.glb")
+    coat = tailor.freeze(next(o for o in made if o.type == "MESH"))
+    for o in made:
+        bpy.data.objects.remove(o)
+    own = tailor.mirror({"LeftArm": (0.2, -0.05, 0.95), "LeftForeArm": (0.37, -0.06, 0.77),
+                         "LeftHand": (0.52, -0.11, 0.58), "Hips": (0, -0.08, 0.52), "Neck": (0, -0.06, 1.06)})
+    tailor.set_points(coat, tailor.bend_to(tailor.world_points(coat), own, body.joint))
+    w = body.nearest_weights(tailor.world_points(coat), skip=("Head", "Thumb", "Index", "Middle", "Ring", "Pinky"))
+    tailor.hang(coat, body.bones, tailor.relax_weights(coat, w, 8))
+    coat.name = "Greatcoat"
+    tailor.export([coat], f"{public}/cast/wear/coat.glb")
+
+`own` is where the garment file's own joints are (its metres, its left side; mirror() adds the right);
+look([], "<path>") prints the fit. Blender is not on PATH, and without --python-exit-code a failed script exits 0:
+
+    "<Program Files>/Blender Foundation/Blender <version>/blender.exe" -b --python-exit-code 1 --python tools/coat.py -- <film>/assets/public
 """
 import bpy
 import numpy as np

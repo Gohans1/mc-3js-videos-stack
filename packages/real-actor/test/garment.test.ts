@@ -10,7 +10,7 @@ const bone = (name: string, x: number, y: number) => {
   return b;
 };
 
-function standingPerson(body?: THREE.BufferGeometry) {
+function standingPerson(body?: THREE.BufferGeometry, material = "m002_body") {
   const person = new THREE.Group();
   person.name = "Extra";
   const bones = ["Left", "Right"].flatMap((side) => {
@@ -25,7 +25,7 @@ function standingPerson(body?: THREE.BufferGeometry) {
   person.add(...bones);
   person.updateMatrixWorld(true);
   if (body) {
-    const skin = new THREE.SkinnedMesh(body, new THREE.MeshStandardMaterial({ name: "m002_body" }));
+    const skin = new THREE.SkinnedMesh(body, new THREE.MeshStandardMaterial({ name: material }));
     person.add(skin);
     skin.bind(new THREE.Skeleton(bones));
   }
@@ -65,6 +65,15 @@ describe("real-actor/wardrobe fitted garments", () => {
   it("names the garments it has when asked for one it lacks", () => {
     const { person } = standingPerson();
     expect(() => dress(person, wardrobeOf(garmentScene()), ["Cape"])).toThrow(/Cape.*Field jacket/);
+  });
+
+  it("refuses to undress a person with no Rocketbox body instead of leaving them as they were", () => {
+    const skin = new THREE.BufferGeometry();
+    skin.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.7, 0], 3));
+    skin.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([6, 0, 0, 0], 4));
+    skin.setAttribute("skinWeight", new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
+    const { person } = standingPerson(skin, "Human.body");
+    expect(() => undress(person)).toThrow(/Extra.*Rocketbox/);
   });
 
   it("undress keeps only the skin with fingers on it, not a watch on the wrist", () => {

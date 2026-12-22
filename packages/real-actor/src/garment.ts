@@ -137,6 +137,7 @@ export function undress(person: THREE.Object3D, cuff = 0): void {
   person.traverse((o) => {
     if (o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.endsWith("_body")) bodies.push(o);
   });
+  if (!bodies.length) throw new Error(`${person.name} has no Rocketbox body: undress fits Rocketbox people only`);
   const at = new THREE.Vector3();
   const core = new THREE.Vector3();
   const superseded: THREE.BufferGeometry[] = [];
