@@ -57,6 +57,7 @@ type AudioTimeline = NarrationAudio & { voice?: boolean };
 export interface StagedDocs {
   audio?: AudioTimeline | null;
   timing?: Record<string, any> | null;
+  lines?: NarrationLine[];
 }
 
 export const buildVoiceCues = (
@@ -86,13 +87,15 @@ export const buildVoiceCues = (
         ? l
         : { ...l, words: (l.words ?? []).map((v) => ({ speaker: l.speaker, ...v })) },
     );
-  const baseLines: NarrationLine[] = currentMap
-    ? mapLines()
-    : freshLines.length > 0
-      ? freshLines
-      : existsSync(mapPath) && !assembled
-        ? mapLines()
-        : [];
+  const baseLines: NarrationLine[] = staged.lines
+    ? staged.lines
+    : currentMap
+      ? mapLines()
+      : freshLines.length > 0
+        ? freshLines
+        : existsSync(mapPath) && !assembled
+          ? mapLines()
+          : [];
 
   const editPath = assertInsideDir(root, "src/edit.json", "src/edit.json");
   const edit = existsSync(editPath) ? jsonFile(editPath, root) : {};

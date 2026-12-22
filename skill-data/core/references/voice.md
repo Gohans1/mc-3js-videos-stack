@@ -158,11 +158,11 @@ Use the film engine, not a hand splice of `audio.json`:
 
 ```bash
 bun run film voice search query="by a car" kind=phrase   # its word indices (voice inspect lists every word)
-bun run film voice cut fromWord=10 toWord=12 --dry-run   # the phrase and its picture go: a timing.json cut that text, sfx and voice follow
+bun run film voice cut fromWord=10 toWord=12 --dry-run   # the phrase and its picture go: a timing.json cut that text, beds, sfx and voice follow
 bun run film voice removePauses minPause=0.45 --dry-run  # the same for every long pause
 ```
 
-`voice lift` does not silence narration: it only deletes the keys, captions and sound rows that start inside the span. None of these moves seconds written as constants in `src/*.ts`, so after a cut run `bun run voice:cues` and `bun run check`.
+The words are the ones heard on the film, after the narration bricks and `layerKinds.voice`; `--dry-run` prints the ones that would go (`removedText`), and a cut that cannot remove exactly those words writes nothing. `voice lift` leaves the picture running: it trims the narration bricks to silence that span and deletes the keys, captions, beds and sounds in it. None of these moves seconds written as constants in `src/*.ts`, so after a cut run `bun run voice:cues` and `bun run check`.
 
 ## Reading pace
 
