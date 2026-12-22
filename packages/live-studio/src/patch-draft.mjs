@@ -119,7 +119,7 @@ export const patchDraft = (draft, span, first) => {
   if (!whole.keys.includes(first) || (end !== whole.frames && !whole.keys.includes(end))) {
     throw new Error(`frames ${first}-${end - 1} do not start and end on the draft's keyframes`);
   }
-  const tmp = mkdtempSync(join(dirname(resolve(draft)), ".patch-"));
+  const tmp = mkdtempSync(join(dirname(resolve(draft)), `.patch-${process.pid}-`));
   try {
     const sameClock = ["-video_track_timescale", whole.timescale];
     const stretch = join(tmp, "stretch.mp4");

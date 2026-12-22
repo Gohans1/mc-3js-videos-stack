@@ -182,17 +182,20 @@ test("a final joined from chunks of other sub-frames says so and does not pass a
   assert.equal(staleVideo(dir, video), null);
 });
 
-test("render clean --spans removes the folder a killed patch leaves", (t) => {
+test("render clean --spans removes what a killed patch leaves, not a running one's files", (t) => {
   const dir = filmDir(t);
   const left = join(dir, "renders/.patch-AbC123");
   mkdirSync(left, { recursive: true });
   writeFileSync(join(left, "stretch.mp4"), "half");
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  const running = join(dir, `renders/.patch-${process.pid}.mp4`);
+  writeFileSync(running, "being drawn");
 
   const run = renderIn(dir)("clean", "--spans");
 
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(existsSync(left), false);
+  assert.equal(existsSync(running), true);
 });
 
 test("a draft joined from spans is reported older than an edit made after they were drawn", (t) => {

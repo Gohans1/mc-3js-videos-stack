@@ -744,7 +744,11 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        if (name.startsWith(".patch-") || (e.isDirectory() && name === "final_spans")) {
+        const patching = Number(/^\.patch-(\d+)[-.]/.exec(name)?.[1]);
+        if (
+          (name.startsWith(".patch-") && !(patching && isPidAlive(patching))) ||
+          (e.isDirectory() && name === "final_spans")
+        ) {
           removeInsideRenders(p);
           continue;
         }
@@ -1827,7 +1831,7 @@ const redraw = (chunks) =>
 const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
 const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
 const piecesBeforeRecords = (draftRecorded) => {
-  if (!draftRecorded?.chunkStamps || draftRecorded.patches) return [];
+  if (!draftRecorded?.chunkStamps) return [];
   const items = [];
   for (const [i, joinedStamp] of Object.entries(draftRecorded.chunkStamps)) {
     const file = chunkFile(Number(i));
