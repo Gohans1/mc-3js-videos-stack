@@ -544,7 +544,7 @@ function printLive(port, info, logFile) {
   console.log(`log: ${logFile}`);
 }
 
-async function runDetach(project, work, infoFile, logFile, port, lan) {
+async function runDetach(project, work, infoFile, logFile, portArg, port, lan) {
   const existing = readStudioInfo(infoFile);
   if (
     existing &&
@@ -553,7 +553,7 @@ async function runDetach(project, work, infoFile, logFile, port, lan) {
     (!Number.isInteger(existing.pid) || isPidAlive(existing.pid)) &&
     (await probeLite(existing.port, project)).ok
   )
-    exitAlreadyRunning("studio:lite", existing, logFile, lan);
+    exitAlreadyRunning("studio:lite", existing, logFile, lan, portArg);
   mkdirSync(work, { recursive: true });
   const logFd = openSync(logFile, "w");
   const childArgs = [fileURLToPath(import.meta.url), String(port), ...(lan ? ["--lan"] : [])];
@@ -668,7 +668,7 @@ async function main() {
 
   if (STATUS) return runStatus(PROJECT, infoFile, logFile, PORT);
   if (STOP) return runStop(PROJECT, infoFile);
-  if (DETACH) return runDetach(PROJECT, work, infoFile, logFile, PORT, LAN);
+  if (DETACH) return runDetach(PROJECT, work, infoFile, logFile, portArg, PORT, LAN);
 
   const existing = readStudioInfo(infoFile);
   if (

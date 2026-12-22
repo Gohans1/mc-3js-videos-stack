@@ -536,7 +536,7 @@ async function runDetach(project, work, studioJson, studioLog, portArg, port, la
     (!Number.isInteger(existing.pid) || isPidAlive(existing.pid)) &&
     (await probeStudio(existing.port, project)).ok
   )
-    exitAlreadyRunning("studio", existing, studioLog, lan);
+    exitAlreadyRunning("studio", existing, studioLog, lan, portArg);
   mkdirSync(work, { recursive: true });
   const logFd = openSync(studioLog, "w");
   const childArgs = [
