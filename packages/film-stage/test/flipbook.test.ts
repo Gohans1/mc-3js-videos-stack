@@ -25,3 +25,16 @@ test("the sprite takes the shape of a cell, so tall cells are not squashed", () 
   const { sprite } = createFlipbook({ texture, cols: 4, rows: 1 });
   expect(sprite.scale.toArray()).toEqual([0.5, 1, 1]);
 });
+
+test("a one-shot flipbook is not drawn before it starts or after it ends, a looping one always is", () => {
+  const texture = new THREE.Texture({ width: 512, height: 256 } as HTMLImageElement);
+  const drawn = (loop: boolean) => {
+    const fx = createFlipbook({ texture, cols: 4, rows: 2 }, { loop });
+    return [-0.01, 0, 1, 1.01].map((u) => {
+      fx.seek(u);
+      return fx.material.visible;
+    });
+  };
+  expect(drawn(false)).toEqual([false, true, true, false]);
+  expect(drawn(true)).toEqual([true, true, true, true]);
+});

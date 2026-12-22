@@ -1919,6 +1919,7 @@ async function getUnity(
     mkdirSync(dir, { recursive: true });
     writeAtomic(to, sheet.webp);
   }
+  const loops = !name.startsWith("Explosion");
   writeLedgerEntry(dir, file, {
     title: `${name} flipbook (${sheet.cols}x${sheet.rows})`,
     author: "Thomas Iche, Unity Labs",
@@ -1937,7 +1938,7 @@ async function getUnity(
     downloaded,
     loadPath: `${dirName}/${file}`,
     notes: [],
-    next: `const fx = createFlipbook(await loadFlipbook("${dirName}/${file}")) (film-stage/flipbook); add fx.sprite and call fx.seek((t - start) / life) every frame`,
+    next: `const fx = createFlipbook(await loadFlipbook("${dirName}/${file}")${loops ? ", { loop: true }" : ""}) (film-stage/flipbook); add fx.sprite and call fx.seek((t - start) / ${loops ? "secondsPerLoop" : "life"}) every frame`,
   };
 }
 

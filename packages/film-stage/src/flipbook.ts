@@ -90,6 +90,7 @@ export function createFlipbook(sheet: FlipbookSheet, opts: FlipbookOptions = {})
     sprite,
     material,
     seek(u: number) {
+      material.visible = Boolean(opts.loop) || (u >= 0 && u <= 1);
       frame.set(...flipbookFrame(u, cols * rows, opts.loop));
     },
     dispose() {
