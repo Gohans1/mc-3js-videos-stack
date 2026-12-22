@@ -185,6 +185,7 @@ export const rigFinder = (labelled) => {
       feet: feet ?? null,
       walker: detached ? mesh.parent : null,
       root,
+      body: detached ? [mesh.parent] : [...skins, ...tops],
       skins,
       exclude: detached ? mesh.parent : (actor ?? tops[0]),
     };
@@ -208,8 +209,8 @@ export const rigFinder = (labelled) => {
     return rig;
   };
 
-  rigOf.owner = (o) =>
-    (o.isBone ? byTop.get(topBone(o)) : byRoot.get(ancestors(o).find((p) => byRoot.has(p))))?.name;
+  rigOf.of = (o) =>
+    o.isBone ? byTop.get(topBone(o)) : byRoot.get(ancestors(o).find((p) => byRoot.has(p)));
 
   rigOf.creature = (joint) => byTop.get(topBone(joint))?.feet === null;
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as THREE from "three";
 
-const checkFeet = async (scene, draw, cfg = null, objects = []) => {
+const checkFeet = async (scene, draw, cfg = null, objects = [], inPicture) => {
   const fetchBefore = globalThis.fetch;
   const windowBefore = globalThis.window;
   globalThis.window = {};
@@ -14,7 +14,7 @@ const checkFeet = async (scene, draw, cfg = null, objects = []) => {
     camera.position.set(0, 1.5, 6);
     camera.lookAt(0, 0.5, 0);
     draw.tools = { scene, camera, objects };
-    return (await popsCheck(draw, [], [], Infinity, cfg)("", 0, 1)).join("\n");
+    return (await popsCheck(draw, [], [], Infinity, cfg, inPicture)("", 0, 1)).join("\n");
   } finally {
     globalThis.fetch = fetchBefore;
     if (windowBefore === undefined) delete globalThis.window;
@@ -285,4 +285,27 @@ test("popsCheck notes a limb jump of a rig that is not a person without stopping
   assert.match(teleported, /POP 0\.50 Deer: root position 1\.00 m/);
   assert.match(teleported, /LOOK 0\.50 Deer: leg_front 92°/);
   assert.match(teleported, /ERROR pops: 1 pop, 0 slides/);
+});
+
+test("popsCheck does not fail on a jump or slide that no frame shows, and counts it once a frame does", async () => {
+  const scene = floorScene();
+  const waiter = person();
+  const cook = person("Cook");
+  cook.root.position.x = 1;
+  scene.add(waiter.root, cook.root);
+  const draw = (t) => {
+    for (const who of [waiter, cook]) who.bones[2].rotation.x = t < 0.5 ? 0 : 1.6;
+    cook.root.position.z = t * 0.5;
+  };
+  const isCooks = (object) => Boolean(cook.root.getObjectById(object.id));
+  const behindWall = (objects) => !objects.every(isCooks);
+
+  const lines = await checkFeet(scene, draw, null, [], behindWall);
+  assert.match(lines, /POP 0\.50 Waiter: /);
+  assert.match(lines, /not in the picture, not counted: Cook /);
+  assert.doesNotMatch(lines, /(POP|SLIDE) [\d.-]+ Cook/);
+  assert.match(lines, /ERROR pops: 1 pop, 0 slides/);
+
+  const shownBefore = () => cook.bones[2].rotation.x === 0;
+  assert.match(await checkFeet(scene, draw, null, [], shownBefore), /POP 0\.50 Cook: /);
 });

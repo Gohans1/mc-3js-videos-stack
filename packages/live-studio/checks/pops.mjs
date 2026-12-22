@@ -323,6 +323,7 @@ export function report({
   feet = NO_FEET,
   accept = null,
   look = [],
+  unseen = [],
 }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
@@ -334,6 +335,10 @@ export function report({
   for (const slide of slides)
     lines.push(`  ${isApproved(slide) ? "ACCEPTED " : ""}${slideLine(slide)}`);
   lines.push(...lookLines(look), ...footNotes(feet));
+  if (unseen.length)
+    lines.push(
+      `  not in the picture, not counted: ${names(unseen.map((event) => `${event.owner} ${fmt(event.from)}`))}`,
+    );
   const events = [...pops, ...slides];
   for (const second of approved)
     if (!events.some((event) => fmt(event.from) === second))

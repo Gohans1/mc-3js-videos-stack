@@ -12,11 +12,13 @@ import {
 } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
+import { pictureTest } from "./pops-picture";
 import { rigFinder } from "./pops-rig";
 import { supportSampler } from "./pops-support";
 import { pairOf } from "./target";
 
 const FPS = 30;
+const SLIDE_SAMPLE = 0.1;
 const SIDES = ["L", "R"];
 const POSE_ONLY = Object.freeze({
   pictureVisible: false,
@@ -70,7 +72,7 @@ const matchesIgnoredBone = (part, ignoreBones) => {
 };
 
 export const popsCheck =
-  (render, cuts = [], windows = [], lastFrame = Infinity, cfg = null) =>
+  (render, cuts = [], windows = [], lastFrame = Infinity, cfg = null, picture = null) =>
   async (_target, from, to) => {
     const draw = render.renderFrame?.bind(render) ?? render;
     const { scene, camera, objects = [] } = render.tools ?? {};
@@ -81,17 +83,21 @@ export const popsCheck =
 
     const labelled = new Map(objects.map((entry) => pairOf(entry)));
     const actors = new Map();
-    const ownerOf = (o) => {
+    const ownerNode = (o) => {
       let named = null;
       for (let p = o; p; p = p.parent) {
-        if (labelled.has(p)) return labelled.get(p);
-        if (p.soleNow) {
-          if (!actors.has(p)) actors.set(p, p.name || `actor ${actors.size + 1}`);
-          return actors.get(p);
-        }
-        if (!named && p.name && !p.isBone) named = p.name;
+        if (labelled.has(p) || p.soleNow) return p;
+        if (!named && p.name && !p.isBone) named = p;
       }
-      return named ?? "scene";
+      return named;
+    };
+    const ownerOf = (o) => {
+      const node = ownerNode(o);
+      if (!node) return "scene";
+      if (labelled.has(node)) return labelled.get(node);
+      if (!node.soleNow) return node.name;
+      if (!actors.has(node)) actors.set(node, node.name || `actor ${actors.size + 1}`);
+      return actors.get(node);
     };
 
     const fps = Number.isFinite(cfg?.fps) && cfg.fps > 0 ? cfg.fps : FPS;
@@ -134,11 +140,11 @@ export const popsCheck =
       }
       return skinned.get(actor);
     };
-    const watchSole = (actor, owner, side, i, t, exclude) => {
+    const watchSole = (actor, owner, side, i, t, exclude, body) => {
       const visible = inView(sole);
       const track = sample(
         `${actor}|sole${side}`,
-        () => ({ owner, actor, part: side, kind: "sole", support: [] }),
+        () => ({ owner, actor, body, part: side, kind: "sole", support: [] }),
         i,
         t,
         null,
@@ -188,16 +194,18 @@ export const popsCheck =
       return { node, part: node.name || "bone", kind: "turn", frames, swing };
     };
     let lastHeartbeat = performance.now();
+    const heartbeat = async () => {
+      if (performance.now() - lastHeartbeat < 2000) return;
+      lastHeartbeat = performance.now();
+      await post("/alive", "").catch(() => {});
+    };
     for (let frame = first; frame <= last; frame++) {
       const i = frame - first;
       const t = frame / fps;
       await draw(t, POSE_ONLY);
       updateVisibleWorldMatrices(scene);
       camera.updateMatrixWorld(true);
-      if (performance.now() - lastHeartbeat >= 2000) {
-        lastHeartbeat = performance.now();
-        await post("/alive", "").catch(() => {});
-      }
+      await heartbeat();
       support.nextFrame();
       const rigs = new Set();
       scene.traverseVisible((o) => {
@@ -210,7 +218,7 @@ export const popsCheck =
               const seen = inView(wp) || inView(sole.copy(wp).setY(wp.y + 1));
               sampleMove(
                 `${rig.key}|body`,
-                () => ({ owner: rig.name, actor: rig.key, part: "position" }),
+                () => ({ owner: rig.name, actor: rig.key, body: rig.body, part: "position" }),
                 i,
                 t,
                 wp,
@@ -222,7 +230,7 @@ export const popsCheck =
             else
               for (const [side, soleAt] of rig.feet) {
                 soleAt(sole);
-                watchSole(rig.key, rig.name, side, i, t, rig.exclude);
+                watchSole(rig.key, rig.name, side, i, t, rig.exclude, rig.body);
               }
           }
         } else if (o.isInstancedMesh && o.geometry.attributes.aPose)
@@ -300,14 +308,14 @@ export const popsCheck =
           if (!hasSkinnedFeet(o))
             for (const sd of SIDES) {
               o.soleNow(sd, sole);
-              watchSole(o.uuid, ownerOf(o), sd, i, t, o);
+              watchSole(o.uuid, ownerOf(o), sd, i, t, o, o);
             }
         }
         if (labelled.has(o) && !o.isBone && hasPicture(o)) {
           o.getWorldPosition(wp);
           sampleMove(
             `${o.uuid}|move`,
-            () => ({ owner: labelled.get(o), part: "position" }),
+            () => ({ owner: labelled.get(o), body: o, part: "position" }),
             i,
             t,
             wp,
@@ -320,7 +328,9 @@ export const popsCheck =
     const all = [...tracks.values()];
     for (const track of all)
       if (track.node) {
-        track.owner = rigOf.owner(track.node) ?? ownerOf(track.node);
+        const rig = rigOf.of(track.node);
+        track.owner = rig?.name ?? ownerOf(track.node);
+        track.body = rig?.body ?? ownerNode(track.node);
         track.look =
           track.kind === "turn" &&
           Boolean(track.node.isBone && track.node.parent?.isBone) &&
@@ -344,11 +354,51 @@ export const popsCheck =
       (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
     );
     const events = popEvents(jumps);
-    const pops = events.filter((event) => !event.look);
     const look = events.filter((event) => event.look);
-    const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
+    const bodies = new Map();
+    for (const track of all) {
+      if (!bodies.has(track.owner)) bodies.set(track.owner, new Set());
+      for (const body of [track.body].flat()) if (body) bodies.get(track.owner).add(body);
+    }
+    const inPicture = picture ?? pictureTest(render.tools, cfg?.ratio);
+    const shown = async (owner, seconds) => {
+      const objects = [...(bodies.get(owner) ?? [])];
+      if (!inPicture || !objects.length) return true;
+      for (const t of new Set(seconds)) {
+        await draw(t, POSE_ONLY);
+        updateVisibleWorldMatrices(scene);
+        camera.updateMatrixWorld(true);
+        await heartbeat();
+        if (inPicture(objects)) return true;
+      }
+      return false;
+    };
+    const unseen = [];
+    const keepShown = async (list, secondsOf) => {
+      const kept = [];
+      for (const event of list)
+        ((await shown(event.owner, secondsOf(event))) ? kept : unseen).push(event);
+      return kept;
+    };
+    let pops, slides;
+    try {
+      pops = await keepShown(
+        events.filter((event) => !event.look),
+        ({ jumps }) => jumps.flatMap((jump) => [jump.t - jump.frames / fps, jump.t]),
+      );
+      slides = await keepShown(
+        rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors)),
+        ({ from, to }) => {
+          const seconds = [];
+          for (let t = from; t < to; t += SLIDE_SAMPLE) seconds.push(t);
+          return [...seconds, to];
+        },
+      );
+    } finally {
+      inPicture?.dispose?.();
+    }
     const droppedPops = rawPops.length - jumps.length;
-    const droppedSlides = rawSlides.length - slides.length;
+    const droppedSlides = rawSlides.filter((s) => matchesIgnoredActor(s.owner, ignoreActors)).length;
     const feet = feetSummary(all, cuts, unwatched, walkers);
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
@@ -364,6 +414,7 @@ export const popsCheck =
           pops,
           look,
           slides,
+          unseen,
           feet,
           ...(ignoreBones.length || ignoreActors.length
             ? { ignored: { bones: ignoreBones, actors: ignoreActors, droppedPops, droppedSlides } }
@@ -383,6 +434,7 @@ export const popsCheck =
       pops,
       look,
       slides,
+      unseen,
       feet,
       accept,
     }).map((line) =>

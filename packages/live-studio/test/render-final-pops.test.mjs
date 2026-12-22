@@ -93,3 +93,44 @@ export function buildScene(canvas, width, height, draft) {
     assert.match(clean.stderr, /test final reached encoder/);
   },
 );
+
+test("render final does not stop on a pop that happens behind a wall", { timeout: 340_000 }, (t) => {
+  const film = demoFilm(t, { chrome: true });
+  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
+  const sceneFile = join(film.dir, "src/scene.ts");
+  const sceneSource = `import * as THREE from "three";
+export const DURATION = 1, SHOTS_OUT = [{ t: 0 }];
+VideoEncoder.prototype.encode = () => { throw new Error("test final reached encoder"); };
+export function buildScene(canvas, width, height) {
+  const ctx = canvas.getContext("2d"), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
+  camera.position.z = 5;
+  const actor = new THREE.Group();
+  actor.name = "steve";
+  actor.soleNow = (_, out) => out.copy(actor.position);
+  actor.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), new THREE.MeshBasicMaterial()));
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 0.1), new THREE.MeshBasicMaterial());
+  wall.position.z = 2;
+  scene.add(actor, wall);
+  const draw = (t) => { actor.rotation.y = t >= 0.5 ? 2 : 0; ctx.fillRect(0, 0, width, height); };
+  draw.tools = { scene, camera, renderer: new THREE.WebGLRenderer() };
+  return draw;
+}`;
+  const runFinal = (source) => {
+    writeFileSync(sceneFile, source);
+    return film.render(
+      "final",
+      ["--chunks", "0", "--samples", "1", "--res", "1080", "--fresh-cache"],
+      {},
+      160000,
+    );
+  };
+
+  const hidden = runFinal(sceneSource);
+  assert.match(hidden.stdout, /not in the picture, not counted: steve 0\.50/);
+  assert.match(hidden.stderr, /test final reached encoder/);
+
+  const open = runFinal(sceneSource.replace("scene.add(actor, wall);", "scene.add(actor);"));
+  assert.match(open.stderr, /ERROR pops: 1 pop/);
+  assert.match(open.stdout + open.stderr, /POP 0\.50 steve: root rotation 115°/);
+});

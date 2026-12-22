@@ -202,7 +202,8 @@ Nothing is written outside the film. Options come after the target:
                              Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
-                             line to judge by eye, never a failure; its position jumps still are.
+                             line to judge by eye, never a failure; its position jumps still are. A finding whose owner
+                             shows no pixel in any sampled frame of it (behind a wall, out of shot) is not counted.
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
