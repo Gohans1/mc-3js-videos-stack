@@ -33,12 +33,20 @@ console.log(
 );
 ```
 
-- `look` is a point, `[t, point][]`, or `(t, lens, metresFlown) => point`; `fov` a number or `[t, deg][]`; `cut: true` makes a track start on a hard cut.
-- A stop may also be `[second, pose]` with the `{ p, l, fov }` that `see()` and `framePoint()` return.
+- `look` is a point, `[t, point][]`, or `(t, lens, metresFlown) => point`; `fov` a number or `[t, deg][]`; `cut: true` makes a track start on a hard cut. A flight whose path points are all equal keeps the lens still (a pan or tilt).
+- A stop may also be `[second, pose]` with the `{ p, l, fov }` that `see()` returns: `[2, see(target, dist, azDeg, pitchDeg)]`. `framePoint()` returns only the looked-at point, for the third value of a stop or for `look`.
 - `stops` come to rest at their first and last row; a flight without `speed` goes rest to rest.
 - `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names.
-- Row ids are `<track>-<frame>`, so rebakes keep notes and Studio edits (the output lists edits it kept). Keys outside the tracks' spans are left alone.
-- The output ends with the speed, turn and fov report; `bun run film cam.motion [--from s --to s]` prints it for any cam.json without a browser (path only: anchored keys and handheld need `--check motion:cam`).
+
+What a rebake does (one film has one bake script):
+
+- Every row it writes carries `bake` and is replaced by the next run, so renamed, moved and removed tracks and shots leave nothing behind.
+- An edit to a baked row (Studio or by hand) is kept only while the bake writes that row exactly as before. Otherwise it is dropped, listed under `WARNING`, and saved in `.studio/bake-dropped.jsonl`.
+- A baked row deleted in Studio comes back.
+- Rows added in Studio are kept, and a camera key takes the place of the baked one at its second.
+- Rows without `bake` that were not added in Studio are never deleted. Camera keys outside the tracks' spans stay; one inside a span, or a shot that is not in `shots`, stops the bake and is named. A new film has the template's cam.json and shots.json: delete them before the first bake.
+
+The output ends with the speed, turn and fov report in scene seconds, plus `JOIN` where two tracks meet at different lens speeds; `bun run film cam.motion [--from s --to s]` prints the report for any cam.json without a browser (path only: anchored keys and handheld need `--check motion:cam`).
 
 ## Voice-first pacing
 

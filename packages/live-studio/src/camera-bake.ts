@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { curve, type Key } from "film-kit/curve";
@@ -7,7 +8,6 @@ import { CatmullRomCurve3, Vector3 } from "three";
 import { cameraMotionReport } from "./camera-motion.mjs";
 import { CamTimeline, problems, ShotsTimeline } from "./contract.ts";
 import { parseFileJson } from "./file-json.ts";
-import { equalJson } from "./merge-edits.mjs";
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 import { compactJson, openTimelineFile } from "./timeline_file.mjs";
 
@@ -85,7 +85,7 @@ export const flight = ({ from, to, path, speed, look, fov, cut = false }: Flight
   );
   way.arcLengthDivisions = SLICES;
   const length = way.getLength();
-  const at = flown(from, to, speed, length);
+  const at = length > 1e-6 ? flown(from, to, speed, length) : () => 0;
   const timedLook = Array.isArray(look) && Array.isArray(look[0]);
   const aim = timedLook ? keyed(look as [number, Vec3][]) : null;
   const lens = Array.isArray(fov) ? keyed(fov) : null;
@@ -95,7 +95,10 @@ export const flight = ({ from, to, path, speed, look, fov, cut = false }: Flight
     cut,
     pose: (t) => {
       const d = at(t);
-      const p = way.getPointAt(Math.min(1, Math.max(0, d / length))).toArray() as Vec3;
+      const p =
+        length > 1e-6
+          ? (way.getPointAt(Math.min(1, Math.max(0, d / length))).toArray() as Vec3)
+          : ([...path[0]!] as Vec3);
       return {
         p,
         l: typeof look === "function" ? look(t, p, d) : aim ? (aim(t) as Vec3) : (look as Vec3),
@@ -128,52 +131,169 @@ const rowsOf = (name: string, track: Track, fps: number) => {
   });
 };
 
+type Row = { id: string; t: number; bake?: string } & Record<string, unknown>;
+
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).toSorted())
+      : v,
+  );
+const signature = (id: string, row: object) =>
+  `${id} ${createHash("sha1").update(canonical(row)).digest("base64url").slice(0, 10)}`;
+const signed = (row: Row): Row => ({ ...row, bake: signature(row.id, row) });
+const named = (rows: Row[]) =>
+  rows
+    .slice(0, 8)
+    .map((row) => `${row.id} at ${row.t} s`)
+    .join(", ") + (rows.length > 8 ? ` and ${rows.length - 8} more` : "");
+
+type Kind = {
+  noun: "key" | "shot";
+  annotated: boolean;
+  inside: (t: number) => boolean;
+};
+
+const merge = (
+  rel: string,
+  current: Row[],
+  studio: Set<string>,
+  baked: Row[],
+  { noun, annotated, inside }: Kind,
+) => {
+  const next = new Set(baked.map((row) => row.id));
+  const now = new Map(current.map((row) => [row.id, row]));
+  const wrote = (row: Row) =>
+    row.bake !== undefined && (row.bake.startsWith(`${row.id} `) || next.has(row.id));
+  const edited = (row: Row, keys = Object.keys(row)) =>
+    row.bake !== undefined &&
+    row.bake !==
+      signature(row.id, Object.fromEntries(keys.filter((k) => k !== "bake").map((k) => [k, row[k]])));
+
+  const others = current.filter((row) => !wrote(row) && !(annotated && next.has(row.id)));
+  const added = others.filter((row) => !next.has(row.id) && studio.has(row.id));
+  const stray = others.filter(
+    (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
+  );
+  if (stray.length)
+    throw new Error(
+      `${rel}: ${stray.length} ${noun}(s) the bake did not write are in its way: ${named(stray)}. Delete them (or the file) and bake again`,
+    );
+  const outside = others.filter((row) => !studio.has(row.id) && !next.has(row.id));
+  const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
+  const beaten = annotated ? added.filter((row) => baked.some((b) => clashes(row, b))) : [];
+  const slots = annotated ? baked : baked.filter((b) => !added.some((row) => clashes(row, b)));
+
+  const kept: Row[] = [],
+    restored: Row[] = [],
+    dropped = [...beaten];
+  const rows = slots.map((row) => {
+    const was = now.get(row.id);
+    if (!was) {
+      if (studio.has(row.id)) restored.push(row);
+      return row;
+    }
+    const changed = edited(was, annotated ? Object.keys(row) : undefined);
+    if (was.bake === row.bake) {
+      if (changed) kept.push(was);
+      return was;
+    }
+    if (changed) dropped.push(was);
+    return annotated ? { ...was, ...row } : row;
+  });
+  const written = new Set(slots.map((row) => row.id));
+  dropped.push(
+    ...current.filter((row) => wrote(row) && !written.has(row.id) && (annotated || edited(row))),
+  );
+
+  const stayed = added.filter((row) => !beaten.includes(row));
+  const note = [
+    ...(kept.length ? [`${rel}: kept the edits on ${kept.length} ${noun}(s): ${named(kept)}`] : []),
+    ...(stayed.length
+      ? [`${rel}: kept ${stayed.length} ${noun}(s) added in Studio: ${named(stayed)}`]
+      : []),
+    ...(restored.length
+      ? [`${rel}: ${restored.length} deleted ${noun}(s) are back: ${named(restored)}`]
+      : []),
+  ];
+  return { rows: [...rows, ...stayed, ...outside].toSorted((a, b) => a.t - b.t), dropped, note };
+};
+
 const writeTimeline = (
   film: string,
   rel: string,
   schema: typeof CamTimeline | typeof ShotsTimeline,
-  build: (old: any[]) => any[],
+  baked: Row[],
+  kind: Kind,
 ) => {
   const file = join(film, rel);
   mkdirSync(dirname(file), { recursive: true });
-  const written = withFileLockSync(file, () => {
-    const old = existsSync(file) ? (parseFileJson(readFileSync(file, "utf8")) as any[]) : [];
-    const rows = build(old).toSorted((a, b) => a.t - b.t);
-    const bad = problems(schema, rows, rel);
+  return withFileLockSync(file, () => {
+    const timeline = openTimelineFile(film, rel, schema);
+    const current = timeline.read();
+    const studio = new Set<string>(
+      timeline
+        .collaboration()
+        .protected.flatMap((path: string) => /^\/@([^/]+)$/.exec(path)?.[1] ?? []),
+    );
+    const merged = merge(rel, (current?.data ?? []) as Row[], studio, baked.map(signed), kind);
+    const bad = problems(schema, merged.rows, rel);
     if (bad.length) throw new Error(bad.join("; "));
-    atomicWriteSync(file, `${compactJson(rows)}\n`);
-    return rows;
+    if (merged.dropped.length) {
+      const log = join(film, ".studio/bake-dropped.jsonl");
+      mkdirSync(dirname(log), { recursive: true });
+      appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), file: rel, rows: merged.dropped })}\n`);
+      merged.note.push(
+        `WARNING ${rel}: DROPPED edits on ${merged.dropped.length} ${kind.noun}(s) the bake no longer writes as before: ${named(merged.dropped)}. Old rows: .studio/bake-dropped.jsonl`,
+      );
+    }
+    if (!current) atomicWriteSync(file, `${compactJson(merged.rows)}\n`);
+    else {
+      const result = timeline.write(current.version, merged.rows, { actor: "agent" });
+      if (!("version" in result)) throw new Error(`${rel}: ${JSON.stringify(result)}`);
+    }
+    return merged;
   });
-
-  const rows = openTimelineFile(film, rel, schema).read()!.data as any[];
-  const mine = new Map(written.map((row) => [row.id, row]));
-  const after = new Set(rows.map((row) => row.id));
-  const retained = [
-    ...rows.filter((row) => !equalJson(row, mine.get(row.id))),
-    ...written.filter((row) => !after.has(row.id)),
-  ];
-  const note = retained.length
-    ? [
-        `${rel}: studio edits kept over the bake in ${retained.length} row(s): ${retained
-          .slice(0, 8)
-          .map((row) => `${row.id} at ${row.t} s`)
-          .join(", ")} (collab write replaces them)`,
-      ]
-    : [];
-  return { rows, note };
 };
 
-const shotRows = (shots: ShotSpec[], old: any[]) => {
+const shotRows = (shots: ShotSpec[]) => {
   const seen = new Map<string, number>();
-  const before = new Map(old.map((row) => [row.id, row]));
   return shots.map(([t, name, what, more]) => {
     const slug = `shot-${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")}`;
     const n = (seen.get(slug) ?? 0) + 1;
     seen.set(slug, n);
     const id = n === 1 ? slug : `${slug}-${n}`;
-    return { ...before.get(id), id, t: round(t), name, ...(what ? { what } : {}), ...more };
+    return { id, t: round(t), name, ...(what ? { what } : {}), ...more };
   });
 };
+
+const STEP = 1e-3;
+const JOIN_JUMP = 1;
+
+const velocity = (from: Vec3, to: Vec3, seconds: number) =>
+  to.map((v, i) => (v - from[i]!) / seconds);
+
+const joins = (order: [string, Track][]) =>
+  order.slice(1).flatMap(([name, b], i) => {
+    const [before, a] = order[i]!;
+    if (b.cut) return [];
+    const out = velocity(a.pose(a.to - STEP).p, a.pose(a.to).p, STEP);
+    const into = velocity(b.pose(b.from).p, b.pose(b.from + STEP).p, STEP);
+    const across =
+      b.from - a.to > EPS ? velocity(a.pose(a.to).p, b.pose(b.from).p, b.from - a.to) : null;
+    const changes: [number, number[], number[]][] = across
+      ? [
+          [a.to, out, across],
+          [b.from, across, into],
+        ]
+      : [[b.from, out, into]];
+    return changes
+      .filter(([, was, is]) => Math.hypot(...is.map((v, k) => v - was[k]!)) > JOIN_JUMP)
+      .map(
+        ([t, was, is]) =>
+          `  JOIN ${t.toFixed(2)}: ${before} to ${name}, the lens goes from ${Math.hypot(...was).toFixed(1)} to ${Math.hypot(...is).toFixed(1)} m/s in one frame`,
+      );
+  });
 
 export const bakeCamera = (
   tracks: Record<string, Track>,
@@ -191,29 +311,30 @@ export const bakeCamera = (
   });
 
   const pkg = parseFileJson(readFileSync(join(film, "package.json"), "utf8")) as any;
-  const config = pkg?.["live-studio"] ?? {};
-  const owned = new RegExp(
-    `^(${Object.keys(tracks)
-      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("|")})-\\d+$`,
-  );
+  const config = pkg?.["live-studio"];
+  if (!config)
+    throw new Error(
+      `bakeCamera: ${film} is not a film folder (no "live-studio" in its package.json): run it there or pass { film }`,
+    );
   const camFile: string = config.camTimeline ?? "src/timeline/cam.json";
-  const cam = writeTimeline(film, camFile, CamTimeline, (old) => [
-    ...old.filter(
-      (row) =>
-        !owned.test(row.id ?? "") &&
-        order.every(([, track]) => row.t < track.from - EPS || row.t > track.to + EPS),
-    ),
-    ...baked,
-  ]);
+  const cam = writeTimeline(film, camFile, CamTimeline, baked, {
+    noun: "key",
+    annotated: false,
+    inside: (t) => order.some(([, track]) => t >= track.from - EPS && t <= track.to + EPS),
+  });
   const shotsFile: string = config.shotsTimeline ?? "src/timeline/shots.json";
   const listed = shots
-    ? writeTimeline(film, shotsFile, ShotsTimeline, (old) => shotRows(shots, old))
+    ? writeTimeline(film, shotsFile, ShotsTimeline, shotRows(shots), {
+        noun: "shot",
+        annotated: true,
+        inside: () => true,
+      })
     : null;
   return [
     `${camFile}: ${cam.rows.length} camera keys, ${order.length} track(s) baked at ${fps} fps`,
     ...cam.note,
     ...(listed ? [`${shotsFile}: ${listed.rows.length} shots`, ...listed.note] : []),
     ...cameraMotionReport(cam.rows, { pkg }),
+    ...joins(order),
   ];
 };

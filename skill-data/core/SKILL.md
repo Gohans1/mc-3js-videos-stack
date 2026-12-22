@@ -33,7 +33,7 @@ Load one topic on demand with `bun run skills get core --ref <topic>` (repeat `-
 | references/setup.md           | Fresh-machine setup, migration, doctor checks and 3rd-party keys      |
 | references/film.md            | New films, file maps, vault and isolated test films                   |
 | references/baku.md            | Optional Baku (`ba`) Blender 5.3 bridge, Three-Engine tree & RTX 2060 |
-| references/camera.md          | Camera discipline, voice-first pacing, holds, and orbit framing       |
+| references/camera.md          | Camera discipline, path baking, voice-first pacing, orbit framing     |
 | references/contract.md        | Scene hooks, effects, custom HTML, open schemas and extensions        |
 | references/review.md          | Picture/text/pacing checks, frame order, reference videos and remakes |
 | references/render.md          | Rendering, cache, output configuration and encode checks              |

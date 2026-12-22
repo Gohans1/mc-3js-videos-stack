@@ -379,7 +379,8 @@ export const registerCamShotsCommands = (registry) => {
   registry.register({
     id: "cam.motion",
     namespace: "cam",
-    summary: "Camera speed, turn and fov rate, pops and dead stops from cam.json, without a browser",
+    summary:
+      "Camera speed, turn and fov rate, pops and dead stops from cam.json, without a browser; scene seconds, not heard",
     effect: "read",
     params: {
       from: { type: "time" },

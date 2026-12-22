@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { bakeCamera, flight, stops, type Vec3 } from "../src/camera-bake";
-import { CamTimeline, problems } from "../src/contract";
+import { CamTimeline, problems, ShotsTimeline } from "../src/contract";
 import { openTimelineFile } from "../src/timeline_file.mjs";
 
 const CAM = "src/timeline/cam.json";
@@ -95,6 +95,106 @@ test("a rebake keeps row ids, keys outside its span and edits made in the studio
   }
 });
 
+const editInStudio = (dir: string, change: (rows: any[]) => any[]) => {
+  const studio = openTimelineFile(dir, CAM, CamTimeline);
+  const { version, data } = studio.read()!;
+  expect(studio.write(version, change(data), { actor: "person" })).toHaveProperty("version");
+};
+const moveKey = (id: string, p: Vec3) => (rows: any[]) =>
+  rows.map((row) => (row.id === id ? { ...row, p } : row));
+const later = (from: number) =>
+  stops([
+    [from, A, LOOK, 40],
+    [from + 1, A, LOOK, 40],
+    [from + 3, B, LOOK, 30],
+  ]);
+
+test("a studio edit is dropped and named once the bake writes that key differently", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    editInStudio(dir, moveKey("cam-60", [1, 5, 10]));
+
+    const report = bakeCamera({ cam: later(2) }, { film: dir }).join("\n");
+
+    expect(read(dir).filter((row) => row.p[1] === 5)).toEqual([]);
+    expect(report).toMatch(/dropped[^\n]*cam-60/i);
+    expect(openTimelineFile(dir, CAM, CamTimeline).read()!.data).toEqual(read(dir));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("shortening a track removes its last keys, edited or not", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    editInStudio(dir, moveKey("cam-90", [1, 5, 10]));
+
+    const report = bakeCamera(
+      {
+        cam: stops([
+          [0, A, LOOK, 40],
+          [2, B, LOOK, 30],
+        ]),
+      },
+      { film: dir },
+    );
+
+    expect(read(dir).at(-1)).toMatchObject({ id: "cam-60", t: 2 });
+    expect(report.join("\n")).toMatch(/dropped[^\n]*cam-90/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("renaming or removing a track leaves none of its keys behind", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move(), tail: later(4) }, { film: dir });
+
+    bakeCamera({ wide: later(1) }, { film: dir });
+
+    expect(read(dir).filter((row) => !row.id.startsWith("wide-"))).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a key the bake did not write is never deleted: it stops and names it", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    const hand = { id: "by-hand", t: 3, p: A, l: LOOK, fov: 50 };
+    writeFileSync(join(dir, CAM), JSON.stringify([...read(dir), hand]));
+
+    expect(() => bakeCamera({ cam: move() }, { film: dir })).toThrow("by-hand");
+
+    expect(read(dir)).toHaveLength(92);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a key added in Studio takes the place of the baked one, a deleted one comes back", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    const added = { id: "from-studio", t: 3, p: A, l: LOOK, fov: 50 };
+    editInStudio(dir, (rows) => [...rows.filter((row) => row.id !== "cam-30"), added]);
+
+    const report = bakeCamera({ cam: move() }, { film: dir }).join("\n");
+
+    expect(openTimelineFile(dir, CAM, CamTimeline).read()!.data).toEqual(read(dir));
+    expect(read(dir).filter((row) => row.t === 3)).toEqual([added]);
+    expect(byId(read(dir), "cam-30").t).toBe(1);
+    expect(report).toContain("from-studio");
+    expect(report).toContain("cam-30");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("tracks that meet share one key, a cut keeps both, and overlaps are refused", () => {
   const dir = film();
   try {
@@ -153,6 +253,7 @@ test("shots are written with ids from their names, keeping what was added to the
       name: "Back door",
       what: "he turns",
       framing: "wide",
+      bake: expect.any(String),
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -172,6 +273,89 @@ test("a stop may be a whole pose, as the see() and framePoint() helpers return i
       { film: dir },
     );
     expect(read(dir).at(-1)).toMatchObject({ p: B, l: LOOK, fov: 30 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a shot retimed in Studio follows the script once the script retimes it, and says so", () => {
+  const dir = film();
+  try {
+    const file = "src/timeline/shots.json";
+    const shots = (second: number): [number, string][] => [
+      [0, "The leap"],
+      [second, "Back door"],
+    ];
+    bakeCamera({ cam: move() }, { film: dir, shots: shots(1.5) });
+    const studio = openTimelineFile(dir, file, ShotsTimeline);
+    const { version, data } = studio.read()!;
+    studio.write(version, [data[0], { ...data[1], t: 2.5 }], { actor: "person" });
+    const startsAt = () => JSON.parse(readFileSync(join(dir, file), "utf8"))[1].t;
+
+    bakeCamera({ cam: move() }, { film: dir, shots: shots(1.5) });
+    expect(startsAt()).toBe(2.5);
+
+    const report = bakeCamera({ cam: move() }, { film: dir, shots: shots(2) }).join("\n");
+    expect(startsAt()).toBe(2);
+    expect(report).toMatch(/dropped[^\n]*shot-back-door/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a flight may keep the lens still and only pan", () => {
+  const dir = film();
+  try {
+    const look: [number, Vec3][] = [
+      [0, LOOK],
+      [1, [3, 1, 0]],
+    ];
+    bakeCamera(
+      { pan: flight({ from: 0, to: 1, path: [A, A], look, fov: 40 }) },
+      { film: dir },
+    );
+    expect(read(dir).every((row) => row.p.join() === A.join())).toBe(true);
+    expect(read(dir).at(-1).l).toEqual([3, 1, 0]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a sudden change of lens speed where tracks join is named, an eased one is not", () => {
+  const dir = film();
+  try {
+    const rest = stops([
+      [0, A, LOOK, 40],
+      [1, A, LOOK, 40],
+    ]);
+    const away = (speed?: [number, number][]) =>
+      flight({ from: 1, to: 3, path: [A, [40, 2, 10]], speed, look: LOOK, fov: 40 });
+
+    const sudden = bakeCamera(
+      {
+        rest,
+        go: away([
+          [1, 20],
+          [2, 60],
+          [3, 0],
+        ]),
+      },
+      { film: dir },
+    ).join("\n");
+    expect(sudden).toMatch(/JOIN 1\.00: rest to go/);
+
+    expect(bakeCamera({ rest, go: away() }, { film: dir }).join("\n")).not.toContain("JOIN");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("baking outside a film folder is refused instead of writing there", () => {
+  const dir = film();
+  try {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ workspaces: ["films/*"] }));
+    expect(() => bakeCamera({ cam: move() }, { film: dir })).toThrow("film folder");
+    expect(existsSync(join(dir, CAM))).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
