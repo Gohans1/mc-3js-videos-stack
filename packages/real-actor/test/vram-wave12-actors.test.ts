@@ -178,7 +178,11 @@ describe("Wave-12 real-actor VRAM fixes", () => {
     expect(isSharedMaterial(neckMesh!.material as THREE.Material)).toBe(false);
     const neckMatState = trackDispose(neckMesh!.material as THREE.Material);
 
-    const furCoat = scatterFurCoat(bodyMesh, { count: 8, segments: 2, tuft: () => true });
+    const furCoat = scatterFurCoat(bodyMesh, {
+      count: 8,
+      segments: 2,
+      tuft: (_skin, out) => Boolean(out.flow.set(0, -1, 0.2)),
+    });
     furCoat.material.userData = { shared: true };
     const twinTarget = new THREE.SkinnedMesh(furCoat.geometry, furCoat.material);
     twinTarget.bind(bodyMesh.skeleton);
