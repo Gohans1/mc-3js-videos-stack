@@ -322,7 +322,7 @@ function mergeLedgerEntry(
   const existing = readLedger(ledgerDir);
   const prev = existing[key] as Partial<PackSourceMeta> | undefined;
   if (prev && prev.url && meta.url && prev.url !== meta.url) {
-    throw new Error(
+    throw new UsageError(
       `${relative(ROOT, join(ledgerDir, key)).replaceAll("\\", "/")} already holds "${prev.title ?? ""}" (${prev.url}) in SOURCES.json, refusing to overwrite with ${meta.url}`,
     );
   }
@@ -507,7 +507,7 @@ export function exportPack(
     for (const item of manifest.local ?? []) {
       const restricted = isRestrictedAssetMeta(item.sourceMeta, item.relPath);
       if (restricted) {
-        throw new Error(`refusing to export "${item.relPath}" from pack "${layerName}": ${restricted}`);
+        throw new UsageError(`refusing to export "${item.relPath}" from pack "${layerName}": ${restricted}`);
       }
       const { dirRel, key } = ledgerLocationForLocal(item);
       const filmLedger = readLedger(dirRel ? join(publicDir, dirRel) : publicDir);
@@ -515,7 +515,7 @@ export function exportPack(
       if (filmEntry) {
         const diskRestricted = isRestrictedAssetMeta(filmEntry, item.relPath);
         if (diskRestricted) {
-          throw new Error(
+          throw new UsageError(
             `refusing to export "${item.relPath}" (${key} in SOURCES.json): ${diskRestricted}`,
           );
         }
@@ -530,7 +530,7 @@ export function exportPack(
           });
           continue;
         }
-        throw new Error(`missing required local asset "${item.relPath}" in ${publicDir}`);
+        throw new UsageError(`missing required local asset "${item.relPath}" in ${publicDir}`);
       }
       const mergedMeta: PackSourceMeta = {
         ...item.sourceMeta,
@@ -553,7 +553,7 @@ export function exportPack(
       const meta = castItem.sourceMeta ?? (filmEntry as PackSourceMeta | undefined);
       const restricted = isRestrictedAssetMeta(meta, relPath);
       if (restricted) {
-        throw new Error(`refusing to export cast "${relPath}": ${restricted}`);
+        throw new UsageError(`refusing to export cast "${relPath}": ${restricted}`);
       }
       const srcPath = join(publicDir, relPath);
       if (!existsSync(srcPath)) {
@@ -565,7 +565,7 @@ export function exportPack(
           });
           continue;
         }
-        throw new Error(`missing required cast GLB "${relPath}" in ${publicDir}`);
+        throw new UsageError(`missing required cast GLB "${relPath}" in ${publicDir}`);
       }
       copyPlans.push({
         targetPack: layerName,
@@ -588,7 +588,7 @@ export function exportPack(
               destPath: join(layerDestRoot, castItem.licenseFile),
             });
           } else if (!castItem.optional) {
-            throw new Error(`missing cast license file "${castItem.licenseFile}" in ${publicDir}`);
+            throw new UsageError(`missing cast license file "${castItem.licenseFile}" in ${publicDir}`);
           }
         }
       }
@@ -820,7 +820,7 @@ export async function installPack(
         skipped.push({ item: relPath, reason: "missing from shelf pack" });
         continue;
       } else {
-        throw new Error(
+        throw new UsageError(
           `missing cast GLB "${relPath}" in ${storage.packsRoot}: run bun run real-asset pack export ${pack} --from <filmDir>`,
         );
       }
@@ -846,7 +846,7 @@ export async function installPack(
   for (const { spec, pack } of localList) {
     const restricted = isRestrictedAssetMeta(spec.sourceMeta, spec.relPath);
     if (restricted) {
-      throw new Error(`refusing restricted local asset "${spec.relPath}": ${restricted}`);
+      throw new UsageError(`refusing restricted local asset "${spec.relPath}": ${restricted}`);
     }
     const srcPath = resolvePackFileInStorage([pack, packName], spec.relPath, storage);
     const destPath = join(publicDir, spec.relPath);
@@ -864,7 +864,7 @@ export async function installPack(
         skipped.push({ item: spec.relPath, reason: "missing from shelf pack" });
         continue;
       }
-      throw new Error(
+      throw new UsageError(
         `missing local asset "${spec.relPath}" in ${storage.packsRoot}: run bun run real-asset pack export ${pack} --from <filmDir>`,
       );
     }

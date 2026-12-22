@@ -43,7 +43,7 @@ export function fabFile(files: FabFile[], want: string): FabFile & { res: string
     const file = files.find((f) => f.name.endsWith(`_${tier}.zip`));
     if (file) return { ...file, res };
   }
-  throw new Error(
+  throw new UsageError(
     `no glTF zip at ${want} or below; on offer: ${files.map((f) => f.name).join(", ") || "none"}`,
   );
 }

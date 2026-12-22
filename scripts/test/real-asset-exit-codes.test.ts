@@ -9,6 +9,7 @@ const CLIP = "c9c68c4c-b96c-11e4-a802-0aaa78deedf9";
 const root = mkdtempSync(join(tmpdir(), "ra-exit-"));
 const film = join(root, "film");
 const clips = join(root, "vault", "motion", "mixamo");
+const plain = join(root, "plain");
 let server: ReturnType<typeof Bun.serve>;
 
 const put = (path: string, text: string) => {
@@ -26,13 +27,21 @@ beforeAll(() => {
     "vault/motion/mixamo/SOURCES.json",
     JSON.stringify({ "Walk_c9c68c4c.fbx": { id: CLIP, title: "Walk", inplace: false } }),
   );
+  mkdirSync(join(plain, "src"), { recursive: true });
+  put("plain/src/scene.ts", "");
+  mkdirSync(join(plain, "assets/public/motion/mixamo"), { recursive: true });
+  put("plain/assets/public/motion/mixamo/Walk_c9c68c4c.fbx", "placed by hand");
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (req) =>
-      new URL(req.url).pathname === "/models/bysa"
-        ? Response.json({ name: "Cabinet", license: { slug: "by-sa", label: "CC BY-SA" } })
-        : new Response("not found", { status: 404 }),
+    fetch: (req) => {
+      const answer = {
+        "/models/bysa": { name: "Cabinet", license: { slug: "by-sa", label: "CC BY-SA" } },
+        "/models/noglb": { name: "Chair", license: { slug: "cc0", label: "CC0" } },
+        "/models/noglb/download": { usdz: {} },
+      }[new URL(req.url).pathname];
+      return answer ? Response.json(answer) : new Response("not found", { status: 404 });
+    },
   });
 });
 
@@ -73,6 +82,19 @@ describe("real-asset exits 2 for bad input and unmet preconditions", () => {
     ["an unknown Sketchfab id", () => ["info", "sketchfab:nosuchuid"], "nosuchuid"],
     ["a ShareAlike model not allowed", () => ["get", "sketchfab:bysa", "--film", film], "BY-SA"],
     ["a film that would commit the clip", () => ["get", `mixamo:${CLIP}`, "--film", film], "git"],
+    ["a stock list that is a folder", () => ["stock", clips], "is a folder"],
+    ["a model with no GLB", () => ["get", "sketchfab:noglb", "--film", film], "no GLB"],
+    ["a hand-placed file in the way", () => ["get", `mixamo:${CLIP}`, "--film", plain], "--as"],
+    [
+      "a pack export from a film without its files",
+      () => ["pack", "export", "mangrove-trees", "--from", plain],
+      "missing required local asset",
+    ],
+    [
+      "a pack install before its export",
+      () => ["pack", "install", "mangrove-trees", "--film", plain],
+      "pack export",
+    ],
   ])("%s", async (_, args, says) => {
     const res = await run(args());
     expect(res.stderr).toContain(says);

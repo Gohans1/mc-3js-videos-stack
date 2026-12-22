@@ -1277,7 +1277,7 @@ async function getSketchfab(
     const dl = await sketchfab(`/models/${uid}/download`);
     sketchfabDl = dl;
     if (!dl.glb?.url)
-      fail(
+      usageFail(
         `${titleName} offers no GLB download (only ${Object.keys(dl).join(", ")}); pick another`,
       );
     dlUrl = dl.glb.url;
@@ -1889,6 +1889,7 @@ type StockItem =
 const stockItems = (path: string): StockItem[] => {
   const file = resolve(path);
   if (!existsSync(file)) usageFail(`no ${path}`);
+  if (statSync(file).isDirectory()) usageFail(`${path} is a folder: stock takes a list file`);
   let raw: any;
   try {
     raw = readJsonList(file);

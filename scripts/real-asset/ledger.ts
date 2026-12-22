@@ -11,6 +11,7 @@ import {
 import { dirname, join, relative } from "node:path";
 
 import { lowerRes } from "./lists";
+import { UsageError } from "./usage-error";
 
 const SOUND_EXTS = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"];
 const STAGE_MARKER = ".source";
@@ -108,11 +109,11 @@ export const ledgersInDir = (dir: string): string[] =>
 export const checkLedgerSlot = (dir: string, file: string, shown: string, url: string) => {
   const held = readLedger(dir)[file];
   if (held && held.url !== url)
-    throw new Error(
+    throw new UsageError(
       `${shown} already holds "${held.title}" (${held.url}); pass --as <another name>`,
     );
   if (!held && existsSync(join(dir, file)))
-    throw new Error(
+    throw new UsageError(
       `${shown} is already there but no SOURCES.json records it (placed by hand?); record it there, or pass --as <another name>`,
     );
 };
