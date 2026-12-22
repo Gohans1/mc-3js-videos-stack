@@ -1309,6 +1309,64 @@ function isAtlasSkinTexel(r: number, g: number, b: number): boolean {
   return r > 95 && r > g * 1.12 && g > b * 1.02;
 }
 
+function hasHandsOnTop(person: THREE.Object3D, materialMatch: RegExp): boolean {
+  let sum = 0;
+  let count = 0;
+  for (const mesh of collectSkinnedMeshes(person)) {
+    if (!hasMaterialMatch(mesh, materialMatch)) continue;
+    const uv = mesh.geometry.getAttribute("uv");
+    const joints = mesh.geometry.getAttribute("skinIndex");
+    const weights = mesh.geometry.getAttribute("skinWeight");
+    if (!uv || !joints || !weights) continue;
+    const isHand = mesh.skeleton.bones.map((bone) => /Hand/.test(bone.name));
+    for (let i = 0; i < uv.count; i++) {
+      let lead = 0;
+      for (let k = 1; k < 4; k++) {
+        if (weights.getComponent(i, k) > weights.getComponent(i, lead)) lead = k;
+      }
+      if (!isHand[joints.getComponent(i, lead)]) continue;
+      sum += uv.getY(i);
+      count++;
+    }
+  }
+  return count > 0 && sum / count < 0.5;
+}
+
+type DyeTopAtlas = (
+  u: number,
+  v: number,
+  r: number,
+  g: number,
+  b: number,
+  shortSleeves: boolean,
+) => DyeTopZone;
+
+const handsBelowZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves) => {
+  const edge = u < 0.3 || u > 0.7;
+  if (v < 0.44 && edge) return "bottom";
+  const hand = v > 0.83 && (u < 0.24 || u > 0.76);
+  const bareArm = shortSleeves && edge && v > 0.555 && isAtlasSkinTexel(r, g, b);
+  if (hand || bareArm) return "skip";
+  const shoe =
+    (v > 0.7 &&
+      u > 0.2 &&
+      u < 0.8 &&
+      (u < 0.325 || u > 0.675) &&
+      (shortSleeves || r > g * 1.1)) ||
+    (v > 0.905 && u > 0.2 && u < 0.8 && r > g * 1.25);
+  return shoe ? "shoes" : "top";
+};
+
+const handsOnTopZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves) => {
+  const edge = u < 0.32 || u > 0.68;
+  if (v >= 0.53 && edge) return "bottom";
+  if (v < 0.25 && (u < 0.17 || u > 0.83)) return "skip";
+  const skin = isAtlasSkinTexel(r, g, b);
+  if (shortSleeves && skin) return "skip";
+  if (v < 0.27 && edge) return skin ? "skip" : "shoes";
+  return "top";
+};
+
 export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   const topRgb = toRgb255(opts.top);
   const bottomRgb = opts.bottom !== undefined ? toRgb255(opts.bottom) : null;
@@ -1317,39 +1375,21 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   const topMean = opts.topMean ?? (shortSleeves ? 0.17 : 0.5);
   const bottomMean = opts.bottomMean ?? (shortSleeves ? 0.45 : 0.6);
   const contrast = opts.contrast ?? (shortSleeves ? 0.75 : 0.9);
+  const materialMatch = opts.materialMatch ?? /_body$/;
+  const atlasZone = hasHandsOnTop(person, materialMatch) ? handsOnTopZone : handsBelowZone;
   return recolorAtlas(
     person,
-    opts.materialMatch ?? /_body$/,
+    materialMatch,
     (r, g, b, u, v) => {
-      if (opts.zone) {
-        const custom = opts.zone(u, v, r, g, b);
-        if (custom === "skip") return null;
-        if (custom === "top") return dyeClothTexel(r, g, b, topRgb, topMean, contrast);
-        if (custom === "bottom") {
-          return bottomRgb ? dyeClothTexel(r, g, b, bottomRgb, bottomMean, contrast) : null;
-        }
-        if (custom === "shoes") {
-          return shoesRgb ? dyeClothTexel(r, g, b, shoesRgb, 0.16, 0.6) : null;
-        }
-      }
-      const edge = u < 0.3 || u > 0.7;
-      if (v < 0.44 && edge) {
+      const zone = opts.zone?.(u, v, r, g, b) ?? atlasZone(u, v, r, g, b, shortSleeves);
+      if (zone === "top") return dyeClothTexel(r, g, b, topRgb, topMean, contrast);
+      if (zone === "bottom") {
         return bottomRgb ? dyeClothTexel(r, g, b, bottomRgb, bottomMean, contrast) : null;
       }
-      const hand = v > 0.83 && (u < 0.24 || u > 0.76);
-      const bareArm = shortSleeves && edge && v > 0.555 && isAtlasSkinTexel(r, g, b);
-      if (hand || bareArm) return null;
-      const shoe =
-        (v > 0.7 &&
-          u > 0.2 &&
-          u < 0.8 &&
-          (u < 0.325 || u > 0.675) &&
-          (shortSleeves || r > g * 1.1)) ||
-        (v > 0.905 && u > 0.2 && u < 0.8 && r > g * 1.25);
-      if (shoe) {
+      if (zone === "shoes") {
         return shoesRgb ? dyeClothTexel(r, g, b, shoesRgb, 0.16, 0.6) : null;
       }
-      return dyeClothTexel(r, g, b, topRgb, topMean, contrast);
+      return null;
     },
     { createCanvas: opts.createCanvas },
   );

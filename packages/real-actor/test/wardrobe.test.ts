@@ -7,6 +7,7 @@ import {
   type AtlasCanvasLike,
   createBalaclava,
   dyeMaterials,
+  dyeTop,
   recolorAtlas,
   swapHead,
 } from "../src/wardrobe";
@@ -370,5 +371,66 @@ describe("dyeMaterials and recolorAtlas", () => {
     const nextMat = mesh.material as THREE.MeshStandardMaterial;
     expect(nextMat.map).not.toBe(tex);
     expect(Array.from(pixels)).toEqual([100, 100, 100, 255, 150, 60, 50, 255]);
+  });
+});
+
+describe("dyeTop", () => {
+  const SIZE = 20;
+  const LEG: [number, number] = [0.1, 0.8];
+  const HIP_CORNER: [number, number] = [0.1, 0.2];
+  const SHIRT: [number, number] = [0.5, 0.4];
+
+  function dress(material: string, handAt: [number, number]) {
+    const hand = new THREE.Bone();
+    hand.name = "mixamorigLeftHand";
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([...handAt, ...handAt, ...handAt], 2));
+    geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(12), 4));
+    geo.setAttribute(
+      "skinWeight",
+      new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+    );
+    const map = new THREE.Texture({ width: SIZE, height: SIZE } as unknown as HTMLImageElement);
+    const mesh = new THREE.SkinnedMesh(
+      geo,
+      new THREE.MeshStandardMaterial({ name: material, map }),
+    );
+    mesh.add(hand);
+    mesh.bind(new THREE.Skeleton([hand]));
+
+    const pixels = new Uint8ClampedArray(SIZE * SIZE * 4).fill(90);
+    dyeTop(new THREE.Group().add(mesh), {
+      top: [200, 20, 20],
+      bottom: [20, 200, 20],
+      createCanvas: () => ({
+        width: SIZE,
+        height: SIZE,
+        getContext: () => ({
+          drawImage: () => {},
+          getImageData: () => ({ data: pixels }),
+          putImageData: () => {},
+        }),
+      }),
+    });
+    return ([u, v]: [number, number]) => {
+      const i = (Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)) * 4;
+      if (pixels[i] === 90 && pixels[i + 1] === 90) return "as photographed";
+      return pixels[i]! > pixels[i + 1]! ? "top colour" : "bottom colour";
+    };
+  }
+
+  test("finds the legs and hands of an atlas with the hands on top, as most Rocketbox women have", () => {
+    const at = dress("f012_body", [0.05, 0.1]);
+    expect(at(SHIRT)).toBe("top colour");
+    expect(at(LEG)).toBe("bottom colour");
+    expect(at([0.05, 0.1])).toBe("as photographed");
+  });
+
+  test("keeps the trousers in the top corners when the hands are at the bottom", () => {
+    const at = dress("m014_body", [0.05, 0.9]);
+    expect(at(SHIRT)).toBe("top colour");
+    expect(at(HIP_CORNER)).toBe("bottom colour");
+    expect(at([0.05, 0.9])).toBe("as photographed");
   });
 });
