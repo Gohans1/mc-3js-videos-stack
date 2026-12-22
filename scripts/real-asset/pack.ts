@@ -20,6 +20,7 @@ import {
   writeAtomic,
 } from "./ledger";
 import { EXTERNAL, LOCAL, ROOT } from "../vault.mjs";
+import { UsageError } from "./usage-error";
 
 export type PackSourceMeta = {
   title: string;
@@ -140,7 +141,7 @@ export function resolvePacksStorage(env: PackRuntimeEnv = {}): {
 
 function assertSafePackName(name: string) {
   if (!SAFE_PACK_NAME.test(name)) {
-    throw new Error(`invalid pack name "${name}": use letters, digits, dot, dash or underscore`);
+    throw new UsageError(`invalid pack name "${name}": use letters, digits, dot, dash or underscore`);
   }
 }
 
@@ -238,7 +239,7 @@ export function loadPackManifest(packName: string, packsDir = PACKS_DIR): PackMa
   assertSafePackName(packName);
   const path = join(packsDir, `${packName}.json`);
   if (!existsSync(path)) {
-    throw new Error(`unknown pack "${packName}" (no ${relative(ROOT, path).replaceAll("\\", "/")})`);
+    throw new UsageError(`unknown pack "${packName}" (no ${relative(ROOT, path).replaceAll("\\", "/")})`);
   }
   return validatePackManifest(parseJsonSafe(readFileSync(path, "utf8")), packName);
 }
@@ -346,7 +347,7 @@ function resolveSourceFilmDir(fromArg: string): string {
   if (existsSync(join(direct, "assets", "public"))) return direct;
   const fromFilms = join(ROOT, "films", fromArg);
   if (existsSync(join(fromFilms, "assets", "public"))) return fromFilms;
-  throw new Error(`source film "${fromArg}" does not exist or has no assets/public directory`);
+  throw new UsageError(`source film "${fromArg}" does not exist or has no assets/public directory`);
 }
 
 export type PackListEntry = {

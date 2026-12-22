@@ -141,6 +141,7 @@ import {
   installPack,
   listPacks,
 } from "./real-asset/pack";
+import { UsageError } from "./real-asset/usage-error";
 import { modelParts, partsText } from "./real-asset/parts";
 import {
   polyhavenModelAlphaFiles,
@@ -356,10 +357,6 @@ After signing in, close the Chrome window (or keep it open) and run:
   bun run real-asset stock scripts/real-asset/stock/fab.json
   bun run real-asset stock scripts/real-asset/stock/mixamo.json`;
 
-class UsageError extends Error {
-  readonly code = 2;
-}
-
 const rawCliArgs = process.argv.slice(2);
 if (import.meta.main && rawCliArgs[0] === "login" && (rawCliArgs.includes("--help") || rawCliArgs.includes("-h"))) {
   console.log(LOGIN_HELP);
@@ -533,7 +530,11 @@ const MISSING_TOKEN = `SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<
 const hasSketchfabToken = () => Boolean(process.env.SKETCHFAB_API_TOKEN?.trim());
 const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || usageFail(MISSING_TOKEN);
 const sketchfab = (path: string) =>
-  getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
+  getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` }).catch((e) =>
+    e instanceof HttpError && e.status === 404
+      ? usageFail(`Sketchfab has no ${path}: bun run real-asset search <words>`)
+      : Promise.reject(e),
+  );
 
 type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo";
 const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
@@ -727,9 +728,9 @@ async function acgAssets(query: string): Promise<AcgAsset[]> {
 async function acgInfo(id: string) {
   const [a] = await acgAssets(`id=${encodeURIComponent(id)}`);
   if (!a || a.id.toLowerCase() !== id.toLowerCase())
-    fail(`ambientCG has no ${id}: bun run real-asset search <words> --type texture`);
+    usageFail(`ambientCG has no ${id}: bun run real-asset search <words> --type texture`);
   if (!ACG_TYPES.split(",").includes(a!.type))
-    fail(
+    usageFail(
       `${id} is an ambientCG ${a!.type}; only ${ACG_TYPES.replaceAll(",", ", ")} sets are fetched here`,
     );
   return a!;
@@ -755,7 +756,7 @@ async function searchAmbientCg(query: string, n: number) {
 const phJson = (kind: "info" | "files", id: string) =>
   getJson(`${PH}/${kind}/${id}`).catch((e) =>
     e instanceof HttpError && e.status === 404
-      ? fail(
+      ? usageFail(
           `Poly Haven has no ${id} (use the exact case-sensitive id from bun run real-asset search <words>, such as Barrel_01 or barrel_03)`,
         )
       : Promise.reject(e),
@@ -763,7 +764,7 @@ const phJson = (kind: "info" | "files", id: string) =>
 
 async function phInfo(id: string) {
   const a = await phJson("info", id);
-  if (!a?.name) fail(`Poly Haven has no ${id}: bun run real-asset search <words>`);
+  if (!a?.name) usageFail(`Poly Haven has no ${id}: bun run real-asset search <words>`);
   return a;
 }
 
@@ -802,9 +803,9 @@ const refuseTracked = (film: string, path: string, what: string) => {
     windowsHide: true,
   });
   if (git.error)
-    fail(`${what} must stay out of git, and git did not run to check: ${git.error.message}`);
+    usageFail(`${what} must stay out of git, and git did not run to check: ${git.error.message}`);
   if (git.status === 1)
-    fail(
+    usageFail(
       `${what} must stay out of git, and ${relative(film, path)} is not git-ignored here (the repo is public): get it into a film under films/, or gitignore that folder first`,
     );
 };
@@ -913,7 +914,7 @@ const pickRes = (offered: Record<string, unknown>, want: string) => {
   const fit = RESOLUTIONS.slice(0, RESOLUTIONS.indexOf(want) + 1)
     .reverse()
     .find((r) => r in offered);
-  return fit ?? fail(`no ${want} or smaller on offer; it has ${Object.keys(offered).join(", ")}`);
+  return fit ?? usageFail(`no ${want} or smaller on offer; it has ${Object.keys(offered).join(", ")}`);
 };
 
 type GetReport = {
@@ -1252,7 +1253,7 @@ async function getSketchfab(
     sketchfabMeta = m;
     const slug = m.license?.slug;
     if (!SF_LICENSES.includes(slug))
-      fail(
+      usageFail(
         `${m.name} is under ${m.license?.label ?? "an unknown license"}: only CC0, CC BY and CC BY-SA allow commercial reuse with credit; pick another (bun run real-asset search <words> --source sketchfab)`,
       );
     titleName = m.name;
@@ -1265,11 +1266,11 @@ async function getSketchfab(
     isBySa = slug === "by-sa";
   }
   if (isBySa && !(opts.allowShareAlike ?? values["allow-share-alike"]))
-    fail(
+    usageFail(
       `${titleName} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway`,
     );
   if (isBySa && filmLicenses(film).includes(FAB_LICENSE))
-    fail(
+    usageFail(
       `${titleName} is CC BY-SA, and this film already uses Fab content, whose license forbids combining it with ShareAlike material: pick a CC0 or CC BY model`,
     );
   if (!useShelf) {
@@ -1582,7 +1583,7 @@ async function stockAmbientCg(id: string, want: string, prefetched?: any): Promi
 const megascanListing = async (uid: string) => {
   const listing = await fabListing(uid);
   if (!isMegascan(listing))
-    fail(
+    usageFail(
       `fab:${uid} (${listing.title}) is by ${listing.user?.sellerName ?? "an unknown seller"}, not ${MEGASCANS}: only free Megascans come in the glTF tiers this command reads, so download it in the browser and record it in SOURCES.json`,
     );
   return listing;
@@ -1654,7 +1655,7 @@ async function getFab(
   const name = assetName(slug || uid, opts.as);
   refuseTracked(film, join(dir, name), "Fab files");
   if (filmLicenses(film).some((l) => SHARE_ALIKE.test(l)))
-    fail(
+    usageFail(
       "this film already uses a CC BY-SA model, and the Fab license forbids combining its content with ShareAlike material: drop one of them",
     );
   const ledgerEntry = {
@@ -1886,9 +1887,16 @@ type StockItem =
   | { id: string; res?: string; inplace: boolean; shareAlike: boolean }
   | { url: string; to: string; size?: number };
 const stockItems = (path: string): StockItem[] => {
-  const raw = readJsonList(resolve(path));
+  const file = resolve(path);
+  if (!existsSync(file)) usageFail(`no ${path}`);
+  let raw: any;
+  try {
+    raw = readJsonList(file);
+  } catch (e) {
+    usageFail(`${path} is not JSON: ${(e as Error).message}`);
+  }
   if (!Array.isArray(raw))
-    fail(
+    usageFail(
       `${path} must hold a JSON array of {"id": "polyhaven:<id>", "res"?: "1k", "inplace"?: true} or {"url", "to"}`,
     );
   return raw.map((item: Record<string, any>) =>
@@ -2777,7 +2785,7 @@ try {
     if (items.some((i) => "url" in i || !i.id.startsWith("mixamo:")) && !existsSync(EXTERNAL)) {
       const drive = /^([A-Za-z]:)/.exec(EXTERNAL);
       if (drive && !existsSync(`${drive[1]}\\`) && !existsSync(`${drive[1]}/`)) {
-        fail(
+        usageFail(
           `${EXTERNAL} is not available: drive ${drive[1]} does not exist. Set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a folder on a drive with room`,
         );
       }
@@ -2785,7 +2793,7 @@ try {
         mkdirSync(EXTERNAL, { recursive: true });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
-        fail(
+        usageFail(
           `could not create ${EXTERNAL} (${why}): set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a writable folder with room`,
         );
       }

@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CLI = join(import.meta.dir, "../real-asset.ts");
+const CLIP = "c9c68c4c-b96c-11e4-a802-0aaa78deedf9";
+const root = mkdtempSync(join(tmpdir(), "ra-exit-"));
+const film = join(root, "film");
+const clips = join(root, "vault", "motion", "mixamo");
+let server: ReturnType<typeof Bun.serve>;
+
+const put = (path: string, text: string) => {
+  writeFileSync(join(root, path), text);
+  return join(root, path);
+};
+
+beforeAll(() => {
+  mkdirSync(join(film, "src"), { recursive: true });
+  put("film/src/scene.ts", "");
+  expect(spawnSync("git", ["init", "-q", film], { timeout: 10_000 }).status).toBe(0);
+  mkdirSync(clips, { recursive: true });
+  put("vault/motion/mixamo/Walk_c9c68c4c.fbx", "clip");
+  put(
+    "vault/motion/mixamo/SOURCES.json",
+    JSON.stringify({ "Walk_c9c68c4c.fbx": { id: CLIP, title: "Walk", inplace: false } }),
+  );
+  server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) =>
+      new URL(req.url).pathname === "/models/bysa"
+        ? Response.json({ name: "Cabinet", license: { slug: "by-sa", label: "CC BY-SA" } })
+        : new Response("not found", { status: 404 }),
+  });
+});
+
+afterAll(() => {
+  server.stop(true);
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function run(args: string[], env: Record<string, string> = {}) {
+  const fake = `http://127.0.0.1:${server.port}`;
+  const child = Bun.spawn([process.execPath, CLI, ...args], {
+    cwd: root,
+    env: {
+      ...process.env,
+      MC_VAULT_ROOT: join(root, "vault"),
+      MC_VAULT_EXTERNAL: join(root, "external"),
+      POLYHAVEN_API_BASE: fake,
+      SKETCHFAB_API_BASE: fake,
+      SKETCHFAB_API_TOKEN: "test-token",
+      ...env,
+    },
+    stdout: "ignore",
+    stderr: "pipe",
+    timeout: 30_000,
+  });
+  const stderr = await new Response(child.stderr).text();
+  return { code: await child.exited, stderr };
+}
+
+describe("real-asset exits 2 for bad input and unmet preconditions", () => {
+  test.each([
+    ["a stock list that is not there", () => ["stock", join(root, "none.json")], "none.json"],
+    ["a stock list that is not an array", () => ["stock", put("object.json", "{}")], "JSON array"],
+    ["a stock list that is not JSON", () => ["stock", put("broken.json", "{")], "broken.json"],
+    ["a pack export from no film", () => ["pack", "export", "x", "--from", "nowhere"], "nowhere"],
+    ["an unknown pack", () => ["pack", "install", "no-such-pack", "--film", film], "no-such-pack"],
+    ["an unknown Poly Haven id", () => ["info", "polyhaven:no_such_id"], "no_such_id"],
+    ["an unknown Sketchfab id", () => ["info", "sketchfab:nosuchuid"], "nosuchuid"],
+    ["a ShareAlike model not allowed", () => ["get", "sketchfab:bysa", "--film", film], "BY-SA"],
+    ["a film that would commit the clip", () => ["get", `mixamo:${CLIP}`, "--film", film], "git"],
+  ])("%s", async (_, args, says) => {
+    const res = await run(args());
+    expect(res.stderr).toContain(says);
+    expect(res.code).toBe(2);
+  }, 40_000);
+
+  test("a vault folder that cannot be made", async () => {
+    const list = put("list.json", JSON.stringify([{ id: "polyhaven:crate" }]));
+    const res = await run(["stock", list], { MC_VAULT_EXTERNAL: join(put("a-file", ""), "vault") });
+    expect(res.stderr).toContain("MC_VAULT_EXTERNAL");
+    expect(res.code).toBe(2);
+  }, 40_000);
+});
