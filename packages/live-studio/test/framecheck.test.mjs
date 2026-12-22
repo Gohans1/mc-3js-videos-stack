@@ -402,3 +402,28 @@ test("--start takes heard seconds as notes print them", (t) => {
     /next: bun run sheet renders\/draft_video\.mp4 frames 61 --start 60/,
   );
 });
+
+test("faults inside package.json framecheck.ignoreSpans are listed as intended, the others stay faults", (t) => {
+  const dir = film(t, "16:9");
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ "live-studio": { framecheck: { ignoreSpans: [[0.9, 1.1]] } } }),
+  );
+  media(join(dir, "renders/draft_video.mp4"), [
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=gray:s=64x36:r=30:d=3[a];color=c=white:s=64x36:r=30:d=3[b];[a][b]overlay=enable='between(t,1,1.99)'",
+    "-pix_fmt",
+    "yuv420p",
+  ]);
+  const out = framecheck(dir, "--json");
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  assert.match(out.stderr, /JUMP 1\.00: .*; intended/);
+  assert.doesNotMatch(out.stderr, /JUMP 2\.00: .*; intended/);
+  const report = JSON.parse(out.stdout);
+  const [first, second] = report.findings.filter((x) => x.kind === "JUMP");
+  assert.deepEqual([first.intended, first.strip], [true, null]);
+  assert.equal(second.intended, undefined);
+  assert.ok(second.strip);
+});
