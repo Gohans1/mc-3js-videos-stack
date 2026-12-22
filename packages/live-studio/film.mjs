@@ -49,6 +49,7 @@ Domain shortcuts:
   bun run film recover [list|snapshot|restore <id>|undo|prune]
   bun run film scopes [read|consistency] <image|video> [--at T --crop x,y,w,h --cols 32 --compare <ref>]
   bun run film <cam|shots|timing|edit|clip|timeline|trim|sequence|audio|voice|script|text|lights|adjust|openfilm|keys|markers|presets|project|metadata|colors|perf|jobs|export> <action> [key=value ... | '{...}']
+  A command's own parameters also work as flags (--t 3 is t=3).
 
 Global options (accepted anywhere):
   --film <dir>               Film project directory (default: LIVE_PROJECT or cwd)
@@ -63,7 +64,7 @@ Global options (accepted anywhere):
   --allow-offline            Permit missing/offline media in inspect.health
   --compact                  Single-line compact JSON output
   --json                     Structured JSON output
-  -h, --help                 Show help`;
+  -h, --help                 Show help; after a command, its parameters (same as describe)`;
 
 const isFilmDir = (dir) => {
   if (existsSync(join(dir, "src/scene.ts"))) return true;
@@ -246,12 +247,31 @@ const resolveShortcut = (registry, positionals) => {
 const formatCommandsText = (list) =>
   list.map((c) => `${c.id.padEnd(24)} [${c.effect}] ${c.summary}`).join("\n");
 
+const commandOf = (registry, positionals) => {
+  const [head, second] = positionals;
+  if (!head || ["help", "commands", "describe", "run"].includes(head)) return null;
+  const id = head === "exec" ? second : (resolveShortcut(registry, positionals)?.id ?? head);
+  return id && registry.has(id) ? registry.get(id) : null;
+};
+
 export const runFilmCli = async (
   argv = process.argv.slice(2),
   { registry: injectedRegistry = null, readStdin = () => readFileSync(0, "utf8") } = {},
 ) => {
   const registry = injectedRegistry ?? (await buildFilmRegistry());
-  const { flags, positionals, flagParams } = parseArgv(argv);
+  let { flags, positionals, flagParams } = parseArgv(argv);
+
+  const describeCommand = async (id) => {
+    let ctx = null;
+    const candidate = resolve(flags.film ?? process.env.LIVE_PROJECT ?? process.cwd());
+    if (flags.film || isFilmDir(candidate)) {
+      const projectDir = requireFilmDir(flags);
+      ctx = await createEngineContext({ projectDir, offline: flags.offline });
+    }
+    const info = await registry.describe(id, ctx);
+    writeJson({ ok: true, ...info }, { compact: flags.compact });
+    return EXIT_OK;
+  };
 
   if (flags.help) {
     if (positionals.length === 1) {
@@ -262,9 +282,14 @@ export const runFilmCli = async (
         return EXIT_OK;
       }
     }
+    const command = commandOf(registry, positionals);
+    if (command) return describeCommand(command.id);
     writeStdout(`${HELP}\n`);
     return EXIT_OK;
   }
+
+  const command = commandOf(registry, positionals);
+  if (command) ({ flags, positionals, flagParams } = parseArgv(argv, command));
 
   if (!positionals.length) {
     writeStdout(`${HELP}\n`, process.stderr);
@@ -300,15 +325,7 @@ export const runFilmCli = async (
   if (head === "describe") {
     const id = positionals[1];
     if (!id) throw new UsageError("Usage: bun run film describe <command-id>");
-    let ctx = null;
-    const candidate = resolve(flags.film ?? process.env.LIVE_PROJECT ?? process.cwd());
-    if (flags.film || isFilmDir(candidate)) {
-      const projectDir = requireFilmDir(flags);
-      ctx = await createEngineContext({ projectDir, offline: flags.offline });
-    }
-    const info = await registry.describe(id, ctx);
-    writeJson({ ok: true, ...info }, { compact: flags.compact });
-    return EXIT_OK;
+    return describeCommand(id);
   }
 
   const isStandaloneScopeCmd = (id) => id === "scopes.read" || id === "scopes.consistency";

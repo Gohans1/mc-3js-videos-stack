@@ -167,3 +167,34 @@ test("writeStdout swallows BrokenPipe (EPIPE) cleanly and CLI exits deterministi
   const badUsage = spawnSync(process.execPath, [FILM_BIN, "nonexistent-cmd"], { encoding: "utf8" });
   expect(badUsage.status).toBe(2);
 }, 20_000);
+
+test("a command's own parameters work as flags, an unknown flag is named, and --help describes the command", () => {
+  const dir = mkdtempSync(join(tmpdir(), "film-flags-"));
+  try {
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ "live-studio": { shotsTimeline: "shots.json" } }),
+    );
+    writeFileSync(join(dir, "shots.json"), "[]");
+    const film = (...args) =>
+      spawnSync(process.execPath, [FILM_BIN, ...args, "--film", dir, "--offline", "--json"], {
+        encoding: "utf8",
+      });
+
+    const added = film("shots", "add", "--t", "3", "--camera-clock", "output", "--dry-run", "--diff");
+    expect(added.status).toBe(EXIT_OK);
+    expect(added.stdout).toMatch(/"t":\s*3\b/);
+    expect(added.stdout).toMatch(/"cameraClock":\s*"output"/);
+
+    const typo = film("shots", "add", "--when", "3");
+    expect(typo.status).toBe(EXIT_USAGE);
+    expect(typo.stdout + typo.stderr).toContain("--when");
+    expect(typo.stdout + typo.stderr).not.toContain('argument \\"3\\"');
+
+    const help = film("shots", "add", "--help");
+    expect(help.status).toBe(EXIT_OK);
+    expect(JSON.parse(help.stdout).id).toBe("shots.add");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30_000);

@@ -330,7 +330,15 @@ const COMMAND_VALUE_OPTS = new Set([
   "value",
 ]);
 
-export const parseArgv = (argv = []) => {
+const flagTakes = (param, next) => {
+  if (next === undefined || next.startsWith("--")) return false;
+  const types = [param.type].flat();
+  if (!types.includes("boolean")) return true;
+  if (next === "true" || next === "false") return true;
+  return types.some((type) => type !== "boolean" && type !== "null") && !next.includes("=");
+};
+
+export const parseArgv = (argv = [], command = null) => {
   const flags = {
     film: undefined,
     input: undefined,
@@ -386,14 +394,24 @@ export const parseArgv = (argv = []) => {
       const rawName = (eq > 0 ? arg.slice(2, eq) : arg.slice(2)).trim();
       if (!rawName) throw new UsageError(`Invalid option "${arg}"`);
       const camel = kebabToCamel(rawName);
+      const root = camel.split(".")[0];
+      const param = command && Object.hasOwn(command.params, root) ? command.params[root] : null;
+      const next = argv[i + 1];
       if (eq > 0) {
         setNestedKey(flagParams, camel, coerceValue(arg.slice(eq + 1)));
-      } else if (COMMAND_VALUE_OPTS.has(rawName)) {
+      } else if (param ? flagTakes(param, next) : COMMAND_VALUE_OPTS.has(rawName)) {
         if (i + 1 >= argv.length) {
           throw new UsageError(`Option --${rawName} requires a value`);
         }
         setNestedKey(flagParams, camel, coerceValue(argv[++i]));
       } else {
+        const stray =
+          command && !param && positionals.length && next !== undefined && !/^(-|\{)|=/.test(next);
+        if (stray) {
+          throw new UsageError(
+            `${command.id} has no parameter --${rawName}: bun run film describe ${command.id} lists them`,
+          );
+        }
         setNestedKey(flagParams, camel, true);
       }
       continue;
