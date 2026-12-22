@@ -617,7 +617,7 @@ export async function acquireGpuRenderLock({
             : "";
           const hint = announced
             ? ""
-            : "; nothing renders until it is this job's turn, which can take hours: keep it running in the background with a long shell timeout\nnext: bun run render status lists who is ahead";
+            : "; nothing renders until it is this job's turn, which can take hours: keep it running with the tool's own background option (run_in_background), never & or nohup, and a long shell timeout\nnext: bun run render status lists who is ahead";
           announced = true;
           lastQueuePos = myPos;
           log(`waiting for GPU render lock (${waitedFor})${queueTag}${heldFor}${hint}`);

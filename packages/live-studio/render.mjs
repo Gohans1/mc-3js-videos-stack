@@ -179,7 +179,9 @@ Nothing is written outside the film. Options come after the target:
                              deadline by default); the wait in the GPU queue does not count. Already written pictures and
                              chunks are kept. Build and post-processing are separate.
                              The queue itself gives up after 6 h (LIVE_GPU_LOCK_TIMEOUT_MS), or after 30 min without enough free
-                             GPU memory. A queued job can wait hours: run it in the background with a long shell timeout.
+                             GPU memory. A queued job can wait hours: run it with the tool's own background option (run_in_background) and a long timeout.
+                             A render, queued or running, stops itself once the shell that started it is gone, so never
+                             start it with & or nohup; one meant to outlive its shell takes LIVE_RENDER_OUTLIVE=1.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
@@ -264,8 +266,6 @@ Nothing is written outside the film. Options come after the target:
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
   --no-gpu-lock              bypass the cross-process GPU render mutex (also LIVE_NO_GPU_LOCK=1)
-                             A render stops itself once the shell or task that started it is stopped; one meant to
-                             outlive it takes LIVE_RENDER_OUTLIVE=1.
 Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
@@ -1579,6 +1579,13 @@ const labRefPath = (() => {
 
 const entry = opt.entry ? resolve(PROJECT, opt.entry) : join(STUDIO, "render/page.ts");
 const t0 = Date.now();
+let stopForGoneOwner = () => process.exit(143);
+watchOwner(() => {
+  console.error(
+    "ERROR the shell that started this render is gone (its task was stopped, or it returned after & or nohup): leaving the GPU; finished chunks and stills are kept\nnext: the same command with the tool's own background option (run_in_background), never & or nohup; LIVE_RENDER_OUTLIVE=1 for a render meant to outlive its shell",
+  );
+  stopForGoneOwner();
+});
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
   ...(span ? { at: span[0], to: span[1] } : at.length ? { at: at[0] } : {}),
@@ -2547,12 +2554,7 @@ const onSignal = (sig) => {
 process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
-watchOwner(() => {
-  console.error(
-    "ERROR the command that started this render is gone (its task or shell was stopped): leaving the GPU; finished chunks and stills are kept (LIVE_RENDER_OUTLIVE=1 for a render meant to outlive its shell)",
-  );
-  onSignal("SIGTERM");
-});
+stopForGoneOwner = () => onSignal("SIGTERM");
 vramSampler.trigger(true);
 let clearedOutputsAfterLock = false;
 const clearOutputsAfterLock = () => {

@@ -60,7 +60,7 @@ test.skipIf(!gitBash)(
       spawnSync("taskkill", ["/PID", String(shell.pid), "/T", "/F"]);
       await everyHolderGone;
 
-      expect(output).toContain("the command that started this render is gone");
+      expect(output).toContain("the shell that started this render is gone");
       expect(readdirSync(`${lockPath}.queue`)).toEqual([]);
     } finally {
       try {

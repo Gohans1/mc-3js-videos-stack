@@ -1,3 +1,5 @@
+import { detachedRender } from "./detached-render.ts";
+
 const NAMES =
   "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues";
 const FILES =
@@ -70,10 +72,9 @@ export function verdict(cmd: string, toolName?: string): string | undefined {
 if (import.meta.main) {
   try {
     const event = JSON.parse(await Bun.stdin.text());
-    const why = verdict(
-      String(event?.tool_input?.command ?? ""),
-      typeof event?.tool_name === "string" ? event.tool_name : undefined,
-    );
+    const command = String(event?.tool_input?.command ?? "");
+    const tool = typeof event?.tool_name === "string" ? event.tool_name : undefined;
+    const why = detachedRender(command, tool) ?? verdict(command, tool);
     if (why)
       console.log(
         JSON.stringify({
