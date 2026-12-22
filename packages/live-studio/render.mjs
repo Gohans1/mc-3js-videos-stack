@@ -214,7 +214,8 @@ Nothing is written outside the film. Options come after the target:
                              count as solid and are marked so. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
                              moves (checked where they were built), inside a two-sided closed mesh, and inside a prop
                              built from open meshes. Writes renders/lens.json and fails the run on findings
-                             (checks/lens.ts).
+                             (checks/lens.ts). A draft clip runs it by itself over the frames it draws and only
+                             warns (WARN lens, --no-lens skips it).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -232,6 +233,7 @@ Nothing is written outside the film. Options come after the target:
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
   --no-gpu-lock              bypass the cross-process GPU render mutex (also LIVE_NO_GPU_LOCK=1)
+  --no-lens                  clip: skip the --check lens pass a draft runs by itself over the frames it draws
 Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
@@ -276,6 +278,7 @@ const SWITCHES = {
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
+  "--no-lens": "noLens",
   "--with-film": "withFilm",
   "--join-spans": "joinSpans",
   "--quiet": "quiet",
@@ -1469,6 +1472,7 @@ const cfg = {
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
+  draftLens: video && !full && !opt.noLens && !CHECKS.some((c) => c.name === "lens"),
   acceptPops: Boolean(opt.acceptPops),
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
@@ -1719,7 +1723,7 @@ const stamp = (() => {
 })();
 if (!final && !cfg.checks.length && what !== "poster")
   log(
-    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding), --check lens (camera through geometry) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
+    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding), --check lens (camera through geometry; a draft clip runs it by itself) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
   );
 
 mkdirSync(CHUNKS, { recursive: true });
@@ -1788,6 +1792,7 @@ const vramSampler = createAsyncVramSampler({
 
 let activeEncoder = requestedEncoder;
 let finalPopsDone = false;
+let draftLensDone = false;
 const checksDone = new Set();
 const stillsDone = new Set();
 const requestedStills = new Set((cfg.stills ?? []).map((s) => s.name));
@@ -1797,6 +1802,7 @@ const pageConfig = () =>
     renderedNow,
     unchanged: unchangedChunks(),
     finalPopsDone,
+    draftLensDone,
     checksDone,
     stillsDone,
   });
@@ -2114,6 +2120,8 @@ const server = Bun.serve({
             if (info?.kind === "finalPops") {
               finalPopsDone = true;
               finalPopsPending = false;
+            } else if (info?.kind === "draftLens") {
+              draftLensDone = true;
             } else if (info?.kind === "check" && typeof info.key === "string") {
               checksDone.add(info.key);
               if (info.name === "order") orderPending = false;

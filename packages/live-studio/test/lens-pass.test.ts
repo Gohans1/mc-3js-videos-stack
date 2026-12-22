@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import * as THREE from "three";
 
-import { lensCheck } from "../render/lens";
+import { draftLens, lensCheck } from "../render/lens";
 
 const film = (wallZ: number, pose: (t: number, camera: THREE.Camera) => THREE.Camera | void) => {
   const scene = new THREE.Scene();
@@ -66,5 +66,33 @@ describe("--check lens over a film", () => {
     expect(output[0]).toContain("PASS");
     expect(output[1]).toContain('BatchedMesh "crates"');
     expect(JSON.parse(posted[0]!).notJudged).toEqual({ BatchedMesh: ["crates"] });
+  });
+});
+
+describe("the lens pass a draft clip runs by itself", () => {
+  const ranges: [number, number][] = [
+    [0, 29],
+    [30, 59],
+    [60, 89],
+  ];
+  const asked = async (clip) => {
+    const spans: number[][] = [];
+    await draftLens(async (_target, from, to) => (spans.push([from, to]), []), clip, ranges, 30);
+    return spans;
+  };
+
+  test("looks at the frames this draft draws", async () => {
+    expect(await asked({ span: [30, 45] })).toEqual([[1, 1.5]]);
+    expect(await asked({ only: null, unchanged: [0, 2] })).toEqual([[1, 59 / 30]]);
+    expect(await asked({ only: [2], unchanged: [] })).toEqual([[2, 89 / 30]]);
+    expect(await asked({ only: null, unchanged: [0, 1, 2] })).toEqual([]);
+  });
+
+  test("warns and never fails the draft, on a finding or when the pass itself breaks", async () => {
+    const whole = { only: null, unchanged: [] };
+    const found = await draftLens(async () => ["ERROR lens: 2 finding(s)"], whole, ranges, 30);
+    expect(found).toEqual(["WARN lens: 2 finding(s)"]);
+    const broken = await draftLens(async () => Promise.reject(new Error("no bounds")), whole, ranges, 30);
+    expect(broken).toEqual(["WARN lens skipped: no bounds"]);
   });
 });

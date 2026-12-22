@@ -7,6 +7,7 @@ export const buildPageConfig = (
     renderedNow = new Set(),
     unchanged = [],
     finalPopsDone = false,
+    draftLensDone = false,
     checksDone = new Set(),
     stillsDone = new Set(),
   } = {},
@@ -22,6 +23,7 @@ export const buildPageConfig = (
     stills: remainingStills,
     checks: remainingChecks,
     finalPops: remainingFinalPops,
+    draftLens: Boolean(cfg.draftLens && !draftLensDone),
     ...(cfg.clip
       ? {
           clip: {

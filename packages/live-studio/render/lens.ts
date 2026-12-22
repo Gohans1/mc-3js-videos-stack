@@ -107,3 +107,22 @@ export const lensCheck =
       `ERROR lens: ${spans.length} finding(s) (renders/lens.json); mesh.userData.skipClearance = true drops a surface that is meant to be there`,
     ];
   };
+
+export async function draftLens(run, clip, ranges: [number, number][], fps: number): Promise<string[]> {
+  const drawn: [number, number][] = clip.span
+    ? [clip.span]
+    : (clip.only ?? ranges.map((_, i) => i))
+        .filter((i) => ranges[i] && !clip.unchanged?.includes(i))
+        .map((i) => ranges[i]!);
+  if (!drawn.length) return [];
+  try {
+    const lines: string[] = await run(
+      "",
+      Math.min(...drawn.map(([first]) => first)) / fps,
+      Math.max(...drawn.map(([, last]) => last)) / fps,
+    );
+    return lines.map((line) => line.replace(/^ERROR /, "WARN "));
+  } catch (error) {
+    return [`WARN lens skipped: ${(error as Error).message}`];
+  }
+}

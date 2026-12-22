@@ -132,6 +132,12 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
     expect(pendingWorkFlags(afterChunk0)).toEqual({ orderPending: false, finalPopsPending: false });
   });
 
+  test("a draft's own lens pass runs once across recycles", () => {
+    const cfg = { draftLens: true };
+    expect(buildPageConfig(cfg, { encoder: "auto" }).draftLens).toBe(true);
+    expect(buildPageConfig(cfg, { encoder: "auto", draftLensDone: true }).draftLens).toBe(false);
+  });
+
   test("inter-chunk Chrome recycle omits completed checks and stills on recycled launch in SwiftShader Chrome", () => {
     if (!existsSync(VAULT_CHROME)) return;
     const dir = mkdtempSync(join(tmpdir(), "wave3-recycle-filter-"));

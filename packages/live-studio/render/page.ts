@@ -37,7 +37,7 @@ import {
 } from "./lab";
 import { findTarget, pairOf } from "./target";
 import { clearanceCheck } from "./clearance";
-import { lensCheck } from "./lens";
+import { draftLens, lensCheck } from "./lens";
 import { lightingCheck } from "./lighting";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
@@ -374,6 +374,15 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         JSON.stringify({ kind: "check", key: checkWorkKey(name, given), name }),
       );
     }
+  }
+  if (cfg.draftLens && render.tools?.scene && render.tools?.camera) {
+    const tLens = performance.now();
+    const ranges = chunksOf(DURATION, cfg.clip.chunk ?? 30, FPS);
+    const found = await draftLens(builtin.lens, cfg.clip, ranges, FPS);
+    failOnLostContext();
+    for (const line of found) await log(line);
+    if (found.length) await log(`lens done in ${((performance.now() - tLens) / 1000).toFixed(1)}s (--no-lens skips it)`);
+    await post("/work-done", JSON.stringify({ kind: "draftLens" }));
   }
   if (cfg.inspect) {
     if (!render.tools?.free) {
