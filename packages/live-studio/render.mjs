@@ -150,8 +150,10 @@ render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
---retries <n>) on transient WebGL context loss, crash or a stall (4 minutes without a word while Chrome is idle, 30 while
-it computes; 8 minutes of log lines with nothing saved and Chrome idle), keeping any chunks and stills already written. A clip or final run ends with its cost: wall ms a camera sample per
+--retries <n>) on transient WebGL context loss, crash or a short stall (4 minutes without a word while Chrome is idle, 5
+before the page's first word), keeping any chunks and stills already written. A stall that would only repeat is not
+retried: 30 minutes without a word while Chrome computes, 8 minutes of log lines with nothing saved and Chrome idle, or
+a parts-sheet part that freezes the page. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
 Nothing is written outside the film. Options come after the target:
@@ -1957,6 +1959,7 @@ const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
 let lastOutput = null,
   lastPageLine = "",
+  pageStep = null,
   chromeCpuKnown = false;
 const noteAlive = () => {
   lastAlive = Date.now();
@@ -2030,6 +2033,7 @@ const server = Bun.serve({
             close();
           } else {
             console.error(sourceStack(m));
+            ownNext ||= m.includes("\nnext: ");
             failed = true;
             close();
           }
@@ -2058,6 +2062,9 @@ const server = Bun.serve({
         }
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
+      } else if (url === "/step") {
+        noteAlive();
+        pageStep = JSON.parse(b.toString());
       } else if (url === "/alive") {
         noteOutput();
         vramSampler.trigger(false);
@@ -2445,21 +2452,27 @@ const launch = () => {
   });
   return proc;
 };
-const stuck = (why, advice = "a GPU that hangs again: close what else uses it") => {
-  if (canRetryNow()) {
+const stuck = (
+  why,
+  advice = "a GPU that hangs again: close what else uses it",
+  { retry = true, next } = {},
+) => {
+  if (retry && canRetryNow()) {
     transientError = why;
     close();
   } else {
-    const retryNote =
-      maxRetries > 0 ? ` (after ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"})` : "";
+    const retries = currentRetryIndex;
+    const retryNote = retries > 0 ? ` (after ${retries} ${retries === 1 ? "retry" : "retries"})` : "";
     console.error(
-      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}${advice}`,
+      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}${advice}${next ? `\nnext: ${next}` : ""}`,
     );
+    ownNext ||= Boolean(next);
     failed = true;
     close();
   }
 };
-let gpuLock = null;
+let gpuLock = null,
+  ownNext = false;
 let renderMs = 0,
   waitedMs = 0,
   renderDeadline = null;
@@ -2607,6 +2620,7 @@ try {
         lastAlive = null;
         lastOutput = Date.now();
         lastPageLine = "";
+        pageStep = null;
         let cpuActivity = () => null;
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
@@ -2634,6 +2648,7 @@ try {
             quietSince,
             lastOutput,
             busyAt,
+            stepMs: pageStep ? pageStep.seconds * 1000 : null,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2644,12 +2659,26 @@ try {
           }
           quietSince = nowMs;
           const done = `chunks done this run: ${[...renderedNow].join(", ") || "none"}`;
+          const last = `its last line: ${JSON.stringify(lastPageLine)}`;
           if (action.kind === "idle")
             stuck(
-              `nothing saved for ${action.label} while Chrome sat idle: the page waits for something that never arrives (${done}; stills saved: ${stillsWritten.length}; its last line: ${JSON.stringify(lastPageLine)})`,
-              "the last line names what it stopped at; finished stills and chunks are kept",
+              `nothing saved for ${action.label} while Chrome sat idle: the page waits for something that never arrives (${done}; stills saved: ${stillsWritten.length}; ${last})`,
+              "Not retried, it would wait the same way: the last line names what it stopped at; finished stills and chunks are kept",
+              action,
             );
-          else stuck(`no frame from the page for ${action.label} (${done})`);
+          else if (pageStep)
+            stuck(
+              `no report from the page for ${action.label}: ${pageStep.hung} (${done})`,
+              "Not retried, it would hang the same way",
+              { retry: action.retry, next: pageStep.next },
+            );
+          else if (action.retry) stuck(`no frame from the page for ${action.label} (${done})`);
+          else
+            stuck(
+              `no frame from the page for ${action.label} while Chrome kept computing (${done}; ${last})`,
+              "Not retried, it would hang the same way: a loop in the film's code never ends, or one step is far too heavy; the last line shows how far it got",
+              action,
+            );
         }, 10e3);
         try {
           launch();
@@ -3122,7 +3151,7 @@ if (checkFailed && !failed)
   log(
     "next: inspect the written evidence, fix the reported findings, then rerun the failed checks",
   );
-else if (failed)
+else if (failed && !ownNext)
   log(
     `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
   );

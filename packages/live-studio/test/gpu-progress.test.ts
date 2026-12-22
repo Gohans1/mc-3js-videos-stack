@@ -61,7 +61,10 @@ describe("a build a job still serves from", () => {
 
 describe("watchdog: what counts as progress", () => {
   const start = 1_000_000;
-  const tick = (atMin: number, { lineMin, outputMin, busyMin }: Record<string, number | null>) =>
+  const tick = (
+    atMin: number,
+    { lineMin, outputMin, busyMin, stepMin = null }: Record<string, number | null>,
+  ) =>
     evaluateWatchdogTick({
       nowMs: start + atMin * MIN,
       finalPopsPending: false,
@@ -73,6 +76,7 @@ describe("watchdog: what counts as progress", () => {
       quietSince: start,
       lastOutput: start + outputMin! * MIN,
       busyAt: busyMin === null ? null : start + busyMin! * MIN,
+      stepMs: stepMin === null ? null : stepMin! * MIN,
     });
 
   test("log lines do not keep an idle parts lab that saves nothing", () => {
@@ -87,6 +91,20 @@ describe("watchdog: what counts as progress", () => {
   test("a scene build past the quiet limit keeps the GPU, but not for ever", () => {
     expect(tick(10, { lineMin: 0.5, outputMin: 0, busyMin: 9.9 })).toBeNull();
     expect(tick(31, { lineMin: 0.5, outputMin: 0, busyMin: 30.9 })?.kind).toBe("stuck");
+  });
+
+  test("a stall that would only repeat is not retried, a short quiet one is", () => {
+    expect(tick(31, { lineMin: 0.5, outputMin: 0, busyMin: 30.9 })).toMatchObject({ retry: false });
+    expect(tick(13.5, { lineMin: 13.4, outputMin: 5, busyMin: 5 })).toMatchObject({ retry: false });
+    expect(tick(5, { lineMin: 0.5, outputMin: 0.5, busyMin: 0.5 })).toMatchObject({ retry: true });
+  });
+
+  test("a page that says how long a step may take is not given 30 minutes to hang in it", () => {
+    expect(tick(4, { lineMin: 0.5, outputMin: 0.5, busyMin: 3.9, stepMin: 4 })).toBeNull();
+    expect(tick(5, { lineMin: 0.5, outputMin: 0.5, busyMin: 4.9, stepMin: 4 })).toMatchObject({
+      kind: "stuck",
+      retry: false,
+    });
   });
 
   test("a silent idle page is stopped after 4 minutes, with or without a CPU reading", () => {

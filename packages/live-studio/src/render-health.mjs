@@ -41,6 +41,7 @@ export const evaluateWatchdogTick = ({
   quietSince,
   lastOutput = null,
   busyAt = null,
+  stepMs = null,
 }) => {
   if (finalPopsPending && nowMs > finalPopsDeadline) {
     return {
@@ -59,15 +60,19 @@ export const evaluateWatchdogTick = ({
   const quietMs = nowMs - effectiveQuietSince;
   const quietBreach = checkWatchdogQuiet({ lastAlive, quietMs });
   const busy = busyAt !== null && nowMs - busyAt < BUSY_GRACE_MS;
-  if (quietBreach && !(busy && quietMs <= SILENT_BUSY_TIMEOUT_MS)) {
+  if (stepMs !== null) {
+    if (quietMs > stepMs)
+      return { kind: "stuck", label: `${Math.round(stepMs / 1000)} seconds`, retry: !busy };
+  } else if (quietBreach && !(busy && quietMs <= SILENT_BUSY_TIMEOUT_MS)) {
     return {
       kind: "stuck",
       label: busy ? `${SILENT_BUSY_TIMEOUT_MS / 60_000} minutes` : quietBreach.label,
+      retry: !busy,
     };
   }
   if (busyAt !== null && lastOutput !== null) {
     if (Math.min(nowMs - lastOutput, nowMs - busyAt) > STALL_TIMEOUT_MS)
-      return { kind: "idle", label: `${STALL_TIMEOUT_MS / 60_000} minutes` };
+      return { kind: "idle", label: `${STALL_TIMEOUT_MS / 60_000} minutes`, retry: false };
   }
   return null;
 };

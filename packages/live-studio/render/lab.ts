@@ -154,6 +154,16 @@ export const partsSheet = async (
     }
     const x = (at % columns) * width;
     const y = Math.floor(at / columns) * (height + CAPTION);
+    const rest = wanted.slice(index + 1).join(",");
+    const drawRest = rest ? `, or draw the others now with --lab ids=${rest} --lab sheet=rest` : "";
+    await post(
+      "/step",
+      JSON.stringify({
+        seconds: seconds + 60,
+        hung: `part ${id} never gave the page back, so its build() or draw loops or is far too heavy`,
+        next: `fix part ${id}${drawRest}`,
+      }),
+    );
     const shot = await inFrame(id, { seconds, width, height });
     silent = shot.silent ? silent + 1 : 0;
     if (shot.image) {
