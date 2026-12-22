@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { formatWait, isPidAlive } from "./gpu-lock.mjs";
 import { killProcessTree, readProcessCmdline } from "./kill-process.mjs";
@@ -81,9 +81,12 @@ export function cancelGpuJob(lockPath, pid, { force = false } = {}) {
     return { code: 1, message: `ERROR not cancelled, ${name} is not a render process` };
   const note = cancelNote(lockPath, pid);
   const from = job.owner === "another session" ? " from another session" : "";
+  mkdirSync(dirname(note), { recursive: true });
   writeFileSync(note, `this render was cancelled at ${clock(Date.now())} with render cancel${from}: do not start it again unless it is still wanted`);
   for (let left = NOTICE_MS; left > 0 && isPidAlive(pid); left -= 200) Bun.sleepSync(200);
+  const unread = isPidAlive(pid) && existsSync(note);
   if (isPidAlive(pid)) killProcessTree(pid, () => process.kill(pid, "SIGKILL"));
   rmSync(note, { force: true });
-  return { code: 0, message: `cancelled ${name}; finished chunks and stills are kept` };
+  const silent = unread ? ". It was killed without reading the cancel note, so its own output does not say it was cancelled" : "";
+  return { code: 0, message: `cancelled ${name}; finished chunks and stills are kept${silent}` };
 }

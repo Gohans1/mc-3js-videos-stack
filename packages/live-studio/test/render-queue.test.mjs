@@ -58,6 +58,11 @@ test("render status lists whose turn is whose, and cancel only ends this session
   assert.equal(cancelled.status, 0, cancelled.stderr);
   assert.ok(!isPidAlive(mine.pid), "my render is still alive");
   assert.doesNotMatch(render("status").stdout, new RegExp(`pid ${mine.pid}`));
+  assert.match(cancelled.stdout, /killed without reading the cancel note/);
+
+  rmSync(`${lockPath}.queue`, { recursive: true, force: true });
+  const holderCancelled = render("cancel", String(theirs.pid), "--force");
+  assert.equal(holderCancelled.status, 0, holderCancelled.stderr);
 });
 
 const renderAfterQueueing = async (t, whileQueued) => {
@@ -121,5 +126,6 @@ test("a cancelled render says in its own output that it was cancelled on purpose
   });
 
   assert.equal(cancel.status, 0, cancel.stderr);
+  assert.doesNotMatch(cancel.stdout, /without reading/);
   assert.match(output, /ERROR this render was cancelled at \d\d:\d\d [^\n]*render cancel/);
 });
