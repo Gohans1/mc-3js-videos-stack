@@ -65,12 +65,17 @@ import {
 import {
   createChromeStderrMonitor,
   decidePostAttemptAction,
+  createCpuActivity,
   evaluateWatchdogTick,
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
-import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  attachedChildrenCpuMs,
+  killProcessTree,
+} from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
 import { narrationLines, seenSound } from "./src/narration.ts";
 import { openFilmResource } from "./src/openfilm.mjs";
@@ -138,7 +143,8 @@ render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
---retries <n>) on transient WebGL context loss, crash or a 4-minute stall, keeping any chunks already written. A clip or final run ends with its cost: wall ms a camera sample per
+--retries <n>) on transient WebGL context loss, crash or a stall (4 minutes without a word while Chrome is idle, 30 while
+it computes; 8 minutes of log lines with nothing saved and Chrome idle), keeping any chunks and stills already written. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
 Nothing is written outside the film. Options come after the target:
@@ -1910,9 +1916,16 @@ const close = () => {
 };
 const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
+let lastOutput = null,
+  lastPageLine = "",
+  chromeCpuKnown = false;
 const noteAlive = () => {
   lastAlive = Date.now();
   gpuLock?.touch?.(lastAlive);
+};
+const noteOutput = () => {
+  noteAlive();
+  lastOutput = lastAlive;
 };
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
@@ -1929,7 +1942,7 @@ const commitChunkDone = async (i) => {
   stamps[i] = stamp;
   atomicWriteSync(stampsFile, JSON.stringify(stamps));
   renderedNow.add(i);
-  noteAlive();
+  noteOutput();
   const freeMb = await vramSampler.sampleNow();
   const lowVramRecycle =
     final &&
@@ -1950,7 +1963,7 @@ const commitSpanDone = () => {
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
   spanWritten = true;
-  noteAlive();
+  noteOutput();
   vramSampler.trigger(true);
 };
 const server = Bun.serve({
@@ -1984,6 +1997,7 @@ const server = Bun.serve({
           }
         } else {
           noteAlive();
+          lastPageLine = m.slice(0, 160);
           fromPage.say(m);
         }
       } else if (url === "/telemetry") {
@@ -2007,7 +2021,7 @@ const server = Bun.serve({
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
       } else if (url === "/alive") {
-        noteAlive();
+        noteOutput();
         vramSampler.trigger(false);
       } else if (
         url.startsWith("/still/") ||
@@ -2136,7 +2150,7 @@ const server = Bun.serve({
               }
             }
           }
-          noteAlive();
+          noteOutput();
           vramSampler.trigger(false);
         } else if (url === "/stream-start") {
           const meta = JSON.parse(b.toString("utf8"));
@@ -2150,7 +2164,7 @@ const server = Bun.serve({
             return new Response("invalid stream target", { status: 400 });
           }
           const started = chunkStreams.start(dest, meta);
-          noteAlive();
+          noteOutput();
           return new Response(JSON.stringify({ id: started.id }), {
             headers: { "content-type": "application/json" },
           });
@@ -2158,7 +2172,7 @@ const server = Bun.serve({
           const id = url.slice(14);
           const pos = Number(parsedUrl.searchParams.get("pos"));
           chunkStreams.write(id, pos, b);
-          noteAlive();
+          noteOutput();
         } else if (url.startsWith("/stream-finish/")) {
           const id = url.slice(15);
           const doneStream = chunkStreams.finish(id);
@@ -2195,7 +2209,7 @@ const server = Bun.serve({
               if (attemptCheckFailed) completedCheckFailed = true;
             }
           } catch {}
-          noteAlive();
+          noteOutput();
         } else if (url === "/recycle") {
           if (b.length) chunks = +b.toString();
           recycleRequested = true;
@@ -2372,7 +2386,7 @@ const launch = () => {
     // its helper processes outlive kill() for a moment: run from tmpdir, never holding the film's folder open
     { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir(), windowsHide: true },
   );
-  if (proc.pid) attachChildToKillOnExit(proc.pid);
+  chromeCpuKnown = Boolean(proc.pid) && attachChildToKillOnExit(proc.pid);
   chromeProcs.push(proc);
   const stderrMonitor = createChromeStderrMonitor((reason) => {
     if (closing || stopping.has(proc) || attemptGpuCrash) return;
@@ -2393,7 +2407,7 @@ const launch = () => {
   });
   return proc;
 };
-const stuck = (why) => {
+const stuck = (why, advice = "a GPU that hangs again: close what else uses it") => {
   if (canRetryNow()) {
     transientError = why;
     close();
@@ -2401,7 +2415,7 @@ const stuck = (why) => {
     const retryNote =
       maxRetries > 0 ? ` (after ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"})` : "";
     console.error(
-      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}a GPU that hangs again: close what else uses it`,
+      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}${advice}`,
     );
     failed = true;
     close();
@@ -2536,6 +2550,9 @@ try {
         recycleRequested = false;
         doneReceived = false;
         lastAlive = null;
+        lastOutput = Date.now();
+        lastPageLine = "";
+        let cpuActivity = () => null;
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
@@ -2550,6 +2567,7 @@ try {
           if (closing) return;
           const nowMs = Date.now();
           if (lastAlive !== null) quietSince = lastAlive;
+          const busyAt = cpuActivity();
           const action = evaluateWatchdogTick({
             nowMs,
             finalPopsPending,
@@ -2559,6 +2577,8 @@ try {
             orderDeadline,
             lastAlive,
             quietSince,
+            lastOutput,
+            busyAt,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2568,12 +2588,17 @@ try {
             return;
           }
           quietSince = nowMs;
-          stuck(
-            `no frame from the page for ${action.label} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
-          );
+          const done = `chunks done this run: ${[...renderedNow].join(", ") || "none"}`;
+          if (action.kind === "idle")
+            stuck(
+              `nothing saved for ${action.label} while Chrome sat idle: the page waits for something that never arrives (${done}; stills saved: ${stillsWritten.length}; its last line: ${JSON.stringify(lastPageLine)})`,
+              "the last line names what it stopped at; finished stills and chunks are kept",
+            );
+          else stuck(`no frame from the page for ${action.label} (${done})`);
         }, 10e3);
         try {
           launch();
+          if (chromeCpuKnown) cpuActivity = createCpuActivity({ read: attachedChildrenCpuMs });
           await finished;
         } finally {
           clearInterval(watchdog);

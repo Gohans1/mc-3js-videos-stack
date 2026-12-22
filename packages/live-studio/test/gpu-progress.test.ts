@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { holdRenderCacheEntry, pruneRenderCache } from "../src/render-cache.mjs";
+import { createCpuActivity, evaluateWatchdogTick } from "../src/render-health.mjs";
 
 const temp = () => mkdtempSync(join(tmpdir(), "gpu-progress-"));
 const MIN = 60_000;
@@ -53,5 +54,63 @@ describe("a build a job still serves from", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("watchdog: what counts as progress", () => {
+  const start = 1_000_000;
+  const tick = (atMin: number, { lineMin, outputMin, busyMin }: Record<string, number | null>) =>
+    evaluateWatchdogTick({
+      nowMs: start + atMin * MIN,
+      finalPopsPending: false,
+      finalPopsDeadline: Infinity,
+      finalPopsBudgetMs: 0,
+      orderPending: false,
+      orderDeadline: Infinity,
+      lastAlive: start + lineMin! * MIN,
+      quietSince: start,
+      lastOutput: start + outputMin! * MIN,
+      busyAt: busyMin === null ? null : start + busyMin! * MIN,
+    });
+
+  test("log lines do not keep an idle parts lab that saves nothing", () => {
+    expect(tick(12, { lineMin: 11.9, outputMin: 5, busyMin: 5 })).toBeNull();
+    expect(tick(13.5, { lineMin: 13.4, outputMin: 5, busyMin: 5 })?.kind).toBe("idle");
+  });
+
+  test("a page that computes is never stopped for saving nothing", () => {
+    expect(tick(45, { lineMin: 44, outputMin: 0, busyMin: 44.9 })).toBeNull();
+  });
+
+  test("a scene build past the quiet limit keeps the GPU, but not for ever", () => {
+    expect(tick(10, { lineMin: 0.5, outputMin: 0, busyMin: 9.9 })).toBeNull();
+    expect(tick(31, { lineMin: 0.5, outputMin: 0, busyMin: 30.9 })?.kind).toBe("stuck");
+  });
+
+  test("a silent idle page is stopped after 4 minutes, with or without a CPU reading", () => {
+    expect(tick(5, { lineMin: 0.5, outputMin: 0.5, busyMin: 0.5 })?.kind).toBe("stuck");
+    expect(tick(5, { lineMin: 0.5, outputMin: 0.5, busyMin: null })?.kind).toBe("stuck");
+  });
+
+  test("without a CPU reading a chatty page is left alone", () => {
+    expect(tick(45, { lineMin: 44, outputMin: 0, busyMin: null })).toBeNull();
+  });
+});
+
+describe("Chrome CPU activity", () => {
+  test("moves only when Chrome used a real share of a core", () => {
+    let cpu = 100;
+    let at = 0;
+    const busyAt = createCpuActivity({ read: () => cpu, now: () => at });
+    at = 10_000;
+    cpu += 200;
+    expect(busyAt()).toBe(0);
+    at = 20_000;
+    cpu += 9_000;
+    expect(busyAt()).toBe(20_000);
+  });
+
+  test("is unknown when the CPU time cannot be read", () => {
+    expect(createCpuActivity({ read: () => null })()).toBeNull();
   });
 });
