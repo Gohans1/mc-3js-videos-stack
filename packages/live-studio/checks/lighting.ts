@@ -497,7 +497,7 @@ export function lightingWarnings(
             const deltaAz = Math.abs(relativeKeyAngleDeg(activeCam.p, activeCam.l, k.key.azimuth));
             if (deltaAz < 20) {
               warnings.push(
-                `⚠ ${lightsRel} key "${keyId}": flat frontal key (|deltaAz|=${deltaAz.toFixed(0)}°, elevation=${elevation}°, camera "${activeCam.id ?? activeCam.t ?? 0}") flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig`,
+                `⚠ ${lightsRel} key "${keyId}": flat frontal key (|deltaAz|=${deltaAz.toFixed(0)}°, elevation=${elevation}°, camera key at ${activeCam.t ?? 0}s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig`,
               );
             }
           }
