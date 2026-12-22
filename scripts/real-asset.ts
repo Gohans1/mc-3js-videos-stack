@@ -3004,9 +3004,12 @@ try {
     };
     if (!json && unsure.length) {
       console.log(
-        `cannot tell (${unsure.length}; a path built at run time reaches them, so prune never deletes them: check by hand):`,
+        `cannot tell (${unsure.length}; a path built at run time reaches them, so prune never deletes them: check by hand, --json gives the titles):`,
       );
-      for (const u of unsure) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""} <- ${u.builtBy}`);
+      for (const by of new Set(unsure.map((u) => u.builtBy))) {
+        const files = unsure.filter((u) => u.builtBy === by).map((u) => u.file.replace("assets/public/", ""));
+        console.log(`  ${by} (${files.length}): ${files.join(", ")}`);
+      }
     }
     if (json) console.log(JSON.stringify(report, null, 2));
     else if (!unused.length) console.log("no unused ledger assets found");
