@@ -128,7 +128,7 @@ test("new_film validates --ratio before copying, sets live-studio.ratio, and see
     const r1 = runNew(["short-vid", "47925", "--ratio", "9:16"], { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}` });
     expect(r1.status, r1.stderr).toBe(0);
     const pkg = json(join(root, "films/short-vid/package.json"));
-    expect(pkg["live-studio"]).toMatchObject({ ratio: "9:16", camTimeline: "src/timeline/cam.json", liveLanes: true });
+    expect(pkg["live-studio"]).toMatchObject({ ratio: "9:16", camTimeline: "src/timeline/cam.json", template: "real-film" });
     expect(readFileSync(join(root, "films/short-vid/.live_hosts"), "utf8").trim()).toBe("gohans-box.tailabc.ts.net");
 
     writeFileSync(join(root, "films/short-vid/.live_hosts"), "custom.tail.ts.net\n");
