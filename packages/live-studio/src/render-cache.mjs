@@ -1,4 +1,12 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { isPidAlive } from "./gpu-lock.mjs";
@@ -34,6 +42,7 @@ const FALLBACK_IMPORT_RE =
   /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 const ORPHAN_RENDER_DIR_RE = /^live-studio-render-(\d+)$/;
 const TMP_PID_RE = /^\.tmp-.+-(\d+)$/;
+const IN_USE_RE = /^\.in-use-(\d+)$/;
 
 const normalizePathKey = (p) => {
   const abs = resolve(p);
@@ -190,6 +199,30 @@ const entryMtimeMs = (entryDir) => {
   return st?.mtimeMs ?? 0;
 };
 
+export const holdRenderCacheEntry = (entryDir, pid = process.pid) => {
+  try {
+    writeFileSync(join(entryDir, `.in-use-${pid}`), "");
+  } catch {}
+};
+
+const heldByLiveJob = (entryDir, isAlive) => {
+  let held = false;
+  let names = [];
+  try {
+    names = readdirSync(entryDir);
+  } catch {}
+  for (const name of names) {
+    const match = IN_USE_RE.exec(name);
+    if (!match) continue;
+    if (isAlive(Number(match[1]))) held = true;
+    else
+      try {
+        rmSync(join(entryDir, name), { force: true });
+      } catch {}
+  }
+  return held;
+};
+
 const sweepOrphanViteRenderDirs = (viteDir, isAlive, removed) => {
   if (!viteDir || !existsSync(viteDir)) return;
   for (const item of readdirSync(viteDir, { withFileTypes: true })) {
@@ -232,9 +265,8 @@ export const pruneRenderCache = (
     const full = join(cacheRoot, item.name);
     if (item.name.startsWith(".tmp-")) {
       const pidMatch = TMP_PID_RE.exec(item.name);
-      const deadPid = pidMatch ? !isAlive(Number(pidMatch[1])) : false;
       const st = statSync(full, { throwIfNoEntry: false });
-      if (deadPid || (st && now - st.mtimeMs > staleTmpMs)) {
+      if (pidMatch ? !isAlive(Number(pidMatch[1])) : st && now - st.mtimeMs > staleTmpMs) {
         try {
           rmSync(full, { recursive: true, force: true });
           removed.push(item.name);
@@ -248,7 +280,7 @@ export const pruneRenderCache = (
   const limit = Math.max(1, keep);
   const kept = new Set();
   for (const entry of entries) {
-    if (protectedSet.has(entry.name)) kept.add(entry.name);
+    if (protectedSet.has(entry.name) || heldByLiveJob(entry.full, isAlive)) kept.add(entry.name);
   }
   for (const entry of entries) {
     if (kept.size >= limit) break;

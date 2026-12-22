@@ -58,6 +58,7 @@ import {
   computeRenderBuildInputs,
   DEFAULT_RENDER_CACHE_KEEP,
   hashDirectoryTree,
+  holdRenderCacheEntry,
   pruneRenderCache,
   touchRenderCacheEntry,
 } from "./src/render-cache.mjs";
@@ -1706,7 +1707,7 @@ const filesHash =
         .toSorted((a, b) => a.name.localeCompare(b.name))
         .forEach((e) => {
           if (e.isDirectory()) walk(join(dir, e.name));
-          else if (!e.name.endsWith(".map") && e.name !== ".render-meta.json")
+          else if (!e.name.endsWith(".map") && !/^\.(render-meta|in-use-)/.test(e.name))
             h.update(readFileSync(join(dir, e.name)));
         });
     walk(OUT);
@@ -1739,6 +1740,7 @@ if (!outIsCached) {
     pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
+if (outIsCached) holdRenderCacheEntry(OUT);
 const stampOf = (clip) => {
   const h = createHash("sha256");
   h.update(filesHash);
@@ -2237,6 +2239,16 @@ const server = Bun.serve({
     }
     const builtFile = url === "/page.js" || url.startsWith("/_render/");
     if (builtFile && url.endsWith(".map")) return new Response(null, { status: 404 });
+    if (builtFile && !existsSync(join(OUT, "page.js"))) {
+      if (!closing) {
+        console.error(
+          `ERROR the built page of this render was deleted (${relative(PROJECT, OUT).replaceAll("\\", "/")}): run the same command again`,
+        );
+        failed = true;
+        close();
+      }
+      return new Response(null, { status: 404 });
+    }
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
