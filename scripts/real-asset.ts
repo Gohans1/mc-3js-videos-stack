@@ -23,7 +23,6 @@ import sharp from "sharp";
 import { type HdriSun, hdrSun, keyEdit } from "../packages/film-stage/src/hdri-sun";
 import { cliArgs, needFilm, numberArg } from "../packages/live-studio/src/cli.mjs";
 import { type ClipFacts, factsLine, fbxClipFacts } from "../packages/real-actor/src/clip-facts";
-import { DANCE_OUTRO_CLIPS } from "../packages/real-actor/src/dance-outro";
 import { fbxPoseStrip } from "../packages/real-actor/src/pose-strip";
 import {
   ACG,
@@ -149,6 +148,7 @@ import {
 } from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
+import { buildsAssetPaths, filmCode, mentionsPath, namesAsset } from "./real-asset/usage";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -288,13 +288,15 @@ pack export <pack> --from <film>
                     Copy local pack files from <film>/assets/public/ into <shelf>/packs/<pack>/ (refuses restricted/Fab Personal licenses).
 pack install <pack> [--film <dir>] [--skip-fab]
                     Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
-unused              List files/folders in assets/public not referenced by src/ or lab/.
-prune [--dry-run]   Remove unreferenced assets/public entries and prune SOURCES.json (--dry-run previews only).
+unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
+                    workspace modules they import are read, and a file stem or folder name counts.
+prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
+                    builds asset paths at run time it deletes nothing without --force.
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
-                    --used keeps only what the film's src/ names (the template copies every cast person and
-                    sky, most of them never on screen).
+                    --used keeps only what the film's code names, by the same rule as unused (the template
+                    copies every cast person and sky, most of them never on screen).
 
 --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
                     textures, polyhaven for HDRIs; all leaves Mixamo out).
@@ -388,6 +390,7 @@ const argv = import.meta.main
         "--skip-existing",
         "--dry-run",
         "--dry",
+        "--force",
         "--used",
         "--look",
         "--again",
@@ -423,6 +426,7 @@ let values: {
   "skip-existing"?: boolean;
   "dry-run"?: boolean;
   dry?: boolean;
+  force?: boolean;
   used?: boolean;
   look?: boolean;
   again?: boolean;
@@ -460,6 +464,7 @@ if (import.meta.main) {
         "skip-existing": { type: "boolean" },
         "dry-run": { type: "boolean" },
         dry: { type: "boolean" },
+        force: { type: "boolean" },
         used: { type: "boolean" },
         look: { type: "boolean" },
         again: { type: "boolean" },
@@ -625,24 +630,11 @@ const clipNotes = (f?: ClipFacts) =>
       ]
     : [];
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const mentionsPath = (code: string, rel: string) =>
-  new RegExp(
-    `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(rel)}(?![A-Za-z0-9._-])`,
-  ).test(code);
 const gltfImagePaths = (gltfPath: string) =>
   ((parseJsonSafe(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
     .map((i) => i.uri)
     .filter((u): u is string => Boolean(u && !u.startsWith("data:")))
     .map((u) => resolve(dirname(gltfPath), decodeURIComponent(u)));
-
-const sourceText = (dir: string): string =>
-  existsSync(dir)
-    ? readdirSync(dir, { recursive: true, encoding: "utf8" })
-        .filter((f) => /\.(tsx?|jsx?|mjs|json)$/.test(f))
-        .map((f) => readFileSync(join(dir, f), "utf8"))
-        .join("\n")
-    : "";
 
 const typeOf = (phType: number): AssetType =>
   (["hdri", "texture", "model"] as const)[phType] ?? "model";
@@ -1976,21 +1968,6 @@ const pickClipChoice = (
   return name;
 };
 
-const hasDynamicAssetPaths = (rawCode: string): boolean =>
-  /(?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*(?:`[^`]*\$\{|[^,)\n]*\+)/.test(
-    rawCode,
-  );
-
-const mentionsAssetEntry = (code: string, relFromPublic: string, absPath: string): boolean => {
-  if (mentionsPath(code, relFromPublic)) return true;
-  if (existsSync(absPath) && statSync(absPath).isDirectory()) {
-    return new RegExp(
-      `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(relFromPublic)}(?:/[^"'\\\`\\s)]*)?(?![A-Za-z0-9._-])`,
-    ).test(code);
-  }
-  return false;
-};
-
 const collectUsedAudioNames = (film: string): Set<string> => {
   const pkgPath = join(film, "package.json");
   const pkg = existsSync(pkgPath) ? parseJsonSafe(readFileSync(pkgPath, "utf8")) : {};
@@ -2060,22 +2037,15 @@ export function collectUsedCredits(
     }
   }
   const all = [...assetEntries, ...soundEntries, ...vaultEntries];
-  const rawCode = used ? sourceText(join(film, "src")) : "";
-  const warnings =
-    used && hasDynamicAssetPaths(rawCode)
-      ? ["src/ constructs some asset paths dynamically; check dynamic loads manually"]
-      : [];
-  const code =
-    used && /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
-      ? `${rawCode}\n${Object.values(DANCE_OUTRO_CLIPS)
-          .map((c) => c.url)
-          .join("\n")}`
-      : rawCode;
+  const { own, imported } = used ? filmCode(film) : { own: "", imported: "" };
+  const warnings = buildsAssetPaths(own)
+    ? ["the film's code builds some asset paths at run time; check those loads by hand"]
+    : [];
+  const code = `${own}\n${imported}`;
   const rows = used
     ? all.filter((r) => {
         if (r.file.startsWith("assets/public/")) {
-          const relFromPublic = r.file.slice("assets/public/".length);
-          return mentionsAssetEntry(code, relFromPublic, join(film, r.file));
+          return namesAsset(code, join(film, r.file));
         }
         if (r.file.startsWith("vault/sound/")) {
           return usedAudioNames.has(r.file.slice("vault/sound/".length));
@@ -2104,20 +2074,16 @@ export function findUnusedFilmAssets(film: string): {
   unused: UnusedFilmAsset[];
   warnings: string[];
 } {
-  const rawCode = sourceText(join(film, "src"));
+  const { own, imported } = filmCode(film);
   const choicesText = ["choices.json", "sound_choices.json"]
     .map((f) => join(film, f))
     .filter(existsSync)
     .map((p) => readFileSync(p, "utf8"))
     .join("\n");
-  const warnings = hasDynamicAssetPaths(rawCode)
-    ? ["src/ constructs some asset paths dynamically; verify before pruning"]
+  const warnings = buildsAssetPaths(own)
+    ? ["the film's code builds some asset paths at run time, so a listed file may be in use"]
     : [];
-  const code = /\b(danceOutroActs|DANCE_OUTRO_CLIPS)\b/.test(rawCode)
-    ? `${rawCode}\n${choicesText}\n${Object.values(DANCE_OUTRO_CLIPS)
-        .map((c) => c.url)
-        .join("\n")}`
-    : `${rawCode}\n${choicesText}`;
+  const code = `${own}\n${imported}\n${choicesText}`;
   const usedAudioNames = collectUsedAudioNames(film);
   const unused: UnusedFilmAsset[] = [];
   for (const [rootDir, kind] of [
@@ -2132,8 +2098,7 @@ export function findUnusedFilmAssets(film: string): {
         const relFile = relative(film, abs).replaceAll("\\", "/");
         if (kind === "assets") {
           if (!existsSync(abs)) continue;
-          const relFromPublic = relFile.replace(/^assets\/public\//, "");
-          if (mentionsAssetEntry(code, relFromPublic, abs)) continue;
+          if (namesAsset(code, abs)) continue;
         } else {
           const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
           if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
@@ -2946,7 +2911,7 @@ try {
     else if (!rows.length)
       console.log(
         allCount
-          ? "src/ names none of the assets in SOURCES.json"
+          ? "the film's code names none of the assets in SOURCES.json"
           : "no SOURCES.json under assets/public or sound/ yet",
       );
     else {
@@ -2966,8 +2931,9 @@ try {
     const dryRun = command === "unused" || Boolean(values["dry-run"] || values.dry);
     const { unused, warnings } = findUnusedFilmAssets(film);
     for (const w of warnings) console.error(`warn: ${w}`);
+    const refused = !dryRun && !values.force && warnings.length > 0 && unused.length > 0;
     const removed: string[] = [];
-    if (!dryRun && unused.length) {
+    if (!dryRun && !refused && unused.length) {
       const byLedger = new Map<string, string[]>();
       for (const item of unused) {
         rmSync(join(film, item.file), { recursive: true, force: true });
@@ -2983,20 +2949,21 @@ try {
       }
     }
     const report = {
-      dryRun,
+      dryRun: dryRun || refused,
       unused: unused.map((u) => ({ file: u.file, title: u.title })),
       removed,
       warnings,
     };
     if (json) console.log(JSON.stringify(report, null, 2));
     else if (!unused.length) console.log("no unused ledger assets found");
-    else if (dryRun) {
+    else if (dryRun || refused) {
       console.log(`unused assets (${unused.length}; pass prune without --dry-run to delete):`);
       for (const u of unused) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""}`);
     } else {
       console.log(`pruned ${removed.length} unused assets:`);
       for (const f of removed) console.log(`  ${f}`);
     }
+    if (refused) fail("nothing deleted: check the list against the code, then pass --force");
   } else if (command === "facts") {
     if (rest.length) usageFail(`facts takes no words, got ${rest.join(" ")}`);
     const facts = readFacts();

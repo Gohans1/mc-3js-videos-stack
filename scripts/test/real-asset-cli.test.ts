@@ -457,8 +457,14 @@ describe("real-asset --slim nested --dir and credits --used with danceOutroActs"
     for (const f of Object.keys(clips))
       writeFileSync(join(film, "assets/public/motion/mixamo", f), "");
     writeFileSync(join(film, "assets/public/motion/mixamo/SOURCES.json"), JSON.stringify(clips));
-    for (const ref of ["await danceOutroActs();", "console.log(DANCE_OUTRO_CLIPS.relief.id);"]) {
-      writeFileSync(join(film, "src/world.ts"), ref);
+    for (const [name, use] of [
+      ["danceOutroActs", "await danceOutroActs();"],
+      ["DANCE_OUTRO_CLIPS", "console.log(DANCE_OUTRO_CLIPS.relief.id);"],
+    ]) {
+      writeFileSync(
+        join(film, "src/world.ts"),
+        `import { ${name} } from "real-actor/dance-outro";\n${use}`,
+      );
       const res = runCli(["credits", "--used", "--json", "--film", film]);
       expect(res.exitCode, res.stderr.toString()).toBe(0);
       const titles = JSON.parse(res.stdout.toString()).map((r: { title: string }) => r.title);
