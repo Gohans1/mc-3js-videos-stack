@@ -288,6 +288,8 @@ describe("WS-1 FIX-25 & FIX-27 camera pace, eases, transitions, blur sizing, dof
     expect(cameraAt(1, mutableKeys).base.p.x).toBeCloseTo(1, 5);
     mutableKeys[1]!.p = [10, 0, 5];
     expect(cameraAt(1, mutableKeys).base.p.x).toBeCloseTo(5, 5);
+    mutableKeys[1]!.p[0] = 6;
+    expect(cameraAt(1, mutableKeys).base.p.x).toBeCloseTo(3, 5);
   });
 
   test("FIX-27 blur sizing, makeDof idle release guard, pbr-presets refcount, and random helpers", () => {
