@@ -22,6 +22,14 @@ import {
   type VoicePlacement,
   writeVoiceMap,
 } from "../../packages/live-studio/src/voice-map.mjs";
+import {
+  BUILT_WORDS,
+  keepBuiltWords,
+  pictureFollows,
+  sameTake,
+  sceneWords,
+  voiceMapWords,
+} from "../built-words.ts";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 let tmpSeq = 0;
@@ -446,6 +454,18 @@ export const runAssemble = async (
     placed,
     choicesOff,
   } = loadAndValidateInputs(root, forceClips, gap);
+  const follows = pictureFollows(root);
+  const changed = !sameTake(
+    voiceMapWords(root),
+    placed.flatMap((p) => p.words),
+  );
+  let unkept: string | undefined;
+  if (follows === "built" && changed && !existsSync(join(root, BUILT_WORDS)))
+    try {
+      keepBuiltWords(root, sceneWords(root).scene);
+    } catch (error) {
+      unkept = (error as Error).message;
+    }
   const priorMap = (() => {
     try {
       return parseFileJson(readFileSync(voiceMapPath, "utf8"));
@@ -490,7 +510,7 @@ export const runAssemble = async (
   }
   const maxNeed = placed.length ? r3(Math.max(...placed.map((p) => p.naturalEnd)) + pad) : 1;
   const end = Math.max(edit.end ?? 0, maxNeed);
-  edit.end = end;
+  if (follows !== "built" || edit.end === undefined) edit.end = end;
 
   mkdirSync(dirname(outWav), { recursive: true });
   const { inputs, filter } = voiceFilterGraph(placed, end);
@@ -636,7 +656,9 @@ export const runAssemble = async (
     }
   }
 
-  return { outWav, lines, bricksWritten, unshaped, narrationName, choicesOff };
+  const oldCuts =
+    changed && !refreshClips && Boolean(audio?.sfx?.some((c) => c.name === narrationName));
+  return { outWav, lines, bricksWritten, unshaped, narrationName, choicesOff, follows, unkept, oldCuts };
 };
 
 const HELP = `Lays the narration takes (voice/takes/<id>.mp3|wav with <file>.words.json) onto the film: writes full_voice.wav, the
@@ -696,10 +718,23 @@ if (isMain) {
     console.log(
       `takes said on screen without mouth shapes (${res.unshaped.join(", ")}): bun run voice:lips`,
     );
+  if (res.unkept)
+    console.log(
+      `WARN the words the picture was timed to could not be kept (${res.unkept}): before beats fit, write them in scene seconds to ${BUILT_WORDS}`,
+    );
+  const picture = {
+    cues: "bun run beats voice renders/live/voice_map.json (the cue rows follow the new words), then bun run render clip",
+    built:
+      "bun run beats fit renders/live/voice_map.json (retimes the built picture to this take; safe to run again), then bun run check and render the changed span",
+    voice:
+      "bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4",
+  }[res.follows];
   const nextLine = res.unshaped.length
-    ? `next: bun run voice:lips to add mouth shapes (${res.unshaped.join(", ")}), then bun run voice:cues`
+    ? `next: bun run voice:lips to add mouth shapes (${res.unshaped.join(", ")}), then ${picture}`
     : res.lines.length === 0
       ? "next: add takes in src/edit.json and run bun run voice:gen"
-      : "next: bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4";
+      : res.oldCuts
+        ? "next: the narration clips in audio.json still carry the cuts made by hand for the old take: bun run voice:assemble --clips lays the new take on new ones (those edits are replaced)"
+        : `next: ${picture}`;
   console.log(nextLine);
 }

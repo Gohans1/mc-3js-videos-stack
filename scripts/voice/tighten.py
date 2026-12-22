@@ -26,7 +26,8 @@ The take needs its word timings beside it (<take>.words.json: bun run voice:alig
 file elsewhere align it there first). Writes <out.wav> (48 kHz mono) and <out.wav>.words.json with every word moved by
 the cuts before it, so the tightened take needs no second alignment. The input is never overwritten.
 Leading/trailing silence longer than --lead / --tail is trimmed to those thresholds (pass 0 to disable).
-next: put {"id": "<out.stem>"} in src/edit.json takes, bun run voice:assemble, then bun run beats voice <out.wav>.words.json"""
+next: put {"id": "<out.stem>"} in src/edit.json takes, then bun run voice:assemble: its next: line says how this film's
+picture follows the new take."""
 
 SR = 48000
 MIN_GAP = 0.08
@@ -298,7 +299,7 @@ def main():
     )
     for c0, c1, a, b in cuts:
         print(f"  {a} | {b}  -{c1 - c0:.2f} s")
-    print(f'next: put {{"id": "{out.stem}"}} in src/edit.json takes, bun run voice:assemble, then bun run beats voice {out}.words.json')
+    print(f'next: put {{"id": "{out.stem}"}} in src/edit.json takes, then bun run voice:assemble: its next: line says how the picture follows')
 
 
 if __name__ == "__main__":

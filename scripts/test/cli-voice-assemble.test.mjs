@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
+import { compileTiming } from "../../packages/live-studio/src/timing.mjs";
 import { writeVoiceMap } from "../../packages/live-studio/src/voice-map.mjs";
 
 const REPO = resolve(import.meta.dir, "../..");
@@ -198,3 +199,65 @@ test("sorts chronological takes, catches bad mouth shapes, emits studio events, 
     rmSync(outside, { recursive: true, force: true });
   }
 });
+
+test("a new take on a built picture keeps the picture's length and words, in either order with beats fit", () => {
+  const dir = makeFilm("built", {
+    end: 6,
+    takes: [{ id: "01" }],
+    pkg: { name: "built", "live-studio": { timingTimeline: "src/timeline/timing.json" } },
+  });
+  try {
+    const timingPath = join(dir, "src/timeline/timing.json");
+    writeFileSync(timingPath, JSON.stringify({ speeds: [{ from: 4, to: 5, rate: 2 }] }));
+    const take = join(dir, "voice/takes/01.wav");
+    const record = (second) => {
+      makeAudio(take, 440, second + 2);
+      const words = [
+        { w: "one.", s: 0.1, e: 0.5 },
+        { w: "two", s: second, e: second + 0.5 },
+        { w: "three.", s: second + 1, e: second + 1.5 },
+      ];
+      writeWords(take, words, second + 2);
+    };
+    record(2);
+    assert.equal(runCli([], dir).status, 0);
+    const audioPath = join(dir, "src/timeline/audio.json");
+    const audio = JSON.parse(readFileSync(audioPath, "utf8"));
+    audio.sfx = [{ ...audio.sfx[0], length: 1 }, { ...audio.sfx[0], at: 1, start: 1, length: 3 }];
+    writeFileSync(audioPath, JSON.stringify(audio));
+
+    record(4);
+    const kept = runCli([], dir);
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.match(kept.stdout, /next: .*voice:assemble --clips/);
+    const rebuilt = runCli(["--clips"], dir);
+    assert.match(rebuilt.stdout, /next: bun run beats fit renders\/live\/voice_map\.json/);
+    assert.equal(JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8")).end, 6);
+
+    const fitted = spawnSync("bun", [join(REPO, "scripts/beats.ts"), "fit", "renders/live/voice_map.json"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(fitted.status, 0, fitted.stdout + fitted.stderr);
+    const picture = compileTiming(JSON.parse(readFileSync(timingPath, "utf8")), 6);
+    assert.ok(Math.abs(picture.outputAt(2) - 4) < 0.05, `second phrase at ${picture.outputAt(2)}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("assembling on a film whose picture follows beat cues points at beats voice", () => {
+  const dir = makeFilm("cues", { takes: [{ id: "01" }] });
+  try {
+    writeFileSync(join(dir, "src/beats.json"), JSON.stringify({ lines: [], words: [], times: {} }));
+    const take = join(dir, "voice/takes/01.wav");
+    makeAudio(take);
+    writeWords(take, [{ w: "one", s: 0.1, e: 0.7 }]);
+    const res = runCli([], dir);
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /next: bun run beats voice renders\/live\/voice_map\.json/);
+    assert.doesNotMatch(res.stdout, /beats fit/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
