@@ -860,7 +860,7 @@ if (opt.joinSpans) {
   const found = existsSync(spanDir)
     ? readdirSync(spanDir)
         .map((name) => {
-          const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/i.exec(name);
+          const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(name);
           return m ? { name, path: join(spanDir, name), start: Number(m[1]), end: Number(m[2]) } : null;
         })
         .filter(Boolean)
@@ -881,11 +881,18 @@ if (opt.joinSpans) {
   const heard = heardLength(PROJECT, pkg["live-studio"] ?? {});
   const faults = [];
   let reached = 0;
+  let furthest;
   for (const s of spanFiles) {
     const from = Math.round(s.start * FPS);
     if (from > reached) faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${s.start} s`);
-    else if (from < reached) faults.push(`${s.name} repeats a stretch of the span before it`);
-    reached = Math.max(reached, Math.round(s.end * FPS));
+    else if (from < reached)
+      faults.push(
+        `${s.name} overlaps ${furthest.name} at ${s.start}-${Math.min(s.end, furthest.end)} s`,
+      );
+    if (Math.round(s.end * FPS) > reached) {
+      reached = Math.round(s.end * FPS);
+      furthest = s;
+    }
   }
   const filmFrames = heard
     ? frameCountOf(heard.layers, FPS)
@@ -897,6 +904,11 @@ if (opt.joinSpans) {
   for (const s of spanFiles) {
     const video = probeVideo(s.path);
     const record = readRenderEvidence(s.path);
+    const named = Math.round(s.end * FPS) - Math.round(s.start * FPS);
+    if (video && Math.round(video.seconds * FPS) !== named)
+      faults.push(
+        `${s.name} holds ${+video.seconds.toFixed(2)} s, its name says ${+(named / FPS).toFixed(2)} s`,
+      );
     if (record?.samples)
       shutters.set(record.samples, [...(shutters.get(record.samples) ?? []), s.name]);
     const look = video

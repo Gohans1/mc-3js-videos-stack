@@ -147,7 +147,7 @@ export const probeVideo = (file) => {
       "-select_streams",
       "V:0",
       "-show_entries",
-      "stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation:format=format_name,start_time",
+      "stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation:format=format_name,start_time,duration",
       "-of",
       "json",
       file,
@@ -169,5 +169,8 @@ export const probeVideo = (file) => {
   const [width, height] =
     Math.abs(rotation) % 180 === 90 ? [st.height, st.width] : [st.width, st.height];
   const origin = Number(probed.format?.start_time ?? 0);
-  return fps > 0 ? { width, height, fps, ...(origin && { origin }) } : null;
+  const length = Number(probed.format.duration);
+  return fps > 0
+    ? { width, height, fps, ...(length && { seconds: length }), ...(origin && { origin }) }
+    : null;
 };

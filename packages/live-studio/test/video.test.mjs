@@ -54,7 +54,7 @@ test("probeVideo reads a video's size and rate, and says a picture is none", (t)
     );
   make("v.mp4", "testsrc2=s=64x36:r=30:d=1", ["-pix_fmt", "yuv420p"]);
   make("p.png", "color=c=gray:s=64x36", ["-frames:v", "1"]);
-  assert.deepEqual(probeVideo(join(dir, "v.mp4")), { width: 64, height: 36, fps: 30 });
+  assert.deepEqual(probeVideo(join(dir, "v.mp4")), { width: 64, height: 36, fps: 30, seconds: 1 });
   assert.equal(probeVideo(join(dir, "p.png")), null);
   assert.equal(probeVideo(join(dir, "none.mp4")), null);
 });

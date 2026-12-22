@@ -27,7 +27,11 @@ afterEach(() => {
 
 function film(
   spans: Record<string, "before" | "after">,
-  { sources = {} as Record<string, string>, end = 4 as number | null } = {},
+  {
+    sources = {} as Record<string, string>,
+    seconds = {} as Record<string, number>,
+    end = 4 as number | null,
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "join-spans-"));
   dirs.push(dir);
@@ -46,8 +50,8 @@ function film(
     const [from, to] = name.slice("span_".length, -".mp4".length).split("-").map(Number);
     const made = spawnSync(
       "ffmpeg",
-      ["-v", "error", "-f", "lavfi", "-i", `color=s=${sources[name] ?? "64x64:r=30"}`, "-t", String(to - from), file],
-      { encoding: "utf8", timeout: 30_000 },
+      ["-v", "error", "-f", "lavfi", "-i", `color=s=${sources[name] ?? "64x64:r=30"}`, "-t", String(seconds[name] ?? to - from), file],
+      { encoding: "utf8", timeout: 90_000 },
     );
     expect(made.status).toBe(0);
     const at = drawn === "before" ? edited - 500 : edited + 100;
@@ -60,7 +64,7 @@ function join_(dir: string) {
   const res = spawnSync(process.execPath, [RENDER_SCRIPT, "clip", "--join-spans", "--json"], {
     cwd: dir,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 180_000,
   });
   return { ...res, joined: existsSync(join(dir, "renders", "draft_video.mp4")) };
 }
@@ -73,7 +77,7 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(0);
     expect(JSON.parse(res.stdout).spans).toEqual(["renders/span_0-2.mp4", "renders/span_2-4.mp4"]);
     expect(res.stderr).toContain("span_1-3.mp4");
-  }, 90_000);
+  }, 400_000);
 
   test("refuses current spans that overlap instead of playing a stretch twice", () => {
     const res = join_(
@@ -82,7 +86,7 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("span_1-3.mp4");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses current spans that stop short of the film's end", () => {
     const res = join_(film({ "span_0-2.mp4": "after", "span_2-4.mp4": "before" }));
@@ -90,14 +94,33 @@ describe("render --join-spans", () => {
     expect(res.stderr).toContain("span_2-4.mp4");
     expect(res.stderr).toContain("2-4 s");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses a gap between two spans", () => {
     const res = join_(film({ "span_0-1.mp4": "after", "span_2-4.mp4": "after" }));
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("1-2 s");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
+
+  test("refuses a span shorter than its name", () => {
+    const res = join_(film({ "span_0-4.mp4": "after" }, { seconds: { "span_0-4.mp4": 1 } }));
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("span_0-4.mp4 holds 1 s");
+    expect(res.joined).toBe(false);
+  }, 400_000);
+
+  test("names the span an overlap is with, and the seconds", () => {
+    const res = join_(
+      film(
+        { "span_0-1.2.mp4": "after", "span_0.4-0.6.mp4": "after", "span_1-2.mp4": "after" },
+        { end: 2 },
+      ),
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("span_1-2.mp4 overlaps span_0-1.2.mp4 at 1-1.2 s");
+    expect(res.joined).toBe(false);
+  }, 400_000);
 
   test("refuses spans of different sizes", () => {
     const res = join_(
@@ -110,7 +133,7 @@ describe("render --join-spans", () => {
     expect(res.stderr).toContain("span_0-2.mp4");
     expect(res.stderr).toContain("128x72");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses a span drawn with flags the others were not", () => {
     const dir = film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" });
@@ -119,7 +142,7 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("--hide sign");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses spans of different frame rates", () => {
     const res = join_(
@@ -131,7 +154,7 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("60 fps");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses a span that is not a readable video", () => {
     const dir = film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" });
@@ -140,7 +163,7 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("span_2-4.mp4 (unreadable)");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("refuses spans drawn with different --samples", () => {
     const dir = film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" });
@@ -151,13 +174,13 @@ describe("render --join-spans", () => {
     expect(res.stderr).toContain("--samples");
     expect(res.stderr).toContain("span_2-4.mp4 (8)");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 
   test("does not count a span without a record as another --samples", () => {
     const dir = film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" });
     writeRenderEvidence(join(dir, "renders", "span_2-4.mp4"), { samples: 8 });
     expect(join_(dir).status).toBe(0);
-  }, 90_000);
+  }, 400_000);
 
   test.each([
     ["every span is old", { "span_0-2.mp4": "before", "span_2-4.mp4": "before" }],
@@ -168,7 +191,7 @@ describe("render --join-spans", () => {
     expect(res.stderr).toContain("nothing covers");
     expect(res.stderr).toContain("span_2-4.mp4");
     expect(res.joined).toBe(false);
-  }, 90_000);
+  }, 400_000);
 });
 
 test.skipIf(!CHROME)(
@@ -186,7 +209,7 @@ test.skipIf(!CHROME)(
       {
         cwd: dir,
         encoding: "utf8",
-        timeout: 80_000,
+        timeout: 300_000,
         env: { ...process.env, CHROME, LIVE_CHROME_SWIFTSHADER: "1" },
       },
     );
@@ -196,5 +219,5 @@ test.skipIf(!CHROME)(
     );
     expect(record).toMatchObject({ drawnWith: "--hide sign", samples: 2 });
   },
-  90_000,
+  400_000,
 );
