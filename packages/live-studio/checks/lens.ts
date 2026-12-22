@@ -83,9 +83,9 @@ const facingSign = { [THREE.FrontSide]: 1, [THREE.BackSide]: -1, [THREE.DoubleSi
 const labelOf = (mesh: THREE.Mesh, labels?: Map<THREE.Object3D, string>) => {
   let named = "";
   for (let o: THREE.Object3D | null = mesh; o && !(o as THREE.Scene).isScene; o = o.parent) {
-    const label = labels?.get(o);
-    if (label) return label;
-    named ||= o.name;
+    const name = labels?.get(o) ?? o.name;
+    if (name && "soleNow" in o) return name;
+    named ||= name;
   }
   if (named) return named;
   const at = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3());
@@ -179,9 +179,10 @@ export function lensFaults(
     around: boolean;
     exits: ({ distance: number; back: boolean } | undefined)[];
   }
-  const people = new Map<THREE.Skeleton, Person>();
+  const people = new Map<THREE.Bone, Person>();
   const personOf = (mesh: THREE.SkinnedMesh) => {
-    let person = people.get(mesh.skeleton);
+    const root = mesh.skeleton.bones[0]!;
+    let person = people.get(root);
     if (person) return person;
     const at = new THREE.Vector3();
     const bones = new THREE.Box3();
@@ -192,7 +193,7 @@ export function lensFaults(
     }
     bones.expandByScalar(SKIN_REACH);
     person = { mesh, near: bones.intersectsBox(reach), around: !ownHead && bones.containsPoint(eye), exits: [] };
-    people.set(mesh.skeleton, person);
+    people.set(root, person);
     return person;
   };
   const skinned = (mesh: THREE.SkinnedMesh, side: THREE.Side, cuts: Cuts) => {
@@ -207,7 +208,7 @@ export function lensFaults(
     const inverse = mesh.matrixWorld.clone().invert();
     const path = moved ? pathIn(inverse) : null;
     const local = eye.clone().applyMatrix4(inverse);
-    const out = person.around && side === THREE.FrontSide ? SIX_WAYS.map((way) => new THREE.Ray(local, way)) : [];
+    const out = person.around ? SIX_WAYS.map((way) => new THREE.Ray(local, way)) : [];
     const tri = new THREE.Triangle();
     const hit = new THREE.Vector3();
     const facing = new THREE.Vector3();
