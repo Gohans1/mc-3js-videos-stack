@@ -291,3 +291,13 @@ test("fit sends a film whose picture follows beat cues to beats voice", () => {
   expect(() => beats(["fit", "new.json"], film)).toThrow(/beats voice/);
   expect(readFileSync(timingFile(), "utf8")).toBe(before);
 });
+
+test("fit takes a new take that says what the film says and then more", () => {
+  playOnFilm("renders/live/voice_map.json");
+  const said = JSON.parse(readFileSync(join(film, "renders/live/voice_map.json"), "utf8")).lines[0].words;
+  writeJson("longer.json", [...said, ...said.slice(-2).map((w: { w: string; s: number; e: number }) => ({ w: w.w, s: w.s + 4, e: w.e + 4 }))]);
+
+  beats(["fit", "longer.json"], film);
+
+  expect(existsSync(join(film, "src/built.words.json"))).toBe(true);
+});

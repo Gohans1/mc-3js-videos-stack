@@ -638,7 +638,7 @@ const builtTo = (film: string, heard: TimedWord[]): { words: TimedWord[]; from: 
   } catch (error) {
     throw new BeatsError(`${(error as Error).message}: ${byHand}`);
   }
-  const playsIt = (on: TimedWord[]) => on.length > 0 && sameTake(heard.slice(0, on.length), on);
+  const playsIt = (on: TimedWord[]) => on.length > 0 && sameTake(heard, on);
   if ([voiceMapWords(film), film_.heard, film_.scene].some(playsIt))
     throw new BeatsError(
       `the film already plays this take, so the words its picture was timed to are not on it: ${byHand}`,
