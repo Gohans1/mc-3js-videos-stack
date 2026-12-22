@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -109,14 +109,15 @@ export const queryProcessStartMs = async (pid) => {
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 };
 
-export const queryFreeVramMb = () => {
-  const res = spawnSync(
+export const queryFreeVramMb = async () => {
+  const out = await spawnTextAsync(
     "nvidia-smi",
     ["--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-    { encoding: "utf8", windowsHide: true, timeout: 5000 },
+    5000,
+    { keepAlive: true },
   );
-  if (res.error || res.status !== 0 || !res.stdout) return null;
-  const values = res.stdout
+  if (!out) return null;
+  const values = out
     .trim()
     .split(/\r?\n/)
     .map((line) => Number(line.trim()))
@@ -164,34 +165,16 @@ const parseGpuMemoryCsv = (raw) => {
   return best;
 };
 
-export const queryGpuTelemetry = ({ includeProcesses = false } = {}) => {
-  const mem = spawnSync(
-    "nvidia-smi",
-    ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
-    { encoding: "utf8", windowsHide: true, timeout: 5000 },
-  );
-  if (mem.error || mem.status !== 0 || !mem.stdout) return null;
-  const best = parseGpuMemoryCsv(mem.stdout);
-  if (!best) return null;
-  let topProcs = [];
-  if (includeProcesses) {
-    const procs = spawnSync(
-      "nvidia-smi",
-      ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
-      { encoding: "utf8", windowsHide: true, timeout: 5000 },
-    );
-    if (!procs.error && procs.status === 0 && procs.stdout) {
-      topProcs = parseNvidiaSmiProcesses(procs.stdout);
-    }
-  }
-  return { ...best, topProcs };
-};
-
-export const queryGpuTelemetryAsync = async ({ includeProcesses = false, timeoutMs = 5000 } = {}) => {
+export const queryGpuTelemetryAsync = async ({
+  includeProcesses = false,
+  timeoutMs = 5000,
+  keepAlive = false,
+} = {}) => {
   const memOut = await spawnTextAsync(
     "nvidia-smi",
     ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
     timeoutMs,
+    { keepAlive },
   );
   const best = parseGpuMemoryCsv(memOut);
   if (!best) return null;
@@ -201,6 +184,7 @@ export const queryGpuTelemetryAsync = async ({ includeProcesses = false, timeout
       "nvidia-smi",
       ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
       timeoutMs,
+      { keepAlive },
     );
     if (procsOut) topProcs = parseNvidiaSmiProcesses(procsOut);
   }
@@ -277,6 +261,11 @@ export const formatTopGpuProcs = (procs, max = 3) => {
     .map((p) => (p.usedMb !== null ? `${p.name}(pid ${p.pid}, ${p.usedMb} MB)` : `${p.name}(pid ${p.pid})`))
     .join(", ");
 };
+
+const topGpuProcs = async () =>
+  formatTopGpuProcs(
+    (await queryGpuTelemetryAsync({ includeProcesses: true, keepAlive: true }))?.topProcs,
+  );
 
 export const formatVramSummary = ({
   totalMb = null,
@@ -621,13 +610,16 @@ export async function acquireGpuRenderLock({
         }
         if (inspected.state !== "live") {
           if (minVram > 0) {
-            const freeMb = getFreeVramMb();
+            const freeMb = await getFreeVramMb();
+            if (isStopped()) {
+              throw new Error("GPU render lock wait aborted");
+            }
             if (typeof freeMb === "number" && Number.isFinite(freeMb) && freeMb < minVram) {
               if (!announcedVram) {
                 announcedVram = true;
                 const procSummary =
                   getFreeVramMb === queryFreeVramMb
-                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
+                    ? await topGpuProcs()
                     : "";
                 const holderNote = procSummary ? ` — GPU apps: ${procSummary}` : "";
                 log(
@@ -641,7 +633,7 @@ export async function acquireGpuRenderLock({
               if (vramRemaining <= 0) {
                 const procSummary =
                   getFreeVramMb === queryFreeVramMb
-                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
+                    ? await topGpuProcs()
                     : "";
                 const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
                 throw new Error(

@@ -150,7 +150,7 @@ test("acquireGpuRenderLock supports optional minFreeVramMb via DI hook and no-op
     pollMs: 10,
     timeoutMs: 1000,
     minFreeVramMb: 2048,
-    getFreeVramMb: () => {
+    getFreeVramMb: async () => {
       checks++;
       return checks < 3 ? 512 : 4096;
     },
@@ -169,8 +169,10 @@ test("acquireGpuRenderLock supports optional minFreeVramMb via DI hook and no-op
   });
   noopHandle.release();
 
-  const probed = queryFreeVramMb();
-  assert.ok(probed === null || (typeof probed === "number" && Number.isFinite(probed)));
+  const probing = queryFreeVramMb();
+  assert.equal(await Promise.race([probing, "still running"]), "still running");
+  const probed = await probing;
+  assert.ok(probed === null || Number.isFinite(probed));
 });
 
 test("runWithGpuRetries releases and re-acquires GPU lock on transient failures and stops on fatal errors", async () => {
@@ -181,9 +183,12 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
   const events = [];
   let lockSeq = 0;
   let attemptIdx = 0;
+  let settles = 0;
   const retried = await runWithGpuRetries({
     maxRetries: 2,
     retryDelayMs: 0,
+    minFreeVramMb: 1000,
+    getFreeVramMb: async () => (++settles < 3 ? 512 : 4096),
     acquireLock: async () => {
       const id = ++lockSeq;
       events.push(`acquire:${id}`);
@@ -205,6 +210,7 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
     },
   });
   assert.equal(retried.retriesUsed, 1);
+  assert.equal(settles, 3);
   assert.deepEqual(events, [
     "acquire:1",
     "run:1:lock1",
