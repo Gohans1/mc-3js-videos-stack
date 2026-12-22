@@ -238,7 +238,7 @@ test("word ranges of several takes are joined in order, each cut inside the paus
     timedTake(dir, "a.wav", [["first", 0, 0.5], ["wrong", 1, 2.2]], 2.2);
     timedTake(dir, "b.wav", [["bad", 0, 0.7], ["second", 1.2, 1.5]], 1.5);
 
-    const done = run(["a.wav:0-0", "b.wav:1-1", "out.wav", "--keep", "1", "--lead", "0"], dir);
+    const done = run(["a.wav:0-0", "--keep", "1", "b.wav:1-1", "out.wav", "--lead", "0"], dir);
 
     assert.equal(done.status, 0, done.stderr);
     const [first, second] = JSON.parse(readFileSync(join(dir, "out.wav.words.json"), "utf8")).words;

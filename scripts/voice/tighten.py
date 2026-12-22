@@ -271,7 +271,7 @@ def main():
     parser.add_argument(
         "--quiet", type=float, default=-32.0, help="dB under the take's loudest moment that counts as pause (default -32)"
     )
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     out = Path(args.out)
     if not 0 < args.keep <= 1:
         stop("--keep is the pause left in each gap, in seconds: more than 0 and at most 1")
