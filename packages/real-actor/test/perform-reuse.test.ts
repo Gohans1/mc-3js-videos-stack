@@ -69,6 +69,19 @@ describe("perform on a person who has already performed", () => {
     expect(hips.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(1, 5);
   });
 
+  test("perform() on a person leaves someone posed and parented under them alone", () => {
+    const carrier = rocketboxLike();
+    const carried = rocketboxLike();
+    carrier.hand.add(carried.person);
+    perform(carried.person, { sit: { motion: seated(), once: true } }, [
+      { t: 0, at: [0, 0], act: "sit" },
+    ]).at(0.5);
+
+    perform(carrier.person, { wave: { motion: wave() } }, [{ t: 0, at: [0, 0], act: "wave" }]);
+
+    expect(carried.hips.position.z).toBeCloseTo(40, 5);
+  });
+
   test("at() faces the cue's yaw even after something left the person turned by a quaternion", () => {
     const { person } = rocketboxLike();
     const show = perform(person, { wave: { motion: wave() } }, [

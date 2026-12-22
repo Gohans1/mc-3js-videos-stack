@@ -613,6 +613,15 @@ const FOOTFALL_LIFT = 0.06;
 const FOOTFALL_DOWN = 0.03;
 const SWITCH_DT = 1 / 60;
 
+const backToRest = (node: THREE.Object3D) => {
+  const rest = node.userData.performRest as number[] | undefined;
+  if (rest) {
+    node.position.fromArray(rest, 0);
+    node.quaternion.fromArray(rest, 3);
+  }
+  for (const child of node.children) if (!child.userData.performs) backToRest(child);
+};
+
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
@@ -659,12 +668,7 @@ export function perform(
     }
   }
 
-  person.traverse((node) => {
-    const rest = node.userData.performRest as number[] | undefined;
-    if (!rest) return;
-    node.position.fromArray(rest, 0);
-    node.quaternion.fromArray(rest, 3);
-  });
+  backToRest(person);
   person.updateMatrixWorld(true);
   const hips = person.getObjectByName(HIPS);
   if (!hips?.parent) throw new Error(`perform needs a person with a ${HIPS} bone`);
@@ -799,6 +803,7 @@ export function perform(
   const restPose = capturePose(animatedBones);
   for (const node of animatedBones)
     node.userData.performRest ??= [...node.position.toArray(), ...node.quaternion.toArray()];
+  person.userData.performs = true;
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
   let disposed = false;
