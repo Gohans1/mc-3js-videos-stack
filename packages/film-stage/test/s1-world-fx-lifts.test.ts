@@ -268,7 +268,12 @@ describe("stream 1 film-stage world, contact, bounce, particles, set-kit, assets
     puffs.set(list, cam.position);
     expect(puffs.mesh.count).toBe(2);
     expect(puffs.mesh.visible).toBe(true);
+    expect(puffs.material.uniforms.uLit!.value.toArray()).toEqual([1.12, 0.95, 0.74]);
     puffs.dispose();
+    const snow = createPuffCloud({ litColor: "#ffffff", shadeColor: "#8090a0" });
+    expect(snow.material.uniforms.uLit!.value.getHexString()).toBe("ffffff");
+    expect(snow.material.uniforms.uShade!.value.getHexString()).toBe("8090a0");
+    snow.dispose();
 
     const splashes = createWaterSplashes({ maxSplashes: 4, dropsPerSplash: 24 });
     expect(hasMaterialHook(splashes.dropsMesh.material, "film-stage-water-splash-4")).toBe(true);
