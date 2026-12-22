@@ -1305,8 +1305,8 @@ export function dyeClothTexel(
   ];
 }
 
-function isAtlasSkinTexel(r: number, g: number, b: number): boolean {
-  return r > 95 && r > g * 1.12 && g > b * 1.02;
+function isAtlasSkinTexel(r: number, g: number, b: number, darkest = 95): boolean {
+  return r > darkest && r > g * 1.12 && g > b * 1.02;
 }
 
 function hasHandsOnTop(person: THREE.Object3D, materialMatch: RegExp): boolean {
@@ -1359,7 +1359,7 @@ const handsBelowZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves) => {
 
 const handsOnTopZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves) => {
   const edge = u < 0.32 || u > 0.68;
-  if (v >= 0.53 && edge) return "bottom";
+  if (v >= 0.53 && edge) return isAtlasSkinTexel(r, g, b, 55) ? "skip" : "bottom";
   if (v < 0.25 && (u < 0.17 || u > 0.83)) return "skip";
   const skin = isAtlasSkinTexel(r, g, b);
   if (shortSleeves && skin) return "skip";
