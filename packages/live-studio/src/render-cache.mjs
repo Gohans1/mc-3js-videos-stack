@@ -196,9 +196,11 @@ export const sourceStamps = ({ contentDirs = [], statDirs = [], statFiles = [], 
   for (const dir of statDirs) walkSourceTree(dir, skipPaths, (file) => stamps.set(file, statStamp(file)));
   for (const file of statFiles) stamps.set(file, statStamp(file));
   for (const dir of contentDirs)
-    walkSourceTree(dir, skipPaths, (file) =>
-      stamps.set(file, createHash("sha1").update(readFileSync(file)).digest("hex")),
-    );
+    walkSourceTree(dir, skipPaths, (file) => {
+      try {
+        stamps.set(file, createHash("sha1").update(readFileSync(file)).digest("hex"));
+      } catch {}
+    });
   return stamps;
 };
 
