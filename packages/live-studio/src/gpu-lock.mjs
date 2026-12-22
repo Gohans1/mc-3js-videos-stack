@@ -21,6 +21,8 @@ export const DEFAULT_TIMEOUT_MS = 90 * 60_000;
 export const DEFAULT_POLL_MS = 500;
 const DEFAULT_PARSE_GRACE_MS = 200;
 const DEFAULT_REAP_STALE_MS = 15_000;
+const BYPASS_ONLY_WHEN_IDLE =
+  "Bypassing the lock (--no-gpu-lock, LIVE_NO_GPU_LOCK=1) makes both renders share the GPU and can hang them: only when nothing else is rendering";
 let nextTicketSeq = 0;
 
 export const resolveGpuLockTimeoutMs = ({ minutes = null, env = process.env } = {}) => {
@@ -643,7 +645,7 @@ export async function acquireGpuRenderLock({
                     : "";
                 const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
                 throw new Error(
-                  `timed out waiting for GPU free VRAM after ${Math.round(timeoutMs / 1000)}s (${freeMb} MB free < ${minVram} MB required${holderNote}); pass --no-gpu-lock or LIVE_NO_GPU_LOCK=1 to bypass`,
+                  `timed out waiting for GPU free VRAM after ${Math.round(timeoutMs / 1000)}s (${freeMb} MB free < ${minVram} MB required${holderNote}); close what holds the memory or run again later. ${BYPASS_ONLY_WHEN_IDLE}`,
                 );
               }
               await sleep(Math.min(pollMs, vramRemaining));
@@ -681,7 +683,7 @@ export async function acquireGpuRenderLock({
         const holderPid = latest.info?.pid ?? "?";
         const holderFilm = latest.info?.film || "unknown";
         throw new Error(
-          `timed out waiting for GPU render lock after ${Math.round(timeoutMs / 1000)}s (held by pid ${holderPid} film ${holderFilm}); pass --no-gpu-lock or LIVE_NO_GPU_LOCK=1 to bypass`,
+          `timed out waiting for GPU render lock after ${Math.round(timeoutMs / 1000)}s (held by pid ${holderPid} film ${holderFilm}); that session is still rendering: run the same command again, or wait longer with a larger --minutes (LIVE_GPU_LOCK_TIMEOUT_MS). ${BYPASS_ONLY_WHEN_IDLE}`,
         );
       }
       await sleep(Math.min(pollMs, remaining));
