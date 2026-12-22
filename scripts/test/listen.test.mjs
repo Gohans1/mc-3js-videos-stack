@@ -110,6 +110,27 @@ test("analyse detects buried SFX, drowned lines, cuts, speaking-vs-silent maskin
   assert.ok(gotMono.stretches[0].loss > 6);
 });
 
+test("analyse judges narration with only short pauses phrase by phrase, so one buried phrase is not averaged away", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-phrases-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const voice = join(dir, "voice.wav");
+  const rest = join(dir, "rest.wav");
+  tone(voice, "0.1*sin(2*PI*1000*t)*not(between(t\\,2.4\\,2.6)+between(t\\,4.9\\,5.1))", 8);
+  tone(rest, "0.001*sin(2*PI*300*t)+0.1*sin(2*PI*300*t)*between(t\\,3\\,4.5)", 8);
+  const r = spawnSync(
+    "python",
+    ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2])))`, voice, rest],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const { lines } = JSON.parse(r.stdout);
+  const bad = lines.filter((l) => l.verdict !== "clear");
+  assert.equal(bad.length, 1);
+  assert.equal(bad[0].verdict, "lost");
+  assert.ok(bad[0].from >= 2 && bad[0].to <= 5.5, `${bad[0].from}-${bad[0].to}`);
+  assert.ok(lines.length >= 3);
+});
+
 test("analyse keeps clear back-to-back hits and a film that ends on its last word free of alarms", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "listen-dense-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
