@@ -317,3 +317,17 @@ test("buildVoiceCues drops a cut word that only a sliver shorter than a frame su
     assert.ok(heard.every((l) => !l.text.includes("lion")), heard.map((l) => l.text).join(" | "));
   }
 });
+
+test("voice:cues prints every word with its heard second, and its scene second where Speed sets them apart", (t) => {
+  const { dir, put } = makeFilm(t, "plain-words");
+  writeFileSync(join(dir, "sound/sfx/narr.wav"), makeWav(6));
+  put("src/timeline/audio.json", { narration: "narr", beds: [], sfx: [{ name: "narr", at: 0, length: 6, gain: 0 }] });
+  put("renders/live/voice_map.json", {
+    lines: [{ s: 0.5, e: 4.5, words: [{ w: "deer", s: 0.5, e: 1 }, { w: "runs", s: 4, e: 4.5 }] }],
+  });
+  put("src/timeline/timing.json", { speeds: [{ from: 2, to: 4, rate: 2 }] });
+  const result = runCli([], dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /(^|\s)0\.50 deer(\s|$)/m);
+  assert.match(result.stdout, /(^|\s)3\.00\/4\.00 runs(\s|$)/m);
+});

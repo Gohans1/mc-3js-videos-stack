@@ -332,6 +332,9 @@ export const buildVoiceCues = (
             ...word,
             s: r3(whole.s),
             e: r3(whole.e),
+            ...(Math.abs(pictureClock.sourceAt(whole.s) - whole.s) > 0.005 && {
+              scene: r3(pictureClock.sourceAt(whole.s)),
+            }),
             ...(staged.keepSlivers && {
               sliver: whole.sliver,
               sounding: whole.sounding,
@@ -584,7 +587,8 @@ export function textFromAssembled(
 const HELP = `The heard second of every narration line, word and silent gap, after the Phrase Bricks in src/timeline/audio.json
 and the Speed, Freeze and Cuts in src/timeline/timing.json: where to put a cut, a sound or a title on a word. Run inside
 the film.
-  bun run voice:cues          [NN] start -> end | text, then GAP lines
+  bun run voice:cues          [NN] start -> end | text, its words as "heard word" (heard/scene word where a
+                              Speed, Freeze or Cut sets the two seconds apart), then GAP lines
   bun run voice:cues --json   the same with every word's seconds
   bun run voice:cues --text [--no-highlight]
       Print editable caption items from assembled narration with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
@@ -665,11 +669,17 @@ if (isMain) {
     console.log(JSON.stringify(cues, null, 2));
   } else {
     const wpm = (words: number, secs: number) => Math.round((words * 60) / Math.max(secs, 0.01));
-    cues.lines.forEach((l, i) =>
+    cues.lines.forEach((l, i) => {
       console.log(
         `[${String(i + 1).padStart(2, "0")}] ${l.s.toFixed(3)}s -> ${l.e.toFixed(3)}s ${String(wpm(l.words.length, l.e - l.s)).padStart(3)} wpm${Math.abs(l.speed - 1) > 0.03 ? ` x${l.speed}` : ""} | ${l.text}`,
-      ),
-    );
+      );
+      const words = l.words.map(
+        (w: NarrationWord & { scene?: number }) =>
+          `${[...new Set([w.s, w.scene ?? w.s].map((at) => at.toFixed(2)))].join("/")} ${w.w}`,
+      );
+      for (let at = 0; at < words.length; at += 8)
+        console.log(`       ${words.slice(at, at + 8).join("   ")}`);
+    });
     const sped = cues.lines.flatMap((l, i) => (Math.abs(l.speed - 1) > 0.03 ? [i + 1] : []));
     if (sped.length)
       console.error(
