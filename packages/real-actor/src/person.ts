@@ -3246,6 +3246,7 @@ export interface MotionLibrary {
   source: THREE.Object3D;
   clips: THREE.AnimationClip[];
   rig: MotionRig;
+  file?: string;
 }
 
 export function stripMotionLibraryMeshes(root: THREE.Object3D): void {
@@ -3359,7 +3360,7 @@ export async function loadMotions(url: string): Promise<MotionLibrary> {
           .then((gltf) => ({ source: gltf.scene, clips: gltf.animations })),
       );
   stripMotionLibraryMeshes(loaded.source);
-  return { ...loaded, rig: motionRigOf(loaded.source) };
+  return { ...loaded, rig: motionRigOf(loaded.source), file: url };
 }
 
 export function actOut(person: THREE.Object3D, library: MotionLibrary, clipName: string) {

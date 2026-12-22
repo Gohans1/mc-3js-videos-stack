@@ -258,7 +258,7 @@ export function stripNonHipsPositions(
   return stripBonePositions(clip, opts);
 }
 
-function sampleFootTracks(
+export function sampleFootTracks(
   person: THREE.Object3D,
   clip: THREE.AnimationClip,
   opts: MeasureFootPaceOptions,

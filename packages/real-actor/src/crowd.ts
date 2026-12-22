@@ -74,6 +74,7 @@ export interface BuildCrowdOptions {
   receiveShadow?: boolean;
   boundingRadius?: number;
   boundingCenterY?: number;
+  natural?: boolean;
 }
 
 export interface CrowdHandle {
@@ -270,7 +271,7 @@ export async function buildCrowd(
               person,
               { [act]: paceSpec },
               [{ t: -i * 0.31, at: [0, 0, 0], act, yaw: 0 }],
-              { seed: runs.length },
+              { seed: runs.length, natural: opts.natural },
             ),
           );
           const meshes: THREE.SkinnedMesh[] = [];
@@ -363,6 +364,7 @@ export interface BakeVatActorOptions {
   framesPerAct?: number;
   excludePattern?: RegExp;
   createCanvas?: CreateCanvasFn;
+  natural?: boolean;
 }
 
 export interface VatCrowdAgent {
@@ -610,7 +612,8 @@ export function bakeVatActor(
 
     const normalizedActs: Record<string, ActSpec> = {};
     for (const [name, spec] of actEntries) {
-      normalizedActs[name] = spec instanceof THREE.AnimationClip ? { motion: spec } : spec;
+      const act = spec instanceof THREE.AnimationClip ? { motion: spec } : spec;
+      normalizedActs[name] = { ...act, blink: false };
     }
 
     for (let a = 0; a < actEntries.length; a++) {
@@ -619,6 +622,7 @@ export function bakeVatActor(
         person,
         { [name]: normalizedActs[name]! },
         [{ t: 0, at: [0, 0], act: name }],
+        { seed: 0, natural: opts.natural },
       );
       try {
         const full = Math.max(1e-4, play.facts[name]!.duration);

@@ -90,6 +90,7 @@ describe("perform supports in-place locomotion speed", () => {
         { t: 0, at: [0, 0], act: "walk" },
         { t: 2, at: [0, 0.75], act: "idle" },
       ],
+      { seed: 0 },
     );
 
     show.at(1);
@@ -289,6 +290,7 @@ describe("perform measures horizontal travel consistently with clipFacts", () =>
         { t: 0, at: [0, 0], act: "walk" },
         { t: 2, at: [0, 3], act: "idle" },
       ],
+      { seed: 0 },
     );
 
     expect(show.facts.walk!.heading).toBe(0);
@@ -327,7 +329,9 @@ describe("perform measures horizontal travel consistently with clipFacts", () =>
       [0, 0, 100],
       [0, 0, 106],
     ]);
-    const show = perform(person, { idle: { motion: bounce } }, [{ t: 0, at: [0, 0], act: "idle" }]);
+    const show = perform(person, { idle: { motion: bounce } }, [{ t: 0, at: [0, 0], act: "idle" }], {
+      seed: 0,
+    });
 
     expect(show.facts.idle!.speed).toBe(0);
     expect(show.facts.idle!.heading).toBe(0);
@@ -346,7 +350,7 @@ describe("perform measures horizontal travel consistently with clipFacts", () =>
     const show = perform(person, { walk: { motion: diagWalk }, idle: { motion: idleClip() } }, [
       { t: 0, at: [0, 0], act: "walk" },
       { t: 2, at: [0, 2], act: "idle" },
-    ]);
+    ], { seed: 0 });
 
     const expectedHeading = Math.atan2(0.6, 0.8);
     expect(show.facts.walk!.speed).toBeCloseTo(1, 5);

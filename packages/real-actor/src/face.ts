@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 
 import { getRealisticEyesHandle } from "./eyes";
+import { LIDS, naturalLids } from "./natural-blink";
 import { ensureFaceMorphs, getLazyMorphRecord } from "./person";
 
 export function setFace(person: THREE.Object3D, weights: Record<string, number>) {
@@ -25,6 +26,12 @@ export function setFace(person: THREE.Object3D, weights: Record<string, number>)
   const unknown = Object.keys(weights).filter((n) => !known.has(n));
   if (unknown.length)
     throw new Error(`no face shape ${unknown.join(", ")}; there are ${[...known].join(", ")}`);
+
+  const blinking = naturalLids(person);
+  if (blinking) {
+    weights = { ...weights };
+    for (const lid of LIDS) if (known.has(lid)) weights[lid] ??= blinking[lid];
+  }
 
   const hasNonZero = Object.values(weights).some((v) => Math.abs(v) > 1e-6);
   if (hasNonZero && hasDormant) {

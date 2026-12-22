@@ -1,4 +1,3 @@
-import { BLINKS, blinks } from "film-kit/blinks";
 import { loadSky, pickPart } from "film-stage/assets";
 import { mouthCues } from "live-studio/lips";
 import { mouthFromCues, setFace } from "real-actor/face";
@@ -6,7 +5,7 @@ import { castPerson, motionLibrary, perform } from "real-actor/perform";
 import { disposePersonClone } from "real-actor/person";
 import * as THREE from "three";
 
-import { EDIT, fromSource } from "./edit";
+import { EDIT } from "./edit";
 import { loadRealModel } from "./lookdev";
 
 export const SET_TARGET: [number, number, number] = [0, 0.5, 0];
@@ -113,14 +112,9 @@ export async function buildWorld(renderer: THREE.WebGLRenderer) {
       { t: 0, at: [0.55, 0.1], act: "talk", yaw: -0.5 },
     ]);
     const activeActing = acting;
-    const lids = blinks(fromSource(EDIT.end) + 5, { rate: () => BLINKS.rate.talk });
     const update = (t: number) => {
       activeActing.at(t);
-      setFace(person, {
-        ...mouthFromCues(mouthCues(EDIT, "person"), t),
-        eyeBlinkLeft: lids(t),
-        eyeBlinkRight: lids(t),
-      });
+      setFace(person, mouthFromCues(mouthCues(EDIT, "person"), t));
     };
     group.add(sunShadowsOnHdriGround, rocks, barrel, person);
     const objects: [THREE.Object3D, string][] = [

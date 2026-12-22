@@ -130,6 +130,7 @@ const acts = (): Record<string, ActSpec> => ({
   hop: { motion: hopping() },
   float: { motion: floating() },
   locked: { motion: locked() },
+  tall: { motion: legClip("tall", 1, () => ({ hip: -0.08, knee: 0.16 })) },
   lie: { motion: lying() },
 });
 
@@ -258,11 +259,34 @@ describe("perform keeps standing feet on their spots", () => {
     expect(apart([planted.at(-1)!], [clip.at(-1)!])).toBeLessThan(0.07);
   });
 
-  test("a slow walk through a corner lifts the foot that would drag", () => {
-    const corner = [stand(0, "stroll"), stand(1.95, "stroll", 1.95), { t: 4, at: [2.05, 1.95], act: "stroll" } as Cue];
-    const { planted, clip } = both(corner, 4);
-    expect(worstSlide(planted, floorOf(clip))).toBeLessThan(0.015);
-  });
+  test.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    "a slow walk through a corner lifts the foot that would drag (walk phase %d)",
+    (seed) => {
+      const corner = [
+        stand(0, "stroll"),
+        stand(1.95, "stroll", 1.95),
+        { t: 4, at: [2.05, 1.95], act: "stroll" } as Cue,
+      ];
+      const { planted, clip } = both(corner, 4, { seed });
+      expect(worstSlide(planted, floorOf(clip))).toBeLessThan(0.015);
+    },
+  );
+
+  test.each([1, 1.22, 1.44])(
+    "a foot landing under a nearly straight leg never snaps the knee (stop from %d s)",
+    (start) => {
+      const cues = [stand(0, "tall"), stand(start, "skate"), stand(start + 1.5, "tall", 1.5)];
+      const { planted, clip } = both(cues, start + 2.8);
+      let worst = 0;
+      planted.forEach((frame, i) =>
+        frame.joints.forEach((joint, k) => {
+          if (!i || clip[i]!.joints[k]!.distanceTo(clip[i - 1]!.joints[k]!) > 0.01) return;
+          worst = Math.max(worst, joint.distanceTo(planted[i - 1]!.joints[k]!));
+        }),
+      );
+      expect(worst).toBeLessThan(0.04);
+    },
+  );
 
   test("a steady walk with uneven legs never hops a foot the clip has down", () => {
     const { planted, clip } = both([stand(0, "limp"), stand(4, "limp", 4)], 4);

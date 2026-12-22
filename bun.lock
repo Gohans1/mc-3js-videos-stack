@@ -841,6 +841,9 @@
     "packages/real-actor": {
       "name": "real-actor",
       "version": "0.1.0",
+      "dependencies": {
+        "film-kit": "workspace:*",
+      },
       "devDependencies": {
         "@types/three": "catalog:",
         "three": "catalog:",

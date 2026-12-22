@@ -40,6 +40,8 @@ const MIN_SWING = 18;
 const MOVE_PER_FRAME = 0.04;
 const TURN_PER_FRAME = 0.08;
 const RISE_PER_FRAME = 0.015;
+const LANDING_EASE = 0.35;
+const STEP_OFF_SPEED = 2.5;
 const MAX_LAG = 0.7;
 const OWN_SIDE = 0.075;
 const STORED = 4;
@@ -82,7 +84,7 @@ const turnBetween = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const smooth = (u: number) => THREE.MathUtils.smoothstep(u, 0, 1);
 const arcRaise = (arc: number, u: number, lift: number) =>
-  arc ? Math.max(0, arc * Math.sin(Math.PI * u) ** 2 - lift) : 0;
+  arc ? Math.max(0, arc * Math.sin(Math.PI * u) ** 1.2 - lift) : 0;
 
 export function footPlan(
   read: (i: number) => Frame,
@@ -111,6 +113,8 @@ export function footPlan(
 
   const holds = (frame: Frame, side: number, pin: Pin) => {
     const { still, lift, toe } = frame.feet[side]!;
+    const inWay = ownSidePush(frame, side, pin.x - toe.x, pin.z - toe.z);
+    if (Math.hypot(inWay.x, inWay.z) > 0.01 * scale) return false;
     if (overReach(frame, side, pin)) return false;
     if (still && lift < HELD_LIFT * scale) return true;
     const away = Math.hypot(toe.x - pin.x, toe.z - pin.z);
@@ -170,8 +174,11 @@ export function footPlan(
         turned,
       );
     }
-    const arc = arcFor(away);
-    const from = stepping ? pin : null;
+    const turning = Math.abs(turnBetween(read(i - 1).facing, read(i + SOON).facing)) > 0.05;
+    const slow = speedAt(i, side, SOON) < STEP_OFF_SPEED * scale;
+    const grounded = turning && slow && read(i).feet[side]!.lift < TOUCH * scale;
+    const arc = arcFor(grounded ? Math.max(away, STRIDE_FAR * scale) : away);
+    const from = stepping || grounded ? pin : null;
     return { from, x, z, yaw, start: i, frames, arc, landing: null };
   };
 
@@ -261,6 +268,7 @@ export function footPlan(
     let dz = 0;
     let yaw = 0;
     let raise = 0;
+    let offGround = 1;
     if (!foot.pin) {
       const { swing } = foot;
       const u = Math.min(1, (i - swing.start + 1) / swing.frames);
@@ -270,6 +278,7 @@ export function footPlan(
       dz = (from ? from.z - toe.z : swing.z) * left;
       yaw = (from ? turnBetween(frame.facing, from.yaw) : swing.yaw) * left;
       raise = arcRaise(swing.arc, u, lift);
+      if (from) offGround = smooth(u * 4);
       const down = frame.ok && still && lift < TOUCH * scale && u >= 1;
       const { landing } = swing;
       if (landing) {
@@ -287,22 +296,20 @@ export function footPlan(
       dz = foot.pin.z - toe.z;
       yaw = turnBetween(frame.facing, foot.pin.yaw);
     }
-    const push = ownSidePush(frame, side, dx, dz);
-    dx += push.x;
-    dz += push.z;
-    if (foot.pin) {
-      foot.pin.x += push.x;
-      foot.pin.z += push.z;
+    if (!foot.pin) {
+      const push = ownSidePush(frame, side, dx, dz);
+      dx += push.x * offGround;
+      dz += push.z * offGround;
     }
 
     const ground =
       frame.ok && frame.terrain && groundAt ? groundAt(toe.x + dx, toe.z + dz) - frame.ground : 0;
-    const target = ground + raise;
     const rate = RISE_PER_FRAME * scale;
+    const gap = ground + raise - (foot.rise ?? ground + raise);
     foot.rise =
       foot.rise === null
-        ? target
-        : foot.rise + THREE.MathUtils.clamp(target - foot.rise, -rate, rate);
+        ? ground + raise
+        : foot.rise + THREE.MathUtils.clamp(gap < 0 ? gap * LANDING_EASE : gap, -rate, rate);
 
     if ((i + 1) * STORED > foot.track.length) {
       const grown = new Float32Array(foot.track.length * 2);
