@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -57,6 +57,38 @@ test("acquireGpuRenderLock never steals a live PID lock older than 30 minutes", 
   assert.equal(current.token, "live-old");
   assert.equal(current.pid, 424242);
 });
+
+test(
+  "looking up the holder's start time does not block the waiter, and a reused PID is still reclaimed",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "gpu-lock-probe-"));
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+    t.after(() => {
+      other.kill();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const lockPath = join(dir, "gpu.lock");
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: other.pid, pidStartedAt: 1, film: "reused", what: "clip", token: "probe-old" }),
+    );
+
+    const pending = acquireGpuRenderLock({
+      lockPath,
+      film: "next",
+      what: "stills",
+      pollMs: 20,
+      timeoutMs: 15000,
+      handleSignals: false,
+      log: () => {},
+    });
+    assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "reused");
+    const lock = await pending;
+    assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "next");
+    lock.release();
+  },
+);
 
 test("acquireGpuRenderLock enforces strict FIFO order across 3 concurrent waiters and evicts dead waiter tickets", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpu-lock-fifo-"));

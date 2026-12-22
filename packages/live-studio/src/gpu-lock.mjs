@@ -51,25 +51,60 @@ const PROCESS_START_CACHE = new Map();
 export const currentProcessStartMs = (nowMs = Date.now()) =>
   Math.round(nowMs - process.uptime() * 1000);
 
-export const queryProcessStartMs = (pid) => {
+const spawnTextAsync = (cmd, args, timeoutMs = 5000, { keepAlive = false } = {}) =>
+  new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      if (!keepAlive) child.unref?.();
+    } catch {
+      resolve(null);
+      return;
+    }
+    let out = "";
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+        child.stdout?.destroy();
+      } catch {}
+      finish(null);
+    }, timeoutMs);
+    if (!keepAlive) timer.unref?.();
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.once("error", () => finish(null));
+    child.once("close", (code) => finish(code === 0 ? out : null));
+  });
+
+export const queryProcessStartMs = async (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   if (pid === process.pid) return currentProcessStartMs();
-  if (process.platform === "win32") {
-    const res = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$p=Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if($p){[math]::Round(($p.StartTime.ToUniversalTime()-[datetime]'1970-01-01').TotalMilliseconds)}`,
-      ],
-      { encoding: "utf8", windowsHide: true, timeout: 4000 },
-    );
-    if (res.error || res.status !== 0 || !res.stdout) return null;
-    const ms = Number(res.stdout.trim());
-    return Number.isFinite(ms) && ms > 0 ? ms : null;
-  }
-  return null;
+  if (process.platform !== "win32") return null;
+  const out = await spawnTextAsync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `$p=Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if($p){[math]::Round(($p.StartTime.ToUniversalTime()-[datetime]'1970-01-01').TotalMilliseconds)}`,
+    ],
+    4000,
+    { keepAlive: true },
+  );
+  const ms = Number(out?.trim());
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
 };
 
 export const queryFreeVramMb = () => {
@@ -126,42 +161,6 @@ const parseGpuMemoryCsv = (raw) => {
   }
   return best;
 };
-
-const spawnTextAsync = (cmd, args, timeoutMs = 5000) =>
-  new Promise((resolve) => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(value);
-    };
-    let child;
-    try {
-      child = spawn(cmd, args, {
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      child.unref?.();
-    } catch {
-      resolve(null);
-      return;
-    }
-    let out = "";
-    const timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {}
-      finish(null);
-    }, timeoutMs);
-    timer.unref?.();
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk) => {
-      out += chunk;
-    });
-    child.once("error", () => finish(null));
-    child.once("close", (code) => finish(code === 0 ? out : null));
-  });
 
 export const queryGpuTelemetry = ({ includeProcesses = false } = {}) => {
   const mem = spawnSync(
@@ -336,10 +335,26 @@ const tryCreateLock = (lockPath, payload) => {
   return { ok: true, code: null };
 };
 
-const inspectGpuLock = (
-  lockPath,
-  { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS, getProcessStart = null },
-) => {
+const processStartKey = (info) => `${info.pid}:${info.token ?? ""}`;
+
+const lookUpHolderStartAsync = async (lockPath, { isAlive, getProcessStart }) => {
+  if (typeof getProcessStart !== "function") return;
+  let info;
+  try {
+    info = JSON.parse(readFileSync(lockPath, "utf8"));
+  } catch {
+    return;
+  }
+  if (!Number.isInteger(info?.pid) || !Number.isFinite(info.pidStartedAt) || !isAlive(info.pid)) return;
+  const cacheKey = processStartKey(info);
+  if (PROCESS_START_CACHE.has(cacheKey)) return;
+  PROCESS_START_CACHE.set(cacheKey, await getProcessStart(info.pid));
+  if (PROCESS_START_CACHE.size > 64) {
+    PROCESS_START_CACHE.delete(PROCESS_START_CACHE.keys().next().value);
+  }
+};
+
+const inspectGpuLock = (lockPath, { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS }) => {
   let raw;
   try {
     raw = readFileSync(lockPath, "utf8");
@@ -350,28 +365,13 @@ const inspectGpuLock = (
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
       if (!isAlive(parsed.pid)) return { state: "stale", info: parsed };
+      const actualStart = PROCESS_START_CACHE.get(processStartKey(parsed));
       if (
-        typeof parsed.pidStartedAt === "number" &&
         Number.isFinite(parsed.pidStartedAt) &&
-        typeof getProcessStart === "function"
+        Number.isFinite(actualStart) &&
+        Math.abs(actualStart - parsed.pidStartedAt) > PID_REUSE_DRIFT_MS
       ) {
-        const cacheKey = `${parsed.pid}:${parsed.token ?? ""}`;
-        let actualStart = PROCESS_START_CACHE.get(cacheKey);
-        if (actualStart === undefined) {
-          actualStart = getProcessStart(parsed.pid);
-          PROCESS_START_CACHE.set(cacheKey, actualStart);
-          if (PROCESS_START_CACHE.size > 64) {
-            const oldest = PROCESS_START_CACHE.keys().next().value;
-            if (oldest !== undefined) PROCESS_START_CACHE.delete(oldest);
-          }
-        }
-        if (
-          typeof actualStart === "number" &&
-          Number.isFinite(actualStart) &&
-          Math.abs(actualStart - parsed.pidStartedAt) > PID_REUSE_DRIFT_MS
-        ) {
-          return { state: "stale", info: parsed };
-        }
+        return { state: "stale", info: parsed };
       }
       if (
         typeof parsed.heartbeatAt === "number" &&
@@ -554,6 +554,7 @@ export async function acquireGpuRenderLock({
 
   try {
     while (true) {
+      await lookUpHolderStartAsync(path, inspectOpts);
       if (isStopped()) {
         throw new Error("GPU render lock wait aborted");
       }
