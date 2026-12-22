@@ -139,6 +139,11 @@
     "yauzl": "catalog:",
     "yazl": "catalog:"
   },
+  "trustedDependencies": [
+    "canvas",
+    "sharp",
+    "workerd"
+  ],
   "patchedDependencies": {
     "n8ao@2.0.1": "patches/n8ao@2.0.1.patch"
   }
