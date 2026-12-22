@@ -47,12 +47,19 @@ import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
 import { openFilmHistory } from "./history.mjs";
+import { LINKAGE_KINDS } from "./linkage.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { createNotes, watchNotesFile } from "./notes.mjs";
 import { OPENFILM_FILE, openOpenFilm } from "./openfilm.mjs";
 import { openSound } from "./sound.mjs";
 import { openTimelineFile } from "./timeline_file.mjs";
-import { layerDuration, setTiming, timingClock } from "./timing-state.mjs";
+import {
+  clockForTimeline,
+  layerDuration,
+  setTiming,
+  timing,
+  timingClock,
+} from "./timing-state.mjs";
 import { voiceFileOf, writeVoiceMap } from "./voice-map.mjs";
 import { openVoice } from "./voice.mjs";
 import { warp } from "./warp.mjs";
@@ -124,6 +131,25 @@ export const heardLength = (project, conf) => {
     film: timingClock.duration,
     layers: Math.max(timingClock.duration, layerDuration()),
   };
+};
+
+const unedited = (history) =>
+  !history?.changes.length &&
+  Object.values(history?.base ?? {}).every((edits) => !edits || edits.length === 0);
+
+export const tailWarning = (project, conf, fps) => {
+  const ends = heardLength(project, conf);
+  const slack = 2 / fps + 1e-6;
+  if (!ends || ends.layers - ends.film <= slack) return null;
+  const longer = LINKAGE_KINDS.filter(
+    (kind) => clockForTimeline(kind).duration > ends.film + slack,
+  );
+  const cut = JSON.stringify({ cuts: [{ from: +ends.film.toFixed(3), to: +ends.layers.toFixed(3) }] });
+  const others = longer.slice(1).map((kind) => `kind=${kind}`);
+  const fix = longer.every((kind) => unedited(timing.layerKinds?.[kind] ?? timing.layers))
+    ? `bun run film timing.layer.set kind=${longer[0]} 'base=${cut}'${others.length ? `, then the same with ${others.join(", ")}` : ""}`
+    : "bun run film timing.inspect shows each layer's edits; cut the tail from those layers with timing.layer.set";
+  return `WARN the picture ends at ${ends.film.toFixed(2)} s but the film runs to ${ends.layers.toFixed(2)} s: ${(ends.layers - ends.film).toFixed(2)} s with no picture, because the ${longer.join(", ")} ${longer.length > 1 ? "layers run" : "layer runs"} longer. To end them together: ${fix}`;
 };
 
 export const transitionCutSeconds = (project, conf = null) => {

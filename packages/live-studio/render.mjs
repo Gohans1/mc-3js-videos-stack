@@ -31,7 +31,7 @@ import {
 import { createChunkStreamStore } from "./src/chunk-stream.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
-import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
+import { heardLength, STUDIO, tailWarning, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
   FINAL_LONG_SIDES,
@@ -1301,6 +1301,8 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     }
   }
 }
+const tail = video && tailWarning(PROJECT, pkg["live-studio"] ?? {}, FPS);
+if (tail) log(tail);
 if (!existsSync(CHROME)) {
   console.error(
     `no headless Chrome at ${CHROME}: run bun run setup:chrome, or set CHROME / package.json "live-studio": { "chrome": "..." }`,
