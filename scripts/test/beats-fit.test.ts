@@ -73,6 +73,67 @@ test("fit retimes the built picture so every phrase starts on its new word, and 
   expect(readFileSync(timingFile(), "utf8")).toBe(once);
 });
 
+test.each([
+  ["a longer", 1.4],
+  ["a shorter", 0.8],
+])("after %s take every lane ends with the film and rows stay on their picture moments", (_, k) => {
+  const old = compileTiming(timing(), 20);
+  const ownClock = {
+    base: { speeds: [], freezes: [], cuts: [{ from: old.duration, to: 20 }], gaps: [] },
+    changes: [],
+  };
+  writeJson("src/timeline/timing.json", {
+    ...timing(),
+    layerKinds: { text: ownClock, sfx: ownClock, audio: ownClock, voice: ownClock },
+  });
+  writeJson("package.json", {
+    "live-studio": {
+      timingTimeline: "src/timeline/timing.json",
+      soundTimeline: "src/timeline/audio.json",
+    },
+  });
+  const narration = { at: 0, length: 12, name: "narration" };
+  writeJson("src/timeline/audio.json", {
+    narration: "narration",
+    beds: [
+      { name: "office", from: 0, to: old.outputAt(7) },
+      { name: "hall", from: old.outputAt(7), to: old.duration, gainKeys: [{ t: 0, gain: -20 }] },
+    ],
+    sfx: [narration],
+  });
+  const take = JSON.parse(readFileSync(join(film, "new.json"), "utf8")) as { s: number; e: number }[];
+  writeJson("new.json", take.map((w) => ({ ...w, s: w.s * k, e: w.e * k })));
+
+  beats(["fit", "built.json", "new.json"], film);
+
+  const picture = compileTiming(timing(), 20);
+  for (const kind of ["text", "overlays", "adjustment", "audio", "sfx", "voice"] as const)
+    expect(compileLayerTiming(timing(), 20, kind).duration).toBeLessThanOrEqual(picture.duration + 1e-6);
+  const last = picture.duration - 0.01;
+  for (const kind of ["voice", "audio"] as const)
+    expect(compileLayerTiming(timing(), 20, kind).sourceAt(last)).toBeCloseTo(last, 6);
+  for (const kind of ["text", "sfx"] as const) {
+    const lane = compileLayerTiming(timing(), 20, kind);
+    for (const scene of [7, 19.5]) {
+      const row = old.outputAt(scene);
+      expect(lane.visible(row)).toBe(true);
+      expect(lane.outputAt(row)).toBeCloseTo(picture.outputAt(scene), 6);
+    }
+  }
+  const audio = JSON.parse(readFileSync(join(film, "src/timeline/audio.json"), "utf8"));
+  expect(audio.beds[0].to).toBeCloseTo(picture.outputAt(7), 6);
+  expect(audio.beds[1].from).toBeCloseTo(picture.outputAt(7), 6);
+  expect(audio.beds[1].to).toBeCloseTo(picture.duration, 6);
+  expect(audio.sfx).toEqual([narration]);
+
+  const once = [readFileSync(timingFile(), "utf8"), JSON.stringify(audio)];
+  beats(["fit", "built.json", "new.json"], film);
+  expect(readFileSync(timingFile(), "utf8")).toBe(once[0]!);
+  expect(
+    JSON.stringify(JSON.parse(readFileSync(join(film, "src/timeline/audio.json"), "utf8"))),
+  ).toBe(once[1]!);
+});
+
 test("fit --pin lands a chosen scene second on a chosen heard second", () => {
   beats(["fit", "built.json", "new.json", "--pin", "9=7"], film);
 

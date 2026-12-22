@@ -25,6 +25,9 @@ names a cue follows it, so the picture is locked to the words before a voice exi
                                    the picture is already built and a new take reads at other times: writes speeds into
                                    timingTimeline so each phrase (and each pinned scene second) lands where the new take
                                    says it; built = the words the scene code was timed to (their seconds are scene seconds).
+                                   Lanes after it: the voice gets its own clock (unstretched); sfx, captions, overlays and
+                                   grades follow the picture; beds are not stretched, their from/to move with the picture.
+                                   Picture cuts stay. Yours by hand: the new voice file and its clip length.
                                    Use it instead of beats voice then; rerunning with a newer take is safe
   bun run beats retime [--from-dt] re-apply the current times (after adding rows that name a cue or changing a dt;
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)

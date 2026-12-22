@@ -1,15 +1,29 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
+import { compileLayerTiming } from "../packages/live-studio/src/layer-timing.mjs";
+import {
+  LINKAGE_DEFAULTS,
+  LINKAGE_KINDS,
+  recordLinkage,
+  timingPlan,
+} from "../packages/live-studio/src/linkage.mjs";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
-import { compileTiming } from "../packages/live-studio/src/timing.mjs";
+import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 
 type Word = [string, number, number, number];
 type Anchor = { scene: number; heard: number; pinned?: boolean };
+type Bed = { from: number; to: number; gainKeys?: { t: number }[]; beats?: number[] };
+type Sound = {
+  narration?: string;
+  beds?: Bed[];
+  sfx?: { name?: string; length?: number; _narration?: boolean }[];
+};
 
 const MIN_WINDOW = 0.8;
+const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const SPEED = { min: 0.25, max: 4, ramp: 0.15 };
 
 const easedCurve = (p: number): [number, number][] => [
@@ -56,16 +70,18 @@ export function parsePins(pins: string[]): Anchor[] {
 
 export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anchor[]): string {
   const json = (file: string) => parseFileJson(readFileSync(join(film, file), "utf8"));
-  const conf = (json("package.json") as { "live-studio"?: { timingTimeline?: string } })[
-    "live-studio"
-  ];
+  const conf = (
+    json("package.json") as {
+      "live-studio"?: { timingTimeline?: string; soundTimeline?: string };
+    }
+  )["live-studio"];
   const file = conf?.timingTimeline;
   if (!file)
     throw new Error('beats fit writes speeds: set "timingTimeline" under "live-studio" in package.json');
   if ((json("src/edit.json") as { end?: number }).end === undefined)
     throw new Error('beats fit needs "end" in src/edit.json: the picture\'s length in scene seconds');
   const source = projectClock(film, conf, "picture", undefined).basis.sourceDuration;
-  const timing = json(file) as Record<string, unknown>;
+  const timing = json(file) as Timing;
   const anchors = anchorsOf(built, heard, pins);
   const speeds = anchors
     .slice(1)
@@ -80,30 +96,58 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     }
     window.curve = easedCurve(Number(((lo + hi) / 2).toFixed(4)));
   });
-  const fitted = clock();
-  const identity = { speeds: [], freezes: [], cuts: [] as object[], gaps: [] };
-  if (fitted.duration < source) identity.cuts.push({ from: fitted.duration, to: source });
-  writeAtomicSync(
-    join(film, file),
-    `${JSON.stringify(
-      {
-        ...timing,
-        speeds,
-        layerKinds: {
-          ...(timing.layerKinds as object | undefined),
-          voice: { base: identity, changes: [] },
-        },
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  const picture = clock();
+
+  const next = structuredClone({ ...timing, speeds });
+  recordLinkage(next, timingPlan(timing), timingPlan(next), true, LINKAGE_DEFAULTS);
+  for (const kind of LINKAGE_KINDS)
+    if (!timing.layerKinds?.[kind] && !timing.layers) delete next.layerKinds?.[kind];
+  const cuts = picture.duration < source ? [{ from: picture.duration, to: source }] : [];
+  const ownClock = { base: { speeds: [], freezes: [], cuts, gaps: [] }, changes: [] };
+  next.layerKinds = { ...next.layerKinds, voice: ownClock, audio: ownClock };
+
+  const soundFile = conf.soundTimeline ?? "src/timeline/audio.json";
+  const sound = existsSync(join(film, soundFile)) ? (json(soundFile) as Sound) : undefined;
+  const was = compileTiming(timing, source);
+  const held = compileLayerTiming(timing, source, "audio");
+  const move = (t: number, edge: "before" | "after" = "after") =>
+    r6(
+      Math.min(
+        picture.duration,
+        picture.outputAt(was.sourceAt(held.outputAt(t, edge), edge), edge),
+      ),
+    );
+  const beds = (sound?.beds ?? []).map((bed) => {
+    const from = move(bed.from);
+    const inside = (t: number) => r6(move(bed.from + t) - from);
+    return {
+      ...bed,
+      from,
+      to: move(bed.to, "before"),
+      ...(bed.gainKeys && { gainKeys: bed.gainKeys.map((k) => ({ ...k, t: inside(k.t) })) }),
+      ...(bed.beats && { beats: bed.beats.map(inside) }),
+    };
+  });
+  const moved = beds.filter((bed, i) => JSON.stringify(bed) !== JSON.stringify(sound!.beds![i]));
+
+  writeAtomicSync(join(film, file), `${JSON.stringify(next, null, 2)}\n`);
+  if (moved.length)
+    writeAtomicSync(join(film, soundFile), `${JSON.stringify({ ...sound, beds }, null, 2)}\n`);
+
   const missed = anchors
     .slice(1)
-    .filter((a) => Math.abs(fitted.outputAt(a.scene) - a.heard) > 0.05)
-    .map((a) => `scene ${a.scene} lands at ${fitted.outputAt(a.scene).toFixed(2)}, not ${a.heard}`);
+    .filter((a) => Math.abs(picture.outputAt(a.scene) - a.heard) > 0.05)
+    .map((a) => `scene ${a.scene} lands at ${picture.outputAt(a.scene).toFixed(2)}, not ${a.heard}`);
+  const late = LINKAGE_KINDS.filter(
+    (kind) => compileLayerTiming(next, source, kind).duration > picture.duration + 0.05,
+  );
+  const kept = [
+    ...(timing.cuts ?? []).map((c) => `cut ${c.from}-${c.to}`),
+    ...(timing.freezes ?? []).map((f) => `freeze at ${f.at}`),
+  ];
+  const narration = sound?.sfx?.find((c) => c._narration || c.name === sound.narration);
   return [
-    `${file}: ${speeds.length} speed windows (the old speeds are replaced), film now ${fitted.duration.toFixed(2)} s heard`,
+    `${file}: ${speeds.length} speed windows (the old speeds are replaced), film now ${picture.duration.toFixed(2)} s heard`,
     ...speeds.map(
       (s, i) =>
         `  scene ${s.from}-${s.to}: x${s.curve[1]![1]} -> heard ${anchors[i + 1]!.heard}`,
@@ -111,7 +155,18 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     ...(missed.length
       ? [`out of reach at x${SPEED.min}-x${SPEED.max}, --pin or cut there: ${missed.join("; ")}`]
       : []),
-    "the voice keeps its own speed (layerKinds.voice); sounds and captions follow the picture",
+    "voice: its own clock, so the new take plays unstretched",
+    beds.length
+      ? `beds: not stretched; from/to of ${moved.length} of ${beds.length} moved with the picture (${soundFile})`
+      : "beds: none",
+    "sfx, captions, overlays, grades: follow the picture, each row stays on its picture moment (a sound there is stretched with it)",
+    ...(late.length ? [`still running past the picture's end, shorten those rows: ${late.join(", ")}`] : []),
+    ...(kept.length ? [`picture edits kept (scene seconds): ${kept.join(", ")}`] : []),
+    `by hand: put the new take in (edit.json "takes" + bun run voice:assemble --clips, or swap the narration sound)${narration?.length === undefined ? "" : `; the narration clip in ${soundFile} is ${narration.length} s long`}`,
+    ...(heard.at(-1)![2] > source
+      ? [`the take is longer than edit.json "end" (${source}): voice:assemble raises "end", put ${source} back after`]
+      : []),
+    "by hand: captions match the words at phrase starts only; bun run voice:cues --text prints word-exact ones",
     "next: bun run check, then render the changed span; do not run beats voice, it would move the rows off the built picture",
   ].join("\n");
 }

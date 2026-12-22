@@ -2895,7 +2895,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds",
+        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds and layer clocks and moves audio.json beds",
     },
   },
   {
