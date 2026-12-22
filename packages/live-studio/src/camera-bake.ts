@@ -136,7 +136,7 @@ type Row = { id: string; t: number; bake?: string } & Record<string, unknown>;
 const canonical = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).toSorted())
+      ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
       : v,
   );
 const signature = (id: string, row: object) =>
