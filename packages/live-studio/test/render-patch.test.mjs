@@ -231,12 +231,16 @@ test("render clean --spans removes what a killed patch leaves, not a running one
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   const running = join(dir, `renders/.patch-${process.pid}.mp4`);
   writeFileSync(running, "being drawn");
+  writeFileSync(`${running}.review.json`, "{}");
 
-  const run = renderIn(dir)("clean", "--spans");
+  for (const flags of [["--spans"], []]) {
+    const run = renderIn(dir)("clean", ...flags);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  }
 
-  assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(existsSync(left), false);
   assert.equal(existsSync(running), true);
+  assert.equal(existsSync(`${running}.review.json`), true);
 });
 
 test("a draft joined from spans is reported older than an edit made after they were drawn", (t) => {

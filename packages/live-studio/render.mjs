@@ -708,6 +708,8 @@ if (what === "clean") {
     for (const e of readdirSync(rendersRoot, { withFileTypes: true })) {
       const name = e.name;
       const p = join(rendersRoot, name);
+      const patching = Number(/^\.patch-(\d+)[-.]/.exec(name)?.[1]);
+      if (patching && isPidAlive(patching)) continue;
       if (wantStills) {
         if (
           e.isFile() &&
@@ -746,9 +748,8 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        const patching = Number(/^\.patch-(\d+)[-.]/.exec(name)?.[1]);
         if (
-          (name.startsWith(".patch-") && !(patching && isPidAlive(patching))) ||
+          name.startsWith(".patch-") ||
           (e.isDirectory() && name === "final_spans")
         ) {
           removeInsideRenders(p);
