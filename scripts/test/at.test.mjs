@@ -292,6 +292,7 @@ test("at --scene lists every heard second that shows a scene second, a Freeze as
     return JSON.parse(res.stdout).heard;
   };
   assert.deepEqual(heard("2"), [{ from: 2, to: 3 }]);
+  assert.deepEqual(heard("0:02"), [{ from: 2, to: 3 }]);
   assert.deepEqual(heard("6"), [{ from: 6, to: 6 }]);
   assert.deepEqual(heard("11"), []);
   assert.equal(runAt(dir, ["3", "--scene", "2"]).status, 2);

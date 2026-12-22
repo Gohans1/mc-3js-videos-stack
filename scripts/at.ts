@@ -16,7 +16,7 @@ import {
 import { hasGradeEffect } from "../packages/film-stage/src/grade";
 import { TRANSITIONS } from "../packages/film-stage/src/transitions";
 import { noteScene, noteSecond } from "../packages/live-studio/app/notes/note-card-meta.ts";
-import { cliArgs, jsonFile, needFilm, numberArg, secondArg } from "../packages/live-studio/src/cli.mjs";
+import { cliArgs, jsonFile, needFilm, secondArg } from "../packages/live-studio/src/cli.mjs";
 import { isValidCompareVideoPath } from "../packages/live-studio/src/compare-videos.mjs";
 import { checkFiles } from "../packages/live-studio/src/contract.ts";
 import { contractFiles } from "../packages/live-studio/src/film.mjs";
@@ -815,7 +815,7 @@ if (isMain) {
     process.exit(2);
   };
   if (sceneAsked) {
-    const scene = numberArg("bun run at --scene", valueOf("--scene"), { min: 0 });
+    const scene = secondArg("bun run at --scene", valueOf("--scene"), { clock: "scene" });
     let heard: ReturnType<typeof heardAtScene>;
     try {
       heard = heardAtScene(film, scene);

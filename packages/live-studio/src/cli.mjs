@@ -172,7 +172,7 @@ export const numberArg = (name, text, { min = -Infinity, max = Infinity, int = f
   return n;
 };
 
-export const secondArg = (name, text, { min = 0, max = Infinity } = {}) => {
+export const secondArg = (name, text, { min = 0, max = Infinity, clock = "heard" } = {}) => {
   const s = String(text ?? "").trim();
   const m = /^(?:(\d+):([0-5]?\d(?:\.\d+)?)|(\d*\.?\d+)s?)$/.exec(s);
   const t = m ? (m[3] !== undefined ? +m[3] : +m[1] * 60 + +m[2]) : NaN;
@@ -183,7 +183,7 @@ export const secondArg = (name, text, { min = 0, max = Infinity } = {}) => {
         ? `: a minute holds 0-59 s, did you mean ${Math.floor((+over[1] * 60 + +over[2]) / 60)}:${String(+((+over[1] * 60 + +over[2]) % 60).toFixed(3)).padStart(2, "0")}?`
         : "";
     console.error(
-      `${name} takes a heard second (65, 1:05 or 01:05.250)${min > 0 ? ` from ${min}` : ""}${max < Infinity ? ` to ${max}` : ""}, got ${JSON.stringify(text ?? "")}${meant}`,
+      `${name} takes a ${clock} second (65, 1:05 or 01:05.250)${min > 0 ? ` from ${min}` : ""}${max < Infinity ? ` to ${max}` : ""}, got ${JSON.stringify(text ?? "")}${meant}`,
     );
     process.exit(2);
   }

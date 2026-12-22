@@ -4,6 +4,7 @@ export type MaterialHookCallback = (
   shader: THREE.WebGLProgramParametersWithUniforms,
   renderer: THREE.WebGLRenderer,
   sharedUniforms: Record<string, THREE.IUniform>,
+  material: THREE.Material,
 ) => void;
 
 export interface MaterialHook {
@@ -160,7 +161,7 @@ function createLayer(
       for (const [k, u] of Object.entries(entry.uniforms)) {
         shader.uniforms[k] = layer.uniforms[k] ?? u;
       }
-      entry.onBeforeCompile(shader, renderer, layer.uniforms);
+      entry.onBeforeCompile(shader, renderer, layer.uniforms, material);
     }
   };
 

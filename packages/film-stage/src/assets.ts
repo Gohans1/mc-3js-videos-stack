@@ -2132,8 +2132,8 @@ export function applyHexTiling<T extends THREE.Material>(material: T): T {
     id: "hex-tiling",
     key: "hex-tiling",
     priority: Number.MAX_SAFE_INTEGER,
-    onBeforeCompile(shader) {
-      hexTiling(shader, material);
+    onBeforeCompile(shader, _renderer, _uniforms, compiling) {
+      hexTiling(shader, compiling);
     },
   });
   return material;

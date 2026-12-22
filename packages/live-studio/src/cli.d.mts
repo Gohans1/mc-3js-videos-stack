@@ -13,7 +13,7 @@ export declare const numberArg: (
 export declare const secondArg: (
   name: string,
   text: string | undefined,
-  limits?: { min?: number; max?: number },
+  limits?: { min?: number; max?: number; clock?: "heard" | "scene" },
 ) => number;
 export declare const needFilm: (dir?: string, options?: { warnProtected?: boolean }) => string;
 export declare const resolveFilmDir: (spec: string, cwd?: string) => string | null;

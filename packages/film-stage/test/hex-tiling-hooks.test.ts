@@ -39,4 +39,28 @@ describe("hex tiling with later material hooks", () => {
       console.warn = warn;
     }
   });
+
+  it("warns about the material being compiled, so a clone that got its own map is named", () => {
+    const template = new THREE.MeshStandardMaterial();
+    applyHexTiling(template);
+    addMaterialHook(template, {
+      key: "paint",
+      onBeforeCompile(shader) {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "");
+      },
+    });
+    const clone = template.clone();
+    clone.name = "asphalt";
+    clone.map = new THREE.Texture();
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void warned.push(args.join(" "));
+    try {
+      const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <map_fragment>" };
+      clone.onBeforeCompile(shader as never, {} as THREE.WebGLRenderer);
+    } finally {
+      console.warn = warn;
+    }
+    expect(warned.join(" ")).toContain('map of "asphalt"');
+  });
 });
