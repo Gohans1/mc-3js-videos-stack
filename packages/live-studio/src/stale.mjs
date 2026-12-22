@@ -209,6 +209,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
       resized.length && `chunks drawn at another size (${resized.join(", ")})`,
       spans.length && `spans drawn with other sub-frames or at another size (${spans.join(", ")})`,
       behind && `spans older than ${behind.since} (${behind.names.join(", ")})`,
+      evidence.missing && `spans that leave out heard ${evidence.missing} s`,
     ]
       .filter(Boolean)
       .join(" and ");

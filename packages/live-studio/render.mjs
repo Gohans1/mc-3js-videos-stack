@@ -99,7 +99,7 @@ import {
   splicedCuts,
   widenToDraft,
 } from "./src/patch-draft.mjs";
-import { finalReady, flagsFor, joinWarnings } from "./src/final-ready.mjs";
+import { finalReady, flagsFor, joinWarnings, spanCover } from "./src/final-ready.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
@@ -175,7 +175,7 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join rendered span_*.mp4 files in order into draft_video.mp4 / final_video.mp4
+  --join-spans               clip/final: join rendered span_*.mp4 files in film order into draft_video.mp4 / final_video.mp4; a newer span replaces older ones it overlaps
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -903,32 +903,27 @@ if ((full || opt.res !== undefined) && !isRenderRes(res)) {
 }
 const thisRun = { res: Number(res), samples };
 const drawnAs = (to = thisRun) => flagsFor(to, thisRun, opt);
+const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
+const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 if (opt.joinSpans) {
   const spanDir = final ? join(RENDERS, "final_spans") : RENDERS;
-  const spanFiles = existsSync(spanDir)
+  const found = existsSync(spanDir)
     ? readdirSync(spanDir)
         .map((name) => {
           const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/i.exec(name);
-          return m ? { name, path: join(spanDir, name), start: Number(m[1]), end: Number(m[2]) } : null;
+          if (!m) return null;
+          const path = join(spanDir, name);
+          return { name, path, start: Number(m[1]), end: Number(m[2]), made: statSync(path).mtimeMs };
         })
         .filter(Boolean)
-        .sort((a, b) => a.start - b.start || a.end - b.end)
     : [];
+  const { used: spanFiles, leftOut, missing } = spanCover(found, FPS, ends ? lastFrame + 1 : 0);
+  const heardOf = (list) => list.map(([a, b]) => `${a}-${b}`).join(", ");
   if (!spanFiles.length) {
     console.error(
       `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
     );
     process.exit(1);
-  }
-  for (let i = 1; i < spanFiles.length; i++) {
-    const prev = spanFiles[i - 1];
-    const curr = spanFiles[i];
-    const gap = curr.start - prev.end;
-    if (Math.abs(gap) > 0.05) {
-      warnLog(
-        `warning: span ${prev.name} ends at ${prev.end}s and ${curr.name} starts at ${curr.start}s (${gap > 0 ? `gap ${gap.toFixed(2)}s` : `overlap ${Math.abs(gap).toFixed(2)}s`})`,
-      );
-    }
   }
   mkdirSync(RENDERS, { recursive: true });
   const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
@@ -1037,16 +1032,20 @@ if (opt.joinSpans) {
     : null;
   const stale = ready?.stale ?? spanFiles.flatMap((_, i) => (changed[i] ? [i] : []));
   const redo = ready?.redo ?? stale;
+  const gaps = final ? missing : [];
   const names = (list) => list.map((i) => spanFiles[i].name);
   const flags = drawnAs(ready ?? thisRun);
   const commands = (list) =>
     [
-      ...list.map((i) => `bun run render ${what}${flags} --span ${spanFiles[i].start},${spanFiles[i].end}`),
+      ...[...list.map((i) => [spanFiles[i].start, spanFiles[i].end]), ...gaps]
+        .toSorted((a, b) => a[0] - b[0])
+        .map((span) => `bun run render ${what}${flags} --span ${span.join(",")}`),
       `bun run render ${what}${flags} --join-spans`,
     ].join(", then ");
-  const notReady = redo.length
+  const notReady = redo.length || gaps.length
     ? {
         redraw: commands(redo),
+        ...(gaps.length && { missing: heardOf(gaps) }),
         ...(stale.length && { staleSpans: { since: changed[stale[0]], names: names(stale) } }),
         otherSpans: names(redo.filter((i) => !stale.includes(i))),
       }
@@ -1072,6 +1071,11 @@ if (opt.joinSpans) {
       runSamples: samples,
     },
   ).forEach((line) => log(line));
+  if (leftOut.length)
+    log(
+      `⚠ left out of the join (a newer span covers the same seconds, or it runs past the film's end): ${leftOut.map((s) => s.name).join(", ")}`,
+    );
+  if (missing.length) log(`⚠ no span draws heard ${heardOf(missing)} s, so renders/${JOINED} skips it`);
   const mix = `bun run mix renders/${JOINED}`;
   if (opt.json) {
     console.log(
@@ -1296,8 +1300,6 @@ if (span && (span.length !== 2 || span[0] >= span[1])) {
   );
   process.exit(2);
 }
-const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
-const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 let spanFrames = span && spanOf(span, FPS, lastFrame);
 if (ends) {
   const past = at.filter((s) => s > ends.layers + 0.05);

@@ -213,9 +213,10 @@ test("a final joined from chunks of other sub-frames says so and does not pass a
   assert.match(sizes, /^next: bun run render final --res 1440 .*--chunks 0 redraws/m);
 });
 
-const spanFilm = (t, spans) => {
+const spanFilm = (t, spans, end = Math.max(...spans.map(([name]) => Number(name.split("-")[1])))) => {
   const dir = filmDir(t);
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end }));
   mkdirSync(join(dir, "renders/final_spans"), { recursive: true });
   for (const [name, size, samples] of spans) {
     const file = join(dir, `renders/final_spans/${name}.mp4`);
@@ -242,17 +243,21 @@ const commandsIn = (out) => /^next: (.*--join-spans)/m.exec(out)?.[1].split(", t
 const spanRender = (flags, span) => `bun run render final${flags} --span ${span}`;
 const rejoin = (flags) => `bun run render final${flags} --join-spans`;
 
-test("a final joined from spans redraws the ones unlike this run or the film, at the same flags", (t) => {
+test("a final joined from spans redraws what is off or missing, at the same flags", (t) => {
   const small = "1920x1080";
   const big = "2560x1440";
   const cases = [
-    { flags: ["--samples", "8"], spans: [[big, 1], [big, 1], [big, 8]], redraw: ["0,1", "1,2"], printed: " --samples 8" },
-    { flags: [], spans: [[big, 1], [big, 1], [big, 1]], redraw: ["0,1", "1,2", "2,3"], printed: "" },
-    { flags: [], spans: [[small, 8], [big, 8], [small, 8]], redraw: ["0,1", "2,3"], printed: "" },
-    { flags: ["--res", "1080"], spans: [[small, 1], [small, 8], ["1280x720", 8]], redraw: ["0,1", "2,3"], printed: " --res 1080" },
+    { flags: ["--samples", "8"], spans: [["0-1", big, 1], ["1-2", big, 1], ["2-3", big, 8]], redraw: ["0,1", "1,2"], printed: " --samples 8" },
+    { flags: [], spans: [["0-1", big, 1], ["1-2", big, 1], ["2-3", big, 1]], redraw: ["0,1", "1,2", "2,3"], printed: "" },
+    { flags: [], spans: [["0-1", small, 8], ["1-2", big, 8], ["2-3", small, 8]], redraw: ["0,1", "2,3"], printed: "" },
+    { flags: ["--res", "1080"], spans: [["0-1", small, 1], ["1-2", small, 8], ["2-3", "1280x720", 8]], redraw: ["0,1", "2,3"], printed: " --res 1080" },
+    { flags: [], spans: [["0-1", big, 8], ["2-3", big, 8]], redraw: ["1,2"], printed: "" },
+    { flags: [], spans: [["1-2", big, 8], ["2-3", big, 8]], redraw: ["0,1"], printed: "" },
+    { flags: [], spans: [["0-1", big, 8], ["1-2", big, 8]], end: 3, redraw: ["2,3"], printed: "" },
+    { flags: [], spans: [["0-3", big, 8], ["1-2", big, 8]], redraw: ["0,1", "2,3"], printed: "" },
   ];
-  for (const { flags, spans, redraw, printed } of cases) {
-    const film = spanFilm(t, spans.map(([size, samples], i) => [`span_${i}-${i + 1}`, size, samples]));
+  for (const { flags, spans, end, redraw, printed } of cases) {
+    const film = spanFilm(t, spans.map(([span, size, samples]) => [`span_${span}`, size, samples]), end);
     const out = film.joinSpans(...flags);
     const expected = [...redraw.map((span) => spanRender(printed, span)), rejoin(printed)];
     assert.deepEqual(commandsIn(out), expected, out);
@@ -287,7 +292,7 @@ test("running the commands a span join prints ends in a final that is ready", { 
   const dir = filmDir(t);
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src/scene.ts"), COLOR_SCENE);
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 0.4 }));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome, renderRes: 1080 } }));
   mkdirSync(join(dir, "assets/public"), { recursive: true });
   writeFileSync(join(dir, "assets/public/color.txt"), "#00ff00");
