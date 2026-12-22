@@ -103,18 +103,20 @@ const ADOBE_SIGN_IN = /^https:\/\/([a-z0-9-]+\.)*(services\.adobe\.com|adobelogi
 const signedIn = async (tab: Tab, waitMs: number) => {
   const deadline = Date.now() + waitMs;
   let origin = "no page";
+  const midNavigation = (e: unknown) => {
+    if (e instanceof BrowserBlocked) throw e;
+    return undefined;
+  };
   do {
     const page = await tab
       .evaluate<{ origin: string; token: boolean }>(
         `() => ({ origin: location.origin, token: location.origin === "${MIXAMO}" && Boolean(localStorage.access_token) })`,
       )
-      .catch((e) => {
-        if (e instanceof BrowserBlocked) throw e;
-        return undefined;
-      });
+      .catch(midNavigation);
     if (page?.origin === MIXAMO && page.token) {
-      if (await tab.evaluate<boolean>(REFUSED)) throw loginNeeded("mixamo.com");
-      return;
+      const refused = await tab.evaluate<boolean>(REFUSED).catch(midNavigation);
+      if (refused) throw loginNeeded("mixamo.com");
+      if (refused === false) return;
     }
     origin = page?.origin ?? origin;
     await new Promise((r) => setTimeout(r, waitMs / 20));

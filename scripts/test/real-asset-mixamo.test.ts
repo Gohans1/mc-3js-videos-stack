@@ -49,7 +49,7 @@ describe("mixamoFile names a new clip without overwriting the other variant", ()
   });
 });
 
-type PageRead = { origin: string; token?: string; refused?: boolean };
+type PageRead = { origin: string; token?: string; refused?: boolean; navigating?: boolean };
 const HOME: PageRead = { origin: "https://www.mixamo.com", token: "t" };
 const ADOBE: PageRead = { origin: "https://auth.services.adobe.com" };
 
@@ -62,6 +62,7 @@ const fakePage = (...reads: PageRead[]): Tab => {
   return {
     evaluate: async <T>(fn: string, ...args: unknown[]) => {
       const at = reads[Math.min(read++, reads.length - 1)]!;
+      if (at.navigating) throw new Error("Execution context was destroyed");
       const script = new Function("location", "localStorage", "fetch", `return (${fn})`);
       const storage = {
         get access_token() {
@@ -75,21 +76,27 @@ const fakePage = (...reads: PageRead[]): Tab => {
   };
 };
 
-const search = (...pages: Tab[]) =>
+const searchWithin = (waitMs: number, ...pages: Tab[]) =>
   onMixamo(
     async (fresh) => pages[fresh ? 1 : 0]!,
     (tab) => searchMixamo(tab, "walk", 1),
-    50,
+    waitMs,
   );
+const search = (...pages: Tab[]) => searchWithin(50, ...pages);
 
 describe("a Mixamo sign-in is not judged from one early read of the page", () => {
   test("waits for a token the site writes after the page has loaded", async () => {
     const late = fakePage({ origin: HOME.origin }, { origin: HOME.origin }, HOME);
-    expect(await search(late)).toEqual([]);
+    expect(await searchWithin(5_000, late)).toEqual([]);
   });
 
   test("tries a fresh tab when the first one is left on another site", async () => {
     expect(await search(fakePage(ADOBE), fakePage(HOME))).toEqual([]);
+  });
+
+  test("keeps polling when the page navigates during the token check", async () => {
+    const moving = fakePage(HOME, { ...HOME, navigating: true }, HOME);
+    expect(await searchWithin(5_000, moving)).toEqual([]);
   });
 
   test("tries a fresh tab when Mixamo refuses the first one's token", async () => {
