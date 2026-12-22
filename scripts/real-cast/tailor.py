@@ -16,7 +16,7 @@ vertex colours carry its bones, named in the object's `bones` property. A whole 
     tailor.reset()
     body = tailor.Body(f"{public}/cast/Male_Adult_08.glb")
     made = tailor.load(f"{public}/models/coat.glb")
-    coat = tailor.freeze(next(o for o in made if o.type == "MESH"))
+    coat = tailor.join([tailor.freeze(o) for o in made if o.type == "MESH"], "Greatcoat")
     for o in made:
         bpy.data.objects.remove(o)
     own = tailor.mirror({"LeftArm": (0.2, -0.05, 0.95), "LeftForeArm": (0.37, -0.06, 0.77),
@@ -24,9 +24,9 @@ vertex colours carry its bones, named in the object's `bones` property. A whole 
     tailor.set_points(coat, tailor.bend_to(tailor.world_points(coat), own, body.joint))
     w = body.nearest_weights(tailor.world_points(coat), skip=("Head", "Thumb", "Index", "Middle", "Ring", "Pinky"))
     tailor.hang(coat, body.bones, tailor.relax_weights(coat, w, 8))
-    coat.name = "Greatcoat"
     tailor.export([coat], f"{public}/cast/wear/coat.glb")
 
+The example takes every mesh in the file; pick them by name when the file also holds a person.
 `own` is where the garment file's own joints are (its metres, its left side; mirror() adds the right);
 look("<path>") prints the fit. Blender is not on PATH, and without --python-exit-code a failed script exits 0:
 
@@ -44,7 +44,7 @@ def reset():
 
 def load(path):
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=path)
+    bpy.ops.import_scene.gltf(filepath=path, disable_bone_shape=True)
     return [o for o in bpy.data.objects if o not in before]
 
 
