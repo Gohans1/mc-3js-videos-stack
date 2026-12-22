@@ -1358,6 +1358,46 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
 const SUBTEXELS = [-0.75, -0.25, 0.25, 0.75].flatMap((x) =>
   [-0.75, -0.25, 0.25, 0.75].map((y) => [x, y] as const),
 );
+const isProbe = ([x, y]: readonly [number, number]) => Math.abs(x) === Math.abs(y) && (x === y || Math.abs(x) > 0.5);
+const PROBES = SUBTEXELS.filter(isProbe);
+const REST = SUBTEXELS.filter((at) => !isProbe(at));
+
+type AtlasTriangle = {
+  corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  cx: number;
+  cy: number;
+  area: number;
+};
+
+function atlasOwners(triangles: AtlasTriangle[], width: number, height: number): Int32Array {
+  const owner = new Int32Array(width * height).fill(-1);
+  const inside = new Uint8Array(width * height);
+  triangles.forEach(({ ax, ay, bx, by, cx, cy, area }, id) => {
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)) - 1);
+    const x1 = Math.min(width - 1, Math.ceil(Math.max(ax, bx, cx)) + 1);
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)) - 1);
+    const y1 = Math.min(height - 1, Math.ceil(Math.max(ay, by, cy)) + 1);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const k = y * width + x;
+        if (inside[k]) continue;
+        const dx = x + 0.5 - ax;
+        const dy = y + 0.5 - ay;
+        const bv = (dx * (cy - ay) - dy * (cx - ax)) / area;
+        const bw = (dy * (bx - ax) - dx * (by - ay)) / area;
+        const low = Math.min(1 - bv - bw, bv, bw);
+        if (low < -0.35) continue;
+        owner[k] = id;
+        if (low >= 0) inside[k] = 1;
+      }
+    }
+  });
+  return owner;
+}
 
 export function paintClothes(
   person: THREE.Object3D,
@@ -1424,11 +1464,9 @@ export function paintClothes(
     }
     const data = ctx.getImageData(0, 0, width, height);
     const px = data.data;
-    const was = px.slice();
-    const done = new Uint8Array(width * height);
-    const p = new THREE.Vector3();
     const py = (v: number) => (from.map!.flipY ? 1 - v : v) * height;
 
+    const triangles: AtlasTriangle[] = [];
     for (const o of meshes) {
       const g = o.geometry as THREE.BufferGeometry;
       const uv = g.getAttribute("uv");
@@ -1439,57 +1477,71 @@ export function paintClothes(
       const spots = Array.from({ length: uv.count }, (_, i) =>
         o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(toBody),
       );
-      const at3 = (ids: [number, number, number], u: number, v: number, w: number) =>
-        p
-          .set(0, 0, 0)
-          .addScaledVector(spots[ids[0]]!, u)
-          .addScaledVector(spots[ids[1]]!, v)
-          .addScaledVector(spots[ids[2]]!, w);
-
       for (let i = 0; i + 2 < triCount; i += 3) {
-        const ids: [number, number, number] = index
-          ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
-          : [i, i + 1, i + 2];
-        const a: readonly [number, number] = [uv.getX(ids[0]) * width, py(uv.getY(ids[0]))];
-        const b: readonly [number, number] = [uv.getX(ids[1]) * width, py(uv.getY(ids[1]))];
-        const c: readonly [number, number] = [uv.getX(ids[2]) * width, py(uv.getY(ids[2]))];
-        const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        const [i0, i1, i2] = (
+          index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2]
+        ) as [number, number, number];
+        const ax = uv.getX(i0) * width, ay = py(uv.getY(i0));
+        const bx = uv.getX(i1) * width, by = py(uv.getY(i1));
+        const cx = uv.getX(i2) * width, cy = py(uv.getY(i2));
+        const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
         if (Math.abs(area) < 1e-6) continue;
-        const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])) - 1);
-        const x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])) + 1);
-        const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])) - 1);
-        const y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])) + 1);
-        for (let y = y0; y <= y1; y++) {
-          for (let x = x0; x <= x1; x++) {
-            const dx = x + 0.5 - a[0];
-            const dy = y + 0.5 - a[1];
-            const bv = (dx * (c[1] - a[1]) - dy * (c[0] - a[0])) / area;
-            const bw = (dy * (b[0] - a[0]) - dx * (b[1] - a[1])) / area;
-            const bu = 1 - bv - bw;
-            const k = y * width + x;
-            if (Math.min(bu, bv, bw) < -0.35 || done[k]) continue;
-            const at = k * 4;
-            const rgb: RgbColor = [was[at]!, was[at + 1]!, was[at + 2]!];
-            const sum: RgbColor = [0, 0, 0];
-            let painted = false;
-            for (const [sx, sy] of SUBTEXELS) {
-              const dv = (sx * (c[1] - a[1]) - sy * (c[0] - a[0])) / area;
-              const dw = (sy * (b[0] - a[0]) - sx * (b[1] - a[1])) / area;
-              const to = paint(at3(ids, bu - dv - dw, bv + dv, bw + dw), rgb);
-              painted ||= to !== null;
-              const picked = to ?? rgb;
-              sum[0] += picked[0] / SUBTEXELS.length;
-              sum[1] += picked[1] / SUBTEXELS.length;
-              sum[2] += picked[2] / SUBTEXELS.length;
-            }
-            if (Math.min(bu, bv, bw) >= 0) done[k] = 1;
-            if (painted) {
-              px[at] = Math.round(sum[0]);
-              px[at + 1] = Math.round(sum[1]);
-              px[at + 2] = Math.round(sum[2]);
-            }
-          }
-        }
+        triangles.push({ corners: [spots[i0]!, spots[i1]!, spots[i2]!], ax, ay, bx, by, cx, cy, area });
+      }
+    }
+
+    const owner = atlasOwners(triangles, width, height);
+    const at = new THREE.Vector3();
+    const centre = new THREE.Vector3();
+    const acrossX = new THREE.Vector3();
+    const acrossY = new THREE.Vector3();
+    const rgb: RgbColor = [0, 0, 0];
+    const sum: RgbColor = [0, 0, 0];
+    let painted = false;
+    let flat = true;
+    let first: RgbColor | null | undefined;
+    const sample = (spots: typeof SUBTEXELS) => {
+      for (const [sx, sy] of spots) {
+        at.copy(centre).addScaledVector(acrossX, sx).addScaledVector(acrossY, sy);
+        const to = paint(at, rgb);
+        painted ||= to !== null;
+        if (first === undefined) first = to && [to[0], to[1], to[2]];
+        else if (flat)
+          flat = to && first ? to[0] === first[0] && to[1] === first[1] && to[2] === first[2] : to === first;
+        const picked = to ?? rgb;
+        sum[0] += picked[0];
+        sum[1] += picked[1];
+        sum[2] += picked[2];
+      }
+    };
+    for (let k = 0; k < owner.length; k++) {
+      const t = triangles[owner[k]!];
+      if (!t) continue;
+      const { corners: [a, b, c], ax, ay, bx, by, cx, cy, area } = t;
+      const dx = (k % width) + 0.5 - ax;
+      const dy = Math.floor(k / width) + 0.5 - ay;
+      const bv = (dx * (cy - ay) - dy * (cx - ax)) / area;
+      const bw = (dy * (bx - ax) - dx * (by - ay)) / area;
+      centre.set(0, 0, 0).addScaledVector(a, 1 - bv - bw).addScaledVector(b, bv).addScaledVector(c, bw);
+      acrossX.set(0, 0, 0).addScaledVector(a, (by - cy) / area).addScaledVector(b, (cy - ay) / area).addScaledVector(c, (ay - by) / area);
+      acrossY.set(0, 0, 0).addScaledVector(a, (cx - bx) / area).addScaledVector(b, (ax - cx) / area).addScaledVector(c, (bx - ax) / area);
+      rgb[0] = px[k * 4]!;
+      rgb[1] = px[k * 4 + 1]!;
+      rgb[2] = px[k * 4 + 2]!;
+      sum[0] = sum[1] = sum[2] = 0;
+      painted = false;
+      flat = true;
+      first = undefined;
+      sample(PROBES);
+      let taken = PROBES.length;
+      if (!flat) {
+        sample(REST);
+        taken += REST.length;
+      }
+      if (painted) {
+        px[k * 4] = Math.round(sum[0] / taken);
+        px[k * 4 + 1] = Math.round(sum[1] / taken);
+        px[k * 4 + 2] = Math.round(sum[2] / taken);
       }
     }
     ctx.putImageData(data, 0, 0);
