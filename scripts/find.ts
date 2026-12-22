@@ -177,6 +177,10 @@ const REAL_INSTEAD: Record<string, string> = {
   block: "real scenery: bun run real-asset shelf <words> --type model",
   mob: "a real animal: real-actor/{lion,canine,kudu,crocodile} (core --ref film) or bun run real-asset shelf <words> --type model; a person: bun run real-cast",
   item: "a real prop: film-props/<theme>, or bun run real-asset shelf <words> --type model",
+  particle:
+    "real particles: createParticleEmitter (sparks, smoke, dust) or createParticleField (rain, snow, motes) from src/lookdev.ts",
+  biome:
+    'a real place: createSkyDome, createCloudLayer, createHazeLayer, createWetGround, createWaterSurface and createParticleField({ preset: "rain" }) from src/lookdev.ts',
 };
 const REAL_USE: Record<string, string> = {
   face: `these faces are Minecraft-only; ${REAL_INSTEAD.face}`,
@@ -186,6 +190,8 @@ const REAL_USE: Record<string, string> = {
   block: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.block}`,
   mob: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.mob}`,
   item: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.item}`,
+  particle: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.particle}`,
+  biome: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.biome}`,
 };
 const inRealFilm = () => filmConfig(process.cwd()).template === "real-film";
 const inFilm = () => existsSync(join(process.cwd(), "src/scene.ts"));
@@ -1972,6 +1978,15 @@ const make = (kinds: string[] | undefined, entries: Entry[]) => {
   if (!kinds)
     return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, makeMocap()];
   const one = (k: string) => {
+    const instead = REAL_INSTEAD[k];
+    if (!instead) return minecraftOne(k);
+    if (inRealFilm()) {
+      const last = ownOf(k);
+      return last ? `${instead}; last, make it: ${last}` : instead;
+    }
+    return inFilm() ? minecraftOne(k) : `${minecraftOne(k)}  (${minecraftNote(k)})`;
+  };
+  const minecraftOne = (k: string) => {
     if (k === "bgm") return MAKE_MUSIC;
     if (SOUND.includes(k) || k === "sound") return MAKE_SOUND;
     if (k === "mocap") return makeMocap();
@@ -2125,7 +2140,8 @@ const OWN: Record<string, string> = {
 };
 const ownOf = (kind: string) => {
   if (kind === "mocap") return makeMocap();
-  if (inRealFilm() && ["block", "item", "mob"].includes(kind)) return OWN.prop;
+  if (inRealFilm() && REAL_INSTEAD[kind])
+    return ["block", "item", "mob"].includes(kind) ? OWN.prop : undefined;
   return OWN[
     kind !== "bgm" && SOUND.includes(kind)
       ? "sound"
@@ -2172,12 +2188,14 @@ function detail(x: Entry): string[] {
 }
 function details(x: Entry): string[] {
   const face = faceEntry(x);
-  if (face)
-    return inRealFilm()
-      ? [`category: ${x.cat}`, REAL_USE.face!]
-      : [...(inFilm() ? [] : [minecraftNote("face")]), ...faceDetails(x, face)];
-  if (x.kind === "particle" && typeof x.data?.example === "string") return particleDetails(x);
-  if (x.kind === "biome" && x.data?.biome) return biomeDetails(x.data.biome);
+  if (inRealFilm() && (face || x.kind === "particle" || x.kind === "biome"))
+    return [`category: ${x.cat}`, `use: ${REAL_USE[face ? "face" : x.kind]}`];
+  const noted = (kind: string, lines: string[]) =>
+    inFilm() ? lines : [minecraftNote(kind), ...lines];
+  if (face) return noted("face", faceDetails(x, face));
+  if (x.kind === "particle" && typeof x.data?.example === "string")
+    return noted("particle", particleDetails(x));
+  if (x.kind === "biome" && x.data?.biome) return noted("biome", biomeDetails(x.data.biome));
   if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
   const d = x.data ?? {},
     side = x.kind.split("-")[1] ?? "in";

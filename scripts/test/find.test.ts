@@ -9,6 +9,7 @@ import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 import { faceEntries } from "../search/faces.ts";
+import { particleEntries } from "../search/vanilla-effects.ts";
 import { LOCAL } from "../vault.mjs";
 import {
   actingBeatEntries,
@@ -403,6 +404,22 @@ test("find advises a film by its template marker, not by the files in it", async
     const noCatalogue = await run(["walk", "--kind", "mocap"], [block], noJev).catch(String);
     expect(noCatalogue).toContain("no indexed clips");
     expect(noCatalogue).not.toContain("steve.json");
+    const particle = particleEntries()[0]!;
+    const biome = { ...e("biome/plains", "Plains", "", "biome"), data: {} };
+    const pool = [block, mob, item, face, particle, biome];
+    const nothing = (kind: string) => run(["zzqqxx", "--kind", kind], pool, noJev);
+    for (const [kind, instead] of [
+      ["mob", "real-actor/{lion"],
+      ["item", "film-props/"],
+      ["face", "setFace"],
+      ["particle", "createParticleEmitter"],
+      ["biome", "createSkyDome"],
+    ] as const) {
+      const out = await nothing(kind);
+      expect(out, kind).toContain(instead);
+      expect(out, kind).not.toMatch(/mc-assets|mc-actor|mc:mobs/);
+    }
+    for (const x of [particle, biome]) expect(await show(x), x.kind).not.toContain("mc-assets/");
 
     mark({});
     writeFileSync(join(film, "src/timeline/placed.json"), "[]");
@@ -411,17 +428,23 @@ test("find advises a film by its template marker, not by the files in it", async
     expect(mcBlock).toContain("bun run asset use");
     expect(mcBlock).not.toContain("reads no placed.json");
     expect(await show(face)).toContain("wear.");
+    for (const x of [mob, item, face, particle])
+      expect(await show(x), x.id).not.toContain("Minecraft films only");
+    expect(await nothing("mob")).not.toContain("Minecraft films only");
+    expect(await show(particle)).toContain("mc-assets/particles");
 
     process.chdir(tmpdir());
     for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)]) {
       expect(out).toContain("perform(");
       expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
     }
-    for (const x of [block, mob, item, face]) {
+    for (const x of [block, mob, item, face, particle]) {
       const out = await show(x);
       expect(out, x.id).toContain("Minecraft films only");
-      expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\//);
+      expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\/|createParticle/);
     }
+    for (const kind of ["mob", "item", "face", "particle"])
+      expect(await nothing(kind), kind).toContain("Minecraft films only");
   } finally {
     process.chdir(home);
     rmSync(film, { recursive: true, force: true });
