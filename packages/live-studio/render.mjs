@@ -89,6 +89,7 @@ import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
 import { keyframeSpan, patchDraft, readVideoStream } from "./src/patch-draft.mjs";
+import { sharedChangeWarning } from "./src/shared-changes.mjs";
 import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
@@ -114,6 +115,8 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
+Every render first names, in a WARN line, the shared packages/ and patches/ files changed since this film's last
+render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
@@ -1549,6 +1552,13 @@ const notBuilt = async (e) => {
   await ended({ say: `Render ${what}: the film's code does not build`, level: "fail" });
   process.exit(1);
 };
+const sharedNote = sharedChangeWarning({
+  repo: resolve(STUDIO, "../.."),
+  dirs: [...workspacePackageSources(), resolve(STUDIO, "../../patches")],
+  files: computeRenderBuildInputs(STUDIO),
+  renders: RENDERS,
+});
+if (sharedNote) log(sharedNote);
 const CACHE_ROOT = join(PROJECT, "node_modules/.vite/live-studio-render-cache");
 let outIsCached = false;
 
