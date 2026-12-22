@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { createCanvas } from "./canvas";
 import { addMaterialHook, removeMaterialHook } from "./material-hooks";
-import { fbm, jittered, markUnderwater } from "./nature";
+import { jittered, markUnderwater, signedFbm } from "./nature";
 import { mulberry32 } from "./random";
 
 export type TerrainHeightFn = (x: number, z: number) => number;
@@ -212,7 +212,7 @@ export function createMudLitter(opts: MudLitterOptions): MudLitterHandle {
       () => 0.42,
       (x, z) => {
         const d = opts.forestDepthAt(x, z);
-        const patch = fbm(x * 0.35, z * 0.35, 3);
+        const patch = signedFbm(x * 0.35, z * 0.35, 3);
         return (
           opts.heightAt(x, z) > 0.04 &&
           d > -3.4 &&
