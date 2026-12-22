@@ -23,7 +23,11 @@ const hasScriptInside = (dir) => {
   return false;
 };
 
-const ownTools = (project) => [
+const isCameraBake = (project, tool) =>
+  tool === "tools/camera.ts" &&
+  /from ["']live-studio\/camera-bake["']/.test(readFileSync(join(project, tool), "utf8"));
+
+const scriptsIn = (project) => [
   ...readdirSync(project).filter((f) => SCRIPT.test(f) && !TEMPLATE(f) && !isDir(join(project, f))),
   ...["tools", "scripts"].flatMap((dir) =>
     isDir(join(project, dir))
@@ -40,6 +44,9 @@ const ownTools = (project) => [
       : [],
   ),
 ];
+
+const ownTools = (project) =>
+  scriptsIn(project).filter((tool) => !isCameraBake(project, tool));
 
 const gapsFrom = (file, film) => {
   if (!existsSync(file)) return 0;

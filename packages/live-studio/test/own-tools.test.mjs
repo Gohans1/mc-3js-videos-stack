@@ -51,3 +51,12 @@ test("once each tool has a gap logged from the film, check is quiet", () => {
   const dir = film(["tools/compare.py"]);
   assert.equal(ownToolsWarning(dir, gaps(dir, ["food"])), "");
 });
+
+test("the camera bake's tools/camera.ts is the repo's command, not a tool of the film's own", () => {
+  const dir = film([]);
+  mkdirSync(join(dir, "tools"), { recursive: true });
+  writeFileSync(join(dir, "tools/camera.ts"), 'import { bakeCamera } from "live-studio/camera-bake";');
+  assert.equal(ownToolsWarning(dir, gaps(dir, [])), "");
+  writeFileSync(join(dir, "tools/camera.ts"), "writeFileSync(cam, keys);");
+  assert.match(ownToolsWarning(dir, gaps(dir, [])), /tools\/camera\.ts/);
+});
