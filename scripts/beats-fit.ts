@@ -47,14 +47,16 @@ const anchorsOf = (built: Word[], heard: Word[], pins: Anchor[]): Anchor[] => {
   const kept: Anchor[] = [{ scene: 0, heard: 0 }];
   const after = (a: Anchor, b: Anchor, gap: number) =>
     b.scene - a.scene >= gap && b.heard > a.heard;
-  for (const a of [...phraseStarts(built, heard), ...pins].toSorted((x, y) => x.scene - y.scene)) {
-    if (a.pinned) {
+  const starts = phraseStarts(built, heard);
+  const end = starts.at(-1)!;
+  for (const a of [...starts, ...pins].toSorted((x, y) => x.scene - y.scene)) {
+    const wins = a.pinned || a === end;
+    if (wins)
       while (kept.length > 1 && !kept.at(-1)!.pinned && !after(kept.at(-1)!, a, MIN_WINDOW))
         kept.pop();
-      if (!after(kept.at(-1)!, a, 1e-3))
-        throw new Error(`--pin ${a.scene}=${a.heard} is out of order with the pin before it`);
-      kept.push(a);
-    } else if (after(kept.at(-1)!, a, MIN_WINDOW)) kept.push(a);
+    if (after(kept.at(-1)!, a, wins ? 1e-3 : MIN_WINDOW)) kept.push(a);
+    else if (a.pinned)
+      throw new Error(`--pin ${a.scene}=${a.heard} is out of order with the pin before it`);
   }
   return kept;
 };
@@ -81,6 +83,11 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
   if ((json("src/edit.json") as { end?: number }).end === undefined)
     throw new Error('beats fit needs "end" in src/edit.json: the picture\'s length in scene seconds');
   const source = projectClock(film, conf, "picture", undefined).basis.sourceDuration;
+  const past = pins.find((pin) => pin.scene > source);
+  if (past)
+    throw new Error(
+      `--pin ${past.scene}=${past.heard} is past the picture's end (edit.json "end": ${source} s of scene)`,
+    );
   const timing = json(file) as Timing;
   const anchors = anchorsOf(built, heard, pins);
   const speeds = anchors
@@ -145,7 +152,11 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     ...(timing.cuts ?? []).map((c) => `cut ${c.from}-${c.to}`),
     ...(timing.freezes ?? []).map((f) => `freeze at ${f.at}`),
   ];
-  const narration = sound?.sfx?.find((c) => c._narration || c.name === sound.narration);
+  const narration = (sound?.sfx ?? []).filter(
+    (c) => c._narration || (sound!.narration !== undefined && c.name === sound!.narration),
+  );
+  const narrated = r6(narration.reduce((sum, c) => sum + (c.length ?? 0), 0));
+  const spoken = heard.at(-1)![2];
   return [
     `${file}: ${speeds.length} speed windows (the old speeds are replaced), film now ${picture.duration.toFixed(2)} s heard`,
     ...speeds.map(
@@ -155,6 +166,9 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     ...(missed.length
       ? [`out of reach at x${SPEED.min}-x${SPEED.max}, --pin or cut there: ${missed.join("; ")}`]
       : []),
+    ...(spoken > picture.duration + 0.05
+      ? [`WARN the take's last word ends at ${spoken} s, after the picture's end (${picture.duration.toFixed(2)} s): the narration is cut there; move or drop a --pin, or shorten the take`]
+      : []),
     "voice: its own clock, so the new take plays unstretched",
     beds.length
       ? `beds: not stretched; from/to of ${moved.length} of ${beds.length} moved with the picture (${soundFile})`
@@ -162,8 +176,8 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     "sfx, captions, overlays, grades: follow the picture, each row stays on its picture moment (a sound there is stretched with it)",
     ...(late.length ? [`still running past the picture's end, shorten those rows: ${late.join(", ")}`] : []),
     ...(kept.length ? [`picture edits kept (scene seconds): ${kept.join(", ")}`] : []),
-    `by hand: put the new take in (edit.json "takes" + bun run voice:assemble --clips, or swap the narration sound)${narration?.length === undefined ? "" : `; the narration clip in ${soundFile} is ${narration.length} s long`}`,
-    ...(heard.at(-1)![2] > source
+    `by hand: put the new take in (edit.json "takes" + bun run voice:assemble --clips, or swap the narration sound)${narration.length ? `; ${soundFile} has ${narration.length} narration clip${narration.length === 1 ? "" : "s"}, ${narrated} s in all` : ""}`,
+    ...(spoken > source
       ? [`the take is longer than edit.json "end" (${source}): voice:assemble raises "end", put ${source} back after`]
       : []),
     "by hand: captions match the words at phrase starts only; bun run voice:cues --text prints word-exact ones",

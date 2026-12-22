@@ -134,6 +134,75 @@ test.each([
   ).toBe(once[1]!);
 });
 
+const closingWord = () => {
+  for (const [file, s, e] of [
+    ["built.json", 19, 19.5],
+    ["new.json", 19.9, 20.9],
+  ] as const) {
+    const list = JSON.parse(readFileSync(join(film, file), "utf8"));
+    writeJson(file, [...list, { w: "Run.", s, e }]);
+  }
+};
+
+test.each([
+  ["a short closing phrase", []],
+  ["a --pin just before the end", ["--pin", "19.4=20.8"]],
+])("with %s the take's last word still ends inside the picture", (_, pins) => {
+  closingWord();
+
+  const said = beats(["fit", "built.json", "new.json", ...pins], film);
+
+  const picture = compileTiming(timing(), 20);
+  expect(picture.outputAt(19.5)).toBeCloseTo(20.9, 2);
+  const voice = compileLayerTiming(timing(), 20, "voice");
+  expect(voice.sourceAt(20.85)).toBeCloseTo(20.85, 6);
+  expect(voice.visible(20.85)).toBe(true);
+  expect(said).not.toContain("WARN");
+});
+
+test("fit warns when the picture ends before the take's last word", () => {
+  closingWord();
+
+  const said = beats(["fit", "built.json", "new.json", "--pin", "19.4=19.9"], film);
+
+  expect(compileTiming(timing(), 20).duration).toBeLessThan(20.9);
+  expect(said).toMatch(/WARN .*last word ends at 20\.90? s/);
+});
+
+test("fit refuses a --pin past the picture's end and leaves timing.json alone", () => {
+  const before = readFileSync(timingFile(), "utf8");
+
+  expect(() => beats(["fit", "built.json", "new.json", "--pin", "25=12"], film)).toThrow(
+    /--pin 25=12 is past/,
+  );
+  expect(readFileSync(timingFile(), "utf8")).toBe(before);
+});
+
+test("fit counts every narration clip left to replace", () => {
+  writeJson("src/timeline/audio.json", {
+    narration: "vo",
+    sfx: [
+      { at: 0, length: 3.5, name: "vo" },
+      { at: 4, length: 2.25, name: "vo" },
+      { at: 5, length: 9, name: "door" },
+    ],
+  });
+
+  const said = beats(["fit", "built.json", "new.json"], film);
+
+  expect(said).toContain("2 narration clips");
+  expect(said).toContain("5.75 s");
+});
+
+test("fit skips a blank word in the words file", () => {
+  const list = JSON.parse(readFileSync(join(film, "built.json"), "utf8"));
+  writeJson("built.json", [...list.slice(0, 2), { w: " ", s: 3.31, e: 3.34 }, ...list.slice(2)]);
+
+  beats(["fit", "built.json", "new.json"], film);
+
+  expect(compileTiming(timing(), 20).outputAt(11)).toBeCloseTo(9.1, 2);
+});
+
 test("fit --pin lands a chosen scene second on a chosen heard second", () => {
   beats(["fit", "built.json", "new.json", "--pin", "9=7"], film);
 

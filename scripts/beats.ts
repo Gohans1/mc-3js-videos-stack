@@ -621,10 +621,9 @@ function fit(film: string, argv: string[]): string {
   }
   if (files.length !== 2)
     throw new BeatsError("bun run beats fit <built.words.json> <new.words.json> [--pin scene=heard]");
-  const built = readWords(files[0]!).map((w) => ({
-    ...w,
-    w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-"),
-  }));
+  const built = readWords(files[0]!)
+    .map((w) => ({ ...w, w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-") }))
+    .filter((w) => w.w);
   const text = built.map((w) => w.w).join(" ");
   const heard = fromVoice(
     { lines: [{ id: "built", text, cues: {} }] } as unknown as Sheet,
