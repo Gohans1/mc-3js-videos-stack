@@ -1727,17 +1727,14 @@ if (!final && !cfg.checks.length && what !== "poster") {
   const clamp = (s) => +Math.min(filmEnd, Math.max(0, s)).toFixed(2);
   const second = run ? clamp((run[0] + clamp(run[1])) / 2) : (at[0] ?? 1);
   const [from, to] = (run ?? [second - 1, second + 1]).map(clamp);
-  const again = [
-    `--entry "${opt.entry}"`,
-    ...(opt.at ? [`--at "${opt.at}"`] : []),
-    ...Object.entries(opt.lab).map(([key, value]) => `--lab "${key}=${value}"`),
-  ].join(" ");
+  const quoted = (a) => (a.includes('"') ? `'${a}'` : `"${a}"`);
+  const again = rawArgs.map((a) => (/^[\w./-]+$/.test(a) ? a : quoted(a))).join(" ");
   log(
     [
       "if needed:",
       ...(opt.entry
         ? [
-            `  bun run render stills ${again}   # this page again; checks and --inspect run on the film only, without --entry`,
+            `  bun run render ${again}   # this page again; checks and --inspect run on the film only, without --entry`,
           ]
         : [
             `  bun run render stills --at ${second} --inspect "0,2,6,0,1,0,40"   # your own camera px,py,pz,lx,ly,lz,fov; several: --views "a:...;b:..."`,
