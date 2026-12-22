@@ -1335,8 +1335,7 @@ if (views && CHECKS.some((x) => x.name === "probe")) {
 }
 const stillsWritten = [];
 const preservedThisRun = new Set();
-const preservePrev = (fileName) => {
-  const src = join(RENDERS, fileName);
+const preservePrev = (fileName, src = join(RENDERS, fileName)) => {
   if (!existsSync(src)) return;
   try {
     if (statSync(src).size <= 0) return;
@@ -1350,7 +1349,17 @@ const preservePrev = (fileName) => {
 const clearPreviousStills = () => {
   const poster = what === "poster";
   const replacesAll = !poster && at.length && (!views || opt.withFilm);
-  if (opt.entry || !(poster || replacesAll) || !existsSync(RENDERS)) return;
+  if (opt.entry || !(poster || replacesAll)) return;
+  if (posterOutPath) {
+    if (!existsSync(posterOutPath)) return;
+    preservePrev(basename(posterOutPath), posterOutPath);
+    rmSync(posterOutPath, { force: true });
+    log(
+      `moved the old ${relative(PROJECT, posterOutPath).replaceAll("\\", "/")} to renders/.prev/: a failed run leaves no old one under the same name`,
+    );
+    return;
+  }
+  if (!existsSync(RENDERS)) return;
   const asked = new Set(cfg.stills.map((s) => s.name.replace(/\.\w+$/, "")));
   for (const f of readdirSync(RENDERS)) {
     const [, vs, base] = /^(vs_)?(.+)\.(?:jpg|png)$/.exec(f) ?? [];

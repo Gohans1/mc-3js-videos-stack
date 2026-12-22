@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("a poster render that fails leaves no old poster under the name it was asked for", (t) => {
+const failingPoster = (t, args, old) => {
   const dir = mkdtempSync(join(tmpdir(), "render-poster-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
@@ -30,13 +30,11 @@ test("a poster render that fails leaves no old poster under the name it was aske
   writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: process.execPath } }));
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 5 }));
   mkdirSync(join(dir, "renders"));
-  for (const name of ["poster_1s.png", "poster_3s.png"]) {
-    writeFileSync(join(dir, "renders", name), `old ${name}`);
-  }
+  for (const name of old) writeFileSync(join(dir, "renders", name), `old ${name}`);
 
   const run = spawnSync(
     "bun",
-    [join(STUDIO, "render.mjs"), "poster", "--at", "1", "--retries", "0"],
+    [join(STUDIO, "render.mjs"), "poster", "--at", "1", "--retries", "0", ...args],
     {
       cwd: dir,
       encoding: "utf8",
@@ -46,7 +44,24 @@ test("a poster render that fails leaves no old poster under the name it was aske
   );
 
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  assert.equal(existsSync(join(dir, "renders/poster_1s.png")), false);
-  assert.equal(readFileSync(join(dir, "renders/.prev/poster_1s.png"), "utf8"), "old poster_1s.png");
-  assert.equal(existsSync(join(dir, "renders/poster_3s.png")), true);
+  return {
+    left: (name) => existsSync(join(dir, "renders", name)),
+    kept: (name) => readFileSync(join(dir, "renders/.prev", name), "utf8"),
+  };
+};
+
+test("a poster render that fails leaves no old poster under the name it was asked for", (t) => {
+  const renders = failingPoster(t, [], ["poster_1s.png", "poster_3s.png"]);
+
+  assert.equal(renders.left("poster_1s.png"), false);
+  assert.equal(renders.kept("poster_1s.png"), "old poster_1s.png");
+  assert.equal(renders.left("poster_3s.png"), true);
+});
+
+test("a failed poster --out moves the file it was to write and no other", (t) => {
+  const renders = failingPoster(t, ["--out", "renders/thumb.png"], ["thumb.png", "poster_1s.png"]);
+
+  assert.equal(renders.left("thumb.png"), false);
+  assert.equal(renders.kept("thumb.png"), "old thumb.png");
+  assert.equal(renders.left("poster_1s.png"), true);
 });
