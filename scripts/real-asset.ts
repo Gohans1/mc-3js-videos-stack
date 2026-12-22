@@ -40,6 +40,7 @@ import {
   BROWSER_PROFILE,
   BrowserBlocked,
   closeActiveBrowsers,
+  LoginNeeded,
   openLoggedInTab,
   type Tab,
 } from "./real-asset/browser";
@@ -1896,7 +1897,7 @@ const stockItems = (path: string): StockItem[] => {
   } catch (e) {
     usageFail(`${path} is not JSON: ${(e as Error).message}`);
   }
-  if (!Array.isArray(raw))
+  if (!Array.isArray(raw) || raw.some((item) => !item || typeof item !== "object"))
     usageFail(
       `${path} must hold a JSON array of {"id": "polyhaven:<id>", "res"?: "1k", "inplace"?: true} or {"url", "to"}`,
     );
@@ -3747,7 +3748,7 @@ try {
   }
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);
-  failureCode = e instanceof UsageError ? 2 : 1;
+  failureCode = e instanceof UsageError || e instanceof LoginNeeded ? 2 : 1;
   keepBrowser = e instanceof BrowserBlocked && e.keepOpen;
 }
 process.off("SIGINT", onSigInt);

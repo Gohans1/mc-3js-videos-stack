@@ -221,7 +221,7 @@ export function validatePackManifest(raw: unknown, expectedName?: string): PackM
       assertSafeRelPath(item.relPath, name);
       const restricted = isRestrictedAssetMeta(item.sourceMeta, item.relPath);
       if (restricted) {
-        throw new Error(`pack "${name}" local "${item.relPath}": ${restricted}`);
+        throw new UsageError(`pack "${name}" local "${item.relPath}": ${restricted}`);
       }
     }
   }

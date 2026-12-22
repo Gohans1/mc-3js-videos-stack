@@ -4,6 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { validatePackManifest } from "../real-asset/pack.ts";
+import { UsageError } from "../real-asset/usage-error.ts";
+
 const CLI = join(import.meta.dir, "../real-asset.ts");
 const CLIP = "c9c68c4c-b96c-11e4-a802-0aaa78deedf9";
 const root = mkdtempSync(join(tmpdir(), "ra-exit-"));
@@ -34,12 +37,26 @@ beforeAll(() => {
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (req) => {
+    websocket: {
+      message(socket, raw) {
+        const { id, params } = JSON.parse(String(raw));
+        const loaded = String(params?.expression).includes("readyState");
+        socket.send(
+          JSON.stringify({ id, result: { result: { value: loaded || { login: true } } } }),
+        );
+      },
+    },
+    fetch: (req, self) => {
+      const path = new URL(req.url).pathname;
+      if (path === "/json/version") return Response.json({});
+      if (path === "/json/new")
+        return Response.json({ webSocketDebuggerUrl: `ws://127.0.0.1:${self.port}/tab` });
+      if (path === "/tab" && self.upgrade(req, { data: null })) return;
       const answer = {
         "/models/bysa": { name: "Cabinet", license: { slug: "by-sa", label: "CC BY-SA" } },
         "/models/noglb": { name: "Chair", license: { slug: "cc0", label: "CC0" } },
         "/models/noglb/download": { usdz: {} },
-      }[new URL(req.url).pathname];
+      }[path];
       return answer ? Response.json(answer) : new Response("not found", { status: 404 });
     },
   });
@@ -61,6 +78,9 @@ async function run(args: string[], env: Record<string, string> = {}) {
       POLYHAVEN_API_BASE: fake,
       SKETCHFAB_API_BASE: fake,
       SKETCHFAB_API_TOKEN: "test-token",
+      REAL_BROWSER_PORT: String(server.port),
+      REAL_BROWSER_CHROME: join(root, "no-chrome"),
+      REAL_BROWSER_PROFILE: join(root, "profile"),
       ...env,
     },
     stdout: "ignore",
@@ -95,11 +115,22 @@ describe("real-asset exits 2 for bad input and unmet preconditions", () => {
       () => ["pack", "install", "mangrove-trees", "--film", plain],
       "pack export",
     ],
+    ["a stock list holding null", () => ["stock", put("null.json", "[null]")], "JSON array"],
+    [
+      "no Mixamo sign-in",
+      () => ["get", "mixamo:00000000-0000-4000-8000-000000000001", "--film", plain],
+      "not logged into mixamo.com",
+    ],
   ])("%s", async (_, args, says) => {
     const res = await run(args());
     expect(res.stderr).toContain(says);
     expect(res.code).toBe(2);
   }, 40_000);
+
+  test("a pack manifest with a restricted local item", () => {
+    const manifest = { name: "p", local: [{ relPath: "models/unlicensed.glb" }] };
+    expect(() => validatePackManifest(manifest, "p")).toThrow(UsageError);
+  });
 
   test("a vault folder that cannot be made", async () => {
     const list = put("list.json", JSON.stringify([{ id: "polyhaven:crate" }]));
