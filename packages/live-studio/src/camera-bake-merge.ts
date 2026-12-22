@@ -144,6 +144,7 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
       [stayed, "kept the Studio-added"],
       [pulls, `bent the baked move ${BEND} s either side of the Studio-added`],
       [restored, "brought back the deleted"],
+      [outside, "left in place outside the tracks' spans"],
     ] as const
   ).flatMap(([list, said]) =>
     list.length ? [`${said} ${list.length} ${noun}(s): ${named(list)}`] : [],

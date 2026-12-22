@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -6,6 +6,9 @@ import { bakeCamera, stops } from "../src/camera-bake";
 import { CamTimeline, ShotsTimeline } from "../src/contract";
 import { openTimelineFile } from "../src/timeline_file.mjs";
 import { A, B, CAM, editInStudio, film, LOOK, move, moveKey, read, readShots, SHOTS, templated } from "./helpers/bake-film";
+
+const quiet = spyOn(console, "log").mockImplementation(() => {});
+afterAll(() => quiet.mockRestore());
 
 test("shots are written with ids from their names, keeping what was added to them", () => {
   const dir = film();

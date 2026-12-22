@@ -1,15 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { cameraAt } from "film-stage/camera";
 
 import { bakeCamera, flight, stops, type Vec3 } from "../src/camera-bake";
+import { cameraMotionReport } from "../src/camera-motion.mjs";
 import { CamTimeline, problems } from "../src/contract";
 import { openTimelineFile } from "../src/timeline_file.mjs";
 import { A, B, CAM, editInStudio, film, LOOK, move, moveKey, read } from "./helpers/bake-film";
 
 const byId = (rows: any[], id: string) => rows.find((row) => row.id === id);
+const printed = spyOn(console, "log").mockImplementation(() => {});
+afterAll(() => printed.mockRestore());
 
 test("stops bake a still hold, an eased move and rows the studio accepts", () => {
   const dir = film();
@@ -267,12 +270,61 @@ test("tracks that meet share one key, a cut keeps both, and overlaps are refused
 test("the bake reports camera speed and turn without a browser", () => {
   const dir = film();
   try {
+    printed.mockClear();
     const report = bakeCamera({ cam: move() }, { film: dir }).join("\n");
+    expect(printed.mock.calls).toEqual([[report]]);
     expect(report).toContain("m/s");
     expect(report).toContain("°/s");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a gap between tracks and the rows kept outside them are said in the report", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    writeFileSync(join(dir, CAM), JSON.stringify([...read(dir), { id: "outro", t: 9, p: A, l: LOOK, fov: 40 }]));
+
+    const report = bakeCamera({ cam: move(), tail: later(5) }, { film: dir }).join("\n");
+
+    expect(report).toMatch(/GAP 3\.00-5\.00[^\n]*cam[^\n]*tail/);
+    expect(report).toMatch(/outside the tracks[^\n]*outro at 9 s/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("key times that all miss their flight are refused, naming the clock", () => {
+  const spec = { from: 12, to: 16, path: [A, B], look: LOOK, fov: 40 };
+  const early: [number, number][] = [
+    [0, 40],
+    [4, 20],
+  ];
+  expect(() => flight({ ...spec, fov: early })).toThrow(/flight fov[^]*scene seconds/);
+  expect(() => flight({ ...spec, speed: early })).toThrow("flight speed");
+  expect(() =>
+    flight({
+      ...spec,
+      look: [
+        [17, LOOK],
+        [18, B],
+      ],
+    }),
+  ).toThrow("flight look");
+  expect(flight({ ...spec, fov: [[10, 30], [12, 40]] }).pose(13).fov).toBe(40);
+});
+
+test("spans on anchored keys are left out of the motion figures, not read from bare offsets", () => {
+  const at = (t: number, p: unknown) => ({ t, p, l: LOOK, fov: 40, motion: "linear", ease: "linear", wave: 0 });
+  const held = { target: "Barrel", offset: [0, 0, 0.5] };
+  const keys = [at(0, [0, 2, 10]), at(1, [1, 2, 10]), at(2, held), at(3, held), at(4, [2, 2, 10])];
+
+  const report = cameraMotionReport(keys, { pkg: { "live-studio": { ratio: "9:16" } } }).join("\n");
+
+  expect(report).toContain("peak 1.00 m/s");
+  expect(report).toMatch(/1\.00-4\.00 s left out/);
+  expect(report).not.toContain("POP");
 });
 
 test("a stop may be a whole pose, as the see() and framePoint() helpers return it", () => {

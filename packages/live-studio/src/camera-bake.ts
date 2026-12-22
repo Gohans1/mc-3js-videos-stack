@@ -39,6 +39,14 @@ const rising = (what: string, rows: [number, ...unknown[]][]) => {
 };
 
 const EPS = 1e-4;
+
+const onClock = (what: string, rows: [number, ...unknown[]][], from: number, to: number) => {
+  rising(what, rows);
+  if (rows.at(-1)![0] < from - EPS || rows[0]![0] > to + EPS)
+    throw new Error(
+      `${what}: keys at ${rows.map((row) => row[0]).join(", ")} s all miss the flight's ${from}-${to} s: key times are scene seconds like from and to, not seconds into the flight`,
+    );
+};
 const OPTICS = { fstop: 0, focus: null, handheld: false, roll: 0 } as const;
 const POSE = ["p", "l", "fov", "mm", ...Object.keys(OPTICS)];
 
@@ -98,7 +106,6 @@ const flown = (from: number, to: number, speed: Flight["speed"], length: number)
       const u = Math.min(1, Math.max(0, (t - from) / (to - from)));
       return length * u * u * u * (u * (u * 6 - 15) + 10);
     };
-  rising("flight speed", speed);
   const v = keyed(speed);
   const dt = (to - from) / SLICES;
   const total = [0];
@@ -125,14 +132,17 @@ export const flight = (spec: Flight): Track => {
   );
   way.arcLengthDivisions = SLICES;
   const length = way.getLength();
+  if (speed) onClock("flight speed", speed, from, to);
   const at = length > 1e-6 ? flown(from, to, speed, length) : () => 0;
   const timedLook = Array.isArray(look) && Array.isArray(look[0]);
+  if (timedLook) onClock("flight look", look as [number, Vec3][], from, to);
   const aim = timedLook ? keyed(look as [number, Vec3][]) : null;
   const set: Record<string, unknown> = { ...OPTICS, ...spec };
   const optics = posed(
     [lensOf("flight", [spec]), ...Object.keys(OPTICS)].map((key) => {
       const v = set[key];
       const timed = Array.isArray(v) && Array.isArray(v[0]);
+      if (timed) onClock(`flight ${key}`, v as [number, unknown][], from, to);
       return [key, timed ? channel(key, v as [number, unknown][]) : () => v];
     }),
   );
@@ -267,6 +277,16 @@ const JOIN_JUMP = 1;
 const velocity = (from: Vec3, to: Vec3, seconds: number) =>
   to.map((v, i) => (v - from[i]!) / seconds);
 
+const gaps = (order: [string, Track][], fps: number) =>
+  order.slice(1).flatMap(([name, b], i) => {
+    const [before, a] = order[i]!;
+    if (b.cut || b.from - a.to <= 1 / fps + EPS) return [];
+    const way = Math.hypot(...b.pose(b.from).p.map((v, k) => v - a.pose(a.to).p[k]!));
+    return [
+      `  GAP ${a.to.toFixed(2)}-${b.from.toFixed(2)}: no track covers it, so the lens glides from ${before}'s last pose to ${name}'s first (${way.toFixed(1)} m)`,
+    ];
+  });
+
 const joins = (order: [string, Track][]) =>
   order.slice(1).flatMap(([name, b], i) => {
     const [before, a] = order[i]!;
@@ -342,11 +362,14 @@ export const bakeCamera = (
     if (bad.length) throw new Error(bad.join("; "));
     return plans.map((plan) => plan.write());
   });
-  return [
+  const report = [
     `${sides[0]!.rel}: ${cam!.rows.length} camera keys, ${order.length} track(s) baked at ${fps} fps`,
     ...cam!.said,
     ...(listed ? [`${sides[1]!.rel}: ${listed.rows.length} shots`, ...listed.said] : []),
     ...cameraMotionReport(cam!.rows, { pkg }),
+    ...gaps(order, fps),
     ...joins(order),
   ];
+  console.log(report.join("\n"));
+  return report;
 };
