@@ -172,6 +172,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
       /--span and --chunks each pick what to draw: one at a time/,
     ],
     ["clip", ["--span", "4,2"], /--span takes two heard seconds, the first before the second/],
+    ["clip", ["--span", "46.5-50.6"], /--span 40,44/],
     [
       "clip",
       ["--span", "9.99,10.04"],

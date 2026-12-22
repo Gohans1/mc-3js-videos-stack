@@ -1186,15 +1186,16 @@ if (what === "stills" && opt.samples && (opt.entry || !at.length)) {
   process.exit(2);
 }
 const only = opt.chunks ? numbers("--chunks", opt.chunks, { min: 0, int: true }) : null;
-const span = opt.span
-  ? opt.span.split(",").map((x, i) => secondArg(`--span item ${i + 1}`, x))
-  : null;
-if (span && (span.length !== 2 || span[0] >= span[1])) {
+const badSpan = () => {
   console.error(
     `--span takes two heard seconds, the first before the second: --span 40,44 (or --span 0:40,0:44), got ${opt.span}`,
   );
   process.exit(2);
-}
+};
+const spanItems = opt.span?.split(",");
+if (spanItems && spanItems.length !== 2) badSpan();
+const span = spanItems?.map((x, i) => secondArg(`--span item ${i + 1}`, x)) ?? null;
+if (span && span[0] >= span[1]) badSpan();
 const samples = opt.samples
   ? numberArg("--samples", opt.samples, { min: 1, max: 64, int: true })
   : full
