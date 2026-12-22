@@ -2,7 +2,7 @@ const NAMES =
   "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues";
 const FILES =
   /\S*(?:live-studio[/\\](?:check|render|framecheck|qc|notes|note)\.mjs|scripts[/\\](?:find|gap|at)\.ts|scripts[/\\]review[/\\](?:sheet\.py|deliver\.py|pace\.ts|qc\.ts)|scripts[/\\]sound[/\\](?:get_sfx|mix|listen)\.py|scripts[/\\]voice[/\\](?:gen|align|lips|assemble|cues)\.ts)/;
-const LEAD = String.raw`^[({]?\s*(?:(?:export\s+)?\w+=\S*\s+|time\s+|nohup\s+|timeout\s+(?:-\S+\s+)*\S+\s+)*`;
+const LEAD = String.raw`^[({]?\s*(?:(?:do|then|else|elif|if|while|until|!|time|nohup|timeout\s+(?:-\S+\s+)*\S+|(?:export\s+)?\w+=\S*)\s+)*`;
 const BUN_VAL_FLAGS = String.raw`(?:--(?:cwd|filter|config|env-file|preload|conditions|tsconfig-override)|-[cr])\s+\S+\s+`;
 const BUN_FLAGS = String.raw`(?:${BUN_VAL_FLAGS}|-\S+\s+)*`;
 const GUIDED = new RegExp(
@@ -20,18 +20,21 @@ const REASON =
 const isPowerShellTool = (toolName?: string) =>
   typeof toolName === "string" && /^(?:powershell|pwsh)$/i.test(toolName.trim());
 
-const blankQuotes = (q: string) => `${q[0]}${"_".repeat(Math.max(0, q.length - 2))}${q[q.length - 1]}`;
+const blankToken = (t: string) =>
+  t.startsWith("#") ? " ".repeat(t.length) : `${t[0]}${"_".repeat(Math.max(0, t.length - 2))}${t[t.length - 1]}`;
 
-const blank = (cmd: string, isPowerShell: boolean) => {
+const blankHeredoc = (doc: string) => {
+  const head = doc.slice(0, doc.indexOf("\n")).trimEnd();
+  return head + " ".repeat(doc.length - head.length);
+};
+
+const blankKeepingOffsets = (cmd: string, isPowerShell: boolean) => {
   if (isPowerShell) {
-    return cmd.replace(/'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g, blankQuotes);
+    return cmd.replace(/(?<![^\s;|&(){}])#[^\r\n]*|'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g, blankToken);
   }
   return cmd
-    .replace(
-      /<<-?\s*(['"]?)(\w+)\1([^\r\n]*)\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g,
-      "<<$2$3",
-    )
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g, blankHeredoc)
+    .replace(/(?<![^\s;|&()])#[^\r\n]*|'[^']*'|"(?:\\.|[^"\\])*"/g, blankToken);
 };
 
 const maskBashParamExpansions = (text: string) => {
@@ -44,26 +47,89 @@ const maskBashParamExpansions = (text: string) => {
   return out;
 };
 
-const guided = (s: string) => GUIDED.test(s) && !JSON_OUT.test(s) && !HELP_FLAG.test(s);
+const guided = (s: string) => {
+  const stage = s.trim().replace(ASSIGN, "");
+  return GUIDED.test(stage) && !JSON_OUT.test(stage) && !HELP_FLAG.test(stage);
+};
+
+const LISTS = /\|\||&&|;|\r?\n/g;
+const PIPES = /\|&?/g;
+
+type Span = { at: number; text: string };
+
+const split = (text: string, separator: RegExp, at = 0): Span[] => {
+  let from = 0;
+  const spans: Span[] = [];
+  for (const m of text.matchAll(separator)) {
+    spans.push({ at: at + from, text: text.slice(from, m.index) });
+    from = m.index + m[0].length;
+  }
+  spans.push({ at: at + from, text: text.slice(from) });
+  return spans;
+};
+
+const cuts = (stages: Span[]) =>
+  TO_FILE.test(stages[0]!.text) ||
+  (stages.length > 1 && !(stages.length === 2 && TEE.test(stages[1]!.text.trim())));
+
+const BASH_GROUP =
+  /[()]|(?<=(?:^|[;&|\n(){]|\b(?:do|then|else))[ \t]*)(?:(?:for|select|while|until|if|case|done|fi|esac)(?![\w-])|\{(?=\s)|\})/g;
+const POWERSHELL_GROUP = /[(){}]/g;
+const CLOSES: Record<string, string[]> = {
+  ")": ["("],
+  "}": ["{"],
+  done: ["for", "select", "while", "until"],
+  fi: ["if"],
+  esac: ["case"],
+};
+
+const cutGroup = (text: string, isPowerShell: boolean) => {
+  const open: { word: string; from: number }[] = [];
+  for (const m of text.matchAll(isPowerShell ? POWERSHELL_GROUP : BASH_GROUP)) {
+    const openers = CLOSES[m[0]];
+    if (!openers) {
+      open.push({ word: m[0], from: m.index + m[0].length });
+      continue;
+    }
+    if (!openers.includes(open.at(-1)?.word ?? "")) continue;
+    const { from } = open.pop()!;
+    const after = split(text.slice(m.index + m[0].length), LISTS)[0]!.text;
+    if (!cuts(split(after, PIPES))) continue;
+    const inside = split(text.slice(from, m.index), LISTS, from)
+      .flatMap((list) => split(list.text, PIPES, list.at))
+      .find((stage) => guided(stage.text));
+    if (inside) return { ...inside, tail: `${m[0]}${after}`.trim() };
+  }
+  return undefined;
+};
+
+const quote = (s: string) => {
+  const line = s.trim().replace(/\s+/g, " ");
+  return `\`${line.length > 120 ? `${line.slice(0, 117)}...` : line}\``;
+};
+
+const refuse = (stage: string) => REASON.replace("fixed.", `fixed. Refused stage: ${stage}.`);
 
 export function verdict(cmd: string, toolName?: string): string | undefined {
   const isPowerShell = isPowerShellTool(toolName);
-  const text = blank(cmd, isPowerShell);
+  const text = blankKeepingOffsets(cmd, isPowerShell);
+  const typed = (span: Span) => quote(cmd.slice(span.at, span.at + span.text.length));
   const substRe = isPowerShell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
   for (const m of text.matchAll(substRe)) {
-    const inner = m[1] ?? m[2] ?? "";
-    if (guided(inner.trim())) return REASON;
+    if (guided(m[1] ?? m[2] ?? "")) return refuse(typed({ at: m.index, text: m[0] }));
   }
   const splitText = isPowerShell ? text : maskBashParamExpansions(text);
-  for (const list of splitText.split(/\|\||&&|;|\r?\n/)) {
-    const stages = list.split(/\|&?/).map((s) => s.trim());
-    const at = stages.findIndex((s) => guided(s.replace(ASSIGN, "")));
+  for (const list of split(splitText, LISTS)) {
+    const stages = split(list.text, PIPES, list.at);
+    const at = stages.findIndex((s) => guided(s.text));
     if (at < 0) continue;
-    const stage = stages[at]!,
-      rest = stages.slice(at + 1);
-    if (ASSIGN.test(stage) || TO_FILE.test(stage)) return REASON;
-    if (rest.length && !(rest.length === 1 && TEE.test(rest[0]!))) return REASON;
+    const stage = stages[at]!;
+    if (ASSIGN.test(stage.text.trim()) || cuts(stages.slice(at))) {
+      return refuse(typed({ at: stage.at, text: splitText.slice(stage.at, list.at + list.text.length) }));
+    }
   }
+  const group = cutGroup(splitText, isPowerShell);
+  if (group) return refuse(`${typed(group)}, whose output goes through \`${group.tail}\``);
   return undefined;
 }
 
