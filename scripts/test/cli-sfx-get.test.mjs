@@ -188,3 +188,22 @@ test("sfx:get caches raw mp3 across re-trims, enforces CC0, handles quiet fallba
   assert.equal((await runCliAsync([], { cwd: healDir, env: { FREESOUND_BASE: baseUrl } })).status, 0);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(healDir, "sound/sfx/SOURCES.json"), "utf8")).tap.id, 505);
 });
+
+test("sfx:get find takes several comma-separated searches and -n caps each one's hits", async (t) => {
+  const base = await startMockFreesound(t, (req, res) => {
+    const q = new URL(req.url, "http://x").searchParams.get("q");
+    const hits = [1, 2, 3].map((i) => `<div class="bw-player" data-sound-id="${i}" data-title="${q} ${i}" data-duration="1" data-num-downloads="9"></div>`);
+    res.writeHead(200, { "Content-Type": "text/html" }).end(hits.join(""));
+  });
+  const run = (args) => runCliAsync(["find", ...args], { env: { FREESOUND_BASE: base } });
+
+  const res = await run(["cat meow,", "door slam", "-n", "2"]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(res.stdout.match(/^\d \| [a-z ]+ \d/gm), [
+    "1 | cat meow 1",
+    "2 | cat meow 2",
+    "1 | door slam 1",
+    "2 | door slam 2",
+  ]);
+  assert.equal((await run(["cat", "-n", "0"])).status, 2);
+});

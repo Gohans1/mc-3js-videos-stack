@@ -3,7 +3,8 @@ Minecraft worktree's get_sfx.py. Each sound is a Freesound id picked from `find`
 pinned in SFX, or in the film's own sound/sfx_list.json when it has one ({name: {id, keep, for, bed, music}}, which then
 replaces SFX); title, author and link are kept in sound/sfx/SOURCES.json.
   bun run sfx:get                        fetch every missing sound in SFX (or sound/sfx_list.json)
-  bun run sfx:get find "cat meow" [max seconds]   search Freesound: id | title | seconds | downloads, to pin one
+  bun run sfx:get find "cat meow" [max seconds] [-n <count>]   search Freesound: id | title | seconds | downloads, to pin one;
+                                         "cat meow, door slam" runs both searches, -n keeps the top <count> of each
   bun run sfx:get sweeteners             fetch the cut sweeteners every film shares (SWEETENERS)
 To pin one: add "name": {"id": <id from find>, "for": "what it is for"} to sound/sfx_list.json, then bun run sfx:get.
 A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
@@ -464,6 +465,7 @@ def main(argv=None):
         print(__doc__)
         return 0
     out_flag = None
+    count = None
     args = []
     idx = 0
     while idx < len(raw_args):
@@ -488,8 +490,15 @@ def main(argv=None):
                 return 2
             idx += 1
             continue
+        if tok == "-n":
+            if idx + 1 >= len(raw_args) or not re.fullmatch(r"[1-9]\d*", raw_args[idx + 1]):
+                print('-n needs a count of 1 or more: bun run sfx:get find "words" -n 5', file=sys.stderr)
+                return 2
+            count = int(raw_args[idx + 1])
+            idx += 2
+            continue
         if re.match(r"^--?[a-zA-Z]", tok):
-            print(f'unknown option {tok}: bun run sfx:get [find <words...> [max seconds] | sweeteners] [--out <dir>] (--help for more)', file=sys.stderr)
+            print(f'unknown option {tok}: bun run sfx:get [find <words...> [max seconds] [-n <count>] | sweeteners] [--out <dir>] (--help for more)', file=sys.stderr)
             return 2
         args.append(tok)
         idx += 1
@@ -510,19 +519,29 @@ def main(argv=None):
             query = " ".join(tokens[:-1])
         else:
             query = " ".join(tokens)
-        if not query.strip():
+        queries = [q.strip() for q in query.split(",") if q.strip()]
+        if not queries:
             print('find what? words to search: bun run sfx:get find cat meow (the vault first: bun run find cat meow)', file=sys.stderr)
             return 2
-        hits = find(query, 0, hi)
-        if not hits:
-            print(f'no CC0 sound on Freesound for "{query}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
-            return 0
-        for r in hits:
-            print(*r, sep=" | ")
-        print(f'next: add "{hits[0][0]}" to sound/sfx_list.json ("name": {{"id": {hits[0][0]}, "for": "what it is for"}}), then bun run sfx:get')
+        first = None
+        for q in queries:
+            if len(queries) > 1:
+                print(f"# {q}", flush=True)
+            hits = find(q, 0, hi)[:count]
+            if not hits:
+                print(f'no CC0 sound on Freesound for "{q}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
+                continue
+            first = first or hits[0][0]
+            for r in hits:
+                print(*r, sep=" | ")
+        if first:
+            print(f'next: add "{first}" to sound/sfx_list.json ("name": {{"id": {first}, "for": "what it is for"}}), then bun run sfx:get')
         return 0
+    if count is not None:
+        print("-n only goes with find", file=sys.stderr)
+        return 2
     if args not in ([], ["sweeteners"]):
-        print(f'usage: bun run sfx:get [find <words...> [max seconds] | sweeteners] [--out <dir>] (--help for more); got {" ".join(args)}', file=sys.stderr)
+        print(f'usage: bun run sfx:get [find <words...> [max seconds] [-n <count>] | sweeteners] [--out <dir>] (--help for more); got {" ".join(args)}', file=sys.stderr)
         return 2
 
     film_dir = Path.cwd()

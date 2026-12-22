@@ -3199,6 +3199,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     cwdModes: ["film"],
     flags: [
       {
+        key: "-n",
+        flag: "-n",
+        label: "Hits per search",
+        type: "number",
+        hint: 'With find: keep the top <count> of each search ("cat meow, door slam" runs two)',
+      },
+      {
         key: "--out",
         flag: "--out",
         label: "Output Folder",
