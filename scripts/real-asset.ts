@@ -254,10 +254,10 @@ shelf [words]       What is on the shelf, offline: id, name, type, categories, r
                     light). Mixamo clips print their facts: length (or a held pose), in place or which way it
                     travels at what pace, loops or once, start and end posture (stand, low, lying), rise or drop and net turn;
                     the words match those too (shelf forward loop stand --type motion, shelf hard sun --type hdri).
-facts               Measure every vault Mixamo clip not measured yet into motion/mixamo/_tools/facts.json,
-                    every shelf HDRI's sun into the shelf catalog, and backfill missing Fab texture tile sizes and
-                    decal/material categories offline (get and stock measure new ones themselves); saves as it goes, so
-                    an interrupted run resumes.
+facts               Measure every vault Mixamo clip not measured yet (or measured without its rise) into
+                    motion/mixamo/_tools/facts.json, every shelf HDRI's sun into the shelf catalog, and backfill
+                    missing Fab texture tile sizes and decal/material categories offline (get and stock measure new
+                    ones themselves); saves as it goes, so an interrupted run resumes.
 sun <file.hdr|id>   An HDRI's sun (a file, or a shelf id such as polyhaven:<id>) as lights.json key azimuth, elevation, intensity and colour (get prints it for an
                     HDRI), or that it is soft sky light. loadSky(..., { sun: "key" }) takes the same sun out of the
                     sky light, so the key light is not a second sun that greys the shadows. A sky turned with
@@ -3001,7 +3001,9 @@ try {
   } else if (command === "facts") {
     if (rest.length) usageFail(`facts takes no words, got ${rest.join(" ")}`);
     const facts = readFacts();
-    const todo = Object.keys(readLedger(MIXAMO_DIR)).filter((f) => values.again || !facts[f]);
+    const todo = Object.keys(readLedger(MIXAMO_DIR)).filter(
+      (f) => values.again || facts[f]?.rise === undefined,
+    );
     const failed: string[] = [];
     let clipsMeasured = 0;
     todo.forEach((file, i) => {

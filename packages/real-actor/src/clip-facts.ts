@@ -198,7 +198,7 @@ function describe(seconds: number, { from: start, to: end, facing, limbs, uprigh
     from,
     to,
     turn: from === "lying" || to === "lying" ? 0 : Math.round(turn),
-    ...(Math.abs(rise) >= 0.1 && { rise: +rise.toFixed(2) }),
+    rise: Math.abs(rise) >= 0.1 ? +rise.toFixed(2) : 0,
   };
 }
 

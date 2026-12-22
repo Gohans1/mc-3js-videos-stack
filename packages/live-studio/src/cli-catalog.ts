@@ -7828,7 +7828,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "facts",
         label: "facts",
         summary:
-          "Measure the vault's Mixamo clips (length, direction, pace, loop, posture, turn) and the shelf HDRIs' sun not measured yet, and backfill Fab texture tile sizes and decal/material categories; resumable",
+          "Measure the vault's Mixamo clips (length, direction, pace, loop, posture, rise, turn) and the shelf HDRIs' sun not measured yet, and backfill Fab texture tile sizes and decal/material categories; resumable",
         inheritFlags: true,
         flags: [
           {
