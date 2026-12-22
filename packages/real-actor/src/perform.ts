@@ -613,6 +613,8 @@ const FOOTFALL_LIFT = 0.06;
 const FOOTFALL_DOWN = 0.03;
 const SWITCH_DT = 1 / 60;
 
+const rests = new WeakMap<THREE.Object3D, Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>>();
+
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
@@ -659,6 +661,12 @@ export function perform(
     }
   }
 
+  const rest = rests.get(person) ?? new Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>();
+  rests.set(person, rest);
+  for (const [node, [position, quaternion]] of rest) {
+    node.position.copy(position);
+    node.quaternion.copy(quaternion);
+  }
   person.updateMatrixWorld(true);
   const hips = person.getObjectByName(HIPS);
   if (!hips?.parent) throw new Error(`perform needs a person with a ${HIPS} bone`);
@@ -791,6 +799,8 @@ export function perform(
       extraClips.set(name, new THREE.AnimationClip(clip.name, clip.duration, extraTracks));
   }
   const restPose = capturePose(animatedBones);
+  for (const node of animatedBones)
+    if (!rest.has(node)) rest.set(node, [node.position.clone(), node.quaternion.clone()]);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
   let disposed = false;
@@ -1062,7 +1072,7 @@ export function perform(
 
     const clampedT = Math.max(t, leg.cue.t);
     const nowTime = clipTime(leg, clampedT, u);
-    person.rotation.y = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, nowTime));
+    person.rotation.set(0, facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, nowTime)), 0);
     if (!leg.cue.hide && facts[leg.cue.act]!.carried)
       carriedTo(leg, nowTime, person.rotation.y, here);
     else here.lerpVectors(leg.from, leg.to, u);
