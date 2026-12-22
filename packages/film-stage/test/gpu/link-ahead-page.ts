@@ -37,7 +37,7 @@ function lit(name: string, material: THREE.Material, x: number): THREE.Mesh {
 }
 
 Object.assign(globalThis, {
-  renderThenAddLight() {
+  renderThroughChanges() {
     const canvas = document.createElement("canvas");
     const renderer = createFilmRenderer(canvas, 64, 64, { pixelRatio: 1 });
     const scene = new THREE.Scene();
@@ -52,6 +52,11 @@ Object.assign(globalThis, {
     lamp.position.set(0, 1, 2);
     lamp.visible = false;
     scene.add(lamp);
+    const later = lit("link-ahead-later", new THREE.MeshStandardMaterial({ flatShading: true }), 0);
+    later.visible = false;
+    const elsewhere = lit("link-ahead-elsewhere", new THREE.MeshPhongMaterial(), 0);
+    elsewhere.layers.set(1);
+    scene.add(later, elsewhere);
     const post = createPostPipeline(renderer, scene, camera, { draft: true });
     const frame = () => {
       events.length = 0;
@@ -62,8 +67,11 @@ Object.assign(globalThis, {
     const same = frame();
     lamp.visible = true;
     const relit = frame();
+    later.visible = true;
+    const shown = frame();
+    const settled = frame();
     post.dispose();
     renderer.dispose();
-    return { first, same, relit };
+    return { first, same, relit, shown, settled };
   },
 });

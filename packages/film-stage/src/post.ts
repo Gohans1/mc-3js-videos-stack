@@ -1534,13 +1534,24 @@ export interface PostPipeline {
   dispose: () => void;
 }
 
-function programKey(scene: THREE.Scene): string {
+class CompileList extends THREE.Object3D {
+  objects: THREE.Mesh[] = [];
+  override traverse(callback: (object: THREE.Object3D) => unknown): void {
+    this.objects.forEach(callback);
+  }
+}
+
+function drawnBy(scene: THREE.Scene, camera: THREE.Camera): { key: string; meshes: THREE.Mesh[] } {
   const lights: string[] = [];
+  const meshes: THREE.Mesh[] = [];
   scene.traverseVisible((object) => {
+    if (!object.layers.test(camera.layers)) return;
     const light = object as THREE.SpotLight;
+    const mesh = object as THREE.Mesh;
     if (light.isLight) lights.push(`${light.type} ${light.castShadow} ${Boolean(light.map)}`);
+    else if (mesh.material && [mesh.material].flat().some((m) => m.visible)) meshes.push(mesh);
   });
-  return `${lights.sort().join()} ${scene.fog?.constructor.name}`;
+  return { key: `${lights.sort().join()} ${scene.fog?.constructor.name}`, meshes };
 }
 
 export function createPostPipeline(
@@ -2355,14 +2366,19 @@ export function createPostPipeline(
     };
   };
 
-  const linked = new Set<string>();
+  const linked = new Map<string, WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>>();
+  const compileList = new CompileList();
   const linkAllBeforeFirstWait = (cam: THREE.Camera) => {
-    const key = programKey(scene);
-    if (linked.has(key) || !renderer.compile) return;
-    linked.add(key);
+    if (!renderer.compile) return;
+    const { key, meshes } = drawnBy(scene, cam);
+    const known = linked.get(key) ?? new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    linked.set(key, known);
+    compileList.objects = meshes.filter((mesh) => known.get(mesh) !== mesh.material);
+    if (!compileList.objects.length) return;
+    for (const mesh of compileList.objects) known.set(mesh, mesh.material);
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(composer.inputBuffer);
-    renderer.compile(scene, cam);
+    renderer.compile(compileList, cam, scene);
     renderer.setRenderTarget(target);
   };
 

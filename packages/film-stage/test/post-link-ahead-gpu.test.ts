@@ -9,11 +9,13 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => page?.close());
 
-test("the pipeline links every material's program before it waits for one, again after a light appears", async () => {
-  const r = await page.run<{ first: string[]; same: string[]; relit: string[] }>("renderThenAddLight()");
+test("the pipeline links what a frame draws before it waits for one, and only that", async () => {
+  const r = await page.run<Record<"first" | "same" | "relit" | "shown" | "settled", string[]>>("renderThroughChanges()");
   const linkedTogether = ["link link-ahead-a", "link link-ahead-b", "wait link-ahead-a", "wait link-ahead-b"];
 
   expect(r.first).toEqual(linkedTogether);
   expect(r.same).toEqual([]);
   expect(r.relit).toEqual(linkedTogether);
+  expect(r.shown).toEqual(["link link-ahead-later", "wait link-ahead-later"]);
+  expect(r.settled).toEqual([]);
 }, 60_000);
