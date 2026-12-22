@@ -152,6 +152,18 @@ To align audio that is not a take of `edit.json` (audition WAVs, a file the crea
 
 For assembled narration, `bun run film text fromVoice` writes `"default"` subtitle preset caption items (punctuation stripped) with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; `highlight=false` omits it) on the text layer's clock, after Phrase Bricks, Speed, Freeze and Cuts. It replaces that track (`track=1` keeps titles on track 0); `maxWords` (4), `maxCharsPerLine`, `gapThreshold`, `minDur`, `maxDur` and `gapFrames` set the rows. `bun run voice:cues --text` prints the same rows without writing. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
 
+## Removing a phrase or its pauses
+
+Use the film engine, not a hand splice of `audio.json`:
+
+```bash
+bun run film voice search query="by a car" kind=phrase   # its word indices (voice inspect lists every word)
+bun run film voice cut fromWord=10 toWord=12 --dry-run   # the phrase and its picture go: a timing.json cut that text, sfx and voice follow
+bun run film voice removePauses minPause=0.45 --dry-run  # the same for every long pause
+```
+
+`voice lift` does not silence narration: it only deletes the keys, captions and sound rows that start inside the span. None of these moves seconds written as constants in `src/*.ts`, so after a cut run `bun run voice:cues` and `bun run check`.
+
 ## Reading pace
 
 | `voice:cues` shows        | Meaning                                                                                                                  |

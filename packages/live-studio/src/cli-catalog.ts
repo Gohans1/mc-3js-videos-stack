@@ -582,7 +582,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "film",
     category: "daily",
     summary:
-      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts.",
+      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts. Narration: voice cut/removePauses drop a phrase or pauses with its picture; captions: text fromVoice.",
     runner: "bun-file",
     target: "packages/live-studio/film.mjs",
     cwdModes: ["root", "film"],
