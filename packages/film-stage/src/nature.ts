@@ -5033,6 +5033,7 @@ export interface AcaciaSpeciesOptions {
 }
 
 export interface GardenTreeSpeciesOptions {
+  leafGain?: number;
   height?: number;
   reach?: number;
   trunk?: number;
@@ -5651,7 +5652,7 @@ export function growGardenTreeSpecies(opts: GardenTreeSpeciesOptions = {}): Spec
       sharedUniforms: opts.sharedUniforms,
       leaf: {
         tint: "#93a083",
-        gain: 0.72,
+        gain: opts.leafGain ?? 0.72,
         through: "#8c9a72",
         throughGain: 1,
         roughness: 0.5,
