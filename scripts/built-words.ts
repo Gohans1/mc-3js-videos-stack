@@ -1,11 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
-import { voiceMapOf } from "../packages/live-studio/src/film.mjs";
-import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
+import {
+  assertInsideDir,
+  buildVoiceMap,
+  type VoicePlacement,
+  voiceFileOf,
+  voiceMapOf,
+  writeAtomicSync,
+} from "../packages/live-studio/src/voice-map.mjs";
 import { buildVoiceCues } from "./voice/cues.ts";
 
 export const BUILT_WORDS = "src/built.words.json";
@@ -24,27 +30,42 @@ const timingOf = (film: string) => {
   return ((file && optional(join(film, file))) || {}) as Timing;
 };
 
+type VoiceMap = ReturnType<typeof buildVoiceMap> & { placements?: unknown[] };
+
+const laidLines = (film: string) =>
+  (optional(join(film, "src/edit.json")) as { voice?: { lines?: unknown[] } } | undefined)?.voice
+    ?.lines;
+const timed = (film: string) =>
+  Boolean(timingOf(film).speeds?.length) ||
+  ["draft_video.mp4", "final.mp4"].some((f) => existsSync(join(film, "renders", f)));
+
 export const pictureFollows = (film: string): "cues" | "built" | "voice" => {
   if (existsSync(join(film, "src/beats.json"))) return "cues";
   if (existsSync(join(film, BUILT_WORDS))) return "built";
-  const edit = optional(join(film, "src/edit.json")) as { voice?: { lines?: unknown[] } } | undefined;
-  const timed =
-    Boolean(timingOf(film).speeds?.length) ||
-    ["draft_video.mp4", "final.mp4"].some((f) => existsSync(join(film, "renders", f)));
-  return edit?.voice?.lines?.length && timed ? "built" : "voice";
+  return laidLines(film)?.length && timed(film) ? "built" : "voice";
 };
 
-export const voiceMapWords = (film: string): TimedWord[] =>
-  (optional(voiceMapOf(film)) as { lines?: { words?: TimedWord[] }[] } | undefined)?.lines?.flatMap(
-    (line) => line.words ?? [],
-  ) ?? [];
+const mapAt = (file: string) => {
+  try {
+    return optional(file) as VoiceMap | undefined;
+  } catch {
+    return undefined;
+  }
+};
+const wordsOf = (map: VoiceMap | undefined): TimedWord[] =>
+  map?.lines?.flatMap((line) => line.words ?? []) ?? [];
+
+export const voiceMapWords = (film: string) => wordsOf(mapAt(voiceMapOf(film)));
 
 export const sameTake = (a: readonly TimedWord[], b: readonly TimedWord[]) =>
   a.length === b.length && a.every((w, i) => Math.abs(w.s - b[i]!.s) < 0.05);
 
-export const sceneWords = (film: string): { scene: TimedWord[]; heard: TimedWord[] } => {
-  const cues = buildVoiceCues(film);
-  if (cues.stale)
+export const sceneWords = (
+  film: string,
+  mapLines?: VoiceMap["lines"],
+): { scene: TimedWord[]; heard: TimedWord[] } => {
+  const cues = buildVoiceCues(film, undefined, mapLines);
+  if (!mapLines && cues.stale)
     throw new Error(
       `the takes in voice/takes changed after the film's voice was assembled and ${voiceMapOf(film)} is gone`,
     );
@@ -65,3 +86,62 @@ export const keepBuiltWords = (film: string, words: readonly TimedWord[]) =>
     join(film, BUILT_WORDS),
     `{ "words": [\n${words.map(({ w, s, e }) => JSON.stringify({ w, s, e })).join(",\n")}\n] }\n`,
   );
+
+const describesTheSound = (
+  film: string,
+  out: string,
+  previous: VoiceMap | undefined,
+  planned: VoiceMap,
+) => {
+  const sound = voiceFileOf(film);
+  if (!existsSync(sound)) return true;
+  if (wordsOf(previous).length && statSync(out).mtimeMs + 50 >= statSync(sound).mtimeMs)
+    return false;
+  const laid = laidLines(film);
+  return (
+    !laid?.length ||
+    !timed(film) ||
+    JSON.stringify(planned.lines.map((line) => [line.s, line.e])) === JSON.stringify(laid)
+  );
+};
+
+export const writeVoiceMap = (
+  film: string,
+  outFile: string,
+  placements?: readonly VoicePlacement[],
+) => {
+  const out = assertInsideDir(film, outFile, "Voice map output");
+  const previous = mapAt(out);
+  const map: VoiceMap = buildVoiceMap(film, placements);
+  if (!placements && !describesTheSound(film, out, previous, map))
+    return { ...(previous ?? map), words: wordsOf(previous).length, unkept: undefined };
+  if (placements)
+    map.placements = placements.map(({ id, start, spokenEnd, naturalEnd }) => ({
+      id,
+      start,
+      spokenEnd,
+      naturalEnd,
+    }));
+  else if (Array.isArray(previous?.placements)) map.placements = previous.placements;
+
+  const before = wordsOf(previous);
+  let unkept: string | undefined;
+  if (
+    before.length &&
+    !sameTake(before, wordsOf(map)) &&
+    !existsSync(join(film, BUILT_WORDS)) &&
+    pictureFollows(film) !== "cues" &&
+    timed(film)
+  )
+    try {
+      keepBuiltWords(film, sceneWords(film, previous!.lines).scene);
+    } catch (error) {
+      unkept = (error as Error).message;
+      writeAtomicSync(
+        join(film, BUILT_WORDS),
+        `${JSON.stringify({ words: [], lost: unkept, voice: before })}\n`,
+      );
+    }
+  writeAtomicSync(out, JSON.stringify(map));
+  return { ...map, words: wordsOf(map).length, unkept };
+};

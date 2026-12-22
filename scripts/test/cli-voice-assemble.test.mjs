@@ -17,7 +17,7 @@ import { join, resolve } from "node:path";
 
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
 import { compileTiming } from "../../packages/live-studio/src/timing.mjs";
-import { writeVoiceMap } from "../../packages/live-studio/src/voice-map.mjs";
+import { writeVoiceMap } from "../built-words.ts";
 
 const REPO = resolve(import.meta.dir, "../..");
 const ASSEMBLE = join(REPO, "scripts/voice/assemble.ts");

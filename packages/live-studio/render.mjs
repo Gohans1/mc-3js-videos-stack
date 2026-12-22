@@ -92,7 +92,8 @@ import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
 import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
-import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
+import { writeVoiceMap } from "../../scripts/built-words.ts";
+import { writeAtomicSync } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
 import { workspacePackageSources } from "./src/workspace.mjs";
 

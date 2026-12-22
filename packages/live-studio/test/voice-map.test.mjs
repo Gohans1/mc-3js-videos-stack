@@ -25,8 +25,8 @@ import {
   unalignedTakes,
   voiceFileOf,
   wordsCommand,
-  writeVoiceMap,
 } from "../src/voice-map.mjs";
+import { writeVoiceMap } from "../../../scripts/built-words.ts";
 
 const json = (file, value) => writeFileSync(file, JSON.stringify(value));
 const wordsJson = (words, extra = {}) => JSON.stringify({ ...extra, words });

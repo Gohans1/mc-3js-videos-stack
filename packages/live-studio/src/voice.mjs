@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { pictureFollows, writeVoiceMap } from "../../../scripts/built-words.ts";
 import { parseFileJson } from "./file-json.ts";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { wavInfo } from "./sound.mjs";
@@ -25,7 +26,6 @@ import {
   TAKE_ID,
   voiceFileOf,
   voiceFilterGraph,
-  writeVoiceMap,
 } from "./voice-map.mjs";
 
 const AUDIO_FILE = /^[A-Za-z0-9_-]{1,120}\.(mp3|wav)$/;
@@ -481,7 +481,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
         edit.voice.lines = nextLines;
         dirty = true;
       }
-      if (typeof edit.end === "number" && wavEnd > edit.end) {
+      if (typeof edit.end === "number" && wavEnd > edit.end && pictureFollows(ROOT) !== "built") {
         edit.end = wavEnd;
         dirty = true;
       }

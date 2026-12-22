@@ -1,6 +1,6 @@
 export const STUDIO: string;
 export function threeFromOf(project: string): string;
-export function voiceMapOf(project: string): string;
+export { voiceMapOf } from "./voice-map.mjs";
 export function heardLength(
   project: string,
   conf: { timingTimeline?: string },

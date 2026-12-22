@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
-import { voiceMapOf } from "../../packages/live-studio/src/film.mjs";
 import {
   MOUTH_MAP,
   speakingTakes,
@@ -20,15 +19,14 @@ import {
   voiceFileOf,
   voiceFilterGraph,
   type VoicePlacement,
-  writeVoiceMap,
+  voiceMapOf,
 } from "../../packages/live-studio/src/voice-map.mjs";
 import {
   BUILT_WORDS,
-  keepBuiltWords,
   pictureFollows,
   sameTake,
-  sceneWords,
   voiceMapWords,
+  writeVoiceMap,
 } from "../built-words.ts";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -459,13 +457,6 @@ export const runAssemble = async (
     voiceMapWords(root),
     placed.flatMap((p) => p.words),
   );
-  let unkept: string | undefined;
-  if (follows === "built" && changed && !existsSync(join(root, BUILT_WORDS)))
-    try {
-      keepBuiltWords(root, sceneWords(root).scene);
-    } catch (error) {
-      unkept = (error as Error).message;
-    }
   const priorMap = (() => {
     try {
       return parseFileJson(readFileSync(voiceMapPath, "utf8"));
@@ -581,7 +572,12 @@ export const runAssemble = async (
     lines,
   };
   await writeAtomicText(editPath, JSON.stringify(edit, null, 1) + "\n");
-  writeVoiceMap(root, voiceMapPath, placed);
+  const { unkept: unplaced } = writeVoiceMap(root, voiceMapPath, placed);
+  const unkept =
+    unplaced ??
+    (follows === "built" && changed && !existsSync(join(root, BUILT_WORDS))
+      ? "renders/live/voice_map.json, which held them, was missing"
+      : undefined);
   const onScreen = speakingTakes(root);
   if (onScreen.length || existsSync(mouthMapPath)) writeMouthMap(root);
   const unshaped = onScreen.filter((k) => !k.fresh).map((k) => k.id);

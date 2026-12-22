@@ -622,8 +622,15 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
 }
 
 const builtTo = (film: string, heard: TimedWord[]): { words: TimedWord[]; from: string } => {
-  if (existsSync(join(film, BUILT_WORDS)))
-    return { words: readWords(join(film, BUILT_WORDS)), from: BUILT_WORDS };
+  const kept = join(film, BUILT_WORDS);
+  if (existsSync(kept)) {
+    const { lost } = parseFileJson(readFileSync(kept, "utf8")) as { lost?: string };
+    if (lost)
+      throw new BeatsError(
+        `the words the picture was timed to could not be put in scene seconds (${lost}): they are under "voice" in ${BUILT_WORDS}, in voice seconds; write them in scene seconds under "words" and remove "lost"`,
+      );
+    return { words: readWords(kept), from: BUILT_WORDS };
+  }
   const byHand = `write the words the scene code was timed to, in scene seconds, to ${BUILT_WORDS} ({"words": [{"w", "s", "e"}]}; a take the picture was built on before any retime has them in its words.json)`;
   let film_: ReturnType<typeof sceneWords>;
   try {

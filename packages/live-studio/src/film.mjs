@@ -52,8 +52,9 @@ import { createNotes, watchNotesFile } from "./notes.mjs";
 import { OPENFILM_FILE, openOpenFilm } from "./openfilm.mjs";
 import { openSound } from "./sound.mjs";
 import { openTimelineFile } from "./timeline_file.mjs";
+import { writeVoiceMap } from "../../../scripts/built-words.ts";
 import { layerDuration, setTiming, timingClock } from "./timing-state.mjs";
-import { voiceFileOf, writeVoiceMap } from "./voice-map.mjs";
+import { voiceFileOf, voiceMapOf } from "./voice-map.mjs";
 import { openVoice } from "./voice.mjs";
 import { warp } from "./warp.mjs";
 
@@ -62,8 +63,7 @@ const REPO_ROOT = resolve(STUDIO, "../..");
 // One copy of three: the film's and the studio's would each otherwise bring their own, and objects from one fail instanceof in the other
 export const threeFromOf = (project) =>
   existsSync(join(project, "node_modules/three")) ? project : STUDIO;
-export const voiceMapOf = (project) =>
-  join(project, "renders/live/voice_map.json");
+export { voiceMapOf };
 export const resolveFilmPython = (
   projectDir,
   {
