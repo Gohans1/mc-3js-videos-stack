@@ -220,6 +220,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
     ["stills", ["--inspect", "0,1,2,0,0,0,50,0.1,99"], /--inspect takes 7 or 8 numbers/],
     ["stills", ["--check", "probe:a,,2"], /probe filter cannot be empty/],
     ["stills", ["--no-bake", "--check", "text; lighting:0,1"], /--no-bake .*--check lighting/],
+    ["stills", ["--no-bake", "--check", "text"], /--no-bake .*--check text/],
   ]) {
     refused(what, flags, pat, Boolean(noBuild));
   }
