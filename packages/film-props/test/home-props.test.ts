@@ -189,6 +189,14 @@ describe("film-props/home new additions", () => {
     fall.dispose();
   });
 
+  test("createHingedDoor reports the size of the hole its frame needs, clamps included", () => {
+    const door = createHingedDoor({ width: 0.4, height: 2.3 });
+    const frame = boundsOf(door.frame);
+    expect(door.outer.width).toBeCloseTo(frame.max.x - frame.min.x, 5);
+    expect(door.outer.height).toBeCloseTo(frame.max.y, 5);
+    door.dispose();
+  });
+
   test("createPottedPlant, createFireExtinguisher, createWallCalendar, and createStudyDesk build cleanly", () => {
     for (const style of ["ficus", "monstera", "compact"] as const) {
       const plant = createPottedPlant({ height: 0.7, style, seed: 4 });
