@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { bakeCamera } from "../src/camera-bake";
-import { ShotsTimeline } from "../src/contract";
+import { bakeCamera, stops } from "../src/camera-bake";
+import { CamTimeline, ShotsTimeline } from "../src/contract";
 import { openTimelineFile } from "../src/timeline_file.mjs";
-import { CAM, editInStudio, film, move, moveKey, read, readShots, SHOTS, templated } from "./helpers/bake-film";
+import { A, B, CAM, editInStudio, film, LOOK, move, moveKey, read, readShots, SHOTS, templated } from "./helpers/bake-film";
 
 test("shots are written with ids from their names, keeping what was added to them", () => {
   const dir = film();
@@ -158,6 +158,54 @@ test("hand-written rows in both files are named in one refusal", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a person's edit in the way names the delete that works, and the bake runs after it", () => {
+  const dir = templated();
+  try {
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 20;\n");
+    const tracks = {
+      cam: stops([
+        [0, A, LOOK, 40],
+        [8, B, LOOK, 30],
+      ]),
+    };
+    const id = read(dir)[0].id;
+    editInStudio(dir, moveKey(id, [1, 1, 1]));
+
+    expect(() => bakeCamera(tracks, { film: dir })).toThrow(
+      new RegExp(`1 key\\(s\\)[^]*person's edits[^]*film cam delete --id <id>`),
+    );
+    const cli = join(import.meta.dirname, "../film.mjs");
+    const gone = Bun.spawnSync([process.execPath, cli, "cam", "delete", "--id", id], { cwd: dir });
+    expect(gone.exitCode).toBe(0);
+    bakeCamera(tracks, { film: dir });
+
+    expect(read(dir).map((row) => row.id.split("-")[0])).toEqual(Array(241).fill("cam"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("when every key is in the way the refusal says how to get past the last one", () => {
+  const dir = film();
+  try {
+    writeFileSync(join(dir, CAM), JSON.stringify([{ id: "only", t: 0.5, p: A, l: LOOK, fov: 50 }]));
+    openTimelineFile(dir, CAM, CamTimeline).read();
+    editInStudio(dir, moveKey("only", [1, 1, 1]));
+
+    expect(() => bakeCamera({ cam: move() }, { film: dir })).toThrow("film cam move --id <id> --to 4");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 20;\n");
+    const cli = join(import.meta.dirname, "../film.mjs");
+    const moved = Bun.spawnSync([process.execPath, cli, "cam", "move", "--id", "only", "--to", "4"], { cwd: dir });
+    expect(moved.exitCode).toBe(0);
+    bakeCamera({ cam: move() }, { film: dir });
+    expect(read(dir).at(-1)).toMatchObject({ id: "only", t: 4 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
 
 test("a Studio shot at a script shot's second is dropped and named, not stacked on it", () => {
   const dir = film();

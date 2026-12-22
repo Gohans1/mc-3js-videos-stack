@@ -6,13 +6,13 @@ export const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
 export type Row = { id: string; t: number; bake?: unknown } & Record<string, unknown>;
 
-const canonical = (value: unknown) =>
+export const canonical = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
       : v,
   );
-export const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const unmarked = (row: Row): Row => {
   const copy = { ...row };
   delete copy.bake;

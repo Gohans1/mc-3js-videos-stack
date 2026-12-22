@@ -5,7 +5,7 @@ import { curve, type Key } from "film-kit/curve";
 import { CatmullRomCurve3, Vector3 } from "three";
 import type * as z from "zod";
 
-import { merge, named, round, same, type Kind, type Row } from "./camera-bake-merge.ts";
+import { canonical, merge, named, round, type Kind, type Row } from "./camera-bake-merge.ts";
 import { cameraMotionReport } from "./camera-motion.mjs";
 import { CamTimeline, problems, ShotsTimeline } from "./contract.ts";
 import { parseFileJson } from "./file-json.ts";
@@ -183,15 +183,17 @@ const rowsOf = (name: string, track: Track, fps: number) => {
 
 const TEMPLATES = join(import.meta.dirname, "../../../templates");
 
-const isTemplate = (rows: unknown, template: string | undefined, rel: string) => {
+const templateRows = (template: string | undefined, rel: string) => {
   const file = template && join(TEMPLATES, template, rel);
-  return Boolean(file && existsSync(file) && same(rows, parseFileJson(readFileSync(file, "utf8"))));
+  const rows = file && existsSync(file) ? (parseFileJson(readFileSync(file, "utf8")) as Row[]) : [];
+  return new Set(rows.map(canonical));
 };
 
 type Side = Kind & {
   rel: string;
   schema: typeof CamTimeline | typeof ShotsTimeline;
   baked: Row[];
+  past: number;
 };
 
 const planTimeline = (film: string, template: string | undefined, side: Side) => {
@@ -199,22 +201,28 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
   const file = join(film, rel);
   const timeline = openTimelineFile(film, rel, schema);
   const current = timeline.read();
-  const studio = new Set(
-    timeline
-      .collaboration()
-      .protected.flatMap((path) => /^\/@([^/]+)$/.exec(path)?.[1] ?? []),
-  );
-  const untouched = current !== null && isTemplate(current.data, template, rel);
-  const found = untouched ? [] : ((current?.data ?? []) as Row[]);
+  const guarded = timeline.collaboration().protected;
+  const rowIds = (path: RegExp) => new Set(guarded.flatMap((at) => path.exec(at)?.[1] ?? []));
+  const studio = rowIds(/^\/@([^/]+)$/),
+    theirs = rowIds(/^\/@([^/]+)/);
+  const stock = templateRows(template, rel);
+  const all = (current?.data ?? []) as Row[];
+  const found = all.filter((row) => theirs.has(row.id) || !stock.has(canonical(row)));
   const { rows, stray, dropped, note, stiff } = merge(found, studio, side.baked, side);
+  const cli = `bun run film ${noun === "key" ? "cam" : "shots"}`;
+  const cure = stray.some((row) => theirs.has(row.id))
+    ? `They hold a person's edits, which return even to a deleted file: remove each with \`${cli} delete --id <id>\`${
+        noun === "key" && stray.length === all.length
+          ? ` (the last key cannot be deleted: \`${cli} move --id <id> --to ${side.past}\` first)`
+          : ""
+      } and bake again`
+    : "Delete them (or the file) and bake again";
   const bad = stray.length
-    ? [
-        `${rel}: ${stray.length} ${noun}(s) the bake did not write are in its way: ${named(stray)}. Delete them (or the file) and bake again`,
-      ]
+    ? [`${rel}: ${stray.length} ${noun}(s) the bake did not write are in its way: ${named(stray)}. ${cure}`]
     : problems(schema, rows, rel);
   const write = () => {
     const said = [
-      ...(untouched ? [`${rel}: replaced the template's untouched rows`] : []),
+      ...(found.length < all.length ? [`${rel}: replaced the template's untouched rows`] : []),
       ...note.map((line) => `${rel}: ${line}`),
     ];
     if (stiff.length)
@@ -303,12 +311,14 @@ export const bakeCamera = (
     throw new Error(
       `bakeCamera: ${film} is not a film folder (no "live-studio" in its package.json): run it there or pass { film }`,
     );
+  const past = Math.ceil(Math.max(...order.map(([, track]) => track.to)) + 1);
   const sides: Side[] = [
     {
       rel: config.camTimeline ?? "src/timeline/cam.json",
       schema: CamTimeline,
       baked,
       noun: "key",
+      past,
       inside: (t) => order.some(([, track]) => t >= track.from - EPS && t <= track.to + EPS),
     },
     ...(shots
@@ -318,6 +328,7 @@ export const bakeCamera = (
             schema: ShotsTimeline,
             baked: shotRows(shots),
             noun: "shot" as const,
+            past,
             inside: () => true,
           },
         ]
