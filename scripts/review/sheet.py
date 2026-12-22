@@ -3,10 +3,11 @@
                                                  to renders/sheet_<n>.jpg; a draft still carries its time and shot under it
   bun run sheet vs [--pairs]                     every renders/vs_still_*.jpg (from render stills --ref), to renders/sheet_vs_<n>.jpg
                                                  (--pairs / --no-diff crops off DIFF x3 for wider 2-panel REF | OURS tiles)
-  bun run sheet blind [--crop x,y,w,h]           is it really better? each renders/still_*.jpg beside its previous render
-                                                 (renders/.prev/, so render the same --at seconds before and after the edit),
-                                                 A | B with sides shuffled, to renders/sheet_blind.jpg. Prints which side is new:
-                                                 give a fresh reviewer only the sheet
+  bun run sheet blind renders/before [--crop x,y,w,h]
+                                                 is it really better? before the edit, copy renders/still_*.jpg into renders/before/;
+                                                 after it, render the same --at seconds. Each pair that differs goes A | B with sides
+                                                 shuffled, strip cut off, to renders/sheet_blind.jpg; the rest are listed by name.
+                                                 Prints which side is new: give a fresh reviewer only the sheet
   bun run sheet [renders/still_*.jpg ...] --ref references/ref.mp4 [--out renders/sheet_vs.jpg] [--per-sheet 6]
                                                  pair existing stills (default renders/still_*.jpg) beside matching frames of a
                                                  reference video into 2-panel REF | OURS sheets without re-rendering
@@ -484,32 +485,45 @@ def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None, exact_fram
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def build_blind_sheet(out_arg, per_sheet=None, crop=None):
-    out, _ = _resolve_out_path(out_arg, "renders/sheet_blind.jpg", Path.cwd().resolve())
+def build_blind_sheet(before_dir, per_sheet=None, crop=None):
+    before = Path(before_dir)
+    if not before.is_dir():
+        usage(f"no folder {before_dir}: copy renders/still_*.jpg into one before the edit")
     try:
         from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
     except ImportError as e:
         usage(f"Pillow (PIL) is required for sheet blind: {e}", 1)
-    pairs, same, lone = [], [], []
+    conf = json.loads(Path("package.json").read_text(encoding="utf-8-sig")).get("live-studio", {}) if Path("package.json").exists() else {}
+    tall = 16 / 9 if conf.get("ratio") == "9:16" else 9 / 16
+
+    def picture(path):
+        """The frame without the time and shot strip under a draft still (BAR in render/page.ts); None when not a whole frame."""
+        im = _open_rgb_image(path, Image, ImageOps)
+        w, h = im.size
+        ph = int(w * tall / 2) * 2
+        return im.crop((0, 0, w, ph)) if h in (ph, ph + 2 * round(ph * 0.028)) else None
+
+    pairs, same, lone, unfair = [], [], [], []
     for new in _default_stills(empty_msg="no renders/still_*.jpg: bun run render stills --at <s> first"):
-        old, name = R / ".prev" / new.name, new.stem.removeprefix("still_")
+        old, name = before / new.name, new.stem.removeprefix("still_")
         if not old.is_file():
             lone.append(name)
             continue
-        with _open_rgb_image(old, Image, ImageOps) as a, _open_rgb_image(new, Image, ImageOps) as b:
-            if a.size == b.size and ImageChops.difference(a, b).getbbox() is None:
-                same.append(name)
-            else:
-                pairs.append((name, old, new))
+        a, b = picture(old), picture(new)
+        if a is None or b is None or a.size != b.size:
+            unfair.append(name)
+        elif ImageChops.difference(a, b).getbbox() is None:
+            same.append(name)
+        else:
+            pairs.append((name, old, new))
     if same:
-        print(f"same as the previous render: {', '.join(same)}")
+        print(f"same as before: {', '.join(same)}")
     if lone:
-        print(f"no previous render: {', '.join(lone)}")
+        print(f"not in {before_dir}: {', '.join(lone)}")
+    if unfair:
+        print(f"not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop): {', '.join(unfair)}")
     if not pairs:
-        usage("nothing to compare: bun run render stills --at <s>, edit, then the same command again")
-    for stale in out.parent.glob(f"{out.stem}*{out.suffix}"):
-        if re.fullmatch(rf"{re.escape(out.stem)}(_\d+)?", stale.stem):
-            stale.unlink()
+        usage("nothing to compare: render the --at seconds of the before stills again, after the edit")
     badge_font = load_caption_font(ImageFont, 16)
     factories, key = [], []
     for name, old, new in pairs:
@@ -517,14 +531,14 @@ def build_blind_sheet(out_arg, per_sheet=None, crop=None):
         key.append(f"{name} new={new_side}")
 
         def _make_pair(sides=(new, old) if new_side == "A" else (old, new)):
-            ims = [_open_rgb_image(path, Image, ImageOps) for path in sides]
+            ims = [picture(path) for path in sides]
             if crop is not None:
                 ims = [im.crop(_resolve_crop_box(crop, *im.size, str(path))) for im, path in zip(ims, sides)]
             return _compose_ref_pair(*ims, 540, 4, badge_font, Image, ImageDraw, tags=("A", "B"))
 
         factories.append(_make_pair)
     _render_sheet_pages(
-        factories, out_arg, per_sheet=per_sheet or 4, tile_w=1084, default_out="renders/sheet_blind.jpg",
+        factories, None, per_sheet=per_sheet or 4, tile_w=1084, default_out="renders/sheet_blind.jpg",
         labels=[name for name, _, _ in pairs], error_labels=[str(new) for _, _, new in pairs],
     )
     print(f"key, keep it from the reviewer: {', '.join(key)}")
@@ -613,7 +627,7 @@ def cuts_of(context):
     return sorted(set(cuts["times"]))
 
 
-USE = "bun run sheet [vs] [--ref <video>], bun run sheet blind, bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
+USE = "bun run sheet [vs] [--ref <video>], bun run sheet blind <before-folder>, bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
 pos = []
 out_arg = None
 per_sheet_arg = None
@@ -728,13 +742,16 @@ is_image_list = any(Path(a).suffix.lower() in IMAGE_EXTS for a in pos)
 vs_stills = len(pos) == 1 and pos[0] == "vs"
 if pairs_mode and not vs_stills:
     usage("--pairs goes with bun run sheet vs: bun run sheet vs --pairs")
-if pos == ["blind"]:
-    if exact_frames or any(x is not None for x in (ref_arg, vs_arg, compare_arg, grid_arg, start_arg)):
-        usage("sheet blind takes only --crop, --out and --per-sheet: bun run sheet blind")
+if pos[:1] == ["blind"]:
+    for stale in R.glob("sheet_blind*.jpg"):
+        if re.fullmatch(r"sheet_blind(_\d+)?", stale.stem):
+            stale.unlink()
+    if len(pos) != 2 or exact_frames or any(x is not None for x in (ref_arg, vs_arg, compare_arg, grid_arg, start_arg, out_arg)):
+        usage("sheet blind takes the folder of before stills, --crop and --per-sheet: bun run sheet blind renders/before")
     if per_sheet_arg is not None and (not re.fullmatch(r"[1-9]\d*", per_sheet_arg) or int(per_sheet_arg) > 36):
         usage(f"--per-sheet must be an integer from 1 to 36, got {per_sheet_arg!r}")
     build_blind_sheet(
-        out_arg,
+        pos[1],
         None if per_sheet_arg is None else int(per_sheet_arg),
         None if crop_arg is None else _parse_crop(crop_arg),
     )

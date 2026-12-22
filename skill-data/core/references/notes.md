@@ -34,7 +34,7 @@ bun run note release 3                        # return unfinished work to open
 bun run note learned 3 "the rule, where kept"   # for a note they asked you to remember, once the rule is kept
 ```
 
-Everything a note does not name stays as it was. Before editing, `bun run render stills --at` the note's second and one on each side; after the fix, the same command with `--compare` writes old beside new: check the neighbours did not change.
+Everything a note does not name stays as it was. Before editing, `bun run render stills --at` the note's second and one on each side, and copy renders/still_*.jpg into renders/before-3/ (the note's number); after the fix, render the same seconds and run `bun run sheet blind renders/before-3`: a neighbour not listed as same changed. Notes already done on those seconds must still hold.
 
 For `bun run note done`, assess your fix on a 0–10 scale and pass `--rating`. Provide an After image or a reason with `--no-after` when the fix is non-visual. If the saved angle no longer frames the fix well, use `bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>`, then pass `--cam px,py,pz,lx,ly,lz[,fov] --t <s>` with the After image. The After button applies that view in Studio.
 

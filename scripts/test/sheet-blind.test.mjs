@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -9,6 +9,8 @@ const SHEET = resolve(import.meta.dirname, "../review/sheet.py");
 const RED = [220, 30, 30];
 const GREEN = [30, 200, 40];
 const BLUE = [30, 60, 220];
+const WHITE = [240, 240, 240];
+const BLACK = [0, 0, 0];
 
 const python = (code, ...args) => {
   const res = spawnSync("python", ["-c", code, ...args], { encoding: "utf8", timeout: 15000 });
@@ -16,77 +18,136 @@ const python = (code, ...args) => {
   return res.stdout;
 };
 
+const still = (color, { strip, size = [90, 160] } = {}) => ({ color, strip, size });
+
 const film = (t, stills) => {
   const dir = mkdtempSync(join(tmpdir(), "sheet-blind-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, "renders/.prev"), { recursive: true });
+  mkdirSync(join(dir, "renders"));
+  mkdirSync(join(dir, "before"));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { ratio: "9:16" } }));
   python(
-    "import json,sys; from PIL import Image\nfor f,c in json.loads(sys.argv[1]): Image.new('RGB',(90,160),tuple(c)).save(f)",
-    JSON.stringify(Object.entries(stills).map(([file, color]) => [join(dir, "renders", file), color])),
+    "import json,sys; from PIL import Image\nfor f,s in json.loads(sys.argv[1]):\n w,h=s['size']; im=Image.new('RGB',(w,h+8 if s.get('strip') else h),tuple(s['color']))\n if s.get('strip'): im.paste(tuple(s['strip']),(0,h,w,h+8))\n im.save(f)",
+    JSON.stringify(Object.entries(stills).map(([file, spec]) => [join(dir, file), spec])),
   );
   return dir;
 };
 
-const blind = (dir) =>
-  spawnSync("python", [SHEET, "blind"], { cwd: dir, encoding: "utf8", timeout: 30000 });
+const blind = (dir, ...args) =>
+  spawnSync("python", [SHEET, "blind", "before", ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 30000,
+  });
 
-const sideColors = (file, rows) =>
+const keyOf = (stdout) =>
+  Object.fromEntries([...stdout.matchAll(/(\w+) new=([AB])/g)].map((m) => [m[1], m[2]]));
+
+const sides = (file, y) =>
   JSON.parse(
     python(
-      "import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); w,h=im.size; n=int(sys.argv[2])\nprint(json.dumps([[im.getpixel((int(w*(c+x)/2),int(h*.4))) for x in (.25,.75)] for c in range(n)]))",
+      "import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); w,h=im.size; y=int(h*float(sys.argv[2]))\nprint(json.dumps([im.getpixel((int(w*x),y)) for x in (.25,.75)]))",
       file,
-      String(rows),
+      String(y),
     ),
   );
 
 const near = (pixel, color) => pixel.every((v, i) => Math.abs(v - color[i]) < 12);
 
-test("sheet blind pairs each changed still with its previous render, and the printed key says which side is new", (t) => {
-  const dir = film(t, {
-    "still_1s.jpg": GREEN,
-    ".prev/still_1s.jpg": RED,
-    "still_2s.jpg": BLUE,
-    ".prev/still_2s.jpg": GREEN,
-    "still_3s.jpg": RED,
-    ".prev/still_3s.jpg": RED,
-    "still_4s.jpg": BLUE,
-  });
-  const res = blind(dir);
-  assert.equal(res.status, 0, res.stderr);
+test("sheet blind shuffles the sides, and its key says which side of each pair is new", (t) => {
+  const pairs = [
+    ["1s", GREEN, RED],
+    ["2s", BLUE, GREEN],
+    ["3s", RED, BLUE],
+    ["4s", GREEN, BLUE],
+  ];
+  const dir = film(
+    t,
+    Object.fromEntries(
+      pairs.flatMap(([name, fresh, old]) => [
+        [`renders/still_${name}.jpg`, still(fresh)],
+        [`before/still_${name}.jpg`, still(old)],
+      ]),
+    ),
+  );
 
-  const key = Object.fromEntries([...res.stdout.matchAll(/(\w+) new=([AB])/g)].map((m) => [m[1], m[2]]));
-  assert.deepEqual(Object.keys(key), ["1s", "2s"]);
-  assert.match(res.stdout, /same as the previous render: 3s/);
-  assert.match(res.stdout, /no previous render: 4s/);
+  let key = {};
+  for (let run = 0; run < 30 && new Set(Object.values(key)).size < 2; run++) {
+    const res = blind(dir, "--per-sheet", "1");
+    assert.equal(res.status, 0, res.stderr);
+    key = keyOf(res.stdout);
+  }
 
-  const rows = sideColors(join(dir, "renders/sheet_blind.jpg"), 2);
-  for (const [row, [name, fresh, old]] of [["1s", GREEN, RED], ["2s", BLUE, GREEN]].entries()) {
-    const [a, b] = rows[row];
+  assert.deepEqual(new Set(Object.values(key)), new Set(["A", "B"]));
+  for (const [page, [name, fresh, old]] of pairs.entries()) {
+    const [a, b] = sides(join(dir, `renders/sheet_blind_${page}.jpg`), 0.4);
     const [newSide, oldSide] = key[name] === "A" ? [a, b] : [b, a];
     assert.ok(near(newSide, fresh), `${name} new side ${newSide}`);
     assert.ok(near(oldSide, old), `${name} old side ${oldSide}`);
   }
 });
 
-test("sheet blind shuffles the sides instead of keeping new on one side", (t) => {
-  const stills = {};
-  for (let i = 1; i <= 4; i++) {
-    stills[`still_${i}s.jpg`] = GREEN;
-    stills[`.prev/still_${i}s.jpg`] = RED;
-  }
-  const dir = film(t, stills);
-  const sides = new Set();
-  for (let run = 0; run < 6 && sides.size < 2; run++) {
-    const res = blind(dir);
-    assert.equal(res.status, 0, res.stderr);
-    for (const m of res.stdout.matchAll(/new=([AB])/g)) sides.add(m[1]);
-  }
-  assert.equal(sides.size, 2);
+test("sheet blind neither compares nor shows the time and shot strip under a draft still", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(GREEN, { strip: WHITE }),
+    "before/still_1s.jpg": still(RED, { strip: BLACK }),
+    "renders/still_2s.jpg": still(BLUE, { strip: WHITE }),
+    "before/still_2s.jpg": still(BLUE, { strip: BLACK }),
+  });
+
+  const res = blind(dir);
+  assert.equal(res.status, 0, res.stderr);
+
+  assert.match(res.stdout, /same as before: 2s/);
+  assert.deepEqual(Object.keys(keyOf(res.stdout)), ["1s"]);
+  for (const pixel of sides(join(dir, "renders/sheet_blind.jpg"), 0.95))
+    assert.ok(near(pixel, GREEN) || near(pixel, RED), `bottom of a panel is ${pixel}`);
 });
 
-test("sheet blind refuses when no still differs from its previous render", (t) => {
-  const dir = film(t, { "still_1s.jpg": RED, ".prev/still_1s.jpg": RED });
+test("sheet blind names the stills it cannot compare fairly instead of stretching them", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(GREEN),
+    "before/still_1s.jpg": still(RED),
+    "renders/still_2s.jpg": still(GREEN),
+    "before/still_2s.jpg": still(RED, { size: [180, 320] }),
+    "renders/still_3s.jpg": still(GREEN, { size: [90, 100] }),
+    "before/still_3s.jpg": still(RED, { size: [90, 100] }),
+    "renders/still_4s.jpg": still(GREEN),
+  });
+
   const res = blind(dir);
+  assert.equal(res.status, 0, res.stderr);
+
+  assert.deepEqual(Object.keys(keyOf(res.stdout)), ["1s"]);
+  assert.match(res.stdout, /not two whole frames of one size[^\n]*: 2s, 3s/);
+  assert.match(res.stdout, /not in before: 4s/);
+});
+
+test("a refusing sheet blind leaves no earlier sheet to be judged by mistake", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(RED),
+    "before/still_1s.jpg": still(RED),
+  });
+  const old = ["sheet_blind.jpg", "sheet_blind_1.jpg"].map((f) => join(dir, "renders", f));
+  for (const f of old) writeFileSync(f, "earlier");
+
+  const res = blind(dir);
+
   assert.equal(res.status, 2);
-  assert.match(res.stderr, /render stills/);
+  assert.match(res.stderr, /nothing to compare/);
+  assert.deepEqual(old.filter(existsSync), []);
+});
+
+test("sheet blind writes only its own files, so --out is refused and nothing beside it is touched", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(GREEN),
+    "before/still_1s.jpg": still(RED),
+  });
+  const mine = join(dir, "renders/cmp_1.jpg");
+  writeFileSync(mine, "not a sheet");
+
+  const res = blind(dir, "--out", "renders/cmp.jpg");
+
+  assert.equal(res.status, 2);
+  assert.ok(existsSync(mine));
 });
