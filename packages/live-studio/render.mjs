@@ -2894,6 +2894,20 @@ next: bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE
   );
 }
 
+if (opt.patch && SPAN_FILE) {
+  const stretch = join(RENDERS, SPAN_FILE);
+  if (failed && spanWritten) {
+    const kept = join(RENDERS, spanFrames.file);
+    const replaced = existsSync(kept) ? ", over the earlier file of that name" : "";
+    renameWithRetrySync(stretch, kept);
+    renameWithRetrySync(reviewFile(stretch), reviewFile(kept));
+    log(`the redrawn stretch is kept as renders/${spanFrames.file}${replaced}`);
+  } else {
+    rmSync(stretch, { force: true });
+    rmSync(reviewFile(stretch), { force: true });
+  }
+}
+
 if (!failed && chunks) {
   const all = Array.from({ length: chunks }, (_, i) => chunkFile(i));
   const missing = all.flatMap((f, i) => (existsSync(f) ? [] : [i]));
@@ -3053,11 +3067,6 @@ else if (failed)
   log(
     `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
   );
-if (opt.patch && SPAN_FILE) {
-  const stretch = join(RENDERS, SPAN_FILE);
-  rmSync(stretch, { force: true });
-  rmSync(reviewFile(stretch), { force: true });
-}
 if (!failed) writeFileSync(join(RENDERS, CODE_READ), String(t0));
 failed ||= checkFailed;
 await ended({

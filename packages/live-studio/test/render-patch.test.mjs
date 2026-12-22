@@ -86,7 +86,9 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src/scene.ts"), COLOR_SCENE);
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  const configure = (more) =>
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome, ...more } }));
+  configure();
   mkdirSync(join(dir, "assets/public"), { recursive: true });
   const paint = (color) => writeFileSync(join(dir, "assets/public/color.txt"), color);
   const render = renderIn(dir);
@@ -113,6 +115,16 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   assert.equal(record().oldChunks, undefined);
   assert.equal(record().samples, 1);
   assert.equal(readFileSync(span, "utf8"), "kept");
+
+  configure({ ratio: "9:16" });
+  const refused = render("clip", "--chunk-seconds", "5", "--span", "5,6", "--patch");
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /encoded differently/);
+  assert.match(refused.stdout, /kept as renders\/span_5-6\.mp4, over the earlier file of that name/);
+  assert.equal(colorAt(span, 0.5), "green");
+  assert.equal(staleVideo(dir, span), null);
+  assert.ok(existsSync(`${span}.review.json`));
+  configure();
 
   paint("#ff0000");
   copy(chunk("c00"), kept);
