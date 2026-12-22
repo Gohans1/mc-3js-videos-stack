@@ -308,6 +308,7 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     lines,
     gaps,
     unplaced,
+    stale: !currentMap && unplaced.length > 0,
     unlaid,
     voiceOff,
     voiceMuted,

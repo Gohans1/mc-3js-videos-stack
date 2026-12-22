@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,7 +24,7 @@ beforeEach(() => {
     cuts: [{ from: 18, to: 19 }],
   });
   writeJson(
-    "built.json",
+    "src/built.words.json",
     words([
       ["So,", 1, 1.3],
       ["when", 3, 3.3],
@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => rmSync(film, { recursive: true, force: true }));
 
 test("fit retimes the built picture so every phrase starts on its new word, and reruns change nothing", () => {
-  beats(["fit", "built.json", "new.json"], film);
+  beats(["fit", "new.json"], film);
 
   const clock = compileTiming(timing(), 20);
   for (const [scene, heard] of [
@@ -69,7 +69,7 @@ test("fit retimes the built picture so every phrase starts on its new word, and 
   expect(compileLayerTiming(timing(), 20, "voice").outputAt(7)).toBe(7);
 
   const once = readFileSync(timingFile(), "utf8");
-  beats(["fit", "built.json", "new.json"], film);
+  beats(["fit", "new.json"], film);
   expect(readFileSync(timingFile(), "utf8")).toBe(once);
 });
 
@@ -104,7 +104,7 @@ test.each([
   const take = JSON.parse(readFileSync(join(film, "new.json"), "utf8")) as { s: number; e: number }[];
   writeJson("new.json", take.map((w) => ({ ...w, s: w.s * k, e: w.e * k })));
 
-  beats(["fit", "built.json", "new.json"], film);
+  beats(["fit", "new.json"], film);
 
   const picture = compileTiming(timing(), 20);
   for (const kind of ["text", "overlays", "adjustment", "audio", "sfx", "voice"] as const)
@@ -127,7 +127,7 @@ test.each([
   expect(audio.sfx).toEqual([narration]);
 
   const once = [readFileSync(timingFile(), "utf8"), JSON.stringify(audio)];
-  beats(["fit", "built.json", "new.json"], film);
+  beats(["fit", "new.json"], film);
   expect(readFileSync(timingFile(), "utf8")).toBe(once[0]!);
   expect(
     JSON.stringify(JSON.parse(readFileSync(join(film, "src/timeline/audio.json"), "utf8"))),
@@ -136,7 +136,7 @@ test.each([
 
 const closingWord = () => {
   for (const [file, s, e] of [
-    ["built.json", 19, 19.5],
+    ["src/built.words.json", 19, 19.5],
     ["new.json", 19.9, 20.9],
   ] as const) {
     const list = JSON.parse(readFileSync(join(film, file), "utf8"));
@@ -150,7 +150,7 @@ test.each([
 ])("with %s the take's last word still ends inside the picture", (_, pins) => {
   closingWord();
 
-  const said = beats(["fit", "built.json", "new.json", ...pins], film);
+  const said = beats(["fit", "new.json", ...pins], film);
 
   const picture = compileTiming(timing(), 20);
   expect(picture.outputAt(19.5)).toBeCloseTo(20.9, 2);
@@ -163,7 +163,7 @@ test.each([
 test("fit warns when the picture ends before the take's last word", () => {
   closingWord();
 
-  const said = beats(["fit", "built.json", "new.json", "--pin", "19.4=19.9"], film);
+  const said = beats(["fit", "new.json", "--pin", "19.4=19.9"], film);
 
   expect(compileTiming(timing(), 20).duration).toBeLessThan(20.9);
   expect(said).toMatch(/WARN .*last word ends at 20\.90? s/);
@@ -172,7 +172,7 @@ test("fit warns when the picture ends before the take's last word", () => {
 test("fit refuses a --pin past the picture's end and leaves timing.json alone", () => {
   const before = readFileSync(timingFile(), "utf8");
 
-  expect(() => beats(["fit", "built.json", "new.json", "--pin", "25=12"], film)).toThrow(
+  expect(() => beats(["fit", "new.json", "--pin", "25=12"], film)).toThrow(
     /--pin 25=12 is past/,
   );
   expect(readFileSync(timingFile(), "utf8")).toBe(before);
@@ -188,23 +188,23 @@ test("fit counts every narration clip left to replace", () => {
     ],
   });
 
-  const said = beats(["fit", "built.json", "new.json"], film);
+  const said = beats(["fit", "new.json"], film);
 
   expect(said).toContain("2 narration clips");
   expect(said).toContain("5.75 s");
 });
 
 test("fit skips a blank word in the words file", () => {
-  const list = JSON.parse(readFileSync(join(film, "built.json"), "utf8"));
-  writeJson("built.json", [...list.slice(0, 2), { w: " ", s: 3.31, e: 3.34 }, ...list.slice(2)]);
+  const list = JSON.parse(readFileSync(join(film, "src/built.words.json"), "utf8"));
+  writeJson("src/built.words.json", [...list.slice(0, 2), { w: " ", s: 3.31, e: 3.34 }, ...list.slice(2)]);
 
-  beats(["fit", "built.json", "new.json"], film);
+  beats(["fit", "new.json"], film);
 
   expect(compileTiming(timing(), 20).outputAt(11)).toBeCloseTo(9.1, 2);
 });
 
 test("fit --pin lands a chosen scene second on a chosen heard second", () => {
-  beats(["fit", "built.json", "new.json", "--pin", "9=7"], film);
+  beats(["fit", "new.json", "--pin", "9=7"], film);
 
   const clock = compileTiming(timing(), 20);
   expect(clock.outputAt(9)).toBeCloseTo(7, 2);
@@ -214,6 +214,80 @@ test("fit --pin lands a chosen scene second on a chosen heard second", () => {
 test("fit refuses a pin that is not scene=heard and leaves timing.json alone", () => {
   const before = readFileSync(timingFile(), "utf8");
 
-  expect(() => beats(["fit", "built.json", "new.json", "--pin", "9"], film)).toThrow(/scene=heard/);
+  expect(() => beats(["fit", "new.json", "--pin", "9"], film)).toThrow(/scene=heard/);
+  expect(readFileSync(timingFile(), "utf8")).toBe(before);
+});
+
+const silentWav = (seconds: number) => {
+  const data = seconds * 16000;
+  const wav = Buffer.alloc(44 + data);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + data, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(data, 40);
+  return wav;
+};
+
+const playOnFilm = (file: string) => {
+  const scene = JSON.parse(readFileSync(join(film, "src/built.words.json"), "utf8"));
+  rmSync(join(film, "src/built.words.json"));
+  const picture = compileTiming(timing(), 20);
+  const heard = scene.map((w: { w: string; s: number; e: number }) => ({
+    w: w.w,
+    s: picture.outputAt(w.s),
+    e: picture.outputAt(w.e),
+  }));
+  writeJson("src/timeline/timing.json", {
+    ...timing(),
+    layerKinds: { voice: { base: { speeds: [], freezes: [], cuts: [], gaps: [] }, changes: [] } },
+  });
+  mkdirSync(join(film, "renders/live"), { recursive: true });
+  mkdirSync(join(film, "assets/public/agent"), { recursive: true });
+  writeFileSync(join(film, "assets/public/agent/full_voice.wav"), silentWav(20));
+  writeJson(file, { lines: [{ s: heard[0].s, e: heard.at(-1).e, text: "take", words: heard }] });
+};
+
+test("fit takes what the picture was built to from the film, so a newer take still lands after a first fit", () => {
+  playOnFilm("renders/live/voice_map.json");
+  beats(["fit", "new.json"], film);
+  const newer = JSON.parse(readFileSync(join(film, "new.json"), "utf8"));
+  writeJson(
+    "newer.json",
+    newer.map((w: { w: string; s: number; e: number }) => ({ w: w.w, s: w.s * 1.2, e: w.e * 1.2 })),
+  );
+
+  beats(["fit", "newer.json"], film);
+
+  const clock = compileTiming(timing(), 20);
+  for (const [scene, heard] of [
+    [1, 0.96],
+    [7, 6.72],
+    [11, 10.92],
+  ] as const)
+    expect(clock.outputAt(scene)).toBeCloseTo(heard, 1);
+});
+
+test("fit will not take the words from a film that already plays the new take", () => {
+  playOnFilm("renders/live/voice_map.json");
+  const before = readFileSync(timingFile(), "utf8");
+
+  expect(() => beats(["fit", "renders/live/voice_map.json"], film)).toThrow(/built\.words\.json/);
+  expect(readFileSync(timingFile(), "utf8")).toBe(before);
+  expect(existsSync(join(film, "src/built.words.json"))).toBe(false);
+});
+
+test("fit sends a film whose picture follows beat cues to beats voice", () => {
+  writeJson("src/beats.json", { lines: [], words: [], times: {} });
+  const before = readFileSync(timingFile(), "utf8");
+
+  expect(() => beats(["fit", "new.json"], film)).toThrow(/beats voice/);
   expect(readFileSync(timingFile(), "utf8")).toBe(before);
 });

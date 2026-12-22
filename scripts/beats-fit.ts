@@ -70,7 +70,13 @@ export function parsePins(pins: string[]): Anchor[] {
   });
 }
 
-export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anchor[]): string {
+export function fitTiming(
+  film: string,
+  built: Word[],
+  heard: Word[],
+  pins: Anchor[],
+  take: { from: string; onFilm: boolean },
+): string {
   const json = (file: string) => parseFileJson(readFileSync(join(film, file), "utf8"));
   const conf = (
     json("package.json") as {
@@ -176,10 +182,12 @@ export function fitTiming(film: string, built: Word[], heard: Word[], pins: Anch
     "sfx, captions, overlays, grades: follow the picture, each row stays on its picture moment (a sound there is stretched with it)",
     ...(late.length ? [`still running past the picture's end, shorten those rows: ${late.join(", ")}`] : []),
     ...(kept.length ? [`picture edits kept (scene seconds): ${kept.join(", ")}`] : []),
-    `by hand: put the new take in (edit.json "takes" + bun run voice:assemble --clips, or swap the narration sound)${narration.length ? `; ${soundFile} has ${narration.length} narration clip${narration.length === 1 ? "" : "s"}, ${narrated} s in all` : ""}`,
-    ...(spoken > source
-      ? [`the take is longer than edit.json "end" (${source}): voice:assemble raises "end", put ${source} back after`]
-      : []),
+    `built to: ${take.from}`,
+    ...(take.onFilm
+      ? []
+      : [
+          `by hand: put the new take in (edit.json "takes" + bun run voice:assemble, or swap the narration sound)${narration.length ? `; ${soundFile} has ${narration.length} narration clip${narration.length === 1 ? "" : "s"}, ${narrated} s in all` : ""}`,
+        ]),
     "by hand: captions match the words at phrase starts only; bun run voice:cues --text prints word-exact ones",
     "next: bun run check, then render the changed span; do not run beats voice, it would move the rows off the built picture",
   ].join("\n");

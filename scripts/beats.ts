@@ -9,6 +9,15 @@ import {
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { fitTiming, parsePins } from "./beats-fit.ts";
+import {
+  BUILT_WORDS,
+  keepBuiltWords,
+  pictureFollows,
+  sameTake,
+  sceneWords,
+  voiceMapWords,
+  type TimedWord,
+} from "./built-words.ts";
 
 const HELP = `Beat sheet: every script line and keyword ("cue") gets one time in src/beats.json, and every timeline row that
 names a cue follows it, so the picture is locked to the words before a voice exists and re-snaps when the voice lands.
@@ -21,14 +30,16 @@ names a cue follows it, so the picture is locked to the words before a voice exi
   bun run beats voice <words.json> times from the heard words: an array of {w|word|text, s|start, e|end} in heard
                                    seconds, or an object holding it under "words" (bun run voice:align writes
                                    voice/takes/<take>.words.json; bun run voice:cues --json gives the assembled film's)
-  bun run beats fit <built.words.json> <new.words.json> [--pin <scene>=<heard>]...
+  bun run beats fit <new.words.json> [--pin <scene>=<heard>]...
                                    the picture is already built and a new take reads at other times: writes speeds into
                                    timingTimeline so each phrase (and each pinned scene second) lands where the new take
-                                   says it; built = the words the scene code was timed to (their seconds are scene seconds).
+                                   says it. What the picture was built to is taken from the voice on the film the first time
+                                   and kept in src/built.words.json (scene seconds; delete it only after re-timing the scene
+                                   code to another take), so before or after voice:assemble both work, any number of times.
+                                   new = the take's words.json, or renders/live/voice_map.json once it is assembled.
                                    Lanes after it: the voice gets its own clock (unstretched); sfx, captions, overlays and
                                    grades follow the picture; beds are not stretched, their from/to move with the picture.
-                                   Picture cuts stay. Yours by hand: the new voice file and its clip length.
-                                   Use it instead of beats voice then; rerunning with a newer take is safe
+                                   Picture cuts stay. Use it instead of beats voice on a film with no src/beats.json
   bun run beats retime [--from-dt] re-apply the current times (after adding rows that name a cue or changing a dt;
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)
   bun run beats show               every time, in order
@@ -610,6 +621,25 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
   return { moved, ...log };
 }
 
+const builtTo = (film: string, heard: TimedWord[]): { words: TimedWord[]; from: string } => {
+  if (existsSync(join(film, BUILT_WORDS)))
+    return { words: readWords(join(film, BUILT_WORDS)), from: BUILT_WORDS };
+  const byHand = `write the words the scene code was timed to, in scene seconds, to ${BUILT_WORDS} ({"words": [{"w", "s", "e"}]}; a take the picture was built on before any retime has them in its words.json)`;
+  let film_: ReturnType<typeof sceneWords>;
+  try {
+    film_ = sceneWords(film);
+  } catch (error) {
+    throw new BeatsError(`${(error as Error).message}: ${byHand}`);
+  }
+  const playsIt = (on: TimedWord[]) => on.length > 0 && sameTake(heard.slice(0, on.length), on);
+  if ([voiceMapWords(film), film_.heard, film_.scene].some(playsIt))
+    throw new BeatsError(
+      `the film already plays this take, so the words its picture was timed to are not on it: ${byHand}`,
+    );
+  keepBuiltWords(film, film_.scene);
+  return { words: film_.scene, from: `the film's voice, now kept in ${BUILT_WORDS}` };
+};
+
 function fit(film: string, argv: string[]): string {
   const files: string[] = [];
   const pins: string[] = [];
@@ -619,24 +649,35 @@ function fit(film: string, argv: string[]): string {
       throw new BeatsError(`unknown beats fit option ${argv[i]} (bun run beats --help)`);
     else files.push(resolve(film, argv[i]!));
   }
-  if (files.length !== 2)
-    throw new BeatsError("bun run beats fit <built.words.json> <new.words.json> [--pin scene=heard]");
-  const built = readWords(files[0]!)
-    .map((w) => ({ ...w, w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-") }))
-    .filter((w) => w.w);
-  const text = built.map((w) => w.w).join(" ");
-  const heard = fromVoice(
-    { lines: [{ id: "built", text, cues: {} }] } as unknown as Sheet,
-    files[1]!,
-  );
+  if (files.length !== 1)
+    throw new BeatsError(
+      `bun run beats fit <new.words.json> [--pin scene=heard]: only the new take's words; what the picture was built to is kept in ${BUILT_WORDS}`,
+    );
+  if (pictureFollows(film) === "cues")
+    throw new BeatsError(
+      "this film's picture follows the cues in src/beats.json: bun run beats voice <new.words.json>",
+    );
+  const next = readWords(files[0]!);
   try {
+    const parsed = parsePins(pins);
+    const built = builtTo(film, next);
+    const words = built.words
+      .map((w) => ({ ...w, w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-") }))
+      .filter((w) => w.w);
+    const text = words.map((w) => w.w).join(" ");
+    const heard = fromVoice(
+      { lines: [{ id: "built", text, cues: {} }] } as unknown as Sheet,
+      files[0]!,
+    );
     return fitTiming(
       film,
-      built.map((w) => [w.w, w.s, w.e, 0]),
+      words.map((w) => [w.w, w.s, w.e, 0]),
       heard,
-      parsePins(pins),
+      parsed,
+      { from: built.from, onFilm: sameTake(next, voiceMapWords(film)) },
     );
   } catch (error) {
+    if (error instanceof BeatsError) throw error;
     throw new BeatsError((error as Error).message);
   }
 }
