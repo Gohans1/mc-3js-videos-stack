@@ -613,7 +613,9 @@ const writeCaptions = (video = "draft_video.mp4") => {
     edit = join(PROJECT, "src/edit.json");
   if (!existsSync(map)) writeVoiceMap(PROJECT, map);
   if (!existsSync(map)) {
-    log("no captions: renders/live/voice_map.json could not be built");
+    log(
+      "no captions: voice/takes changed after the film's sound was made, so they may not say what it says (bun run voice:assemble makes them match)",
+    );
     return;
   }
   const editData = readJson(edit, {});

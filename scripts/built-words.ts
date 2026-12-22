@@ -7,6 +7,7 @@ import { compileTiming, type Timing } from "../packages/live-studio/src/timing.m
 import {
   assertInsideDir,
   buildVoiceMap,
+  takeAudios,
   type VoicePlacement,
   voiceFileOf,
   voiceMapOf,
@@ -64,7 +65,7 @@ export const sceneWords = (
   film: string,
   mapLines?: VoiceMap["lines"],
 ): { scene: TimedWord[]; heard: TimedWord[] } => {
-  const cues = buildVoiceCues(film, undefined, mapLines);
+  const cues = buildVoiceCues(film, undefined, mapLines, true);
   if (!mapLines && cues.stale)
     throw new Error(
       `the takes in voice/takes changed after the film's voice was assembled and ${voiceMapOf(film)} is gone`,
@@ -95,8 +96,11 @@ const describesTheSound = (
 ) => {
   const sound = voiceFileOf(film);
   if (!existsSync(sound)) return true;
+  const made = statSync(sound).mtimeMs + 50;
   if (wordsOf(previous).length && statSync(out).mtimeMs + 50 >= statSync(sound).mtimeMs)
     return false;
+  const takes = takeAudios(film);
+  if (takes.length && !takes.some((take) => statSync(take.audio).mtimeMs > made)) return true;
   const laid = laidLines(film);
   return (
     !laid?.length ||

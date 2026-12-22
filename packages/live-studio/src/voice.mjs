@@ -18,9 +18,12 @@ import {
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { pictureFollows, writeVoiceMap } from "../../../scripts/built-words.ts";
+import { SoundTimeline } from "./contract.ts";
 import { parseFileJson } from "./file-json.ts";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
+import { isPristineNarrationClips, narrationBricks } from "./narration-bricks.ts";
 import { wavInfo } from "./sound.mjs";
+import { openTimelineFile } from "./timeline_file.mjs";
 import {
   planVoicePlacements,
   TAKE_ID,
@@ -507,6 +510,15 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
     }
   };
 
+  const mapPlacements = () => {
+    try {
+      const { placements } = parseFileJson(readFileSync(VOICE_MAP, "utf8"));
+      return Array.isArray(placements) && placements.length ? placements : null;
+    } catch {
+      return null;
+    }
+  };
+
   const reassembleFullVoice = async (fullVoice) => {
     let edit = {};
     if (existsSync(EDIT)) {
@@ -565,6 +577,26 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
     }
     const replaced = await replaceTarget(freshWav, fullVoice, hooks.releaseFile);
     return { ok: replaced, placements, end };
+  };
+
+  const relayNarration = (laid, placements, end) => {
+    const rel = conf?.soundTimeline ?? "src/timeline/audio.json";
+    try {
+      const sound = openTimelineFile(ROOT, rel, SoundTimeline);
+      const current = sound.read();
+      const audio = current?.data;
+      const own = (clip) => Boolean(audio?.narration) && clip.name === audio.narration;
+      const clips = (audio?.sfx ?? []).filter(own);
+      if (!clips.length || !isPristineNarrationClips(clips, laid, true)) return false;
+      const bricks = narrationBricks(audio, audio.narration, clips, placements, placements, end);
+      const sfx = audio.sfx.filter((clip) => !own(clip));
+      sfx.splice(audio.sfx.findIndex(own), 0, ...bricks);
+      const written = sound.write(current.version, { ...audio, sfx });
+      return !written.conflict && !written.problems;
+    } catch (err) {
+      console.warn(`[voice] narration clips in ${rel} left as they were: ${err.message}`);
+      return false;
+    }
   };
 
   let swapChain = Promise.resolve();
@@ -675,6 +707,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
       readCache = null;
 
       let nextPlacements = [];
+      let relaid = false;
       if (hasFullVoice) {
         const assembled = await reassembleFullVoice(fullVoice);
         if (!assembled.ok) {
@@ -691,15 +724,17 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
           return { error: "Failed to rebuild full_voice.wav with ffmpeg", status: 500 };
         }
         nextPlacements = assembled.placements;
+        const laid = mapPlacements() ?? prevPlacements;
         syncEditVoiceLines(assembled.placements, assembled.end);
         writeVoiceMap(ROOT, VOICE_MAP, assembled.placements);
+        relaid = relayNarration(laid, assembled.placements, assembled.end);
         await hooks.onAssemble?.();
       } else {
         nextPlacements = planVoicePlacements(ROOT, { fallbackSecondsOf });
       }
 
       const swappedSpans = [];
-      for (const nextP of nextPlacements) {
+      for (const nextP of relaid ? [] : nextPlacements) {
         const prevP = prevById.get(nextP.id);
         if (!prevP) continue;
         if (

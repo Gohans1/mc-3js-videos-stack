@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
 import { openFilm } from "../../packages/live-studio/src/film.mjs";
+import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
 import { openVoice } from "../../packages/live-studio/src/voice.mjs";
 import { beats } from "../beats.ts";
+import { writeVoiceMap } from "../built-words.ts";
 import { runAssemble } from "../voice/assemble.ts";
 
 let film: string;
@@ -89,6 +101,42 @@ test("Studio's 'use this take' on a built picture keeps its words and its length
   expect(mapStarts()).toEqual([0.1, 7, 8]);
   expect(starts(read("src/built.words.json").words)).toEqual([0.1, 2, 3]);
   expect(read("src/edit.json").end).toBe(6);
+  const [clip] = read("src/timeline/audio.json").sfx;
+  expect(clip.start + clip.length).toBeGreaterThan(8.5);
+  expect(swapped.swappedSpans).toBeUndefined();
+}, 60_000);
+
+test("Studio reads the longer clip after 'use this take' on a clip a person had saved there", async () => {
+  const sound = openTimelineFile(film, "src/timeline/audio.json", SoundTimeline);
+  const own = read("src/timeline/audio.json");
+  for (const length of [1, own.sfx[0].length]) {
+    const { version, data } = sound.read()!;
+    sound.write(version, { ...data, sfx: [{ ...own.sfx[0], length }] });
+  }
+  record("voice/try/01_slow.wav", 7);
+
+  await openVoice(film, read("package.json")["live-studio"]).useTry({
+    takeId: "01",
+    tryFile: "01_slow.wav",
+  });
+
+  const [clip] = (sound.read()!.data as { sfx: { length: number }[] }).sfx;
+  expect(clip!.length).toBeGreaterThan(8);
+}, 60_000);
+
+test("'use this take' leaves a narration clip cut by hand as it is", async () => {
+  const audio = read("src/timeline/audio.json");
+  const cut = [{ ...audio.sfx[0], length: 1 }];
+  write("src/timeline/audio.json", { ...audio, sfx: cut });
+  record("voice/try/01_slow.wav", 7);
+
+  const swapped = await openVoice(film, read("package.json")["live-studio"]).useTry({
+    takeId: "01",
+    tryFile: "01_slow.wav",
+  });
+
+  expect(read("src/timeline/audio.json").sfx).toEqual(cut);
+  expect(swapped.swappedSpans).toHaveLength(1);
 }, 60_000);
 
 test("with no voice map, a take that is not on the sound is not mapped, and assembling says the words are lost", async () => {
@@ -107,8 +155,18 @@ test("with no voice map, a take that is not on the sound is not mapped, and asse
   expect(existsSync(join(film, "src/built.words.json"))).toBe(false);
 }, 60_000);
 
-test("words that cannot be placed in scene seconds are still kept, and beats fit will not guess them", async () => {
+test("a muted narration still gives the words the picture was timed to", async () => {
   write("choices.json", { narration: { set: "off" } });
+  record("voice/takes/02.wav", 4);
+  useTake("02");
+
+  await runAssemble({ cwd: film, args: [] });
+
+  expect(starts(read("src/built.words.json").words)).toEqual([0.1, 2, 3]);
+}, 60_000);
+
+test("words that cannot be placed in scene seconds are still kept, and beats fit will not guess them", async () => {
+  write("src/timeline/audio.json", { narration: "narration", beds: [], sfx: [] });
   record("voice/takes/02.wav", 4);
   useTake("02");
 
@@ -117,3 +175,17 @@ test("words that cannot be placed in scene seconds are still kept, and beats fit
   expect(starts(read("src/built.words.json").voice)).toEqual([0.1, 2, 3]);
   expect(() => beats(["fit", "renders/live/voice_map.json"], film)).toThrow(/built\.words\.json/);
 }, 60_000);
+
+test.each([
+  ["no take file is newer than the sound", -60, true],
+  ["a take changed after the sound was made", 60, false],
+])("with the voice map gone and edit.json's lines off the plan, it is rebuilt only when %s", (_, age, rebuilt) => {
+  rmSync(join(film, "renders/live/voice_map.json"));
+  write("src/edit.json", { ...read("src/edit.json"), voice: { lines: [[0, 9]] } });
+  const sound = statSync(join(film, "assets/public/agent/full_voice.wav")).mtimeMs / 1000;
+  utimesSync(join(film, "voice/takes/01.wav"), sound + age, sound + age);
+
+  writeVoiceMap(film, join(film, "renders/live/voice_map.json"));
+
+  expect(existsSync(join(film, "renders/live/voice_map.json"))).toBe(rebuilt);
+});

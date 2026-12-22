@@ -57,6 +57,7 @@ export const buildVoiceCues = (
   projectDir = process.cwd(),
   minGap = MIN_NARRATION_GAP,
   mapLines?: NarrationLine[],
+  evenMuted = false,
 ) => {
   const root = resolve(projectDir);
   const voiceWav = assertInsideDir(root, voiceFileOf(root), "Voice audio");
@@ -115,7 +116,7 @@ export const buildVoiceCues = (
     }
   })();
   const pickOf = (c: NarrationAudio["sfx"][number] & { try?: string[] }) =>
-    pickSoundClip(c, choices?.[c.name]);
+    pickSoundClip(c, evenMuted ? undefined : choices?.[c.name]);
   const durOf = (file: string) => (existsSync(file) ? (probeAudio(file)?.seconds ?? 0) : 0);
   const laidTo = mapLines?.at(-1)?.e ?? 0;
   const wavDur = Math.max(durOf(voiceWav), laidTo);
@@ -138,11 +139,17 @@ export const buildVoiceCues = (
     if (!rawAudio?.narration || !c || c.name !== rawAudio.narration) continue;
     const picked = pickOf(c);
     if (!picked) continue;
-    if (picked.muted || (picked.track && mutedTracks.has(picked.track))) mutedClips.push(picked);
+    if (!evenMuted && (picked.muted || (picked.track && mutedTracks.has(picked.track))))
+      mutedClips.push(picked);
     else narrClips.push(picked);
   }
   const projectClip = (c: NarrationAudio["sfx"][number]) =>
-    narrationLines(baseLines, { ...rawAudio, narration: c.name, sfx: [c] }, durFor(c.name), true);
+    narrationLines(
+      baseLines,
+      { ...rawAudio, narration: c.name, sfx: [c] },
+      durFor(c.name),
+      !evenMuted,
+    );
   const projected = !rawAudio?.narration
     ? narrationLines(baseLines, rawAudio, wavDur, true)
     : narrClips.flatMap(projectClip).sort((a, b) => a.s - b.s);
@@ -247,7 +254,7 @@ export const buildVoiceCues = (
   const voiceClipMuted = !voiceOff && !narrClips.length && mutedClips.length > 0 && !trackMuted;
   const isVoiceMuted = Boolean(voiceMuted || voiceClipMuted);
   const hasLines = mappedLines.length > 0;
-  const lines = voiceOff ? [] : mappedLines;
+  const lines = voiceOff && !evenMuted ? [] : mappedLines;
 
   const expectsVoiceAudio =
     !voiceOff &&
