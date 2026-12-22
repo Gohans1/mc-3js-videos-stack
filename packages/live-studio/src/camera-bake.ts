@@ -218,7 +218,7 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
   const stock = templateRows(template, rel);
   const all = (current?.data ?? []) as Row[];
   const found = all.filter((row) => theirs.has(row.id) || !stock.has(canonical(row)));
-  const { rows, stray, dropped, note, stiff } = merge(found, studio, side.baked, side);
+  const { rows, stray, dropped, note, stiff, flashes } = merge(found, studio, side.baked, side);
   const cli = `bun run film ${noun === "key" ? "cam" : "shots"}`;
   const cure = stray.some((row) => theirs.has(row.id))
     ? `They hold a person's edits, which return even to a deleted file: remove each with \`${cli} delete --id <id>\`${
@@ -235,6 +235,10 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
       ...(found.length < all.length ? [`${rel}: replaced the template's untouched rows`] : []),
       ...note.map((line) => `${rel}: ${line}`),
     ];
+    if (flashes.length)
+      said.push(
+        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes)}. A new angle there belongs in the script as a \`cut: true\` track`,
+      );
     if (stiff.length)
       said.push(
         `WARNING ${rel}: the baked move cannot follow ${named(stiff)} (anchored point, or fov against mm): expect a one-frame jump, set that moment in the script instead`,

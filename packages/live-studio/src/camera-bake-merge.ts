@@ -50,10 +50,14 @@ const BENT = ["p", "l", "fov", "mm", "roll"] as const;
 const plus = (a: Value, b: Value, k = 1): Value =>
   Array.isArray(a) ? a.map((v, i) => v + k * (b as number[])[i]!) : a + k * (b as number);
 
-const bend = (rows: Row[], pulls: Row[]) => {
+const bend = (rows: Row[], pulls: Row[], splits: number[]) => {
   let cuts = 0;
-  const runs = rows.map((row) => (cuts += row.cut ? 1 : 0));
-  const home = pulls.map((pull) => runs[Math.max(0, rows.findLastIndex((row) => row.t <= pull.t))]);
+  const scripted = rows.map((row) => (cuts += row.cut ? 1 : 0));
+  const split = (t: number) => splits.filter((at) => at <= t).length;
+  const runs = rows.map((row, i) => scripted[i]! + split(row.t));
+  const home = pulls.map(
+    (pull) => (scripted[rows.findLastIndex((row) => row.t <= pull.t)] ?? 0) + split(pull.t),
+  );
   const bent = rows.map((row) => ({ ...row }));
   const stiff = new Set<Row>();
   for (const run of new Set(home)) {
@@ -105,8 +109,15 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
 
   const others = current.filter((row) => !wrote(row) && !(shot && next.has(row.id)));
   const added = others.filter((row) => !next.has(row.id) && studio.has(row.id));
-  const pulls = shot ? [] : added.filter((row) => inside(row.t));
-  const { bent, stiff } = bend(rows, pulls);
+  const cuts = shot ? [] : added.filter((row) => row.cut);
+  const tails = new Set(cuts.map((row) => row.tailId));
+  const pulls = shot ? [] : added.filter((row) => inside(row.t) && !row.cut && !tails.has(row.id));
+  const { bent, stiff } = bend(
+    rows,
+    pulls,
+    cuts.map((row) => row.t),
+  );
+  const flashes = cuts.filter((row) => inside(row.t));
   const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
   const stray = others.filter(
     (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
@@ -155,5 +166,6 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     dropped,
     note,
     stiff,
+    flashes,
   };
 };
