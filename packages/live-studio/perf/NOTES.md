@@ -49,6 +49,20 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 | empty-pot film scene chunk                                                                                     | 346 KB (block-model-renderer copied in) | 77 KB                                                                        | minified ESM now detected as ESM and shared                                                                                                                                                            |
 | First-load JS, demo film (raw)                                                                                 | 1,237,629 B                             | 1,605,445 B                                                                  | +30%, about +34 KB br: a strict facade keeps every export of a shared module (three, film-stage), so tree-shaking across the boundary is lost. Paid once per browser; every edit after that is 6-28 KB |
 
+## Results, one render from command to file (branch t3/optimize-render-performance, 2026-12-23)
+
+Film: a copy of white-death (345 MB of assets fetched per launch), box shared with other render sessions. Every render now ends with a `time:` line, so start from that.
+
+| Metric | Before | After | Change |
+| --- | --- | --- | --- |
+| Memory of a render waiting for the GPU (`Win32_Process` private / working set) | 1157 / 442 MB | 201 / 107 MB | vite 8.4.4 ships the rolldown that frees build memory (rolldown#11655) |
+| `render stills` repeated with nothing changed | launches, loads the film, queues for the GPU | no browser, no queue | `src/still-store.mjs`, the chunk freshness rule |
+| SwiftShader renders | wrote into the two kept shader-cache slots of GPU renders | their own pool | `chrome-profile.mjs` |
+| `render stills --at 2.5 --fresh-cache`: first frame on a cold shader cache | 18.4 s | 7.6 s | every material links before the first wait |
+| The same with the shared shader cache warm | 3.0 s | 4.4 s | one run each, noisy: nothing left to save, and `compile` costs a little. The shared slot often misses on a busy box (first frame 13.6 and 20.7 s on the old code) |
+
+Where a launch goes (temporary in-page probe plus CDP CPU profile, `clip --span 2.5,4.5` draft): 121 files are fetched by ~8 s, overlapping the scene build; the scene build is 27 s, 10 s of it the film's own procedural ground noise; texture upload is ~8 s of main thread (1.2 GB, bitmaps already decoded off thread); FBX parse 0.7 s; HDR parse and sun split ~2 s; after the first frame a draft frame is ~50 ms and encode 2 s per 60 frames.
+
 ## Changes and why (code is the source of truth)
 
 - `src/note-thumb.mjs`: `Bun.Image` instead of an ffmpeg process per thumbnail. Slow thumbnails were also starving Chrome's 6 connections per host, which looked like a zip stall.
@@ -87,6 +101,8 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
   - One seek is in flight at a time, always to the newest target, and each `seeked` starts the next.
   - The timer used to restart a seek still in flight, which starves the picture on devices where a seek takes longer than 180 ms.
   - Do not add a time gate back. `test/lite-ui-dom.test.mjs` ("as soon as the last frame has landed") drags the real lite page in Chrome and fails on the old gate.
+
+- `film-stage/post.ts` `linkAllBeforeFirstWait`: three links a program and waits for it at its first draw, one after another. `renderer.compile` against the composer's input buffer issues every link first, once per set of visible lights and fog (those rebuild every lit program). It runs inside `render`, after the film's update, which is why `prewarmShaders` could not do it: on white-death 54 programs were prewarmed and 52 different ones linked at the first draw (most likely because update() hides groups that hold lights; the light counts were not dumped).
 
 ## Next levers, ranked (from research rounds R1 and R2, partly verified)
 
@@ -139,6 +155,10 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 - Versioning three loader URLs: already done globally. `app/core/boot.ts` patches `fetch` and `HTMLImageElement.src` with `?v=` tags.
 - Multiple import maps: Chrome 133+ and Safari 18.4 only. OPFS or IndexedDB for decoded textures: the immutable HTTP cache plus draft copies made at download time do the same with less code.
 
+- Disk cache of decoded or GPU-ready assets for renders: decoding is the small part (HDR ~2 s, FBX 0.7 s of a ~60 s render) and bitmaps already decode off thread; the upload stays unless textures are GPU-compressed, which changes pixels, so finals could not use it.
+- Building the page in a child process to drop its memory: 201 MB after the vite bump, no need.
+- Draft copies of assets at render time: they change the picture and save only upload time; unmeasured against a visual check.
+
 ## Gotchas found on the way
 
 - `Bun.Image` truncates the aspect-ratio height (540x960 at width 144 gives 255 rows). Pass explicit, rounded dimensions.
@@ -147,6 +167,7 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 - `edit-loop.mjs` and the eval share one fixture folder, so both checkouts' builds pile up in its `_studio` (about 3000 files, 84 MB). Old files are cleared after an hour (`KEEP`).
 - To see what the watcher reacts to, watch the film's `src/` and the page dir from a copy of `edit-loop.mjs`. Log `.page-build-*.json` (one per build) and `index.html` events with timestamps.
 - The history test "restoring OpenFilm overlays reloads the live document's protection" already failed at 5f844968.
+- A still of white-death is not pixel-stable run to run on unchanged code (two outcomes, up to 297 channel values apart, max 15, one patch on a distant prop). Repeat the base side before blaming a change for a pixel difference.
 - `bun run lint` exits 1 on base and here with the same 103 oxlint warnings; `test-guard ratchet --check` already fails on base (contract, timeline-speed-ux, cli-mix, titles). Compare against base before blaming a change.
 - Python patch scripts interpret `\0`, `\n` and `\t` meant for JS source as NUL, newline and tab bytes unless the string is raw. Check the result for NUL bytes, or edit with the Edit tool.
 - Rolldown chunks have no `importedBindings`, and an html entry chunk is not the only `isEntry` chunk once facades are emitted: use `ctx.chunk` in `transformIndexHtml`.
