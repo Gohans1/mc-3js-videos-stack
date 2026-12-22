@@ -346,8 +346,10 @@ export const popsCheck =
           pops,
           slides,
           known: keepKnown(previous, {
-            from,
-            to,
+            fps,
+            first,
+            last,
+            lastFrame,
             pops,
             slides,
             ignored: (q) =>

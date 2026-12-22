@@ -74,6 +74,7 @@ const onStage = async (
       to: number,
       cfg?: object,
       shot?: (t: number, main: THREE.Camera) => THREE.Camera,
+      lastFrame?: number,
     ) => Promise<string[]>,
     saved: () => any,
   ) => Promise<void>,
@@ -115,8 +116,8 @@ const onStage = async (
       return draw;
     };
     await run(
-      (times, from, to, cfg = {}, shot) =>
-        popsCheck(snaps(times, shot), [], [], Infinity, cfg)("", from, to),
+      (times, from, to, cfg = {}, shot, lastFrame = Infinity) =>
+        popsCheck(snaps(times, shot), [], [], lastFrame, cfg)("", from, to),
       () => JSON.parse(posted.at(-1)!),
     );
   } finally {
@@ -166,4 +167,19 @@ test("popsCheck looks through the camera of each frame when a shot swaps it", ()
     away.lookAt(0, 0, 8);
     await check([1], 0, 2, {}, (t, main) => (t < 0.5 ? away : main));
     expect(saved().pops.map((p: { t: number }) => p.t)).toEqual([1]);
+  }));
+
+test("a check that starts on a pop it cannot judge does not forget it", () =>
+  onStage(async (check, saved) => {
+    await check([1, 3], 0, 4);
+    await check([1, 3], 3, 4, { popsPrevious: saved() });
+    await check([1, 3], 0, 4, { popsPrevious: saved() });
+    expect(newOnes(saved())).toEqual([]);
+  }));
+
+test("a pop past the end of a shortened film is forgotten", () =>
+  onStage(async (check, saved) => {
+    await check([1, 3.5], 0, 4);
+    await check([1], 0, 3, { popsPrevious: saved() }, undefined, 89);
+    expect(saved().known.pops.map((p: { t: number }) => p.t)).toEqual([1]);
   }));

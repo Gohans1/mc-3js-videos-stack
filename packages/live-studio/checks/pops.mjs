@@ -167,6 +167,9 @@ export function findSlides(soles, cuts, ignoreSpans = []) {
   return out;
 }
 
+const samePop = (a, b, fps) =>
+  a.owner === b.owner && a.part === b.part && a.kind === b.kind && Math.abs(a.t - b.t) <= 1.5 / fps;
+
 const knownBy = (previous) => {
   const known = previous?.known ?? previous;
   return Array.isArray(known?.pops) && Array.isArray(known.slides) ? known : null;
@@ -175,32 +178,25 @@ const knownBy = (previous) => {
 export function markNew(previous, pops, slides, fps) {
   const known = knownBy(previous);
   if (!known) return false;
-  for (const p of pops)
-    if (
-      !known.pops.some(
-        (q) =>
-          q.owner === p.owner &&
-          q.part === p.part &&
-          q.kind === p.kind &&
-          Math.abs(q.t - p.t) <= 1.5 / fps,
-      )
-    )
-      p.new = true;
+  for (const p of pops) if (!known.pops.some((q) => samePop(p, q, fps))) p.new = true;
   for (const s of slides)
     if (!known.slides.some((q) => q.owner === s.owner && q.from <= s.to && s.from <= q.to))
       s.new = true;
   return true;
 }
 
-export function keepKnown(previous, { from, to, pops, slides, ignored }) {
+export function keepKnown(previous, { fps, first, last, lastFrame, pops, slides, ignored }) {
   const known = knownBy(previous) ?? { pops: [], slides: [] };
+  const lo = first === 0 ? 0 : (first + 3) / fps;
+  const hi = last >= lastFrame ? Infinity : (last - 1) / fps;
+  const stays = (q, from, to) => from <= lastFrame / fps && (ignored(q) || from < lo || to > hi);
   return {
     pops: [
-      ...known.pops.filter((q) => q.t < from || q.t > to || ignored(q)),
+      ...known.pops.filter((q) => stays(q, q.t, q.t) && !pops.some((p) => samePop(p, q, fps))),
       ...pops.map(({ owner, part, kind, t }) => ({ owner, part, kind, t })),
     ],
     slides: [
-      ...known.slides.filter((q) => q.to < from || q.from > to || ignored(q)),
+      ...known.slides.filter((q) => stays(q, q.from, q.to)),
       ...slides.map((s) => ({ owner: s.owner, from: s.from, to: s.to })),
     ],
   };
