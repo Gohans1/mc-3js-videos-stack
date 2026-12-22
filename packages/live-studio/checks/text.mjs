@@ -160,12 +160,12 @@ export function verdict({ i, text, at, px, safeArea }, m, ratio = "16:9") {
   return { faults, lines };
 }
 
-export const summary = (n, faulty) => [
-  `text: ${n} line${n === 1 ? "" : "s"} read over the picture, ${faulty} at fault${faulty ? " (renders/text_<i>.jpg: the line boxed in yellow, the safe area dashed)" : ""}`,
+export const summary = (n, faulty, unjudged = 0) => [
+  `text: ${n} line${n === 1 ? "" : "s"} read over the picture, ${faulty} at fault${unjudged ? `, ${unjudged} not judged` : ""}${faulty + unjudged ? " (renders/text_<i>.jpg: the line boxed in yellow, the safe area dashed)" : ""}`,
   ...(faulty
     ? [
         `  decor not meant to be read (a sign in the world, a glitch) takes "read": false and is never judged`,
       ]
     : []),
-  `next: ${faulty ? "fix each in src/timeline/text.json, then bun run render stills --check text again" : "bun run check for reading time and size"}`,
+  `next: ${faulty ? "fix each in src/timeline/text.json, then bun run render stills --check text again" : unjudged ? "find what still moves there (the --check order command above), then bun run render stills --check text again" : "bun run check for reading time and size"}`,
 ];

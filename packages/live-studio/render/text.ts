@@ -43,7 +43,8 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
     out = [];
   if (!all)
     return ['text: film has no EDIT.text.items to toggle (omit textTimeline or set "read": false)'];
-  let faulty = 0;
+  let faulty = 0,
+    unjudged = 0;
   let lastHeartbeat = performance.now();
   try {
     for (const line of lines) {
@@ -69,7 +70,8 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
       const v = verdict(line, m, ratio);
       out.push(...v.lines);
       if (!v.faults.length) continue;
-      faulty++;
+      if (v.faults.includes("UNSTABLE")) unjudged++;
+      else faulty++;
       p.putImageData(new ImageData(new Uint8ClampedArray(A), W, H), 0, 0);
       const itemSafe =
         line.safeArea === false
@@ -103,6 +105,6 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
   } finally {
     EDIT.text.items = all;
   }
-  out.push(...summary(lines.length, faulty));
+  out.push(...summary(lines.length, faulty, unjudged));
   return out;
 };
