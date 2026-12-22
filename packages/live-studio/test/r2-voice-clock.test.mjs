@@ -32,7 +32,7 @@ const MOVED = [
 ];
 const UNFOLLOWED = { speeds: [], freezes: [], cuts: [], gaps: [] };
 
-const film = (name, bricks, timing = {}) => {
+const film = (name, bricks, timing = {}, words = WORDS) => {
   const dir = join(tmpDir, name);
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "renders/live"), { recursive: true });
@@ -45,7 +45,7 @@ const film = (name, bricks, timing = {}) => {
     },
   });
   put("src/edit.json", { end: 10 });
-  put("renders/live/voice_map.json", { lines: [{ s: 0.5, e: 7, words: WORDS }] });
+  put("renders/live/voice_map.json", { lines: [{ s: 0.5, e: 7, words }] });
   put("src/timeline/audio.json", {
     narration: "narration",
     beds: [],
@@ -126,4 +126,78 @@ test("voice.lift still clears captions on a film whose voice is not placed by na
   const lift = await run(dir, "voice.lift", { fromWord: 1, toWord: 1 });
   assert.equal(lift.ok, true, lift.error);
   assert.deepEqual(json(dir, "src/timeline/text.json").items, []);
+  assert.match(lift.warnings.join(" "), /voice still plays/);
+});
+
+const SHORT = [
+  { w: "one", s: 0.5, e: 1 },
+  { w: "a", s: 1.9, e: 1.92 },
+  { w: "two", s: 3, e: 3.5 },
+];
+
+test("a short word no cut touched is heard under 2x speed and survives removePauses", async () => {
+  const dir = film("short", [{ at: 0, start: 0, length: 7 }], { speeds: [{ from: 0, to: 4, rate: 2 }] }, SHORT);
+  assert.equal(said(dir), "one a two");
+  const done = await run(dir, "voice.removePauses", { minPause: 0.2 });
+  assert.equal(done.ok, true, done.error);
+  assert.ok(done.result.cuts.length > 0);
+  assert.equal(said(dir), "one a two");
+});
+
+test("only what a brick edge left of a word is a sliver, not a word split between two bricks", () => {
+  const split = film(
+    "split",
+    [
+      { at: 0, start: 0, length: 1.91 },
+      { at: 1.91, start: 1.91, length: 1.1 },
+    ],
+    {},
+    SHORT,
+  );
+  assert.deepEqual([...new Set(heard(split).map((w) => w.w))], ["one", "a"]);
+});
+
+test("voice.removePauses keeps even the sliver an earlier edit left", async () => {
+  const dir = film("sliver", [
+    { at: 0, start: 0, length: 1.51 },
+    { at: 1.51, start: 3.5, length: 2 },
+  ]);
+  const sounding = () =>
+    buildVoiceCues(dir, undefined, { keepSlivers: true }).lines.flatMap((l) => l.words.map((w) => w.w));
+  assert.deepEqual(sounding(), ["one", "two", "three", "four", "five"]);
+  assert.equal(said(dir), "one two four five");
+  const done = await run(dir, "voice.removePauses", { minPause: 0.3 });
+  assert.equal(done.ok, true, done.error);
+  assert.deepEqual(sounding(), ["one", "two", "three", "four", "five"]);
+});
+
+test("two copies of a word are two matches, and a time cut takes one", async () => {
+  const dir = film("twice", [
+    { at: 0, start: 4, length: 0.5 },
+    { at: 0.5, start: 4, length: 0.5 },
+  ]);
+  const found = await run(dir, "voice.search", { query: "four" });
+  assert.equal(found.result.count, 2);
+  const { s, e } = found.result.matches[1].scene;
+  const cut = await run(dir, "voice.cut", { from: s, to: e });
+  assert.equal(cut.ok, true, cut.error);
+  assert.equal(said(dir), "four");
+});
+
+test("a speech cut names each bed it joins and the heard second of the join", async () => {
+  const dir = film("joins", SPLICED);
+  writeFileSync(
+    join(dir, "src/timeline/audio.json"),
+    JSON.stringify({
+      narration: "narration",
+      beds: [
+        { name: "intro", from: 0, to: 1, gain: 1 },
+        { name: "wind", from: 0, to: 7, gain: 1 },
+      ],
+      sfx: SPLICED.map((b) => ({ name: "narration", gain: 1, ...b })),
+    }),
+  );
+  const cut = await run(dir, "voice.cut", { fromWord: 4, toWord: 4 });
+  assert.equal(cut.ok, true, cut.error);
+  assert.deepEqual(cut.result.joins, [{ bed: "wind", heard: cut.result.cuts[0].from }]);
 });

@@ -189,14 +189,18 @@ const heardWords = async (ctx, clocks, native, { audio, timing } = {}) => {
     audio: audio ?? (await readDocSafe(ctx, "sound")).data,
     timing: timing ?? clocks.timing,
     lines: native,
+    keepSlivers: true,
   }).lines;
-  const words = [];
-  for (const v of heardLines.flatMap((l) => l.words).sort((a, b) => a.s - b.s)) {
-    const last = words.at(-1);
-    if (last?.index === v.index) last.e = Math.max(last.e, v.e);
-    else words.push({ index: v.index, s: v.s, e: v.e });
+  const takes = new Map();
+  for (const v of heardLines.flatMap((l) => l.words)) {
+    const got = takes.get(v.take);
+    if (!got) takes.set(v.take, { index: v.index, s: v.s, e: v.e, sliver: v.sliver });
+    else {
+      got.s = Math.min(got.s, v.s);
+      got.e = Math.max(got.e, v.e);
+    }
   }
-  return words;
+  return [...takes.values()].sort((a, b) => a.s - b.s);
 };
 
 const spanOfRun = (first, last) => ({
@@ -208,17 +212,18 @@ const spanOfRun = (first, last) => ({
 const loadAlignedWords = async (ctx, clocks, voiceMapPath, { optional = false } = {}) => {
   const vmPath = resolveVoiceMapFile(ctx, voiceMapPath, { mustExist: !optional });
   if (!existsSync(vmPath)) {
-    return { vmPath, raw: null, native: [], words: [], lines: [], total: 0 };
+    return { vmPath, raw: null, native: [], all: [], words: [], lines: [], total: 0 };
   }
   const raw = JSON.parse(stripBom(readFileSync(vmPath, "utf8")));
   const native = nativeLines(ctx, raw);
   const source = native.flatMap((l) => l.words);
   const { pictureClock } = clocks;
-  const words = (await heardWords(ctx, clocks, native)).map(({ index, s, e }) => {
+  const all = (await heardWords(ctx, clocks, native)).map(({ index, s, e, sliver }) => {
     const w = source[index];
     const from = round6(pictureClock.sourceAt(s));
     return {
       index,
+      sliver,
       lineIndex: w.lineIndex,
       w: w.w,
       norm: normalizeToken(w.w),
@@ -228,6 +233,7 @@ const loadAlignedWords = async (ctx, clocks, voiceMapPath, { optional = false } 
       heard: { s: round6(s), e: round6(e) },
     };
   });
+  const words = all.filter((w) => !w.sliver);
   const lines = native.flatMap((line, lineIndex) => {
     const own = words.filter((w) => w.lineIndex === lineIndex).sort((a, b) => a.index - b.index);
     if (!own.length) return [];
@@ -247,7 +253,7 @@ const loadAlignedWords = async (ctx, clocks, voiceMapPath, { optional = false } 
       },
     ];
   });
-  return { vmPath, raw, native, words, lines, total: source.length };
+  return { vmPath, raw, native, all, words, lines, total: source.length };
 };
 
 const detectPauses = (words, minPause, speaker) => {
@@ -314,11 +320,16 @@ const pictureSpan = (clocks, from, to) => ({
   to: round6(clocks.pictureClock.sourceAt(to, "before")),
 });
 
-const wordRunSpan = (clocks, words, startPos, endPos, margin, fps) => {
-  const safeMin = words[startPos - 1]?.heard.e ?? 0;
-  const safeMax = words[endPos + 1]?.heard.s ?? Infinity;
-  const from = Math.max(safeMin, Math.floor((words[startPos].heard.s - margin) * fps + 1e-9) / fps);
-  const to = Math.min(safeMax, Math.ceil((words[endPos].heard.e + margin) * fps - 1e-9) / fps);
+const wordRunSpan = (clocks, { words, all }, startPos, endPos, margin, fps) => {
+  const run = words.slice(startPos, endPos + 1);
+  const asked = new Set(run.map((w) => w.index));
+  const first = run[0].heard;
+  const last = run.at(-1).heard;
+  const others = all.filter((w) => !run.includes(w) && !(w.sliver && asked.has(w.index)));
+  const safeMin = Math.max(0, ...others.filter((w) => w.heard.s <= first.s).map((w) => w.heard.e));
+  const safeMax = Math.min(Infinity, ...others.filter((w) => w.heard.s >= last.s).map((w) => w.heard.s));
+  const from = Math.max(safeMin, Math.floor((first.s - margin) * fps + 1e-9) / fps);
+  const to = Math.min(safeMax, Math.ceil((last.e + margin) * fps - 1e-9) / fps);
   return pictureSpan(clocks, from, to);
 };
 
@@ -759,6 +770,8 @@ const cannotReachSpeech = async (ctx, { cuts, mode, lanes }) => {
   return !(data?.sfx ?? []).some((s) => isNarration(data, s));
 };
 
+const tally = (words) => words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + 1), new Map());
+
 const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
   if (!aligned.raw || (await cannotReachSpeech(ctx, plan))) return "";
   const staged = Object.fromEntries(writes.map((w) => [w.name, w.data]));
@@ -766,11 +779,19 @@ const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
     audio: staged.sound,
     timing: staged.timing,
   });
-  const kept = new Set(after.map((w) => w.index));
-  const removed = aligned.words.filter((w) => !kept.has(w.index));
+  const still = tally(after.filter((w) => !w.sliver));
+  const removed = aligned.words.filter((w) => {
+    const left = still.get(w.index) ?? 0;
+    still.set(w.index, left - 1);
+    return left <= 0;
+  });
   if (asked) {
-    const stays = aligned.words.filter((w) => asked.has(w.index) && kept.has(w.index));
-    const also = removed.filter((w) => !asked.has(w.index));
+    const sounding = new Set(after.map((w) => w.index));
+    const stays = aligned.words.filter((w) => asked.has(w.index) && !removed.includes(w));
+    const also = [
+      ...removed,
+      ...aligned.all.filter((w) => w.sliver && !sounding.has(w.index)),
+    ].filter((w) => !asked.has(w.index));
     if (stays.length || also.length) {
       const wrong = [
         stays.length && `${quoted(stays)} would still be heard`,
@@ -785,6 +806,34 @@ const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
   return removed.map((w) => w.w).join(" ");
 };
 
+const voiceStillPlays = async (ctx, aligned, plan) => {
+  if (plan.mode === "timingCut" || !(await cannotReachSpeech(ctx, plan))) return [];
+  const spoken = aligned.words.some((w) => plan.cuts.some((c) => w.scene.e > c.from && w.scene.s < c.to));
+  if (!spoken) return [];
+  return [
+    plan.lanes.includes("sound")
+      ? "The voice still plays: it is not on narration bricks in audio.json, so only the other lanes change"
+      : "The voice still plays: the lanes leave out sound",
+  ];
+};
+
+const bedJoins = async (ctx, clocks, { cuts, mode, lanes, writes }) => {
+  if (mode === "lift" || (mode === "extract" && !lanes.includes("sound"))) return [];
+  const { data } = await readDocSafe(ctx, "sound");
+  const timing = writes.find((w) => w.name === "timing")?.data ?? clocks.timing;
+  const after = compileLayerTiming(timing, clocks.pictureClock.sourceDuration, "audio");
+  const spans = cuts.map((c) => layerSpans(clocks, c)("audio")).sort((a, b) => a.from - b.from);
+  let rippled = 0;
+  return spans.flatMap((span) => {
+    const heard = round3(after.outputAt(span.from - rippled));
+    if (mode === "extract") rippled += span.to - span.from;
+    const crossing = (data?.beds ?? []).filter(
+      (b) => !b.muted && b.from < span.from - 1e-3 && b.to > span.to + 1e-3,
+    );
+    return [...new Set(crossing.map((b) => b.name))].map((bed) => ({ bed, heard }));
+  });
+};
+
 const applySpans = async (ctx, clocks, spans, { aligned, asked, params, mode }) => {
   const planned = await planSpans(ctx, clocks, spans, {
     mode,
@@ -792,14 +841,20 @@ const applySpans = async (ctx, clocks, spans, { aligned, asked, params, mode }) 
     linked: params.linked ?? true,
   });
   const removedText = await removedBy(ctx, clocks, aligned, planned, asked);
+  const warnings = await voiceStillPlays(ctx, aligned, planned);
+  const joins = await bedJoins(ctx, clocks, planned);
   const { writes, ...plan } = planned;
   const skipStage = Boolean(params.dryRun && !ctx?.dryRun);
   if (!skipStage) for (const w of writes) await ctx.write(w.name, w.version, w.data);
   return {
-    ...plan,
-    changed: skipStage ? [] : writes.map((w) => w.name),
-    removedText,
-    dryRun: isDryRunCtx(params, ctx),
+    warnings,
+    result: {
+      ...plan,
+      changed: skipStage ? [] : writes.map((w) => w.name),
+      removedText,
+      joins,
+      dryRun: isDryRunCtx(params, ctx),
+    },
   };
 };
 
@@ -958,7 +1013,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
         if (params.speaker && w.speaker !== params.speaker) return false;
         return true;
       });
-      const pauses = detectPauses(aligned.words, params.minPause ?? 0.35, params.speaker).filter(
+      const pauses = detectPauses(aligned.all, params.minPause ?? 0.35, params.speaker).filter(
         (p) => p.scene.to > from + 1e-9 && p.scene.from < to - 1e-9,
       );
 
@@ -1031,7 +1086,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
       const kind = params.kind ?? "word";
 
       if (kind === "pause") {
-        const pauses = detectPauses(aligned.words, params.minPause ?? 0.35, params.speaker);
+        const pauses = detectPauses(aligned.all, params.minPause ?? 0.35, params.speaker);
         return {
           changed: [],
           result: {
@@ -1162,7 +1217,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
 
       const clocks = await loadClockContext(ctx);
       const aligned = await loadAlignedWords(ctx, clocks, params.voiceMapPath);
-      const pauses = detectPauses(aligned.words, minPause, params.speaker);
+      const pauses = detectPauses(aligned.all, minPause, params.speaker);
       const spans = [];
       for (const p of pauses) {
         const from = Math.max(p.heard.from, Math.ceil((p.heard.from + margin) * fps - 1e-9) / fps);
@@ -1170,7 +1225,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
         if (to - from >= 1 / fps - 1e-9) spans.push(pictureSpan(clocks, from, to));
       }
 
-      const applied = await applySpans(ctx, clocks, spans, {
+      const { result: applied, warnings } = await applySpans(ctx, clocks, spans, {
         aligned,
         asked: new Set(),
         params,
@@ -1179,6 +1234,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
 
       return {
         changed: applied.changed,
+        warnings,
         result: {
           detectedPauses: pauses.length,
           count: applied.cuts.length,
@@ -1215,9 +1271,9 @@ export const registerR2VoiceScriptCommands = (registry) => {
       const aligned = await loadAlignedWords(ctx, clocks, params.voiceMapPath);
       const hits = matchFillers(aligned.words, params.fillers, params.speaker);
       const spans = hits.map((hit) =>
-        wordRunSpan(clocks, aligned.words, hit.startIdx, hit.endIdx, margin, fps),
+        wordRunSpan(clocks, aligned, hit.startIdx, hit.endIdx, margin, fps),
       );
-      const applied = await applySpans(ctx, clocks, spans, {
+      const { result: applied, warnings } = await applySpans(ctx, clocks, spans, {
         aligned,
         asked: new Set(hits.flatMap((h) => indicesOf(aligned.words, h.startIdx, h.endIdx))),
         params,
@@ -1226,6 +1282,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
 
       return {
         changed: applied.changed,
+        warnings,
         result: {
           matchedFillers: hits.map((h) => ({
             filler: h.filler,
@@ -1306,11 +1363,11 @@ export const registerR2VoiceScriptCommands = (registry) => {
           }
           asked = new Set(runs.flatMap((r) => indicesOf(aligned.words, r.startPos, r.endPos)));
           spans = runs.map((r) =>
-            wordRunSpan(clocks, aligned.words, r.startPos, r.endPos, margin, fps),
+            wordRunSpan(clocks, aligned, r.startPos, r.endPos, margin, fps),
           );
         }
 
-        const applied = await applySpans(ctx, clocks, spans, {
+        const { result: applied, warnings } = await applySpans(ctx, clocks, spans, {
           aligned,
           asked,
           params,
@@ -1320,6 +1377,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
         });
         return {
           changed: applied.changed,
+          warnings,
           result: { count: applied.cuts.length, ...applied },
         };
       },
@@ -1359,7 +1417,8 @@ export const registerR2VoiceScriptCommands = (registry) => {
       const vmWritePath = resolveVoiceMapFile(ctx, params.voiceMapPath, { mustExist: true });
       const clocks = await loadClockContext(ctx);
       const aligned = await loadAlignedWords(ctx, clocks, params.voiceMapPath);
-      const sceneOf = new Map(aligned.words.map((w) => [w.index, w.scene]));
+      const scenesOf = new Map();
+      for (const w of aligned.words) scenesOf.set(w.index, [...(scenesOf.get(w.index) ?? []), w.scene]);
 
       let rangeFrom = -Infinity;
       let rangeTo = Infinity;
@@ -1397,9 +1456,8 @@ export const registerR2VoiceScriptCommands = (registry) => {
           lineSpeaker ??
           "narrator";
         if (curSpeaker !== fromName) return { matched: false, speaker: curSpeaker };
-        const scene = sceneOf.get(idx);
-        const outside = !scene || scene.e <= rangeFrom + 1e-9 || scene.s >= rangeTo - 1e-9;
-        if (params.range && outside) return { matched: false, speaker: curSpeaker };
+        const inRange = scenesOf.get(idx)?.some((c) => c.e > rangeFrom + 1e-9 && c.s < rangeTo - 1e-9);
+        if (params.range && !inRange) return { matched: false, speaker: curSpeaker };
         if (idxSet && !idxSet.has(idx)) return { matched: false, speaker: curSpeaker };
         w.speaker = toName;
         if (w.speakerId !== undefined) w.speakerId = toName;

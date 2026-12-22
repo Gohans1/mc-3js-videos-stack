@@ -36,6 +36,33 @@ import { warp } from "../../packages/live-studio/src/warp.mjs";
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const MIN_NARRATION_GAP = 0.4;
 const MIN_HEARD_WORD = 1 / 30;
+const TOUCH = 1e-3;
+
+type HeardPiece = {
+  word: object;
+  uid: number;
+  brick: number;
+  from: number;
+  to: number;
+  s: number;
+  e: number;
+  left: number;
+  own: number;
+};
+
+const occurrencesOf = (pieces: HeardPiece[]) => {
+  const byWord = new Map<number, HeardPiece[][]>();
+  const continues = (a: HeardPiece, b: HeardPiece) =>
+    b.s <= a.e + TOUCH && (Math.abs(b.from - a.to) < TOUCH || Math.abs(a.from - b.to) < TOUCH);
+  for (const p of [...pieces].sort((a, b) => a.s - b.s)) {
+    const takes = byWord.get(p.uid) ?? [];
+    const take = takes.find((t) => t.some((q) => q.brick === p.brick || continues(q, p)));
+    if (take) take.push(p);
+    else takes.push([p]);
+    byWord.set(p.uid, takes);
+  }
+  return [...byWord.values()].flat();
+};
 const DEFAULT_PRESET_PX =
   typeof textPresetOf(DEFAULT_TEXT_PRESET)?.style?.size === "number"
     ? (textPresetOf(DEFAULT_TEXT_PRESET)!.style.size as number)
@@ -58,6 +85,7 @@ export interface StagedDocs {
   audio?: AudioTimeline | null;
   timing?: Record<string, any> | null;
   lines?: NarrationLine[];
+  keepSlivers?: boolean;
 }
 
 export const buildVoiceCues = (
@@ -96,6 +124,11 @@ export const buildVoiceCues = (
         : existsSync(mapPath) && !assembled
           ? mapLines()
           : [];
+  let wordCount = 0;
+  const tagged = baseLines.map((l) => ({
+    ...l,
+    words: l.words?.map((v) => ({ ...v, uid: wordCount++, ownS: v.s, own: v.e - v.s })),
+  })) as NarrationLine[];
 
   const editPath = assertInsideDir(root, "src/edit.json", "src/edit.json");
   const edit = existsSync(editPath) ? jsonFile(editPath, root) : {};
@@ -155,9 +188,9 @@ export const buildVoiceCues = (
     else narrClips.push(picked);
   }
   const projectClip = (c: NarrationAudio["sfx"][number]) =>
-    narrationLines(baseLines, { ...rawAudio, narration: c.name, sfx: [c] }, durFor(c.name), true);
+    narrationLines(tagged, { ...rawAudio, narration: c.name, sfx: [c] }, durFor(c.name), true);
   const projected = !rawAudio?.narration
-    ? narrationLines(baseLines, rawAudio, wavDur, true)
+    ? narrationLines(tagged, rawAudio, wavDur, true)
     : narrClips.flatMap(projectClip).sort((a, b) => a.s - b.s);
   const maxNarrDur = narrClips.length ? Math.max(...narrClips.map((c) => durFor(c.name))) : wavDur;
 
@@ -206,31 +239,75 @@ export const buildVoiceCues = (
   );
   const heardLines = !rawAudio?.narration
     ? mapVoice(projected, clock)
-    : narrClips.flatMap((c) => {
+    : narrClips.flatMap((c, brick) => {
         const lines = projectClip(c);
         const length = c.length ?? narrationClipLength(c, durFor(c.name));
+        const start = c.start ?? 0;
+        const rate = c.rate ?? 1;
+        const placed = { brick, rate, window: [start, start + length * rate] };
         if (!isTornByReorder(clock, c.at, c.at + length)) {
           const from = clock.outputAt(c.at),
             to = clock.outputAt(c.at + length, "before");
-          return mapVoice(lines, clock).filter((l) => l.s >= from - 1e-9 && l.e <= to + 1e-9);
+          return mapVoice(lines, clock)
+            .filter((l) => l.s >= from - 1e-9 && l.e <= to + 1e-9)
+            .map((l) => ({ ...l, ...placed }));
         }
         const shift = clock.outputAt(c.at) - c.at;
         return lines.map((l) => ({
           ...l,
+          ...placed,
+          torn: true,
           s: l.s + shift,
           e: l.e + shift,
           speed: 1,
           words: l.words.map((v) => ({ ...v, s: v.s + shift, e: v.e + shift })),
         }));
       });
+  const heardEnd = (e: number) => (hasEnd ? Math.min(e, filmDuration) : e);
+  const pieces: HeardPiece[] = heardLines.flatMap((l: any) =>
+    l.words.flatMap((v: any) => {
+      const vEnd = heardEnd(v.e);
+      if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
+      const [open, close] = l.window ?? [-Infinity, Infinity];
+      const layer = l.torn ? vEnd - v.s : clock.sourceAt(vEnd, "before") - clock.sourceAt(v.s);
+      return [
+        {
+          word: v,
+          uid: v.uid,
+          brick: l.brick ?? 0,
+          from: Math.max(v.ownS, open),
+          to: Math.min(v.ownS + v.own, close),
+          s: v.s,
+          e: vEnd,
+          left: layer * (l.rate ?? 1),
+          own: v.own,
+        },
+      ];
+    }),
+  );
+  const heardAs = new Map<object, { take: number; sliver: boolean }>();
+  occurrencesOf(pieces).forEach((occurrence, take) => {
+    const left = occurrence.reduce((sum, p) => sum + p.left, 0);
+    const own = occurrence[0]!.own;
+    const sliver = own - left > TOUCH && left < MIN_HEARD_WORD - 1e-9 && left < own / 2;
+    for (const p of occurrence) heardAs.set(p.word, { take, sliver });
+  });
   const mappedLines: (NarrationLine & { speed: number })[] = heardLines
     .flatMap((l: NarrationLine & { speed?: number }) => {
-      const end = hasEnd ? Math.min(l.e, filmDuration) : l.e;
+      const end = heardEnd(l.e);
       if (hasEnd && (l.s >= filmDuration - 1e-3 || end - l.s < 1e-3)) return [];
       const words = l.words.flatMap((v) => {
-        const vEnd = hasEnd ? Math.min(v.e, filmDuration) : v.e;
-        if (vEnd - v.s < MIN_HEARD_WORD - 1e-9) return [];
-        return [{ ...v, s: r3(v.s), e: r3(vEnd) }];
+        const heardWord = heardAs.get(v);
+        if (!heardWord || (heardWord.sliver && !staged.keepSlivers)) return [];
+        const { uid: _uid, ownS: _ownS, own: _own, ...word } = v as NarrationWord & Record<string, unknown>;
+        return [
+          {
+            ...word,
+            s: r3(v.s),
+            e: r3(heardEnd(v.e)),
+            ...(staged.keepSlivers && heardWord),
+          },
+        ];
       });
       if (l.words.length > 0 && words.length === 0) return [];
       const span = end - l.s;
