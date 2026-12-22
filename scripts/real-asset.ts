@@ -407,7 +407,7 @@ const argv = import.meta.main
         "--keep-raw-manifest",
         "--keep-raw PATTERNS",
       ],
-      16,
+      rawCliArgs.includes("get") ? Infinity : 16,
     )
   : [];
 

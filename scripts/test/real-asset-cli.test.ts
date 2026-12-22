@@ -466,3 +466,9 @@ describe("real-asset --slim nested --dir and credits --used with danceOutroActs"
     }
   });
 });
+
+test("get takes as many ids as it is given", () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `unity:nope-${i + 1}`);
+  const res = runCli(["get", ...ids, "--film", makeFilm()]);
+  expect(res.stderr.toString()).toContain("no Unity flipbook nope-40");
+});
