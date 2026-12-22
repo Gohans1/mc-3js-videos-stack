@@ -68,13 +68,11 @@ import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.m
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
 import {
-  audioPeaks,
   findVaults,
-  meanDb,
-  oggPeaks,
   openSound,
   pickSoundClip,
   probeAudio,
+  volumeDb,
 } from "./src/sound.mjs";
 import { tell } from "./src/tell.mjs";
 import { mapTimeline } from "./src/timing-data.mjs";
@@ -712,14 +710,15 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
     });
   const muted = new Set((lanes.tracks ?? []).flatMap((k) => (k?.mute ? [k.id] : [])));
   const trackGain = new Map((lanes.tracks ?? []).map((k) => [k?.id, k?.gain ?? 0]));
+  const volumes = new Map();
+  const volumeOf = (file) => volumes.get(file) ?? volumes.set(file, volumeDb(file)).get(file);
   const peakDb = (name) => {
     const file = sound?.fileOf(name);
-    const peaks = file ? (audioPeaks(file) ?? oggPeaks(file))?.peaks : null;
-    return peaks ? 20 * Math.log10(peaks.reduce((a, b) => Math.max(a, b), 0)) : -Infinity;
+    return file ? volumeOf(file).max : -Infinity;
   };
   const levelMatch = (from, to) => {
     const [a, b] = [from, to].map((name) => sound?.fileOf(name));
-    return from === to || !a || !b ? 0 : meanDb(a) - meanDb(b);
+    return from === to || !a || !b ? 0 : volumeOf(a).mean - volumeOf(b).mean;
   };
   for (const list of ["beds", "sfx"])
     (lanes[list] ?? []).forEach((e, i) => {

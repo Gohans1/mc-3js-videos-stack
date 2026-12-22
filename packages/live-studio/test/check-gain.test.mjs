@@ -37,14 +37,18 @@ const flaggedRows = (t, tones, timeline, choices) => {
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
   for (const [name, levels] of Object.entries(tones)) {
-    const wav = join(dir, `sound/sfx/${name}.wav`);
-    writeTone(wav, ...levels);
-    if (!name.endsWith("-mp3")) continue;
-    const encoded = spawnSync("ffmpeg", ["-v", "error", "-i", wav, wav.replace(/wav$/, "mp3")], {
-      timeout: 30000,
-    });
+    if (!name.endsWith("-mp3")) {
+      writeTone(join(dir, `sound/sfx/${name}.wav`), ...levels);
+      continue;
+    }
+    const faded = "min(1\\,min(t\\,0.2-t)*40)";
+    const tone = `aevalsrc=${10 ** (levels[0] / 20)}*sin(2*PI*9000*t)*${faded}:s=44100:d=0.2`;
+    const encoded = spawnSync(
+      "ffmpeg",
+      ["-v", "error", "-f", "lavfi", "-i", tone, join(dir, `sound/sfx/${name}.mp3`)],
+      { timeout: 30000 },
+    );
     assert.equal(encoded.status, 0);
-    rmSync(wav);
   }
   const soundSources = Object.fromEntries(
     Object.keys(tones)
@@ -100,7 +104,7 @@ test("the gain warning judges the sound choices.json puts in the mix, level-matc
   assert.deepEqual(flagged, ['⚠ sfx[0] "click"', '⚠ sfx[2] "purr"', '⚠ sfx[3] "hum"']);
 });
 
-test("the gain warning still judges a sound whose file is not a WAV", (t) => {
+test("the gain warning reads a high-pitched MP3's true peak", (t) => {
   const flagged = flaggedRows(
     t,
     { "door-mp3": [-6], "rain-mp3": [-30] },
