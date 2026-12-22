@@ -17,6 +17,7 @@ import { test } from "node:test";
 
 import { STUDIO } from "../src/film.mjs";
 import { staleVideo } from "../src/stale.mjs";
+import { writeRenderEvidence } from "../src/video.mjs";
 
 const RENDER = join(STUDIO, "render.mjs");
 const vaultShell = resolve(
@@ -168,18 +169,58 @@ test("a final joined from chunks of other sub-frames says so and does not pass a
   const video = join(dir, "renders/final_video.mp4");
   const record = () => json(`${video}.review.json`);
 
-  final("--samples", "1");
-  const mixed = final("--samples", "2", "--chunks", "1");
-  assert.match(mixed, /⚠ chunk 0 was drawn with 1 sub-frames a frame, not this run's 2/);
-  assert.match(mixed, /sub-frames a frame by chunk: 1, 2/);
-  assert.deepEqual(record().oldChunks, [0]);
-  assert.match(staleVideo(dir, video)?.message ?? "fresh", /other sub-frames \(0\)/);
+  final("--samples", "2");
+  const mixed = final("--samples", "1", "--chunks", "1");
+  assert.match(mixed, /⚠ chunk 1 was drawn with 1 sub-frames a frame, not the finer chunks' 2/);
+  assert.match(mixed, /mixed sub-frames a frame: 2 and 1/);
+  assert.doesNotMatch(mixed, /file to upload/);
+  assert.deepEqual(record().oldChunks, [1]);
+  const advised = /^next: (bun run render final .* --chunks 1) redraws/m.exec(mixed)[1];
+  assert.match(advised, /--samples 2 /);
+  assert.ok(staleVideo(dir, video)?.message.includes(advised));
 
-  const advised = /bun run render final (.*) --chunks 0 redraws it/.exec(mixed);
-  const redrawn = render("final", ...advised[1].split(" "), "--chunks", "0");
+  const redrawn = render(...advised.split(" ").slice(3));
   assert.match(redrawn.stdout, /x1080, 2 sub-frames a frame/, redrawn.stdout + redrawn.stderr);
+  assert.match(redrawn.stdout, /file to upload/);
   assert.equal(record().oldChunks, undefined);
   assert.equal(staleVideo(dir, video), null);
+
+  const sizes = render("final", "--res", "1440", "--chunk-seconds", "5", "--samples", "2", "--chunks", "1").stdout;
+  assert.match(sizes, /⚠ chunk 0 was drawn at 1920x1080, not at --res 1440/);
+  assert.match(sizes, /joined .*\(1920x1080 and 2560x1440, /);
+  assert.doesNotMatch(sizes, /before the film's last change|file to upload/);
+  assert.match(sizes, /^next: bun run render final --res 1440 .*--chunks 0 redraws/m);
+});
+
+test("a final joined from spans drawn unlike each other names the ones to redraw", (t) => {
+  const dir = filmDir(t);
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "renders/final_spans"), { recursive: true });
+  for (const [name, size, samples] of [
+    ["span_0-1", "1920x1080", 1],
+    ["span_1-2", "1920x1080", 8],
+    ["span_2-3", "1280x720", 8],
+  ]) {
+    const file = join(dir, `renders/final_spans/${name}.mp4`);
+    const made = spawnSync(
+      "ffmpeg",
+      [
+        "-v", "error", "-f", "lavfi", "-i", `color=c=red:s=${size}:r=30:d=1`, "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p", file,
+      ],
+      { timeout: 60_000 },
+    );
+    assert.equal(made.status, 0, String(made.stderr));
+    writeRenderEvidence(file, { samples });
+  }
+
+  const run = renderIn(dir)("final", "--res", "1080", "--join-spans");
+
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const redraw =
+    "bun run render final --res 1080 --span 0,1, then bun run render final --res 1080 --span 2,3, then bun run render final --join-spans";
+  assert.ok(run.stdout.includes(`next: ${redraw}`), run.stdout);
+  assert.ok(staleVideo(dir, join(dir, "renders/final_video.mp4"))?.message.includes(redraw));
 });
 
 test("render clean --spans removes what a killed patch leaves, not a running one's files", (t) => {

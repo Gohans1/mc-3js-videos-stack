@@ -94,10 +94,12 @@ import {
   chunkPieces,
   countFrames,
   draftRecord,
+  frameSize,
   patchDraft,
   splicedCuts,
   widenToDraft,
 } from "./src/patch-draft.mjs";
+import { finalReady, flagsFor } from "./src/final-ready.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
   joinedCuts,
@@ -1005,12 +1007,36 @@ if (opt.joinSpans) {
     ),
   ].sort((a, b) => a - b);
   const firstEv = spanEvidence.find(Boolean) ?? {};
+  let notReady = null;
+  if (final) {
+    const parts = spanFiles.map((s, i) => ({
+      samples: spanEvidence[i]?.samples,
+      res: Math.min(...frameSize(s.path)),
+    }));
+    const known = parts.flatMap((p) => (p.samples ? [p.samples] : []));
+    const ready = finalReady(parts, {
+      samples: known.length ? Math.min(...known) : 8,
+      res: Number(opt.res ?? Math.min(...parts.map((p) => p.res))),
+    });
+    if (ready.redo.length) {
+      const usual = { res: Number(resolveRenderRes(undefined, CONFIG_RES)), samples: 8 };
+      const flags = flagsFor(ready, usual, opt);
+      const again = ready.redo.map(
+        (i) => `bun run render final${flags} --span ${spanFiles[i].start},${spanFiles[i].end}`,
+      );
+      notReady = {
+        redraw: [...again, "bun run render final --join-spans"].join(", then "),
+        otherSpans: ready.redo.map((i) => spanFiles[i].name),
+      };
+    }
+  }
   writeRenderEvidence(joinedPath, {
     cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
     seenSound: firstEv.seenSound ?? null,
     pictureChoices: firstEv.pictureChoices,
     assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
     samples: firstEv.samples,
+    ...(notReady && { ...notReady, samples: undefined }),
   });
   if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
   writeCaptions(JOINED);
@@ -1023,8 +1049,12 @@ if (opt.joinSpans) {
       }),
     );
   } else {
+    if (notReady)
+      log(
+        `⚠ ${notReady.otherSpans.join(", ")} ${notReady.otherSpans.length === 1 ? "was" : "were"} drawn with other sub-frames or at another size than the rest`,
+      );
     log(
-      `joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}\nnext: bun run mix renders/${JOINED}`,
+      `joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}\nnext: ${notReady ? `${notReady.redraw} (renders/${JOINED} is not ready to upload until then)` : `bun run mix renders/${JOINED}`}`,
     );
   }
   process.exit(0);
@@ -1820,14 +1850,12 @@ const isOldPiece = (current) => (piece) =>
   !piece.assetInputs ||
   Boolean(changedRenderAsset(PROJECT, piece.assetInputs, current));
 const sized = opt.chunkSeconds === undefined ? "" : ` --chunk-seconds ${CHUNK}`;
-const drawnAs = [
-  ["--res", opt.res],
-  ["--samples", opt.samples],
-]
-  .flatMap(([flag, value]) => (value === undefined ? [] : [` ${flag} ${value}`]))
-  .join("");
-const redraw = (chunks) =>
-  `bun run render ${what}${drawnAs}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
+const thisRun = { res: Number(res), samples };
+const drawnAs = (to = thisRun) => flagsFor(to, thisRun, opt);
+const redrawing = (chunks, to) =>
+  `bun run render ${what}${drawnAs(to)}${sized} --chunks ${chunks.join(",")}`;
+const redraw = (chunks, to) =>
+  `${redrawing(chunks, to)} redraws ${chunks.length === 1 ? "it" : "them"}`;
 const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
 const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
 const piecesBeforeRecords = (draftRecorded) => {
@@ -2931,6 +2959,8 @@ if (!failed && chunks) {
     let joinedOk = false;
     let joinErr = "";
     let perChunk = [];
+    let sizes = [];
+    let notReady = null;
     try {
       const j = spawnSync(
         "ffmpeg",
@@ -2995,23 +3025,39 @@ if (!failed && chunks) {
         isOld,
       );
       const old = record.oldChunks ?? [];
+      sizes = all.map(frameSize);
+      const ready = final
+        ? finalReady(
+            pieces.map((p, i) => ({
+              samples: p.samples,
+              res: Math.min(...sizes[i]),
+              old: old.includes(i) && (p.misplaced || p.from === i * per),
+              misplaced: p.misplaced,
+            })),
+            thisRun,
+          )
+        : null;
+      const to = ready ?? thisRun;
       const misplaced = old.filter((i) => pieces[i].misplaced);
-      const stale = old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
+      const stale =
+        ready?.stale ?? old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
       if (stale.length)
         log(
-          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${drawnAs}${sized} redraws every chunk not current)`,
+          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale, to)} (bun run render ${what}${drawnAs(to)}${sized} redraws every chunk not current)`,
         );
       if (misplaced.length)
         log(
-          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced)}`,
+          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced, to)}`,
         );
-      const otherSubFrames = final
-        ? pieces.flatMap((p, i) => (old.includes(i) || p.samples === samples ? [] : [i]))
-        : [];
-      if (otherSubFrames.length)
+      if (ready?.resized.length)
         log(
-          `⚠ ${named(otherSubFrames)} ${otherSubFrames.length === 1 ? "was" : "were"} drawn with ${[...new Set(otherSubFrames.map((i) => pieces[i].samples))].join(" and ")} sub-frames a frame, not this run's ${samples}: ${redraw(otherSubFrames)}`,
+          `⚠ ${named(ready.resized)} ${ready.resized.length === 1 ? "was" : "were"} drawn at ${[...new Set(ready.resized.map((i) => sizes[i].join("x")))].join(" and ")}, not at --res ${ready.res}: ${redraw(ready.resized, to)}`,
         );
+      if (ready?.resampled.length)
+        log(
+          `⚠ ${named(ready.resampled)} ${ready.resampled.length === 1 ? "was" : "were"} drawn with ${[...new Set(ready.resampled.map((i) => pieces[i].samples ?? "an unrecorded number of"))].join(" and ")} sub-frames a frame, not ${ready.samples === samples ? "this run's" : "the finer chunks'"} ${ready.samples}: ${redraw(ready.resampled, to)}`,
+        );
+      notReady = ready?.redo.length ? redrawing(ready.redo, ready) : null;
       const differs = (patch, chunk) =>
         patch.stamp !== chunk.stamp ||
         Object.entries(patch.assetInputs ?? {}).some(
@@ -3036,9 +3082,11 @@ if (!failed && chunks) {
         liveStudioConfig: pkg["live-studio"] ?? {},
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...record,
-        ...(otherSubFrames.length && {
-          oldChunks: [...old, ...otherSubFrames].toSorted((a, b) => a - b),
-          otherSubFrames,
+        ...(notReady && {
+          oldChunks: ready.redo,
+          otherSubFrames: ready.resampled,
+          otherSizes: ready.resized,
+          redraw: notReady,
           samples: undefined,
         }),
       });
@@ -3053,11 +3101,16 @@ if (!failed && chunks) {
     } finally {
       rmSync(joinedTmp, { force: true });
     }
+    const shot = [...new Set(sizes.map((s) => s.join("x")))].join(" and ");
+    const subFrames =
+      perChunk.length === 1
+        ? `${perChunk[0]} sub-frames a frame`
+        : `mixed sub-frames a frame: ${perChunk.join(" and ")}`;
     log(
       !joinedOk
         ? `ERROR join failed${joinErr}`
         : final
-          ? `joined renders/${JOINED} (${W}x${H}, ${perChunk.length === 1 && perChunk[0] === samples ? `${samples} sub-frames a frame` : `sub-frames a frame by chunk: ${perChunk.join(", ")}`})\nnext: bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`
+          ? `joined renders/${JOINED} (${shot}, ${subFrames})\nnext: ${notReady ? `${notReady} redraws what the warnings above name; renders/${JOINED} is not ready to upload until then` : `bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`}`
           : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
     );
   }

@@ -191,16 +191,21 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     }
   }
   const oldChunks = evidence?.oldChunks;
-  if (!voiceMoved && Array.isArray(oldChunks) && oldChunks.length) {
-    const again = `bun run render ${where?.final ? "final" : "clip"}`;
+  const chunks = Array.isArray(oldChunks) ? oldChunks : [];
+  if (!voiceMoved && (chunks.length || evidence?.redraw)) {
+    const again = evidence.redraw ?? `bun run render ${where?.final ? "final" : "clip"}`;
     const remix = picture
       ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
       : "";
     const resampled = evidence.otherSubFrames ?? [];
-    const older = oldChunks.filter((i) => !resampled.includes(i));
+    const resized = evidence.otherSizes ?? [];
+    const spans = evidence.otherSpans ?? [];
+    const older = chunks.filter((i) => !resampled.includes(i) && !resized.includes(i));
     const holds = [
       older.length && `older chunks (${older.join(", ")})`,
       resampled.length && `chunks drawn with other sub-frames (${resampled.join(", ")})`,
+      resized.length && `chunks drawn at another size (${resized.join(", ")})`,
+      spans.length && `spans drawn unlike the rest (${spans.join(", ")})`,
     ]
       .filter(Boolean)
       .join(" and ");

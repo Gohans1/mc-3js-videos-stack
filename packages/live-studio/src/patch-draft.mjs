@@ -47,6 +47,14 @@ export const countFrames = (file) =>
     ]),
   );
 
+export const frameSize = (file) =>
+  run("ffprobe", [
+    "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file,
+  ])
+    .trim()
+    .split(",")
+    .map(Number);
+
 export const chunkPieces = (items, per) => {
   let at = 0;
   return items.map(({ frames: [first, end], stamp, ...held }, i) => {
