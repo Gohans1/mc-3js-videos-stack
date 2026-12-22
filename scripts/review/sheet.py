@@ -242,7 +242,7 @@ def _open_rgb_image(path, Image, ImageOps, *, draft_size=None):
         return im.convert("RGB")
 
 
-def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels=None, crop=None, error_labels=None):
+def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels=None, crop=None, error_labels=None, cols=None):
     cwd_root = Path.cwd().resolve()
     resolved_out, out_ext = _resolve_out_path(out_arg, default_out, cwd_root)
 
@@ -267,16 +267,17 @@ def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_o
     for page_idx, (page_items, page_labels, offset) in enumerate(pages):
         n = len(page_items)
         if n <= 3:
-            cols = n
+            auto = n
         elif n == 4:
-            cols = 2
+            auto = 2
         elif n <= 9:
-            cols = 3
+            auto = 3
         elif n <= 16:
-            cols = 4
+            auto = 4
         else:
-            cols = min(6, math.ceil(math.sqrt(n)))
-        rows = math.ceil(n / cols)
+            auto = min(6, math.ceil(math.sqrt(n)))
+        columns = cols or auto
+        rows = math.ceil(n / columns)
 
         canvas = None
         draw = None
@@ -297,7 +298,7 @@ def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_o
                 if canvas is None:
                     tile_h = max(120, min(960, round(tile_w * ih / max(1, iw) / 2) * 2))
                     cell_h = tile_h + caption_h
-                    sheet_w = cols * tile_w + (cols + 1) * gap
+                    sheet_w = columns * tile_w + (columns + 1) * gap
                     sheet_h = rows * cell_h + (rows + 1) * gap
                     canvas = Image.new("RGB", (sheet_w, sheet_h), (10, 10, 12))
                     draw = ImageDraw.Draw(canvas)
@@ -310,7 +311,7 @@ def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_o
             except (OSError, ValueError) as e:
                 usage(f"could not read image {err_name}: {e}")
 
-            col, row = idx % cols, idx // cols
+            col, row = idx % columns, idx // columns
             x0 = gap + col * (tile_w + gap)
             y0 = gap + row * (cell_h + gap)
             draw.rectangle([x0, y0, x0 + tile_w - 1, y0 + tile_h - 1], fill=(18, 18, 22))
@@ -398,6 +399,17 @@ def _compose_ref_pair(ref_im, our_im, panel_w, divider, badge_font, Image, Image
         draw.rectangle([bx - 3, 6, bx + tw + 5, 6 + th + 6], fill=(12, 12, 16))
         draw.text((bx + 1, 9 - bbox[1]), tag, fill=(240, 240, 240), font=badge_font)
     return pair_im
+
+
+def _film_tall():
+    conf = json.loads(Path("package.json").read_text(encoding="utf-8-sig")).get("live-studio", {}) if Path("package.json").exists() else {}
+    return 16 / 9 if conf.get("ratio") == "9:16" else 9 / 16
+
+
+def _picture_height(w, h, tall):
+    """The film's picture height in a frame this size: all of a final, a draft less its time and shot strip (BAR in render/page.ts), else None."""
+    ph = int(w * tall / 2) * 2
+    return ph if h in (ph, ph + 2 * round(ph * 0.028)) else None
 
 
 def _default_stills(src=R, prefix="still_", empty_msg=None):
@@ -493,20 +505,19 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
         from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
     except ImportError as e:
         usage(f"Pillow (PIL) is required for sheet blind: {e}", 1)
-    conf = json.loads(Path("package.json").read_text(encoding="utf-8-sig")).get("live-studio", {}) if Path("package.json").exists() else {}
-    tall = 16 / 9 if conf.get("ratio") == "9:16" else 9 / 16
+    tall = _film_tall()
 
     def picture(path):
-        """A draft still's frame size and the region to judge, without its time and shot strip (BAR in render/page.ts); None when not a whole frame."""
+        """A still's frame size and the region to judge; None when it is not a whole frame."""
         im = _open_rgb_image(path, Image, ImageOps)
-        w, h = im.size
-        ph = int(w * tall / 2) * 2
-        if h not in (ph, ph + 2 * round(ph * 0.028)):
+        ph = _picture_height(*im.size, tall)
+        if ph is None:
             return None, None
-        im = im.crop((0, 0, w, ph))
+        im = im.crop((0, 0, im.width, ph))
         return im.size, im if crop is None else im.crop(_resolve_crop_box(crop, *im.size, str(path)))
 
     pairs, same, lone, unfair = [], [], [], []
+    wide = False
     stills = _default_stills(empty_msg="no renders/still_*.jpg: bun run render stills --at <s> first")
     fresh = {p.name for p in stills}
     gone = [p.stem.removeprefix("still_") for p in _default_stills(before) if p.name not in fresh]
@@ -521,6 +532,7 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
         elif ImageChops.difference(a, b).getbbox() is None:
             same.append(name)
         else:
+            wide = a.width > a.height
             pairs.append((name, old, new))
     if same:
         print(f"same as before: {', '.join(same)}")
@@ -531,6 +543,8 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
     if unfair:
         print(f"not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop): {', '.join(unfair)}")
     if not pairs:
+        if same and not lone and not unfair:
+            usage("nothing to compare: every still is the same as before, so the edit does not show at these seconds")
         usage("nothing to compare: render the --at seconds of the before stills again, after the edit")
     badge_font = load_caption_font(ImageFont, 16)
     factories, key = [], []
@@ -544,7 +558,7 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
 
         factories.append(_make_pair)
     _render_sheet_pages(
-        factories, None, per_sheet=per_sheet or 4, tile_w=1084, default_out="renders/sheet_blind.jpg",
+        factories, None, per_sheet=per_sheet or 4, tile_w=1084, default_out="renders/sheet_blind.jpg", cols=1 if wide else None,
         labels=[name for name, _, _ in pairs], error_labels=[str(new) for _, _, new in pairs],
     )
     print(f"key, keep it from the reviewer: {', '.join(key)}")
@@ -577,6 +591,13 @@ def build_compare_video_sheet(video, compare_video, secs, start, origin, cmp_vid
         badge_font = load_caption_font(ImageFont, 16)
         panel_w = 400
         divider = 4
+        tall = _film_tall()
+
+        def open_picture(path):
+            im = _open_rgb_image(path, Image, ImageOps)
+            ph = _picture_height(*im.size, tall)
+            return im if ph is None else im.crop((0, 0, im.width, ph))
+
         for idx, (s, o_seek, c_seek) in enumerate(zip(secs, ours_seeks, cmp_seeks)):
             ours_jpg = tmp_dir / f"ours_{idx:03d}.jpg"
             ref_jpg = tmp_dir / f"ref_{idx:03d}.jpg"
@@ -590,9 +611,7 @@ def build_compare_video_sheet(video, compare_video, secs, start, origin, cmp_vid
             )
 
             def _make_pair(r_path=ref_jpg, o_path=ours_jpg):
-                draft = (panel_w, panel_w) if crop is None else None
-                ref_im = _open_rgb_image(r_path, Image, ImageOps, draft_size=draft)
-                our_im = _open_rgb_image(o_path, Image, ImageOps, draft_size=draft)
+                ref_im, our_im = open_picture(r_path), open_picture(o_path)
                 try:
                     if crop is not None:
                         rx0, ry0, rx1, ry1 = _resolve_crop_box(crop, ref_im.width, ref_im.height, str(compare_video))

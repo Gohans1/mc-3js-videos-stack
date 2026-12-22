@@ -18,16 +18,22 @@ const python = (code, ...args) => {
   return res.stdout;
 };
 
-const still = (color, { strip, mark, size = [90, 160] } = {}) => ({ color, strip, mark, size });
+const still = (color, { strip, bar = 8, mark, size = [90, 160] } = {}) => ({
+  color,
+  strip,
+  bar,
+  mark,
+  size,
+});
 
-const film = (t, stills) => {
+const film = (t, stills, ratio = "9:16") => {
   const dir = mkdtempSync(join(tmpdir(), "sheet-blind-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "renders"));
   mkdirSync(join(dir, "before"));
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { ratio: "9:16" } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { ratio } }));
   python(
-    "import json,sys; from PIL import Image\nfor f,s in json.loads(sys.argv[1]):\n w,h=s['size']; im=Image.new('RGB',(w,h+8 if s.get('strip') else h),tuple(s['color']))\n if s.get('strip'): im.paste(tuple(s['strip']),(0,h,w,h+8))\n if s.get('mark'): x,y,n=s['mark']; im.paste((30,60,220),(x,y,x+n,y+n))\n im.save(f, quality=95)",
+    "import json,sys; from PIL import Image\nfor f,s in json.loads(sys.argv[1]):\n w,h=s['size']; b=s['bar']; im=Image.new('RGB',(w,h+b if s.get('strip') else h),tuple(s['color']))\n if s.get('strip'): im.paste(tuple(s['strip']),(0,h,w,h+b))\n if s.get('mark'): x,y,n=s['mark']; im.paste((30,60,220),(x,y,x+n,y+n))\n im.save(f, quality=95)",
     JSON.stringify(Object.entries(stills).map(([file, spec]) => [join(dir, file), spec])),
   );
   return dir;
@@ -134,7 +140,7 @@ test("a refusing sheet blind leaves no earlier sheet to be judged by mistake", (
   const res = blind(dir);
 
   assert.equal(res.status, 2);
-  assert.match(res.stderr, /nothing to compare/);
+  assert.match(res.stderr, /every still is the same as before/);
   assert.deepEqual(old.filter(existsSync), []);
 });
 
@@ -196,4 +202,31 @@ test("sheet blind names a before still that was not rendered again", (t) => {
   assert.equal(res.status, 0, res.stderr);
 
   assert.match(res.stdout, /not rendered again: 9s/);
+});
+
+test("sheet blind cuts the strip of a wide film and gives each pair its own row", (t) => {
+  const wide = (color) => still(color, { size: [160, 90], strip: [220, 30, 220], bar: 6 });
+  const dir = film(
+    t,
+    {
+      "renders/still_1s.jpg": wide(GREEN),
+      "before/still_1s.jpg": wide(RED),
+      "renders/still_2s.jpg": wide(BLUE),
+      "before/still_2s.jpg": wide(RED),
+    },
+    "16:9",
+  );
+
+  const res = blind(dir);
+  assert.equal(res.status, 0, res.stderr);
+
+  assert.deepEqual(Object.keys(keyOf(res.stdout)), ["1s", "2s"]);
+  const [width, stripPixels] = JSON.parse(
+    python(
+      "import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB')\nprint(json.dumps([im.width, sum(n for n,p in im.getcolors(im.width*im.height) if p[0]>150 and p[1]<90 and p[2]>150)]))",
+      join(dir, "renders/sheet_blind.jpg"),
+    ),
+  );
+  assert.ok(width < 1200, `sheet is ${width} px wide`);
+  assert.equal(stripPixels, 0);
 });

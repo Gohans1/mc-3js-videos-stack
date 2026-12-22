@@ -209,3 +209,39 @@ test("sheet vs --pairs crops the DIFF panel and --ref pairs stills beside refere
   const counts = JSON.parse(checkRgb.stdout);
   assert.ok(counts.red > 5000 && counts.blue > 5000);
 });
+
+test("sheet --compare cuts a draft's time strip, so both panels come out the same size", (t) => {
+  const run = makeFilm(t);
+  writeFileSync(join(run.dir, "package.json"), '{"live-studio":{"ratio":"9:16"}}');
+  mkdirSync(join(run.dir, "references"));
+  const source = (file, filter) =>
+    media(join(run.dir, file), [
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      filter,
+      "-pix_fmt",
+      "yuv420p",
+      "-t",
+      "1",
+    ]);
+  source("renders/draft_video.mp4", "color=green:s=90x160:r=15,pad=90:168:0:0:white");
+  source("references/ref.mp4", "color=red:s=90x160:r=15");
+
+  const res = run("renders/draft_video.mp4", "0.5", "--compare", "references/ref.mp4");
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+
+  const [ref, ours] = JSON.parse(
+    spawnSync(
+      "python",
+      [
+        "-c",
+        "import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); row=[im.getpixel((x,im.height//2)) for x in range(im.width)]\nprint(json.dumps([sum(r>150 and g<90 for r,g,b in row), sum(g>80 and r<90 for r,g,b in row)]))",
+        join(run.dir, "renders/sheet_compare_draft_video.jpg"),
+      ],
+      { encoding: "utf8", timeout: 15000 },
+    ).stdout,
+  );
+  assert.ok(Math.abs(ref - ours) <= 3, `REF is ${ref} px wide, OURS ${ours} px`);
+});
