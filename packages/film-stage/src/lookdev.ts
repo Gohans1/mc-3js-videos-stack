@@ -750,6 +750,7 @@ export {
   createSplitShadowRig,
   disablePCSS,
   enablePCSS,
+  followSunShadow,
   installStablePCF,
   isPCSSEnabled,
   isStablePCFInstalled,

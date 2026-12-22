@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { CSM, type CSMMode } from "three/addons/csm/CSM.js";
 
 import {
+  type LightingRig,
   reapplyShareSkyLightShaderPatchIfActive,
+  resizeShadowWindow,
   shareSkyLight,
   unshareSkyLight,
 } from "./lights";
@@ -132,6 +134,61 @@ function readVec3(out: THREE.Vector3, v: ShadowVec3Like): THREE.Vector3 {
     return out.set(finiteOr(v.x, 0), finiteOr(v.y, 0), finiteOr(v.z, 0));
   }
   return out.set(finiteOr(v[0], 0), finiteOr(v[1], 0), finiteOr(v[2], 0));
+}
+
+const REACH_PER_LOOK = 3;
+const MIN_REACH = 30;
+const MAX_REACH = 200;
+const SIZE_STEPS_PER_DOUBLING = 4;
+const CASTER_ROOM = 150;
+
+const _eye = new THREE.Vector3();
+const _sun = new THREE.Vector3();
+const _centre = new THREE.Vector3();
+const _corners = Array.from({ length: 8 }, () => new THREE.Vector3());
+
+function viewSliceSphere(camera: THREE.PerspectiveCamera, reach: number): number {
+  const inverse = camera.projectionMatrixInverse;
+  for (let i = 0; i < 4; i++) {
+    const x = i & 1 ? 1 : -1;
+    const y = i & 2 ? 1 : -1;
+    const near = _corners[i]!.set(x, y, -1).applyMatrix4(inverse);
+    const far = _corners[i + 4]!.set(x, y, 1).applyMatrix4(inverse);
+    far.lerpVectors(near, far, (reach - camera.near) / (camera.far - camera.near));
+  }
+  const spread = (c: THREE.Vector3) => c.x * c.x + c.y * c.y;
+  const depth = THREE.MathUtils.clamp(
+    (spread(_corners[4]!) + reach ** 2 - spread(_corners[0]!) - camera.near ** 2) /
+      (2 * (reach - camera.near)),
+    camera.near,
+    reach,
+  );
+  _centre.set(0, 0, -depth);
+  return Math.max(..._corners.map((c) => c.distanceTo(_centre)));
+}
+
+export function followSunShadow(
+  rig: LightingRig,
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+  lookAt: ShadowVec3Like,
+): void {
+  const key = rig.key;
+  _sun.subVectors(key.position, key.target.position);
+  if (!(key.shadow.intensity > 0) || _sun.lengthSq() < 1e-12) return;
+  camera.updateMatrixWorld();
+  const look = camera.getWorldPosition(_eye).distanceTo(readVec3(_centre, lookAt));
+  const reach = Math.min(
+    camera.far,
+    THREE.MathUtils.clamp(look * REACH_PER_LOOK, MIN_REACH, MAX_REACH),
+  );
+  if (!(reach > camera.near)) return;
+  const radius = viewSliceSphere(camera as THREE.PerspectiveCamera, reach);
+  const extent =
+    2 ** (Math.ceil(Math.log2(radius) * SIZE_STEPS_PER_DOUBLING) / SIZE_STEPS_PER_DOUBLING);
+  if (!resizeShadowWindow(rig, extent, 2 * extent + CASTER_ROOM)) return;
+  key.target.position.copy(_centre.applyMatrix4(camera.matrixWorld));
+  key.position.copy(_centre).addScaledVector(_sun.normalize(), extent + CASTER_ROOM);
+  snapShadowCamera(key);
 }
 
 const ORIGINAL_LIGHTS_FRAGMENT_BEGIN = THREE.ShaderChunk.lights_fragment_begin;

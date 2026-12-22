@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+
+import * as THREE from "three";
+
+import {
+  applyLightingRig,
+  applySetLight,
+  createLightingRig,
+  DEFAULT_LIGHTS,
+  type LightingRig,
+} from "../src/lights";
+import { followSunShadow } from "../src/shadows";
+
+const MAP = 4096;
+const SUN = { azimuth: 40, elevation: 35 };
+
+function shot(at: THREE.Vector3Tuple, look: THREE.Vector3Tuple) {
+  const camera = new THREE.PerspectiveCamera(45, 9 / 16, 0.05, 500);
+  camera.position.set(...at);
+  camera.lookAt(...look);
+  camera.updateMatrixWorld();
+  return { camera, look };
+}
+
+function inShadowMap(rig: LightingRig, point: THREE.Vector3) {
+  rig.key.shadow.updateMatrices(rig.key);
+  return point.clone().project(rig.key.shadow.camera);
+}
+
+const covers = (rig: LightingRig, point: THREE.Vector3) => {
+  const p = inShadowMap(rig, point);
+  return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1;
+};
+
+describe("followSunShadow", () => {
+  test("holds what a far-off lens sees and what stands between it and the sun", () => {
+    const rig = createLightingRig(new THREE.Scene(), { shadowMapSize: MAP });
+    applySetLight(rig, { key: SUN });
+    const { camera, look } = shot([0, 3, 60], [0, 0, 40]);
+    followSunShadow(rig, camera, look);
+    const toSun = rig.key.position.clone().sub(rig.key.target.position).normalize();
+    for (const seen of [new THREE.Vector3(0, 0, 40), new THREE.Vector3(5, 0, 12)]) {
+      expect(covers(rig, seen)).toBe(true);
+      expect(covers(rig, seen.clone().addScaledVector(toSun, 100))).toBe(true);
+    }
+    rig.dispose();
+  });
+
+  test("moves the window by whole texels so shadow edges do not crawl with the lens", () => {
+    const rig = createLightingRig(new THREE.Scene(), { shadowMapSize: MAP });
+    const fixed = new THREE.Vector3(1.234, 0, 41.517);
+    const texelOfFixedPoint = (dx: number) => {
+      applySetLight(rig, { key: SUN });
+      const { camera, look } = shot([dx, 3 + dx / 9, 60 - dx], [dx, 0, 40 - dx]);
+      followSunShadow(rig, camera, look);
+      const p = inShadowMap(rig, fixed);
+      return { x: (p.x * MAP) / 2, y: (p.y * MAP) / 2, width: rig.key.shadow.camera.right };
+    };
+    const before = texelOfFixedPoint(0);
+    const after = texelOfFixedPoint(0.373);
+    expect(after.width).toBe(before.width);
+    expect(after.x).not.toBeCloseTo(before.x, 0);
+    for (const moved of [after.x - before.x, after.y - before.y]) {
+      expect(Math.abs(moved - Math.round(moved))).toBeLessThan(0.01);
+    }
+    rig.dispose();
+  });
+
+  test("leaves a window the film chose, and follows again once a light key drops it", () => {
+    const { camera, look } = shot([0, 3, 60], [0, 0, 40]);
+    const followed = (rig: LightingRig) => {
+      followSunShadow(rig, camera, look);
+      return rig.key.shadow.camera.right;
+    };
+    const chosenForRig = createLightingRig(new THREE.Scene(), { shadowExtent: 8 });
+    applySetLight(chosenForRig, { key: SUN });
+    expect(followed(chosenForRig)).toBe(8);
+
+    const rig = createLightingRig(new THREE.Scene());
+    applySetLight(rig, { key: { ...SUN, shadowExtent: 36 } });
+    expect(followed(rig)).toBe(36);
+    applyLightingRig(rig, {
+      ...DEFAULT_LIGHTS,
+      key: { ...DEFAULT_LIGHTS.key, shadowExtent: 21 },
+    });
+    expect(followed(rig)).toBe(21);
+    applyLightingRig(rig, DEFAULT_LIGHTS);
+    expect(followed(rig)).toBeGreaterThan(21);
+
+    applyLightingRig(chosenForRig, DEFAULT_LIGHTS);
+    const byHand = createLightingRig(new THREE.Scene());
+    applySetLight(byHand, { key: SUN });
+    byHand.key.shadow.camera.right = 40;
+    expect(followed(byHand)).toBe(40);
+    for (const r of [chosenForRig, rig, byHand]) r.dispose();
+  });
+});

@@ -33,6 +33,7 @@ import * as THREE from "three";
 
 import { EDIT, fromSource } from "./edit";
 import {
+  followSunShadow,
   installStablePCF,
   type LookdevHandle,
   prewarmShaders,
@@ -232,7 +233,7 @@ export async function buildScene(
     scene,
     camera: perspective,
     draft,
-    lighting: { target: SET_TARGET, distance: 18, shadowExtent: 8, shadowMapSize: 4096 },
+    lighting: { target: SET_TARGET, distance: 18, shadowMapSize: 4096 },
     profile: "photoreal",
     toneMapping: EDIT.look?.toneMapping,
     agxLook: EDIT.look?.agxLook,
@@ -488,6 +489,9 @@ export async function buildScene(
     const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
     lookdev.updateLighting(EDIT.lights, lightTime, EDIT.light, clocks?.sample);
     world.light?.(lookdev, scene, camera, lightTime, shot);
+    if (world.lighting?.shadowExtent === undefined) {
+      followSunShadow(lookdev.lightingRig, camera, lookAt);
+    }
     const adjAt = clocks?.adjustments ?? clocks?.layers ?? t;
     const adjVisible = clocks?.adjustmentsVisible ?? clocks?.layersVisible ?? true;
     const activeLayerLook = adjVisible

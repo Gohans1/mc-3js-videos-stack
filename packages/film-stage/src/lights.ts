@@ -96,6 +96,8 @@ interface InternalLightingRig extends LightingRig {
   ) => void;
   _syncFog?: (fog: InternalFogInput) => void;
   _syncShadow?: (extent: number, near?: number, far?: number, keyDistance?: number) => void;
+  _keyWindowGiven?: boolean;
+  _ownsShadowWindow?: () => boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -384,6 +386,10 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         scene.fog = ownedFog;
       }
     },
+    _ownsShadowWindow: () =>
+      opts.shadowExtent === undefined &&
+      !rig._keyWindowGiven &&
+      key.shadow.camera.right === activeExtent,
     _syncShadow(extent: number, near?: number, far?: number, keyDistance?: number) {
       const safeExtent = Number.isFinite(extent) ? extent : shadowExtent;
       const nextExtent = Math.max(0.25, safeExtent);
@@ -714,6 +720,7 @@ export function applyLightingRig(
   rig.key.shadow.needsUpdate = keyShadow;
   rig.key.shadow.radius = nonNegFinite(sample.key.shadowRadius, DEFAULT_LIGHTS.key.shadowRadius);
   placeDirectional(rig.key, target, sample.key.azimuth, sample.key.elevation, rig.distance);
+  internal._keyWindowGiven = sample.key.shadowExtent !== undefined;
   internal._syncShadow?.(sample.key.shadowExtent ?? rig.shadowExtent);
 
   const negScale = sample.fill.negativeFill ? 0.15 : 1;
@@ -744,6 +751,13 @@ export function applyLightingRig(
   if (opts.setExposure || opts.renderer) {
     internal._syncExposure?.(sample.exposure, opts);
   }
+}
+
+export function resizeShadowWindow(rig: LightingRig, extent: number, far: number): boolean {
+  const internal = rig as InternalLightingRig;
+  if (!internal._ownsShadowWindow?.()) return false;
+  internal._syncShadow?.(extent, undefined, far);
+  return true;
 }
 
 export interface SetKeySpec {
@@ -858,6 +872,11 @@ export function applySetLight(
     rig.distance,
   );
   const keyDist = rig.key.position.distanceTo(rig.key.target.position);
+  internal._keyWindowGiven = [
+    spec.key?.shadowExtent,
+    spec.key?.shadowNear,
+    spec.key?.shadowFar,
+  ].some((v) => v !== undefined);
   internal._syncShadow?.(
     spec.key?.shadowExtent ?? rig.shadowExtent,
     spec.key?.shadowNear,
