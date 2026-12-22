@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as THREE from "three";
 
-import { findPops, findSlides, report } from "../checks/pops.mjs";
+import { findPops, findSlides, keepKnown, report } from "../checks/pops.mjs";
 
 const FPS = 30;
 const times = (from, to) => {
@@ -296,4 +296,18 @@ test("popsCheck detects root turns and floor slides in pose-only mode while skip
     if (windowBefore === undefined) delete globalThis.window;
     else globalThis.window = windowBefore;
   }
+});
+
+test("a known slide that straddles a checked span is widened, not listed twice", () => {
+  const previous = { pops: [], slides: [{ owner: "walker", from: 0.5, to: 2.5 }] };
+  const { slides } = keepKnown(previous, {
+    fps: FPS,
+    first: 60,
+    last: 120,
+    lastFrame: 300,
+    pops: [],
+    slides: [{ owner: "walker", from: 2.1, to: 3 }],
+    ignored: () => false,
+  });
+  assert.deepEqual(slides, [{ owner: "walker", from: 0.5, to: 3 }]);
 });

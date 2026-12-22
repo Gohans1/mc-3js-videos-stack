@@ -190,15 +190,21 @@ export function keepKnown(previous, { fps, first, last, lastFrame, pops, slides,
   const lo = first === 0 ? 0 : (first + 3) / fps;
   const hi = last >= lastFrame ? Infinity : (last - 1) / fps;
   const stays = (q, from, to) => from <= lastFrame / fps && (ignored(q) || from < lo || to > hi);
+  const seen = slides.map((s) => ({ owner: s.owner, from: s.from, to: s.to }));
+  const elsewhere = known.slides.filter((q) => {
+    if (!stays(q, q.from, q.to)) return false;
+    const again = seen.find((s) => s.owner === q.owner && q.from <= s.to && s.from <= q.to);
+    if (!again) return true;
+    again.from = Math.min(again.from, q.from);
+    again.to = Math.max(again.to, q.to);
+    return false;
+  });
   return {
     pops: [
       ...known.pops.filter((q) => stays(q, q.t, q.t) && !pops.some((p) => samePop(p, q, fps))),
       ...pops.map(({ owner, part, kind, t }) => ({ owner, part, kind, t })),
     ],
-    slides: [
-      ...known.slides.filter((q) => stays(q, q.from, q.to)),
-      ...slides.map((s) => ({ owner: s.owner, from: s.from, to: s.to })),
-    ],
+    slides: [...elsewhere, ...seen],
   };
 }
 

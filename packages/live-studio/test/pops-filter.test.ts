@@ -160,6 +160,15 @@ test("a check of one span keeps what earlier runs saw elsewhere", () =>
     expect(newOnes(saved())).toEqual([1]);
   }));
 
+test("two spans checked in one run are both remembered", () =>
+  onStage(async (check, saved) => {
+    const run = {};
+    await check([1, 3.5], 0, 2, run);
+    await check([1, 3.5], 3, 4, run);
+    await check([1, 3.5], 0, 4, { popsPrevious: saved() });
+    expect(newOnes(saved())).toEqual([]);
+  }));
+
 test("popsCheck looks through the camera of each frame when a shot swaps it", () =>
   onStage(async (check, saved) => {
     const away = new THREE.PerspectiveCamera(60, 1, 0.1, 100);

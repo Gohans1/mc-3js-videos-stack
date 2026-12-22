@@ -333,6 +333,19 @@ export const popsCheck =
     const previous = cfg?.popsPrevious ?? null;
     const compared = markNew(previous, pops, slides, fps);
     const owners = new Set(all.map((x) => x.owner)).size;
+    const known = keepKnown(cfg?.popsRun ?? previous, {
+      fps,
+      first,
+      last,
+      lastFrame,
+      pops,
+      slides,
+      ignored: (q) =>
+        matchesIgnoredActor(q.owner, ignoreActors) ||
+        (q.part !== undefined && matchesIgnoredBone(q.part, ignoreBones)) ||
+        touches(q.from ?? q.t, q.to ?? q.t, ignoreSpans),
+    });
+    if (cfg) cfg.popsRun = { known };
     await post(
       "/still/pops.json",
       JSON.stringify(
@@ -345,18 +358,7 @@ export const popsCheck =
           transitions: windows,
           pops,
           slides,
-          known: keepKnown(previous, {
-            fps,
-            first,
-            last,
-            lastFrame,
-            pops,
-            slides,
-            ignored: (q) =>
-              matchesIgnoredActor(q.owner, ignoreActors) ||
-              (q.part !== undefined && matchesIgnoredBone(q.part, ignoreBones)) ||
-              touches(q.from ?? q.t, q.to ?? q.t, ignoreSpans),
-          }),
+          known,
           ...(ignoreBones.length || ignoreActors.length || ignoreSpans.length
             ? {
                 ignored: {
