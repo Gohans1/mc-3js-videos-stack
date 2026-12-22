@@ -208,7 +208,7 @@ test("sfx:get leaves a bed an older run folded to mono as it is and says how to 
   const first = await sfxGet();
   assert.equal(first.status, 0, first.stderr);
   assert.equal(readWavInfo(wav).channels, 2);
-  assert.doesNotMatch(first.stdout, /delete/);
+  assert.doesNotMatch(first.stdout, /aside/);
 
   const mono = path.join(fixDir, "mono.wav");
   assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", "-i", wav, "-ac", "1", mono]).status, 0);
@@ -216,5 +216,5 @@ test("sfx:get leaves a bed an older run folded to mono as it is and says how to 
   const again = await sfxGet();
   assert.equal(again.status, 0, again.stderr);
   assert.deepEqual(fs.readFileSync(wav), fs.readFileSync(mono));
-  assert.match(again.stdout, /delete sound\/sfx\/wind\.wav/);
+  assert.match(again.stdout, /move sound\/sfx\/wind\.wav aside/);
 });

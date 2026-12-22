@@ -612,7 +612,7 @@ def main(argv=None):
         _atomic_write_text(sources_path, json.dumps(known, indent=1, ensure_ascii=False) + "\n")
 
     if mono_beds:
-        print(f"note: mono from an older run, and the film plays as it did; for stereo delete {', '.join(mono_beds)}, run bun run sfx:get again, then check the level")
+        print(f"note: mono from an older run, and the film plays as it did; for stereo move {', '.join(mono_beds)} aside, run bun run sfx:get again, then check the level")
     print(f"{len(wanted)} sounds in {rel_out}/: use them by name in src/timeline/audio.json")
     print("next: bun run studio" if is_sweet else "next: bun run check")
     return 0
