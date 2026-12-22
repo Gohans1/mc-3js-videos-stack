@@ -6211,6 +6211,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Paginate large image lists or default renders/still_*.jpg (1-36 per sheet) into <stem>_0.<ext>, <stem>_1.<ext>, ...",
       },
       {
+        key: "--width",
+        flag: "--width",
+        label: "Tile Width px (Image-list or default stills mode)",
+        type: "number",
+        tier: "advanced",
+        visibleWhen: { field: "video", nonEmpty: false },
+        placeholder: "640",
+        hint: "Width of each tile, 120-1920; the height follows the first picture's shape.",
+      },
+      {
         key: "--crop",
         flag: "--crop",
         label: "Crop Region (x0,y0,x1,y1 px)",

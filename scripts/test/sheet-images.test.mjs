@@ -178,3 +178,18 @@ test(
     assert.ok(existsSync(join(dir, "renders/sheet_custom.jpg")));
   },
 );
+
+test("sheet --width sets the tile size of an image list", { timeout: 30000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sheet-images-width-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeImages([
+    { file: join(dir, "renders/still_1s.jpg"), w: 90, h: 160, color: [200, 40, 40] },
+    { file: join(dir, "renders/still_2s.jpg"), w: 90, h: 160, color: [40, 40, 200] },
+  ]);
+  const run = (args) => spawnSync("python", [SHEET, ...args], { cwd: dir, encoding: "utf8", timeout: 20000 });
+
+  const res = run(["--width", "200"]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(inspectSheet(join(dir, "renders/sheet_custom.jpg")).w, 2 * 200 + 3 * 4);
+  assert.equal(run(["--width", "10"]).status, 2);
+});

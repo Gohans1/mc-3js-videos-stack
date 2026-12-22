@@ -6,9 +6,9 @@
   bun run sheet [renders/still_*.jpg ...] --ref references/ref.mp4 [--out renders/sheet_vs.jpg] [--per-sheet 6]
                                                  pair existing stills (default renders/still_*.jpg) beside matching frames of a
                                                  reference video into 2-panel REF | OURS sheets without re-rendering
-  bun run sheet [renders/view_a_4s.jpg renders/view_b_4s.jpg] [--crop x0,y0,x1,y1] [--out renders/grid.jpg] [--per-sheet 6]
+  bun run sheet [renders/view_a_4s.jpg renders/view_b_4s.jpg] [--crop x0,y0,x1,y1] [--out renders/grid.jpg] [--per-sheet 6] [--width 640]
                                                  explicit images, globs (.jpg, .jpeg, .png, .webp), or default renders/still_*.jpg
-                                                 into captioned grid(s) (default renders/sheet_custom.jpg; --crop crops each image before tiling; --per-sheet paginates into <stem>_0.<ext>, ...; --out stays inside the film folder, auto-appends .jpg if omitted)
+                                                 into captioned grid(s) (default renders/sheet_custom.jpg; --crop crops each image before tiling; --per-sheet paginates into <stem>_0.<ext>, ...; --width is the tile width in pixels, about 360 for ten 9:16 tiles a sheet; --out stays inside the film folder, auto-appends .jpg if omitted)
   bun run sheet renders/draft_video.mp4 10,20,30  only those seconds of a video, to renders/sheet_<video>_<n>.jpg
   bun run sheet renders/draft_video.mp4 10,20,30 --compare references/ref.mp4 [--crop 0.1,0.2,0.5,0.5] [--out renders/cmp.jpg]
                                                  side-by-side REF | OURS tiled montage at those timestamps (normalized 0..1 x,y,w,h or pixel x0,y0,x1,y1 --crop)
@@ -562,10 +562,11 @@ def cuts_of(context):
     return sorted(set(cuts["times"]))
 
 
-USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
+USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--width <px>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
 pos = []
 out_arg = None
 per_sheet_arg = None
+width_arg = None
 vs_arg = None
 ref_arg = None
 compare_arg = None
@@ -668,6 +669,14 @@ while i < len(args):
             usage("--per-sheet needs a positive integer (1-36): bun run sheet 'renders/frame_*.jpg' --per-sheet 6")
         i += 1
         continue
+    if a == "--width" or a.startswith("--width="):
+        if width_arg is not None:
+            usage("--width may only be passed once")
+        width_arg = a.split("=", 1)[1] if "=" in a else args[i + 1] if i + 1 < len(args) else ""
+        if not re.fullmatch(r"[1-9]\d*", width_arg) or not 120 <= int(width_arg) <= 1920:
+            usage(f"--width is a tile width from 120 to 1920 pixels, got {width_arg!r}")
+        i += 1 if "=" in a else 2
+        continue
     if re.match(r"^--?[a-zA-Z]", a):
         usage(f"unknown option {a}: {USE}")
     pos.append(a)
@@ -695,7 +704,9 @@ if compare_arg is not None and (is_image_list or not pos or vs_stills):
     usage("--compare goes with a video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4")
 if compare_arg is not None and vs_arg is not None:
     usage("pass --compare or --vs, not both")
-default_stills = not pos and not vs_stills and (out_arg is not None or per_sheet_arg is not None or crop_arg is not None)
+default_stills = not pos and not vs_stills and any(v is not None for v in (out_arg, per_sheet_arg, width_arg, crop_arg))
+if width_arg is not None and (ref_arg is not None or not (is_image_list or default_stills)):
+    usage("--width is only for image lists: bun run sheet 'renders/still_*.jpg' --width 360")
 if is_image_list or default_stills:
     if grid_arg is not None:
         usage("--grid is only for video frames: bun run sheet <video> frames <times> --grid 50")
@@ -715,7 +726,7 @@ if is_image_list or default_stills:
             )
         ]
     )
-    build_image_sheet(paths, out_arg, per_sheet, crop=crop)
+    build_image_sheet(paths, out_arg, per_sheet, int(width_arg or 640), crop=crop)
     raise SystemExit
 args = [] if vs_stills else pos
 mode = args[1] if len(args) >= 2 and args[1] in ("shots", "cut", "overview", "frames") else ""

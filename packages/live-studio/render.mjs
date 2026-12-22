@@ -2544,7 +2544,7 @@ const nextHint =
   views && stillsWritten.length > 1
     ? `; contact sheet: bun run sheet ${stillsWritten.join(" ")}`
     : stillsWritten.filter((f) => f.includes("/still_")).length > 1
-      ? "; many stills at once: bun run sheet (6 to a picture)"
+      ? "; many stills at once: bun run sheet (6 to a picture; --per-sheet 10 --width 360 for smaller tiles); a video's own frames: bun run sheet <video> frames <times>"
       : "";
 const sampleNote =
   what === "poster"
