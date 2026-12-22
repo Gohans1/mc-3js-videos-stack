@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,7 +69,7 @@ test("a flight covers its path from rest to rest, following the speed keys", () 
   }
 });
 
-test("a rebake keeps row ids, keys outside its span and edits made in the studio", () => {
+test("a rebake replaces every baked key, names the edited ones and keeps what Studio added", () => {
   const dir = film();
   try {
     bakeCamera({ cam: move() }, { film: dir });
@@ -87,9 +87,10 @@ test("a rebake keeps row ids, keys outside its span and edits made in the studio
 
     const rows = read(dir);
     expect(byId(rows, "cam-90").p).toEqual([9, 2, 10]);
-    expect(byId(rows, "cam-15").p).toEqual([1, 5, 10]);
+    expect(byId(rows, "cam-15").p).toEqual(A);
     expect(byId(rows, "by-hand").t).toBe(5);
-    expect(report.join("\n")).toContain("cam-15");
+    expect(report.join("\n")).toMatch(/dropped[^\n]*cam-15/i);
+    expect(readFileSync(join(dir, ".studio/bake-dropped.jsonl"), "utf8")).toContain("[1,5,10]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -109,7 +110,7 @@ const later = (from: number) =>
     [from + 3, B, LOOK, 30],
   ]);
 
-test("a studio edit is dropped and named once the bake writes that key differently", () => {
+test("a retimed track leaves no edited key at its new frame numbers", () => {
   const dir = film();
   try {
     bakeCamera({ cam: move() }, { film: dir });
@@ -253,7 +254,7 @@ test("shots are written with ids from their names, keeping what was added to the
       name: "Back door",
       what: "he turns",
       framing: "wide",
-      bake: expect.any(String),
+      bake: { id: "shot-back-door", t: 2, name: "Back door", what: "he turns" },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -356,6 +357,119 @@ test("baking outside a film folder is refused instead of writing there", () => {
     writeFileSync(join(dir, "package.json"), JSON.stringify({ workspaces: ["films/*"] }));
     expect(() => bakeCamera({ cam: move() }, { film: dir })).toThrow("film folder");
     expect(existsSync(join(dir, CAM))).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const SHOTS = "src/timeline/shots.json";
+const readShots = (dir: string): any[] => JSON.parse(readFileSync(join(dir, SHOTS), "utf8"));
+
+test("what the script takes out of a shot leaves it, and nobody is told of edits they never made", () => {
+  const dir = film();
+  try {
+    const more = { transition: { fx: "dissolve", len: 0.4 } };
+    bakeCamera(
+      { cam: move() },
+      { film: dir, shots: [[0, "The leap"], [1.5, "Back door", "he turns", more]] },
+    );
+    const plain = bakeCamera(
+      { cam: move() },
+      { film: dir, shots: [[0, "The leap"], [1.5, "Back door"]] },
+    ).join("\n");
+    expect(readShots(dir)[1]).not.toHaveProperty("what");
+    expect(readShots(dir)[1]).not.toHaveProperty("transition");
+
+    const renamed = bakeCamera(
+      { cam: move() },
+      { film: dir, shots: [[0, "The leap"], [1.5, "Front door"]] },
+    ).join("\n");
+    expect(readShots(dir).map((row) => row.name)).toEqual(["The leap", "Front door"]);
+    expect(`${plain}\n${renamed}`).not.toContain("DROPPED");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a field changed in Studio stays while the script changes other fields of that shot", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir, shots: [[0, "The leap", "he jumps"]] });
+    const studio = openTimelineFile(dir, SHOTS, ShotsTimeline);
+    const { version, data } = studio.read()!;
+    studio.write(version, [{ ...(data as any[])[0], what: "he falls" }], { actor: "person" });
+
+    const report = bakeCamera(
+      { cam: move() },
+      { film: dir, shots: [[0.5, "The leap", "he jumps"]] },
+    ).join("\n");
+
+    expect(readShots(dir)[0]).toMatchObject({ t: 0.5, what: "he falls" });
+    expect(report).not.toContain("DROPPED");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a bake the shots refuse writes nothing, so the camera's dropped edits are still named later", () => {
+  const dir = film();
+  try {
+    const shots: [number, string][] = [
+      [0, "The leap"],
+      [1.5, "Back door"],
+    ];
+    bakeCamera({ cam: move() }, { film: dir, shots });
+    editInStudio(dir, moveKey("cam-60", [1, 5, 10]));
+    const before = readFileSync(join(dir, CAM), "utf8");
+
+    expect(() =>
+      bakeCamera({ cam: move([9, 2, 10]) }, { film: dir, shots: [shots[0]!, [0, "Same second"]] }),
+    ).toThrow(SHOTS);
+
+    expect(readFileSync(join(dir, CAM), "utf8")).toBe(before);
+    expect(bakeCamera({ cam: move([9, 2, 10]) }, { film: dir, shots }).join("\n")).toMatch(
+      /dropped[^\n]*cam-60/i,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const templated = () => {
+  const dir = film();
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ "live-studio": { ratio: "9:16", template: "real-film" } }),
+  );
+  for (const rel of [CAM, SHOTS])
+    copyFileSync(join(import.meta.dirname, "../../../templates/real-film", rel), join(dir, rel));
+  return dir;
+};
+
+test("the first bake takes over the template's camera and shots while nobody has touched them", () => {
+  const dir = templated();
+  try {
+    bakeCamera({ cam: move() }, { film: dir, shots: [[0, "The leap"]] });
+
+    expect(read(dir)).toHaveLength(91);
+    expect(readShots(dir).map((row) => row.id)).toEqual(["shot-the-leap"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("hand-written rows in both files are named in one refusal", () => {
+  const dir = templated();
+  try {
+    for (const rel of [CAM, SHOTS]) {
+      const rows = JSON.parse(readFileSync(join(dir, rel), "utf8"));
+      writeFileSync(join(dir, rel), JSON.stringify([{ ...rows[0], t: 0.5 }, ...rows.slice(1)]));
+    }
+
+    expect(() => bakeCamera({ cam: move() }, { film: dir, shots: [[0, "The leap"]] })).toThrow(
+      /cam\.json[^]*shots\.json/,
+    );
+    expect(read(dir)).toHaveLength(6);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { curve, type Key } from "film-kit/curve";
@@ -131,7 +131,7 @@ const rowsOf = (name: string, track: Track, fps: number) => {
   });
 };
 
-type Row = { id: string; t: number; bake?: string } & Record<string, unknown>;
+type Row = { id: string; t: number; bake?: unknown } & Record<string, unknown>;
 
 const canonical = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
@@ -139,122 +139,157 @@ const canonical = (value: unknown) =>
       ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
       : v,
   );
-const signature = (id: string, row: object) =>
-  `${id} ${createHash("sha1").update(canonical(row)).digest("base64url").slice(0, 10)}`;
-const signed = (row: Row): Row => ({ ...row, bake: signature(row.id, row) });
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+const unmarked = (row: Row): Row => {
+  const copy = { ...row };
+  delete copy.bake;
+  return copy;
+};
+const hashed = (row: Row) =>
+  `${row.id} ${createHash("sha1").update(canonical(row)).digest("base64url").slice(0, 10)}`;
 const named = (rows: Row[]) =>
   rows
     .slice(0, 8)
     .map((row) => `${row.id} at ${row.t} s`)
     .join(", ") + (rows.length > 8 ? ` and ${rows.length - 8} more` : "");
 
+const overlay = (was: Row, row: Row) => {
+  const base = (was.bake ?? {}) as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...was, bake: row.bake };
+  let lost = false;
+  for (const key of new Set([...Object.keys(base), ...Object.keys(row)])) {
+    if (key === "bake" || same(row[key], base[key])) continue;
+    lost ||= !same(was[key], base[key]) && !same(was[key], row[key]);
+    if (row[key] === undefined) delete merged[key];
+    else merged[key] = row[key];
+  }
+  return { merged: merged as Row, lost };
+};
+
 type Kind = {
   noun: "key" | "shot";
-  annotated: boolean;
   inside: (t: number) => boolean;
 };
 
-const merge = (
-  rel: string,
-  current: Row[],
-  studio: Set<string>,
-  baked: Row[],
-  { noun, annotated, inside }: Kind,
-) => {
+const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, inside }: Kind) => {
+  const shot = noun === "shot";
+  const mark = shot ? (row: Row) => row : hashed;
+  const baked = rows.map((row): Row => ({ ...row, bake: mark(row) }));
   const next = new Set(baked.map((row) => row.id));
   const now = new Map(current.map((row) => [row.id, row]));
   const wrote = (row: Row) =>
-    row.bake !== undefined && (row.bake.startsWith(`${row.id} `) || next.has(row.id));
-  const edited = (row: Row, keys = Object.keys(row)) =>
     row.bake !== undefined &&
-    row.bake !==
-      signature(row.id, Object.fromEntries(keys.filter((k) => k !== "bake").map((k) => [k, row[k]])));
+    (next.has(row.id) ||
+      (typeof row.bake === "string"
+        ? row.bake.startsWith(`${row.id} `)
+        : (row.bake as Row).id === row.id));
+  const edited = (row: Row) => !same(row.bake, mark(unmarked(row)));
 
-  const others = current.filter((row) => !wrote(row) && !(annotated && next.has(row.id)));
+  const others = current.filter((row) => !wrote(row) && !(shot && next.has(row.id)));
   const added = others.filter((row) => !next.has(row.id) && studio.has(row.id));
   const stray = others.filter(
     (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
   );
-  if (stray.length)
-    throw new Error(
-      `${rel}: ${stray.length} ${noun}(s) the bake did not write are in its way: ${named(stray)}. Delete them (or the file) and bake again`,
-    );
   const outside = others.filter((row) => !studio.has(row.id) && !next.has(row.id));
   const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
-  const beaten = annotated ? added.filter((row) => baked.some((b) => clashes(row, b))) : [];
-  const slots = annotated ? baked : baked.filter((b) => !added.some((row) => clashes(row, b)));
+  const beaten = shot ? added.filter((row) => baked.some((b) => clashes(row, b))) : [];
+  const slots = shot ? baked : baked.filter((b) => !added.some((row) => clashes(row, b)));
 
   const kept: Row[] = [],
     restored: Row[] = [],
     dropped = [...beaten];
-  const rows = slots.map((row) => {
+  const merged = slots.map((row) => {
     const was = now.get(row.id);
     if (!was) {
       if (studio.has(row.id)) restored.push(row);
       return row;
     }
-    const changed = edited(was, annotated ? Object.keys(row) : undefined);
-    if (was.bake === row.bake) {
-      if (changed) kept.push(was);
-      return was;
+    if (!shot) {
+      if (edited(was) && !same(unmarked(was), unmarked(row))) dropped.push(was);
+      return row;
     }
-    if (changed) dropped.push(was);
-    return annotated ? { ...was, ...row } : row;
+    const over = overlay(was, row);
+    if (over.lost) dropped.push(was);
+    else if (!same(unmarked(over.merged), unmarked(row))) kept.push(over.merged);
+    return over.merged;
   });
   const written = new Set(slots.map((row) => row.id));
-  dropped.push(
-    ...current.filter((row) => wrote(row) && !written.has(row.id) && (annotated || edited(row))),
-  );
+  dropped.push(...current.filter((row) => wrote(row) && !written.has(row.id) && edited(row)));
 
   const stayed = added.filter((row) => !beaten.includes(row));
-  const note = [
-    ...(kept.length ? [`${rel}: kept the edits on ${kept.length} ${noun}(s): ${named(kept)}`] : []),
-    ...(stayed.length
-      ? [`${rel}: kept ${stayed.length} ${noun}(s) added in Studio: ${named(stayed)}`]
-      : []),
-    ...(restored.length
-      ? [`${rel}: ${restored.length} deleted ${noun}(s) are back: ${named(restored)}`]
-      : []),
-  ];
-  return { rows: [...rows, ...stayed, ...outside].toSorted((a, b) => a.t - b.t), dropped, note };
+  const note = (
+    [
+      [kept, "kept your changes on"],
+      [stayed, "kept the Studio-added"],
+      [restored, "brought back the deleted"],
+    ] as const
+  ).flatMap(([list, said]) =>
+    list.length ? [`${said} ${list.length} ${noun}(s): ${named(list)}`] : [],
+  );
+  return {
+    rows: [...merged, ...stayed, ...outside].toSorted((a, b) => a.t - b.t),
+    stray,
+    dropped,
+    note,
+  };
 };
 
-const writeTimeline = (
-  film: string,
-  rel: string,
-  schema: typeof CamTimeline | typeof ShotsTimeline,
-  baked: Row[],
-  kind: Kind,
-) => {
+const TEMPLATES = join(import.meta.dirname, "../../../templates");
+
+const isTemplate = (rows: unknown, template: string | undefined, rel: string) => {
+  const file = template && join(TEMPLATES, template, rel);
+  return Boolean(file && existsSync(file) && same(rows, parseFileJson(readFileSync(file, "utf8"))));
+};
+
+type Side = Kind & {
+  rel: string;
+  schema: typeof CamTimeline | typeof ShotsTimeline;
+  baked: Row[];
+};
+
+const planTimeline = (film: string, template: string | undefined, side: Side) => {
+  const { rel, schema, noun } = side;
   const file = join(film, rel);
-  mkdirSync(dirname(file), { recursive: true });
-  return withFileLockSync(file, () => {
-    const timeline = openTimelineFile(film, rel, schema);
-    const current = timeline.read();
-    const studio = new Set<string>(
-      timeline
-        .collaboration()
-        .protected.flatMap((path: string) => /^\/@([^/]+)$/.exec(path)?.[1] ?? []),
-    );
-    const merged = merge(rel, (current?.data ?? []) as Row[], studio, baked.map(signed), kind);
-    const bad = problems(schema, merged.rows, rel);
-    if (bad.length) throw new Error(bad.join("; "));
-    if (merged.dropped.length) {
+  const timeline = openTimelineFile(film, rel, schema);
+  const current = timeline.read();
+  const studio = new Set(
+    timeline
+      .collaboration()
+      .protected.flatMap((path) => /^\/@([^/]+)$/.exec(path)?.[1] ?? []),
+  );
+  const untouched = current !== null && isTemplate(current.data, template, rel);
+  const found = untouched ? [] : ((current?.data ?? []) as Row[]);
+  const { rows, stray, dropped, note } = merge(found, studio, side.baked, side);
+  const bad = stray.length
+    ? [
+        `${rel}: ${stray.length} ${noun}(s) the bake did not write are in its way: ${named(stray)}. Delete them (or the file) and bake again`,
+      ]
+    : problems(schema, rows, rel);
+  const write = () => {
+    const said = [
+      ...(untouched ? [`${rel}: replaced the template's untouched rows`] : []),
+      ...note.map((line) => `${rel}: ${line}`),
+    ];
+    if (dropped.length) {
       const log = join(film, ".studio/bake-dropped.jsonl");
       mkdirSync(dirname(log), { recursive: true });
-      appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), file: rel, rows: merged.dropped })}\n`);
-      merged.note.push(
-        `WARNING ${rel}: DROPPED edits on ${merged.dropped.length} ${kind.noun}(s) the bake no longer writes as before: ${named(merged.dropped)}. Old rows: .studio/bake-dropped.jsonl`,
+      appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), file: rel, rows: dropped })}\n`);
+      said.push(
+        `WARNING ${rel}: DROPPED edits on ${dropped.length} ${noun}(s): ${named(dropped)}. Old rows: .studio/bake-dropped.jsonl`,
       );
     }
-    if (!current) atomicWriteSync(file, `${compactJson(merged.rows)}\n`);
+    if (!current) atomicWriteSync(file, `${compactJson(rows)}\n`);
     else {
-      const result = timeline.write(current.version, merged.rows, { actor: "agent" });
+      const result = timeline.write(current.version, rows, { actor: "agent" });
       if (!("version" in result)) throw new Error(`${rel}: ${JSON.stringify(result)}`);
     }
-    return merged;
-  });
+    return { rows, said };
+  };
+  return { bad, write };
 };
+
+const locked = <T>(files: string[], run: () => T): T =>
+  files.length ? withFileLockSync(files[0]!, () => locked(files.slice(1), run)) : run();
 
 const shotRows = (shots: ShotSpec[]) => {
   const seen = new Map<string, number>();
@@ -316,25 +351,39 @@ export const bakeCamera = (
     throw new Error(
       `bakeCamera: ${film} is not a film folder (no "live-studio" in its package.json): run it there or pass { film }`,
     );
-  const camFile: string = config.camTimeline ?? "src/timeline/cam.json";
-  const cam = writeTimeline(film, camFile, CamTimeline, baked, {
-    noun: "key",
-    annotated: false,
-    inside: (t) => order.some(([, track]) => t >= track.from - EPS && t <= track.to + EPS),
+  const sides: Side[] = [
+    {
+      rel: config.camTimeline ?? "src/timeline/cam.json",
+      schema: CamTimeline,
+      baked,
+      noun: "key",
+      inside: (t) => order.some(([, track]) => t >= track.from - EPS && t <= track.to + EPS),
+    },
+    ...(shots
+      ? [
+          {
+            rel: config.shotsTimeline ?? "src/timeline/shots.json",
+            schema: ShotsTimeline,
+            baked: shotRows(shots),
+            noun: "shot" as const,
+            inside: () => true,
+          },
+        ]
+      : []),
+  ];
+  const files = sides.map((side) => join(film, side.rel));
+  for (const file of files) mkdirSync(dirname(file), { recursive: true });
+  const [cam, listed] = locked(files, () => {
+    const plans = sides.map((side) => planTimeline(film, config.template, side));
+    const bad = plans.flatMap((plan) => plan.bad);
+    if (bad.length) throw new Error(bad.join("; "));
+    return plans.map((plan) => plan.write());
   });
-  const shotsFile: string = config.shotsTimeline ?? "src/timeline/shots.json";
-  const listed = shots
-    ? writeTimeline(film, shotsFile, ShotsTimeline, shotRows(shots), {
-        noun: "shot",
-        annotated: true,
-        inside: () => true,
-      })
-    : null;
   return [
-    `${camFile}: ${cam.rows.length} camera keys, ${order.length} track(s) baked at ${fps} fps`,
-    ...cam.note,
-    ...(listed ? [`${shotsFile}: ${listed.rows.length} shots`, ...listed.note] : []),
-    ...cameraMotionReport(cam.rows, { pkg }),
+    `${sides[0]!.rel}: ${cam!.rows.length} camera keys, ${order.length} track(s) baked at ${fps} fps`,
+    ...cam!.said,
+    ...(listed ? [`${sides[1]!.rel}: ${listed.rows.length} shots`, ...listed.said] : []),
+    ...cameraMotionReport(cam!.rows, { pkg }),
     ...joins(order),
   ];
 };

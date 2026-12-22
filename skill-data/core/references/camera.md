@@ -26,9 +26,9 @@ const door = cue("door");
 console.log(
   bakeCamera({
     // [second, lens, looked-at point, vertical fov]: monotone cubic, two stops alike are a still
-    open: stops([[0, [0, 2, 9], [0, 1, 0], 40], [1.2, [0, 2, 9], [0, 1, 0], 40], [door, [3, 2, 6], [0, 1, 0], 34]]),
+    open: stops([[0, [0, 2, 9], [0, 1, 0], 40], [1.2, [0, 2, 9], [0, 1, 0], 40], [door, [0, 1.8, 7.2], [0, 1, 0], 40]]),
     // one curve through `path` with speed kept through every point; speed [t, m/s] is scaled to cover it
-    sweep: flight({ from: door, to: door + 2.5, path: [[3, 2, 6], [1, 3, 2], [-4, 2, 0]], speed: [[door, 0], [door + 0.6, 6], [door + 2.5, 0]], look: [0, 1, 0], fov: [[door, 34], [door + 1, 45]] }),
+    sweep: flight({ from: door, to: door + 4, path: [[0, 1.8, 7.2], [0.3, 1.75, 6.4], [0.5, 1.7, 5.6]], speed: [[door, 0], [door + 1.5, 0.6], [door + 4, 0]], look: [0, 1, 0], fov: [[door, 40], [door + 4, 36]] }),
   }).join("\n"),
 );
 ```
@@ -38,13 +38,12 @@ console.log(
 - `stops` come to rest at their first and last row; a flight without `speed` goes rest to rest.
 - `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names.
 
-What a rebake does (one film has one bake script):
+What a rebake does (one film has one bake script; every row it writes carries `bake`):
 
-- Every row it writes carries `bake` and is replaced by the next run, so renamed, moved and removed tracks and shots leave nothing behind.
-- An edit to a baked row (Studio or by hand) is kept only while the bake writes that row exactly as before. Otherwise it is dropped, listed under `WARNING`, and saved in `.studio/bake-dropped.jsonl`.
-- A baked row deleted in Studio comes back.
-- Rows added in Studio are kept, and a camera key takes the place of the baked one at its second.
-- Rows without `bake` that were not added in Studio are never deleted. Camera keys outside the tracks' spans stay; one inside a span, or a shot that is not in `shots`, stops the bake and is named. A new film has the template's cam.json and shots.json: delete them before the first bake.
+- Camera keys belong to the script: each run replaces all baked keys. A key changed in Studio or by hand is listed under `WARNING` and saved in `.studio/bake-dropped.jsonl`; to change a move, change the script or add a key in Studio.
+- Shots merge field by field: a field the script changed wins, your other changes and added fields stay. A change the script overwrote, or made on a shot it removed or renamed, is listed and saved the same way.
+- Rows added in Studio are kept, and a camera key takes the place of the baked one at its second (a Studio shot at a script shot's second is dropped and listed). A baked row deleted in Studio comes back.
+- Rows neither the bake nor Studio wrote are never deleted: camera keys outside the tracks' spans stay; one inside a span, or a shot not in `shots`, stops the bake, is named, and nothing is written. A new film's untouched template cam.json and shots.json are replaced.
 
 The output ends with the speed, turn and fov report in scene seconds, plus `JOIN` where two tracks meet at different lens speeds; `bun run film cam.motion [--from s --to s]` prints the report for any cam.json without a browser (path only: anchored keys and handheld need `--check motion:cam`).
 
