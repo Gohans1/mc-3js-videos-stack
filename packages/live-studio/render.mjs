@@ -1566,6 +1566,7 @@ const computeBuildSig = () => {
   return h.digest("hex").slice(0, 24);
 };
 
+const codeReadAt = Date.now();
 const buildSig = computeBuildSig();
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
@@ -2824,6 +2825,7 @@ if (!failed && chunks) {
         pictureChoices,
         assetInputs: Object.assign({}, ...evidence.map((item) => item?.assetInputs)),
         liveStudioConfig: pkg["live-studio"] ?? {},
+        codeReadAt,
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...(old.length ? { oldChunks: old } : { samples }),
       });

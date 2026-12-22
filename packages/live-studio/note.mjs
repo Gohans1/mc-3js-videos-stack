@@ -1,7 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
+import { draftFrame } from "./src/draft-after.mjs";
 import { markDone, resolveNote, sendChange } from "./src/note-cli.mjs";
 import { formattedNoteWork, noteFeedbackTags } from "./src/note-feedback-format.mjs";
 import { REVIEW_PASS_SCORE } from "./src/note-review.ts";
@@ -15,15 +19,19 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
   bun run note list [args...]               alias for bun run notes (list/filter notes)
   bun run note claim ID [ID ...]            claim before working; starts the fixing timer (supports multiple IDs)
   bun run note release ID [ID ...]          return unfinished fixes to open (supports multiple IDs)
+  bun run note done ID [ID ...] --rating <0–10>
+                                            self-score the fix. The After picture is the frame of renders/draft_video.mp4
+                                            at the note's heard second (bun run at '#N'): open the printed file to check
+                                            the fix. Refused, with the render to run, when there is no draft or it may not
+                                            show your latest edits. Supports multiple IDs (space- or comma-separated).
   bun run note done ID [ID ...] --rating <0–10> --after <image>
-                                            self-score the fix with an After picture as proof (.png, .jpg, .webp).
-                                            Supports multiple IDs (space- or comma-separated).
-                                            If the target moved or the note's original angle no longer shows it,
+                                            your own After picture (.png, .jpg, .webp): for a free-camera note or when
+                                            the target moved. If the note's original angle no longer shows it,
                                             capture from a custom pose (bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>)
                                             and pass --cam px,py,pz,lx,ly,lz[,fov] --t <s> so clicking After flies straight there.
   bun run note done ID [ID ...] --rating <0–10> --no-after "<reason>"
                                             fixed without an After image (e.g. sound-only or non-visual change): must state why.
-                                            done stops the timer and requires exactly one of --after or --no-after.
+                                            done stops the timer; never pass both --after and --no-after.
                                             An optional description follows ID.
   bun run note edit ID [options] [text]     amend a pending fix while waiting for creator check (same as done --amend)
   bun run note ask ID "your question"       not sure what they want: the question waits for their answer the same way
@@ -34,6 +42,7 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
 Options for done / edit (ask also accepts --after, --cam, --t):
   --rating <0–10>                           required for done (optional for edit/--amend): AI self-score (whole number)
   --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
+                                            (done without it takes the draft's frame)
   --no-after "<reason>"                     done/edit: explain why no visual After image fits
   --amend                                   done only: amend the latest pending fix while in check state
   --cam px,py,pz,lx,ly,lz[,fov[,roll]]      Custom FreeCam pose for clicking After when the fixed view shifted
@@ -194,6 +203,25 @@ const formatLabel = (id) => {
   return { num, label };
 };
 
+async function takeAfter(id, out) {
+  const note = readNoteRows(project).find((n) => n?.id === id);
+  const own = 'or pass --after <image> or --no-after "<reason>"';
+  if (note?.freeCam)
+    throw new Error(
+      `written through the free camera, which the draft does not show: take that view (bun run notes ${id}, bun run render stills --inspect ...) and pass --after <image> --cam ... --t ...`,
+    );
+  const { noteMoment } = await import("../../scripts/at.ts");
+  const second = noteMoment(project, id)?.heard;
+  if (!Number.isFinite(second) || second < 0)
+    throw new Error(`the note has no second to take a frame at: pass --after <image>`);
+  try {
+    draftFrame(project, second, out);
+  } catch (e) {
+    throw new Error(`${e.message}; ${own}`);
+  }
+  return out;
+}
+
 if (cmd === "done" || cmd === "edit") {
   const { keys, text } = parseDoneTargets();
   if (!keys.length) {
@@ -208,6 +236,13 @@ if (cmd === "done" || cmd === "edit") {
     );
     process.exit(2);
   }
+  const fromDraft =
+    !isAmend && opts["--after"] === undefined && opts["--no-after"] === undefined;
+  if (fromDraft && (opts["--cam"] !== undefined || opts["--t"] !== undefined)) {
+    console.error("--cam and --t describe your own picture: pass it with --after <image>");
+    process.exit(2);
+  }
+  const shots = fromDraft ? mkdtempSync(join(tmpdir(), "note-after-")) : null;
   let failed = false;
   let succeeded = 0;
   for (const rawKey of keys) {
@@ -221,10 +256,11 @@ if (cmd === "done" || cmd === "edit") {
     }
     const { num, label } = formatLabel(id);
     try {
+      const after = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : opts["--after"];
       const via = await markDone(project, id, text, {
         amend: isAmend,
         rating,
-        after: opts["--after"],
+        after,
         noAfterReason: opts["--no-after"],
         cam: opts["--cam"],
         t: opts["--t"],
@@ -232,18 +268,22 @@ if (cmd === "done" || cmd === "edit") {
       if (isAmend) {
         console.log(`${label}: amended pending fix (${HOW[via]})`);
       } else {
-        const proof = opts["--after"]
-          ? "with after picture"
-          : `no after picture (${opts["--no-after"].trim()})`;
+        const fix = readNoteRows(project)
+          .find((note) => note?.id === id)
+          ?.fixes?.at(-1);
+        const proof =
+          opts["--no-after"] === undefined
+            ? "with after picture"
+            : `no after picture (${opts["--no-after"].trim()})`;
         const custom = opts["--cam"] || opts["--t"] ? "; custom after view saved" : "";
-        const work = formattedNoteWork(
-          readNoteRows(project)
-            .find((note) => note?.id === id)
-            ?.fixes?.at(-1)?.work,
-        );
+        const work = formattedNoteWork(fix?.work);
         console.log(
           `${label}: self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`,
         );
+        if (shots && fix?.after)
+          console.log(
+            `After picture from the draft: ${resolve(project, fix.after)} (open it to check the fix)`,
+          );
       }
       await tell(project, {
         say: `${isAmend ? "Amended" : "Fixed"} note #${num}: ${rating === undefined ? text || "updated fix" : `AI self-score ${rating}/10`}`,
@@ -258,6 +298,7 @@ if (cmd === "done" || cmd === "edit") {
       failed = true;
     }
   }
+  if (shots) rmSync(shots, { recursive: true, force: true });
   if (succeeded > 0 && !isAmend) {
     const remainingOpen = createNotes(project)
       .read()

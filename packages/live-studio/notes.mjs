@@ -602,7 +602,7 @@ if (ids.length || shot !== undefined) {
     console.log(
       todo
         ? isFixing(todo)
-          ? `\nnext: bun run at ${todo.id} locates the feedback. After the fix, use bun run note done ${todo.id} --rating <0-10> --after IMAGE.`
+          ? `\nnext: bun run at ${todo.id} locates the feedback. After the fix, bun run render clip, then bun run note done ${todo.id} --rating <0-10> (the After picture is taken from the draft).`
           : `\nnext: bun run note claim ${todo.id} before working. bun run at ${todo.id} locates the feedback.`
         : learn
           ? `\nnext: keep the rule as said above, then bun run note learned ${learn.id} "the rule, where"`

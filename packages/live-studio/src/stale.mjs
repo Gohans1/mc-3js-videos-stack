@@ -57,7 +57,11 @@ const audioChoiceKeysOf = (audioDoc, config, mixedEvidence) => {
   return keys;
 };
 
-export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => {
+export const staleVideo = (
+  root,
+  video,
+  { resolveAudioSources = true, since, shared = [] } = {},
+) => {
   const file = resolve(root, video);
   const where = filmVideo(root, file);
   const legacyCutList = file === resolve(root, "renders/cuts.json") && existsSync(file);
@@ -65,7 +69,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
   const made = statSync(file).mtimeMs;
   const picture = where?.mixed && file.replace(/\.mp4$/, "_video.mp4");
   const pictureFile = picture && existsSync(picture) ? picture : file;
-  const pictureMade = pictureFile === file ? made : statSync(pictureFile).mtimeMs;
+  const pictureMade = since ?? (pictureFile === file ? made : statSync(pictureFile).mtimeMs);
   const evidence = readRenderEvidence(pictureFile);
   const mixedEvidence = picture ? readRenderEvidence(file) : null;
   const relName = (p) => relative(root, p).replaceAll("\\", "/");
@@ -107,6 +111,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     }
   };
   if (existsSync(join(root, "src"))) walk(join(root, "src"));
+  shared.forEach(consider);
   const shown = relative(root, file).replaceAll("\\", "/");
   const choices = ["choices.json", "sound_choices.json"].find((p) => existsSync(join(root, p)));
   const hasLiveStudioSnapshot = Boolean(

@@ -2435,7 +2435,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "After Image",
             type: "string",
             placeholder: "renders/still_12s.jpg",
-            hint: "Proof frame after fixing (PNG/JPG/WebP). Capture a custom --inspect angle if the target moved.",
+            hint: "Leave empty to take the frame of renders/draft_video.mp4 at the note's second. Give your own (PNG/JPG/WebP) for a free-camera note or a moved target.",
           },
           {
             key: "--no-after",
@@ -2443,7 +2443,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "No-After Reason",
             type: "string",
             placeholder: "Audio-only mix tweak; no visual change",
-            hint: "Required if --after is omitted; pass either --after or --no-after.",
+            hint: "For a non-visual fix: why there is no After picture. Never with --after.",
           },
           {
             key: "--amend",
