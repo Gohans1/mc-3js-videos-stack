@@ -68,7 +68,13 @@ test("pickSupportHit breaks coplanar ties deterministically by id regardless of 
 
 const onStage = async (
   run: (
-    check: (times: number[], from: number, to: number, cfg?: object) => Promise<string[]>,
+    check: (
+      times: number[],
+      from: number,
+      to: number,
+      cfg?: object,
+      shot?: (t: number, main: THREE.Camera) => THREE.Camera,
+    ) => Promise<string[]>,
     saved: () => any,
   ) => Promise<void>,
 ) => {
@@ -94,15 +100,23 @@ const onStage = async (
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
     camera.position.set(0, 0, 4);
     camera.lookAt(0, 0, 0);
-    const snaps = (times: number[]) => {
+    const snaps = (times: number[], shot = (_t: number, main: THREE.Camera) => main) => {
+      let live = shot(0, camera);
       const draw = (t: number) => {
+        live = shot(t, camera);
         head.rotation.y = times.filter((at) => t >= at).length * Math.PI;
       };
-      draw.tools = { scene, camera };
+      draw.tools = {
+        scene,
+        get camera() {
+          return live;
+        },
+      };
       return draw;
     };
     await run(
-      (times, from, to, cfg = {}) => popsCheck(snaps(times), [], [], Infinity, cfg)("", from, to),
+      (times, from, to, cfg = {}, shot) =>
+        popsCheck(snaps(times, shot), [], [], Infinity, cfg)("", from, to),
       () => JSON.parse(posted.at(-1)!),
     );
   } finally {
@@ -143,4 +157,13 @@ test("a check of one span keeps what earlier runs saw elsewhere", () =>
     await check([3.5], 0, 2, { popsPrevious: saved() });
     await check([1, 2.5, 3.5], 0, 4, { popsPrevious: saved() });
     expect(newOnes(saved())).toEqual([1]);
+  }));
+
+test("popsCheck looks through the camera of each frame when a shot swaps it", () =>
+  onStage(async (check, saved) => {
+    const away = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    away.position.set(0, 0, 4);
+    away.lookAt(0, 0, 8);
+    await check([1], 0, 2, {}, (t, main) => (t < 0.5 ? away : main));
+    expect(saved().pops.map((p: { t: number }) => p.t)).toEqual([1]);
   }));

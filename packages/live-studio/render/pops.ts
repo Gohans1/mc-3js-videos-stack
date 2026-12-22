@@ -149,8 +149,8 @@ export const popsCheck =
   (render, cuts = [], windows = [], lastFrame = Infinity, cfg = null) =>
   async (_target, from, to) => {
     const draw = render.renderFrame?.bind(render) ?? render;
-    const { scene, camera, objects = [] } = render.tools ?? {};
-    if (!scene || !camera)
+    const { scene, objects = [] } = render.tools ?? {};
+    if (!scene || !render.tools.camera)
       return ["ERROR --check pops requires draw.tools.scene and draw.tools.camera on the film"];
 
     const labelled = new Map(objects.map((entry) => pairOf(entry)));
@@ -173,6 +173,7 @@ export const popsCheck =
     const { first, last } = spanOf([from, to], fps, lastFrame);
     const support = supportSampler(scene);
     const ndc = new THREE.Vector3();
+    let camera;
     const inView = (p) => {
       ndc.copy(p).project(camera);
       return ndc.z < 1 && Math.abs(ndc.x) <= 1.05 && Math.abs(ndc.y) <= 1.05;
@@ -200,6 +201,7 @@ export const popsCheck =
       const t = frame / fps;
       await draw(t, POSE_ONLY);
       updateVisibleWorldMatrices(scene);
+      camera = render.tools.camera;
       camera.updateMatrixWorld(true);
       if (performance.now() - lastHeartbeat >= 2000) {
         lastHeartbeat = performance.now();
