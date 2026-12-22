@@ -126,6 +126,7 @@ import { MEANING_MODEL, MODELS, openMeaning } from "./real-asset/meaning";
 import {
   type ClipLedger,
   exportMixamo,
+  onMixamo,
   heldMixamo,
   MIXAMO,
   MIXAMO_ID,
@@ -603,6 +604,13 @@ const loggedInTab = async (site: string) => {
   const open = tabs.get(site) ?? (await openLoggedInTab(site));
   tabs.set(site, open);
   return open;
+};
+const mixamoTab = async (fresh: boolean) => {
+  const stale = fresh ? tabs.get(MIXAMO) : undefined;
+  if (stale) tabs.delete(MIXAMO);
+  const tab = await loggedInTab(MIXAMO);
+  await stale?.close();
+  return tab;
 };
 
 const MIXAMO_DIR = join(LOCAL, "motion", "mixamo");
@@ -1776,7 +1784,7 @@ const heldClip = (id: string, inplace: boolean) => {
 async function stockMixamo(id: string, inplace: boolean) {
   const kept = heldClip(id, inplace);
   if (kept) return { file: kept, downloaded: false };
-  const got = await exportMixamo(await loggedInTab(MIXAMO), id, inplace);
+  const got = await onMixamo(mixamoTab, (tab) => exportMixamo(tab, id, inplace));
   const ledger = readLedger(MIXAMO_DIR);
   const file =
     heldMixamo(ledger, id, inplace) ??
@@ -2435,7 +2443,7 @@ try {
           )
         : []),
       ...(source === "mixamo"
-        ? (await searchMixamo(await loggedInTab(MIXAMO), target, n)).map((r) => ({
+        ? (await onMixamo(mixamoTab, (tab) => searchMixamo(tab, target, n))).map((r) => ({
             id: `mixamo:${r.id}`,
             name:
               r.description && r.description !== r.name ? `${r.name} (${r.description})` : r.name,

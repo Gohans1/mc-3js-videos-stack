@@ -1,4 +1,4 @@
-import { loginNeeded, type Tab } from "./browser";
+import { BrowserBlocked, loginNeeded, type Tab } from "./browser";
 
 export const MIXAMO = "https://www.mixamo.com";
 export const MIXAMO_LICENSE =
@@ -87,6 +87,43 @@ export type MixamoRow = {
   inplace: boolean;
   thumb?: string;
 };
+
+const signedIn = async (tab: Tab, waitMs: number) => {
+  const deadline = Date.now() + waitMs;
+  let origin = "no page";
+  do {
+    const page = await tab
+      .evaluate<{ origin: string; token: boolean }>(
+        "() => ({ origin: location.origin, token: Boolean(localStorage.access_token) })",
+      )
+      .catch((e) => {
+        if (e instanceof BrowserBlocked) throw e;
+        return undefined;
+      });
+    if (page?.origin === MIXAMO && page.token) return;
+    origin = page?.origin ?? origin;
+    await new Promise((r) => setTimeout(r, waitMs / 20));
+  } while (Date.now() < deadline);
+  throw loginNeeded(`mixamo.com (the tab was on ${origin})`);
+};
+
+export async function onMixamo<T>(
+  open: (fresh: boolean) => Promise<Tab>,
+  run: (tab: Tab) => Promise<T>,
+  waitMs = 8_000,
+): Promise<T> {
+  const attempt = async (fresh: boolean) => {
+    const tab = await open(fresh);
+    await signedIn(tab, waitMs);
+    return run(tab);
+  };
+  try {
+    return await attempt(false);
+  } catch (e) {
+    if (!(e instanceof BrowserBlocked && e.keepOpen)) throw e;
+    return attempt(true);
+  }
+}
 
 export async function searchMixamo(tab: Tab, query: string, n: number) {
   const got = await tab.evaluate<{

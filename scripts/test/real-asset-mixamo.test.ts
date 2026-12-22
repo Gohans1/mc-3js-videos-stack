@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { heldMixamo, mixamoFile } from "../real-asset/mixamo";
+import type { Tab } from "../real-asset/browser";
+import { heldMixamo, mixamoFile, onMixamo, searchMixamo } from "../real-asset/mixamo";
 
 const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
@@ -44,6 +45,49 @@ describe("mixamoFile names a new clip without overwriting the other variant", ()
     );
     expect(mixamoFile("Female Start Walking", ID, false, taken)).toBe(
       "Female_Start_Walking_c9c68c4c_travel.fbx",
+    );
+  });
+});
+
+type PageRead = { origin: string; token?: string };
+const HOME: PageRead = { origin: "https://www.mixamo.com", token: "t" };
+const ADOBE: PageRead = { origin: "https://auth.services.adobe.com" };
+
+const fakeMixamo = async (url: string) =>
+  Response.json(url.includes("/primary") ? { primary_character_id: "c" } : { results: [] });
+
+const fakePage = (...reads: PageRead[]): Tab => {
+  let read = 0;
+  return {
+    evaluate: async <T>(fn: string, ...args: unknown[]) => {
+      const at = reads[Math.min(read++, reads.length - 1)]!;
+      const script = new Function("location", "localStorage", "fetch", `return (${fn})`);
+      return script({ origin: at.origin }, { access_token: at.token }, fakeMixamo)(...args) as T;
+    },
+    close: async () => {},
+  };
+};
+
+const search = (...pages: Tab[]) =>
+  onMixamo(
+    async (fresh) => pages[fresh ? 1 : 0]!,
+    (tab) => searchMixamo(tab, "walk", 1),
+    50,
+  );
+
+describe("a Mixamo sign-in is not judged from one early read of the page", () => {
+  test("waits for a token the site writes after the page has loaded", async () => {
+    const late = fakePage({ origin: HOME.origin }, { origin: HOME.origin }, HOME);
+    expect(await search(late)).toEqual([]);
+  });
+
+  test("tries a fresh tab when the first one is left on another site", async () => {
+    expect(await search(fakePage(ADOBE), fakePage(HOME))).toEqual([]);
+  });
+
+  test("asks for a login, naming where the page was, when the fresh tab has none either", async () => {
+    await expect(search(fakePage(ADOBE), fakePage(ADOBE))).rejects.toThrow(
+      /not logged into mixamo\.com.*auth\.services\.adobe\.com/,
     );
   });
 });
