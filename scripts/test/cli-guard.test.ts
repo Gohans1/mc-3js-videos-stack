@@ -82,6 +82,9 @@ describe("cli-guard hook", () => {
     expect(verdict("& { bun run check; 'done' } | Select-Object -Last 3", "PowerShell")).toContain(
       "Refused stage: `bun run check`",
     );
+    expect(
+      verdict("ForEach-Object -Process { bun run check } -End { ls } | Select-Object -Last 3", "PowerShell"),
+    ).toContain("Nothing in this command ran");
   });
 
   it("allows groups that keep the output whole, and group words that are only text", () => {
@@ -100,6 +103,8 @@ describe("cli-guard hook", () => {
       "if ($x) { bun run check } else { git log | Select-Object -First 3 }",
       "try { bun run check } catch { git log | Select-Object -First 3 }",
       "try { bun run check } finally { ls > seen.txt }",
+      "switch ($x) { 1 { bun run check } 2 { ls | sort } }",
+      "switch ($x) { 1 { bun run check }\n  2 { git log; ls | sort }\n}",
     ];
     for (const cmd of branches) expect(verdict(cmd, "PowerShell")).toBeUndefined();
   });

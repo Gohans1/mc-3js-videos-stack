@@ -82,12 +82,22 @@ const NEXT_BRANCH = /\s(?:else(?:if)?|catch|finally)(?![-\w.])/i;
 const BASH_GROUP =
   /[()]|(?<=(?:^|[;&|\n(){]|\b(?:do|then|else))[ \t]*)(?:(?:for|select|while|until|if|case|done|fi|esac)(?![\w-])|\{(?=\s)|\})/g;
 const POWERSHELL_GROUP = /[(){}]/g;
+const NESTED = /\{[^{}()]*\}|\([^{}()]*\)/g;
 const CLOSES: Record<string, string[]> = {
   ")": ["("],
   "}": ["{"],
   done: ["for", "select", "while", "until"],
   fi: ["if"],
   esac: ["case"],
+};
+
+const outsideNested = (text: string) => {
+  let out = text;
+  for (let last = ""; last !== out; ) {
+    last = out;
+    out = out.replace(NESTED, (group) => "_".repeat(group.length));
+  }
+  return out;
 };
 
 const cutGroup = (text: string, isPowerShell: boolean) => {
@@ -100,11 +110,13 @@ const cutGroup = (text: string, isPowerShell: boolean) => {
     }
     if (!openers.includes(open.at(-1)?.word ?? "")) continue;
     const { from } = open.pop()!;
-    const after = split(text.slice(m.index + m[0].length), LISTS)[0]!.text.split(NEXT_BRANCH)[0]!;
+    const rest = outsideNested(text.slice(m.index + m[0].length));
+    const after = split(rest, LISTS)[0]!.text.split(NEXT_BRANCH)[0]!;
     if (!cuts(split(after, PIPES))) continue;
     const body = text.slice(from, m.index);
     const inside = guidedStage(m[0] === "esac" ? body.replaceAll(")", ";") : body, from);
-    if (inside) return { ...inside, tail: `${m[0]}${after}`.trim() };
+    if (inside)
+      return { ...inside, tail: text.slice(m.index, m.index + m[0].length + after.length).trim() };
   }
   return undefined;
 };
