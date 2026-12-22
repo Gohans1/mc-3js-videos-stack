@@ -33,6 +33,8 @@ Use `bun run render clip --span 12,28 --minutes 8` to bound the headless check, 
 
 Use `bun run render stills --check pops:20,45` to debug a range, or `--check pops` to scan the full film. `bun run check` validates saved film data offline. See `bun run skills get core --ref review` for contact and reference checks.
 
+Every render ends with a `time:` line: queued for the GPU apart from the work (build, open page, scene, first frame, more frames, checks, encode, join). Speed up what it names.
+
 ## Fast, never from scratch
 
 | Job                            | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

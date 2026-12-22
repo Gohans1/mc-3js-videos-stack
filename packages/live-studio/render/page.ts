@@ -111,6 +111,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     lostWhileBuilding,
   ]);
   stopReportingLoads();
+  const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, checks: 0, encode: 0 };
+  const sinceLastReport = () => {
+    const now = { ...spent };
+    for (const key in spent) spent[key] = 0;
+    return now;
+  };
   const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
   if (gl?.canvas && gl.canvas !== canvas) {
     gl.canvas.addEventListener("webglcontextlost", () => {
@@ -352,6 +358,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       }
     }
     failOnLostContext();
+    spent.checks += performance.now() - t1;
     await log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
     if (!(cfg.clip && checkErrored)) {
       await post(
@@ -471,8 +478,15 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   const whips = { frames: 0, most: 0 };
   const cost = cfg.clip ? renderCost(cuts) : null;
   let drawn = 0;
+  let drewOnce = false;
   const draw = async (frame, samples, viewName = null) => {
+    const started = performance.now();
     const picture = await drawFrame(frame, samples, viewName);
+    if (drewOnce) {
+      spent.frames++;
+      spent.draw += performance.now() - started;
+    } else spent.firstFrame += performance.now() - started;
+    drewOnce = true;
     failOnLostContext();
     return picture;
   };
@@ -731,6 +745,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     await post(
       "/telemetry",
       JSON.stringify({
+        spent: sinceLastReport(),
         textures: typeof mem?.textures === "number" ? mem.textures : null,
         geometries: typeof mem?.geometries === "number" ? mem.geometries : null,
         W: cfg.W,
@@ -819,8 +834,11 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       return result;
     };
     const encodeTo = async (targetMeta, name, first, last) => {
+      const started = performance.now(),
+        drawnBefore = spent.draw + spent.firstFrame;
       try {
         const result = await encodeStream(targetMeta, first, last, cfg.clip.bitrate);
+        spent.encode += performance.now() - started - (spent.draw + spent.firstFrame - drawnBefore);
         return { ok: true, recycle: Boolean(result?.recycle) };
       } catch (error) {
         const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;

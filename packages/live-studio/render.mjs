@@ -70,6 +70,7 @@ import {
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
+import { createSpent } from "./src/render-spent.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
@@ -134,6 +135,8 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
+Every render ends with a time: line (the wait in the GPU queue apart from build, open, scene, first frame, drawing,
+checks, encode and join): read it before deciding what to make faster.
 Every render first names, in a WARN line, the shared packages/ and patches/ files changed since this film's last
 render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
@@ -1568,6 +1571,8 @@ try {
   console.error(`warning: no history version kept: ${error.message}`);
 }
 const t0 = Date.now();
+const spent = createSpent();
+let launchedAt = 0;
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
   ...(span ? { at: span[0], to: span[1] } : at.length ? { at: at[0] } : {}),
@@ -1690,6 +1695,7 @@ if (!outIsCached) {
     .map((f) => `<link rel="stylesheet" href="/${f.fileName}">`)
     .join("");
 }
+spent.add({ build: Date.now() - t0 });
 const sourceMaps = new Map();
 const sourceStack = (message) =>
   message.replace(
@@ -2010,6 +2016,7 @@ const server = Bun.serve({
           const data = JSON.parse(b.toString("utf8"));
           if (data && typeof data === "object") {
             sceneMemory = { textures: data.textures ?? null, geometries: data.geometries ?? null };
+            spent.add(data.spent);
           }
         } catch {}
         vramSampler.trigger(true);
@@ -2242,6 +2249,10 @@ const server = Bun.serve({
           '<canvas id="gl"></canvas><script>onerror = (m, s, l, c, e) => { fetch("/log", { method: "POST", body: "ERROR " + (e && e.stack || m) }); }; onunhandledrejection = (e) => { fetch("/log", { method: "POST", body: "ERROR " + (e.reason && e.reason.stack || e.reason) }); };</script><script type="module" src="/page.js"></script>',
         { headers: { "content-type": "text/html", "cache-control": "no-store" } },
       );
+    if (url === "/config" && launchedAt) {
+      spent.add({ open: Date.now() - launchedAt });
+      launchedAt = 0;
+    }
     if (url === "/config")
       return new Response(JSON.stringify(pageConfig()), {
         headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -2388,6 +2399,7 @@ const launch = () => {
     { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir(), windowsHide: true },
   );
   if (proc.pid) attachChildToKillOnExit(proc.pid);
+  launchedAt = Date.now();
   chromeProcs.push(proc);
   const stderrMonitor = createChromeStderrMonitor((reason) => {
     if (closing || stopping.has(proc) || attemptGpuCrash) return;
@@ -2516,7 +2528,12 @@ const clearOutputsAfterLock = () => {
 try {
   const retryRes = await runWithGpuRetries({
     maxRetries,
-    acquireLock: acquireLockOrExit,
+    acquireLock: async () => {
+      const asked = Date.now();
+      const lock = await acquireLockOrExit();
+      spent.add({ queued: Date.now() - asked });
+      return lock;
+    },
     isStopped: isRenderStopped,
     minFreeVramMb,
     getFreeVramMb: minFreeVramMb > 0 ? queryFreeVramMb : null,
@@ -2932,6 +2949,7 @@ if (!failed && chunks) {
     const held = all.map(readRenderEvidence);
     let joinedOk = false;
     let joinErr = "";
+    const joining = Date.now();
     try {
       const j = spawnSync(
         "ffmpeg",
@@ -2964,6 +2982,7 @@ if (!failed && chunks) {
       joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
       failed = true;
     }
+    spent.add({ join: Date.now() - joining });
     const putInPlace = () => {
       const before = readRenderEvidence(joinedPath)?.pieces ?? [];
       try {
@@ -3050,6 +3069,7 @@ if (!failed && chunks) {
     );
   }
 }
+log(spent.line({ loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length }));
 checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(
