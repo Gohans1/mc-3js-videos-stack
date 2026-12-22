@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import { curve, type Key } from "film-kit/curve";
 import { CatmullRomCurve3, Vector3 } from "three";
+import type * as z from "zod";
 
 import { cameraMotionReport } from "./camera-motion.mjs";
 import { CamTimeline, problems, ShotsTimeline } from "./contract.ts";
@@ -11,19 +12,22 @@ import { parseFileJson } from "./file-json.ts";
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 import { compactJson, openTimelineFile } from "./timeline_file.mjs";
 
+type Optics = Partial<Pick<z.infer<typeof CamTimeline>[number], "fstop" | "focus" | "handheld" | "roll">>;
+type Lens = { fov?: number; mm?: number };
 export type Vec3 = [number, number, number];
-export type Pose = { p: Vec3; l: Vec3; fov: number };
+export type Pose = { p: Vec3; l: Vec3 } & Lens & Optics;
 export type Track = { from: number; to: number; cut: boolean; pose: (t: number) => Pose };
 export type Stop = [t: number, p: Vec3, l: Vec3, fov: number] | [t: number, pose: Pose];
 export type ShotSpec = [t: number, name: string, what?: string, more?: Record<string, unknown>];
 
-type Flight = {
+type Timed<T> = { [K in keyof T]: T[K] | [t: number, value: T[K]][] };
+
+type Flight = Timed<Lens & Optics> & {
   from: number;
   to: number;
   path: Vec3[];
   speed?: [t: number, metresPerSecond: number][];
   look: Vec3 | [t: number, l: Vec3][] | ((t: number, p: Vec3, flown: number) => Vec3);
-  fov: number | [t: number, fov: number][];
   cut?: boolean;
 };
 
@@ -34,21 +38,55 @@ const rising = (what: string, rows: [number, ...unknown[]][]) => {
     throw new Error(`${what}: times must rise, got ${rows.map((row) => row[0]).join(", ")}`);
 };
 
-export const stops = (input: Stop[], { cut = false } = {}): Track => {
+const EPS = 1e-4;
+const OPTICS = { fstop: 0, focus: null, handheld: false, roll: 0 } as const;
+const POSE = ["p", "l", "fov", "mm", ...Object.keys(OPTICS)];
+
+const known = (what: string, given: object, names: string[]) => {
+  const unknown = Object.keys(given).filter((key) => !names.includes(key));
+  if (unknown.length)
+    throw new Error(`${what}: a bake cannot carry ${unknown.join(", ")} (only ${names.join(", ")})`);
+};
+const lensOf = (what: string, given: Record<string, unknown>[]) => {
+  const names = new Set(given.flatMap((g) => ["fov", "mm"].filter((key) => g[key] !== undefined)));
+  const [name] = names;
+  if (names.size !== 1 || given.some((g) => g[name!] === undefined))
+    throw new Error(`${what}: give fov everywhere or mm everywhere`);
+  return name!;
+};
+
+const aperture = (fstop: number) => (fstop > 0 ? 1 / fstop : 0);
+const channel = (key: string, rows: [number, unknown][]): ((t: number) => unknown) => {
+  if (!rows.every(([, v]) => typeof v === "number" || Array.isArray(v)))
+    return (t) => (rows.findLast(([at]) => at <= t + EPS) ?? rows[0]!)[1];
+  if (key !== "fstop") return keyed(rows as [number, number | number[]][]);
+  const radius = keyed(rows.map(([t, v]) => [t, aperture(v as number)]));
+  return (t) => {
+    const a = radius(t) as number;
+    return a > 1e-6 ? 1 / a : 0;
+  };
+};
+const posed = (channels: [string, (t: number) => unknown][]) => (t: number) =>
+  Object.fromEntries(channels.map(([key, at]) => [key, at(t)])) as Pose;
+
+export const stops = (input: Stop[], { cut = false, ...whole }: { cut?: boolean } & Optics = {}): Track => {
   rising("stops", input);
-  const rows = input.map((row) =>
-    row.length === 2
-      ? ([row[0], row[1].p, row[1].l, row[1].fov] as const)
-      : (row as readonly [number, Vec3, Vec3, number]),
-  );
-  const p = keyed(rows.map((row) => [row[0], row[1]]));
-  const l = keyed(rows.map((row) => [row[0], row[2]]));
-  const fov = keyed(rows.map((row) => [row[0], row[3]]));
+  known("stops", whole, Object.keys(OPTICS));
+  const given = input.map((row): Record<string, unknown> => {
+    const pose = row.length === 2 ? row[1] : { p: row[1], l: row[2], fov: row[3] };
+    known(`stop at ${row[0]} s`, pose, POSE);
+    return pose;
+  });
+  let held: Record<string, unknown> = { ...OPTICS, ...whole };
+  const rows = given.map((pose) => (held = { ...held, ...pose }));
+  const names = ["p", "l", lensOf("stops", given), ...Object.keys(OPTICS)];
   return {
-    from: rows[0]![0],
-    to: rows.at(-1)![0],
+    from: input[0]![0],
+    to: input.at(-1)![0],
     cut,
-    pose: (t) => ({ p: p(t) as Vec3, l: l(t) as Vec3, fov: fov(t) as number }),
+    pose: posed(
+      names.map((key) => [key, channel(key, rows.map((row, i) => [input[i]![0], row[key]]))]),
+    ),
   };
 };
 
@@ -75,7 +113,9 @@ const flown = (from: number, to: number, speed: Flight["speed"], length: number)
   };
 };
 
-export const flight = ({ from, to, path, speed, look, fov, cut = false }: Flight): Track => {
+export const flight = (spec: Flight): Track => {
+  known("flight", spec, ["from", "to", "path", "speed", "look", "cut", ...POSE.slice(2)]);
+  const { from, to, path, speed, look, cut = false } = spec;
   if (!(to > from) || path.length < 2)
     throw new Error("flight: needs to > from and two or more path points");
   const way = new CatmullRomCurve3(
@@ -88,7 +128,14 @@ export const flight = ({ from, to, path, speed, look, fov, cut = false }: Flight
   const at = length > 1e-6 ? flown(from, to, speed, length) : () => 0;
   const timedLook = Array.isArray(look) && Array.isArray(look[0]);
   const aim = timedLook ? keyed(look as [number, Vec3][]) : null;
-  const lens = Array.isArray(fov) ? keyed(fov) : null;
+  const set: Record<string, unknown> = { ...OPTICS, ...spec };
+  const optics = posed(
+    [lensOf("flight", [spec]), ...Object.keys(OPTICS)].map((key) => {
+      const v = set[key];
+      const timed = Array.isArray(v) && Array.isArray(v[0]);
+      return [key, timed ? channel(key, v as [number, unknown][]) : () => v];
+    }),
+  );
   return {
     from,
     to,
@@ -100,29 +147,34 @@ export const flight = ({ from, to, path, speed, look, fov, cut = false }: Flight
           ? (way.getPointAt(Math.min(1, Math.max(0, d / length))).toArray() as Vec3)
           : ([...path[0]!] as Vec3);
       return {
+        ...optics(t),
         p,
         l: typeof look === "function" ? look(t, p, d) : aim ? (aim(t) as Vec3) : (look as Vec3),
-        fov: lens ? (lens(t) as number) : (fov as number),
       };
     },
   };
 };
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
-const EPS = 1e-4;
 
 const rowsOf = (name: string, track: Track, fps: number) => {
   const frames = Math.floor((track.to - track.from) * fps + 1e-6);
   const times = Array.from({ length: frames + 1 }, (_, i) => track.from + i / fps);
   if (track.to - times.at(-1)! > EPS) times.push(track.to);
   return times.map((t, i) => {
-    const { p, l, fov } = track.pose(t);
+    const pose = track.pose(t);
+    known(`track "${name}"`, pose, POSE);
+    const { p, l, mm, fov, fstop, focus, handheld, roll } = { ...OPTICS, ...pose };
     return {
       id: `${name}-${i}`,
       t: round(t),
       p: p.map(round),
       l: l.map(round),
-      fov: round(fov),
+      ...(mm === undefined ? { fov: round(fov!) } : { mm: round(mm) }),
+      fstop: round(fstop),
+      focus,
+      handheld,
+      roll: round(roll),
       motion: "linear",
       ease: "linear",
       wave: 0,
