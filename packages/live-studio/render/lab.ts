@@ -63,7 +63,7 @@ if (typeof window !== "undefined") {
 
 export const config = async () => (await fetch("/config")).json();
 export const canvas = () => document.getElementById("gl") as HTMLCanvasElement;
-export const still = async (name, from, quality = 0.92) => {
+export const still = async (name, from = canvas(), quality = 0.92) => {
   const blob = await new Promise((res) =>
     /\.png$/i.test(name)
       ? from.toBlob(res, "image/png")
