@@ -238,6 +238,7 @@ const ROCKETBOX_GROOM = {
   alphaTest: 0.45,
   specularIntensity: 0.06,
   envMapIntensity: 1,
+  levelNormals: true,
 };
 
 export interface PersonRealismOptions {
