@@ -8010,7 +8010,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
           {
             key: "output",
-            label: "Output .glb (optional; overwrites in place when omitted)",
+            label: "Output .glb (required with --triangles; else overwrites in place)",
             type: "string",
             placeholder: "assets/public/models/prop.glb",
           },

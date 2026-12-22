@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -99,18 +99,27 @@ describe("slimModel makes a heavy download light enough to render", () => {
   });
 });
 
+const compress = (...args: string[]) =>
+  spawnSync("bun", [join(import.meta.dir, "../real-asset.ts"), "compress", ...args, "--json"], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+
 describe("compress --triangles cuts a model to a budget", () => {
+  test("refuses to cut triangles over the only copy of a model", async () => {
+    const source = await flatGrid(10);
+    const before = readFileSync(source);
+    const cut = compress(source, "--triangles", "50");
+    expect(cut.status).not.toBe(0);
+    expect(readFileSync(source).equals(before)).toBe(true);
+  }, 60_000);
+
   test("a model already meshopt-quantized still reaches the asked triangle count", async () => {
     const source = await flatGrid(100, 0.05);
     const packed = source.replace("grid.glb", "packed.glb");
     const lod = source.replace("grid.glb", "lod.glb");
-    const run = (...args: string[]) =>
-      spawnSync("bun", [join(import.meta.dir, "../real-asset.ts"), "compress", ...args, "--json"], {
-        encoding: "utf8",
-        timeout: 60_000,
-      });
-    expect(run(source, packed).status).toBe(0);
-    const cut = run(packed, lod, "--triangles", "500");
+    expect(compress(source, packed).status).toBe(0);
+    const cut = compress(packed, lod, "--triangles", "500");
     expect(cut.status).toBe(0);
     const report = JSON.parse(cut.stdout);
     expect(report.facesBefore).toBe(20_000);
@@ -142,6 +151,18 @@ async function texturedGltf(folder: string, name: string) {
   await io.write(path, doc);
   return path;
 }
+
+describe("compress reports the size of the whole model", () => {
+  test("a .gltf counts its buffer and textures, not only the json", async () => {
+    const folder = makeTempDir("gltf-size-");
+    const source = await texturedGltf(folder, "scan.gltf");
+    const whole = readdirSync(folder).reduce((sum, f) => sum + statSync(join(folder, f)).size, 0);
+    const run = compress(source);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout).bytesBefore).toBe(whole);
+    expect(existsSync(join(folder, "scan.glb"))).toBe(true);
+  }, 60_000);
+});
 
 describe("slimModel on a glTF with its textures beside it", () => {
   test("the replaced originals are removed, so the film does not serve both", async () => {

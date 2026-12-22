@@ -283,7 +283,7 @@ pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, 
 compress <in> [out] Compress a .glb/.gltf model or surface.json texture folder with dedup, prune, alpha-bleed,
                     texture capping (--max-size, --max-data-size), and meshopt (or --ktx2 UASTC KTX2 via toktx or
                     ktx2-encoder WASM). --triangles <n> also cuts a model to about n triangles (LODs, instanced
-                    crowds, far copies). Overwrites in place if [out] omitted.
+                    crowds, far copies). Overwrites in place if [out] omitted, so --triangles needs [out].
 metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .glb to metal/rough in place.
 pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
 pack export <pack> --from <film>
@@ -639,11 +639,12 @@ const mentionsPath = (code: string, rel: string) =>
   new RegExp(
     `(?<![A-Za-z0-9._/-])(?:\\.?/|assets/public/)?${escapeRegex(rel)}(?![A-Za-z0-9._-])`,
   ).test(code);
-const gltfImagePaths = (gltfPath: string) =>
-  ((parseJsonSafe(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
+const gltfUriPaths = (gltfPath: string, list: "images" | "buffers") =>
+  ((parseJsonSafe(readFileSync(gltfPath, "utf8"))[list] ?? []) as { uri?: string }[])
     .map((i) => i.uri)
     .filter((u): u is string => Boolean(u && !u.startsWith("data:")))
     .map((u) => resolve(dirname(gltfPath), decodeURIComponent(u)));
+const gltfImagePaths = (gltfPath: string) => gltfUriPaths(gltfPath, "images");
 
 const sourceText = (dir: string): string =>
   existsSync(dir)
@@ -3491,6 +3492,8 @@ try {
       values.triangles === undefined
         ? undefined
         : usageNumberArg("--triangles", values.triangles, { min: 1, max: 10_000_000, int: true });
+    if (triangles !== undefined && !rest[1])
+      usageFail("--triangles is lossy, so name an output: compress <in.glb> <out.glb> --triangles <n>");
     const useKtx2 = Boolean(values.ktx2);
     const keepRawManifest = Boolean(values["keep-raw-manifest"]);
     const keepRawPatterns = (values["keep-raw"] ?? "")
@@ -3513,8 +3516,11 @@ try {
         "meshopt.encoder": MeshoptEncoder,
       });
 
-    const bytesBefore = statSync(input).size;
+    const sidecars = /\.gltf$/i.test(input)
+      ? [...gltfUriPaths(input, "buffers"), ...gltfUriPaths(input, "images")]
+      : [];
     const doc = await io.read(input);
+    const bytesBefore = [...new Set([input, ...sidecars])].reduce((sum, f) => sum + statSync(f).size, 0);
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === SPEC_GLOSS)) {
       await doc.transform(metalRough());
