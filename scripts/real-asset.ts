@@ -324,7 +324,7 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 --slim              get a model lighter (Poly Haven, Sketchfab, Fab): weld, simplify within 0.1% of its size,
                     textures to WebP at most 2048 px, meshopt-compressed (glTF-Transform); loadModel reads it.
                     The film copy changes and SOURCES.json "changes" says so; the shelf keeps the original.
---used              credits only what the film's src/ names.
+--used              credits only what the film's code names, by the same rule as unused.
 --all               List every part (parts; lifts the default 80-part limit).
 --out <path>        Where check writes its studio contact sheet JPG (default in the system temp folder).
 --no-render         Skip headless WebGL rendering in check (structural and texture diagnostics only).
@@ -2049,11 +2049,14 @@ export function collectUsedCredits(
       )
     : undefined;
   const warnings = [...(use?.warnings ?? [])];
-  const missing = use?.unrowed ?? [];
-  if (missing.length)
-    warnings.push(
-      `no SOURCES.json row, so not listed (say where they come from): ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` and ${missing.length - 10} more` : ""}`,
-    );
+  const unrowed = [
+    ["no SOURCES.json row, so not listed (say where they come from)", use?.unrowed ?? []],
+    ["also no SOURCES.json row, and a built path may load them", use?.reached ?? []],
+  ] as const;
+  for (const [what, files] of unrowed) {
+    const more = files.length > 10 ? ` and ${files.length - 10} more` : "";
+    if (files.length) warnings.push(`${what}: ${files.slice(0, 10).join(", ")}${more}`);
+  }
   const rows = use
     ? all.filter((r) => {
         if (r.file.startsWith("assets/public/")) {

@@ -185,7 +185,8 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
           import { readFileSync } from "node:fs";
           import { buildLivingRoomHome } from "film-props/sets/living-room-home";
           import { compileTiming } from "live-studio/src/timing.mjs";
-          import "film-nowhere/set";`,
+          import "film-nowhere/set";
+          import clip from "./world.ts?url";`,
         "lab/old.ts": `import "./gone";`,
       },
       [],
@@ -196,6 +197,27 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(warning).toContain('lab/old.ts "./gone"');
     expect(warning).not.toContain("three");
     expect(warning).not.toContain("live-studio");
+    expect(warning).not.toContain("?url");
+  });
+
+  it("asks for the source of a model the code loads, apart from one a built path only may reach", () => {
+    const film = makeFilm(
+      {
+        "src/world.ts": `export const clip = (n: string) => motionLibrary(\`motion/\${n}.fbx\`);
+          loadModel("models/named.glb");`,
+      },
+      [],
+    );
+    mkdirSync(join(film, "assets/public/motion"), { recursive: true });
+    mkdirSync(join(film, "assets/public/models"), { recursive: true });
+    writeModel(film, "models/named.glb");
+    writeFileSync(join(film, "assets/public/motion/Walk.fbx"), "stub");
+    const { warnings } = collectUsedCredits(film, { used: true });
+    const sure = warnings.find((w) => w.includes("models/named.glb"));
+    const reached = warnings.find((w) => w.includes("motion/Walk.fbx"));
+    expect(sure).toBeDefined();
+    expect(reached).toBeDefined();
+    expect(reached).not.toBe(sure);
   });
 
   it("warns that a path joined with + for the film's own loader is built at run time", () => {

@@ -204,14 +204,14 @@ export const filmUse = (film: string, sourced: string[]) => {
       `imports that do not resolve, so what they load is not counted: ${lost.slice(0, 5).join(", ")}${more}`,
     );
   }
-  const [model, ...others] = unrowed
-    .filter(hasMesh)
-    .map((f) => relative(assets, f).replaceAll("\\", "/"));
+  const inAssets = (files: string[]) => files.map((f) => relative(assets, f).replaceAll("\\", "/"));
+  const [model, ...others] = inAssets(unrowed.filter(hasMesh));
   return {
     code,
     loads,
     warnings,
-    unrowed: unrowed.map((f) => relative(assets, f).replaceAll("\\", "/")),
+    unrowed: inAssets(unrowed.filter(loads)),
+    reached: inAssets(unrowed.filter((f) => !loads(f))),
     doubt: (absPath: string, credited: boolean): string | undefined => {
       const by = builtBy(absPath);
       if (by) return `${by} is built at run time`;
