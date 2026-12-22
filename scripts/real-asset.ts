@@ -2032,10 +2032,12 @@ async function look<T extends { id: string }>(
   };
 }
 const lookNote = ({ sheets, pictured, left }: Awaited<ReturnType<typeof look>>) =>
-  [
-    ...sheets.map((s) => `sheet: ${s}`),
-    `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
-  ].join("\n");
+  pictured
+    ? [
+        ...sheets.map((s) => `sheet: ${s}`),
+        `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
+      ].join("\n")
+    : "no pictures for these rows (flipbooks have none: get one and open its WebP)";
 
 const pickClipChoice = (
   clip: { name?: string; try?: string[] },

@@ -7703,15 +7703,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "get",
         label: "get",
         summary:
-          "Download into assets/public/<dir>/ and record it in that folder's SOURCES.json; HDRIs default to 4k, --slim lightens a heavy model",
+          "Download one or more ids (also unity:<effect> flipbooks) into assets/public/<dir>/ and record each in that folder's SOURCES.json, with the next step for each; HDRIs default to 4k, --slim lightens a heavy model",
         inheritFlags: true,
         args: [
           {
             key: "id",
-            label: "Asset id",
+            label: "Asset ids",
             type: "string",
             required: true,
-            placeholder: "polyhaven:Barrel_01",
+            multi: true,
+            placeholder: "polyhaven:Barrel_01 unity:FireBall01",
           },
         ],
         flags: [
