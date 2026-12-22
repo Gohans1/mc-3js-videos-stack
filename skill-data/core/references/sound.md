@@ -120,6 +120,30 @@ When placing common beds or accents, query `sound:kit recommend` (or `sound:kit 
 | Duration defined in code          | Read asset --help about --duration when edit.end is absent and clock conversion is needed                                                                                                                                                                                                                                                             |
 | Film-local pinned sounds          | sound/sfx_list.json selects Freesound IDs; sound/sfx holds files/SOURCES.json. Run find inside the film to include them                                                                                                                                                                                                                               |
 
+One bed row and one sfx row (`sound/sfx` names or `find` ids; `bun run check` names a bad field). `from`/`to`/`at` are scene seconds, `gain` is dB, `pan` is -1 to 1.
+
+```json
+{
+  "beds": [
+    { "name": "wind-loop", "from": 0, "to": 12, "gain": -8, "fadeIn": 1, "fadeOut": 1.5, "duck": 4 }
+  ],
+  "sfx": [
+    {
+      "name": "door-slam",
+      "at": 3.2,
+      "gain": -3,
+      "start": 0.4,
+      "length": 1.2,
+      "rate": 0.95,
+      "pan": -0.3,
+      "fadeIn": 0.02,
+      "fadeOut": 0.2,
+      "reverb": { "space": "small-room", "wet": 0.25, "preDelayMs": 12 }
+    }
+  ]
+}
+```
+
 In Studio, Audio → Yours → Voiceover lists film takes, saved Playground recordings, and imported voice files. Drop files on the library to import only, or on the audio timeline to place them. To comp several readings, stack the takes on Voice lanes, solo each lane, then split, trim, and move the chosen phrases. Use the clip menu to close a gap or reveal the original recording in Voiceover.
 
 Audio lanes sit directly below Camera. Left and Right nudge selected editable items by one frame. The Studio playhead can audition audio past the last picture frame.
