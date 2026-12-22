@@ -28,7 +28,7 @@ vertex colours carry its bones, named in the object's `bones` property. A whole 
     tailor.export([coat], f"{public}/cast/wear/coat.glb")
 
 `own` is where the garment file's own joints are (its metres, its left side; mirror() adds the right);
-look([], "<path>") prints the fit. Blender is not on PATH, and without --python-exit-code a failed script exits 0:
+look("<path>") prints the fit. Blender is not on PATH, and without --python-exit-code a failed script exits 0:
 
     "<Program Files>/Blender Foundation/Blender <version>/blender.exe" -b --python-exit-code 1 --python tools/coat.py -- <film>/assets/public
 """
@@ -291,10 +291,10 @@ def export(objs, path):
         for name in [a.name for a in o.data.attributes if a.name in ("Color", "Col")]:
             o.data.attributes.remove(o.data.attributes[name])
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_extras=True, export_attributes=True, export_animations=False, export_skins=False, export_morph=False, export_yup=True, export_image_format="AUTO")
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_extras=True, export_attributes=True, export_vertex_color="NONE", export_animations=False, export_skins=False, export_morph=False, export_yup=True, export_image_format="AUTO")
 
 
-def look(objs, path, views=("front", "side", "back"), size=(700, 1000), target=(0, 0, 0.95), span=2.1):
+def look(path, views=("front", "side", "back"), size=(700, 1000), target=(0, 0, 0.95), span=2.1):
     """A quick contact print of the fit."""
     s = bpy.context.scene
     s.render.engine = "BLENDER_WORKBENCH"
