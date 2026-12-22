@@ -682,6 +682,6 @@ if (!timeline) {
       ? `a flash or jump at the render's ${activeCuts.length === 1 ? "cut" : `${activeCuts.length} cuts`} here is left out already; a planned freeze or pop can stay`
       : "the render records no cut here; a planned freeze or pop can stay";
   log(
-    `next: look at ${strips.has(focus) ? `${strips.get(focus)} first, the other strips beside it` : "the strips"}; ${context} (${cutsSaid}); if unintended, fix the scene and re-render that stretch (${redraw}), then bun run framecheck${videoArg ? ` ${showVideo}` : ""}${again} again`,
+    `next: look at ${strips.has(focus) ? `${strips.get(focus)} first, the other strips beside it` : "the strips"}; ${context} (${cutsSaid}); if unintended, fix the scene and re-render that stretch (${redraw}), then bun run framecheck${videoArg ? ` ${showVideo}` : ""}${again} again; planned ones go in package.json "live-studio".framecheck.ignoreSpans [[from, to], ...] (film seconds) and are then listed as intended`,
   );
 } else log(`next: inspect the picture: bun run sheet ${showVideo} overview${again}${upload}`);

@@ -26,7 +26,7 @@
                                                  every 50 px in the video's pixels): read where a landmark sits for bun run reference solve's uv
   bun run sheet renders/draft_video.mp4 cut 4    a transition up close: 6 frames from 0.25 s before cut 4 to 0.35 s after,
                                                  (cuts from renders/cuts.json, the render clip that made the video: the shots'
-                                                 starts and camera keys with cut: true); when the cuts are the shots' starts alone it
+                                                 starts where the lens jumps, and camera keys with cut: true); when the cuts are the shots' starts alone it
                                                  names the shots either side (cut 4: shot 4 into 5, from 0) and the transition
                                                  between them (shotsTimeline row 5 .transition); shots shows each stretch between cuts
 Use film seconds for film renders, file seconds for other videos, or --start for a manual offset. TIMES accepts 65, 1:05
