@@ -51,7 +51,7 @@ import {
   formatVramSummary,
   isPidAlive,
   queryFreeVramMb,
-  resolveGpuLockTimeoutMs,
+  formatWait,
 } from "./src/gpu-lock.mjs";
 import { atomicWriteSync, renameWithRetrySync, withFileLockSync } from "./src/safe-fs.mjs";
 import {
@@ -168,8 +168,11 @@ Nothing is written outside the film. Options come after the target:
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
                              For --span, writes {path, span} (--patch: path is the draft); for probe, writes the probe report object (or {probes}).
-  --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
-                             default). Already written pictures and chunks are kept. Build and post-processing are separate.
+  --minutes 8                stop the headless render and its retries after this many minutes on the GPU (0.01-1440, no
+                             deadline by default); the wait in the GPU queue does not count. Already written pictures and
+                             chunks are kept. Build and post-processing are separate.
+                             The queue itself gives up after 6 h (LIVE_GPU_LOCK_TIMEOUT_MS), or after 30 min without enough free
+                             GPU memory. A queued job can wait hours: run it in the background with a long shell timeout.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
@@ -1921,7 +1924,6 @@ let lastOutput = null,
   chromeCpuKnown = false;
 const noteAlive = () => {
   lastAlive = Date.now();
-  gpuLock?.touch?.(lastAlive);
 };
 const noteOutput = () => {
   noteAlive();
@@ -2422,44 +2424,42 @@ const stuck = (why, advice = "a GPU that hangs again: close what else uses it") 
   }
 };
 let gpuLock = null;
-deadlineAt = deadlineMinutes === null ? null : Date.now() + deadlineMinutes * 60_000;
+let renderMs = 0,
+  waitedMs = 0,
+  renderDeadline = null;
+const gpuMsLeft = () => (deadlineMinutes === null ? Infinity : deadlineMinutes * 60_000 - renderMs);
 const markDeadlineHit = () => {
   if (doneReceived) return;
   deadlineHit = true;
   failed = true;
   if (!deadlineLogged) {
     deadlineLogged = true;
+    const queued = waitedMs > 1000 ? ` (the ${formatWait(waitedMs)} in the GPU queue did not count)` : "";
     console.error(
-      `ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`,
+      `ERROR render reached the --minutes ${deadlineMinutes} deadline${queued}. Completed outputs are kept.`,
     );
   }
   if (!closing) close();
 };
 const acquireLockOrExit = async () => {
-  const baseTimeoutMs = resolveGpuLockTimeoutMs({ minutes: deadlineMinutes });
-  const timeoutMs =
-    deadlineAt === null ? baseTimeoutMs : Math.min(baseTimeoutMs, Math.max(0, deadlineAt - Date.now()));
+  if (gpuMsLeft() <= 0) markDeadlineHit();
   try {
-    return await acquireGpuRenderLock({
+    const lock = await acquireGpuRenderLock({
       film: basename(PROJECT),
       what,
-      timeoutMs,
       bypass: Boolean(opt.noGpuLock) || useSwiftShader,
       minFreeVramMb,
       handleSignals: false,
       isStopped: isRenderStopped,
       log,
     });
+    waitedMs += lock.waitedMs;
+    if (lock.waitedMs > 2000)
+      log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now`);
+    return lock;
   } catch (err) {
-    if (isDeadlineExpired()) {
-      markDeadlineHit();
-      if (err?.waitedFor)
-        console.error(
-          `ERROR the time went on waiting for the GPU (${err.waitedFor}): run the same command again once it is free, or give a larger --minutes`,
-        );
-    } else {
+    if (!isDeadlineExpired())
       console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
-    }
     if (renderDeadline !== null) clearTimeout(renderDeadline);
     try {
       server.stop(true);
@@ -2475,12 +2475,20 @@ const acquireLockOrExit = async () => {
     process.exit(1);
   }
 };
-const renderDeadline =
-  deadlineAt === null
-    ? null
-    : setTimeout(() => {
-        markDeadlineHit();
-      }, Math.max(0, deadlineAt - Date.now()));
+const onTheClock = async (attempt) => {
+  const startedAt = Date.now();
+  if (deadlineMinutes !== null) {
+    deadlineAt = startedAt + gpuMsLeft();
+    renderDeadline = setTimeout(markDeadlineHit, Math.max(0, gpuMsLeft()));
+  }
+  try {
+    return await attempt();
+  } finally {
+    clearTimeout(renderDeadline);
+    deadlineAt = null;
+    renderMs += Date.now() - startedAt;
+  }
+};
 const onSignal = (sig) => {
   sigStopped = true;
   closing = true;
@@ -2523,7 +2531,7 @@ try {
       const cleanReason = reason.replace(/^ERROR\s*/, "").split("\n")[0];
       log(`⚠ ${cleanReason}: released GPU lock; retrying (${attempt}/${limit})...`);
     },
-    runAttempt: async (lock, retryIndex, lastTransientReason) => {
+    runAttempt: (lock, retryIndex, lastTransientReason) => onTheClock(async () => {
       currentRetryIndex = retryIndex;
       gpuLock = lock;
       clearOutputsAfterLock();
@@ -2638,7 +2646,7 @@ try {
           fatal: failed || deadlineHit || sigStopped,
         };
       }
-    },
+    }),
   });
   if (
     !sigStopped &&
@@ -2660,7 +2668,8 @@ try {
   if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
 }
 await vramSampler.sampleNow();
-log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+const queued = waitedMs > 1000 ? ` (plus ${formatWait(waitedMs)} in the GPU queue)` : "";
+log(`render ${what}: ${((Date.now() - t0 - waitedMs) / 1000).toFixed(1)}s${queued}`);
 const vramSnap = vramSampler.snapshot();
 const vramSummary = formatVramSummary({
   totalMb: vramSnap.totalMb,

@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -10,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
 import { holdRenderCacheEntry, pruneRenderCache } from "../src/render-cache.mjs";
 import { createCpuActivity, evaluateWatchdogTick } from "../src/render-health.mjs";
 
@@ -112,5 +114,62 @@ describe("Chrome CPU activity", () => {
 
   test("is unknown when the CPU time cannot be read", () => {
     expect(createCpuActivity({ read: () => null })()).toBeNull();
+  });
+});
+
+describe("GPU lock while a job holds or waits for it", () => {
+  const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+
+  test("a holder that never calls touch still beats", async () => {
+    const dir = temp();
+    const lockPath = join(dir, "gpu.lock");
+    jest.useFakeTimers();
+    try {
+      const holder = await acquireGpuRenderLock({ lockPath });
+      const first = read(lockPath).heartbeatAt;
+      jest.advanceTimersByTime(MIN);
+      expect(read(lockPath).heartbeatAt).toBe(first + MIN);
+      holder.release();
+    } finally {
+      jest.useRealTimers();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a waiter learns how long it waited", async () => {
+    const dir = temp();
+    const lockPath = join(dir, "gpu.lock");
+    let clock = Date.now();
+    try {
+      const holder = await acquireGpuRenderLock({ lockPath });
+      const waiter = acquireGpuRenderLock({ lockPath, pollMs: 10, now: () => clock, log: () => {} });
+      clock += 40 * MIN;
+      holder.release();
+      const got = await waiter;
+      expect(got.waitedMs).toBe(40 * MIN);
+      got.release();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a head job that cannot get its GPU memory leaves and lets the queue move", async () => {
+    const dir = temp();
+    const lockPath = join(dir, "gpu.lock");
+    try {
+      const blocked = acquireGpuRenderLock({
+        lockPath,
+        pollMs: 10,
+        minFreeVramMb: 2000,
+        getFreeVramMb: async () => 100,
+        vramTimeoutMs: 80,
+        log: () => {},
+      });
+      const next = acquireGpuRenderLock({ lockPath, pollMs: 10, log: () => {} });
+      await expect(blocked).rejects.toThrow(/GPU free VRAM/);
+      (await next).release();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const failingPoster = (t, args, old, before = () => {}) => {
+const failingPoster = (t, args, old) => {
   const dir = mkdtempSync(join(tmpdir(), "render-poster-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
@@ -31,7 +31,6 @@ const failingPoster = (t, args, old, before = () => {}) => {
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 5 }));
   mkdirSync(join(dir, "renders"));
   for (const name of old) writeFileSync(join(dir, "renders", name), `old ${name}`);
-  before(dir);
 
   const run = spawnSync(
     "bun",
@@ -66,13 +65,4 @@ test("a failed poster --out moves the file it was to write and no other", (t) =>
   assert.equal(renders.left("thumb.png"), false);
   assert.equal(renders.kept("thumb.png"), "old thumb.png");
   assert.equal(renders.left("poster_1s.png"), true);
-});
-
-test("a --minutes spent waiting for the GPU says so and names who holds it", { timeout: 60_000 }, (t) => {
-  const holder = { pid: process.pid, film: "zz-holder", what: "clip", token: "t" };
-  const { said } = failingPoster(t, ["--minutes", "0.05"], [], (dir) =>
-    writeFileSync(join(dir, "gpu.lock"), JSON.stringify({ ...holder, heartbeatAt: Date.now() })),
-  );
-
-  assert.match(said, new RegExp(`waiting for the GPU \\(held by pid ${process.pid} film zz-holder clip\\)`));
 });

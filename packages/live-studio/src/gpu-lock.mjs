@@ -17,7 +17,9 @@ import { dirname, join } from "node:path";
 import { renameWithRetrySync } from "./safe-fs.mjs";
 
 export const DEFAULT_STALE_MS = 30 * 60_000;
-export const DEFAULT_TIMEOUT_MS = 90 * 60_000;
+export const DEFAULT_TIMEOUT_MS = 6 * 60 * 60_000;
+export const DEFAULT_VRAM_TIMEOUT_MS = 30 * 60_000;
+const DEFAULT_HEARTBEAT_MS = 60_000;
 export const DEFAULT_POLL_MS = 500;
 const DEFAULT_PARSE_GRACE_MS = 200;
 const DEFAULT_REAP_STALE_MS = 15_000;
@@ -25,14 +27,13 @@ const BYPASS_ONLY_WHEN_IDLE =
   "Bypassing the lock (--no-gpu-lock, LIVE_NO_GPU_LOCK=1) makes both renders share the GPU and can hang them: only when nothing else is rendering";
 let nextTicketSeq = 0;
 
-export const resolveGpuLockTimeoutMs = ({ minutes = null, env = process.env } = {}) => {
+export const resolveGpuLockTimeoutMs = ({ env = process.env } = {}) => {
   const envMs = Number(env?.LIVE_GPU_LOCK_TIMEOUT_MS);
-  if (Number.isFinite(envMs) && envMs > 0) return envMs;
-  if (typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0) {
-    return Math.max(10_000, Math.round(minutes * 60_000));
-  }
-  return DEFAULT_TIMEOUT_MS;
+  return Number.isFinite(envMs) && envMs > 0 ? envMs : DEFAULT_TIMEOUT_MS;
 };
+
+export const formatWait = (ms) =>
+  ms < 90_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)} min`;
 
 export const defaultGpuLockPath = () =>
   process.env.LIVE_GPU_LOCK || join(tmpdir(), "gohans-gpu-render.lock");
@@ -484,6 +485,8 @@ export async function acquireGpuRenderLock({
   lockPath,
   timeoutMs = resolveGpuLockTimeoutMs(),
   pollMs = DEFAULT_POLL_MS,
+  vramTimeoutMs = DEFAULT_VRAM_TIMEOUT_MS,
+  heartbeatMs = DEFAULT_HEARTBEAT_MS,
   staleMs = DEFAULT_STALE_MS,
   parseGraceMs = DEFAULT_PARSE_GRACE_MS,
   minFreeVramMb = Number(process.env.LIVE_GPU_MIN_FREE_VRAM_MB) || 0,
@@ -500,7 +503,7 @@ export async function acquireGpuRenderLock({
     throw new Error("GPU render lock wait aborted");
   }
   if (bypass || process.env.LIVE_NO_GPU_LOCK === "1") {
-    return { release() {}, touch() { return false; }, lockPath: null, bypassed: true };
+    return { release() {}, touch() { return false; }, lockPath: null, bypassed: true, waitedMs: 0 };
   }
   const path = lockPath || defaultGpuLockPath();
   const queueDir = `${path}.queue`;
@@ -515,7 +518,9 @@ export async function acquireGpuRenderLock({
     getProcessStart !== undefined ? getProcessStart : isAlive === isPidAlive ? queryProcessStartMs : null;
   const inspectOpts = { isAlive, now, parseGraceMs, staleMs, getProcessStart: processStartProbe };
   const minVram = Number.isFinite(minFreeVramMb) && minFreeVramMb > 0 ? minFreeVramMb : 0;
-  const deadline = now() + timeoutMs;
+  const askedAt = now();
+  const deadline = askedAt + timeoutMs;
+  let vramSince = null;
   const seq = ++nextTicketSeq;
   const epochPart = String(Math.max(0, Math.floor(now()))).padStart(16, "0");
   const seqPart = String(seq).padStart(6, "0");
@@ -600,10 +605,16 @@ export async function acquireGpuRenderLock({
         const holderWhat = inspected.info?.what ? ` ${inspected.info.what}` : "";
         waitedFor = `held by pid ${holderPid} film ${holderFilm}${holderWhat}`;
         if (!announced || lastQueuePos !== myPos) {
+          const queueTag = queueTotal > 1 ? ` [queue #${myPos}/${queueTotal}]` : "";
+          const heldFor = Number.isFinite(inspected.info?.startedAt)
+            ? `, held for ${formatWait(now() - inspected.info.startedAt)}`
+            : "";
+          const hint = announced
+            ? ""
+            : "; nothing renders until it is this job's turn, which can take hours: keep it running in the background with a long shell timeout";
           announced = true;
           lastQueuePos = myPos;
-          const queueTag = queueTotal > 1 ? ` [queue #${myPos}/${queueTotal}]` : "";
-          log(`waiting for GPU render lock (${waitedFor})${queueTag}`);
+          log(`waiting for GPU render lock (${waitedFor})${queueTag}${heldFor}${hint}`);
         }
       }
 
@@ -630,7 +641,8 @@ export async function acquireGpuRenderLock({
                   `waiting for GPU free VRAM (${freeMb} MB free < ${minVram} MB required${holderNote})`,
                 );
               }
-              const vramRemaining = deadline - now();
+              vramSince ??= now();
+              const vramRemaining = Math.min(deadline, vramSince + vramTimeoutMs) - now();
               if (isStopped()) {
                 throw new Error("GPU render lock wait aborted");
               }
@@ -641,7 +653,7 @@ export async function acquireGpuRenderLock({
                     : "";
                 const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
                 throw new Error(
-                  `timed out waiting for GPU free VRAM after ${Math.round(timeoutMs / 1000)}s (${freeMb} MB free < ${minVram} MB required${holderNote}); close what holds the memory or run again later. ${BYPASS_ONLY_WHEN_IDLE}`,
+                  `timed out waiting for GPU free VRAM after ${formatWait(now() - vramSince)}, nothing was rendered (${freeMb} MB free < ${minVram} MB required${holderNote}); close what holds the memory or run again later. ${BYPASS_ONLY_WHEN_IDLE}`,
                 );
               }
               await sleep(Math.min(pollMs, vramRemaining));
@@ -679,7 +691,7 @@ export async function acquireGpuRenderLock({
         const holderPid = latest.info?.pid ?? "?";
         const holderFilm = latest.info?.film || "unknown";
         throw new Error(
-          `timed out waiting for GPU render lock after ${Math.round(timeoutMs / 1000)}s (held by pid ${holderPid} film ${holderFilm}); that session is still rendering: run the same command again, or wait longer with a larger --minutes (LIVE_GPU_LOCK_TIMEOUT_MS). ${BYPASS_ONLY_WHEN_IDLE}`,
+          `timed out waiting for GPU render lock after ${formatWait(timeoutMs)} in the queue, nothing was rendered (held by pid ${holderPid} film ${holderFilm}); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. ${BYPASS_ONLY_WHEN_IDLE}`,
         );
       }
       await sleep(Math.min(pollMs, remaining));
@@ -690,7 +702,9 @@ export async function acquireGpuRenderLock({
     throw err;
   }
 
+  const waitedMs = now() - askedAt;
   let released = false;
+  let beat = null;
   const touch = (at = now()) => {
     if (released) return false;
     let current;
@@ -715,6 +729,7 @@ export async function acquireGpuRenderLock({
   const release = () => {
     if (released) return;
     released = true;
+    clearInterval(beat);
     process.off("exit", release);
     process.off("SIGINT", onSigInt);
     process.off("SIGTERM", onSigTerm);
@@ -742,5 +757,8 @@ export async function acquireGpuRenderLock({
     process.on("SIGTERM", onSigTerm);
   }
 
-  return { release, touch, lockPath: path, bypassed: false };
+  beat = setInterval(() => touch(), heartbeatMs);
+  beat.unref?.();
+
+  return { release, touch, lockPath: path, bypassed: false, waitedMs };
 }
