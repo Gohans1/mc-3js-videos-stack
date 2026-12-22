@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -7,7 +17,7 @@ import { test } from "node:test";
 import { Hono } from "hono";
 import * as z from "zod";
 
-import { openFilm } from "../src/film.mjs";
+import { openFilm, STUDIO } from "../src/film.mjs";
 import { mountHistory } from "../src/history-api.mjs";
 import { openFilmHistory } from "../src/history.mjs";
 import { openTimelineFile } from "../src/timeline_file.mjs";
@@ -410,4 +420,52 @@ test("history.start after history.close is a safe no-op that does not touch the 
   });
   assert.equal(errors, 0);
   assert.equal(changes, 0);
+});
+
+test("a render keeps one history version of the film as it was, and a broken history never stops it", (t) => {
+  const project = mkdtempSync(join(tmpdir(), "film-history-render-"));
+  t.after(() => rmSync(project, { recursive: true, force: true, maxRetries: 15, retryDelay: 150 }));
+  cpSync(join(STUDIO, "demo/src"), join(project, "src"), { recursive: true });
+  mkdirSync(join(project, "node_modules"));
+  symlinkSync(
+    join(STUDIO, "../film-stage"),
+    join(project, "node_modules/film-stage"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  writeFileSync(
+    join(project, "package.json"),
+    JSON.stringify({ "live-studio": { chrome: process.execPath } }),
+  );
+  const render = () =>
+    spawnSync("bun", [join(STUDIO, "render.mjs"), "stills", "--at", "1", "--retries", "0"], {
+      cwd: project,
+      encoding: "utf8",
+      timeout: 60000,
+      env: {
+        ...process.env,
+        LIVE_PROJECT: project,
+        LIVE_CHROME_SWIFTSHADER: "1",
+        LIVE_GPU_LOCK: join(project, "gpu.lock"),
+      },
+    });
+  const versions = () => {
+    const history = openFilmHistory(project);
+    try {
+      return history.list().map((revision) => revision.name);
+    } finally {
+      history.close();
+    }
+  };
+
+  assert.match(render().stderr, /Chrome exited/);
+  assert.deepEqual(versions(), ["Before render stills"]);
+  render();
+  assert.equal(versions().length, 1);
+
+  rmSync(join(project, ".studio"), { recursive: true, force: true });
+  mkdirSync(join(project, ".studio"));
+  writeFileSync(join(project, ".studio/history.sqlite"), "not a database ".repeat(200));
+  const broken = render();
+  assert.match(broken.stderr, /no history version kept/);
+  assert.match(broken.stderr, /Chrome exited/);
 });

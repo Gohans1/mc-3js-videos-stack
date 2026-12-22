@@ -52,6 +52,7 @@ import {
   queryFreeVramMb,
   resolveGpuLockTimeoutMs,
 } from "./src/gpu-lock.mjs";
+import { openFilmHistory } from "./src/history.mjs";
 import { atomicWriteSync, renameWithRetrySync } from "./src/safe-fs.mjs";
 import {
   computeRenderBuildInputs,
@@ -1492,6 +1493,16 @@ const labRefPath = (() => {
 })();
 
 const entry = opt.entry ? resolve(PROJECT, opt.entry) : join(STUDIO, "render/page.ts");
+try {
+  const history = openFilmHistory(PROJECT);
+  try {
+    history.capture(`Before render ${what}`);
+  } finally {
+    history.close();
+  }
+} catch (error) {
+  console.error(`warning: no history version kept: ${error.message}`);
+}
 const t0 = Date.now();
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,

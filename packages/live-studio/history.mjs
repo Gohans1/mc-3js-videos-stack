@@ -15,7 +15,8 @@ Scope: src source/data, configured timelines/key files, package.json, sound.py, 
 Media, shared packages, vault, notes and renders are not versioned here. This does not reproduce past renders exactly.
 History is local in .studio/history.sqlite; stop Studio before copying .studio to back up or move a film. A failed/interrupted restore can
 be recovered from its Before restoring version; apply that version with the current fingerprint.
-Restoring configuration may require restarting Studio. Autosaves run only while Studio runs.`;
+Restoring configuration may require restarting Studio. Autosaves run while Studio runs; each bun run render
+also keeps one first (Before render <target>), skipped when nothing changed.`;
 const argv = [...cliArgs(HELP, ["--film PATH", "--base HASH", "--before SEQUENCE"], 2)];
 const flag = (name) => {
   const i = argv.indexOf(name);
