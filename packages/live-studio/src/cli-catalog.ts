@@ -2852,18 +2852,33 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     args: [
       {
         key: "action",
-        label: "init | estimate | voice | retime | show | script | help",
+        label: "init | estimate | voice | fit | retime | show | script | help",
         type: "string",
         placeholder: "show",
       },
       {
         key: "file",
-        label: "Script Text (init) or Words JSON (voice)",
+        label: "Script Text (init), Words JSON (voice) or Built Words (fit)",
         type: "string",
         placeholder: "voice/takes/vo.wav.words.json",
       },
+      {
+        key: "newWords",
+        label: "New Take Words JSON (fit)",
+        type: "string",
+        placeholder: "voice/takes/vo2.wav.words.json",
+      },
     ],
     flags: [
+      {
+        key: "--pin",
+        flag: "--pin",
+        label: "Pin Scene=Heard (fit)",
+        type: "string",
+        placeholder: "10.05=9.85",
+        tier: "advanced",
+        hint: "With fit: this scene second is heard at this second",
+      },
       {
         key: "--from-dt",
         flag: "--from-dt",
@@ -2880,7 +2895,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end",
+        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds",
     },
   },
   {
