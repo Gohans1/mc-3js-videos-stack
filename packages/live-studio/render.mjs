@@ -204,11 +204,15 @@ Nothing is written outside the film. Options come after the target:
   --check clearance, --check clearance:4,16  check static opaque meshes for near-gaps (0.5–5 mm) and clipping (>0.5 mm),
                              writing renders/clearance.json (render/clearance.ts).
   --check lens, --check lens:4,16  every frame at 30 fps: surfaces inside camera.near + 5 cm in front of the lens, the
-                             lens inside a one-sided closed solid or a person's body, and surfaces it passed through since the
-                             frame before (not across cuts). Glass, see-through and depthWrite-less materials, rooms drawn
-                             BackSide or DoubleSide, open shells, the eyes of a person's own head, clipped holes, hidden
-                             parts and mesh.userData.skipClearance are left out. Writes renders/lens.json and fails the run
-                             on findings (checks/lens.ts).
+                             lens inside a one-sided closed solid or a person's body, and surfaces that passed through
+                             it since the frame before, as the lens or the mesh moved (not across cuts; instances and
+                             limbs moving by themselves are not followed). createVatCrowd people and every instance of
+                             createForest count. Glass, see-through and depthWrite-less materials, rooms drawn BackSide,
+                             the eyes of a person's own head, clipped holes, hidden parts and mesh.userData.skipClearance
+                             are left out. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
+                             moves (checked where they were built), inside a two-sided closed mesh, and inside a prop
+                             built from open meshes. Writes renders/lens.json and fails the run on findings
+                             (checks/lens.ts).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —

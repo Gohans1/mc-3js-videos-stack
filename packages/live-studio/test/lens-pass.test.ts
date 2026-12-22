@@ -54,4 +54,17 @@ describe("--check lens over a film", () => {
     const gaps = [...heard, frames].map((at, i, all) => at - (all[i - 1] ?? 0));
     expect(Math.max(...gaps)).toBeLessThanOrEqual(3);
   });
+
+  test("a pass never comes without what the check could not judge", async () => {
+    const posted: string[] = [];
+    const render = film(-5, () => {});
+    const batched = new THREE.BatchedMesh(1, 24, 36, new THREE.MeshStandardMaterial());
+    batched.name = "crates";
+    batched.addInstance(batched.addGeometry(new THREE.BoxGeometry()));
+    render.tools.scene.add(batched);
+    const output = await lensCheck(render, [], 1000, () => {}, async (url, body) => void (url === "/still/lens.json" && posted.push(body)))("", 0, 0.2);
+    expect(output[0]).toContain("PASS");
+    expect(output[1]).toContain('BatchedMesh "crates"');
+    expect(JSON.parse(posted[0]!).notJudged).toEqual({ BatchedMesh: ["crates"] });
+  });
 });

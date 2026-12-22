@@ -15,17 +15,63 @@ export interface LensFault {
 
 interface InstanceBoxes {
   version: number;
-  geometry: THREE.BufferGeometry;
+  bounds: THREE.Box3;
   minMax: Float32Array;
 }
 
+export type Unjudged = "BatchedMesh" | "moved in a shader" | "inside two-sided";
+
 export interface LensOptions {
   bvhs?: WeakMap<THREE.BufferGeometry, MeshBVH>;
+  versions?: WeakMap<THREE.BufferGeometry, number>;
   rows?: WeakMap<THREE.InstancedMesh, InstanceBoxes>;
   labels?: Map<THREE.Object3D, string>;
+  worlds?: Map<THREE.Object3D, THREE.Matrix4>;
+  shaders?: WeakMap<THREE.Material, boolean>;
+  unjudged?: Map<Unjudged, Map<THREE.Object3D, string>>;
 }
 
-type Drawn = THREE.Material & { transmission?: number };
+type Drawn = THREE.Material & { transmission?: number; isShaderMaterial?: boolean; displacementMap?: unknown };
+
+type VertexAt = (vertex: number, target: THREE.Vector3) => THREE.Vector3;
+
+type Any = THREE.Mesh & {
+  isBatchedMesh?: boolean;
+  isInstancedMesh?: boolean;
+  isInstancedMesh2?: boolean;
+  isSkinnedMesh?: boolean;
+  LODinfo?: { objects: THREE.Object3D[] } | null;
+  skeleton?: unknown;
+};
+
+type Crowd = THREE.InstancedMesh & {
+  poseBounds?: THREE.Box3;
+  getInstanceVertexPosition?: (instance: number, vertex: number, target: THREE.Vector3) => THREE.Vector3;
+};
+
+type Scattered = THREE.InstancedMesh & {
+  capacity: number;
+  getActiveAndVisibilityAt: (instance: number) => boolean;
+};
+
+const WRITES_POSITION = /\b(?:transformed|mvPosition|gl_Position)\b(?:\s*\.\w+)?\s*[-+*/]?=(?!=)/;
+const STOCK_SHADERS: Record<string, keyof typeof THREE.ShaderLib> = {
+  MeshBasicMaterial: "basic",
+  MeshLambertMaterial: "lambert",
+  MeshPhongMaterial: "phong",
+};
+
+const movesVertices = (material: Drawn) => {
+  if (material.isShaderMaterial || material.displacementMap) return true;
+  if (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile) return false;
+  const shader = { ...THREE.ShaderLib[STOCK_SHADERS[material.type] ?? "physical"], uniforms: {}, defines: {} };
+  try {
+    material.onBeforeCompile(shader as never, undefined as never);
+  } catch {
+    return true;
+  }
+  return WRITES_POSITION.test(shader.vertexShader);
+};
 
 const isWall = (m: Drawn | undefined) =>
   !!m &&
@@ -92,14 +138,16 @@ const labelOf = (mesh: THREE.Mesh, labels?: Map<THREE.Object3D, string>) => {
   return `an unnamed mesh at (${at.toArray().map((v) => v.toFixed(2)).join(", ")})`;
 };
 
-const instanceBoxes = (mesh: THREE.InstancedMesh, cache: WeakMap<THREE.InstancedMesh, InstanceBoxes>) => {
+const instanceBoxes = (
+  mesh: THREE.InstancedMesh,
+  bounds: THREE.Box3,
+  cache: WeakMap<THREE.InstancedMesh, InstanceBoxes>,
+) => {
   const { version, array, count } = mesh.instanceMatrix;
-  const geometry = mesh.geometry;
   const held = cache.get(mesh);
-  if (held?.version === version && held.geometry === geometry) return held.minMax;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const mid = geometry.boundingBox!.getCenter(new THREE.Vector3()).toArray();
-  const half = geometry.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5).toArray();
+  if (held?.version === version && held.bounds === bounds) return held.minMax;
+  const mid = bounds.getCenter(new THREE.Vector3()).toArray();
+  const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5).toArray();
   const minMax = new Float32Array(count * 6);
   for (let i = 0; i < count; i++) {
     const m = i * 16;
@@ -115,7 +163,7 @@ const instanceBoxes = (mesh: THREE.InstancedMesh, cache: WeakMap<THREE.Instanced
       minMax[i * 6 + 3 + axis] = at + reach;
     }
   }
-  cache.set(mesh, { version, geometry, minMax });
+  cache.set(mesh, { version, bounds, minMax });
   return minMax;
 };
 
@@ -123,15 +171,33 @@ export function lensFaults(
   scene: THREE.Object3D,
   camera: THREE.Camera & { near: number },
   from?: THREE.Vector3,
-  { bvhs = new WeakMap(), rows = new WeakMap(), labels }: LensOptions = {},
+  {
+    bvhs = new WeakMap(),
+    versions = new WeakMap(),
+    rows = new WeakMap(),
+    labels,
+    worlds = new Map(),
+    shaders = new WeakMap(),
+    unjudged = new Map(),
+  }: LensOptions = {},
 ): LensFault[] {
   scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
   const { box: near, ortho } = nearBox(camera);
   const eye = camera.getWorldPosition(new THREE.Vector3());
   const worldNear = near.clone().applyMatrix4(camera.matrixWorld);
-  const moved = from && from.distanceTo(eye) > 1e-6 ? from : null;
-  const reach = moved ? worldNear.clone().expandByPoint(moved).expandByPoint(eye) : worldNear;
+  const before = new Map(worlds);
+  worlds.clear();
+
+  const carried = (world: THREE.Matrix4, was?: THREE.Matrix4) => {
+    if (!from) return null;
+    const start = from.clone();
+    if (was && !was.equals(world) && was.determinant() !== 0)
+      start.applyMatrix4(was.clone().invert()).applyMatrix4(world);
+    return start.distanceTo(eye) > 1e-6 ? start : null;
+  };
+  const reachOf = (start: THREE.Vector3 | null) =>
+    start ? worldNear.clone().expandByPoint(start).expandByPoint(eye) : worldNear;
 
   const toCamera = new THREE.Matrix4();
   const triangle = new THREE.Triangle();
@@ -167,48 +233,37 @@ export function lensFaults(
     const name = labelOf(mesh, labels);
     found.set(`${kind} ${name}`, { kind, name });
   };
-  const pathIn = (inverse: THREE.Matrix4) => {
-    const start = moved!.clone().applyMatrix4(inverse);
-    const step = eye.clone().applyMatrix4(inverse).sub(start);
-    return { ray: new THREE.Ray(start, step.clone().normalize()), length: step.length() };
+  const skip = (why: Unjudged, mesh: THREE.Mesh) => {
+    let meshes = unjudged.get(why);
+    if (!meshes) unjudged.set(why, (meshes = new Map()));
+    if (!meshes.has(mesh)) meshes.set(mesh, labelOf(mesh, labels));
+  };
+  const pathIn = (inverse: THREE.Matrix4, start: THREE.Vector3) => {
+    const origin = start.clone().applyMatrix4(inverse);
+    const step = eye.clone().applyMatrix4(inverse).sub(origin);
+    return { ray: new THREE.Ray(origin, step.clone().normalize()), length: step.length() };
   };
 
-  interface Person {
-    mesh: THREE.Mesh;
-    near: boolean;
-    around: boolean;
-    exits: ({ distance: number; back: boolean } | undefined)[];
-  }
-  const people = new Map<THREE.Bone, Person>();
-  const personOf = (mesh: THREE.SkinnedMesh) => {
-    const root = mesh.skeleton.bones[0]!;
-    let person = people.get(root);
-    if (person) return person;
-    const at = new THREE.Vector3();
-    const bones = new THREE.Box3();
-    let ownHead = false;
-    for (const bone of mesh.skeleton.bones) {
-      bones.expandByPoint(at.setFromMatrixPosition(bone.matrixWorld));
-      ownHead ||= /head/i.test(bone.name) && at.distanceTo(eye) < OWN_HEAD_METRES;
-    }
-    bones.expandByScalar(SKIN_REACH);
-    person = { mesh, near: bones.intersectsBox(reach), around: !ownHead && bones.containsPoint(eye), exits: [] };
-    people.set(root, person);
-    return person;
-  };
-  const skinned = (mesh: THREE.SkinnedMesh, side: THREE.Side, cuts: Cuts) => {
-    const person = personOf(mesh);
-    if (!person.near) return;
+  type Exits = ({ distance: number; back: boolean } | undefined)[];
+  const enclosed = (exits: Exits) => SIX_WAYS.every((_, way) => exits[way]?.back);
+  const posed = (
+    mesh: THREE.Mesh,
+    vertexAt: VertexAt,
+    world: THREE.Matrix4,
+    side: THREE.Side,
+    cuts: Cuts,
+    start: THREE.Vector3 | null,
+    exits: Exits | null,
+  ) => {
+    if (world.determinant() === 0) return;
     const { index, attributes } = mesh.geometry;
-    const points = Array.from({ length: attributes.position!.count }, (_, i) =>
-      mesh.getVertexPosition(i, new THREE.Vector3()),
-    );
-    toCamera.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
-    const flip = Math.sign(mesh.matrixWorld.determinant());
-    const inverse = mesh.matrixWorld.clone().invert();
-    const path = moved ? pathIn(inverse) : null;
+    const points = Array.from({ length: attributes.position!.count }, (_, i) => vertexAt(i, new THREE.Vector3()));
+    toCamera.multiplyMatrices(camera.matrixWorldInverse, world);
+    const flip = Math.sign(world.determinant());
+    const inverse = world.clone().invert();
+    const path = start ? pathIn(inverse, start) : null;
     const local = eye.clone().applyMatrix4(inverse);
-    const out = person.around ? SIX_WAYS.map((way) => new THREE.Ray(local, way)) : [];
+    const out = exits ? SIX_WAYS.map((way) => new THREE.Ray(local, way)) : [];
     const tri = new THREE.Triangle();
     const hit = new THREE.Vector3();
     const facing = new THREE.Vector3();
@@ -222,26 +277,67 @@ export function lensFaults(
       );
       touched ||= touches(tri, side, flip, cuts);
       if (path && !crossed && path.ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit)) {
-        crossed =
-          hit.distanceTo(path.ray.origin) <= path.length && solid(hit.applyMatrix4(mesh.matrixWorld), cuts);
+        crossed = hit.distanceTo(path.ray.origin) <= path.length && solid(hit.applyMatrix4(world), cuts);
       }
       out.forEach((ray, way) => {
         if (!ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit)) return;
         const distance = hit.distanceTo(local);
-        if (distance >= (person.exits[way]?.distance ?? Infinity)) return;
-        if (!solid(hit.applyMatrix4(mesh.matrixWorld), cuts)) return;
-        person.exits[way] = { distance, back: tri.getNormal(facing).dot(ray.direction) > 0 };
+        if (distance >= (exits![way]?.distance ?? Infinity)) return;
+        if (!solid(hit.applyMatrix4(world), cuts)) return;
+        exits![way] = { distance, back: tri.getNormal(facing).dot(ray.direction) > 0 };
       });
     }
     if (touched) add("near", mesh);
     if (crossed) add("crossed", mesh);
   };
 
+  interface Person {
+    mesh: THREE.Mesh;
+    bones: THREE.Box3;
+    ownHead: boolean;
+    exits: Exits;
+  }
+  const people = new Map<THREE.Bone, Person>();
+  const personOf = (mesh: THREE.SkinnedMesh) => {
+    const root = mesh.skeleton.bones[0]!;
+    let person = people.get(root);
+    if (person) return person;
+    const at = new THREE.Vector3();
+    const bones = new THREE.Box3();
+    let ownHead = false;
+    for (const bone of mesh.skeleton.bones) {
+      bones.expandByPoint(at.setFromMatrixPosition(bone.matrixWorld));
+      ownHead ||= /head/i.test(bone.name) && at.distanceTo(eye) < OWN_HEAD_METRES;
+    }
+    person = { mesh, bones: bones.expandByScalar(SKIN_REACH), ownHead, exits: [] };
+    people.set(root, person);
+    return person;
+  };
+  const skinned = (mesh: THREE.SkinnedMesh, side: THREE.Side, cuts: Cuts, start: THREE.Vector3 | null) => {
+    const person = personOf(mesh);
+    if (!person.bones.intersectsBox(reachOf(start))) return;
+    posed(
+      mesh,
+      (i, target) => mesh.getVertexPosition(i, target),
+      mesh.matrixWorld,
+      side,
+      cuts,
+      person.ownHead ? null : start,
+      !person.ownHead && person.bones.containsPoint(eye) ? person.exits : null,
+    );
+  };
+
   const whole = new THREE.Box3();
-  const rigid = (mesh: THREE.Mesh, side: THREE.Side, world: THREE.Matrix4, cuts: Cuts) => {
+  const rigid = (
+    mesh: THREE.Mesh,
+    side: THREE.Side,
+    world: THREE.Matrix4,
+    cuts: Cuts,
+    start: THREE.Vector3 | null,
+  ) => {
     const geometry = mesh.geometry;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    if (!whole.copy(geometry.boundingBox!).applyMatrix4(world).intersectsBox(reach)) return;
+    if (world.determinant() === 0) return;
+    if (!whole.copy(geometry.boundingBox!).applyMatrix4(world).intersectsBox(reachOf(start))) return;
     const touchesNear = whole.intersectsBox(worldNear);
     let bvh = bvhs.get(geometry);
     if (!bvh) bvhs.set(geometry, (bvh = new MeshBVH(geometry, { indirect: true })));
@@ -265,43 +361,112 @@ export function lensFaults(
       const first = hits.sort((a, b) => a.distance - b.distance)[0];
       return !!first && first.face!.normal.dot(way) > 0;
     };
-    if (side === THREE.FrontSide && geometry.boundingBox!.containsPoint(local) && SIX_WAYS.every(seesItsBack))
-      add("inside", mesh);
-    if (!moved) return;
-    const path = pathIn(inverse);
+    if (side !== THREE.BackSide && geometry.boundingBox!.containsPoint(local) && SIX_WAYS.every(seesItsBack)) {
+      if (side === THREE.FrontSide) add("inside", mesh);
+      else skip("inside two-sided", mesh);
+    }
+    if (!start) return;
+    const path = pathIn(inverse, start);
     if (bvh.raycast(path.ray, THREE.DoubleSide, 0, path.length).some(drawnAt)) add("crossed", mesh);
   };
 
   const reachHere = new THREE.Box3();
+  const instanceBox = new THREE.Box3();
   const instance = new THREE.Matrix4();
-  const instanced = (mesh: THREE.InstancedMesh, side: THREE.Side, cuts: Cuts) => {
-    const each = instanceBoxes(mesh, rows);
-    const { min, max } = reachHere.copy(reach).applyMatrix4(instance.copy(mesh.matrixWorld).invert());
-    for (let i = 0; i < mesh.count; i++) {
+  const instanced = (
+    mesh: Any,
+    bounds: THREE.Box3,
+    start: THREE.Vector3 | null,
+    judge: (i: number, world: THREE.Matrix4) => void,
+  ) => {
+    reachHere.copy(reachOf(start)).applyMatrix4(instance.copy(mesh.matrixWorld).invert());
+    const at = (i: number) => {
+      (mesh as unknown as THREE.InstancedMesh).getMatrixAt(i, instance);
+      judge(i, instance.premultiply(mesh.matrixWorld));
+    };
+    if (mesh.isInstancedMesh2) {
+      const scattered = mesh as unknown as Scattered;
+      for (let i = 0; i < scattered.capacity; i++) {
+        if (!scattered.getActiveAndVisibilityAt(i)) continue;
+        scattered.getMatrixAt(i, instance);
+        if (instanceBox.copy(bounds).applyMatrix4(instance).intersectsBox(reachHere)) at(i);
+      }
+      return;
+    }
+    const each = instanceBoxes(mesh as unknown as THREE.InstancedMesh, bounds, rows);
+    const { min, max } = reachHere;
+    for (let i = 0; i < (mesh as unknown as THREE.InstancedMesh).count; i++) {
       const o = i * 6;
       if (each[o]! > max.x || each[o + 3]! < min.x) continue;
       if (each[o + 1]! > max.y || each[o + 4]! < min.y) continue;
       if (each[o + 2]! > max.z || each[o + 5]! < min.z) continue;
-      mesh.getMatrixAt(i, instance);
-      rigid(mesh, side, instance.premultiply(mesh.matrixWorld), cuts);
+      at(i);
     }
   };
 
-  type Any = THREE.Mesh & { isBatchedMesh?: boolean; isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
+  const movedInShader = (material: Drawn) => {
+    let moved = shaders.get(material);
+    if (moved === undefined) shaders.set(material, (moved = movesVertices(material)));
+    return moved;
+  };
+
   scene.traverseVisible((o) => {
     const mesh = o as Any;
-    if (!mesh.isMesh || mesh.isBatchedMesh || !mesh.geometry.attributes.position) return;
+    if (!mesh.isMesh || (mesh.parent as Any | null)?.LODinfo?.objects.includes(mesh)) return;
     if (!mesh.layers.test(camera.layers) || mesh.userData.skipClearance) return;
     for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (p === camera) return;
     const walls = ([mesh.material].flat() as Drawn[]).filter(isWall);
     if (!walls.length) return;
+    if (mesh.isBatchedMesh) return skip("BatchedMesh", mesh);
+    const was = before.get(mesh);
+    const start = carried(mesh.matrixWorld, was);
+    worlds.set(mesh, (was ?? new THREE.Matrix4()).copy(mesh.matrixWorld));
     const side = sideOf(walls);
     const cuts = cutsOf(walls[0]!);
-    if (mesh.isSkinnedMesh) return skinned(mesh as unknown as THREE.SkinnedMesh, side, cuts);
-    if (mesh.isInstancedMesh) return instanced(mesh as unknown as THREE.InstancedMesh, side, cuts);
-    rigid(mesh, side, mesh.matrixWorld, cuts);
+
+    const crowd = mesh as unknown as Crowd;
+    if (crowd.getInstanceVertexPosition) {
+      const bounds = crowd.poseBounds!;
+      return instanced(mesh, bounds, start, (i, world) => {
+        const exits: Exits = [];
+        const around = instanceBox.copy(bounds).applyMatrix4(world).containsPoint(eye);
+        posed(
+          mesh,
+          (vertex, target) => crowd.getInstanceVertexPosition!(i, vertex, target),
+          world,
+          side,
+          cuts,
+          start,
+          around ? exits : null,
+        );
+        if (enclosed(exits)) add("inside", mesh);
+      });
+    }
+
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position as
+      (THREE.BufferAttribute & { data?: THREE.InterleavedBuffer }) | undefined;
+    const version = position && (position.data ?? position).version;
+    if (version !== undefined && versions.get(geometry) !== version) {
+      versions.set(geometry, version);
+      bvhs.delete(geometry);
+      geometry.boundingBox = null;
+      geometry.computeBoundingBox();
+    }
+    const placedByShader = !position || (position.count > 1 && geometry.boundingBox!.min.equals(geometry.boundingBox!.max));
+    const morphed =
+      !mesh.isSkinnedMesh &&
+      !!geometry.morphAttributes.position &&
+      !!mesh.morphTargetInfluences?.some((weight) => weight !== 0);
+    const instancedBones = !!mesh.isInstancedMesh2 && !!mesh.skeleton;
+    if (placedByShader || morphed || instancedBones || walls.some(movedInShader)) skip("moved in a shader", mesh);
+    if (placedByShader) return;
+
+    if (mesh.isInstancedMesh)
+      return instanced(mesh, geometry.boundingBox!, start, (_, world) => rigid(mesh, side, world, cuts, start));
+    if (mesh.isSkinnedMesh) return skinned(mesh as unknown as THREE.SkinnedMesh, side, cuts, start);
+    rigid(mesh, side, mesh.matrixWorld, cuts, start);
   });
-  for (const person of people.values())
-    if (SIX_WAYS.every((_, way) => person.exits[way]?.back)) add("inside", person.mesh);
+  for (const person of people.values()) if (enclosed(person.exits)) add("inside", person.mesh);
   return [...found.values()];
 }

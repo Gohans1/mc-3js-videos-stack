@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createForest } from "film-stage/grass";
 import * as THREE from "three";
 
+import { createVatCrowd } from "../../real-actor/src/crowd";
 import { type LensOptions, lensFaults } from "../checks/lens";
 
 const solid = () => new THREE.MeshStandardMaterial();
@@ -169,4 +171,136 @@ test("one seat of an instanced row and a posed person are seen where they are dr
   assert.deepEqual(faults([guard]), ["near guard"]);
   bone.position.set(0, 0, -2);
   assert.deepEqual(faults([guard]), []);
+});
+
+const rig = (...objects: THREE.Object3D[]) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 9 / 16, 0.1, 100);
+  scene.add(camera, ...objects);
+  const options: LensOptions = { worlds: new Map() };
+  let before: THREE.Vector3 | undefined;
+  const frame = () => {
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    const found = lensFaults(scene, camera, before, options);
+    before = camera.getWorldPosition(new THREE.Vector3());
+    return found.map((f) => `${f.kind} ${f.name}`);
+  };
+  return { camera, frame };
+};
+
+test("what rides along with the lens is not passed through", () => {
+  const door = wall(0.6, solid(), "car door");
+  const car = new THREE.Group().add(door);
+  const { camera, frame } = rig(car);
+  frame();
+  car.position.z = -1;
+  camera.position.z = -1;
+  assert.deepEqual(frame(), []);
+});
+
+test("an object that sweeps through a still lens has crossed it", () => {
+  const bar = wall(-0.5, solid(), "boom");
+  const { frame } = rig(bar);
+  assert.deepEqual(frame(), []);
+  bar.position.z = 0.5;
+  assert.deepEqual(frame(), ["crossed boom"]);
+});
+
+test("a walking first person does not cross their own head", () => {
+  const hips = new THREE.Bone();
+  const head = new THREE.Bone();
+  head.name = "Bip01_Head";
+  hips.add(head);
+  const own = person(new THREE.PlaneGeometry(0.3, 0.3).translate(0, 0, -0.02), hips, head);
+  const { camera, frame } = rig(own);
+  frame();
+  camera.position.z = -0.05;
+  assert.deepEqual(
+    frame().filter((fault) => fault.startsWith("crossed")),
+    [],
+  );
+});
+
+const vat = (body: THREE.BufferGeometry, ...agents: { x: number; z: number; yaw: number }[]) => {
+  const at = body.attributes.position!;
+  const data = new Float32Array(at.count * 4 * 4);
+  for (let row = 0; row < 2; row++)
+    for (let i = 0; i < at.count; i++) data.set([at.getX(i), at.getY(i), at.getZ(i), 1], (row * at.count + i) * 4);
+  const geometry = body.clone();
+  (geometry.attributes.position!.array as Float32Array).fill(0);
+  const poses = new THREE.DataTexture(data, at.count, 4, THREE.RGBAFormat, THREE.FloatType);
+  const baked = { geometry, poses, actNames: ["stand"], framesPerAct: 2, lasts: { stand: 1 }, vertexCount: at.count };
+  return createVatCrowd(baked, agents, { name: "Fans" }).mesh;
+};
+
+test("people of a baked crowd, whose pose lives in a texture, are seen", () => {
+  const body = () => new THREE.BoxGeometry(0.4, 1.8, 0.4);
+  const away = { x: 5, z: -1, yaw: 0 };
+  assert.deepEqual(faults([vat(body(), away, { x: 0, z: 0, yaw: 0 })]), ["inside Fans"]);
+  assert.deepEqual(faults([vat(body(), away, { x: 0, z: -0.28, yaw: 0 })]), ["near Fans"]);
+  assert.deepEqual(faults([vat(body(), away, { x: 0, z: 0.5, yaw: 0 })], new THREE.Vector3(0, 0, 1)), ["crossed Fans"]);
+  assert.deepEqual(faults([vat(body(), away)]), []);
+});
+
+test("every tree of a forest is looked at, not only those its last cull kept", () => {
+  const part = (name: string, width: number, y: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 1, width).translate(0, y, 0), solid());
+    mesh.name = name;
+    return mesh;
+  };
+  const tree = new THREE.Group().add(part("branches", 0.6, 0.5), part("leaves", 0.6, 4));
+  const forest = createForest({ tree, count: 3, radius: 20, impostorAtlasSize: 128, impostorGridSize: 4 });
+  assert.equal(forest.branches.count, 0);
+  const matrix = forest.branches.getMatrixAt(2, new THREE.Matrix4());
+  const trunk = new THREE.Vector3(0, 0.5, 0).applyMatrix4(matrix);
+  forest.group.position.copy(trunk).negate();
+  assert.deepEqual(faults([forest.group]), ["inside forest-branches"]);
+});
+
+const unseen = (...objects: THREE.Object3D[]) => {
+  const unjudged: NonNullable<LensOptions["unjudged"]> = new Map();
+  faults(objects, undefined, { unjudged });
+  return Object.fromEntries([...unjudged].map(([why, meshes]) => [why, [...meshes.values()].sort()]));
+};
+
+test("what the check cannot judge is named", () => {
+  const moved = (name: string, code: string) => {
+    const material = solid();
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${code}`);
+    };
+    return wall(-1, material, name);
+  };
+  const batched = new THREE.BatchedMesh(1, 24, 36, solid());
+  batched.name = "crates";
+  batched.addInstance(batched.addGeometry(new THREE.BoxGeometry()));
+  const placed = vat(new THREE.BoxGeometry(), { x: 0, z: -3, yaw: 0 }).clone();
+  placed.name = "swarm";
+  const hall = block(3, 3, 3, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+  hall.name = "hall";
+  const tent = block(1, 1, 1, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+  tent.position.z = -5;
+  assert.deepEqual(
+    unseen(
+      moved("flag", "transformed.x += 0.1;"),
+      moved("painted", "vRest = position;"),
+      batched,
+      placed,
+      hall,
+      tent,
+      wall(-1),
+    ),
+    { BatchedMesh: ["crates"], "moved in a shader": ["flag", "swarm"], "inside two-sided": ["hall"] },
+  );
+});
+
+test("vertices moved on the CPU since the last frame are judged where they are now", () => {
+  const sheet = wall(-1, solid(), "sheet");
+  const options: LensOptions = { bvhs: new WeakMap(), versions: new WeakMap() };
+  assert.deepEqual(faults([sheet], undefined, options), []);
+  const at = sheet.geometry.attributes.position!;
+  for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) + 0.92);
+  at.needsUpdate = true;
+  assert.deepEqual(faults([sheet], undefined, options), ["near sheet"]);
 });

@@ -862,6 +862,20 @@ export function createVatCrowd(
 
     update(0);
 
+    const posed = baked.poses.image.data as Float32Array;
+    const poseBounds = new THREE.Box3();
+    for (let i = 0, n = (baked.poses.image.height / 2) * baked.vertexCount; i < n; i++) {
+      poseBounds.expandByPoint(pos.fromArray(posed, i * 4));
+    }
+    const next = new THREE.Vector3();
+    const getInstanceVertexPosition = (instance: number, vertex: number, target: THREE.Vector3) => {
+      const first = poseAttr.getX(instance);
+      const atRow = (row: number) => (Math.floor(row) * baked.vertexCount + vertex) * 4;
+      target.fromArray(posed, atRow(first));
+      return target.lerp(next.fromArray(posed, atRow(poseAttr.getY(instance))), first - Math.floor(first));
+    };
+    Object.assign(instanced, { poseBounds, getInstanceVertexPosition });
+
     return {
       mesh: instanced,
       material,

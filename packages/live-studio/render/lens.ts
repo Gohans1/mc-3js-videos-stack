@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { LENS_MARGIN, type LensFault, lensFaults } from "../checks/lens";
+import { LENS_MARGIN, type LensFault, lensFaults, type Unjudged } from "../checks/lens";
 import { spanOf } from "../src/frame";
 import { createProgressHeartbeat } from "../src/render-health.mjs";
 import { post } from "./lab";
@@ -8,6 +8,7 @@ import { pairOf } from "./target";
 
 const FPS = 30;
 const SHOWN = 30;
+const NAMED = 4;
 const POSE_ONLY = Object.freeze({
   pictureVisible: false,
   layersVisible: false,
@@ -18,6 +19,11 @@ const SAYS = {
   inside: "the lens is inside",
   crossed: "the lens passes through",
 };
+const listed = (names: string[]) =>
+  names
+    .slice(0, NAMED)
+    .map((name) => `"${name}"`)
+    .join(", ") + (names.length > NAMED ? ` +${names.length - NAMED} more` : "");
 
 export const lensCheck =
   (render, cuts: number[], lastFrame: number, checkHealth = () => {}, send = post) =>
@@ -26,10 +32,15 @@ export const lensCheck =
     const { scene, objects = [] } = render.tools ?? {};
     if (!scene || !render.tools.camera)
       return ["ERROR --check lens requires draw.tools.scene and draw.tools.camera on the film"];
+    const unjudged = new Map<Unjudged, Map<THREE.Object3D, string>>();
     const options = {
       bvhs: new WeakMap(),
+      versions: new WeakMap(),
       rows: new WeakMap(),
       labels: new Map(objects.map((e) => pairOf(e))),
+      worlds: new Map(),
+      shaders: new WeakMap(),
+      unjudged,
     };
     const { first, last } = spanOf([from, to], FPS, lastFrame);
     const spans: (LensFault & { from: number; to: number })[] = [];
@@ -62,6 +73,7 @@ export const lensCheck =
       }
     }
 
+    const notJudged = Object.fromEntries([...unjudged].map(([why, meshes]) => [why, [...new Set(meshes.values())]]));
     await send(
       "/still/lens.json",
       JSON.stringify(
@@ -71,15 +83,22 @@ export const lensCheck =
           from: first / FPS,
           to: last / FPS,
           findings: spans,
+          notJudged,
         },
         null,
         2,
       ),
     );
     const head = `lens ${(first / FPS).toFixed(2)}-${(last / FPS).toFixed(2)} s at ${FPS} fps, surfaces within camera.near + ${LENS_MARGIN} m`;
-    if (!spans.length) return [`${head}: PASS`];
+    const skipped = [
+      ...Object.entries(notJudged).map(([why, names]) => `${why} ${listed(names)}`),
+      "inside any prop built from open meshes",
+    ].join("; ");
+    const limits = `  not judged: ${skipped}`;
+    if (!spans.length) return [`${head}: PASS`, limits];
     return [
       `${head}:`,
+      limits,
       ...spans.slice(0, SHOWN).map((s) => {
         const at = s.to > s.from ? `${s.from.toFixed(2)}-${s.to.toFixed(2)}` : s.from.toFixed(2);
         return `  ${at} s ${SAYS[s.kind]} ${s.name}`;
