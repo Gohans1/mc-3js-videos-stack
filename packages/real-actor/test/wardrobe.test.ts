@@ -380,7 +380,7 @@ describe("dyeTop", () => {
   const HIP_CORNER: [number, number] = [0.1, 0.2];
   const SHIRT: [number, number] = [0.5, 0.4];
 
-  function dress(material: string, handAt: [number, number]) {
+  function dress(material: string, handAt: [number, number], skinAt?: [number, number]) {
     const hand = new THREE.Bone();
     hand.name = "mixamorigLeftHand";
     const geo = new THREE.BufferGeometry();
@@ -399,10 +399,15 @@ describe("dyeTop", () => {
     mesh.add(hand);
     mesh.bind(new THREE.Skeleton([hand]));
 
+    const offset = ([u, v]: [number, number]) =>
+      (Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)) * 4;
     const pixels = new Uint8ClampedArray(SIZE * SIZE * 4).fill(90);
+    if (skinAt) pixels.set([180, 130, 110], offset(skinAt));
+    const photographed = pixels.slice();
     dyeTop(new THREE.Group().add(mesh), {
       top: [200, 20, 20],
       bottom: [20, 200, 20],
+      shortSleeves: Boolean(skinAt),
       createCanvas: () => ({
         width: SIZE,
         height: SIZE,
@@ -413,9 +418,10 @@ describe("dyeTop", () => {
         }),
       }),
     });
-    return ([u, v]: [number, number]) => {
-      const i = (Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)) * 4;
-      if (pixels[i] === 90 && pixels[i + 1] === 90) return "as photographed";
+    return (at: [number, number]) => {
+      const i = offset(at);
+      if (pixels[i] === photographed[i] && pixels[i + 1] === photographed[i + 1])
+        return "as photographed";
       return pixels[i]! > pixels[i + 1]! ? "top colour" : "bottom colour";
     };
   }
@@ -432,5 +438,11 @@ describe("dyeTop", () => {
     expect(at(SHIRT)).toBe("top colour");
     expect(at(HIP_CORNER)).toBe("bottom colour");
     expect(at([0.05, 0.9])).toBe("as photographed");
+  });
+
+  test("short sleeves leave a woman's bare skin as photographed, the neckline too", () => {
+    const at = dress("f012_body", [0.05, 0.1], [0.5, 0.15]);
+    expect(at([0.5, 0.15])).toBe("as photographed");
+    expect(at(SHIRT)).toBe("top colour");
   });
 });
