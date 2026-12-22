@@ -13,6 +13,7 @@ describe("a render the shell would walk away from", () => {
     refused("bun run render &");
     refused("bun run render stills --at 1 > out.log 2>&1 & echo started");
     refused("nohup bun run render");
+    refused("bun render stills &");
     refused("cd films/demo && bun --cwd . run render --final &");
     refused("(bun run render) &");
     refused("for s in 1 2; do bun run render stills --at $s; done &");
@@ -30,7 +31,7 @@ describe("a render the shell would walk away from", () => {
     allowed('git commit -m "bun run render &"');
     allowed("bun run studio:lite & # then: bun run render &");
     allowed("cat <<'EOF'\nnohup bun run render &\nEOF");
-    allowed("bun run render status & bun run render --help &");
+    allowed("bun run render status & bun run render --help & bun render status &");
   });
 
   it("leaves a render meant to outlive its shell, and PowerShell", () => {

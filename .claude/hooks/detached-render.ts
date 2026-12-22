@@ -5,7 +5,7 @@ const BOUNDARY =
 const COMMAND = String.raw`(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*`;
 const PREFIX = String.raw`(?:(?:\w+=\S*|export|time|nohup|setsid|env|exec|timeout(?:\s+-\S+)*\s+\S+)\s+)*`;
 const FLAGS = String.raw`(?:-\S+\s+(?:[^-\s]\S*\s+)?)*`;
-const RENDER = String.raw`\S*(?:bun|node)(?:\.exe)?\s+${FLAGS}(?:run\s+${FLAGS}render(?![\w:.-])|\S*live-studio[/\\]render\.mjs)(?!\s+(?:status|clean|cancel|help|--help|-h)(?![\w-]))`;
+const RENDER = String.raw`\S*(?:bun(?:\.exe)?\s+${FLAGS}(?:run\s+${FLAGS})?render(?![\w:.-])|(?:bun|node)(?:\.exe)?\s+${FLAGS}(?:run\s+${FLAGS})?\S*live-studio[/\\]render\.mjs)(?!\s+(?:status|clean|cancel|help|--help|-h)(?![\w-]))`;
 const RENDERS = new RegExp(`${COMMAND}${PREFIX}${RENDER}`);
 const HUNG_UP = new RegExp(String.raw`${COMMAND}(?:\w+=\S*\s+)*(?:nohup|setsid)\s+${PREFIX}${RENDER}`);
 const WAITS = new RegExp(String.raw`${COMMAND}wait(?![\w-])`);
