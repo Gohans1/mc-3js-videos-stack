@@ -94,6 +94,7 @@ import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from 
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
+import { isWarnLine, warningCollapser } from "./src/repeated-warnings.mjs";
 import { workspacePackageSources } from "./src/workspace.mjs";
 
 const HELP = `Renders of the film, run inside it: draft stills, the film as video, its captions, the final for upload.
@@ -366,7 +367,6 @@ if (extraWords.length) {
   }
 }
 const rawLog = opt.json ? console.error : console.log;
-const isWarnLine = (m) => /^(?:WARN\b|warning:|⚠|\[VRAM WARNING\])/i.test(String(m).trim());
 const log = (m) => {
   if (opt.quiet) return;
   if (opt.noWarn && isWarnLine(m)) return;
@@ -376,6 +376,8 @@ const warnLog = (m) => {
   if (opt.quiet || opt.noWarn) return;
   console.error(m);
 };
+const fromPage = warningCollapser(log);
+process.on("exit", () => fromPage.flush());
 const hasProbeCheckArg = (opt.check ?? "")
   .split(";")
   .some((c) => c.trim().split(":")[0].trim() === "probe");
@@ -1921,7 +1923,7 @@ const server = Bun.serve({
           }
         } else {
           noteAlive();
-          log(m);
+          fromPage.say(m);
         }
       } else if (url === "/telemetry") {
         try {
