@@ -18,6 +18,7 @@ import {
   voiceMapWords,
   type TimedWord,
 } from "./built-words.ts";
+import { laneWords } from "./voice/heard.ts";
 
 const HELP = `Beat sheet: every script line and keyword ("cue") gets one time in src/beats.json, and every timeline row that
 names a cue follows it, so the picture is locked to the words before a voice exists and re-snaps when the voice lands.
@@ -40,6 +41,9 @@ names a cue follows it, so the picture is locked to the words before a voice exi
                                    Lanes after it: the voice gets its own clock (unstretched); sfx, captions, overlays and
                                    grades follow the picture; beds are not stretched, their from/to move with the picture.
                                    Picture cuts stay. Use it instead of beats voice on a film with no src/beats.json
+                                   It ends with a WARN naming the take's words the film will not play (cut from the
+                                   narration clips, muted, or after the picture's end, with the "end" that keeps them);
+                                   a cut word is not an anchor
   bun run beats retime [--from-dt] re-apply the current times (after adding rows that name a cue or changing a dt;
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)
   bun run beats show               every time, in order
@@ -199,8 +203,8 @@ function readWords(file: string): { w: string; s: number; e: number }[] {
   return words;
 }
 
-function fromVoice(sheet: Sheet, file: string): Word[] {
-  const heard = readWords(file).map((x) => ({ k: norm(x.w), s: x.s, e: x.e }));
+function align(sheet: Sheet, words: readonly { w: string }[], file: string) {
+  const heard = words.map((x) => ({ k: norm(x.w) }));
   const script = sheet.lines.flatMap((line, li) =>
     tokens(line.text).map((w) => ({ w, li, k: norm(w) })),
   );
@@ -217,20 +221,29 @@ function fromVoice(sheet: Sheet, file: string): Word[] {
         cost[i]![j - 1]! + 1,
         cost[i - 1]![j - 1]! + differs(i, j),
       );
-  const at: ({ s: number; e: number } | null)[] = Array(n).fill(null);
+  const at: (number | null)[] = Array(n).fill(null);
   for (let i = n, j = m; i > 0 && j > 0;) {
-    if (cost[i]![j] === cost[i - 1]![j - 1]! + differs(i, j)) {
-      if (!differs(i, j)) at[i - 1] = heard[j - 1]!;
+    if (!differs(i, j) && cost[i]![j] === cost[i]![j - 1]! + 1) j--;
+    else if (cost[i]![j] === cost[i - 1]![j - 1]! + differs(i, j)) {
+      if (!differs(i, j)) at[i - 1] = j - 1;
       i--;
       j--;
     } else if (cost[i]![j] === cost[i - 1]![j]! + 1) i--;
     else j--;
   }
-  const missing = at.filter((x) => !x).length;
+  const missing = at.filter((x) => x === null).length;
   if (missing > n * 0.2)
     throw new BeatsError(
       `only ${n - missing} of ${n} script words were heard in ${file}: is it this film's script?`,
     );
+  return { script, at };
+}
+
+function timed(
+  script: ReturnType<typeof align>["script"],
+  at: ({ s: number; e: number } | null)[],
+): Word[] {
+  const n = script.length;
   for (let i = 0; i < n; i++) {
     if (at[i]) continue;
     const prev = at.slice(0, i).findLast(Boolean);
@@ -244,6 +257,15 @@ function fromVoice(sheet: Sheet, file: string): Word[] {
     at[i] = { s: ws, e: we };
   }
   return script.map((x, i) => [x.w, r3(at[i]!.s), r3(at[i]!.e), x.li]);
+}
+
+function fromVoice(sheet: Sheet, file: string): Word[] {
+  const heard = readWords(file);
+  const { script, at } = align(sheet, heard, file);
+  return timed(
+    script,
+    at.map((j) => (j === null ? null : heard[j]!)),
+  );
 }
 
 function timesOf(sheet: Sheet, words: Word[]): Times {
@@ -672,16 +694,23 @@ function fit(film: string, argv: string[]): string {
       .map((w) => ({ ...w, w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-") }))
       .filter((w) => w.w);
     const text = words.map((w) => w.w).join(" ");
-    const heard = fromVoice(
+    const onFilm = sameTake(next, voiceMapWords(film));
+    const lane = onFilm ? laneWords(film, next) : next;
+    const { script, at } = align(
       { lines: [{ id: "built", text, cues: {} }] } as unknown as Sheet,
+      next,
       files[0]!,
+    );
+    const heard = timed(
+      script,
+      at.map((j) => (j === null ? null : lane[j]!)),
     );
     return fitTiming(
       film,
       words.map((w) => [w.w, w.s, w.e, 0]),
-      heard,
+      heard.map((w, i) => (at[i] === null || lane[at[i]!] ? w : null)),
       parsed,
-      { from: built.from, onFilm: sameTake(next, voiceMapWords(film)) },
+      { from: built.from, onFilm, words: next },
     );
   } catch (error) {
     if (error instanceof BeatsError) throw error;

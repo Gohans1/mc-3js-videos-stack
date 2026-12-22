@@ -299,5 +299,84 @@ test("fit takes a new take that says what the film says and then more", () => {
 
   beats(["fit", "longer.json"], film);
 
-  expect(existsSync(join(film, "src/built.words.json"))).toBe(true);
+  const kept = JSON.parse(readFileSync(join(film, "src/built.words.json"), "utf8")).words;
+  expect(kept.map((w: { s: number }) => w.s)).toEqual([1, 3, 3.35, 3.8, 7, 7.25, 11, 11.4]);
+  expect(compileTiming(timing(), 20).outputAt(11)).toBeCloseTo(said[6].s, 2);
+});
+
+type Clip = [at: number, start: number, length: number, extra?: Record<string, unknown>];
+
+const layOnFilm = (clips: Clip[]) => {
+  const take = JSON.parse(readFileSync(join(film, "new.json"), "utf8"));
+  mkdirSync(join(film, "renders/live"), { recursive: true });
+  mkdirSync(join(film, "assets/public/agent"), { recursive: true });
+  writeFileSync(join(film, "assets/public/agent/full_voice.wav"), silentWav(30));
+  writeJson("renders/live/voice_map.json", {
+    lines: [{ s: take[0].s, e: take.at(-1).e, text: "take", words: take }],
+  });
+  writeJson("src/timeline/audio.json", {
+    narration: "narration",
+    beds: [{ name: "hall", from: 0, to: 12 }],
+    sfx: clips.map(([at, start, length, extra]) => ({ name: "narration", at, start, length, ...extra })),
+  });
+};
+
+const files = () =>
+  ["src/timeline/timing.json", "src/timeline/audio.json"].map((f) => readFileSync(join(film, f), "utf8"));
+
+test.each([
+  ["a second cut out of the narration", [[0, 0, 4], [4, 5, 25]] as Clip[], 4.6, 8.1],
+  ["the later part moved half a second on", [[0, 0, 4], [4.5, 4, 26]] as Clip[], 6.1, 9.6],
+])("after %s the phrases start where the clips play them, twice the same", (_, clips, he, then) => {
+  layOnFilm(clips);
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).not.toContain("WARN");
+  const clock = compileTiming(timing(), 20);
+  expect(clock.outputAt(3)).toBeCloseTo(2.2, 2);
+  expect(clock.outputAt(7)).toBeCloseTo(he, 2);
+  expect(clock.outputAt(11)).toBeCloseTo(then, 2);
+
+  const once = files();
+  beats(["fit", "new.json"], film);
+  expect(files()).toEqual(once);
+});
+
+test("a word a hand cut removed is named, is not an anchor, and the phrase starts on its next word", () => {
+  layOnFilm([[0, 0, 5.5], [5.5, 5.84, 24]]);
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).toMatch(/WARN 1 of 8 words .*not heard.*"He".*voice:assemble --clips/s);
+  expect(compileTiming(timing(), 20).outputAt(7.25)).toBeCloseTo(5.51, 2);
+});
+
+test.each([
+  ["a muted clip", { muted: true }, undefined],
+  ["narration switched off", {}, { narration: { set: "off" } }],
+])("%s moves no word: the picture follows it and only a WARN says it is silent", (_, extra, choices) => {
+  layOnFilm([[0, 0, 30, extra]]);
+  if (choices) writeJson("choices.json", choices);
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).toMatch(/WARN 8 of 8 words .*muted/);
+  expect(said).not.toContain("voice:assemble --clips");
+  expect(compileTiming(timing(), 20).outputAt(11)).toBeCloseTo(9.1, 2);
+});
+
+test("words the take adds after the picture's end are counted, and the end it names keeps them", () => {
+  const take = JSON.parse(readFileSync(join(film, "new.json"), "utf8"));
+  const added = "And that is how he won.".split(" ").map((w, i) => ({ w, s: 17 + i * 0.4, e: 17.3 + i * 0.4 }));
+  writeJson("new.json", [...take, ...added]);
+  layOnFilm([[0, 0, 30]]);
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).toMatch(/WARN 6 of 14 words .*after the picture's end.*last word ends at 19\.3/s);
+  const end = Number(said.match(/"end" in src\/edit\.json to (\d+(\.\d+)?)/)![1]);
+  writeJson("src/edit.json", { end });
+  expect(beats(["fit", "new.json"], film)).not.toContain("WARN");
+  expect(compileTiming(timing(), end).duration).toBeGreaterThanOrEqual(19.3);
 });

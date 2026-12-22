@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { compactJson } from "../packages/live-studio/src/timeline_file.mjs";
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { compileLayerTiming } from "../packages/live-studio/src/layer-timing.mjs";
 import {
@@ -12,6 +13,7 @@ import {
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
+import { unheardWarnings } from "./voice/heard.ts";
 
 type Word = [string, number, number, number];
 type Anchor = { scene: number; heard: number; pinned?: boolean };
@@ -33,17 +35,24 @@ const easedCurve = (p: number): [number, number][] => [
   [1, 1],
 ];
 
-const phraseStarts = (built: Word[], heard: Word[]): Anchor[] => {
+const phraseStarts = (built: Word[], heard: (Word | null)[]): Anchor[] => {
+  let opening = false;
   const starts = built.flatMap((w, i) => {
     const prev = built[i - 1];
-    return !prev || /[.,;:!?…—]["”']?$/.test(prev[0]) || w[1] - prev[2] >= 0.25
-      ? [{ scene: w[1], heard: heard[i]![1] }]
-      : [];
+    opening ||= !prev || /[.,;:!?…—]["”']?$/.test(prev[0]) || w[1] - prev[2] >= 0.25;
+    if (!opening || !heard[i]) return [];
+    opening = false;
+    return [{ scene: w[1], heard: heard[i]![1] }];
   });
-  return [...starts, { scene: built.at(-1)![2], heard: heard.at(-1)![2] }];
+  const last = heard.findLastIndex(Boolean);
+  if (last < 0)
+    throw new Error(
+      "none of the words the picture was timed to is heard on the film's narration clips: bun run voice:assemble --clips lays the take again",
+    );
+  return [...starts, { scene: built[last]![2], heard: heard[last]![2] }];
 };
 
-const anchorsOf = (built: Word[], heard: Word[], pins: Anchor[]): Anchor[] => {
+const anchorsOf = (built: Word[], heard: (Word | null)[], pins: Anchor[]): Anchor[] => {
   const kept: Anchor[] = [{ scene: 0, heard: 0 }];
   const after = (a: Anchor, b: Anchor, gap: number) =>
     b.scene - a.scene >= gap && b.heard > a.heard;
@@ -73,9 +82,9 @@ export function parsePins(pins: string[]): Anchor[] {
 export function fitTiming(
   film: string,
   built: Word[],
-  heard: Word[],
+  heard: (Word | null)[],
   pins: Anchor[],
-  take: { from: string; onFilm: boolean },
+  take: { from: string; onFilm: boolean; words: readonly { w: string; s: number; e: number }[] },
 ): string {
   const json = (file: string) => parseFileJson(readFileSync(join(film, file), "utf8"));
   const conf = (
@@ -86,7 +95,8 @@ export function fitTiming(
   const file = conf?.timingTimeline;
   if (!file)
     throw new Error('beats fit writes speeds: set "timingTimeline" under "live-studio" in package.json');
-  if ((json("src/edit.json") as { end?: number }).end === undefined)
+  const edit = json("src/edit.json") as { end?: number };
+  if (edit.end === undefined)
     throw new Error('beats fit needs "end" in src/edit.json: the picture\'s length in scene seconds');
   const source = projectClock(film, conf, "picture", undefined).basis.sourceDuration;
   const past = pins.find((pin) => pin.scene > source);
@@ -143,9 +153,8 @@ export function fitTiming(
   });
   const moved = beds.filter((bed, i) => JSON.stringify(bed) !== JSON.stringify(sound!.beds![i]));
 
-  writeAtomicSync(join(film, file), `${JSON.stringify(next, null, 2)}\n`);
-  if (moved.length)
-    writeAtomicSync(join(film, soundFile), `${JSON.stringify({ ...sound, beds }, null, 2)}\n`);
+  writeAtomicSync(join(film, file), `${compactJson(next)}\n`);
+  if (moved.length) writeAtomicSync(join(film, soundFile), `${compactJson({ ...sound, beds })}\n`);
 
   const missed = anchors
     .slice(1)
@@ -162,7 +171,19 @@ export function fitTiming(
     (c) => c._narration || (sound!.narration !== undefined && c.name === sound!.narration),
   );
   const narrated = r6(narration.reduce((sum, c) => sum + (c.length ?? 0), 0));
-  const spoken = heard.at(-1)![2];
+  const endFor = (lastWord: number) => {
+    let end = source;
+    while (
+      end < source + lastWord &&
+      compileTiming({ ...timing, speeds }, end).duration < lastWord + 0.05
+    )
+      end = Math.ceil(end * 10 + 1) / 10;
+    return Math.ceil((edit.end! + end - source) * 10 - 1e-6) / 10;
+  };
+  const unheard = unheardWarnings(film, take.words, {
+    laid: take.onFilm,
+    end: { at: picture.duration, raise: endFor },
+  });
   return [
     `${file}: ${speeds.length} speed windows (the old speeds are replaced), film now ${picture.duration.toFixed(2)} s heard`,
     ...speeds.map(
@@ -172,9 +193,7 @@ export function fitTiming(
     ...(missed.length
       ? [`out of reach at x${SPEED.min}-x${SPEED.max}, --pin or cut there: ${missed.join("; ")}`]
       : []),
-    ...(spoken > picture.duration + 0.05
-      ? [`WARN the take's last word ends at ${spoken} s, after the picture's end (${picture.duration.toFixed(2)} s): the narration is cut there; move or drop a --pin, or shorten the take`]
-      : []),
+    ...unheard.lines,
     "voice: its own clock, so the new take plays unstretched",
     beds.length
       ? `beds: not stretched; from/to of ${moved.length} of ${beds.length} moved with the picture (${soundFile})`

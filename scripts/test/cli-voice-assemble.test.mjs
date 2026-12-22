@@ -309,3 +309,34 @@ test("a take under a new id gets its own brick at the old loudness, and the cuts
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("assembling names the words no narration clip plays, and keeps a muted clip muted", () => {
+  const dir = makeFilm("unheard", { takes: [{ id: "01" }] });
+  try {
+    const take = join(dir, "voice/takes/01.wav");
+    makeAudio(take, 440, 4);
+    writeWords(take, [{ w: "one.", s: 0.1, e: 0.5 }, { w: "two", s: 2, e: 2.5 }, { w: "three.", s: 3, e: 3.5 }], 4);
+    assert.equal(runCli([], dir).status, 0);
+    const audioPath = join(dir, "src/timeline/audio.json");
+    const clips = () => JSON.parse(readFileSync(audioPath, "utf8")).sfx;
+    const edit = (patch) => {
+      const audio = JSON.parse(readFileSync(audioPath, "utf8"));
+      writeFileSync(audioPath, JSON.stringify({ ...audio, sfx: audio.sfx.map((c) => ({ ...c, ...patch })) }));
+    };
+
+    edit({ length: 1 });
+    const cut = runCli([], dir);
+    assert.equal(cut.status, 0, cut.stderr);
+    assert.match(cut.stdout, /WARN 2 of 3 words .*not heard.*"two three\."/);
+    assert.match(cut.stdout, /next: .*voice:assemble --clips/);
+    assert.doesNotMatch(runCli(["--clips"], dir).stdout, /WARN|--clips/);
+
+    edit({ muted: true });
+    const muted = runCli([], dir);
+    assert.match(muted.stdout, /WARN 3 of 3 words .*muted/);
+    assert.doesNotMatch(muted.stdout, /--clips/);
+    assert.equal(clips()[0].muted, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
