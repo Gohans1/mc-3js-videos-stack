@@ -1,4 +1,5 @@
 // @ts-nocheck
+import "./lab";
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";

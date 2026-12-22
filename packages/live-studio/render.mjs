@@ -119,7 +119,8 @@ edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft.
 --retries <n>) on transient WebGL context loss, crash or a 4-minute stall, keeping any chunks already written. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
-The page's console.log, console.warn and console.error print here (console.log once a distinct line, 200 at most).
+The page's console.log, console.warn and console.error print here (the film's console.log once a distinct line, cut at
+2000 characters, 200 lines at most; an --entry page prints every line).
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
@@ -1858,6 +1859,17 @@ const commitSpanDone = () => {
   noteAlive();
   vramSampler.trigger(true);
 };
+const LOG_LINES = 200;
+const LOG_CHARS = 2000;
+const logged = new Set();
+const filmLine = (m) => {
+  const line = m.length > LOG_CHARS ? `${m.slice(0, LOG_CHARS)}... (${m.length} characters)` : m;
+  if (logged.has(line) || logged.size > LOG_LINES) return "";
+  logged.add(line);
+  return logged.size > LOG_LINES
+    ? `more than ${LOG_LINES} different console.log lines: the rest are dropped`
+    : line;
+};
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -1889,7 +1901,8 @@ const server = Bun.serve({
           }
         } else {
           noteAlive();
-          log(m);
+          const line = !opt.entry && m.startsWith("[console.log] ") ? filmLine(m) : m;
+          if (line) log(line);
         }
       } else if (url === "/telemetry") {
         try {
