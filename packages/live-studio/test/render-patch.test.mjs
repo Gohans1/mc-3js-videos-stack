@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { STUDIO } from "../src/film.mjs";
+import { staleVideo } from "../src/stale.mjs";
 
 const RENDER = join(STUDIO, "render.mjs");
 const vaultShell = resolve(
@@ -133,4 +135,32 @@ test("render clean --spans removes the folder a killed patch leaves", (t) => {
 
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(existsSync(left), false);
+});
+
+test("a draft joined from spans is reported older than an edit made after they were drawn", (t) => {
+  const dir = filmDir(t);
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "renders"));
+  const hoursAgo = (file, hours) => {
+    const at = Date.now() / 1000 - hours * 3600;
+    utimesSync(file, at, at);
+  };
+  for (const name of ["span_0-1.mp4", "span_1-2.mp4"]) {
+    const made = spawnSync(
+      "ffmpeg",
+      [
+        "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=30:d=1", "-pix_fmt", "yuv420p",
+        join(dir, "renders", name),
+      ],
+      { timeout: 30_000 },
+    );
+    assert.equal(made.status, 0, String(made.stderr));
+    hoursAgo(join(dir, "renders", name), 2);
+  }
+  hoursAgo(join(dir, "src/scene.ts"), 1);
+
+  const run = renderIn(dir)("clip", "--join-spans");
+
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(staleVideo(dir, join(dir, "renders/draft_video.mp4"))?.message ?? "fresh", /older than src/);
 });

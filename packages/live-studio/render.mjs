@@ -10,6 +10,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { SourceMap } from "node:module";
@@ -976,6 +977,8 @@ if (opt.joinSpans) {
   }
   if (!joinOk) process.exit(1);
   const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
+  const drawnAt = Math.min(...spanFiles.map((s) => statSync(s.path).mtimeMs)) / 1000;
+  utimesSync(joinedPath, drawnAt, drawnAt);
   const combinedCuts = [
     ...new Set(
       spanEvidence
