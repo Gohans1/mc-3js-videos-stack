@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const RENDER_OUTPUT =
@@ -16,8 +16,12 @@ const filesIn = (dir) =>
 
 const modified = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 
-const lastRenderAt = (renders) =>
-  ["", "chunks", "final_chunks", "final_spans"]
+export const CODE_READ = ".code-read";
+
+const lastRenderAt = (renders) => {
+  const read = join(renders, CODE_READ);
+  if (existsSync(read)) return Number(readFileSync(read, "utf8"));
+  return ["", "chunks", "final_chunks", "final_spans"]
     .flatMap((sub) => {
       const dir = join(renders, sub);
       return existsSync(dir)
@@ -27,6 +31,7 @@ const lastRenderAt = (renders) =>
         : [];
     })
     .reduce((newest, at) => Math.max(newest, at), 0);
+};
 
 const uncommitted = (repo) => {
   const r = spawnSync(

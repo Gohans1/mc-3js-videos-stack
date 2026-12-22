@@ -51,6 +51,11 @@ test("shared code edited after the film's last render is named, uncommitted edit
   assert.deepEqual(readFileSync(join(repo, ".git/index")), index);
   assert.match(said, /film-stage\/src\/sky\.ts \(uncommitted\).*film-stage\/src\/merged\.ts/);
   assert.doesNotMatch(said, /old\.ts|sky\.test\.ts|merged\.ts \(uncommitted\)/);
+
+  put("films/one/renders/draft_video.mp4", "picture", now);
+  assert.equal(warning(), null);
+  put("films/one/renders/.code-read", String((now - 2 * HOUR) * 1000), now);
+  assert.match(warning(), /sky\.ts/);
 });
 
 test("a package no film can import is not watched", () => {

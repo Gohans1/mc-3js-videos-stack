@@ -89,7 +89,7 @@ import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
 import { addPatch, oldDraftChunks, patchDraft, widenToDraft } from "./src/patch-draft.mjs";
-import { sharedChangeWarning } from "./src/shared-changes.mjs";
+import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
@@ -2927,6 +2927,7 @@ else if (failed)
   log(
     `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
   );
+if (!failed) writeFileSync(join(RENDERS, CODE_READ), String(t0));
 failed ||= checkFailed;
 await ended({
   say: failed
