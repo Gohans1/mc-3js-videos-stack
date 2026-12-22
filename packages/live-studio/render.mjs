@@ -1816,8 +1816,14 @@ const isOldPiece = (current) => (piece) =>
   !piece.assetInputs ||
   Boolean(changedRenderAsset(PROJECT, piece.assetInputs, current));
 const sized = opt.chunkSeconds === undefined ? "" : ` --chunk-seconds ${CHUNK}`;
+const drawnAs = [
+  ["--res", opt.res],
+  ["--samples", opt.samples],
+]
+  .flatMap(([flag, value]) => (value === undefined ? [] : [` ${flag} ${value}`]))
+  .join("");
 const redraw = (chunks) =>
-  `bun run render ${what}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
+  `bun run render ${what}${drawnAs}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
 const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
 const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
 const piecesBeforeRecords = (draftRecorded) => {
@@ -2906,6 +2912,7 @@ if (!failed && chunks) {
     const held = all.map(readRenderEvidence);
     let joinedOk = false;
     let joinErr = "";
+    let perChunk = [];
     try {
       const j = spawnSync(
         "ffmpeg",
@@ -2974,11 +2981,18 @@ if (!failed && chunks) {
       const stale = old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
       if (stale.length)
         log(
-          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${sized} redraws every chunk not current)`,
+          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${drawnAs}${sized} redraws every chunk not current)`,
         );
       if (misplaced.length)
         log(
           `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced)}`,
+        );
+      const otherSubFrames = final
+        ? pieces.flatMap((p, i) => (old.includes(i) || p.samples === samples ? [] : [i]))
+        : [];
+      if (otherSubFrames.length)
+        log(
+          `⚠ ${named(otherSubFrames)} ${otherSubFrames.length === 1 ? "was" : "were"} drawn with ${[...new Set(otherSubFrames.map((i) => pieces[i].samples))].join(" and ")} sub-frames a frame, not this run's ${samples}: ${redraw(otherSubFrames)}`,
         );
       const differs = (patch, chunk) =>
         patch.stamp !== chunk.stamp ||
@@ -3004,7 +3018,13 @@ if (!failed && chunks) {
         liveStudioConfig: pkg["live-studio"] ?? {},
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...record,
+        ...(otherSubFrames.length && {
+          oldChunks: [...old, ...otherSubFrames].toSorted((a, b) => a - b),
+          otherSubFrames,
+          samples: undefined,
+        }),
       });
+      perChunk = [...new Set(pieces.map((p) => p.samples ?? "unknown"))];
       if (encodedCuts && !old.length)
         writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(encodedCuts));
       if (seenJson && !old.length) writeFileSync(join(CHUNKS, "seen-sound.json"), seenJson);
@@ -3019,7 +3039,7 @@ if (!failed && chunks) {
       !joinedOk
         ? `ERROR join failed${joinErr}`
         : final
-          ? `joined renders/${JOINED} (${W}x${H}, ${samples} sub-frames a frame)\nnext: bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`
+          ? `joined renders/${JOINED} (${W}x${H}, ${perChunk.length === 1 && perChunk[0] === samples ? `${samples} sub-frames a frame` : `sub-frames a frame by chunk: ${perChunk.join(", ")}`})\nnext: bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`
           : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
     );
   }

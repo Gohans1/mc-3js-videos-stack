@@ -138,6 +138,38 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   assert.match(hidden.stderr, /--patch/);
 });
 
+test("a final joined from chunks of other sub-frames says so and does not pass as current", { timeout: 300_000 }, (t) => {
+  if (!chrome) return t.skip("no headless Chrome (bun run setup:vault)");
+  const dir = filmDir(t);
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), COLOR_SCENE);
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  mkdirSync(join(dir, "assets/public"), { recursive: true });
+  writeFileSync(join(dir, "assets/public/color.txt"), "#00ff00");
+  const render = renderIn(dir);
+  const final = (...args) => {
+    const run = render("final", "--res", "1080", "--chunk-seconds", "5", ...args);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return run.stdout;
+  };
+  const video = join(dir, "renders/final_video.mp4");
+  const record = () => json(`${video}.review.json`);
+
+  final("--samples", "1");
+  const mixed = final("--samples", "2", "--chunks", "1");
+  assert.match(mixed, /⚠ chunk 0 was drawn with 1 sub-frames a frame, not this run's 2/);
+  assert.match(mixed, /sub-frames a frame by chunk: 1, 2/);
+  assert.deepEqual(record().oldChunks, [0]);
+  assert.match(staleVideo(dir, video)?.message ?? "fresh", /other sub-frames \(0\)/);
+
+  const advised = /bun run render final (.*) --chunks 0 redraws it/.exec(mixed);
+  const redrawn = render("final", ...advised[1].split(" "), "--chunks", "0");
+  assert.match(redrawn.stdout, /x1080, 2 sub-frames a frame/, redrawn.stdout + redrawn.stderr);
+  assert.equal(record().oldChunks, undefined);
+  assert.equal(staleVideo(dir, video), null);
+});
+
 test("render clean --spans removes the folder a killed patch leaves", (t) => {
   const dir = filmDir(t);
   const left = join(dir, "renders/.patch-AbC123");

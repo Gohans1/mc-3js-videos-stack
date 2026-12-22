@@ -196,9 +196,17 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     const remix = picture
       ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
       : "";
+    const resampled = evidence.otherSubFrames ?? [];
+    const older = oldChunks.filter((i) => !resampled.includes(i));
+    const holds = [
+      older.length && `older chunks (${older.join(", ")})`,
+      resampled.length && `chunks drawn with other sub-frames (${resampled.join(", ")})`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
     return {
       file: relative(root, pictureFile).replaceAll("\\", "/"),
-      message: `${shown} joins older chunks (${oldChunks.join(", ")}); ${again} updates them${remix}`,
+      message: `${shown} joins ${holds}; ${again} updates them${remix}`,
     };
   }
   if (picture) {
