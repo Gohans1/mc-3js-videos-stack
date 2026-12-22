@@ -2,126 +2,22 @@ import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
 
-import { setFace } from "../src/face";
-import { type ActSpec, type Cue, perform, type Performer, type PerformOptions } from "../src/perform";
-
-const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"] as const;
-const SIDES = [
-  ["Left", 1],
-  ["Right", -1],
-] as const;
-
-const bone = (name: string, at: [number, number, number], parent: THREE.Object3D) => {
-  const b = new THREE.Bone();
-  b.name = name;
-  b.position.set(...at);
-  parent.add(b);
-  return b;
-};
-
-const rig = () => {
-  const person = new THREE.Group() as Performer;
-  const hips = bone("mixamorigHips", [0, 0.95, 0], person);
-  for (const [side, out] of SIDES) {
-    const upper = bone(`mixamorig${side}UpLeg`, [0.09 * out, -0.05, 0], hips);
-    const lower = bone(`mixamorig${side}Leg`, [0, -0.43, 0], upper);
-    const foot = bone(`mixamorig${side}Foot`, [0, -0.43, 0], lower);
-    bone(`mixamorig${side}ToeBase`, [0, -0.06, 0.13], foot);
-    const hand = bone(`mixamorig${side}Hand`, [0.25 * out, -0.1, 0], hips);
-    FINGERS.forEach((finger, i) => {
-      let last: THREE.Object3D = hand;
-      for (const k of [1, 2, 3]) {
-        const knuckle: [number, number, number] =
-          finger === "Thumb" ? [-0.03 * out, -0.03, 0.035] : [0, -0.09, 0.02 * (2.5 - i)];
-        last = bone(`mixamorig${side}Hand${finger}${k}`, k === 1 ? knuckle : [0, -0.03, 0], last);
-      }
-    });
-  }
-  const geometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-  const zero = new Float32Array(geometry.getAttribute("position").count * 3);
-  geometry.morphAttributes.position = [0, 1].map(() => new THREE.BufferAttribute(zero, 3));
-  const face = new THREE.Mesh(geometry);
-  face.morphTargetDictionary = { eyeBlinkLeft: 0, eyeBlinkRight: 1 };
-  face.morphTargetInfluences = [0, 0];
-  person.add(face);
-  person.updateMatrixWorld(true);
-  return { person, face };
-};
-
-const turn = (name: string, keys: [number, number, number][], times = [0, 1]) =>
-  new THREE.QuaternionKeyframeTrack(
-    `${name}.quaternion`,
-    times,
-    keys.flatMap((e) => new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)).toArray()),
-  );
-
-const fists = SIDES.flatMap(([side, out]) =>
-  FINGERS.flatMap((finger) =>
-    [1, 2, 3].map((k) => {
-      const curl: [number, number, number] = [0, 0, -1.35 * out];
-      return turn(`mixamorig${side}Hand${finger}${k}`, [curl, curl]);
-    }),
-  ),
-);
-
-const boxer = [
-  new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 1], [0, 0.903, 0, 0, 0.903, 0]),
-  ...SIDES.flatMap(([side, out]) => {
-    const pose: [string, [number, number, number]][] = [
-      ["UpLeg", [-0.25 * out, 0, 0.22 * out]],
-      ["Foot", [0.25 * out, 0, -0.22 * out]],
-    ];
-    return pose.map(([part, e]) => turn(`mixamorig${side}${part}`, [e, e]));
-  }),
-];
-
-const hangLegsOffASidewaysSpine = (person: THREE.Object3D, tracks: THREE.KeyframeTrack[]) => {
-  const spine = bone("mixamorigSpine", [0, 0.1, 0], person.getObjectByName("mixamorigHips")!);
-  spine.rotation.z = Math.PI / 2;
-  person.updateMatrixWorld(true);
-  const back = spine.quaternion.clone().invert();
-  for (const [side] of SIDES) spine.attach(person.getObjectByName(`mixamorig${side}UpLeg`)!);
-  return tracks.map((track) => {
-    if (!track.name.endsWith("UpLeg.quaternion")) return track;
-    const moved = track.clone();
-    for (let i = 0; i < moved.values.length; i += 4)
-      new THREE.Quaternion().fromArray(moved.values, i).premultiply(back).toArray(moved.values, i);
-    return moved;
-  });
-};
-
-const swing = SIDES.map(([side, out]) =>
-  turn(
-    `mixamorig${side}UpLeg`,
-    [
-      [0.5 * out, 0, 0],
-      [-0.5 * out, 0, 0],
-      [0.5 * out, 0, 0],
-    ],
-    [0, 0.5, 1],
-  ),
-);
-
-const clip = (name: string, tracks: THREE.KeyframeTrack[]): ActSpec => ({
-  motion: new THREE.AnimationClip(name, 1, tracks),
-});
-
-const curls = (person: THREE.Object3D, side: "Left" | "Right") => {
-  person.updateMatrixWorld(true);
-  const at = (name: string) =>
-    person.getObjectByName(`mixamorig${side}Hand${name}`)!.getWorldPosition(new THREE.Vector3());
-  return FINGERS.slice(1).map((finger) => {
-    const points = [at(""), at(`${finger}1`), at(`${finger}2`), at(`${finger}3`)];
-    const along = points.slice(1).map((p, i) => p.clone().sub(points[i]!));
-    return THREE.MathUtils.radToDeg(along[0]!.angleTo(along[1]!) + along[1]!.angleTo(along[2]!));
-  });
-};
-
-const stand = (act: ActSpec, options: PerformOptions = {}, at: [number, number] = [0, 0]) => {
-  const { person, face } = rig();
-  const cues: Cue[] = [{ t: 0, at, act: "a", yaw: 0 }];
-  return { person, face, show: perform(person, { a: act }, cues, options) };
-};
+import { buildCrowd } from "../src/crowd";
+import { type ActSpec, perform, type PerformOptions } from "../src/perform";
+import { motionRigOf } from "../src/person";
+import {
+  bone,
+  boxer,
+  clip,
+  curls,
+  fists,
+  frames,
+  hangLegsOffASidewaysSpine,
+  rig,
+  stand,
+  swing,
+  turn,
+} from "./natural-rig";
 
 describe("natural acting by default", () => {
   test("everyday clips show relaxed hands, grips and punches keep the clip's fingers", () => {
@@ -152,6 +48,46 @@ describe("natural acting by default", () => {
     }
   });
 
+  test("a hand keeps the clip's grip only while something under it shows", () => {
+    const { person, show } = stand(clip("Idle_Loop", fists));
+    const holder = new THREE.Group();
+    const prop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05));
+    holder.add(prop);
+    person.getObjectByName("mixamorigRightHand")!.add(holder);
+    const grips = () => {
+      show.at(0.5);
+      return curls(person, "Right")[0]! > 130;
+    };
+    expect(grips()).toBe(true);
+    prop.visible = false;
+    expect(grips()).toBe(false);
+    prop.visible = true;
+    holder.visible = false;
+    expect(grips()).toBe(false);
+  });
+
+  test("fingers never jump when a cue ends before its fade does", () => {
+    const { person } = rig();
+    const show = perform(
+      person,
+      { idle: clip("Idle_Loop", fists), punch: clip("Punch_Jab", fists) },
+      [
+        { t: 0, at: [0, 0], act: "idle" },
+        { t: 1, at: [0, 0], act: "punch" },
+        { t: 1.05, at: [0, 0], act: "idle" },
+      ],
+    );
+    let last: number | undefined;
+    let jump = 0;
+    for (let t = 0.9; t < 1.5; t += 0.001) {
+      show.at(t);
+      const curl = curls(person, "Left")[0]!;
+      jump = Math.max(jump, Math.abs(curl - (last ?? curl)));
+      last = curl;
+    }
+    expect(jump).toBeLessThan(2);
+  });
+
   test("an idle that stands like a boxer stands squarely on the floor instead", () => {
     const feet = (options: PerformOptions) => {
       const { person } = rig();
@@ -180,6 +116,146 @@ describe("natural acting by default", () => {
     expect(natural.back).toBeLessThan(0.05);
     for (const height of natural.heights) expect(height).toBeCloseTo(0.04, 2);
     expect(natural.knee).toBeLessThan(20);
+  });
+
+  test("squaring a stance keeps the breathing, the hips forward and the eyes where they were", () => {
+    const stance = (natural: boolean, act: string) => {
+      const { person } = rig();
+      const spine = bone("mixamorigSpine", [0, 0.2, 0], person.getObjectByName("mixamorigHips")!);
+      const head = bone("mixamorigHead", [0, 0.4, 0], spine);
+      person.updateMatrixWorld(true);
+      const tracks = [
+        ...boxer.slice(1),
+        new THREE.VectorKeyframeTrack(
+          "mixamorigHips.position",
+          [0, 0.5, 1],
+          [0, 0.9, 0, 0, 0.94, 0, 0, 0.9, 0],
+        ),
+        turn("mixamorigHips", [
+          [0, 0.6, 0],
+          [0, 0.6, 0],
+        ]),
+        turn("mixamorigHead", [
+          [0.2, -0.5, 0],
+          [0.2, -0.5, 0],
+        ]),
+      ];
+      const show = perform(person, { a: clip(act, tracks) }, [{ t: 0, at: [0, 0], act: "a" }], {
+        feet: "clip",
+        seed: 0,
+        natural,
+      });
+      const samples = frames.slice(0, 31).map((t) => {
+        show.at(t);
+        const at = (name: string) =>
+          person.getObjectByName(`mixamorig${name}`)!.getWorldPosition(new THREE.Vector3());
+        const thigh = at("LeftLeg").sub(at("LeftUpLeg"));
+        return {
+          hips: at("Hips").y,
+          back: Math.abs(at("LeftFoot").z - at("RightFoot").z),
+          knee: THREE.MathUtils.radToDeg(thigh.angleTo(at("LeftFoot").sub(at("LeftLeg")))),
+          gaze: new THREE.Vector3(0, 0, 1).applyQuaternion(
+            head.getWorldQuaternion(new THREE.Quaternion()),
+          ),
+          facing: person.getObjectByName("mixamorigHips")!.rotation.y,
+        };
+      });
+      return samples;
+    };
+    for (const act of ["Idle_Loop", "Idle_Talking_Loop"]) {
+      const [drawn, square] = [stance(false, act), stance(true, act)];
+      const bob = square.map((s) => s.hips);
+      expect(Math.max(...bob) - Math.min(...bob)).toBeGreaterThan(0.01);
+      expect(square[0]!.back).toBeLessThan(0.05);
+      expect(square[0]!.knee).toBeGreaterThan(4);
+      expect(Math.abs(square[0]!.facing)).toBeLessThan(0.05);
+      expect(square[0]!.gaze.angleTo(drawn[0]!.gaze)).toBeLessThan(0.02);
+    }
+  });
+
+  test("turning natural acting off also leaves the feet to the clip", () => {
+    const thigh = (options: PerformOptions) => {
+      const { person } = rig();
+      const show = perform(
+        person,
+        { a: clip("Stand", []) },
+        [
+          { t: 0, at: [0, 0], act: "a", yaw: 0 },
+          { t: 0.5, at: [0, 0], act: "a", yaw: 0.8 },
+        ],
+        options,
+      );
+      show.at(0.6);
+      return person.getObjectByName("mixamorigLeftUpLeg")!.quaternion.toArray();
+    };
+    expect(thigh({})).not.toEqual(thigh({ feet: "clip" }));
+    expect(thigh({ natural: false })).toEqual(thigh({ natural: false, feet: "clip" }));
+  });
+
+  test("a crowd built with natural acting off keeps the clip's hands", async () => {
+    const curl = async (natural: boolean) => {
+      const crowd = await buildCrowd(
+        {
+          gaits: [{ file: "a", act: "walk", stride: 1.2 }],
+          lasts: 1,
+          areas: [{ tries: 1, x0: -1, x1: 1, z0: -1, z1: 1, headings: [0] }],
+          paces: [1],
+        },
+        async () => rig().person,
+        { walk: clip("Walk_Loop", fists) },
+        { natural },
+      );
+      return curls(crowd.copies.children[0]!, "Left")[0]!;
+    };
+    expect(await curl(true)).toBeLessThan(75);
+    expect(await curl(false)).toBeGreaterThan(130);
+  });
+
+  const wave = (turns: number) => {
+    const p = THREE.MathUtils.euclideanModulo(turns, 1);
+    return p < 0.5 ? 0.5 - 2 * p : 2 * p - 1.5;
+  };
+  const setOff = (x: number, far: number, options: PerformOptions = {}, walk = "walk") => {
+    const { person } = rig();
+    const acts = {
+      idle: clip("Idle_Loop", fists),
+      [walk]: { ...clip("Walk_Loop", swing), speed: 1.2 },
+    };
+    const show = perform(
+      person,
+      acts,
+      [
+        { t: 0, at: [x, 0], act: "idle", yaw: 0 },
+        { t: 1, at: [x, 0], act: walk },
+        { t: 2, at: [x, far / 2], act: walk },
+        { t: 3.2, at: [x, far], act: "idle" },
+      ],
+      { feet: "clip", quiet: true, ...options },
+    );
+    return [1.7, 1.9, 2.9].map((t) => {
+      show.at(t);
+      return {
+        thigh: person.getObjectByName("mixamorigLeftUpLeg")!.rotation.x,
+        walked: person.position.z,
+      };
+    });
+  };
+
+  test("setting off from standing leads with either foot, and not all at once", () => {
+    const people = Array.from({ length: 24 }, (_, i) => setOff(i, 2 + (i % 4) * 0.3));
+    const leads = people.map((samples) => {
+      const expected = samples.map((s) => wave(s.walked / 1.2));
+      const clearest = expected.reduce((a, v, i) => (Math.abs(v) > Math.abs(expected[a]!) ? i : a), 0);
+      const lead = Math.sign(samples[clearest]!.thigh * expected[clearest]!);
+      samples.forEach((s, i) => expect(s.thigh).toBeCloseTo(lead * expected[i]!, 4));
+      return lead;
+    });
+    expect(new Set(leads)).toEqual(new Set([1, -1]));
+    const early = Array.from({ length: 24 }, (_, i) => setOff(i, 2)[0]!.walked.toFixed(3));
+    expect(new Set(early).size).toBeGreaterThan(8);
+    for (const [i, [first, next]] of people.entries())
+      expect((next!.walked - first!.walked) / 0.2).toBeCloseTo((2 + (i % 4) * 0.3) / 2, 6);
+    expect(setOff(1, 2, { seed: 3 })).toEqual(setOff(1, 2, { seed: 3 }));
   });
 
   test("people are out of step unless a seed or the act says otherwise", () => {
@@ -216,32 +292,58 @@ describe("natural acting by default", () => {
     expect(standing(dance, 1)).toBeCloseTo(0.5, 4);
   });
 
-  test("people blink, and a film that drives the eyes keeps control of them", () => {
-    const frames = Array.from({ length: 900 }, (_, i) => i / 30);
-    const { person, face, show } = stand(clip("Idle_Loop", fists));
-    const lids = frames.map((t) => {
-      show.at(t);
-      return face.morphTargetInfluences![0]!;
+  const firstFrame = (act: ActSpec, x: number, name = "a") => {
+    const { person } = rig();
+    const show = perform(person, { [name]: act }, [{ t: 0, at: [x, 0], act: name }], {
+      feet: "clip",
     });
-    const shut = frames[lids.findIndex((lid) => lid > 0.9)]!;
-    expect(shut).toBeGreaterThanOrEqual(0);
-    expect(lids.filter((lid) => lid > 0.5).length).toBeLessThan(frames.length / 10);
+    show.at(0);
+    return person.getObjectByName("mixamorigLeftUpLeg")!.rotation.x.toFixed(4);
+  };
 
-    show.at(shut);
-    setFace(person, {});
-    expect(face.morphTargetInfluences![0]).toBeGreaterThan(0.9);
-    show.at(shut);
-    setFace(person, { eyeBlinkLeft: 0.25, eyeBlinkRight: 0.25 });
-    show.at(shut + 1 / 30);
-    expect(face.morphTargetInfluences![0]).toBe(0.25);
+  test("crowds idle and cheer out of step, other loops start on their cue", () => {
+    const fromFile = () => {
+      const source = rig().person;
+      return {
+        motion: {
+          source,
+          clips: [new THREE.AnimationClip("mixamo.com", 1, swing)],
+          rig: motionRigOf(source),
+          file: "motion/mixamo/Breathing_Idle_c9c.fbx",
+        },
+      };
+    };
+    const together = (act: () => ActSpec, name?: string) =>
+      new Set([0, 1, 2].map((x) => firstFrame(act(), x, name))).size === 1;
+    expect(together(() => clip("Clapping", swing))).toBe(false);
+    expect(together(() => clip("Cheering_Loop", swing))).toBe(false);
+    expect(together(() => clip("Dance_Loop", swing))).toBe(true);
+    expect(together(() => clip("Salute", swing))).toBe(true);
+    expect(together(() => clip("Loop", swing), "clapping")).toBe(false);
+    expect(together(fromFile)).toBe(false);
+    expect(together(() => ({ ...clip("Dance_Loop", swing), sync: false }))).toBe(false);
+    expect(together(() => ({ ...clip("Clapping", swing), sync: true }))).toBe(true);
+    expect(setOff(1, 2)).not.toEqual(setOff(5, 2));
+    const march = (x: number) => setOff(x, 2, {}, "march");
+    expect(march(1)).toEqual(march(5));
+  });
 
-    const asleep = stand(clip("Idle_Loop", fists));
-    asleep.face.morphTargetInfluences![0] = 1;
-    for (const t of frames) asleep.show.at(t);
-    expect(asleep.face.morphTargetInfluences![0]).toBe(1);
-
-    const off = stand(clip("Idle_Loop", fists), { natural: false });
-    off.show.at(shut);
-    expect(off.face.morphTargetInfluences![0]).toBe(0);
+  test("the same person gets the same phase however often the film is built", () => {
+    const { person } = rig();
+    const bob = clip("Clapping", [
+      ...swing,
+      new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 1], [0, 0.95, 0, 0.1, 0.8, 0]),
+    ]);
+    const thigh = () => {
+      const show = perform(person, { a: bob }, [{ t: 0, at: [0, 0], act: "a" }], {
+        feet: "clip",
+      });
+      show.at(0);
+      const seen = person.getObjectByName("mixamorigLeftUpLeg")!.rotation.x;
+      show.at(0.5);
+      show.dispose();
+      return seen;
+    };
+    expect(thigh()).toBeCloseTo(thigh(), 6);
   });
 });

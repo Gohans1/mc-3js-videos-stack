@@ -302,10 +302,15 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
         [...q0.toArray(), ...q90.toArray(), ...q0.toArray()],
       ),
     ]);
-    const show = perform(person, { talk: { motion: talk } }, [
-      { t: 0, at: [0, 0], act: "talk", yaw: 0 },
-      { t: 1, at: [0, 0], act: "talk", yaw: 0.3 },
-    ]);
+    const show = perform(
+      person,
+      { talk: { motion: talk } },
+      [
+        { t: 0, at: [0, 0], act: "talk", yaw: 0 },
+        { t: 1, at: [0, 0], act: "talk", yaw: 0.3 },
+      ],
+      { seed: 0 },
+    );
     expect(show.warnings).toEqual([]);
     show.at(0.99);
     const before = arm.quaternion.clone();
@@ -400,7 +405,7 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
         { t: 0, at: [0, 0], act: "high", hide: true },
         { t: 3, at: [5, 2], act: "idle", yaw: Math.PI },
       ],
-      { fade: 0.4, turn: 0.35 },
+      { fade: 0.4, turn: 0.35, seed: 0 },
     );
 
     expect(show.warnings).toEqual([]);

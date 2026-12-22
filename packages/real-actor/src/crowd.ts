@@ -612,7 +612,8 @@ export function bakeVatActor(
 
     const normalizedActs: Record<string, ActSpec> = {};
     for (const [name, spec] of actEntries) {
-      normalizedActs[name] = spec instanceof THREE.AnimationClip ? { motion: spec } : spec;
+      const act = spec instanceof THREE.AnimationClip ? { motion: spec } : spec;
+      normalizedActs[name] = { ...act, blink: false };
     }
 
     for (let a = 0; a < actEntries.length; a++) {

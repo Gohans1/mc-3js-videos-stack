@@ -25,6 +25,7 @@ const KNUCKLE = [16, 21, 25, 29];
 const MIDDLE_JOINT = [22, 27, 31, 34];
 const TIP_ADD = [8, 10, 12, 12];
 const THUMB_ADD = [0, 5, 8];
+const THUMB_OPEN = THREE.MathUtils.degToRad(12);
 const UNEVEN = 0.1;
 
 const flex = (before: THREE.Vector3, after: THREE.Vector3, axis: THREE.Vector3) => {
@@ -32,6 +33,9 @@ const flex = (before: THREE.Vector3, after: THREE.Vector3, axis: THREE.Vector3) 
   const v = after.clone().addScaledVector(axis, -after.dot(axis));
   return Math.atan2(axis.dot(u.clone().cross(v)), u.dot(v));
 };
+
+const holds = (o: THREE.Object3D): boolean =>
+  o.visible && ("isMesh" in o || o.children.some(holds));
 
 export function relaxedHands(person: THREE.Object3D, seed: number) {
   const bind = bindPose(person);
@@ -76,10 +80,19 @@ export function relaxedHands(person: THREE.Object3D, seed: number) {
             target(MIDDLE_JOINT[f]!) - flex(first, second, axis),
             target(TIP_ADD[f]!),
           ];
+      const toIndex = index[1]!.at.clone().sub(index[0]!.at);
+      const beside = first.clone().add(second);
+      const spread = thumb ? Math.max(0, beside.angleTo(toIndex) - THUMB_OPEN) : 0;
+      const inward = beside.cross(toIndex).normalize();
       return joints.map(({ bone, local, turn }, k) => {
-        const about = axis.clone().applyQuaternion(turn.clone().invert());
-        const relaxed = local.clone().multiply(
-          new THREE.Quaternion().setFromAxisAngle(about, extra[k]!),
+        const toBone = turn.clone().invert();
+        const relaxed = local.clone();
+        if (k === 0)
+          relaxed.multiply(
+            new THREE.Quaternion().setFromAxisAngle(inward.clone().applyQuaternion(toBone), spread),
+          );
+        relaxed.multiply(
+          new THREE.Quaternion().setFromAxisAngle(axis.clone().applyQuaternion(toBone), extra[k]!),
         );
         return { bone, relaxed };
       });
@@ -92,7 +105,7 @@ export function relaxedHands(person: THREE.Object3D, seed: number) {
     apply(weight: number) {
       if (weight <= 0) return;
       for (const { hand, posed } of hands) {
-        if (hand.getObjectByProperty("isMesh", true)) continue;
+        if (hand.children.some(holds)) continue;
         for (const { bone, relaxed } of posed) bone.quaternion.slerp(relaxed, weight);
       }
     },

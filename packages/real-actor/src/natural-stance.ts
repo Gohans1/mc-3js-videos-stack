@@ -15,6 +15,13 @@ const KNEE_BEND = THREE.MathUtils.degToRad(8);
 const BOB = 0.5;
 const POLE_OUT = 0.12;
 const UP = new THREE.Vector3(0, 1, 0);
+const AT_EASE = "Idle_Loop";
+const NECK_BACK = new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(1, 0, 0),
+  THREE.MathUtils.degToRad(-6),
+);
+const LEFT_UPPER_ARM = new THREE.Vector3(0.303, -0.95, 0.08).normalize();
+const LEFT_FOREARM = new THREE.Vector3(0.079, -0.857, 0.509).normalize();
 
 export function standSquarely(
   person: THREE.Object3D,
@@ -154,6 +161,40 @@ export function standSquarely(
       .multiply(from.turn);
   const neck = head ? fromHips(head).slice(0, -1) : [];
   const headTurns = head && turns(head);
+  const chestDrawn = Array.from(times, (_, f) => posed(neck, f, hipsTurns[f]!).turn);
+  const eased: THREE.Object3D[] = [];
+  const swingBone = (bone: THREE.Object3D, swing: THREE.Quaternion) => {
+    const above = fromHips(bone).slice(0, -1);
+    link(bone).turns.forEach((local, f) => {
+      const parent = posed(above, f, newHips[f]!).turn;
+      local.premultiply(parent.clone().invert().multiply(swing).multiply(parent));
+    });
+    eased.push(bone);
+  };
+  const aim = (bone: THREE.Object3D, tip: THREE.Object3D, target: THREE.Vector3) => {
+    const [from, to] = [fromHips(bone), fromHips(tip)];
+    const mean = times.reduce(
+      (sum, _, f) =>
+        sum.add(posed(to, f, newHips[f]!).at.sub(posed(from, f, newHips[f]!).at).normalize()),
+      new THREE.Vector3(),
+    );
+    swingBone(bone, new THREE.Quaternion().setFromUnitVectors(mean.normalize(), target));
+  };
+  if (clip.name.split("+")[0] === AT_EASE) {
+    const find = (name: string) => person.getObjectByName(`mixamorig${name}`);
+    const neckBone = find("Neck");
+    if (neckBone) swingBone(neckBone, NECK_BACK);
+    for (const [side, mirror] of [
+      ["Left", 1],
+      ["Right", -1],
+    ] as const) {
+      const [arm, fore, hand] = [find(`${side}Arm`), find(`${side}ForeArm`), find(`${side}Hand`)];
+      if (!arm || !fore || !hand) continue;
+      const mirrored = (v: THREE.Vector3) => v.clone().setX(v.x * mirror);
+      aim(arm, fore, mirrored(LEFT_UPPER_ARM));
+      aim(fore, hand, mirrored(LEFT_FOREARM));
+    }
+  }
   const fromPerson = personFromParent.clone().invert();
   const parentInverse = parentTurn.clone().invert();
   const places: number[] = [];
@@ -164,12 +205,10 @@ export function standSquarely(
     write(hips, hipsTurn.clone().premultiply(parentInverse));
     spot.clone().applyMatrix4(fromPerson).toArray(places, f * 3);
     if (head && headTurns) {
-      const chest = posed(neck, f, hipsTurns[f]!).turn;
-      write(
-        head,
-        chest.clone().premultiply(unturn).invert().multiply(chest).multiply(headTurns[f]!),
-      );
+      const chest = posed(neck, f, hipsTurn).turn;
+      write(head, chest.invert().multiply(chestDrawn[f]!).multiply(headTurns[f]!));
     }
+    for (const bone of eased) write(bone, link(bone).turns[f]!);
     sides.forEach(({ thigh, shin, foot, toe, toHip, out }, side) => {
       const { at: hip, turn: pelvis } = posed(toHip.slice(0, -1), f, hipsTurn);
       hip.add(thigh.at.clone().applyQuaternion(pelvis)).add(spot);
