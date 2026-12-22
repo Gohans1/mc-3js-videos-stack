@@ -30,8 +30,7 @@ const logTo = (url, m) =>
 export const log = (m) => logTo("/log", m);
 export const checkLog = (m) => logTo("/check-log", m);
 const SHADER_ERROR = /^THREE\.WebGLProgram: Shader Error/;
-// Synchronous on purpose: three logs this before its useProgram, whose warning on Chrome's stderr reads as a GPU crash.
-const failOnShader = (text) => {
+const postShaderErrorBeforeUseProgram = (text) => {
   const request = new XMLHttpRequest();
   request.open("POST", "/log", false);
   request.send(`ERROR SHADER: ${text.replaceAll("\0", "")}`);
@@ -52,7 +51,7 @@ if (typeof window !== "undefined") {
       forwardingConsole = true;
       try {
         const text = args.map(formatConsoleArg).join(" ");
-        if (level === "error" && SHADER_ERROR.test(text)) failOnShader(text);
+        if (level === "error" && SHADER_ERROR.test(text)) postShaderErrorBeforeUseProgram(text);
         else if (text) void log(`${prefix} ${text}`);
       } finally {
         forwardingConsole = false;

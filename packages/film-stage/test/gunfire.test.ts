@@ -11,7 +11,7 @@ const at = (mesh: THREE.InstancedMesh, i = 0) => {
     along: new THREE.Vector3().setFromMatrixColumn(m, 0),
   };
 };
-const picture = (mesh: THREE.InstancedMesh) => [...mesh.instanceMatrix.array.slice(0, mesh.count * 16)];
+const picture = (mesh: THREE.InstancedMesh) => mesh.instanceMatrix.array.slice(0, mesh.count * 16);
 
 describe("tracers", () => {
   const shot = {
