@@ -1,9 +1,13 @@
 import type * as THREE from "three";
 
 import { getRealisticEyesHandle } from "./eyes";
+import { claimNaturalLid } from "./natural-blink";
 import { ensureFaceMorphs, getLazyMorphRecord } from "./person";
 
 export function setFace(person: THREE.Object3D, weights: Record<string, number>) {
+  const driven = "eyeBlinkLeft" in weights && "eyeBlinkRight" in weights;
+  const lid = driven ? undefined : claimNaturalLid(person);
+  if (lid !== undefined) weights = { eyeBlinkLeft: lid, eyeBlinkRight: lid, ...weights };
   const known = new Set<string>();
   const activeMeshes: THREE.Mesh[] = [];
   let hasDormant = false;

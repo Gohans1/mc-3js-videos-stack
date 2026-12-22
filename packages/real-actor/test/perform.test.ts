@@ -71,7 +71,7 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
     const show = perform(person, { walk: { motion: walk(1) } }, [
       { t: 0, at: [0, 0], act: "walk" },
       { t: 2, at: [0, 0.5], act: "walk" },
-    ]);
+    ], { seed: 0 });
     show.at(1);
     expect(hipsAt(person, hips).y).toBeCloseTo(1.015, 3);
   });

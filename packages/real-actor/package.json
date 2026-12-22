@@ -41,6 +41,9 @@
   "scripts": {
     "test": "bun test"
   },
+  "dependencies": {
+    "film-kit": "workspace:*"
+  },
   "peerDependencies": {
     "three": "catalog:"
   },
