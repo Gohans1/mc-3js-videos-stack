@@ -21,7 +21,7 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 ## Assets & set
 
 - đồ vật, môi trường, bối cảnh, bố cục, địa hình,quang cảnh, thời tiết, thời điểm, thời gian, sự vật, công trình, kiến trúc, hiệu ứng, dụng cụ, phương tiện, âm thanh, tiếng động, sfx, etc... Tất tần tật những gì mà khán giả có thể thấy và cảm nhận trên màn hình
-- Phim mới (templates/real-film) phải trông như đời thật (mốc tối thiểu: kênh Pastifact / GTA 5), không hoạt hình, không voxel, không bề mặt nhựa "trơn tuột", không phòng trống rỗng kiểu "nhà tù". Ưu tiên asset thật có sẵn miễn phí (bun run real-asset) rồi mới tự làm; mọi cảnh đều phải dựng đủ 3 lớp tiền cảnh, trung cảnh và hậu cảnh, trừ khi dev muốn cảnh thưa.
+- Phim mới (templates/real-film) phải trông như đời thật (mốc tối thiểu: kênh Pastifact / GTA 5), không hoạt hình, không voxel, không bề mặt nhựa "trơn tuột", không phòng trống rỗng kiểu "nhà tù". Ưu tiên asset thật có sẵn miễn phí (bun run real-asset) rồi mới tự làm; mọi cảnh đều phải dựng đủ 3 lớp tiền cảnh, trung cảnh và hậu cảnh.
 - Với cảnh cận / đạo cụ nhỏ (< 2 cm) trên bàn hoặc mặt đất: thu gọn `shadowExtent <= 2` để `computeDirectionalShadowBias` hạ `normalBias` xuống tới `0.0002` (kèm override `shadowMapSize`/`shadowBias`/`shadowNormalBias` trên đèn practical nếu cần), tránh mất bóng tiếp xúc.
 - Khi cần thêm texture cho bề mặt vật liệu thật (tường, sàn, đường, cỏ, vải, gỗ, gạch, đá, tatami, thảm, decal): ưu tiên tải PBR scan đủ map (color/normal/roughness/AO) qua `bun run real-asset shelf|search|get ... --type texture` rồi nạp bằng `loadSurface` (với `metreBox`/`metreUv`) để ánh sáng phản ứng có chiều sâu thật.
 - Khi kho tải về không có đúng thứ đặc thù cần dùng (mặt tiền nhà/phố chụp thẳng, poster, tranh, bản đồ, logo, quốc huy, skyline nền, texture riêng hoặc ảnh mẫu ref): tạo ảnh bằng `agy` CLI (`image-generator`), lưu vào `assets/public/textures/agy/` (hoặc `references/agy/`) và ghi `SOURCES.json`; không dùng `codex` CLI để tạo ảnh. Khi gen texture bề mặt, **bắt buộc nhắc flat-diffuse, không shine/highlight, không vẽ sẵn mạch vữa/grout** — rồi đắp micro-detail, vát cạnh, độ nhám, vết mẻ và mạch vữa bằng code (`applyJointedGrout` với `projection: "triplanar" | "uv"`, `film-stage/procedural-pbr`). Xem chi tiết lệnh tại `bun run skills get core --ref film`.
@@ -94,7 +94,7 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 - Tách lớp tiền cảnh, trung cảnh, hậu cảnh bằng tương phản sáng-tối (Salt and Pepper), tách cặp nhiệt độ màu ấm-lạnh (2500-3400K đối 5800-7200K), gobo phá tường phẳng và sương mù exp2 nhẹ cho cảnh rộng.
 - Cấm đổi ánh sáng đột ngột giữa cảnh khi không trùng điểm cut trong shots.json/cam.json; cảnh timelapse ngày-đêm phải dùng quỹ đạo mặt trời liên tục (sunStateAt / lights.sun-arc) và cân sáng tối giữa các cảnh bằng exposure từng key.
 - Kiểm soát ngân sách texture WebGL2 (tối đa 16 sampler trên Windows): khi phòng đang dùng đèn area và bounce grid thì chỉ bật tối đa 1-2 đèn practical có castShadow/gobo cùng lúc kẻo shader lỗi làm mất tường.
-- Trước mỗi bản draft và final: chạy bun run check, bun run render stills --check lighting và bun run qc lighting, sửa hết cảnh báo lóa, cháy sáng, tối bệt, nhảy sáng, tràn sampler rồi mới báo dev.
+- Trước mỗi bản draft và final: chạy bun run check, bun run render stills --check lighting và bun run qc lighting <video vừa render>, sửa hết cảnh báo lóa, cháy sáng, tối bệt, nhảy sáng, tràn sampler rồi mới báo dev.
 
 ## Kiến trúc code, VRAM 6 GB, An toàn tiến trình & Review
 

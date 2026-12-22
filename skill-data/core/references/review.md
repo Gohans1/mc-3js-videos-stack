@@ -4,17 +4,17 @@ Never guess. Nothing is done until you have seen the new frames or video. Aim at
 
 ## Match the checking to the change
 
-| Change                      | Enough                                                                                                                                                | Usual time     |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Caption words or timing     | bun run check, then render stills --check text:<a>,<b> over those lines                                                                               | under 1 min    |
-| One sound's level or time   | bun run mix renders/draft_video.mp4, then bun run listen --at <t>                                                                                     | 1-2 min        |
-| One prop, material or pose  | render stills --at <its seconds> and look                                                                                                             | 30 s           |
-| One shot's camera or motion | render clip --span <a>,<b> and watch it; render stills --check motion:cam,<a>,<b> for the curve                                                       | 1-2 min        |
-| Lighting or grade           | render stills --at its brightest and darkest moments, copy to renders/before/, edit, render again, sheet blind, --check lighting                      | 1-3 min        |
-| Whole draft                 | bun run check, render stills --check lighting, render clip, mix, qc lighting, listen, framecheck, sheet renders/draft_video.mp4 overview, review loop | 5 min and more |
-| Final, when asked           | bun run check, render stills --check lighting, listen, render final, mix renders/final_video.mp4, qc lighting, deliver; check what it reports         | long           |
+| Change                      | Enough                                                                                                                                                    | Usual time     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Caption words or timing     | bun run check, then render stills --check text:<a>,<b> over those lines                                                                                   | under 1 min    |
+| One sound's level or time   | bun run mix renders/draft_video.mp4, then bun run listen --at <t>                                                                                         | 1-2 min        |
+| One prop, material or pose  | render stills --at <its seconds> and look                                                                                                                 | 30 s           |
+| One shot's camera or motion | render clip --span <a>,<b> and watch it; render stills --check motion:cam,<a>,<b> for the curve                                                           | 1-2 min        |
+| Lighting or grade           | render stills --at its brightest and darkest moments, copy to renders/before/, edit, render again, sheet blind, --check lighting                          | 1-3 min        |
+| Whole draft                 | bun run check, render stills --check lighting, render clip; on renders/draft_video.mp4: mix, qc lighting, framecheck, sheet overview; listen, review loop | 5 min and more |
+| Final, when asked           | bun run check, render stills --check lighting, listen, render final, mix and qc lighting renders/final_video.mp4, deliver; check what it reports          | long           |
 
-The dev requires check, --check lighting, qc lighting and listen before every draft and final (lessons/General-rules.md). Run each check once, and again only after its inputs changed. A risky change (shared code, the clock, a whole set) earns more. Times are rough, from the logs of six films; a shared GPU queue multiplies them.
+lessons/General-rules.md requires check, --check lighting, qc lighting and listen before every draft and final. Name the video for qc lighting: bare, it takes an old renders/final.mp4. Run each check once, again only after its inputs changed. A risky change (shared code, the clock, a whole set) earns more. Times are rough.
 
 ## Choose evidence for the review
 
@@ -55,18 +55,18 @@ The dev requires check, --check lighting, qc lighting and listen before every dr
 Before a draft or final goes to the creator:
 
 1. Start reviewer subagents only if the creator asked: one fresh, read-only picky expert per round, not a pair or last round's (their count and rounds win). Otherwise review your own frames by the list below and say no independent reviewer looked.
-2. Judge a change of look with `sheet blind renders/before`. A reviewer gets every sheet_blind*.jpg alone and picks the more real one, A or B, for each time label, before seeing the draft or hearing what changed; the change stays only if it wins. Without a reviewer you saw the key: keep only what is clearly better and report it as not judged blind.
-3. Then give it the creator's brief in their words, what they accepted and the draft, not your reasons or fix list, and ask what looks computer-generated, worst first.
+2. Judge a change of look with `sheet blind renders/before`. The next round's reviewer judges first, from every sheet_blind*.jpg alone: A or B, the more real, for each time label. The change stays only if it wins. With no reviewer or no next round, keep only what is clearly better and report it as not judged blind.
+3. Then give it the creator's brief in their words, their reference video and screenshots as files, what they accepted and the draft, not your reasons or fix list, and ask what looks computer-generated, worst first.
 4. Find each finding on the original frame before you fix it; drop what the frame does not show and say why.
 5. Fix the worst first, copying before stills of any look you change. Stop when nothing Critical or Required is left, or after two rounds unless the creator asked for more. Report what is still weak or unchecked.
 
-When a frame looks CG and nobody can say why, have `agy` repaint that still as a live-action photograph from the same camera, list what differs and build it (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
+A frame that looks CG and nobody can say why: have `agy` repaint it as a live-action photograph and build the differences (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
 
 Whoever reviews covers all of this:
 
 | Look at                        | What goes wrong                                                                                                                                                                                                                         | Evidence                                                                                                                                                                                                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lighting & Exposure            | Key/fill contrast, clipped highlights (`AgX` glare), crushed blacks, motivated practicals, IBL/indoor bounce leaks (`inset: 0`), macro contact shadows (`normalBias` down to `0.0002` at `extent <= 2`), intra-shot exposure jumps      | `bun run render stills --check lighting` (`--false-color`), `bun run qc lighting`, `bun run film scopes read FILE --json`                                                                                                                                       |
+| Lighting & Exposure            | Key/fill contrast, clipped highlights (`AgX` glare), crushed blacks, motivated practicals, IBL/indoor bounce leaks (`inset: 0`), macro contact shadows (`normalBias` down to `0.0002` at `extent <= 2`), intra-shot exposure jumps      | `bun run render stills --check lighting` (`--false-color`), `bun run qc lighting renders/draft_video.mp4`, `bun run film scopes read FILE --json`                                                                                                               |
 | Textures & Materials           | Pastifact / GTA 5 realism bar (zero plastic `"trơn tuột"` surfaces), albedo range (`#282828..#d8d8d8`), roughness floors (no ARM `< 0.05` mirror sheen), DirectX normal-Y orientation, tiling seams, alpha cutouts, text/sign sharpness | Normalized `--crop x,y,w,h` via `sheet [--exact-frames]` / `render stills --crop`, `sheet --compare <ref.mp4>`                                                                                                                                                  |
 | Environment, Props & Grounding | Zero empty `"prison"` rooms, foreground/midground/background dressing unless the creator wants it sparse, floating/sinking props or feet, scale mismatches, glass clarity, vehicle occupants/motion, skeletal pops                      | `bun run render stills --check "probe:*,<t>" --json`, `bun run render stills --check clearance`, `bun run real-asset check <glb>`, `bun run render stills --check pops --pops-out <path> [--ignore-bones <csv>] [--ignore-actors <csv>]`, `sheet` contact grids |
 
@@ -153,7 +153,7 @@ bun run render stills --check text:20,45       # the lines between two heard sec
 
 ## Reference motion tools
 
-These inspect outside footage and never change the timeline; authored Three.js already has exact scene coordinates. Install only what you need with `bun run media setup tapir|track|camera`: `bun run media tapir clip.mp4 --point 158,105` follows points (original pixels, repeatable), `bun run media camera motion` writes the move, zoom, turn and whips to motion.json (`bun run reference study` adds them to study.md), `bun run media track --class 1` boxes COCO classes (not Minecraft ones) and `bun run reference solve` matchmoves a shot's camera. `--from`/`--to` are source-file seconds, `--fps 5 --frames 16` by default, and tracks stay unverified model predictions. Native regressions, once track and foley are set up: `bun test ./scripts/test/media-reference.native.mjs`.
+These inspect outside footage only; authored Three.js already has exact coordinates. Install only what you need with `bun run media setup tapir|track|camera`: `bun run media tapir clip.mp4 --point 158,105` follows points (original pixels, repeatable), `bun run media camera motion clip.mp4` writes the move, zoom, turn and whips to motion.json (`bun run reference study` adds them to study.md), `bun run media track clip.mp4 --class 1` boxes COCO classes (not Minecraft ones) and `bun run reference solve` matchmoves a shot's camera. `--from`/`--to` are source-file seconds, `--fps 5 --frames 16` by default, and tracks stay unverified model predictions. Native regressions, once track and foley are set up: `bun test ./scripts/test/media-reference.native.mjs`.
 
 ## Pace measurements
 
