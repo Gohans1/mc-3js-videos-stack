@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { renameWithRetrySync } from "./safe-fs.mjs";
 
@@ -17,7 +17,7 @@ const run = (cmd, args) => {
   return r.stdout;
 };
 
-export const readVideoStream = (file) => {
+const readVideoStream = (file) => {
   const { streams, packets } = JSON.parse(
     run("ffprobe", [
       "-v", "error", "-select_streams", "v:0", "-show_data_hash", "sha256", "-show_entries",
@@ -37,10 +37,42 @@ export const readVideoStream = (file) => {
   };
 };
 
-export const keyframeSpan = ({ keys, frames }, first, last) => ({
-  first: keys.findLast((k) => k <= first),
-  last: (keys.find((k) => k > last) ?? frames) - 1,
-});
+export const widenToDraft = (draft, { first, last }, filmFrames) => {
+  const name = `renders/${basename(draft)}`;
+  if (!existsSync(draft)) throw new Error(`no ${name} to patch: bun run render clip`);
+  const { keys, frames } = readVideoStream(draft);
+  if (frames !== filmFrames) {
+    throw new Error(
+      `${name} has ${frames} frames and the film now has ${filmFrames}, so everything after the change moved: bun run render clip`,
+    );
+  }
+  return {
+    first: keys.findLast((k) => k <= first),
+    last: (keys.find((k) => k > last) ?? frames) - 1,
+  };
+};
+
+export const addPatch = (patches = [], next) => [
+  ...patches
+    .flatMap((p) => [
+      { ...p, to: Math.min(p.to, next.from) },
+      { ...p, from: Math.max(p.from, next.to) },
+    ])
+    .filter((p) => p.from < p.to),
+  next,
+];
+
+export const oldDraftChunks = (chunks, patches, patchIsCurrent, joinedIsCurrent) =>
+  chunks.flatMap(([first, last], i) => {
+    const inside = patches.filter((p) => p.from <= last && p.to > first);
+    const covered = inside.reduce(
+      (n, p) => n + Math.min(p.to, last + 1) - Math.max(p.from, first),
+      0,
+    );
+    const current =
+      inside.every(patchIsCurrent) && (covered === last + 1 - first || joinedIsCurrent(i));
+    return current ? [] : [i];
+  });
 
 export const patchDraft = (draft, span, first) => {
   const whole = readVideoStream(draft);

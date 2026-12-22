@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { keyframeSpan, patchDraft, readVideoStream } from "../src/patch-draft.mjs";
+import { addPatch, oldDraftChunks, patchDraft, widenToDraft } from "../src/patch-draft.mjs";
 
 const run = (cmd, args, encoding = "utf8") => {
   const r = spawnSync(cmd, args, { encoding, timeout: 60_000 });
@@ -13,10 +13,10 @@ const run = (cmd, args, encoding = "utf8") => {
   return r.stdout;
 };
 
-const clip = (file, color, seconds, { size = "128x72", timescale = 15360 } = {}) =>
+const clip = (file, color, seconds, { size = "128x72", timescale = 15360, bframes = 0 } = {}) =>
   run("ffmpeg", [
     "-v", "error", "-y", "-f", "lavfi", "-i", `color=c=${color}:s=${size}:r=30:d=${seconds}`,
-    "-c:v", "libx264", "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "0",
+    "-c:v", "libx264", "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", String(bframes),
     "-pix_fmt", "yuv420p", "-video_track_timescale", String(timescale), file,
   ]);
 
@@ -48,10 +48,10 @@ test("a redrawn stretch replaces exactly its frames and every frame keeps its ti
   const dir = workspace(t);
   const draft = join(dir, "draft_video.mp4");
   const span = join(dir, "span.mp4");
-  clip(draft, "blue", 4);
+  clip(draft, "blue", 4, { timescale: 90000 });
   const before = times(draft);
 
-  const wanted = keyframeSpan(readVideoStream(draft), 40, 50);
+  const wanted = widenToDraft(draft, { first: 40, last: 50 }, 120);
   assert.deepEqual(wanted, { first: 30, last: 59 });
   clip(span, "red", 1, { timescale: 30 });
   patchDraft(draft, span, wanted.first);
@@ -92,4 +92,63 @@ test("a stretch encoded unlike the draft is refused and the draft stays as it wa
 
   assert.throws(() => patchDraft(draft, span, 30), /encoded differently/);
   assert.deepEqual(readFileSync(draft), before);
+});
+
+test("a stretch that does not start and end on keyframes is refused", (t) => {
+  const dir = workspace(t);
+  const draft = join(dir, "draft_video.mp4");
+  const span = join(dir, "span.mp4");
+  clip(draft, "blue", 3);
+  clip(span, "red", 1);
+  const before = readFileSync(draft);
+
+  assert.throws(() => patchDraft(draft, span, 10), /keyframes/);
+  assert.deepEqual(readFileSync(draft), before);
+});
+
+test("a draft with B-frames is refused: its packets cannot be cut by frame number", (t) => {
+  const dir = workspace(t);
+  const draft = join(dir, "draft_video.mp4");
+  const span = join(dir, "span.mp4");
+  clip(draft, "blue", 3, { bframes: 2 });
+  clip(span, "red", 1, { bframes: 2 });
+  const before = readFileSync(draft);
+
+  assert.throws(() => patchDraft(draft, span, 30), /B-frames/);
+  assert.deepEqual(readFileSync(draft), before);
+});
+
+test("a draft of another length than the film is not patched", (t) => {
+  const dir = workspace(t);
+  const draft = join(dir, "draft_video.mp4");
+  clip(draft, "blue", 3);
+
+  assert.throws(
+    () => widenToDraft(draft, { first: 30, last: 40 }, 120),
+    /has 90 frames and the film now has 120/,
+  );
+});
+
+test("the draft remembers each patch until a newer one or a current picture replaces it", () => {
+  const chunks = [
+    [0, 899],
+    [900, 1799],
+  ];
+  const joined = ["a", "a"];
+  let patches;
+  const patch = (from, to, film) => {
+    patches = addPatch(patches, { from, to, stamp: film });
+    return oldDraftChunks(
+      chunks,
+      patches,
+      (p) => p.stamp === film,
+      (i) => joined[i] === film,
+    );
+  };
+
+  assert.deepEqual(patch(0, 210, "b"), [0, 1]);
+  assert.deepEqual(patch(270, 300, "a"), [0]);
+  assert.deepEqual(patch(0, 100, "a"), [0]);
+  assert.deepEqual(patch(90, 240, "a"), []);
+  assert.deepEqual(patch(900, 1800, "b"), [0]);
 });

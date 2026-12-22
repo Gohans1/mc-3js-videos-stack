@@ -88,7 +88,7 @@ import { audioInfo } from "./src/sound.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
-import { keyframeSpan, patchDraft, readVideoStream } from "./src/patch-draft.mjs";
+import { addPatch, oldDraftChunks, patchDraft, widenToDraft } from "./src/patch-draft.mjs";
 import { sharedChangeWarning } from "./src/shared-changes.mjs";
 import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
@@ -1251,17 +1251,9 @@ if (ends) {
   }
 }
 if (opt.patch) {
-  const draft = join(RENDERS, JOINED);
   try {
     if (!ends) throw new Error("the film has no length: give src/edit.json an end");
-    if (!existsSync(draft)) throw new Error(`no renders/${JOINED} to patch: bun run render clip`);
-    const whole = readVideoStream(draft);
-    if (whole.frames !== lastFrame + 1) {
-      throw new Error(
-        `renders/${JOINED} has ${whole.frames} frames and the film now has ${lastFrame + 1}, so everything after the change moved: bun run render clip`,
-      );
-    }
-    const wide = keyframeSpan(whole, spanFrames.first, spanFrames.last);
+    const wide = widenToDraft(join(RENDERS, JOINED), spanFrames, lastFrame + 1);
     spanFrames = spanOf([wide.first / FPS, (wide.last + 1) / FPS], FPS, lastFrame);
   } catch (error) {
     console.error(`ERROR --patch: ${error.message}`);
@@ -2771,9 +2763,22 @@ if (spanWritten && !failed && opt.patch) {
   try {
     patchDraft(draft, stretch, a);
     const filmStamp = stampOf({ ...cfg.clip, span: null });
+    const patches = addPatch(before?.patches, {
+      from: a,
+      to: b + 1,
+      stamp: filmStamp,
+      assetInputs: drawn?.assetInputs,
+    });
     const current = new Map();
-    const old = chunksOf(ends.layers, CHUNK, FPS).flatMap(([first, last], i) =>
-      (first >= a && last <= b) || currentChunk(i, current, undefined, filmStamp) ? [] : [i],
+    const old = oldDraftChunks(
+      chunksOf(ends.layers, CHUNK, FPS),
+      patches,
+      (p) =>
+        p.stamp === filmStamp &&
+        Boolean(p.assetInputs) &&
+        !changedRenderAsset(PROJECT, p.assetInputs, current),
+      (i) =>
+        before?.chunkStamps?.[i] === filmStamp && currentChunk(i, current, undefined, filmStamp),
     );
     writeRenderEvidence(draft, {
       ...before,
@@ -2783,6 +2788,7 @@ if (spanWritten && !failed && opt.patch) {
       assetInputs: { ...before?.assetInputs, ...drawn?.assetInputs },
       liveStudioConfig: pkg["live-studio"] ?? {},
       oldChunks: old,
+      patches,
     });
     rmSync(stretch, { force: true });
     rmSync(reviewFile(stretch), { force: true });
