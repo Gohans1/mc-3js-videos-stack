@@ -9,7 +9,7 @@ import {
   DEFAULT_LIGHTS,
   type LightingRig,
 } from "../src/lights";
-import { followSunShadow } from "../src/shadows";
+import { followSunShadow, holdShotLenses } from "../src/shadows";
 
 const MAP = 4096;
 const SUN = { azimuth: 40, elevation: 35 };
@@ -112,5 +112,30 @@ describe("followSunShadow", () => {
     byHand.key.shadow.camera.right = 40;
     expect(followed(byHand)).toBe(40);
     for (const r of [chosenForRig, rig, byHand]) r.dispose();
+  });
+});
+
+describe("holdShotLenses", () => {
+  test("samples a shot again only when its keys, its shots or an anchored point change", () => {
+    const walker = new THREE.Vector3();
+    const lenses = holdShotLenses(() => walker);
+    const keys = [{ p: [0, 1, 5] as THREE.Vector3Tuple, l: { target: "walker" } }];
+    const entry = { t: 0 };
+    let sampled = 0;
+    const read = (shot: number, track = keys, shots: unknown[] = [entry]) => {
+      lenses(shot, track, shots, () => {
+        sampled++;
+        return [];
+      });
+      return sampled;
+    };
+    expect(read(0)).toBe(1);
+    expect(read(1)).toBe(2);
+    expect(read(0)).toBe(2);
+    walker.x = 1;
+    expect(read(0)).toBe(3);
+    const edited = [...keys];
+    expect(read(0, edited)).toBe(4);
+    expect(read(0, edited, [{ t: 0 }])).toBe(5);
   });
 });

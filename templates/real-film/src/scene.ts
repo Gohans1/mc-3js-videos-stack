@@ -34,6 +34,7 @@ import * as THREE from "three";
 import { EDIT, fromSource } from "./edit";
 import {
   followSunShadow,
+  holdShotLenses,
   installStablePCF,
   type LookdevHandle,
   prewarmShaders,
@@ -431,14 +432,16 @@ export async function buildScene(
       animate(cam, camera, SHOTS_OUT, DURATION, anims);
       return { p: cam.p, l: cam.l, fov: cam.fov, base: cam.base };
     });
-  const lensThrough = (shot: number) => {
-    const from = SHOTS_OUT[shot]?.t ?? 0;
-    const to = (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3;
-    const spread = Array.from({ length: 25 }, (_, i) => from + ((to - from) * i) / 24);
-    const keyed = (EDIT.cam ?? []).map((key: { t: number }) => key.t);
-    const within = keyed.filter((t: number) => t > from && t < to);
-    return sampleCameraPath([...spread, ...within].map((t) => ({ world: t, camera: t })));
-  };
+  const heldLenses = holdShotLenses(resolveCameraAnchor);
+  const lensThrough = (shot: number) =>
+    heldLenses(shot, EDIT.cam, [SHOTS_OUT[shot], SHOTS_OUT[shot + 1], DURATION], () => {
+      const from = SHOTS_OUT[shot]?.t ?? 0;
+      const to = (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3;
+      const spread = Array.from({ length: 25 }, (_, i) => from + ((to - from) * i) / 24);
+      const keyed = EDIT.cam.map((key: { t: number }) => key.t);
+      const within = keyed.filter((t: number) => t > from && t < to);
+      return sampleCameraPath([...spread, ...within].map((t) => ({ world: t, camera: t })));
+    });
   const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);

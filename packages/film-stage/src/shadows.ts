@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CSM, type CSMMode } from "three/addons/csm/CSM.js";
 
+import { type CameraPoint, type ResolveCameraAnchor, resolveCameraPoint } from "./camera-path";
 import {
   type LightingRig,
   reapplyShareSkyLightShaderPatchIfActive,
@@ -176,6 +177,34 @@ export interface LensPose {
 
 const reachFor = (look: number, far: number) =>
   Math.min(far, THREE.MathUtils.clamp(look * REACH_PER_LOOK, MIN_REACH, MAX_REACH));
+
+export function holdShotLenses(anchor: ResolveCameraAnchor) {
+  const held = new Map<number, { inputs: unknown[]; poses: readonly LensPose[] }>();
+  let track: unknown;
+  let anchored: CameraPoint[] = [];
+  return (
+    shot: number,
+    keys: readonly { p: CameraPoint; l: CameraPoint }[],
+    shots: readonly unknown[],
+    sample: () => readonly LensPose[],
+  ): readonly LensPose[] => {
+    if (track !== keys) {
+      track = keys;
+      const points = keys.flatMap((key) => [key.p, key.l]).filter((point) => !Array.isArray(point));
+      anchored = [...new Map(points.map((point) => [JSON.stringify(point), point])).values()];
+    }
+    const inputs = [
+      keys,
+      ...shots,
+      ...anchored.map((point) => resolveCameraPoint(point, anchor).toArray().join()),
+    ];
+    const last = held.get(shot);
+    if (last && inputs.every((input, i) => input === last.inputs[i])) return last.poses;
+    const poses = sample();
+    held.set(shot, { inputs, poses });
+    return poses;
+  };
+}
 
 function widestSlice(camera: THREE.PerspectiveCamera, shot: readonly LensPose[]): number {
   let radius = 0;

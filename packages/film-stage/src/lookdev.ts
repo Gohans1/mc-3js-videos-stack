@@ -751,6 +751,7 @@ export {
   disablePCSS,
   enablePCSS,
   followSunShadow,
+  holdShotLenses,
   installStablePCF,
   isPCSSEnabled,
   isStablePCFInstalled,
