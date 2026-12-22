@@ -225,7 +225,7 @@ export const openTimelineFile = (project, rel, schema) => {
   };
   const commitPrepared = (prepared) => {
     const { result, text } = prepared;
-    protection.protect(result.before, result.edited, result.actor);
+    const replaced = protection.protect(result.before, result.edited, result.actor);
     if (result.retained.length) protection.notify(result.incoming, result.retained);
     writer = result.actor;
     written = version(Buffer.from(text));
@@ -235,7 +235,8 @@ export const openTimelineFile = (project, rel, schema) => {
       pStamp: protection.stamp?.() ?? "",
       got: { version: written, data: result.data },
     };
-    return { version: written, data: result.data, retained: result.retained };
+    const done = { version: written, data: result.data, retained: result.retained };
+    return result.actor === "tool" ? { ...done, replaced } : done;
   };
   const write = (base, data, options) =>
     withFileLockSync(FILE, () => {

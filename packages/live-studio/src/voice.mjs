@@ -18,12 +18,11 @@ import {
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { pictureFollows, writeVoiceMap } from "../../../scripts/built-words.ts";
-import { SoundTimeline } from "./contract.ts";
 import { parseFileJson } from "./file-json.ts";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { isPristineNarrationClips, narrationBricks } from "./narration-bricks.ts";
 import { wavInfo } from "./sound.mjs";
-import { openTimelineFile } from "./timeline_file.mjs";
+import { openSoundEdit } from "./sound-write.ts";
 import {
   planVoicePlacements,
   TAKE_ID,
@@ -582,17 +581,18 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
   const relayNarration = (laid, placements, end) => {
     const rel = conf?.soundTimeline ?? "src/timeline/audio.json";
     try {
-      const sound = openTimelineFile(ROOT, rel, SoundTimeline);
-      const current = sound.read();
-      const audio = current?.data;
-      const own = (clip) => Boolean(audio?.narration) && clip.name === audio.narration;
-      const clips = (audio?.sfx ?? []).filter(own);
-      if (!clips.length || !isPristineNarrationClips(clips, laid, true)) return false;
-      const bricks = narrationBricks(audio, audio.narration, clips, placements, placements, end);
-      const sfx = audio.sfx.filter((clip) => !own(clip));
-      sfx.splice(audio.sfx.findIndex(own), 0, ...bricks);
-      const written = sound.write(current.version, { ...audio, sfx });
-      return !written.conflict && !written.problems;
+      if (!existsSync(join(ROOT, rel))) return false;
+      const written = openSoundEdit(ROOT, rel).write((audio) => {
+        const own = (clip) => Boolean(audio.narration) && clip.name === audio.narration;
+        const clips = (audio.sfx ?? []).filter(own);
+        if (!clips.length || !isPristineNarrationClips(clips, laid, true)) return null;
+        const bricks = narrationBricks(audio, audio.narration, clips, placements, placements, end);
+        const sfx = audio.sfx.filter((clip) => !own(clip));
+        sfx.splice(audio.sfx.findIndex(own), 0, ...bricks);
+        return { ...audio, sfx };
+      });
+      if (written?.direct) console.warn(`[voice] ${written.direct}`);
+      return Boolean(written);
     } catch (err) {
       console.warn(`[voice] narration clips in ${rel} left as they were: ${err.message}`);
       return false;

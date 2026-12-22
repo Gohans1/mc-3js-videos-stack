@@ -10,7 +10,14 @@ import {
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { parseFileJson } from "./file-json.ts";
-import { applyEdits, changes, equalJson, overlapping, pointer } from "./merge-edits.mjs";
+import {
+  applyEdits,
+  changes,
+  equalJson,
+  overlapping,
+  pointer,
+  valueAt,
+} from "./merge-edits.mjs";
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 
 const MAX_ANCESTOR_VERSIONS = 128;
@@ -215,9 +222,15 @@ export const openEditProtection = (
     protect(base, data, actor) {
       const edited = changes(base, data, [], mergeMode);
       const prefix = (a, b) => a.every((v, i) => b[i] === v);
+      const replaced = [];
       state.guards = state.guards.flatMap((g) => {
         const related = edited.filter((e) => overlapping(g.path, e.path));
         if (!related.length) return [g];
+        if (actor === "tool") {
+          const value = valueAt(data, g.path);
+          replaced.push(pointer(g.path));
+          return value === undefined ? [] : [{ ...g, value: structuredClone(value), remove: false }];
+        }
         if (g.ensure) return related.some((e) => prefix(e.path, g.path)) ? [] : [g];
         if (actor !== "person" || related.some((e) => prefix(e.path, g.path))) return [];
         const nested = related.map((e) => ({ ...e, path: e.path.slice(g.path.length) }));
@@ -231,8 +244,9 @@ export const openEditProtection = (
             edited.filter((e) => !state.guards.some((g) => !g.ensure && prefix(g.path, e.path))),
           ),
         );
-      else acknowledge();
+      else if (actor !== "tool") acknowledge();
       save();
+      return replaced;
     },
     reconcile(incoming, validate) {
       const fallback = state.latest?.data ?? incoming;

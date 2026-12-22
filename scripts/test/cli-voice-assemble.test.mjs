@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
+import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
 import { compileTiming } from "../../packages/live-studio/src/timing.mjs";
 import { writeVoiceMap } from "../built-words.ts";
 
@@ -336,6 +337,42 @@ test("assembling names the words no narration clip plays, and keeps a muted clip
     assert.match(muted.stdout, /WARN 3 of 3 words .*muted/);
     assert.doesNotMatch(muted.stdout, /--clips/);
     assert.equal(clips()[0].muted, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("what a person saved in Studio does not come back over the clips --clips writes, and their other edits stay theirs", () => {
+  const dir = makeFilm("saved", {
+    takes: [{ id: "01" }],
+    audio: { narration: "narration", beds: [], sfx: [{ name: "door", at: 3, gain: 0 }] },
+  });
+  try {
+    const take = join(dir, "voice/takes/01.wav");
+    makeAudio(take, 440, 2);
+    writeWords(take, [{ w: "one", s: 0.1, e: 1.5 }], 2);
+    assert.equal(runCli([], dir).status, 0);
+    const audioPath = join(dir, "src/timeline/audio.json");
+    const studio = openTimelineFile(dir, "src/timeline/audio.json", SoundTimeline);
+    const clip = (doc, name) => doc.sfx.find((c) => c.name === name);
+    const save = (length, gain) => {
+      const { version, data } = studio.read();
+      clip(data, "narration").length = length;
+      clip(data, "door").gain = gain;
+      studio.write(version, data);
+    };
+    save(0.3, -6);
+
+    const res = runCli(["--clips"], dir);
+
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /saved in Studio/);
+    assert.ok(clip(studio.read().data, "narration").length >= 1.5);
+    const audio = JSON.parse(readFileSync(audioPath, "utf8"));
+    assert.equal(clip(audio, "door").gain, -6);
+    clip(audio, "door").gain = 0;
+    writeFileSync(audioPath, JSON.stringify(audio));
+    assert.equal(clip(studio.read().data, "door").gain, -6);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -119,7 +119,7 @@ const child = (data, key) => {
   }
   return object(data) && Object.hasOwn(data, key) ? data[key] : undefined;
 };
-const at = (data, path) => path.reduce(child, data);
+export const valueAt = (data, path) => path.reduce(child, data);
 const put = (data, path, change, fallback) => {
   if (!path.length) return change.remove ? undefined : structuredClone(change.value);
   const [key, ...rest] = path;
@@ -207,7 +207,7 @@ export const mergeEdits = (base, person, incoming, mode = false) => {
     .filter(
       (m) =>
         theirs.some((t) => overlapping(m.path, t.path)) &&
-        !equalJson(at(incoming, m.path), m.remove ? undefined : m.value),
+        !equalJson(valueAt(incoming, m.path), m.remove ? undefined : m.value),
     )
     .map((m) => pointer(m.path));
   return { data: applyEdits(incoming, mine, person, mode === true), retained };

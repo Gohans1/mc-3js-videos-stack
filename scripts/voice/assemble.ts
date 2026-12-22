@@ -18,7 +18,7 @@ import {
   isPristineNarrationClips,
   narrationBricks,
 } from "../../packages/live-studio/src/narration-bricks.ts";
-import { compactJson } from "../../packages/live-studio/src/timeline_file.mjs";
+import { openSoundEdit } from "../../packages/live-studio/src/sound-write.ts";
 import {
   assertInsideDir,
   planVoicePlacements,
@@ -253,6 +253,7 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   const audioPath = join(root, audioRel);
   assertInsideFilm(root, audioPath, "Audio timeline path");
   let audio: AudioDoc | null = null;
+  const sound = existsSync(audioPath) ? openSoundEdit(root, audioRel) : null;
   if (existsSync(audioPath)) {
     const rawAudio = jsonFile(audioPath, root);
     if (!isPlainObject(rawAudio)) throw new Error(`${audioRel} must be a JSON object`);
@@ -346,8 +347,9 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   return {
     editPath,
     edit,
-    audioPath,
     audio,
+    audioRel,
+    sound,
     outWav,
     voiceMapPath,
     mouthMapPath,
@@ -374,8 +376,9 @@ export const runAssemble = async (
   const {
     editPath,
     edit,
-    audioPath,
     audio,
+    audioRel,
+    sound,
     outWav,
     voiceMapPath,
     mouthMapPath,
@@ -405,13 +408,10 @@ export const runAssemble = async (
     )
       ? previous
       : placed;
+  const assembled = existsSync(outWav);
+  const untouched = (clips: AudioClip[]) => isPristineNarrationClips(clips, layout, assembled);
   const refreshClips =
-    forceClips ||
-    isPristineNarrationClips(
-      (audio?.sfx ?? []).filter((c) => c.name === audio?.narration),
-      layout,
-      existsSync(outWav),
-    );
+    forceClips || untouched((audio?.sfx ?? []).filter((c) => c.name === audio?.narration));
 
   const lines: [number, number][] = placed.map((p) => [p.spokenStart, p.spokenEnd]);
   if (
@@ -514,67 +514,76 @@ export const runAssemble = async (
 
   let bricksWritten = 0;
   let recut = false;
-  const dropped: AudioClip[] = [];
+  let handMade = false;
+  let dropped: AudioClip[] = [];
   let narrationName = audio?.narration;
-  if (audio) {
+  const lay = (audio: AudioDoc): AudioDoc | null => {
+    narrationName = audio.narration;
     if (!narrationName && forceClips && placed.length) {
       narrationName = "narration";
       audio.narration = narrationName;
     }
-    if (narrationName) {
-      const existing = (audio.sfx ?? []).filter((c) => c.name === narrationName);
-      let repairedTracks = false;
-      if (
-        audio.tracks &&
-        existing.some((c) => c.track && !audio.tracks!.some((t) => t.id === c.track))
-      ) {
-        if (!audio.tracks.some((t) => t.id === "voice"))
-          audio.tracks.unshift({ id: "voice", name: "Voice" });
-        for (const c of existing) {
-          if (c.track && !audio.tracks.some((t) => t.id === c.track)) {
-            c.track = "voice";
-            repairedTracks = true;
-          }
+    if (!narrationName) return null;
+    const existing = (audio.sfx ?? []).filter((c) => c.name === narrationName);
+    const refresh = forceClips || untouched(existing);
+    handMade = !untouched(existing);
+    let repairedTracks = false;
+    if (
+      audio.tracks &&
+      existing.some((c) => c.track && !audio.tracks!.some((t) => t.id === c.track))
+    ) {
+      if (!audio.tracks.some((t) => t.id === "voice"))
+        audio.tracks.unshift({ id: "voice", name: "Voice" });
+      for (const c of existing) {
+        if (c.track && !audio.tracks.some((t) => t.id === c.track)) {
+          c.track = "voice";
+          repairedTracks = true;
         }
       }
-      const rebuild = (placed.length > 0 || existing.length > 0) && refreshClips;
-      const retarget = !rebuild && layout === previous;
-      const unclipped = rebuild
-        ? placed
-        : retarget && existing.length
-          ? placed.filter((p) => !layout.some((old) => old.id === p.id))
-          : [];
-      recut =
-        !refreshClips &&
-        existing.some((c) => {
-          if (!retarget) return true;
-          const old = takeOfClip(c, layout);
-          const next = old && placed.find((p) => p.id === old.id);
-          return next && Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6;
-        });
-      if (rebuild || retarget) {
-        const added = unclipped.length
-          ? narrationBricks(audio, narrationName, existing, unclipped, placed, end)
-          : [];
-        audio.sfx = rebuild
-          ? [...added, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)]
-          : [
-              ...(audio.sfx ?? []).flatMap((c) => {
-                if (c.name !== narrationName) return [c];
-                const remapped = retargetBrick(c, layout, placed);
-                if (!remapped) dropped.push(c);
-                return remapped ? [remapped] : [];
-              }),
-              ...added,
-            ];
-        if (placed.length > 0 && audio.voice === false) audio.voice = true;
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
-        bricksWritten = added.length;
-      } else if (repairedTracks) {
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
-      }
     }
-  }
+    const rebuild = (placed.length > 0 || existing.length > 0) && refresh;
+    const retarget = !rebuild && layout === previous;
+    const unclipped = rebuild
+      ? placed
+      : retarget && existing.length
+        ? placed.filter((p) => !layout.some((old) => old.id === p.id))
+        : [];
+    recut =
+      !refresh &&
+      existing.some((c) => {
+        if (!retarget) return true;
+        const old = takeOfClip(c, layout);
+        const next = old && placed.find((p) => p.id === old.id);
+        return next && Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6;
+      });
+    if (!rebuild && !retarget) return repairedTracks ? audio : null;
+    const added = unclipped.length
+      ? narrationBricks(audio, narrationName, existing, unclipped, placed, end)
+      : [];
+    dropped = [];
+    audio.sfx = rebuild
+      ? [...added, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)]
+      : [
+          ...(audio.sfx ?? []).flatMap((c) => {
+            if (c.name !== narrationName) return [c];
+            const remapped = retargetBrick(c, layout, placed);
+            if (!remapped) dropped.push(c);
+            return remapped ? [remapped] : [];
+          }),
+          ...added,
+        ];
+    if (placed.length > 0 && audio.voice === false) audio.voice = true;
+    bricksWritten = added.length;
+    return audio;
+  };
+  const written = sound?.write(lay);
+  const notes = [
+    ...(sound || !placed.length ? [] : [`no ${audioRel}: no narration clips were laid`]),
+    ...(handMade && written?.replaced.some((path) => path.startsWith("/sfx"))
+      ? ["narration clips had edits saved in Studio: --clips replaced them"]
+      : []),
+    ...(written?.direct ? [written.direct] : []),
+  ];
 
   const unheard = unheardWarnings(
     root,
@@ -583,6 +592,7 @@ export const runAssemble = async (
   );
 
   return {
+    notes,
     unheard,
     outWav,
     lines,
@@ -656,6 +666,7 @@ if (isMain) {
     console.log(
       `takes said on screen without mouth shapes (${res.unshaped.join(", ")}): bun run voice:lips`,
     );
+  for (const note of res.notes) console.log(`note: ${note}`);
   for (const line of res.unheard.lines) console.log(line);
   if (res.dropped.length)
     console.log(

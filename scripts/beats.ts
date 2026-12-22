@@ -7,6 +7,7 @@ import {
   textPresetOf,
 } from "../packages/film-stage/src/titles-catalog.ts";
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
+import { openSoundEdit } from "../packages/live-studio/src/sound-write.ts";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { fitTiming, parsePins } from "./beats-fit.ts";
 import {
@@ -575,8 +576,9 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
     black.sort(byTime);
     writeRows(lane("fx.json"), fx);
   }
-  const audio = read("audio.json");
-  if (audio) {
+  const audioFile = "src/timeline/audio.json";
+  const sound = existsSync(join(film, audioFile)) ? openSoundEdit(film, audioFile) : undefined;
+  const written = sound?.write((audio: any) => {
     for (const row of audio.sfx ?? []) {
       const movedSfx = follow(row, "at", "cue", "dt", "beat", times, "audio.json sfx", log, fromDt);
       const movedKeys = retimeGainKeys(row, "at", "audio.json sfx");
@@ -600,8 +602,8 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
         log.inverted.push(`audio.json bed ${rowLabel(row)} (${row.from} >= ${row.to} s)`);
       if (from || to || movedKeys) count("audio.json");
     }
-    writeRows(lane("audio.json"), audio);
-  }
+    return audio;
+  });
   const adjust = read("adjust.json");
   if (adjust) {
     for (const row of adjust.items ?? []) {
@@ -640,7 +642,7 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
       writeAtomicSync(editFile, `${JSON.stringify(edit, null, 1)}\n`);
     }
   }
-  return { moved, ...log };
+  return { moved, ...log, direct: written?.direct };
 }
 
 const builtTo = (film: string, heard: TimedWord[]): { words: TimedWord[]; from: string } => {
@@ -782,7 +784,7 @@ export function beats(argv: string[], film: string): string {
         .map(([k, v]) => `${v.toFixed(2).padStart(7)}  ${k}`),
       `source: ${sheet.source}`,
     ].join("\n");
-  const { moved, dragged, early, inverted, wideCaptions } = retime(
+  const { moved, dragged, early, inverted, wideCaptions, direct } = retime(
     film,
     sheet.times,
     sheet.words,
@@ -821,6 +823,7 @@ export function beats(argv: string[], film: string): string {
           `less time between cues than before, look at what plays there: ${tight.slice(0, 8).join("; ")}${tight.length > 8 ? `; and ${tight.length - 8} more` : ""}`,
         ]
       : []),
+    ...(direct ? [direct] : []),
     "next: bun run check, then render the changed span",
   ].join("\n");
 }

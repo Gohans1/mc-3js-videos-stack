@@ -11,6 +11,7 @@ import {
   timingPlan,
 } from "../packages/live-studio/src/linkage.mjs";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
+import { openSoundEdit } from "../packages/live-studio/src/sound-write.ts";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { unheardWarnings } from "./voice/heard.ts";
@@ -130,7 +131,10 @@ export function fitTiming(
   next.layerKinds = { ...next.layerKinds, voice: ownClock, audio: ownClock };
 
   const soundFile = conf.soundTimeline ?? "src/timeline/audio.json";
-  const sound = existsSync(join(film, soundFile)) ? (json(soundFile) as Sound) : undefined;
+  const soundEdit = existsSync(join(film, soundFile))
+    ? openSoundEdit(film, soundFile)
+    : undefined;
+  const sound = soundEdit && (json(soundFile) as Sound);
   const was = compileTiming(timing, source);
   const held = compileLayerTiming(timing, source, "audio");
   const move = (t: number, edge: "before" | "after" = "after") =>
@@ -153,8 +157,10 @@ export function fitTiming(
   });
   const moved = beds.filter((bed, i) => JSON.stringify(bed) !== JSON.stringify(sound!.beds![i]));
 
+  const written = moved.length
+    ? soundEdit!.write((doc: Sound) => ({ ...doc, beds }))
+    : undefined;
   writeAtomicSync(join(film, file), `${compactJson(next)}\n`);
-  if (moved.length) writeAtomicSync(join(film, soundFile), `${compactJson({ ...sound, beds })}\n`);
 
   const missed = anchors
     .slice(1)
@@ -198,6 +204,7 @@ export function fitTiming(
     beds.length
       ? `beds: not stretched; from/to of ${moved.length} of ${beds.length} moved with the picture (${soundFile})`
       : "beds: none",
+    ...(written?.direct ? [written.direct] : []),
     "sfx, captions, overlays, grades: follow the picture, each row stays on its picture moment (a sound there is stretched with it)",
     ...(late.length ? [`still running past the picture's end, shorten those rows: ${late.join(", ")}`] : []),
     ...(kept.length ? [`picture edits kept (scene seconds): ${kept.join(", ")}`] : []),
