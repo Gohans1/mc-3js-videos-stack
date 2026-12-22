@@ -6,8 +6,9 @@ const SIZE = 100;
 type Rgb = [number, number, number];
 type At = [number, number];
 type Box = [number, number, number, number];
-type Patch = [Box, "LeftHand" | "LeftForeArm" | "Spine" | "LeftUpLeg"];
-const BONES: Patch[1][] = ["LeftHand", "LeftForeArm", "Spine", "LeftUpLeg"];
+type Bone = "LeftHand" | "LeftForeArm" | "Spine" | "LeftUpLeg" | "LeftFoot" | "LeftHandIndex1";
+type Patch = [Box, Bone, Bone?];
+const BONES: Bone[] = ["LeftHand", "LeftForeArm", "Spine", "LeftUpLeg", "LeftFoot", "LeftHandIndex1"];
 const SLEEVE: Patch = [[0, 0.34, 0.36, 0.66], "LeftForeArm"];
 const FOREARM: Patch = [[0, 0.55, 0.3, 0.85], "LeftForeArm"];
 const LEG: At = [0.1, 0.8];
@@ -39,11 +40,14 @@ function dress(
   parts: Patch[] = [],
 ) {
   const bones = BONES.map((name) => Object.assign(new THREE.Bone(), { name: `mixamorig${name}` }));
-  const uv = [...handAt, ...handAt, ...handAt];
-  const joints = new Uint16Array(12 + parts.length * 24);
-  for (const [n, [[u0, v0, u1, v1], bone]] of parts.entries()) {
+  const [hu, hv] = handAt;
+  const handBox: Box = [hu - 0.02, hv - 0.02, hu + 0.02, hv + 0.02];
+  const uv: number[] = [];
+  const weighted: Patch[] = [[handBox, "LeftHandIndex1"], ...parts];
+  const joints = new Uint16Array(weighted.length * 24);
+  for (const [n, [[u0, v0, u1, v1], bone, far = bone]] of weighted.entries()) {
     uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
-    for (let i = 0; i < 6; i++) joints[12 + n * 24 + i * 4] = BONES.indexOf(bone);
+    for (let i = 0; i < 6; i++) joints[n * 24 + i * 4] = BONES.indexOf(uv[n * 12 + i * 2 + 1] === v0 ? bone : far);
   }
   const corners = uv.length / 2;
   const weights = Float32Array.from({ length: corners * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0));
@@ -59,7 +63,8 @@ function dress(
 
   const offset = ([u, v]: At) => (Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)) * 4;
   const pixels = new Uint8ClampedArray(SIZE * SIZE * 4);
-  for (const [at, rgb] of [[handAt, hand] as [At, Rgb], [SHIRT, GREY] as [At, Rgb], ...paint])
+  const onHand = block([handBox[0], handBox[1], handBox[2] + 0.01, handBox[3] + 0.01], hand);
+  for (const [at, rgb] of [...onHand, [SHIRT, GREY] as [At, Rgb], ...paint])
     pixels.set(rgb, offset(at));
   const photographed = pixels.slice();
   dyeTop(new THREE.Group().add(mesh), {
@@ -80,6 +85,7 @@ function dress(
     const i = offset(at);
     if (pixels[i] === photographed[i] && pixels[i + 1] === photographed[i + 1])
       return "as photographed";
+    if (pixels[i + 2]! > pixels[i]! && pixels[i + 2]! > pixels[i + 1]!) return "shoes colour";
     return pixels[i]! > pixels[i + 1]! ? "top colour" : "bottom colour";
   };
 }
@@ -187,6 +193,90 @@ describe("dyeTop", () => {
       [[0.15, 0.35, 0.3, 0.45], "LeftForeArm"],
     ]);
     expect(at([0.12, 0.4])).toBe("top colour");
+  });
+
+  test("shoes are what is weighted to the feet, on either layout", () => {
+    for (const [body, hand, shoe] of [
+      ["m006_body", [0.05, 0.9], [0.36, 0.88, 0.44, 0.98]],
+      ["f006_body", [0.05, 0.1], [0.22, 0.29, 0.3, 0.37]],
+    ] as [string, At, Box][]) {
+      const on: At = [shoe[0] + 0.04, shoe[1] + 0.04];
+      const parts: Patch[] = [[shoe, "LeftFoot"]];
+      expect(dress(body, hand, block(shoe, GREY), {}, HAND, parts)(on)).toBe("as photographed");
+      expect(dress(body, hand, block(shoe, GREY), { shoes: [20, 20, 200] }, HAND, parts)(on)).toBe("shoes colour");
+    }
+  });
+
+  test("a man's bare feet are not shoes", () => {
+    const foot: Box = [0.36, 0.88, 0.44, 0.98];
+    const at = dress("m051_body", [0.05, 0.9], block(foot, SKIN), { shoes: [20, 20, 200] }, HAND, [[foot, "LeftFoot"]]);
+    expect(at([0.4, 0.92])).toBe("as photographed");
+  });
+
+  test("a trouser hem weighted to the foot is still the trousers", () => {
+    const at = dress("m002_body", [0.05, 0.9], block([0, 0.1, 0.3, 0.4], GREY), { shoes: [20, 20, 200] }, HAND, [
+      [[0, 0.1, 0.3, 0.25], "LeftUpLeg"],
+      [[0, 0.25, 0.3, 0.35], "LeftUpLeg"],
+      [[0, 0.35, 0.3, 0.4], "LeftFoot"],
+    ]);
+    expect(at([0.1, 0.37])).toBe("bottom colour");
+  });
+
+  test("a sleeve beside the shoes or reaching down to the hand is dyed whole", () => {
+    const sleeve: Box = [0, 0.6, 0.32, 0.88];
+    const at = dress("m005_body", [0.05, 0.94], block(sleeve, GREY), {}, HAND, [[sleeve, "LeftForeArm"]]);
+    expect(at([0.25, 0.75])).toBe("top colour");
+    expect(at([0.1, 0.85])).toBe("top colour");
+  });
+
+  test("a cuff weighted to the hand is sleeve, the hand that shares its atlas piece is not", () => {
+    const sleeve: Box = [0, 0.6, 0.32, 0.8];
+    const cuff: Box = [0, 0.8, 0.32, 0.84];
+    const palm: Box = [0, 0.84, 0.32, 0.86];
+    const fingers: Box = [0, 0.86, 0.32, 0.88];
+    const tips: Box = [0, 0.88, 0.32, 0.9];
+    const loose: Box = [0.62, 0.6, 0.9, 0.66];
+    const painted = [sleeve, cuff, palm, fingers, tips, loose].flatMap((box) => block(box, GREY));
+    const at = dress("m003_body", [0.05, 0.94], painted, {}, HAND, [
+      [sleeve, "LeftForeArm"],
+      [cuff, "LeftForeArm", "LeftHand"],
+      [palm, "LeftHand"],
+      [fingers, "LeftHandIndex1"],
+      [tips, "LeftHandIndex1"],
+      [loose, "LeftHand"],
+    ]);
+    expect(at([0.1, 0.7])).toBe("top colour");
+    expect(at([0.05, 0.83])).toBe("top colour");
+    expect(at([0.7, 0.63])).toBe("top colour");
+    expect(at([0.1, 0.85])).toBe("as photographed");
+    expect(at([0.1, 0.87])).toBe("as photographed");
+  });
+
+  test("a glove that is nearly all of its atlas piece keeps its gauntlet", () => {
+    const gauntlet: Box = [0.4, 0.8, 0.5, 0.84];
+    const fingers = Array.from({ length: 7 }, (_, i): Box => [0.4, 0.84 + i / SIZE, 0.5, 0.85 + i / SIZE]);
+    const painted = [gauntlet, ...fingers].flatMap((box) => block(box, GREY));
+    const at = dress("m004_body", [0.05, 0.94], painted, {}, HAND, [
+      [gauntlet, "LeftForeArm"],
+      ...fingers.map((box): Patch => [box, "LeftHandIndex1"]),
+    ]);
+    expect(at([0.45, 0.82])).toBe("as photographed");
+  });
+
+  test("a torso piece off the middle, a coat's side or tail, goes with the top", () => {
+    const at = dress("f014_body", [0.05, 0.1], block([0.02, 0.55, 0.3, 0.6], GREY), {}, HAND, [
+      [[0.02, 0.5, 0.3, 0.62], "Spine"],
+    ]);
+    expect(at([0.1, 0.57])).toBe("top colour");
+  });
+
+  test("a bare-chested man keeps his skin, and that is said", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const chest: Box = [0.36, 0.2, 0.64, 0.7];
+    const at = dress("m051_body", [0.05, 0.9], block(chest, SKIN), {}, HAND, [[chest, "Spine"]]);
+    expect(at([0.5, 0.5])).toBe("as photographed");
+    expect(warn.mock.calls.map(String)).toEqual([expect.stringContaining("m051_body's chest")]);
+    warn.mockRestore();
   });
 
   test("black gloves are not skin, so a dark sleeve in their colour is dyed, and that is said", () => {

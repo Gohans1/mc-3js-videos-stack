@@ -1319,6 +1319,9 @@ function isAtlasSkinTexel(r: number, g: number, b: number, darkest = 95): boolea
 interface BodyTriangle {
   corners: THREE.Vector2[];
   arm: boolean;
+  handCorners: number;
+  finger: boolean;
+  foot: boolean;
   legCorners: number;
 }
 
@@ -1344,6 +1347,9 @@ function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
       return at;
     });
     const armed = leads.map((bone) => /Arm|Hand|Finger|ForeTwist/i.test(bone));
+    const handed = leads.map((bone) => /Hand|Finger/i.test(bone));
+    const fingered = leads.map((bone) => /Finger(?!0$)|Hand(Thumb(?!1$)|Index|Middle|Ring|Pinky)/i.test(bone));
+    const footed = leads.map((bone) => /Foot|Toe/i.test(bone));
     const legged = leads.map((bone) => !/Arm/i.test(bone) && /Leg|Thigh|Calf|Foot|Toe/i.test(bone));
     const index = mesh.geometry.index;
     for (let i = 0, n = index?.count ?? uv.count; i + 2 < n; i += 3) {
@@ -1351,6 +1357,9 @@ function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
       triangles.push({
         corners: own.map((v) => corners[v]!),
         arm: own.filter((v) => armed[v]).length > 1,
+        handCorners: own.filter((v) => handed[v]).length,
+        finger: own.filter((v) => fingered[v]).length > 1,
+        foot: own.filter((v) => footed[v]).length > 1,
         legCorners: own.filter((v) => legged[v]).length,
       });
     }
@@ -1361,6 +1370,9 @@ function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
 const UPPER = 1;
 const ARM = 2;
 const LEG = 3;
+const HAND = 4;
+const FOOT = 5;
+const ARM_WITH_HAND = 6;
 
 function islandParts(triangles: BodyTriangle[]): number[] {
   const parent = new Map<string, string>();
@@ -1375,28 +1387,41 @@ function islandParts(triangles: BodyTriangle[]): number[] {
   for (const [first, ...rest] of keys) {
     for (const key of rest) parent.set(rootOf(key), rootOf(first!));
   }
-  const islands = new Map<string, { size: number; arm: number; leg: number; middle: boolean }>();
-  triangles.forEach(({ corners, arm, legCorners }, i) => {
+  const islands = new Map<
+    string,
+    { size: number; arm: number; hand: number; fingers: boolean; leg: number; foot: number; inner: boolean }
+  >();
+  triangles.forEach(({ corners, arm, handCorners, finger, foot, legCorners }, i) => {
     const root = rootOf(keys[i]![0]!);
-    const island = islands.get(root) ?? { size: 0, arm: 0, leg: 0, middle: false };
+    const island = islands.get(root) ??
+      { size: 0, arm: 0, hand: 0, fingers: false, leg: 0, foot: 0, inner: false };
     islands.set(root, island);
     island.size++;
     island.arm += arm ? 1 : 0;
+    island.hand += handCorners > 1 ? 1 : 0;
+    island.fingers ||= finger;
     island.leg += legCorners / 3;
-    island.middle ||= corners.some((uv) => Math.abs((((uv.x % 1) + 1) % 1) - 0.5) < 0.1);
+    island.foot += foot ? 1 : 0;
+    island.inner ||= corners.some((uv) => Math.abs((((uv.x % 1) + 1) % 1) - 0.5) < 0.2);
   });
   return keys.map(([key]) => {
-    const { size, arm, leg, middle } = islands.get(rootOf(key!))!;
+    const { size, arm, hand, fingers, leg, foot, inner } = islands.get(rootOf(key!))!;
+    if (foot > size / 2) return FOOT;
+    if (fingers && hand > size / 2) return hand > size * 0.85 ? HAND : ARM_WITH_HAND;
     if (arm > size / 2) return ARM;
-    return middle && leg <= size / 2 ? UPPER : LEG;
+    return inner && leg <= size / 2 ? UPPER : LEG;
   });
 }
 
 function partTexels(triangles: BodyTriangle[], width: number, height: number, onTop: boolean): Uint8Array {
   const part = new Uint8Array(width * height);
   const island = islandParts(triangles);
-  for (const [n, { corners, arm }] of triangles.entries()) {
-    const own = arm ? ARM : onTop && island[n] === ARM ? UPPER : island[n]!;
+  for (const [n, { corners, arm, handCorners, finger }] of triangles.entries()) {
+    const gripping = island[n] === ARM_WITH_HAND;
+    const kind = gripping ? ARM : island[n]!;
+    const whole = onTop && kind === ARM ? UPPER : kind;
+    const held = whole === HAND || finger || (gripping && handCorners === 3);
+    const own = whole === FOOT ? FOOT : held ? HAND : arm ? ARM : whole;
     const tile = corners[0]!.clone().add(corners[1]!).add(corners[2]!).divideScalar(3).floor();
     const [a, b, c] = corners.map((uv) => ({ x: (uv.x - tile.x) * width, y: (uv.y - tile.y) * height }));
     const area = (b!.x - a!.x) * (c!.y - a!.y) - (b!.y - a!.y) * (c!.x - a!.x);
@@ -1443,6 +1468,18 @@ function warnDyeOnce(message: string): void {
   console.warn(message);
 }
 
+function keepOnlyBare(mask: Uint8Array, pixels: Uint8ClampedArray, part: Uint8Array, whose: number): void {
+  let size = 0;
+  let skin = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (part[i] !== whose || Math.max(pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!) <= 20) continue;
+    size++;
+    skin += mask[i]!;
+  }
+  const bare = skin > size * 0.9;
+  for (let i = 0; i < mask.length; i++) if (part[i] === whose) mask[i] = bare ? 1 : 0;
+}
+
 function handSkinMask(
   pixels: Uint8ClampedArray,
   width: number,
@@ -1457,16 +1494,17 @@ function handSkinMask(
     samples.map((i) => pixels[i + channel]!).sort((a, b) => a - b)[samples.length >> 1]!;
   const hand = skinTone(median(0), median(1), median(2));
   if (!hand || hand.hue < 0 || hand.saturation < 0.2) return null;
+  const limb = (i: number) => part[i] === ARM || part[i] === HAND;
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < mask.length; i++) {
-    if (!onTop && part[i] !== ARM) continue;
+    if (!onTop && !limb(i) && part[i] !== UPPER && part[i] !== FOOT) continue;
     const tone = skinTone(pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!);
     if (!tone) continue;
     const turn = tone.hue - hand.hue;
     const depth = tone.saturation / hand.saturation;
     const shade = tone.light / hand.light;
     const x = i % width;
-    const leg = part[i] !== ARM && i >= width * height * 0.53 && (x < width * 0.32 || x > width * 0.68);
+    const leg = !limb(i) && i >= width * height * 0.53 && (x < width * 0.32 || x > width * 0.68);
     if (turn > (leg ? -16 : -9) && turn < 8 && depth > (onTop ? 0.9 : 0.8) && depth < 1.6 && shade > (leg ? 0.35 : 0.55) && shade < 1.22) {
       mask[i] = 1;
     }
@@ -1479,7 +1517,7 @@ function handSkinMask(
     let skinEnd = -1;
     for (let k = 0; k <= length; k++) {
       const i = k < length ? texel(line, k) : -1;
-      if (i >= 0 && part[i] === ARM && mask[i]) {
+      if (i >= 0 && limb(i) && mask[i]) {
         run++;
         continue;
       }
@@ -1490,9 +1528,10 @@ function handSkinMask(
         skinEnd = k;
       }
       run = 0;
-      if (i < 0 || part[i] !== ARM) skinEnd = -1;
+      if (i < 0 || !limb(i)) skinEnd = -1;
     }
   }
+  if (!onTop) for (const whole of [UPPER, FOOT]) keepOnlyBare(mask, pixels, part, whole);
   return mask;
 }
 
@@ -1508,26 +1547,17 @@ type DyeTopAtlas = (
 ) => DyeTopZone;
 
 const handsBelowZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves, skin, part) => {
+  if (part === FOOT) return skin ? "skip" : "shoes";
   const edge = u < 0.3 || u > 0.7;
   if ((part === LEG || part === 0) && v < 0.44 && edge) return "bottom";
-  const hand = v > 0.83 && (u < 0.24 || u > 0.76);
   const bareArm = shortSleeves && edge && v > 0.555 && isAtlasSkinTexel(r, g, b);
-  if (hand || bareArm || (part === ARM && skin)) return "skip";
-  const shoe =
-    (v > 0.7 &&
-      u > 0.2 &&
-      u < 0.8 &&
-      (u < 0.325 || u > 0.675) &&
-      (shortSleeves || r > g * 1.1)) ||
-    (v > 0.905 && u > 0.2 && u < 0.8 && r > g * 1.25);
-  return shoe ? "shoes" : "top";
+  return part === HAND || skin || bareArm ? "skip" : "top";
 };
 
 const handsOnTopZone: DyeTopAtlas = (u, v, _r, _g, _b, _shortSleeves, skin, part) => {
-  const edge = u < 0.32 || u > 0.68;
-  if ((part === LEG || part === 0) && v >= 0.53 && edge) return skin ? "skip" : "bottom";
-  if (skin || (v < 0.25 && (u < 0.17 || u > 0.83))) return "skip";
-  return v < 0.27 && edge ? "shoes" : "top";
+  if (part === FOOT) return skin ? "skip" : "shoes";
+  if ((part === LEG || part === 0) && v >= 0.53 && (u < 0.32 || u > 0.68)) return skin ? "skip" : "bottom";
+  return part === HAND || skin ? "skip" : "top";
 };
 
 export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
@@ -1557,7 +1587,8 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
       const zone =
         opts.zone?.(u, v, r, g, b) ??
         atlasZone(u, v, r, g, b, shortSleeves, skin?.[i] === 1, part?.[i] ?? 0);
-      if (onTop && u >= 0.33 && u < 0.67 && v >= 0.25 && v < 0.53 && Math.max(r, g, b) > 20) {
+      const chest = onTop ? u >= 0.33 && u < 0.67 && v >= 0.25 && v < 0.53 : part?.[i] === UPPER;
+      if (chest && Math.max(r, g, b) > 20) {
         if (zone === "top") chestDyed++;
         else if (skin?.[i]) chestBare++;
       }
