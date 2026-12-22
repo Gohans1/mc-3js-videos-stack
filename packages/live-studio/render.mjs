@@ -69,6 +69,7 @@ import {
   evaluateWatchdogTick,
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
+import { watchOwner } from "./src/owner-watch.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
 import {
@@ -257,6 +258,8 @@ Nothing is written outside the film. Options come after the target:
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
   --no-gpu-lock              bypass the cross-process GPU render mutex (also LIVE_NO_GPU_LOCK=1)
+                             A render stops itself once the shell or task that started it is stopped; one meant to
+                             outlive it takes LIVE_RENDER_OUTLIVE=1.
 Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
@@ -433,6 +436,7 @@ envTypos([
   "LIVE_NO_GPU_LOCK",
   "LIVE_GPU_MIN_FREE_VRAM_MB",
   "LIVE_GPU_LOCK_TIMEOUT_MS",
+  "LIVE_RENDER_OUTLIVE",
   "LIVE_CHROME_SWIFTSHADER",
   "LIVE_CHROME_CACHE_DIR",
 ]);
@@ -2509,6 +2513,12 @@ const onSignal = (sig) => {
 process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
+watchOwner(() => {
+  console.error(
+    "ERROR the command that started this render is gone (its task or shell was stopped): leaving the GPU; finished chunks and stills are kept (LIVE_RENDER_OUTLIVE=1 for a render meant to outlive its shell)",
+  );
+  onSignal("SIGTERM");
+});
 vramSampler.trigger(true);
 let clearedOutputsAfterLock = false;
 const clearOutputsAfterLock = () => {
