@@ -495,10 +495,14 @@ if (Array.isArray(camRead)) {
       ];
     }),
   );
+  let prevRead = null;
   camRead.forEach((key, i) => {
     if (!key || typeof key !== "object") return;
-    const prev = i > 0 ? camRead[i - 1] : null;
+    const skipped = i > 0 && !key.cut && key.muted,
+      prev = prevRead;
+    if (!skipped) prevRead = key;
     if (
+      !skipped &&
       prev &&
       typeof prev === "object" &&
       Number.isFinite(key.t) &&
