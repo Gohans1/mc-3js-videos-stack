@@ -15,13 +15,7 @@ const rawConsole = {
   warn: console.warn.bind(console),
   error: console.error.bind(console),
 };
-const consoleForward = { log: true, warn: true, error: true };
 let forwardingConsole = false;
-export const setConsoleForwardMode = (opts = {}) => {
-  if (typeof opts.log === "boolean") consoleForward.log = opts.log;
-  if (typeof opts.warn === "boolean") consoleForward.warn = opts.warn;
-  if (typeof opts.error === "boolean") consoleForward.error = opts.error;
-};
 const formatConsoleArg = (arg) => {
   if (typeof arg === "string") return arg;
   if (arg instanceof Error) return arg.stack || `${arg.name}: ${arg.message}`;
@@ -34,6 +28,15 @@ const formatConsoleArg = (arg) => {
 const logTo = (url, m) =>
   (said = said.then(() => post(url, String(m))).catch((error) => rawConsole.error(m, error)));
 export const log = (m) => logTo("/log", m);
+const LOG_LINES = 200;
+const logged = new Set();
+const unsaid = (text) => {
+  if (logged.has(text) || logged.size > LOG_LINES) return "";
+  logged.add(text);
+  return logged.size > LOG_LINES
+    ? `more than ${LOG_LINES} different console.log lines: the rest are dropped`
+    : text;
+};
 export const checkLog = (m) => logTo("/check-log", m);
 if (typeof window !== "undefined") {
   window.onerror = (m, s, l, c, e) => {
@@ -47,10 +50,11 @@ if (typeof window !== "undefined") {
     const prefix = level === "log" ? "[console.log]" : `WARN [console.${level}]`;
     console[level] = (...args) => {
       orig(...args);
-      if (forwardingConsole || !consoleForward[level]) return;
+      if (forwardingConsole) return;
       forwardingConsole = true;
       try {
-        const text = args.map(formatConsoleArg).join(" ");
+        const line = args.map(formatConsoleArg).join(" ");
+        const text = level === "log" ? unsaid(line) : line;
         if (text) void log(`${prefix} ${text}`);
       } finally {
         forwardingConsole = false;

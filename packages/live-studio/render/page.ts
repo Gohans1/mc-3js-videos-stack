@@ -32,7 +32,6 @@ import {
   done,
   log,
   post,
-  setConsoleForwardMode,
   still,
 } from "./lab";
 import { findTarget, pairOf } from "./target";
@@ -52,7 +51,6 @@ const CONTEXT_LOST =
 const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
-  setConsoleForwardMode({ log: false, warn: true, error: true });
   const cfg = await config();
   const FPS = cfg.fps ?? 30;
   const past = (cfg.stills ?? []).filter((s) => s.frame / FPS > DURATION);
