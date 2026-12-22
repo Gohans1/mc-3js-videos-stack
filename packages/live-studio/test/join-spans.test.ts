@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { writeRenderEvidence } from "../src/video.mjs";
+
 const RENDER_SCRIPT = join(import.meta.dir, "..", "render.mjs");
 const dirs: string[] = [];
 
@@ -11,7 +13,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function film(spans: Record<string, "before" | "after">) {
+function film(spans: Record<string, "before" | "after">, sizes: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "join-spans-"));
   dirs.push(dir);
   const edited = Date.now() / 1000 - 500;
@@ -29,7 +31,7 @@ function film(spans: Record<string, "before" | "after">) {
     const [from, to] = name.slice("span_".length, -".mp4".length).split("-").map(Number);
     const made = spawnSync(
       "ffmpeg",
-      ["-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=30", "-t", String(to - from), file],
+      ["-v", "error", "-f", "lavfi", "-i", `color=s=${sizes[name] ?? "64x64"}:r=30`, "-t", String(to - from), file],
       { encoding: "utf8", timeout: 30_000 },
     );
     expect(made.status).toBe(0);
@@ -72,6 +74,32 @@ describe("render --join-spans", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("span_2-4.mp4");
     expect(res.stderr).toContain("2-4 s");
+    expect(res.joined).toBe(false);
+  }, 90_000);
+
+  test("refuses a gap between two spans", () => {
+    const res = join_(film({ "span_0-1.mp4": "after", "span_2-4.mp4": "after" }));
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("1-2 s");
+    expect(res.joined).toBe(false);
+  }, 90_000);
+
+  test("refuses spans of different sizes", () => {
+    const res = join_(
+      film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" }, { "span_2-4.mp4": "128x72" }),
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("span_0-2.mp4");
+    expect(res.stderr).toContain("128x72");
+    expect(res.joined).toBe(false);
+  }, 90_000);
+
+  test("refuses a span drawn with flags the others were not", () => {
+    const dir = film({ "span_0-2.mp4": "after", "span_2-4.mp4": "after" });
+    writeRenderEvidence(join(dir, "renders", "span_2-4.mp4"), { drawnWith: "--hide sign" });
+    const res = join_(dir);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("--hide sign");
     expect(res.joined).toBe(false);
   }, 90_000);
 });

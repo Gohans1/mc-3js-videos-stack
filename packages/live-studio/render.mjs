@@ -90,7 +90,12 @@ import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
-import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
+import {
+  joinedCuts,
+  probeVideo,
+  readRenderEvidence,
+  writeRenderEvidence,
+} from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
@@ -148,7 +153,8 @@ Nothing is written outside the film. Options come after the target:
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
   --join-spans               clip/final: join span_*.mp4 files in order into draft_video.mp4 / final_video.mp4. Spans drawn
-                             before the film's last change are left out; the rest must cover the film exactly once
+                             before the film's last change are left out; the rest must cover the film exactly once, at one
+                             size and frame rate, with the same --hide, --isolate, --list, --inspect, --entry and --lab
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -883,9 +889,26 @@ if (opt.joinSpans) {
   const filmFrames = heard ? frameCountOf(heard.layers, FPS) : reached;
   if (reached < filmFrames)
     faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${+(filmFrames / FPS).toFixed(2)} s`);
+  const looks = new Map();
+  for (const s of spanFiles) {
+    const video = probeVideo(s.path);
+    const look = video
+      ? [
+          `${video.width}x${video.height} ${Math.round(video.fps)} fps`,
+          readRenderEvidence(s.path)?.drawnWith,
+        ]
+          .filter(Boolean)
+          .join(" drawn with ")
+      : "unreadable";
+    looks.set(look, [...(looks.get(look) ?? []), s.name]);
+  }
+  if (looks.size > 1 || looks.has("unreadable"))
+    faults.push(
+      `spans that do not match: ${[...looks].map(([look, names]) => `${names.join(", ")} (${look})`).join("; ")}`,
+    );
   if (faults.length) {
     console.error(
-      `ERROR join-spans: the current spans must cover the film once (nothing was joined)\n${[...faults, ...old].map((line) => `  ${line}`).join("\n")}\nrender the missing stretches with --span, delete a span you do not want in the cut`,
+      `ERROR join-spans: the current spans must cover the film once and match (nothing was joined)\n${[...faults, ...old].map((line) => `  ${line}`).join("\n")}\nrender the missing or odd stretches with --span, delete a span you do not want in the cut`,
     );
     process.exit(1);
   }
@@ -1870,6 +1893,16 @@ const commitSpanDone = () => {
     start: spanFrames.first / FPS,
     samples,
     liveStudioConfig: pkg["live-studio"] ?? {},
+    drawnWith: [
+      hideList.length && `--hide ${[...hideList].sort()}`,
+      isolateList.length && `--isolate ${[...isolateList].sort()}`,
+      cfg.list && "--list",
+      opt.inspect && `--inspect ${opt.inspect}`,
+      opt.entry && `--entry ${opt.entry}`,
+      ...Object.entries(cfg.lab).map(([key, value]) => `--lab ${key}=${value}`),
+    ]
+      .filter(Boolean)
+      .join(" "),
   });
   spanWritten = true;
   noteAlive();

@@ -64,8 +64,14 @@ function runJoinSpansFailure(mode: "fail-normalize" | "fail-concat") {
     "utf8",
   );
   writeFileSync(join(projectDir, "src/scene.ts"), "export default () => {};\n", "utf8");
-  writeFileSync(join(rendersDir, "span_0-1.mp4"), "fake-span-0", "utf8");
-  writeFileSync(join(rendersDir, "span_1-2.mp4"), "fake-span-1", "utf8");
+  for (const name of ["span_0-1.mp4", "span_1-2.mp4"]) {
+    const made = spawnSync(
+      "ffmpeg",
+      ["-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=30", "-t", "1", join(rendersDir, name)],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(made.status).toBe(0);
+  }
   const logFile = join(projectDir, "ffmpeg-calls.jsonl");
   const binDir = createFakeFfmpegBin(mode, logFile);
   const res = spawnSync(process.execPath, [RENDER_SCRIPT, "clip", "--join-spans"], {
