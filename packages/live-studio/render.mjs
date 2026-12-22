@@ -34,6 +34,7 @@ import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
+  frameCountOf,
   FINAL_LONG_SIDES,
   isRenderRes,
   ratioOf,
@@ -85,6 +86,7 @@ import {
   renderAssetIdentity,
 } from "./src/render-assets.mjs";
 import { audioInfo } from "./src/sound.mjs";
+import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
@@ -145,7 +147,8 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join rendered span_*.mp4 files in order into draft_video.mp4 / final_video.mp4
+  --join-spans               clip/final: join span_*.mp4 files in order into draft_video.mp4 / final_video.mp4. Spans drawn
+                             before the film's last change are left out; the rest must cover the film exactly once
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -847,7 +850,7 @@ if (CONFIG_RES !== undefined && ![1080, 1440, 2160].includes(CONFIG_RES)) {
 }
 if (opt.joinSpans) {
   const spanDir = final ? join(RENDERS, "final_spans") : RENDERS;
-  const spanFiles = existsSync(spanDir)
+  const found = existsSync(spanDir)
     ? readdirSync(spanDir)
         .map((name) => {
           const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/i.exec(name);
@@ -856,22 +859,37 @@ if (opt.joinSpans) {
         .filter(Boolean)
         .sort((a, b) => a.start - b.start || a.end - b.end)
     : [];
-  if (!spanFiles.length) {
+  if (!found.length) {
     console.error(
       `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
     );
     process.exit(1);
   }
-  for (let i = 1; i < spanFiles.length; i++) {
-    const prev = spanFiles[i - 1];
-    const curr = spanFiles[i];
-    const gap = curr.start - prev.end;
-    if (Math.abs(gap) > 0.05) {
-      warnLog(
-        `warning: span ${prev.name} ends at ${prev.end}s and ${curr.name} starts at ${curr.start}s (${gap > 0 ? `gap ${gap.toFixed(2)}s` : `overlap ${Math.abs(gap).toFixed(2)}s`})`,
-      );
-    }
+  const old = [];
+  const spanFiles = found.filter((s) => {
+    const stale = staleVideo(PROJECT, s.path);
+    if (stale) old.push(`${s.name}: ${stale.message}`);
+    return !stale;
+  });
+  const heard = heardLength(PROJECT, pkg["live-studio"] ?? {});
+  const faults = [];
+  let reached = 0;
+  for (const s of spanFiles) {
+    const from = Math.round(s.start * FPS);
+    if (from > reached) faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${s.start} s`);
+    else if (from < reached) faults.push(`${s.name} repeats a stretch of the span before it`);
+    reached = Math.max(reached, Math.round(s.end * FPS));
   }
+  const filmFrames = heard ? frameCountOf(heard.layers, FPS) : reached;
+  if (reached < filmFrames)
+    faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${+(filmFrames / FPS).toFixed(2)} s`);
+  if (faults.length) {
+    console.error(
+      `ERROR join-spans: the current spans must cover the film once (nothing was joined)\n${[...faults, ...old].map((line) => `  ${line}`).join("\n")}\nrender the missing stretches with --span, delete a span you do not want in the cut`,
+    );
+    process.exit(1);
+  }
+  for (const line of old) warnLog(`warning: left out ${line}`);
   mkdirSync(RENDERS, { recursive: true });
   const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
   const joinedPath = join(RENDERS, JOINED);
