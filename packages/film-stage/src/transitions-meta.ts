@@ -76,6 +76,15 @@ export const TRANSITIONS = [
     }`,
   },
   {
+    id: "dissolveByCut",
+    title: "Dissolve, done by the cut",
+    tip: "The incoming shot is fully in at the cut: over a moving camera, the outgoing shot is never seen standing still",
+    category: "Basic",
+    glsl: `vec4 transition(vec2 uv) {
+      return mix(getFromColor(uv), getToColor(uv), smoothstep(0.0, 0.5, progress));
+    }`,
+  },
+  {
     id: "black",
     title: "Black Fade",
     tip: "Fade out, cut in pure black, then emerge cleanly",
