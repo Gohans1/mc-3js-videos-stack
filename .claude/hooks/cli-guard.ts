@@ -72,6 +72,13 @@ const cuts = (stages: Span[]) =>
   TO_FILE.test(stages[0]!.text) ||
   (stages.length > 1 && !(stages.length === 2 && TEE.test(stages[1]!.text.trim())));
 
+const guidedStage = (text: string, at = 0) =>
+  split(text, LISTS, at)
+    .flatMap((list) => split(list.text, PIPES, list.at))
+    .find((stage) => guided(stage.text));
+
+const NEXT_BRANCH = /\s(?:else(?:if)?|catch|finally)(?![-\w.])/i;
+
 const BASH_GROUP =
   /[()]|(?<=(?:^|[;&|\n(){]|\b(?:do|then|else))[ \t]*)(?:(?:for|select|while|until|if|case|done|fi|esac)(?![\w-])|\{(?=\s)|\})/g;
 const POWERSHELL_GROUP = /[(){}]/g;
@@ -93,11 +100,9 @@ const cutGroup = (text: string, isPowerShell: boolean) => {
     }
     if (!openers.includes(open.at(-1)?.word ?? "")) continue;
     const { from } = open.pop()!;
-    const after = split(text.slice(m.index + m[0].length), LISTS)[0]!.text;
+    const after = split(text.slice(m.index + m[0].length), LISTS)[0]!.text.split(NEXT_BRANCH)[0]!;
     if (!cuts(split(after, PIPES))) continue;
-    const inside = split(text.slice(from, m.index), LISTS, from)
-      .flatMap((list) => split(list.text, PIPES, list.at))
-      .find((stage) => guided(stage.text));
+    const inside = guidedStage(text.slice(from, m.index), from);
     if (inside) return { ...inside, tail: `${m[0]}${after}`.trim() };
   }
   return undefined;
@@ -108,7 +113,7 @@ const quote = (s: string) => {
   return `\`${line.length > 120 ? `${line.slice(0, 117)}...` : line}\``;
 };
 
-const refuse = (stage: string) => REASON.replace("fixed.", `fixed. Refused stage: ${stage}.`);
+const refuse = (stage: string) => REASON.replace("fixed.", () => `fixed. Refused stage: ${stage}.`);
 
 export function verdict(cmd: string, toolName?: string): string | undefined {
   const isPowerShell = isPowerShellTool(toolName);
@@ -116,7 +121,7 @@ export function verdict(cmd: string, toolName?: string): string | undefined {
   const typed = (span: Span) => quote(cmd.slice(span.at, span.at + span.text.length));
   const substRe = isPowerShell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
   for (const m of text.matchAll(substRe)) {
-    if (guided(m[1] ?? m[2] ?? "")) return refuse(typed({ at: m.index, text: m[0] }));
+    if (guidedStage(m[1] ?? m[2] ?? "")) return refuse(typed({ at: m.index, text: m[0] }));
   }
   const splitText = isPowerShell ? text : maskBashParamExpansions(text);
   for (const list of split(splitText, LISTS)) {

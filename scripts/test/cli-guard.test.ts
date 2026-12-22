@@ -75,6 +75,9 @@ describe("cli-guard hook", () => {
       "if true; then bun run check; fi | tail -3",
     ];
     for (const cmd of cut) expect(verdict(cmd, "Bash")).toContain("Nothing in this command ran");
+    expect(verdict("x=$(for n in 1; do bun run at $n; done)", "Bash")).toContain(
+      "Nothing in this command ran",
+    );
     expect(verdict("& { bun run check; 'done' } | Select-Object -Last 3", "PowerShell")).toContain(
       "Refused stage: `bun run check`",
     );
@@ -91,11 +94,20 @@ describe("cli-guard hook", () => {
       "echo done | cat; bun run check",
     ];
     for (const cmd of whole) expect(verdict(cmd, "Bash")).toBeUndefined();
+    const branches = [
+      "if ($x) { bun run check } else { git log | Select-Object -First 3 }",
+      "try { bun run check } catch { git log | Select-Object -First 3 }",
+      "try { bun run check } finally { ls > seen.txt }",
+    ];
+    for (const cmd of branches) expect(verdict(cmd, "PowerShell")).toBeUndefined();
   });
 
   it("names the refused stage as it was typed", () => {
     expect(verdict("cd films/a && bun run find 'snow steps' -n 5 | head -3; ls")).toContain(
       "Refused stage: `bun run find 'snow steps' -n 5 | head -3`.",
+    );
+    expect(verdict("bun run find $'snow' | head")).toContain(
+      "Refused stage: `bun run find $'snow' | head`.",
     );
     expect(verdict("python - <<'PY'\nprint(1)\nPY\nbun run check 2>/dev/null")).toContain(
       "Refused stage: `bun run check 2>/dev/null`.",
