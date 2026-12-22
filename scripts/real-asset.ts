@@ -2059,7 +2059,7 @@ export function collectUsedCredits(
   const warnings = [...(use?.warnings ?? [])];
   const unrowed = [
     ["no SOURCES.json row, so not listed (say where they come from)", use?.unrowed ?? []],
-    ["also no SOURCES.json row, and a built path may load them", use?.reached ?? []],
+    ["no SOURCES.json row, and a built path may load them", use?.reached ?? []],
   ] as const;
   for (const [what, files] of unrowed) {
     const more = files.length > 10 ? ` and ${files.length - 10} more` : "";
