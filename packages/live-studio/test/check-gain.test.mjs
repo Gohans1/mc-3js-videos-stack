@@ -36,13 +36,26 @@ const flaggedRows = (t, tones, timeline, choices) => {
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-  for (const [name, levels] of Object.entries(tones))
-    writeTone(join(dir, `sound/sfx/${name}.wav`), ...levels);
+  for (const [name, levels] of Object.entries(tones)) {
+    const wav = join(dir, `sound/sfx/${name}.wav`);
+    writeTone(wav, ...levels);
+    if (!name.endsWith("-mp3")) continue;
+    const encoded = spawnSync("ffmpeg", ["-v", "error", "-i", wav, wav.replace(/wav$/, "mp3")], {
+      timeout: 30000,
+    });
+    assert.equal(encoded.status, 0);
+    rmSync(wav);
+  }
+  const soundSources = Object.fromEntries(
+    Object.keys(tones)
+      .filter((name) => name.endsWith("-mp3"))
+      .map((name) => [name, `sound/sfx/${name}.mp3`]),
+  );
   if (choices) writeFileSync(join(dir, "choices.json"), JSON.stringify(choices));
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({
-      "live-studio": { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx" },
+      "live-studio": { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx", soundSources },
     }),
   );
   writeFileSync(join(dir, "src/timeline/audio.json"), JSON.stringify(timeline));
@@ -85,4 +98,19 @@ test("the gain warning judges the sound choices.json puts in the mix, level-matc
     { wind: { set: "click" }, knock: { set: "hush" }, roar: { set: "purr" }, hum: { set: "hum", gain: 16 } },
   );
   assert.deepEqual(flagged, ['⚠ sfx[0] "click"', '⚠ sfx[2] "purr"', '⚠ sfx[3] "hum"']);
+});
+
+test("the gain warning still judges a sound whose file is not a WAV", (t) => {
+  const flagged = flaggedRows(
+    t,
+    { "door-mp3": [-6], "rain-mp3": [-30] },
+    {
+      beds: [],
+      sfx: [
+        { name: "door-mp3", at: 1, gain: 20 },
+        { name: "rain-mp3", at: 2, gain: 20 },
+      ],
+    },
+  );
+  assert.deepEqual(flagged, ['⚠ sfx[0] "door-mp3"']);
 });

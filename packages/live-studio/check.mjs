@@ -67,7 +67,15 @@ import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
-import { audioPeaks, findVaults, meanDb, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
+import {
+  audioPeaks,
+  findVaults,
+  meanDb,
+  oggPeaks,
+  openSound,
+  pickSoundClip,
+  probeAudio,
+} from "./src/sound.mjs";
 import { tell } from "./src/tell.mjs";
 import { mapTimeline } from "./src/timing-data.mjs";
 import { cameraCutSeconds, clockForTimeline } from "./src/timing-state.mjs";
@@ -706,7 +714,7 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
   const trackGain = new Map((lanes.tracks ?? []).map((k) => [k?.id, k?.gain ?? 0]));
   const peakDb = (name) => {
     const file = sound?.fileOf(name);
-    const peaks = file ? audioPeaks(file)?.peaks : null;
+    const peaks = file ? (audioPeaks(file) ?? oggPeaks(file))?.peaks : null;
     return peaks ? 20 * Math.log10(peaks.reduce((a, b) => Math.max(a, b), 0)) : -Infinity;
   };
   const levelMatch = (from, to) => {
