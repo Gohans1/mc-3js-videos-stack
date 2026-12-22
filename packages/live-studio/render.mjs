@@ -203,6 +203,11 @@ Nothing is written outside the film. Options come after the target:
                              (with grain and motion blur disabled), writing renders/threshold-seam.json (render/threshold-seam.ts).
   --check clearance, --check clearance:4,16  check static opaque meshes for near-gaps (0.5–5 mm) and clipping (>0.5 mm),
                              writing renders/clearance.json (render/clearance.ts).
+  --check lens, --check lens:4,16  every frame at 30 fps: surfaces inside camera.near + 5 cm in front of the lens, and
+                             ones it passed through since the frame before (not across cuts). Glass, see-through and
+                             depthWrite-less materials, back faces (a viewpoint inside a head), clipped holes, hidden parts and
+                             mesh.userData.skipClearance are left out. Writes renders/lens.json and fails the run on
+                             findings (checks/lens.ts).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -693,6 +698,7 @@ if (what === "clean") {
             name === "lighting.json" ||
             name === "threshold-seam.json" ||
             name === "clearance.json" ||
+            name === "lens.json" ||
             /\.ref-diff\.json$/i.test(name))
         ) {
           removeInsideRenders(p);
@@ -1038,6 +1044,7 @@ const BUILT_IN = [
   "lighting",
   "threshold-seam",
   "clearance",
+  "lens",
 ];
 const CHECKS = (opt.check ?? "")
   .split(";")
@@ -1053,7 +1060,7 @@ const CHECKS = (opt.check ?? "")
               .split(",")
               .map((a) => a.trim());
     if (
-      ["text", "order", "pops", "lighting", "threshold-seam", "clearance"].includes(name) ||
+      ["text", "order", "pops", "lighting", "threshold-seam", "clearance", "lens"].includes(name) ||
       (name === "touch" && args.length !== 3)
     ) {
       if (args.length !== 0 && args.length !== 2) {
@@ -1253,7 +1260,7 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     continue;
   }
   if (
-    ["text", "order", "pops", "touch", "lighting", "threshold-seam", "clearance"].includes(name) &&
+    ["text", "order", "pops", "touch", "lighting", "threshold-seam", "clearance", "lens"].includes(name) &&
     args[2] === Infinity
   )
     args[2] = ends ? +ends.layers.toFixed(2) : 1e9;
@@ -1705,7 +1712,7 @@ const stamp = (() => {
 })();
 if (!final && !cfg.checks.length && what !== "poster")
   log(
-    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
+    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding), --check lens (camera through geometry) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
   );
 
 mkdirSync(CHUNKS, { recursive: true });

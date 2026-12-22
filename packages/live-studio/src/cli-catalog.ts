@@ -5680,12 +5680,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--check",
         flag: "--check",
-        label: "Check (pops/lighting/motion/seen/touch/text/order/probe)",
+        label: "Check (pops/lighting/motion/seen/touch/text/order/probe/lens)",
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
         placeholder: "lighting or lighting:10,20 or pops or pops:20,45",
-        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json.",
+        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json. Lens finds the camera inside or passing through geometry (renders/lens.json).",
       },
       {
         key: "--false-color",

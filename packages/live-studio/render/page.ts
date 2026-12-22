@@ -37,6 +37,7 @@ import {
 } from "./lab";
 import { findTarget, pairOf } from "./target";
 import { clearanceCheck } from "./clearance";
+import { lensCheck } from "./lens";
 import { lightingCheck } from "./lighting";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
@@ -282,7 +283,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       zoom: lens.projectionMatrix.elements[5],
     };
   };
-  const readsCuts = cfg.clip || cfg.finalPops || (cfg.checks ?? []).some(([name]) => name === "pops");
+  const readsCuts = cfg.clip || cfg.finalPops || (cfg.checks ?? []).some(([name]) => name === "pops" || name === "lens");
   const pictureCuts =
     lens && readsCuts
       ? await pictureCutTimes(
@@ -318,6 +319,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     probe: probeCheck(render, cfg, post),
     lighting: lightingCheck(render, cfg, cuts, failOnLostContext),
     clearance: clearanceCheck(render, failOnLostContext),
+    lens: lensCheck(
+      render,
+      pictureCuts,
+      chunksOf(DURATION, cfg.clip?.chunk ?? 30, FPS).at(-1)?.[1],
+      failOnLostContext,
+    ),
     "threshold-seam": thresholdSeamCheck(render, cfg, failOnLostContext),
   };
   const logCheckResult = cfg.clip ? log : checkLog;
