@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -153,7 +154,7 @@ export const computeRenderBuildInputs = (studioDir, { extraEntries = [] } = {}) 
   return walkTransitiveStudioImports(studioRoot, seeds);
 };
 
-export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths = null } = {}) => {
+const walkSourceTree = (dir, skipPaths, visit) => {
   if (!existsSync(dir)) return;
   const skipSet = skipPaths ? new Set([...skipPaths].map(normalizePathKey)) : null;
   const walk = (currentDir) => {
@@ -166,21 +167,45 @@ export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths
       }
       const full = join(currentDir, entry.name);
       if (skipSet?.has(normalizePathKey(full))) continue;
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile()) {
-        if (hashContents) {
-          hasher.update(`${full}\0`);
-          hasher.update(readFileSync(full));
-        } else {
-          const st = statSync(full, { throwIfNoEntry: false });
-          if (st) hasher.update(`${full}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
-        }
-      }
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) visit(full);
     }
   };
   walk(dir);
 };
+
+const statStamp = (file) => {
+  const st = statSync(file, { throwIfNoEntry: false });
+  return st ? `${st.size}|${Math.trunc(st.mtimeMs)}` : null;
+};
+
+export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths = null } = {}) => {
+  walkSourceTree(dir, skipPaths, (full) => {
+    if (hashContents) {
+      hasher.update(`${full}\0`);
+      hasher.update(readFileSync(full));
+    } else {
+      const stamp = statStamp(full);
+      if (stamp) hasher.update(`${full}|${stamp}\n`);
+    }
+  });
+};
+
+export const sourceStamps = ({ contentDirs = [], statDirs = [], statFiles = [], skipPaths = null }) => {
+  const stamps = new Map();
+  for (const dir of statDirs) walkSourceTree(dir, skipPaths, (file) => stamps.set(file, statStamp(file)));
+  for (const file of statFiles) stamps.set(file, statStamp(file));
+  for (const dir of contentDirs)
+    walkSourceTree(dir, skipPaths, (file) =>
+      stamps.set(file, createHash("sha1").update(readFileSync(file)).digest("hex")),
+    );
+  return stamps;
+};
+
+export const changedSources = (before, after) =>
+  [...new Set([...before.keys(), ...after.keys()])]
+    .filter((file) => before.get(file) !== after.get(file))
+    .sort();
 
 export const touchRenderCacheEntry = (entryDir, when = new Date()) => {
   try {

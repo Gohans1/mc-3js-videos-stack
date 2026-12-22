@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { isPidAlive } from "../src/gpu-lock.mjs";
 
-const RENDER_CLI = join(dirname(fileURLToPath(import.meta.url)), "../render.mjs");
+const STUDIO_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+const RENDER_CLI = join(STUDIO_DIR, "render.mjs");
 
 test("render status lists whose turn is whose, and cancel only ends this session's render", { timeout: 120_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "render-queue-"));
@@ -56,4 +57,31 @@ test("render status lists whose turn is whose, and cancel only ends this session
   assert.equal(cancelled.status, 0, cancelled.stderr);
   assert.ok(!isPidAlive(mine.pid), "my render is still alive");
   assert.doesNotMatch(render("status").stdout, new RegExp(`pid ${mine.pid}`));
+});
+
+test("a render that queued says which film files changed after its code was built", { timeout: 120_000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "render-queued-code-"));
+  const lockPath = join(dir, "gpu.lock");
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  cpSync(join(STUDIO_DIR, "demo/src"), join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "node_modules"));
+  symlinkSync(resolve(STUDIO_DIR, "../film-stage"), join(dir, "node_modules/film-stage"), "junction");
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: process.execPath } }));
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 5 }));
+  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, film: "holder", what: "final", startedAt: Date.now(), token: "held" }));
+
+  const render = spawn("bun", [RENDER_CLI, "stills", "--at", "1"], { cwd: dir, env: { ...process.env, LIVE_GPU_LOCK: lockPath } });
+  t.after(() => render.kill("SIGKILL"));
+  let output = "";
+  for (const stream of [render.stdout, render.stderr]) stream.on("data", (chunk) => (output += chunk));
+  const ended = new Promise((done) => render.on("close", done));
+  const queued = () => existsSync(`${lockPath}.queue`) && readdirSync(`${lockPath}.queue`).length > 0;
+  while (!queued() && render.exitCode === null) await new Promise((done) => setTimeout(done, 200));
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
+  await new Promise((done) => setTimeout(done, 2500));
+  unlinkSync(lockPath);
+  await ended;
+
+  assert.match(output, /drawing the code as of \d\d:\d\d/);
+  assert.match(output, /changed since[^\n]*src\/edit\.json/);
 });

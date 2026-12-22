@@ -55,9 +55,11 @@ import {
 } from "./src/gpu-lock.mjs";
 import { atomicWriteSync, renameWithRetrySync, withFileLockSync } from "./src/safe-fs.mjs";
 import {
+  changedSources,
   computeRenderBuildInputs,
   DEFAULT_RENDER_CACHE_KEEP,
   hashDirectoryTree,
+  sourceStamps,
   holdRenderCacheEntry,
   pruneRenderCache,
   touchRenderCacheEntry,
@@ -1643,6 +1645,14 @@ const computeBuildSig = () => {
   return h.digest("hex").slice(0, 24);
 };
 
+const filmSources = () =>
+  sourceStamps({
+    contentDirs: [join(PROJECT, "src"), ...(opt.entry ? [dirname(entry)] : [])],
+    statDirs: [...workspacePackageSources(), resolve(STUDIO, "../../patches")],
+    statFiles: computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] }),
+    skipPaths: soundFile ? [soundFile] : null,
+  });
+const builtFrom = { at: new Date().toTimeString().slice(0, 5), files: filmSources() };
 const buildSig = computeBuildSig();
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
@@ -2475,8 +2485,16 @@ const acquireLockOrExit = async ({ queuedAt }) => {
       log,
     });
     waitedMs += lock.waitedMs;
-    if (lock.waitedMs > 2000)
-      log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now`);
+    if (lock.waitedMs > 2000) {
+      log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now, drawing the code as of ${builtFrom.at}`);
+      const changed = changedSources(builtFrom.files, filmSources()).map((file) =>
+        relative(PROJECT, file).replaceAll("\\", "/"),
+      );
+      if (changed.length)
+        log(
+          `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, bun run render cancel ${process.pid}, then the same command again (it queues from the back)`,
+        );
+    }
     return lock;
   } catch (err) {
     if (!isDeadlineExpired())
