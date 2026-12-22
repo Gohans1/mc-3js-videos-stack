@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { sharedChangeWarning } from "../src/shared-changes.mjs";
+import { workspacePackageSources } from "../src/workspace.mjs";
 
 const HOUR = 3600;
 
@@ -45,7 +46,18 @@ test("shared code edited after the film's last render is named, uncommitted edit
   put(`${stage}/merged.ts`, "a", now - HOUR);
   put(`${stage}/sky.ts`, "b", now - HOUR);
   put(`${stage}/sky.test.ts`, "b", now - HOUR);
+  const index = readFileSync(join(repo, ".git/index"));
   const said = warning();
+  assert.deepEqual(readFileSync(join(repo, ".git/index")), index);
   assert.match(said, /film-stage\/src\/sky\.ts \(uncommitted\).*film-stage\/src\/merged\.ts/);
   assert.doesNotMatch(said, /old\.ts|sky\.test\.ts|merged\.ts \(uncommitted\)/);
+});
+
+test("a package no film can import is not watched", () => {
+  const watched = workspacePackageSources().map((dir) => dir.replaceAll("\\", "/"));
+  assert.ok(watched.some((dir) => dir.endsWith("packages/film-stage/src")));
+  assert.deepEqual(
+    watched.filter((dir) => /packages\/(?:camera-lab|script-desk)\/src$/.test(dir)),
+    [],
+  );
 });

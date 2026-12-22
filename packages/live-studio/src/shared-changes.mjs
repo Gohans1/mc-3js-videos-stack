@@ -31,7 +31,7 @@ const lastRenderAt = (renders) =>
 const uncommitted = (repo) => {
   const r = spawnSync(
     "git",
-    ["-C", repo, "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
+    ["-C", repo, "--no-optional-locks", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
     { encoding: "utf8", windowsHide: true, timeout: 10_000, maxBuffer: 16 * 1024 ** 2 },
   );
   if (r.status !== 0) return new Set();
