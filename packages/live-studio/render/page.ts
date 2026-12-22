@@ -147,28 +147,6 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   }
   if (render.tools?.renderer?.debug) {
     render.tools.renderer.debug.checkShaderErrors = true;
-    const prevOnShaderError = render.tools.renderer.debug.onShaderError;
-    render.tools.renderer.debug.onShaderError = (
-      glCtx,
-      program,
-      glVertexShader,
-      glFragmentShader,
-    ) => {
-      prevOnShaderError?.(glCtx, program, glVertexShader, glFragmentShader);
-      const vLog = glVertexShader ? (glCtx.getShaderInfoLog(glVertexShader) ?? "").trim() : "";
-      const fLog = glFragmentShader ? (glCtx.getShaderInfoLog(glFragmentShader) ?? "").trim() : "";
-      const pLog = program ? (glCtx.getProgramInfoLog(program) ?? "").trim() : "";
-      const detail = [
-        vLog && `vertex: ${vLog}`,
-        fLog && `fragment: ${fLog}`,
-        pLog && `program: ${pLog}`,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-      const msg = `ERROR SHADER: WebGL shader compile/link failed${detail ? `: ${detail}` : ""}`;
-      console.error(msg);
-      void post("/log", msg).catch(() => {});
-    };
   }
   const applyVisibilityFilters = () => {
     const hideNames = Array.isArray(cfg.hide) ? cfg.hide : [];

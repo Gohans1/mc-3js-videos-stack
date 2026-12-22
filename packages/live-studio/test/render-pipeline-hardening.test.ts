@@ -233,10 +233,9 @@ describe("GPU VRAM telemetry formatting & nvidia-smi process parsing", () => {
 
 describe("end-to-end render.mjs & live-studio API integration", () => {
   const RENDER_CLI = join(STUDIO, "render.mjs");
-  const VAULT_CHROME = resolve(
-    STUDIO,
-    "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-  );
+  const VAULT_CHROME =
+    process.env.CHROME ||
+    resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
 
   test("live-studio API server serves /__basis/ transcoder files with proper MIME and blocks traversal", async () => {
     const dir = mkdtempSync(join(tmpdir(), "api-basis-"));
@@ -348,6 +347,49 @@ export async function buildScene(canvas, W, H) {
       expect(res.status, res.stdout + res.stderr).toBe(1);
       expect(res.stderr).toContain("useProgram: program not valid");
       expect(existsSync(join(dir, "renders/still_1s.jpg"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  }, 55_000);
+
+  test("a broken shader on a lab page is one ERROR SHADER, not a GPU crash to retry", () => {
+    if (!existsSync(VAULT_CHROME)) return;
+    const dir = mkdtempSync(join(tmpdir(), "render-lab-shader-"));
+    try {
+      mkdirSync(join(dir, "src"), { recursive: true });
+      mkdirSync(join(dir, "lab"), { recursive: true });
+      writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1 }));
+      writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";\n');
+      writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 1;\n");
+      writeFileSync(
+        join(dir, "lab/shader.ts"),
+        `import { canvas, done, still } from "live-studio/lab";
+import * as THREE from "three";
+const renderer = new THREE.WebGLRenderer({ canvas: canvas() });
+const scene = new THREE.Scene();
+const broken = new THREE.ShaderMaterial({ fragmentShader: "void main() { gl_FragColor = vec4(uTime); }" });
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), broken));
+renderer.render(scene, new THREE.Camera());
+await still("lab.png", canvas());
+await done();
+`,
+      );
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+      );
+
+      const res = spawnSync("bun", [RENDER_CLI, "stills", "--entry", "lab/shader.ts", "--fresh-cache"], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 45_000,
+        env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
+      });
+      expect(res.status, res.stdout + res.stderr).toBe(1);
+      expect(res.stderr).toContain("ERROR SHADER: ");
+      expect(res.stderr).toContain("'uTime' : undeclared identifier");
+      expect(res.stdout + res.stderr).not.toContain("Chrome GPU crash");
+      expect(existsSync(join(dir, "renders/lab.png"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
