@@ -16,7 +16,8 @@ names a cue follows it, so the picture is locked to the words before a voice exi
                                    use) and src/beats.ts (scene code reads times with cue("<line>.<cue>", dt) and END)
   bun run beats estimate           times from syllables at the "pace" in src/beats.json (no voice yet); the default
                                    pace assumes a take cut by voice:tighten (0.05 s pauses); optional line.pauses
-                                   ({"word": seconds}) and line.pause add extra silence
+                                   ({"word": seconds}) and line.pause add extra silence. A silent film timed to its picture:
+                                   line.at starts a line on that second, line.until ends it there
   bun run beats voice <words.json> times from the heard words: an array of {w|word|text, s|start, e|end} in heard
                                    seconds, or an object holding it under "words" (bun run voice:align writes
                                    voice/takes/<take>.words.json; bun run voice:cues --json gives the assembled film's)
@@ -44,6 +45,8 @@ type Line = {
   cues: Record<string, string>;
   pauses?: Record<string, number>;
   pause?: number;
+  at?: number;
+  until?: number;
   captions?: string[];
 };
 type Word = [string, number, number, number];
@@ -127,6 +130,16 @@ function estimate(sheet: Sheet): Word[] {
   const out: Word[] = [];
   let t = pace.lead!;
   sheet.lines.forEach((line, li) => {
+    if (line.at !== undefined) {
+      const spoken = out.at(-1)?.[2] ?? 0;
+      if (line.at < spoken)
+        throw new BeatsError(
+          `line ${line.id}: "at" ${line.at} s is before line ${sheet.lines[li - 1]?.id} ends (${spoken} s)`,
+        );
+      t = line.at;
+    }
+    const start = t;
+    const first = out.length;
     const seen = new Map<string, number>();
     for (const w of tokens(line.text)) {
       const k = norm(w);
@@ -141,6 +154,16 @@ function estimate(sheet: Sheet): Word[] {
         line.pauses?.[w] ??
         0;
       t += d + pauseAfter(w, pace) + (Number.isFinite(extraPause) ? Math.max(0, extraPause) : 0);
+    }
+    if (line.until !== undefined && out.length > first) {
+      if (!(line.until > start))
+        throw new BeatsError(`line ${line.id}: "until" ${line.until} s is not after its start ${r3(start)} s`);
+      const fit = (line.until - start) / (out.at(-1)![2] - start);
+      for (const word of out.slice(first)) {
+        word[1] = r3(start + (word[1] - start) * fit);
+        word[2] = r3(start + (word[2] - start) * fit);
+      }
+      t = line.until;
     }
     const linePause =
       typeof line.pause === "number" && Number.isFinite(line.pause)

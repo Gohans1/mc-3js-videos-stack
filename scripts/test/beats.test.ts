@@ -336,3 +336,18 @@ test("retime updates cue-anchored audio gainKeys to clip-local offsets and sorts
   const sfxStart = audio.sfx[0].at;
   expect(audio.sfx[0].gainKeys[0].t).toBeCloseTo(times.hide - sfxStart, 3);
 });
+
+test("a line with at and until is timed to the picture, and a clash with the line before is named", () => {
+  const [run, hide] = BEATS.lines;
+  writeJson(join(film, "src/beats.json"), { ...BEATS, lines: [run, { ...hide, at: 6, until: 8 }] });
+
+  beats(["estimate"], film);
+
+  const { times } = readJson(join(film, "src/beats.json"));
+  expect([times.hide, times["hide.end"], times.end]).toEqual([6, 8, 8.5]);
+  expect(times["hide.hide"]).toBeGreaterThan(6);
+  expect(times["hide.hide"]).toBeLessThan(8);
+
+  writeJson(join(film, "src/beats.json"), { ...BEATS, lines: [run, { ...hide, at: 0.5 }] });
+  expect(() => beats(["estimate"], film)).toThrow('line hide: "at" 0.5 s is before line run ends');
+});
