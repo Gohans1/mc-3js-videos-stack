@@ -2923,7 +2923,7 @@ next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture unt
       DRAFT_LOCK,
     );
   } catch (error) {
-    console.error(`ERROR --patch: ${error.message}. bun run render clip redraws the draft`);
+    console.error(`ERROR --patch: ${error.message}. Run the same command again`);
     failed = true;
   }
 } else if (spanWritten && !failed) {
