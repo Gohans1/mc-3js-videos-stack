@@ -9,6 +9,7 @@ import { pairOf } from "./target";
 const FPS = 30;
 const SHOWN = 30;
 const NAMED = 4;
+const DRAFT_BUDGET_MS = 60_000;
 const POSE_ONLY = Object.freeze({
   pictureVisible: false,
   layersVisible: false,
@@ -27,7 +28,7 @@ const listed = (names: string[]) =>
 
 export const lensCheck =
   (render, cuts: number[], lastFrame: number, checkHealth = () => {}, send = post) =>
-  async (_target: string, from: number, to: number) => {
+  async (_target: string, from: number, to: number, budgetMs = Infinity) => {
     const draw = render.renderFrame?.bind(render) ?? render;
     const { scene, objects = [] } = render.tools ?? {};
     if (!scene || !render.tools.camera)
@@ -43,6 +44,8 @@ export const lensCheck =
       unjudged,
     };
     const { first, last } = spanOf([from, to], FPS, lastFrame);
+    const started = performance.now();
+    let seen = first;
     const spans: (LensFault & { from: number; to: number })[] = [];
     const open = new Map<string, (typeof spans)[number]>();
     let before: THREE.Vector3 | undefined;
@@ -52,7 +55,8 @@ export const lensCheck =
       send: () => (sent = send("/alive", "").catch(() => {})),
     });
 
-    for (let f = first; f <= last; f++) {
+    for (let f = first; f <= last && (f === first || performance.now() - started < budgetMs); f++) {
+      seen = f;
       checkHealth();
       const t = f / FPS;
       await draw(t, POSE_ONLY);
@@ -66,9 +70,9 @@ export const lensCheck =
         const span = open.get(key);
         if (span && t - span.to < 1.5 / FPS) span.to = t;
         else {
-          const started = { ...fault, from: t, to: t };
-          open.set(key, started);
-          spans.push(started);
+          const opened = { ...fault, from: t, to: t };
+          open.set(key, opened);
+          spans.push(opened);
         }
       }
     }
@@ -78,10 +82,10 @@ export const lensCheck =
       "/still/lens.json",
       JSON.stringify(
         {
-          status: spans.length ? "fail" : "pass",
+          status: spans.length ? "fail" : seen < last ? "partial" : "pass",
           margin: LENS_MARGIN,
           from: first / FPS,
-          to: last / FPS,
+          to: seen / FPS,
           findings: spans,
           notJudged,
         },
@@ -89,16 +93,22 @@ export const lensCheck =
         2,
       ),
     );
-    const head = `lens ${(first / FPS).toFixed(2)}-${(last / FPS).toFixed(2)} s at ${FPS} fps, surfaces within camera.near + ${LENS_MARGIN} m`;
+    const head = `lens ${(first / FPS).toFixed(2)}-${(seen / FPS).toFixed(2)} s at ${FPS} fps, surfaces within camera.near + ${LENS_MARGIN} m`;
     const skipped = [
       ...Object.entries(notJudged).map(([why, names]) => `${why} ${listed(names)}`),
       "inside any prop built from open meshes",
     ].join("; ");
-    const limits = `  not judged: ${skipped}`;
-    if (!spans.length) return [`${head}: PASS`, limits];
+    const rest = [(seen + 1) / FPS, (last + 1) / FPS].map((s) => s.toFixed(2));
+    const limits = [
+      `  not judged: ${skipped}`,
+      ...(seen < last
+        ? [`WARN lens stopped at its ${budgetMs / 1000} s budget, ${rest.join("-")} s not checked: bun run render stills --check lens:${rest.join(",")}`]
+        : []),
+    ];
+    if (!spans.length) return [`${head}: PASS`, ...limits];
     return [
       `${head}:`,
-      limits,
+      ...limits,
       ...spans.slice(0, SHOWN).map((s) => {
         const at = s.to > s.from ? `${s.from.toFixed(2)}-${s.to.toFixed(2)}` : s.from.toFixed(2);
         return `  ${at} s ${SAYS[s.kind]} ${s.name}`;
@@ -108,18 +118,26 @@ export const lensCheck =
     ];
   };
 
-export async function draftLens(run, clip, ranges: [number, number][], fps: number): Promise<string[]> {
+export async function draftLens(
+  run,
+  clip,
+  ranges: [number, number][],
+  fps: number,
+  markDone: () => unknown = () => {},
+): Promise<string[]> {
   const drawn: [number, number][] = clip.span
     ? [clip.span]
     : (clip.only ?? ranges.map((_, i) => i))
         .filter((i) => ranges[i] && !clip.unchanged?.includes(i))
         .map((i) => ranges[i]!);
   if (!drawn.length) return [];
+  await markDone();
   try {
     const lines: string[] = await run(
       "",
       Math.min(...drawn.map(([first]) => first)) / fps,
-      Math.max(...drawn.map(([, last]) => last)) / fps,
+      (Math.max(...drawn.map(([, last]) => last)) + 1) / fps,
+      DRAFT_BUDGET_MS,
     );
     return lines.map((line) => line.replace(/^ERROR /, "WARN "));
   } catch (error) {

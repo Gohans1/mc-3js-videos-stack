@@ -80,16 +80,42 @@ describe("the lens pass a draft clip runs by itself", () => {
     await draftLens(async (_target, from, to) => (spans.push([from, to]), []), clip, ranges, 30);
     return spans;
   };
+  const whole = { only: null, unchanged: [] };
 
   test("looks at the frames this draft draws", async () => {
-    expect(await asked({ span: [30, 45] })).toEqual([[1, 1.5]]);
-    expect(await asked({ only: null, unchanged: [0, 2] })).toEqual([[1, 59 / 30]]);
-    expect(await asked({ only: [2], unchanged: [] })).toEqual([[2, 89 / 30]]);
+    expect(await asked({ span: [30, 45] })).toEqual([[1, 46 / 30]]);
+    expect(await asked({ only: null, unchanged: [0, 2] })).toEqual([[1, 2]]);
+    expect(await asked({ only: [2], unchanged: [] })).toEqual([[2, 3]]);
     expect(await asked({ only: null, unchanged: [0, 1, 2] })).toEqual([]);
   });
 
+  test("reaches the last frame the draft draws", async () => {
+    const render = film(0, (t, camera) => void camera.position.set(0, 0, t > 88.5 / 30 ? 0 : 1));
+    const found = await draftLens(lensCheck(render, [89 / 30], 89, () => {}, async () => {}), whole, ranges, 30);
+    expect(found.join("\n")).toContain("2.97 s the lens is inside wall");
+  });
+
+  test("is marked done before it starts, so a crash inside it is not met again", async () => {
+    const order: string[] = [];
+    const run = async () => (order.push("ran"), []);
+    await draftLens(run, whole, ranges, 30, async () => void order.push("marked"));
+    expect(order).toEqual(["marked", "ran"]);
+  });
+
+  test("stops at its time budget and says which seconds it did not look at", async () => {
+    let clock = 0;
+    const now = spyOn(performance, "now").mockImplementation(() => clock);
+    const slow = film(-5, () => void (clock += 10_000));
+    try {
+      const found = await draftLens(lensCheck(slow, [], 89, () => {}, async () => {}), whole, ranges, 30);
+      expect(found.join("\n")).toContain("0.00-0.17 s");
+      expect(found.join("\n")).toContain("0.20-3.00 s not checked");
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   test("warns and never fails the draft, on a finding or when the pass itself breaks", async () => {
-    const whole = { only: null, unchanged: [] };
     const found = await draftLens(async () => ["ERROR lens: 2 finding(s)"], whole, ranges, 30);
     expect(found).toEqual(["WARN lens: 2 finding(s)"]);
     const broken = await draftLens(async () => Promise.reject(new Error("no bounds")), whole, ranges, 30);

@@ -378,11 +378,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   if (cfg.draftLens && render.tools?.scene && render.tools?.camera) {
     const tLens = performance.now();
     const ranges = chunksOf(DURATION, cfg.clip.chunk ?? 30, FPS);
-    const found = await draftLens(builtin.lens, cfg.clip, ranges, FPS);
+    const found = await draftLens(builtin.lens, cfg.clip, ranges, FPS, () =>
+      post("/work-done", JSON.stringify({ kind: "draftLens" })),
+    );
     failOnLostContext();
     for (const line of found) await log(line);
     if (found.length) await log(`lens done in ${((performance.now() - tLens) / 1000).toFixed(1)}s (--no-lens skips it)`);
-    await post("/work-done", JSON.stringify({ kind: "draftLens" }));
   }
   if (cfg.inspect) {
     if (!render.tools?.free) {
