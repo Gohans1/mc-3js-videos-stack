@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createForest } from "film-stage/grass";
+import { addMaterialHook } from "film-stage/material-hooks";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -344,6 +345,33 @@ test("what the check cannot judge is named", () => {
       wall(-1),
     ),
     { BatchedMesh: ["crates"], "moved in a shader": ["flag", "swarm"], "inside two-sided": ["hall"] },
+  );
+});
+
+const hooked = (name: string, line: string) => {
+  const material = solid();
+  addMaterialHook(material, {
+    key: name,
+    onBeforeCompile: (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${line}`);
+    },
+  });
+  return wall(-1, material, name);
+};
+const compile = (mesh: THREE.Mesh) => {
+  const shader = { vertexShader: "#include <begin_vertex>\n#include <project_vertex>", fragmentShader: "", uniforms: {} };
+  (mesh.material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null!);
+  return mesh;
+};
+
+test("a hooked material is judged by what its compile handed over, and is unknown until then", () => {
+  assert.deepEqual(
+    unseen(
+      compile(hooked("reed", "transformed.x += 0.1;")),
+      compile(hooked("stone", "vRest = position;")),
+      hooked("waiting", "transformed.x += 0.1;"),
+    ),
+    { "moved in a shader": ["reed"], "shader never compiled": ["waiting"] },
   );
 });
 

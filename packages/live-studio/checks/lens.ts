@@ -1,3 +1,4 @@
+import { countPositionWrites, hookedPositionWrite } from "film-stage/material-hooks";
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
 
@@ -20,7 +21,7 @@ interface InstanceBoxes {
   minMax: Float32Array;
 }
 
-export type Unjudged = "BatchedMesh" | "moved in a shader" | "inside two-sided";
+export type Unjudged = "BatchedMesh" | "moved in a shader" | "shader never compiled" | "inside two-sided";
 
 interface Tree {
   bvh: MeshBVH;
@@ -61,10 +62,9 @@ type Scattered = THREE.InstancedMesh & {
   getActiveAndVisibilityAt: (instance: number) => boolean;
 };
 
-const WRITES_POSITION = /\b(?:transformed|mvPosition|gl_Position)\b(?:\s*\.\w+)?\s*[-+*/]?=(?!=)/;
 const movesVertices = (material: Drawn) => {
   if (material.isShaderMaterial || material.displacementMap) return true;
-  return WRITES_POSITION.test(String(material.onBeforeCompile));
+  return countPositionWrites(String(material.onBeforeCompile)) > 0;
 };
 
 const isWall = (m: Drawn | undefined) =>
@@ -432,7 +432,7 @@ export function lensFaults(
   const movedInShader = (material: Drawn) => {
     let moved = shaders.get(material);
     if (moved === undefined) shaders.set(material, (moved = movesVertices(material)));
-    return moved;
+    return moved || hookedPositionWrite(material) === true;
   };
 
   scene.traverseVisible((o) => {
@@ -487,6 +487,7 @@ export function lensFaults(
       !!mesh.morphTargetInfluences?.some((weight) => weight !== 0);
     const instancedBones = !!mesh.isInstancedMesh2 && !!mesh.skeleton;
     if (placedByShader || morphed || instancedBones || walls.some(movedInShader)) skip("moved in a shader", mesh);
+    else if (walls.some((material) => hookedPositionWrite(material) === "uncompiled")) skip("shader never compiled", mesh);
     if (placedByShader) return;
 
     if (mesh.isInstancedMesh)
