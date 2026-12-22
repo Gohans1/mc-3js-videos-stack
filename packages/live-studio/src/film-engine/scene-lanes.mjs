@@ -652,6 +652,9 @@ export const registerSceneLanesCommands = (registry) => {
           ...(params.preset !== undefined ? { preset: params.preset } : {}),
           track: params.track,
           ...c,
+          from: round6(c.from),
+          to: round6(c.to),
+          ...(c.highlight ? { highlight: c.highlight.map(([at, word]) => [round6(at), word]) } : {}),
           ...(speaker !== undefined ? { speaker } : {}),
         };
         const effKind = entry.kind ?? (entry.preset || doc.preset ? "text" : doc.defaults?.kind);

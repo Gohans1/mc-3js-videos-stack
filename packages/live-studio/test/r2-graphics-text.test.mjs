@@ -157,24 +157,16 @@ test("text.fromVoice supports maxCharsPerLine, speaker breaks, gapFrames, and sp
       JSON.stringify({
         lines: [
           {
-            speaker: "alice",
             s: 0.0,
-            e: 2.0,
+            e: 2.5,
             words: [
-              { w: "First", s: 0.0, e: 0.3 },
-              { w: "speaker", s: 0.3, e: 0.6 },
-              { w: "talks", s: 0.6, e: 0.9 },
-              { w: "very", s: 0.9, e: 1.2 },
-              { w: "clearly", s: 1.2, e: 1.6 },
-            ],
-          },
-          {
-            speaker: "bob",
-            s: 1.6,
-            e: 2.8,
-            words: [
-              { w: "Second", s: 1.6, e: 2.0 },
-              { w: "voice.", s: 2.0, e: 2.5 },
+              { w: "First", s: 0.0, e: 0.3, speaker: "alice" },
+              { w: "speaker", s: 0.3, e: 0.6, speaker: "alice" },
+              { w: "talks", s: 0.6, e: 0.9, speaker: "alice" },
+              { w: "very", s: 0.9, e: 1.2, speaker: "alice" },
+              { w: "clearly", s: 1.2, e: 1.6, speaker: "alice" },
+              { w: "Second", s: 1.6, e: 2.0, speaker: "bob" },
+              { w: "voice.", s: 2.0, e: 2.5, speaker: "bob" },
             ],
           },
         ],
@@ -203,6 +195,9 @@ test("text.fromVoice supports maxCharsPerLine, speaker breaks, gapFrames, and sp
     expect(bobItem).toBeDefined();
     expect(bobItem.color).toBe("#ffcc00");
     expect(res.result.items[1].from - res.result.items[0].to).toBeCloseTo(0.1, 4);
+    for (const { from, to } of res.result.items) {
+      expect([from, to]).toEqual([from, to].map((t) => Math.round(t * 1e6) / 1e6));
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
