@@ -161,7 +161,7 @@ export function verdict({ i, text, at, px, safeArea }, m, ratio = "16:9") {
 }
 
 export const summary = (n, faulty, unjudged = 0) => [
-  `text: ${n} line${n === 1 ? "" : "s"} read over the picture, ${faulty} at fault${unjudged ? `, ${unjudged} not judged` : ""}${faulty + unjudged ? " (renders/text_<i>.jpg: the line boxed in yellow, the safe area dashed)" : ""}`,
+  `text: ${n} line${n === 1 ? "" : "s"} read over the picture, ${faulty} at fault${unjudged ? `, ${unjudged} not judged` : ""}${faulty + unjudged ? ` (renders/text_<i>.jpg: ${faulty ? "what a faulty line drew boxed in yellow, " : ""}the safe area dashed)` : ""}`,
   ...(faulty
     ? [
         `  decor not meant to be read (a sign in the world, a glitch) takes "read": false and is never judged`,

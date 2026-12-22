@@ -106,6 +106,7 @@ test("an unjudged line is not reported as a text.json fault to fix", () => {
   const out = summary(3, 0, 1).join("\n");
   assert.match(out, /0 at fault, 1 not judged/);
   assert.doesNotMatch(out, /text\.json/);
+  assert.doesNotMatch(out, /yellow/);
 });
 
 test("thin dark strokes stay readable over white sky when strokePx tightens halo sampling, and safeArea overrides Shorts margins", () => {
