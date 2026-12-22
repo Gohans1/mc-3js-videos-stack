@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 
 import { zipSync } from "fflate";
 
-export const CLI = join(import.meta.dir, "../../real-asset.ts");
 export const DEMO_SKY = resolve(import.meta.dir, "../../../templates/real-film/assets/public/demo/sky.hdr");
 export const DEMO_ROCKS = resolve(
   import.meta.dir,
@@ -20,14 +19,6 @@ export const tempDir = (prefix: string) => {
 };
 export const removeDirs = () => {
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
-};
-
-export const runCli = (args: string[], env: Record<string, string | undefined> = {}, cwd?: string) => {
-  const merged: Record<string, string> = {};
-  for (const [k, v] of Object.entries({ ...process.env, ...env })) {
-    if (v !== undefined) merged[k] = v;
-  }
-  return Bun.spawnSync(["bun", CLI, ...args], { env: merged, ...(cwd ? { cwd } : {}) });
 };
 
 export const makeFilm = () => {

@@ -9,12 +9,20 @@ import {
   FAB_UID,
   makeFilm,
   removeDirs,
-  runCli,
   setupOfflineShelf,
   tempDir,
 } from "./fixtures/offline-shelf";
 
 afterEach(removeDirs);
+
+const CLI = join(import.meta.dir, "../real-asset.ts");
+const runCli = (args: string[], env: Record<string, string | undefined> = {}, cwd?: string) => {
+  const merged: Record<string, string> = {};
+  for (const [k, v] of Object.entries({ ...process.env, ...env })) {
+    if (v !== undefined) merged[k] = v;
+  }
+  return Bun.spawnSync(["bun", CLI, ...args], { env: merged, ...(cwd ? { cwd } : {}) });
+};
 
 describe("real-asset get serves shelved assets offline", () => {
   test("copies Poly Haven texture with colour variants from shelf", () => {
