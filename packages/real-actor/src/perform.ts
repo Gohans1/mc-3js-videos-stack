@@ -66,9 +66,13 @@ export interface Cue {
   act: string;
   yaw?: number;
   hide?: boolean;
+  jump?: boolean;
+  off?: boolean;
   fade?: number;
   blend?: BlendMode;
 }
+
+const stays = (next?: Cue) => !next || Boolean(next.jump || (next.hide && !next.off));
 
 export interface PerformOptions {
   groundAt?: (x: number, z: number) => number;
@@ -642,7 +646,9 @@ export function perform(
         `cue "${cur.act}" at ${cur.t} s lands before previous "${prev.act}" at ${prev.t} s — check cue timing/order`,
       );
   }
-  const sorted = [...cues].sort((a, b) => a.t - b.t);
+  const sorted = cues
+    .map((c) => ({ ...c, hide: c.hide || c.off, fade: c.jump ? (c.fade ?? 0) : c.fade }))
+    .sort((a, b) => a.t - b.t);
   const placeOf = (at: Place) =>
     at.length === 3
       ? new THREE.Vector3(...at)
@@ -651,9 +657,9 @@ export function perform(
   for (let i = 0; i < sorted.length; i++) {
     const cur = sorted[i]!;
     const next = sorted[i + 1];
-    if (cur.hide || !next || next.hide) continue;
+    if (cur.hide || stays(next)) continue;
     const fromP = placeOf(cur.at);
-    const toP = placeOf(next.at);
+    const toP = placeOf(next!.at);
     if (Math.hypot(toP.x - fromP.x, toP.z - fromP.z) >= 0.01) {
       movingActs.add(cur.act);
     }
@@ -830,7 +836,7 @@ export function perform(
   sorted.forEach((cue, i) => {
     const next = sorted[i + 1];
     const from = placeOf(cue.at);
-    const to = cue.hide || !next || next.hide ? from : placeOf(next.at);
+    const to = cue.hide || stays(next) ? from : placeOf(next!.at);
     const length = from.distanceTo(to);
     const fact = facts[cue.act]!;
     const played = next ? Math.min(Math.max(0, next.t - cue.t), fact.duration) : fact.duration;
@@ -840,6 +846,7 @@ export function perform(
     const prev = legs.at(-1);
     const loopOrigin =
       !cue.hide &&
+      !cue.jump &&
       prev &&
       !prev.cue.hide &&
       prev.cue.act === cue.act &&
@@ -875,7 +882,7 @@ export function perform(
     if (cue.hide || quiet || acts[cue.act]?.quiet) return [];
     const { speed: pace, once, carried, turned: clipTurn } = facts[cue.act]!;
     const prev = i ? legs[i - 1] : undefined;
-    const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
+    const was = prev && !prev.cue.hide && !cue.jump ? endYaw(prev) : facing;
     const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
     const spinWarning =
       yawDelta > SPIN
@@ -886,7 +893,7 @@ export function perform(
     if (once) {
       const spins = !carried && !clipTurn ? spinWarning : [];
       const next = legs[i + 1];
-      if (!next || next.cue.hide) return spins;
+      if (!next || stays(next.cue)) return spins;
       if (!carried)
         return length < 0.01
           ? spins
@@ -1053,7 +1060,7 @@ export function perform(
     );
     const leg = legs[i]!;
     const before = legs[i - 1];
-    const revealed = Boolean(before?.cue.hide);
+    const revealed = Boolean(before?.cue.hide || leg.cue.jump);
     person.visible = !leg.cue.hide;
     const u = progress(leg, t);
     const into = Math.max(0, t - leg.cue.t);
@@ -1069,7 +1076,7 @@ export function perform(
     if (
       groundAt &&
       leg.cue.at.length === 2 &&
-      (leg.cue.hide || sorted[i + 1]?.hide || sorted[i + 1]?.at.length !== 3)
+      (leg.cue.hide || stays(sorted[i + 1]) || sorted[i + 1]!.at.length !== 3)
     )
       here.y = groundAt(here.x, here.z);
     person.position.copy(here);
