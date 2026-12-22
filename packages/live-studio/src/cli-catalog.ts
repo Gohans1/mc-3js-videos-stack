@@ -2784,8 +2784,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "take",
         label: "Take Audio (needs <take>.words.json)",
         type: "string",
+        multi: true,
         required: true,
         placeholder: "voice/raw/vo.mp3",
+        hint: "Several <take>:<first word>-<last word> ranges are stitched in order, then tightened.",
       },
       {
         key: "out",

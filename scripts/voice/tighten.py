@@ -2,6 +2,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -18,6 +19,9 @@ words, loud breaths and the stops inside a word stay as they were. The creator's
 0.09 s, so 0.05 is the default.
   bun run voice:tighten <take> <out.wav> [--keep 0.05] [--lead 0.08] [--tail 0.25] [--quiet -32]
 e.g. bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav
+To stitch the best parts of several takes, give ranges of word numbers from their words.json (first word is 0, both ends
+included): each is cut at the quietest point of the pause beside it, joined to <out.stem>.joined.wav, then tightened.
+e.g. bun run voice:tighten voice/raw/c.mp3:0-12 voice/raw/a.mp3:13-107 voice/takes/vo.wav
 The take needs its word timings beside it (<take>.words.json: bun run voice:align writes them for voice/takes; for a
 file elsewhere align it there first). Writes <out.wav> (48 kHz mono) and <out.wav>.words.json with every word moved by
 the cuts before it, so the tightened take needs no second alignment. The input is never overwritten.
@@ -29,6 +33,7 @@ MIN_GAP = 0.08
 REACH = 0.04
 XFADE = 0.01
 FRAME = 0.005
+RANGE = re.compile(r"^(.+):(\d+)-(\d+)$")
 
 
 def stop(message):
@@ -172,6 +177,69 @@ def splice(x, cuts):
     return out
 
 
+def write_take(path, y, sheet):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_wav = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        with wave.open(str(tmp_wav), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(SR)
+            f.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+        replace_with_retry(tmp_wav, path)
+    except Exception:
+        tmp_wav.unlink(missing_ok=True)
+        raise
+    write_json_atomic(Path(f"{path}.words.json"), sheet, indent=None)
+
+
+def trough(x, a, b):
+    """The middle of the quietest 10 ms between seconds a and b."""
+    win = int(XFADE * SR)
+    starts = range(int(a * SR), int(b * SR) - win, win // 2)
+    if not starts:
+        return (a + b) / 2
+    return (min(starts, key=lambda s: float((x[s : s + win] ** 2).mean())) + win // 2) / SR
+
+
+def join_ranges(specs, out):
+    """Word ranges of several takes end to end, written beside out; returns that file."""
+    joined = out.with_name(f"{out.stem}.joined.wav")
+    pieces, words, t0 = [], [], 0.0
+    ramp = _fade_ramp(int(XFADE * SR))
+    for spec in specs:
+        ranged = RANGE.match(spec)
+        src = Path(ranged[1] if ranged else spec)
+        if not src.is_file():
+            stop(f"no take {src}")
+        if src.resolve() in (out.resolve(), joined.resolve()):
+            stop(f"{src} is also written by this run: name another output so the original is kept")
+        timings = Path(f"{src}.words.json")
+        if not timings.is_file():
+            stop(f"no word timings {timings}: bun run voice:align {src.as_posix()} writes them")
+        sheet = json.loads(timings.read_text(encoding="utf-8-sig"))
+        take = sheet["words"] if isinstance(sheet, dict) else sheet
+        i, j = (int(ranged[2]), int(ranged[3])) if ranged else (0, len(take) - 1)
+        if not 0 <= i <= j < len(take):
+            stop(f"{spec}: {timings.name} has words 0-{len(take) - 1}, give <first>-<last> inside them")
+        x = load(src)
+        start = 0.0 if i == 0 else trough(x, take[i - 1]["e"], take[i]["s"])
+        end = len(x) / SR if j == len(take) - 1 else trough(x, take[j]["e"], take[j + 1]["s"])
+        piece = x[int(start * SR) : int(end * SR)].copy()
+        n = min(len(ramp), len(piece))
+        if pieces:
+            piece[:n] *= ramp[:n]
+        if spec != specs[-1]:
+            piece[len(piece) - n :] *= ramp[:n][::-1]
+        words += [{**w, "s": round(w["s"] - start + t0, 3), "e": round(w["e"] - start + t0, 3)} for w in take[i : j + 1]]
+        pieces.append(piece)
+        t0 += len(piece) / SR
+    y = np.concatenate(pieces)
+    write_take(joined, y, {"text": " ".join(w["w"] for w in words), "dur": round(len(y) / SR, 2), "words": words})
+    print(f"joined {len(specs)} pieces into {joined}")
+    return joined
+
+
 def moved_words(words, cuts):
     def at(t):
         return round(t - sum(min(max(t - c0, 0), c1 - c0) for c0, c1, *_ in cuts), 3)
@@ -195,7 +263,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="bun run voice:tighten", description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("take")
+    parser.add_argument("take", nargs="+", help="a take, or <take>:<first word>-<last word> ranges to stitch in order")
     parser.add_argument("out")
     parser.add_argument("--keep", type=float, default=0.05, help="seconds of pause left in each gap (default 0.05)")
     parser.add_argument("--lead", type=float, default=0.08, help="seconds of silence kept before the first word; <= 0 disables (default 0.08)")
@@ -204,13 +272,15 @@ def main():
         "--quiet", type=float, default=-32.0, help="dB under the take's loudest moment that counts as pause (default -32)"
     )
     args = parser.parse_args()
-    src, out = Path(args.take), Path(args.out)
+    out = Path(args.out)
+    if not 0 < args.keep <= 1:
+        stop("--keep is the pause left in each gap, in seconds: more than 0 and at most 1")
+    stitching = len(args.take) > 1 or RANGE.match(args.take[0])
+    src = join_ranges(args.take, out) if stitching else Path(args.take[0])
     if not src.is_file():
         stop(f"no take {src}")
     if src.resolve() == out.resolve():
         stop(f"{out} is the input: write the tightened take to another file so the original is kept")
-    if not 0 < args.keep <= 1:
-        stop("--keep is the pause left in each gap, in seconds: more than 0 and at most 1")
     timings = Path(f"{src}.words.json")
     if not timings.is_file():
         stop(f"no word timings {timings}: bun run voice:align {src.as_posix()} writes them")
@@ -219,24 +289,8 @@ def main():
     x = load(src)
     cuts = find_cuts(x, words, args.keep, args.quiet, args.lead, args.tail)
     y = splice(x, cuts)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp_wav = out.with_name(f".{out.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part")
-    try:
-        with wave.open(str(tmp_wav), "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(SR)
-            f.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
-        replace_with_retry(tmp_wav, out)
-    except Exception:
-        tmp_wav.unlink(missing_ok=True)
-        raise
     tightened = moved_words(words, cuts)
-    write_json_atomic(
-        Path(f"{out}.words.json"),
-        {**sheet, "dur": round(len(y) / SR, 2), "words": tightened} if isinstance(sheet, dict) else tightened,
-        indent=None,
-    )
+    write_take(out, y, {**sheet, "dur": round(len(y) / SR, 2), "words": tightened} if isinstance(sheet, dict) else tightened)
     taken = sum(c1 - c0 for c0, c1, *_ in cuts)
     print(
         f"wrote {out} and {out}.words.json: {len(x) / SR:.2f} s -> {len(y) / SR:.2f} s, "
