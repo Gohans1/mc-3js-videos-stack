@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto";
+
+import { curve, type Value } from "film-kit/curve";
+
+export const round = (v: number) => Math.round(v * 1e4) / 1e4;
+
+export type Row = { id: string; t: number; bake?: unknown } & Record<string, unknown>;
+
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  );
+export const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+const unmarked = (row: Row): Row => {
+  const copy = { ...row };
+  delete copy.bake;
+  return copy;
+};
+const hashed = (row: Row) =>
+  `${row.id} ${createHash("sha1").update(canonical(row)).digest("base64url").slice(0, 10)}`;
+export const named = (rows: Row[]) =>
+  rows
+    .slice(0, 8)
+    .map((row) => `${row.id} at ${row.t} s`)
+    .join(", ") + (rows.length > 8 ? ` and ${rows.length - 8} more` : "");
+
+const overlay = (was: Row, row: Row) => {
+  const base = (was.bake ?? {}) as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...was, bake: row.bake };
+  let lost = false;
+  for (const key of new Set([...Object.keys(base), ...Object.keys(row)])) {
+    if (key === "bake" || same(row[key], base[key])) continue;
+    lost ||= !same(was[key], base[key]) && !same(was[key], row[key]);
+    if (row[key] === undefined) delete merged[key];
+    else merged[key] = row[key];
+  }
+  return { merged: merged as Row, lost };
+};
+
+export type Kind = {
+  noun: "key" | "shot";
+  inside: (t: number) => boolean;
+};
+
+const BEND = 1;
+const BENT = ["p", "l", "fov", "mm", "roll"] as const;
+
+const plus = (a: Value, b: Value, k = 1): Value =>
+  Array.isArray(a) ? a.map((v, i) => v + k * (b as number[])[i]!) : a + k * (b as number);
+
+const bend = (rows: Row[], pulls: Row[]) => {
+  let cuts = 0;
+  const runs = rows.map((row) => (cuts += row.cut ? 1 : 0));
+  const home = pulls.map((pull) => runs[Math.max(0, rows.findLastIndex((row) => row.t <= pull.t))]);
+  const bent = rows.map((row) => ({ ...row }));
+  const stiff = new Set<Row>();
+  for (const run of new Set(home)) {
+    const part = bent.filter((_, i) => runs[i] === run);
+    const own = pulls.filter((_, i) => home[i] === run).toSorted((a, b) => a.t - b.t);
+    for (const channel of BENT) {
+      const held = part.filter((row) => row[channel] !== undefined);
+      if (!held.length) continue;
+      const followed = own.filter((pull) => {
+        const given = typeof pull[channel] === "number" || Array.isArray(pull[channel]);
+        if (!given && channel !== "roll") stiff.add(pull);
+        return given;
+      });
+      if (!followed.length) continue;
+      const base = curve(held.map((row) => ({ t: row.t, v: row[channel] as Value, linear: true })));
+      const near = (a: Row, b?: Row) => b !== undefined && Math.abs(a.t - b.t) <= 2 * BEND;
+      const pulled = curve(
+        followed.flatMap((pull, i) => {
+          const v = plus(pull[channel] as Value, base(pull.t), -1);
+          const still = plus(v, v, -1);
+          return [
+            ...(near(pull, followed[i - 1]) ? [] : [{ t: pull.t - BEND, v: still }]),
+            { t: pull.t, v },
+            ...(near(pull, followed[i + 1]) ? [] : [{ t: pull.t + BEND, v: still }]),
+          ];
+        }),
+      );
+      for (const row of held) {
+        const v = plus(row[channel] as Value, pulled(row.t));
+        row[channel] = Array.isArray(v) ? v.map(round) : round(v);
+      }
+    }
+  }
+  return { bent, stiff: [...stiff] };
+};
+
+export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, inside }: Kind) => {
+  const shot = noun === "shot";
+  const mark = shot ? (row: Row) => row : hashed;
+  const next = new Set(rows.map((row) => row.id));
+  const now = new Map(current.map((row) => [row.id, row]));
+  const wrote = (row: Row) =>
+    row.bake !== undefined &&
+    (next.has(row.id) ||
+      (typeof row.bake === "string"
+        ? row.bake.startsWith(`${row.id} `)
+        : (row.bake as Row).id === row.id));
+  const edited = (row: Row) => !same(row.bake, mark(unmarked(row)));
+
+  const others = current.filter((row) => !wrote(row) && !(shot && next.has(row.id)));
+  const added = others.filter((row) => !next.has(row.id) && studio.has(row.id));
+  const pulls = shot ? [] : added.filter((row) => inside(row.t));
+  const { bent, stiff } = bend(rows, pulls);
+  const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
+  const stray = others.filter(
+    (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
+  );
+  const outside = others.filter((row) => !studio.has(row.id) && !next.has(row.id));
+  const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
+  const beaten = shot ? added.filter((row) => baked.some((b) => clashes(row, b))) : [];
+  const slots = shot ? baked : baked.filter((b) => !added.some((row) => clashes(row, b)));
+
+  const kept: Row[] = [],
+    restored: Row[] = [],
+    dropped = [...beaten];
+  const merged = slots.map((row) => {
+    const was = now.get(row.id);
+    if (!was) {
+      if (studio.has(row.id)) restored.push(row);
+      return row;
+    }
+    if (!shot) {
+      if (edited(was) && !same(unmarked(was), unmarked(row))) dropped.push(was);
+      return row;
+    }
+    const over = overlay(was, row);
+    if (over.lost) dropped.push(was);
+    else if (!same(unmarked(over.merged), unmarked(row))) kept.push(over.merged);
+    return over.merged;
+  });
+  const written = new Set(slots.map((row) => row.id));
+  dropped.push(...current.filter((row) => wrote(row) && !written.has(row.id) && edited(row)));
+
+  const stayed = added.filter((row) => !beaten.includes(row));
+  const note = (
+    [
+      [kept, "kept your changes on"],
+      [stayed, "kept the Studio-added"],
+      [pulls, `bent the baked move ${BEND} s either side of the Studio-added`],
+      [restored, "brought back the deleted"],
+    ] as const
+  ).flatMap(([list, said]) =>
+    list.length ? [`${said} ${list.length} ${noun}(s): ${named(list)}`] : [],
+  );
+  return {
+    rows: [...merged, ...stayed, ...outside].toSorted((a, b) => a.t - b.t),
+    stray,
+    dropped,
+    note,
+    stiff,
+  };
+};

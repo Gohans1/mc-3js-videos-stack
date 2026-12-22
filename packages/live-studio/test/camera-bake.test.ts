@@ -103,6 +103,45 @@ test("a retimed track leaves no edited key at its new frame numbers", () => {
   }
 });
 
+test("the baked move eases through a key Studio added inside it, not across a cut", () => {
+  const dir = film();
+  try {
+    const tracks = {
+      cam: move(),
+      next: stops(
+        [
+          [3, B, LOOK, 30],
+          [4, B, LOOK, 30],
+        ],
+        { cut: true },
+      ),
+    };
+    bakeCamera(tracks, { film: dir });
+    const t = 2.9167;
+    const { p } = cameraAt(t, read(dir));
+    const added = { id: "person", t, p: [p.x, p.y + 2, p.z], l: LOOK, fov: 30, wave: 0 };
+    editInStudio(dir, (rows) => [...rows, added].toSorted((a, b) => a.t - b.t));
+
+    const report = bakeCamera(tracks, { film: dir }).join("\n");
+
+    const rows = read(dir);
+    const height = (at: number) => cameraAt(at, rows).p.y;
+    const frames = Array.from({ length: 180 }, (_, i) => height(i / 60));
+    expect(Math.max(...frames.slice(1).map((y, i) => Math.abs(y - frames[i]!)))).toBeLessThan(0.1);
+    expect(height(t)).toBeCloseTo(4, 3);
+    expect([height(1), height(3), height(3.5)]).toEqual([2, 2, 2]);
+    expect(report).toMatch(/bent[^\n]*person/i);
+    bakeCamera(tracks, { film: dir });
+    expect(read(dir)).toEqual(rows);
+
+    const long = { id: "long-lens", t: 0.5167, p: A, l: LOOK, mm: 85 };
+    editInStudio(dir, (now) => [...now, long].toSorted((a, b) => a.t - b.t));
+    expect(bakeCamera(tracks, { film: dir }).join("\n")).toMatch(/WARNING[^\n]*cannot follow long-lens/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("shortening a track removes its last keys, edited or not", () => {
   const dir = film();
   try {

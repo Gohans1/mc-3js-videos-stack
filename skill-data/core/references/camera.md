@@ -41,9 +41,9 @@ console.log(
 
 What a rebake does (one film has one bake script; every row it writes carries `bake`):
 
-- Camera keys belong to the script: each run replaces all baked keys. A key changed in Studio or by hand is listed under `WARNING` and saved in `.studio/bake-dropped.jsonl`; to change a move, change the script or add a key in Studio.
+- Camera keys belong to the script: each run replaces all baked keys. A key changed in Studio or by hand is listed under `WARNING` and saved in `.studio/bake-dropped.jsonl`; to change a move, change the script. Studio keying a frame that already has a baked row only edits that row, so it goes the same way.
 - Shots merge field by field: a field the script changed wins, your other changes and added fields stay. A change the script overwrote, or made on a shot it removed or renamed, is listed and saved the same way.
-- Rows added in Studio are kept, and a camera key takes the place of the baked one at its second (a Studio shot at a script shot's second is dropped and listed). A baked row deleted in Studio comes back.
+- Rows added in Studio are kept (a Studio shot at a script shot's second is dropped and listed). The baked move bends 1 s either side of an added camera key, within its cut, so the lens eases through it; an anchored key or `mm` on an `fov` track cannot be followed and is warned. A baked row deleted in Studio comes back.
 - Rows neither the bake nor Studio wrote are never deleted: camera keys outside the tracks' spans stay; one inside a span, or a shot not in `shots`, stops the bake, is named, and nothing is written. A new film's untouched template cam.json and shots.json are replaced.
 
 The output ends with the speed, turn and fov report in scene seconds, plus `JOIN` where two tracks meet at different lens speeds; `bun run film cam.motion [--from s --to s]` prints the report for any cam.json without a browser (path only: anchored keys and handheld need `--check motion:cam`).
