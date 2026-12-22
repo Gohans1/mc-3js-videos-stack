@@ -243,8 +243,14 @@ await runRealCast(argv, {
           APPDATA: join(dir, "appdata"),
           CAST_ARGV: JSON.stringify([
             join(ROOT, "scripts/real-cast.ts"),
-            ...["rocketbox:Test_Person_01", "rocketbox:Test_Person_02", "tester"],
-            ...["--recipe", join(dir, "recipes.json"), "--film", join(dir, "film"), ...args],
+            "rocketbox:Test_Person_01",
+            "rocketbox:Test_Person_02",
+            "tester",
+            "--recipe",
+            join(dir, "recipes.json"),
+            "--film",
+            join(dir, "film"),
+            ...args,
           ]),
         },
       });
