@@ -292,3 +292,28 @@ test("muted tracks, per-clip muted, selected EOF, sub-ms edit.end trimming, and 
   assert.equal(runCli([], dir).status, 1);
   assert.equal(runCli(["--json"], outside, { LIVE_PROJECT: sub.dir }).status, 0);
 });
+
+test("buildVoiceCues drops a cut word that only a sliver shorter than a frame survives", (t) => {
+  const { dir, put } = makeFilm(t, "sliver");
+  put("renders/live/voice_map.json", {
+    lines: [
+      {
+        s: 0,
+        e: 1.5,
+        text: "mountain lion hides",
+        words: [
+          { w: "mountain", s: 0, e: 0.5 },
+          { w: "lion", s: 0.5, e: 1 },
+          { w: "hides", s: 1, e: 1.5 },
+        ],
+      },
+    ],
+  });
+  put("src/timeline/timing.json", { cuts: [{ from: 0.51, to: 0.99 }] });
+  for (const edit of [{ end: 10 }, {}]) {
+    put("src/edit.json", edit);
+    const heard = buildVoiceCues(dir).lines;
+    assert.deepEqual(heard.flatMap((l) => l.words.map((w) => w.w)), ["mountain", "hides"]);
+    assert.ok(heard.every((l) => !l.text.includes("lion")), heard.map((l) => l.text).join(" | "));
+  }
+});

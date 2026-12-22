@@ -35,6 +35,7 @@ import { warp } from "../../packages/live-studio/src/warp.mjs";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const MIN_NARRATION_GAP = 0.4;
+const MIN_HEARD_WORD = 1 / 30;
 const DEFAULT_PRESET_PX =
   typeof textPresetOf(DEFAULT_TEXT_PRESET)?.style?.size === "number"
     ? (textPresetOf(DEFAULT_TEXT_PRESET)!.style.size as number)
@@ -225,14 +226,14 @@ export const buildVoiceCues = (
       if (hasEnd && (l.s >= filmDuration - 1e-3 || end - l.s < 1e-3)) return [];
       const words = l.words.flatMap((v) => {
         const vEnd = hasEnd ? Math.min(v.e, filmDuration) : v.e;
-        if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
+        if (vEnd - v.s < MIN_HEARD_WORD - 1e-9) return [];
         return [{ ...v, s: r3(v.s), e: r3(vEnd) }];
       });
-      if (hasEnd && l.words.length > 0 && words.length === 0) return [];
+      if (l.words.length > 0 && words.length === 0) return [];
       const span = end - l.s;
       return [
         {
-          text: l.text,
+          text: words.length < l.words.length ? words.map((w) => w.w).join(" ") : l.text,
           s: r3(l.s),
           e: r3(end),
           speed:
