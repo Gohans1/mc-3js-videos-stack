@@ -258,6 +258,28 @@ describe("real-asset get serves shelved assets offline", () => {
     expect(existsSync(join(film, "assets/public/hdri/demo_sky_4k.hdr"))).toBe(true);
   });
 
+  test("a get of mixed kinds names every asset's own loader and path", () => {
+    const { film, env } = setupOfflineShelf();
+    const catalog = join(env.MC_VAULT_EXTERNAL, "real/catalog.json");
+    const entries = JSON.parse(readFileSync(catalog, "utf8"));
+    for (const sky of ["day_sky", "night_sky"]) {
+      copyFileSync(DEMO_SKY, join(env.MC_VAULT_EXTERNAL, `real/polyhaven/hdri/${sky}_4k.hdr`));
+      entries[`polyhaven:${sky}`] = { id: `polyhaven:${sky}`, name: sky, type: "hdri", res: "4k" };
+      Object.assign(entries[`polyhaven:${sky}`], { categories: [], tags: [], files: [`polyhaven/hdri/${sky}_4k.hdr`] });
+    }
+    writeFileSync(catalog, JSON.stringify(entries));
+    const ids = ["crate", "day_sky", "night_sky", "fake_leather_02"].map((id) => `polyhaven:${id}`);
+    const res = runCli(["get", ...ids, "--film", film], env);
+    expect(res.exitCode, res.stderr.toString()).toBe(0);
+    const out = res.stdout.toString();
+    const hints = out.slice(out.indexOf("\nnext"));
+    expect(hints).toContain('loadModel("models/crate/crate_2k.gltf"');
+    expect(hints).toContain('loadSurface("textures/fake_leather_02/")');
+    expect(hints).toContain('"hdri/day_sky_4k.hdr" in the loadSky');
+    expect(hints).toContain('"hdri/night_sky_4k.hdr"');
+    expect(hints.match(/loadSky/g)).toHaveLength(1);
+  });
+
   test("copies ambientCG decal from shelf with decal surface flags", () => {
     const { film, env } = setupOfflineShelf();
     const res = runCli(["get", "ambientcg:ManholeCover003", "--film", film, "--json"], env);

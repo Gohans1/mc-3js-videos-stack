@@ -2809,12 +2809,16 @@ try {
     }
     if (json) console.log(JSON.stringify(ids.length === 1 ? reports[0] : reports, null, 2));
     else {
-      const hinted = new Set<string>();
-      for (const { id: got, next, skipped } of reports) {
-        const { source } = parseId(got);
-        if (skipped || hinted.has(source)) continue;
-        hinted.add(source);
-        console.log(ids.length === 1 ? `next: ${next}` : `next (${got}, likewise each ${source} file): ${next}`);
+      const recipes = new Map<string, (GetReport & { skipped?: boolean })[]>();
+      for (const report of reports) {
+        if (report.skipped) continue;
+        const recipe = report.next.replaceAll(`"${report.loadPath}"`, "");
+        recipes.set(recipe, [...(recipes.get(recipe) ?? []), report]);
+      }
+      for (const [first, ...rest] of recipes.values()) {
+        console.log(ids.length === 1 ? `next: ${first!.next}` : `next (${first!.id}): ${first!.next}`);
+        if (rest.length)
+          console.log(`  the same for ${rest.map((r) => `"${r.loadPath}" (${r.id})`).join(", ")}`);
       }
     }
     if (failed.length)
