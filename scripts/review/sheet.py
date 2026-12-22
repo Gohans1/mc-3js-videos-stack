@@ -190,6 +190,9 @@ def _expand_image_paths(paths):
     return img_paths
 
 
+ZOOM = "; --crop x0,y0,x1,y1 zooms one area"
+
+
 def _parse_crop(crop_arg):
     parts = crop_arg.split(",")
     if len(parts) != 4:
@@ -354,11 +357,11 @@ def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_o
     if len(written) == 1:
         tell(Path.cwd(), f"Laid out {total} image{'s' if total != 1 else ''} to {written[0]}")
         print(f"{total} {'picture' if total == 1 else 'pictures'} -> {written[0]}")
-        print("next: open it to look")
+        print(f"next: open it to look{ZOOM if crop is None else ''}")
     else:
         tell(Path.cwd(), f"Laid out {total} images across {len(written)} sheets")
         print(f"{total} pictures -> {len(written)} sheets")
-        print("next: open them to look")
+        print(f"next: open them to look{ZOOM if crop is None else ''}")
 
 
 def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None, crop=None):
@@ -1039,4 +1042,5 @@ else:
     files = _layout_sheet(src, name, vs_stills=vs_stills, parsed_crop=parsed_crop, pairs_mode=pairs_mode, out_arg=out_arg)
 sheets = (len(files) + 5) // 6
 print(len(files), "pictures ->", sheets, "sheet" if sheets == 1 else "sheets")
-print(f"next: open {'it' if sheets == 1 else 'them'} to look{after}")
+zoom = ZOOM if parsed_crop is None and not vs_stills and mode != "overview" else ""
+print(f"next: open {'it' if sheets == 1 else 'them'} to look{after}{zoom}")
