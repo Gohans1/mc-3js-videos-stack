@@ -88,6 +88,8 @@ export type MixamoRow = {
   thumb?: string;
 };
 
+const ADOBE_SIGN_IN = /^https:\/\/([a-z0-9-]+\.)*(services\.adobe\.com|adobelogin\.com)$/;
+
 const signedIn = async (tab: Tab, waitMs: number) => {
   const deadline = Date.now() + waitMs;
   let origin = "no page";
@@ -104,7 +106,7 @@ const signedIn = async (tab: Tab, waitMs: number) => {
     origin = page?.origin ?? origin;
     await new Promise((r) => setTimeout(r, waitMs / 20));
   } while (Date.now() < deadline);
-  if (origin === MIXAMO) throw loginNeeded("mixamo.com");
+  if (origin === MIXAMO || ADOBE_SIGN_IN.test(origin)) throw loginNeeded("mixamo.com");
   throw new BrowserBlocked(
     `mixamo.com did not load (the tab was on ${origin}): check the connection and the window it opened, log in there if it asks, then rerun`,
     true,

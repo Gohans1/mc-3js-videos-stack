@@ -91,14 +91,19 @@ describe("a Mixamo sign-in is not judged from one early read of the page", () =>
     expect(await search(fakePage(ADOBE), fakePage(HOME))).toEqual([]);
   });
 
-  test("asks for a login, naming where the page was, when the fresh tab has none either", async () => {
-    const out = { origin: HOME.origin };
-    await expect(search(fakePage(out), fakePage(out))).rejects.toThrow(/not logged into mixamo\.com/);
+  test.each([
+    ["no token on Mixamo", { origin: HOME.origin }],
+    ["Adobe's sign-in page", ADOBE],
+    ["Adobe's older sign-in page", { origin: "https://ims-na1.adobelogin.com" }],
+  ])("asks for a login when both tabs have %s", async (_, at) => {
+    await expect(search(fakePage(at), fakePage(at))).rejects.toThrow(
+      /not logged into mixamo\.com in the Chrome profile .+--user-data-dir/,
+    );
   });
 
   test.each([
     ["an error page", { origin: "null" }],
-    ["another site", ADOBE],
+    ["another site", { origin: "https://www.adobe.com" }],
   ])("says mixamo.com did not load when both tabs are on %s", async (_, at) => {
     await expect(search(fakePage(at), fakePage(at))).rejects.toThrow(
       `mixamo.com did not load (the tab was on ${at.origin})`,
