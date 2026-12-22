@@ -6,7 +6,6 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { loadSky } from "../src/assets";
 import { bakeBounceLight } from "../src/bounce";
 import { bakeContactShade } from "../src/contact";
-import { createFlipbook } from "../src/flipbook";
 import { createGodraysPass } from "../src/lights";
 import { createBedTexture, createRiverWater } from "../src/nature";
 import { createPostPipeline } from "../src/post";
@@ -249,32 +248,6 @@ describe("Wave-10 post, lights, sky, and water resize fixes", () => {
     waterB.dispose();
     geo.dispose();
     bed.texture.dispose();
-  });
-
-  test("AO keeps off a flipbook without being asked, and costs nothing more without one", () => {
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const masks = (withFlipbook: boolean, ao: true | { transparencyAware: false } = true) => {
-      const scene = new THREE.Scene();
-      if (withFlipbook) {
-        const texture = new THREE.DataTexture(new Uint8Array(16), 2, 2);
-        scene.add(createFlipbook({ texture, cols: 1, rows: 1 }).sprite);
-      }
-      const { renderer } = makeStubRenderer(640, 360, scene);
-      const pipe = createPostPipeline(renderer, scene, cam, { ao, dof: false, smaa: false });
-      pipe.syncCamera(cam);
-      const { configuration } = pipe.ao as unknown as {
-        configuration: { transparencyAware: boolean };
-      };
-      const masking = configuration.transparencyAware;
-      pipe.dispose();
-      return masking;
-    };
-
-    expect([masks(false), masks(true), masks(true, { transparencyAware: false })]).toEqual([
-      false,
-      true,
-      false,
-    ]);
   });
 
   test("N8AO transparencyRenderTargetDWTrue and Godrays compositor depthCopyTarget dispose DepthTexture on resize and teardown", () => {

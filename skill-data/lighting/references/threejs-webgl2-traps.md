@@ -39,8 +39,8 @@ In `three@0.187.0` (`WebGLRenderer`), whenever `material.envMap === null && scen
 ## 4. `N8AOPostPass` 3x Render-Pass Bomb & Emissives
 
 `N8AOPostPass` defaults `autoDetectTransparency = true`, which traverses the entire scene every frame; any alpha-blended hair/lash material flips `transparencyAware = true` and triggers **2 extra full-scene renders per frame**.
-- `post.ts` sets `autoDetectTransparency = false` and turns `transparencyAware` on only for a scene that holds `userData.cannotReceiveAO` (flipbooks, volumetric fire and explosions), so cut-out hair never pays for it (`dressPerson` sets `alphaToCoverage: true, alphaTest: 0.35` on MakeHuman and `alphaTest: 0.55` on Rocketbox; `alphaHash: true` is opt-in via `look.cutoutMode: "alphaHash"`).
-- Set `userData.cannotReceiveAO` (or `transparencyAware: true`) when your own smoke or fire cards show AO or contact-shadow edges from behind them: it masks both passes by `depthWrite: false` materials and that flag; `transparencyAware: false` opts out.
+- `post.ts` sets `autoDetectTransparency = false` and by default masks only the objects under `userData.cannotReceiveAO` (flipbooks, volumetric fire and explosions), so cut-out hair never pays for it (`dressPerson` sets `alphaToCoverage: true, alphaTest: 0.35` on MakeHuman and `alphaTest: 0.55` on Rocketbox; `alphaHash: true` is opt-in via `look.cutoutMode: "alphaHash"`).
+- Set `userData.cannotReceiveAO` when your own smoke or fire cards show AO or contact-shadow edges from behind them; `transparencyAware: false` opts out. `transparencyAware: true` also masks every `depthWrite: false` surface, so decals lose AO and the contact shadow.
 - Interior AO works best tight: `aoRadius: 0.45`, `distanceFalloff: 0.85`, `intensity: 1.6` (`photoreal` profile).
 
 ## 5. `LightProbeGridWebGL` (`bakeBounceLight`) Traps
