@@ -71,6 +71,7 @@ import {
 } from "./src/render-health.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { createSpent } from "./src/render-spent.mjs";
+import { renderStamp } from "./src/render-stamp.mjs";
 import { createStillStore, STILL_RECORDS } from "./src/still-store.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
@@ -1772,29 +1773,9 @@ if (!outIsCached) {
     pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
-const stampOf = (clip) => {
-  const h = createHash("sha256");
-  h.update(filesHash);
-  const { W, H, draft, list, choices, inspect, lab, hide, isolate } = cfg;
-  h.update(
-    JSON.stringify({
-      W,
-      H,
-      fps: FPS,
-      draft,
-      list,
-      choices,
-      inspect,
-      lab,
-      entry: opt.entry ?? null,
-      hide,
-      isolate,
-      ...clip,
-      only: null,
-    }),
-  );
-  return h.digest("hex").slice(0, 16);
-};
+const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
+const stampOf = (clip) =>
+  renderStamp(filesHash, cfg, { fps: FPS, entry: opt.entry ?? null, swiftshader: useSwiftShader }, clip);
 const stamp = stampOf(cfg.clip);
 const filmStamp = stampOf({});
 const stillStore = createStillStore(PROJECT, RENDERS);
@@ -1899,7 +1880,6 @@ const unchangedChunks = () => {
     .map(Number)
     .filter((i) => currentChunk(i, current));
 };
-const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
 const isRealChrome = resolve(CHROME) !== resolve(process.execPath);
 const minFreeVramMb =
   process.env.LIVE_GPU_MIN_FREE_VRAM_MB !== undefined
