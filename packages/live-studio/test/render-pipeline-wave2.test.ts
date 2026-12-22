@@ -322,6 +322,7 @@ describe("Watchdog timing, async VRAM sampler, gpu-lock heartbeat & shared Chrom
   test("shared Chrome profile pool defaults to bounded shared cache, 128 MB GPU cache cap, and prunes overflow slots", () => {
     expect(DEFAULT_GPU_DISK_CACHE_SIZE_KB).toBe(131072);
     expect(defaultChromeCacheRoot({})).toContain("live-studio-chrome-cache");
+    expect(defaultChromeCacheRoot({ LIVE_CHROME_SWIFTSHADER: "1" })).not.toBe(defaultChromeCacheRoot({}));
     const customDir = mkdtempSync(join(tmpdir(), "chrome-shared-pool-"));
     try {
       expect(defaultChromeCacheRoot({ LIVE_CHROME_CACHE_DIR: customDir })).toBe(customDir);

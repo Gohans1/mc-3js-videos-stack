@@ -56,7 +56,9 @@ export const removeDirRetry = (
 
 export const defaultChromeCacheRoot = (env = process.env, tempDir = tmpdir()) => {
   const configured = typeof env?.LIVE_CHROME_CACHE_DIR === "string" ? env.LIVE_CHROME_CACHE_DIR.trim() : "";
-  return configured || join(tempDir, SHARED_CACHE_DIR_NAME);
+  // SwiftShader renders skip the GPU lock, so a shared pool would push the GPU render behind them off a kept slot and compile cold
+  const pool = env?.LIVE_CHROME_SWIFTSHADER === "1" ? `${SHARED_CACHE_DIR_NAME}-swiftshader` : SHARED_CACHE_DIR_NAME;
+  return configured || join(tempDir, pool);
 };
 
 export const isPidAlive = (pid) => {
