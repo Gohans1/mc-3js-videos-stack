@@ -208,7 +208,7 @@ Nothing is written outside the film. Options come after the target:
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
-                             quote | and * in shell); honors --inspect, logs 1-line summaries and writes renders/probe_<t>s.json (render/probe.ts);
+                             quote | and * in shell); honors --inspect, logs 1-line summaries (* stops at 100) and writes renders/probe_<t>s.json (render/probe.ts);
                              screen=[x0,y0..x1,y1] in 0..1 of the frame, "past top 0.12": that far beyond the edge, in frames;
                              with an aperture (fstop > 0) the header says where the lens focuses and each target its blur in px:
                              the lens's own, as a final with shutter.apertureSamples shows it; the DOF post pass (drafts, and finals without it) tops out short of strong blur

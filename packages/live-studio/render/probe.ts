@@ -713,7 +713,10 @@ export const probeCheck = (
         ? ` roll=${report.camera.roll.toFixed(3)}`
         : "";
     const header = `probe t=${t}s (scene ${report.sceneT}s) cam=${report.camera.mode} p=[${fmt3(report.camera.p)}] l=[${fmt3(report.camera.l)}] fov=${report.camera.fov ?? "ortho"}${rollStr}${lens ? ` focus ${lens.m.toFixed(2)} m${lens.target ? ` on ${lens.target}` : ""}, f/${lens.fstop}, ${lens.mm} mm` : ""} (${displayTargets.length} target${displayTargets.length === 1 ? "" : "s"})`;
-    const lines = [header, ...displayTargets.map(formatTargetLine)];
+    const terms = filter.split("|").map((term) => term.trim());
+    const unprinted = terms.includes("*") ? Math.max(0, displayTargets.length - 100) : 0;
+    const shown = displayTargets.slice(0, displayTargets.length - unprinted);
+    const lines = [header, ...shown.map(formatTargetLine)];
     if (!report.targets.length && filter.trim()) {
       const available =
         (tools.objects ?? []).map((entry) => pairOf(entry)[1]).join(", ") || "none";
@@ -722,6 +725,10 @@ export const probeCheck = (
       );
     }
     lines.push(`wrote renders/${fileName}`);
+    if (unprinted)
+      lines.push(
+        `  ${unprinted} more not printed: renders/${fileName} lists every target; narrow with --check "probe:<name>|<name>,${t}"`,
+      );
     return lines;
   };
 };
