@@ -18,21 +18,28 @@ const codeFiles = (dir: string): string[] =>
         .filter((f) => CODE.test(f) && !/node_modules|__pycache__/.test(f))
         .map((f) => join(dir, f));
 
+const scan = (file: string, loader: "ts" | "tsx" | "js" | "jsx") => {
+  try {
+    return new Bun.Transpiler({ loader }).scanImports(readFileSync(file, "utf8"));
+  } catch (e: any) {
+    const { message, position } = e.errors?.[0] ?? e;
+    throw new Error(`${file}:${position?.line ?? 1}: ${message}`, { cause: e });
+  }
+};
+
 const importsOf = (file: string): string[] => {
   const loader = LOADERS[extname(file)];
   if (!loader) return [];
-  return new Bun.Transpiler({ loader })
-    .scanImports(readFileSync(file, "utf8"))
-    .flatMap(({ path }) => {
-      const pkg = join(PACKAGES, path.split("/")[0]!);
-      const from = path.startsWith(".") ? dirname(file) : existsSync(pkg) ? pkg : null;
-      if (!from) return [];
-      try {
-        return [Bun.resolveSync(path, from)];
-      } catch {
-        return [];
-      }
-    });
+  return scan(file, loader).flatMap(({ path }) => {
+    const pkg = join(PACKAGES, path.split("/")[0]!);
+    const from = path.startsWith(".") ? dirname(file) : existsSync(pkg) ? pkg : null;
+    if (!from) return [];
+    try {
+      return [Bun.resolveSync(path, from)];
+    } catch {
+      return [];
+    }
+  });
 };
 
 const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8")).join("\n");

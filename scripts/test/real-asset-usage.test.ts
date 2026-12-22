@@ -132,6 +132,11 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(warnings).not.toContain("t62a");
   });
 
+  it("names the film file whose syntax it cannot read", () => {
+    const film = makeFilm({ "src/broken.ts": "export const x = 1;\nconst y = ;\n" }, []);
+    expect(() => findUnusedFilmAssets(film)).toThrow("broken.ts:2");
+  });
+
   it("deletes nothing while paths are built at run time, until --force, and never what it cannot tell", () => {
     const film = makeFilm(
       { "src/kit.ts": "export const clip = (n: string) => `motion/mixamo/${n}.fbx`;" },
