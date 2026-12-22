@@ -4,6 +4,7 @@ import type { RigPose } from "./blend";
 
 const SIDES = ["Left", "Right"] as const;
 const SOFT_REACH = 0.97;
+const HYPEREXTENDED = 0.5;
 
 export interface LegPoints {
   hip: THREE.Vector3;
@@ -112,7 +113,7 @@ export function legCorrector(leg: LegBones) {
     bone.quaternion.copy(parentQ.invert().multiply(world)).normalize();
     bone.updateWorldMatrix(false, true);
   };
-  return (toe: THREE.Vector3, turn: THREE.Quaternion, left: THREE.Vector3) => {
+  return (toe: THREE.Vector3, turn: THREE.Quaternion) => {
     at.hip.setFromMatrixPosition(leg.upper.matrixWorld);
     at.knee.setFromMatrixPosition(leg.lower.matrixWorld);
     at.ankle.setFromMatrixPosition(leg.foot.matrixWorld);
@@ -136,9 +137,14 @@ export function legCorrector(leg: LegBones) {
 
     thigh.subVectors(at.knee, at.hip).divideScalar(a);
     shin.subVectors(at.ankle, at.knee).divideScalar(b);
-    side.copy(left).addScaledVector(thigh, -left.dot(thigh)).normalize();
-    axis.crossVectors(thigh, shin).addScaledVector(side, 0.05).normalize();
-    const now = thigh.angleTo(shin);
+    side.subVectors(at.toe, at.ankle).cross(thigh).normalize();
+    axis.crossVectors(thigh, shin);
+    let now = thigh.angleTo(shin);
+    if (now < HYPEREXTENDED && axis.dot(side) < 0) {
+      axis.negate();
+      now = -now;
+    }
+    axis.addScaledVector(side, 0.05).normalize();
     const cos = THREE.MathUtils.clamp((length * length - a * a - b * b) / (2 * a * b), -1, 1);
     bend.setFromAxisAngle(axis, Math.acos(cos) - now);
     shin.applyQuaternion(bend);

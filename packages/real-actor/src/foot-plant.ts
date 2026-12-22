@@ -274,7 +274,6 @@ export function createFootPlant(source: FootPlantSource) {
 
   const correct = [legCorrector(legs[0]), legCorrector(legs[1])];
   const toe = new THREE.Vector3();
-  const left = new THREE.Vector3();
   const up = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   const toParent = new THREE.Matrix4();
@@ -305,8 +304,7 @@ export function createFootPlant(source: FootPlantSource) {
         toe.setFromMatrixPosition(legs[side]!.toe.matrixWorld).applyMatrix4(toParent);
         toe.set(toe.x + dx, toe.y + dy, toe.z + dz);
         turn.setFromAxisAngle(up.set(0, 1, 0).transformDirection(parent), yaw);
-        left.set(1, 0, 0).transformDirection(person.matrixWorld);
-        correct[side]!(toe.applyMatrix4(parent), turn, left);
+        correct[side]!(toe.applyMatrix4(parent), turn);
       }
     },
   };

@@ -40,6 +40,7 @@ const MIN_SWING = 18;
 const MOVE_PER_FRAME = 0.04;
 const TURN_PER_FRAME = 0.08;
 const RISE_PER_FRAME = 0.015;
+const MAX_LAG = 0.7;
 const STORED = 4;
 
 interface Pin {
@@ -109,7 +110,7 @@ export function footPlan(
 
   const holds = (frame: Frame, side: number, pin: Pin) => {
     const { still, lift, toe } = frame.feet[side]!;
-    if (!frame.ok || overReach(frame, side, pin)) return false;
+    if (overReach(frame, side, pin)) return false;
     if (still && lift < HELD_LIFT * scale) return true;
     const away = Math.hypot(toe.x - pin.x, toe.z - pin.z);
     return lift < DRAGGED_LIFT * scale && away < DRAGGED_FAR * scale;
@@ -146,7 +147,7 @@ export function footPlan(
     const z = pin.z - before.feet[side]!.toe.z;
     const yaw = turnBetween(before.facing, pin.yaw);
     const settling = framesToSettle(i, side);
-    const stepping = read(i).ok && !read(i).travels && !read(i + settling).travels;
+    const stepping = !read(i).travels && !read(i + settling).travels && read(i + settling).ok;
     const behind = Math.hypot(x, z);
     const turned = Math.ceil((1.5 * Math.abs(yaw)) / TURN_PER_FRAME);
     let away: number;
@@ -173,12 +174,16 @@ export function footPlan(
     return { from, x, z, yaw, start: i, frames, arc, landing: null };
   };
 
-  const dragsOnLanding = (i: number, side: number) =>
-    read(i).ok &&
-    !read(i).travels &&
-    !read(i + framesToSettle(i, side)).travels &&
-    read(i + SOON).feet[side]!.lift < TOUCH * scale &&
-    speedAt(i, side, SOON) > LAND_SPEED * scale;
+  const dragsOnLanding = (i: number, side: number) => {
+    if (read(i).travels) return false;
+    const settled = read(i + framesToSettle(i, side));
+    return (
+      !settled.travels &&
+      settled.ok &&
+      read(i + SOON).feet[side]!.lift < TOUCH * scale &&
+      speedAt(i, side, SOON) > LAND_SPEED * scale
+    );
+  };
 
   const landingFrom = (i: number, side: number) => {
     const { x, z } = read(i + framesToSettle(i, side)).feet[side]!.toe;
@@ -188,23 +193,55 @@ export function footPlan(
     return { x, z, start: i, frames: Math.max(MIN_SWING, paced), arc };
   };
 
+  const easeOut = (i: number, side: number): Swing => {
+    const { track } = feet[side]!;
+    const [x, , z, yaw] = track.subarray((i - 1) * STORED, i * STORED) as unknown as number[];
+    const frames = Math.max(
+      MIN_SWING,
+      Math.ceil((1.5 * Math.hypot(x!, z!)) / (MOVE_PER_FRAME * scale)),
+      Math.ceil((1.5 * Math.abs(yaw!)) / TURN_PER_FRAME),
+    );
+    return { ...rest(), x: x!, z: z!, yaw: yaw!, start: i, frames };
+  };
+
+  const turnWithBody = (frame: Frame, held: Pin) => {
+    const over = turnBetween(frame.facing, held.yaw);
+    const excess = over - THREE.MathUtils.clamp(over, -MAX_LAG, MAX_LAG);
+    if (!excess || frame.travels) return;
+    const [left, right] = frame.feet;
+    const cx = (left.hip.x + right.hip.x) / 2;
+    const cz = (left.hip.z + right.hip.z) / 2;
+    const x = held.x - cx;
+    const z = held.z - cz;
+    held.x = cx + x * Math.cos(excess) - z * Math.sin(excess);
+    held.z = cz + x * Math.sin(excess) + z * Math.cos(excess);
+    held.yaw -= excess;
+  };
+
   const step = (i: number, side: number) => {
     const foot = feet[side]!;
     const other = feet[1 - side]!;
-    const { pin } = foot;
-    if (
-      pin &&
-      (!holds(read(i), side, pin) ||
-        ((other.pin || read(i).travels) && aboutToDrag(i, side, pin)))
-    ) {
-      foot.swing = letGo(i, side, pin);
-      foot.pin = null;
+    const frame = read(i);
+    const { pin, swing } = foot;
+    if (!frame.ok) {
+      if (pin || swing.from || swing.landing || swing.arc) {
+        foot.swing = easeOut(i, side);
+        foot.pin = null;
+      }
+    } else {
+      if (pin) turnWithBody(frame, pin);
+      if (swing.from) turnWithBody(frame, swing.from);
+      if (
+        pin &&
+        (!holds(frame, side, pin) || ((other.pin || frame.travels) && aboutToDrag(i, side, pin)))
+      ) {
+        foot.swing = letGo(i, side, pin);
+        foot.pin = null;
+      }
+      if (!foot.pin && !foot.swing.from && !foot.swing.landing && dragsOnLanding(i, side))
+        foot.swing.landing = landingFrom(i, side);
     }
 
-    if (!foot.pin && !foot.swing.from && !foot.swing.landing && dragsOnLanding(i, side))
-      foot.swing.landing = landingFrom(i, side);
-
-    const frame = read(i);
     const { toe, lift, still } = frame.feet[side]!;
     let dx = 0;
     let dz = 0;

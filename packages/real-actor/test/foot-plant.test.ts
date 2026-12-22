@@ -113,6 +113,10 @@ const hopping = () =>
 const floating = () =>
   legClip("float", 1, () => ({ hip: -0.25, knee: 0.5 }), () => [0, 1.35, 0]);
 
+const lying = () => legClip("lie", 1, () => ({ hip: 1.45, knee: 0 }), () => [0, 0.2, 0]);
+
+const locked = () => legClip("locked", 1, () => ({ hip: 0.04, knee: -0.08 }));
+
 const acts = (): Record<string, ActSpec> => ({
   narrow: { motion: stance(0) },
   wide: { motion: stance(0.15) },
@@ -125,12 +129,16 @@ const acts = (): Record<string, ActSpec> => ({
   sit: { motion: sitting() },
   hop: { motion: hopping() },
   float: { motion: floating() },
+  locked: { motion: locked() },
+  lie: { motion: lying() },
 });
 
 interface Drawn {
   toes: THREE.Vector3[];
   joints: THREE.Vector3[];
   legs: number[];
+  across: number;
+  knees: number[];
 }
 
 const rate = 60;
@@ -152,7 +160,15 @@ const play = (
   for (const i of reversed ? order.toReversed() : order) {
     show.at(i / rate);
     const toes = (["L", "R"] as const).map((side) => person.soleNow!(side, new THREE.Vector3()));
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(person.quaternion);
+    const front = new THREE.Vector3(0, 0, 1).applyQuaternion(person.quaternion);
     frames[i] = {
+      across: toes[0]!.dot(left) - toes[1]!.dot(left),
+      knees: hips!.map((hip, k) => {
+        const along = where(ankles![k]!).sub(where(hip));
+        const knee = where(knees![k]!).sub(where(hip));
+        return knee.addScaledVector(along, -knee.dot(along) / along.lengthSq()).dot(front);
+      }),
       toes,
       joints: [...toes, ...knees!.map(where)],
       legs: hips!.map((hip, k) => where(hip).distanceTo(where(ankles![k]!))),
@@ -206,7 +222,6 @@ const stand = (t: number, act: string, z = 0, more: Partial<Cue> = {}): Cue => (
 const turning = [stand(0, "narrow", 0, { yaw: 0 }), stand(0.5, "narrow", 0, { yaw: 0.8 })];
 const widening = [stand(0, "narrow"), stand(0.5, "wide")];
 const stopping = [stand(0, "narrow"), stand(0.5, "walk"), stand(2.35, "narrow", 1.85)];
-const swingingRound = [stand(0, "wide", 0, { yaw: 0 }), stand(0.5, "wide", 0, { yaw: 2.1 })];
 const catching = [
   stand(0, "narrow"),
   stand(0.5, "walk"),
@@ -217,7 +232,6 @@ const braking = [stand(0, "narrow"), stand(0.5, "run"), stand(2.3, "narrow", 3.9
 describe("perform keeps standing feet on their spots", () => {
   test.each([
     ["a turn on the spot", turning, 2, 0.045],
-    ["a wide stance turning most of the way round", swingingRound, 2, 0.045],
     ["a change to a wider stance", widening, 2, 0.045],
     ["a walk that stops", stopping, 4, 0.045],
     ["a walk that stops as a foot lands", catching, 4, 0.045],
@@ -267,6 +281,43 @@ describe("perform keeps standing feet on their spots", () => {
     const floor = floorOf(clip);
     for (const frame of planted)
       expect(Math.min(...frame.toes.map((toe) => toe.y))).toBeLessThan(floor + 0.025);
+  });
+
+  test.each([1, 1.25])("a quick turn on the spot never crosses the feet at scale %d", (scale) => {
+    for (const act of ["narrow", "wide"]) {
+      const cues = [stand(0, act, 0, { yaw: 0 }), stand(0.5, act, 0, { yaw: 3 })];
+      const { planted, clip } = both(cues, 2, {}, scale);
+      expect(Math.min(...planted.map((frame) => frame.across))).toBeGreaterThan(0.08 * scale);
+      expect(apart([planted.at(-1)!], [clip.at(-1)!])).toBeLessThan(0.07 * scale);
+    }
+  });
+
+  test("a leg the clip locks straight still bends its knee forward", () => {
+    const { planted, clip } = both(
+      [stand(0, "locked", 0, { yaw: 0 }), stand(0.5, "locked", 0, { yaw: 0.8 })],
+      2,
+    );
+    const lowest = (frames: Drawn[]) => Math.min(...frames.flatMap((frame) => frame.knees));
+    expect(lowest(planted)).toBeGreaterThan(lowest(clip) - 0.005);
+  });
+
+  test.each([
+    [
+      "a turn that has just started",
+      [
+        stand(0, "narrow", 0, { yaw: 0 }),
+        stand(0.5, "narrow", 0, { yaw: 1.5 }),
+        stand(0.8, "lie", 0, { yaw: 1.5 }),
+      ],
+    ],
+    [
+      "a walk that has just stopped",
+      [stand(0, "walk"), stand(1.45, "narrow", 1.45), stand(1.7, "lie", 1.45)],
+    ],
+  ])("lying down out of %s only eases the feet back to the clip", (_, cues) => {
+    const { planted, clip } = both(cues, 3);
+    expect(addedJump(planted, clip)).toBeLessThan(0.05);
+    expect(apart(planted.slice(-30), clip.slice(-30))).toBeLessThan(1e-6);
   });
 
   test("starting, running and stopping add no one-frame jump and leave no leg behind", () => {
