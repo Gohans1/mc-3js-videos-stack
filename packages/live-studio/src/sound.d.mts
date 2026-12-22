@@ -65,6 +65,7 @@ export function oggPeaksAsync(
   step?: number,
   digits?: number,
 ): Promise<{ step: number; peaks: number[] } | null>;
+export function meanDb(file: string): number;
 export function audioPeaks(
   file: string,
   step?: number,

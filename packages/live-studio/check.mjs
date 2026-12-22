@@ -67,7 +67,7 @@ import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
-import { audioPeaks, findVaults, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
+import { audioPeaks, findVaults, meanDb, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
 import { tell } from "./src/tell.mjs";
 import { mapTimeline } from "./src/timing-data.mjs";
 import { cameraCutSeconds, clockForTimeline } from "./src/timing-state.mjs";
@@ -709,14 +709,24 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
     const peaks = file ? audioPeaks(file)?.peaks : null;
     return peaks ? 20 * Math.log10(peaks.reduce((a, b) => Math.max(a, b), 0)) : -Infinity;
   };
+  const levelMatch = (from, to) => {
+    const [a, b] = [from, to].map((name) => sound?.fileOf(name));
+    return from === to || !a || !b ? 0 : meanDb(a) - meanDb(b);
+  };
   for (const list of ["beds", "sfx"])
     (lanes[list] ?? []).forEach((e, i) => {
-      const gain = e.gain + (trackGain.get(e.track) ?? 0);
-      if (!(gain > 12) || selected[list][i]._off || e.muted || muted.has(e.track)) return;
-      const over = peakDb(e.name) + gain;
+      const played = selected[list][i];
+      if (played._off || e.muted || muted.has(e.track)) return;
+      const gain =
+        e.gain +
+        (trackGain.get(e.track) ?? 0) +
+        levelMatch(e.name, played.name) +
+        20 * Math.log10(choices[e.name]?.gain ?? 1);
+      if (!(gain > 12)) return;
+      const over = peakDb(played.name) + gain;
       if (over > 0)
         warnings.push(
-          `⚠ ${list}[${i}] "${e.name}" gain +${gain} dB (${conf.soundTimeline}): its file peaks at ${(over - gain).toFixed(1)} dBFS, so this lifts it ${over.toFixed(1)} dB past full scale and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
+          `⚠ ${list}[${i}] "${played.name}" gain +${Number(gain.toFixed(1))} dB (${conf.soundTimeline}${played.name === e.name ? "" : `, picked for "${e.name}"`}): its file peaks at ${(over - gain).toFixed(1)} dBFS, so this lifts it ${over.toFixed(1)} dB past full scale and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
         );
     });
   if (typeof lanes.lufs === "number" && (lanes.lufs > -12 || lanes.lufs < -20))

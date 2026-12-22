@@ -515,6 +515,15 @@ export const audioPeaksAsync = async (file, step = PEAK_STEP, digits) =>
     ? oggPeaksAsync(file, step, digits)
     : wavPeaksAsync(file, step, digits ?? 6);
 
+export const meanDb = (file) => {
+  const res = spawnSync(
+    "ffmpeg",
+    ["-nostdin", "-v", "info", "-i", file, "-af", "volumedetect", "-f", "null", "-"],
+    { encoding: "utf8", timeout: 30_000, windowsHide: true },
+  );
+  return Number(res.stderr?.match(/mean_volume: (-?[\d.]+) dB/)?.[1] ?? NaN);
+};
+
 const jsonCache = new Map();
 const readJsonCached = (file) => {
   if (!file || !existsSync(file)) return {};

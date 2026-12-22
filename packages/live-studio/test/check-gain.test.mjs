@@ -10,7 +10,7 @@ import { STUDIO } from "../src/film.mjs";
 
 const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
 
-const writeTone = (file, peak) => {
+const writeTone = (file, peak, spike = peak) => {
   const samples = 800;
   const buf = Buffer.alloc(44 + samples * 2);
   buf.write("RIFF", 0);
@@ -25,27 +25,38 @@ const writeTone = (file, peak) => {
   buf.writeUInt16LE(16, 34);
   buf.write("data", 36);
   buf.writeUInt32LE(samples * 2, 40);
-  for (let i = 0; i < samples; i++) buf.writeInt16LE(Math.round(32767 * 10 ** (peak / 20)), 44 + i * 2);
+  for (let i = 0; i < samples; i++)
+    buf.writeInt16LE(Math.round(32767 * 10 ** ((i ? peak : spike) / 20)), 44 + i * 2);
   writeFileSync(file, buf);
 };
 
-test("a large gain is flagged only when it lifts the file's own peak past full scale", (t) => {
+const flaggedRows = (t, tones, timeline, choices) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-check-gain-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-  writeTone(join(dir, "sound/sfx/breath.wav"), -30);
-  writeTone(join(dir, "sound/sfx/chew.wav"), -6);
+  for (const [name, levels] of Object.entries(tones))
+    writeTone(join(dir, `sound/sfx/${name}.wav`), ...levels);
+  if (choices) writeFileSync(join(dir, "choices.json"), JSON.stringify(choices));
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({
       "live-studio": { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx" },
     }),
   );
-  writeFileSync(
-    join(dir, "src/timeline/audio.json"),
-    JSON.stringify({
+  writeFileSync(join(dir, "src/timeline/audio.json"), JSON.stringify(timeline));
+
+  const run = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 30000 });
+  const flagged = JSON.parse(run.stdout).warnings.filter((w) => w.includes("full scale"));
+  return flagged.map((w) => w.split(" gain ")[0]);
+};
+
+test("a large gain is flagged only when it lifts the file's own peak past full scale", (t) => {
+  const flagged = flaggedRows(
+    t,
+    { breath: [-30], chew: [-6] },
+    {
       tracks: [{ id: "t1", name: "Loud", gain: 8 }],
       beds: [],
       sfx: [
@@ -53,13 +64,25 @@ test("a large gain is flagged only when it lifts the file's own peak past full s
         { name: "chew", at: 2, gain: 20 },
         { name: "breath", at: 3, gain: 24, track: "t1" },
       ],
-    }),
+    },
   );
+  assert.deepEqual(flagged, ['⚠ sfx[1] "chew"', '⚠ sfx[2] "breath"']);
+});
 
-  const run = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 30000 });
-  const flagged = JSON.parse(run.stdout).warnings.filter((w) => w.includes("full scale"));
-  assert.deepEqual(
-    flagged.map((w) => w.split(" gain ")[0]),
-    ['⚠ sfx[1] "chew"', '⚠ sfx[2] "breath"'],
+test("the gain warning judges the sound choices.json puts in the mix, level-matched as mix does", (t) => {
+  const flagged = flaggedRows(
+    t,
+    { wind: [-30], click: [-30, -3], knock: [-30, -3], hush: [-30], roar: [-10], purr: [-30], hum: [-30] },
+    {
+      beds: [],
+      sfx: [
+        { name: "wind", at: 1, gain: 20, try: ["click"] },
+        { name: "knock", at: 2, gain: 20, try: ["hush"] },
+        { name: "roar", at: 3, gain: 14, try: ["purr"] },
+        { name: "hum", at: 4, gain: 10 },
+      ],
+    },
+    { wind: { set: "click" }, knock: { set: "hush" }, roar: { set: "purr" }, hum: { set: "hum", gain: 16 } },
   );
+  assert.deepEqual(flagged, ['⚠ sfx[0] "click"', '⚠ sfx[2] "purr"', '⚠ sfx[3] "hum"']);
 });
