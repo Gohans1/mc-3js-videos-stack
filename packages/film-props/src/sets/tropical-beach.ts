@@ -11,7 +11,7 @@ import {
   createImpactDent,
   createLayeredTerrain,
   createRiverWater,
-  fbm,
+  signedFbm,
   jittered,
   limbToward,
   loadMangroves,
@@ -177,14 +177,14 @@ async function tryLoadOptionalModel(
 
 export const tropicalBeachShoreZ = (x: number): number =>
   2.2 * Math.sin(x * 0.035 + 0.6) +
-  fbm(x * 0.06, 2.5, 3) * 2.4 +
+  signedFbm(x * 0.06, 2.5, 3) * 2.4 +
   6 * smooth(-x, 36, 58) -
   46 * smooth(-x, 66, 120) -
   1.3 * Math.exp(-((x / 13) ** 2)) +
   0.0016 * Math.max(0, x) ** 1.8;
 
 const cusps = (x: number): number =>
-  fbm(x * 0.62, 7.3, 3) * 1.5 + 0.16 * Math.sin(x * 3.1 + 1.3 * Math.sin(x * 0.9));
+  signedFbm(x * 0.62, 7.3, 3) * 1.5 + 0.16 * Math.sin(x * 3.1 + 1.3 * Math.sin(x * 0.9));
 
 export const tropicalBeachInland = (x: number, z: number): number => {
   const d = tropicalBeachShoreZ(x) - z;
@@ -194,7 +194,7 @@ export const tropicalBeachInland = (x: number, z: number): number => {
 const headland = (x: number): number => smooth(-x, 30, 48);
 
 const humps = (x: number, z: number): number =>
-  fbm(x * 0.22, z * 0.22, 4) * 0.22 + fbm(x * 1.3, z * 1.3, 3) * 0.05;
+  signedFbm(x * 0.22, z * 0.22, 4) * 0.22 + signedFbm(x * 1.3, z * 1.3, 3) * 0.05;
 
 export function tropicalBeachHeight(x: number, z: number): number {
   const d = tropicalBeachInland(x, z);
@@ -205,10 +205,10 @@ export function tropicalBeachHeight(x: number, z: number): number {
       0.12 * smooth(d, 12, 18);
     const ridge =
       8 +
-      22 * (0.5 + fbm(x * 0.011 + 3, 1.2, 4)) +
+      22 * (0.5 + signedFbm(x * 0.011 + 3, 1.2, 4)) +
       22 * Math.exp(-(((x + 34) / 26) ** 2));
     const hills =
-      smooth(d, 34, 190) * ridge + smooth(d, 34, 90) * fbm(x * 0.03, z * 0.03, 4) * 9;
+      smooth(d, 34, 190) * ridge + smooth(d, 34, 90) * signedFbm(x * 0.03, z * 0.03, 4) * 9;
     const broken =
       humps(x, z) * smooth(d, 0.6, 5) * lerp(0.55, 1, smooth(d, 12, 20));
     return sand + hills + broken;
@@ -561,7 +561,7 @@ export async function createTropicalBeachSet(
       { x: [-70, 80], z: [-50, 12] },
       (x, z) => lerp(1.15, 2.4, smooth(tropicalBeachInland(x, z), 16, 34)),
       (x, z) => {
-        const d = tropicalBeachInland(x, z) + fbm(x * 0.4, z * 0.4, 2) * 2.5;
+        const d = tropicalBeachInland(x, z) + signedFbm(x * 0.4, z * 0.4, 2) * 2.5;
         return d > 14 && d < 40;
       },
       52,
@@ -598,7 +598,7 @@ export async function createTropicalBeachSet(
       { x: [-40, 50], z: [-30, 6] },
       (x, z) => lerp(0.55, 1.1, smooth(tropicalBeachInland(x, z), 13, 19)),
       (x, z) => {
-        const d = tropicalBeachInland(x, z) + fbm(x * 0.5 + 7, z * 0.5, 3) * 5;
+        const d = tropicalBeachInland(x, z) + signedFbm(x * 0.5 + 7, z * 0.5, 3) * 5;
         return d > 12.2 && d < 20;
       },
       77,
@@ -743,7 +743,7 @@ export async function createTropicalBeachSet(
 
     await yieldSetStage(opts.progressive, group, "foliage");
 
-    const wrackAt = (x: number) => 5.6 + fbm(x * 0.22, 8.1, 3) * 1.5;
+    const wrackAt = (x: number) => 5.6 + signedFbm(x * 0.22, 8.1, 3) * 1.5;
     const wrackHandle: WrackLineHandle = createWrackLine({
       seed: opts.seed ?? 91,
       count: 1700,

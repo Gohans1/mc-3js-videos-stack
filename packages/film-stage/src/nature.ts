@@ -7,7 +7,7 @@ import { buildPreservedFoliageMips } from "./foliage-mips";
 import { applySetLight, type LightingRig, type SetLightSpec } from "./lights";
 import { addMaterialHook, type MaterialHookHandle } from "./material-hooks";
 import { createParticleField } from "./particles";
-import { mulberry32 } from "./random";
+import { mulberry32, smoothMin } from "./random";
 import { markShadowPassFresh, peekFreshShadowPass } from "./shadow-frame";
 import type { DualHdriSkyHandle, DualHdriSkyMix } from "./sky";
 
@@ -966,7 +966,7 @@ function writeShadowBounds(
 const fract = (v: number) => v - Math.floor(v);
 const hash2d = (x: number, y: number) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
 
-export function noise2(x: number, y: number): number {
+export function signedNoise2(x: number, y: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
@@ -978,13 +978,13 @@ export function noise2(x: number, y: number): number {
   return (a * (1 - v) + b * v) * 2 - 1;
 }
 
-export function fbm(x: number, y: number, octaves = 4): number {
+export function signedFbm(x: number, y: number, octaves = 4): number {
   let sum = 0;
   let amp = 0.5;
   let px = x;
   let py = y;
   for (let i = 0; i < octaves; i++) {
-    sum += amp * noise2(px, py);
+    sum += amp * signedNoise2(px, py);
     const nx = px * 1.62 + py * 1.18 + 17.3;
     const ny = -px * 1.18 + py * 1.62 - 9.1;
     px = nx;
@@ -994,11 +994,8 @@ export function fbm(x: number, y: number, octaves = 4): number {
   return sum;
 }
 
-export function smoothMin(a: number, b: number, k: number): number {
-  if (!(k > 0)) return Math.min(a, b);
-  const h = THREE.MathUtils.clamp(0.5 + (0.5 * (b - a)) / k, 0, 1);
-  return THREE.MathUtils.lerp(b, a, h) - k * h * (1 - h);
-}
+export { smoothMin };
+export { signedFbm as fbm, signedNoise2 as noise2 };
 
 export interface JitteredSpot {
   x: number;
@@ -5153,7 +5150,7 @@ function growAcaciaNodes(shape: {
   while (goals.length < 900) {
     const a = next() * Math.PI * 2;
     const r = Math.sqrt(next());
-    const lobe = 0.72 + 0.28 * fbm(Math.cos(a) * 1.6 + seed, Math.sin(a) * 1.6, 2) * 2;
+    const lobe = 0.72 + 0.28 * signedFbm(Math.cos(a) * 1.6 + seed, Math.sin(a) * 1.6, 2) * 2;
     const x = Math.cos(a) * r * reach * lobe;
     const z = Math.sin(a) * r * reach * lobe;
     if (crown === "dome") {
@@ -5169,8 +5166,8 @@ function growAcaciaNodes(shape: {
       );
       continue;
     }
-    const tier = height * (1 - 0.17 * r * r) + fbm(x * 0.5 + seed, z * 0.5, 2) * 1.3;
-    if (r > 0.2 && fbm(x * 0.62 + seed * 3, z * 0.62 + 9, 2) < -0.17) continue;
+    const tier = height * (1 - 0.17 * r * r) + signedFbm(x * 0.5 + seed, z * 0.5, 2) * 1.3;
+    if (r > 0.2 && signedFbm(x * 0.62 + seed * 3, z * 0.62 + 9, 2) < -0.17) continue;
     goals.push(V(x, tier - next() * 0.5, z));
   }
 

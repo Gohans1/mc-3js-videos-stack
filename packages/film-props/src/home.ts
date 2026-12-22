@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createCanvas, createCanvasTexture } from "film-stage/canvas";
 import { metreBox, metreUv } from "film-stage/assets";
-import { axisSteps, createAcaciaTree, createTroddenGrass, fbm, tensorGrid } from "film-stage/nature";
+import { axisSteps, createAcaciaTree, createTroddenGrass, signedFbm, tensorGrid } from "film-stage/nature";
 import { box } from "film-stage/set-kit";
 import { clearGlass } from "film-stage/surfaces";
 
@@ -3606,7 +3606,7 @@ function createLappedSiding(
 
 export function exteriorLawnHeight(x: number, z: number): number {
   const d = Math.hypot(x + 1, z - 1);
-  return fbm(x * 0.12 + 3, z * 0.12, 2) * 0.12 * THREE.MathUtils.smoothstep(d, 6, 14) - 0.14;
+  return signedFbm(x * 0.12 + 3, z * 0.12, 2) * 0.12 * THREE.MathUtils.smoothstep(d, 6, 14) - 0.14;
 }
 
 export function createHouseExterior(opts: HouseExteriorOptions = {}): HouseExteriorHandle {

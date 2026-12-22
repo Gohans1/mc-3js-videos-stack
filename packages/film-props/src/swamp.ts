@@ -8,7 +8,7 @@ import {
   type MudLitterHandle,
   type SoakedBarkHandle,
 } from "film-stage/coastal-fx";
-import { fbm, markUnderwater } from "film-stage/nature";
+import { signedFbm, markUnderwater } from "film-stage/nature";
 import * as THREE from "three";
 
 import { createFelledLog, type FelledLogHandle } from "./outdoor-kit";
@@ -209,7 +209,7 @@ export function createSwampBankLitterProp(
     const r2 = (lx * lx + lz * lz) / (radius * radius);
     if (r2 >= 1) return -0.04;
     const dome = (1 - r2) ** 0.75 * 0.14;
-    const bump = fbm(lx * 1.4 + seed * 0.07, lz * 1.4 - seed * 0.05, 3) * 0.025 * (1 - r2);
+    const bump = signedFbm(lx * 1.4 + seed * 0.07, lz * 1.4 - seed * 0.05, 3) * 0.025 * (1 - r2);
     return 0.045 + dome + bump;
   };
 

@@ -3,7 +3,7 @@ import {
   axisSteps,
   createBiasedGround,
   createGrassFieldLOD,
-  fbm,
+  signedFbm,
   growAcaciaSpecies,
   jittered,
   plantSpecies,
@@ -188,17 +188,17 @@ export function enclosureGroundHeight(x: number, z: number): number {
   const d = farFromYard(x, z);
   const path = smooth(x, PATH.in - 0.6, PATH.in + 0.3);
   return (
-    fbm(x * 0.35, z * 0.35, 3) * 0.05 * (1 - path * 0.8) +
-    fbm(x * 0.03 + 4, z * 0.03, 3) * 1.6 * smooth(d, 22, 90) +
-    smooth(d, 120, 420) * (fbm(x * 0.006, z * 0.006, 3) * 24 + 4)
+    signedFbm(x * 0.35, z * 0.35, 3) * 0.05 * (1 - path * 0.8) +
+    signedFbm(x * 0.03 + 4, z * 0.03, 3) * 1.6 * smooth(d, 22, 90) +
+    smooth(d, 120, 420) * (signedFbm(x * 0.006, z * 0.006, 3) * 24 + 4)
   );
 }
 
 export function enclosureGrassAt(x: number, z: number): number {
-  const ragged = fbm(x * 0.9, z * 0.9, 3) * 0.7;
+  const ragged = signedFbm(x * 0.9, z * 0.9, 3) * 0.7;
   const inner = smooth(x + ragged, PATH.in + 0.25, PATH.in - 0.75);
   const outer = smooth(x + ragged, 3.1, 4.1);
-  const bare = smooth(fbm(x * 0.12 + 20, z * 0.12 + 3, 3), 0.22, 0.42) * smooth(farFromYard(x, z), 5, 9);
+  const bare = smooth(signedFbm(x * 0.12 + 20, z * 0.12 + 3, 3), 0.22, 0.42) * smooth(farFromYard(x, z), 5, 9);
   const trunk = smooth(Math.hypot(x - TREE.x, z - TREE.z), 1.1, 2.6);
   const overgrown = smooth(farFromYard(x, z) + ragged * 14, 42, 74);
   return Math.max(inner, outer, overgrown) * (1 - bare * 0.85) * trunk;
@@ -256,7 +256,7 @@ function makeProceduralBoulder(radius: number, flatY: number, seed: number, colo
     const vx = pos.getX(i);
     const vy = pos.getY(i);
     const vz = pos.getZ(i);
-    const n = 0.82 + 0.34 * (0.5 + 0.5 * fbm(vx * 1.9 + seed, vz * 1.9 - seed, 2));
+    const n = 0.82 + 0.34 * (0.5 + 0.5 * signedFbm(vx * 1.9 + seed, vz * 1.9 - seed, 2));
     pos.setXYZ(i, vx * n, vy * flatY * (0.85 + 0.25 * rng()), vz * n);
   }
   geo.computeVertexNormals();
@@ -468,7 +468,7 @@ export async function createSavannaEnclosureSet(
       patchSeed,
       per,
     )) {
-      const clump = fbm(p.x * 0.6 + 2, p.z * 0.6, 3);
+      const clump = signedFbm(p.x * 0.6 + 2, p.z * 0.6, 3);
       const big = 0.62 + 0.62 * next() + clump * 0.5;
       const grazed = smooth(Math.hypot((p.x + 6) * 0.62, p.z + 0.4), 3.4, 2);
       if (next() < 0.36 - clump * 0.9 + grazed && lod < 2) {
@@ -536,7 +536,7 @@ export async function createSavannaEnclosureSet(
   for (const p of jittered(
     { x: [-330, 260], z: [-360, 120] },
     (x, z) => lerp(16, 9, smooth(farFromYard(x, z), 60, 300)),
-    (x, z) => farFromYard(x, z) > 40 && Math.abs(x) > 7 && fbm(x * 0.012 + 5, z * 0.012, 2) > -0.12,
+    (x, z) => farFromYard(x, z) > 40 && Math.abs(x) > 7 && signedFbm(x * 0.012 + 5, z * 0.012, 2) > -0.12,
     31,
     0.012,
   )) {

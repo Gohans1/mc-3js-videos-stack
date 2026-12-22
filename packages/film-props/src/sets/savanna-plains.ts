@@ -2,7 +2,7 @@ import {
   axisSteps,
   createBiasedGround,
   createGrassFieldLOD,
-  fbm,
+  signedFbm,
   growAcaciaSpecies,
   jittered,
   plantSpecies,
@@ -116,10 +116,10 @@ const farFromOrigin = (x: number, z: number): number => Math.hypot(x, z);
 
 export function savannaGroundHeight(x: number, z: number): number {
   const d = farFromOrigin(x, z);
-  const hills = smooth(d, 330, 620) * (14 + 30 * Math.max(0, 0.4 + fbm(x * 0.0045 + 3, z * 0.0045, 3)));
+  const hills = smooth(d, 330, 620) * (14 + 30 * Math.max(0, 0.4 + signedFbm(x * 0.0045 + 3, z * 0.0045, 3)));
   return (
-    fbm(x * 0.35, z * 0.35, 3) * 0.06 +
-    fbm(x * 0.025 + 8, z * 0.025, 3) * 1.1 * smooth(d, 16, 90) +
+    signedFbm(x * 0.35, z * 0.35, 3) * 0.06 +
+    signedFbm(x * 0.025 + 8, z * 0.025, 3) * 1.1 * smooth(d, 16, 90) +
     hills
   );
 }
@@ -127,7 +127,7 @@ export function savannaGroundHeight(x: number, z: number): number {
 function bareAt(x: number, z: number): number {
   return (
     smooth(
-      fbm(x * 0.085 + 41, z * 0.16 + 7, 3) + 0.22 * Math.exp(-(((x - 4.5) / 3) ** 2) - ((z + 11) / 1.7) ** 2),
+      signedFbm(x * 0.085 + 41, z * 0.16 + 7, 3) + 0.22 * Math.exp(-(((x - 4.5) / 3) ** 2) - ((z + 11) / 1.7) ** 2),
       0.17,
       0.3,
     ) * smooth(farFromOrigin(x, z), 5, 8)
@@ -293,7 +293,7 @@ export async function createSavannaPlainsSet(
       patchSeed,
       per,
     )) {
-      const clump = fbm(p.x * 0.5 + 12, p.z * 0.5, 3);
+      const clump = signedFbm(p.x * 0.5 + 12, p.z * 0.5, 3);
       const size = 0.65 + 0.6 * next() + clump * 0.5;
       const trampled = smooth(Math.hypot(p.x * 0.5, p.z - 0.5), 2.6, 1.4);
       const short = next() < 0.42 - clump * 0.8 + trampled && lod < 2;
@@ -352,7 +352,7 @@ export async function createSavannaPlainsSet(
   for (const p of jittered(
     { x: [-420, 420], z: [-520, -70] },
     (_, z) => lerp(8, 30, smooth(-z, 420, 120)),
-    (x, z) => fbm(x * 0.011 + 2, z * 0.02, 2) > lerp(-0.05, 0.16, smooth(-z, 300, 90)),
+    (x, z) => signedFbm(x * 0.011 + 2, z * 0.02, 2) > lerp(-0.05, 0.16, smooth(-z, 300, 90)),
     77,
     0.02,
   )) {
@@ -376,7 +376,7 @@ export async function createSavannaPlainsSet(
   for (const p of jittered(
     { x: [-470, -95], z: [-170, 190] },
     (x) => lerp(11, 24, smooth(-x, 95, 420)),
-    (x, z) => fbm(x * 0.014 + 8, z * 0.02, 2) > lerp(-0.25, 0.02, smooth(-x, 95, 380)),
+    (x, z) => signedFbm(x * 0.014 + 8, z * 0.02, 2) > lerp(-0.25, 0.02, smooth(-x, 95, 380)),
     63,
     0.03,
   )) {
@@ -408,7 +408,7 @@ export async function createSavannaPlainsSet(
   for (const p of jittered(
     { x: [-78, -27], z: [-34, 30] },
     (x) => lerp(4.4, 6.5, smooth(x, -40, -27)),
-    (x, z) => fbm(x * 0.05 + 9, z * 0.05, 2) > lerp(-0.3, 0.1, smooth(x, -44, -27)),
+    (x, z) => signedFbm(x * 0.05 + 9, z * 0.05, 2) > lerp(-0.3, 0.1, smooth(x, -44, -27)),
     91,
     0.12,
   )) {
@@ -424,7 +424,7 @@ export async function createSavannaPlainsSet(
   for (const p of jittered(
     { x: [-70, -21], z: [-26, 22] },
     () => 2.6,
-    (x, z) => fbm(x * 0.09 + 3, z * 0.09 + 5, 2) > lerp(-0.12, 0.16, smooth(x, -42, -22)),
+    (x, z) => signedFbm(x * 0.09 + 3, z * 0.09 + 5, 2) > lerp(-0.12, 0.16, smooth(x, -42, -22)),
     17,
     0.2,
   )) {
