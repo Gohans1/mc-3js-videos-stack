@@ -172,21 +172,30 @@ const USE: Record<string, string> = {
   asset:
     "GPU texture/transition/LUT recipes; bun run find --show <id>; bun run asset use <id> --film films/<name>",
 };
+const REAL_INSTEAD: Record<string, string> = {
+  face: "a real actor takes setFace(person, {...}) from real-actor/face in src/world.ts (core --ref film)",
+  block: "real scenery: bun run real-asset shelf <words> --type model",
+  mob: "a real animal: real-actor/{lion,canine,kudu,crocodile} (core --ref film) or bun run real-asset shelf <words> --type model; a person: bun run real-cast",
+  item: "a real prop: film-props/<theme>, or bun run real-asset shelf <words> --type model",
+};
 const REAL_USE: Record<string, string> = {
-  face: "these faces are Minecraft-only; a real actor takes setFace(person, {...}) from real-actor/face in src/world.ts (core --ref film)",
+  face: `these faces are Minecraft-only; ${REAL_INSTEAD.face}`,
   lens: 'cam.json key {"mm":50,"fstop":2,"focus":"<object name>"} or film-kit/lens helpers in scene.ts',
   ease: "cam.json key.ease",
   mocap: 'src/world.ts: perform(person, { act: { motion: await motionLibrary("motion/..."), clip } }, [{ t, at: [x, z], act: "act", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file',
-  block: "Minecraft-only (this film reads no placed.json); real scenery: bun run real-asset shelf <words> --type model",
-  mob: "Minecraft-only (this film reads no placed.json)",
-  item: "Minecraft-only (this film has no mc-assets); real props: film-props/<theme>, or bun run real-asset shelf <words> --type model",
+  block: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.block}`,
+  mob: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.mob}`,
+  item: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.item}`,
 };
 const inRealFilm = () => filmConfig(process.cwd()).template === "real-film";
 const inFilm = () => existsSync(join(process.cwd(), "src/scene.ts"));
+const minecraftNote = (kind: string) =>
+  `Minecraft films only; in a real film (the default), ${REAL_INSTEAD[kind]}`;
 const useFor = (kind: string) => {
   if (inRealFilm()) return REAL_USE[kind] ?? USE[kind];
-  if (kind === "mocap" && !inFilm()) return `${REAL_USE.mocap}; Minecraft film: ${USE.mocap}`;
-  return USE[kind];
+  if (inFilm()) return USE[kind];
+  if (kind === "mocap") return `${REAL_USE.mocap}; Minecraft film: ${USE.mocap}`;
+  return REAL_INSTEAD[kind] ? `${USE[kind]}  (${minecraftNote(kind)})` : USE[kind];
 };
 const useOf = (kind: string) =>
   usageFiles(
@@ -406,7 +415,7 @@ export function kindFilter(asked: string[], pool: Entry[]) {
       const propExts = [...PROP_CODE_EXTS, ...PROP_MEDIA_EXTS].join("/");
       bad.push(
         k === "mocap"
-          ? `mocap has no indexed clips on this machine (vault/motion/catalog has no *.jsonl files). Build or sync the mocap catalogue, or write custom poses in src/timeline/steve.json.`
+          ? `mocap has no indexed clips on this machine (vault/motion/catalog has no *.jsonl files). Build or sync the mocap catalogue; without it, ${makeMocap()}`
           : k === "prop"
             ? `prop has no custom props yet (no supported ${propExts} files in vault/props/ or active film src/props/). Add custom props there, or search built-in/mod models with bun run find --kind block,item,mob.`
             : unknownKind(a, pool),
@@ -2163,7 +2172,10 @@ function detail(x: Entry): string[] {
 }
 function details(x: Entry): string[] {
   const face = faceEntry(x);
-  if (face) return inRealFilm() ? [`category: ${x.cat}`, REAL_USE.face!] : faceDetails(x, face);
+  if (face)
+    return inRealFilm()
+      ? [`category: ${x.cat}`, REAL_USE.face!]
+      : [...(inFilm() ? [] : [minecraftNote("face")]), ...faceDetails(x, face)];
   if (x.kind === "particle" && typeof x.data?.example === "string") return particleDetails(x);
   if (x.kind === "biome" && x.data?.biome) return biomeDetails(x.data.biome);
   if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
@@ -2449,6 +2461,7 @@ function details(x: Entry): string[] {
       out.push(`use: ${REAL_USE[x.kind]}`);
       return out;
     }
+    if (!inFilm()) out.push(minecraftNote(x.kind));
     if (x.kind === "mob") {
       out.push(`source: vault/mcasset/1.21.11  (licence: minecraft)`);
       const clips = Array.isArray(d.clips)

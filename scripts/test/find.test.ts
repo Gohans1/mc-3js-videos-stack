@@ -397,6 +397,12 @@ test("find advises a film by its template marker, not by the files in it", async
     const realFace = await show(face);
     expect(realFace).toContain("setFace");
     expect(realFace).not.toMatch(/wear\.|face\.json/);
+    const mob = { ...block, id: "minecraft:pig", title: "Pig", kind: "mob" };
+    const item = { ...block, id: "minecraft:apple", title: "Apple", kind: "item" };
+    expect(await show(mob)).toContain("real-actor/");
+    const noCatalogue = await run(["walk", "--kind", "mocap"], [block], noJev).catch(String);
+    expect(noCatalogue).toContain("no indexed clips");
+    expect(noCatalogue).not.toContain("steve.json");
 
     mark({});
     writeFileSync(join(film, "src/timeline/placed.json"), "[]");
@@ -410,6 +416,11 @@ test("find advises a film by its template marker, not by the files in it", async
     for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)]) {
       expect(out).toContain("perform(");
       expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
+    }
+    for (const x of [block, mob, item, face]) {
+      const out = await show(x);
+      expect(out, x.id).toContain("Minecraft films only");
+      expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\//);
     }
   } finally {
     process.chdir(home);
