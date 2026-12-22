@@ -9,7 +9,7 @@ import { installVisibleSceneMatrixGuard } from "../app/picture/live-gpu-draft";
 import { type OffsettableCamera, withCropViewOffset } from "../src/crop.mjs";
 import { chunksOf } from "../src/frame";
 import { renderCost } from "../src/render-cost.mjs";
-import { createProgressHeartbeat } from "../src/render-health.mjs";
+import { createProgressHeartbeat, reportLoads } from "../src/render-health.mjs";
 import { checkWorkKey } from "../src/render-state.mjs";
 import {
   apertureSamples,
@@ -105,10 +105,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   bounceBake.skip = Boolean(cfg.noBake);
   bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
   bounceBake.onBaked = (label, seconds) => bakes.push({ label, seconds });
+  const stopReportingLoads = reportLoads(tell);
   const render = await Promise.race([
     buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
     lostWhileBuilding,
   ]);
+  stopReportingLoads();
   const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
   if (gl?.canvas && gl.canvas !== canvas) {
     gl.canvas.addEventListener("webglcontextlost", () => {

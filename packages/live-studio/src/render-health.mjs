@@ -77,6 +77,16 @@ export const decidePostAttemptAction = ({
   return "return";
 };
 
+export const reportLoads = (tell, Observer = PerformanceObserver) => {
+  let files = 0;
+  const observer = new Observer((list) => {
+    const fresh = list.getEntries().filter((e) => !e.name.endsWith("/phase")).length;
+    if (fresh) tell(`building the scene: ${(files += fresh)} files loaded`);
+  });
+  observer.observe({ type: "resource" });
+  return () => observer.disconnect();
+};
+
 export const createProgressHeartbeat = ({
   minIntervalMs = 5000,
   now = () => performance.now(),
