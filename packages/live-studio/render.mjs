@@ -71,6 +71,7 @@ import {
 } from "./src/render-health.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { createSpent } from "./src/render-spent.mjs";
+import { createStillStore, STILL_RECORDS } from "./src/still-store.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
@@ -148,6 +149,10 @@ Builds the film with the studio's own bundler, opens it in headless Chrome on th
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
+  --redraw                   stills only: draw every asked still again. By default one already drawn from the same code,
+                             settings and served assets (the rule that keeps a chunk) is kept and named, so the same command
+                             after a crash draws only what is missing; when all are current nothing opens or queues.
+                             Not kept with --entry, --ref, --compare or --lab ref=
   --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
                              that picture: judge light and colour on a baked one (not with --check lighting or text)
@@ -295,6 +300,7 @@ const SWITCHES = {
   "--fresh-cache": "freshCache",
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
+  "--redraw": "redraw",
   "--json": "json",
   "--accept-pops": "acceptPops",
   "--check-pops": "checkPops",
@@ -503,8 +509,8 @@ const misplaced =
                                               ? "--no-bake is for render stills of the film's own scene"
                                             : opt.noBake && checkNames.some((c) => c === "lighting" || c === "text")
                                               ? `--no-bake leaves out the bounce light, which --check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under: drop one of the two`
-                                            : what !== "stills" && opt.keep
-                                              ? "--keep is for render stills"
+                                            : what !== "stills" && (opt.keep || opt.redraw)
+                                              ? `${opt.keep ? "--keep" : "--redraw"} is for render stills`
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
                                                 : what !== "stills" && what !== "final" && opt.ignoreBones !== undefined
@@ -726,7 +732,7 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        if (e.isDirectory() && name === ".prev") {
+        if (e.isDirectory() && (name === ".prev" || name === STILL_RECORDS)) {
           removeInsideRenders(p);
           continue;
         }
@@ -1400,6 +1406,7 @@ const clearPreviousStills = () => {
   if (!existsSync(RENDERS)) return;
   const asked = new Set(cfg.stills.map((s) => s.name.replace(/\.\w+$/, "")));
   for (const f of readdirSync(RENDERS)) {
+    if (keptStills.has(f)) continue;
     const [, vs, base] = /^(vs_)?(.+)\.(?:jpg|png)$/.exec(f) ?? [];
     if (!base || !(poster ? asked.has(base) : base.startsWith("still_") && f.endsWith(".jpg")))
       continue;
@@ -1790,6 +1797,29 @@ const stampOf = (clip) => {
 };
 const stamp = stampOf(cfg.clip);
 const filmStamp = stampOf({});
+const stillStore = createStillStore(PROJECT, RENDERS);
+const stillKeys = new Map(
+  what === "stills" && !opt.entry
+    ? cfg.stills.map((s) => [
+        s.name,
+        stampOf({
+          still: [s.frame, s.cam ?? null],
+          samples: cfg.stillSamples,
+          crop: cfg.crop,
+          falseColor: cfg.falseColor,
+          noBake: cfg.noBake,
+          quality: cfg.quality,
+        }),
+      ])
+    : [],
+);
+// a --ref or --compare picture is judged as it lands, so those runs draw everything
+const resumable = stillKeys.size > 0 && !opt.redraw && !compare && !labRefPath;
+const keptStills = new Set();
+const currentStills = () => {
+  const seen = new Map();
+  return cfg.stills.filter((s) => stillStore.isCurrent(s.name, stillKeys.get(s.name), seen)).map((s) => s.name);
+};
 if (!final && !cfg.checks.length && what !== "poster")
   log(
     "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
@@ -1987,7 +2017,7 @@ const server = Bun.serve({
     Math.ceil(((cfg.clip?.bitrate ?? 0) * CHUNK * 1.5) / 8),
   ),
   async fetch(req) {
-    const openfilm = openFilmResource(req, cfg.clip ? observeAsset : undefined);
+    const openfilm = openFilmResource(req, cfg.clip || stillKeys.size ? observeAsset : undefined);
     if (openfilm) return openfilm;
     const parsedUrl = new URL(req.url);
     const url = decodeURIComponent(parsedUrl.pathname);
@@ -2128,6 +2158,7 @@ const server = Bun.serve({
             if (url === "/still/order.json") orderPending = false;
             if (url === "/still/pops.json") finalPopsPending = false;
             if (requestedStills.has(name)) stillsDone.add(name);
+            if (stillKeys.has(name)) stillStore.record(name, stillKeys.get(name), Object.fromEntries(assetInputs));
           }
           if (name.startsWith("probe_") && name.endsWith(".json")) {
             try {
@@ -2278,7 +2309,7 @@ const server = Bun.serve({
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
-    if (cfg.clip && !builtFile && !assetInputs.has(url)) {
+    if ((cfg.clip || stillKeys.size) && !builtFile && !assetInputs.has(url)) {
       observeAsset(url, file);
       if (!assetInputs.get(url)) return new Response(null, { status: 404 });
     } else if (!(await f.exists())) return new Response(null, { status: 404 });
@@ -2518,6 +2549,11 @@ let clearedOutputsAfterLock = false;
 const clearOutputsAfterLock = () => {
   if (clearedOutputsAfterLock) return;
   clearedOutputsAfterLock = true;
+  if (resumable)
+    for (const name of currentStills()) {
+      keptStills.add(name);
+      stillsDone.add(name);
+    }
   if (!opt.keep) clearPreviousStills();
   if (textCheck && existsSync(RENDERS)) {
     for (const f of readdirSync(RENDERS)) {
@@ -2525,8 +2561,12 @@ const clearOutputsAfterLock = () => {
     }
   }
 };
+// nothing to draw and nothing to check: no browser, no GPU, no queue
+const allKept =
+  resumable && !cfg.checks.length && currentStills().length === cfg.stills.length;
+if (allKept) clearOutputsAfterLock();
 try {
-  const retryRes = await runWithGpuRetries({
+  const retryRes = allKept ? null : await runWithGpuRetries({
     maxRetries,
     acquireLock: async () => {
       const asked = Date.now();
@@ -2680,10 +2720,11 @@ const vramSummary = formatVramSummary({
 if (vramSummary.line) log(vramSummary.line);
 if (vramSummary.warning) log(vramSummary.warning);
 const posterView = crop ? computeCropView(W, H, crop) : { outWidth: W, outHeight: H };
+const seenPictures = () => [...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)];
 const nextHint =
-  views && stillsWritten.length > 1
-    ? `; contact sheet: bun run sheet ${stillsWritten.join(" ")}`
-    : stillsWritten.filter((f) => f.includes("/still_")).length > 1
+  views && seenPictures().length > 1
+    ? `; contact sheet: bun run sheet ${seenPictures().join(" ")}`
+    : seenPictures().filter((f) => f.includes("/still_")).length > 1
       ? "; many stills at once: bun run sheet (6 to a picture)"
       : "";
 const sampleNote =
@@ -2692,10 +2733,15 @@ const sampleNote =
     : samples > 1 && cfg.stills.length
       ? ` (stills: ${samples} sub-frames)`
       : "";
-if (stillsWritten.length)
+if (keptStills.size)
   log(
-    `wrote ${stillsWritten.join(" ")}${sampleNote}${failed || chunks || span || vsVideo ? "" : `\nnext: open ${stillsWritten.length > 1 ? "them" : "it"} to look${nextHint}`}`,
+    `kept ${keptStills.size} still${keptStills.size > 1 ? "s" : ""} already current (same code, settings and served assets), ${[...keptStills].map((n) => `renders/${n}`).join(" ")}; --redraw draws ${keptStills.size > 1 ? "them" : "it"} again`,
   );
+const pictures = [...new Set([...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)])];
+const openNext = failed || chunks || span || vsVideo ? "" : `next: open ${pictures.length > 1 ? "them" : "it"} to look${nextHint}`;
+if (stillsWritten.length)
+  log(`wrote ${stillsWritten.join(" ")}${sampleNote}${openNext && `\n${openNext}`}`);
+else if (pictures.length && openNext) log(openNext);
 if (!failed && compare && stillsWritten.length) {
   const qcCli = resolve(STUDIO, "../../scripts/review/qc.ts");
   if (!existsSync(qcCli)) {
@@ -2736,9 +2782,9 @@ if (!failed && compare && stillsWritten.length) {
   }
 }
 
-if (!failed && vsVideo && stillsWritten.length) {
+if (!failed && vsVideo && pictures.length) {
   const qcCli = resolve(STUDIO, "../../scripts/review/qc.ts");
-  const jobs = stillsWritten
+  const jobs = pictures
     .map((rel) => {
       const second = /_(\d+(?:\.\d+)?)s\.(?:jpg|png)$/.exec(rel)?.[1];
       return second ? { rel, second, out: `renders/vs_${basename(rel, extname(rel))}.jpg` } : null;
@@ -2860,7 +2906,7 @@ if (!failed && vsVideo && stillsWritten.length) {
         : "";
   if (!failed && !chunks && !span)
     log(
-      `next: open ${stillsWritten.length > 1 ? "the renders/vs_*.jpg pictures" : `renders/vs_${basename(stillsWritten[0], extname(stillsWritten[0]))}.jpg`} to look (reference | ours | diff)${vsHint}`,
+      `next: open ${pictures.length > 1 ? "the renders/vs_*.jpg pictures" : `renders/vs_${basename(pictures[0], extname(pictures[0]))}.jpg`} to look (reference | ours | diff)${vsHint}`,
     );
 }
 
@@ -3089,7 +3135,7 @@ failed ||= checkFailed;
 await ended({
   say: failed
     ? `Render ${what} failed`
-    : `Rendered ${what} in ${((Date.now() - t0) / 1000).toFixed(0)} s${stillsWritten.length ? `: ${stillsWritten.length} picture${stillsWritten.length > 1 ? "s" : ""}` : ""}`,
+    : `Rendered ${what} in ${((Date.now() - t0) / 1000).toFixed(0)} s${pictures.length ? `: ${pictures.length} picture${pictures.length > 1 ? "s" : ""}` : ""}`,
   level: failed ? "fail" : "ok",
 });
 if (opt.json && !failed) {

@@ -5638,6 +5638,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Keep existing renders/still_*.jpg from previous runs instead of clearing them first",
       },
       {
+        key: "--redraw",
+        flag: "--redraw",
+        label: "Draw Stills Again",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["stills"] },
+        tier: "common",
+        hint: "Draw every asked still again; by default one already drawn from the same code, settings and served assets is kept",
+      },
+      {
         key: "--no-bake",
         flag: "--no-bake",
         label: "Skip Bounce Light Bakes",
