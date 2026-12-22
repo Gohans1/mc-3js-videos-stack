@@ -11,6 +11,7 @@ import {
   fitBoxFrame,
   orientCamera,
   pixelOnPlane,
+  pointOnScreen,
   projectCamera,
   resolveFocusDistance,
   rigFov,
@@ -322,6 +323,17 @@ test("a picture's pixel meets a world plane through the camera as the film orien
   expect(() => pixelOnPlane(cam, { lead: 0.2 }, [540, 960], size, { axis: "z", at: 0 })).toThrow(
     /lead/,
   );
+});
+
+test("a world point projects back to the pixel whose ray it lies on", () => {
+  const cam = { p: [2, 3, 7], l: [0, 1, 0], fov: 40, roll: 0.3 };
+  const size: [number, number] = [1080, 1920];
+  const rig = { lensShift: [0.1, -0.2] as [number, number], frameOffset: [0.2, 0.1] as [number, number] };
+  const world = pixelOnPlane(cam, rig, [300, 1500], size, { axis: "y", at: 0 })!;
+  const seen = pointOnScreen(cam, rig, world, size);
+  expect(seen.pixel).toEqual([expect.closeTo(300, 6), expect.closeTo(1500, 6)]);
+  expect(seen.inFrame).toBe(true);
+  expect(seen.distance).toBeCloseTo(Math.hypot(world[0] - 2, world[1] - 3, world[2] - 7), 6);
 });
 
 test("the picture's right and up are named as world directions, turned with the camera", () => {

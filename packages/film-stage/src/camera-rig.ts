@@ -160,6 +160,22 @@ export function pixelOnPlane(
   return hit ? (hit.toArray() as Vec3) : null;
 }
 
+export function pointOnScreen(
+  pose: StillPose,
+  rig: CameraRig | undefined,
+  point: readonly [number, number, number],
+  [w, h]: readonly [number, number],
+): { pixel: [number, number] | null; inFrame: boolean; distance: number } {
+  const camera = poseCamera(pose, rig, [w, h]);
+  const world = new Vector3(...point);
+  const distance = world.distanceTo(camera.position);
+  if (world.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0)
+    return { pixel: null, inFrame: false, distance };
+  const ndc = world.project(camera);
+  const inFrame = Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
+  return { pixel: [((ndc.x + 1) / 2) * w, ((1 - ndc.y) / 2) * h], inFrame, distance };
+}
+
 export function apertureOffset(
   camera: PerspectiveCamera,
   pupil: { x: number; y: number },

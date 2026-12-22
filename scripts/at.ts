@@ -9,6 +9,7 @@ import {
   type CameraRig,
   cameraTrackOptions,
   pixelOnPlane,
+  pointOnScreen,
   rigTurnsCamera,
   screenAxes,
 } from "../packages/film-stage/src/camera";
@@ -722,18 +723,21 @@ the key rows moving, the notes not done near it. Run inside the film.
                          where that pixel of the frame (x right, y down, in the film's 1920 frame: a 1080x1920
                          reference's own pixels) meets the plane y = 0.92 (or x=, z=) through the camera then:
                          a reference's landmark or prop placed in our world
+  bun run at 7.2 --point -3,1.2,0 [--point ...]
+                         where each world point lands in that frame (the same camera): its pixel, in the frame or not,
+                         metres from the lens. Framing only: nothing in the way of the point is counted
 Rows are named as their files keep them (scene or narration seconds); the seconds after them are heard.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const argv = cliArgs(HELP, ["--json", "--pixel x,y", "--plane axis=value"], 1);
+  const argv = cliArgs(HELP, ["--json", "--pixel x,y", "--plane axis=value", "--point x,y,z"], 1);
   const valueOf = (flag: string) => {
     const i = argv.indexOf(flag);
     return i < 0 ? undefined : argv[i + 1];
   };
   const arg = argv.find(
-    (a, i) => !a.startsWith("--") && !["--pixel", "--plane"].includes(argv[i - 1]!),
+    (a, i) => !a.startsWith("--") && !["--pixel", "--plane", "--point"].includes(argv[i - 1]!),
   );
   const pixelArg = valueOf("--pixel"),
     planeArg = valueOf("--plane");
@@ -751,6 +755,13 @@ if (isMain) {
     console.error(
       "--pixel x,y and --plane y=0.92 go together: bun run at 7.2 --pixel 540,1500 --plane y=0.92 (pixels of the film's frame, a plane x=, y= or z=)",
     );
+    process.exit(2);
+  }
+  const pointsAt = argv
+    .flatMap((a, i) => (a === "--point" ? [argv[i + 1]!] : []))
+    .map((text) => text.split(",").map((n) => (n.trim() ? Number(n) : NaN)));
+  if (pointsAt.some((p) => p.length !== 3 || !p.every(Number.isFinite))) {
+    console.error("--point takes a world point x,y,z: bun run at 7.2 --point -3,1.2,0");
     process.exit(2);
   }
   if (!arg) {
@@ -817,8 +828,8 @@ if (isMain) {
     note = n;
   }
   if (note && "reference" in note) {
-    if (pixelAt) {
-      console.error("--pixel and --plane require a film frame. Use a film second.");
+    if (pixelAt || pointsAt.length) {
+      console.error("--pixel, --plane and --point require a film frame. Use a film second.");
       process.exit(2);
     }
     if (process.argv.includes("--json")) console.log(JSON.stringify({ note }, null, 2));
@@ -901,7 +912,7 @@ if (isMain) {
     opened && opened.index !== whatsAt(film, Math.max(0, cut!.at - 0.004)).shot?.index
       ? opened.index
       : null;
-  if (pixelAt && !got.cam) {
+  if ((pixelAt || pointsAt.length) && !got.cam) {
     console.error(
       `no camera at ${t}: the picture is black or the film has no camera keys, so no pixel reaches the world`,
     );
@@ -928,10 +939,29 @@ if (isMain) {
       process.exit(1);
     }
   }
+  let points = null;
+  if (pointsAt.length && got.cam) {
+    const { pose, frame } = got.cam;
+    try {
+      points = pointsAt.map((at) => {
+        const seen = pointOnScreen(pose, got.shot?.camera, at as [number, number, number], frame);
+        return {
+          at,
+          pixel: seen.pixel?.map((v) => +v.toFixed(1)) ?? null,
+          inFrame: seen.inFrame,
+          distance: +seen.distance.toFixed(3),
+        };
+      });
+    } catch (e) {
+      console.error(`--point at ${t}: ${(e as Error).message}; see it with --check probe instead`);
+      process.exit(1);
+    }
+  }
   const data = {
     ...all,
     cut: cut && { ...cut, opensShot },
     ...(pixel && { pixel }),
+    ...(points && { points }),
     notes: all.notes.filter((n) => n.id !== note?.id),
   };
   if (process.argv.includes("--json")) {
@@ -1129,6 +1159,14 @@ if (isMain) {
       pixel.point
         ? `pixel ${pixel.at.join(",")} of the ${got.cam!.frame.join("x")} frame meets ${pixel.plane} at [${pixel.point.join(", ")}] (the authored camera, before handheld shake${pixel.anim ? ` and the shot's anim ${JSON.stringify(pixel.anim)}, which moves it on top` : ""})`
         : `pixel ${pixel.at.join(",")} never meets ${pixel.plane}: its ray runs parallel to it or away from it`,
+    );
+  for (const point of points ?? [])
+    out.push(
+      `point [${point.at.join(", ")}]: ${
+        point.pixel
+          ? `pixel ${point.pixel.join(",")} of the ${got.cam!.frame.join("x")} frame, ${point.inFrame ? "in" : "outside"} the frame`
+          : "behind the camera"
+      }, ${point.distance} m from the lens (the authored camera, before handheld shake${got.shot?.anim ? " and the shot's anim" : ""})`,
     );
   out.push(
     `next: look at it with the film's own list over it (bun run render stills --at ${t} --list), change the rows named, then bun run check`,

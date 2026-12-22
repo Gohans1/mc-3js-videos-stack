@@ -2066,6 +2066,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         tier: "common",
       },
+      {
+        key: "--point",
+        flag: "--point",
+        label: "World point x,y,z on screen then",
+        type: "string",
+        placeholder: "-3,1.2,0",
+        tier: "advanced",
+      },
     ],
     meta: {
       effect: "read",
