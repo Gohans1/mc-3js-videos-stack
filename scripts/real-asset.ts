@@ -149,6 +149,7 @@ import {
 } from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
+import { UNITY_EFFECTS, unitySheet, unityZip } from "./real-asset/unity";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -156,7 +157,7 @@ const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
 Find and download photoreal assets into the film, with a license ledger. Run inside a film, or pass --film.
 Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
 atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
-glTF) and Mixamo (character motions, FBX). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+glTF), Mixamo (character motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
 9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
 REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
@@ -175,6 +176,7 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset get fab:<listing uid> --res 2k
   bun run real-asset search "drunk walk" --source mixamo
   bun run real-asset get mixamo:<uuid> --in-place
+  bun run real-asset get unity:Explosion02HD
   bun run real-asset shelf rock
   bun run real-asset shelf "office chair" --look
   bun run real-asset shelf sneak --type motion
@@ -225,6 +227,8 @@ get <id>            Download into assets/public/<dir>/ and record source, author
                     (the travelling and the in-place version are separate files); move people with perform from
                     real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
                     looping travel clip under plain actOut jumps back each cycle). Same rule and the same git check: never share the raw FBX.
+                    Unity Labs VFX flipbooks (unity:<effect>, CC0; a wrong name lists them): vfx/<effect>_<cols>x<rows>.webp,
+                    played by createFlipbook from film-stage/flipbook. No --res.
                     Multi-file assets stage into <name>.part and rename into place once complete, before writing
                     SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
                     A name already recorded for a different asset, or a file there that no ledger records, is refused;
@@ -535,11 +539,11 @@ const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || fail(MIS
 const sketchfab = (path: string) =>
   getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
 
-type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo";
+type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo" | "unity";
 const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
 const SHELF_ID = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):/;
 const parseId = (id: string | undefined) => {
-  const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):(\S+)$/.exec(id ?? "");
+  const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo|unity):(\S+)$/.exec(id ?? "");
   if (m?.[1] === "fab" && !FAB_ID.test(m[2]!))
     usageFail(
       `${id} is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)`,
@@ -551,7 +555,7 @@ const parseId = (id: string | undefined) => {
   return m
     ? { source: m[1] as Source, id: m[2]! }
     : usageFail(
-        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>`,
+        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>, or unity:<effect> (a VFX flipbook)`,
       );
 };
 
@@ -1867,8 +1871,60 @@ async function getMixamo(
   };
 }
 
+async function getUnity(
+  effect: string,
+  film: string,
+  opts: { dir?: string; as?: string },
+): Promise<GetReport> {
+  const found = unityZip(effect);
+  if (!found) usageFail(`no Unity flipbook ${effect}; there are ${UNITY_EFFECTS.join(", ")}`);
+  const { name, url, size, to: key, license } = found!;
+  let zip: Uint8Array;
+  if (existsSync(EXTERNAL)) zip = new Uint8Array(readFileSync(await shelve(url, key, size)));
+  else {
+    const scratch = mkdtempSync(join(tmpdir(), "unity-vfx-"));
+    try {
+      await download(url, join(scratch, "sheet.zip"), size);
+      zip = new Uint8Array(readFileSync(join(scratch, "sheet.zip")));
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+  const sheet = await unitySheet(zip, name);
+  const dirName = assetDirName("vfx", opts.dir);
+  const dir = join(film, "assets/public", dirName);
+  const file = `${assetName(name, opts.as)}_${sheet.cols}x${sheet.rows}.webp`;
+  checkLedgerSlot(dir, file, `${dirName}/${file}`, url);
+  const to = join(dir, file);
+  const downloaded = !held(to, sheet.webp.length);
+  if (downloaded) {
+    mkdirSync(dir, { recursive: true });
+    writeAtomic(to, sheet.webp);
+  }
+  writeLedgerEntry(dir, file, {
+    title: `${name} flipbook (${sheet.cols}x${sheet.rows})`,
+    author: "Thomas Iche, Unity Labs",
+    url,
+    license,
+    licenseUrl: CC0_URL,
+    changes: "TGA sheet re-encoded as WebP",
+  });
+  return {
+    id: `unity:${name}`,
+    type: "texture",
+    license,
+    files: [
+      `assets/public/${dirName}/${file} (${sheet.width}x${sheet.height}, ${sheet.cols * sheet.rows} frames, ${(sheet.webp.length / 1e6).toFixed(1)} MB)`,
+    ],
+    downloaded,
+    loadPath: `${dirName}/${file}`,
+    notes: [],
+    next: `const fx = createFlipbook(await loadFlipbook("${dirName}/${file}")) (film-stage/flipbook); add fx.sprite and call fx.seek((t - start) / life) every frame`,
+  };
+}
+
 const stockShelfItem = (
-  source: Exclude<Source, "mixamo">,
+  source: Exclude<Source, "mixamo" | "unity">,
   id: string,
   res: string | undefined,
   shareAlike: boolean,
@@ -2167,6 +2223,7 @@ function findExistingFilmAsset(
     if (source === "ambientcg") return url.includes(`id=${id}`) || url.endsWith(`/${id}`);
     if (source === "fab") return url === `${FAB}/listings/${id}`;
     if (source === "sketchfab") return url.endsWith(`/${id}`) || url.includes(id);
+    if (source === "unity") return url === unityZip(id)?.url;
     if (source === "mixamo") {
       return e.id === id && Boolean(e.inplace) === inplace;
     }
@@ -2247,7 +2304,7 @@ export async function getAsset(
   const shelved = shelvedEntry?.res;
   const want = defaultRes(targetId!, opts.res, shelved);
   if (!RESOLUTIONS.includes(want)) usageFail(`--res takes ${RESOLUTIONS.join(", ")}, got ${want}`);
-  if ((source === "sketchfab" || source === "mixamo") && opts.res)
+  if ((source === "sketchfab" || source === "mixamo" || source === "unity") && opts.res)
     usageFail(`--res is not for ${source}: it offers one file`);
   if (source !== "mixamo" && opts.inPlace) usageFail("--in-place is for Mixamo clips only");
   if (opts.slim && (source === "ambientcg" || source === "mixamo"))
@@ -2304,7 +2361,9 @@ export async function getAsset(
         ? await getAmbientCg(id, film, want, shelvedEntry, pathOpts)
         : source === "fab"
           ? await getFab(id, film, want, shelvedEntry, pathOpts)
-          : source === "mixamo"
+          : source === "unity"
+            ? await getUnity(id, film, pathOpts)
+            : source === "mixamo"
             ? await getMixamo(id, film, Boolean(opts.inPlace), ignoreMixamoAs, pathOpts)
             : await getSketchfab(id, film, shelvedEntry, pathOpts);
   const shareAlike = SHARE_ALIKE.test(report.license);
@@ -2355,6 +2414,7 @@ export async function getAsset(
   const got = report.res ?? want;
   const restoreItem = () =>
     remember(listItem(report.id, source === "sketchfab" ? undefined : got, report.license));
+  if (source === "unity") return report;
   if (source !== "mixamo" && !existsSync(EXTERNAL)) restoreItem();
   else if (!fromShelf && source !== "mixamo" && source !== "fab" && !belowShelf(report.id, got))
     await stockShelfItem(source, id, got, shareAlike, prefetched)
@@ -2499,6 +2559,8 @@ try {
     let gettable = true;
     let nextFlags = "";
     const { source, id } = parseId(target);
+    if (source === "unity")
+      usageFail(`info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: ${UNITY_EFFECTS.join(", ")}`);
     if (source === "polyhaven") {
       const [a, files] = await Promise.all([phInfo(id), phJson("files", id)]);
       const type = typeOf(a.type);
@@ -2811,6 +2873,8 @@ try {
           shown = item.to;
         } else {
           const { source, id } = parseId(item.id);
+          if (source === "unity")
+            fail(`${item.id}: the Unity zips are stocked by url, see scripts/real-asset/stock/files.json`);
           if (item.res !== undefined && !RESOLUTIONS.includes(item.res))
             fail(`${item.id}: res takes ${RESOLUTIONS.join(", ")}`);
           if (source === "mixamo") {
