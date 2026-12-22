@@ -34,6 +34,16 @@ const API = `const h = {
     return r.json();
   };`;
 
+const REFUSED = `async () => {
+  ${API}
+  try {
+    await get("/api/v1/characters/primary");
+  } catch (e) {
+    return e.message === "LOGIN";
+  }
+  return false;
+}`;
+
 const SEARCH = `async (query, n) => {
   if (!localStorage.access_token) return { login: true };
   ${API}
@@ -102,7 +112,10 @@ const signedIn = async (tab: Tab, waitMs: number) => {
         if (e instanceof BrowserBlocked) throw e;
         return undefined;
       });
-    if (page?.origin === MIXAMO && page.token) return;
+    if (page?.origin === MIXAMO && page.token) {
+      if (await tab.evaluate<boolean>(REFUSED)) throw loginNeeded("mixamo.com");
+      return;
+    }
     origin = page?.origin ?? origin;
     await new Promise((r) => setTimeout(r, waitMs / 20));
   } while (Date.now() < deadline);

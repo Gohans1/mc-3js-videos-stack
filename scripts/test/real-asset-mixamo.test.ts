@@ -49,12 +49,13 @@ describe("mixamoFile names a new clip without overwriting the other variant", ()
   });
 });
 
-type PageRead = { origin: string; token?: string };
+type PageRead = { origin: string; token?: string; refused?: boolean };
 const HOME: PageRead = { origin: "https://www.mixamo.com", token: "t" };
 const ADOBE: PageRead = { origin: "https://auth.services.adobe.com" };
 
 const fakeMixamo = async (url: string) =>
   Response.json(url.includes("/primary") ? { primary_character_id: "c" } : { results: [] });
+const refusing = async () => new Response(null, { status: 401 });
 
 const fakePage = (...reads: PageRead[]): Tab => {
   let read = 0;
@@ -68,7 +69,7 @@ const fakePage = (...reads: PageRead[]): Tab => {
           return at.token;
         },
       };
-      return script({ origin: at.origin }, storage, fakeMixamo)(...args) as T;
+      return script({ origin: at.origin }, storage, at.refused ? refusing : fakeMixamo)(...args) as T;
     },
     close: async () => {},
   };
@@ -91,8 +92,13 @@ describe("a Mixamo sign-in is not judged from one early read of the page", () =>
     expect(await search(fakePage(ADOBE), fakePage(HOME))).toEqual([]);
   });
 
+  test("tries a fresh tab when Mixamo refuses the first one's token", async () => {
+    expect(await search(fakePage({ ...HOME, refused: true }), fakePage(HOME))).toEqual([]);
+  });
+
   test.each([
     ["no token on Mixamo", { origin: HOME.origin }],
+    ["a refused token", { ...HOME, refused: true }],
     ["Adobe's sign-in page", ADOBE],
     ["Adobe's older sign-in page", { origin: "https://ims-na1.adobelogin.com" }],
   ])("asks for a login when both tabs have %s", async (_, at) => {
