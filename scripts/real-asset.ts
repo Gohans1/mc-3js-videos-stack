@@ -252,7 +252,7 @@ shelf [words]       What is on the shelf, offline: id, name, type, categories, r
                     any model error. The first column is what get
                     takes (in-place Mixamo clips print with --in-place; CC BY-SA Sketchfab models with --allow-share-alike). HDRIs print their sun (where, or soft
                     light). Mixamo clips print their facts: length (or a held pose), in place or which way it
-                    travels at what pace, loops or once, start and end posture (stand, low, lying) and net turn;
+                    travels at what pace, loops or once, start and end posture (stand, low, lying), rise or drop and net turn;
                     the words match those too (shelf forward loop stand --type motion, shelf hard sun --type hdri).
 facts               Measure every vault Mixamo clip not measured yet into motion/mixamo/_tools/facts.json,
                     every shelf HDRI's sun into the shelf catalog, and backfill missing Fab texture tile sizes and
@@ -267,8 +267,9 @@ sun <file.hdr|id>   An HDRI's sun (a file, or a shelf id such as polyhaven:<id>)
                     which id has the same sky with its ground.
 parts <file>        What a local .glb, .gltf or .fbx holds, read offline: each named part under the name three.js gives
                     it (spaces become _, dots go: pass it to pickPart) with its size in metres, the materials
-                    and their texture slots, the skin's bone count and root, and every clip with its length (the
-                    template's motion/ual1 library lists its 46 clips this way). --all lifts the 80-part limit.
+                    and their texture slots, the skin's bone count and root, and every clip with its length and,
+                    for a rigged body, travel, rise and posture (the template's motion/ual1 library lists its 46
+                    clips this way). --all lifts the 80-part limit.
 check <file|dir|id> Inspect a .glb, .gltf, .fbx (or surface texture folder / shelved model id) before placing it:
                     renders a 6-panel neutral studio contact sheet (front, right, back, left, top 3/4, and side-by-side
                     with a 1.8 m human figure on a 1 m grid) via headless WebGL and flags broken scale, off-ground or

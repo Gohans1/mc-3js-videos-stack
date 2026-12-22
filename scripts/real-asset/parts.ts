@@ -3,13 +3,20 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Accessor, type Material, type Node, NodeIO } from "@gltf-transform/core";
+import { Accessor, type Animation, type Material, type Node, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { getBounds } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 
-import { type ClipFacts, clipFacts, factsLine } from "../../packages/real-actor/src/clip-facts";
+import {
+  type ClipFacts,
+  clipFacts,
+  factsLine,
+  type RigNode,
+  rigClipFacts,
+  type RigTrack,
+} from "../../packages/real-actor/src/clip-facts";
 
 type Size = [number, number, number];
 type Bounds = { size: Size | null; min: Size | null; max: Size | null };
@@ -91,6 +98,19 @@ const ktx2Dims = (bytes: Uint8Array): { width: number; height: number } | null =
   return w > 0 && h > 0 ? { width: w, height: h } : null;
 };
 
+const tracksOf = (clip: Animation, indexOf: Map<Node, number>): RigTrack[] =>
+  clip.listChannels().flatMap((channel) => {
+    const path = { translation: "position", rotation: "quaternion" }[channel.getTargetPath() as string];
+    const sampler = channel.getSampler();
+    const times = sampler?.getInput()?.getArray();
+    const output = sampler?.getOutput();
+    const node = indexOf.get(channel.getTargetNode()!);
+    if (!path || !times || !output || node === undefined) return [];
+    const [step, first] = sampler!.getInterpolation() === "CUBICSPLINE" ? [3, 1] : [1, 0];
+    const values = Array.from(times, (_, k) => output.getElement(k * step + first, [])).flat();
+    return [{ node, path: path as RigTrack["path"], times, values }];
+  });
+
 async function gltfParts(path: string): Promise<ModelParts> {
   await MeshoptDecoder.ready;
   const doc = await new NodeIO()
@@ -155,6 +175,15 @@ async function gltfParts(path: string): Promise<ModelParts> {
     } catch {}
   }
   const rootBounds = skins.length > 0 || !scene ? EMPTY_BOUNDS : boundsOf(scene);
+  const nodes = root.listNodes();
+  const indexOf = new Map(nodes.map((node, i) => [node, i]));
+  const rig: RigNode[] = nodes.map((node) => ({
+    name: node.getName(),
+    parent: indexOf.get(node.getParentNode()!) ?? -1,
+    position: node.getTranslation(),
+    quaternion: node.getRotation(),
+    scale: node.getScale(),
+  }));
   return {
     ...rootBounds,
     parts: root
@@ -179,15 +208,14 @@ async function gltfParts(path: string): Promise<ModelParts> {
       root: threeName((skin.getSkeleton() ?? skin.listJoints()[0])?.getName() ?? ""),
     })),
     shapes: Math.max(shapeNames.size, maxTargets),
-    clips: root.listAnimations().map((clip) => ({
-      name: clip.getName(),
-      seconds: r3(
-        Math.max(
-          0,
-          ...clip.listSamplers().map((sampler) => sampler.getInput()?.getMax([])[0] ?? 0),
-        ),
-      ),
-    })),
+    clips: root.listAnimations().map((clip) => {
+      const seconds = Math.max(
+        0,
+        ...clip.listSamplers().map((sampler) => sampler.getInput()?.getMax([])[0] ?? 0),
+      );
+      const facts = rigClipFacts(rig, seconds, tracksOf(clip, indexOf));
+      return { name: clip.getName(), seconds: r3(seconds), ...(facts ? { facts } : {}) };
+    }),
     tris,
     uvs: [...uvSet].sort(),
     quantized: [...quantSet].sort(),

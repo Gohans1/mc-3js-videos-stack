@@ -85,6 +85,43 @@ test("a model's parts come back under the names three.js gives them, with their 
   expect(model.size).toEqual([3, 3, 1.5]);
 });
 
+async function zUpRig() {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const hips = doc.createNode("pelvis").setTranslation([0, 0, 0.9]);
+  hips.addChild(doc.createNode("Head").setTranslation([0, 0, 0.6]));
+  const root = doc.createNode("root").setRotation([-Math.SQRT1_2, 0, 0, Math.SQRT1_2]).addChild(hips);
+  doc.createScene().addChild(root);
+  const clip = (name: string, to: [number, number, number]) => {
+    const sampler = doc
+      .createAnimationSampler()
+      .setInput(doc.createAccessor().setType("SCALAR").setBuffer(buffer).setArray(new Float32Array([0, 1])))
+      .setOutput(
+        doc
+          .createAccessor()
+          .setType("VEC3")
+          .setBuffer(buffer)
+          .setArray(new Float32Array([0, 0, 0.9, ...to])),
+      );
+    doc
+      .createAnimation(name)
+      .addSampler(sampler)
+      .addChannel(doc.createAnimationChannel().setTargetNode(hips).setTargetPath("translation").setSampler(sampler));
+  };
+  clip("Walk", [0, -1, 0.9]);
+  clip("ClimbUp", [0, 0, 1.9]);
+  const path = join(makeTempDir(), "rig.glb");
+  await new NodeIO().write(path, doc);
+  return path;
+}
+
+test("a rigged GLB's clips say how far they travel and rise, measured in the world", async () => {
+  const text = partsText(await modelParts(await zUpRig()));
+
+  expect(text).toContain("Walk  1 s  (1 s, forward 1 m/s, loops, stand)");
+  expect(text).toContain("ClimbUp  1 s  (1 s, in place, once, stand, rises 1 m)");
+});
+
 test("materials list their texture slots and clips their length", async () => {
   const model = await modelParts(await street());
 

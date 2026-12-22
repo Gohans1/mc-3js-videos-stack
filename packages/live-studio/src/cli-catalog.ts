@@ -7875,7 +7875,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "parts",
         label: "parts",
         summary:
-          "Inspect a local .glb, .gltf or .fbx offline: named parts (three.js names for pickPart / getObjectByName and sizes in metres), materials and texture slots, skin bone count and root, and animation clips with lengths",
+          "Inspect a local .glb, .gltf or .fbx offline: named parts (three.js names for pickPart / getObjectByName and sizes in metres), materials and texture slots, skin bone count and root, and animation clips with length, travel, rise and posture",
         inheritFlags: true,
         args: [
           {
