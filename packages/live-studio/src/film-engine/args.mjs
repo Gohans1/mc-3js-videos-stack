@@ -335,11 +335,14 @@ const FLAG_SHAPED = /^--(?:[\w-][\w.-]*(?:=[^]*)?)?$/;
 const flagTakes = (command, key, param, next) => {
   if (next === undefined || FLAG_SHAPED.test(next) || GLOBAL_BOOL_FLAGS.has(next)) return false;
   if (next.includes("=") && Object.hasOwn(command.params, next.split(/[.=]/, 1)[0])) return false;
-  if (next.startsWith("{") && next.includes(`"${key}":`)) return false;
   const types = [param.type].flat();
-  if (!types.includes("boolean")) return true;
+  const json = next.trim().startsWith("{");
+  if (!types.includes("boolean")) return !(json && next.includes(`"${key}":`));
   if (next === "true" || next === "false") return true;
-  return types.some((type) => type !== "boolean" && type !== "null") && !/^\{|=/.test(next);
+  if (!next.trim() || types.every((type) => type === "boolean" || type === "null")) return false;
+  if (!json) return !next.includes("=");
+  const keys = Object.keys(parseJsonObjectText(next.trim(), "inline JSON parameter"));
+  return keys.some((name) => !Object.hasOwn(command.params, name));
 };
 
 export const parseArgv = (argv = [], command = null) => {
@@ -410,7 +413,7 @@ export const parseArgv = (argv = [], command = null) => {
         setNestedKey(flagParams, camel, coerceValue(argv[++i]));
       } else {
         const stray =
-          command && !param && positionals.length && next !== undefined && !/^(-|\{)|=/.test(next);
+          command && !param && positionals.length && next !== undefined && !/^(-(?!\d)|\{)|=/.test(next);
         if (stray) {
           throw new UsageError(
             `${command.id} has no parameter --${rawName}: bun run film describe ${command.id} lists them`,

@@ -218,4 +218,11 @@ test("a command's spec never takes a token away from the forms that already work
   expect(parse("--handheld", '{"t":3}').positionals).toEqual(["cam", "edit", '{"t":3}']);
   expect(parse("--t", "t=3").positionals).toEqual(["cam", "edit", "t=3"]);
   expect(parse("--what", "--dry-run").flags.dryRun).toBe(true);
+  expect(parse("--what", "-h").flags.help).toBe(true);
+  expect(parse("--t", '{"t":3}').positionals).toEqual(["cam", "edit", '{"t":3}']);
+  expect(parse("--handheld", '{"preset":"THE_CLOSEUP","amount":0.5}').flagParams).toEqual({
+    handheld: { preset: "THE_CLOSEUP", amount: 0.5 },
+  });
+  expect(parse("--handheld", "").flagParams).toEqual({ handheld: true });
+  expect(() => parse("--tme", "-3")).toThrow(/--tme/);
 });
