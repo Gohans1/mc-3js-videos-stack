@@ -184,3 +184,27 @@ test("a muted key neither bends the move, takes a baked row's place nor hides a 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Studio cut on the last second before a gap is warned as a glide, not as one frame", () => {
+  const dir = film();
+  try {
+    const tracks = {
+      cam: move(),
+      next: stops([
+        [5, B, LOOK, 30],
+        [6, B, LOOK, 30],
+      ]),
+    };
+    bakeCamera(tracks, { film: dir });
+    add(dir, (rows) => [
+      studioCapture(at(rows, 3), { id: "before-gap", t: 3, p: NEW, cut: true, tailId: false }),
+    ]);
+
+    const report = bakeCamera(tracks, { film: dir }).join("\n");
+
+    expect(report).toMatch(/WARNING[^\n]*before-gap at 3 s/);
+    expect(report).not.toContain("one frame");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

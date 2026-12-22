@@ -204,6 +204,7 @@ type Side = Kind & {
   schema: typeof CamTimeline | typeof ShotsTimeline;
   baked: Row[];
   past: number;
+  fps: number;
 };
 
 const planTimeline = (film: string, template: string | undefined, side: Side) => {
@@ -237,13 +238,18 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
       ...(found.length < all.length ? [`${rel}: replaced the template's untouched rows`] : []),
       ...note.map((line) => `${rel}: ${line}`),
     ];
-    if (flashes.length)
-      said.push(
-        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes.map(({ cut }) => cut))}. For a new angle there (framing the cut's tail gives no new shot), end the running track at that second and start a \`cut: true\` track; to drop the cut: ${flashes
-          .flatMap(({ cut, tail }) => (tail ? [cut, tail] : [cut]))
-          .map((row) => `\`${cli} delete --id ${row.id}\``)
-          .join(", ")}`,
-      );
+    const frame = 1 / side.fps + 1e-3;
+    for (const [does, list] of [
+      ["shows one frame of its angle", flashes.filter((f) => f.next - f.cut.t <= frame)],
+      ["glides from its angle until the next track starts", flashes.filter((f) => f.next - f.cut.t > frame)],
+    ] as const)
+      if (list.length)
+        said.push(
+          `WARNING ${rel}: a Studio cut inside a baked move ${does}: ${named(list.map(({ cut }) => cut))}. For a new angle there (framing the cut's tail gives no new shot), end the running track at that second and start a \`cut: true\` track; to drop the cut: ${list
+            .flatMap(({ cut, tail }) => (tail ? [cut, tail] : [cut]))
+            .map((row) => `\`${cli} delete --id ${row.id}\``)
+            .join(", ")}`,
+        );
     if (stiff.length)
       said.push(
         `WARNING ${rel}: the baked move cannot follow ${named(stiff)} (anchored point, or fov against mm): expect a one-frame jump, set that moment in the script instead`,
@@ -348,6 +354,7 @@ export const bakeCamera = (
       baked,
       noun: "key",
       past,
+      fps,
       inside: (t) => order.some(([, track]) => t >= track.from - EPS && t <= track.to + EPS),
     },
     ...(shots
@@ -358,6 +365,7 @@ export const bakeCamera = (
             baked: shotRows(shots),
             noun: "shot" as const,
             past,
+            fps,
             inside: () => true,
           },
         ]

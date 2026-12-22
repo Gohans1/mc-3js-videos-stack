@@ -127,13 +127,11 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     pulls,
     cuts.map((row) => row.t),
   );
-  const followed = (cut: Row) => {
-    const after = rows.find((row) => row.t - cut.t >= 1e-3);
-    return after !== undefined && !after.cut;
-  };
-  const flashes = cuts
-    .filter((row) => inside(row.t) && followed(row))
-    .map((cut) => ({ cut, tail: stayed.find((row) => row.id === cut.tailId) }));
+  const flashes = cuts.flatMap((cut) => {
+    const next = rows.find((row) => row.t - cut.t >= 1e-3);
+    if (!inside(cut.t) || !next || next.cut) return [];
+    return [{ cut, next: next.t, tail: stayed.find((row) => row.id === cut.tailId) }];
+  });
   const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
   const stray = others.filter(
     (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
