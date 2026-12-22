@@ -718,7 +718,7 @@ if (what === "clean") {
         }
       }
       if (wantSpans) {
-        if (e.isFile() && /^span_.*\.(?:mp4|review\.json)$/i.test(name)) {
+        if (e.isFile() && /^span_.*\.(?:mp4|review\.json|tmp)$/i.test(name)) {
           removeInsideRenders(p);
           continue;
         }
