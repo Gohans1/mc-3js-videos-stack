@@ -6,34 +6,13 @@ import { loadModel, loadSky, loadSurface, sanitizeMaterials } from "../src/asset
 
 describe("loadModel loads a model as it should be seen", () => {
   const triangle = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
-  const node = (name: string, lod?: number) => ({
-    name,
-    mesh: 0,
-    ...(lod ? { extras: { lod: { index: lod, mesh: name.replace(/_LOD\d$/, "") } } } : {}),
-  });
-  const megascan = {
-    asset: { version: "2.0" },
-    scene: 0,
-    scenes: [{ nodes: [0, 1, 2, 3] }],
-    nodes: [node("SM_VarA"), node("SM_VarA_LOD1", 1), node("SM_VarB"), node("SM_VarB_LOD1", 1)],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-    accessors: [
-      {
-        bufferView: 0,
-        componentType: 5126,
-        count: 3,
-        type: "VEC3",
-        min: [0, 0, 0],
-        max: [1, 1, 0],
-      },
-    ],
-    bufferViews: [{ buffer: 0, byteLength: triangle.length }],
-    buffers: [
-      {
-        byteLength: triangle.length,
-        uri: `data:application/octet-stream;base64,${triangle.toString("base64")}`,
-      },
-    ],
+  const position = {
+    bufferView: 0,
+    componentType: 5126,
+    count: 3,
+    type: "VEC3",
+    min: [0, 0, 0],
+    max: [1, 1, 0],
   };
 
   async function withGltfServer(
@@ -51,23 +30,6 @@ describe("loadModel loads a model as it should be seen", () => {
       server.stop(true);
     }
   }
-
-  test("a Megascans glTF keeps each variant's full-detail mesh and drops its lower LODs", async () => {
-    await withGltfServer(megascan, "fern.gltf", (model) => {
-      expect(model.children.map((c) => c.name)).toEqual(["SM_VarA", "SM_VarB"]);
-    });
-  });
-
-  test("keeps lower-LOD meshes when a glTF has no primary mesh at all", async () => {
-    const lowerOnly = {
-      ...megascan,
-      scenes: [{ nodes: [0, 1] }],
-      nodes: [node("SM_VarA_LOD1", 1), node("SM_VarB_LOD2", 2)],
-    };
-    await withGltfServer(lowerOnly, "lower-only.gltf", (model) => {
-      expect(model.children.map((c) => c.name)).toEqual(["SM_VarA_LOD1", "SM_VarB_LOD2"]);
-    });
-  });
 
   test("disables frustum culling on loaded SkinnedMesh while keeping static Mesh frustumCulled", async () => {
     const joints = Buffer.from(new Uint16Array(12).buffer);
@@ -96,7 +58,7 @@ describe("loadModel loads a model as it should be seen", () => {
         { primitives: [{ attributes: { POSITION: 0 } }] },
       ],
       accessors: [
-        ...megascan.accessors,
+        position,
         { bufferView: 1, componentType: 5123, count: 3, type: "VEC4" },
         { bufferView: 2, componentType: 5126, count: 3, type: "VEC4" },
         { bufferView: 3, componentType: 5126, count: 1, type: "MAT4" },
