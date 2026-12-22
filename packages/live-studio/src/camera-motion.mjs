@@ -6,7 +6,6 @@ import { ratioOf } from "./frame.ts";
 const HZ = 60;
 
 const loose = (key) => !Array.isArray(key.p) || !Array.isArray(key.l);
-// Without the scene an anchored key is only its offset, so no figure may come from a span that reads one.
 const unreadSpans = (keys) => {
   const spans = [];
   keys.forEach((key, i) => {

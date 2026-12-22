@@ -46,7 +46,6 @@ const stillStamped = (v, was) => {
   for (let i = 0; i < v.length; i++) if (!stillStamped(v[i], was[i])) return false;
   return true;
 };
-// Runs on every drawn frame: a film's keys change in place, so compare field by field and allocate nothing.
 const unchanged = (keys, stamp) => {
   if (keys.length !== stamp.length) return false;
   for (let i = 0; i < keys.length; i++) {
