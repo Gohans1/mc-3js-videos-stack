@@ -2389,6 +2389,10 @@ const acquireLockOrExit = async () => {
   } catch (err) {
     if (isDeadlineExpired()) {
       markDeadlineHit();
+      if (err?.waitedFor)
+        console.error(
+          `ERROR the time went on waiting for the GPU (${err.waitedFor}): run the same command again once it is free, or give a larger --minutes`,
+        );
     } else {
       console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
     }

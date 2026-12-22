@@ -542,6 +542,7 @@ export async function acquireGpuRenderLock({
   let announced = false;
   let lastQueuePos = null;
   let announcedVram = false;
+  let waitedFor = null;
 
   try {
     while (true) {
@@ -592,16 +593,18 @@ export async function acquireGpuRenderLock({
       const queueTotal = myPos + Math.max(0, entries.length - myIndex - 1);
 
       const inspected = inspectGpuLock(path, inspectOpts);
-      if (inspected.state === "live" && (!announced || lastQueuePos !== myPos)) {
-        announced = true;
-        lastQueuePos = myPos;
+      if (liveAhead) waitedFor = `behind ${liveAhead} queued render${liveAhead === 1 ? "" : "s"}`;
+      if (inspected.state === "live") {
         const holderPid = inspected.info?.pid ?? "?";
         const holderFilm = inspected.info?.film || "unknown";
         const holderWhat = inspected.info?.what ? ` ${inspected.info.what}` : "";
-        const queueTag = queueTotal > 1 ? ` [queue #${myPos}/${queueTotal}]` : "";
-        log(
-          `waiting for GPU render lock (held by pid ${holderPid} film ${holderFilm}${holderWhat})${queueTag}`,
-        );
+        waitedFor = `held by pid ${holderPid} film ${holderFilm}${holderWhat}`;
+        if (!announced || lastQueuePos !== myPos) {
+          announced = true;
+          lastQueuePos = myPos;
+          const queueTag = queueTotal > 1 ? ` [queue #${myPos}/${queueTotal}]` : "";
+          log(`waiting for GPU render lock (${waitedFor})${queueTag}`);
+        }
       }
 
       if (headName === ticketName) {
@@ -615,6 +618,7 @@ export async function acquireGpuRenderLock({
               throw new Error("GPU render lock wait aborted");
             }
             if (typeof freeMb === "number" && Number.isFinite(freeMb) && freeMb < minVram) {
+              waitedFor = `${freeMb} MB of GPU memory free, ${minVram} MB required`;
               if (!announcedVram) {
                 announcedVram = true;
                 const procSummary =
@@ -682,6 +686,7 @@ export async function acquireGpuRenderLock({
     }
   } catch (err) {
     removeTicket();
+    err.waitedFor = waitedFor;
     throw err;
   }
 
