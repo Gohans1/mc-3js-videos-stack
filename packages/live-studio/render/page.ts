@@ -99,7 +99,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     }),
   );
   lostWhileBuilding.catch(() => {});
-  const tell = (phase) => void post("/alive", phase).catch((error) => console.warn(error));
+  const send = (url) => (text) => void post(url, text).catch((error) => console.warn(error));
+  const tell = send("/phase");
   const bakes = [];
   bounceBake.skip = Boolean(cfg.noBake);
   bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
@@ -462,7 +463,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
   const alive = createProgressHeartbeat({
     minIntervalMs: 5000,
-    send: tell,
+    send: send("/alive"),
   });
   let acc = null;
   const whips = { frames: 0, most: 0 };

@@ -62,6 +62,7 @@ import {
   touchRenderCacheEntry,
 } from "./src/render-cache.mjs";
 import {
+  createQuietClock,
   createChromeStderrMonitor,
   decidePostAttemptAction,
   evaluateWatchdogTick,
@@ -1816,7 +1817,7 @@ let finish = () => {},
   sigStopped = false,
   currentRetryIndex = 0,
   chunks = null,
-  lastAlive = null,
+  quiet = createQuietClock(),
   pagePhase = "building the scene";
 let deadlineAt = null;
 let deadlineLogged = false;
@@ -1837,8 +1838,8 @@ const close = () => {
 const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
 const noteAlive = () => {
-  lastAlive = Date.now();
-  gpuLock?.touch?.(lastAlive);
+  quiet.frame();
+  gpuLock?.touch?.(quiet.since);
 };
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
@@ -1930,6 +1931,10 @@ const server = Bun.serve({
         }
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
+      } else if (url === "/phase") {
+        pagePhase = b.toString();
+        quiet.phase();
+        gpuLock?.touch?.(quiet.since);
       } else if (url === "/alive") {
         const tag = b.toString();
         if (tag) pagePhase = /^\d+$/.test(tag) ? `drawing, last frame ${tag}` : tag;
@@ -2447,22 +2452,20 @@ try {
         attemptGpuCrash = null;
         recycleRequested = false;
         doneReceived = false;
-        lastAlive = null;
+        quiet = createQuietClock();
         pagePhase = "building the scene";
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
-        let quietSince = Date.now();
         const finalPopsBudgetMs = Math.max(600_000, Math.ceil((ends?.picture ?? 0) * 6_000));
-        const finalPopsDeadline = quietSince + finalPopsBudgetMs;
-        const orderDeadline = quietSince + ORDER_CHECK_TIMEOUT_MS;
+        const finalPopsDeadline = quiet.since + finalPopsBudgetMs;
+        const orderDeadline = quiet.since + ORDER_CHECK_TIMEOUT_MS;
         finished = new Promise((done) => {
           finish = done;
         });
         const watchdog = setInterval(() => {
           if (closing) return;
           const nowMs = Date.now();
-          if (lastAlive !== null) quietSince = lastAlive;
           const action = evaluateWatchdogTick({
             nowMs,
             finalPopsPending,
@@ -2470,8 +2473,8 @@ try {
             finalPopsBudgetMs,
             orderPending,
             orderDeadline,
-            lastAlive,
-            quietSince,
+            lastAlive: quiet.lastAlive,
+            quietSince: quiet.since,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2480,7 +2483,7 @@ try {
             close();
             return;
           }
-          quietSince = nowMs;
+          quiet.since = nowMs;
           stuck(
             `no frame from the page for ${action.label} (${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
           );

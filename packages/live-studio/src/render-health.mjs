@@ -11,6 +11,21 @@ export const checkWatchdogQuiet = ({ lastAlive, quietMs }) => {
   };
 };
 
+export const createQuietClock = (now = Date.now) => {
+  const clock = {
+    lastAlive: null,
+    since: now(),
+    frame() {
+      clock.lastAlive = clock.since = now();
+    },
+    phase() {
+      clock.since = now();
+      if (clock.lastAlive !== null) clock.lastAlive = clock.since;
+    },
+  };
+  return clock;
+};
+
 export const evaluateWatchdogTick = ({
   nowMs,
   finalPopsPending,
