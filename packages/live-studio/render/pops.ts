@@ -5,6 +5,7 @@ import {
   findPops,
   findSlides,
   isDistalBone,
+  keepKnown,
   markNew,
   pickSupportHit,
   report,
@@ -342,6 +343,16 @@ export const popsCheck =
           transitions: windows,
           pops,
           slides,
+          known: keepKnown(previous, {
+            from,
+            to,
+            pops,
+            slides,
+            ignored: (q) =>
+              matchesIgnoredActor(q.owner, ignoreActors) ||
+              (q.part !== undefined && matchesIgnoredBone(q.part, ignoreBones)) ||
+              touches(q.from ?? q.t, q.to ?? q.t, ignoreSpans),
+          }),
           ...(ignoreBones.length || ignoreActors.length || ignoreSpans.length
             ? {
                 ignored: {
@@ -366,7 +377,7 @@ export const popsCheck =
       owners,
       pops,
       slides,
-      previous: compared ? previous : null,
+      compared,
     }).map((line) =>
       outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
     );

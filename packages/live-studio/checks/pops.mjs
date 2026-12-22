@@ -167,13 +167,17 @@ export function findSlides(soles, cuts, ignoreSpans = []) {
   return out;
 }
 
+const knownBy = (previous) => {
+  const known = previous?.known ?? previous;
+  return Array.isArray(known?.pops) && Array.isArray(known.slides) ? known : null;
+};
+
 export function markNew(previous, pops, slides, fps) {
-  if (!Array.isArray(previous?.pops) || !Array.isArray(previous.slides)) return false;
-  const covered = (t) => t >= previous.from && t <= previous.to;
+  const known = knownBy(previous);
+  if (!known) return false;
   for (const p of pops)
     if (
-      covered(p.t) &&
-      !previous.pops.some(
+      !known.pops.some(
         (q) =>
           q.owner === p.owner &&
           q.part === p.part &&
@@ -183,19 +187,30 @@ export function markNew(previous, pops, slides, fps) {
     )
       p.new = true;
   for (const s of slides)
-    if (
-      covered(s.from) &&
-      !previous.slides.some((q) => q.owner === s.owner && q.from <= s.to && s.from <= q.to)
-    )
+    if (!known.slides.some((q) => q.owner === s.owner && q.from <= s.to && s.from <= q.to))
       s.new = true;
   return true;
+}
+
+export function keepKnown(previous, { from, to, pops, slides, ignored }) {
+  const known = knownBy(previous) ?? { pops: [], slides: [] };
+  return {
+    pops: [
+      ...known.pops.filter((q) => q.t < from || q.t > to || ignored(q)),
+      ...pops.map(({ owner, part, kind, t }) => ({ owner, part, kind, t })),
+    ],
+    slides: [
+      ...known.slides.filter((q) => q.to < from || q.from > to || ignored(q)),
+      ...slides.map((s) => ({ owner: s.owner, from: s.from, to: s.to })),
+    ],
+  };
 }
 
 const fmt = (x) => x.toFixed(2);
 const amount = (p) =>
   `${p.kind === "turn" ? Math.round(p.step) : p.step.toFixed(2)}${POP[p.kind].unit}${p.frames > 1 ? ` over ${p.frames} frames` : ""}`;
 
-export function report({ from, to, fps, tracks, owners, pops, slides, previous = null }) {
+export function report({ from, to, fps, tracks, owners, pops, slides, compared = false }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
   ];
@@ -219,13 +234,11 @@ export function report({ from, to, fps, tracks, owners, pops, slides, previous =
   if (!frames.size && !slides.length) lines.push("no pops, no planted sole sliding");
   else {
     let since = "";
-    if (previous) {
+    if (compared) {
       const added =
         [...frames.values()].filter((group) => group.some((p) => p.new)).length +
         slides.filter((s) => s.new).length;
-      since = `, ${added} new since last run`;
-      if (previous.from > from || previous.to < to)
-        since += ` (it covered ${fmt(previous.from)}-${fmt(previous.to)} s)`;
+      since = `, ${added} new since earlier runs`;
     }
     lines.push(
       `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"}${since} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,

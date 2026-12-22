@@ -66,7 +66,12 @@ test("pickSupportHit breaks coplanar ties deterministically by id regardless of 
   expect(pickSupportHit(fromOrder2)?.id).toBe("1111-first");
 });
 
-test("popsCheck drops jumps inside pops.ignoreSpans and marks only the ones the last run did not have", async () => {
+const onStage = async (
+  run: (
+    check: (times: number[], from: number, to: number, cfg?: object) => Promise<string[]>,
+    saved: () => any,
+  ) => Promise<void>,
+) => {
   const fetchBefore = globalThis.fetch;
   const windowBefore = globalThis.window;
   const posted: string[] = [];
@@ -96,26 +101,46 @@ test("popsCheck drops jumps inside pops.ignoreSpans and marks only the ones the 
       draw.tools = { scene, camera };
       return draw;
     };
-
-    await popsCheck(snaps([1, 3]), [], [], Infinity, {})("", 0, 4);
-    const first = JSON.parse(posted.at(-1)!);
-    expect(first.pops.map((p: { t: number }) => p.t)).toEqual([1, 3]);
-
-    const lines = await popsCheck(snaps([1, 2, 3]), [], [], Infinity, {
-      popsPrevious: first,
-      pops: { ignoreSpans: [[2.9, 3.5]] },
-    })("", 0, 4);
-    const second = JSON.parse(posted.at(-1)!);
-    expect(second.pops.map((p: { t: number; new?: boolean }) => [p.t, Boolean(p.new)])).toEqual([
-      [1, false],
-      [2, true],
-    ]);
-    expect(lines.find((l) => l.startsWith("ERROR"))).toContain("2 pops, 0 slides, 1 new since last run");
-    expect(lines.filter((l) => l.includes("NEW"))).toHaveLength(1);
-    expect(lines.join("\n")).toContain("ignored 1 pop via");
+    await run(
+      (times, from, to, cfg = {}) => popsCheck(snaps(times), [], [], Infinity, cfg)("", from, to),
+      () => JSON.parse(posted.at(-1)!),
+    );
   } finally {
     globalThis.fetch = fetchBefore;
     if (windowBefore === undefined) delete (globalThis as { window?: unknown }).window;
     else globalThis.window = windowBefore;
   }
-});
+};
+const newOnes = (saved: { pops: { t: number; new?: boolean }[] }) =>
+  saved.pops.filter((p) => p.new).map((p) => p.t);
+
+test("popsCheck drops jumps inside pops.ignoreSpans and marks only the ones no earlier run had", () =>
+  onStage(async (check, saved) => {
+    await check([1, 3], 0, 4);
+    const first = saved();
+    expect(first.pops.map((p: { t: number }) => p.t)).toEqual([1, 3]);
+
+    const lines = await check([1, 2, 3], 0, 4, {
+      popsPrevious: first,
+      pops: { ignoreSpans: [[2.9, 3.5]] },
+    });
+    expect(saved().pops.map((p: { t: number }) => p.t)).toEqual([1, 2]);
+    expect(newOnes(saved())).toEqual([2]);
+    expect(lines.find((l) => l.startsWith("ERROR"))).toContain(
+      "2 pops, 0 slides, 1 new since earlier runs",
+    );
+    expect(lines.filter((l) => l.includes("NEW"))).toHaveLength(1);
+    expect(lines.join("\n")).toContain("ignored 1 pop via");
+  }));
+
+test("a check of one span keeps what earlier runs saw elsewhere", () =>
+  onStage(async (check, saved) => {
+    await check([1, 3.5], 0, 4);
+    await check([1], 0, 2, { popsPrevious: saved() });
+    await check([1, 2.5, 3.5], 0, 4, { popsPrevious: saved() });
+    expect(newOnes(saved())).toEqual([2.5]);
+
+    await check([3.5], 0, 2, { popsPrevious: saved() });
+    await check([1, 2.5, 3.5], 0, 4, { popsPrevious: saved() });
+    expect(newOnes(saved())).toEqual([1]);
+  }));
