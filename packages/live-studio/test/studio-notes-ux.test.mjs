@@ -332,8 +332,8 @@ test(
     assert.match(statusRunning.stdout, new RegExp(String(recordedPid)));
 
     const alreadyRunning = runLive(dir, "--detach");
-    assert.equal(alreadyRunning.status, 1);
-    assert.match(alreadyRunning.stderr, new RegExp(`already runs at http://localhost:${port}`));
+    assert.equal(alreadyRunning.status, 0, alreadyRunning.stderr);
+    assert.match(alreadyRunning.stdout, new RegExp(`already running at http://localhost:${port}`));
 
     const denied = await fetch(`http://127.0.0.1:${port}/`, {
       headers: { host: `phone.tail.ts.net:${port}` },

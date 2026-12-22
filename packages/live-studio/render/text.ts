@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { EDIT } from "film/edit";
 
-import { measure, SAFE_AREA, summary, verdict } from "../checks/text.mjs";
+import { differs, measure, SAFE_AREA, summary, verdict } from "../checks/text.mjs";
 import { canvas, log, post, still } from "./lab";
 
 export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
@@ -28,11 +28,23 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
     g.drawImage(canvas(), 0, 0, W, H);
     return g.getImageData(0, 0, W, H).data;
   };
+  const same = (A, B) => {
+    for (let j = 0; j < A.length; j += 4) if (differs(A, B, j)) return false;
+    return true;
+  };
+  const drawUntilTwoAgree = async (t) => {
+    let before = await grab(t),
+      settled = await grab(t);
+    for (let more = 0; more < 2 && !same(before, settled); more++)
+      [before, settled] = [settled, await grab(t)];
+    return [before, settled];
+  };
   const all = EDIT.text?.items,
     out = [];
   if (!all)
     return ['text: film has no EDIT.text.items to toggle (omit textTimeline or set "read": false)'];
-  let faulty = 0;
+  let faulty = 0,
+    unjudged = 0;
   let lastHeartbeat = performance.now();
   try {
     for (const line of lines) {
@@ -40,10 +52,10 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
         lastHeartbeat = performance.now();
         await post("/alive", "").catch(() => {});
       }
+      EDIT.text.items = [];
+      const [before, B] = await drawUntilTwoAgree(line.at);
       EDIT.text.items = [all[line.i]];
       const A = await grab(line.at);
-      EDIT.text.items = [];
-      const B = await grab(line.at);
       const scale = Math.min(W, H) / 1080;
       const m = measure(
         A,
@@ -53,11 +65,13 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
         line.ink,
         line.px * scale,
         (line.strokeWidth ?? 0) * scale,
+        before,
       );
       const v = verdict(line, m, ratio);
       out.push(...v.lines);
       if (!v.faults.length) continue;
-      faulty++;
+      if (v.faults.includes("UNSTABLE")) unjudged++;
+      else faulty++;
       p.putImageData(new ImageData(new Uint8ClampedArray(A), W, H), 0, 0);
       const itemSafe =
         line.safeArea === false
@@ -76,7 +90,7 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
           H * (1 - itemSafe.top - itemSafe.bottom),
         );
       }
-      if (m) {
+      if (m?.box) {
         p.setLineDash([]);
         p.strokeStyle = "#ffd60a";
         const [x0, y0, x1, y1] = m.box;
@@ -91,6 +105,6 @@ export const textCheck = (render, cfg, checkHealth = () => {}) => async () => {
   } finally {
     EDIT.text.items = all;
   }
-  out.push(...summary(lines.length, faulty));
+  out.push(...summary(lines.length, faulty, unjudged));
   return out;
 };

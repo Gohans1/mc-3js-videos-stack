@@ -19,7 +19,7 @@ Run repo commands at the root and film commands in `films/<name>`:
 bun run studio:lite --detach        # 1. lightweight MP4 review + notes (--status / --stop; full 3D: studio --detach; check --status on Windows if Job Object reaps detached children)
 bun run find <words>                # 2. discover sounds, faces (--kind face), 2D/3D (real-film Mixamo: real-asset shelf <words> --type motion)
 bun run check                       # 3. validate timelines/assets after any JSON edit
-bun run render stills --at 12,30      # 4. render stills and inspect the printed images
+bun run render stills --at 12,30      # 4. render stills and inspect the printed images (--no-bake: quick pose/framing check, no bounce light)
 bun run render clip                 # 5. draft video; then bun run mix renders/draft_video.mp4
 bun run notes                       # 6. read creator notes; claim a repair before editing
 ```

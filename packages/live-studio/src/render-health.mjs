@@ -11,6 +11,21 @@ export const checkWatchdogQuiet = ({ lastAlive, quietMs }) => {
   };
 };
 
+export const createQuietClock = (now = Date.now) => {
+  const clock = {
+    lastAlive: null,
+    since: now(),
+    frame() {
+      clock.lastAlive = clock.since = now();
+    },
+    phase() {
+      clock.since = now();
+      if (clock.lastAlive !== null) clock.lastAlive = clock.since;
+    },
+  };
+  return clock;
+};
+
 export const evaluateWatchdogTick = ({
   nowMs,
   finalPopsPending,
@@ -60,6 +75,16 @@ export const decidePostAttemptAction = ({
     return "recycle";
   }
   return "return";
+};
+
+export const reportLoads = (tell, Observer = PerformanceObserver) => {
+  let files = 0;
+  const observer = new Observer((list) => {
+    const fresh = list.getEntries().filter((e) => !e.name.endsWith("/phase")).length;
+    if (fresh) tell(`building the scene: ${(files += fresh)} files loaded`);
+  });
+  observer.observe({ type: "resource" });
+  return () => observer.disconnect();
 };
 
 export const createProgressHeartbeat = ({

@@ -8,6 +8,7 @@ import {
 } from "../packages/film-stage/src/titles-catalog.ts";
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
+import { fitTiming, parsePins } from "./beats-fit.ts";
 
 const HELP = `Beat sheet: every script line and keyword ("cue") gets one time in src/beats.json, and every timeline row that
 names a cue follows it, so the picture is locked to the words before a voice exists and re-snaps when the voice lands.
@@ -20,6 +21,14 @@ names a cue follows it, so the picture is locked to the words before a voice exi
   bun run beats voice <words.json> times from the heard words: an array of {w|word|text, s|start, e|end} in heard
                                    seconds, or an object holding it under "words" (bun run voice:align writes
                                    voice/takes/<take>.words.json; bun run voice:cues --json gives the assembled film's)
+  bun run beats fit <built.words.json> <new.words.json> [--pin <scene>=<heard>]...
+                                   the picture is already built and a new take reads at other times: writes speeds into
+                                   timingTimeline so each phrase (and each pinned scene second) lands where the new take
+                                   says it; built = the words the scene code was timed to (their seconds are scene seconds).
+                                   Lanes after it: the voice gets its own clock (unstretched); sfx, captions, overlays and
+                                   grades follow the picture; beds are not stretched, their from/to move with the picture.
+                                   Picture cuts stay. Yours by hand: the new voice file and its clip length.
+                                   Use it instead of beats voice then; rerunning with a newer take is safe
   bun run beats retime [--from-dt] re-apply the current times (after adding rows that name a cue or changing a dt;
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)
   bun run beats show               every time, in order
@@ -151,7 +160,7 @@ function estimate(sheet: Sheet): Word[] {
   return out;
 }
 
-function fromVoice(sheet: Sheet, file: string): Word[] {
+function readWords(file: string): { w: string; s: number; e: number }[] {
   if (!existsSync(file)) throw new BeatsError(`no words file ${file}`);
   const raw = parseFileJson(readFileSync(file, "utf8")) as
     | Row[]
@@ -163,19 +172,24 @@ function fromVoice(sheet: Sheet, file: string): Word[] {
       (Array.isArray(raw?.lines)
         ? raw.lines.flatMap((l) => (Array.isArray(l?.words) ? l.words : []))
         : []));
-  const heard = list.map((x) => {
+  const words = list.map((x) => {
     const s = Number(x.s ?? x.start);
     const e = Number(x.e ?? x.end);
     return {
-      k: norm(`${(x.w ?? x.word ?? x.text ?? "") as string}`),
+      w: `${(x.w ?? x.word ?? x.text ?? "") as string}`,
       s,
       e: Number.isFinite(s) && Number.isFinite(e) ? Math.max(s, e) : e,
     };
   });
-  if (!heard.length || heard.some((h) => !Number.isFinite(h.s) || !Number.isFinite(h.e)))
+  if (!words.length || words.some((h) => !Number.isFinite(h.s) || !Number.isFinite(h.e)))
     throw new BeatsError(
       `${file}: expected words with numeric start and end ({w, s, e} or {word, start, end})`,
     );
+  return words;
+}
+
+function fromVoice(sheet: Sheet, file: string): Word[] {
+  const heard = readWords(file).map((x) => ({ k: norm(x.w), s: x.s, e: x.e }));
   const script = sheet.lines.flatMap((line, li) =>
     tokens(line.text).map((w) => ({ w, li, k: norm(w) })),
   );
@@ -596,6 +610,37 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
   return { moved, ...log };
 }
 
+function fit(film: string, argv: string[]): string {
+  const files: string[] = [];
+  const pins: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--pin") pins.push(argv[++i] ?? "");
+    else if (argv[i]!.startsWith("-"))
+      throw new BeatsError(`unknown beats fit option ${argv[i]} (bun run beats --help)`);
+    else files.push(resolve(film, argv[i]!));
+  }
+  if (files.length !== 2)
+    throw new BeatsError("bun run beats fit <built.words.json> <new.words.json> [--pin scene=heard]");
+  const built = readWords(files[0]!)
+    .map((w) => ({ ...w, w: w.w.replace(/\s+/g, "").replace(/—(?=.)/g, "-") }))
+    .filter((w) => w.w);
+  const text = built.map((w) => w.w).join(" ");
+  const heard = fromVoice(
+    { lines: [{ id: "built", text, cues: {} }] } as unknown as Sheet,
+    files[1]!,
+  );
+  try {
+    return fitTiming(
+      film,
+      built.map((w) => [w.w, w.s, w.e, 0]),
+      heard,
+      parsePins(pins),
+    );
+  } catch (error) {
+    throw new BeatsError((error as Error).message);
+  }
+}
+
 function init(film: string, file: string | undefined, sheetFile: string) {
   if (existsSync(sheetFile))
     throw new BeatsError(
@@ -621,6 +666,7 @@ function init(film: string, file: string | undefined, sheetFile: string) {
 
 export function beats(argv: string[], film: string): string {
   if (argv.includes("--help") || argv.includes("-h") || argv[0] === "help") return HELP;
+  if (argv[0] === "fit") return fit(film, argv.slice(1));
   const fromDt = argv.includes("--from-dt");
   const unknownFlag = argv.find((a) => a.startsWith("-") && a !== "--from-dt");
   if (unknownFlag)
@@ -632,7 +678,7 @@ export function beats(argv: string[], film: string): string {
   if (cmd === "init") return init(film, arg && resolve(film, arg), sheetFile);
   if (!["estimate", "voice", "retime", "show", "script"].includes(cmd))
     throw new BeatsError(
-      `unknown beats command ${cmd}: init, estimate, voice, retime, show, script or help (bun run beats --help)`,
+      `unknown beats command ${cmd}: init, estimate, voice, fit, retime, show, script or help (bun run beats --help)`,
     );
   if (!existsSync(sheetFile))
     throw new BeatsError(

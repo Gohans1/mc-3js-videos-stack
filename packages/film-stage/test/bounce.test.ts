@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import * as THREE from "three";
 import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.js";
 
-import { bakeBounceLight, capSkySun } from "../src/bounce";
+import { bakeBounceLight, bounceBake, capSkySun } from "../src/bounce";
 
 const luminance = (d: ArrayLike<number>, p: number) =>
   0.2126 * d[4 * p]! + 0.7152 * d[4 * p + 1]! + 0.0722 * d[4 * p + 2]!;
@@ -71,9 +71,11 @@ describe("bakeBounceLight uses fast safe defaults and optional room inset", () =
         center: [0, 1.5, 0],
         size: [8, 3, 6],
       });
-      expect(calls[0]?.options).toMatchObject({ cubemapSize: 16, bounces: 2 });
+      expect(calls[0]?.options).toMatchObject({ cubemapSize: 16, pass: 0 });
+      expect(calls.at(-1)?.options).toMatchObject({ pass: 2 });
       expect(def.grid.resolution.toArray()).toEqual([8, 3, 6]);
       def.dispose();
+      calls.length = 0;
 
       const insetGrid = bakeBounceLight({} as THREE.WebGLRenderer, scene, {
         center: [0, 1.5, 0],
@@ -82,7 +84,8 @@ describe("bakeBounceLight uses fast safe defaults and optional room inset", () =
         cubemapSize: 8,
         bounces: 1,
       });
-      expect(calls[1]?.options).toMatchObject({ cubemapSize: 8, bounces: 1 });
+      expect(calls[0]?.options).toMatchObject({ cubemapSize: 8, pass: 0 });
+      expect(calls.at(-1)?.options).toMatchObject({ pass: 1 });
       expect(insetGrid.grid.width).toBeCloseTo(3.5, 5);
       expect(insetGrid.grid.height).toBeCloseTo(2.5, 5);
       expect(insetGrid.grid.depth).toBeCloseTo(3.5, 5);
@@ -91,4 +94,54 @@ describe("bakeBounceLight uses fast safe defaults and optional room inset", () =
       spy.mockRestore();
     }
   });
+});
+
+test("a bake covers every probe slice by slice and reports each, so a long build is heard; skipped, it bakes nothing", () => {
+  const ranges: unknown[][] = [];
+  const spy = spyOn(LightProbeGridWebGL.prototype, "bake").mockImplementation(function (
+    this: LightProbeGridWebGL,
+    _renderer,
+    _scene,
+    options,
+  ) {
+    ranges.push([options?.pass, options?.start, options?.count]);
+    events.push("handed to the GPU");
+    return this;
+  });
+  const slices: string[] = [];
+  const events: string[] = [];
+  const gpu = { readPixels: () => events.push("GPU done") };
+  const renderer = { getContext: () => gpu } as unknown as THREE.WebGLRenderer;
+  const baked: string[] = [];
+  bounceBake.onSlice = (label) => {
+    slices.push(label);
+    events.push("reported");
+  };
+  bounceBake.onBaked = (label) => baked.push(label);
+  const room = (): Parameters<typeof bakeBounceLight>[2] => ({ center: [0, 1.5, 0], size: [10, 3, 6], bounces: 1 });
+  try {
+    bakeBounceLight(renderer, new THREE.Scene(), room()).dispose();
+    expect(events).toEqual(Array(4).fill(["handed to the GPU", "GPU done", "reported"]).flat());
+    expect(ranges).toEqual([
+      [0, 0, 128],
+      [0, 128, 52],
+      [1, 0, 128],
+      [1, 128, 52],
+    ]);
+    expect(slices).toHaveLength(4);
+    expect(baked).toEqual(["bounce light 10x3x6"]);
+
+    ranges.length = 0;
+    bounceBake.skip = true;
+    const skipped = bakeBounceLight({} as THREE.WebGLRenderer, new THREE.Scene(), room());
+    expect(ranges).toEqual([]);
+    expect(baked).toHaveLength(1);
+    expect(skipped.grid.texture).toBeNull();
+    skipped.dispose();
+  } finally {
+    bounceBake.skip = false;
+    bounceBake.onSlice = undefined;
+    bounceBake.onBaked = undefined;
+    spy.mockRestore();
+  }
 });

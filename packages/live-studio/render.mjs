@@ -53,6 +53,7 @@ import {
   queryFreeVramMb,
   resolveGpuLockTimeoutMs,
 } from "./src/gpu-lock.mjs";
+import { openFilmHistory } from "./src/history.mjs";
 import { atomicWriteSync, renameWithRetrySync, withFileLockSync } from "./src/safe-fs.mjs";
 import {
   computeRenderBuildInputs,
@@ -62,6 +63,7 @@ import {
   touchRenderCacheEntry,
 } from "./src/render-cache.mjs";
 import {
+  createQuietClock,
   createChromeStderrMonitor,
   decidePostAttemptAction,
   evaluateWatchdogTick,
@@ -143,6 +145,9 @@ Builds the film with the studio's own bundler, opens it in headless Chrome on th
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
+  --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
+                             scene build, for a test still of a pose, framing or text. There is no indirect bounce in
+                             that picture: judge light and colour on a baked one (not with --check lighting or text)
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
                              A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
                              picture is the frame's top at the film's ratio (720x1280 of a 9:16 draft's 720x1352):
@@ -293,6 +298,7 @@ const SWITCHES = {
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
   "--with-film": "withFilm",
+  "--no-bake": "noBake",
   "--join-spans": "joinSpans",
   "--patch": "patch",
   "--quiet": "quiet",
@@ -397,9 +403,8 @@ const warnLog = (m) => {
 };
 const fromPage = warningCollapser(log);
 process.on("exit", () => fromPage.flush());
-const hasProbeCheckArg = (opt.check ?? "")
-  .split(";")
-  .some((c) => c.trim().split(":")[0].trim() === "probe");
+const checkNames = (opt.check ?? "").split(";").map((c) => c.trim().split(":")[0].trim());
+const hasProbeCheckArg = checkNames.includes("probe");
 if (
   opt.json &&
   !(
@@ -491,6 +496,10 @@ const misplaced =
                                           ? "--compare is for render stills or poster"
                                           : (video || what === "captions") && opt.falseColor
                                             ? "--false-color is for render stills or poster"
+                                            : opt.noBake && (what !== "stills" || opt.entry)
+                                              ? "--no-bake is for render stills of the film's own scene"
+                                            : opt.noBake && checkNames.some((c) => c === "lighting" || c === "text")
+                                              ? `--no-bake leaves out the bounce light, which --check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under: drop one of the two`
                                             : what !== "stills" && opt.keep
                                               ? "--keep is for render stills"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
@@ -1506,6 +1515,7 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
+  noBake: Boolean(opt.noBake),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
   acceptPops: Boolean(opt.acceptPops),
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
@@ -1547,6 +1557,16 @@ const labRefPath = (() => {
 })();
 
 const entry = opt.entry ? resolve(PROJECT, opt.entry) : join(STUDIO, "render/page.ts");
+try {
+  const history = openFilmHistory(PROJECT);
+  try {
+    history.capture(`Before render ${what}`);
+  } finally {
+    history.close();
+  }
+} catch (error) {
+  console.error(`warning: no history version kept: ${error.message}`);
+}
 const t0 = Date.now();
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
@@ -1889,7 +1909,8 @@ let finish = () => {},
   sigStopped = false,
   currentRetryIndex = 0,
   chunks = null,
-  lastAlive = null;
+  quiet = createQuietClock(),
+  pagePhase = "building the scene";
 let deadlineAt = null;
 let deadlineLogged = false;
 const isDeadlineExpired = () =>
@@ -1909,8 +1930,8 @@ const close = () => {
 const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
 const noteAlive = () => {
-  lastAlive = Date.now();
-  gpuLock?.touch?.(lastAlive);
+  quiet.frame();
+  gpuLock?.touch?.(quiet.since);
 };
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
@@ -2004,7 +2025,13 @@ const server = Bun.serve({
         }
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
+      } else if (url === "/phase") {
+        pagePhase = b.toString();
+        quiet.phase();
+        gpuLock?.touch?.(quiet.since);
       } else if (url === "/alive") {
+        const tag = b.toString();
+        if (tag) pagePhase = /^\d+$/.test(tag) ? `drawing, last frame ${tag}` : tag;
         noteAlive();
         vramSampler.trigger(false);
       } else if (
@@ -2523,21 +2550,20 @@ try {
         attemptGpuCrash = null;
         recycleRequested = false;
         doneReceived = false;
-        lastAlive = null;
+        quiet = createQuietClock();
+        pagePhase = "building the scene";
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
-        let quietSince = Date.now();
         const finalPopsBudgetMs = Math.max(600_000, Math.ceil((ends?.picture ?? 0) * 6_000));
-        const finalPopsDeadline = quietSince + finalPopsBudgetMs;
-        const orderDeadline = quietSince + ORDER_CHECK_TIMEOUT_MS;
+        const finalPopsDeadline = quiet.since + finalPopsBudgetMs;
+        const orderDeadline = quiet.since + ORDER_CHECK_TIMEOUT_MS;
         finished = new Promise((done) => {
           finish = done;
         });
         const watchdog = setInterval(() => {
           if (closing) return;
           const nowMs = Date.now();
-          if (lastAlive !== null) quietSince = lastAlive;
           const action = evaluateWatchdogTick({
             nowMs,
             finalPopsPending,
@@ -2545,8 +2571,8 @@ try {
             finalPopsBudgetMs,
             orderPending,
             orderDeadline,
-            lastAlive,
-            quietSince,
+            lastAlive: quiet.lastAlive,
+            quietSince: quiet.since,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2555,9 +2581,9 @@ try {
             close();
             return;
           }
-          quietSince = nowMs;
+          quiet.since = nowMs;
           stuck(
-            `no frame from the page for ${action.label} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
+            `no frame from the page for ${action.label} (${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
           );
         }, 10e3);
         try {

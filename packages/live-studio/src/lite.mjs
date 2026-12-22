@@ -15,6 +15,7 @@ import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { exitAlreadyRunning } from "./already-running.mjs";
 import { cliArgs } from "./cli.mjs";
 import { parseFileJson } from "./file-json.ts";
 import {
@@ -36,7 +37,7 @@ import {
 const HELP = `Live Studio Lite for one film: lightweight desktop & mobile video review & notes with zero file watchers and zero Three.js.
 Run inside the film (or set LIVE_PROJECT). Defaults to the film's studio port + 1000 (fallback 5321).
   bun run studio:lite [port]            start in the foreground and open http://localhost:<port> (or Tailscale link)
-  bun run studio:lite [port] --detach   start in the background, wait for readiness, print URLs, pid and log path
+  bun run studio:lite [port] --detach   start in the background, wait for readiness, print URLs, pid and log path (already running: the same, exit 0)
   bun run studio:lite --status          check whether this film's lite studio is running and print its URL and pid
   bun run studio:lite --stop            stop this film's recorded lite studio process
   bun run studio:lite [port] --lan      reachable from other machines on the network too (combinable with --detach)
@@ -534,7 +535,16 @@ async function runStop(project, infoFile) {
   process.exit(0);
 }
 
-async function runDetach(project, work, infoFile, logFile, port, lan) {
+function printLive(port, info, logFile) {
+  console.log(`studio:lite live at http://localhost:${port}`);
+  for (const url of Array.isArray(info.tailscale) ? info.tailscale : []) {
+    console.log(`creator's link: ${url}`);
+  }
+  if (info.pid) console.log(`pid: ${info.pid}`);
+  console.log(`log: ${logFile}`);
+}
+
+async function runDetach(project, work, infoFile, logFile, portArg, port, lan) {
   const existing = readStudioInfo(infoFile);
   if (
     existing &&
@@ -542,12 +552,8 @@ async function runDetach(project, work, infoFile, logFile, port, lan) {
     Number.isInteger(existing.port) &&
     (!Number.isInteger(existing.pid) || isPidAlive(existing.pid)) &&
     (await probeLite(existing.port, project)).ok
-  ) {
-    console.error(
-      `this film's studio:lite already runs at http://localhost:${existing.port}${existing.pid ? ` (pid ${existing.pid})` : ""}: use that one, or stop it first (bun run studio:lite --stop)`,
-    );
-    process.exit(1);
-  }
+  )
+    exitAlreadyRunning("studio:lite", existing, logFile, lan, portArg);
   mkdirSync(work, { recursive: true });
   const logFd = openSync(logFile, "w");
   const childArgs = [fileURLToPath(import.meta.url), String(port), ...(lan ? ["--lan"] : [])];
@@ -600,12 +606,7 @@ async function runDetach(project, work, infoFile, logFile, port, lan) {
       });
       if (exited) continue;
       child.unref();
-      console.log(`studio:lite live at http://localhost:${port}`);
-      for (const url of Array.isArray(settled.tailscale) ? settled.tailscale : []) {
-        console.log(`creator's link: ${url}`);
-      }
-      console.log(`pid: ${settled.pid}`);
-      console.log(`log: ${logFile}`);
+      printLive(port, settled, logFile);
       process.exit(0);
     }
     await sleep(DETACH_POLL_MS);
@@ -667,7 +668,7 @@ async function main() {
 
   if (STATUS) return runStatus(PROJECT, infoFile, logFile, PORT);
   if (STOP) return runStop(PROJECT, infoFile);
-  if (DETACH) return runDetach(PROJECT, work, infoFile, logFile, PORT, LAN);
+  if (DETACH) return runDetach(PROJECT, work, infoFile, logFile, portArg, PORT, LAN);
 
   const existing = readStudioInfo(infoFile);
   if (
@@ -807,6 +808,7 @@ async function main() {
     project: PROJECT,
     pid: process.pid,
     mode: "lite",
+    ...(LAN && { lan: true }),
   };
   await writeStudioInfo(infoFile, baseInfo);
   const warmTimer = setTimeout(() => {

@@ -246,9 +246,11 @@ type GltfDocJson = {
   images?: GltfImageJson[];
 };
 
+export const ALPHA_FILE = /_(?:alpha|opacity)(?:_\d+k)?\.(?:png|jpg|jpeg)$/i;
+
 function alphaStem(alphaPath: string): string {
   const base = basename(alphaPath, extname(alphaPath));
-  return base.replace(/_alpha(?:_\d+k)?$/i, "").toLowerCase();
+  return base.replace(/_(?:alpha|opacity)(?:_\d+k)?$/i, "").toLowerCase();
 }
 
 export async function wireModelAlphaFiles(
@@ -267,6 +269,7 @@ export async function wireModelAlphaFiles(
   const textures = doc.textures ?? [];
   const materials = doc.materials ?? [];
   const wired: string[] = [];
+  const closestSet = alphaRels.toSorted((a, b) => alphaStem(b).length - alphaStem(a).length);
 
   for (const mat of materials) {
     const texIdx = mat.pbrMetallicRoughness?.baseColorTexture?.index;
@@ -289,13 +292,14 @@ export async function wireModelAlphaFiles(
     if (!isAlphaMat) continue;
 
     const pickedRel =
-      alphaRels.find((rel) => {
+      closestSet.find((rel) => {
         const stem = alphaStem(rel);
         const part = stem.split("_").pop() ?? stem;
         return (
           diffBase.startsWith(stem) ||
           (matName && (matName === stem || matName.endsWith(`_${part}`))) ||
-          imgName.includes(`${stem}_alpha`)
+          imgName.includes(`${stem}_alpha`) ||
+          imgName.includes(`${stem}_opacity`)
         );
       }) ?? (alphaRels.length === 1 ? alphaRels[0] : undefined);
     if (!pickedRel) continue;
@@ -328,7 +332,7 @@ export async function wireModelAlphaFiles(
         rgba[i * 4 + 2] = rgbRaw[i * 3 + 2]!;
         rgba[i * 4 + 3] = alphaRaw[i]!;
       }
-      bleedRgba(rgba, width, height);
+      bleedRgba(rgba, width, height, mat.alphaMode === "BLEND" ? 1 : undefined);
 
       const pngUri = img.uri.replace(/\.[^./\\]+$/, ".png");
       const pngPath = resolve(dirname(gltfPath), decodeURIComponent(pngUri));

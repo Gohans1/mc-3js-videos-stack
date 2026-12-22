@@ -483,6 +483,16 @@ function evaluateWarnings(input: {
   return warnings;
 }
 
+async function blendsNothing(mat: Material): Promise<boolean> {
+  if (mat.getAlphaMode() !== "BLEND" || mat.getBaseColorFactor()[3] < 0.999) return false;
+  if (mat.getExtension("KHR_materials_transmission")) return false;
+  const tex = mat.getBaseColorTexture();
+  if (!tex) return true;
+  const image = tex.getImage();
+  if (!image || tex.getMimeType() === "image/ktx2") return false;
+  return (await sharp(image).stats()).isOpaque;
+}
+
 const DIRECTX_NAME_RE = /(?:^|[_\-.])(?:nor_dx|normal_?dx|normaldx|directx)(?:[_\-.]|$)/i;
 
 export async function analyzeArmRoughness(
@@ -1572,6 +1582,7 @@ export async function inspectModel(
   const usedMaterials = new Set<ReturnType<typeof root.listMaterials>[number]>();
   const usedTextures = new Set<ReturnType<typeof root.listTextures>[number]>();
   const shapeNames = new Set<string>();
+  const rgbaPainted = new Set<Material>();
   let maxTargets = 0;
 
   for (const node of root.listNodes()) {
@@ -1590,6 +1601,7 @@ export async function inspectModel(
       }
       const mat = prim.getMaterial();
       if (mat) usedMaterials.add(mat);
+      if (mat && prim.getAttribute("COLOR_0")?.getElementSize() === 4) rgbaPainted.add(mat);
       const targets = prim.listTargets();
       if (targets.length > maxTargets) maxTargets = targets.length;
       for (const t of targets) {
@@ -1602,6 +1614,7 @@ export async function inspectModel(
   let texturedMaterials = 0;
   let whiteUntexturedMaterials = 0;
   let glossyNoMapMaterials = 0;
+  const solidGlass: string[] = [];
   const surfaceWarnings: CheckWarning[] = [];
   const checkedSurfaceKeys = new Set<string>();
   const mrStatsByMaterial = new Map<Material, { meanRoughness: number; meanMetal: number }>();
@@ -1620,6 +1633,8 @@ export async function inspectModel(
       if (r >= 0.92 && g >= 0.92 && b >= 0.92) whiteUntexturedMaterials++;
     }
     if (!mrTex && mat.getRoughnessFactor() <= 0.15) glossyNoMapMaterials++;
+    if (/glass/i.test(mat.getName()) && !rgbaPainted.has(mat) && (await blendsNothing(mat)))
+      solidGlass.push(mat.getName());
 
     if (mrTex && mrTex.getMimeType() !== "image/ktx2") {
       const cached = mrStatsCache.get(mrTex);
@@ -1725,6 +1740,13 @@ export async function inspectModel(
     .filter(
       (n) => n.getName() && !joints.has(n) && Boolean(n.getMesh() || n.listChildren().length),
     ).length;
+
+  if (solidGlass.length)
+    surfaceWarnings.push({
+      code: "solid-glass",
+      severity: "warn",
+      message: `${solidGlass.join(", ")}: blended with no alpha, so loadModel draws the glass solid (get a Poly Haven model again to wire its opacity map if it has one, else give the mesh clearGlass() from film-stage/surfaces)`,
+    });
 
   const skinAudit = auditSurfaceSkinWeights(doc, mrStatsByMaterial);
   const geometryHealth = auditGeometryHealth(doc);
