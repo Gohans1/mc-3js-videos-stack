@@ -125,6 +125,12 @@ describe("ik upgrades, puppet, foot-shadow, crowd, and fur", () => {
     expect(leftFoot.getWorldPosition(new THREE.Vector3()).distanceTo(beforeFoot)).toBeLessThan(0.02);
   });
 
+  test("held keys out of time order throw instead of silently ignoring the later ones", () => {
+    expect(() => held([[1, 5], [-2, 0]], 0)).toThrow(/key 1 at -2 s comes before key 0 at 1 s/);
+    expect(() => heldFace([[2, { a: 1 }], [1, { a: 0 }]], 3)).toThrow(/comes before/);
+    expect(held([[0, 1], [1, 2], [1, 3]], 9)).toBeCloseTo(3, 5);
+  });
+
   test("puppet helpers, patrol, findMouth, and world-space puppet engine work end-to-end", () => {
     expect(held([[0, 0], [1, 10]], 0.5, 0.2)).toBeCloseTo(0, 5);
     expect(held([[0, 0], [1, 10]], 1.5, 0.2)).toBeCloseTo(10, 5);
