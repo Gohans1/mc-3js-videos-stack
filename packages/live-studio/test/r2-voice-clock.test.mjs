@@ -154,7 +154,7 @@ test("only what a brick edge left of a word is a sliver, not a word split betwee
     {},
     SHORT,
   );
-  assert.deepEqual([...new Set(heard(split).map((w) => w.w))], ["one", "a"]);
+  assert.equal(said(split), "one a");
 });
 
 test("voice.removePauses keeps even the sliver an earlier edit left", async () => {
@@ -200,4 +200,98 @@ test("a speech cut names each bed it joins and the heard second of the join", as
   const cut = await run(dir, "voice.cut", { fromWord: 4, toWord: 4 });
   assert.equal(cut.ok, true, cut.error);
   assert.deepEqual(cut.result.joins, [{ bed: "wind", heard: cut.result.cuts[0].from }]);
+});
+
+test("voice.removePauses writes nothing when the cut would shorten a word it keeps", async () => {
+  const dir = film(
+    "trimmed",
+    [{ at: 0, start: 0, length: 3 }],
+    { freezes: [{ at: 1.05, duration: 0.8 }], layerKinds: { voice: { base: UNFOLLOWED, changes: [] } } },
+    [
+      { w: "keep", s: 0.5, e: 1 },
+      { w: "banana", s: 1, e: 1.5 },
+      { w: "after", s: 2.2, e: 2.7 },
+    ],
+  );
+  const before = readFileSync(join(dir, "src/timeline/timing.json"), "utf8");
+  const done = await run(dir, "voice.removePauses", { minPause: 0.3 });
+  assert.equal(done.ok, false);
+  assert.match(done.error, /banana/);
+  assert.equal(readFileSync(join(dir, "src/timeline/timing.json"), "utf8"), before);
+});
+
+test("the from= to= a refused word cut suggests takes that word", async () => {
+  const dir = film("overlap", [{ at: 0, start: 0, length: 3 }], {}, [
+    { w: "one", s: 0.5, e: 1.05 },
+    { w: "two", s: 1, e: 1.5 },
+  ]);
+  const refused = await run(dir, "voice.cut", { fromWord: 0, toWord: 0 });
+  assert.equal(refused.ok, false);
+  const [, from, to] = refused.error.match(/from=([\d.]+) to=([\d.]+)/) ?? [];
+  const cut = await run(dir, "voice.cut", { from: Number(from), to: Number(to) });
+  assert.equal(cut.ok, true, cut.error);
+  assert.equal(said(dir), "two");
+});
+
+test("a speech cut names the caption rows left across it", async () => {
+  const dir = film("rows", SPLICED);
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({
+      preset: "default",
+      items: [
+        { id: "across", kind: "text", from: 0.5, to: 2, text: "one two three", x: 0.5, y: 0.8 },
+        { id: "clear", kind: "text", from: 4, to: 4.5, text: "six", x: 0.5, y: 0.8 },
+        { id: "touching", kind: "text", from: 0.5, to: 1.005, text: "one", x: 0.5, y: 0.2 },
+      ],
+    }),
+  );
+  const cut = await run(dir, "voice.cut", { fromWord: 1, toWord: 1 });
+  assert.equal(cut.ok, true, cut.error);
+  const warned = cut.warnings.join(" ");
+  assert.match(warned, /across/);
+  assert.doesNotMatch(warned, /clear/);
+  assert.doesNotMatch(warned, /touching/);
+});
+
+test("voice.lift clears the rows of a lane on its own clock at that lane's seconds", async () => {
+  const dir = film("own-clock", SPLICED, {
+    speeds: [{ from: 0, to: 2, rate: 0.5 }],
+    layerKinds: Object.fromEntries(
+      ["voice", "sfx", "audio", "text"].map((k) => [k, { base: UNFOLLOWED, changes: [] }]),
+    ),
+  });
+  writeFileSync(
+    join(dir, "src/timeline/text.json"),
+    JSON.stringify({
+      preset: "default",
+      items: [
+        { id: "one", kind: "text", from: 0.5, to: 0.75, text: "one", x: 0.5, y: 0.8 },
+        { id: "two", kind: "text", from: 1, to: 1.5, text: "two", x: 0.5, y: 0.8 },
+      ],
+    }),
+  );
+  const lift = await run(dir, "voice.lift", { fromWord: 1, toWord: 1 });
+  assert.equal(lift.ok, true, lift.error);
+  assert.deepEqual(
+    json(dir, "src/timeline/text.json").items.map((i) => i.id),
+    ["one"],
+  );
+});
+
+test("a short word on a fast brick is not a sliver", () => {
+  const dir = film("fast", [{ at: 0, start: 0, length: 1.75, rate: 4 }], {}, SHORT);
+  assert.equal(said(dir), "one a two");
+});
+
+test("captions read a voice map that has only top-level words", () => {
+  const dir = film("flat", SPLICED);
+  writeFileSync(join(dir, "renders/live/voice_map.json"), JSON.stringify({ words: WORDS }));
+  assert.equal(said(dir), "one two three five six seven");
+});
+
+test("a voice map with no word timings reports no silent gap as if the voice had been heard", () => {
+  const dir = film("untimed", SPLICED);
+  writeFileSync(join(dir, "renders/live/voice_map.json"), JSON.stringify({ lines: [] }));
+  assert.deepEqual(buildVoiceCues(dir).gaps, []);
 });

@@ -109,7 +109,7 @@ const createFixtureFilm = () => {
     JSON.stringify({
       lines: [
         {
-          id: "line-1", s: 0.5, e: 2.4,
+          id: "line-1",
           text: "First look inside the engine room",
           words: [
             { w: "First", s: 0.5, e: 0.8 },
@@ -121,7 +121,7 @@ const createFixtureFilm = () => {
           ],
         },
         {
-          id: "line-2", s: 3.1, e: 4.5,
+          id: "line-2",
           text: "Everything aligns cleanly",
           words: [
             { w: "Everything", s: 3.1, e: 3.6 },

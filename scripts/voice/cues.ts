@@ -46,6 +46,8 @@ type HeardPiece = {
   to: number;
   s: number;
   e: number;
+  layerFrom: number;
+  layerTo: number;
   left: number;
   own: number;
 };
@@ -56,7 +58,10 @@ const occurrencesOf = (pieces: HeardPiece[]) => {
     b.s <= a.e + TOUCH && (Math.abs(b.from - a.to) < TOUCH || Math.abs(a.from - b.to) < TOUCH);
   for (const p of [...pieces].sort((a, b) => a.s - b.s)) {
     const takes = byWord.get(p.uid) ?? [];
-    const take = takes.find((t) => t.some((q) => q.brick === p.brick || continues(q, p)));
+    const take = takes.find((t) => {
+      const last = t.at(-1)!;
+      return last.brick === p.brick ? p.layerFrom >= last.layerTo - TOUCH : continues(last, p);
+    });
     if (take) take.push(p);
     else takes.push([p]);
     byWord.set(p.uid, takes);
@@ -109,12 +114,23 @@ export const buildVoiceCues = (
     existsSync(mapPath) &&
     assembled &&
     statSync(mapPath).mtimeMs + 50 >= statSync(voiceWav).mtimeMs;
-  const mapLines = () =>
-    ((jsonFile(mapPath, root).lines ?? []) as (NarrationLine & { speaker?: string })[]).map((l) =>
-      l.speaker === undefined
-        ? l
-        : { ...l, words: (l.words ?? []).map((v) => ({ speaker: l.speaker, ...v })) },
-    );
+  const mapLines = () => {
+    const map = jsonFile(mapPath, root);
+    const rows = (map.lines?.length ? map.lines : map.words?.length ? [{ words: map.words }] : []) as
+      (Partial<NarrationLine> & { speaker?: string })[];
+    return rows.map((l) => {
+      const words = (l.words ?? []).map((v) =>
+        l.speaker === undefined ? v : { speaker: l.speaker, ...v },
+      );
+      return {
+        ...l,
+        text: l.text ?? words.map((v) => v.w).join(" "),
+        s: l.s ?? words[0]?.s ?? 0,
+        e: l.e ?? words.at(-1)?.e ?? 0,
+        words,
+      };
+    });
+  };
   const baseLines: NarrationLine[] = staged.lines
     ? staged.lines
     : currentMap
@@ -269,7 +285,8 @@ export const buildVoiceCues = (
       const vEnd = heardEnd(v.e);
       if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
       const [open, close] = l.window ?? [-Infinity, Infinity];
-      const layer = l.torn ? vEnd - v.s : clock.sourceAt(vEnd, "before") - clock.sourceAt(v.s);
+      const layerFrom = l.torn ? v.s : clock.sourceAt(v.s);
+      const layerTo = l.torn ? vEnd : clock.sourceAt(vEnd, "before");
       return [
         {
           word: v,
@@ -279,46 +296,55 @@ export const buildVoiceCues = (
           to: Math.min(v.ownS + v.own, close),
           s: v.s,
           e: vEnd,
-          left: layer * (l.rate ?? 1),
+          layerFrom,
+          layerTo,
+          left: (layerTo - layerFrom) * (l.rate ?? 1),
           own: v.own,
         },
       ];
     }),
   );
-  const heardAs = new Map<object, { take: number; sliver: boolean }>();
-  occurrencesOf(pieces).forEach((occurrence, take) => {
+  const heardAs = new Map<object, { s: number; e: number; sounding: number; sliver: boolean }>();
+  for (const occurrence of occurrencesOf(pieces)) {
     const left = occurrence.reduce((sum, p) => sum + p.left, 0);
-    const own = occurrence[0]!.own;
-    const sliver = own - left > TOUCH && left < MIN_HEARD_WORD - 1e-9 && left < own / 2;
-    for (const p of occurrence) heardAs.set(p.word, { take, sliver });
-  });
+    const { word, own, s } = occurrence[0]!;
+    heardAs.set(word, {
+      s,
+      e: Math.max(...occurrence.map((p) => p.e)),
+      sounding: occurrence.reduce((sum, p) => sum + p.e - p.s, 0),
+      sliver: own - left > TOUCH && left < MIN_HEARD_WORD - 1e-9 && left < own / 2,
+    });
+  }
   const mappedLines: (NarrationLine & { speed: number })[] = heardLines
     .flatMap((l: NarrationLine & { speed?: number }) => {
       const end = heardEnd(l.e);
       if (hasEnd && (l.s >= filmDuration - 1e-3 || end - l.s < 1e-3)) return [];
       const words = l.words.flatMap((v) => {
-        const heardWord = heardAs.get(v);
-        if (!heardWord || (heardWord.sliver && !staged.keepSlivers)) return [];
+        const whole = heardAs.get(v);
+        if (!whole || (whole.sliver && !staged.keepSlivers)) return [];
         const { uid: _uid, ownS: _ownS, own: _own, ...word } = v as NarrationWord & Record<string, unknown>;
         return [
           {
             ...word,
-            s: r3(v.s),
-            e: r3(heardEnd(v.e)),
-            ...(staged.keepSlivers && heardWord),
+            s: r3(whole.s),
+            e: r3(whole.e),
+            ...(staged.keepSlivers && { sliver: whole.sliver, sounding: whole.sounding }),
           },
         ];
       });
       if (l.words.length > 0 && words.length === 0) return [];
-      const span = end - l.s;
+      const carried = words.length > 0 && !heardAs.has(l.words[0]!);
+      const from = carried ? words[0]!.s : l.s;
+      const to = Math.max(end, words.at(-1)?.e ?? end);
+      const span = to - from;
       return [
         {
           text: words.length < l.words.length ? words.map((w) => w.w).join(" ") : l.text,
-          s: r3(l.s),
-          e: r3(end),
+          s: r3(from),
+          e: r3(to),
           speed:
             l.speed ??
-            (span > 1e-6 ? r3((clock.sourceAt(end, "before") - clock.sourceAt(l.s)) / span) : 1),
+            (span > 1e-6 ? r3((clock.sourceAt(to, "before") - clock.sourceAt(from)) / span) : 1),
           words,
         },
       ];

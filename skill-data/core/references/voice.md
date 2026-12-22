@@ -164,7 +164,7 @@ bun run film voice removePauses minPause=0.45 --dry-run  # the same for every lo
 
 The words are the ones heard on the film, after the narration bricks and `layerKinds.voice`; `--dry-run` prints the ones that would go (`removedText`). Word picks (`wordIndices`, `fromWord` `toWord`) that a timing cut or a brick trim cannot remove exactly write nothing; `from` `to` removes that time, whatever is said there. A brick placed twice takes both copies of a word: cut one with `from` `to` set to that search match's `scene` seconds.
 
-`voice lift` leaves the picture running: it trims the narration bricks to silence that span and deletes the keys, captions, beds and sounds in it. Where the voice is not on narration bricks, lift and lane cuts leave it playing and `warnings` says so. A speech cut takes the beds with it and lists each join in `joins` (bed, heard second): listen there, a music bed jumps. None of these moves seconds written as constants in `src/*.ts`, so after a cut run `bun run voice:cues` and `bun run check`.
+`voice lift` leaves the picture running: it trims the narration bricks to silence that span and deletes the keys, captions, beds and sounds in it. Where the voice is not on narration bricks, lift and lane cuts leave it playing and `warnings` says so. A speech cut takes the beds with it and lists each join in `joins` (bed, heard second): listen there, a music bed jumps. Caption rows keep their old text, so after a cut run `bun run film text fromVoice` (it replaces that caption track; `track=` picks it). None of these moves seconds written as constants in `src/*.ts`, so then run `bun run voice:cues` and `bun run check`.
 
 ## Reading pace
 

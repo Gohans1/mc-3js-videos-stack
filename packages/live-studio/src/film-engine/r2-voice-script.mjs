@@ -20,6 +20,7 @@ const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
 const MIN_SEG = 0.01;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const SPEECH_CUT_LINKAGE = { ...LINKAGE_DEFAULTS, audio: true };
+const MAX_TRIM_SEC = 1 / 30;
 const LANE_KINDS = { text: "text", openfilm: "overlays", adjustment: "adjustment" };
 
 export const DEFAULT_FILLERS = ["um", "uh", "erm", "hmm", "uhh", "umm", "you know"];
@@ -191,16 +192,10 @@ const heardWords = async (ctx, clocks, native, { audio, timing } = {}) => {
     lines: native,
     keepSlivers: true,
   }).lines;
-  const takes = new Map();
-  for (const v of heardLines.flatMap((l) => l.words)) {
-    const got = takes.get(v.take);
-    if (!got) takes.set(v.take, { index: v.index, s: v.s, e: v.e, sliver: v.sliver });
-    else {
-      got.s = Math.min(got.s, v.s);
-      got.e = Math.max(got.e, v.e);
-    }
-  }
-  return [...takes.values()].sort((a, b) => a.s - b.s);
+  return heardLines
+    .flatMap((l) => l.words)
+    .map(({ index, s, e, sliver, sounding }) => ({ index, s, e, sliver, sounding }))
+    .sort((a, b) => a.s - b.s);
 };
 
 const spanOfRun = (first, last) => ({
@@ -218,12 +213,13 @@ const loadAlignedWords = async (ctx, clocks, voiceMapPath, { optional = false } 
   const native = nativeLines(ctx, raw);
   const source = native.flatMap((l) => l.words);
   const { pictureClock } = clocks;
-  const all = (await heardWords(ctx, clocks, native)).map(({ index, s, e, sliver }) => {
+  const all = (await heardWords(ctx, clocks, native)).map(({ index, s, e, sliver, sounding }) => {
     const w = source[index];
     const from = round6(pictureClock.sourceAt(s));
     return {
       index,
       sliver,
+      sounding,
       lineIndex: w.lineIndex,
       w: w.w,
       norm: normalizeToken(w.w),
@@ -772,6 +768,21 @@ const cannotReachSpeech = async (ctx, { cuts, mode, lanes }) => {
 
 const tally = (words) => words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + 1), new Map());
 
+const soundingOf = (words) =>
+  words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + w.sounding), new Map());
+
+const wayOut = (words, asked) => {
+  if (!asked.size) return "Raise minPause, or remove one pause at a time with from= to= (voice search kind=pause)";
+  const times = heardRuns(words, asked).flatMap(({ startPos, endPos }) => {
+    const from = round3(words[startPos].scene.s);
+    const to = round3(words[endPos].scene.e);
+    return to > from ? [`from=${from} to=${to}`] : [];
+  });
+  return times.length
+    ? `To remove that time whatever is said there, give ${times.join(" or ")} in place of the words`
+    : "No picture time holds the asked words: they play inside a Freeze or hold (timing inspect)";
+};
+
 const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
   if (!aligned.raw || (await cannotReachSpeech(ctx, plan))) return "";
   const staged = Object.fromEntries(writes.map((w) => [w.name, w.data]));
@@ -792,13 +803,22 @@ const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
       ...removed,
       ...aligned.all.filter((w) => w.sliver && !sounding.has(w.index)),
     ].filter((w) => !asked.has(w.index));
-    if (stays.length || also.length) {
+    const before = soundingOf(aligned.words);
+    const now = soundingOf(after.filter((w) => !w.sliver));
+    const short = aligned.words.filter(
+      (w) =>
+        !asked.has(w.index) &&
+        now.has(w.index) &&
+        before.get(w.index) - now.get(w.index) > MAX_TRIM_SEC + 1e-9,
+    );
+    if (stays.length || also.length || short.length) {
       const wrong = [
         stays.length && `${quoted(stays)} would still be heard`,
         also.length && `${quoted(also)} would go too`,
+        short.length && `${quoted(short)} would be cut short`,
       ].filter(Boolean);
       throw new OpError(
-        `This cannot remove exactly the asked words: ${wrong.join(" and ")}. A Freeze or hold, or words spoken over each other, sit there (timing inspect); nothing was written`,
+        `This cannot remove exactly the asked words: ${wrong.join(" and ")}. A Freeze or hold, or words spoken over each other, sit there; nothing was written. ${wayOut(aligned.words, asked)}`,
         "CUT_MISMATCH",
       );
     }
@@ -814,6 +834,27 @@ const voiceStillPlays = async (ctx, aligned, plan) => {
     plan.lanes.includes("sound")
       ? "The voice still plays: it is not on narration bricks in audio.json, so only the other lanes change"
       : "The voice still plays: the lanes leave out sound",
+  ];
+};
+
+const staleCaptions = async (ctx, clocks, { cuts, mode, lanes }) => {
+  if (!cuts.length) return [];
+  const { data } = await readDocSafe(ctx, "text");
+  const spans = cuts.map((c) => layerSpans(clocks, c)("text"));
+  const cleared = mode === "timingCut" || lanes.includes("text");
+  const rows = (data?.items ?? []).filter((row) =>
+    spans.some(
+      (c) =>
+        row.from < c.to - MAX_TRIM_SEC &&
+        row.to > c.from + MAX_TRIM_SEC &&
+        !(cleared && row.from > c.from - 1e-3 && row.to < c.to + 1e-3),
+    ),
+  );
+  if (!rows.length) return [];
+  const named = rows.map((row) => `${row.id ?? `at ${round3(row.from)}`} ${JSON.stringify(row.text ?? "")}`);
+  const tracks = [...new Set(rows.map((row) => row.track ?? 0))];
+  return [
+    `Caption rows over the removed time may still show the cut words: ${named.join(", ")}. ${tracks.map((t) => `film text fromVoice${t ? ` track=${t}` : ""}`).join(", ")} rebuilds them, replacing the whole track`,
   ];
 };
 
@@ -842,6 +883,9 @@ const applySpans = async (ctx, clocks, spans, { aligned, asked, params, mode }) 
   });
   const removedText = await removedBy(ctx, clocks, aligned, planned, asked);
   const warnings = await voiceStillPlays(ctx, aligned, planned);
+  if (!warnings.length && (!asked || asked.size)) {
+    warnings.push(...(await staleCaptions(ctx, clocks, planned)));
+  }
   const joins = await bedJoins(ctx, clocks, planned);
   const { writes, ...plan } = planned;
   const skipStage = Boolean(params.dryRun && !ctx?.dryRun);
@@ -1058,7 +1102,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
             lines: Array.isArray(editVoice.lines) ? editVoice.lines : [],
           },
           lines: aligned.lines,
-          words: filteredWords,
+          words: filteredWords.map(({ sliver: _sliver, sounding: _sounding, ...w }) => w),
           pauses,
         },
       };
