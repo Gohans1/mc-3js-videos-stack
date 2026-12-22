@@ -584,6 +584,7 @@ export function createVolumetricFire(opts: VolumetricFireOptions = {}): Volumetr
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "volumetric-fire";
+  mesh.userData.cannotReceiveAO = true;
   mesh.scale.copy(boxScale);
   mesh.position.y = height * 0.5;
 
@@ -766,6 +767,7 @@ export function createVolumetricExplosion(
 
   const group = new THREE.Group();
   group.name = "volumetric-explosion";
+  group.userData.cannotReceiveAO = true;
   group.position.copy(toVec3(opts.origin, [0, 0, 0]));
 
   const fireballGeo = new THREE.BoxGeometry(1, 1, 1);

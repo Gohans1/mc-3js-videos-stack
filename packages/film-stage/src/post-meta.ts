@@ -194,7 +194,7 @@ export const LOOKDEV_PROFILES = {
       spread: 1.0,
     },
     casSharpen: { sharpness: 0.15 },
-    ao: { aoRadius: 0.45, distanceFalloff: 0.85, intensity: 1.6, transparencyAware: false },
+    ao: { aoRadius: 0.45, distanceFalloff: 0.85, intensity: 1.6 },
     saturation: 0,
     dither: 35,
   },

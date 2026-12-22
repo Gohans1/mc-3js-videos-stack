@@ -1995,6 +1995,14 @@ export function createPostPipeline(
     setExposure(renderer.toneMappingExposure);
   }
 
+  const holdsUnshadedFx = (root: THREE.Object3D) => {
+    let found = false;
+    root.traverse((o) => {
+      found ||= o.userData.cannotReceiveAO === true;
+    });
+    return found;
+  };
+
   const insertAONext = (pass: N8AOPostPass) => {
     const insertIdx = composer.passes.indexOf(renderPass) + 1;
     composer.addPass(pass, insertIdx);
@@ -2025,6 +2033,13 @@ export function createPostPipeline(
           aoIsOrtho = isOrtho;
         }
         aoPass.enabled = aoWanted;
+        if (
+          aoWanted &&
+          config.ao.transparencyAware === undefined &&
+          !aoPass.configuration.transparencyAware &&
+          holdsUnshadedFx(scene)
+        )
+          aoPass.configuration.transparencyAware = true;
       }
     }
 

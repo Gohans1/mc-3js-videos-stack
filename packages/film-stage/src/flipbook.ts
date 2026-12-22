@@ -85,6 +85,7 @@ export function createFlipbook(sheet: FlipbookSheet, opts: FlipbookOptions = {})
   };
   material.customProgramCacheKey = () => "film-stage/flipbook";
   const sprite = new THREE.Sprite(material);
+  sprite.userData.cannotReceiveAO = true;
   sprite.scale.set((image.width * rows) / (image.height * cols), 1, 1);
   return {
     sprite,
