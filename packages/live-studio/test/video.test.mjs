@@ -92,14 +92,15 @@ test("a film draft's picture is its top at the film's ratio; a final or a video 
 test("a joined draft's cuts are each chunk's own over its seconds, or none when a chunk recorded none", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "joined-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const chunk = (i, cuts) => {
+  const chunk = (i, cuts, runsOn) => {
     const file = join(dir, `c0${i}.mp4`);
     writeFileSync(file, `chunk ${i}`);
-    if (cuts) writeRenderEvidence(file, { cuts });
+    if (cuts) writeRenderEvidence(file, { cuts, runsOn });
     return file;
   };
   const old = chunk(0, [2.6, 30, 41]);
-  const now = chunk(1, [3.1, 30, 45.5]);
+  const now = chunk(1, [3.1, 30, 45.5], [3.1, 45.5]);
   assert.deepEqual(joinedCuts([old, now], 30), [2.6, 30, 45.5]);
+  assert.deepEqual(joinedCuts([old, now], 30, "runsOn"), [45.5]);
   assert.equal(joinedCuts([old, chunk(2, null)], 30), null);
 });

@@ -28,6 +28,7 @@ A Short (package.json "live-studio".ratio "9:16") is measured at its own shape, 
                                              the strips first
 Saves each run's report and up to 12 fault strips in renders/framecheck_*/. A render skips abrupt changes at the cuts it
 was drawn with, also a --chunks draft joining older chunks (stale: only its timeline links wait for a full render clip). External files use file seconds and the full frame.
+A cut is a cam key with cut: true, a transition, or a shot start where the lens jumps; a shot row the lens runs straight through is measured.
 --start gives a manual time offset. Use sheet <video> frames for native image detail at a precise requested time.
 Render without --list: the shot list changes the picture. Exit 0 means measurement finished; read the findings.`;
 const args = cliArgs(HELP, ["--json", "--vs <video>", "--start <seconds>", "--out <dir>"], 1);
@@ -227,7 +228,9 @@ function refChanges(file, from, seconds) {
 }
 const cutInfo = ownRecord ? drawnCuts(PROJECT, video, stale) : null;
 if (cutInfo?.reason) log(cutInfo.reason);
-const cuts = (cutInfo?.times ?? []).map((c) => c - START);
+const cuts = (cutInfo?.times ?? [])
+  .filter((c) => !cutInfo.runsOn?.includes(c))
+  .map((c) => c - START);
 const ended = await startJob(PROJECT, "framecheck", { say: `Checking the frames of ${shown}` });
 const m = meter(w, h);
 let frames = 0;

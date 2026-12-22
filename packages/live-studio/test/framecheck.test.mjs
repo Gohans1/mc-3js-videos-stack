@@ -269,6 +269,18 @@ test("a draft joining an older chunk keeps its recorded cuts and its reference",
   assert.doesNotMatch(out.stderr, /bun run at /);
 });
 
+test("a shot row the lens runs straight through is not a cut: a jump there is reported", (t) => {
+  const dir = film(t, "16:9");
+  const video = join(dir, "renders/draft_video.mp4");
+  flip(video);
+  writeRenderEvidence(video, { cuts: [1], runsOn: [1] });
+  const out = framecheck(dir, "--json");
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  const report = JSON.parse(out.stdout);
+  assert.deepEqual(report.cutsUsed, []);
+  assert.ok(report.findings.some((f) => f.kind === "JUMP" && f.fileTime === 1));
+});
+
 test("a fault in the upload's picture is drawn again by render final, never by render clip", (t) => {
   const dir = film(t, "16:9");
   mkdirSync(join(dir, "renders/final_chunks"));

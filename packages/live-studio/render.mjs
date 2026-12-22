@@ -191,8 +191,8 @@ Nothing is written outside the film. Options come after the target:
                              Writes renders/order.json and the first failing pair as lossless PNGs; 2/255 tolerance
                              per 8x8 block. Optional sampled diagnostic, not a quality gate. Stops after 2 minutes.
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
-                             jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
-                             between eligible frames counts) and planted soles sliding relative to the surface underfoot
+                             jumps a viewer reads as a teleport (POP; camera cuts and transitions excepted, not a shot
+                             row the lens runs straight through; a joint turning 90° between eligible frames counts) and planted soles sliding relative to the surface underfoot
                              (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
@@ -955,16 +955,19 @@ if (opt.joinSpans) {
   }
   if (!joinOk) process.exit(1);
   const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
-  const combinedCuts = [
-    ...new Set(
-      spanEvidence
-        .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
-        .filter((v) => typeof v === "number"),
-    ),
-  ].sort((a, b) => a - b);
+  const combined = (key) =>
+    [
+      ...new Set(
+        spanEvidence
+          .flatMap((ev) => (Array.isArray(ev?.[key]) ? ev[key] : []))
+          .filter((v) => typeof v === "number"),
+      ),
+    ].sort((a, b) => a - b);
+  const combinedCuts = combined("cuts");
   const firstEv = spanEvidence.find(Boolean) ?? {};
   writeRenderEvidence(joinedPath, {
     cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
+    runsOn: combined("runsOn"),
     seenSound: firstEv.seenSound ?? null,
     pictureChoices: firstEv.pictureChoices,
     assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
@@ -1804,6 +1807,7 @@ const isDeadlineExpired = () =>
   deadlineHit || (deadlineAt !== null && Date.now() >= deadlineAt);
 const isRenderStopped = () => sigStopped || isDeadlineExpired();
 let encodedCuts = null;
+let encodedRunsOn;
 let spanWritten = false;
 let pictureChoices;
 let { orderPending, finalPopsPending } = pendingWorkFlags(pageConfig());
@@ -1823,6 +1827,7 @@ const noteAlive = () => {
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
     cuts: encodedCuts,
+    runsOn: encodedRunsOn,
     seenSound: seenJson,
     pictureChoices,
     assetInputs: Object.fromEntries(assetInputs),
@@ -1846,6 +1851,7 @@ const commitSpanDone = () => {
   const output = join(RENDERS, SPAN_FILE);
   writeRenderEvidence(output, {
     cuts: encodedCuts,
+    runsOn: encodedRunsOn,
     seenSound: seenJson,
     pictureChoices,
     assetInputs: Object.fromEntries(assetInputs),
@@ -1899,8 +1905,9 @@ const server = Bun.serve({
         } catch {}
         vramSampler.trigger(true);
       } else if (url === "/cuts") {
-        const { times, variants } = JSON.parse(b.toString());
+        const { times, runsOn, variants } = JSON.parse(b.toString());
         encodedCuts = times;
+        encodedRunsOn = runsOn;
         if (!cfg.list) {
           const narration = seenJson ? JSON.parse(seenJson).narration : null;
           const ids = new Set(narration ? [narration, ...variants] : variants);
@@ -2802,6 +2809,7 @@ if (!failed && chunks) {
     if (joinedOk) {
       writeRenderEvidence(join(RENDERS, JOINED), {
         cuts: old.length ? joinedCuts(all, CHUNK) : encodedCuts,
+        runsOn: old.length ? joinedCuts(all, CHUNK, "runsOn") : encodedRunsOn,
         seenSound: old.length ? null : seenJson,
         pictureChoices,
         assetInputs: Object.assign({}, ...evidence.map((item) => item?.assetInputs)),

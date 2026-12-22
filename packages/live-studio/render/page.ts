@@ -18,7 +18,7 @@ import {
   shutterSamples,
   shutterTimes,
 } from "../src/shutter";
-import { renderCutTimes, timingClock } from "../src/timing-state.mjs";
+import { pictureCutTimes, renderCutTimes, timingClock } from "../src/timing-state.mjs";
 import { makeAccumulator } from "./accum";
 import {
   buildVideoSourceConfig,
@@ -261,28 +261,52 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         );
     });
   }
-  const cuts = renderCutTimes(
-    SHOTS.slice(1).map((s) => s.t),
-    EDIT.cam,
-  );
+  const shotStarts = SHOTS.slice(1).map((s) => s.t);
+  const cuts = renderCutTimes(shotStarts, EDIT.cam);
   const boundsAt = compileShutterBounds(timingClock.segments, cuts);
+  const transitionWindows = SHOTS.map((s, i) => {
+    const len = transitionLength(SHOTS, DURATION, i, render.transitions);
+    return [s.t - len / 2, s.t + len / 2];
+  }).filter(([a, b]) => b > a);
+  const lens = render.tools?.camera;
+  const lensAt = async (t) => {
+    await (render.renderFrame?.bind(render) ?? render)(t, {
+      pictureVisible: false,
+      layersVisible: false,
+      adjustmentsVisible: false,
+    });
+    lens.updateMatrixWorld(true);
+    return {
+      at: lens.matrixWorld.elements.slice(12, 15),
+      facing: lens.getWorldQuaternion(lens.quaternion.clone()).toArray(),
+      zoom: lens.projectionMatrix.elements[5],
+    };
+  };
+  const readsCuts = cfg.clip || cfg.finalPops || (cfg.checks ?? []).some(([name]) => name === "pops");
+  const pictureCuts =
+    lens && readsCuts
+      ? await pictureCutTimes(
+          shotStarts,
+          EDIT.cam,
+          shotStarts.filter((t) => transitionWindows.some(([a, b]) => t > a && t < b)),
+          lensAt,
+          FPS,
+        )
+      : cuts;
   if (cfg.clip)
     await post(
       "/cuts",
       JSON.stringify({
         times: cuts,
+        runsOn: cuts.filter((t) => !pictureCuts.includes(t)),
         variants: (render.variants ?? []).map((v) => v.id),
       }),
     );
-  const transitionWindows = SHOTS.map((s, i) => {
-    const len = transitionLength(SHOTS, DURATION, i, render.transitions);
-    return [s.t - len / 2, s.t + len / 2];
-  }).filter(([a, b]) => b > a);
   const builtin = {
     order: orderCheck(render, DURATION, [0, ...cuts], failOnLostContext),
     pops: popsCheck(
       render,
-      cuts,
+      pictureCuts,
       transitionWindows,
       chunksOf(DURATION, cfg.clip?.chunk ?? 30, FPS).at(-1)?.[1],
       cfg,
