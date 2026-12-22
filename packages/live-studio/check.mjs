@@ -67,7 +67,7 @@ import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
-import { findVaults, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
+import { audioPeaks, findVaults, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
 import { tell } from "./src/tell.mjs";
 import { mapTimeline } from "./src/timing-data.mjs";
 import { cameraCutSeconds, clockForTimeline } from "./src/timing-state.mjs";
@@ -703,11 +703,20 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
       };
     });
   const muted = new Set((lanes.tracks ?? []).flatMap((k) => (k?.mute ? [k.id] : [])));
+  const trackGain = new Map((lanes.tracks ?? []).map((k) => [k?.id, k?.gain ?? 0]));
+  const peakDb = (name) => {
+    const file = sound?.fileOf(name);
+    const peaks = file ? audioPeaks(file)?.peaks : null;
+    return peaks ? 20 * Math.log10(peaks.reduce((a, b) => Math.max(a, b), 0)) : -Infinity;
+  };
   for (const list of ["beds", "sfx"])
     (lanes[list] ?? []).forEach((e, i) => {
-      if (e.gain > 12 && !e.muted && !muted.has(e.track))
+      const gain = e.gain + (trackGain.get(e.track) ?? 0);
+      if (!(gain > 12) || selected[list][i]._off || e.muted || muted.has(e.track)) return;
+      const over = peakDb(e.name) + gain;
+      if (over > 0)
         warnings.push(
-          `⚠ ${list}[${i}] "${e.name}" gain +${e.gain} dB (${conf.soundTimeline}): over +12 a sound is pushed far past its file's own level and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
+          `⚠ ${list}[${i}] "${e.name}" gain +${gain} dB (${conf.soundTimeline}): its file peaks at ${(over - gain).toFixed(1)} dBFS, so this lifts it ${over.toFixed(1)} dB past full scale and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
         );
     });
   if (typeof lanes.lufs === "number" && (lanes.lufs > -12 || lanes.lufs < -20))

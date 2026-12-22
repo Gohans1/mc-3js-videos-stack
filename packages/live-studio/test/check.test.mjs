@@ -318,7 +318,7 @@ test("check refuses late sounds, ignores muted clips, and warns on high gain/luf
     { end: 10 },
   );
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-  writeWav(join(dir, "sound/sfx/door_slam.wav"), 0.5);
+  writeWav(join(dir, "sound/sfx/door_slam.wav"), 0.5, 0x40);
   const writeAudio = (body) => writeJson("src/timeline/audio.json", body);
 
   writeAudio({ beds: [], sfx: [{ name: "door_slam", at: 12, gain: 0 }] });
