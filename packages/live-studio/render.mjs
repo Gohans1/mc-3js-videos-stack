@@ -436,6 +436,10 @@ if (!TARGETS.includes(what)) {
   process.exit(2);
 }
 const video = what === "clip" || what === "all" || what === "final";
+const ownPicture = !(
+  opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect || opt.entry ||
+  Object.keys(opt.lab).length
+);
 const final = what === "final";
 const full = final || what === "poster";
 const allowRes = full || what === "stills";
@@ -459,9 +463,7 @@ const misplaced =
                 ? "--span and --chunks each pick what to draw: one at a time"
                 : opt.patch && !(what === "clip" && opt.span)
                   ? "--patch goes with render clip --span"
-                : opt.patch &&
-                    (opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect ||
-                      opt.entry || Object.keys(opt.lab).length)
+                : opt.patch && !ownPicture
                   ? "--patch puts the film's own picture into the draft: not with --list, --hide, --isolate, --inspect, --lab or --entry"
                 : (what === "clip" || what === "final") && opt.at
                   ? "--at is for render stills or poster"
@@ -2921,9 +2923,13 @@ next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture unt
   );
 } else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
+  const toDraft =
+    !final && ownPicture && existsSync(join(RENDERS, JOINED))
+      ? `bun run render clip${drawnAs()}${sized} --span ${span.join(",")} --patch puts it into renders/${JOINED} (drawn again); on its own: `
+      : "";
   log(
     `wrote renders/${SPAN_FILE}, heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s, whole frames
-next: bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE} overview`,
+next: ${toDraft}bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE} overview`,
   );
 }
 

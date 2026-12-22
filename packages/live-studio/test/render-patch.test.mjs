@@ -107,6 +107,7 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   paint("#00ff00");
   clip();
   assert.equal(record().oldChunks, undefined);
+  assert.match(clip("--span", "5,6"), /^next: bun run render clip --chunk-seconds 5 --span 5,6 --patch puts it/m);
 
   forget(`${draft}.review.json`, "pieces");
   for (const [, review] of [chunk("c00"), chunk("c01")]) forget(review, "frames", "filmStamp");
