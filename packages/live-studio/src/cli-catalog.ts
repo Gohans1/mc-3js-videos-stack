@@ -7998,7 +7998,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "compress",
         label: "compress",
         summary:
-          "Compress a .glb or .gltf model with dedup, prune, WebP texture capping (or --ktx2 UASTC KTX2), and meshopt encoding",
+          "Compress a .glb or .gltf model with dedup, prune, WebP texture capping (or --ktx2 UASTC KTX2), and meshopt encoding; --triangles cuts it to a budget",
         inheritFlags: true,
         args: [
           {
@@ -8016,6 +8016,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
         ],
         flags: [
+          {
+            key: "--triangles",
+            flag: "--triangles",
+            label: "Triangle budget (models only)",
+            type: "number",
+            tier: "common",
+          },
           {
             key: "--max-size",
             flag: "--max-size",

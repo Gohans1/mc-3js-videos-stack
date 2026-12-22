@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,13 +66,13 @@ describe("toMetalRough rewrites spec/gloss materials three.js no longer draws", 
   });
 });
 
-async function flatGrid(cells: number) {
+async function flatGrid(cells: number, bump = 0) {
   const doc = new Document();
   doc.createBuffer();
   const xyz: number[] = [];
   const tris: number[] = [];
   for (let z = 0; z <= cells; z++)
-    for (let x = 0; x <= cells; x++) xyz.push(x / cells, 0, z / cells);
+    for (let x = 0; x <= cells; x++) xyz.push(x / cells, bump * Math.sin(x / 3) * Math.sin(z / 3), z / cells);
   for (let z = 0; z < cells; z++)
     for (let x = 0; x < cells; x++) {
       const a = z * (cells + 1) + x;
@@ -96,6 +97,26 @@ describe("slimModel makes a heavy download light enough to render", () => {
     expect(slim.bytesAfter).toBeLessThan(slim.bytesBefore);
     expect(await extensionsOf(path)).toContain("EXT_meshopt_compression");
   });
+});
+
+describe("compress --triangles cuts a model to a budget", () => {
+  test("a model already meshopt-quantized still reaches the asked triangle count", async () => {
+    const source = await flatGrid(100, 0.05);
+    const packed = source.replace("grid.glb", "packed.glb");
+    const lod = source.replace("grid.glb", "lod.glb");
+    const run = (...args: string[]) =>
+      spawnSync("bun", [join(import.meta.dir, "../real-asset.ts"), "compress", ...args, "--json"], {
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+    expect(run(source, packed).status).toBe(0);
+    const cut = run(packed, lod, "--triangles", "500");
+    expect(cut.status).toBe(0);
+    const report = JSON.parse(cut.stdout);
+    expect(report.facesBefore).toBe(20_000);
+    expect(report.facesAfter).toBeLessThanOrEqual(600);
+    expect(report.facesAfter).toBeGreaterThan(250);
+  }, 120_000);
 });
 
 async function texturedGltf(folder: string, name: string) {
