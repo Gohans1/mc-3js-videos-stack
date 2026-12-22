@@ -304,7 +304,10 @@ export const buildVoiceCues = (
       ];
     }),
   );
-  const heardAs = new Map<object, { s: number; e: number; sounding: number; sliver: boolean }>();
+  const heardAs = new Map<
+    object,
+    { s: number; e: number; sounding: number; native: number; sliver: boolean }
+  >();
   for (const occurrence of occurrencesOf(pieces)) {
     const left = occurrence.reduce((sum, p) => sum + p.left, 0);
     const { word, own, s } = occurrence[0]!;
@@ -312,6 +315,7 @@ export const buildVoiceCues = (
       s,
       e: Math.max(...occurrence.map((p) => p.e)),
       sounding: occurrence.reduce((sum, p) => sum + p.e - p.s, 0),
+      native: left,
       sliver: own - left > TOUCH && left < MIN_HEARD_WORD - 1e-9 && left < own / 2,
     });
   }
@@ -328,7 +332,11 @@ export const buildVoiceCues = (
             ...word,
             s: r3(whole.s),
             e: r3(whole.e),
-            ...(staged.keepSlivers && { sliver: whole.sliver, sounding: whole.sounding }),
+            ...(staged.keepSlivers && {
+              sliver: whole.sliver,
+              sounding: whole.sounding,
+              native: whole.native,
+            }),
           },
         ];
       });

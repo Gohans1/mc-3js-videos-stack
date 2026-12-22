@@ -233,6 +233,32 @@ test("the from= to= a refused word cut suggests takes that word", async () => {
   assert.equal(said(dir), "two");
 });
 
+test("a word that would move under a Speed stretch refuses the cut and offers the mode that keeps it whole", async () => {
+  const dir = film("under-speed", [{ at: 0, start: 0, length: 8 }], {
+    speeds: [{ from: 0.75, to: 1.25, rate: 2 }],
+  });
+  const refused = await run(dir, "voice.cut", { fromWord: 1, toWord: 1, mode: "extract" });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /Speed/);
+  assert.doesNotMatch(refused.error, /from=\d/);
+  assert.match(refused.error, /mode=timingCut/);
+  const cut = await run(dir, "voice.cut", { fromWord: 1, toWord: 1, mode: "timingCut" });
+  assert.equal(cut.ok, true, cut.error);
+  assert.equal(cut.result.removedText, "two");
+});
+
+test("a refused cut suggests no from= to= that would leave the word heard", async () => {
+  const dir = film("held", [{ at: 0, start: 0, length: 8 }], {
+    freezes: [{ at: 1.75, duration: 1 }],
+    layerKinds: Object.fromEntries(
+      ["voice", "sfx", "audio"].map((k) => [k, { base: UNFOLLOWED, changes: [] }]),
+    ),
+  });
+  const refused = await run(dir, "voice.cut", { fromWord: 2, toWord: 2 });
+  assert.equal(refused.ok, false);
+  assert.doesNotMatch(refused.error, /from=\d/);
+});
+
 test("a speech cut names the caption rows left across it", async () => {
   const dir = film("rows", SPLICED);
   writeFileSync(

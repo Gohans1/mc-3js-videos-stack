@@ -194,7 +194,7 @@ const heardWords = async (ctx, clocks, native, { audio, timing } = {}) => {
   }).lines;
   return heardLines
     .flatMap((l) => l.words)
-    .map(({ index, s, e, sliver, sounding }) => ({ index, s, e, sliver, sounding }))
+    .map(({ index, s, e, sliver, sounding, native }) => ({ index, s, e, sliver, sounding, native }))
     .sort((a, b) => a.s - b.s);
 };
 
@@ -213,13 +213,14 @@ const loadAlignedWords = async (ctx, clocks, voiceMapPath, { optional = false } 
   const native = nativeLines(ctx, raw);
   const source = native.flatMap((l) => l.words);
   const { pictureClock } = clocks;
-  const all = (await heardWords(ctx, clocks, native)).map(({ index, s, e, sliver, sounding }) => {
+  const all = (await heardWords(ctx, clocks, native)).map(({ index, s, e, sliver, sounding, native: kept }) => {
     const w = source[index];
     const from = round6(pictureClock.sourceAt(s));
     return {
       index,
       sliver,
       sounding,
+      native: kept,
       lineIndex: w.lineIndex,
       w: w.w,
       norm: normalizeToken(w.w),
@@ -768,62 +769,92 @@ const cannotReachSpeech = async (ctx, { cuts, mode, lanes }) => {
 
 const tally = (words) => words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + 1), new Map());
 
-const soundingOf = (words) =>
-  words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + w.sounding), new Map());
+const totalOf = (words, key) =>
+  words.reduce((n, w) => n.set(w.index, (n.get(w.index) ?? 0) + w[key]), new Map());
 
-const wayOut = (words, asked) => {
-  if (!asked.size) return "Raise minPause, or remove one pause at a time with from= to= (voice search kind=pause)";
-  const times = heardRuns(words, asked).flatMap(({ startPos, endPos }) => {
-    const from = round3(words[startPos].scene.s);
-    const to = round3(words[endPos].scene.e);
-    return to > from ? [`from=${from} to=${to}`] : [];
-  });
-  return times.length
-    ? `To remove that time whatever is said there, give ${times.join(" or ")} in place of the words`
-    : "No picture time holds the asked words: they play inside a Freeze or hold (timing inspect)";
-};
-
-const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked) => {
-  if (!aligned.raw || (await cannotReachSpeech(ctx, plan))) return "";
+const compareHeard = async (ctx, clocks, aligned, writes, asked) => {
   const staged = Object.fromEntries(writes.map((w) => [w.name, w.data]));
   const after = await heardWords(ctx, clocks, aligned.native, {
     audio: staged.sound,
     timing: staged.timing,
   });
-  const still = tally(after.filter((w) => !w.sliver));
+  const whole = after.filter((w) => !w.sliver);
+  const still = tally(whole);
   const removed = aligned.words.filter((w) => {
     const left = still.get(w.index) ?? 0;
     still.set(w.index, left - 1);
     return left <= 0;
   });
-  if (asked) {
-    const sounding = new Set(after.map((w) => w.index));
-    const stays = aligned.words.filter((w) => asked.has(w.index) && !removed.includes(w));
-    const also = [
-      ...removed,
-      ...aligned.all.filter((w) => w.sliver && !sounding.has(w.index)),
-    ].filter((w) => !asked.has(w.index));
-    const before = soundingOf(aligned.words);
-    const now = soundingOf(after.filter((w) => !w.sliver));
-    const short = aligned.words.filter(
-      (w) =>
-        !asked.has(w.index) &&
-        now.has(w.index) &&
-        before.get(w.index) - now.get(w.index) > MAX_TRIM_SEC + 1e-9,
-    );
-    if (stays.length || also.length || short.length) {
-      const wrong = [
-        stays.length && `${quoted(stays)} would still be heard`,
-        also.length && `${quoted(also)} would go too`,
-        short.length && `${quoted(short)} would be cut short`,
-      ].filter(Boolean);
-      throw new OpError(
-        `This cannot remove exactly the asked words: ${wrong.join(" and ")}. A Freeze or hold, or words spoken over each other, sit there; nothing was written. ${wayOut(aligned.words, asked)}`,
-        "CUT_MISMATCH",
-      );
-    }
+  if (!asked) return { removed, stays: [], also: [], cut: [], faster: [] };
+  const sounding = new Set(after.map((w) => w.index));
+  const lost = (key) => {
+    const before = totalOf(aligned.words, key);
+    const now = totalOf(whole, key);
+    return (w) => now.has(w.index) && before.get(w.index) - now.get(w.index) > MAX_TRIM_SEC + 1e-9;
+  };
+  const shorter = lost("sounding");
+  const trimmed = lost("native");
+  const short = aligned.words.filter((w) => !asked.has(w.index) && shorter(w));
+  return {
+    removed,
+    stays: aligned.words.filter((w) => asked.has(w.index) && !removed.includes(w)),
+    also: [...removed, ...aligned.all.filter((w) => w.sliver && !sounding.has(w.index))].filter(
+      (w) => !asked.has(w.index),
+    ),
+    cut: short.filter(trimmed),
+    faster: short.filter((w) => !trimmed(w)),
+  };
+};
+
+const isExact = ({ stays, also, cut, faster }) => !(stays.length || also.length || cut.length || faster.length);
+
+const wayOut = async (ctx, clocks, aligned, asked, { spans, mode, planAs }, { faster }) => {
+  const outcome = async (cuts, as) => {
+    const planned = await planAs(cuts, as);
+    return compareHeard(ctx, clocks, aligned, planned.writes, asked);
+  };
+  if (faster.length && mode !== "timingCut" && isExact(await outcome(spans, "timingCut")))
+    return "mode=timingCut cuts the picture with the words, so none moves under the stretch";
+  if (!asked.size)
+    return faster.length
+      ? "Raise minPause (timing inspect shows the stretch)"
+      : "Raise minPause, or remove one pause at a time with from= to= (voice search kind=pause)";
+  const times = heardRuns(aligned.words, asked)
+    .map(({ startPos, endPos }) => ({
+      from: round3(aligned.words[startPos].scene.s),
+      to: round3(aligned.words[endPos].scene.e),
+    }))
+    .filter(({ from, to }) => to > from);
+  if (times.length) {
+    const forced = await outcome(times, mode);
+    if (!forced.stays.length && !forced.faster.length)
+      return `To remove that time whatever is said there, give ${times.map((t) => `from=${t.from} to=${t.to}`).join(" or ")} in place of the words`;
   }
-  return removed.map((w) => w.w).join(" ");
+  return "No from= to= does this cleanly either (timing inspect)";
+};
+
+const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked, retry) => {
+  if (!aligned.raw || (await cannotReachSpeech(ctx, plan))) return "";
+  const heard = await compareHeard(ctx, clocks, aligned, writes, asked);
+  if (!isExact(heard)) {
+    const { stays, also, cut, faster } = heard;
+    const wrong = [
+      stays.length && `${quoted(stays)} would still be heard`,
+      also.length && `${quoted(also)} would go too`,
+      cut.length && `${quoted(cut)} would be cut short`,
+      faster.length && `${quoted(faster)} would play faster`,
+    ].filter(Boolean);
+    const why = [
+      (stays.length || also.length || cut.length) &&
+        "A Freeze or hold, or words spoken over each other, sit there",
+      faster.length && "A Speed stretch stays where it is while the words move under it",
+    ].filter(Boolean);
+    throw new OpError(
+      `This cannot remove exactly the asked words: ${wrong.join(" and ")}. ${why.join(". ")}; nothing was written. ${await wayOut(ctx, clocks, aligned, asked, retry, heard)}`,
+      "CUT_MISMATCH",
+    );
+  }
+  return heard.removed.map((w) => w.w).join(" ");
 };
 
 const voiceStillPlays = async (ctx, aligned, plan) => {
@@ -876,12 +907,10 @@ const bedJoins = async (ctx, clocks, { cuts, mode, lanes, writes }) => {
 };
 
 const applySpans = async (ctx, clocks, spans, { aligned, asked, params, mode }) => {
-  const planned = await planSpans(ctx, clocks, spans, {
-    mode,
-    lanesParam: params.lanes,
-    linked: params.linked ?? true,
-  });
-  const removedText = await removedBy(ctx, clocks, aligned, planned, asked);
+  const planAs = (cuts, as) =>
+    planSpans(ctx, clocks, cuts, { mode: as, lanesParam: params.lanes, linked: params.linked ?? true });
+  const planned = await planAs(spans, mode);
+  const removedText = await removedBy(ctx, clocks, aligned, planned, asked, { spans, mode, planAs });
   const warnings = await voiceStillPlays(ctx, aligned, planned);
   if (!warnings.length && (!asked || asked.size)) {
     warnings.push(...(await staleCaptions(ctx, clocks, planned)));
@@ -1102,7 +1131,7 @@ export const registerR2VoiceScriptCommands = (registry) => {
             lines: Array.isArray(editVoice.lines) ? editVoice.lines : [],
           },
           lines: aligned.lines,
-          words: filteredWords.map(({ sliver: _sliver, sounding: _sounding, ...w }) => w),
+          words: filteredWords.map(({ sliver: _sliver, sounding: _sounding, native: _native, ...w }) => w),
           pauses,
         },
       };
