@@ -73,6 +73,7 @@ describe("cli-guard hook", () => {
       "{ bun run check; echo; } | tail -3",
       "(bun run check; echo) | tail -3",
       "if true; then bun run check; fi | tail -3",
+      "case $m in a) bun run check ;; esac | head",
     ];
     for (const cmd of cut) expect(verdict(cmd, "Bash")).toContain("Nothing in this command ran");
     expect(verdict("x=$(for n in 1; do bun run at $n; done)", "Bash")).toContain(
@@ -92,6 +93,7 @@ describe("cli-guard hook", () => {
       "bun run check; { ls; echo; } | tail -3",
       "bun run check # then (see notes) | head",
       "echo done | cat; bun run check",
+      "case $m in a) bun run check ;; esac",
     ];
     for (const cmd of whole) expect(verdict(cmd, "Bash")).toBeUndefined();
     const branches = [

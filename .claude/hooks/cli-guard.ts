@@ -102,7 +102,8 @@ const cutGroup = (text: string, isPowerShell: boolean) => {
     const { from } = open.pop()!;
     const after = split(text.slice(m.index + m[0].length), LISTS)[0]!.text.split(NEXT_BRANCH)[0]!;
     if (!cuts(split(after, PIPES))) continue;
-    const inside = guidedStage(text.slice(from, m.index), from);
+    const body = text.slice(from, m.index);
+    const inside = guidedStage(m[0] === "esac" ? body.replaceAll(")", ";") : body, from);
     if (inside) return { ...inside, tail: `${m[0]}${after}`.trim() };
   }
   return undefined;
