@@ -132,6 +132,13 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(warnings).not.toContain("t62a");
   });
 
+  it("cannot tell about a credited source while a loaded model has no source row", () => {
+    const film = makeFilm({ "src/world.ts": `loadModel("models/tank.glb");` }, ["models/t62a.glb"]);
+    writeFileSync(join(film, "assets/public/models/tank.glb"), "stub");
+    expect(unusedIn(film)).toEqual([]);
+    expect(unsureIn(film)).toEqual(["models/t62a.glb"]);
+  });
+
   it("names the film file whose syntax it cannot read", () => {
     const film = makeFilm({ "src/broken.ts": "export const x = 1;\nconst y = ;\n" }, []);
     expect(() => findUnusedFilmAssets(film)).toThrow("broken.ts:2");

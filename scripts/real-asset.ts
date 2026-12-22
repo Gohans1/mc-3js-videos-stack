@@ -298,8 +298,9 @@ unused              List assets/public entries no string in the film names: its 
                     workspace modules they import are read; a file stem or folder name counts, and so does a
                     \${x} path whose file name starts with its own text (cast/runner_\${x}.glb).
 prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
-                    builds asset paths at run time it deletes nothing without --force (exit 2). A file that is not
-                    named but that such a path reaches is listed apart as "cannot tell" and never deleted.
+                    builds asset paths at run time it deletes nothing without --force (exit 2). Listed apart as
+                    "cannot tell" and never deleted: a file such a path reaches, and, while a loaded model has no
+                    SOURCES.json row, a CC BY file nothing names (it may be that model's source).
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
@@ -2101,7 +2102,7 @@ export type UnusedFilmAsset = {
 
 export function findUnusedFilmAssets(film: string): {
   unused: UnusedFilmAsset[];
-  unsure: (UnusedFilmAsset & { builtBy: string })[];
+  unsure: (UnusedFilmAsset & { why: string })[];
   warnings: string[];
 } {
   const { own, imported } = filmCode(film);
@@ -2116,8 +2117,14 @@ export function findUnusedFilmAssets(film: string): {
   const code = `${own}\n${imported}\n${choicesText}`;
   const { loads, builtBy } = assetUse(own, code);
   const usedAudioNames = collectUsedAudioNames(film);
+  const assets = join(film, "assets/public");
+  const [unsourced, ...others] = unsourcedModels(
+    assets,
+    liveLedgerEntries(film, assets, "assets").map((r) => join(film, r.file)),
+    loads,
+  ).map((f) => relative(assets, f).replaceAll("\\", "/"));
   const unused: UnusedFilmAsset[] = [];
-  const unsure: (UnusedFilmAsset & { builtBy: string })[] = [];
+  const unsure: (UnusedFilmAsset & { why: string })[] = [];
   for (const [rootDir, kind] of [
     [join(film, "assets/public"), "assets"],
     [join(film, "sound"), "sound"],
@@ -2128,11 +2135,14 @@ export function findUnusedFilmAssets(film: string): {
       for (const [key] of Object.entries(ledger)) {
         const abs = join(dir, key);
         const relFile = relative(film, abs).replaceAll("\\", "/");
-        let by: string | undefined;
+        let why: string | undefined;
         if (kind === "assets") {
           if (!existsSync(abs)) continue;
           if (loads(abs)) continue;
-          by = builtBy(abs);
+          const by = builtBy(abs);
+          if (by) why = `built path ${by}`;
+          else if (unsourced && ATTRIBUTION.test(ledger[key]?.license ?? ""))
+            why = `may be a source of ${unsourced}${others.length ? ` and ${others.length} more loaded models` : ""}, with no source row`;
         } else {
           const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
           if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
@@ -2145,7 +2155,7 @@ export function findUnusedFilmAssets(film: string): {
           key,
           title: typeof ledger[key]?.title === "string" ? ledger[key].title : undefined,
         };
-        if (by) unsure.push({ ...item, builtBy: by });
+        if (why) unsure.push({ ...item, why });
         else unused.push(item);
       }
     }
@@ -2998,17 +3008,17 @@ try {
       dryRun,
       refused,
       unused: unused.map((u) => ({ file: u.file, title: u.title })),
-      unsure: unsure.map((u) => ({ file: u.file, title: u.title, builtBy: u.builtBy })),
+      unsure: unsure.map((u) => ({ file: u.file, title: u.title, why: u.why })),
       removed,
       warnings,
     };
     if (!json && unsure.length) {
       console.log(
-        `cannot tell (${unsure.length}; a path built at run time reaches them, so prune never deletes them: check by hand, --json gives the titles):`,
+        `cannot tell (${unsure.length}; they may be needed, so prune never deletes them: check by hand, --json gives the titles):`,
       );
-      for (const by of new Set(unsure.map((u) => u.builtBy))) {
-        const files = unsure.filter((u) => u.builtBy === by).map((u) => u.file.replace("assets/public/", ""));
-        console.log(`  ${by} (${files.length}): ${files.join(", ")}`);
+      for (const why of new Set(unsure.map((u) => u.why))) {
+        const files = unsure.filter((u) => u.why === why).map((u) => u.file.replace("assets/public/", ""));
+        console.log(`  ${why} (${files.length}): ${files.join(", ")}`);
       }
     }
     if (json) console.log(JSON.stringify(report, null, 2));
