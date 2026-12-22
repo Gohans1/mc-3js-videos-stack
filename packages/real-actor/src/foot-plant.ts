@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import { type BlendMode, blendRigPose, type BoundaryState, createRigPose, type RigPose } from "./blend";
 import { legCorrector, type LegBones, type LegPoints, legPoints, legSampler } from "./foot-leg";
-import { footPlan, type FootState, type Frame, PLAN_HZ } from "./foot-plan";
+import { type FootFrame, footPlan, type FootState, type Frame, PLAN_AHEAD, PLAN_HZ } from "./foot-plan";
 
 const ADULT_LEG = 0.86;
 const LOW = 0.05;
@@ -10,6 +10,7 @@ const STILL_SPEED = 0.45;
 const TREADMILL = 0.2;
 const PLANTABLE = 0.6;
 const STAYS = 0.04;
+const KEPT = PLAN_AHEAD + 4;
 
 export interface Sampler {
   boneIndex: number;
@@ -29,7 +30,7 @@ export interface DrawSpec {
   shown: boolean;
   terrain: boolean;
   level: boolean;
-  changing: boolean;
+  travels: boolean;
 }
 
 export interface FootPlantSource {
@@ -118,7 +119,7 @@ export function createFootPlant(source: FootPlantSource) {
   let reach = 1;
   let scale = 1;
   const clips = new Map<string, ReturnType<typeof analyse>>();
-  const plans: (((i: number, side: number) => FootState) | undefined)[] = [];
+  const plans: (ReturnType<typeof footPlan> | undefined)[] = [];
 
   function analyse(name: string) {
     const act = acts.get(name)!;
@@ -154,18 +155,18 @@ export function createFootPlant(source: FootPlantSource) {
       track.map((s) => s.low && Math.hypot(s.x - mx, s.z - mz) < STILL_SPEED * scale),
     );
     const held = still.flat().filter(Boolean).length;
-    const stays = () =>
+    const grounded =
+      act.feet && Math.min(...floor) > -0.07 * reach && Math.min(...floor) < 0.2 * reach;
+    const gait = grounded && Boolean(mx || mz) && held >= PLANTABLE * low.length;
+    const stays =
+      grounded &&
       toes.every((track) => {
         const cx = median(track.map((p) => p.x));
         const cz = median(track.map((p) => p.z));
         return track.every((p) => Math.hypot(p.x - cx, p.z - cz) < STAYS * scale);
       });
     return {
-      plantable:
-        act.feet &&
-        (mx || mz ? held >= PLANTABLE * low.length : stays()) &&
-        Math.min(...floor) > -0.07 * reach &&
-        Math.min(...floor) < 0.2 * reach,
+      plants: (travels: boolean) => (travels ? gait : stays),
       floor,
       still: (side: number, time: number) => {
         const track = still[side]!;
@@ -206,18 +207,38 @@ export function createFootPlant(source: FootPlantSource) {
     );
   };
 
+  const footFrame = (): FootFrame => ({
+    toe: new THREE.Vector3(),
+    heel: new THREE.Vector3(),
+    hip: new THREE.Vector3(),
+    lift: 0,
+    still: false,
+  });
+  const points = legPoints();
+
   const segmentPlan = (segment: number) => {
     let plan = plans[segment];
     if (plan) return plan;
     const from = segment ? source.cuts[segment - 1]! : source.start;
     const last = (source.cuts[segment] ?? Infinity) - 1e-6;
-    const frames: Frame[] = [];
+    const kept = Array.from({ length: KEPT }, () => ({
+      i: -1,
+      frame: {
+        feet: [footFrame(), footFrame()],
+        ground: 0,
+        facing: 0,
+        ok: false,
+        terrain: false,
+        travels: false,
+      } as Frame,
+    }));
     const root = new THREE.Vector3();
     const read = (i: number): Frame => {
-      let frame = frames[i];
-      if (frame) return frame;
-      const t = Math.min(from + i / PLAN_HZ, last);
-      const spec = source.spec(t, root);
+      const slot = kept[i % KEPT]!;
+      const { frame } = slot;
+      if (slot.i === i) return frame;
+      slot.i = i;
+      const spec = source.spec(Math.min(from + i / PLAN_HZ, last), root);
       const clip = clipOf(spec.act);
       let pose = poseOf(spec.act, spec.time);
       const boundary = spec.into < spec.fade ? boundaryOf(spec.leg) : null;
@@ -231,28 +252,23 @@ export function createFootPlant(source: FootPlantSource) {
           spec.fade,
           blended,
         );
-      const out = sample(pose, root, spec.yaw, legPoints());
-      const foot = (side: number) => {
+      const out = sample(pose, root, spec.yaw, points);
+      frame.feet.forEach((foot, side) => {
         const { toe, ankle, hip } = out[side]!;
-        return {
-          toe,
-          heel: ankle.clone().sub(toe),
-          hip,
-          lift: toe.y - root.y - clip.floor[side]!,
-          still: clip.still(side, spec.time),
-        };
-      };
-      frame = frames[i] = {
-        feet: [foot(0), foot(1)],
-        ground: root.y,
-        facing: spec.facing,
-        changing: spec.changing,
-        ok: spec.shown && spec.level && clip.plantable && standing(out, root.y),
-      };
+        foot.toe.copy(toe);
+        foot.heel.subVectors(ankle, toe);
+        foot.hip.copy(hip);
+        foot.lift = toe.y - root.y - clip.floor[side]!;
+        foot.still = clip.still(side, spec.time);
+      });
+      frame.ground = root.y;
+      frame.facing = spec.facing;
+      frame.terrain = spec.terrain;
+      frame.travels = spec.travels;
+      frame.ok = spec.shown && spec.level && clip.plants(spec.travels) && standing(out, root.y);
       return frame;
     };
-    const terrain = groundAt && source.spec(from, root).terrain ? groundAt : undefined;
-    plan = plans[segment] = footPlan(read, scale, reach, terrain);
+    plan = plans[segment] = footPlan(read, scale, reach, groundAt);
     return plan;
   };
 
@@ -263,32 +279,31 @@ export function createFootPlant(source: FootPlantSource) {
   const turn = new THREE.Quaternion();
   const toParent = new THREE.Matrix4();
   const identity = new THREE.Matrix4();
+  const before: FootState = { dx: 0, dy: 0, dz: 0, yaw: 0 };
+  const after: FootState = { dx: 0, dy: 0, dz: 0, yaw: 0 };
 
   return {
     apply(t: number) {
       measure();
       const segment = source.cuts.findLastIndex((cut) => cut <= t) + 1;
       const from = segment ? source.cuts[segment - 1]! : source.start;
-      const x = (t - from) * PLAN_HZ;
-      if (!(x > 1e-6)) return;
+      const x = Math.max(0, (t - from) * PLAN_HZ);
       const plan = segmentPlan(segment);
       const i = Math.floor(x);
       const f = x - i;
       const parent = person.parent?.matrixWorld ?? identity;
       toParent.copy(parent).invert();
       for (let side = 0; side < 2; side++) {
-        const a = plan(i, side);
-        const b = plan(i + 1, side);
-        const held = a.pin !== null && a.pin === b.pin;
+        const b = plan(i + 1, side, after);
+        const a = plan(i, side, before);
         const mix = (from: number, to: number) => from + (to - from) * f;
         const dx = mix(a.dx, b.dx);
         const dy = mix(a.dy, b.dy);
         const dz = mix(a.dz, b.dz);
         const yaw = mix(a.yaw, b.yaw);
-        if (!held && !dx && !dy && !dz && !yaw) continue;
+        if (!dx && !dy && !dz && !yaw) continue;
         toe.setFromMatrixPosition(legs[side]!.toe.matrixWorld).applyMatrix4(toParent);
-        if (held) toe.set(a.pin!.x, toe.y + dy, a.pin!.z);
-        else toe.set(toe.x + dx, toe.y + dy, toe.z + dz);
+        toe.set(toe.x + dx, toe.y + dy, toe.z + dz);
         turn.setFromAxisAngle(up.set(0, 1, 0).transformDirection(parent), yaw);
         left.set(1, 0, 0).transformDirection(person.matrixWorld);
         correct[side]!(toe.applyMatrix4(parent), turn, left);

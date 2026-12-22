@@ -729,7 +729,7 @@ export function perform(
       Math.abs(spec.speed * rate - clipPace) > clipPace * PACE_OFF
     )
       actWarnings.push(
-        `act ${name}: speed ${spec.speed} but its clip's feet move at ${(clipPace / rate).toFixed(2)} m/s, so they slide: set speed: ${(clipPace / rate).toFixed(2)} or leave speed out`,
+        `act ${name}: speed ${spec.speed} slides the feet, this clip's true pace is ${(clipPace / rate).toFixed(2)} m/s: leave speed out, and for a slower path use a slower clip, not a stretched one`,
       );
     facts[name] = {
       duration: clip.duration,
@@ -1100,21 +1100,14 @@ export function perform(
       yaw,
       shown: !leg.cue.hide,
       terrain,
-      changing:
-        (into < leg.fade && Boolean(boundaries[i])) || (into < turn && facing !== leg.yaw),
       level: terrain || Math.abs(leg.to.y - leg.from.y) <= 0.5 * run + 0.05,
+      travels: run > 0.05,
     };
   };
 
   const cuts = legs.flatMap((leg, i) => {
     const prev = legs[i - 1];
-    if (!prev) return [];
-    let jumps = false;
-    if (!prev.cue.hide && facts[prev.cue.act]!.carried) {
-      const stop = carriedTo(prev, prev.played, endYaw(prev), new THREE.Vector3());
-      jumps = Math.hypot(leg.from.x - stop.x, leg.from.z - stop.z) >= CARRIES;
-    }
-    return leg.fade <= 0 || leg.cue.hide || prev.cue.hide || jumps ? [leg.cue.t] : [];
+    return prev && (leg.fade <= 0 || leg.cue.hide || prev.cue.hide) ? [leg.cue.t] : [];
   });
   const plant =
     legBones &&
