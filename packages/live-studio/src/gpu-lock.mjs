@@ -482,6 +482,7 @@ const createTicketFile = (queueDir, ticketName, ticketPayload) => {
 export async function acquireGpuRenderLock({
   film = "",
   what = "",
+  queuedAt,
   lockPath,
   timeoutMs = resolveGpuLockTimeoutMs(),
   pollMs = DEFAULT_POLL_MS,
@@ -522,14 +523,15 @@ export async function acquireGpuRenderLock({
   const deadline = askedAt + timeoutMs;
   let vramSince = null;
   const seq = ++nextTicketSeq;
-  const epochPart = String(Math.max(0, Math.floor(now()))).padStart(16, "0");
+  const turnAt = queuedAt ?? askedAt;
+  const epochPart = String(Math.max(0, Math.floor(turnAt))).padStart(16, "0");
   const seqPart = String(seq).padStart(6, "0");
   const ticketName = `${epochPart}-${seqPart}-${process.pid}-${token}.ticket`;
   const ticketPayload = JSON.stringify({
     pid: process.pid,
     film,
     what,
-    startedAt: now(),
+    startedAt: turnAt,
     token,
   });
   let ticketPath = createTicketFile(queueDir, ticketName, ticketPayload);

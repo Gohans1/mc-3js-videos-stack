@@ -2441,12 +2441,13 @@ const markDeadlineHit = () => {
   }
   if (!closing) close();
 };
-const acquireLockOrExit = async () => {
+const acquireLockOrExit = async ({ queuedAt }) => {
   if (gpuMsLeft() <= 0) markDeadlineHit();
   try {
     const lock = await acquireGpuRenderLock({
       film: basename(PROJECT),
       what,
+      queuedAt,
       bypass: Boolean(opt.noGpuLock) || useSwiftShader,
       minFreeVramMb,
       handleSignals: false,
@@ -2529,7 +2530,7 @@ try {
     getFreeVramMb: minFreeVramMb > 0 ? queryFreeVramMb : null,
     onRetry: ({ attempt, maxRetries: limit, reason }) => {
       const cleanReason = reason.replace(/^ERROR\s*/, "").split("\n")[0];
-      log(`⚠ ${cleanReason}: released GPU lock; retrying (${attempt}/${limit})...`);
+      log(`⚠ ${cleanReason}: retrying (${attempt}/${limit}) before any job that asked later...`);
     },
     runAttempt: (lock, retryIndex, lastTransientReason) => onTheClock(async () => {
       currentRetryIndex = retryIndex;

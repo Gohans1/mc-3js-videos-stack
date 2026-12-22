@@ -214,9 +214,9 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
   assert.deepEqual(events, [
     "acquire:1",
     "run:1:lock1",
-    "release:1",
     "retry:1/2:CONTEXT_LOST",
     "acquire:2",
+    "release:1",
     "run:2:lock2",
     "release:2",
   ]);
@@ -233,6 +233,31 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
   });
   assert.equal(fatalRuns, 1);
   assert.equal(fatalResult.retriesUsed, 0);
+});
+
+test("a render that retries takes its turn before a job that asked after it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpu-retry-turn-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const options = { lockPath: join(dir, "gpu.lock"), pollMs: 5, handleSignals: false, getProcessStart: null, log() {} };
+  const order = [];
+  let later;
+  await runWithGpuRetries({
+    maxRetries: 1,
+    retryDelayMs: 40,
+    acquireLock: ({ queuedAt } = {}) => acquireGpuRenderLock({ ...options, queuedAt }),
+    runAttempt: async (lock, retryIndex) => {
+      order.push(`retrying job, attempt ${retryIndex + 1}`);
+      if (retryIndex > 0) return { transientError: null };
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      later = acquireGpuRenderLock(options).then((next) => {
+        order.push("later job");
+        next.release();
+      });
+      return { transientError: "CONTEXT_LOST" };
+    },
+  });
+  await later;
+  assert.deepEqual(order, ["retrying job, attempt 1", "retrying job, attempt 2", "later job"]);
 });
 
 test("render CLI validates --retries and retries once by default on Chrome exit", (t) => {
