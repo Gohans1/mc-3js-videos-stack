@@ -719,7 +719,7 @@ export const heardAtScene = (dir: string, scene: number) => {
     const held = segment.kind === "freeze";
     const frame = held ? (segment.frame ?? segment.sourceFrom) : Number.NaN;
     const [from] = visibleOutputsAt(
-      { segments: [segment] },
+      { ...timingClock, segments: [segment] },
       Math.abs(frame - scene) < 0.0005 ? frame : scene,
     );
     if (from === undefined) continue;
@@ -839,34 +839,35 @@ if (isMain) {
       );
     process.exit(0);
   }
+  const asked = arg!;
   let t: number;
   let note: ReturnType<typeof noteMoment> = null;
   const noteSays = () =>
     note
       ? `note #${note.n} (${note.id}, ${note.state}) "${note.text.length > 80 ? `${note.text.slice(0, 79)}…` : note.text}"`
       : "";
-  if (/^-\.?\d/.test(arg)) {
-    console.error(`${arg}: the film starts at 0; give a second from 0 on (bun run at 35.6)`);
+  if (/^-\.?\d/.test(asked)) {
+    console.error(`${asked}: the film starts at 0; give a second from 0 on (bun run at 35.6)`);
     process.exit(2);
-  } else if (/^\d+,\d+$/.test(arg)) {
-    console.error(`${arg}: seconds take a dot; did you mean bun run at ${arg.replace(",", ".")}?`);
+  } else if (/^\d+,\d+$/.test(asked)) {
+    console.error(`${asked}: seconds take a dot; did you mean bun run at ${asked.replace(",", ".")}?`);
     process.exit(2);
-  } else if (/^[\d.:]+s?$/.test(arg)) t = secondArg("bun run at", arg);
+  } else if (/^[\d.:]+s?$/.test(asked)) t = secondArg("bun run at", asked);
   else {
     let n: ReturnType<typeof noteMoment> = null;
     try {
-      n = noteMoment(film, arg);
+      n = noteMoment(film, asked);
     } catch (e) {
       crashed(e);
     }
-    const gone = n ? null : findNote(film, arg);
+    const gone = n ? null : findNote(film, asked);
     if (gone?.gone) {
       console.error(deletedSaid(gone));
       process.exit(2);
     }
     if (!n) {
       console.error(
-        `no note ${arg} in notes/notes.jsonl: bun run notes lists them (#N or the id), or give a second (bun run at 35.6)`,
+        `no note ${asked} in notes/notes.jsonl: bun run notes lists them (#N or the id), or give a second (bun run at 35.6)`,
       );
       process.exit(2);
     }
