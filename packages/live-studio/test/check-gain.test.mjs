@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -30,6 +30,16 @@ const writeTone = (file, peak, spike = peak) => {
   writeFileSync(file, buf);
 };
 
+const writeTornOgg = (dir, file) => {
+  const whole = join(dir, "whole.ogg");
+  const tone = "sine=frequency=440:duration=0.5";
+  const args = ["-v", "error", "-f", "lavfi", "-i", tone, "-c:a", "libvorbis", whole];
+  assert.equal(spawnSync("ffmpeg", args, { timeout: 30000 }).status, 0);
+  const bytes = readFileSync(whole);
+  const head = bytes.subarray(0, bytes.indexOf("OggS", 4));
+  writeFileSync(file, Buffer.concat([head, bytes.subarray(bytes.lastIndexOf("OggS"))]));
+};
+
 const flaggedRows = (t, tones, timeline, choices) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-check-gain-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -37,6 +47,10 @@ const flaggedRows = (t, tones, timeline, choices) => {
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
   for (const [name, levels] of Object.entries(tones)) {
+    if (name.endsWith("-torn")) {
+      writeTornOgg(dir, join(dir, `sound/sfx/${name}.ogg`));
+      continue;
+    }
     if (!name.endsWith("-mp3")) {
       writeTone(join(dir, `sound/sfx/${name}.wav`), ...levels);
       continue;
@@ -65,7 +79,9 @@ const flaggedRows = (t, tones, timeline, choices) => {
   writeFileSync(join(dir, "src/timeline/audio.json"), JSON.stringify(timeline));
 
   const run = spawnSync("bun", [CHECK, "--json"], { cwd: dir, encoding: "utf8", timeout: 30000 });
-  const flagged = JSON.parse(run.stdout).warnings.filter((w) => w.includes("full scale"));
+  const flagged = JSON.parse(run.stdout).warnings.filter((w) =>
+    /full scale|could not read loudness/.test(w),
+  );
   return flagged.map((w) => w.split(" gain ")[0]);
 };
 
@@ -117,4 +133,22 @@ test("the gain warning reads a high-pitched MP3's true peak", (t) => {
     },
   );
   assert.deepEqual(flagged, ['⚠ sfx[0] "door-mp3"']);
+});
+
+test("the gain warning says once which sound it could not read, instead of passing it", (t) => {
+  const flagged = flaggedRows(
+    t,
+    { "scrape-torn": [], chew: [-6] },
+    {
+      beds: [],
+      sfx: [
+        { name: "scrape-torn", at: 1, gain: 20 },
+        { name: "scrape-torn", at: 2, gain: 20 },
+        { name: "chew", at: 3, gain: 20 },
+      ],
+    },
+  );
+  assert.equal(flagged.length, 2);
+  assert.match(flagged[0], /scrape-torn\.ogg: could not read loudness/);
+  assert.equal(flagged[1], '⚠ sfx[2] "chew"');
 });

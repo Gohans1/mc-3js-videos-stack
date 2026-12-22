@@ -711,7 +711,16 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
   const muted = new Set((lanes.tracks ?? []).flatMap((k) => (k?.mute ? [k.id] : [])));
   const trackGain = new Map((lanes.tracks ?? []).map((k) => [k?.id, k?.gain ?? 0]));
   const volumes = new Map();
-  const volumeOf = (file) => volumes.get(file) ?? volumes.set(file, volumeDb(file)).get(file);
+  const volumeOf = (file) => {
+    if (volumes.has(file)) return volumes.get(file);
+    try {
+      volumes.set(file, volumeDb(file));
+    } catch (e) {
+      warnings.push(`⚠ ${e.message}, so the large-gain check skips it: replace the file`);
+      volumes.set(file, { mean: NaN, max: NaN });
+    }
+    return volumes.get(file);
+  };
   const peakDb = (name) => {
     const file = sound?.fileOf(name);
     return file ? volumeOf(file).max : -Infinity;

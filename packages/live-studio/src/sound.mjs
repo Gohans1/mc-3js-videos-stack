@@ -518,11 +518,15 @@ export const audioPeaksAsync = async (file, step = PEAK_STEP, digits) =>
 export const volumeDb = (file) => {
   const res = spawnSync(
     "ffmpeg",
-    ["-nostdin", "-v", "info", "-i", file, "-af", "volumedetect", "-f", "null", "-"],
+    ["-nostdin", "-xerror", "-v", "info", "-i", file, "-af", "volumedetect", "-f", "null", "-"],
     { encoding: "utf8", timeout: 30_000, windowsHide: true },
   );
+  if (res.status !== 0) {
+    const why = res.stderr?.trim().split(/\r?\n/).at(-1) || res.error?.message || "ffmpeg failed";
+    throw new Error(`${file}: could not read loudness (${why})`);
+  }
   const read = (key) =>
-    Number(res.stderr?.match(new RegExp(`${key}_volume: (-?[\\d.]+) dB`))?.[1] ?? NaN);
+    Number(res.stderr?.match(new RegExp(`${key}_volume: (-?[\\d.]+) dB`))?.[1] ?? -91);
   return { mean: read("mean"), max: read("max") };
 };
 
