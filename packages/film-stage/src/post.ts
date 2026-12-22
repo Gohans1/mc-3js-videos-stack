@@ -1534,6 +1534,15 @@ export interface PostPipeline {
   dispose: () => void;
 }
 
+function programKey(scene: THREE.Scene): string {
+  const lights: string[] = [];
+  scene.traverseVisible((object) => {
+    const light = object as THREE.SpotLight;
+    if (light.isLight) lights.push(`${light.type} ${light.castShadow} ${Boolean(light.map)}`);
+  });
+  return `${lights.sort().join()} ${scene.fog?.constructor.name}`;
+}
+
 export function createPostPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
@@ -2346,6 +2355,17 @@ export function createPostPipeline(
     };
   };
 
+  const linked = new Set<string>();
+  const linkAllBeforeFirstWait = (cam: THREE.Camera) => {
+    const key = programKey(scene);
+    if (linked.has(key) || !renderer.compile) return;
+    linked.add(key);
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.inputBuffer);
+    renderer.compile(scene, cam);
+    renderer.setRenderTarget(target);
+  };
+
   const render = (cam?: THREE.Camera, renderOpts?: PostRenderOptions) => {
     const activeCam = cam ?? composerCamera;
     if (renderOpts?.time !== undefined) setOpticalTime(renderOpts.time);
@@ -2365,6 +2385,7 @@ export function createPostPipeline(
         scene.matrixWorldAutoUpdate = false;
       }
       try {
+        linkAllBeforeFirstWait(activeCam);
         composer.render(renderOpts?.deltaTime ?? 0);
       } finally {
         scene.matrixWorldAutoUpdate = prevAutoUpdate;
