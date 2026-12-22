@@ -1722,14 +1722,30 @@ const stamp = (() => {
   return h.digest("hex").slice(0, 16);
 })();
 if (!final && !cfg.checks.length && what !== "poster") {
-  const second = at[0] ?? 1;
+  const run = span ?? (only && [only[0] * CHUNK, (only[0] + 1) * CHUNK]);
+  const filmEnd = ends ? Math.floor(ends.layers * 100) / 100 : Infinity;
+  const clamp = (s) => +Math.min(filmEnd, Math.max(0, s)).toFixed(2);
+  const second = run ? clamp((run[0] + clamp(run[1])) / 2) : (at[0] ?? 1);
+  const [from, to] = (run ?? [second - 1, second + 1]).map(clamp);
+  const again = [
+    `--entry "${opt.entry}"`,
+    ...(opt.at ? [`--at "${opt.at}"`] : []),
+    ...Object.entries(opt.lab).map(([key, value]) => `--lab "${key}=${value}"`),
+  ].join(" ");
   log(
     [
       "if needed:",
-      `  bun run render stills --at ${second} --inspect "0,2,6,0,1,0,40"   this moment from your own camera px,py,pz,lx,ly,lz,fov (start from the p, l, fov that probe prints; several: --views "a:...;b:...")`,
-      `  bun run render stills --check probe:${second}   names, positions and screen boxes`,
-      '  bun run render stills --check "motion:cam,0,2;text;pops"   speed, on-screen text, teleports and foot sliding (seen, touch: bun run render --help)',
-      "  bun run framecheck (encoded picture faults); bun run pace (editorial rhythm)",
+      ...(opt.entry
+        ? [
+            `  bun run render stills ${again}   # this page again; checks and --inspect run on the film only, without --entry`,
+          ]
+        : [
+            `  bun run render stills --at ${second} --inspect "0,2,6,0,1,0,40"   # your own camera px,py,pz,lx,ly,lz,fov; several: --views "a:...;b:..."`,
+            `  bun run render stills --check probe:${second}   # names, screen boxes, and the film camera's p, l, fov to start from`,
+            `  bun run render stills --check "motion:cam,${from},${to};text"   # speed, on-screen text; seen, touch: bun run render --help`,
+            "  bun run render stills --check pops   # teleports, foot sliding: checks the whole film, slow",
+            "  bun run framecheck; bun run pace   # encoded picture faults; editorial rhythm",
+          ]),
     ].join("\n"),
   );
 }
