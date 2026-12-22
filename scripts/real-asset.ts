@@ -283,7 +283,7 @@ pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, 
 compress <in> [out] Compress a .glb/.gltf model or surface.json texture folder with dedup, prune, alpha-bleed,
                     texture capping (--max-size, --max-data-size), and meshopt (or --ktx2 UASTC KTX2 via toktx or
                     ktx2-encoder WASM). --triangles <n> also cuts a model to about n triangles (LODs, instanced
-                    crowds, far copies). Overwrites in place if [out] omitted, so --triangles needs [out].
+                    crowds, far copies). Overwrites in place if [out] omitted, so --triangles needs an [out] other than <in>.
 metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .glb to metal/rough in place.
 pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
 pack export <pack> --from <film>
@@ -3492,8 +3492,12 @@ try {
       values.triangles === undefined
         ? undefined
         : usageNumberArg("--triangles", values.triangles, { min: 1, max: 10_000_000, int: true });
-    if (triangles !== undefined && !rest[1])
-      usageFail("--triangles is lossy, so name an output: compress <in.glb> <out.glb> --triangles <n>");
+    const fileId = (file: string) => {
+      const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+      return stat && `${stat.dev}:${stat.ino}`;
+    };
+    if (triangles !== undefined && (!rest[1] || fileId(output) === fileId(input)))
+      usageFail("--triangles is lossy, so name an output other than the input: compress <in.glb> <out.glb> --triangles <n>");
     const useKtx2 = Boolean(values.ktx2);
     const keepRawManifest = Boolean(values["keep-raw-manifest"]);
     const keepRawPatterns = (values["keep-raw"] ?? "")

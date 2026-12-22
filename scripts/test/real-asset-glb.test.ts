@@ -109,9 +109,12 @@ describe("compress --triangles cuts a model to a budget", () => {
   test("refuses to cut triangles over the only copy of a model", async () => {
     const source = await flatGrid(10);
     const before = readFileSync(source);
-    const cut = compress(source, "--triangles", "50");
-    expect(cut.status).not.toBe(0);
-    expect(readFileSync(source).equals(before)).toBe(true);
+    const outputs = [[], [source]];
+    if (process.platform === "win32") outputs.push([source.replace(/grid\.glb$/, "GRID.glb")]);
+    for (const output of outputs) {
+      expect(compress(source, ...output, "--triangles", "50").status).not.toBe(0);
+      expect(readFileSync(source).equals(before)).toBe(true);
+    }
   }, 60_000);
 
   test("a model already meshopt-quantized still reaches the asked triangle count", async () => {
