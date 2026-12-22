@@ -2096,25 +2096,31 @@ vec4 hexTex(sampler2D t, vec2 uv) {
 }
 `;
 const HEX_CHUNKS = [
-  "map_fragment",
-  "alphamap_fragment",
-  "roughnessmap_fragment",
-  "metalnessmap_fragment",
-  "normal_fragment_maps",
-  "emissivemap_fragment",
-  "aomap_fragment",
+  ["map_fragment", "map"],
+  ["alphamap_fragment", "alphaMap"],
+  ["roughnessmap_fragment", "roughnessMap"],
+  ["metalnessmap_fragment", "metalnessMap"],
+  ["normal_fragment_maps", "normalMap"],
+  ["emissivemap_fragment", "emissiveMap"],
+  ["aomap_fragment", "aoMap"],
 ] as const;
 
-function hexTiling(shader: THREE.WebGLProgramParametersWithUniforms) {
+function hexTiling(shader: THREE.WebGLProgramParametersWithUniforms, material: THREE.Material) {
   shader.fragmentShader = HEX_CHUNKS.reduce(
-    (source, chunk) =>
-      source.replace(
-        `#include <${chunk}>`,
+    (source, [chunk, slot]) => {
+      const include = `#include <${chunk}>`;
+      if (!source.includes(include) && (material as Partial<THREE.MeshStandardMaterial>)[slot])
+        console.warn(
+          `hex tiling: ${slot} of "${material.name}" is not tiled, a shader hook replaced ${include}. Keep the include and add the code after it`,
+        );
+      return source.replace(
+        include,
         `${THREE.ShaderChunk[chunk].replace(
           /texture2D\( (\w+), (v\w+Uv) \)/g,
           (_, sampler, uv) => `${sampler === "map" ? "hexMap" : "hexTex"}( ${sampler}, ${uv} )`,
         )}\n/*fs-after:${chunk}*/`,
-      ),
+      );
+    },
     shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEX_TILING}`),
   );
 }
@@ -2125,8 +2131,9 @@ export function applyHexTiling<T extends THREE.Material>(material: T): T {
   addMaterialHook(material, {
     id: "hex-tiling",
     key: "hex-tiling",
+    priority: Number.MAX_SAFE_INTEGER,
     onBeforeCompile(shader) {
-      hexTiling(shader);
+      hexTiling(shader, material);
     },
   });
   return material;
