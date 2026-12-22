@@ -58,8 +58,9 @@ Film: a copy of white-death (345 MB of assets fetched per launch), box shared wi
 | Memory of a render waiting for the GPU (`Win32_Process` private / working set) | 1157 / 442 MB | 201 / 107 MB | vite 8.4.4 ships the rolldown that frees build memory (rolldown#11655) |
 | `render stills` repeated with nothing changed | launches, loads the film, queues for the GPU | no browser, no queue | `src/still-store.mjs`, the chunk freshness rule |
 | SwiftShader renders | wrote into the two kept shader-cache slots of GPU renders | their own pool | `chrome-profile.mjs` |
-| `render stills --at 2.5 --fresh-cache`: first frame on a cold shader cache | 18.4 s | 7.6 s | every material links before the first wait |
+| `render stills --at 2.5 --fresh-cache`: first frame on a cold shader cache | 18.4 s | 7.6 s | every drawn material links before the first wait; this row and the next were measured while it still linked hidden ones too |
 | The same with the shared shader cache warm | 3.0 s | 4.4 s | one run each, noisy: nothing left to save, and `compile` costs a little. The shared slot often misses on a busy box (first frame 13.6 and 20.7 s on the old code) |
+| Six light sets of twelve materials, one visible at a time (SwiftShader page, draft) | 443 programs, 3.6 s | 83 programs, 1.0 s | only what the frame draws is linked; without the step 83 programs, 2.7 s |
 
 Where a launch goes (temporary in-page probe plus CDP CPU profile, `clip --span 2.5,4.5` draft): 121 files are fetched by ~8 s, overlapping the scene build; the scene build is 27 s, 10 s of it the film's own procedural ground noise; texture upload is ~8 s of main thread (1.2 GB, bitmaps already decoded off thread); FBX parse 0.7 s; HDR parse and sun split ~2 s; after the first frame a draft frame is ~50 ms and encode 2 s per 60 frames.
 
@@ -102,7 +103,7 @@ Where a launch goes (temporary in-page probe plus CDP CPU profile, `clip --span 
   - The timer used to restart a seek still in flight, which starves the picture on devices where a seek takes longer than 180 ms.
   - Do not add a time gate back. `test/lite-ui-dom.test.mjs` ("as soon as the last frame has landed") drags the real lite page in Chrome and fails on the old gate.
 
-- `film-stage/post.ts` `linkAllBeforeFirstWait`: three links a program and waits for it at its first draw, one after another. `renderer.compile` against the composer's input buffer issues every link first, once per set of visible lights and fog (those rebuild every lit program). It runs inside `render`, after the film's update, which is why `prewarmShaders` could not do it: on white-death 54 programs were prewarmed and 52 different ones linked at the first draw (most likely because update() hides groups that hold lights; the light counts were not dumped).
+- `film-stage/post.ts` `linkAllBeforeFirstWait`: three links a program and waits for it at its first draw, one after another. `renderer.compile` against the composer's input buffer issues every link first, once per set of visible lights and fog (those rebuild every lit program). It is given only the meshes the frame shows (visible, on the camera's layers, not yet linked under this light and fog set), because `compile` walks everything it is given: the whole scene linked every hidden set once per light set. It runs inside `render`, after the film's update, which is why `prewarmShaders` could not do it: on white-death 54 programs were prewarmed and 52 different ones linked at the first draw (most likely because update() hides groups that hold lights; the light counts were not dumped).
 
 ## Next levers, ranked (from research rounds R1 and R2, partly verified)
 
