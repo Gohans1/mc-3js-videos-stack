@@ -243,7 +243,7 @@ export function report({ from, to, fps, tracks, owners, pops, slides, compared =
       since = `, ${added} new since earlier runs`;
     }
     lines.push(
-      `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"}${since} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
+      `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"}${since} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>; a jump you meant: package.json "live-studio".pops.ignoreSpans [[from, to]])`,
     );
   }
   return lines;

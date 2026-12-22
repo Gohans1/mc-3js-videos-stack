@@ -57,6 +57,6 @@ test("the camera bake's tools/camera.ts is the repo's command, not a tool of the
   mkdirSync(join(dir, "tools"), { recursive: true });
   writeFileSync(join(dir, "tools/camera.ts"), 'import { bakeCamera } from "live-studio/camera-bake";');
   assert.equal(ownToolsWarning(dir, gaps(dir, [])), "");
-  writeFileSync(join(dir, "tools/camera.ts"), "writeFileSync(cam, keys);");
-  assert.match(ownToolsWarning(dir, gaps(dir, [])), /tools\/camera\.ts/);
+  writeFileSync(join(dir, "tools/camera.ts"), 'writeFileSync("src/timeline/cam.json", keys);');
+  assert.match(ownToolsWarning(dir, gaps(dir, [])), /tools\/camera\.ts[^]*live-studio\/camera-bake/);
 });
