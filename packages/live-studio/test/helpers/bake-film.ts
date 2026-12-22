@@ -29,6 +29,12 @@ export const move = (end: Vec3 = B) =>
     [3, end, LOOK, 30],
   ]);
 
+export const filmCli = (dir: string, ...args: string[]) => {
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 20;\n");
+  const cli = join(import.meta.dirname, "../../film.mjs");
+  return Bun.spawnSync([process.execPath, cli, ...args], { cwd: dir }).exitCode;
+};
 export const editInStudio = (dir: string, change: (rows: any[]) => any[]) => {
   const studio = openTimelineFile(dir, CAM, CamTimeline);
   const { version, data } = studio.read()!;

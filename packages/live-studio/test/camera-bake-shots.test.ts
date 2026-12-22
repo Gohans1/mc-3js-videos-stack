@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bakeCamera, stops } from "../src/camera-bake";
 import { CamTimeline, ShotsTimeline } from "../src/contract";
 import { openTimelineFile } from "../src/timeline_file.mjs";
-import { A, B, CAM, editInStudio, film, LOOK, move, moveKey, read, readShots, SHOTS, templated } from "./helpers/bake-film";
+import { A, B, CAM, editInStudio, film, filmCli, LOOK, move, moveKey, read, readShots, SHOTS, templated } from "./helpers/bake-film";
 
 const quiet = spyOn(console, "log").mockImplementation(() => {});
 afterAll(() => quiet.mockRestore());
@@ -208,6 +208,29 @@ test("when every key is in the way the refusal says how to get past the last one
     expect(gone.exitCode).toBe(0);
     bakeCamera({ cam: move() }, { film: dir });
     expect(read(dir).at(-1)).toMatchObject({ id: "cam-90", t: 3 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("when every shot is a person's edit the refusal gives a way past the last one", () => {
+  const dir = film();
+  try {
+    const file = join(dir, SHOTS);
+    writeFileSync(file, JSON.stringify([{ id: "one", t: 0, name: "One" }, { id: "two", t: 2, name: "Two" }]));
+    openTimelineFile(dir, SHOTS, ShotsTimeline).read();
+    const studio = openTimelineFile(dir, SHOTS, ShotsTimeline);
+    const { version, data } = studio.read()!;
+    studio.write(version, (data as any[]).map((row) => ({ ...row, name: `${row.name}!` })), { actor: "person" });
+    const bake = () => bakeCamera({ cam: move() }, { film: dir, shots: [[0, "The leap"]] });
+
+    expect(bake).toThrow("film shots add t=3 name=spare");
+    expect(filmCli(dir, "shots", "add", "t=3", "name=spare")).toBe(0);
+    for (const id of ["one", "two"]) expect(filmCli(dir, "shots", "delete", "--id", id)).toBe(0);
+    rmSync(file);
+    bake();
+
+    expect(readShots(dir).map((row) => row.name)).toEqual(["The leap"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

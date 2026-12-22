@@ -50,6 +50,26 @@ const BENT = ["p", "l", "fov", "mm", "roll"] as const;
 const plus = (a: Value, b: Value, k = 1): Value =>
   Array.isArray(a) ? a.map((v, i) => v + k * (b as number[])[i]!) : a + k * (b as number);
 
+const rendered = (row: Row) => Boolean(row.cut) || !row.muted;
+const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
+
+const lensOrPose = ["p", "l", "fov", "mm"] as const;
+const reframes = (rows: Row[], tail: Row) => {
+  const before = rows.findLast((row) => row.t <= tail.t + 1e-3),
+    after = rows.find((row) => row.t >= tail.t - 1e-3);
+  if (!before || !after) return false;
+  const u = after.t > before.t ? Math.min(1, Math.max(0, (tail.t - before.t) / (after.t - before.t))) : 0;
+  return lensOrPose.some((channel) => {
+    const a = before[channel] as Value | undefined,
+      b = after[channel] as Value | undefined,
+      given = tail[channel];
+    if (a === undefined || b === undefined || (typeof given !== "number" && !Array.isArray(given)))
+      return false;
+    const off = plus(given as Value, plus(a, plus(b, a, -1), u), -1);
+    return [off].flat().some((v) => Math.abs(v) > (channel === "p" || channel === "l" ? 0.05 : 0.5));
+  });
+};
+
 const bend = (rows: Row[], pulls: Row[], splits: number[]) => {
   let cuts = 0;
   const scripted = rows.map((row) => (cuts += row.cut ? 1 : 0));
@@ -109,23 +129,33 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
 
   const others = current.filter((row) => !wrote(row) && !(shot && next.has(row.id)));
   const added = others.filter((row) => !next.has(row.id) && studio.has(row.id));
-  const cuts = shot ? [] : added.filter((row) => row.cut);
+  const scripted = shot ? rows : rows.filter((row) => row.cut);
+  const lost = added.filter((row) => (shot || rendered(row)) && scripted.some((b) => clashes(row, b)));
+  const lostTails = new Set(lost.filter((row) => row.cut).map((row) => row.tailId));
+  const beaten = added.filter((row) => lost.includes(row) || lostTails.has(row.id));
+  const stayed = added.filter((row) => !beaten.includes(row));
+  const cuts = shot ? [] : stayed.filter((row) => row.cut);
   const tails = new Set(cuts.map((row) => row.tailId));
-  const pulls = shot ? [] : added.filter((row) => inside(row.t) && !row.cut && !tails.has(row.id));
+  const pulls = shot
+    ? []
+    : stayed.filter((row) => inside(row.t) && rendered(row) && !row.cut && !tails.has(row.id));
   const { bent, stiff } = bend(
     rows,
     pulls,
     cuts.map((row) => row.t),
   );
-  const flashes = cuts.filter((row) => inside(row.t));
+  const flashes = cuts
+    .filter((row) => inside(row.t))
+    .map((cut) => ({ cut, tail: stayed.find((row) => row.id === cut.tailId) }));
+  const reframed = flashes.flatMap(({ tail }) => (tail && reframes(rows, tail) ? [tail] : []));
   const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
   const stray = others.filter(
     (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
   );
   const outside = others.filter((row) => !studio.has(row.id) && !next.has(row.id));
-  const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
-  const beaten = shot ? added.filter((row) => baked.some((b) => clashes(row, b))) : [];
-  const slots = shot ? baked : baked.filter((b) => !added.some((row) => clashes(row, b)));
+  const slots = shot
+    ? baked
+    : baked.filter((b) => !stayed.some((row) => rendered(row) && clashes(row, b)));
 
   const kept: Row[] = [],
     restored: Row[] = [],
@@ -148,7 +178,6 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
   const written = new Set(slots.map((row) => row.id));
   dropped.push(...current.filter((row) => wrote(row) && !written.has(row.id) && edited(row)));
 
-  const stayed = added.filter((row) => !beaten.includes(row));
   const note = (
     [
       [kept, "kept your changes on"],
@@ -167,5 +196,6 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     note,
     stiff,
     flashes,
+    reframed,
   };
 };

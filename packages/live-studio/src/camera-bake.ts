@@ -218,13 +218,15 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
   const stock = templateRows(template, rel);
   const all = (current?.data ?? []) as Row[];
   const found = all.filter((row) => theirs.has(row.id) || !stock.has(canonical(row)));
-  const { rows, stray, dropped, note, stiff, flashes } = merge(found, studio, side.baked, side);
+  const { rows, stray, dropped, note, stiff, flashes, reframed } = merge(found, studio, side.baked, side);
   const cli = `bun run film ${noun === "key" ? "cam" : "shots"}`;
+  const lastOne = () =>
+    noun === "key"
+      ? ` (the last key cannot be deleted yet: \`${cli} move --id <id> --to ${side.past}\`, bake, then delete it)`
+      : ` (the last shot cannot be deleted: first \`${cli} add t=${Math.ceil(Math.max(...all.map((row) => row.t)) + 1)} name=spare\`, delete these, then delete ${rel})`;
   const cure = stray.some((row) => theirs.has(row.id))
     ? `They hold a person's edits, which return even to a deleted file: remove each with \`${cli} delete --id <id>\`${
-        noun === "key" && stray.length === all.length
-          ? ` (the last key cannot be deleted yet: \`${cli} move --id <id> --to ${side.past}\`, bake, then delete it)`
-          : ""
+        stray.length === all.length ? lastOne() : ""
       } and bake again`
     : "Delete them (or the file) and bake again";
   const bad = stray.length
@@ -237,7 +239,14 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
     ];
     if (flashes.length)
       said.push(
-        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes)}. A new angle there belongs in the script as a \`cut: true\` track`,
+        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes.map(({ cut }) => cut))}. For a new angle there, end the running track at that second and start a \`cut: true\` track; to drop the cut: ${flashes
+          .flatMap(({ cut, tail }) => (tail ? [cut, tail] : [cut]))
+          .map((row) => `\`${cli} delete --id ${row.id}\``)
+          .join(", ")}`,
+      );
+    if (reframed.length)
+      said.push(
+        `WARNING ${rel}: reframed in Studio but never seen, as a cut's tail lasts 1 ms: ${named(reframed)}. Put that framing in the script`,
       );
     if (stiff.length)
       said.push(
