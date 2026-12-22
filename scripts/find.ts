@@ -179,10 +179,15 @@ const REAL_USE: Record<string, string> = {
   mocap: 'src/world.ts: perform(person, { act: { motion: await motionLibrary("motion/..."), clip } }, [{ t, at: [x, z], act: "act", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file',
   block: "Minecraft-only (this film reads no placed.json); real scenery: bun run real-asset shelf <words> --type model",
   mob: "Minecraft-only (this film reads no placed.json)",
+  item: "Minecraft-only (this film has no mc-assets); real props: film-props/<theme>, or bun run real-asset shelf <words> --type model",
 };
-const inRealFilm = () =>
-  existsSync(join(process.cwd(), "src/scene.ts")) && !existsSync(timelineFile("steve.json"));
-const useFor = (kind: string) => (inRealFilm() ? REAL_USE[kind] : undefined) ?? USE[kind];
+const inRealFilm = () => filmConfig(process.cwd()).template === "real-film";
+const inFilm = () => existsSync(join(process.cwd(), "src/scene.ts"));
+const useFor = (kind: string) => {
+  if (inRealFilm()) return REAL_USE[kind] ?? USE[kind];
+  if (kind === "mocap" && !inFilm()) return `${REAL_USE.mocap}; Minecraft film: ${USE.mocap}`;
+  return USE[kind];
+};
 const useOf = (kind: string) =>
   usageFiles(
     SOUND.includes(kind) ? USE.sound! : (useFor(kind) ?? useFor(kind.split("-")[0] ?? "") ?? ""),
@@ -1937,10 +1942,14 @@ const MAKE_SOUND =
   'a sound, in the film folder: bun run sfx:get find "<words>" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make "<words>" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound';
 const MAKE_MUSIC =
   "music: the real-sound skill (licensed tracks from composer libraries, cut at bar lines), saved in the film's own sound folder under bgm/ (sound/sfx/bgm/<group>/<name>.wav: a bed names it), its licence a row of sound/sfx/SOURCES.json; more: bun run skills get core --ref sound";
-const makeMocap = () =>
-  inRealFilm()
-    ? 'a move: bun run real-asset search "<words>" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one'
-    : "a move: key Steve's body by hand (steve.json moves[] pose instead of clip), or retarget a new clip into vault/motion";
+const makeMocap = () => {
+  const real =
+    'bun run real-asset search "<words>" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one';
+  const minecraft =
+    "key Steve's body by hand (steve.json moves[] pose instead of clip), or retarget a new clip into vault/motion";
+  if (inRealFilm()) return `a move: ${real}`;
+  return inFilm() ? `a move: ${minecraft}` : `a move: ${real}; Minecraft film: ${minecraft}`;
+};
 const HOOKS = "src/scene.ts (hooks: bun run skills get core --ref contract)";
 const MAKE_LOOK =
   'a named look preset: bun run find --kind look (docu-clean, teal-amber, noir-slate, warm-film, horror-cold, neon-pop, bleach-grit), mix adjust sliders (bun run find --kind adjust), or load a .cube LUT, adjust.json items[].grade.lut {"url","name","amount"}';
@@ -2105,20 +2114,21 @@ const OWN: Record<string, string> = {
     'an authored climate in src/scene.ts: read a base with biomeEnvironment from "mc-assets/environment", then pass it with your overrides to createMinecraftSky and createMinecraftWeather',
   prop: "put reusable TypeScript/GLB props in vault/props/ (Global) or film-only props in src/props/",
 };
-const ownOf = (kind: string) =>
-  kind === "mocap"
-    ? makeMocap()
-    : OWN[
-        kind !== "bgm" && SOUND.includes(kind)
-          ? "sound"
-          : kind.startsWith("anim-") && kind !== "anim-curve"
-            ? "anim"
-            : kind.startsWith("text-") && kind !== "text-preset"
-              ? "text"
-              : kind.startsWith("shape-")
-                ? "shape-voice"
-                : kind
-      ];
+const ownOf = (kind: string) => {
+  if (kind === "mocap") return makeMocap();
+  if (inRealFilm() && ["block", "item", "mob"].includes(kind)) return OWN.prop;
+  return OWN[
+    kind !== "bgm" && SOUND.includes(kind)
+      ? "sound"
+      : kind.startsWith("anim-") && kind !== "anim-curve"
+        ? "anim"
+        : kind.startsWith("text-") && kind !== "text-preset"
+          ? "text"
+          : kind.startsWith("shape-")
+            ? "shape-voice"
+            : kind
+  ];
+};
 
 const realClipUse = (x: Entry) => {
   const [lib, name] = x.id.split("/");
@@ -2131,7 +2141,9 @@ const realClipUse = (x: Entry) => {
   const clip = ual ? `, clip: "${name}"` : "";
   return [
     ...(lib === "ual2"
-      ? ["first: copy vault/motion/ual2/UAL2_Standard.glb into assets/public/motion/ual2/"]
+      ? [
+          `first: copy ${qArg(join(LOCAL, "motion/ual2/UAL2_Standard.glb").replaceAll("\\", "/"))} into assets/public/motion/ual2/`,
+        ]
       : []),
     ...(ual
       ? []
@@ -2151,7 +2163,7 @@ function detail(x: Entry): string[] {
 }
 function details(x: Entry): string[] {
   const face = faceEntry(x);
-  if (face) return [...(inRealFilm() ? [REAL_USE.face!] : []), ...faceDetails(x, face)];
+  if (face) return inRealFilm() ? [`category: ${x.cat}`, REAL_USE.face!] : faceDetails(x, face);
   if (x.kind === "particle" && typeof x.data?.example === "string") return particleDetails(x);
   if (x.kind === "biome" && x.data?.biome) return biomeDetails(x.data.biome);
   if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
@@ -2267,6 +2279,7 @@ function details(x: Entry): string[] {
         out.push(`${label}: ${tl[k].map(([a, b, what]) => `${a}-${b} ${what}`).join(" · ")}`);
     if (inRealFilm()) out.push(...realClipUse(x));
     else {
+      if (!inFilm()) out.push(...realClipUse(x), "in a Minecraft film instead:");
       use(
         "steve.json",
         `moves[]: {"t": <scene seconds, not heard: bun run at <heard s> gives them>, "at": [x, 0, z], "yaw": 0, "clip": "${x.id}"}  (+ "from" seconds into the clip, "rate" its speed (0 holds the frame at from), "loop": true, "blend" seconds of crossfade into the next key, default 0.4). The next key's at = at + the end offset above turned by yaw`,
@@ -2430,6 +2443,10 @@ function details(x: Entry): string[] {
           `use: use image/texture "./src/props/${(d.image as { path?: string }).path}"  (already in this film's src/props/)`,
         );
       }
+      return out;
+    }
+    if (inRealFilm()) {
+      out.push(`use: ${REAL_USE[x.kind]}`);
       return out;
     }
     if (x.kind === "mob") {

@@ -8,6 +8,8 @@ import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
+import { faceEntries } from "../search/faces.ts";
+import { LOCAL } from "../vault.mjs";
 import {
   actingBeatEntries,
   allEntries,
@@ -366,20 +368,49 @@ test("find --kind beat and --show beat/<id> expose all acting beats, Mixamo IDs,
   );
 });
 
-test("find --show of a mocap clip names only files the film it runs in reads", async () => {
-  const film = mkdtempSync(join(tmpdir(), "find-real-film-"));
+test("find advises a film by its template marker, not by the files in it", async () => {
+  const film = mkdtempSync(join(tmpdir(), "find-film-"));
   const home = process.cwd();
   mkdirSync(join(film, "src/timeline"), { recursive: true });
   writeFileSync(join(film, "src/scene.ts"), "");
-  const clip = e("ual1/Walk_Loop", "Walk Loop", "", "mocap", "stand");
+  const mark = (conf: Record<string, unknown>) =>
+    writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": conf }));
+  const clip = e("ual2/Walk_Loop", "Walk Loop", "", "mocap", "stand");
+  const block = {
+    ...e("minecraft:stone", "Stone", "", "block"),
+    data: { namespace: "minecraft", name: "stone" },
+  };
+  const face = faceEntries().find((x) => x.id.startsWith("face/"))!;
+  const show = (x: Entry) => run(["--show", x.id], [x], noJev);
   try {
     process.chdir(film);
-    const real = await run(["--show", clip.id], [clip], noJev);
+    mark({ template: "real-film" });
+    const real = await show(clip);
     expect(real).not.toContain("steve.json");
     expect(real).not.toContain("lab/clip.ts");
     expect(real).toContain('clip: "Walk_Loop"');
-    writeFileSync(join(film, "src/timeline/steve.json"), "{}");
-    expect(await run(["--show", clip.id], [clip], noJev)).toContain("steve.json moves[]");
+    expect(real).toContain(`${join(LOCAL, "motion/ual2/UAL2_Standard.glb").replaceAll("\\", "/")} into`);
+    const realBlock = await show(block);
+    expect(realBlock).toContain("reads no placed.json");
+    expect(realBlock).not.toContain("bun run asset");
+    expect(realBlock).not.toContain("mc-assets");
+    const realFace = await show(face);
+    expect(realFace).toContain("setFace");
+    expect(realFace).not.toMatch(/wear\.|face\.json/);
+
+    mark({});
+    writeFileSync(join(film, "src/timeline/placed.json"), "[]");
+    expect(await show(clip)).toContain("steve.json moves[]");
+    const mcBlock = await show(block);
+    expect(mcBlock).toContain("bun run asset use");
+    expect(mcBlock).not.toContain("reads no placed.json");
+    expect(await show(face)).toContain("wear.");
+
+    process.chdir(tmpdir());
+    for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)]) {
+      expect(out).toContain("perform(");
+      expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
+    }
   } finally {
     process.chdir(home);
     rmSync(film, { recursive: true, force: true });
