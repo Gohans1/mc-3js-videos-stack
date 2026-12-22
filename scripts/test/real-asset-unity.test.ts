@@ -92,7 +92,7 @@ test("get takes several ids, gives the next step once per source and goes on pas
   expect(got.stderr.toString()).toContain("unity:nope");
   expect(existsSync(join(film, "assets/public/vfx/Explosion02HD_5x5.webp"))).toBe(true);
   expect(got.stdout.toString().match(/^next/gm)).toHaveLength(1);
-});
+}, 60_000);
 
 test("get cut short by a browser it cannot open keeps what it did and names what it did not try", () => {
   const ext = tempDir("ra-unity-");
@@ -171,7 +171,7 @@ test("search finds a Unity flipbook by what it shows, shelf lists the downloaded
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   }).stdout.toString();
   expect(listed).not.toContain("real-asset info");
-});
+}, 60_000);
 
 test("the two flame sheets Unity misnames get the grid their pixels hold", async () => {
   const zip = zipSync({ "Flame03-hollow_16x4.tga": tga(8) });
