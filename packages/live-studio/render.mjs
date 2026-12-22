@@ -154,7 +154,8 @@ Nothing is written outside the film. Options come after the target:
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
   --join-spans               clip/final: join span_*.mp4 files in order into draft_video.mp4 / final_video.mp4. Spans drawn
                              before the film's last change are left out; the rest must cover the film exactly once, at one
-                             size and frame rate, with the same --hide, --isolate, --list, --inspect, --entry and --lab
+                             size, frame rate and --samples, with the same --hide, --isolate, --list, --inspect, --entry
+                             and --lab
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -886,16 +887,22 @@ if (opt.joinSpans) {
     else if (from < reached) faults.push(`${s.name} repeats a stretch of the span before it`);
     reached = Math.max(reached, Math.round(s.end * FPS));
   }
-  const filmFrames = heard ? frameCountOf(heard.layers, FPS) : reached;
+  const filmFrames = heard
+    ? frameCountOf(heard.layers, FPS)
+    : Math.max(...found.map((s) => Math.round(s.end * FPS)));
   if (reached < filmFrames)
     faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${+(filmFrames / FPS).toFixed(2)} s`);
   const looks = new Map();
+  const shutters = new Map();
   for (const s of spanFiles) {
     const video = probeVideo(s.path);
+    const record = readRenderEvidence(s.path);
+    if (record?.samples)
+      shutters.set(record.samples, [...(shutters.get(record.samples) ?? []), s.name]);
     const look = video
       ? [
           `${video.width}x${video.height} ${Math.round(video.fps)} fps`,
-          readRenderEvidence(s.path)?.drawnWith,
+          record?.drawnWith,
         ]
           .filter(Boolean)
           .join(" drawn with ")
@@ -905,6 +912,10 @@ if (opt.joinSpans) {
   if (looks.size > 1 || looks.has("unreadable"))
     faults.push(
       `spans that do not match: ${[...looks].map(([look, names]) => `${names.join(", ")} (${look})`).join("; ")}`,
+    );
+  if (shutters.size > 1)
+    faults.push(
+      `spans drawn with different --samples: ${[...shutters].map(([count, names]) => `${names.join(", ")} (${count})`).join("; ")}`,
     );
   if (faults.length) {
     console.error(
