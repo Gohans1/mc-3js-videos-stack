@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { addPatch, oldDraftChunks, patchDraft, widenToDraft } from "../src/patch-draft.mjs";
+import { addPiece, draftRecord, patchDraft, widenToDraft } from "../src/patch-draft.mjs";
 
 const run = (cmd, args, encoding = "utf8") => {
   const r = spawnSync(cmd, args, { encoding, timeout: 60_000 });
@@ -129,26 +129,22 @@ test("a draft of another length than the film is not patched", (t) => {
   );
 });
 
-test("the draft remembers each patch until a newer one or a current picture replaces it", () => {
+test("a draft is older wherever one of its pieces is older or no piece covers it", () => {
   const chunks = [
     [0, 899],
     [900, 1799],
   ];
-  const joined = ["a", "a"];
-  let patches;
-  const patch = (from, to, film) => {
-    patches = addPatch(patches, { from, to, stamp: film });
-    return oldDraftChunks(
-      chunks,
-      patches,
-      (p) => p.stamp === film,
-      (i) => joined[i] === film,
-    );
+  const piece = (from, to, stamp, samples = 8) => ({ from, to, stamp, samples });
+  let pieces;
+  const patch = (next, film) => {
+    pieces = addPiece(pieces, next);
+    return draftRecord(chunks, pieces, (p) => p.stamp !== film);
   };
 
-  assert.deepEqual(patch(0, 210, "b"), [0, 1]);
-  assert.deepEqual(patch(270, 300, "a"), [0]);
-  assert.deepEqual(patch(0, 100, "a"), [0]);
-  assert.deepEqual(patch(90, 240, "a"), []);
-  assert.deepEqual(patch(900, 1800, "b"), [0]);
+  assert.deepEqual(patch(piece(0, 210, "b"), "b").oldChunks, [0, 1]);
+  assert.deepEqual(patch(piece(900, 1800, "a"), "a").oldChunks, [0]);
+  assert.deepEqual(patch(piece(210, 900, "a"), "a").oldChunks, [0]);
+  const whole = patch(piece(0, 240, "a", 1), "a");
+  assert.equal(whole.oldChunks, undefined);
+  assert.equal(whole.samples, 1);
 });

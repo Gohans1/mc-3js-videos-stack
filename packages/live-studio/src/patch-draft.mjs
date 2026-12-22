@@ -52,8 +52,8 @@ export const widenToDraft = (draft, { first, last }, filmFrames) => {
   };
 };
 
-export const addPatch = (patches = [], next) => [
-  ...patches
+export const addPiece = (pieces = [], next) => [
+  ...pieces
     .flatMap((p) => [
       { ...p, to: Math.min(p.to, next.from) },
       { ...p, from: Math.max(p.from, next.to) },
@@ -62,17 +62,21 @@ export const addPatch = (patches = [], next) => [
   next,
 ];
 
-export const oldDraftChunks = (chunks, patches, patchIsCurrent, joinedIsCurrent) =>
-  chunks.flatMap(([first, last], i) => {
-    const inside = patches.filter((p) => p.from <= last && p.to > first);
+export const draftRecord = (chunks, pieces, isOld) => {
+  const old = chunks.flatMap(([first, last], i) => {
+    const inside = pieces.filter((p) => p.from <= last && p.to > first);
     const covered = inside.reduce(
       (n, p) => n + Math.min(p.to, last + 1) - Math.max(p.from, first),
       0,
     );
-    const current =
-      inside.every(patchIsCurrent) && (covered === last + 1 - first || joinedIsCurrent(i));
-    return current ? [] : [i];
+    return covered < last + 1 - first || inside.some(isOld) ? [i] : [];
   });
+  return {
+    pieces,
+    oldChunks: old.length ? old : undefined,
+    samples: old.length ? undefined : Math.min(...pieces.map((p) => p.samples)),
+  };
+};
 
 export const patchDraft = (draft, span, first) => {
   const whole = readVideoStream(draft);
