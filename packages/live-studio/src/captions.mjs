@@ -73,12 +73,14 @@ export const cues = (
         s: heard(x.s),
         e: heard(x.e),
         until: l.until === undefined ? Infinity : heard(l.until),
+        speaker: x.speaker,
       };
       const last = cur.at(-1);
       if (
         last &&
         w.s !== last.s &&
         (SENTENCE_END.test(last.w) ||
+          w.speaker !== last.speaker ||
           cur.length >= maxWords ||
           w.s - last.e >= maxPause ||
           layout(
@@ -107,6 +109,7 @@ export const cues = (
           ws.map((w) => w.w),
           chars,
         ) ?? ws.map((w) => w.w).join(" "),
+      ...(ws[0].speaker !== undefined && { speaker: ws[0].speaker }),
       words: ws.map(({ w, s: wsStart, e: wsEnd }) => ({ w, s: wsStart, e: wsEnd })),
     };
   });

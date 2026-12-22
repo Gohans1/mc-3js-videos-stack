@@ -98,7 +98,7 @@ test("text.fromVoice creates contiguous half-open [from, to) captions with prev.
       registry.execute(id, params, await createEngineContext({ projectDir: dir, offline: true }));
 
     expect((await run("text.defaults.set", { preset: "default", defaults: { size: 54, y: 0.78 } })).ok).toBe(true);
-    const fv = await run("text.fromVoice", { maxWords: 4, maxChars: 24 });
+    const fv = await run("text.fromVoice", { maxWords: 4, maxCharsPerLine: 24 });
     expect(fv.ok).toBe(true);
     expect(fv.result.items.length).toBeGreaterThanOrEqual(3);
     for (let i = 1; i < fv.result.items.length; i++) {

@@ -53,7 +53,16 @@ export interface VoiceGap {
 
 type AudioTimeline = NarrationAudio & { voice?: boolean };
 
-export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATION_GAP) => {
+export interface StagedDocs {
+  audio?: AudioTimeline | null;
+  timing?: Record<string, any> | null;
+}
+
+export const buildVoiceCues = (
+  projectDir = process.cwd(),
+  minGap = MIN_NARRATION_GAP,
+  staged: StagedDocs = {},
+) => {
   const root = resolve(projectDir);
   const voiceWav = assertInsideDir(root, voiceFileOf(root), "Voice audio");
   const mapPath = assertInsideDir(root, voiceMapOf(root), "Voice map");
@@ -70,12 +79,18 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     existsSync(mapPath) &&
     assembled &&
     statSync(mapPath).mtimeMs + 50 >= statSync(voiceWav).mtimeMs;
+  const mapLines = () =>
+    ((jsonFile(mapPath, root).lines ?? []) as (NarrationLine & { speaker?: string })[]).map((l) =>
+      l.speaker === undefined
+        ? l
+        : { ...l, words: (l.words ?? []).map((v) => ({ speaker: l.speaker, ...v })) },
+    );
   const baseLines: NarrationLine[] = currentMap
-    ? ((jsonFile(mapPath, root).lines ?? []) as NarrationLine[])
+    ? mapLines()
     : freshLines.length > 0
       ? freshLines
       : existsSync(mapPath) && !assembled
-        ? ((jsonFile(mapPath, root).lines ?? []) as NarrationLine[])
+        ? mapLines()
         : [];
 
   const editPath = assertInsideDir(root, "src/edit.json", "src/edit.json");
@@ -90,7 +105,8 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     conf.soundTimeline ?? "src/timeline/audio.json",
     "Audio timeline",
   );
-  const rawAudio: AudioTimeline | null = existsSync(audioPath) ? jsonFile(audioPath, root) : null;
+  const rawAudio: AudioTimeline | null =
+    staged.audio ?? (existsSync(audioPath) ? jsonFile(audioPath, root) : null);
   const choicesName = ["choices.json", "sound_choices.json"].find((f) => existsSync(join(root, f)));
   const choicesFile = choicesName ? assertInsideDir(root, choicesName, choicesName) : undefined;
   const choices = (choicesFile ? jsonFile(choicesFile, root) : {}) as Record<
@@ -144,7 +160,8 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
   const timingPath = conf.timingTimeline
     ? assertInsideDir(root, conf.timingTimeline, "Timing timeline")
     : null;
-  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, root) : {};
+  const timing =
+    staged.timing ?? (timingPath && existsSync(timingPath) ? jsonFile(timingPath, root) : {});
   const hasEnd = typeof edit.end === "number";
   const camEnd = (() => {
     if (hasEnd) return 0;
@@ -209,7 +226,7 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
       const words = l.words.flatMap((v) => {
         const vEnd = hasEnd ? Math.min(v.e, filmDuration) : v.e;
         if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
-        return [{ w: v.w, s: r3(v.s), e: r3(vEnd) }];
+        return [{ ...v, s: r3(v.s), e: r3(vEnd) }];
       });
       if (hasEnd && l.words.length > 0 && words.length === 0) return [];
       const span = end - l.s;
@@ -337,7 +354,7 @@ const buildWordHighlight = (words: readonly NarrationWord[]): [number, number][]
   return out;
 };
 
-function textClockFor(film: string) {
+function textClockFor(film: string, staged: StagedDocs = {}) {
   const edit = jsonFile(join(film, "src/edit.json"), film);
   if (!Number.isFinite(edit?.end) || edit.end <= 0)
     throw new Error("Set the film end in src/edit.json before exporting caption items.");
@@ -345,23 +362,37 @@ function textClockFor(film: string) {
   const timingPath = conf.timingTimeline
     ? assertInsideDir(film, conf.timingTimeline, "Timing timeline")
     : null;
-  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {};
+  const timing =
+    staged.timing ?? (timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {});
   const sourceEnd = warp(edit.voice?.warp ?? [], edit.end, 0, 1);
   return compileLayerTiming(timing, sourceEnd, "text");
+}
+
+export interface CaptionOptions {
+  highlight?: boolean;
+  maxWords?: number;
+  chars?: number;
+  maxPause?: number;
+  min?: number;
+  max?: number;
+  gap?: number;
 }
 
 function captionsToTextTimeline(
   lines: readonly { words: readonly NarrationWord[]; until?: number }[],
   clock: ReturnType<typeof compileLayerTiming>,
-  highlight: boolean,
+  {
+    highlight = true,
+    maxWords = 4,
+    chars = CAPTION_MAX_LINE_CHARS,
+    maxPause = MIN_NARRATION_GAP,
+    min = 0.12,
+    max,
+    gap = 0,
+  }: CaptionOptions,
 ) {
-  const items = subtitleCues(lines, undefined, {
-    chars: CAPTION_MAX_LINE_CHARS,
-    maxWords: 4,
-    maxPause: MIN_NARRATION_GAP,
-    min: 0.12,
-    gap: 0,
-  }).flatMap(({ s, e, text: rawText, words }) => {
+  const layout = { chars, maxWords, maxPause, min, max, gap };
+  const items = subtitleCues(lines, undefined, layout).flatMap(({ s, e, text: rawText, words, speaker }) => {
     const text = stripSubtitlePunctuation(rawText);
     if (!text) return [];
     const item: Record<string, unknown> = {
@@ -371,6 +402,7 @@ function captionsToTextTimeline(
       from: s,
       to: e,
       text,
+      ...(speaker !== undefined && { speaker }),
     };
     if (highlight) {
       const cues = buildWordHighlight(words);
@@ -407,11 +439,15 @@ function textFromHeard(film: string, path: string, highlight = true) {
       `Heard words end at ${latestWordEnd}s, beyond the text timeline's ${r3(clock.duration)}s. Check the source mix and text linkage.`,
     );
   }
-  return captionsToTextTimeline([{ words, until: clock.duration }], clock, highlight);
+  return captionsToTextTimeline([{ words, until: clock.duration }], clock, { highlight });
 }
 
-function textFromAssembled(film: string, highlight = true) {
-  const cues = buildVoiceCues(film);
+export function textFromAssembled(
+  film: string,
+  options: CaptionOptions = {},
+  staged: StagedDocs = {},
+) {
+  const cues = buildVoiceCues(film, MIN_NARRATION_GAP, staged);
   const wordLines = cues.lines.filter((l) => l.words.length > 0);
   if (!wordLines.length) {
     throw new Error(
@@ -419,11 +455,11 @@ function textFromAssembled(film: string, highlight = true) {
         "no timed assembled narration words. Run voice:align and voice:assemble, or use --text-from-heard <mix.wav.words.json>.",
     );
   }
-  const clock = textClockFor(film);
+  const clock = textClockFor(film, staged);
   return captionsToTextTimeline(
     wordLines.map((l) => ({ words: l.words, until: clock.duration })),
     clock,
-    highlight,
+    options,
   );
 }
 
@@ -467,7 +503,7 @@ if (isMain) {
   }
   if (textMode) {
     try {
-      console.log(JSON.stringify(textFromAssembled(film, highlight), null, 2));
+      console.log(JSON.stringify(textFromAssembled(film, { highlight }), null, 2));
     } catch (e) {
       console.error((e as Error).message);
       process.exit(1);

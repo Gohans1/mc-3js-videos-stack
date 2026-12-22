@@ -51,7 +51,7 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 
 ## Text & Voice
 
-- Subtitle preset `default` (có sẵn trong `film-stage/titles-catalog`: đặt `"preset": "default"` ở đầu `src/timeline/text.json`, gen bằng `bun run voice:cues --text` hoặc `bun run beats`; tự bỏ hết dấu câu chấm phẩy; tuyệt đối không lên mạng tra hay tự chế style subtitle).
+- Subtitle preset `default` (có sẵn trong `film-stage/titles-catalog`: đặt `"preset": "default"` ở đầu `src/timeline/text.json`, gen bằng `bun run film text fromVoice` hoặc `bun run beats`; tự bỏ hết dấu câu chấm phẩy; tuyệt đối không lên mạng tra hay tự chế style subtitle).
 - Không gắn thêm dải chữ nhãn trang trí trên đỉnh khung hình Shorts (trừ khi người dùng đòi), giữ đúng kiểu phụ đề chính.
 - Cố gắng căn chữ trùng với hành động, và nên áp dụng nhiều nhất có thể
 - Khoảng nghỉ không được quá dài, phải tìm mọi cách để đọc liền mạch và không có cảm giác hụt hẫng ngắt quãng cho người xem. Cắt khoảng nghỉ bằng `bun run voice:tighten`, tuyệt đối cấm tăng tốc (speed up) file voice ElevenLabs; nếu cần nhịp nhanh hơn thì đẩy tốc độ hình ảnh hoặc dùng progressive timelapse cho khớp lời.

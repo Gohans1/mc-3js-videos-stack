@@ -5,6 +5,7 @@ export interface CaptionCue {
   e: number;
   text: string;
   words: NarrationWord[];
+  speaker?: string;
 }
 
 export function cues(

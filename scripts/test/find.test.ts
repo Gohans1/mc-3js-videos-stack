@@ -316,7 +316,7 @@ test("find discovers the built-in default subtitle preset and --show prints exac
 
   const showOut = await run(["--show", "default", "--kind", "text-preset"], pool);
   expect(showOut).toContain('top-level: {"preset": "default", "items": [...]}');
-  expect(showOut).toContain("bun run voice:cues --text");
+  expect(showOut).toContain("bun run film text fromVoice");
   expect(showOut).not.toContain('"fx": "default"');
 });
 
