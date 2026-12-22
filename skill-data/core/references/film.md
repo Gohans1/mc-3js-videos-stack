@@ -112,7 +112,7 @@ Use Git for Windows 2.54 or newer; older versions can delete junction targets du
 
 ## Keep edit directions
 
-Film → Versions saves named and automatic versions; restoring first retains the current state as a backup. bun run history --film films/<name> list, save or restore keeps configured source/timeline files and pack/picks.json, while media and shared packages remain current.
+Film → Versions saves named and automatic versions; restoring first retains the current state as a backup. bun run history --film films/<name> list, save or restore keeps configured source/timeline files, tools/ scripts (the generator that writes a timeline, so restore it from there instead of copying it to .bak files) and pack/picks.json, while media and shared packages remain current.
 
 Local history lives in .studio/history.sqlite; stop Studio before copying .studio to another machine.
 

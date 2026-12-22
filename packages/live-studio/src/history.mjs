@@ -27,10 +27,10 @@ const ROOT_FILES = [
 const EXCLUDED = ["node_modules", ".studio", ".git", "renders"];
 const SOURCE = /\.(?:[cm]?[jt]sx?|json|css|html|glsl|wgsl|py)$/i;
 const hash = (data) => createHash("sha256").update(data).digest("hex");
+const TOOL = /^tools\/.*\.(?:py|ts|mjs)$/i;
 const eligible = (name) =>
   ROOT_FILES.includes(name) ||
-  (name.startsWith("src/") &&
-    SOURCE.test(name) &&
+  (((name.startsWith("src/") && SOURCE.test(name)) || TOOL.test(name)) &&
     !name.split("/").some((p) => EXCLUDED.includes(p)));
 
 export class HistoryError extends Error {
@@ -131,7 +131,8 @@ export const openFilmHistory = (
         }
       }
     };
-    if (existsSync(join(project, "src"))) walk(assertInsideDir(project, "src", "History source"));
+    for (const dir of ["src", "tools"])
+      if (existsSync(join(project, dir))) walk(assertInsideDir(project, dir, "History source"));
     for (const name of ROOT_FILES) if (existsSync(join(project, name))) add(name);
     watched = new Set([
       ...ROOT_FILES,
@@ -259,8 +260,9 @@ export const openFilmHistory = (
       }
       for (const [temp, file] of staged) renameSync(temp, file);
       const targets = new Set([...contents.keys()].map(actualName));
+      const toolless = !Object.keys(target).some((name) => TOOL.test(name));
       for (const name of before.files.keys())
-        if (!targets.has(actualName(name))) rmSync(safe(name));
+        if (!targets.has(actualName(name)) && !(toolless && TOOL.test(name))) rmSync(safe(name));
       resetProtectedFiles(project, protections);
       afterRestore();
     } catch (error) {
@@ -337,6 +339,8 @@ export const openFilmHistory = (
         if (
           name === "src" ||
           name.startsWith("src/") ||
+          name === "tools" ||
+          TOOL.test(name) ||
           watched.has(name) ||
           [...watched].some(
             (p) => p.toLowerCase() === name.toLowerCase() && actualName(p) === actualName(name),

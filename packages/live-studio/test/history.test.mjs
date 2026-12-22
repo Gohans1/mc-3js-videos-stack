@@ -69,6 +69,20 @@ test("named and automatic revisions survive reopening without touching project G
   assert.equal(readFileSync(join(project, "assets/movie.mp4"), "utf8"), "media");
 });
 
+test("restore brings back the timeline generator, and keeps it for a version saved without one", (t) => {
+  const { project, history } = setup(t);
+  const bare = history.capture("Before the tool", "named");
+  mkdirSync(join(project, "tools"));
+  const tool = join(project, "tools/timeline.py");
+  writeFileSync(tool, "SPEED = 1\n");
+  const withTool = history.capture("With the tool", "named");
+  writeFileSync(tool, "SPEED = 2\n");
+  history.restore(withTool.id, history.current().fingerprint);
+  assert.equal(readFileSync(tool, "utf8"), "SPEED = 1\n");
+  history.restore(bare.id, history.current().fingerprint);
+  assert.equal(readFileSync(tool, "utf8"), "SPEED = 1\n");
+});
+
 test("restore is film-scoped, restores deletions and preserves a recovery revision", (t) => {
   const { project, history } = setup(t);
   const original = history.capture("Cold", "named");

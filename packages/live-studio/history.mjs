@@ -11,7 +11,7 @@ const HELP = `Versions of one film's editing files, independent of the monorepo'
   list --before <sequence>                              older versions
 In a film folder --film is optional. Uses the running Studio when available, otherwise the local history.
 Studio: Film > Versions. Studio saves pending edits first; CLI save captures disk files only.
-Scope: src source/data, configured timelines/key files, package.json, sound.py, choices and pack/picks.json; 8 MB per file, 64 MB per snapshot.
+Scope: src source/data, tools/ scripts (.py .ts .mjs), configured timelines/key files, package.json, sound.py, choices and pack/picks.json; 8 MB per file, 64 MB per snapshot.
 Media, shared packages, vault, notes and renders are not versioned here. This does not reproduce past renders exactly.
 History is local in .studio/history.sqlite; stop Studio before copying .studio to back up or move a film. A failed/interrupted restore can
 be recovered from its Before restoring version; apply that version with the current fingerprint.
