@@ -6,8 +6,7 @@ replaces SFX); title, author and link are kept in sound/sfx/SOURCES.json.
   bun run sfx:get find "cat meow" [max seconds]   search Freesound: id | title | seconds | downloads, to pin one
   bun run sfx:get sweeteners             fetch the cut sweeteners every film shares (SWEETENERS)
 To pin one: add "name": {"id": <id from find>, "for": "what it is for"} to sound/sfx_list.json, then bun run sfx:get.
-Beds and music stay stereo, other sounds are folded to mono; a bed an older run folded to mono is redone once in
-stereo, no louder than it already played (offline from its cached mp3, else the mono file stays). A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
+Beds and music stay stereo, other sounds are folded to mono. A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
 film. The vault may have it already: bun run find <words>."""
 import html
 import json
@@ -353,33 +352,6 @@ def _wav_channels(path):
         return 0
 
 
-def _ffmpeg(name, args):
-    try:
-        proc = subprocess.run(
-            ["ffmpeg", "-nostdin", "-hide_banner", *args],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise CliError(f"{name}: ffmpeg timed out") from exc
-    if proc.returncode != 0:
-        detail = (proc.stderr or "").strip().splitlines()
-        raise CliError(f"{name}: ffmpeg failed ({detail[-1] if detail else f'exit {proc.returncode}'})")
-    return proc.stderr or ""
-
-
-def _mean_db(name, path, chain=""):
-    log = _ffmpeg(name, ["-nostats", "-i", str(path), "-af", f"{chain}volumedetect", "-f", "null", "-"])
-    found = re.search(r"mean_volume: (-?[\d.]+) dB", log)
-    if not found:
-        raise CliError(f"{name}: ffmpeg measured no level in {path}")
-    return float(found.group(1))
-
-
 def get(url):
     """Download bytes from Freesound with clear network/HTTP error reporting."""
     req = urllib.request.Request(url, headers=UA)
@@ -413,7 +385,7 @@ def find(query, lo=0.0, hi=60.0):
     return out
 
 
-def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=None, is_music=None, like=None):
+def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=None, is_music=None):
     """Verify CC0, cache raw mp3, transcode atomically to 48 kHz WAV, and return credit metadata."""
     base, allow_base_origin = _freesound_base()
     sound_url = f"{base}/s/{sid}/"
@@ -448,29 +420,33 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
 
     bed = (name in BEDS) if is_bed is None else is_bed
     music = (name in MUSIC) if is_music is None else is_music
-    _decode(name, sid, raw, out_dir / f"{name}.wav", keep, bed=bed, music=music, like=like)
-    return {"id": sid, "title": title, "by": user, "url": sound_url, "license": "CC0 1.0",
-            "processing": {"keep": keep, "bed": bed, "music": music}}
-
-
-def _decode(name, sid, raw, dest_wav, keep, *, bed, music, like=None):
-    """Cached mp3 to dest_wav; `like` is an older mono wav the result must not play louder than in the stereo mix."""
     # Trim after leading-silence removal and before fades so kept cuts fade out cleanly instead of clicking.
     trim = f"atrim=duration={keep:g},asetpts=PTS-STARTPTS," if keep is not None else ""
     fade = "afade=t=in:d=0.004,areverse,afade=t=in:d=0.03,areverse"
     leads = [""] if bed else ["silenceremove=start_periods=1:start_threshold=-45dB,", ""]
+    dest_wav = out_dir / f"{name}.wav"
     _ensure_file_slot(dest_wav, f"{name}.wav")
-    tmp_wav = dest_wav.with_name(f".{name}.{os.getpid()}.tmp.wav")
+    tmp_wav = out_dir / f".{name}.{os.getpid()}.tmp.wav"
     channels = "2" if music or bed else "1"
-
-    def transcode(chain):
-        _ffmpeg(name, ["-v", "error", "-y", "-i", str(raw), "-ac", channels, "-ar", "48000", "-af", chain, str(tmp_wav)])
-
     try:
         frames = 0
         for idx, lead in enumerate(leads):
-            chain = f"{lead}{trim}{fade}"
-            transcode(chain)
+            af = f"{lead}{trim}{fade}"
+            try:
+                proc = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-ac", channels, "-ar", "48000", "-af", af, str(tmp_wav)],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise CliError(f"{name}: ffmpeg timed out decoding sound {sid}") from exc
+            if proc.returncode != 0:
+                detail = (proc.stderr or "").strip().splitlines()
+                raise CliError(f"{name}: ffmpeg failed ({detail[-1] if detail else f'exit {proc.returncode}'})")
             frames = _wav_frames(tmp_wav)
             if frames > 0:
                 if idx == 1:
@@ -478,16 +454,14 @@ def _decode(name, sid, raw, dest_wav, keep, *, bed, music, like=None):
                 break
         if frames <= 0:
             raise CliError(f"{name}: decoded 0 audio frames for sound {sid}")
-        if like is not None:
-            gain = _mean_db(name, like, "aformat=channel_layouts=stereo,") - _mean_db(name, tmp_wav)
-            if gain < -0.1:
-                transcode(f"{chain},volume={gain:.2f}dB")
         try:
             _replace_with_retry(tmp_wav, dest_wav)
         except OSError as exc:
             raise CliError(f"{name}: cannot write {dest_wav}: {exc}") from exc
     finally:
         tmp_wav.unlink(missing_ok=True)
+    return {"id": sid, "title": title, "by": user, "url": sound_url, "license": "CC0 1.0",
+            "processing": {"keep": keep, "bed": bed, "music": music}}
 
 
 def main(argv=None):
@@ -604,6 +578,7 @@ def main(argv=None):
     _ensure_dir(out_dir, rel_out)
     _ensure_dir(raw_dir, f"{rel_out}/raw")
     sources_dirty = False
+    mono_beds = []
 
     for name, (sid, keep, why, role) in wanted.items():
         _validate_sound_name(name)
@@ -613,9 +588,9 @@ def main(argv=None):
         _ensure_file_slot(raw_path, f"{rel_out}/raw/{sid}.mp3")
         existing = known.get(name)
         processing = {"keep": keep, "bed": name in beds_set, "music": name in music_set}
-        same_sound = isinstance(existing, dict) and type(existing.get("id")) is int and existing.get("id") == sid
-        mono_bed = wav_path if same_sound and name in beds_set and _wav_channels(wav_path) == 1 else None
-        if same_sound and existing.get("processing") == processing and _wav_frames(wav_path) > 0:
+        if (isinstance(existing, dict) and type(existing.get("id")) is int and existing.get("id") == sid
+                and existing.get("processing") == processing
+                and _wav_frames(wav_path) > 0):
             if role and (existing.get("role") != role or existing.get("kind") != "sfx"):
                 existing["role"] = role
                 existing["kind"] = "sfx"
@@ -623,18 +598,10 @@ def main(argv=None):
             elif name in music_set and existing.get("kind") != "bgm":
                 existing["kind"] = "bgm"
                 sources_dirty = True
-            if mono_bed:
-                try:
-                    if raw_path.exists() and raw_path.stat().st_size > 0:
-                        _decode(name, sid, raw_path, wav_path, keep, bed=True, music=(name in music_set), like=mono_bed)
-                    else:
-                        fetch(name, sid, keep, out_dir=out_dir, raw_dir=raw_dir, raw_path=raw_path, is_bed=True, is_music=(name in music_set), like=mono_bed)
-                except CliError as exc:
-                    print(f"note: {name} stays mono, the old file is kept: {exc}", file=sys.stderr)
-                else:
-                    print(f"redone in stereo {name}, no louder than the mono file played")
+            if name in beds_set - music_set and _wav_channels(wav_path) == 1:
+                mono_beds.append(f"{rel_out}/{name}.wav")
             continue
-        meta = fetch(name, sid, keep, out_dir=out_dir, raw_dir=raw_dir, raw_path=raw_path, is_bed=(name in beds_set), is_music=(name in music_set), like=mono_bed)
+        meta = fetch(name, sid, keep, out_dir=out_dir, raw_dir=raw_dir, raw_path=raw_path, is_bed=(name in beds_set), is_music=(name in music_set))
         extra = {"role": role, "kind": "sfx"} if role else ({"kind": "bgm"} if name in music_set else {})
         known[name] = {**meta, "for": why, **extra}
         _atomic_write_text(sources_path, json.dumps(known, indent=1, ensure_ascii=False) + "\n")
@@ -644,6 +611,8 @@ def main(argv=None):
     if sources_dirty:
         _atomic_write_text(sources_path, json.dumps(known, indent=1, ensure_ascii=False) + "\n")
 
+    if mono_beds:
+        print(f"note: mono from an older run, and the film plays as it did; for stereo delete {', '.join(mono_beds)}, run bun run sfx:get again, then check the level")
     print(f"{len(wanted)} sounds in {rel_out}/: use them by name in src/timeline/audio.json")
     print("next: bun run studio" if is_sweet else "next: bun run check")
     return 0
