@@ -148,7 +148,13 @@ import {
 } from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
-import { buildsAssetPaths, filmCode, mentionsPath, namesAsset } from "./real-asset/usage";
+import {
+  assetLoads,
+  buildsAssetPaths,
+  filmCode,
+  mentionsPath,
+  unsourcedModels,
+} from "./real-asset/usage";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -289,7 +295,8 @@ pack export <pack> --from <film>
 pack install <pack> [--film <dir>] [--skip-fab]
                     Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
 unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
-                    workspace modules they import are read, and a file stem or folder name counts.
+                    workspace modules they import are read; a file stem or folder name counts, and so does a
+                    \${x} path whose file name starts with its own text (cast/runner_\${x}.glb).
 prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
                     builds asset paths at run time it deletes nothing without --force.
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
@@ -2042,10 +2049,23 @@ export function collectUsedCredits(
     ? ["the film's code builds some asset paths at run time; check those loads by hand"]
     : [];
   const code = `${own}\n${imported}`;
+  const loads = assetLoads(own, code);
+  if (used) {
+    const assets = join(film, "assets/public");
+    const missing = unsourcedModels(
+      assets,
+      assetEntries.map((r) => join(film, r.file)),
+      loads,
+    ).map((f) => relative(assets, f).replaceAll("\\", "/"));
+    if (missing.length)
+      warnings.push(
+        `no SOURCES.json row, so not listed (say where they come from): ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` and ${missing.length - 10} more` : ""}`,
+      );
+  }
   const rows = used
     ? all.filter((r) => {
         if (r.file.startsWith("assets/public/")) {
-          return namesAsset(code, join(film, r.file));
+          return loads(join(film, r.file));
         }
         if (r.file.startsWith("vault/sound/")) {
           return usedAudioNames.has(r.file.slice("vault/sound/".length));
@@ -2084,6 +2104,7 @@ export function findUnusedFilmAssets(film: string): {
     ? ["the film's code builds some asset paths at run time, so a listed file may be in use"]
     : [];
   const code = `${own}\n${imported}\n${choicesText}`;
+  const loads = assetLoads(own, code);
   const usedAudioNames = collectUsedAudioNames(film);
   const unused: UnusedFilmAsset[] = [];
   for (const [rootDir, kind] of [
@@ -2098,7 +2119,7 @@ export function findUnusedFilmAssets(film: string): {
         const relFile = relative(film, abs).replaceAll("\\", "/");
         if (kind === "assets") {
           if (!existsSync(abs)) continue;
-          if (namesAsset(code, abs)) continue;
+          if (loads(abs)) continue;
         } else {
           const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
           if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
@@ -2949,7 +2970,8 @@ try {
       }
     }
     const report = {
-      dryRun: dryRun || refused,
+      dryRun,
+      refused,
       unused: unused.map((u) => ({ file: u.file, title: u.title })),
       removed,
       warnings,
@@ -2957,7 +2979,10 @@ try {
     if (json) console.log(JSON.stringify(report, null, 2));
     else if (!unused.length) console.log("no unused ledger assets found");
     else if (dryRun || refused) {
-      console.log(`unused assets (${unused.length}; pass prune without --dry-run to delete):`);
+      const next = refused
+        ? "all kept"
+        : `delete them with prune${warnings.length ? " --force" : ""}`;
+      console.log(`unused assets (${unused.length}; ${next}):`);
       for (const u of unused) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""}`);
     } else {
       console.log(`pruned ${removed.length} unused assets:`);

@@ -74,6 +74,32 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     ]);
   });
 
+  it("keeps and credits what a built name starts to spell, not all a suffix could reach", () => {
+    const film = makeFilm(
+      {
+        "src/cast.ts":
+          "export const paths = (o: string, dir: string) => [`cast/runner_${o}.glb`, `${dir}/${o}`, `${dir}_diff_2k.jpg`];",
+      },
+      ["cast/runner_hoodie.glb", "cast/runner_tee.glb", "cast/nobody.glb", "textures/sand_diff_2k.jpg"],
+    );
+    expect(unusedIn(film)).toEqual(["cast/nobody.glb", "textures/sand_diff_2k.jpg"]);
+    expect(collectUsedCredits(film, { used: true }).rows.map((r) => r.file)).toEqual([
+      "assets/public/cast/runner_hoodie.glb",
+      "assets/public/cast/runner_tee.glb",
+    ]);
+  });
+
+  it("says which loaded models the credits cannot list for want of a source row", () => {
+    const film = makeFilm(
+      { "src/world.ts": `loadModel("models/tank.glb"); loadModel("models/t62a.glb");` },
+      ["models/t62a.glb"],
+    );
+    writeFileSync(join(film, "assets/public/models/tank.glb"), "stub");
+    const warnings = collectUsedCredits(film, { used: true }).warnings.join("\n");
+    expect(warnings).toContain("models/tank.glb");
+    expect(warnings).not.toContain("t62a");
+  });
+
   it("deletes nothing while paths are built at run time, until --force", () => {
     const film = makeFilm(
       { "src/kit.ts": "export const clip = (n: string) => `motion/mixamo/${n}.fbx`;" },
@@ -88,8 +114,9 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       });
     const file = join(film, "assets/public/models/nobody.glb");
 
-    const refused = prune();
+    const refused = prune("--json");
     expect(refused.status).toBe(1);
+    expect(JSON.parse(refused.stdout)).toMatchObject({ dryRun: false, refused: true, removed: [] });
     expect(existsSync(file)).toBe(true);
 
     const forced = prune("--force");
