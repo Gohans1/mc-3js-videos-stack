@@ -235,6 +235,8 @@ export function bakeBounceLight(
       const label = `bounce light ${counts.join("x")}`;
       const passes = (opts.bounces ?? 2) + 1;
       const started = performance.now();
+      const gl = renderer.getContext?.();
+      const texel = new Uint8Array(4);
       for (let pass = 0; pass < passes; pass++)
         for (let start = 0; start < total; start += PROBES_PER_SLICE) {
           const count = Math.min(PROBES_PER_SLICE, total - start);
@@ -246,6 +248,7 @@ export function bakeBounceLight(
             start,
             count,
           });
+          gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
           bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
         }
       bounceBake.onBaked?.(label, (performance.now() - started) / 1000);

@@ -105,15 +105,23 @@ test("a bake covers every probe slice by slice and reports each, so a long build
     options,
   ) {
     ranges.push([options?.pass, options?.start, options?.count]);
+    events.push("handed to the GPU");
     return this;
   });
   const slices: string[] = [];
+  const events: string[] = [];
+  const gpu = { readPixels: () => events.push("GPU done") };
+  const renderer = { getContext: () => gpu } as unknown as THREE.WebGLRenderer;
   const baked: string[] = [];
-  bounceBake.onSlice = (label) => slices.push(label);
+  bounceBake.onSlice = (label) => {
+    slices.push(label);
+    events.push("reported");
+  };
   bounceBake.onBaked = (label) => baked.push(label);
   const room = (): Parameters<typeof bakeBounceLight>[2] => ({ center: [0, 1.5, 0], size: [10, 3, 6], bounces: 1 });
   try {
-    bakeBounceLight({} as THREE.WebGLRenderer, new THREE.Scene(), room()).dispose();
+    bakeBounceLight(renderer, new THREE.Scene(), room()).dispose();
+    expect(events).toEqual(Array(4).fill(["handed to the GPU", "GPU done", "reported"]).flat());
     expect(ranges).toEqual([
       [0, 0, 128],
       [0, 128, 52],
