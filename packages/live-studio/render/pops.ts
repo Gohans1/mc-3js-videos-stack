@@ -1,7 +1,15 @@
 // @ts-nocheck
 import * as THREE from "three";
 
-import { findPops, findSlides, isDistalBone, pickSupportHit, report } from "../checks/pops.mjs";
+import {
+  findPops,
+  findSlides,
+  isDistalBone,
+  markNew,
+  pickSupportHit,
+  report,
+  touches,
+} from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
 import { inside, pairOf } from "./target";
@@ -305,16 +313,22 @@ export const popsCheck =
       cuts,
       windows,
     );
-    const rawSlides = findSlides(
-      all.filter((x) => x.kind === "sole"),
-      cuts,
-    );
+    const soles = all.filter((x) => x.kind === "sole");
+    const ignoreSpans = popsCfg?.ignoreSpans ?? [];
+    const rawSlides = findSlides(soles, cuts);
     const pops = rawPops.filter(
-      (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
+      (p) =>
+        !matchesIgnoredActor(p.owner, ignoreActors) &&
+        !matchesIgnoredBone(p.part, ignoreBones) &&
+        !touches(p.t - p.frames / fps, p.t, ignoreSpans),
     );
-    const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
+    const slides = (ignoreSpans.length ? findSlides(soles, cuts, ignoreSpans) : rawSlides).filter(
+      (s) => !matchesIgnoredActor(s.owner, ignoreActors),
+    );
     const droppedPops = rawPops.length - pops.length;
-    const droppedSlides = rawSlides.length - slides.length;
+    const droppedSlides = Math.max(0, rawSlides.length - slides.length);
+    const previous = cfg?.popsPrevious ?? null;
+    const compared = markNew(previous, pops, slides, fps);
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
       "/still/pops.json",
@@ -328,23 +342,43 @@ export const popsCheck =
           transitions: windows,
           pops,
           slides,
-          ...(ignoreBones.length || ignoreActors.length
-            ? { ignored: { bones: ignoreBones, actors: ignoreActors, droppedPops, droppedSlides } }
+          ...(ignoreBones.length || ignoreActors.length || ignoreSpans.length
+            ? {
+                ignored: {
+                  bones: ignoreBones,
+                  actors: ignoreActors,
+                  spans: ignoreSpans,
+                  droppedPops,
+                  droppedSlides,
+                },
+              }
             : {}),
         },
         null,
         1,
       ),
     );
-    const lines = report({ from, to, fps, tracks: all.length, owners, pops, slides }).map(
-      (line) =>
-        outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
+    const lines = report({
+      from,
+      to,
+      fps,
+      tracks: all.length,
+      owners,
+      pops,
+      slides,
+      previous: compared ? previous : null,
+    }).map((line) =>
+      outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
     );
     if (droppedPops || droppedSlides) {
       const parts = [];
       if (droppedPops) parts.push(`${droppedPops} pop${droppedPops === 1 ? "" : "s"}`);
       if (droppedSlides) parts.push(`${droppedSlides} slide${droppedSlides === 1 ? "" : "s"}`);
-      lines.splice(1, 0, `  ignored ${parts.join(", ")} via --ignore-bones/--ignore-actors`);
+      lines.splice(
+        1,
+        0,
+        `  ignored ${parts.join(", ")} via --ignore-bones/--ignore-actors/pops.ignoreSpans`,
+      );
     }
     return lines;
   };

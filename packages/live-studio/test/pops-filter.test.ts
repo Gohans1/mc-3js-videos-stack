@@ -65,3 +65,57 @@ test("pickSupportHit breaks coplanar ties deterministically by id regardless of 
   expect(pickSupportHit(fromOrder1)?.id).toBe("1111-first");
   expect(pickSupportHit(fromOrder2)?.id).toBe("1111-first");
 });
+
+test("popsCheck drops jumps inside pops.ignoreSpans and marks only the ones the last run did not have", async () => {
+  const fetchBefore = globalThis.fetch;
+  const windowBefore = globalThis.window;
+  const posted: string[] = [];
+  globalThis.window = {} as typeof globalThis.window;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    if (typeof init?.body === "string" && init.body) posted.push(init.body);
+    return new Response();
+  }) as typeof fetch;
+  try {
+    const { popsCheck } = await import("../render/pops.ts");
+    const scene = new THREE.Scene();
+    const hero = new THREE.Group();
+    hero.name = "hero";
+    const spine = new THREE.Bone();
+    const head = new THREE.Bone();
+    head.name = "mixamorigHead";
+    spine.add(head);
+    hero.add(spine);
+    scene.add(hero);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(0, 0, 4);
+    camera.lookAt(0, 0, 0);
+    const snaps = (times: number[]) => {
+      const draw = (t: number) => {
+        head.rotation.y = times.filter((at) => t >= at).length * Math.PI;
+      };
+      draw.tools = { scene, camera };
+      return draw;
+    };
+
+    await popsCheck(snaps([1, 3]), [], [], Infinity, {})("", 0, 4);
+    const first = JSON.parse(posted.at(-1)!);
+    expect(first.pops.map((p: { t: number }) => p.t)).toEqual([1, 3]);
+
+    const lines = await popsCheck(snaps([1, 2, 3]), [], [], Infinity, {
+      popsPrevious: first,
+      pops: { ignoreSpans: [[2.9, 3.5]] },
+    })("", 0, 4);
+    const second = JSON.parse(posted.at(-1)!);
+    expect(second.pops.map((p: { t: number; new?: boolean }) => [p.t, Boolean(p.new)])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    expect(lines.find((l) => l.startsWith("ERROR"))).toContain("2 pops, 0 slides, 1 new since last run");
+    expect(lines.filter((l) => l.includes("NEW"))).toHaveLength(1);
+    expect(lines.join("\n")).toContain("ignored 1 pop via");
+  } finally {
+    globalThis.fetch = fetchBefore;
+    if (windowBefore === undefined) delete (globalThis as { window?: unknown }).window;
+    else globalThis.window = windowBefore;
+  }
+});

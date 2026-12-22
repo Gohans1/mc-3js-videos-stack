@@ -5685,7 +5685,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
         placeholder: "lighting or lighting:10,20 or pops or pops:20,45",
-        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json.",
+        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json, marks findings the last run did not have as NEW, and skips package.json live-studio.pops.ignoreSpans.",
       },
       {
         key: "--false-color",

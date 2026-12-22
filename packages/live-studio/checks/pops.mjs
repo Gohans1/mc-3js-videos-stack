@@ -30,7 +30,7 @@ const farthest = (a, b) => {
   return most;
 };
 const crossesCut = (a, b, cuts) => cuts.some((c) => a < c && c <= b + 1e-9);
-const touches = (a, b, windows) => windows.some(([from, to]) => b > from && a < to);
+export const touches = (a, b, windows) => windows.some(([from, to]) => b > from && a < to);
 const FLANK_REACH = 3;
 
 const measureOf = (kind) => (kind === "turn" ? angle : kind === "landmarks" ? farthest : dist);
@@ -109,7 +109,7 @@ export function findPops(tracks, cuts, windows = []) {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export function findSlides(soles, cuts) {
+export function findSlides(soles, cuts, ignoreSpans = []) {
   const runs = [];
   for (const sole of soles) {
     const { t, seen, support } = sole;
@@ -117,7 +117,7 @@ export function findSlides(soles, cuts) {
     const reach = Math.max(1, Math.round(SLIDE.window / dt));
     const planted = t.map((_, i) => {
       const foot = support[i];
-      if (!seen[i] || !foot) return false;
+      if (!seen[i] || !foot || touches(t[i], t[i], ignoreSpans)) return false;
       let low = Infinity;
       for (let k = Math.max(0, i - reach); k <= Math.min(t.length - 1, i + reach); k++)
         if (support[k]?.id === foot.id) low = Math.min(low, support[k].height);
@@ -167,11 +167,35 @@ export function findSlides(soles, cuts) {
   return out;
 }
 
+export function markNew(previous, pops, slides, fps) {
+  if (!Array.isArray(previous?.pops) || !Array.isArray(previous.slides)) return false;
+  const covered = (t) => t >= previous.from && t <= previous.to;
+  for (const p of pops)
+    if (
+      covered(p.t) &&
+      !previous.pops.some(
+        (q) =>
+          q.owner === p.owner &&
+          q.part === p.part &&
+          q.kind === p.kind &&
+          Math.abs(q.t - p.t) <= 1.5 / fps,
+      )
+    )
+      p.new = true;
+  for (const s of slides)
+    if (
+      covered(s.from) &&
+      !previous.slides.some((q) => q.owner === s.owner && q.from <= s.to && s.from <= q.to)
+    )
+      s.new = true;
+  return true;
+}
+
 const fmt = (x) => x.toFixed(2);
 const amount = (p) =>
   `${p.kind === "turn" ? Math.round(p.step) : p.step.toFixed(2)}${POP[p.kind].unit}${p.frames > 1 ? ` over ${p.frames} frames` : ""}`;
 
-export function report({ from, to, fps, tracks, owners, pops, slides }) {
+export function report({ from, to, fps, tracks, owners, pops, slides, previous = null }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
   ];
@@ -185,16 +209,27 @@ export function report({ from, to, fps, tracks, owners, pops, slides }) {
     group.sort((a, b) => b.step / POP[b.kind].min - a.step / POP[a.kind].min);
     const parts = group.slice(0, 4).map((p) => `${p.part} ${amount(p)}`);
     if (group.length > 4) parts.push(`${group.length - 4} more`);
-    lines.push(`  POP ${fmt(group[0].t)} ${group[0].owner}: ${parts.join(", ")}`);
+    const flag = group.some((p) => p.new) ? "NEW " : "";
+    lines.push(`  ${flag}POP ${fmt(group[0].t)} ${group[0].owner}: ${parts.join(", ")}`);
   }
   for (const s of slides)
     lines.push(
-      `  SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`,
+      `  ${s.new ? "NEW " : ""}SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`,
     );
   if (!frames.size && !slides.length) lines.push("no pops, no planted sole sliding");
-  else
+  else {
+    let since = "";
+    if (previous) {
+      const added =
+        [...frames.values()].filter((group) => group.some((p) => p.new)).length +
+        slides.filter((s) => s.new).length;
+      since = `, ${added} new since last run`;
+      if (previous.from > from || previous.to < to)
+        since += ` (it covered ${fmt(previous.from)}-${fmt(previous.to)} s)`;
+    }
     lines.push(
-      `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
+      `ERROR pops: ${frames.size} pop${frames.size === 1 ? "" : "s"}, ${slides.length} slide${slides.length === 1 ? "" : "s"}${since} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
     );
+  }
   return lines;
 }

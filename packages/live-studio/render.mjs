@@ -196,6 +196,8 @@ Nothing is written outside the film. Options come after the target:
                              (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
+                             Findings the previous report lacks print as NEW. Intended jumps (a rewind, a time skip): film
+                             package.json "live-studio": { "pops": { "ignoreSpans": [[from, to]] } }, in heard seconds.
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
                              writes renders/lighting.json and hotspot stills renders/lighting_<t>s.jpg (render/lighting.ts).
@@ -587,7 +589,20 @@ if (popsOutPath !== null) {
 const popsOutRel = popsOutPath
   ? relative(PROJECT, popsOutPath).replaceAll("\\", "/")
   : "renders/pops.json";
-const hasPopsOverrides = Boolean(popsOutPath || ignoreBones.length || ignoreActors.length);
+const ignoreSpans =
+  readJson(join(PROJECT, "package.json"), {})["live-studio"]?.pops?.ignoreSpans ?? [];
+if (
+  !Array.isArray(ignoreSpans) ||
+  !ignoreSpans.every((s) => Array.isArray(s) && s.length === 2 && s[0] < s[1])
+) {
+  console.error(
+    'package.json "live-studio".pops.ignoreSpans must be [[from, to], ...] in heard seconds, from before to',
+  );
+  process.exit(2);
+}
+const hasPopsOverrides = Boolean(
+  popsOutPath || ignoreBones.length || ignoreActors.length || ignoreSpans.length,
+);
 const CHUNK =
   opt.chunkSeconds === undefined
     ? 30
@@ -1453,7 +1468,13 @@ const cfg = {
   checks: CHECKS.map(({ name, args }) => [name, args]),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
   acceptPops: Boolean(opt.acceptPops),
-  ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
+  ...(hasPopsOverrides
+    ? { pops: { out: popsOutRel, ignoreBones, ignoreActors, ignoreSpans } }
+    : {}),
+  popsPrevious:
+    CHECKS.some((c) => c.name === "pops") || (final && (opt.checkPops || opt.acceptPops))
+      ? readJson(join(PROJECT, popsOutRel), null)
+      : null,
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},
   lab: Object.fromEntries(
