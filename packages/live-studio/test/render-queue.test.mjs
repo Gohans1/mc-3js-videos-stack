@@ -86,14 +86,14 @@ const renderAfterQueueing = async (t, whileQueued) => {
       });
   });
   await Promise.race([queued, ended]);
-  whileQueued(dir);
+  whileQueued({ dir, lockPath, pid: render.pid });
   unlinkSync(lockPath);
   await ended;
   return output;
 };
 
 test("a render that queued says which film files changed after its code was built", { timeout: 120_000 }, async (t) => {
-  const output = await renderAfterQueueing(t, (dir) => writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 })));
+  const output = await renderAfterQueueing(t, ({ dir }) => writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 })));
 
   assert.match(output, /drawing the code as of \d\d:\d\d/);
   assert.match(output, /changed since[^\n]*src\/edit\.json/);
@@ -101,10 +101,25 @@ test("a render that queued says which film files changed after its code was buil
 });
 
 test("a queued render still draws when the film's files cannot be listed at its turn", { timeout: 120_000 }, async (t) => {
-  const output = await renderAfterQueueing(t, (dir) => {
+  const output = await renderAfterQueueing(t, ({ dir }) => {
     rmSync(join(dir, "src"), { recursive: true, force: true });
     writeFileSync(join(dir, "src"), "");
   });
 
   assert.match(output, /Chrome exited/);
+});
+
+test("a cancelled render says in its own output that it was cancelled on purpose", { timeout: 120_000 }, async (t) => {
+  let cancel;
+  const output = await renderAfterQueueing(t, ({ dir, lockPath, pid }) => {
+    cancel = spawnSync("bun", [RENDER_CLI, "cancel", String(pid), "--force"], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: { ...process.env, LIVE_GPU_LOCK: lockPath },
+    });
+  });
+
+  assert.equal(cancel.status, 0, cancel.stderr);
+  assert.match(output, /ERROR this render was cancelled at \d\d:\d\d [^\n]*render cancel/);
 });

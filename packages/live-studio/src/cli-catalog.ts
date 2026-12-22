@@ -5737,7 +5737,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
         tier: "advanced",
         placeholder: "8",
-        hint: "Limit the headless render, checks, and retries. Completed files are kept. Build and post-processing are separate.",
+        hint: "Limit the time on the GPU for rendering, checks, and retries; the wait in the GPU queue does not count. Completed files are kept. Build and post-processing are separate.",
       },
       {
         key: "--accept-pops",
