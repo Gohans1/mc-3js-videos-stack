@@ -2572,10 +2572,13 @@ try {
             .filter(Boolean)
             .join(" | "),
         );
+      const unity = rows.filter((r) => r.id.startsWith("unity:")).length;
       console.log(
         source === "mixamo"
           ? "next: bun run real-asset get <id> (add --in-place for a clip that stays on the spot)"
-          : "next: bun run real-asset info <id>, then bun run real-asset get <id>",
+          : unity === rows.length
+            ? "next: bun run real-asset get <id>"
+            : `next: bun run real-asset info <id>, then bun run real-asset get <id>${unity ? " (a unity: id has no info: get it straight)" : ""}`,
       );
       if (seen) console.log(lookNote(seen));
     }
@@ -2781,7 +2784,10 @@ try {
     const ids = rest.length > 1 ? rest : [target];
     const reports: (GetReport & { skipped?: boolean })[] = [];
     const failed: { id: string; error: unknown }[] = [];
+    let blocked: BrowserBlocked | undefined;
+    let tried = 0;
     for (const assetId of ids) {
+      tried++;
       try {
         const result = await getAsset(assetId, {
           film,
@@ -2803,8 +2809,12 @@ try {
           for (const note of result.notes) console.log(note);
         }
       } catch (error) {
-        if (ids.length === 1 || error instanceof BrowserBlocked) throw error;
+        if (ids.length === 1) throw error;
         failed.push({ id: assetId!, error });
+        if (error instanceof BrowserBlocked) {
+          blocked = error;
+          break;
+        }
       }
     }
     if (json) console.log(JSON.stringify(ids.length === 1 ? reports[0] : reports, null, 2));
@@ -2821,10 +2831,16 @@ try {
           console.log(`  the same for ${rest.map((r) => `"${r.loadPath}" (${r.id})`).join(", ")}`);
       }
     }
-    if (failed.length)
-      fail(
-        `${failed.length} of ${ids.length} failed:\n${failed.map((f) => `${f.id}: ${f.error instanceof Error ? f.error.message : f.error}`).join("\n")}`,
-      );
+    if (failed.length) {
+      const untried = ids.slice(tried);
+      const why = [
+        `${failed.length} of ${ids.length} failed:`,
+        ...failed.map((f) => `${f.id}: ${f.error instanceof Error ? f.error.message : f.error}`),
+        ...(untried.length ? [`not tried: ${untried.join(" ")}`] : []),
+      ].join("\n");
+      if (blocked) throw new BrowserBlocked(why, blocked.keepOpen);
+      fail(why);
+    }
   } else if (command === "pack") {
     const sub = rest[0];
     if (sub === "list") {

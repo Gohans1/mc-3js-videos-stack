@@ -94,6 +94,45 @@ test("get takes several ids, gives the next step once per source and goes on pas
   expect(got.stdout.toString().match(/^next/gm)).toHaveLength(1);
 });
 
+test("get cut short by a browser it cannot open keeps what it did and names what it did not try", () => {
+  const ext = tempDir("ra-unity-");
+  mkdirSync(join(ext, "real/unity-vfx"), { recursive: true });
+  const { size } = stock.find((f) => f.to === "unity-vfx/Explosion02HD-flipbooks.zip")!;
+  writeFileSync(join(ext, "real/unity-vfx/Explosion02HD-flipbooks.zip"), shelvedZip(size!));
+  const film = tempDir("ra-unity-film-");
+  mkdirSync(join(film, "src"));
+  writeFileSync(join(film, "src/scene.ts"), "");
+  const quits = process.platform === "win32" ? "C:/Windows/System32/where.exe" : "/bin/false";
+
+  const got = Bun.spawnSync(
+    [
+      "bun",
+      CLI,
+      "get",
+      "unity:nope",
+      "unity:Explosion02HD",
+      "mixamo:11111111-1111-4111-8111-111111111111",
+      "unity:explosion02hd",
+      "--film",
+      film,
+    ],
+    {
+      env: {
+        ...process.env,
+        MC_VAULT_EXTERNAL: ext,
+        REAL_BROWSER_CHROME: quits,
+        REAL_BROWSER_PROFILE: join(ext, "profile"),
+        REAL_BROWSER_PORT: "59993",
+      },
+    },
+  );
+
+  expect(got.exitCode).toBe(1);
+  expect(got.stdout.toString()).toMatch(/^next.*Explosion02HD_5x5\.webp/m);
+  expect(got.stderr.toString()).toContain("unity:nope");
+  expect(got.stderr.toString()).toContain("not tried: unity:explosion02hd");
+}, 60_000);
+
 test("a sheet Unity ships without alpha gets it from its brightness, so black draws nothing", async () => {
   const side = 8;
   const rgb = new Uint8Array(18 + side * side * 3);
@@ -127,6 +166,11 @@ test("search finds a Unity flipbook by what it shows, shelf lists the downloaded
   expect(rows("search", "explosion", "--source", "unity")).toContain("unity:Explosion02HD");
   expect(rows("search", "smoke", "--source", "unity")).not.toContain("unity:FireBall01");
   expect(rows("shelf", "--source", "unity")).toEqual(["unity:FireBall01"]);
+
+  const listed = Bun.spawnSync(["bun", CLI, "search", "explosion", "--source", "unity"], {
+    env: { ...process.env, MC_VAULT_EXTERNAL: ext },
+  }).stdout.toString();
+  expect(listed).not.toContain("real-asset info");
 });
 
 test("the two flame sheets Unity misnames get the grid their pixels hold", async () => {
