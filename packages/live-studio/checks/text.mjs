@@ -7,6 +7,7 @@ export const NEED_LARGE = 3;
 export const LARGE_PX = 67.5;
 const CHANGED = 16;
 const INK = 64;
+const MOVING = 0.005;
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const lum = (r, g, b) => 0.2126 * lin(r / 255) + 0.7152 * lin(g / 255) + 0.0722 * lin(b / 255);
@@ -16,7 +17,14 @@ const hex = (s) => {
   return [n >> 16, (n >> 8) & 255, n & 255];
 };
 
-export function measure(A, B, w, h, ink, glyphPx, strokePx = 0) {
+export const differs = (A, B, j) =>
+  Math.max(Math.abs(A[j] - B[j]), Math.abs(A[j + 1] - B[j + 1]), Math.abs(A[j + 2] - B[j + 2])) >
+  CHANGED;
+
+export function measure(A, B, w, h, ink, glyphPx, strokePx = 0, before = B) {
+  let moving = 0;
+  for (let j = 0; j < w * h * 4; j += 4) if (differs(before, B, j)) moving++;
+  if (moving > MOVING * w * h) return { box: null, contrast: null, moving: moving / (w * h) };
   const changed = new Uint8Array(w * h);
   let x0 = w,
     y0 = h,
@@ -26,13 +34,7 @@ export function measure(A, B, w, h, ink, glyphPx, strokePx = 0) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x,
         j = i * 4;
-      if (
-        Math.max(
-          Math.abs(A[j] - B[j]),
-          Math.abs(A[j + 1] - B[j + 1]),
-          Math.abs(A[j + 2] - B[j + 2]),
-        ) > CHANGED
-      ) {
+      if (differs(A, B, j) && !differs(before, B, j)) {
         changed[i] = 1;
         x0 = Math.min(x0, x);
         x1 = Math.max(x1, x);
@@ -99,6 +101,13 @@ export function verdict({ i, text, at, px, safeArea }, m, ratio = "16:9") {
       faults: ["NONE"],
       lines: [
         `  NONE ${name}: drew nothing there (a hidden track, or the film draws its text its own way): bun run render stills --at ${at.toFixed(2)}`,
+      ],
+    };
+  if (m.moving)
+    return {
+      faults: ["UNSTABLE"],
+      lines: [
+        `  UNSTABLE ${name}: ${pc(m.moving)} of the picture still changes between draws of this second, so the line was not judged: bun run render stills --check order:${Math.max(0, at - 0.5).toFixed(2)},${(at + 0.5).toFixed(2)}`,
       ],
     };
   const faults = [],
