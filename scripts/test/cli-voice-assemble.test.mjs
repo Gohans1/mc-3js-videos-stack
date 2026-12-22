@@ -261,3 +261,51 @@ test("assembling on a film whose picture follows beat cues points at beats voice
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("a take under a new id gets its own brick at the old loudness, and the cuts it replaces are named", () => {
+  const dir = makeFilm("renamed", { takes: [{ id: "01" }, { id: "02" }] });
+  try {
+    const record = (id, word) => {
+      const take = join(dir, `voice/takes/${id}.wav`);
+      makeAudio(take, 440, 1);
+      writeWords(take, [{ w: word, s: 0.1, e: 0.7 }]);
+    };
+    record("01", "one");
+    record("02", "two");
+    assert.equal(runCli([], dir).status, 0);
+    const audioPath = join(dir, "src/timeline/audio.json");
+    const audio = JSON.parse(readFileSync(audioPath, "utf8"));
+    const [first, second] = audio.sfx.map((c) => ({ ...c, gain: 7.5 }));
+    audio.sfx = [{ ...first, length: 0.4 }, { ...second, length: 0.3 }];
+    writeFileSync(audioPath, JSON.stringify(audio));
+    const clips = () => JSON.parse(readFileSync(audioPath, "utf8")).sfx;
+    const use = (...ids) => {
+      const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
+      writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ ...edit, takes: ids.map((id) => ({ id })) }));
+    };
+
+    record("03", "three");
+    use("01", "03");
+    const one = runCli([], dir);
+    assert.equal(one.status, 0, one.stderr);
+    const map = JSON.parse(readFileSync(join(dir, "renders/live/voice_map.json"), "utf8"));
+    const said = map.lines[1].words[0];
+    assert.equal(clips().length, 2);
+    assert.equal(clips()[0].length, 0.4);
+    assert.ok(clips()[1].at <= said.s && clips()[1].at + clips()[1].length >= said.e, JSON.stringify(clips()));
+    assert.equal(clips()[1].gain, 7.5);
+    assert.match(one.stdout, new RegExp(`at ${second.at} s`));
+    assert.doesNotMatch(one.stdout, /--clips/);
+
+    record("04", "four");
+    record("05", "five");
+    use("04", "05");
+    const all = runCli([], dir);
+    assert.equal(all.status, 0, all.stderr);
+    assert.equal(clips().length, 2);
+    assert.ok(clips().every((c) => c.gain === 7.5 && c.track === first.track));
+    assert.doesNotMatch(all.stdout, /--clips/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);

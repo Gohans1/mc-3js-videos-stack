@@ -174,13 +174,18 @@ const isPristineNarrationClips = (
   );
 };
 
+const takeOfClip = (clip: AudioClip, layout: readonly VoicePlacement[]) => {
+  const start = clip.start ?? 0;
+  return layout.find((p) => start >= p.start - 1e-6 && start < p.naturalEnd - 1e-6);
+};
+
 const retargetBrick = (
   clip: AudioClip,
   previous: readonly VoicePlacement[],
   placed: readonly VoicePlacement[],
 ) => {
   const start = clip.start ?? 0;
-  const old = previous.find((p) => start >= p.start - 1e-6 && start < p.naturalEnd - 1e-6);
+  const old = takeOfClip(clip, previous);
   if (!old) return clip;
   const next = placed.find((p) => p.id === old.id);
   if (!next) return null;
@@ -583,6 +588,8 @@ export const runAssemble = async (
   const unshaped = onScreen.filter((k) => !k.fresh).map((k) => k.id);
 
   let bricksWritten = 0;
+  let recut = false;
+  const dropped: AudioClip[] = [];
   let narrationName = audio?.narration;
   if (audio) {
     if (!narrationName && forceClips && placed.length) {
@@ -605,8 +612,14 @@ export const runAssemble = async (
           }
         }
       }
-      const shouldUpdate = (placed.length > 0 || existing.length > 0) && refreshClips;
-      if (shouldUpdate) {
+      const rebuild = (placed.length > 0 || existing.length > 0) && refreshClips;
+      const retarget = !rebuild && layout === previous;
+      const unclipped = rebuild
+        ? placed
+        : retarget && existing.length
+          ? placed.filter((p) => !layout.some((old) => old.id === p.id))
+          : [];
+      const bricks = () => {
         const baseGain = existing[0]?.gain ?? audio.voiceGain ?? 0;
         let trackId = existing[0]?.track;
         if (Array.isArray(audio.tracks)) {
@@ -620,8 +633,8 @@ export const runAssemble = async (
             }
           }
         }
-        const bricks: AudioClip[] = placed.map((p, idx) => {
-          const nextStart = idx + 1 < placed.length ? placed[idx + 1].start : end;
+        return unclipped.map((p): AudioClip => {
+          const nextStart = placed[placed.indexOf(p) + 1]?.start ?? end;
           const clipEnd = Math.max(p.spokenEnd, Math.min(p.naturalEnd, nextStart));
           const length = r3(Math.max(0.05, clipEnd - p.start));
           return {
@@ -634,33 +647,56 @@ export const runAssemble = async (
             ...(trackId ? { track: trackId } : {}),
           };
         });
-        audio.sfx = [...bricks, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)];
-        if (placed.length > 0 && audio.voice === false) audio.voice = true;
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
-        bricksWritten = bricks.length;
-      } else if (layout === previous) {
-        audio.sfx = (audio.sfx ?? []).flatMap((c) => {
-          if (c.name !== narrationName) return [c];
-          const remapped = retargetBrick(c, layout, placed);
-          return remapped ? [remapped] : [];
+      };
+      recut =
+        !refreshClips &&
+        existing.some((c) => {
+          if (!retarget) return true;
+          const old = takeOfClip(c, layout);
+          const next = old && placed.find((p) => p.id === old.id);
+          return next && Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6;
         });
+      if (rebuild || retarget) {
+        const added = unclipped.length ? bricks() : [];
+        audio.sfx = rebuild
+          ? [...added, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)]
+          : [
+              ...(audio.sfx ?? []).flatMap((c) => {
+                if (c.name !== narrationName) return [c];
+                const remapped = retargetBrick(c, layout, placed);
+                if (!remapped) dropped.push(c);
+                return remapped ? [remapped] : [];
+              }),
+              ...added,
+            ];
         if (placed.length > 0 && audio.voice === false) audio.voice = true;
         await writeAtomicText(audioPath, compactJson(audio) + "\n");
+        bricksWritten = added.length;
       } else if (repairedTracks) {
         await writeAtomicText(audioPath, compactJson(audio) + "\n");
       }
     }
   }
 
-  const oldCuts =
-    changed && !refreshClips && Boolean(audio?.sfx?.some((c) => c.name === narrationName));
-  return { outWav, lines, bricksWritten, unshaped, narrationName, choicesOff, follows, unkept, oldCuts };
+  return {
+    outWav,
+    lines,
+    bricksWritten,
+    unshaped,
+    narrationName,
+    choicesOff,
+    follows,
+    unkept,
+    oldCuts: changed && recut,
+    dropped,
+  };
 };
 
 const HELP = `Lays the narration takes (voice/takes/<id>.mp3|wav with <file>.words.json) onto the film: writes full_voice.wav, the
 lines in src/edit.json voice.lines, renders/live/voice_map.json and one draggable Phrase Brick per take in
 src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
+  A take under a new id gets a brick of its own at the old gain; hand-moved bricks of the other takes stay.
   --clips       rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
   --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
   --pad <sec>   trailing silence padded after the last take (default 0.5)
@@ -713,6 +749,12 @@ if (isMain) {
   if (res.unshaped.length)
     console.log(
       `takes said on screen without mouth shapes (${res.unshaped.join(", ")}): bun run voice:lips`,
+    );
+  if (res.dropped.length)
+    console.log(
+      `narration clips of takes no longer in edit.json were removed${res.bricksWritten ? " (new ones laid at the old gain)" : ""}, their cuts not carried over: ${res.dropped
+        .map((c) => `at ${c.at} s (${c.length ?? "to the end"} s long, gain ${c.gain ?? 0})`)
+        .join("; ")}`,
     );
   if (res.unkept)
     console.log(

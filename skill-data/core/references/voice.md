@@ -144,7 +144,7 @@ bun run voice:cues --text                    # editable "default" subtitle prese
 
 Never generate voice (any provider, free ones included) until the creator explicitly allows it for this film; until then only write takes and run previews. Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
 
-A Phrase Brick moved by hand in the studio is kept by `voice:assemble`; `--clips` rewrites it, `--gap <sec>` (or `edit.voice.gap`) tightens pauses between multiple takes, and `voice:assemble` auto-enables `audio.voice: true`.
+A Phrase Brick moved by hand in the studio is kept by `voice:assemble`, and a take under a new id gets a brick of its own at the old gain (cuts of takes gone from `edit.json` are printed); `--clips` rewrites it, `--gap <sec>` (or `edit.voice.gap`) tightens pauses between multiple takes, and `voice:assemble` auto-enables `audio.voice: true`.
 
 To split an already aligned narration, run `voice:assemble --clips` once. Use `bun run collab read sound` and `bun run collab write sound <file>` to lay several Phrase Bricks over the same `full_voice.wav`: `start` is the source second, `at` the audio-lane second, `length` the played duration, and `rate` the playback rate. `voice:cues --json` reports the words after the clip trims, rates and timeline changes, so the bricks need no new audio files or ASR pass.
 
