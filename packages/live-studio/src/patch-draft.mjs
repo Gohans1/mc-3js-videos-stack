@@ -27,7 +27,9 @@ const readVideoStream = (file) => {
   );
   const [s] = streams;
   if (s.has_b_frames) {
-    throw new Error(`${file} has B-frames: its packets cannot be cut by frame number`);
+    throw new Error(
+      `${file} has B-frames: its packets cannot be cut by frame number, so bun run render clip draws the draft again`,
+    );
   }
   return {
     frames: packets.length,
@@ -36,6 +38,33 @@ const readVideoStream = (file) => {
     timescale: s.time_base.split("/")[1],
   };
 };
+
+export const countFrames = (file) =>
+  Number(
+    run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-count_packets",
+      "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file,
+    ]),
+  );
+
+export const chunkPieces = (items, per) => {
+  let at = 0;
+  return items.map(({ frames: [first, end], stamp, ...held }, i) => {
+    const own = first === i * per && (i === items.length - 1 || end - first === per);
+    const piece = { ...held, from: at, to: at + end - first, stamp: own && at === first ? stamp : null };
+    if (!own) piece.misplaced = true;
+    at = piece.to;
+    return piece;
+  });
+};
+
+export const splicedCuts = (before, drawn, from, to) =>
+  before && drawn
+    ? [
+        ...before.filter((c) => c < from || c >= to),
+        ...drawn.filter((c) => c >= from && c < to),
+      ].toSorted((a, b) => a - b)
+    : null;
 
 export const widenToDraft = (draft, { first, last }, filmFrames) => {
   const name = `renders/${basename(draft)}`;

@@ -89,9 +89,23 @@ import { audioInfo } from "./src/sound.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
-import { addPiece, draftRecord, patchDraft, widenToDraft } from "./src/patch-draft.mjs";
+import {
+  addPiece,
+  chunkPieces,
+  countFrames,
+  draftRecord,
+  patchDraft,
+  splicedCuts,
+  widenToDraft,
+} from "./src/patch-draft.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
-import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from "./src/video.mjs";
+import {
+  joinedCuts,
+  readRenderEvidence,
+  renderIdentity,
+  reviewFile,
+  writeRenderEvidence,
+} from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
@@ -142,7 +156,7 @@ Nothing is written outside the film. Options come after the target:
                              changed. The chunks stay as they are: the draft records what each stretch of it shows and
                              names the chunks it holds an older picture of. A later --chunks run that does not redraw the
                              patched chunk takes the patch out again. Not with --list, --hide, --isolate, --inspect,
-                             --lab or --entry.
+                             --lab or --entry. span_*.mp4 files are left alone.
                              With final, to renders/final_spans/span_40-44.mp4 in a Chrome of its own: for a film whose sets
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
@@ -730,7 +744,7 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        if (e.isDirectory() && (name === "final_spans" || name.startsWith(".patch-"))) {
+        if (name.startsWith(".patch-") || (e.isDirectory() && name === "final_spans")) {
           removeInsideRenders(p);
           continue;
         }
@@ -1271,7 +1285,9 @@ if (opt.patch) {
     process.exit(1);
   }
 }
-const SPAN_FILE = spanFrames && `${final ? "final_spans/" : ""}${spanFrames.file}`;
+const SPAN_FILE =
+  spanFrames &&
+  (opt.patch ? `.patch-${process.pid}.mp4` : `${final ? "final_spans/" : ""}${spanFrames.file}`);
 for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name))) {
   if (name === "probe") {
     const [, t] = args;
@@ -1792,17 +1808,35 @@ const observeAsset = (path, file) => {
 const currentChunk = (i, current, evidence) => {
   if (stamps[i] !== stamp) return false;
   const saved = evidence === undefined ? readRenderEvidence(chunkFile(i)) : evidence;
+  if (saved?.frames && saved.frames[0] !== i * CHUNK * FPS) return false;
   return Boolean(saved?.assetInputs && !changedRenderAsset(PROJECT, saved.assetInputs, current));
 };
 const isOldPiece = (current) => (piece) =>
   piece.stamp !== filmStamp ||
   !piece.assetInputs ||
   Boolean(changedRenderAsset(PROJECT, piece.assetInputs, current));
-const warnOld = (old, verb) => {
-  const one = old.length === 1;
-  log(
-    `⚠ ${one ? `chunk ${old[0]} was` : `chunks ${old.join(", ")} were`} drawn before the film's last change and ${verb} as ${one ? "it was" : "they were"}: bun run render ${what} --chunks ${old.join(",")} redraws ${one ? "it" : "them"} (bun run render ${what} redraws every chunk not current)`,
-  );
+const sized = opt.chunkSeconds === undefined ? "" : ` --chunk-seconds ${CHUNK}`;
+const redraw = (chunks) =>
+  `bun run render ${what}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
+const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
+const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
+const piecesBeforeRecords = (draftRecorded) => {
+  if (!draftRecorded?.chunkStamps || draftRecorded.patches) return [];
+  const items = [];
+  for (const [i, joinedStamp] of Object.entries(draftRecorded.chunkStamps)) {
+    const file = chunkFile(Number(i));
+    const item = readRenderEvidence(file);
+    if (item?.chunkStamp !== joinedStamp || statSync(file).mtimeMs > draftRecorded.mtimeMs) break;
+    const from = Number(i) * CHUNK * FPS;
+    const drawnNow = stampOf({ ...cfg.clip, span: null, samples: item.samples });
+    items.push({
+      frames: [from, from + countFrames(file)],
+      stamp: joinedStamp === drawnNow ? filmStamp : null,
+      assetInputs: item.assetInputs,
+      samples: item.samples,
+    });
+  }
+  return chunkPieces(items, CHUNK * FPS);
 };
 const unchangedChunks = () => {
   const current = new Map();
@@ -1888,6 +1922,7 @@ const commitChunkDone = async (i) => {
     liveStudioConfig: pkg["live-studio"] ?? {},
     chunkStamp: stamp,
     filmStamp,
+    frames: [i * CHUNK * FPS, i * CHUNK * FPS + countFrames(chunkFile(i))],
   });
   stamps[i] = stamp;
   atomicWriteSync(stampsFile, JSON.stringify(stamps));
@@ -2794,6 +2829,7 @@ if (spanWritten && !failed && opt.patch) {
   const draft = join(RENDERS, JOINED);
   const stretch = join(RENDERS, SPAN_FILE);
   const [a, b] = cfg.clip.span;
+  const heard = `${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s`;
   withFileLockSync(
     draft,
     () => {
@@ -2803,12 +2839,12 @@ if (spanWritten && !failed && opt.patch) {
         patchDraft(draft, stretch, a);
       } catch (error) {
         console.error(
-          `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged and renders/${SPAN_FILE} holds the stretch: bun run render clip redraws the draft`,
+          `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
         );
         failed = true;
         return;
       }
-      const pieces = addPiece(before?.pieces, {
+      const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
         from: a,
         to: b + 1,
         stamp: filmStamp,
@@ -2824,22 +2860,25 @@ if (spanWritten && !failed && opt.patch) {
       writeRenderEvidence(draft, {
         ...before,
         ...drawn,
-        cuts: drawn.cuts ?? before?.cuts,
+        cuts: record.oldChunks
+          ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
+          : (drawn.cuts ?? before?.cuts),
         seenSound: record.oldChunks ? null : seenJson,
         pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
         assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
         ...record,
       });
-      rmSync(stretch, { force: true });
-      rmSync(reviewFile(stretch), { force: true });
       log(
-        `patched renders/${JOINED}: heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s redrawn (widened to its keyframes), the rest kept
+        `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
 next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
       );
-      if (record.oldChunks) warnOld(record.oldChunks, "kept");
+      if (record.oldChunks)
+        log(
+          `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+        );
       writeCaptions(JOINED);
     },
-    { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 },
+    DRAFT_LOCK,
   );
 } else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
@@ -2864,7 +2903,7 @@ if (!failed && chunks) {
     );
     const joinedPath = join(RENDERS, JOINED);
     const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
-    const before = readRenderEvidence(joinedPath)?.pieces ?? [];
+    const held = all.map(readRenderEvidence);
     let joinedOk = false;
     let joinErr = "";
     try {
@@ -2890,53 +2929,78 @@ if (!failed && chunks) {
         ],
         { stdio: "inherit", windowsHide: true },
       );
-      if (j.status === 0) {
-        renameWithRetrySync(joinedTmp, joinedPath);
-        joinedOk = true;
-      } else {
+      if (j.status === 0) joinedOk = true;
+      else {
         joinErr = j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : "";
         failed = true;
       }
     } catch (err) {
       joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
       failed = true;
-    } finally {
-      if (!joinedOk) {
-        try {
-          rmSync(joinedTmp, { force: true });
-        } catch {}
-      }
     }
-    const evidence = joinedOk ? all.map(readRenderEvidence) : [];
-    const current = new Map();
-    const isOld = isOldPiece(current);
-    const per = CHUNK * FPS;
-    const record = draftRecord(
-      all.map((_, i) => [i * per, (i + 1) * per - 1]),
-      evidence.map((item, i) => ({
-        from: i * per,
-        to: (i + 1) * per,
-        stamp: item?.filmStamp ?? (currentChunk(i, current, item) ? filmStamp : null),
-        assetInputs: item?.assetInputs,
-        samples: item?.samples,
-      })),
-      isOld,
-    );
-    const old = record.oldChunks ?? [];
-    if (old.length) warnOld(old, "joined");
-    const dropped = before.filter(
-      (p) => p.patched && !isOld(p) && old.some((i) => p.from < (i + 1) * per && p.to > i * per),
-    );
-    if (joinedOk && dropped.length)
-      log(
-        `⚠ this join also drops what render clip --patch put in at heard ${dropped.map((p) => `${(p.from / FPS).toFixed(2)}-${(p.to / FPS).toFixed(2)} s`).join(", ")}: it was newer than the chunk it sits in, so redraw that chunk to see it`,
+    const putInPlace = () => {
+      const before = readRenderEvidence(joinedPath)?.pieces ?? [];
+      try {
+        renameWithRetrySync(joinedTmp, joinedPath);
+      } catch (err) {
+        joinedOk = false;
+        joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
+        failed = true;
+        return;
+      }
+      const evidence = all.map((file, i) => {
+        const now = renderIdentity(file);
+        return held[i]?.mtimeMs === now.mtimeMs && held[i].size === now.size ? held[i] : {};
+      });
+      const current = new Map();
+      const isOld = isOldPiece(current);
+      const per = CHUNK * FPS;
+      const pieces = chunkPieces(
+        evidence.map((item, i) => ({
+          frames: item.frames ?? [i * per, i * per + countFrames(all[i])],
+          stamp: item.filmStamp ?? (currentChunk(i, current, item) ? filmStamp : null),
+          assetInputs: item.assetInputs,
+          samples: item.samples,
+        })),
+        per,
       );
-    if (joinedOk) {
-      writeRenderEvidence(join(RENDERS, JOINED), {
-        cuts: old.length ? joinedCuts(all, CHUNK) : encodedCuts,
+      const record = draftRecord(
+        pieces.map((p) => [p.from, p.to - 1]),
+        pieces,
+        isOld,
+      );
+      const old = record.oldChunks ?? [];
+      const misplaced = old.filter((i) => pieces[i].misplaced);
+      const stale = old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
+      if (stale.length)
+        log(
+          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${sized} redraws every chunk not current)`,
+        );
+      if (misplaced.length)
+        log(
+          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced)}`,
+        );
+      const differs = (patch, chunk) =>
+        patch.stamp !== chunk.stamp ||
+        Object.entries(patch.assetInputs ?? {}).some(
+          ([path, seen]) =>
+            chunk.assetInputs?.[path] &&
+            JSON.stringify(seen) !== JSON.stringify(chunk.assetInputs[path]),
+        );
+      const dropped = before.filter(
+        (p) =>
+          p.patched &&
+          old.some((i) => p.from < pieces[i].to && p.to > pieces[i].from && differs(p, pieces[i])),
+      );
+      if (dropped.length)
+        log(
+          `⚠ this join also drops what render clip --patch put in at heard ${dropped.map((p) => `${(p.from / FPS).toFixed(2)}-${(p.to / FPS).toFixed(2)} s`).join(", ")}, drawn from another version of the film than the chunk under it: redraw that chunk to keep the change`,
+        );
+      writeRenderEvidence(joinedPath, {
+        cuts: misplaced.length ? null : old.length ? joinedCuts(all, CHUNK) : encodedCuts,
         seenSound: old.length ? null : seenJson,
         pictureChoices,
-        assetInputs: Object.assign({}, ...evidence.map((item) => item?.assetInputs)),
+        assetInputs: Object.assign({}, ...evidence.map((item) => item.assetInputs)),
         liveStudioConfig: pkg["live-studio"] ?? {},
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...record,
@@ -2945,6 +3009,11 @@ if (!failed && chunks) {
         writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(encodedCuts));
       if (seenJson && !old.length) writeFileSync(join(CHUNKS, "seen-sound.json"), seenJson);
       writeCaptions(JOINED);
+    };
+    try {
+      if (joinedOk) withFileLockSync(joinedPath, putInPlace, DRAFT_LOCK);
+    } finally {
+      rmSync(joinedTmp, { force: true });
     }
     log(
       !joinedOk
@@ -2964,6 +3033,11 @@ else if (failed)
   log(
     `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
   );
+if (opt.patch && SPAN_FILE) {
+  const stretch = join(RENDERS, SPAN_FILE);
+  rmSync(stretch, { force: true });
+  rmSync(reviewFile(stretch), { force: true });
+}
 if (!failed) writeFileSync(join(RENDERS, CODE_READ), String(t0));
 failed ||= checkFailed;
 await ended({

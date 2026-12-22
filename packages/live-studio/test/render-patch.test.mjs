@@ -30,7 +30,7 @@ const chrome = [
 ].find((p) => p && existsSync(p));
 
 const COLOR_SCENE = `import * as THREE from "three";
-export const DURATION = 10, SHOTS_OUT = [];
+export const DURATION = 6, SHOTS_OUT = [];
 export const buildScene = async (canvas: HTMLCanvasElement, W: number, H: number) => {
   const renderer = new THREE.WebGLRenderer({ canvas });
   renderer.setSize(W, H, false);
@@ -73,12 +73,19 @@ const colorAt = (file, second) => {
   return r.stdout[0] > r.stdout[1] ? "red" : "green";
 };
 
-test("a patched draft's record says what the draft shows, whatever the chunk files hold", (t) => {
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const forget = (file, ...keys) => {
+  const data = json(file);
+  for (const key of keys) delete data[key];
+  writeFileSync(file, JSON.stringify(data));
+};
+
+test("a patched draft's record says what the draft shows, whatever the chunk files hold", { timeout: 300_000 }, (t) => {
   if (!chrome) return t.skip("no headless Chrome (bun run setup:vault)");
   const dir = filmDir(t);
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src/scene.ts"), COLOR_SCENE);
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 10 }));
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
   mkdirSync(join(dir, "assets/public"), { recursive: true });
   const paint = (color) => writeFileSync(join(dir, "assets/public/color.txt"), color);
@@ -89,37 +96,44 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
     return run.stdout;
   };
   const draft = join(dir, "renders/draft_video.mp4");
-  const record = () => JSON.parse(readFileSync(`${draft}.review.json`, "utf8"));
-  const [c1, c1Review] = ["c01.mp4", "c01.mp4.review.json"].map((n) => join(dir, "renders/chunks", n));
+  const record = () => json(`${draft}.review.json`);
+  const chunk = (name) => [`${name}.mp4`, `${name}.mp4.review.json`].map((n) => join(dir, "renders/chunks", n));
+  const copy = (from, to) => from.forEach((file, i) => copyFileSync(file, to[i]));
+  const kept = chunk("c00").map((file) => `${file}.kept`);
 
   paint("#00ff00");
   clip();
   assert.equal(record().oldChunks, undefined);
 
+  forget(`${draft}.review.json`, "pieces");
+  for (const [, review] of [chunk("c00"), chunk("c01")]) forget(review, "frames", "filmStamp");
+  const span = join(dir, "renders/span_5-6.mp4");
+  writeFileSync(span, "kept");
+  clip("--span", "5,6", "--samples", "4", "--patch");
+  assert.equal(record().oldChunks, undefined);
+  assert.equal(record().samples, 1);
+  assert.equal(readFileSync(span, "utf8"), "kept");
+
   paint("#ff0000");
-  for (const file of [c1, c1Review]) {
-    copyFileSync(file, `${file}.kept`);
-    rmSync(file);
-  }
-  clip("--chunks", "0");
-
-  const patched = clip("--span", "6,7", "--patch");
-  assert.equal(colorAt(draft, 1), "green");
+  copy(chunk("c00"), kept);
+  for (const file of chunk("c00")) rmSync(file);
+  clip("--chunks", "1");
+  const patched = clip("--span", "0,1", "--patch");
+  assert.equal(colorAt(draft, 5.5), "green");
   assert.deepEqual(record().oldChunks, [0, 1]);
-  assert.match(patched, /chunks 0, 1 were drawn before the film's last change/);
+  assert.match(patched, /outside heard 0\.00-2\.00 s.*chunks 0, 1.*before judging the whole film/);
 
-  for (const file of [c1, c1Review]) copyFileSync(`${file}.kept`, file);
-  const joined = clip("--chunks", "0");
-  assert.match(joined, /chunk 1 was drawn before the film's last change/);
-  assert.match(joined, /also drops what render clip --patch put in at heard 5\.00-7\.00 s/);
+  paint("#0000ff");
+  copy(chunk("c01"), chunk("c00"));
+  const joined = clip("--chunks", "1");
+  assert.match(joined, /⚠ chunk 0 holds another stretch of the film/);
+  assert.match(joined, /also drops what render clip --patch put in at heard 0\.00-2\.00 s/);
+  assert.deepEqual(record().oldChunks, [0, 1]);
 
   clip();
   assert.equal(record().oldChunks, undefined);
-  clip("--span", "6,7", "--samples", "4", "--patch");
-  assert.equal(record().oldChunks, undefined);
-  assert.equal(record().samples, 1);
 
-  const hidden = render("clip", "--span", "6,7", "--hide", "cube", "--patch");
+  const hidden = render("clip", "--span", "5,6", "--hide", "cube", "--patch");
   assert.equal(hidden.status, 2, hidden.stdout);
   assert.match(hidden.stderr, /--patch/);
 });

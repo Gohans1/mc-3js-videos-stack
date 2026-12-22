@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { addPiece, draftRecord, patchDraft, widenToDraft } from "../src/patch-draft.mjs";
+import { addPiece, chunkPieces, draftRecord, patchDraft, splicedCuts, widenToDraft } from "../src/patch-draft.mjs";
 
 const run = (cmd, args, encoding = "utf8") => {
   const r = spawnSync(cmd, args, { encoding, timeout: 60_000 });
@@ -114,7 +114,7 @@ test("a draft with B-frames is refused: its packets cannot be cut by frame numbe
   clip(span, "red", 1, { bframes: 2 });
   const before = readFileSync(draft);
 
-  assert.throws(() => patchDraft(draft, span, 30), /B-frames/);
+  assert.throws(() => patchDraft(draft, span, 30), /B-frames.*bun run render clip/);
   assert.deepEqual(readFileSync(draft), before);
 });
 
@@ -147,4 +147,19 @@ test("a draft is older wherever one of its pieces is older or no piece covers it
   const whole = patch(piece(0, 240, "a", 1), "a");
   assert.equal(whole.oldChunks, undefined);
   assert.equal(whole.samples, 1);
+});
+
+test("a joined chunk is old when its file holds another stretch than its place in the draft", () => {
+  const item = (from, to) => ({ frames: [from, to], stamp: "a" });
+  const misplaced = (per, ...items) =>
+    chunkPieces(items, per).flatMap((p, i) => (p.stamp === "a" ? [] : [i]));
+
+  assert.deepEqual(misplaced(150, item(0, 150), item(150, 300), item(300, 330)), []);
+  assert.deepEqual(misplaced(300, item(0, 300), item(150, 300)), [1]);
+  assert.deepEqual(misplaced(150, item(0, 300), item(150, 300), item(300, 450)), [0, 1, 2]);
+});
+
+test("a patch over an old draft takes the new cuts inside its stretch and keeps the draft's outside", () => {
+  assert.deepEqual(splicedCuts([0, 2, 9, 14], [0, 3, 8, 11], 5, 12), [0, 2, 8, 11, 14]);
+  assert.equal(splicedCuts(undefined, [0, 3], 0, 5), null);
 });
