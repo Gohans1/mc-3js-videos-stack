@@ -141,6 +141,17 @@ describe("filterCastList filters recipe and Rocketbox cast entries by query word
   test("requires every query word to match", () => {
     expect(filterCastList(entries, ["construction", "female"])).toEqual([]);
   });
+
+  test("male and man are whole words, not the tail of female and woman", () => {
+    const women: CastListEntry[] = [
+      { name: "woman_old", who: "woman, about 70", source: "recipe" },
+      { name: "rocketbox:Female_Adult_01", who: "female adult", source: "rocketbox" },
+    ];
+    expect(filterCastList([...entries, ...women], ["male", "adult"]).map((e) => e.name)).toEqual([
+      "rocketbox:Male_Adult_08",
+    ]);
+    expect(filterCastList([...entries, ...women], ["man"]).map((e) => e.name)).toEqual(["man_middle"]);
+  });
 });
 
 describe("findMpfbDataDir locates MPFB user data without launching Blender", () => {

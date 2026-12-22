@@ -32,13 +32,20 @@ export type MpfbAsset = {
 const normalizeWords = (words: string[]) =>
   words.map((w) => w.trim().toLowerCase()).filter(Boolean);
 
+const WHOLE_WORDS = new Set(["male", "female", "man", "woman"]);
+
+function hasTerms(text: string, terms: string[]): boolean {
+  const haystack = text.toLowerCase();
+  const words = new Set(haystack.split(/[^a-z]+/));
+  return terms.every((t) => (WHOLE_WORDS.has(t) ? words.has(t) : haystack.includes(t)));
+}
+
 export function filterCastList(entries: CastListEntry[], words: string[]): CastListEntry[] {
   const terms = normalizeWords(words);
   if (!terms.length) return entries;
-  return entries.filter((entry) => {
-    const haystack = `${entry.name} ${entry.group ?? ""} ${entry.who}`.toLowerCase();
-    return terms.every((t) => haystack.includes(t));
-  });
+  return entries.filter((entry) =>
+    hasTerms(`${entry.name} ${entry.group ?? ""} ${entry.who}`, terms),
+  );
 }
 
 function compareVersionsDesc(a: string, b: string): number {
@@ -249,10 +256,7 @@ export function filterMpfbAssets(
 ): { items: MpfbAsset[]; hiddenBlocked: number } {
   const terms = normalizeWords(words);
   const matched = terms.length
-    ? assets.filter((a) => {
-        const haystack = `${a.kind} ${a.name} ${a.tags.join(" ")} ${a.author}`.toLowerCase();
-        return terms.every((t) => haystack.includes(t));
-      })
+    ? assets.filter((a) => hasTerms(`${a.kind} ${a.name} ${a.tags.join(" ")} ${a.author}`, terms))
     : assets;
 
   if (opts?.includeBlocked) return { items: matched, hiddenBlocked: 0 };
