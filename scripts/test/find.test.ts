@@ -365,3 +365,23 @@ test("find --kind beat and --show beat/<id> expose all acting beats, Mixamo IDs,
     "mixamo:c9c6d0d5-b96c-11e4-a802-0aaa78deedf9 mixamo:c9c90fbc-b96c-11e4-a802-0aaa78deedf9",
   );
 });
+
+test("find --show of a mocap clip names only files the film it runs in reads", async () => {
+  const film = mkdtempSync(join(tmpdir(), "find-real-film-"));
+  const home = process.cwd();
+  mkdirSync(join(film, "src/timeline"), { recursive: true });
+  writeFileSync(join(film, "src/scene.ts"), "");
+  const clip = e("ual1/Walk_Loop", "Walk Loop", "", "mocap", "stand");
+  try {
+    process.chdir(film);
+    const real = await run(["--show", clip.id], [clip], noJev);
+    expect(real).not.toContain("steve.json");
+    expect(real).not.toContain("lab/clip.ts");
+    expect(real).toContain('clip: "Walk_Loop"');
+    writeFileSync(join(film, "src/timeline/steve.json"), "{}");
+    expect(await run(["--show", clip.id], [clip], noJev)).toContain("steve.json moves[]");
+  } finally {
+    process.chdir(home);
+    rmSync(film, { recursive: true, force: true });
+  }
+});

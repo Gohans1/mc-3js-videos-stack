@@ -172,9 +172,20 @@ const USE: Record<string, string> = {
   asset:
     "GPU texture/transition/LUT recipes; bun run find --show <id>; bun run asset use <id> --film films/<name>",
 };
+const REAL_USE: Record<string, string> = {
+  face: "these faces are Minecraft-only; a real actor takes setFace(person, {...}) from real-actor/face in src/world.ts (core --ref film)",
+  lens: 'cam.json key {"mm":50,"fstop":2,"focus":"<object name>"} or film-kit/lens helpers in scene.ts',
+  ease: "cam.json key.ease",
+  mocap: 'src/world.ts: perform(person, { act: { motion: await motionLibrary("motion/..."), clip } }, [{ t, at: [x, z], act: "act", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file',
+  block: "Minecraft-only (this film reads no placed.json); real scenery: bun run real-asset shelf <words> --type model",
+  mob: "Minecraft-only (this film reads no placed.json)",
+};
+const inRealFilm = () =>
+  existsSync(join(process.cwd(), "src/scene.ts")) && !existsSync(timelineFile("steve.json"));
+const useFor = (kind: string) => (inRealFilm() ? REAL_USE[kind] : undefined) ?? USE[kind];
 const useOf = (kind: string) =>
   usageFiles(
-    SOUND.includes(kind) ? USE.sound! : (USE[kind] ?? USE[kind.split("-")[0] ?? ""] ?? ""),
+    SOUND.includes(kind) ? USE.sound! : (useFor(kind) ?? useFor(kind.split("-")[0] ?? "") ?? ""),
   );
 
 const stem = (w: string) => {
@@ -1926,8 +1937,10 @@ const MAKE_SOUND =
   'a sound, in the film folder: bun run sfx:get find "<words>" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make "<words>" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound';
 const MAKE_MUSIC =
   "music: the real-sound skill (licensed tracks from composer libraries, cut at bar lines), saved in the film's own sound folder under bgm/ (sound/sfx/bgm/<group>/<name>.wav: a bed names it), its licence a row of sound/sfx/SOURCES.json; more: bun run skills get core --ref sound";
-const MAKE_MOCAP =
-  "a move: key Steve's body by hand (steve.json moves[] pose instead of clip), or retarget a new clip into vault/motion";
+const makeMocap = () =>
+  inRealFilm()
+    ? 'a move: bun run real-asset search "<words>" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one'
+    : "a move: key Steve's body by hand (steve.json moves[] pose instead of clip), or retarget a new clip into vault/motion";
 const HOOKS = "src/scene.ts (hooks: bun run skills get core --ref contract)";
 const MAKE_LOOK =
   'a named look preset: bun run find --kind look (docu-clean, teal-amber, noir-slate, warm-film, horror-cold, neon-pop, bleach-grit), mix adjust sliders (bun run find --kind adjust), or load a .cube LUT, adjust.json items[].grade.lut {"url","name","amount"}';
@@ -1939,13 +1952,13 @@ const SOURCE_REPO_PATH: Record<string, string> = {
 };
 const make = (kinds: string[] | undefined, entries: Entry[]) => {
   if (!kinds)
-    return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, MAKE_MOCAP];
+    return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, makeMocap()];
   const one = (k: string) => {
     if (k === "bgm") return MAKE_MUSIC;
     if (SOUND.includes(k) || k === "sound") return MAKE_SOUND;
-    if (k === "mocap") return MAKE_MOCAP;
+    if (k === "mocap") return makeMocap();
     if (k === "adjust" || k === "look") return MAKE_LOOK;
-    if (k === "lens") return USE.lens!;
+    if (k === "lens") return useFor("lens")!;
     if (k === "shake") return USE.shake!;
     const own = ownOf(k);
     if (own) return own;
@@ -2082,7 +2095,6 @@ const OWN: Record<string, string> = {
     'a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. "curve": [0.2, 0, 0, 1]',
   sound: MAKE_SOUND,
   bgm: MAKE_MUSIC,
-  mocap: MAKE_MOCAP,
   block:
     "a block/prop model: add blockstate+model JSON to packages/mc-assets/pack/assets/gohans/ and register in packages/mc-assets/src/pack.ts, or custom TypeScript/GLB in src/props/",
   item: "a custom item: add blockstate/model JSON or custom Mesh/GLB helper in src/props/ attached to player.handR",
@@ -2094,17 +2106,39 @@ const OWN: Record<string, string> = {
   prop: "put reusable TypeScript/GLB props in vault/props/ (Global) or film-only props in src/props/",
 };
 const ownOf = (kind: string) =>
-  OWN[
-    kind !== "bgm" && SOUND.includes(kind)
-      ? "sound"
-      : kind.startsWith("anim-") && kind !== "anim-curve"
-        ? "anim"
-        : kind.startsWith("text-") && kind !== "text-preset"
-          ? "text"
-          : kind.startsWith("shape-")
-            ? "shape-voice"
-            : kind
+  kind === "mocap"
+    ? makeMocap()
+    : OWN[
+        kind !== "bgm" && SOUND.includes(kind)
+          ? "sound"
+          : kind.startsWith("anim-") && kind !== "anim-curve"
+            ? "anim"
+            : kind.startsWith("text-") && kind !== "text-preset"
+              ? "text"
+              : kind.startsWith("shape-")
+                ? "shape-voice"
+                : kind
+      ];
+
+const realClipUse = (x: Entry) => {
+  const [lib, name] = x.id.split("/");
+  const ual =
+    lib === "ual1"
+      ? "motion/ual1/AnimationLibrary_Godot_Standard.gltf"
+      : lib === "ual2"
+        ? "motion/ual2/UAL2_Standard.glb"
+        : undefined;
+  const clip = ual ? `, clip: "${name}"` : "";
+  return [
+    ...(lib === "ual2"
+      ? ["first: copy vault/motion/ual2/UAL2_Standard.glb into assets/public/motion/ual2/"]
+      : []),
+    ...(ual
+      ? []
+      : [`first: bun run real-asset shelf ${qArg(x.title ?? name!)} --type motion shows its mixamo:<id>; bun run real-asset get mixamo:<id> copies it into the film`]),
+    `use: src/world.ts  perform(person, { act: { motion: await motionLibrary("${ual ?? `motion/mixamo/${name}.fbx`}")${clip} } }, [{ t: 0, at: [x, z], act: "act", yaw: 0 }])  (real-actor/perform; t in film seconds)`,
   ];
+};
 
 function detail(x: Entry): string[] {
   const own = ownOf(x.kind);
@@ -2117,7 +2151,7 @@ function detail(x: Entry): string[] {
 }
 function details(x: Entry): string[] {
   const face = faceEntry(x);
-  if (face) return faceDetails(x, face);
+  if (face) return [...(inRealFilm() ? [REAL_USE.face!] : []), ...faceDetails(x, face)];
   if (x.kind === "particle" && typeof x.data?.example === "string") return particleDetails(x);
   if (x.kind === "biome" && x.data?.biome) return biomeDetails(x.data.biome);
   if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
@@ -2231,13 +2265,16 @@ function details(x: Entry): string[] {
         out.push(`body (checked by eye): ${d.seq.join(" > ")}`);
       else if (tl[k]?.length)
         out.push(`${label}: ${tl[k].map(([a, b, what]) => `${a}-${b} ${what}`).join(" · ")}`);
-    use(
-      "steve.json",
-      `moves[]: {"t": <scene seconds, not heard: bun run at <heard s> gives them>, "at": [x, 0, z], "yaw": 0, "clip": "${x.id}"}  (+ "from" seconds into the clip, "rate" its speed (0 holds the frame at from), "loop": true, "blend" seconds of crossfade into the next key, default 0.4). The next key's at = at + the end offset above turned by yaw`,
-    );
-    out.push(
-      `see it: ${renderStills(["--entry", "lab/clip.ts", "--lab", `clip=${x.id}`])}  (in a film folder)`,
-    );
+    if (inRealFilm()) out.push(...realClipUse(x));
+    else {
+      use(
+        "steve.json",
+        `moves[]: {"t": <scene seconds, not heard: bun run at <heard s> gives them>, "at": [x, 0, z], "yaw": 0, "clip": "${x.id}"}  (+ "from" seconds into the clip, "rate" its speed (0 holds the frame at from), "loop": true, "blend" seconds of crossfade into the next key, default 0.4). The next key's at = at + the end offset above turned by yaw`,
+      );
+      out.push(
+        `see it: ${renderStills(["--entry", "lab/clip.ts", "--lab", `clip=${x.id}`])}  (in a film folder)`,
+      );
+    }
   } else if (x.kind === "transition") {
     const glsl = typeof d.glsl === "string" ? d.glsl : "";
     const knobs = [
@@ -2355,7 +2392,7 @@ function details(x: Entry): string[] {
       out.push(
         `curve: at 25%, 50%, 75% of the time it has gone ${[0.25, 0.5, 0.75].map((t) => f(t).toFixed(2)).join(", ")}`,
       );
-    use("cam.json", `a key: "ease": "${x.id}"  (the move into that key; also a key of props.json)`);
+    use("cam.json", `a key: "ease": "${x.id}"  (the move into that key${inRealFilm() ? "" : "; also a key of props.json"})`);
   } else if (x.kind === "block" || x.kind === "item" || x.kind === "mob" || x.kind === "prop") {
     const packName = typeof d.pack === "string" ? d.pack : "";
     const packTitle = typeof d.packTitle === "string" ? d.packTitle : "";
@@ -3414,7 +3451,7 @@ export async function run(
     try {
       const said = await clips([...args, "-n", `${n}`]);
       if (/^0 matches/m.test(said))
-        return `${said}\nnext: no clip passes every word and filter together (${args.join(" ")}). Drop one filter or widen a range (--energy, --dur), then add it back; words match from a word start in the clip's name and description.${ranJev ? "" : `\n      by meaning (Jev, paid): bun run find --jev --kind mocap "<the move in words>"`}\n      ${mocapNext(clipPool, true, [...set.keys()])}\n      none fits: ${MAKE_MOCAP}`;
+        return `${said}\nnext: no clip passes every word and filter together (${args.join(" ")}). Drop one filter or widen a range (--energy, --dur), then add it back; words match from a word start in the clip's name and description.${ranJev ? "" : `\n      by meaning (Jev, paid): bun run find --jev --kind mocap "<the move in words>"`}\n      ${mocapNext(clipPool, true, [...set.keys()])}\n      none fits: ${makeMocap()}`;
       const clipRows = said
           .split("\n")
           .filter((l) => /^(?:-?\d+\.\d+\s+(?:fits\s+-?\d+\.\d+\s+)?)?\S+\/\S+\s/.test(l)),
@@ -3426,11 +3463,11 @@ export async function run(
       });
       const allFlawed =
         rows && flawed === rows
-          ? `every clip shown has a FLAW seen by eye: none is clean as it is. Drop or loosen a filter (--mood, --to, --from, --dur) for a clean one${ranJev ? "" : ', or by meaning (Jev, paid): bun run find --jev --kind mocap "<the move in words>"'}; else ${MAKE_MOCAP}\n      `
+          ? `every clip shown has a FLAW seen by eye: none is clean as it is. Drop or loosen a filter (--mood, --to, --from, --dur) for a clean one${ranJev ? "" : ', or by meaning (Jev, paid): bun run find --jev --kind mocap "<the move in words>"'}; else ${makeMocap()}\n      `
           : "";
       const next =
         ranJev && checkedFits.length > 0 && checkedFits.every((fit) => fit < FIT_NO)
-          ? `the checked clips do not fit. Rephrase the action, or make it: ${MAKE_MOCAP}`
+          ? `the checked clips do not fit. Rephrase the action, or make it: ${makeMocap()}`
           : `${allFlawed}${mocapNext(clipPool, true, [...set.keys()])}`;
       return `${said}\n\n${MOCAP_COLUMNS}\nwhere: ${useOf("mocap")}\nnext: ${next}\n      ${realMocapHint(query)}`;
     } catch (err) {
