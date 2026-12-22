@@ -27,7 +27,7 @@ Use Split to create a shot boundary, including at an internal cut where picture 
 
 Split preserves pacing by subdividing the easing curve when the camera span supports it; keepTailOnMerge retains the closing key on merge so the subdivided curve stays intact.
 
-To slow, speed or hold a stretch, change `timing.json` (Speed, Freeze); never shift every key by hand. `bun run at <heard second>` converts between the clocks.
+To slow, speed or hold a stretch, change `timing.json` (Speed, Freeze); never shift every key by hand. `bun run at <heard second>` converts to scene seconds, `bun run at --scene <s>` back to every heard second that shows them.
 
 ## Timeline row formats
 

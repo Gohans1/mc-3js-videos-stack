@@ -279,3 +279,20 @@ test("at resolves standalone reference notes on recorded video clock and scopes 
   assert.match(readable.stdout, /notes heard within 3 s: other \(open\) at/);
   assert.doesNotMatch(readable.stdout, /self \(open\) at/);
 });
+
+test("at --scene lists every heard second that shows a scene second, a Freeze as one range", (t) => {
+  const dir = film(t);
+  writeFileSync(
+    join(dir, "src/timeline/timing.json"),
+    JSON.stringify({ freezes: [{ at: 2, duration: 1 }], speeds: [{ from: 4, to: 8, rate: 2 }] }),
+  );
+  const heard = (scene) => {
+    const res = runAt(dir, ["--scene", scene, "--json"]);
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).heard;
+  };
+  assert.deepEqual(heard("2"), [{ from: 2, to: 3 }]);
+  assert.deepEqual(heard("6"), [{ from: 6, to: 6 }]);
+  assert.deepEqual(heard("11"), []);
+  assert.equal(runAt(dir, ["3", "--scene", "2"]).status, 2);
+});

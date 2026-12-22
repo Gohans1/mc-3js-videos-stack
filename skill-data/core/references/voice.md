@@ -172,7 +172,7 @@ The words are the ones heard on the film, after the narration bricks and `layerK
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `pace` about 120-160 wpm  | A narrated documentary's pace                                                                                            |
 | An `x` after a line's wpm | The narration follows the picture's Speed or Freeze there (`timing.json` `layerKinds.voice`); over about 1.1x words blur |
-| A word's seconds          | Heard seconds: where to put a cut, a sound or a title on that word; `bun run at` converts to scene seconds               |
+| A word's seconds          | Heard seconds: where to put a cut, a sound or a title on that word; `bun run at` converts to scene seconds (`--scene` back)               |
 
 ## Production and sync notes
 
