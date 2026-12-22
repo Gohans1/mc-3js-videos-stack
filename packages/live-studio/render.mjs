@@ -1813,7 +1813,6 @@ const stillKeys = new Map(
       ])
     : [],
 );
-// a --ref or --compare picture is judged as it lands, so those runs draw everything
 const resumable = stillKeys.size > 0 && !opt.redraw && !compare && !labRefPath;
 const keptStills = new Set();
 const currentStills = () => {
@@ -2561,7 +2560,6 @@ const clearOutputsAfterLock = () => {
     }
   }
 };
-// nothing to draw and nothing to check: no browser, no GPU, no queue
 const allKept =
   resumable && !cfg.checks.length && currentStills().length === cfg.stills.length;
 if (allKept) clearOutputsAfterLock();

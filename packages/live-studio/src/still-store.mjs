@@ -7,7 +7,6 @@ import { renderIdentity } from "./video.mjs";
 
 export const STILL_RECORDS = ".stamps";
 
-// the freshness rule of a chunk (same key, same served files), one record a picture so two renders never rewrite one file
 export const createStillStore = (project, renders) => {
   const dir = join(renders, STILL_RECORDS);
   const recordFile = (name) => join(dir, `${name}.json`);
