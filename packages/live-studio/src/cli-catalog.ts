@@ -2875,6 +2875,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--pin",
         label: "Pin Scene=Heard (fit)",
         type: "string",
+        multi: true,
+        multiStyle: "repeat",
         placeholder: "10.05=9.85",
         tier: "advanced",
         hint: "With fit: this scene second is heard at this second",
