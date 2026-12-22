@@ -19,3 +19,20 @@ export const flagsFor = (to, usual, passed) =>
     .filter((key) => passed[key] !== undefined || to[key] !== usual[key])
     .map((key) => ` --${key} ${to[key]}`)
     .join("");
+
+export const joinWarnings = ({ stale, resized = [], resampled = [], res, samples }, piece) => {
+  const each = (list, read) => [...new Set(list.map(read))].join(" and ");
+  const line = (list, one, many, rest) =>
+    list.length && `⚠ ${piece.named(list)} ${list.length === 1 ? one : many} ${rest()}`;
+  return [
+    line(stale, "was", "were", () => `drawn before the film's last change${piece.since(stale)}`),
+    line(resized, "was", "were", () => `drawn at ${each(resized, piece.size)}, not at this final's ${res}p`),
+    line(
+      resampled,
+      "was",
+      "were",
+      () =>
+        `drawn with ${each(resampled, piece.samples)} sub-frames a frame, not ${samples === piece.runSamples ? "this run's" : "the finer ones'"} ${samples}`,
+    ),
+  ].filter(Boolean);
+};

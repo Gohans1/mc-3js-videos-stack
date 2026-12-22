@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -143,11 +144,23 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   copy(chunk("c01"), chunk("c00"));
   const joined = clip("--chunks", "1");
   assert.match(joined, /⚠ chunk 0 holds another stretch of the film/);
+  assert.doesNotMatch(joined, /⚠.*bun run render/);
+  assert.match(joined, /^next: bun run render clip --chunk-seconds 5 --chunks 0.*redraws what the warnings above name/m);
   assert.match(joined, /also drops what render clip --patch put in at heard 0\.00-2\.00 s/);
   assert.deepEqual(record().oldChunks, [0, 1]);
 
   clip();
   assert.equal(record().oldChunks, undefined);
+
+  const spans = readdirSync(join(dir, "renders")).filter((name) => name.startsWith("span_"));
+  for (const name of spans) rmSync(join(dir, "renders", name));
+  clip("--span", "0,6");
+  paint("#00ff00");
+  assert.match(clip("--join-spans"), /span_0-6\.mp4 was drawn before the film's last change/);
+  clip("--span", "0,1", "--patch");
+  const afterPatch = staleVideo(dir, draft)?.message ?? "fresh";
+  assert.match(afterPatch, /older chunks/);
+  assert.doesNotMatch(afterPatch, /span/);
 
   const hidden = render("clip", "--span", "5,6", "--hide", "cube", "--patch");
   assert.equal(hidden.status, 2, hidden.stdout);
@@ -172,11 +185,16 @@ test("a final joined from chunks of other sub-frames says so and does not pass a
   const video = join(dir, "renders/final_video.mp4");
   const record = () => json(`${video}.review.json`);
 
+  assert.match(
+    final("--samples", "2", "--chunks", "1"),
+    /^next: bun run render final --res 1080 --samples 2 --chunk-seconds 5 --chunks 0 draws/m,
+  );
   final("--samples", "2");
+  assert.equal(record().again, "bun run render final --res 1080 --samples 2 --chunk-seconds 5");
   const mixed = final("--samples", "1", "--chunks", "1");
-  assert.match(mixed, /⚠ chunk 1 was drawn with 1 sub-frames a frame, not the finer chunks' 2/);
+  assert.match(mixed, /⚠ chunk 1 was drawn with 1 sub-frames a frame, not the finer ones' 2/);
   assert.match(mixed, /mixed sub-frames a frame: 2 and 1/);
-  assert.doesNotMatch(mixed, /file to upload/);
+  assert.doesNotMatch(mixed, /file to upload|⚠.*bun run/);
   assert.deepEqual(record().oldChunks, [1]);
   const advised = /^next: (bun run render final .* --chunks 1) redraws/m.exec(mixed)[1];
   assert.match(advised, /--samples 2 /);
@@ -189,26 +207,22 @@ test("a final joined from chunks of other sub-frames says so and does not pass a
   assert.equal(staleVideo(dir, video), null);
 
   const sizes = render("final", "--res", "1440", "--chunk-seconds", "5", "--samples", "2", "--chunks", "1").stdout;
-  assert.match(sizes, /⚠ chunk 0 was drawn at 1920x1080, not at --res 1440/);
+  assert.match(sizes, /⚠ chunk 0 was drawn at 1920x1080, not at this final's 1440p/);
   assert.match(sizes, /joined .*\(1920x1080 and 2560x1440, /);
   assert.doesNotMatch(sizes, /before the film's last change|file to upload/);
   assert.match(sizes, /^next: bun run render final --res 1440 .*--chunks 0 redraws/m);
 });
 
-test("a final joined from spans drawn unlike each other names the ones to redraw", (t) => {
+const spanFilm = (t, spans) => {
   const dir = filmDir(t);
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "renders/final_spans"), { recursive: true });
-  for (const [name, size, samples] of [
-    ["span_0-1", "1920x1080", 1],
-    ["span_1-2", "1920x1080", 8],
-    ["span_2-3", "1280x720", 8],
-  ]) {
+  for (const [name, size, samples] of spans) {
     const file = join(dir, `renders/final_spans/${name}.mp4`);
     const made = spawnSync(
       "ffmpeg",
       [
-        "-v", "error", "-f", "lavfi", "-i", `color=c=red:s=${size}:r=30:d=1`, "-preset", "ultrafast",
+        "-v", "error", "-f", "lavfi", "-i", `color=c=red:s=${size}:r=30:d=0.2`, "-preset", "ultrafast",
         "-pix_fmt", "yuv420p", file,
       ],
       { timeout: 60_000 },
@@ -216,14 +230,81 @@ test("a final joined from spans drawn unlike each other names the ones to redraw
     assert.equal(made.status, 0, String(made.stderr));
     writeRenderEvidence(file, { samples });
   }
+  const joinSpans = (...flags) => {
+    const run = renderIn(dir)("final", ...flags, "--join-spans");
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return run.stdout;
+  };
+  return { dir, joinSpans, video: join(dir, "renders/final_video.mp4") };
+};
 
-  const run = renderIn(dir)("final", "--res", "1080", "--join-spans");
+const commandsIn = (out) => /^next: (.*--join-spans)/m.exec(out)?.[1].split(", then ");
+const spanRender = (flags, span) => `bun run render final${flags} --span ${span}`;
+const rejoin = (flags) => `bun run render final${flags} --join-spans`;
 
-  assert.equal(run.status, 0, run.stdout + run.stderr);
-  const redraw =
-    "bun run render final --res 1080 --span 0,1, then bun run render final --res 1080 --span 2,3, then bun run render final --join-spans";
-  assert.ok(run.stdout.includes(`next: ${redraw}`), run.stdout);
-  assert.ok(staleVideo(dir, join(dir, "renders/final_video.mp4"))?.message.includes(redraw));
+test("a final joined from spans redraws the ones unlike this run or the film, at the same flags", (t) => {
+  const small = "1920x1080";
+  const big = "2560x1440";
+  const cases = [
+    { flags: ["--samples", "8"], spans: [[big, 1], [big, 1], [big, 8]], redraw: ["0,1", "1,2"], printed: " --samples 8" },
+    { flags: [], spans: [[big, 1], [big, 1], [big, 1]], redraw: ["0,1", "1,2", "2,3"], printed: "" },
+    { flags: [], spans: [[small, 8], [big, 8], [small, 8]], redraw: ["0,1", "2,3"], printed: "" },
+    { flags: ["--res", "1080"], spans: [[small, 1], [small, 8], ["1280x720", 8]], redraw: ["0,1", "2,3"], printed: " --res 1080" },
+  ];
+  for (const { flags, spans, redraw, printed } of cases) {
+    const film = spanFilm(t, spans.map(([size, samples], i) => [`span_${i}-${i + 1}`, size, samples]));
+    const out = film.joinSpans(...flags);
+    const expected = [...redraw.map((span) => spanRender(printed, span)), rejoin(printed)];
+    assert.deepEqual(commandsIn(out), expected, out);
+    assert.ok(staleVideo(film.dir, film.video)?.message.includes(expected.join(", then ")));
+  }
+});
+
+test("a join of spans reports ready and next as JSON", (t) => {
+  const film = spanFilm(t, [["span_0-1", "2560x1440", 1]]);
+
+  const report = JSON.parse(film.joinSpans("--json"));
+
+  assert.equal(report.ready, false);
+  assert.equal(report.next, [spanRender("", "0,1"), rejoin("")].join(", then "));
+});
+
+test("spans older than the film are named at the join, and later by the stale check", (t) => {
+  const film = spanFilm(t, [["span_0-1", "2560x1440", 8], ["span_1-2", "2560x1440", 8]]);
+  assert.match(film.joinSpans(), /^next: bun run mix renders\/final_video\.mp4/m);
+  const later = Date.now() / 1000 + 60;
+  utimesSync(join(film.dir, "src/scene.ts"), later, later);
+  const all = [spanRender("", "0,1"), spanRender("", "1,2"), rejoin("")].join(", then ");
+
+  assert.ok(staleVideo(film.dir, film.video)?.message.includes(all));
+  const out = film.joinSpans();
+  assert.match(out, /⚠ span_0-1\.mp4, span_1-2\.mp4 were drawn before the film's last change/);
+  assert.equal(commandsIn(out)?.join(", then "), all);
+});
+
+test("running the commands a span join prints ends in a final that is ready", { timeout: 600_000 }, (t) => {
+  if (!chrome) return t.skip("no headless Chrome (bun run setup:vault)");
+  const dir = filmDir(t);
+  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), COLOR_SCENE);
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome, renderRes: 1080 } }));
+  mkdirSync(join(dir, "assets/public"), { recursive: true });
+  writeFileSync(join(dir, "assets/public/color.txt"), "#00ff00");
+  const render = (command) => {
+    const run = renderIn(dir)(...command.split(" ").slice(3));
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return run.stdout;
+  };
+  render("bun run render final --samples 1 --span 0,0.2");
+  render("bun run render final --span 0.2,0.4");
+
+  const commands = commandsIn(render(rejoin("")));
+
+  assert.deepEqual(commands, [spanRender("", "0,0.2"), rejoin("")]);
+  const last = commands.map(render).at(-1);
+  assert.match(last, /^next: bun run mix renders\/final_video\.mp4/m);
+  assert.equal(staleVideo(dir, join(dir, "renders/final_video.mp4")), null);
 });
 
 test("render clean --spans removes what a killed patch leaves, not a running one's files", (t) => {
@@ -271,5 +352,6 @@ test("a draft joined from spans is reported older than an edit made after they w
   const run = renderIn(dir)("clip", "--join-spans");
 
   assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /⚠ span_0-1\.mp4, span_1-2\.mp4 were drawn before the film's last change/);
   assert.match(staleVideo(dir, join(dir, "renders/draft_video.mp4"))?.message ?? "fresh", /older than src/);
 });
