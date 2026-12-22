@@ -232,21 +232,6 @@ describe("Rocketbox realism, hair, skin, and person optimizations", () => {
     mat.dispose();
   });
 
-  test("dressPerson grooms Rocketbox hair only for a look that asks for it", () => {
-    const hairOf = (look: Parameters<typeof dressPerson>[1]) => {
-      const cards = new THREE.Mesh(
-        new THREE.BoxGeometry(0.2, 0.2, 0.2),
-        new THREE.MeshStandardMaterial({ name: "m014_opacity", transparent: true }),
-      );
-      dressPerson(new THREE.Group().add(cards), look);
-      return cards.material as THREE.MeshStandardMaterial;
-    };
-    expect(hairOf({}).customProgramCacheKey()).not.toContain("ra-groom-hair-v1");
-    const groomed = hairOf({ realism: { groomHair: true } });
-    expect(groomed.customProgramCacheKey()).toContain("ra-groom-hair-v1");
-    expect(groomed.alphaTest).toBeCloseTo(0.45, 5);
-  });
-
   test("groomHair transfers radial-dome normals, clears bumpMap, preserves faceDirection, and supports alphaTest", () => {
     const hairMat = new THREE.MeshStandardMaterial({
       name: "f01_opacity",

@@ -45,6 +45,21 @@ function makehumanPerson() {
 const material = (mesh: THREE.Mesh) => mesh.material as THREE.MeshStandardMaterial;
 
 describe("real-actor photoreal shaders and actor effects", () => {
+  test("dressPerson grooms Rocketbox hair only for a look that asks for it", () => {
+    const hairOf = (look: Parameters<typeof dressPerson>[1]) => {
+      const cards = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 0.2, 0.2),
+        new THREE.MeshStandardMaterial({ name: "m014_opacity", transparent: true }),
+      );
+      dressPerson(new THREE.Group().add(cards), look);
+      return material(cards);
+    };
+    expect(hairOf({}).customProgramCacheKey()).not.toContain("ra-groom-hair-v1");
+    const groomed = hairOf({ realism: { groomHair: true } });
+    expect(groomed.customProgramCacheKey()).toContain("ra-groom-hair-v1");
+    expect(groomed.alphaTest).toBeCloseTo(0.45, 5);
+  });
+
   test("skin LUT, eyes blink occlusion via setFace, hair transparency, fabric weave, rain, and cold breath work seek-independently", () => {
     const lutA = bakePreIntegratedSkinLUT(64, 16);
     const lutB = bakePreIntegratedSkinLUT(64, 16);
