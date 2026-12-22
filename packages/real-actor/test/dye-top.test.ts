@@ -279,6 +279,14 @@ describe("dyeTop", () => {
     warn.mockRestore();
   });
 
+  test("a person with no material to dye is named, with what to pass, once", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    dress("f204", [0.05, 0.1], []);
+    dress("f204", [0.05, 0.1], []);
+    expect(warn.mock.calls.map(String)).toEqual([expect.stringMatching(/f204.*materialMatch/)]);
+    warn.mockRestore();
+  });
+
   test("black gloves are not skin, so a dark sleeve in their colour is dyed, and that is said", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     const at = dress("m041_body", [0.05, 0.9], [[[0.1, 0.7], [34, 33, 33]]], {}, [31, 30, 30], [FOREARM]);

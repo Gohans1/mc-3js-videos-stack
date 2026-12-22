@@ -1560,6 +1560,15 @@ const handsOnTopZone: DyeTopAtlas = (u, v, _r, _g, _b, _shortSleeves, skin, part
   return part === HAND || skin ? "skip" : "top";
 };
 
+function warnNothingToDye(person: THREE.Object3D, materialMatch: RegExp): void {
+  const names = new Set<string>();
+  person.traverse((o) => {
+    if (o instanceof THREE.Mesh) for (const material of [o.material].flat()) names.add(material.name);
+  });
+  if ([...names].some((name) => name.search(materialMatch) >= 0)) return;
+  warnDyeOnce(`dyeTop: ${person.name || "a person"} has no material matching ${materialMatch}, only ${[...names].join(", ")}, so nothing was dyed; pass materialMatch naming the clothes`);
+}
+
 export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   const topRgb = toRgb255(opts.top);
   const bottomRgb = opts.bottom !== undefined ? toRgb255(opts.bottom) : null;
@@ -1617,6 +1626,7 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   if (!opts.zone && chestBare > 0 && chestDyed < (chestDyed + chestBare) * 0.1) {
     warnDyeOnce(`dyeTop: ${atlas}'s chest has the colour of the hands, so it stays as photographed (bare, or a skin-coloured top); pass zone to dye it`);
   }
+  if (!painted) warnNothingToDye(person, materialMatch);
   return painted;
 }
 
