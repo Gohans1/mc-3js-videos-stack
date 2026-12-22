@@ -109,6 +109,15 @@ const _focus = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _away = new THREE.Vector3();
+const radianSpots = new Set<string>();
+
+function warnRadianSpot(id: string, angle: number | undefined): void {
+  if (angle === undefined || !(angle > 0 && angle < 3) || radianSpots.has(id)) return;
+  radianSpots.add(id);
+  console.warn(
+    `practical "${id}": angle is in degrees from the cone's axis, so ${angle} is a pinprick of light. If you meant ${angle} radians, write ${Math.round(THREE.MathUtils.radToDeg(angle))}`,
+  );
+}
 
 function writeVec3(out: THREE.Vector3, v: Vec3Like): THREE.Vector3 {
   if (v instanceof THREE.Vector3) {
@@ -668,6 +677,7 @@ function syncPracticals(
 
     if (handle.kind === "spot") {
       const spot = shadowLight as THREE.SpotLight;
+      warnRadianSpot(p.id, p.angle);
       spot.angle = pAngle;
       spot.penumbra = pPenumbra;
       spot.map = p.gobo ? getCachedGoboTexture(p.gobo) : null;
