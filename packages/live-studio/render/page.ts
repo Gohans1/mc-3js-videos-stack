@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { bounceBake } from "film-stage/bounce";
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";
@@ -98,6 +99,11 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     }),
   );
   lostWhileBuilding.catch(() => {});
+  const tell = (phase) => void post("/alive", phase).catch((error) => console.warn(error));
+  const bakes = [];
+  bounceBake.skip = Boolean(cfg.noBake);
+  bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
+  bounceBake.onBaked = (label, seconds) => bakes.push({ label, seconds });
   const render = await Promise.race([
     buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
     lostWhileBuilding,
@@ -249,7 +255,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   };
   applyVisibilityFilters();
   installVisibleSceneMatrixGuard(render.tools?.scene);
-  log(`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  const baking = bakes.reduce((sum, b) => sum + b.seconds, 0);
+  log(
+    `scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s${bakes.length ? `, ${baking.toFixed(1)}s of it bounce light (${bakes.map((b) => `${b.label.replace("bounce light ", "")} ${b.seconds.toFixed(1)}s`).join(", ")}; stills --no-bake skips it)` : ""}`,
+  );
+  if (cfg.noBake)
+    log("WARN --no-bake: no bounce light was baked, so judge light and colour only on a baked still");
+  tell("scene built, drawing");
   for (const v of render.variants ?? []) if (cfg.choices?.[v.id]?.set) v.set(cfg.choices[v.id].set);
   if (render.transitions) {
     const ids = render.transitions.map((x) => x.id);
@@ -310,6 +322,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         ? [given[0], given[1], DURATION]
         : given;
     const t1 = performance.now();
+    tell(`running --check ${name}`);
     if (
       builtin[name] &&
       !render.checks?.[name] &&
@@ -449,9 +462,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
   const alive = createProgressHeartbeat({
     minIntervalMs: 5000,
-    send: (tag) => {
-      void post("/alive", tag).catch((error) => console.warn(error));
-    },
+    send: tell,
   });
   let acc = null;
   const whips = { frames: 0, most: 0 };

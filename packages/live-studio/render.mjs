@@ -123,6 +123,9 @@ Builds the film with the studio's own bundler, opens it in headless Chrome on th
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
+  --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
+                             scene build, for a test still of a pose, framing or text. There is no indirect bounce in
+                             that picture: judge light and colour on a baked one
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
                              A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
                              picture is the frame's top at the film's ratio (720x1280 of a 9:16 draft's 720x1352):
@@ -266,6 +269,7 @@ const SWITCHES = {
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
   "--with-film": "withFilm",
+  "--no-bake": "noBake",
   "--join-spans": "joinSpans",
   "--quiet": "quiet",
   "--no-warn": "noWarn",
@@ -456,6 +460,8 @@ const misplaced =
                                           ? "--compare is for render stills or poster"
                                           : (video || what === "captions") && opt.falseColor
                                             ? "--false-color is for render stills or poster"
+                                            : opt.noBake && (what !== "stills" || opt.entry)
+                                              ? "--no-bake is for render stills of the film's own scene"
                                             : what !== "stills" && opt.keep
                                               ? "--keep is for render stills"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
@@ -1452,6 +1458,7 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
+  noBake: Boolean(opt.noBake),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
   acceptPops: Boolean(opt.acceptPops),
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
@@ -1808,7 +1815,8 @@ let finish = () => {},
   sigStopped = false,
   currentRetryIndex = 0,
   chunks = null,
-  lastAlive = null;
+  lastAlive = null,
+  pagePhase = "building the scene";
 let deadlineAt = null;
 let deadlineLogged = false;
 const isDeadlineExpired = () =>
@@ -1922,6 +1930,8 @@ const server = Bun.serve({
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
       } else if (url === "/alive") {
+        const tag = b.toString();
+        if (tag) pagePhase = /^\d+$/.test(tag) ? `drawing, last frame ${tag}` : tag;
         noteAlive();
         vramSampler.trigger(false);
       } else if (
@@ -2437,6 +2447,7 @@ try {
         recycleRequested = false;
         doneReceived = false;
         lastAlive = null;
+        pagePhase = "building the scene";
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
@@ -2470,7 +2481,7 @@ try {
           }
           quietSince = nowMs;
           stuck(
-            `no frame from the page for ${action.label} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
+            `no frame from the page for ${action.label} (${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
           );
         }, 10e3);
         try {

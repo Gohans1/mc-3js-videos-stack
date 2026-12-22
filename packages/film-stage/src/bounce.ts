@@ -50,6 +50,13 @@ export interface BounceLight {
 }
 
 const MAX_PROBES = 4096;
+const PROBES_PER_SLICE = 128;
+
+export const bounceBake: {
+  skip?: boolean;
+  onSlice?: (label: string) => void;
+  onBaked?: (label: string, seconds: number) => void;
+} = {};
 const SKY_SUN_QUANTILE = 0.999;
 
 export function capSkySun(sky: THREE.DataTexture, quantile = SKY_SUN_QUANTILE): () => void {
@@ -224,12 +231,25 @@ export function bakeBounceLight(
     scene.environment = null;
     for (const o of hidden) o.visible = false;
     if (opts.plainSurfaces) restorePlain = applyPlainSurfaces(scene, opts.lampsInBounce ?? 1);
-    grid.bake(renderer, scene, {
-      cubemapSize,
-      near: 0.05,
-      far: opts.far ?? 60,
-      bounces: opts.bounces ?? 2,
-    });
+    if (!bounceBake.skip) {
+      const label = `bounce light ${counts.join("x")}`;
+      const passes = (opts.bounces ?? 2) + 1;
+      const started = performance.now();
+      for (let pass = 0; pass < passes; pass++)
+        for (let start = 0; start < total; start += PROBES_PER_SLICE) {
+          const count = Math.min(PROBES_PER_SLICE, total - start);
+          grid.bake(renderer, scene, {
+            cubemapSize,
+            near: 0.05,
+            far: opts.far ?? 60,
+            pass,
+            start,
+            count,
+          });
+          bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
+        }
+      bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
+    }
     baked = true;
   } finally {
     restorePlain();

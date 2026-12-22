@@ -5636,6 +5636,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Keep existing renders/still_*.jpg from previous runs instead of clearing them first",
       },
       {
+        key: "--no-bake",
+        flag: "--no-bake",
+        label: "Skip Bounce Light Bakes",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["stills"] },
+        tier: "common",
+        hint: "Test stills of pose, framing or text in a fraction of the build time; light and colour are wrong without the bounce",
+      },
+      {
         key: "--span",
         flag: "--span",
         label: "Span (from,to sec)",
