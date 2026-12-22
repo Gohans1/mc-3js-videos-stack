@@ -587,6 +587,7 @@ export function lightingWarnings(
       }
     }
 
+    const tintsInstances = /\.setColorAt\s*\(/.test(text);
     for (const m of text.matchAll(/\bnew\s+(?:THREE\.)?(Mesh(?:Standard|Physical)Material)\s*\(\s*\{/g)) {
       const matKind = m[1]!;
       const braceIdx = m.index + m[0].length - 1;
@@ -614,7 +615,7 @@ export function lightingWarnings(
         const rawColor = (colorMatch[1] ?? colorMatch[2] ?? "").toLowerCase();
         const isPureWhite = rawColor === "#fff" || rawColor === "#ffffff" || rawColor === "0xffffff";
         const isPureBlack = rawColor === "#000" || rawColor === "#000000" || rawColor === "0x000000";
-        if (isPureWhite && !hasMap && !hasEmissive && !hasTransparentTrue && !hasTransmission) {
+        if (isPureWhite && !tintsInstances && !hasMap && !hasEmissive && !hasTransparentTrue && !hasTransmission) {
           warnings.push(
             `⚠ ${rel}:${line}: ${matKind} uses pure-white diffuse albedo (${colorMatch[1] ?? colorMatch[2]}) which blows out under AgX/bloom — keep diffuse albedos <= #d8d8d8`,
           );
