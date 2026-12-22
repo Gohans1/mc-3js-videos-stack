@@ -166,6 +166,7 @@ const USE: Record<string, string> = {
     'cam.json key.handheld {"preset","amount","speed","move"} or shots.json shot.hits[] {"t","amount","decay","freq","max"}',
   velocity:
     'timing.json velocity[] {"effect","music","beats","from","to","frequency":1|2,"speed":"normal|fast|veryFast","intensity":0-100}',
+  vfx: "src/world.ts or src/scene.ts, set by film second; bun run find --show <id> for the call",
   beat: 'src/scene.ts / src/world.ts: import from "real-actor/beats"; bun run find --show beat/<id> for Mixamo IDs, paired set, and snippet',
   ease: "cam.json key.ease, props.json ease",
   mocap: 'steve.json moves[] {"t","at","yaw","clip"} (+ "from","rate","loop","blend")',
@@ -311,6 +312,7 @@ const KIND_WORDS: Record<string, string> = {
   mob: "3d object minecraft entity creature animal mob",
   prop: "3d object custom prop ts glb library",
   velocity: "beat sync",
+  vfx: "visual effect gun shot fire bullet shell",
   beat: "acting beat character pose gesture ik expression arkit",
   ease: "camera curve",
   lens: "camera focal fov dof bokeh focus aperture framing",
@@ -554,6 +556,7 @@ const ALIAS_NOTE: Record<string, string> = {
   text: "title and caption animations",
   transition: "the cut between two shots",
   velocity: "effects that pulse on each beat of the music",
+  vfx: "3D effect builders from film-stage (gunfire)",
 };
 const kindOf = (said: string, pool: Entry[]) => {
   if (pool.some((x) => entryMatchesKind(x, said))) return said;
@@ -1136,6 +1139,29 @@ export function presetEntries(): Entry[] {
       tip: easeAbout((EASES as Record<string, (t: number) => number>)[id]!, job),
     })),
   );
+  const vfx = [
+    {
+      id: "muzzle-flash",
+      title: "Muzzle Flash",
+      tip: "Gunshot flash sprite and point light at a gun's muzzle",
+      imports: ["createMuzzleFlash"],
+      code: "const flash = createMuzzleFlash(); scene.add(flash.sprite, flash.light); flash.set(muzzle, way, power); // power 0-1 from t",
+    },
+    {
+      id: "tracers",
+      title: "Tracers",
+      tip: "Bullets seen as burning streaks, with an optional ricochet leg",
+      imports: ["createTracers"],
+      code: "const tracers = createTracers([{ at: 2, from, to }]); scene.add(tracers.mesh); tracers.set(t);",
+    },
+    {
+      id: "casings",
+      title: "Spent Casings",
+      tip: "Spent brass casing (shell) ejected from a pistol or rifle, bouncing and lying on the floor",
+      imports: ["createCasings"],
+      code: "const brass = createCasings([{ at: 2, port, way, floor: 0 }], { caliber: 'rifle' }); scene.add(brass.mesh); brass.set(t);",
+    },
+  ].map((x) => ({ ...x, cat: "Gunfire", pkg: "film-stage/particles" }));
   return [
     ...list("transition", TRANSITIONS, "transitions-meta"),
     ...list("transition-ease", TRANSITION_EASES, "transitions-meta"),
@@ -1172,6 +1198,7 @@ export function presetEntries(): Entry[] {
       "velocity-meta",
     ),
     ...list("ease", eases, "camera-meta"),
+    ...list("vfx", vfx, "particles"),
     ...faceEntries(),
   ];
 }
@@ -1750,7 +1777,7 @@ One line per hit: kind/category  id-to-write  length  title —
 description  [source], then where that id goes in the film's src/timeline and what to try next.
 
 Options:
-  --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease; asset (editable source);
+  --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease vfx; asset (editable source);
                    beat: reusable real-film acting beats (real-actor/beats); --show prints Mixamo IDs, paired set, and snippet
                    face: actor expressions, intensity ramps, and manga marks (face/anger, face/ramp, face/mark)
                    particle: one particle (particle/spawn) or an event (particle/event); --show prints the call
@@ -2403,6 +2430,8 @@ function details(x: Entry): string[] {
         `use: src/scene.ts  import { ${(d.imports ?? [x.id]).join(", ")} } from '${d.pkg}'; ${d.code}`,
       );
     }
+  } else if (x.kind === "vfx") {
+    out.push(`use: src/world.ts  import { ${d.imports!.join(", ")} } from '${d.pkg}'; ${d.code}`);
   } else if (x.kind === "shake") {
     if (x.cat === "Shakify") {
       use(

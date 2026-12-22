@@ -369,6 +369,18 @@ test("find --kind beat and --show beat/<id> expose all acting beats, Mixamo IDs,
   );
 });
 
+test("the gunfire builders are found by their everyday names, with the import to use", async () => {
+  const pool = presetEntries();
+  for (const [words, id] of [
+    ["tracer", "tracers"],
+    ["casing", "casings"],
+    ["muzzle flash", "muzzle-flash"],
+  ] as const) {
+    expect(keywordSearch(pool, words).matches[0]?.id, words).toBe(id);
+    expect(await run(["--show", id], pool, noJev), id).toContain("from 'film-stage/particles'");
+  }
+});
+
 test("find advises a film by its template marker, not by the files in it", async () => {
   const film = mkdtempSync(join(tmpdir(), "find-film-"));
   const home = process.cwd();

@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { addMaterialHook, shadowLike } from "./material-hooks";
 import { mulberry32 } from "./random";
 
+export * from "./gunfire";
+
 export type ParticlePresetName =
   | "rain"
   | "snow"
