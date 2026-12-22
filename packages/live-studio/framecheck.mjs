@@ -227,6 +227,15 @@ function refChanges(file, from, seconds) {
     });
   });
 }
+const packageFile = join(PROJECT, "package.json");
+const spans =
+  clock === "file" || !existsSync(packageFile)
+    ? []
+    : (readJson(packageFile)["live-studio"]?.framecheck?.ignoreSpans ?? []);
+if (!Array.isArray(spans) || !spans.every((x) => Array.isArray(x) && x[0] <= x[1])) {
+  console.error('package.json "live-studio".framecheck.ignoreSpans is a list of [from, to] film seconds');
+  process.exit(2);
+}
 const cutInfo = ownRecord ? drawnCuts(PROJECT, video, stale) : null;
 if (cutInfo?.reason) log(cutInfo.reason);
 const cuts = (cutInfo?.times ?? [])
@@ -381,15 +390,6 @@ if (refFile && sudden.length) {
     weighed = true;
   }
   for (const [i, x] of faults.entries()) if (x.ref) lines[i + 1] += `; ${x.ref.said}`;
-}
-const packageFile = join(PROJECT, "package.json");
-const spans =
-  clock === "file" || !existsSync(packageFile)
-    ? []
-    : (readJson(packageFile)["live-studio"]?.framecheck?.ignoreSpans ?? []);
-if (!Array.isArray(spans) || !spans.every((x) => Array.isArray(x) && x[0] <= x[1])) {
-  console.error('package.json "live-studio".framecheck.ignoreSpans is a list of [from, to] film seconds');
-  process.exit(2);
 }
 for (const [i, x] of faults.entries())
   if (spans.some(([a, b]) => x.t + START >= a - 1e-6 && (x.to ?? x.t) + START <= b + 1e-6)) {
