@@ -253,6 +253,29 @@ test("text.fromVoice captions what is heard: trimmed Phrase Bricks and cuts move
   }
 });
 
+test("text.fromVoice reports EMPTY only when there is nothing to caption", async () => {
+  const dir = makeTempFilm();
+  try {
+    const registry = await makeTestRegistry();
+    const run = async () =>
+      registry.execute("text.fromVoice", {}, await createEngineContext({ projectDir: dir, offline: true }));
+
+    expect((await run()).code).toBe("EMPTY");
+    writeFileSync(join(dir, "src/scene.ts"), "");
+    writeFileSync(join(dir, "src/edit.json"), "{}");
+    writeFileSync(
+      join(dir, "renders/live/voice_map.json"),
+      JSON.stringify({ lines: [{ words: [{ w: "hello", s: 0.2, e: 0.6 }] }] }),
+    );
+    const unbounded = await run();
+    expect(unbounded.ok).toBe(false);
+    expect(unbounded.error).toMatch(/edit\.json/);
+    expect(unbounded.code).not.toBe("EMPTY");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("text.charStyle, text.preset.*, text.style.paste, text.trim, text.duplicate, text.align, text.audit, and text.upgradeToOverlay", async () => {
   const dir = makeTempFilm();
   try {

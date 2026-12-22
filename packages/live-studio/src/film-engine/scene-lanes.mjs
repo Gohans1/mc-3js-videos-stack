@@ -618,24 +618,19 @@ export const registerSceneLanesCommands = (registry) => {
     },
     async run(params, ctx) {
       const { textFromAssembled } = await import("../../../../scripts/voice/cues.ts");
-      let captions;
-      try {
-        captions = textFromAssembled(
-          ctx.projectDir,
-          {
-            highlight: params.highlight,
-            maxWords: params.maxWords,
-            chars: params.maxCharsPerLine,
-            min: params.minDur,
-            max: params.maxDur,
-            maxPause: params.gapThreshold,
-            gap: params.fps > 0 ? params.gapFrames / params.fps : 0,
-          },
-          { audio: (await ctx.read("sound")).data, timing: (await ctx.read("timing")).data },
-        ).items;
-      } catch (error) {
-        throw new OpError(error.message, "EMPTY");
-      }
+      const captions = textFromAssembled(
+        ctx.projectDir,
+        {
+          highlight: params.highlight,
+          maxWords: params.maxWords,
+          chars: params.maxCharsPerLine,
+          min: params.minDur,
+          max: params.maxDur,
+          maxPause: params.gapThreshold,
+          gap: params.fps > 0 ? params.gapFrames / params.fps : 0,
+        },
+        { audio: (await ctx.read("sound")).data, timing: (await ctx.read("timing")).data },
+      ).items;
 
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);

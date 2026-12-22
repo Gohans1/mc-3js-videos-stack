@@ -565,9 +565,12 @@ export function textFromAssembled(
   const cues = buildVoiceCues(film, MIN_NARRATION_GAP, staged);
   const wordLines = cues.lines.filter((l) => l.words.length > 0);
   if (!wordLines.length) {
-    throw new Error(
-      cues.audioFault ??
+    if (cues.audioFault) throw new Error(cues.audioFault);
+    throw Object.assign(
+      new Error(
         "no timed assembled narration words. Run voice:align and voice:assemble, or use --text-from-heard <mix.wav.words.json>.",
+      ),
+      { code: "EMPTY" },
     );
   }
   const clock = textClockFor(film, staged);
