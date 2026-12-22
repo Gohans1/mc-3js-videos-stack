@@ -167,6 +167,34 @@ describe("inspectModel structural checks", () => {
     expect(checkText(report)).toContain("standModel");
   });
 
+  test.each([
+    ["a colour map without alpha", 3, 1, 1],
+    ["a colour map with alpha", 4, 0.11, 0],
+  ])("a blended glass pane with %s", async (_name, channels, alpha, expected) => {
+    const path = join(makeTemp(), "photo_frame.glb");
+    const doc = new Document();
+    const image = await sharp({
+      create: {
+        width: 8,
+        height: 8,
+        channels: channels as 3 | 4,
+        background: { r: 200, g: 210, b: 220, alpha },
+      },
+    })
+      .png()
+      .toBuffer();
+    const mat = doc
+      .createMaterial("photo_frame_glass")
+      .setBaseColorTexture(doc.createTexture("pane").setMimeType("image/png").setImage(image))
+      .setAlphaMode("BLEND")
+      .setRoughnessFactor(0.6);
+    doc.createScene("Scene").addChild(addBoxMesh(doc, "Pane", [-0.1, 0, -0.01], [0.1, 0.3, 0.01], mat));
+    await writeGlb(doc, path);
+
+    const report = await inspectModel(path);
+    expect(report.warnings.filter((w) => w.code === "solid-glass")).toHaveLength(expected);
+  });
+
   test("flags spec/gloss error, unlit warning, and oversized 4k textures", async () => {
     const dir = makeTemp();
     const specPath = join(dir, "spec_prop.glb");
