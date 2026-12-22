@@ -113,8 +113,9 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               SLIDE stops it with nothing encoded. Drafts, clips and stills do not run it.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
-  --accept-pops             with final, encode although its pops check reported findings. Only for findings the creator
-                            has watched and approved. --check-pops is still accepted and changes nothing.
+  --accept-pops 29.03,41.2  with final, let through the pops check's findings that start at those seconds, as its report
+                            prints them; any other finding still stops it. Only the creator may approve; bare, the flag
+                            prints the line for the current findings. --check-pops is still accepted and changes nothing.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
@@ -195,7 +196,8 @@ Nothing is written outside the film. Options come after the target:
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
                              jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
                              between eligible frames counts) and planted soles sliding relative to the surface underfoot
-                             (SLIDE). Feet: perform() actors and visible skinned people with Mixamo foot bones; animals,
+                             (SLIDE). A jump of a skinned joint or a position counts only when the part moves 2% of the
+                             picture's height or more (a far body, an eyelid or an empty marker is not listed). Feet: perform() actors and visible skinned people with Mixamo foot bones; animals,
                              other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
                              Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
@@ -264,7 +266,6 @@ const SWITCHES = {
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
   "--json": "json",
-  "--accept-pops": "acceptPops",
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
@@ -277,6 +278,7 @@ const SWITCHES = {
   "--spans": "cleanSpans",
   "--all": "cleanAll",
 };
+const OPTIONAL_VALUE_FLAGS = { "--accept-pops": "acceptPops" };
 const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
 const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
 const POSITIONAL_TIME_RE =
@@ -290,6 +292,7 @@ const rawArgs = cliArgs(
   [
     ...Object.keys(SWITCHES),
     ...Object.keys(VALUE_FLAGS).map((f) => `${f} <value>`),
+    ...Object.keys(OPTIONAL_VALUE_FLAGS).map((f) => `${f} [value]`),
     "--lab <key=value>",
   ],
   Infinity,
@@ -300,6 +303,8 @@ for (let i = 0; i < rawArgs.length; i++) {
   const a = rawArgs[i];
   if (!a.startsWith("-")) positional.push(a);
   else if (SWITCHES[a]) opt[SWITCHES[a]] = true;
+  else if (OPTIONAL_VALUE_FLAGS[a])
+    opt[OPTIONAL_VALUE_FLAGS[a]] = /^\d/.test(rawArgs[i + 1] ?? "") ? rawArgs[++i] : true;
   else if (a === "--lab") {
     const [key, ...rest] = rawArgs[++i].split("=");
     if (!/^[a-z][a-z0-9_]*$/i.test(key) || !rest.length) {
@@ -1187,6 +1192,11 @@ if (what === "stills" && opt.samples && (opt.entry || !at.length)) {
   process.exit(2);
 }
 const only = opt.chunks ? numbers("--chunks", opt.chunks, { min: 0, int: true }) : null;
+const acceptPops = !opt.acceptPops
+  ? null
+  : opt.acceptPops === true
+    ? []
+    : opt.acceptPops.split(",").map((x, i) => secondArg(`--accept-pops item ${i + 1}`, x));
 const span = opt.span
   ? opt.span.split(",").map((x, i) => secondArg(`--span item ${i + 1}`, x))
   : null;
@@ -1456,7 +1466,7 @@ const cfg = {
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
   finalPops: final,
-  acceptPops: Boolean(opt.acceptPops),
+  acceptPops,
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},

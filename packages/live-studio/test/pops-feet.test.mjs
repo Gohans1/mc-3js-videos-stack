@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import * as THREE from "three";
+
+const checkFeet = async (scene, draw, cfg = null, objects = []) => {
+  const fetchBefore = globalThis.fetch;
+  const windowBefore = globalThis.window;
+  globalThis.window = {};
+  globalThis.fetch = async () => new Response();
+  try {
+    const { popsCheck } = await import("../render/pops.ts");
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    camera.position.set(0, 1.5, 6);
+    camera.lookAt(0, 0.5, 0);
+    draw.tools = { scene, camera, objects };
+    return (await popsCheck(draw, [], [], Infinity, cfg)("", 0, 1)).join("\n");
+  } finally {
+    globalThis.fetch = fetchBefore;
+    if (windowBefore === undefined) delete globalThis.window;
+    else globalThis.window = windowBefore;
+  }
+};
+
+const floorScene = () => {
+  const scene = new THREE.Scene();
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 10), new THREE.MeshBasicMaterial());
+  floor.position.y = -0.1;
+  scene.add(floor);
+  return scene;
+};
+
+const skinned = (name, boneNames) => {
+  const root = new THREE.Group();
+  root.name = name;
+  const hips = new THREE.Bone();
+  const bones = boneNames.map((boneName, i) => {
+    const bone = new THREE.Bone();
+    bone.name = boneName;
+    bone.position.x = i % 2 ? 0.1 : -0.1;
+    hips.add(bone);
+    return bone;
+  });
+  const mesh = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  root.add(hips, mesh);
+  mesh.bind(new THREE.Skeleton([hips, ...bones]));
+  return root;
+};
+
+const person = (name = "Waiter", armatureName = "Bip01") => {
+  const root = new THREE.Group();
+  root.name = name;
+  const armature = new THREE.Group();
+  armature.name = armatureName;
+  const joint = (boneName, parent, x, y, z) => {
+    const bone = new THREE.Bone();
+    bone.name = `mixamorig${boneName}`;
+    bone.position.set(x, y, z);
+    parent.add(bone);
+    return bone;
+  };
+  const hips = joint("Hips", armature, 0, 1, 0);
+  const bones = [hips];
+  const positions = [];
+  const skinIndex = [];
+  for (const [side, x] of [["Left", -0.1], ["Right", 0.1]]) {
+    const upLeg = joint(`${side}UpLeg`, hips, x, -0.1, 0);
+    const leg = joint(`${side}Leg`, upLeg, 0, -0.4, 0);
+    const foot = joint(`${side}Foot`, leg, 0, -0.4, 0);
+    const toe = joint(`${side}ToeBase`, foot, 0, -0.05, 0.12);
+    bones.push(upLeg, leg, foot, toe);
+    const shoe = new THREE.BoxGeometry(0.1, 0.06, 0.2).translate(x, 0.03, 0.12).toNonIndexed();
+    const vertices = shoe.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      positions.push(vertices.getX(i), vertices.getY(i), vertices.getZ(i));
+      skinIndex.push(bones.indexOf(toe), 0, 0, 0);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
+  const weights = skinIndex.map((_, i) => (i % 4 ? 0 : 1));
+  geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+  armature.add(mesh);
+  root.add(armature);
+  root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  return { root, mesh, bones };
+};
+
+const crowdWalker = (name = "Crowd walker 1") => {
+  const master = person("master");
+  const copies = new THREE.Group();
+  copies.visible = false;
+  copies.add(master.root);
+  const walker = new THREE.Group();
+  walker.name = name;
+  const mesh = new THREE.SkinnedMesh(master.mesh.geometry, master.mesh.material);
+  mesh.bind(master.mesh.skeleton, master.mesh.bindMatrix);
+  mesh.bindMode = THREE.DetachedBindMode;
+  walker.add(mesh);
+  return { copies, walker };
+};
+
+test("popsCheck watches the soles of a Mixamo rig without soleNow and never passes unwatched feet as clean", async () => {
+  const scene = floorScene();
+  const man = skinned("man", ["mixamorigLeftToeBase", "mixamorigRightToeBase"]);
+  const dog = skinned("dog", ["paw_l", "paw_r"]);
+  const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  crowd.name = "crowd";
+  crowd.geometry.setAttribute("aPose", new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+  crowd.position.y = 1;
+  scene.add(man, dog, crowd);
+
+  const sliding = await checkFeet(scene, (t) => (man.position.x = t));
+  assert.match(sliding, /SLIDE .* man: L\/R sole slides while planted/);
+
+  man.position.x = 0;
+  const standing = await checkFeet(scene, () => {});
+  assert.match(standing, /NOT WATCHED feet, no Mixamo-named foot bones: dog:/);
+  assert.match(standing, /NOT WATCHED feet, instanced crowd with no skeleton: crowd:/);
+  assert.doesNotMatch(standing, /no planted sole sliding$|ERROR/m);
+});
+
+test("popsCheck does not read a wheel turning through the floor under a still foot as a slide", async () => {
+  const scene = floorScene();
+  const wheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 0.4, 32).rotateZ(Math.PI / 2),
+    new THREE.MeshBasicMaterial(),
+  );
+  wheel.position.y = -0.49;
+  const rider = new THREE.Group();
+  rider.name = "rider";
+  rider.soleNow = (_side, out) => out.set(rider.position.x, 0, 0);
+  scene.add(wheel, rider);
+  const spin = (t) => (wheel.rotation.x = t * 2);
+
+  assert.doesNotMatch(await checkFeet(scene, spin), /SLIDE/);
+  const dragged = await checkFeet(scene, (t) => {
+    spin(t);
+    rider.position.x = t * 0.15;
+  });
+  assert.match(dragged, /SLIDE .* rider: L\/R sole slides while planted .*worst 1[0-5] cm/);
+});
+
+test("popsCheck judges the real sole of a shoe, not the toe joint above it, and names the person", async () => {
+  const scene = floorScene();
+  const { root } = person();
+  scene.add(root);
+
+  const gliding = await checkFeet(scene, (t) => (root.position.x = t - 0.5));
+  assert.match(gliding, /SLIDE .* Waiter: L\/R sole slides while planted/);
+
+  root.position.set(0, 0.04, 0);
+  const hovering = await checkFeet(scene, (t) => (root.position.x = t - 0.5));
+  assert.match(hovering, /NOT JUDGED .*: Waiter$/m);
+  assert.doesNotMatch(hovering, /SLIDE|no planted sole sliding$/m);
+});
+
+test("popsCheck does not count a foot as judged after a single grounded frame", async () => {
+  const scene = floorScene();
+  const { root } = person();
+  scene.add(root);
+
+  const lines = await checkFeet(scene, (t) => root.position.set(t - 0.5, t === 0 ? 0 : 0.2, 0));
+  assert.match(lines, /NOT JUDGED .*: Waiter$/m);
+  assert.doesNotMatch(lines, /no planted sole sliding$/m);
+});
+
+test("popsCheck tracks a detached crowd walker's place and soles and says its joints are unchecked", async () => {
+  const scene = floorScene();
+  const { copies, walker } = crowdWalker();
+  scene.add(copies, walker);
+
+  const jumped = await checkFeet(scene, (t) => (walker.position.x = t < 0.5 ? -1.5 : 1.5));
+  assert.match(jumped, /POP 0\.50 Crowd walker 1: position 3\.00 m/);
+  assert.match(jumped, /NOT CHECKED joints, crowd walkers .*: Crowd walker 1$/m);
+
+  walker.position.x = 0;
+  const gliding = await checkFeet(scene, (t) => (walker.position.x = t - 0.5));
+  assert.match(gliding, /SLIDE .* Crowd walker 1: L\/R sole slides while planted/);
+});
+
+test("popsCheck finds slides on a floor made of instanced tiles", async () => {
+  const scene = new THREE.Scene();
+  const tiles = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(2, 0.2, 2),
+    new THREE.MeshBasicMaterial(),
+    25,
+  );
+  const place = new THREE.Matrix4();
+  for (let i = 0; i < 25; i++)
+    tiles.setMatrixAt(i, place.makeTranslation((i % 5) * 2 - 4, -0.1, Math.floor(i / 5) * 2 - 4));
+  const { root } = person();
+  scene.add(tiles, root);
+
+  root.position.x = 0.4;
+  assert.match(await checkFeet(scene, () => {}), /no pops, no planted sole sliding$/);
+  const gliding = await checkFeet(scene, (t) => (root.position.x = t * 0.8 + 0.1));
+  assert.match(gliding, /SLIDE .* Waiter: /);
+});
+
+test("popsCheck reports one character's close jumps as one event and lets through only the seconds approved", async () => {
+  const scene = floorScene();
+  const waiter = person();
+  const cook = person("Cook");
+  cook.root.position.x = 1;
+  scene.add(waiter.root, cook.root);
+  const leg = (who) => who.bones[2];
+  const draw = (t) => {
+    leg(waiter).rotation.x = t < 0.3 ? 0 : t < 0.5 ? 1.6 : 0;
+    leg(cook).rotation.x = t < 0.8 ? 0 : 1.6;
+  };
+
+  const found = await checkFeet(scene, draw);
+  assert.match(found, /POP 0\.30-0\.50 Waiter: 2 jumps, worst mixamorigLeftLeg 92°/);
+  assert.match(found, /ERROR pops: 2 pops, 0 slides/);
+
+  const one = await checkFeet(scene, draw, { acceptPops: [0.3] });
+  assert.match(one, /ACCEPTED POP 0\.30-0\.50 Waiter/);
+  assert.match(one, /ERROR pops: 1 pop, 0 slides/);
+
+  const bare = await checkFeet(scene, draw, { acceptPops: [] });
+  assert.match(bare, /only the creator may approve.*--accept-pops 0\.30,0\.80\n/);
+  assert.match(bare, /ERROR pops: 2 pops/);
+
+  const both = await checkFeet(scene, draw, { acceptPops: [0.3, 0.8, 12] });
+  assert.match(both, /--accept-pops 12\.00 matches no finding/);
+  assert.match(both, /ACCEPTED pops \(--accept-pops\)/);
+  assert.doesNotMatch(both, /ERROR/);
+});
+
+test("popsCheck reports a snap a viewer can see and not one too small to see or of a thing with nothing to draw", async () => {
+  const scene = floorScene();
+  const near = person();
+  const far = person("Extra");
+  far.root.position.z = -60;
+  const strands = new THREE.InstancedBufferGeometry();
+  strands.setAttribute("position", new THREE.Float32BufferAttribute([0, 10, 0, 1, 10, 0, 0, 11, 0], 3));
+  strands.setAttribute("skinIndex", new THREE.InstancedBufferAttribute(new Uint16Array([2, 0, 0, 0]), 4));
+  strands.setAttribute("skinWeight", new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 0]), 4));
+  const fur = new THREE.SkinnedMesh(strands, far.mesh.material);
+  fur.bind(far.mesh.skeleton, far.mesh.bindMatrix);
+  far.mesh.parent.add(fur);
+  const marker = new THREE.Object3D();
+  marker.name = "Waiter's pupil";
+  const hat = new THREE.Group();
+  hat.name = "hat";
+  hat.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.3), new THREE.MeshBasicMaterial()));
+  hat.position.set(-1, 1, 0);
+  scene.add(near.root, far.root, marker, hat);
+
+  const lines = await checkFeet(
+    scene,
+    (t) => {
+      for (const who of [near, far]) who.bones[2].rotation.x = t < 0.5 ? 0 : 1.6;
+      marker.position.x = t < 0.5 ? 0 : 1;
+      hat.position.x = t < 0.5 ? -1 : -0.5;
+    },
+    null,
+    [marker, hat],
+  );
+  assert.match(lines, /POP 0\.50 Waiter: mixamorigLeftLeg 92°/);
+  assert.match(lines, /POP 0\.50 hat: position 0\.50 m/);
+  assert.match(lines, /ERROR pops: 2 pops, 0 slides/);
+});

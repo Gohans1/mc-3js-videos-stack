@@ -50,9 +50,22 @@ export function buildScene(canvas, width, height, draft) {
     );
     assert.equal(existsSync(join(film.dir, "renders/final_video.mp4")), false);
 
-    const accepted = runFinal("--accept-pops");
-    assert.match(accepted.stdout, /ACCEPTED pops/);
+    const bare = runFinal("--accept-pops");
+    assert.match(bare.stdout, /only the creator may approve.*--accept-pops 0\.50/);
+    assert.doesNotMatch(bare.stderr, /test final reached encoder/);
+
+    const other = runFinal("--accept-pops", "0.90");
+    assert.match(other.stderr, /ERROR pops: 1 pop/);
+    assert.doesNotMatch(other.stderr, /test final reached encoder/);
+
+    const accepted = runFinal("--accept-pops", "0.50");
+    assert.match(accepted.stdout, /ACCEPTED POP 0\.50 steve/);
     assert.match(accepted.stderr, /test final reached encoder/);
+
+    writeFileSync(sceneFile, sceneSource.replace("draw.tools = { scene, camera };", ""));
+    const unchecked = runFinal("--accept-pops", "0.50");
+    assert.match(unchecked.stderr, /ERROR pops: not checked/);
+    assert.doesNotMatch(unchecked.stdout + unchecked.stderr, /test final reached encoder|ACCEPTED/);
 
     writeFileSync(join(film.dir, "src/edit.json"), '{"end":2}');
     writeFileSync(

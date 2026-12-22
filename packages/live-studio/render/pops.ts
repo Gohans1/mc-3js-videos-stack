@@ -1,10 +1,18 @@
 // @ts-nocheck
 import * as THREE from "three";
 
-import { findPops, findSlides, isDistalBone, report, SLIDE } from "../checks/pops.mjs";
+import {
+  findPops,
+  findSlides,
+  isDistalBone,
+  plantedRuns,
+  popEvents,
+  report,
+  SLIDE,
+} from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
-import { rigFinder } from "./pops-feet";
+import { rigFinder } from "./pops-rig";
 import { supportSampler } from "./pops-support";
 import { pairOf } from "./target";
 
@@ -19,20 +27,21 @@ const POSE_ONLY = Object.freeze({
 const isShown = (material) =>
   Array.isArray(material) ? material.some((m) => m?.visible) : Boolean(material?.visible);
 
-const feetSummary = (tracks, unwatched) => {
+const feetSummary = (tracks, cuts, unwatched, walkers) => {
   const actors = new Map();
-  for (const { kind, owner, actor, seen, support } of tracks) {
-    if (kind !== "sole") continue;
-    const entry = actors.get(actor) ?? { owner, seen: 0, stood: 0 };
-    entry.seen += seen.filter(Boolean).length;
-    entry.stood += support.filter(Boolean).length;
-    actors.set(actor, entry);
+  for (const track of tracks) {
+    if (track.kind !== "sole") continue;
+    const entry = actors.get(track.actor) ?? { owner: track.owner, seen: 0, judged: false };
+    entry.seen += track.seen.filter(Boolean).length;
+    entry.judged ||= plantedRuns(track, cuts).length > 0;
+    actors.set(track.actor, entry);
   }
   const owners = [...actors.values()];
   return {
-    watched: owners.filter((a) => a.stood).map((a) => a.owner),
+    watched: owners.filter((a) => a.judged).map((a) => a.owner),
     notWatched: [...unwatched].map(([name, why]) => ({ name, why })),
-    neverOnGround: owners.filter((a) => a.seen >= SLIDE.minFrames && !a.stood).map((a) => a.owner),
+    neverOnGround: owners.filter((a) => a.seen >= SLIDE.minFrames && !a.judged).map((a) => a.owner),
+    jointsNotChecked: [...walkers],
   };
 };
 
@@ -113,6 +122,18 @@ export const popsCheck =
       rotation = new THREE.Quaternion();
     const rigOf = rigFinder(labelled);
     const unwatched = new Map();
+    const walkers = new Set();
+    const skinned = new WeakMap();
+    const hasSkinnedFeet = (actor) => {
+      if (!skinned.has(actor)) {
+        let found = false;
+        actor.traverse((o) => {
+          found ||= Boolean(o.isSkinnedMesh && rigOf(o)?.feet);
+        });
+        skinned.set(actor, found);
+      }
+      return skinned.get(actor);
+    };
     const watchSole = (actor, owner, side, i, t, exclude) => {
       const visible = inView(sole);
       const track = sample(
@@ -124,6 +145,47 @@ export const popsCheck =
         visible,
       );
       track.support[i] = visible ? support.at(sole, exclude) : null;
+    };
+    const eye = new THREE.Vector3();
+    const frameMetres = (p) =>
+      camera.isOrthographicCamera
+        ? (camera.top - camera.bottom) / camera.zoom
+        : (2 * eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(p) *
+            Math.tan((camera.fov * Math.PI) / 360)) /
+          camera.zoom;
+    const sampleMove = (key, make, i, t, point, seen) => {
+      const track = sample(
+        key,
+        () => {
+          const frames = [];
+          return { ...make(), kind: "move", frames, swing: (at, metres) => metres * frames[at] };
+        },
+        i,
+        t,
+        point.toArray(),
+        seen,
+      );
+      track.frames[i] = 1 / frameMetres(point);
+    };
+    const pictured = new WeakSet();
+    const hasPicture = (node) => {
+      if (pictured.has(node)) return true;
+      let found = false;
+      node.traverse((o) => {
+        found ||= Boolean(o.isMesh || o.isSprite || o.isPoints || o.isLine || o.isLight);
+      });
+      if (found) pictured.add(node);
+      return found;
+    };
+    const turnTrack = (node) => {
+      const frames = [];
+      const swing = (i, degrees) => {
+        const reach = rigOf.reach(node);
+        return reach === undefined
+          ? undefined
+          : 2 * Math.sin((degrees * Math.PI) / 360) * reach * frames[i];
+      };
+      return { node, part: node.name || "bone", kind: "turn", frames, swing };
     };
     let lastHeartbeat = performance.now();
     for (let frame = first; frame <= last; frame++) {
@@ -143,10 +205,23 @@ export const popsCheck =
           const rig = rigOf(o);
           if (rig && !rigs.has(rig)) {
             rigs.add(rig);
+            if (rig.walker) {
+              rig.walker.getWorldPosition(wp);
+              const seen = inView(wp) || inView(sole.copy(wp).setY(wp.y + 1));
+              sampleMove(
+                `${rig.key}|body`,
+                () => ({ owner: rig.name, actor: rig.key, part: "position" }),
+                i,
+                t,
+                wp,
+                seen,
+              );
+              if (seen) walkers.add(rig.name);
+            }
             if (!rig.feet) unwatched.set(rig.name, "no Mixamo-named foot bones");
             else
-              for (const [side, bone] of rig.feet) {
-                rig.at(bone, sole);
+              for (const [side, soleAt] of rig.feet) {
+                soleAt(sole);
                 watchSole(rig.key, rig.name, side, i, t, rig.exclude);
               }
           }
@@ -155,22 +230,24 @@ export const popsCheck =
         if (o.isBone) {
           o.getWorldPosition(wp);
           const seen = inView(wp);
-          if (!isDistalBone(o.name))
-            sample(
+          if (!isDistalBone(o.name)) {
+            const track = sample(
               `${o.uuid}|turn`,
-              () => ({ owner: ownerOf(o), part: o.name || "bone", kind: "turn" }),
+              () => turnTrack(o),
               i,
               t,
               o.quaternion.toArray(),
               seen,
             );
+            track.frames[i] = o.matrixWorld.getMaxScaleOnAxis() / frameMetres(wp);
+          }
           if (!o.parent?.isBone)
-            sample(
+            sampleMove(
               `${o.uuid}|move`,
-              () => ({ owner: ownerOf(o), part: `${o.name || "root"} position`, kind: "move" }),
+              () => ({ node: o, part: `${o.name || "root"} position` }),
               i,
               t,
-              wp.toArray(),
+              wp,
               seen,
             );
           return;
@@ -181,7 +258,7 @@ export const popsCheck =
           const px = o.userData.facePx;
           sample(
             `${o.uuid}|face`,
-            () => ({ owner: ownerOf(o), part: o.name, kind: "face" }),
+            () => ({ node: o, part: o.name, kind: "face" }),
             i,
             t,
             o.position.toArray().map((x) => x / px),
@@ -189,7 +266,7 @@ export const popsCheck =
           );
           sample(
             `${o.uuid}|tilt`,
-            () => ({ owner: ownerOf(o), part: `${o.name} tilt`, kind: "turn" }),
+            () => ({ node: o, part: `${o.name} tilt`, kind: "turn" }),
             i,
             t,
             o.quaternion.toArray(),
@@ -202,7 +279,7 @@ export const popsCheck =
           const seen = inView(wp);
           sample(
             `${o.uuid}|landmarks`,
-            () => ({ owner: ownerOf(o), part: "face", kind: "landmarks" }),
+            () => ({ node: o, part: "face", kind: "landmarks" }),
             i,
             t,
             seen ? Object.values(o.userData.landmarks()).flat() : null,
@@ -214,25 +291,26 @@ export const popsCheck =
           o.getWorldPosition(wp);
           sample(
             `${o.uuid}|root-turn`,
-            () => ({ owner: ownerOf(o), part: "root rotation", kind: "turn" }),
+            () => ({ node: o, part: "root rotation", kind: "turn" }),
             i,
             t,
             o.getWorldQuaternion(rotation).toArray(),
             inView(wp),
           );
-          for (const sd of SIDES) {
-            o.soleNow(sd, sole);
-            watchSole(o.uuid, ownerOf(o), sd, i, t, o);
-          }
+          if (!hasSkinnedFeet(o))
+            for (const sd of SIDES) {
+              o.soleNow(sd, sole);
+              watchSole(o.uuid, ownerOf(o), sd, i, t, o);
+            }
         }
-        if (labelled.has(o) && !o.isBone) {
+        if (labelled.has(o) && !o.isBone && hasPicture(o)) {
           o.getWorldPosition(wp);
-          sample(
+          sampleMove(
             `${o.uuid}|move`,
-            () => ({ owner: labelled.get(o), part: "position", kind: "move" }),
+            () => ({ owner: labelled.get(o), part: "position" }),
             i,
             t,
-            wp.toArray(),
+            wp,
             inView(wp),
           );
         }
@@ -240,6 +318,7 @@ export const popsCheck =
     }
 
     const all = [...tracks.values()];
+    for (const track of all) if (track.node) track.owner = rigOf.owner(track.node) ?? ownerOf(track.node);
     const popsCfg = cfg?.pops ?? (await config().catch(() => null))?.pops ?? null;
     const ignoreBones = Array.isArray(popsCfg?.ignoreBones) ? popsCfg.ignoreBones : [];
     const ignoreActors = Array.isArray(popsCfg?.ignoreActors) ? popsCfg.ignoreActors : [];
@@ -254,13 +333,14 @@ export const popsCheck =
       all.filter((x) => x.kind === "sole"),
       cuts,
     );
-    const pops = rawPops.filter(
+    const jumps = rawPops.filter(
       (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
     );
+    const pops = popEvents(jumps);
     const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
-    const droppedPops = rawPops.length - pops.length;
+    const droppedPops = rawPops.length - jumps.length;
     const droppedSlides = rawSlides.length - slides.length;
-    const feet = feetSummary(all, unwatched);
+    const feet = feetSummary(all, cuts, unwatched, walkers);
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
       "/still/pops.json",
@@ -283,9 +363,19 @@ export const popsCheck =
         1,
       ),
     );
-    const lines = report({ from, to, fps, tracks: all.length, owners, pops, slides, feet }).map(
-      (line) =>
-        outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
+    const accept = cfg?.acceptPops ?? null;
+    const lines = report({
+      from,
+      to,
+      fps,
+      tracks: all.length,
+      owners,
+      pops,
+      slides,
+      feet,
+      accept,
+    }).map((line) =>
+      outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
     );
     if (droppedPops || droppedSlides) {
       const parts = [];

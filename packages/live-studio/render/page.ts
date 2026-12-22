@@ -365,15 +365,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     );
     const found = await builtin.pops("", from, to);
     failOnLostContext();
-    const lines = cfg.acceptPops
-      ? found.map((line) => line.replace(/^ERROR pops:/, "ACCEPTED pops (--accept-pops):"))
-      : found;
+    const lines = [...found];
     const errorAt = lines.findIndex((line) => line.startsWith("ERROR"));
     if (errorAt >= 0)
       lines.splice(
         errorAt,
         0,
-        "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops encodes anyway: only for findings the creator has watched and approved, never add it on your own.",
+        "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops <seconds> lets through only the findings that start at those seconds: only the creator may approve them, never add it on your own.",
       );
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     for (const line of lines) await log(line);
