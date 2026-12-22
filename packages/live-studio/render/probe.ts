@@ -513,6 +513,24 @@ const formatTargetLine = (item: ProbeTarget): string => {
   return `  ${item.name}${vis} pos=[${fmt3(item.worldPos)}]${axesText} dist=${item.cameraDist.toFixed(2)}m${blur} screen=${scr}${past}`;
 };
 
+export const holdInspect = (tools: ProbeTools, inspect: ProbeConfig["inspect"]) => {
+  const free = inspect ? tools.free : null;
+  if (!free || !inspect) return () => {};
+  const scalars = Object.fromEntries(Object.entries(free).filter(([k]) => k !== "p" && k !== "l"));
+  const p = [free.p.x, free.p.y, free.p.z] as Vec3Tuple;
+  const l = [free.l.x, free.l.y, free.l.z] as Vec3Tuple;
+  const [px, py, pz, lx, ly, lz, fov, roll] = inspect;
+  Object.assign(free, { on: true, fov, ...(roll !== undefined ? { roll } : {}) });
+  free.p.set(px, py, pz);
+  free.l.set(lx, ly, lz);
+  return () => {
+    for (const k of Object.keys(free)) if (k !== "p" && k !== "l" && !(k in scalars)) delete free[k];
+    Object.assign(free, scalars);
+    free.p.set(...p);
+    free.l.set(...l);
+  };
+};
+
 export const probeCheck = (
   render: ProbeRender,
   cfg: ProbeConfig,
@@ -538,25 +556,10 @@ export const probeCheck = (
       return ["ERROR --inspect requires draw.tools.free on the film"];
     }
 
-    const free = cfg.inspect ? tools.free : null;
-    const savedFree = free
-      ? {
-          scalars: Object.fromEntries(Object.entries(free).filter(([k]) => k !== "p" && k !== "l")),
-          p: [free.p.x, free.p.y, free.p.z] as Vec3Tuple,
-          l: [free.l.x, free.l.y, free.l.z] as Vec3Tuple,
-        }
-      : null;
-
     let report: ProbeReport;
     let measuredEntries: SavedEntry[] = [];
+    const restore = holdInspect(tools, cfg.inspect);
     try {
-      if (cfg.inspect && free) {
-        const [px, py, pz, lx, ly, lz, fov, roll] = cfg.inspect;
-        Object.assign(free, { on: true, fov, ...(roll !== undefined ? { roll } : {}) });
-        free.p.set(px, py, pz);
-        free.l.set(lx, ly, lz);
-      }
-
       if (render.renderFrame) await render.renderFrame(t);
       else await render(t);
 
@@ -646,14 +649,7 @@ export const probeCheck = (
         targets,
       };
     } finally {
-      if (free && savedFree) {
-        for (const k of Object.keys(free)) {
-          if (k !== "p" && k !== "l" && !(k in savedFree.scalars)) delete free[k];
-        }
-        Object.assign(free, savedFree.scalars);
-        free.p.set(...savedFree.p);
-        free.l.set(...savedFree.l);
-      }
+      restore();
     }
 
     const fileName = `probe_${t}s.json`;

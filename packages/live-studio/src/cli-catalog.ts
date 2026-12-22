@@ -5696,7 +5696,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--check",
         flag: "--check",
-        label: "Check (pops/lighting/motion/seen/touch/text/order/probe)",
+        label: "Check (pops/lighting/motion/seen/touch/text/order/probe/pick)",
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",

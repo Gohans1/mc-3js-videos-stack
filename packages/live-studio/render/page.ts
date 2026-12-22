@@ -41,6 +41,7 @@ import { lightingCheck } from "./lighting";
 import { motionCheck } from "./motion";
 import { orderCheck } from "./order";
 import { popsCheck } from "./pops";
+import { pickCheck } from "./pick";
 import { probeCheck } from "./probe";
 import { seenCheck } from "./seen";
 import { textCheck } from "./text";
@@ -292,6 +293,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     touch: touchCheck(render, failOnLostContext),
     text: textCheck(render, cfg, failOnLostContext),
     probe: probeCheck(render, cfg, post),
+    pick: pickCheck(render, cfg, canvas),
     lighting: lightingCheck(render, cfg, cuts, failOnLostContext),
     clearance: clearanceCheck(render, failOnLostContext),
     "threshold-seam": thresholdSeamCheck(render, cfg, failOnLostContext),

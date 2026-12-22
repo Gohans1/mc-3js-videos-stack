@@ -131,9 +131,10 @@ bun run render stills --at 4 --lab ref=references/target.png  # host photometric
 bun run render stills --check lighting             # pixel QC, 3D PointLight clearance (<0.45m), and auditWebGLSamplerBudget (incl. material hooks & ShaderMaterial uniforms)
 bun run render stills --check probe:4              # single-frame world positions, Box3 bounds, distances, and screen rects (renders/probe_4s.json; honors --inspect)
 bun run render stills --check "probe:dish|elon.head,4"  # filter by |-separated names, dot-paths, or "*" (quote | and * in shell)
+bun run render stills --check pick:540,1500,4      # what is drawn at that pixel of the frame at 4 s: parents, material, instance, place
 ```
 
-A target is `cam`, a bone, an object's `.name`, a `draw.tools.objects` label, or a dot-path (`Alex.head`, `desk.drawer.handle`). `seen` and `touch` look at objects, not the camera. A wrong name gets the nearest names back. `seen` and `text` always measure the film's own camera (and warn under `--inspect` or `--views`); `probe` honors `--inspect` (and warns under `--views`).
+A target is `cam`, a bone, an object's `.name`, a `draw.tools.objects` label, or a dot-path (`Alex.head`, `desk.drawer.handle`). `seen` and `touch` look at objects, not the camera. A wrong name gets the nearest names back. `seen` and `text` always measure the film's own camera (and warn under `--inspect` or `--views`); `probe` and `pick` honor `--inspect` (and warn under `--views`).
 
 ## Words on the picture
 

@@ -204,6 +204,9 @@ Nothing is written outside the film. Options come after the target:
                              (with grain and motion blur disabled), writing renders/threshold-seam.json (render/threshold-seam.ts).
   --check clearance, --check clearance:4,16  check static opaque meshes for near-gaps (0.5–5 mm) and clipping (>0.5 mm),
                              writing renders/clearance.json (render/clearance.ts).
+  --check pick:540,1500,12.3 what is drawn at that pixel of the frame (x right, y down, as this run's stills count them;
+                             or shares 0..1) at heard second 12.3: each thing on the ray down to the first solid one, with
+                             its parents, material, instance and where it is; marks the pixel in renders/pick_*.jpg (render/pick.ts)
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -674,7 +677,7 @@ if (what === "clean") {
       if (wantStills) {
         if (
           e.isFile() &&
-          /^(?:still_|view_|vs_|compare_|text_|poster_|threshold_seam_).*\.(?:jpg|jpeg|png)$/i.test(name)
+          /^(?:still_|view_|vs_|compare_|text_|poster_|pick_|threshold_seam_).*\.(?:jpg|jpeg|png)$/i.test(name)
         ) {
           removeInsideRenders(p);
           continue;
@@ -1032,6 +1035,7 @@ const BUILT_IN = [
   "text",
   "order",
   "probe",
+  "pick",
   "pops",
   "lighting",
   "threshold-seam",
@@ -1062,6 +1066,14 @@ const CHECKS = (opt.check ?? "")
       }
       const span = args.map((v, k) => secondArg(`--check ${c}: ${k ? "to" : "from"}`, v));
       return { c, name, args: ["", ...(span.length ? span : [0, Infinity])] };
+    }
+    if (name === "pick") {
+      if (args.length !== 3) {
+        console.error(`--check ${c}: pick takes <x>,<y>,<t> (a pixel of the frame, then the heard second)`);
+        process.exit(2);
+      }
+      const pixel = args.slice(0, 2).map((v, k) => numberArg(`--check ${c}: ${"xy"[k]}`, v, { min: 0 }));
+      return { c, name, args: [pixel.join(","), secondArg(`--check ${c}: time`, args[2])] };
     }
     if (name === "probe") {
       if (args.length < 1) {
@@ -1240,7 +1252,7 @@ if (ends) {
   }
 }
 for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name))) {
-  if (name === "probe") {
+  if (name === "probe" || name === "pick") {
     const [, t] = args;
     if (ends && t > ends.layers + 0.05) {
       console.error(
@@ -1305,9 +1317,10 @@ if (inspect || views) {
     );
   }
 }
-if (views && CHECKS.some((x) => x.name === "probe")) {
+const framedCheck = CHECKS.find((x) => x.name === "probe" || x.name === "pick");
+if (views && framedCheck) {
   warnLog(
-    "warning: --check probe uses the film's own camera under --views (it honors --inspect only)",
+    `warning: --check ${framedCheck.name} uses the film's own camera under --views (it honors --inspect only)`,
   );
 }
 const stillsWritten = [];
@@ -2546,6 +2559,10 @@ const nextHint =
     : stillsWritten.filter((f) => f.includes("/still_")).length > 1
       ? "; many stills at once: bun run sheet (6 to a picture)"
       : "";
+const pickHint =
+  what === "stills" && stillsWritten.some((f) => f.includes("/still_")) && !CHECKS.some((x) => x.name === "pick")
+    ? "\nan object you cannot name: bun run render stills --check pick:<x>,<y>,<s> says what is drawn at that pixel"
+    : "";
 const sampleNote =
   what === "poster"
     ? ` (${posterView.outWidth}x${posterView.outHeight}, ${samples} sub-frames)`
@@ -2554,7 +2571,7 @@ const sampleNote =
       : "";
 if (stillsWritten.length)
   log(
-    `wrote ${stillsWritten.join(" ")}${sampleNote}${failed || chunks || span || vsVideo ? "" : `\nnext: open ${stillsWritten.length > 1 ? "them" : "it"} to look${nextHint}`}`,
+    `wrote ${stillsWritten.join(" ")}${sampleNote}${failed || chunks || span || vsVideo ? "" : `\nnext: open ${stillsWritten.length > 1 ? "them" : "it"} to look${nextHint}${pickHint}`}`,
   );
 if (!failed && compare && stillsWritten.length) {
   const qcCli = resolve(STUDIO, "../../scripts/review/qc.ts");
