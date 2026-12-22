@@ -76,6 +76,12 @@ const person = (name = "Waiter", armatureName = "Bip01") => {
       skinIndex.push(bones.indexOf(toe), 0, 0, 0);
     }
   }
+  for (const [side, x] of [["Left", -1], ["Right", 1]]) {
+    const arm = joint(`${side}Arm`, hips, x * 0.2, 0.45, 0);
+    const foreArm = joint(`${side}ForeArm`, arm, x * 0.28, 0, 0);
+    const hand = joint(`${side}Hand`, foreArm, x * 0.27, 0, 0);
+    bones.push(arm, foreArm, hand, joint(`${side}HandMiddle1`, hand, x * 0.08, 0, 0));
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
@@ -308,4 +314,27 @@ test("popsCheck does not fail on a jump or slide that no frame shows, and counts
 
   const shownBefore = () => cook.bones[2].rotation.x === 0;
   assert.match(await checkFeet(scene, draw, null, [], shownBefore), /POP 0\.50 Cook: /);
+});
+
+test("popsCheck reports an arm that stays broken and large enough to see, never a normal or brief one", async () => {
+  const scene = floorScene();
+  const waiter = person();
+  scene.add(waiter.root);
+  const [foreArm, hand] = ["ForeArm", "Hand"].map((name) => waiter.root.getObjectByName(`mixamorigRight${name}`));
+  const broken = (twist, wrist) => () => {
+    foreArm.rotation.x = twist;
+    hand.rotation.z = wrist;
+  };
+
+  const found = await checkFeet(scene, broken(3, 2.1));
+  assert.match(found, /ARM 0\.00-0\.97 Waiter: right forearm twisted 172°, right wrist folded 120°/);
+  assert.match(found, /ERROR pops: 0 pops, 0 slides, 1 arm /);
+  assert.match(await checkFeet(scene, broken(3, 2.1), { acceptPops: [0] }), /ACCEPTED ARM 0\.00/);
+
+  assert.doesNotMatch(await checkFeet(scene, broken(1.4, 0.9)), /ARM /);
+  const brief = await checkFeet(scene, (t) => broken(t > 0.5 && t < 0.57 ? 3 : 0, 0)());
+  assert.doesNotMatch(brief, /ARM /);
+
+  waiter.root.position.z = -40;
+  assert.doesNotMatch(await checkFeet(scene, broken(3, 2.1)), /ARM /);
 });

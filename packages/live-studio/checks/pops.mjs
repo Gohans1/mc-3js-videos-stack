@@ -7,6 +7,17 @@ export const POP = {
 export const SEEN_SHARE_OF_FRAME_HEIGHT = 0.02;
 export const SLIDE = { lift: 0.02, rise: 0.15, far: 0.04, window: 0.5, merge: 0.5, minFrames: 4 };
 
+export const ARM = {
+  share: 0.06,
+  minFrames: 5,
+  limits: { forearmTwistMaxDeg: 150, wristBendMaxDeg: 110, elbowMaxDeg: 160 },
+};
+const ARM_FAULT = {
+  forearmTwistMaxDeg: "forearm twisted",
+  wristBendMaxDeg: "wrist folded",
+  elbowMaxDeg: "elbow overbent",
+};
+
 const DISTAL_BONE_RE = /(?:Hand(?:Thumb|Index|Middle|Ring|Pinky)|ToeBase|Toe_End)/i;
 export const isDistalBone = (name) => Boolean(name && DISTAL_BONE_RE.test(name));
 export const pickSupportHit = (hits, eps = 1e-4) => {
@@ -139,6 +150,43 @@ export function popEvents(pops) {
     }
   }
   for (const event of out) event.jumps.sort((a, b) => weight(b) - weight(a));
+  return out;
+}
+
+export function armEvents(hits) {
+  const poses = new Map();
+  for (const hit of hits) {
+    const key = `${hit.owner}|${hit.side}|${hit.metric}`;
+    if (!poses.has(key)) poses.set(key, []);
+    poses.get(key).push(hit);
+  }
+  const runs = [];
+  for (const frames of poses.values()) {
+    frames.sort((a, b) => a.i - b.i);
+    let start = 0;
+    for (let k = 1; k <= frames.length; k++) {
+      if (k < frames.length && frames[k].i === frames[k - 1].i + 1) continue;
+      if (k - start >= ARM.minFrames) {
+        const run = frames.slice(start, k);
+        const { owner, side, metric } = run[0];
+        const value = Math.max(...run.map((hit) => hit.value));
+        runs.push({ owner, fault: `${side.toLowerCase()} ${ARM_FAULT[metric]}`, value, from: run[0].t, to: run.at(-1).t });
+      }
+      start = k;
+    }
+  }
+  const out = [];
+  const latest = new Map();
+  for (const { owner, fault, value, from, to } of runs.sort((a, b) => a.from - b.from)) {
+    let event = latest.get(owner);
+    if (!event || from - event.to > SLIDE.merge) {
+      event = { owner, from, to, faults: {} };
+      latest.set(owner, event);
+      out.push(event);
+    }
+    event.to = Math.max(event.to, to);
+    event.faults[fault] = Math.max(event.faults[fault] ?? 0, value);
+  }
   return out;
 }
 
@@ -307,6 +355,11 @@ const lookLines = (events) => {
   });
 };
 
+const armLine = (a) =>
+  `ARM ${fmt(a.from)}-${fmt(a.to)} ${a.owner}: ${Object.entries(a.faults)
+    .map(([fault, degrees]) => `${fault} ${Math.round(degrees)}°`)
+    .join(", ")}`;
+
 const slideLine = (s) =>
   `SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`;
 
@@ -324,6 +377,7 @@ export function report({
   accept = null,
   look = [],
   unseen = [],
+  arms = [],
 }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
@@ -334,12 +388,13 @@ export function report({
     lines.push(`  ${isApproved(event) ? "ACCEPTED " : ""}${popLine(event)}`);
   for (const slide of slides)
     lines.push(`  ${isApproved(slide) ? "ACCEPTED " : ""}${slideLine(slide)}`);
+  for (const arm of arms) lines.push(`  ${isApproved(arm) ? "ACCEPTED " : ""}${armLine(arm)}`);
   lines.push(...lookLines(look), ...footNotes(feet));
   if (unseen.length)
     lines.push(
       `  not in the picture, not counted: ${names(unseen.map((event) => `${event.owner} ${fmt(event.from)}`))}`,
     );
-  const events = [...pops, ...slides];
+  const events = [...pops, ...slides, ...arms];
   for (const second of approved)
     if (!events.some((event) => fmt(event.from) === second))
       lines.push(`  --accept-pops ${second} matches no finding`);
@@ -351,8 +406,9 @@ export function report({
       `  --accept-pops needs the seconds it approves, and only the creator may approve, after watching them. For these findings: --accept-pops ${[...new Set(events.map((event) => fmt(event.from)))].join(",")}`,
     );
   const open = (list) => list.filter((event) => !isApproved(event)).length;
+  const broken = open(arms) ? `, ${plural(open(arms), "arm")}` : "";
   lines.push(
-    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
+    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")}${broken} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
   );
   return lines;
 }

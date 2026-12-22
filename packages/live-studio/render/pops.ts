@@ -2,6 +2,7 @@
 import * as THREE from "three";
 
 import {
+  armEvents,
   findPops,
   findSlides,
   isDistalBone,
@@ -12,13 +13,14 @@ import {
 } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
+import { armSampler } from "./pops-arms";
 import { pictureTest } from "./pops-picture";
 import { rigFinder } from "./pops-rig";
 import { supportSampler } from "./pops-support";
 import { pairOf } from "./target";
 
 const FPS = 30;
-const SLIDE_SAMPLE = 0.1;
+const SPAN_SAMPLE = 0.1;
 const SIDES = ["L", "R"];
 const POSE_ONLY = Object.freeze({
   pictureVisible: false,
@@ -159,6 +161,9 @@ export const popsCheck =
         : (2 * eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(p) *
             Math.tan((camera.fov * Math.PI) / 360)) /
           camera.zoom;
+    const brokenArms = armSampler(frameMetres, inView);
+    const armHits = [];
+    const armBodies = new Map();
     const sampleMove = (key, make, i, t, point, seen) => {
       const track = sample(
         key,
@@ -227,11 +232,17 @@ export const popsCheck =
               if (seen) walkers.add(rig.name);
             }
             if (!rig.feet) unwatched.set(rig.name, "no Mixamo-named foot bones");
-            else
+            else {
               for (const [side, soleAt] of rig.feet) {
                 soleAt(sole);
                 watchSole(rig.key, rig.name, side, i, t, rig.exclude, rig.body);
               }
+              if (!rig.walker)
+                for (const { side, metric, value } of brokenArms(rig.root)) {
+                  armHits.push({ i, t, owner: rig.name, side, metric, value });
+                  armBodies.set(rig.name, rig.body);
+                }
+            }
           }
         } else if (o.isInstancedMesh && o.geometry.attributes.aPose)
           unwatched.set(o.name || "instanced crowd", "instanced crowd with no skeleton");
@@ -356,6 +367,7 @@ export const popsCheck =
     const events = popEvents(jumps);
     const look = events.filter((event) => event.look);
     const bodies = new Map();
+    for (const [owner, body] of armBodies) bodies.set(owner, new Set(body));
     for (const track of all) {
       if (!bodies.has(track.owner)) bodies.set(track.owner, new Set());
       for (const body of [track.body].flat()) if (body) bodies.get(track.owner).add(body);
@@ -380,7 +392,12 @@ export const popsCheck =
         ((await shown(event.owner, secondsOf(event))) ? kept : unseen).push(event);
       return kept;
     };
-    let pops, slides;
+    const sampled = ({ from, to }) => {
+      const seconds = [];
+      for (let t = from; t < to; t += SPAN_SAMPLE) seconds.push(t);
+      return [...seconds, to];
+    };
+    let pops, slides, arms;
     try {
       pops = await keepShown(
         events.filter((event) => !event.look),
@@ -388,11 +405,11 @@ export const popsCheck =
       );
       slides = await keepShown(
         rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors)),
-        ({ from, to }) => {
-          const seconds = [];
-          for (let t = from; t < to; t += SLIDE_SAMPLE) seconds.push(t);
-          return [...seconds, to];
-        },
+        sampled,
+      );
+      arms = await keepShown(
+        armEvents(armHits).filter((a) => !matchesIgnoredActor(a.owner, ignoreActors)),
+        sampled,
       );
     } finally {
       inPicture?.dispose?.();
@@ -414,6 +431,7 @@ export const popsCheck =
           pops,
           look,
           slides,
+          arms,
           unseen,
           feet,
           ...(ignoreBones.length || ignoreActors.length
@@ -434,6 +452,7 @@ export const popsCheck =
       pops,
       look,
       slides,
+      arms,
       unseen,
       feet,
       accept,
