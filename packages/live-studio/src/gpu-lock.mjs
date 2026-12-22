@@ -482,6 +482,7 @@ const createTicketFile = (queueDir, ticketName, ticketPayload) => {
 export async function acquireGpuRenderLock({
   film = "",
   what = "",
+  command,
   queuedAt,
   lockPath,
   timeoutMs = resolveGpuLockTimeoutMs(),
@@ -527,10 +528,13 @@ export async function acquireGpuRenderLock({
   const epochPart = String(Math.max(0, Math.floor(turnAt))).padStart(16, "0");
   const seqPart = String(seq).padStart(6, "0");
   const ticketName = `${epochPart}-${seqPart}-${process.pid}-${token}.ticket`;
+  const session = process.env.CLAUDE_CODE_SESSION_ID;
   const ticketPayload = JSON.stringify({
     pid: process.pid,
     film,
     what,
+    command,
+    session,
     startedAt: turnAt,
     token,
   });
@@ -613,7 +617,7 @@ export async function acquireGpuRenderLock({
             : "";
           const hint = announced
             ? ""
-            : "; nothing renders until it is this job's turn, which can take hours: keep it running in the background with a long shell timeout";
+            : "; nothing renders until it is this job's turn, which can take hours: keep it running in the background with a long shell timeout\nnext: bun run render status lists who is ahead";
           announced = true;
           lastQueuePos = myPos;
           log(`waiting for GPU render lock (${waitedFor})${queueTag}${heldFor}${hint}`);
@@ -668,6 +672,9 @@ export async function acquireGpuRenderLock({
             pidStartedAt: currentProcessStartMs(lockNow),
             film,
             what,
+            command,
+            session,
+            askedAt: turnAt,
             startedAt: lockNow,
             heartbeatAt: lockNow,
             token,

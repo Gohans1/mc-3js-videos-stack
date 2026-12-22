@@ -69,6 +69,7 @@ import {
   evaluateWatchdogTick,
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
+import { cancelGpuJob, jobDetail, readGpuJobs } from "./src/gpu-queue.mjs";
 import { watchOwner } from "./src/owner-watch.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
@@ -135,7 +136,10 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all);
                               --spans also takes what a killed --patch left
-  bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
+  bun run render status       who holds the GPU and who waits, in turn order (pid, film, command, how long, whose),
+                              and this film's chunks and videos (--json)
+  bun run render cancel <pid> stop a render of this session that holds or waits for the GPU; finished chunks and
+                              stills are kept (--force for one of another session, only when the creator asks)
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
@@ -298,6 +302,7 @@ const SWITCHES = {
   "--list": "list",
   "--compare": "compare",
   "--fresh-cache": "freshCache",
+  "--force": "force",
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
   "--json": "json",
@@ -316,7 +321,7 @@ const SWITCHES = {
   "--all": "cleanAll",
 };
 const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
-const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
+const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status", "cancel"];
 const POSITIONAL_TIME_RE =
   /^(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?)(?:,(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?))*$/;
 if (process.argv.slice(2).some((a) => a === "--timeout" || a.startsWith("--timeout="))) {
@@ -372,7 +377,13 @@ for (let i = 0; i < rawArgs.length; i++) {
 }
 const what = positional[0];
 const extraWords = positional.slice(1);
-if (extraWords.length) {
+const cancelPid = what === "cancel" && extraWords.length === 1 ? Number(extraWords[0]) : null;
+if (what === "cancel") {
+  if (!Number.isInteger(cancelPid) || cancelPid <= 0) {
+    console.error("render cancel takes one pid: bun run render cancel <pid> (bun run render status lists them)");
+    process.exit(2);
+  }
+} else if (extraWords.length) {
   if (
     what === "stills" &&
     opt.at === undefined &&
@@ -455,7 +466,9 @@ const cleanFlags = Boolean(opt.cleanStills || opt.cleanReviews || opt.cleanSpans
 const popFlag = opt.checkPops ? "--check-pops" : opt.acceptPops ? "--accept-pops" : null;
 const popFlagError = what !== "final" && popFlag ? `${popFlag} is for render final` : null;
 const misplaced =
-  what !== "clean" && cleanFlags
+  what !== "cancel" && opt.force
+    ? "--force is for render cancel"
+    : what !== "clean" && cleanFlags
     ? "--stills/--reviews/--spans/--all are for render clean"
     : !video && opt.chunks
       ? "--chunks is for render clip or final"
@@ -802,6 +815,11 @@ if (what === "clean") {
   }
   process.exit(0);
 }
+if (what === "cancel") {
+  const { code, message } = cancelGpuJob(defaultGpuLockPath(), cancelPid, { force: Boolean(opt.force) });
+  (code ? console.error : console.log)(message);
+  process.exit(code);
+}
 if (what === "status") {
   const lockPath = defaultGpuLockPath();
   let lock = null;
@@ -820,19 +838,9 @@ if (what === "status") {
       lock = { malformed: true };
     }
   }
-  const queueDir = `${lockPath}.queue`;
-  let queued = 0;
-  if (existsSync(queueDir)) {
-    try {
-      for (const f of readdirSync(queueDir)) {
-        if (!f.endsWith(".ticket")) continue;
-        try {
-          const parsed = JSON.parse(readFileSync(join(queueDir, f), "utf8"));
-          if (Number.isInteger(parsed?.pid) && isPidAlive(parsed.pid)) queued += 1;
-        } catch {}
-      }
-    } catch {}
-  }
+  const jobs = readGpuJobs(lockPath);
+  const waiting = jobs.filter((job) => job.state === "waiting");
+  const queued = waiting.length;
   const inspectChunks = (sub) => {
     const dir = join(RENDERS, sub);
     if (!existsSync(dir)) return { chunks: 0, stamped: 0 };
@@ -858,6 +866,7 @@ if (what === "status") {
     film: basename(PROJECT),
     gpuLock: lock,
     gpuQueue: queued,
+    jobs,
     draftChunks,
     finalChunks,
     videos,
@@ -865,12 +874,18 @@ if (what === "status") {
   if (opt.json) {
     console.log(JSON.stringify(statusData, null, 2));
   } else {
+    const holding = jobs.find((job) => job.state === "holding");
     const lockLine = !lock
       ? "gpu lock: free"
       : lock.malformed
         ? "gpu lock: malformed"
-        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})`;
+        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})${holding ? jobDetail(holding) : ""}`;
     log(queued > 0 ? `${lockLine} (${queued} queued)` : lockLine);
+    for (const [index, job] of waiting.entries())
+      log(`  ${index + 1}. pid ${job.pid} (${job.film ?? "?"} ${job.what ?? "?"})${jobDetail(job)}`);
+    const mine = jobs.filter((job) => job.owner === "this session").map((job) => job.pid);
+    if (mine.length)
+      log(`next: bun run render cancel ${mine[0]} stops a render of yours${mine.length > 1 ? ` (yours: ${mine.join(", ")})` : ""}`);
     log(
       `chunks: draft ${draftChunks.chunks} (${draftChunks.stamped} stamped), final ${finalChunks.chunks} (${finalChunks.stamped} stamped)`,
     );
@@ -2451,6 +2466,7 @@ const acquireLockOrExit = async ({ queuedAt }) => {
     const lock = await acquireGpuRenderLock({
       film: basename(PROJECT),
       what,
+      command: rawArgs.join(" "),
       queuedAt,
       bypass: Boolean(opt.noGpuLock) || useSwiftShader,
       minFreeVramMb,
