@@ -191,3 +191,47 @@ test("sfx:get caches raw mp3 across re-trims, enforces CC0, handles quiet fallba
   assert.equal((await runCliAsync([], { cwd: healDir, env: { FREESOUND_BASE: baseUrl } })).status, 0);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(healDir, "sound/sfx/SOURCES.json"), "utf8")).tap.id, 505);
 });
+
+test("sfx:get redoes a bed an older run folded to mono, once, at the level it played, offline", async (t) => {
+  const fixDir = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sfx-fix-"));
+  t.after(() => fs.rmSync(fixDir, { recursive: true, force: true }));
+  const wide = makeMp3Buffer(fixDir, "wide.mp3", [
+    "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-f", "lavfi", "-i", "sine=frequency=550:duration=1",
+    "-filter_complex", "join=inputs=2:channel_layout=stereo",
+  ]);
+  let baseUrl = "";
+  baseUrl = await startMockFreesound(t, (req, res) => {
+    if (req.url.startsWith("/previews/")) return res.writeHead(200).end(wide);
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(`<meta property="og:audio:artist" content="Tester"><div data-title="Wind" data-mp3="${baseUrl}/previews/7-lq.mp3"></div><a href="http://creativecommons.org/publicdomain/zero/1.0/">CC0</a>`);
+  });
+  const offline = { FREESOUND_BASE: "http://127.0.0.1:9" };
+  const dir = makeTempFilm(t, { "sound/sfx_list.json": JSON.stringify({ wind: { id: 7, bed: true, for: "air" } }) });
+  const wav = path.join(dir, "sound/sfx/wind.wav");
+  const asMixed = () => {
+    const run = spawnSync("ffmpeg", ["-hide_banner", "-i", wav, "-af", "aformat=channel_layouts=stereo,volumedetect", "-f", "null", "-"], { encoding: "utf8" });
+    return Number(/mean_volume: (\S+) dB/.exec(run.stderr)[1]);
+  };
+  const foldToMono = () => {
+    const mono = path.join(fixDir, "mono.wav");
+    assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", "-i", wav, "-ac", "1", mono]).status, 0);
+    fs.copyFileSync(mono, wav);
+  };
+  assert.equal((await runCliAsync([], { cwd: dir, env: { FREESOUND_BASE: baseUrl } })).status, 0);
+  foldToMono();
+  const played = asMixed();
+
+  assert.equal((await runCliAsync([], { cwd: dir, env: offline })).status, 0);
+  assert.equal(readWavInfo(wav).channels, 2);
+  assert.ok(Math.abs(asMixed() - played) < 0.3, `${asMixed()} dB, was ${played} dB`);
+  const redone = fs.statSync(wav).mtimeMs;
+  assert.equal((await runCliAsync([], { cwd: dir, env: offline })).status, 0);
+  assert.equal(fs.statSync(wav).mtimeMs, redone);
+
+  foldToMono();
+  fs.rmSync(path.join(dir, "sound/sfx/raw"), { recursive: true });
+  const kept = await runCliAsync([], { cwd: dir, env: offline });
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.equal(readWavInfo(wav).channels, 1);
+  assert.match(kept.stderr, /wind stays mono/);
+});
