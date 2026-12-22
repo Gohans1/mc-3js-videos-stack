@@ -204,7 +204,10 @@ test("when every key is in the way the refusal says how to get past the last one
     const moved = Bun.spawnSync([process.execPath, cli, "cam", "move", "--id", "only", "--to", "4"], { cwd: dir });
     expect(moved.exitCode).toBe(0);
     bakeCamera({ cam: move() }, { film: dir });
-    expect(read(dir).at(-1)).toMatchObject({ id: "only", t: 4 });
+    const gone = Bun.spawnSync([process.execPath, cli, "cam", "delete", "--id", "only"], { cwd: dir });
+    expect(gone.exitCode).toBe(0);
+    bakeCamera({ cam: move() }, { film: dir });
+    expect(read(dir).at(-1)).toMatchObject({ id: "cam-90", t: 3 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

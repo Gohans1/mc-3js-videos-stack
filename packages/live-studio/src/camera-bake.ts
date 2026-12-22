@@ -223,7 +223,7 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
   const cure = stray.some((row) => theirs.has(row.id))
     ? `They hold a person's edits, which return even to a deleted file: remove each with \`${cli} delete --id <id>\`${
         noun === "key" && stray.length === all.length
-          ? ` (the last key cannot be deleted: \`${cli} move --id <id> --to ${side.past}\` first)`
+          ? ` (the last key cannot be deleted yet: \`${cli} move --id <id> --to ${side.past}\`, bake, then delete it)`
           : ""
       } and bake again`
     : "Delete them (or the file) and bake again";
