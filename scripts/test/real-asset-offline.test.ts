@@ -482,7 +482,7 @@ describe("real-asset facts counts actual measurements and search isolates Poly H
       expect(JSON.parse(a.out)).toEqual([]);
 
       const p = await run(["search", "sky", "--type", "hdri", "--source", "polyhaven"]);
-      expect(p.code).toBe(2);
+      expect(p.code).toBe(1);
       expect(p.err).toContain("400");
     } finally {
       server.stop(true);

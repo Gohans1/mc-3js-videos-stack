@@ -531,7 +531,7 @@ const usageNumberArg = (
 
 const MISSING_TOKEN = `SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<token> to ${join(ROOT, ".env.local")} (token: sketchfab.com/settings/password)`;
 const hasSketchfabToken = () => Boolean(process.env.SKETCHFAB_API_TOKEN?.trim());
-const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || fail(MISSING_TOKEN);
+const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || usageFail(MISSING_TOKEN);
 const sketchfab = (path: string) =>
   getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
 
@@ -2414,7 +2414,7 @@ try {
             max: 100,
             int: true,
           });
-    if (source === "sketchfab" && !hasSketchfabToken()) fail(MISSING_TOKEN);
+    if (source === "sketchfab" && !hasSketchfabToken()) usageFail(MISSING_TOKEN);
     const withSketchfab = (source === "all" || source === "sketchfab") && type === "model";
     const withFab = (source === "all" || source === "fab") && type !== "hdri";
     if (withSketchfab && !hasSketchfabToken())
@@ -2590,7 +2590,7 @@ try {
         .filter(([, e]) => e.id === id)
         .sort(([, a], [, b]) => Number(Boolean(a.inplace)) - Number(Boolean(b.inplace)));
       if (!hits.length)
-        fail(
+        usageFail(
           `Mixamo clip ${target} is not in the vault: bun run real-asset search <words> --source mixamo lists name and in-place`,
         );
       const facts = readFacts();
@@ -3084,11 +3084,11 @@ try {
     const isShelfId = SHELF_ID.test(target);
     const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
     if (isShelfId && shelved?.type !== "hdri")
-      fail(
+      usageFail(
         `${target} is not an HDRI on the shelf: bun run real-asset shelf --type hdri lists them`,
       );
     const path = shelved ? join(SHELF, shelved.files[0]!) : resolveAssetFile(target);
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     const sun = sunOf(path);
     const pureSky = shelved
       ? pureSkyOf(target.split(":")[1]!, shelved.categories)
@@ -3105,7 +3105,7 @@ try {
         "parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb",
       );
     const path = resolveAssetFile(target);
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     if (!/\.(glb|gltf|fbx)$/i.test(path))
       usageFail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
     const model = await modelParts(path);
@@ -3120,7 +3120,7 @@ try {
     const isShelfId = SHELF_ID.test(target);
     const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
     if (isShelfId && shelved?.type !== "model")
-      fail(
+      usageFail(
         `${target} is not a model on the shelf: bun run real-asset shelf --type model lists them`,
       );
     let path: string;
@@ -3128,12 +3128,12 @@ try {
       const pick = target.startsWith("fab:")
         ? fabLoadPath(shelved.files)
         : shelved.files.find((f) => /\.(glb|gltf|fbx)$/i.test(f));
-      if (!pick) fail(`${target} has no .glb, .gltf or .fbx file on the shelf`);
+      if (!pick) usageFail(`${target} has no .glb, .gltf or .fbx file on the shelf`);
       path = join(SHELF, pick!);
     } else {
       path = resolveAssetFile(target!);
     }
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     const isSurfaceDir =
       statSync(path).isDirectory() || basename(path).toLowerCase() === "surface.json";
     if (!isSurfaceDir && !/\.(glb|gltf|fbx)$/i.test(path))
@@ -3159,7 +3159,7 @@ try {
     const resolvedTarget = resolveAssetFile(target);
     const srcDir = statSync(resolvedTarget).isDirectory() ? resolvedTarget : dirname(resolvedTarget);
     const outDir = isCompressSurface && rest[1] ? resolveAssetFile(rest[1]) : srcDir;
-    if (!existsSync(srcDir) || !statSync(srcDir).isDirectory()) fail(`no texture folder ${srcDir}`);
+    if (!existsSync(srcDir) || !statSync(srcDir).isDirectory()) usageFail(`no texture folder ${srcDir}`);
     const useKtx2 = Boolean(values.ktx2);
     const maxSize =
       values["max-size"] === undefined
@@ -3171,7 +3171,7 @@ try {
         : usageNumberArg("--max-data-size", values["max-data-size"], { min: 16, max: 8192, int: true });
     const hasToktx = useKtx2 ? hasToktxBinary() : false;
     if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
-      fail("--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed");
+      usageFail("--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed");
     }
 
     const entries = readdirSync(srcDir);
@@ -3205,7 +3205,7 @@ try {
       !opacitySrc &&
       !emissiveSrc
     ) {
-      fail(
+      usageFail(
         `no surface texture maps found in ${srcDir} (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)`,
       );
     }
@@ -3413,7 +3413,7 @@ try {
         "metalrough takes <input.glb> [output.glb]: bun run real-asset metalrough assets/public/models/prop.glb",
       );
     const input = resolveAssetFile(target);
-    if (!existsSync(input)) fail(`no ${input}`);
+    if (!existsSync(input)) usageFail(`no ${input}`);
     if (!input.toLowerCase().endsWith(".glb"))
       usageFail(`${basename(input)} is not a .glb file`);
     const output = rest[1] ? resolveAssetFile(rest[1]) : input;
@@ -3463,7 +3463,7 @@ try {
         "compress takes <input.glb|surface-dir> [output.glb]: bun run real-asset compress assets/public/models/prop.glb",
       );
     const input = resolveAssetFile(target);
-    if (!existsSync(input)) fail(`no ${input}`);
+    if (!existsSync(input)) usageFail(`no ${input}`);
     if (!/\.(glb|gltf)$/i.test(input))
       usageFail(`${basename(input)} is not a .glb, .gltf, or surface texture folder`);
     const output = rest[1] ? resolveAssetFile(rest[1]) : input.replace(/\.gltf$/i, ".glb");
@@ -3485,7 +3485,7 @@ try {
       .filter(Boolean);
     const hasToktx = useKtx2 ? hasToktxBinary() : false;
     if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
-      fail(
+      usageFail(
         "--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed; omit --ktx2 for WebP + meshopt compression",
       );
     }
