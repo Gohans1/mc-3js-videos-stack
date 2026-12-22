@@ -301,8 +301,7 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
                     --used keeps only what the film's code names, by the same rule as unused, then lists under
-                    "may be used" the CC BY ones unused calls "cannot tell", each with why (the template
-                    copies every cast person and sky, most of them never on screen).
+                    "may be used" the CC BY ones unused calls "cannot tell", each with why.
 
 --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
                     textures, polyhaven for HDRIs; all leaves Mixamo out).
