@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -40,11 +40,26 @@ test("stills already drawn from the same code are kept, a new moment and a code 
   assert.match(again, /wrote renders\/still_2s\.jpg/);
   assert.deepEqual(pictures(), ["still_1s.jpg", "still_2s.jpg"]);
 
+  const left = (name, secondsFromNow) => {
+    const file = join(dir, "renders", name);
+    writeFileSync(file, "picture");
+    const at = new Date(Date.now() + secondsFromNow * 1000);
+    utimesSync(file, at, at);
+    return file;
+  };
+  const earlier = left("still_8s.jpg", -3600);
+  const meanwhile = left("still_9s.jpg", 3600);
+
   const nothing = stills("--at", "1,2");
   assert.match(nothing, /kept 2 stills/);
   assert.doesNotMatch(nothing, /scene built|wrote renders/);
+  assert.equal(existsSync(earlier), true, "a run that draws nothing holds no lock and clears nothing");
 
-  assert.match(stills("--at", "1,2", "--redraw"), /wrote renders\/still_1s\.jpg renders\/still_2s\.jpg/);
+  const redrawn = stills("--at", "1,2", "--redraw");
+  assert.match(redrawn, /wrote renders\/still_1s\.jpg renders\/still_2s\.jpg/);
+  assert.match(redrawn, /left 1 that another run wrote or kept since this one started \(still_9s\.jpg\)/);
+  assert.deepEqual([existsSync(earlier), existsSync(meanwhile)], [false, true]);
+  rmSync(meanwhile);
 
   const scene = join(dir, "src/scene.ts");
   writeFileSync(scene, `${readFileSync(scene, "utf8")}\nconsole.log("edited");\n`);

@@ -36,3 +36,12 @@ test("a changed asset or a picture written over by something else is not current
   touch(join(over.dir, "renders/still_3s.jpg"));
   assert.equal(over.store.isCurrent("still_3s.jpg", "key-a"), false);
 });
+
+test("a still written or kept after a moment counts as in use since then", (t) => {
+  const { store } = film(t);
+  const soon = Date.now() + 2000;
+  assert.equal(store.usedSince("still_3s.jpg", soon), false);
+  store.claim("still_3s.jpg", new Date(soon + 1000));
+  assert.equal(store.usedSince("still_3s.jpg", soon), true);
+  assert.equal(store.usedSince("still_9s.jpg", soon), false);
+});

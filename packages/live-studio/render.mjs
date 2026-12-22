@@ -153,7 +153,7 @@ Nothing is written outside the film. Options come after the target:
   --redraw                   stills only: draw every asked still again. By default one already drawn from the same code,
                              settings and served assets (the rule that keeps a chunk) is kept and named, so the same command
                              after a crash draws only what is missing; when all are current nothing opens or queues.
-                             Not kept with --entry, --ref, --compare or --lab ref=
+                             Not kept with --entry, --compare or --lab ref=
   --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
                              that picture: judge light and colour on a baked one (not with --check lighting or text)
@@ -1406,11 +1406,16 @@ const clearPreviousStills = () => {
   }
   if (!existsSync(RENDERS)) return;
   const asked = new Set(cfg.stills.map((s) => s.name.replace(/\.\w+$/, "")));
+  const left = [];
   for (const f of readdirSync(RENDERS)) {
     if (keptStills.has(f)) continue;
     const [, vs, base] = /^(vs_)?(.+)\.(?:jpg|png)$/.exec(f) ?? [];
     if (!base || !(poster ? asked.has(base) : base.startsWith("still_") && f.endsWith(".jpg")))
       continue;
+    if (stillStore.usedSince(f, performance.timeOrigin)) {
+      left.push(f);
+      continue;
+    }
     if (!vs) {
       preservePrev(f);
       preservedThisRun.add(f);
@@ -1418,10 +1423,17 @@ const clearPreviousStills = () => {
     rmSync(join(RENDERS, f), { force: true });
   }
   const moved = [...preservedThisRun];
-  if (!moved.length) return;
+  const named = (files) => `${files.slice(0, 8).join(", ")}${files.length > 8 ? `, ${files.length - 8} more` : ""}`;
+  const spared = left.length
+    ? `left ${left.length} that another run wrote or kept since this one started (${named(left)})`
+    : "";
+  if (!moved.length) {
+    if (spared) log(spared);
+    return;
+  }
   const noun = poster ? "poster" : "still";
   log(
-    `moved the last run's ${moved.length === 1 ? noun : `${moved.length} ${noun}s`} to renders/.prev/ (${moved.slice(0, 8).join(", ")}${moved.length > 8 ? `, ${moved.length - 8} more` : ""}): ${poster ? "a failed run leaves no old one under the same name" : "renders/ keeps only this run's"}`,
+    `moved the last run's ${moved.length === 1 ? noun : `${moved.length} ${noun}s`} to renders/.prev/ (${named(moved)}): ${poster ? "a failed run leaves no old one under the same name" : "renders/ keeps only this run's"}${spared && `; ${spared}`}`,
   );
 };
 const choicesFile = ["choices.json", "sound_choices.json"]
@@ -2527,15 +2539,19 @@ process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
 vramSampler.trigger(true);
+const keepCurrentStills = () => {
+  if (!resumable) return;
+  for (const name of currentStills()) {
+    stillStore.claim(name);
+    keptStills.add(name);
+    stillsDone.add(name);
+  }
+};
 let clearedOutputsAfterLock = false;
 const clearOutputsAfterLock = () => {
   if (clearedOutputsAfterLock) return;
   clearedOutputsAfterLock = true;
-  if (resumable)
-    for (const name of currentStills()) {
-      keptStills.add(name);
-      stillsDone.add(name);
-    }
+  keepCurrentStills();
   if (!opt.keep) clearPreviousStills();
   if (textCheck && existsSync(RENDERS)) {
     for (const f of readdirSync(RENDERS)) {
@@ -2545,7 +2561,7 @@ const clearOutputsAfterLock = () => {
 };
 const allKept =
   resumable && !cfg.checks.length && currentStills().length === cfg.stills.length;
-if (allKept) clearOutputsAfterLock();
+if (allKept) keepCurrentStills();
 try {
   const retryRes = allKept ? null : await runWithGpuRetries({
     maxRetries,
@@ -2718,7 +2734,7 @@ const sampleNote =
       : "";
 if (keptStills.size)
   log(
-    `kept ${keptStills.size} still${keptStills.size > 1 ? "s" : ""} already current (same code, settings and served assets), ${[...keptStills].map((n) => `renders/${n}`).join(" ")}; --redraw draws ${keptStills.size > 1 ? "them" : "it"} again`,
+    `kept ${keptStills.size} still${keptStills.size > 1 ? "s" : ""} already current (same code, settings and served assets), ${[...keptStills].map((n) => `renders/${n}`).join(" ")}; their film warnings are not checked again, --redraw draws ${keptStills.size > 1 ? "them" : "it"} again`,
   );
 const pictures = [...new Set([...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)])];
 const openNext = failed || chunks || span || vsVideo ? "" : `next: open ${pictures.length > 1 ? "them" : "it"} to look${nextHint}`;
