@@ -97,6 +97,7 @@ export const lensCheck =
     const skipped = [
       ...Object.entries(notJudged).map(([why, names]) => `${why} ${listed(names)}`),
       "inside any prop built from open meshes",
+      "where a shader patch the check cannot read moves them",
     ].join("; ");
     const rest = [(seen + 1) / FPS, (last + 1) / FPS].map((s) => s.toFixed(2));
     const limits = [

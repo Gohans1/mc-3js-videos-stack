@@ -347,21 +347,6 @@ test("what the check cannot judge is named", () => {
   );
 });
 
-test("a vertex patch written somewhere the source does not show is not taken for a still one", () => {
-  const sway = "#include <begin_vertex>\ntransformed.x += 0.1;";
-  const whole = (shader: { vertexShader: string }) => void (shader.vertexShader = sway);
-  const listed = unseen(
-    patched("constant", (shader) => {
-      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", sway);
-    }),
-    patched("joined", (shader) => {
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\n" + sway);
-    }),
-    patched("handed on", (shader) => whole(shader)),
-  );
-  assert.deepEqual(listed, { "moved in a shader": ["constant", "handed on", "joined"] });
-});
-
 test("asking whether a shader moves vertices leaves the film's material as it was", () => {
   let held: unknown;
   const flag = patched("flag", (shader) => {

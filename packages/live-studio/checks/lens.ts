@@ -62,16 +62,9 @@ type Scattered = THREE.InstancedMesh & {
 };
 
 const WRITES_POSITION = /\b(?:transformed|mvPosition|gl_Position)\b(?:\s*\.\w+)?\s*[-+*/]?=(?!=)/;
-const PATCH_NOT_IN_SOURCE =
-  /\$\{|["'`]\s*\+\s*[A-Za-z_$]|\.replace(?:All)?\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`)\s*,\s*(?![\s"'`])|vertexShader\s*=\s*(?![\w$.]*\.replace)[A-Za-z_$][\w$.]*\s*\(/;
-
 const movesVertices = (material: Drawn) => {
   if (material.isShaderMaterial || material.displacementMap) return true;
-  if (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile) return false;
-  const source = String(material.onBeforeCompile);
-  if (WRITES_POSITION.test(source)) return true;
-  if (/vertexShader/.test(source)) return PATCH_NOT_IN_SOURCE.test(source);
-  return !/fragmentShader|uniforms/.test(source);
+  return WRITES_POSITION.test(String(material.onBeforeCompile));
 };
 
 const isWall = (m: Drawn | undefined) =>

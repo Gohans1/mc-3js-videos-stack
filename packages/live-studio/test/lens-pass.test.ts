@@ -65,6 +65,7 @@ describe("--check lens over a film", () => {
     const output = await lensCheck(render, [], 1000, () => {}, async (url, body) => void (url === "/still/lens.json" && posted.push(body)))("", 0, 0.2);
     expect(output[0]).toContain("PASS");
     expect(output[1]).toContain('BatchedMesh "crates"');
+    expect(output[1]).toContain("shader patch the check cannot read");
     expect(JSON.parse(posted[0]!).notJudged).toEqual({ BatchedMesh: ["crates"] });
   });
 });

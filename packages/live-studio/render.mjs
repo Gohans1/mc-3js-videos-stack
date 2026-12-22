@@ -212,9 +212,10 @@ Nothing is written outside the film. Options come after the target:
                              person's head for the camera that is their eyes (at their eye bones, or riding the head);
                              any other camera in or through a head is reported. alphaTest cut-outs (fences, leaf cards)
                              count as solid and are marked so. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
-                             moves (checked where they were built; read from the onBeforeCompile source, which is never
-                             run, so a patch built from variables or handed to a function is listed too), inside a
-                             two-sided closed mesh, and inside a prop built from open meshes. Writes renders/lens.json and
+                             moves (checked where they were built; a ShaderMaterial, displacement, morphs and a patch
+                             whose onBeforeCompile source writes the position are named, the source is never run and a
+                             write kept elsewhere is not seen), inside a two-sided closed mesh, and inside a prop built
+                             from open meshes. Writes renders/lens.json and
                              fails the run on findings (checks/lens.ts). A draft clip runs it by itself over the frames it
                              draws, for at most 60 s (it names the seconds it did not reach), and only warns (WARN lens,
                              --no-lens skips it).
