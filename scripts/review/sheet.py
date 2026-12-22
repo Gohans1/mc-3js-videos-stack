@@ -4,7 +4,7 @@
   bun run sheet vs [--pairs]                     every renders/vs_still_*.jpg (from render stills --ref), to renders/sheet_vs_<n>.jpg
                                                  (--pairs / --no-diff crops off DIFF x3 for wider 2-panel REF | OURS tiles)
   bun run sheet blind renders/before [--crop x,y,w,h]
-                                                 is it really better? before the edit, copy renders/still_*.jpg into renders/before/;
+                                                 is it really better? before the edit, copy renders/still_*.jpg into an empty renders/before/;
                                                  after it, render the same --at seconds. Each pair that differs goes A | B with sides
                                                  shuffled, strip cut off, to renders/sheet_blind.jpg; the rest are listed by name.
                                                  Prints which side is new: give a fresh reviewer only the sheet
@@ -383,14 +383,14 @@ def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="r
 
 def _compose_ref_pair(ref_im, our_im, panel_w, divider, badge_font, Image, ImageDraw, tags=("REF", "OURS")):
     rw, rh = ref_im.size
-    panel_h = max(120, min(960, round(panel_w * rh / max(1, rw) / 2) * 2))
-    ref_scaled = ref_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
-    our_scaled = our_im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
+    panel_h = max(120, min(960, round(panel_w * rh / max(1, rw))))
+    panel_w = min(panel_w, max(1, round(panel_h * rw / max(1, rh))))
     pair_im = Image.new("RGB", (panel_w * 2 + divider, panel_h), (10, 10, 12))
-    pair_im.paste(ref_scaled, (0, 0))
-    pair_im.paste(our_scaled, (panel_w + divider, 0))
-    ref_scaled.close()
-    our_scaled.close()
+    for left, im in ((0, ref_im), (panel_w + divider, our_im)):
+        scale = min(panel_w / im.width, panel_h / im.height)
+        size = (max(1, round(im.width * scale)), max(1, round(im.height * scale)))
+        with im.resize(size, Image.Resampling.LANCZOS) as scaled:
+            pair_im.paste(scaled, (left + (panel_w - size[0]) // 2, (panel_h - size[1]) // 2))
     draw = ImageDraw.Draw(pair_im)
     for bx, tag in zip((6, panel_w + divider + 6), tags):
         bbox = draw.textbbox((0, 0), tag, font=badge_font)
@@ -488,7 +488,7 @@ def build_ref_stills_sheet(paths, ref_video, out_arg, per_sheet=None, exact_fram
 def build_blind_sheet(before_dir, per_sheet=None, crop=None):
     before = Path(before_dir)
     if not before.is_dir():
-        usage(f"no folder {before_dir}: copy renders/still_*.jpg into one before the edit")
+        usage(f"no folder {before_dir}: copy renders/still_*.jpg into an empty one before the edit")
     try:
         from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
     except ImportError as e:
@@ -497,20 +497,26 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
     tall = 16 / 9 if conf.get("ratio") == "9:16" else 9 / 16
 
     def picture(path):
-        """The frame without the time and shot strip under a draft still (BAR in render/page.ts); None when not a whole frame."""
+        """A draft still's frame size and the region to judge, without its time and shot strip (BAR in render/page.ts); None when not a whole frame."""
         im = _open_rgb_image(path, Image, ImageOps)
         w, h = im.size
         ph = int(w * tall / 2) * 2
-        return im.crop((0, 0, w, ph)) if h in (ph, ph + 2 * round(ph * 0.028)) else None
+        if h not in (ph, ph + 2 * round(ph * 0.028)):
+            return None, None
+        im = im.crop((0, 0, w, ph))
+        return im.size, im if crop is None else im.crop(_resolve_crop_box(crop, *im.size, str(path)))
 
     pairs, same, lone, unfair = [], [], [], []
-    for new in _default_stills(empty_msg="no renders/still_*.jpg: bun run render stills --at <s> first"):
+    stills = _default_stills(empty_msg="no renders/still_*.jpg: bun run render stills --at <s> first")
+    fresh = {p.name for p in stills}
+    gone = [p.stem.removeprefix("still_") for p in _default_stills(before) if p.name not in fresh]
+    for new in stills:
         old, name = before / new.name, new.stem.removeprefix("still_")
         if not old.is_file():
             lone.append(name)
             continue
-        a, b = picture(old), picture(new)
-        if a is None or b is None or a.size != b.size:
+        (old_size, a), (new_size, b) = picture(old), picture(new)
+        if a is None or b is None or old_size != new_size:
             unfair.append(name)
         elif ImageChops.difference(a, b).getbbox() is None:
             same.append(name)
@@ -520,6 +526,8 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
         print(f"same as before: {', '.join(same)}")
     if lone:
         print(f"not in {before_dir}: {', '.join(lone)}")
+    if gone:
+        print(f"not rendered again: {', '.join(gone)}")
     if unfair:
         print(f"not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop): {', '.join(unfair)}")
     if not pairs:
@@ -530,11 +538,9 @@ def build_blind_sheet(before_dir, per_sheet=None, crop=None):
         new_side = random.SystemRandom().choice("AB")
         key.append(f"{name} new={new_side}")
 
-        def _make_pair(sides=(new, old) if new_side == "A" else (old, new)):
-            ims = [picture(path) for path in sides]
-            if crop is not None:
-                ims = [im.crop(_resolve_crop_box(crop, *im.size, str(path))) for im, path in zip(ims, sides)]
-            return _compose_ref_pair(*ims, 540, 4, badge_font, Image, ImageDraw, tags=("A", "B"))
+        def _make_pair(sides=(new, old) if new_side == "A" else (old, new), name=name):
+            ims = [picture(path)[1] for path in sides]
+            return _compose_ref_pair(*ims, 540, 4, badge_font, Image, ImageDraw, tags=(f"{name} A", f"{name} B"))
 
         factories.append(_make_pair)
     _render_sheet_pages(

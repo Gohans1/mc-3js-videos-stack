@@ -18,7 +18,7 @@ const python = (code, ...args) => {
   return res.stdout;
 };
 
-const still = (color, { strip, size = [90, 160] } = {}) => ({ color, strip, size });
+const still = (color, { strip, mark, size = [90, 160] } = {}) => ({ color, strip, mark, size });
 
 const film = (t, stills) => {
   const dir = mkdtempSync(join(tmpdir(), "sheet-blind-"));
@@ -27,7 +27,7 @@ const film = (t, stills) => {
   mkdirSync(join(dir, "before"));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { ratio: "9:16" } }));
   python(
-    "import json,sys; from PIL import Image\nfor f,s in json.loads(sys.argv[1]):\n w,h=s['size']; im=Image.new('RGB',(w,h+8 if s.get('strip') else h),tuple(s['color']))\n if s.get('strip'): im.paste(tuple(s['strip']),(0,h,w,h+8))\n im.save(f)",
+    "import json,sys; from PIL import Image\nfor f,s in json.loads(sys.argv[1]):\n w,h=s['size']; im=Image.new('RGB',(w,h+8 if s.get('strip') else h),tuple(s['color']))\n if s.get('strip'): im.paste(tuple(s['strip']),(0,h,w,h+8))\n if s.get('mark'): x,y,n=s['mark']; im.paste((30,60,220),(x,y,x+n,y+n))\n im.save(f, quality=95)",
     JSON.stringify(Object.entries(stills).map(([file, spec]) => [join(dir, file), spec])),
   );
   return dir;
@@ -150,4 +150,50 @@ test("sheet blind writes only its own files, so --out is refused and nothing bes
 
   assert.equal(res.status, 2);
   assert.ok(existsSync(mine));
+});
+
+test("sheet blind --crop keeps the shape of a tall region", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(GREEN, { mark: [40, 72, 10] }),
+    "before/still_1s.jpg": still(RED, { mark: [40, 72, 10] }),
+  });
+
+  const res = blind(dir, "--crop", "0.4,0,0.2,1");
+  assert.equal(res.status, 0, res.stderr);
+
+  const [width, height] = JSON.parse(
+    python(
+      "import json,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); w,h=im.size\nxs,ys=zip(*[(x,y) for x in range(w//2) for y in range(h) if (lambda p: p[2]>150 and p[0]<90 and p[1]<110)(im.getpixel((x,y)))])\nprint(json.dumps([max(xs)-min(xs)+1,max(ys)-min(ys)+1]))",
+      join(dir, "renders/sheet_blind.jpg"),
+    ),
+  );
+  assert.ok(Math.abs(width / height - 1) < 0.15, `a square came out ${width}x${height}`);
+});
+
+test("sheet blind --crop compares only the region it shows", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(RED),
+    "before/still_1s.jpg": still(RED, { mark: [40, 140, 10] }),
+    "renders/still_2s.jpg": still(RED),
+    "before/still_2s.jpg": still(RED, { mark: [40, 10, 10] }),
+  });
+
+  const res = blind(dir, "--crop", "0,0,1,0.25");
+  assert.equal(res.status, 0, res.stderr);
+
+  assert.match(res.stdout, /same as before: 1s/);
+  assert.deepEqual(Object.keys(keyOf(res.stdout)), ["2s"]);
+});
+
+test("sheet blind names a before still that was not rendered again", (t) => {
+  const dir = film(t, {
+    "renders/still_1s.jpg": still(GREEN),
+    "before/still_1s.jpg": still(RED),
+    "before/still_9s.jpg": still(RED),
+  });
+
+  const res = blind(dir);
+  assert.equal(res.status, 0, res.stderr);
+
+  assert.match(res.stdout, /not rendered again: 9s/);
 });
