@@ -233,9 +233,9 @@ test("the from= to= a refused word cut suggests takes that word", async () => {
   assert.equal(said(dir), "two");
 });
 
-test("a word that would move under a Speed stretch refuses the cut and offers the mode that keeps it whole", async () => {
-  const dir = film("under-speed", [{ at: 0, start: 0, length: 8 }], {
-    speeds: [{ from: 0.75, to: 1.25, rate: 2 }],
+for (const rate of [2, 0.5]) test(`a word that would move under a ${rate}x stretch refuses the cut and offers the mode that keeps it whole`, async () => {
+  const dir = film(`under-speed-${rate}`, [{ at: 0, start: 0, length: 8 }], {
+    speeds: [{ from: 0.75, to: 1.25, rate }],
   });
   const refused = await run(dir, "voice.cut", { fromWord: 1, toWord: 1, mode: "extract" });
   assert.equal(refused.ok, false);

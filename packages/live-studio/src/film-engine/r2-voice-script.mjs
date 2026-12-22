@@ -785,16 +785,19 @@ const compareHeard = async (ctx, clocks, aligned, writes, asked) => {
     still.set(w.index, left - 1);
     return left <= 0;
   });
-  if (!asked) return { removed, stays: [], also: [], cut: [], faster: [] };
+  if (!asked) return { removed, stays: [], also: [], cut: [], faster: [], slower: [] };
   const sounding = new Set(after.map((w) => w.index));
-  const lost = (key) => {
+  const changed = (key, sign) => {
     const before = totalOf(aligned.words, key);
     const now = totalOf(whole, key);
-    return (w) => now.has(w.index) && before.get(w.index) - now.get(w.index) > MAX_TRIM_SEC + 1e-9;
+    return (w) => now.has(w.index) && sign * (now.get(w.index) - before.get(w.index)) > MAX_TRIM_SEC + 1e-9;
   };
-  const shorter = lost("sounding");
-  const trimmed = lost("native");
-  const short = aligned.words.filter((w) => !asked.has(w.index) && shorter(w));
+  const shorter = changed("sounding", -1);
+  const longer = changed("sounding", 1);
+  const trimmed = changed("native", -1);
+  const gained = changed("native", 1);
+  const kept = aligned.words.filter((w) => !asked.has(w.index));
+  const short = kept.filter(shorter);
   return {
     removed,
     stays: aligned.words.filter((w) => asked.has(w.index) && !removed.includes(w)),
@@ -803,20 +806,23 @@ const compareHeard = async (ctx, clocks, aligned, writes, asked) => {
     ),
     cut: short.filter(trimmed),
     faster: short.filter((w) => !trimmed(w)),
+    slower: kept.filter((w) => longer(w) && !gained(w)),
   };
 };
 
-const isExact = ({ stays, also, cut, faster }) => !(stays.length || also.length || cut.length || faster.length);
+const retimed = ({ faster, slower }) => faster.length + slower.length > 0;
 
-const wayOut = async (ctx, clocks, aligned, asked, { spans, mode, planAs }, { faster }) => {
+const isExact = (heard) => !(heard.stays.length || heard.also.length || heard.cut.length || retimed(heard));
+
+const wayOut = async (ctx, clocks, aligned, asked, { spans, mode, planAs }, heard) => {
   const outcome = async (cuts, as) => {
     const planned = await planAs(cuts, as);
     return compareHeard(ctx, clocks, aligned, planned.writes, asked);
   };
-  if (faster.length && mode !== "timingCut" && isExact(await outcome(spans, "timingCut")))
+  if (retimed(heard) && mode !== "timingCut" && isExact(await outcome(spans, "timingCut")))
     return "mode=timingCut cuts the picture with the words, so none moves under the stretch";
   if (!asked.size)
-    return faster.length
+    return retimed(heard)
       ? "Raise minPause (timing inspect shows the stretch)"
       : "Raise minPause, or remove one pause at a time with from= to= (voice search kind=pause)";
   const times = heardRuns(aligned.words, asked)
@@ -827,7 +833,7 @@ const wayOut = async (ctx, clocks, aligned, asked, { spans, mode, planAs }, { fa
     .filter(({ from, to }) => to > from);
   if (times.length) {
     const forced = await outcome(times, mode);
-    if (!forced.stays.length && !forced.faster.length)
+    if (!forced.stays.length && !retimed(forced))
       return `To remove that time whatever is said there, give ${times.map((t) => `from=${t.from} to=${t.to}`).join(" or ")} in place of the words`;
   }
   return "No from= to= does this cleanly either (timing inspect)";
@@ -837,17 +843,18 @@ const removedBy = async (ctx, clocks, aligned, { writes, ...plan }, asked, retry
   if (!aligned.raw || (await cannotReachSpeech(ctx, plan))) return "";
   const heard = await compareHeard(ctx, clocks, aligned, writes, asked);
   if (!isExact(heard)) {
-    const { stays, also, cut, faster } = heard;
+    const { stays, also, cut, faster, slower } = heard;
     const wrong = [
       stays.length && `${quoted(stays)} would still be heard`,
       also.length && `${quoted(also)} would go too`,
       cut.length && `${quoted(cut)} would be cut short`,
       faster.length && `${quoted(faster)} would play faster`,
+      slower.length && `${quoted(slower)} would play slower`,
     ].filter(Boolean);
     const why = [
       (stays.length || also.length || cut.length) &&
         "A Freeze or hold, or words spoken over each other, sit there",
-      faster.length && "A Speed stretch stays where it is while the words move under it",
+      retimed(heard) && "A Speed stretch stays where it is while the words move under it",
     ].filter(Boolean);
     throw new OpError(
       `This cannot remove exactly the asked words: ${wrong.join(" and ")}. ${why.join(". ")}; nothing was written. ${await wayOut(ctx, clocks, aligned, asked, retry, heard)}`,
