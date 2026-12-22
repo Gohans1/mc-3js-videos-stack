@@ -166,7 +166,7 @@ Nothing is written outside the film. Options come after the target:
                              The reference is filmed with motion blur: on a moving moment give the
                              stills --samples 8 too, or ours reads sharper than it is
   --compare                  stills/poster only: keep previous still in renders/.prev/ and write Before/After diff sheet
-  --check "slide:0,108;trace:50,51,0.1"  with stills or all, run the film's draw.checks.slide(0, 108) etc. (repeatable: --check a --check b)
+  --check "slide:0,108;trace:50,51,0.1"  with stills (the default target) or all, run the film's draw.checks.slide(0, 108) etc. (repeatable: --check a --check b)
                              and print the lines they return (omit --at to keep existing renders/still_*.jpg).
                              With stills, check findings keep the failure exit status and finish writing requested evidence.
   --check motion:handR,81,83 built in for every film (target: cam, a bone, an object's .name or draw.tools.objects label),
@@ -330,7 +330,7 @@ for (let i = 0; i < rawArgs.length; i++) {
     opt[key] = nextVal;
   }
 }
-const what = positional[0];
+const what = positional[0] ?? (opt.check ? "stills" : undefined);
 const extraWords = positional.slice(1);
 if (extraWords.length) {
   if (
@@ -401,7 +401,7 @@ envTypos([
 if (!TARGETS.includes(what)) {
   const near = what && TARGETS.find((t) => t.startsWith(what.slice(0, 3).toLowerCase()));
   console.error(
-    `${what ? `unknown target ${what}${near ? ` (did you mean ${near}?)` : ""}` : `which render?${opt.check || opt.at ? ` (${opt.check ? "--check" : "--at"} goes with stills)` : ""}`}: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)`,
+    `${what ? `unknown target ${what}${near ? ` (did you mean ${near}?)` : ""}` : `which render?${opt.at ? " (--at goes with stills)" : ""}`}: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)`,
   );
   process.exit(2);
 }
@@ -1721,10 +1721,18 @@ const stamp = (() => {
   );
   return h.digest("hex").slice(0, 16);
 })();
-if (!final && !cfg.checks.length && what !== "poster")
+if (!final && !cfg.checks.length && what !== "poster") {
+  const second = at[0] ?? 1;
   log(
-    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
+    [
+      "if needed:",
+      `  bun run render stills --at ${second} --inspect "0,2,6,0,1,0,40"   this moment from your own camera px,py,pz,lx,ly,lz,fov (start from the p, l, fov that probe prints; several: --views "a:...;b:...")`,
+      `  bun run render stills --check probe:${second}   names, positions and screen boxes`,
+      '  bun run render stills --check "motion:cam,0,2;text;pops"   speed, on-screen text, teleports and foot sliding (seen, touch: bun run render --help)',
+      "  bun run framecheck (encoded picture faults); bun run pace (editorial rhythm)",
+    ].join("\n"),
   );
+}
 
 mkdirSync(CHUNKS, { recursive: true });
 const MIME = {

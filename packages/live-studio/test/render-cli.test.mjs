@@ -164,7 +164,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
       ["--at", "4", "--check", "motion:cam,1,2,3"],
       /--check motion:cam,1,2,3: motion takes 3 values, <target>,<from s>,<to s>; got 4/,
     ],
-    ["stills", ["--check", "order:10.01,10.04"], /order.*starts at or after the film's end/],
+    ["--check", ["order:10.01,10.04"], /order.*starts at or after the film's end/],
     ["stills", ["--span", "1,2"], /--span is for render clip/],
     [
       "clip",
