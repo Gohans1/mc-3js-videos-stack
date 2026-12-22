@@ -17,7 +17,7 @@ import { test } from "node:test";
 
 import { STUDIO } from "../src/film.mjs";
 import { staleVideo } from "../src/stale.mjs";
-import { writeRenderEvidence } from "../src/video.mjs";
+import { filmVideo, writeRenderEvidence } from "../src/video.mjs";
 
 const RENDER = join(STUDIO, "render.mjs");
 const vaultShell = resolve(
@@ -122,10 +122,12 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   const refused = render("clip", "--chunk-seconds", "5", "--span", "5,6", "--patch");
   assert.equal(refused.status, 1, refused.stdout);
   assert.match(refused.stderr, /encoded differently/);
-  assert.match(refused.stdout, /kept as renders\/span_5-6\.mp4, over the earlier file of that name/);
-  assert.equal(colorAt(span, 0.5), "green");
-  assert.equal(staleVideo(dir, span), null);
-  assert.ok(existsSync(`${span}.review.json`));
+  assert.match(refused.stdout, /kept as renders\/span_5-6_2\.mp4/);
+  assert.equal(readFileSync(span, "utf8"), "kept");
+  const spare = join(dir, "renders/span_5-6_2.mp4");
+  assert.equal(colorAt(spare, 0.5), "green");
+  assert.equal(filmVideo(dir, spare)?.start, 5);
+  assert.ok(existsSync(`${spare}.review.json`));
   configure();
 
   paint("#ff0000");

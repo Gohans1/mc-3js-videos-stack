@@ -2871,56 +2871,61 @@ if (spanWritten && !failed && opt.patch) {
   const stretch = join(RENDERS, SPAN_FILE);
   const [a, b] = cfg.clip.span;
   const heard = `${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s`;
-  withFileLockSync(
-    draft,
-    () => {
-      const before = readRenderEvidence(draft);
-      const { start: _start, ...drawn } = readRenderEvidence(stretch) ?? {};
-      try {
-        patchDraft(draft, stretch, a);
-      } catch (error) {
-        console.error(
-          `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
+  try {
+    withFileLockSync(
+      draft,
+      () => {
+        const before = readRenderEvidence(draft);
+        const { start: _start, ...drawn } = readRenderEvidence(stretch) ?? {};
+        try {
+          patchDraft(draft, stretch, a);
+        } catch (error) {
+          console.error(
+            `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
+          );
+          failed = true;
+          return;
+        }
+        const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
+          from: a,
+          to: b + 1,
+          stamp: filmStamp,
+          assetInputs: drawn.assetInputs,
+          samples: drawn.samples,
+          patched: true,
+        });
+        const record = draftRecord(
+          chunksOf(ends.layers, CHUNK, FPS),
+          pieces,
+          isOldPiece(new Map()),
         );
-        failed = true;
-        return;
-      }
-      const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
-        from: a,
-        to: b + 1,
-        stamp: filmStamp,
-        assetInputs: drawn.assetInputs,
-        samples: drawn.samples,
-        patched: true,
-      });
-      const record = draftRecord(
-        chunksOf(ends.layers, CHUNK, FPS),
-        pieces,
-        isOldPiece(new Map()),
-      );
-      writeRenderEvidence(draft, {
-        ...before,
-        ...drawn,
-        cuts: record.oldChunks
-          ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
-          : (drawn.cuts ?? before?.cuts),
-        seenSound: record.oldChunks ? null : seenJson,
-        pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
-        assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
-        ...record,
-      });
-      log(
-        `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
-next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
-      );
-      if (record.oldChunks)
+        writeRenderEvidence(draft, {
+          ...before,
+          ...drawn,
+          cuts: record.oldChunks
+            ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
+            : (drawn.cuts ?? before?.cuts),
+          seenSound: record.oldChunks ? null : seenJson,
+          pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
+          assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
+          ...record,
+        });
         log(
-          `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+          `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
+next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
         );
-      writeCaptions(JOINED);
-    },
-    DRAFT_LOCK,
-  );
+        if (record.oldChunks)
+          log(
+            `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+          );
+        writeCaptions(JOINED);
+      },
+      DRAFT_LOCK,
+    );
+  } catch (error) {
+    console.error(`ERROR --patch: ${error.message}. bun run render clip redraws the draft`);
+    failed = true;
+  }
 } else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
   const toDraft =
@@ -2936,11 +2941,12 @@ next: ${toDraft}bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/$
 if (opt.patch && SPAN_FILE) {
   const stretch = join(RENDERS, SPAN_FILE);
   if (failed && spanWritten) {
-    const kept = join(RENDERS, spanFrames.file);
-    const replaced = existsSync(kept) ? ", over the earlier file of that name" : "";
-    renameWithRetrySync(stretch, kept);
-    renameWithRetrySync(reviewFile(stretch), reviewFile(kept));
-    log(`the redrawn stretch is kept as renders/${spanFrames.file}${replaced}`);
+    let name = spanFrames.file;
+    for (let n = 2; existsSync(join(RENDERS, name)); n++)
+      name = spanFrames.file.replace(/\.mp4$/, `_${n}.mp4`);
+    renameWithRetrySync(stretch, join(RENDERS, name));
+    renameWithRetrySync(reviewFile(stretch), reviewFile(join(RENDERS, name)));
+    log(`the redrawn stretch is kept as renders/${name}`);
   } else {
     rmSync(stretch, { force: true });
     rmSync(reviewFile(stretch), { force: true });
