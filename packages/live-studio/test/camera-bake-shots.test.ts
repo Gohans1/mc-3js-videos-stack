@@ -158,3 +158,38 @@ test("hand-written rows in both files are named in one refusal", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Studio shot at a script shot's second is dropped and named, not stacked on it", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir, shots: [[0, "The leap"]] });
+    const studio = openTimelineFile(dir, SHOTS, ShotsTimeline);
+    const { version, data } = studio.read()!;
+    studio.write(version, [...(data as any[]), { id: "mine", t: 1.5, name: "Mine" }], {
+      actor: "person",
+    });
+
+    const report = bakeCamera(
+      { cam: move() },
+      { film: dir, shots: [[0, "The leap"], [1.5, "Back door"]] },
+    ).join("\n");
+
+    expect(readShots(dir).map((row) => row.name)).toEqual(["The leap", "Back door"]);
+    expect(report).toMatch(/dropped[^\n]*mine/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("two shots whose names give one id are refused, so an edit cannot move to the other", () => {
+  const dir = film();
+  try {
+    const shots: [number, string][] = [
+      [0, "Back door"],
+      [1.5, "back-door"],
+    ];
+    expect(() => bakeCamera({ cam: move() }, { film: dir, shots })).toThrow("back-door");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -37,7 +37,7 @@ console.log(
 - A stop may also be `[second, pose]` with the `{ p, l, fov }` that `see()` returns: `[2, see(target, dist, azDeg, pitchDeg)]`. `framePoint()` returns only the looked-at point, for the third value of a stop or for `look`.
 - Optics ride in the same file: a stop's pose, `stops(rows, { ... })` for a whole track, and `flight` take `mm` (instead of `fov`), `fstop`, `focus`, `handheld`, `roll` (flights also `[t, value][]`). Numbers ease, a `focus` or `handheld` name switches at its row, and a track that names none is sharp, level and not handheld; a field the bake cannot carry is refused.
 - `stops` come to rest at their first and last row; a flight without `speed` goes rest to rest.
-- `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names.
+- `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names, so two shots cannot share a name.
 
 What a rebake does (one film has one bake script; every row it writes carries `bake`):
 

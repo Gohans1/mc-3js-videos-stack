@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { curve, type Key } from "film-kit/curve";
 import { CatmullRomCurve3, Vector3 } from "three";
@@ -344,12 +344,12 @@ const locked = <T>(files: string[], run: () => T): T =>
   files.length ? withFileLockSync(files[0]!, () => locked(files.slice(1), run)) : run();
 
 const shotRows = (shots: ShotSpec[]) => {
-  const seen = new Map<string, number>();
+  const seen = new Map<string, string>();
   return shots.map(([t, name, what, more]) => {
-    const slug = `shot-${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")}`;
-    const n = (seen.get(slug) ?? 0) + 1;
-    seen.set(slug, n);
-    const id = n === 1 ? slug : `${slug}-${n}`;
+    const id = `shot-${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")}`;
+    if (seen.has(id))
+      throw new Error(`shots "${seen.get(id)}" and "${name}" both give the id ${id}: name each shot apart`);
+    seen.set(id, name);
     return { id, t: round(t), name, ...(what ? { what } : {}), ...more };
   });
 };
@@ -384,8 +384,9 @@ const joins = (order: [string, Track][]) =>
 
 export const bakeCamera = (
   tracks: Record<string, Track>,
-  { film = process.cwd(), fps = 30, shots = undefined as ShotSpec[] | undefined } = {},
+  { film: folder = process.cwd(), fps = 30, shots = undefined as ShotSpec[] | undefined } = {},
 ): string[] => {
+  const film = resolve(folder);
   const order = Object.entries(tracks).toSorted(([, a], [, b]) => a.from - b.from);
   if (!order.length) throw new Error("bakeCamera: no tracks");
   const baked = order.flatMap(([name, track], i) => {

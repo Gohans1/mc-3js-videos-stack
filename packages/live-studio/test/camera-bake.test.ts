@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { cameraAt } from "film-stage/camera";
 
@@ -149,6 +149,32 @@ test("a key the bake did not write is never deleted: it stops and names it", () 
     expect(() => bakeCamera({ cam: move() }, { film: dir })).toThrow("by-hand");
 
     expect(read(dir)).toHaveLength(92);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a hand key outside the tracks' spans stays where it is", () => {
+  const dir = film();
+  try {
+    bakeCamera({ cam: move() }, { film: dir });
+    const hand = { id: "by-hand", t: 8, p: A, l: LOOK, fov: 50 };
+    writeFileSync(join(dir, CAM), JSON.stringify([...read(dir), hand]));
+
+    bakeCamera({ cam: move() }, { film: dir });
+
+    expect(byId(read(dir), "by-hand")).toEqual(hand);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a relative film folder bakes again and again", () => {
+  const dir = film();
+  try {
+    const here = relative(process.cwd(), dir);
+    bakeCamera({ cam: move() }, { film: here });
+    expect(bakeCamera({ cam: move() }, { film: here })[0]).toContain("91 camera keys");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
