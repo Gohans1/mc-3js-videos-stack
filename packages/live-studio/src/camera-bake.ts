@@ -218,7 +218,7 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
   const stock = templateRows(template, rel);
   const all = (current?.data ?? []) as Row[];
   const found = all.filter((row) => theirs.has(row.id) || !stock.has(canonical(row)));
-  const { rows, stray, dropped, note, stiff, flashes, reframed } = merge(found, studio, side.baked, side);
+  const { rows, stray, dropped, note, stiff, flashes } = merge(found, studio, side.baked, side);
   const cli = `bun run film ${noun === "key" ? "cam" : "shots"}`;
   const lastOne = () =>
     noun === "key"
@@ -239,14 +239,10 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
     ];
     if (flashes.length)
       said.push(
-        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes.map(({ cut }) => cut))}. For a new angle there, end the running track at that second and start a \`cut: true\` track; to drop the cut: ${flashes
+        `WARNING ${rel}: a Studio cut inside a baked move shows one frame of its angle: ${named(flashes.map(({ cut }) => cut))}. For a new angle there (framing the cut's tail gives no new shot), end the running track at that second and start a \`cut: true\` track; to drop the cut: ${flashes
           .flatMap(({ cut, tail }) => (tail ? [cut, tail] : [cut]))
           .map((row) => `\`${cli} delete --id ${row.id}\``)
           .join(", ")}`,
-      );
-    if (reframed.length)
-      said.push(
-        `WARNING ${rel}: reframed in Studio but never seen, as a cut's tail lasts 1 ms: ${named(reframed)}. Put that framing in the script`,
       );
     if (stiff.length)
       said.push(

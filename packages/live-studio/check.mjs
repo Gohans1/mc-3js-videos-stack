@@ -512,7 +512,7 @@ if (Array.isArray(camRead)) {
     ) {
       found.push({
         where: conf.camTimeline,
-        issue: `✖ [${i}] duplicates previous key's t (${key.t}s)${key.cut ? " on consecutive cuts" : " without a cut"}: two keys at the same t cause zero-length spans and NaN camera matrices (shift t by e.g. 0.001s${key.cut ? "" : ' or set "cut": true'})`,
+        issue: `✖ [${i}] duplicates previous key's t (${key.t}s)${key.cut ? " on consecutive cuts" : " without a cut"}: two keys at the same t cause zero-length spans and NaN camera matrices (shift t by e.g. 0.001s${key.cut ? "" : ' or set "cut": true'}${key.bake || prev.bake ? ", or bake the camera again" : ""})`,
       });
     }
     if (key.mm !== undefined && key.fov !== undefined)

@@ -61,7 +61,6 @@ test.each([
     );
     expect(report).toMatch(/WARNING[^\n]*one frame[^\n]*split-cut at 2 s/);
     expect(report).not.toContain("bent the baked move");
-    expect(report).not.toContain("reframed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -140,20 +139,25 @@ test("the delete commands the split warning names clear it", () => {
   }
 }, 60_000);
 
-test("a reframed tail is named, a cut past the tracks is not warned", () => {
+test("a Studio cut whose angle holds, in a gap or on the last baked second, is not warned", () => {
   const dir = film();
   try {
-    bakeCamera({ cam: move() }, { film: dir });
+    const tracks = {
+      cam: move(),
+      next: stops([
+        [5, B, LOOK, 30],
+        [6, B, LOOK, 30],
+      ]),
+    };
+    bakeCamera(tracks, { film: dir });
     add(dir, (rows) => [
-      studioCapture(at(rows, 59 / 30), { id: "split-tail", t: 1.999, p: NEW }),
-      studioCapture(at(rows, 59 / 30), { id: "split-cut", t: 2, p: NEW, cut: true, tailId: "split-tail" }),
-      studioCapture(at(rows, 3), { id: "later", t: 5, p: NEW, cut: true, tailId: false }),
+      studioCapture(at(rows, 3), { id: "in-gap", t: 4, p: NEW, cut: true, tailId: false }),
+      studioCapture(at(rows, 6), { id: "at-end", t: 6, p: NEW, cut: true, tailId: false }),
     ]);
 
-    const report = bakeCamera({ cam: move() }, { film: dir }).join("\n");
+    const report = bakeCamera(tracks, { film: dir }).join("\n");
 
-    expect(report).toMatch(/WARNING[^\n]*reframed[^\n]*split-tail/);
-    expect(report).not.toMatch(/one frame[^\n]*later/);
+    expect(report).not.toContain("one frame");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

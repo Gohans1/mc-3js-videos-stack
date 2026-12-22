@@ -53,23 +53,6 @@ const plus = (a: Value, b: Value, k = 1): Value =>
 const rendered = (row: Row) => Boolean(row.cut) || !row.muted;
 const clashes = (a: Row, b: Row) => Math.abs(a.t - b.t) < 1e-3;
 
-const lensOrPose = ["p", "l", "fov", "mm"] as const;
-const reframes = (rows: Row[], tail: Row) => {
-  const before = rows.findLast((row) => row.t <= tail.t + 1e-3),
-    after = rows.find((row) => row.t >= tail.t - 1e-3);
-  if (!before || !after) return false;
-  const u = after.t > before.t ? Math.min(1, Math.max(0, (tail.t - before.t) / (after.t - before.t))) : 0;
-  return lensOrPose.some((channel) => {
-    const a = before[channel] as Value | undefined,
-      b = after[channel] as Value | undefined,
-      given = tail[channel];
-    if (a === undefined || b === undefined || (typeof given !== "number" && !Array.isArray(given)))
-      return false;
-    const off = plus(given as Value, plus(a, plus(b, a, -1), u), -1);
-    return [off].flat().some((v) => Math.abs(v) > (channel === "p" || channel === "l" ? 0.05 : 0.5));
-  });
-};
-
 const bend = (rows: Row[], pulls: Row[], splits: number[]) => {
   let cuts = 0;
   const scripted = rows.map((row) => (cuts += row.cut ? 1 : 0));
@@ -144,10 +127,13 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     pulls,
     cuts.map((row) => row.t),
   );
+  const followed = (cut: Row) => {
+    const after = rows.find((row) => row.t - cut.t >= 1e-3);
+    return after !== undefined && !after.cut;
+  };
   const flashes = cuts
-    .filter((row) => inside(row.t))
+    .filter((row) => inside(row.t) && followed(row))
     .map((cut) => ({ cut, tail: stayed.find((row) => row.id === cut.tailId) }));
-  const reframed = flashes.flatMap(({ tail }) => (tail && reframes(rows, tail) ? [tail] : []));
   const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
   const stray = others.filter(
     (row) => next.has(row.id) || (!studio.has(row.id) && inside(row.t)),
@@ -196,6 +182,5 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     note,
     stiff,
     flashes,
-    reframed,
   };
 };
