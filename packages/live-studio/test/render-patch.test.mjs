@@ -255,6 +255,7 @@ test("a final joined from spans redraws what is off or missing, at the same flag
     { flags: [], spans: [["1-2", big, 8], ["2-3", big, 8]], redraw: ["0,1"], printed: "" },
     { flags: [], spans: [["0-1", big, 8], ["1-2", big, 8]], end: 3, redraw: ["2,3"], printed: "" },
     { flags: [], spans: [["0-3", big, 8], ["1-2", big, 8]], redraw: ["0,1", "2,3"], printed: "" },
+    { flags: ["--accept-pops"], spans: [["0-1", big, 8], ["1-2", big, 1]], redraw: ["1,2"], printed: " --accept-pops" },
   ];
   for (const { flags, spans, end, redraw, printed } of cases) {
     const film = spanFilm(t, spans.map(([span, size, samples]) => [`span_${span}`, size, samples]), end);

@@ -902,7 +902,8 @@ if ((full || opt.res !== undefined) && !isRenderRes(res)) {
   process.exit(2);
 }
 const thisRun = { res: Number(res), samples };
-const drawnAs = (to = thisRun) => flagsFor(to, thisRun, opt);
+const drawnAs = (to = thisRun) =>
+  `${flagsFor(to, thisRun, opt)}${opt.acceptPops ? " --accept-pops" : ""}`;
 const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
 const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 if (opt.joinSpans) {
