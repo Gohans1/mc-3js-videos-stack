@@ -87,6 +87,17 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     ]);
   });
 
+  it("keeps and credits every file of a place whose asset folder the code declares", () => {
+    const film = makeFilm(
+      { "src/world.ts": `export const asset = (path: string) => "worlds/shop/" + path;` },
+      ["worlds/shop/textures/brick_diff_1k.jpg", "worlds/yard/fence.glb"],
+    );
+    expect(unusedIn(film)).toEqual(["worlds/yard/fence.glb"]);
+    expect(short(collectUsedCredits(film, { used: true }).rows)).toEqual([
+      "worlds/shop/textures/brick_diff_1k.jpg",
+    ]);
+  });
+
   it("keeps and credits what a built name starts to spell, not all a suffix could reach", () => {
     const film = makeFilm(
       {

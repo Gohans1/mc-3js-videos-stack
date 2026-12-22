@@ -290,7 +290,8 @@ pack install <pack> [--film <dir>] [--skip-fab]
                     Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
 unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
                     workspace modules they import are read; a file stem or folder name counts, and so does a
-                    \${x} path whose file name starts with its own text (cast/runner_\${x}.glb).
+                    \${x} path whose file name starts with its own text (cast/runner_\${x}.glb), and every
+                    file under a worlds/<place>/ folder that code declares.
 prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
                     builds asset paths at run time it deletes nothing without --force (exit 2). Listed apart as
                     "cannot tell" and never deleted: a file such a path reaches, and, while a loaded model has no

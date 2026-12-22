@@ -80,6 +80,8 @@ const ASSET_FOLDER =
 const ASSET_PATH = /^(?:cast|demo|hdri|models|motion|textures|vfx)\/|\.(?:glb|gltf|fbx|hdr|exr|ktx2)$/i;
 const MODEL = /\.(glb|gltf|fbx|hdr|exr)$/i;
 
+const PLACE_ROOT = /["'`](worlds\/[a-z0-9-]+\/)["'`]/g;
+
 const stemOf = (file: string) => basename(file, extname(file));
 
 const filesIn = (dir: string) =>
@@ -114,6 +116,7 @@ const builtPaths = (own: string) => {
 
 const assetUse = (own: string, code: string) => {
   const { names, reaches } = builtPaths(own);
+  const places = [...code.matchAll(PLACE_ROOT)].map(([, root]) => `/assets/public/${root}`);
   const pathsOf = (absPath: string) =>
     [absPath, ...(statSync(absPath).isDirectory() ? filesIn(absPath) : [])].map((f) =>
       f.replaceAll("\\", "/"),
@@ -122,6 +125,7 @@ const assetUse = (own: string, code: string) => {
     loads: (absPath: string): boolean =>
       namesAsset(code, absPath) ||
       pathsOf(absPath).some((path) => {
+        if (places.some((place) => path.includes(place))) return true;
         const bare = path.slice(0, path.length - extname(path).length);
         return names.some((name) => name.test(path) || name.test(bare));
       }),
