@@ -6,6 +6,7 @@
     "./edit": "./src/edit.ts",
     "./lips": "./src/lips.ts",
     "./beats": "./src/beats.ts",
+    "./camera-bake": "./src/camera-bake.ts",
     "./shutter": "./src/shutter.ts",
     "./lab": "./render/lab.ts",
     "./targets": "./render/target.ts",

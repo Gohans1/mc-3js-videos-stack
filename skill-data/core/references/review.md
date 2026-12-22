@@ -119,6 +119,7 @@ Narration comes from `voice:cues` once and is timeline context, not verified enc
 `--check` runs a built-in check between two heard seconds and writes charts to `renders/`:
 
 ```bash
+bun run film cam.motion --from 40 --to 48            # cam.json path speed, turn and fov rate without a browser
 bun run render stills --check motion:cam,40,48     # speed graph, peaks, pops, dead stops; for cam also turn and zoom in °/s against the 7-second panning rule, plus hit/impulse spans
 bun run render stills --check motion:handR,40,48   # the same for a bone, with an onion skin of the move
 bun run render stills --check seen:Steve,40,48     # frame share, hidden behind what, cut off, too dark, BLURRED by shallow DOF (reuses tools.renderer instead of spawning a second WebGL context)

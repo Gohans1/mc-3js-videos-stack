@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { easeOf } from "film-stage/camera-meta";
 
 import { isPlainObject, OpError, parseTimeValue, UsageError } from "./args.mjs";
+import { readPackageConfig } from "./registry.mjs";
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const round4 = (n) => Math.round(n * 10_000) / 10_000;
@@ -370,6 +371,37 @@ export const registerCamShotsCommands = (registry) => {
           prev: rows[pose.prevIndex],
           next: rows[pose.nextIndex],
           exact,
+        },
+      };
+    },
+  });
+
+  registry.register({
+    id: "cam.motion",
+    namespace: "cam",
+    summary: "Camera speed, turn and fov rate, pops and dead stops from cam.json, without a browser",
+    effect: "read",
+    params: {
+      from: { type: "time" },
+      to: { type: "time" },
+      clock: { type: "string", default: "scene" },
+    },
+    async run(params, ctx) {
+      const got = await ctx.readOrDefault("cam");
+      const rows = sortCamKeys(Array.isArray(got.data) ? got.data : []);
+      if (!rows.length) {
+        throw new OpError("cam.json has no camera keys", "EMPTY");
+      }
+      const at = async (value) =>
+        value === undefined ? undefined : await ctx.resolveTime(value, params.clock);
+      const { cameraMotionReport } = await import("../camera-motion.mjs");
+      return {
+        result: {
+          lines: cameraMotionReport(rows, {
+            pkg: { "live-studio": readPackageConfig(ctx.projectDir) },
+            from: await at(params.from),
+            to: await at(params.to),
+          }),
         },
       };
     },

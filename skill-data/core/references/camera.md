@@ -13,6 +13,33 @@ Distilled from 283+ creator Studio notes across photoreal films. Camera moves se
 | Impact-only shake (`shakeAt` vs `handheld`) | Keep the camera rock-steady during exposition and reading beats. Use `shakeAt(events, t)` in `film-stage/camera` for discrete impulse bursts (`{ t, d, amp }[]`), or set `"handheld"` in `cam.json` (`true`, a `ShakeName`, or `{ kind, amount, move, speed, ... }` / `{ mix: [...] }`, evaluated by `applyCameraFeel`) for continuous procedural camera noise. |
 | Object-relative `CameraAnchor`              | In `cam.json` `p`/`l` (and `compileOrbitKeys` targets), pass `{ target, offset, space?: "world" \| "local" }` instead of copying coordinates so shots track moving props or actors automatically.                                                                                                                                                               |
 
+## Baked camera paths (`live-studio/camera-bake`)
+
+Never write a per-film cam.json generator: a film's `tools/camera.ts` holds only its stops and flights, and `bun tools/camera.ts` (from the film folder, rerun after every retune or `beats` retime) bakes them.
+
+```ts
+import { bakeCamera, flight, stops } from "live-studio/camera-bake";
+
+import { cue } from "../src/beats";
+
+const door = cue("door");
+console.log(
+  bakeCamera({
+    // [second, lens, looked-at point, vertical fov]: monotone cubic, two stops alike are a still
+    open: stops([[0, [0, 2, 9], [0, 1, 0], 40], [1.2, [0, 2, 9], [0, 1, 0], 40], [door, [3, 2, 6], [0, 1, 0], 34]]),
+    // one curve through `path` with speed kept through every point; speed [t, m/s] is scaled to cover it
+    sweep: flight({ from: door, to: door + 2.5, path: [[3, 2, 6], [1, 3, 2], [-4, 2, 0]], speed: [[door, 0], [door + 0.6, 6], [door + 2.5, 0]], look: [0, 1, 0], fov: [[door, 34], [door + 1, 45]] }),
+  }).join("\n"),
+);
+```
+
+- `look` is a point, `[t, point][]`, or `(t, lens, metresFlown) => point`; `fov` a number or `[t, deg][]`; `cut: true` makes a track start on a hard cut.
+- A stop may also be `[second, pose]` with the `{ p, l, fov }` that `see()` and `framePoint()` return.
+- `stops` come to rest at their first and last row; a flight without `speed` goes rest to rest.
+- `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names.
+- Row ids are `<track>-<frame>`, so rebakes keep notes and Studio edits (the output lists edits it kept). Keys outside the tracks' spans are left alone.
+- The output ends with the speed, turn and fov report; `bun run film cam.motion [--from s --to s]` prints it for any cam.json without a browser (path only: anchored keys and handheld need `--check motion:cam`).
+
 ## Voice-first pacing
 
 - **Voice is source of truth**: Never speed up ElevenLabs voiceover, pause narration, insert dead air, or pad `voice:tighten` gaps to wait for slow camera travel or character walks.
