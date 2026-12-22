@@ -3,13 +3,16 @@ Minecraft worktree's get_sfx.py. Each sound is a Freesound id picked from `find`
 pinned in SFX, or in the film's own sound/sfx_list.json when it has one ({name: {id, keep, for, bed, music}}, which then
 replaces SFX); title, author and link are kept in sound/sfx/SOURCES.json.
   bun run sfx:get                        fetch every missing sound in SFX (or sound/sfx_list.json)
-  bun run sfx:get find "cat meow" [max seconds] [-n <count>]   search Freesound: id | title | seconds | downloads, to pin one;
-                                         "cat meow, door slam" runs both searches, -n keeps the top <count> of each
+  bun run sfx:get find "cat meow" [max seconds] [-n <count>]   search Freesound: id | title | seconds | downloads | preview, to pin
+                                         one; "cat meow, door slam" runs both searches, -n keeps the top <count> of each.
+                                         Each hit's preview mp3 is saved in <temp folder>/sfx-previews (not in the film)
+                                         and next: ranks them with earshot; pinning a saved one does not download it again
   bun run sfx:get sweeteners             fetch the cut sweeteners every film shares (SWEETENERS)
 To pin one: add "name": {"id": <id from find>, "for": "what it is for"} to sound/sfx_list.json, then bun run sfx:get.
 A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
 film. The vault may have it already: bun run find <words>."""
 import html
+import http.client
 import json
 import math
 import os
@@ -18,11 +21,13 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path.cwd() / "sound"
@@ -30,6 +35,7 @@ OUT = ROOT / "sfx"
 RAW = OUT / "raw"
 SOURCES = OUT / "SOURCES.json"
 UA = {"User-Agent": "Mozilla/5.0"}
+PREVIEWS = Path(tempfile.gettempdir()) / "sfx-previews"
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 WINDOWS_RESERVED = {
@@ -353,9 +359,49 @@ def get(url):
             return resp.read()
     except urllib.error.HTTPError as exc:
         raise CliError(f"Freesound HTTP {exc.code} for {url}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
         reason = getattr(exc, "reason", exc)
         raise CliError(f"cannot reach Freesound ({url}): {reason}") from exc
+
+
+def _preview_url(listed):
+    """The HQ preview mp3 behind a page's data-mp3, refused unless it is one of Freesound's."""
+    base, allow_base_origin = _freesound_base()
+    mp3 = (listed[:-7] + "-hq.mp3") if listed.endswith("-lq.mp3") else listed
+    return _assert_allowed_mp3(mp3, base, allow_base_origin)
+
+
+def _preview_path(mp3):
+    name = mp3.rsplit("/", 1)[-1]
+    if ".." in name or not NAME_RE.match(name):
+        raise CliError(f"unexpected preview audio name: {mp3}")
+    return PREVIEWS / name
+
+
+def _saved(path):
+    return path.is_file() and path.stat().st_size > 0
+
+
+def save_preview(listed):
+    """Path of one hit's saved preview, or None when it cannot be had."""
+    if not listed:
+        return None
+    try:
+        mp3 = _preview_url(listed)
+        dest = _preview_path(mp3)
+        if not _saved(dest):
+            data = get(mp3)
+            if not data:
+                return None
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_write_bytes(dest, data)
+        return dest
+    except (CliError, OSError):
+        return None
+
+
+def _shell_word(text):
+    return f'"{text}"' if re.search(r"[^\w./:~+=-]", text) else text
 
 
 def find(query, lo=0.0, hi=60.0):
@@ -365,7 +411,7 @@ def find(query, lo=0.0, hi=60.0):
     page = get(f"{base}/search/?{q}").decode("utf8", errors="replace")
     out = []
     for m in re.finditer(r'<[a-zA-Z0-9]+\b([^>]*\bclass=(["\'])[^"\']*\bbw-player\b[^"\']*\2[^>]*)>', page, re.S):
-        attrs = dict((k, v) for k, _, v in re.findall(r'data-([a-z-]+)=(["\'])(.*?)\2', m.group(1), re.S))
+        attrs = dict((k, v) for k, _, v in re.findall(r'data-([a-z0-9-]+)=(["\'])(.*?)\2', m.group(1), re.S))
         sid_raw, title_raw, dur_raw = attrs.get("sound-id"), attrs.get("title"), attrs.get("duration")
         if not sid_raw or title_raw is None or not dur_raw:
             continue
@@ -374,13 +420,13 @@ def find(query, lo=0.0, hi=60.0):
         except ValueError:
             continue
         if lo <= dur <= hi:
-            out.append((sid, html.unescape(title_raw), dur, dls))
+            out.append((sid, html.unescape(title_raw), dur, dls, attrs.get("mp3")))
     return out
 
 
 def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=None, is_music=None):
     """Verify CC0, cache raw mp3, transcode atomically to 48 kHz WAV, and return credit metadata."""
-    base, allow_base_origin = _freesound_base()
+    base, _ = _freesound_base()
     sound_url = f"{base}/s/{sid}/"
     page = get(sound_url).decode("utf8", errors="replace")
     _verify_cc0_page(page, name, sid)
@@ -388,9 +434,7 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
     mp3_m = re.search(r'data-mp3=(["\'])(https?://[^"\']+)\1', page)
     if not mp3_m:
         raise CliError(f"{name}: missing preview audio URL on sound {sid}")
-    raw_mp3 = mp3_m.group(2)
-    mp3 = (raw_mp3[:-7] + "-hq.mp3") if raw_mp3.endswith("-lq.mp3") else raw_mp3
-    _assert_allowed_mp3(mp3, base, allow_base_origin)
+    mp3 = _preview_url(mp3_m.group(2))
 
     title_m = re.search(r'data-title=(["\'])(.*?)\1', page, re.S)
     if not title_m:
@@ -406,7 +450,8 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
     raw = raw_path or (raw_dir / f"{sid}.mp3")
     _ensure_file_slot(raw, f"raw/{sid}.mp3")
     if not raw.exists() or raw.stat().st_size == 0:
-        audio_bytes = get(mp3)
+        heard = _preview_path(mp3)
+        audio_bytes = heard.read_bytes() if _saved(heard) else get(mp3)
         if not audio_bytes:
             raise CliError(f"{name}: empty preview download from {mp3}")
         _atomic_write_bytes(raw, audio_bytes)
@@ -524,17 +569,36 @@ def main(argv=None):
             print('find what? words to search: bun run sfx:get find cat meow (the vault first: bun run find cat meow)', file=sys.stderr)
             return 2
         first = None
-        for q in queries:
-            if len(queries) > 1:
-                print(f"# {q}", flush=True)
-            hits = find(q, 0, hi)[:count]
-            if not hits:
-                print(f'no CC0 sound on Freesound for "{q}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
-                continue
-            first = first or hits[0][0]
-            for r in hits:
-                print(*r, sep=" | ")
-        if first:
+        ranks, sample = [], None
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for q in queries:
+                if len(queries) > 1:
+                    print(f"# {q}", flush=True)
+                hits = find(q, 0, hi)[:count]
+                if not hits:
+                    print(f'no CC0 sound on Freesound for "{q}" up to {hi:g} s: fewer or other words, or a longer max', file=sys.stderr)
+                    continue
+                first = first or hits[0][0]
+                listed = list(dict.fromkeys(hit[4] for hit in hits))
+                saved = dict(zip(listed, pool.map(save_preview, listed)))
+                paths = []
+                for sid, title, dur, dls, url in hits:
+                    path = saved[url]
+                    print(sid, title, dur, dls, path.as_posix() if path else "no preview", sep=" | ", flush=True)
+                    if path:
+                        paths.append(_shell_word(path.as_posix()))
+                if paths:
+                    sample = sample or paths[0]
+                    words = re.sub(r'["$`]', "", q)
+                    ranks.append(f'earshot rank "{words}" {" ".join(paths)} --top 3')
+        pin = 'to sound/sfx_list.json ("name": {"id": <id>, "for": "what it is for"}), then bun run sfx:get'
+        if ranks and shutil.which("earshot"):
+            print("next: " + "\n      ".join(ranks))
+            print(f"      then add the winner (its id starts its file name) {pin}")
+        elif ranks:
+            print(f"next: earshot is not on PATH (INSTALL.md sets it up): play the saved files, as ffplay -autoexit -nodisp {sample}")
+            print(f"      then add the one you want {pin}")
+        elif first:
             print(f'next: add "{first}" to sound/sfx_list.json ("name": {{"id": {first}, "for": "what it is for"}}), then bun run sfx:get')
         return 0
     if count is not None:
