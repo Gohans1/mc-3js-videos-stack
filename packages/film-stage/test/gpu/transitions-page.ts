@@ -7,12 +7,20 @@ renderer.setPixelRatio(1);
 renderer.setSize(160, 90, false);
 const SHOT_COLOURS = [0xd02020, 0x2040d0];
 let fx = "dissolve";
+let edgeBand = false;
 const draw = makeTransitions(
   renderer,
   (_t, shot = 1) => {
     renderer.setRenderTarget(null);
     renderer.setClearColor(SHOT_COLOURS[shot]!);
     renderer.clear();
+    if (edgeBand && shot === 1) {
+      renderer.setScissor(0, 0, 5, 90);
+      renderer.setScissorTest(true);
+      renderer.setClearColor(0x00ff00);
+      renderer.clear();
+      renderer.setScissorTest(false);
+    }
   },
   () => [{ t: 0 }, { t: 1, transition: { fx, len: 0.5, ease: "linear" } }],
   () => 2,
@@ -20,6 +28,16 @@ const draw = makeTransitions(
 );
 
 Object.assign(window, {
+  greenAtLeftEdge(id: string, t: number) {
+    fx = id;
+    edgeBand = true;
+    draw(t);
+    edgeBand = false;
+    const gl = renderer.getContext(),
+      px = new Uint8Array(4);
+    gl.readPixels(0, 45, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px[1]!;
+  },
   frameAt(id: string, t: number) {
     fx = id;
     draw(t);

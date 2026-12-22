@@ -733,8 +733,8 @@ export const TRANSITIONS = [
       vec2 inUv = (uv - 0.5) / scaleIn + 0.5;
       float streak = sin(progress * 3.14159265) * mix(0.01, 0.05, uFeather);
       vec2 rad = (uv - 0.5) * streak;
-      vec4 aCol = 0.5 * (getFromColor(outUv - rad) + getFromColor(outUv + rad));
-      vec4 bCol = 0.5 * (getToColor(inUv - rad) + getToColor(inUv + rad));
+      vec4 aCol = 0.5 * (getFromColor(abs(fract((outUv - rad) * 0.5 + 0.5) * 2.0 - 1.0)) + getFromColor(abs(fract((outUv + rad) * 0.5 + 0.5) * 2.0 - 1.0)));
+      vec4 bCol = 0.5 * (getToColor(abs(fract((inUv - rad) * 0.5 + 0.5) * 2.0 - 1.0)) + getToColor(abs(fract((inUv + rad) * 0.5 + 0.5) * 2.0 - 1.0)));
       return mix(aCol, bCol, ep);
     }`,
   },
@@ -1211,8 +1211,8 @@ export const TRANSITIONS = [
       vec4 accB = vec4(0.0);
       for (int i = 0; i < 8; i++) {
         float t = (float(i) / 7.0 - 0.5) * strength;
-        accA += getFromColor(outBase - toCenter * t);
-        accB += getToColor(inBase - toCenter * t);
+        accA += getFromColor(abs(fract((outBase - toCenter * t) * 0.5 + 0.5) * 2.0 - 1.0));
+        accB += getToColor(abs(fract((inBase - toCenter * t) * 0.5 + 0.5) * 2.0 - 1.0));
       }
       float m = smoothstep(0.25, 0.75, progress);
       return mix(accA / 8.0, accB / 8.0, m);
