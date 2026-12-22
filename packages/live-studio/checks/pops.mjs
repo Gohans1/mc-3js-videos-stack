@@ -87,6 +87,7 @@ export function findPops(tracks, cuts, windows = []) {
           pop: {
             t: track.t[i + frames - 1],
             owner: track.owner,
+            ...(track.look ? { look: true } : {}),
             part: track.part,
             kind: track.kind,
             frames,
@@ -119,13 +120,21 @@ export function popEvents(pops) {
   const out = [];
   const latest = new Map();
   for (const jump of [...pops].sort((a, b) => a.t - b.t)) {
-    const last = latest.get(jump.owner);
+    const look = Boolean(jump.look);
+    const key = `${look}|${jump.owner}`;
+    const last = latest.get(key);
     if (last && jump.t - last.to <= SLIDE.merge) {
       last.to = jump.t;
       last.jumps.push(jump);
     } else {
-      const event = { owner: jump.owner, from: jump.t, to: jump.t, jumps: [jump] };
-      latest.set(jump.owner, event);
+      const event = {
+        owner: jump.owner,
+        ...(look ? { look } : {}),
+        from: jump.t,
+        to: jump.t,
+        jumps: [jump],
+      };
+      latest.set(key, event);
       out.push(event);
     }
   }
@@ -255,8 +264,8 @@ const footNotes = ({ notWatched, neverOnGround, jointsNotChecked }) => {
   return notes;
 };
 
-const cleanLine = ({ watched, notWatched, neverOnGround, jointsNotChecked }) => {
-  const gaps = notWatched.length + neverOnGround.length + jointsNotChecked.length;
+const cleanLine = ({ watched, notWatched, neverOnGround, jointsNotChecked }, looks) => {
+  const gaps = looks + notWatched.length + neverOnGround.length + jointsNotChecked.length;
   if (!watched.length)
     return gaps
       ? "no pops; foot sliding NOT CHECKED, no feet could be judged"
@@ -269,13 +278,33 @@ const cleanLine = ({ watched, notWatched, neverOnGround, jointsNotChecked }) => 
 const NO_FEET = { watched: [], notWatched: [], neverOnGround: [], jointsNotChecked: [] };
 
 const WORST = 3;
-const popLine = ({ owner, from, to, jumps }) => {
+const popLine = ({ owner, from, to, jumps }, tag = "POP") => {
   const span = fmt(to) === fmt(from) ? fmt(from) : `${fmt(from)}-${fmt(to)}`;
-  if (jumps.length === 1) return `POP ${span} ${owner}: ${jumps[0].part} ${amount(jumps[0])}`;
+  if (jumps.length === 1) return `${tag} ${span} ${owner}: ${jumps[0].part} ${amount(jumps[0])}`;
   const parts = new Map();
   for (const jump of jumps) if (!parts.has(jump.part)) parts.set(jump.part, amount(jump));
   const worst = [...parts].slice(0, WORST).map(([part, size]) => `${part} ${size}`);
-  return `POP ${span} ${owner}: ${jumps.length} jumps, worst ${worst.join(", ")}`;
+  return `${tag} ${span} ${owner}: ${jumps.length} jumps, worst ${worst.join(", ")}`;
+};
+
+const LOOK_LINES = 3;
+const lookLines = (events) => {
+  const owners = new Map();
+  for (const event of events) {
+    if (!owners.has(event.owner)) owners.set(event.owner, []);
+    owners.get(event.owner).push(event);
+  }
+  return [...owners].flatMap(([owner, spans]) => {
+    const worst = [...spans]
+      .sort((a, b) => weight(b.jumps[0]) - weight(a.jumps[0]))
+      .slice(0, LOOK_LINES)
+      .sort((a, b) => a.from - b.from);
+    const rest = spans.length - worst.length;
+    return [
+      ...worst.map((event) => `  ${popLine(event, "LOOK")}, judge by eye`),
+      ...(rest ? [`  LOOK ${owner}: ${plural(rest, "more span")} in renders/pops.json`] : []),
+    ];
+  });
 };
 
 const slideLine = (s) =>
@@ -293,6 +322,7 @@ export function report({
   slides,
   feet = NO_FEET,
   accept = null,
+  look = [],
 }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
@@ -303,12 +333,12 @@ export function report({
     lines.push(`  ${isApproved(event) ? "ACCEPTED " : ""}${popLine(event)}`);
   for (const slide of slides)
     lines.push(`  ${isApproved(slide) ? "ACCEPTED " : ""}${slideLine(slide)}`);
-  lines.push(...footNotes(feet));
+  lines.push(...lookLines(look), ...footNotes(feet));
   const events = [...pops, ...slides];
   for (const second of approved)
     if (!events.some((event) => fmt(event.from) === second))
       lines.push(`  --accept-pops ${second} matches no finding`);
-  if (!events.length) return [...lines, cleanLine(feet)];
+  if (!events.length) return [...lines, cleanLine(feet, look.length)];
   if (events.every(isApproved))
     return [...lines, "ACCEPTED pops (--accept-pops): every finding is approved"];
   if (accept && !accept.length)

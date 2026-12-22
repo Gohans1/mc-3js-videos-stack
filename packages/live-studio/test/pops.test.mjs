@@ -155,6 +155,15 @@ test("root movement, face/brow landmarks, and report ERROR formatting", () => {
   );
 });
 
+test("report shows at most three LOOK spans a character, worst first kept, and points to the rest", () => {
+  const jumps = [1, 2, 3, 4, 5].map((t) => ({ t, owner: "Deer", part: "shin", kind: "turn", step: 20 * t, look: true }));
+  const look = popEvents(jumps);
+  const lines = report({ from: 0, to: 6, fps: FPS, tracks: 1, owners: 1, pops: [], slides: [], look }).join("\n");
+  assert.deepEqual(lines.match(/LOOK [\d.]+ Deer/g), ["LOOK 3.00 Deer", "LOOK 4.00 Deer", "LOOK 5.00 Deer"]);
+  assert.match(lines, /LOOK Deer: 2 more spans in renders\/pops\.json/);
+  assert.doesNotMatch(lines, /ERROR/);
+});
+
 test("sole slide detection handles planted, air, moving cart, rotated floor, cuts, hidden soles, and 2-frame grazes", () => {
   const t = times(0, 3);
   const stepping = (side) => (s) => {

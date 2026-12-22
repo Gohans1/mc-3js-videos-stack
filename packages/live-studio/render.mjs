@@ -201,6 +201,8 @@ Nothing is written outside the film. Options come after the target:
                              other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
                              Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
+                             A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
+                             line to judge by eye, never a failure; its position jumps still are.
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
@@ -219,8 +221,8 @@ Nothing is written outside the film. Options come after the target:
   --entry lab/prop.ts        run a page of the film's own instead (it imports "live-studio/lab"); unavailable for final
   --lab view=desk            reaches an --entry page as cfg.lab.view; one --lab per key
   --pops-out <path>          with --check pops or final: write pops JSON to this path instead of renders/pops.json
-  --ignore-bones <csv>       with --check pops or final: ignore bone/part names matching any comma-separated substring (case-insensitive)
-  --ignore-actors <csv>      with --check pops or final: ignore actor/owner names in this comma-separated list (case-insensitive)
+  --ignore-bones <csv>       stills with --check pops only: ignore bone/part names matching any comma-separated substring (case-insensitive)
+  --ignore-actors <csv>      stills with --check pops only: ignore actor/owner names in this comma-separated list (case-insensitive)
   --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
   --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
@@ -468,10 +470,10 @@ const misplaced =
                                               ? "--keep is for render stills"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
-                                                : what !== "stills" && what !== "final" && opt.ignoreBones !== undefined
-                                                  ? "--ignore-bones is for render stills or final"
-                                                  : what !== "stills" && what !== "final" && opt.ignoreActors !== undefined
-                                                    ? "--ignore-actors is for render stills or final"
+                                                : what !== "stills" && opt.ignoreBones !== undefined
+                                                  ? "--ignore-bones is for render stills; final takes --accept-pops <seconds>"
+                                                  : what !== "stills" && opt.ignoreActors !== undefined
+                                                    ? "--ignore-actors is for render stills; final takes --accept-pops <seconds>"
                                                     : !video && opt.encoder !== undefined
                                                       ? "--encoder is for render clip, all or final"
                                                       : !video && opt.freshChromePerChunk

@@ -211,6 +211,8 @@ export const rigFinder = (labelled) => {
   rigOf.owner = (o) =>
     (o.isBone ? byTop.get(topBone(o)) : byRoot.get(ancestors(o).find((p) => byRoot.has(p))))?.name;
 
+  rigOf.creature = (joint) => byTop.get(topBone(joint))?.feet === null;
+
   rigOf.reach = (joint) => {
     const rig = byTop.get(topBone(joint));
     if (!rig) return undefined;

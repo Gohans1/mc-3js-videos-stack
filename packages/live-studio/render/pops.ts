@@ -318,7 +318,14 @@ export const popsCheck =
     }
 
     const all = [...tracks.values()];
-    for (const track of all) if (track.node) track.owner = rigOf.owner(track.node) ?? ownerOf(track.node);
+    for (const track of all)
+      if (track.node) {
+        track.owner = rigOf.owner(track.node) ?? ownerOf(track.node);
+        track.look =
+          track.kind === "turn" &&
+          Boolean(track.node.isBone && track.node.parent?.isBone) &&
+          rigOf.creature(track.node);
+      }
     const popsCfg = cfg?.pops ?? (await config().catch(() => null))?.pops ?? null;
     const ignoreBones = Array.isArray(popsCfg?.ignoreBones) ? popsCfg.ignoreBones : [];
     const ignoreActors = Array.isArray(popsCfg?.ignoreActors) ? popsCfg.ignoreActors : [];
@@ -336,7 +343,9 @@ export const popsCheck =
     const jumps = rawPops.filter(
       (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
     );
-    const pops = popEvents(jumps);
+    const events = popEvents(jumps);
+    const pops = events.filter((event) => !event.look);
+    const look = events.filter((event) => event.look);
     const slides = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
     const droppedPops = rawPops.length - jumps.length;
     const droppedSlides = rawSlides.length - slides.length;
@@ -353,6 +362,7 @@ export const popsCheck =
           cuts,
           transitions: windows,
           pops,
+          look,
           slides,
           feet,
           ...(ignoreBones.length || ignoreActors.length
@@ -371,6 +381,7 @@ export const popsCheck =
       tracks: all.length,
       owners,
       pops,
+      look,
       slides,
       feet,
       accept,

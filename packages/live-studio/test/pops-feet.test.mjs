@@ -265,3 +265,24 @@ test("popsCheck reports a snap a viewer can see and not one too small to see or 
   assert.match(lines, /POP 0\.50 hat: position 0\.50 m/);
   assert.match(lines, /ERROR pops: 2 pops, 0 slides/);
 });
+
+test("popsCheck notes a limb jump of a rig that is not a person without stopping, and still stops its teleport", async () => {
+  const scene = floorScene();
+  const deer = skinned("Deer", ["leg_front", "leg_back"]);
+  deer.position.y = 0.5;
+  const hips = deer.children[0];
+  const kick = (t) => (hips.children[0].rotation.x = t < 0.5 ? 0 : 1.6);
+  scene.add(deer);
+
+  const noted = await checkFeet(scene, kick);
+  assert.match(noted, /LOOK 0\.50 Deer: leg_front 92°, judge by eye/);
+  assert.doesNotMatch(noted, /ERROR|POP|no planted sole sliding$/m);
+
+  const teleported = await checkFeet(scene, (t) => {
+    kick(t);
+    hips.position.x = t < 0.5 ? 0 : 1;
+  });
+  assert.match(teleported, /POP 0\.50 Deer: root position 1\.00 m/);
+  assert.match(teleported, /LOOK 0\.50 Deer: leg_front 92°/);
+  assert.match(teleported, /ERROR pops: 1 pop, 0 slides/);
+});
