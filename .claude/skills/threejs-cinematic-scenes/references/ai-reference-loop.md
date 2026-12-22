@@ -3,6 +3,8 @@
 Image models know what a live-action film still of your scene would look like. Use them as an art director, not as a
 renderer:
 
+In this repo it is optional: for a frame that looks CG when you cannot name why. Steps 2 and 3 are one `agy` call (film.md, AI images) naming the absolute path of a `bun run render stills` frame; its `generate_image` tool reads local files, so nothing needs a public URL.
+
 1. Render 4–5 key frames of the current build (wide, chase, hero low angle, hero backlit, finale) at the delivery
    aspect (21:9).
 2. Make them reachable by the model service. Most services import only **public HTTPS URLs**; direct uploads from a
