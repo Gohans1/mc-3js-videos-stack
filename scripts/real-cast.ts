@@ -102,9 +102,11 @@ Run inside a film, or pass --film. Each person takes 10 to 30 s; a film from tem
 --json            Machine-readable output.
 
 In code (real-actor package):
-  castPerson("cast/<name>.glb", { mannequin, mannequinColor, hair, dye })
+  castPerson("cast/<name>.glb", { mannequin, mannequinColor, hair, dye, realism })
                                                 real-actor/perform: load once, a clone per person; shadows, hair cut-outs;
                                                 mannequin = matte clay (mannequinColor tints it); hair/dye tint hair or clothes
+                                                Rocketbox people need { realism: { groomHair: true } } or their hair streaks grey:
+                                                castPerson("cast/Male_Adult_08.glb", { realism: { groomHair: true } })
   motionLibrary(url)                             a UAL glTF or Mixamo FBX library (cached), rig detected from its hips bone
   perform(person, acts, cues, opts?).at(seconds) real-actor/perform: acts { motion, clip?, once?, from?, to?, rate?, speed? },
                                                 cues { t, at: [x, z], act, yaw?, hide?, fade?, blend? },
@@ -985,10 +987,18 @@ export async function runRealCast(
   }
   if (values.json)
     console.log(JSON.stringify({ built, ledger: "assets/public/cast/SOURCES.json" }));
-  else
+  else {
+    const rocketbox = built.find((p) => avatars.has(p.name));
+    const calls = [];
+    if (rocketbox)
+      calls.push(
+        `castPerson("${rocketbox.file.replace("assets/public/", "")}", { realism: { groomHair: true } })${built.filter((p) => avatars.has(p.name)).length > 1 ? " (the same look for each Rocketbox person)" : ""}`,
+      );
+    if (built.some((p) => !avatars.has(p.name))) calls.push('castPerson("cast/<name>.glb")');
     console.log(
-      'next: castPerson("cast/<name>.glb") and perform (real-actor/perform); look with bun run render stills',
+      `next: ${calls.join(" and ")}, then perform (real-actor/perform); look with bun run render stills`,
     );
+  }
 }
 
 if (import.meta.main) {
