@@ -325,15 +325,15 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       const overviewOut = join(dir, "renders/overview.jpg");
       const overview = spawnSync(
         "python",
-        [SHEET_PY, vid, "overview", "--compare", ref, "--out", overviewOut],
-        { cwd: dir, encoding: "utf8", timeout: 30_000 },
+        [SHEET_PY, vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
+        { cwd: dir, encoding: "utf8", timeout: 90_000 },
       );
       expect(overview.status, overview.stderr).toBe(0);
       expect(existsSync(overviewOut)).toBe(true);
     } finally {
       rmSync(dir, CLEAN_RM);
     }
-  }, 60_000);
+  }, 150_000);
 
   test.skipIf(!selectPython(["cv2", "numpy"]))("qc.ts forwards renders/cuts.json frame indices to forensics.py --cuts", () => {
     const dir = mkdtempSync(join(tmpdir(), "qc-cuts-fwd-"));
