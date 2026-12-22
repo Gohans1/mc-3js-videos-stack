@@ -1745,7 +1745,7 @@ export async function inspectModel(
     surfaceWarnings.push({
       code: "solid-glass",
       severity: "warn",
-      message: `${solidGlass.join(", ")}: blended with no alpha, so loadModel draws the glass solid (fetch it again with real-asset get, or give the mesh clearGlass() from film-stage/surfaces)`,
+      message: `${solidGlass.join(", ")}: blended with no alpha, so loadModel draws the glass solid (get a Poly Haven model again to wire its opacity map if it has one, else give the mesh clearGlass() from film-stage/surfaces)`,
     });
 
   const skinAudit = auditSurfaceSkinWeights(doc, mrStatsByMaterial);

@@ -51,6 +51,7 @@ import {
   hasToktxBinary,
   shouldKeepRawForReadback,
   wireModelAlphaFiles,
+  ALPHA_FILE,
 } from "./real-asset/compress";
 import {
   FAB,
@@ -202,6 +203,7 @@ search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven
 info <id>           License, author, real-world size, polycount and the resolutions on offer.
 get <id>            Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
                     Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
+                    Opacity maps the glTF leaves out are wired into its colour textures (a shelved copy without them is fetched again).
                     Poly Haven HDRI: <dir>/<id>_<res>.hdr, with where its sun is (loadSky from film-stage/assets: image-based
                     light plus a grounded, far or no backdrop).
                     Poly Haven texture: <dir>/<id>/ diff (or one col_1, col_2... per colour variant: loadSurface variant N picks col_N), nor_gl, arm (AO/rough/metal)
@@ -893,13 +895,22 @@ const polyhavenModelCopies = (entry: ShelfEntry) => {
   if (uris.some((u) => !byBase.has(u.split("/").pop()!))) return undefined;
   const uriBases = new Set(uris.map((u) => u.split("/").pop()!.toLowerCase()));
   const extraAlphas = entry.files
-    .filter((f) => /_alpha(?:_\d+k)?\.(?:png|jpg|jpeg)$/i.test(f) && !uriBases.has(f.split("/").pop()!.toLowerCase()))
+    .filter((f) => ALPHA_FILE.test(f) && !uriBases.has(f.split("/").pop()!.toLowerCase()))
     .map((f) => ({ from: join(SHELF, f), rel: `textures/${f.split("/").pop()!}` }));
   return [
     { from: gltfPath, rel: gltfRel.split("/").pop()! },
     ...uris.map((uri) => ({ from: join(SHELF, byBase.get(uri.split("/").pop()!)!), rel: uri })),
     ...extraAlphas,
   ];
+};
+
+const blendsWithoutAlphaMap = (entry: ShelfEntry) => {
+  const gltf = entry.files.find((f) => f.endsWith(".gltf"));
+  if (!gltf || entry.files.some((f) => ALPHA_FILE.test(f))) return false;
+  const doc = JSON.parse(readFileSync(join(SHELF, gltf), "utf8")) as {
+    materials?: { alphaMode?: string }[];
+  };
+  return Boolean(doc.materials?.some((m) => m.alphaMode === "BLEND"));
 };
 
 const belowShelf = (id: string, res: string) => {
@@ -995,10 +1006,18 @@ async function getPolyHaven(
     shelfReady(shelvedEntry, wantForShelf) && shelvedEntry.type === "model"
       ? polyhavenModelCopies(shelvedEntry)
       : undefined;
-  const useShelf =
+  const shelved =
     shelfReady(shelvedEntry, wantForShelf) &&
     (shelvedEntry.type !== "model" || Boolean(offlineCopies));
-  const plan = useShelf ? undefined : await phPlan(id, want, hdriWant);
+  const mayLackMap = Boolean(offlineCopies) && blendsWithoutAlphaMap(shelvedEntry!);
+  const plan =
+    shelved && !mayLackMap
+      ? undefined
+      : await phPlan(id, want, hdriWant).catch((error) => {
+          if (!shelved) throw error;
+          return undefined;
+        });
+  const useShelf = !plan;
   const type: AssetType = useShelf ? (shelvedEntry!.type as AssetType) : plan!.type;
   const res = useShelf ? shelvedEntry!.res! : plan!.res;
   const titleName = useShelf ? shelvedEntry!.name : plan!.a.name;
@@ -1097,7 +1116,7 @@ async function getPolyHaven(
       commitStageDir(stage, folder);
     }
     const fileList = useShelf ? offlineCopies!.map((f) => f.rel) : plan!.files.map((f) => f.rel);
-    const alphaRels = fileList.filter((rel) => /_alpha(?:_\d+k)?\.(?:png|jpg|jpeg)$/i.test(rel));
+    const alphaRels = fileList.filter((rel) => ALPHA_FILE.test(rel));
     const wiredAlphas = mainRel.endsWith(".gltf")
       ? await wireModelAlphaFiles(join(folder, mainRel), folder, alphaRels)
       : [];
