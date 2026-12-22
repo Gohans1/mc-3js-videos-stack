@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { createActivity } from "./activity.mjs";
+import { exitAlreadyRunning } from "./already-running.mjs";
 import { cliArgs } from "./cli.mjs";
 import {
   killProcessTreeAsync,
@@ -37,7 +38,7 @@ import {
 const HELP = `The studio for one film: a live preview the creator watches and edits, with the timeline, notes and render. Run
 inside the film (or set LIVE_PROJECT); package.json's studio script carries the film's port.
   bun run studio            then open http://localhost:<port>, or the Tailscale link it prints
-  bun run studio --detach   start in the background, wait up to 60s for readiness, print URLs, pid and log path
+  bun run studio --detach   start in the background, wait up to 60s for readiness, print URLs, pid and log path (already running: the same, exit 0)
   bun run studio --status   check whether this film's studio is running and print its URL and pid
   bun run studio --stop     stop this film's recorded studio process
   bun run studio --lan      reachable from other machines on the network too (combinable with --detach)
@@ -534,12 +535,8 @@ async function runDetach(project, work, studioJson, studioLog, portArg, port, la
     Number.isInteger(existing.port) &&
     (!Number.isInteger(existing.pid) || isPidAlive(existing.pid)) &&
     (await probeStudio(existing.port, project)).ok
-  ) {
-    console.error(
-      `this film's studio already runs at http://localhost:${existing.port}${existing.pid ? ` (pid ${existing.pid})` : ""}: use that one, or stop it first (bun run studio --stop)`,
-    );
-    process.exit(1);
-  }
+  )
+    exitAlreadyRunning("studio", existing, studioLog, lan);
   mkdirSync(work, { recursive: true });
   const logFd = openSync(studioLog, "w");
   const childArgs = [
@@ -939,6 +936,7 @@ async function main() {
     port: PORT,
     project: film.PROJECT,
     pid: process.pid,
+    ...(LAN && { lan: true }),
   };
   await writeStudioInfo(studioJsonPath, baseStudioInfo);
   if (LAN)

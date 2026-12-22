@@ -15,6 +15,7 @@ import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { exitAlreadyRunning } from "./already-running.mjs";
 import { cliArgs } from "./cli.mjs";
 import { parseFileJson } from "./file-json.ts";
 import {
@@ -534,8 +535,8 @@ async function runStop(project, infoFile) {
   process.exit(0);
 }
 
-function printLive(port, info, logFile, state = "live") {
-  console.log(`studio:lite ${state} at http://localhost:${port}`);
+function printLive(port, info, logFile) {
+  console.log(`studio:lite live at http://localhost:${port}`);
   for (const url of Array.isArray(info.tailscale) ? info.tailscale : []) {
     console.log(`creator's link: ${url}`);
   }
@@ -551,16 +552,8 @@ async function runDetach(project, work, infoFile, logFile, port, lan) {
     Number.isInteger(existing.port) &&
     (!Number.isInteger(existing.pid) || isPidAlive(existing.pid)) &&
     (await probeLite(existing.port, project)).ok
-  ) {
-    if (lan) {
-      console.error(
-        `this film's studio:lite already runs at http://localhost:${existing.port}: stop it first (bun run studio:lite --stop), then start it with --lan`,
-      );
-      process.exit(1);
-    }
-    printLive(existing.port, existing, logFile, "already running");
-    process.exit(0);
-  }
+  )
+    exitAlreadyRunning("studio:lite", existing, logFile, lan);
   mkdirSync(work, { recursive: true });
   const logFd = openSync(logFile, "w");
   const childArgs = [fileURLToPath(import.meta.url), String(port), ...(lan ? ["--lan"] : [])];
@@ -815,6 +808,7 @@ async function main() {
     project: PROJECT,
     pid: process.pid,
     mode: "lite",
+    ...(LAN && { lan: true }),
   };
   await writeStudioInfo(infoFile, baseInfo);
   const warmTimer = setTimeout(() => {

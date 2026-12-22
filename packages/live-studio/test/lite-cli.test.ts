@@ -191,6 +191,14 @@ describe("lite CLI argument handling and detached lifecycle", () => {
       expect(duplicateDetach.stdout).toContain(`http://localhost:${port}`);
       expect(duplicateDetach.stdout).toContain(`pid: ${info.pid}`);
 
+      const notOnLan = spawnSync(process.execPath, [LITE_BIN, "--detach", "--lan"], {
+        cwd: film,
+        env,
+        encoding: "utf8",
+        timeout: 15_000,
+      });
+      expect(notOnLan.status, notOnLan.stdout).toBe(1);
+
       const duplicateFg = spawnSync(process.execPath, [LITE_BIN, String(port)], {
         cwd: film,
         env,
@@ -217,6 +225,19 @@ describe("lite CLI argument handling and detached lifecycle", () => {
         timeout: 15_000,
       });
       expect(afterStop.status).toBe(1);
+
+      const overLan = () =>
+        spawnSync(process.execPath, [LITE_BIN, String(port), "--detach", "--lan"], {
+          cwd: film,
+          env,
+          encoding: "utf8",
+          timeout: 60_000,
+        });
+      const startedOnLan = overLan();
+      expect(startedOnLan.status, startedOnLan.stderr || startedOnLan.stdout).toBe(0);
+      const alreadyOnLan = overLan();
+      expect(alreadyOnLan.status, alreadyOnLan.stderr).toBe(0);
+      expect(alreadyOnLan.stdout).toContain(`already running at http://localhost:${port}`);
     } finally {
       spawnSync(process.execPath, [LITE_BIN, "--stop"], {
         cwd: film,
