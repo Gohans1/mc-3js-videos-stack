@@ -375,6 +375,11 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       );
     }
   }
+  const lensEnded = () => post("/work-done", JSON.stringify({ kind: "draftLensEnd" }));
+  if (cfg.draftLensCut) {
+    await log("WARN lens did not finish (the render restarted during it), so this draft was not checked: bun run render stills --check lens");
+    await lensEnded();
+  }
   if (cfg.draftLens && render.tools?.scene && render.tools?.camera) {
     const tLens = performance.now();
     const ranges = chunksOf(DURATION, cfg.clip.chunk ?? 30, FPS);
@@ -384,6 +389,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     failOnLostContext();
     for (const line of found) await log(line);
     if (found.length) await log(`lens done in ${((performance.now() - tLens) / 1000).toFixed(1)}s (--no-lens skips it)`);
+    await lensEnded();
   }
   if (cfg.inspect) {
     if (!render.tools?.free) {

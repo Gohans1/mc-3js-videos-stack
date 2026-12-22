@@ -1797,6 +1797,7 @@ const vramSampler = createAsyncVramSampler({
 let activeEncoder = requestedEncoder;
 let finalPopsDone = false;
 let draftLensDone = false;
+let draftLensEnded = false;
 const checksDone = new Set();
 const stillsDone = new Set();
 const requestedStills = new Set((cfg.stills ?? []).map((s) => s.name));
@@ -1807,6 +1808,7 @@ const pageConfig = () =>
     unchanged: unchangedChunks(),
     finalPopsDone,
     draftLensDone,
+    draftLensEnded,
     checksDone,
     stillsDone,
   });
@@ -2126,6 +2128,8 @@ const server = Bun.serve({
               finalPopsPending = false;
             } else if (info?.kind === "draftLens") {
               draftLensDone = true;
+            } else if (info?.kind === "draftLensEnd") {
+              draftLensEnded = true;
             } else if (info?.kind === "check" && typeof info.key === "string") {
               checksDone.add(info.key);
               if (info.name === "order") orderPending = false;

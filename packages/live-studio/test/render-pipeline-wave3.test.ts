@@ -138,6 +138,14 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
     expect(buildPageConfig(cfg, { encoder: "auto", draftLensDone: true }).draftLens).toBe(false);
   });
 
+  test("a retry is told a draft's lens pass started and never ended, until that has been said", () => {
+    const after = (state: { draftLensDone?: boolean; draftLensEnded?: boolean }) =>
+      buildPageConfig({ draftLens: true }, { encoder: "auto", ...state }).draftLensCut;
+    expect(after({})).toBe(false);
+    expect(after({ draftLensDone: true })).toBe(true);
+    expect(after({ draftLensDone: true, draftLensEnded: true })).toBe(false);
+  });
+
   test("inter-chunk Chrome recycle omits completed checks and stills on recycled launch in SwiftShader Chrome", () => {
     if (!existsSync(VAULT_CHROME)) return;
     const dir = mkdtempSync(join(tmpdir(), "wave3-recycle-filter-"));
