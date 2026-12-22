@@ -671,6 +671,8 @@ uniform float uCsHasSun;
 uniform mat4 uCsProjection;
 uniform mat4 uCsInvProjection;
 uniform float uCsTime;
+uniform sampler2D uCsMask;
+uniform float uCsHasMask;
 
 vec3 csViewPos(vec2 sampleUv, float rawDepth) {
   vec4 ndc = vec4(sampleUv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
@@ -740,6 +742,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   }
 
   float shadow = 1.0 - clamp(occl * uCsIntensity * facingAtten, 0.0, 0.92);
+  if (uCsHasMask > 0.5) shadow = mix(shadow, 1.0, texture2D(uCsMask, uv).a);
   outputColor = vec4(max(inputColor.rgb, vec3(0.0)) * shadow, inputColor.a);
 }
 `;
@@ -754,6 +757,7 @@ export class ContactShadowEffect extends Effect {
   private readonly tmpMat3 = new THREE.Matrix3();
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpTarget = new THREE.Vector3();
+  maskSource: (() => THREE.Texture | null) | null = null;
 
   constructor(opts: ContactShadowOptions = {}) {
     const intensity = clampNum(opts.intensity, 0, 1, DEFAULT_CONTACT_SHADOW.intensity);
@@ -778,6 +782,8 @@ export class ContactShadowEffect extends Effect {
         ["uCsProjection", new THREE.Uniform(new THREE.Matrix4())],
         ["uCsInvProjection", new THREE.Uniform(new THREE.Matrix4())],
         ["uCsTime", new THREE.Uniform(0)],
+        ["uCsMask", new THREE.Uniform(null)],
+        ["uCsHasMask", new THREE.Uniform(0)],
       ]),
     });
 
@@ -897,6 +903,9 @@ export class ContactShadowEffect extends Effect {
 
   override update(): void {
     this.updateCameraUniforms();
+    const mask = this.maskSource?.() ?? null;
+    this.uniforms.get("uCsMask")!.value = mask;
+    this.uniforms.get("uCsHasMask")!.value = mask ? 1 : 0;
   }
 }
 

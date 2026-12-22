@@ -1599,7 +1599,13 @@ export function createPostPipeline(
     config.nanScrub === false ? null : new NanScrubEffect({ maxRadiance: config.nanScrub });
   const contactShadow =
     config.contactShadow === false ? null : new ContactShadowEffect(config.contactShadow);
-  if (contactShadow) contactShadow.syncCamera(perspectiveCamera);
+  if (contactShadow) {
+    contactShadow.syncCamera(perspectiveCamera);
+    contactShadow.maskSource = () =>
+      aoPass?.enabled && aoPass.configuration.transparencyAware
+        ? (aoPass.transparencyRenderTargetDWFalse?.texture ?? null)
+        : null;
+  }
   const splitContactShadow = Boolean(
     contactShadow &&
       nanScrub &&

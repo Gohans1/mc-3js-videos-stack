@@ -40,6 +40,7 @@ In `three@0.187.0` (`WebGLRenderer`), whenever `material.envMap === null && scen
 
 `N8AOPostPass` defaults `autoDetectTransparency = true`, which traverses the entire scene every frame; any alpha-blended hair/lash material flips `transparencyAware = true` and triggers **2 extra full-scene renders per frame**.
 - `post.ts` sets `autoDetectTransparency = false` and `transparencyAware = false` (`dressPerson` sets `alphaToCoverage: true, alphaTest: 0.35` on MakeHuman and `alphaTest: 0.55` on Rocketbox; `alphaHash: true` is opt-in via `look.cutoutMode: "alphaHash"`).
+- Turn `transparencyAware: true` on when smoke, fire or flipbooks show AO or contact-shadow edges from behind them: it masks both passes by `depthWrite: false` materials and `userData.cannotReceiveAO`.
 - Interior AO works best tight: `aoRadius: 0.45`, `distanceFalloff: 0.85`, `intensity: 1.6` (`photoreal` profile).
 
 ## 5. `LightProbeGridWebGL` (`bakeBounceLight`) Traps
