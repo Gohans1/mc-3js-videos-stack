@@ -37,6 +37,17 @@ const makeFilm = (code: Record<string, string>, assets: string[]) => {
   return film;
 };
 
+const writeModel = (film: string, rel: string) => {
+  const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, meshes: [{}] }));
+  const head = Buffer.alloc(20);
+  head.write("glTF");
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(head.length + json.length, 8);
+  head.writeUInt32LE(json.length, 12);
+  head.write("JSON", 16);
+  writeFileSync(join(film, "assets/public", rel), Buffer.concat([head, json]));
+};
+
 const short = (rows: { file: string }[]) => rows.map((r) => r.file.replace("assets/public/", ""));
 const unusedIn = (film: string) => short(findUnusedFilmAssets(film).unused);
 const unsureIn = (film: string) => short(findUnusedFilmAssets(film).unsure);
@@ -132,11 +143,25 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(warnings).not.toContain("t62a");
   });
 
-  it("cannot tell about a credited source while a loaded model has no source row", () => {
+  it("keeps and asks credit for a possible source of a loaded model that has no source row", () => {
     const film = makeFilm({ "src/world.ts": `loadModel("models/tank.glb");` }, ["models/t62a.glb"]);
-    writeFileSync(join(film, "assets/public/models/tank.glb"), "stub");
+    writeModel(film, "models/tank.glb");
     expect(unusedIn(film)).toEqual([]);
     expect(unsureIn(film)).toEqual(["models/t62a.glb"]);
+
+    const [kept] = findUnusedFilmAssets(film).unsure;
+    const [asked] = collectUsedCredits(film, { used: true }).maybe;
+    expect(asked.file).toBe("assets/public/models/t62a.glb");
+    expect(asked.why).toBe(kept!.why);
+    expect(asked.why).toContain("models/tank.glb");
+  });
+
+  it("does not take a loaded clip without a source row for a model built from another", () => {
+    const film = makeFilm({ "src/world.ts": `motionLibrary("motion/Walk.fbx");` }, ["models/dog.glb"]);
+    mkdirSync(join(film, "assets/public/motion"), { recursive: true });
+    writeFileSync(join(film, "assets/public/motion/Walk.fbx"), "Kaydara FBX Binary AnimationStack");
+    expect(unusedIn(film)).toEqual(["models/dog.glb"]);
+    expect(collectUsedCredits(film, { used: true }).maybe).toEqual([]);
   });
 
   it("names the film file whose syntax it cannot read", () => {

@@ -148,13 +148,7 @@ import {
 } from "./real-asset/polyhaven";
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
-import {
-  assetUse,
-  buildsAssetPaths,
-  filmCode,
-  mentionsPath,
-  unsourcedModels,
-} from "./real-asset/usage";
+import { filmUse, mentionsPath } from "./real-asset/usage";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -305,7 +299,7 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
                     --used keeps only what the film's code names, by the same rule as unused, then lists under
-                    "may be used" the CC BY ones a run-time path reaches (the template
+                    "may be used" the CC BY ones unused calls "cannot tell", each with why (the template
                     copies every cast person and sky, most of them never on screen).
 
 --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
@@ -2047,28 +2041,24 @@ export function collectUsedCredits(
     }
   }
   const all = [...assetEntries, ...soundEntries, ...vaultEntries];
-  const { own, imported } = used ? filmCode(film) : { own: "", imported: "" };
-  const warnings = buildsAssetPaths(own)
+  const use = used
+    ? filmUse(
+        film,
+        assetEntries.map((r) => join(film, r.file)),
+      )
+    : undefined;
+  const warnings = use?.builds
     ? ["the film's code builds some asset paths at run time; check those loads by hand"]
     : [];
-  const code = `${own}\n${imported}`;
-  const { loads, builtBy } = assetUse(own, code);
-  if (used) {
-    const assets = join(film, "assets/public");
-    const missing = unsourcedModels(
-      assets,
-      assetEntries.map((r) => join(film, r.file)),
-      loads,
-    ).map((f) => relative(assets, f).replaceAll("\\", "/"));
-    if (missing.length)
-      warnings.push(
-        `no SOURCES.json row, so not listed (say where they come from): ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` and ${missing.length - 10} more` : ""}`,
-      );
-  }
-  const rows = used
+  const missing = use?.unrowed ?? [];
+  if (missing.length)
+    warnings.push(
+      `no SOURCES.json row, so not listed (say where they come from): ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` and ${missing.length - 10} more` : ""}`,
+    );
+  const rows = use
     ? all.filter((r) => {
         if (r.file.startsWith("assets/public/")) {
-          return loads(join(film, r.file));
+          return use.loads(join(film, r.file));
         }
         if (r.file.startsWith("vault/sound/")) {
           return usedAudioNames.has(r.file.slice("vault/sound/".length));
@@ -2078,16 +2068,16 @@ export function collectUsedCredits(
         }
         const name = basename(r.file);
         const stem = name.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
-        return usedAudioNames.has(name) || usedAudioNames.has(stem) || mentionsPath(code, r.file);
+        return usedAudioNames.has(name) || usedAudioNames.has(stem) || mentionsPath(use.code, r.file);
       })
     : all;
   const must = rows.filter((r) => ATTRIBUTION.test(r.license ?? ""));
   const rest = rows.filter((r) => !must.includes(r));
-  const maybe: any[] = used
+  const maybe: any[] = use
     ? assetEntries.flatMap((r) => {
         if (rows.includes(r) || !ATTRIBUTION.test(r.license ?? "")) return [];
-        const by = builtBy(join(film, r.file));
-        return by ? [{ ...r, builtBy: by }] : [];
+        const why = use.doubt(join(film, r.file), true);
+        return why ? [{ ...r, why }] : [];
       })
     : [];
   return { rows, must, rest, maybe, warnings, allCount: all.length };
@@ -2105,24 +2095,14 @@ export function findUnusedFilmAssets(film: string): {
   unsure: (UnusedFilmAsset & { why: string })[];
   warnings: string[];
 } {
-  const { own, imported } = filmCode(film);
-  const choicesText = ["choices.json", "sound_choices.json"]
-    .map((f) => join(film, f))
-    .filter(existsSync)
-    .map((p) => readFileSync(p, "utf8"))
-    .join("\n");
-  const warnings = buildsAssetPaths(own)
+  const use = filmUse(
+    film,
+    liveLedgerEntries(film, join(film, "assets/public"), "assets").map((r) => join(film, r.file)),
+  );
+  const warnings = use.builds
     ? ["the film's code builds some asset paths at run time, so a listed file may be in use"]
     : [];
-  const code = `${own}\n${imported}\n${choicesText}`;
-  const { loads, builtBy } = assetUse(own, code);
   const usedAudioNames = collectUsedAudioNames(film);
-  const assets = join(film, "assets/public");
-  const [unsourced, ...others] = unsourcedModels(
-    assets,
-    liveLedgerEntries(film, assets, "assets").map((r) => join(film, r.file)),
-    loads,
-  ).map((f) => relative(assets, f).replaceAll("\\", "/"));
   const unused: UnusedFilmAsset[] = [];
   const unsure: (UnusedFilmAsset & { why: string })[] = [];
   for (const [rootDir, kind] of [
@@ -2138,14 +2118,11 @@ export function findUnusedFilmAssets(film: string): {
         let why: string | undefined;
         if (kind === "assets") {
           if (!existsSync(abs)) continue;
-          if (loads(abs)) continue;
-          const by = builtBy(abs);
-          if (by) why = `built path ${by}`;
-          else if (unsourced && ATTRIBUTION.test(ledger[key]?.license ?? ""))
-            why = `may be a source of ${unsourced}${others.length ? ` and ${others.length} more loaded models` : ""}, with no source row`;
+          if (use.loads(abs)) continue;
+          why = use.doubt(abs, ATTRIBUTION.test(ledger[key]?.license ?? ""));
         } else {
           const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
-          if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
+          if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(use.code, relFile)) {
             continue;
           }
         }
@@ -2974,11 +2951,9 @@ try {
           `no attribution clause recorded (${restRows.length}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):`,
         );
       for (const line of new Set(restRows.map(creditLine))) console.log(line);
-      for (const by of new Set(maybe.map((r) => r.builtBy))) {
-        const lines = new Set(maybe.filter((r) => r.builtBy === by).map(creditLine));
-        console.log(
-          `may be used: ${by} is built at run time, check (${lines.size}, the licence demands attribution):`,
-        );
+      for (const why of new Set(maybe.map((r) => r.why))) {
+        const lines = new Set(maybe.filter((r) => r.why === why).map(creditLine));
+        console.log(`may be used: ${why}, check (${lines.size}, the licence demands attribution):`);
         for (const line of lines) console.log(line);
       }
     }

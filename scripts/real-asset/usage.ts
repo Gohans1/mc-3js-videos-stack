@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 
 const PACKAGES = resolve(import.meta.dir, "../../packages");
 const CODE = /\.(tsx?|jsx?|mjs|json|py)$/;
@@ -44,14 +44,14 @@ const importsOf = (file: string): string[] => {
 
 const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8")).join("\n");
 
-export const filmCode = (film: string): { own: string; imported: string } => {
+const filmCode = (film: string): { own: string; imported: string } => {
   const own = ["src", "lab", "tools"].flatMap((dir) => codeFiles(join(film, dir)));
   const files = new Set(own);
   for (const file of files) for (const next of importsOf(file)) files.add(next);
   return { own: read(own), imported: read([...files].slice(own.length).filter((f) => CODE.test(f))) };
 };
 
-export const buildsAssetPaths = (code: string): boolean =>
+const buildsAssetPaths = (code: string): boolean =>
   /(?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*(?:`[^`]*\$\{|[^,)\n]*\+)|`(?:cast|demo|hdri|models|motion|textures|vfx)\/[^`\n]*\$\{|\$\{[^`\n]*\.(?:glb|gltf|fbx|hdr|exr|ktx2)/.test(
     code,
   );
@@ -112,7 +112,7 @@ const builtPaths = (own: string) => {
   return { names, reaches };
 };
 
-export const assetUse = (own: string, code: string) => {
+const assetUse = (own: string, code: string) => {
   const { names, reaches } = builtPaths(own);
   const pathsOf = (absPath: string) =>
     [absPath, ...(statSync(absPath).isDirectory() ? filesIn(absPath) : [])].map((f) =>
@@ -132,7 +132,20 @@ export const assetUse = (own: string, code: string) => {
   };
 };
 
-export const unsourcedModels = (
+const hasMesh = (file: string): boolean => {
+  if (!/\.(glb|gltf|fbx)$/i.test(file)) return false;
+  const data = readFileSync(file);
+  if (/\.fbx$/i.test(file)) return data.includes("PolygonVertexIndex");
+  try {
+    const json =
+      data.toString("latin1", 0, 4) === "glTF" ? data.subarray(20, 20 + data.readUInt32LE(12)) : data;
+    return Boolean(JSON.parse(json.toString("utf8")).meshes?.length);
+  } catch {
+    return true;
+  }
+};
+
+const unsourcedModels = (
   assets: string,
   sourced: string[],
   loads: (absPath: string) => boolean,
@@ -146,4 +159,31 @@ export const unsourcedModels = (
       !sourced.some((row) => file === row || file.startsWith(row + sep)) &&
       loads(file),
   );
+};
+
+export const filmUse = (film: string, sourced: string[]) => {
+  const { own, imported } = filmCode(film);
+  const choices = ["choices.json", "sound_choices.json"]
+    .map((f) => join(film, f))
+    .filter(existsSync);
+  const code = `${own}\n${imported}\n${read(choices)}`;
+  const { loads, builtBy } = assetUse(own, code);
+  const assets = join(film, "assets/public");
+  const unrowed = unsourcedModels(assets, sourced, loads);
+  const [model, ...others] = unrowed
+    .filter(hasMesh)
+    .map((f) => relative(assets, f).replaceAll("\\", "/"));
+  return {
+    code,
+    loads,
+    builds: buildsAssetPaths(own),
+    unrowed: unrowed.map((f) => relative(assets, f).replaceAll("\\", "/")),
+    doubt: (absPath: string, credited: boolean): string | undefined => {
+      const by = builtBy(absPath);
+      if (by) return `${by} is built at run time`;
+      if (!model || !credited) return undefined;
+      const more = others.length ? ` and ${others.length} more` : "";
+      return `possible source of ${model}${more}, loaded without a SOURCES.json row`;
+    },
+  };
 };
