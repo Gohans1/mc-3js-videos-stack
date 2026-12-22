@@ -241,7 +241,7 @@ const planTimeline = (film: string, template: string | undefined, side: Side) =>
     const frame = 1 / side.fps + 1e-3;
     for (const [does, list] of [
       ["shows one frame of its angle", flashes.filter((f) => f.next - f.cut.t <= frame)],
-      ["glides from its angle until the next track starts", flashes.filter((f) => f.next - f.cut.t > frame)],
+      ["keeps the lens off the script until the next track starts", flashes.filter((f) => f.next - f.cut.t > frame)],
     ] as const)
       if (list.length)
         said.push(

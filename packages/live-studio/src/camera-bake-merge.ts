@@ -128,9 +128,9 @@ export const merge = (current: Row[], studio: Set<string>, rows: Row[], { noun, 
     cuts.map((row) => row.t),
   );
   const flashes = cuts.flatMap((cut) => {
-    const next = rows.find((row) => row.t - cut.t >= 1e-3);
-    if (!inside(cut.t) || !next || next.cut) return [];
-    return [{ cut, next: next.t, tail: stayed.find((row) => row.id === cut.tailId) }];
+    const after = rows.find((row) => row.t - cut.t >= 1e-3);
+    if (!inside(cut.t) || !after || after.cut) return [];
+    return [{ cut, next: after.t, tail: stayed.find((row) => row.id === cut.tailId) }];
   });
   const baked = bent.map((row): Row => ({ ...row, bake: mark(row) }));
   const stray = others.filter(
