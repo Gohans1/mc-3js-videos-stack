@@ -10,7 +10,7 @@ import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs
 import { referenceVideo } from "./src/ref-cuts.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
-import { drawnCuts, filmVideo, probeVideo } from "./src/video.mjs";
+import { drawnCuts, filmVideo, probeVideo, realCuts } from "./src/video.mjs";
 
 const HELP = `Measure encoded picture faults: black frames, one-frame
 flashes, jumps away from cuts, shimmering, frozen stretches (checks/frames.mjs). Run inside the film.
@@ -238,9 +238,7 @@ if (!Array.isArray(spans) || !spans.every((x) => Array.isArray(x) && x[0] <= x[1
 }
 const cutInfo = ownRecord ? drawnCuts(PROJECT, video, stale) : null;
 if (cutInfo?.reason) log(cutInfo.reason);
-const cuts = (cutInfo?.times ?? [])
-  .filter((c) => !cutInfo.runsOn?.includes(c))
-  .map((c) => c - START);
+const cuts = realCuts(cutInfo ?? {}).map((c) => c - START);
 const ended = await startJob(PROJECT, "framecheck", { say: `Checking the frames of ${shown}` });
 const m = meter(w, h);
 let frames = 0;

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 
 const QC = fileURLToPath(new URL("../review/qc.ts", import.meta.url));
 
@@ -105,6 +107,19 @@ test("qc --checks lighting catches intra-shot lighting jumps on video and exempt
     expect(cutRun.status).toBe(0);
     const cutJson = JSON.parse(cutRun.stdout);
     expect(cutJson.status).toBe("pass");
+
+    const draft = join(dir, "renders/draft_video.mp4");
+    mkdirSync(join(dir, "renders"));
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/scene.ts"), "");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { ratio: "16:9" } }));
+    copyFileSync(jumpVid, draft);
+    const verdict = (runsOn: number[]) => {
+      writeRenderEvidence(draft, { cuts: [1], runsOn });
+      return JSON.parse(runQc([draft, "--checks", "lighting", "--json"]).stdout).checks[0].status;
+    };
+    expect(verdict([])).toBe("pass");
+    expect(verdict([1])).toBe("fail");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

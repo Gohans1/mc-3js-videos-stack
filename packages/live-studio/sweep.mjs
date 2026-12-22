@@ -8,7 +8,7 @@ import { transitionCutSeconds } from "./src/film.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
 import { cutItems, latestStudy, referenceVideo } from "./src/ref-cuts.mjs";
 import { mean, median, sharpness, since, stretches, when } from "./src/sweep.mjs";
-import { drawnCuts, filmPicture, probeVideo } from "./src/video.mjs";
+import { drawnCuts, filmPicture, probeVideo, realCuts } from "./src/video.mjs";
 
 const HELP = `Sweep a whole draft for what to fix, heaviest first, weighed against the film's reference. Run inside the film.
   bun run sweep                    renders/draft_video.mp4 (draft.mp4, final_video.mp4 and final.mp4 too)
@@ -243,7 +243,7 @@ else if (reference && !cuts.times)
   );
 else if (reference)
   items.push(
-    ...cutItems(study, cuts.times, seconds, transitionCutSeconds(PROJECT)).map((x) => ({
+    ...cutItems(study, realCuts(cuts), seconds, transitionCutSeconds(PROJECT)).map((x) => ({
       ...x,
       size: 0,
     })),

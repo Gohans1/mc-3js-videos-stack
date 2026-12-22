@@ -62,6 +62,8 @@ export const joinedCuts = (files, length, key = "cuts") => {
   return cuts;
 };
 
+export const realCuts = ({ times = [], runsOn }) => times.filter((t) => !runsOn?.includes(t));
+
 export function renderCuts(root, video) {
   const file = resolve(root, video);
   const data = readRenderEvidence(file);

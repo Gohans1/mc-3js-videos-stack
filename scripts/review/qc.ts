@@ -23,6 +23,7 @@ import {
 import { resolveTextItem } from "../../packages/film-stage/src/titles-catalog.ts";
 import { TextTimeline } from "../../packages/live-studio/src/contract.ts";
 import { heardLength } from "../../packages/live-studio/src/film.mjs";
+import { readRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 import { ratioOf } from "../../packages/live-studio/src/frame.ts";
 import { isRead, readFaults, sizeFaults } from "../../packages/live-studio/src/readable.mjs";
 import { mapTimeline } from "../../packages/live-studio/src/timing-data.mjs";
@@ -1861,8 +1862,10 @@ async function runUnifiedQc(argv: string[]): Promise<number> {
                 ? (rawCuts as { times: unknown[] }).times
                 : null;
             if (cutTimes && cutTimes.length > 0) {
+              const runsOn = new Set<unknown>(readRenderEvidence(videoPath)?.runsOn);
               const nums = cutTimes.filter(
-                (v): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0,
+                (v): v is number =>
+                  typeof v === "number" && Number.isFinite(v) && v >= 0 && !runsOn.has(v),
               );
               const frames = [...new Set(nums.map((s) => Math.round(s * fps)))].sort(
                 (a, b) => a - b,

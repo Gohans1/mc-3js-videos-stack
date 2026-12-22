@@ -12,7 +12,7 @@ import {
 import { ratioOf } from "../../packages/live-studio/src/frame.ts";
 import { staleVideo } from "../../packages/live-studio/src/stale.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
-import { filmVideo, probeVideo, renderCuts } from "../../packages/live-studio/src/video.mjs";
+import { filmVideo, probeVideo, realCuts, renderCuts } from "../../packages/live-studio/src/video.mjs";
 
 const HELP = `How the film moves: how long each shot runs, and every stretch where the picture holds still, with what the
 planned narration says over it. Use a current whole-film render. Use reference study for other files.
@@ -202,7 +202,7 @@ if (import.meta.main) {
     console.error(cutInfo.reason);
     process.exit(cutInfo.status === "invalid" ? 1 : 2);
   }
-  const cuts = [...new Set(cutInfo.times)].toSorted((a, b) => a - b);
+  const cuts = [...new Set(realCuts(cutInfo))].toSorted((a, b) => a - b);
   const ended = await startJob(PROJECT, "pace", { say: `Measuring the pace of ${shown}` });
   const tall = short ? "16/9" : "9/16";
   const w = 64,

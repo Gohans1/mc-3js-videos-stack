@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 import { newPictures, paceReport } from "../review/pace.ts";
 import { mediaFixture } from "./media-fixture.mjs";
 
@@ -92,6 +93,10 @@ test("pace refuses spans, foreign/stale videos, and invalid cuts, while sorting 
     const sorted = run("renders/draft_video.mp4", "[1.5, 0.5]");
     expect(sorted.status).toBe(0);
     expect(sorted.stdout).toMatch(/longest: 0\.50-1\.50 \(1\.00 s\)/);
+
+    writeRenderEvidence(join(dir, "renders/draft_video.mp4"), { cuts: [1], runsOn: [1] });
+    expect(run("renders/draft_video.mp4").stdout).toMatch(/first 30 s: .*no cut/);
+    rmSync(join(dir, "renders/draft_video.mp4.review.json"));
 
     utimesSync(join(dir, "renders/draft_video.mp4"), 1000, 1000);
     expect(run("renders/draft_video.mp4", "[1]").status).toBe(2);
