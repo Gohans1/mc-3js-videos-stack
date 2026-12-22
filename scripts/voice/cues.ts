@@ -588,7 +588,9 @@ the film.
   bun run voice:cues --text-from-heard <mix.wav.words.json> [--no-highlight]
       Print editable caption items with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
       Use words[].{w,s,e} from an aligned voice-only mix starting at film second 0.
-      Both caption flags print JSON. Merge the items into the current text document with collab read/write text.`;
+      Both caption flags only print JSON. To write the captions of the assembled narration into the film, run
+      bun run film text fromVoice (replaces that caption track; track= picks it). Merge --text-from-heard items
+      into the current text document with collab read/write text.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
