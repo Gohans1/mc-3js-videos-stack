@@ -2485,11 +2485,11 @@ const acquireLockOrExit = async ({ queuedAt }) => {
       log,
     });
     waitedMs += lock.waitedMs;
-    if (lock.waitedMs > 2000) {
+    const changed = changedSources(builtFrom.files, filmSources()).map((file) =>
+      relative(PROJECT, file).replaceAll("\\", "/"),
+    );
+    if (lock.waitedMs > 2000 || changed.length) {
       log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now, drawing the code as of ${builtFrom.at}`);
-      const changed = changedSources(builtFrom.files, filmSources()).map((file) =>
-        relative(PROJECT, file).replaceAll("\\", "/"),
-      );
       if (changed.length)
         log(
           `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, bun run render cancel ${process.pid}, then the same command again (it queues from the back)`,

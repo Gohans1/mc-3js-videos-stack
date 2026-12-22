@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -73,12 +73,16 @@ test("a render that queued says which film files changed after its code was buil
   const render = spawn("bun", [RENDER_CLI, "stills", "--at", "1"], { cwd: dir, env: { ...process.env, LIVE_GPU_LOCK: lockPath } });
   t.after(() => render.kill("SIGKILL"));
   let output = "";
-  for (const stream of [render.stdout, render.stderr]) stream.on("data", (chunk) => (output += chunk));
   const ended = new Promise((done) => render.on("close", done));
-  const queued = () => existsSync(`${lockPath}.queue`) && readdirSync(`${lockPath}.queue`).length > 0;
-  while (!queued() && render.exitCode === null) await new Promise((done) => setTimeout(done, 200));
+  const queued = new Promise((done) => {
+    for (const stream of [render.stdout, render.stderr])
+      stream.on("data", (chunk) => {
+        output += chunk;
+        if (output.includes("waiting for GPU render lock")) done();
+      });
+  });
+  await Promise.race([queued, ended]);
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 6 }));
-  await new Promise((done) => setTimeout(done, 2500));
   unlinkSync(lockPath);
   await ended;
 

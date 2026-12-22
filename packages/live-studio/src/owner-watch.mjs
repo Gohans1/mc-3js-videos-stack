@@ -49,7 +49,7 @@ const msysAncestors = async () => {
 
 export function watchOwner(onGone, { intervalMs = 3000 } = {}) {
   if (process.platform !== "win32" || !process.env.MSYSTEM || process.env.LIVE_RENDER_OUTLIVE === "1") return;
-  msysAncestors().then((ancestors) => {
+  return msysAncestors().then((ancestors) => {
     const timer = setInterval(() => {
       if (ancestors.every((pid) => isPidAlive(pid))) return;
       clearInterval(timer);

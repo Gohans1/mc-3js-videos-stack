@@ -207,7 +207,7 @@ export const sourceStamps = ({ contentDirs = [], statDirs = [], statFiles = [], 
 export const changedSources = (before, after) =>
   [...new Set([...before.keys(), ...after.keys()])]
     .filter((file) => before.get(file) !== after.get(file))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 
 export const touchRenderCacheEntry = (entryDir, when = new Date()) => {
   try {

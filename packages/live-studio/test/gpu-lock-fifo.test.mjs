@@ -248,8 +248,7 @@ test("a render that retries takes its turn before a job that asked after it", as
     runAttempt: async (lock, retryIndex) => {
       order.push(`retrying job, attempt ${retryIndex + 1}`);
       if (retryIndex > 0) return { transientError: null };
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      later = acquireGpuRenderLock(options).then((next) => {
+      later = acquireGpuRenderLock({ ...options, now: () => Date.now() + 1000 }).then((next) => {
         order.push("later job");
         next.release();
       });
