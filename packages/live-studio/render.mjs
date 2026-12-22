@@ -137,7 +137,8 @@ Nothing is written outside the film. Options come after the target:
                              try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are.
   --patch                    clip --span: put the redrawn stretch into renders/draft_video.mp4 (what studio:lite plays after
                              bun run mix), widened to the draft's keyframes (every 2 s). The film's length must not have
-                             changed. The chunks stay as they are, so the draft is reported as joining older chunks.
+                             changed. The chunks stay as they are, so the draft is reported as joining older chunks, and
+                             a later --chunks run that does not redraw the patched chunk takes the patch out again.
                              With final, to renders/final_spans/span_40-44.mp4 in a Chrome of its own: for a film whose sets
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
@@ -2826,6 +2827,7 @@ if (!failed && chunks) {
     );
     const joinedPath = join(RENDERS, JOINED);
     const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
+    const patched = readRenderEvidence(joinedPath)?.patches ?? [];
     let joinedOk = false;
     let joinErr = "";
     try {
@@ -2874,6 +2876,14 @@ if (!failed && chunks) {
     if (old.length)
       log(
         `⚠ ${old.length === 1 ? `chunk ${old[0]} was` : `chunks ${old.join(", ")} were`} drawn before the film's last change and joined as ${old.length === 1 ? "it was" : "they were"}: bun run render ${what} --chunks ${old.join(",")} redraws ${old.length === 1 ? "it" : "them"} (bun run render ${what} redraws every chunk not current)`,
+      );
+    const per = CHUNK * FPS;
+    const dropped = patched.filter(
+      (p) => p.stamp === stamp && old.some((i) => p.from < (i + 1) * per && p.to > i * per),
+    );
+    if (joinedOk && dropped.length)
+      log(
+        `⚠ this join also drops what render clip --patch put in at heard ${dropped.map((p) => `${(p.from / FPS).toFixed(2)}-${(p.to / FPS).toFixed(2)} s`).join(", ")}: it was newer than the chunk it sits in, so redraw that chunk to see it`,
       );
     if (joinedOk) {
       writeRenderEvidence(join(RENDERS, JOINED), {
