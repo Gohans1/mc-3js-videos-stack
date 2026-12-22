@@ -952,7 +952,7 @@ export async function runRealCast(
     };
   }
 
-  const built: { name: string; file: string; MB: number }[] = [];
+  const built: { name: string; file: string; MB: number; call?: string }[] = [];
   for (const name of names) {
     const avatar = avatars.get(name);
     const file = `${avatar ? avatar.name : name}.glb`;
@@ -978,6 +978,7 @@ export async function runRealCast(
         name,
         file: `assets/public/cast/${file}`,
         MB: +(statSync(out).size / 1e6).toFixed(1),
+        ...(avatar && { call: `castPerson("cast/${file}", { realism: { groomHair: true } })` }),
       });
       if (!values.json) console.log(`wrote assets/public/cast/${file} (${built.at(-1)!.MB} MB)`);
     } finally {
@@ -988,13 +989,11 @@ export async function runRealCast(
   if (values.json)
     console.log(JSON.stringify({ built, ledger: "assets/public/cast/SOURCES.json" }));
   else {
-    const rocketbox = built.find((p) => avatars.has(p.name));
+    const [first, ...more] = built.flatMap((p) => p.call ?? []);
     const calls = [];
-    if (rocketbox)
-      calls.push(
-        `castPerson("${rocketbox.file.replace("assets/public/", "")}", { realism: { groomHair: true } })${built.filter((p) => avatars.has(p.name)).length > 1 ? " (the same look for each Rocketbox person)" : ""}`,
-      );
-    if (built.some((p) => !avatars.has(p.name))) calls.push('castPerson("cast/<name>.glb")');
+    if (first)
+      calls.push(`${first}${more.length ? " (the same look for each Rocketbox person)" : ""}`);
+    if (built.some((p) => !p.call)) calls.push('castPerson("cast/<name>.glb")');
     console.log(
       `next: ${calls.join(" and ")}, then perform (real-actor/perform); look with bun run render stills`,
     );

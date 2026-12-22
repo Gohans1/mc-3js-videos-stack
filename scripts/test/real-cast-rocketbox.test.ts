@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-import { avatarsOf } from "../real-cast/rocketbox";
+import { avatarsOf, ROCKETBOX_SHA } from "../real-cast/rocketbox";
 import { ROOT } from "../vault.mjs";
 
 const blob = (path: string, size = 1) => ({ path, type: "blob", size });
@@ -188,5 +188,80 @@ describe("rocketbox.py refuses to export a facial FBX with zero mapped face shap
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("CAST_OK");
     expect(res.wroteOut).toBe(true);
+  });
+});
+
+describe("real-cast says how to load what it built", () => {
+  const CAST = `
+import { writeFileSync } from "node:fs";
+const [script, ...argv] = JSON.parse(process.env.CAST_ARGV);
+const { runRealCast } = await import(script);
+const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" } }).padEnd(28));
+const head = (...words) => Buffer.from(new Uint32Array(words).buffer);
+const glb = Buffer.concat([head(0x46546c67, 2, 20 + json.length, json.length, 0x4e4f534a), json]);
+await runRealCast(argv, {
+  spawnSyncImpl: (_blender, args) => {
+    writeFileSync(args.find((a) => a.endsWith(".blender.glb")), glb);
+    const credit = "CAST_CREDIT skins/s.mhmat|unknown|CC0";
+    return { status: 0, stdout: "CAST_OK\\n" + credit, stderr: "" };
+  },
+});
+`;
+
+  test("Rocketbox people come with the groomed-hair call, recipe people with the plain one", () => {
+    const dir = makeTempDir("real-cast-next-");
+    const put = (rel: string, data: string) => {
+      const at = join(dir, rel);
+      mkdirSync(dirname(at), { recursive: true });
+      writeFileSync(at, data);
+    };
+    const shelf = "vault/real/rocketbox";
+    const files = ["Test_Person_01", "Test_Person_02"].flatMap((name) => [
+      `Assets/Avatars/Adults/${name}/Export/${name}_facial.fbx`,
+      `Assets/Avatars/Adults/${name}/Textures/skin.png`,
+    ]);
+    put(
+      `${shelf}/tree-${ROCKETBOX_SHA.slice(0, 8)}.json`,
+      JSON.stringify(files.map((path) => blob(path))),
+    );
+    for (const path of files) put(`${shelf}/${path.replace("Assets/Avatars/", "")}`, "x");
+    put(`${shelf}/LICENSE.md`, "MIT");
+    put("recipes.json", JSON.stringify({ tester: { who: "test actor", skin: "s.mhmat", assets: [] } }));
+    put("film/src/scene.ts", "");
+    put("film/package.json", "{}");
+    put("blender.exe", "");
+
+    const cast = (...args: string[]) => {
+      const run = spawnSync(process.execPath, ["-e", CAST], {
+        encoding: "utf8",
+        timeout: 60_000,
+        env: {
+          ...process.env,
+          MC_VAULT_EXTERNAL: join(dir, "vault"),
+          BLENDER: join(dir, "blender.exe"),
+          MPFB_DATA: join(dir, "no-mpfb"),
+          APPDATA: join(dir, "appdata"),
+          CAST_ARGV: JSON.stringify([
+            join(ROOT, "scripts/real-cast.ts"),
+            ...["rocketbox:Test_Person_01", "rocketbox:Test_Person_02", "tester"],
+            ...["--recipe", join(dir, "recipes.json"), "--film", join(dir, "film"), ...args],
+          ]),
+        },
+      });
+      expect(run.status, run.stderr).toBe(0);
+      return run.stdout.trim().split("\n").at(-1)!;
+    };
+    const groomed = (name: string) =>
+      `castPerson("cast/${name}.glb", { realism: { groomHair: true } })`;
+
+    expect(cast()).toStartWith(
+      `next: ${groomed("Test_Person_01")} (the same look for each Rocketbox person) and castPerson("cast/<name>.glb"),`,
+    );
+    const { built } = JSON.parse(cast("--json")) as { built: { call?: string }[] };
+    expect(built.map((p) => p.call)).toEqual([
+      groomed("Test_Person_01"),
+      groomed("Test_Person_02"),
+      undefined,
+    ]);
   });
 });
