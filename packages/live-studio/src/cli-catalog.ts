@@ -5629,6 +5629,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         placeholder: "40,44",
       },
       {
+        key: "--patch",
+        flag: "--patch",
+        label: "Patch Span Into Draft",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["clip"] },
+        tier: "common",
+        hint: "With --span: put the redrawn stretch into renders/draft_video.mp4, widened to its keyframes.",
+      },
+      {
         key: "--chunks",
         flag: "--chunks",
         label: "Chunks (0-based idx)",

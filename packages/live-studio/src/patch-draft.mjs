@@ -1,0 +1,94 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+import { renameWithRetrySync } from "./safe-fs.mjs";
+
+const run = (cmd, args) => {
+  const r = spawnSync(cmd, args, {
+    encoding: "utf8",
+    windowsHide: true,
+    maxBuffer: 64 * 1024 ** 2,
+    timeout: 10 * 60_000,
+  });
+  if (r.error || r.status !== 0) {
+    throw new Error(`${cmd} failed: ${r.error?.message ?? r.stderr.trim()}`);
+  }
+  return r.stdout;
+};
+
+export const readVideoStream = (file) => {
+  const { streams, packets } = JSON.parse(
+    run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_data_hash", "sha256", "-show_entries",
+      "stream=codec_name,width,height,has_b_frames,extradata_hash,time_base:packet=flags",
+      "-of", "json", file,
+    ]),
+  );
+  const [s] = streams;
+  if (s.has_b_frames) {
+    throw new Error(`${file} has B-frames: its packets cannot be cut by frame number`);
+  }
+  return {
+    frames: packets.length,
+    keys: packets.flatMap((p, i) => (p.flags.includes("K") ? [i] : [])),
+    encoding: [s.codec_name, s.width, s.height, s.extradata_hash].join(" "),
+    timescale: s.time_base.split("/")[1],
+  };
+};
+
+export const keyframeSpan = ({ keys, frames }, first, last) => ({
+  first: keys.findLast((k) => k <= first),
+  last: (keys.find((k) => k > last) ?? frames) - 1,
+});
+
+export const patchDraft = (draft, span, first) => {
+  const whole = readVideoStream(draft);
+  const patch = readVideoStream(span);
+  if (patch.encoding !== whole.encoding) {
+    throw new Error(
+      `the draft and the redrawn stretch are encoded differently (${whole.encoding} / ${patch.encoding})`,
+    );
+  }
+  const end = first + patch.frames;
+  if (!whole.keys.includes(first) || (end !== whole.frames && !whole.keys.includes(end))) {
+    throw new Error(`frames ${first}-${end - 1} do not start and end on the draft's keyframes`);
+  }
+  const tmp = mkdtempSync(join(dirname(resolve(draft)), ".patch-"));
+  try {
+    const sameClock = ["-video_track_timescale", whole.timescale];
+    const stretch = join(tmp, "stretch.mp4");
+    run("ffmpeg", ["-v", "error", "-i", span, "-map", "0:v", "-c", "copy", ...sameClock, stretch]);
+    const cuts = [first, end].filter((n) => n > 0 && n < whole.frames);
+    if (cuts.length) {
+      run("ffmpeg", [
+        "-v", "error", "-i", draft, "-map", "0:v", "-c", "copy", "-f", "segment",
+        "-segment_frames", cuts.join(","), "-reset_timestamps", "1",
+        "-segment_format_options", `video_track_timescale=${whole.timescale}`,
+        join(tmp, "part%d.mp4"),
+      ]);
+    }
+    const parts = [
+      ...(first > 0 ? [join(tmp, "part0.mp4")] : []),
+      stretch,
+      ...(end < whole.frames ? [join(tmp, `part${cuts.length}.mp4`)] : []),
+    ];
+    const list = join(tmp, "list.txt");
+    writeFileSync(
+      list,
+      parts.map((f) => `file '${f.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join("\n"),
+    );
+    const out = join(tmp, "out.mp4");
+    run("ffmpeg", [
+      "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy",
+      ...sameClock, "-use_editlist", "0", "-movflags", "+faststart", out,
+    ]);
+    const made = readVideoStream(out).frames;
+    if (made !== whole.frames) {
+      throw new Error(`the patched draft would have ${made} frames, not ${whole.frames}`);
+    }
+    renameWithRetrySync(out, draft);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+};

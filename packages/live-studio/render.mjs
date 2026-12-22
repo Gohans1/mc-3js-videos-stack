@@ -88,7 +88,8 @@ import { audioInfo } from "./src/sound.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
-import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
+import { keyframeSpan, patchDraft, readVideoStream } from "./src/patch-draft.mjs";
+import { joinedCuts, readRenderEvidence, reviewFile, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
@@ -130,10 +131,13 @@ Nothing is written outside the film. Options come after the target:
                              An encode error names the failing chunk and frame range. Keep the same render flags when retrying.
   --span 40,44               clip or final: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
                              try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are.
+  --patch                    clip --span: put the redrawn stretch into renders/draft_video.mp4 (what studio:lite plays after
+                             bun run mix), widened to the draft's keyframes (every 2 s). The film's length must not have
+                             changed. The chunks stay as they are, so the draft is reported as joining older chunks.
                              With final, to renders/final_spans/span_40-44.mp4 in a Chrome of its own: for a film whose sets
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
-                             For --span, writes {path, span}; for probe, writes the probe report object (or {probes}).
+                             For --span, writes {path, span} (--patch: path is the draft); for probe, writes the probe report object (or {probes}).
   --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
                              default). Already written pictures and chunks are kept. Build and post-processing are separate.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
@@ -224,6 +228,7 @@ Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
   bun run render clip --span 40,44
+  bun run render clip --span 40,44 --patch   then bun run mix renders/draft_video.mp4
   bun run render final        then bun run mix renders/final_video.mp4 puts the soundtrack on it
 package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...);
 { "ratio": "9:16" } makes a Shorts film, drafts at 720x1280 (src/frame.ts). Next: bun run framecheck on the clip.
@@ -266,6 +271,7 @@ const SWITCHES = {
   "--no-gpu-lock": "noGpuLock",
   "--with-film": "withFilm",
   "--join-spans": "joinSpans",
+  "--patch": "patch",
   "--quiet": "quiet",
   "--no-warn": "noWarn",
   "--stills": "cleanStills",
@@ -425,6 +431,8 @@ const misplaced =
               ? "--join-spans cannot be combined with --span or --chunks"
               : opt.span && opt.chunks
                 ? "--span and --chunks each pick what to draw: one at a time"
+                : opt.patch && !(what === "clip" && opt.span)
+                  ? "--patch goes with render clip --span"
                 : (what === "clip" || what === "final") && opt.at
                   ? "--at is for render stills or poster"
                   : !allowRes && opt.res
@@ -1204,8 +1212,7 @@ if ((full || opt.res !== undefined) && !isRenderRes(res)) {
 }
 const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
 const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
-const spanFrames = span && spanOf(span, FPS, lastFrame),
-  SPAN_FILE = spanFrames && `${final ? "final_spans/" : ""}${spanFrames.file}`;
+let spanFrames = span && spanOf(span, FPS, lastFrame);
 if (ends) {
   const past = at.filter((s) => s > ends.layers + 0.05);
   if (past.length) {
@@ -1238,6 +1245,25 @@ if (ends) {
     process.exit(2);
   }
 }
+if (opt.patch) {
+  const draft = join(RENDERS, JOINED);
+  try {
+    if (!ends) throw new Error("the film has no length: give src/edit.json an end");
+    if (!existsSync(draft)) throw new Error(`no renders/${JOINED} to patch: bun run render clip`);
+    const whole = readVideoStream(draft);
+    if (whole.frames !== lastFrame + 1) {
+      throw new Error(
+        `renders/${JOINED} has ${whole.frames} frames and the film now has ${lastFrame + 1}, so everything after the change moved: bun run render clip`,
+      );
+    }
+    const wide = keyframeSpan(whole, spanFrames.first, spanFrames.last);
+    spanFrames = spanOf([wide.first / FPS, (wide.last + 1) / FPS], FPS, lastFrame);
+  } catch (error) {
+    console.error(`ERROR --patch: ${error.message}`);
+    process.exit(1);
+  }
+}
+const SPAN_FILE = spanFrames && `${final ? "final_spans/" : ""}${spanFrames.file}`;
 for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name))) {
   if (name === "probe") {
     const [, t] = args;
@@ -1677,10 +1703,10 @@ if (!outIsCached) {
     pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
-const stamp = (() => {
+const stampOf = (clip) => {
   const h = createHash("sha256");
   h.update(filesHash);
-  const { W, H, draft, clip, list, choices, inspect, lab, hide, isolate } = cfg;
+  const { W, H, draft, list, choices, inspect, lab, hide, isolate } = cfg;
   h.update(
     JSON.stringify({
       W,
@@ -1699,7 +1725,8 @@ const stamp = (() => {
     }),
   );
   return h.digest("hex").slice(0, 16);
-})();
+};
+const stamp = stampOf(cfg.clip);
 if (!final && !cfg.checks.length && what !== "poster")
   log(
     "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
@@ -1741,8 +1768,8 @@ const assetInputs = new Map();
 const observeAsset = (path, file) => {
   if (!assetInputs.has(path)) assetInputs.set(path, renderAssetIdentity(file));
 };
-const currentChunk = (i, current, evidence) => {
-  if (stamps[i] !== stamp) return false;
+const currentChunk = (i, current, evidence, drawnAs = stamp) => {
+  if (stamps[i] !== drawnAs) return false;
   const saved = evidence === undefined ? readRenderEvidence(chunkFile(i)) : evidence;
   return Boolean(saved?.assetInputs && !changedRenderAsset(PROJECT, saved.assetInputs, current));
 };
@@ -2727,7 +2754,42 @@ if (span && !failed && !spanWritten) {
   console.error("ERROR render finished before writing the requested span");
   failed = true;
 }
-if (spanWritten && !failed) {
+if (spanWritten && !failed && opt.patch) {
+  const draft = join(RENDERS, JOINED);
+  const stretch = join(RENDERS, SPAN_FILE);
+  const [a, b] = cfg.clip.span;
+  const before = readRenderEvidence(draft);
+  const drawn = readRenderEvidence(stretch);
+  try {
+    patchDraft(draft, stretch, a);
+    const filmStamp = stampOf({ ...cfg.clip, span: null });
+    const current = new Map();
+    const old = chunksOf(ends.layers, CHUNK, FPS).flatMap(([first, last], i) =>
+      (first >= a && last <= b) || currentChunk(i, current, undefined, filmStamp) ? [] : [i],
+    );
+    writeRenderEvidence(draft, {
+      ...before,
+      cuts: drawn?.cuts ?? before?.cuts,
+      seenSound: old.length ? null : seenJson,
+      pictureChoices: drawn?.pictureChoices ?? before?.pictureChoices,
+      assetInputs: { ...before?.assetInputs, ...drawn?.assetInputs },
+      liveStudioConfig: pkg["live-studio"] ?? {},
+      oldChunks: old,
+    });
+    rmSync(stretch, { force: true });
+    rmSync(reviewFile(stretch), { force: true });
+    writeCaptions(JOINED);
+    log(
+      `patched renders/${JOINED}: heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s redrawn (widened to its keyframes), the rest kept
+next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
+    );
+  } catch (error) {
+    console.error(
+      `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged and renders/${SPAN_FILE} holds the stretch: bun run render clip redraws the draft`,
+    );
+    failed = true;
+  }
+} else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
   log(
     `wrote renders/${SPAN_FILE}, heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s, whole frames
@@ -2843,7 +2905,10 @@ if (opt.json && !failed) {
   if (cfg.clip?.span) {
     const [first, last] = cfg.clip.span;
     console.log(
-      JSON.stringify({ path: `renders/${SPAN_FILE}`, span: [first / FPS, (last + 1) / FPS] }),
+      JSON.stringify({
+        path: `renders/${opt.patch ? JOINED : SPAN_FILE}`,
+        span: [first / FPS, (last + 1) / FPS],
+      }),
     );
   } else {
     const probes = [...probeReports.values()];
