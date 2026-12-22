@@ -330,12 +330,16 @@ const COMMAND_VALUE_OPTS = new Set([
   "value",
 ]);
 
-const flagTakes = (param, next) => {
-  if (next === undefined || next.startsWith("--")) return false;
+const FLAG_SHAPED = /^--(?:[\w-][\w.-]*(?:=[^]*)?)?$/;
+
+const flagTakes = (command, key, param, next) => {
+  if (next === undefined || FLAG_SHAPED.test(next) || GLOBAL_BOOL_FLAGS.has(next)) return false;
+  if (next.includes("=") && Object.hasOwn(command.params, next.split(/[.=]/, 1)[0])) return false;
+  if (next.startsWith("{") && next.includes(`"${key}":`)) return false;
   const types = [param.type].flat();
   if (!types.includes("boolean")) return true;
   if (next === "true" || next === "false") return true;
-  return types.some((type) => type !== "boolean" && type !== "null") && !next.includes("=");
+  return types.some((type) => type !== "boolean" && type !== "null") && !/^\{|=/.test(next);
 };
 
 export const parseArgv = (argv = [], command = null) => {
@@ -399,7 +403,7 @@ export const parseArgv = (argv = [], command = null) => {
       const next = argv[i + 1];
       if (eq > 0) {
         setNestedKey(flagParams, camel, coerceValue(arg.slice(eq + 1)));
-      } else if (param ? flagTakes(param, next) : COMMAND_VALUE_OPTS.has(rawName)) {
+      } else if (COMMAND_VALUE_OPTS.has(rawName) || (param && flagTakes(command, camel, param, next))) {
         if (i + 1 >= argv.length) {
           throw new UsageError(`Option --${rawName} requires a value`);
         }

@@ -198,3 +198,24 @@ test("a command's own parameters work as flags, an unknown flag is named, and --
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("a command's spec never takes a token away from the forms that already worked", () => {
+  const command = {
+    id: "cam.edit",
+    params: {
+      t: { type: "time" },
+      id: { type: "string" },
+      name: { type: "string" },
+      what: { type: "string" },
+      handheld: { type: ["boolean", "string", "object"] },
+    },
+  };
+  const parse = (...argv) => parseArgv(["cam", "edit", ...argv], command);
+
+  expect(parse("--name", "-- intro").flagParams).toEqual({ name: "-- intro" });
+  expect(parse("--what", "-- intro").flagParams).toEqual({ what: "-- intro" });
+  expect(() => parse("--id")).toThrow(/requires a value/);
+  expect(parse("--handheld", '{"t":3}').positionals).toEqual(["cam", "edit", '{"t":3}']);
+  expect(parse("--t", "t=3").positionals).toEqual(["cam", "edit", "t=3"]);
+  expect(parse("--what", "--dry-run").flags.dryRun).toBe(true);
+});
