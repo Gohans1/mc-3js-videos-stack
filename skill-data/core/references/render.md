@@ -35,7 +35,7 @@ Use `bun run render stills --check pops:20,45` to debug a range, or `--check pop
 
 `render stills` keeps a picture already drawn from the same code, settings and served assets (the chunk rule), so rerunning after a crash draws only what is missing; `--redraw` draws them again.
 
-Every render ends with a `time:` line: queued for the GPU apart from the work (build, open page, scene, first frame, more frames, checks, encode, join). Speed up what it names.
+Every render ends with a `time:` line: queued for the GPU apart from the work (build, open page, scene, first frame, more frames of a still run or frames + encode of a clip, checks, close browser, join, and other for what no part claims). Speed up what it names.
 
 ## Fast, never from scratch
 

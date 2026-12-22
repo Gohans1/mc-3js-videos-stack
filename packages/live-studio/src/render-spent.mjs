@@ -9,9 +9,11 @@ const PARTS = [
   ["scene", "scene"],
   ["firstFrame", "first frame"],
   ["draw", "more frames"],
+  ["stream", "frames + encode"],
   ["checks", "checks"],
-  ["encode", "encode"],
+  ["close", "close browser"],
   ["join", "join"],
+  ["other", "other"],
 ];
 const BATCH_WORTH_MS = 8000;
 
@@ -22,10 +24,12 @@ export const createSpent = () => {
       for (const [key, value] of Object.entries(parts ?? {}))
         if (Number.isFinite(value) && value > 0) ms[key] = (ms[key] ?? 0) + value;
     },
-    line({ loneStill = false } = {}) {
-      const work = PARTS.filter(([key]) => ms[key] >= 50)
+    line({ total = 0, loneStill = false } = {}) {
+      const claimed = PARTS.reduce((sum, [key]) => sum + (ms[key] ?? 0), ms.queued ?? 0);
+      const all = { ...ms, other: total - claimed };
+      const work = PARTS.filter(([key]) => all[key] >= 50)
         .map(([key, name]) =>
-          key === "draw" ? `${ms.frames ?? 0} ${name} ${seconds(ms[key])}` : `${name} ${seconds(ms[key])}`,
+          key === "draw" ? `${ms.frames ?? 0} ${name} ${seconds(all[key])}` : `${name} ${seconds(all[key])}`,
         )
         .join(", ");
       const queued = ms.queued >= 1000 ? `queued ${minutes(ms.queued)}; ` : "";

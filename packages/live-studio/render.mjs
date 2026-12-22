@@ -2045,10 +2045,13 @@ const server = Bun.serve({
           const data = JSON.parse(b.toString("utf8"));
           if (data && typeof data === "object") {
             sceneMemory = { textures: data.textures ?? null, geometries: data.geometries ?? null };
-            spent.add(data.spent);
           }
         } catch {}
         vramSampler.trigger(true);
+      } else if (url === "/spent") {
+        try {
+          spent.add(JSON.parse(b.toString("utf8")));
+        } catch {}
       } else if (url === "/cuts") {
         const { times, variants } = JSON.parse(b.toString());
         encodedCuts = times;
@@ -2645,6 +2648,7 @@ try {
           launch();
           await finished;
         } finally {
+          const closingAt = Date.now();
           clearInterval(watchdog);
           const graceful =
             !failed && !transientError && !attemptGpuCrash && !deadlineHit && !sigStopped;
@@ -2652,6 +2656,7 @@ try {
           chromeProcs.length = 0;
           chunkStreams.abortAll();
           heldAttemptProfiles.push(...activeProfiles.splice(0));
+          spent.add({ close: Date.now() - closingAt });
         }
         const postAction = decidePostAttemptAction({
           recycleRequested,
@@ -3113,7 +3118,7 @@ if (!failed && chunks) {
     );
   }
 }
-log(spent.line({ loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length }));
+log(spent.line({ total: performance.now(), loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length }));
 checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(

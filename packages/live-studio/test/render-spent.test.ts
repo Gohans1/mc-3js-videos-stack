@@ -7,9 +7,17 @@ describe("the closing line of a render says where its time went", () => {
     const spent = createSpent();
     spent.add({ queued: 493_000, build: 2_300, open: 3_000, scene: 16_200 });
     spent.add({ open: 100, firstFrame: 11_100 });
-    spent.add({ frames: 3, draw: 1_200, encode: 0 });
+    spent.add({ frames: 3, draw: 1_200, stream: 0 });
     expect(spent.line()).toBe(
       "time: queued 8m13s; work: build 2.3s, open page 3.1s, scene 16.2s, first frame 11.1s, 3 more frames 1.2s",
+    );
+  });
+
+  test("gives the time no part claims its own word, so the parts add up to the whole run", () => {
+    const spent = createSpent();
+    spent.add({ queued: 60_000, build: 2_000, firstFrame: 1_000, stream: 29_500 });
+    expect(spent.line({ total: 100_000 })).toBe(
+      "time: queued 60s; work: build 2.0s, first frame 1.0s, frames + encode 29.5s, other 7.5s",
     );
   });
 

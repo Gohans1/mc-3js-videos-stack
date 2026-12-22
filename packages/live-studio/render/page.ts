@@ -111,12 +111,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     lostWhileBuilding,
   ]);
   stopReportingLoads();
-  const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, checks: 0, encode: 0 };
-  const sinceLastReport = () => {
-    const now = { ...spent };
+  const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, stream: 0, checks: 0 };
+  const reportSpent = () => {
+    const body = JSON.stringify(spent);
     for (const key in spent) spent[key] = 0;
-    return now;
+    return post("/spent", body).catch(() => {});
   };
+  await reportSpent();
   const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
   if (gl?.canvas && gl.canvas !== canvas) {
     gl.canvas.addEventListener("webglcontextlost", () => {
@@ -359,6 +360,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     }
     failOnLostContext();
     spent.checks += performance.now() - t1;
+    await reportSpent();
     await log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
     if (!(cfg.clip && checkErrored)) {
       await post(
@@ -385,6 +387,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     const lines = cfg.acceptPops
       ? found.map((line) => line.replace(/^ERROR pops:/, "ACCEPTED pops (--accept-pops):"))
       : found;
+    spent.checks += performance.now() - tPops;
+    await reportSpent();
     for (const line of lines) await log(line);
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     if (lines.some((line) => line.startsWith("ERROR"))) return;
@@ -480,12 +484,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   let drawn = 0;
   let drewOnce = false;
   const draw = async (frame, samples, viewName = null) => {
-    const started = performance.now();
     const picture = await drawFrame(frame, samples, viewName);
-    if (drewOnce) {
-      spent.frames++;
-      spent.draw += performance.now() - started;
-    } else spent.firstFrame += performance.now() - started;
     drewOnce = true;
     failOnLostContext();
     return picture;
@@ -730,10 +729,15 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         free.p.set(px, py, pz);
         free.l.set(lx, ly, lz);
       }
+      const first = !drewOnce,
+        started = performance.now();
       try {
         await renderStill(s);
       } finally {
         if (s.cam) restoreFree();
+        spent[first ? "firstFrame" : "draw"] += performance.now() - started;
+        if (!first) spent.frames++;
+        await reportSpent();
       }
     }
   } finally {
@@ -742,10 +746,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
   const sendTelemetry = async () => {
     const mem = render.tools?.renderer?.info?.memory;
+    await reportSpent();
     await post(
       "/telemetry",
       JSON.stringify({
-        spent: sinceLastReport(),
         textures: typeof mem?.textures === "number" ? mem.textures : null,
         geometries: typeof mem?.geometries === "number" ? mem.geometries : null,
         W: cfg.W,
@@ -781,7 +785,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         keyFrameInterval: cfg.clip.keyFrameInterval,
         encoderMode: cfg.encoder ?? "auto",
         draw: async (f) => {
+          const first = !drewOnce,
+            started = performance.now();
           const pic = await draw(f, cfg.clip.samples);
+          if (first) spent.firstFrame += performance.now() - started;
           if (f === first || f === last || (f - first) % 15 === 0) {
             checkGpuHealth({ finish: true });
           }
@@ -835,12 +842,17 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     };
     const encodeTo = async (targetMeta, name, first, last) => {
       const started = performance.now(),
-        drawnBefore = spent.draw + spent.firstFrame;
+        firstBefore = spent.firstFrame;
+      const report = () => {
+        spent.stream += performance.now() - started - (spent.firstFrame - firstBefore);
+        return reportSpent();
+      };
       try {
         const result = await encodeStream(targetMeta, first, last, cfg.clip.bitrate);
-        spent.encode += performance.now() - started - (spent.draw + spent.firstFrame - drawnBefore);
+        await report();
         return { ok: true, recycle: Boolean(result?.recycle) };
       } catch (error) {
+        await report();
         const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;
         const detail =
           error instanceof Error
