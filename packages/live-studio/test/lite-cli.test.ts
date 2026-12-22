@@ -181,6 +181,16 @@ describe("lite CLI argument handling and detached lifecycle", () => {
       expect(status.stdout).toContain(`http://localhost:${port}`);
       expect(status.stdout).toContain(`pid: ${info.pid}`);
 
+      const duplicateDetach = spawnSync(process.execPath, [LITE_BIN, String(port), "--detach"], {
+        cwd: film,
+        env,
+        encoding: "utf8",
+        timeout: 15_000,
+      });
+      expect(duplicateDetach.status, duplicateDetach.stderr).toBe(0);
+      expect(duplicateDetach.stdout).toContain(`http://localhost:${port}`);
+      expect(duplicateDetach.stdout).toContain(`pid: ${info.pid}`);
+
       const duplicateFg = spawnSync(process.execPath, [LITE_BIN, String(port)], {
         cwd: film,
         env,
