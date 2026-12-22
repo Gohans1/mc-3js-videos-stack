@@ -42,6 +42,8 @@ import {
   markPersistentTexture,
 } from "./skin";
 
+export * from "./garment";
+
 export interface BalaclavaOptions {
   color?: THREE.ColorRepresentation;
   offsetMetres?: number;
