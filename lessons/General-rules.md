@@ -105,7 +105,7 @@ Transition & Camera angle/movement & Motion & Motion Blur & Blur & etc... Và nh
 - **LightMap EXR vô hướng vs Dual-Half**: Cycles indirect EXR là bản đồ vô hướng (`use_pass_indirect: true`, `use_pass_direct: false`), nạp bằng `loadBakedLightmap` + `attachBakedLightmap` (tự chuẩn hóa `EXRLoader` `flipY = true` và guard mipmap Float/HalfFloat) — tuyệt đối không đưa qua `applyDirectionalLightMap` (chỉ dành cho dual-half slope).
 - **Kỷ luật VRAM 6 GB với Baku (RTX 2060)**: giữ config 17 key qua `bun run baku init-config` + `BAKU_RUNTIME_DIR=C:\baku`, và luôn chạy `bun run baku shutdown` để nhả GPU trước khi chạy `bun run render`.
 - **Lệnh Baku Psychoscript trên Windows**: luôn truyền đường dẫn tuyệt đối tường minh cho `ba.image.save` và `ba.asset.export` (không dùng `strict_warnings` hay `max_texture_edge` chung `meshopt`), và ép `C.scene.cycles.device = "GPU"` (mặc định scene mới là `"CPU"` chậm ~20x).
-- Không tự duyệt: trước khi giao draft/final, làm vòng review trong `bun run skills get core --ref review` (mỗi vòng 1 reviewer mới, không gọi cặp).
+- Trước khi giao draft/final, làm vòng review trong `bun run skills get core --ref review`. Chỉ gọi subagent reviewer khi dev yêu cầu (mỗi vòng 1 reviewer mới, không gọi cặp); không thì tự rà và ghi rõ là chưa có reviewer độc lập.
 
 ## Bẫy Three.js r187 / WebGL2 / Asset đã kiểm chứng
 

@@ -281,7 +281,7 @@ try {
 
   await still(outName, element);
   await log(
-    `[photoreal-loop] saved renders/${outName} — next: generate photoreal target from this still via agy image-generator, diff material/lighting/water/weathering, refine scene, and re-run`,
+    `[photoreal-loop] saved renders/${outName} — next: look at it; if it reads CG and you cannot say why, see the review loop (bun run skills get core --ref review)`,
   );
   await done();
 } finally {

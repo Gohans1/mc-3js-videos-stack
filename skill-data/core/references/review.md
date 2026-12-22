@@ -4,17 +4,17 @@ Never guess. Nothing is done until you have seen the new frames or video. Aim at
 
 ## Match the checking to the change
 
-| Change                      | Enough                                                                                                             | Usual time     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------- |
-| Caption words or timing     | bun run check, then render stills --check text:<a>,<b> over those lines                                            | under 1 min    |
-| One sound's level or time   | bun run mix renders/draft_video.mp4, then bun run listen --at <t>                                                  | 1-2 min        |
-| One prop, material or pose  | render stills --at <its seconds> and look                                                                          | 30 s           |
-| One shot's camera or motion | render clip --span <a>,<b> and watch it; --check motion:cam,<a>,<b> for the curve                                  | 1-2 min        |
-| Lighting or grade           | render stills --at its brightest and darkest moments, --check lighting, sheet blind                                | 1-3 min        |
-| Whole draft                 | bun run check, --check lighting, render clip, mix, framecheck, sheet renders/draft_video.mp4 overview, review loop | 5 min and more |
-| Final, when asked           | render final, mix renders/final_video.mp4, deliver; check what it reports                                          | long           |
+| Change                      | Enough                                                                                                                                                | Usual time     |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Caption words or timing     | bun run check, then render stills --check text:<a>,<b> over those lines                                                                               | under 1 min    |
+| One sound's level or time   | bun run mix renders/draft_video.mp4, then bun run listen --at <t>                                                                                     | 1-2 min        |
+| One prop, material or pose  | render stills --at <its seconds> and look                                                                                                             | 30 s           |
+| One shot's camera or motion | render clip --span <a>,<b> and watch it; render stills --check motion:cam,<a>,<b> for the curve                                                       | 1-2 min        |
+| Lighting or grade           | render stills --at its brightest and darkest moments, --check lighting, sheet blind                                                                   | 1-3 min        |
+| Whole draft                 | bun run check, render stills --check lighting, render clip, mix, qc lighting, listen, framecheck, sheet renders/draft_video.mp4 overview, review loop | 5 min and more |
+| Final, when asked           | bun run check, render stills --check lighting, listen, render final, mix renders/final_video.mp4, qc lighting, deliver; check what it reports         | long           |
 
-Run each check once, and again only after its inputs changed. A risky change (shared code, the clock, a whole set) earns more. Times are rough, from the logs of six films; a shared GPU queue multiplies them.
+The dev requires check, --check lighting, qc lighting and listen before every draft and final (lessons/General-rules.md). Run each check once, and again only after its inputs changed. A risky change (shared code, the clock, a whole set) earns more. Times are rough, from the logs of six films; a shared GPU queue multiplies them.
 
 ## Choose evidence for the review
 
@@ -52,7 +52,7 @@ Run each check once, and again only after its inputs changed. A risky change (sh
 
 ## The review loop
 
-What you first call done is a first draft. Before a draft or final goes to the creator, work through this:
+What you first call done is a first draft. Before a draft or final goes to the creator:
 
 1. Start reviewer subagents only if the creator asked for them: then one fresh, read-only picky expert per round, not a pair and not last round's (their count and rounds win). Otherwise review your own frames by the list below and report that no independent reviewer looked.
 2. A change of look stays only if it wins blind (`sheet blind`, under Before and after an edit). A reviewer gets that sheet alone and answers "which side of each row looks more real" before it sees the draft or hears what changed. Judging it yourself, you saw the key: report it as not judged blind.
@@ -62,7 +62,7 @@ What you first call done is a first draft. Before a draft or final goes to the c
 
 When a frame looks CG and nobody can say why, have `agy` repaint that still as a live-action photograph from the same camera, list what differs and build it (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
 
-The one reviewer covers all of this:
+Whoever reviews covers all of this:
 
 | Look at                        | What goes wrong                                                                                                                                                                                                                         | Evidence                                                                                                                                                                                                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,7 +153,7 @@ bun run render stills --check text:20,45       # the lines between two heard sec
 
 ## Reference motion tools
 
-These inspect outside footage and never change the timeline; authored Three.js already has exact scene coordinates. Install only what you need with `bun run media setup tapir|track|camera`: `media tapir clip.mp4 --point 158,105` follows points (original pixels, repeatable), `media camera motion` writes the move, zoom, turn and whips to motion.json, `media track --class 1` boxes COCO classes (not Minecraft ones) and `reference solve` matchmoves a shot's camera. `--from`/`--to` are source-file seconds, `--fps 5 --frames 16` by default, and tracks stay unverified model predictions.
+These inspect outside footage and never change the timeline; authored Three.js already has exact scene coordinates. Install only what you need with `bun run media setup tapir|track|camera`: `bun run media tapir clip.mp4 --point 158,105` follows points (original pixels, repeatable), `bun run media camera motion` writes the move, zoom, turn and whips to motion.json (`bun run reference study` adds them to study.md), `bun run media track --class 1` boxes COCO classes (not Minecraft ones) and `bun run reference solve` matchmoves a shot's camera. `--from`/`--to` are source-file seconds, `--fps 5 --frames 16` by default, and tracks stay unverified model predictions. Native regressions, once track and foley are set up: `bun test ./scripts/test/media-reference.native.mjs`.
 
 ## Pace measurements
 
