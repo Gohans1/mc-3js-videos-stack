@@ -402,6 +402,35 @@ function integrateFloorGatedPace(
   };
 }
 
+function measureStancePace(
+  tracks: readonly [THREE.Vector3, THREE.Vector3][],
+  dt: number,
+): number {
+  const floorTol = 0.035;
+  const floor = [0, 1].map((foot) => Math.min(...tracks.map((pair) => pair[foot]!.y)));
+  const down: { x: number; z: number; foot: number }[] = [];
+  for (let i = 1; i < tracks.length; i++)
+    for (const foot of [0, 1]) {
+      const prev = tracks[i - 1]![foot]!;
+      const now = tracks[i]![foot]!;
+      if (Math.max(prev.y, now.y) - floor[foot]! <= floorTol)
+        down.push({ x: (prev.x - now.x) / dt, z: (prev.z - now.z) / dt, foot });
+    }
+  const median = (axis: "x" | "z") =>
+    down.map((v) => v[axis]).sort((a, b) => a - b)[down.length >> 1] ?? 0;
+  const mx = median("x");
+  const mz = median("z");
+  const typical = Math.hypot(mx, mz);
+  if (typical < 0.2) return 0;
+  const along = (v: { x: number; z: number }) => (v.x * mx + v.z * mz) / typical;
+  const moving = down.filter((v) => Math.hypot(v.x, v.z) > typical / 4);
+  const agree = moving.filter((v) => along(v) > 0.7 * Math.hypot(v.x, v.z));
+  if (agree.length < 0.6 * moving.length || [0, 1].some((f) => agree.every((v) => v.foot !== f)))
+    return 0;
+  const stance = down.filter((v) => along(v) > 0);
+  return stance.reduce((sum, v) => sum + along(v), 0) / stance.length;
+}
+
 export function measureFootPace(
   person: THREE.Object3D,
   clip: THREE.AnimationClip,
@@ -485,32 +514,7 @@ export function measureInPlaceLocomotionPace(
     return gated.pace >= 0.25 ? gated.pace : 0;
   }
 
-  let sumX = 0;
-  let sumZ = 0;
-  let pathLen = 0;
-  let switches = 0;
-  let prevDown = -1;
-  const deltas: [number, number][] = [];
-  for (let i = 1; i < tracks.length; i++) {
-    const prev = tracks[i - 1]!;
-    const now = tracks[i]!;
-    const down = now[0].y < now[1].y ? 0 : 1;
-    if (prevDown !== -1 && down !== prevDown) switches++;
-    prevDown = down;
-    const dx = prev[down].x - now[down].x;
-    const dz = prev[down].z - now[down].z;
-    sumX += dx;
-    sumZ += dz;
-    pathLen += Math.hypot(dx, dz);
-    deltas.push([dx, dz]);
-  }
-  const sumLen = Math.hypot(sumX, sumZ);
-  if (switches < 1 || pathLen <= 1e-6 || sumLen / pathLen < 0.6) return 0;
-  const dirX = sumX / sumLen;
-  const dirZ = sumZ / sumLen;
-  const slides = deltas.map(([dx, dz]) => (dx * dirX + dz * dirZ) / dt);
-  slides.sort((a, b) => a - b);
-  const pace = slides[Math.floor(slides.length / 2)] ?? 0;
+  const pace = measureStancePace(tracks, dt);
   return pace >= 0.25 ? pace : 0;
 }
 

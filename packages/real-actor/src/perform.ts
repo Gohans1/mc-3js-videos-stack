@@ -14,6 +14,8 @@ import {
 import { rigPosture } from "./clip-facts";
 import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
+import { findLegs } from "./foot-leg";
+import { createFootPlant, type DrawSpec } from "./foot-plant";
 import { evictGltfAsset, releaseGltfAssets } from "./noise";
 import {
   attachCloneOwnership,
@@ -42,6 +44,7 @@ export { releaseGltfAssets } from "./noise";
 const HIPS = "mixamorigHips";
 const SOLES = { L: "Left", R: "Right" } as const;
 const TRAVELS = 0.1;
+const PACE_OFF = 0.12;
 
 export type Performer = THREE.Object3D & {
   soleNow?: (side: "L" | "R", out: THREE.Vector3) => THREE.Vector3;
@@ -56,7 +59,10 @@ export interface ActSpec {
   rate?: number;
   speed?: number;
   quiet?: boolean;
+  feet?: Feet;
 }
+
+export type Feet = "plant" | "clip";
 
 export type Place = [number, number] | [number, number, number];
 
@@ -77,6 +83,7 @@ export interface PerformOptions {
   turn?: number;
   seed?: number;
   quiet?: boolean;
+  feet?: Feet;
 }
 
 export interface ActFacts {
@@ -620,6 +627,7 @@ export function perform(
   options: PerformOptions = {},
 ) {
   const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0, quiet = false } = options;
+  const plants = (name: string) => options.feet !== "clip" && acts[name]!.feet !== "clip";
   if (!Number.isFinite(fade) || fade < 0)
     throw new Error(`perform: fade must be a non-negative finite number, got ${fade}`);
   if (!cues.length) throw new Error("perform needs at least one cue");
@@ -704,22 +712,32 @@ export function perform(
     twists[name] = turns ? takeOutTurn(clip, toPerson, personOrigin) : NO_TWIST;
     carries[name] = spec.once ? takeOutCarry(clip, toPerson) : NO_CARRY;
     const horiz = Math.hypot(travel.x, travel.z);
-    const measuredSpeed = clip.duration > 0 ? horiz / clip.duration : 0;
-    const autoFootSpeed =
-      spec.speed === undefined &&
-      !spec.once &&
-      measuredSpeed < TRAVELS &&
-      clip.duration > 0 &&
-      movingActs.has(name)
-        ? measureInPlaceLocomotionPace(person, clip)
+    const measuredSpeed = clip.duration > 0 ? (horiz / clip.duration) * person.scale.x : 0;
+    const loco = !spec.once && clip.duration > 0 && movingActs.has(name);
+    const footSpeed =
+      loco && measuredSpeed < TRAVELS && (spec.speed === undefined || !(quiet || spec.quiet))
+        ? measureInPlaceLocomotionPace(person, clip) * person.scale.x
         : 0;
+    const clipPace = measuredSpeed >= TRAVELS ? measuredSpeed : footSpeed;
+    const rate = spec.rate ?? 1;
+    if (
+      loco &&
+      !quiet &&
+      !spec.quiet &&
+      spec.speed !== undefined &&
+      clipPace > 0 &&
+      Math.abs(spec.speed * rate - clipPace) > clipPace * PACE_OFF
+    )
+      actWarnings.push(
+        `act ${name}: speed ${spec.speed} but its clip's feet move at ${(clipPace / rate).toFixed(2)} m/s, so they slide: set speed: ${(clipPace / rate).toFixed(2)} or leave speed out`,
+      );
     facts[name] = {
       duration: clip.duration,
       speed:
         spec.speed !== undefined
-          ? spec.speed * (spec.rate ?? 1)
-          : autoFootSpeed > 0
-            ? autoFootSpeed
+          ? spec.speed * rate
+          : footSpeed > 0
+            ? footSpeed
             : measuredSpeed,
       heading: measuredSpeed >= TRAVELS ? Math.atan2(travel.x, travel.z) : 0,
       once: Boolean(spec.once),
@@ -790,6 +808,9 @@ export function perform(
     if (extraTracks.length > 0)
       extraClips.set(name, new THREE.AnimationClip(clip.name, clip.duration, extraTracks));
   }
+  const legBones = [...actSamplers.keys()].some(plants) ? findLegs(person) : null;
+  for (const bone of legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [])
+    if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const restPose = capturePose(animatedBones);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
@@ -1043,10 +1064,7 @@ export function perform(
       );
   }
 
-  const here = new THREE.Vector3();
-  let lastT = sorted[0]!.t;
-  const at = (t: number) => {
-    lastT = t;
+  const specAt = (t: number, here: THREE.Vector3): DrawSpec => {
     const i = Math.max(
       0,
       legs.findLastIndex((l) => l.cue.t <= t),
@@ -1054,24 +1072,92 @@ export function perform(
     const leg = legs[i]!;
     const before = legs[i - 1];
     const revealed = Boolean(before?.cue.hide);
-    person.visible = !leg.cue.hide;
     const u = progress(leg, t);
     const into = Math.max(0, t - leg.cue.t);
     const facing =
       before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
 
     const clampedT = Math.max(t, leg.cue.t);
-    const nowTime = clipTime(leg, clampedT, u);
-    person.rotation.y = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, nowTime));
-    if (!leg.cue.hide && facts[leg.cue.act]!.carried)
-      carriedTo(leg, nowTime, person.rotation.y, here);
+    const time = clipTime(leg, clampedT, u);
+    const yaw = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, time));
+    if (!leg.cue.hide && facts[leg.cue.act]!.carried) carriedTo(leg, time, yaw, here);
     else here.lerpVectors(leg.from, leg.to, u);
-    if (
+    const terrain = Boolean(
       groundAt &&
-      leg.cue.at.length === 2 &&
-      (leg.cue.hide || sorted[i + 1]?.hide || sorted[i + 1]?.at.length !== 3)
-    )
-      here.y = groundAt(here.x, here.z);
+        leg.cue.at.length === 2 &&
+        (leg.cue.hide || sorted[i + 1]?.hide || sorted[i + 1]?.at.length !== 3),
+    );
+    if (terrain) here.y = groundAt!(here.x, here.z);
+    const run = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+    return {
+      leg: i,
+      act: leg.cue.act,
+      time,
+      into,
+      fade: leg.fade,
+      mode: leg.blend,
+      facing,
+      yaw,
+      shown: !leg.cue.hide,
+      terrain,
+      changing:
+        (into < leg.fade && Boolean(boundaries[i])) || (into < turn && facing !== leg.yaw),
+      level: terrain || Math.abs(leg.to.y - leg.from.y) <= 0.5 * run + 0.05,
+    };
+  };
+
+  const cuts = legs.flatMap((leg, i) => {
+    const prev = legs[i - 1];
+    if (!prev) return [];
+    let jumps = false;
+    if (!prev.cue.hide && facts[prev.cue.act]!.carried) {
+      const stop = carriedTo(prev, prev.played, endYaw(prev), new THREE.Vector3());
+      jumps = Math.hypot(leg.from.x - stop.x, leg.from.z - stop.z) >= CARRIES;
+    }
+    return leg.fade <= 0 || leg.cue.hide || prev.cue.hide || jumps ? [leg.cue.t] : [];
+  });
+  const plant =
+    legBones &&
+    createFootPlant({
+      person,
+      legs: legBones,
+      indexOf: (node) => boneIndexMap.get(node) ?? -1,
+      restPose,
+      acts: new Map(
+        [...actSamplers].map(([name, samplers]) => [
+          name,
+          {
+            samplers,
+            duration: facts[name]!.duration,
+            once: facts[name]!.once,
+            feet: plants(name),
+          },
+        ]),
+      ),
+      carried: (act, time, out) => {
+        const yaw = twistAt(twists[act]!, time);
+        carryAt(carries[act]!, time, out).applyAxisAngle(UP, yaw);
+        return yaw;
+      },
+      spec: specAt,
+      boundary: (leg) => boundaries[leg]!,
+      cuts,
+      start: sorted[0]!.t,
+      groundAt,
+    });
+
+  const here = new THREE.Vector3();
+  let lastT = sorted[0]!.t;
+  const at = (t: number) => {
+    lastT = t;
+    const spec = specAt(t, here);
+    const i = spec.leg;
+    const leg = legs[i]!;
+    const into = spec.into;
+    const clampedT = Math.max(t, leg.cue.t);
+    const nowTime = spec.time;
+    person.visible = spec.shown;
+    person.rotation.y = spec.yaw;
     person.position.copy(here);
 
     if (animatedBones.length > 0) {
@@ -1103,6 +1189,7 @@ export function perform(
       extraMixer.update(0);
     }
     person.updateMatrixWorld(true);
+    if (spec.shown) plant?.apply(t);
   };
 
   const toes = Object.fromEntries(
