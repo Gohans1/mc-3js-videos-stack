@@ -310,14 +310,13 @@ const unseen = (...objects: THREE.Object3D[]) => {
   return Object.fromEntries([...unjudged].map(([why, meshes]) => [why, [...meshes.values()].sort()]));
 };
 
+const patched = (name: string, patch: THREE.Material["onBeforeCompile"]) => {
+  const material = solid();
+  material.onBeforeCompile = patch;
+  return wall(-1, material, name);
+};
+
 test("what the check cannot judge is named", () => {
-  const moved = (name: string, code: string) => {
-    const material = solid();
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${code}`);
-    };
-    return wall(-1, material, name);
-  };
   const batched = new THREE.BatchedMesh(1, 24, 36, solid());
   batched.name = "crates";
   batched.addInstance(batched.addGeometry(new THREE.BoxGeometry()));
@@ -329,8 +328,15 @@ test("what the check cannot judge is named", () => {
   tent.position.z = -5;
   assert.deepEqual(
     unseen(
-      moved("flag", "transformed.x += 0.1;"),
-      moved("painted", "vRest = position;"),
+      patched("flag", (shader) => {
+        shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x += 0.1;");
+      }),
+      patched("painted", (shader) => {
+        shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position;");
+      }),
+      patched("tinted", (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.r = 1.0;");
+      }),
       batched,
       placed,
       hall,
@@ -339,6 +345,45 @@ test("what the check cannot judge is named", () => {
     ),
     { BatchedMesh: ["crates"], "moved in a shader": ["flag", "swarm"], "inside two-sided": ["hall"] },
   );
+});
+
+test("a vertex patch written somewhere the source does not show is not taken for a still one", () => {
+  const sway = "#include <begin_vertex>\ntransformed.x += 0.1;";
+  const whole = (shader: { vertexShader: string }) => void (shader.vertexShader = sway);
+  const listed = unseen(
+    patched("constant", (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", sway);
+    }),
+    patched("joined", (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\n" + sway);
+    }),
+    patched("handed on", (shader) => whole(shader)),
+  );
+  assert.deepEqual(listed, { "moved in a shader": ["constant", "handed on", "joined"] });
+});
+
+test("asking whether a shader moves vertices leaves the film's material as it was", () => {
+  let held: unknown;
+  const flag = patched("flag", (shader) => {
+    held = flag.material.userData.shader = shader;
+  });
+  faults([flag]);
+  assert.equal(held, undefined);
+  assert.deepEqual(flag.material.userData, {});
+});
+
+test("only what the draw range draws is judged, as the range grows", () => {
+  const far = new THREE.PlaneGeometry(1, 1).translate(0, 0, -5);
+  const close = new THREE.PlaneGeometry(1, 1).translate(0, 0, -0.08);
+  const built = new THREE.Mesh(mergeGeometries([far, close])!, solid());
+  built.name = "built";
+  const options: LensOptions = { bvhs: new WeakMap(), versions: new WeakMap() };
+  built.geometry.setDrawRange(0, 6);
+  assert.deepEqual(faults([built], undefined, options), []);
+  built.geometry.setDrawRange(0, 12);
+  assert.deepEqual(faults([built], undefined, options), ["near built"]);
+  built.geometry.setDrawRange(0, 6);
+  assert.deepEqual(faults([built], undefined, options), []);
 });
 
 test("vertices moved on the CPU since the last frame are judged where they are now", () => {

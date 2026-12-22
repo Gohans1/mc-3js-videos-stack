@@ -22,9 +22,15 @@ interface InstanceBoxes {
 
 export type Unjudged = "BatchedMesh" | "moved in a shader" | "inside two-sided";
 
+interface Tree {
+  bvh: MeshBVH;
+  size: number;
+  stale?: boolean;
+}
+
 export interface LensOptions {
-  bvhs?: WeakMap<THREE.BufferGeometry, MeshBVH>;
-  versions?: WeakMap<THREE.BufferGeometry, number>;
+  bvhs?: WeakMap<THREE.BufferGeometry, Tree>;
+  versions?: WeakMap<THREE.BufferGeometry, unknown[]>;
   rows?: WeakMap<THREE.InstancedMesh, InstanceBoxes>;
   labels?: Map<THREE.Object3D, string>;
   worlds?: Map<THREE.Object3D, THREE.Matrix4>;
@@ -56,22 +62,16 @@ type Scattered = THREE.InstancedMesh & {
 };
 
 const WRITES_POSITION = /\b(?:transformed|mvPosition|gl_Position)\b(?:\s*\.\w+)?\s*[-+*/]?=(?!=)/;
-const STOCK_SHADERS: Record<string, keyof typeof THREE.ShaderLib> = {
-  MeshBasicMaterial: "basic",
-  MeshLambertMaterial: "lambert",
-  MeshPhongMaterial: "phong",
-};
+const PATCH_NOT_IN_SOURCE =
+  /\$\{|["'`]\s*\+\s*[A-Za-z_$]|\.replace(?:All)?\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`)\s*,\s*(?![\s"'`])|vertexShader\s*=\s*(?![\w$.]*\.replace)[A-Za-z_$][\w$.]*\s*\(/;
 
 const movesVertices = (material: Drawn) => {
   if (material.isShaderMaterial || material.displacementMap) return true;
   if (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile) return false;
-  const shader = { ...THREE.ShaderLib[STOCK_SHADERS[material.type] ?? "physical"], uniforms: {}, defines: {} };
-  try {
-    material.onBeforeCompile(shader as never, undefined as never);
-  } catch {
-    return true;
-  }
-  return WRITES_POSITION.test(shader.vertexShader);
+  const source = String(material.onBeforeCompile);
+  if (WRITES_POSITION.test(source)) return true;
+  if (/vertexShader/.test(source)) return PATCH_NOT_IN_SOURCE.test(source);
+  return !/fragmentShader|uniforms/.test(source);
 };
 
 const isWall = (m: Drawn | undefined) =>
@@ -263,6 +263,7 @@ export function lensFaults(
     if (world.determinant() === 0) return;
     const { index, attributes } = mesh.geometry;
     const points = Array.from({ length: attributes.position!.count }, (_, i) => vertexAt(i, new THREE.Vector3()));
+    const { start: drawFrom, count: drawCount } = mesh.geometry.drawRange;
     toCamera.multiplyMatrices(camera.matrixWorldInverse, world);
     const flip = Math.sign(world.determinant());
     const inverse = world.clone().invert();
@@ -274,7 +275,7 @@ export function lensFaults(
     const facing = new THREE.Vector3();
     let touched = false;
     let crossed = false;
-    for (let i = 0, n = index?.count ?? points.length; i < n; i += 3) {
+    for (let i = drawFrom, n = Math.min(index?.count ?? points.length, drawFrom + drawCount); i < n; i += 3) {
       tri.set(
         points[index ? index.getX(i) : i]!,
         points[index ? index.getX(i + 1) : i + 1]!,
@@ -361,8 +362,16 @@ export function lensFaults(
     if (world.determinant() === 0) return;
     if (!whole.copy(geometry.boundingBox!).applyMatrix4(world).intersectsBox(reachOf(start))) return;
     const touchesNear = whole.intersectsBox(worldNear);
-    let bvh = bvhs.get(geometry);
-    if (!bvh) bvhs.set(geometry, (bvh = new MeshBVH(geometry, { indirect: true })));
+    const size = geometry.index?.count ?? geometry.attributes.position!.count;
+    let tree = bvhs.get(geometry);
+    if (tree?.size !== size) {
+      tree = { size, bvh: new MeshBVH(geometry, { indirect: true, range: { start: 0, count: size } }) };
+      bvhs.set(geometry, tree);
+    } else if (tree.stale) tree.bvh.refit();
+    tree.stale = false;
+    const { bvh } = tree;
+    const { start: drawFrom, count: drawCount } = geometry.drawRange;
+    const inRange = (face: number) => face * 3 >= drawFrom && face * 3 < drawFrom + drawCount;
     if (touchesNear) {
       toCamera.multiplyMatrices(camera.matrixWorldInverse, world);
       const flip = Math.sign(world.determinant());
@@ -370,14 +379,15 @@ export function lensFaults(
       if (
         bvh.shapecast({
           intersectsBounds: (box) => bounds.copy(box).applyMatrix4(toCamera).intersectsBox(near),
-          intersectsTriangle: (tri) => touches(tri, side, flip, cuts),
+          intersectsTriangle: (tri, face) => inRange(face) && touches(tri, side, flip, cuts),
         })
       )
         add("near", mesh);
     }
     const inverse = world.clone().invert();
     const local = eye.clone().applyMatrix4(inverse);
-    const drawnAt = (hit: THREE.Intersection) => solid(hit.point.clone().applyMatrix4(world), cuts);
+    const drawnAt = (hit: THREE.Intersection) =>
+      inRange(hit.faceIndex!) && solid(hit.point.clone().applyMatrix4(world), cuts);
     const seesItsBack = (way: THREE.Vector3) => {
       const hits = bvh.raycast(new THREE.Ray(local, way), THREE.DoubleSide).filter(drawnAt);
       const first = hits.sort((a, b) => a.distance - b.distance)[0];
@@ -468,10 +478,12 @@ export function lensFaults(
     const geometry = mesh.geometry;
     const position = geometry.attributes.position as
       (THREE.BufferAttribute & { data?: THREE.InterleavedBuffer }) | undefined;
-    const version = position && (position.data ?? position).version;
-    if (version !== undefined && versions.get(geometry) !== version) {
-      versions.set(geometry, version);
-      bvhs.delete(geometry);
+    const data = position && (position.data ?? position);
+    const shape = [data, data?.version, geometry.index, geometry.index?.version];
+    if (data && !versions.get(geometry)?.every((part, i) => part === shape[i])) {
+      versions.set(geometry, shape);
+      const tree = bvhs.get(geometry);
+      if (tree) tree.stale = true;
       geometry.boundingBox = null;
       geometry.computeBoundingBox();
     }
