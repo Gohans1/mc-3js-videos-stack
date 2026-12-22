@@ -130,6 +130,9 @@ function estimate(sheet: Sheet): Word[] {
   const out: Word[] = [];
   let t = pace.lead!;
   sheet.lines.forEach((line, li) => {
+    for (const key of ["at", "until"] as const)
+      if (line[key] !== undefined && !Number.isFinite(line[key]))
+        throw new BeatsError(`line ${line.id}: "${key}" must be a number of seconds, got ${JSON.stringify(line[key])}`);
     if (line.at !== undefined) {
       const spoken = out.at(-1)?.[2] ?? 0;
       if (line.at < spoken)
