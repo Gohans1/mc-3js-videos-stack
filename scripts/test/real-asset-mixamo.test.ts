@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Tab } from "../real-asset/browser";
+import { loginNeeded, type Tab } from "../real-asset/browser";
 import { heldMixamo, mixamoFile, onMixamo, searchMixamo } from "../real-asset/mixamo";
 
 const CLI = join(import.meta.dir, "../real-asset.ts");
@@ -62,7 +62,13 @@ const fakePage = (...reads: PageRead[]): Tab => {
     evaluate: async <T>(fn: string, ...args: unknown[]) => {
       const at = reads[Math.min(read++, reads.length - 1)]!;
       const script = new Function("location", "localStorage", "fetch", `return (${fn})`);
-      return script({ origin: at.origin }, { access_token: at.token }, fakeMixamo)(...args) as T;
+      const storage = {
+        get access_token() {
+          if (at.origin === "null") throw new Error("SecurityError: localStorage is not available");
+          return at.token;
+        },
+      };
+      return script({ origin: at.origin }, storage, fakeMixamo)(...args) as T;
     },
     close: async () => {},
   };
@@ -86,9 +92,34 @@ describe("a Mixamo sign-in is not judged from one early read of the page", () =>
   });
 
   test("asks for a login, naming where the page was, when the fresh tab has none either", async () => {
-    await expect(search(fakePage(ADOBE), fakePage(ADOBE))).rejects.toThrow(
-      /not logged into mixamo\.com.*auth\.services\.adobe\.com/,
+    const out = { origin: HOME.origin };
+    await expect(search(fakePage(out), fakePage(out))).rejects.toThrow(/not logged into mixamo\.com/);
+  });
+
+  test.each([
+    ["an error page", { origin: "null" }],
+    ["another site", ADOBE],
+  ])("says mixamo.com did not load when both tabs are on %s", async (_, at) => {
+    await expect(search(fakePage(at), fakePage(at))).rejects.toThrow(
+      `mixamo.com did not load (the tab was on ${at.origin})`,
     );
+  });
+
+  test.each([
+    ["the export fails", new Error("Mixamo failed the export")],
+    ["Mixamo refuses the token mid-job", loginNeeded("mixamo.com")],
+  ])("runs the job once when %s, so nothing is exported twice", async (_, fault) => {
+    let runs = 0;
+    const job = onMixamo(
+      async () => fakePage(HOME),
+      async () => {
+        runs++;
+        throw fault;
+      },
+      50,
+    );
+    await expect(job).rejects.toBe(fault);
+    expect(runs).toBe(1);
   });
 });
 

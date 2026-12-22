@@ -94,7 +94,7 @@ const signedIn = async (tab: Tab, waitMs: number) => {
   do {
     const page = await tab
       .evaluate<{ origin: string; token: boolean }>(
-        "() => ({ origin: location.origin, token: Boolean(localStorage.access_token) })",
+        `() => ({ origin: location.origin, token: location.origin === "${MIXAMO}" && Boolean(localStorage.access_token) })`,
       )
       .catch((e) => {
         if (e instanceof BrowserBlocked) throw e;
@@ -104,7 +104,11 @@ const signedIn = async (tab: Tab, waitMs: number) => {
     origin = page?.origin ?? origin;
     await new Promise((r) => setTimeout(r, waitMs / 20));
   } while (Date.now() < deadline);
-  throw loginNeeded(`mixamo.com (the tab was on ${origin})`);
+  if (origin === MIXAMO) throw loginNeeded("mixamo.com");
+  throw new BrowserBlocked(
+    `mixamo.com did not load (the tab was on ${origin}): check the connection and the window it opened, log in there if it asks, then rerun`,
+    true,
+  );
 };
 
 export async function onMixamo<T>(
@@ -112,17 +116,16 @@ export async function onMixamo<T>(
   run: (tab: Tab) => Promise<T>,
   waitMs = 8_000,
 ): Promise<T> {
-  const attempt = async (fresh: boolean) => {
+  const ready = async (fresh: boolean) => {
     const tab = await open(fresh);
     await signedIn(tab, waitMs);
-    return run(tab);
+    return tab;
   };
-  try {
-    return await attempt(false);
-  } catch (e) {
+  const tab = await ready(false).catch((e) => {
     if (!(e instanceof BrowserBlocked && e.keepOpen)) throw e;
-    return attempt(true);
-  }
+    return ready(true);
+  });
+  return run(tab);
 }
 
 export async function searchMixamo(tab: Tab, query: string, n: number) {
