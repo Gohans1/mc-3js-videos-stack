@@ -67,6 +67,7 @@ const withBrowserGlobals = (t) => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LIVE_SCRIPT = join(HERE, "../src/live.mjs");
+const NO_TAILSCALE = { LIVE_TAILSCALE_BIN: join(HERE, "helpers/tailscale-down.mjs") };
 
 const freePort = () =>
   new Promise((resolvePort, reject) => {
@@ -285,6 +286,7 @@ test(
           decoyProc.kill();
         } catch {}
       }
+      runLive(dir, "--stop");
       if (recordedPid) {
         try {
           process.kill(recordedPid, "SIGTERM");
@@ -297,7 +299,7 @@ test(
     const runLive = (projectDir, ...args) =>
       spawnSync(process.execPath, [LIVE_SCRIPT, String(port), ...args], {
         cwd: STUDIO,
-        env: { ...process.env, LIVE_PROJECT: projectDir },
+        env: { ...process.env, ...NO_TAILSCALE, LIVE_PROJECT: projectDir },
         encoding: "utf8",
         timeout: 45000,
       });
@@ -400,7 +402,7 @@ test("live.mjs --detach prints log tail and exits 1 when child exits early", asy
 
   const res = spawnSync(process.execPath, [LIVE_SCRIPT, String(busyPort), "--detach"], {
     cwd: STUDIO,
-    env: { ...process.env, LIVE_PROJECT: dir },
+    env: { ...process.env, ...NO_TAILSCALE, LIVE_PROJECT: dir },
     encoding: "utf8",
     timeout: 30000,
   });
@@ -481,14 +483,9 @@ test("live.mjs --detach returns promptly when the film has an initial Vite build
   const dir = makeTempDemoFilm("live-build-err-");
   writeFileSync(join(dir, "src/scene.ts"), "export const broken = ;\n");
   const port = await freePort();
-  let pid = null;
 
   t.after(() => {
-    if (pid) {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {}
-    }
+    runLive("--stop");
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
     } catch {}
@@ -497,7 +494,7 @@ test("live.mjs --detach returns promptly when the film has an initial Vite build
   const runLive = (...args) =>
     spawnSync(process.execPath, [LIVE_SCRIPT, String(port), ...args], {
       cwd: STUDIO,
-      env: { ...process.env, LIVE_PROJECT: dir },
+      env: { ...process.env, ...NO_TAILSCALE, LIVE_PROJECT: dir },
       encoding: "utf8",
       timeout: 30000,
     });
@@ -516,15 +513,11 @@ test("live.mjs --detach returns promptly when the film has an initial Vite build
   assert.match(detach.stdout, /pid:\s*\d+/);
   assert.match(detach.stdout, /studio\.log/);
 
-  const info = JSON.parse(readFileSync(join(dir, "renders/live/studio.json"), "utf8"));
-  pid = info.pid;
-
   const status = runLive("--status");
   assert.equal(status.status, 0, status.stderr);
 
   const stop = runLive("--stop");
   assert.equal(stop.status, 0, stop.stderr);
-  pid = null;
 });
 
 test("lookAtClick skips colorWrite:false, zero-opacity transparent, non-depthWrite transparent, noPick ancestors, and all-invisible multi-material meshes", async (t) => {

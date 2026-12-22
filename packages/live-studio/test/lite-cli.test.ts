@@ -136,6 +136,7 @@ describe("lite CLI argument handling and detached lifecycle", () => {
       LIVE_PROJECT: film,
       LIVE_LITE_ROOT: fixtureEntry,
       LIVE_LITE_OUT: fixtureOut,
+      LIVE_TAILSCALE_BIN: join(import.meta.dir, "helpers/tailscale-down.mjs"),
     };
 
     try {
