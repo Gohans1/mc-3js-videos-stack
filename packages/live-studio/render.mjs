@@ -1350,30 +1350,26 @@ const preservePrev = (fileName) => {
   copyFileSync(src, join(prevDir, fileName));
 };
 const clearPreviousStills = () => {
-  if (
-    !(
-      at.length &&
-      what !== "poster" &&
-      (!views || opt.withFilm) &&
-      !opt.entry &&
-      existsSync(RENDERS)
-    )
-  )
-    return;
+  const poster = what === "poster";
+  const replacesAll = !poster && at.length && (!views || opt.withFilm);
+  if (opt.entry || !(poster || replacesAll) || !existsSync(RENDERS)) return;
+  const asked = new Set(cfg.stills.map((s) => s.name.replace(/\.\w+$/, "")));
   for (const f of readdirSync(RENDERS)) {
-    if (/^still_.*\.jpg$/.test(f)) {
+    const [, vs, base] = /^(vs_)?(.+)\.(?:jpg|png)$/.exec(f) ?? [];
+    if (!base || !(poster ? asked.has(base) : base.startsWith("still_") && f.endsWith(".jpg")))
+      continue;
+    if (!vs) {
       preservePrev(f);
       preservedThisRun.add(f);
-      rmSync(join(RENDERS, f), { force: true });
-    } else if (/^vs_still_.*\.jpg$/.test(f)) {
-      rmSync(join(RENDERS, f), { force: true });
     }
+    rmSync(join(RENDERS, f), { force: true });
   }
   const moved = [...preservedThisRun];
-  if (moved.length)
-    log(
-      `moved the last run's ${moved.length === 1 ? "still" : `${moved.length} stills`} to renders/.prev/ (${moved.slice(0, 8).join(", ")}${moved.length > 8 ? `, ${moved.length - 8} more` : ""}): renders/ keeps only this run's`,
-    );
+  if (!moved.length) return;
+  const noun = poster ? "poster" : "still";
+  log(
+    `moved the last run's ${moved.length === 1 ? noun : `${moved.length} ${noun}s`} to renders/.prev/ (${moved.slice(0, 8).join(", ")}${moved.length > 8 ? `, ${moved.length - 8} more` : ""}): ${poster ? "a failed run leaves no old one under the same name" : "renders/ keeps only this run's"}`,
+  );
 };
 const choicesFile = ["choices.json", "sound_choices.json"]
   .map((f) => join(PROJECT, f))
