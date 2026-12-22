@@ -20,7 +20,9 @@ import {
 } from "../../src/fortnite-dances";
 import { perform } from "../../src/perform";
 
-export const CAST_DIR = resolve(import.meta.dir, "../../../../templates/real-film/assets/public/cast");
+const STARTER_CAST = resolve(import.meta.dir, "../../../../templates/real-film/assets/public/cast");
+const FIXTURE_CAST = resolve(import.meta.dir, "../fixtures/cast");
+export const castPath = (file: string) => resolve(file === "Male_Adult_08.glb" ? STARTER_CAST : FIXTURE_CAST, file);
 
 export const CAST_FIXTURES = [
   { label: "Rocketbox Male_Adult_08", file: "Male_Adult_08.glb" },
@@ -35,7 +37,7 @@ const FINGER_TEST_RE =
 const glbBytesCache = new Map<string, Buffer>();
 
 export async function loadCastFixture(file: string): Promise<THREE.Object3D> {
-  const path = resolve(CAST_DIR, file);
+  const path = castPath(file);
   expect(existsSync(path), `missing fixture ${path}`).toBe(true);
   let buf = glbBytesCache.get(path);
   if (!buf) {

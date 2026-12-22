@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -14,8 +13,8 @@ import {
   fortniteDefaultDanceFace,
 } from "../src/fortnite-dance";
 import { perform } from "../src/perform";
+import { castPath } from "./fortnite-dances/_harness";
 
-const CAST_DIR = resolve(import.meta.dir, "../../../templates/real-film/assets/public/cast");
 const CAST_FIXTURES = [
   { label: "Rocketbox Male_Adult_08", file: "Male_Adult_08.glb" },
   { label: "Rocketbox Female_Adult_08", file: "Female_Adult_08.glb" },
@@ -94,7 +93,7 @@ describe("real-actor/fortnite-dance", () => {
   });
 
   test("forwards options in fortniteDefaultDanceAct and respects ground/antiClip/clavicleScale flags", async () => {
-    const actorPath = resolve(CAST_DIR, "Male_Adult_08.glb");
+    const actorPath = castPath("Male_Adult_08.glb");
     expect(existsSync(actorPath)).toBe(true);
     const person = await loadGlb(actorPath);
 
@@ -151,7 +150,7 @@ describe("real-actor/fortnite-dance", () => {
 
   test("retargets cleanly across all 206 frames on Rocketbox and MakeHuman male/female rigs with zero clipping", async () => {
     for (const fixture of CAST_FIXTURES) {
-      const path = resolve(CAST_DIR, fixture.file);
+      const path = castPath(fixture.file);
       expect(existsSync(path), `missing fixture ${path}`).toBe(true);
       const person = await loadGlb(path);
       const clip = fortniteDefaultDanceClip(person);
@@ -299,7 +298,7 @@ describe("real-actor/fortnite-dance", () => {
   });
 
   test("clip is invariant to root transform (position/rotation/scale) and already-posed actors, and restores pose", async () => {
-    const actorPath = resolve(CAST_DIR, "Male_Adult_08.glb");
+    const actorPath = castPath("Male_Adult_08.glb");
     const baseActor = await loadGlb(actorPath);
     const baseClip = fortniteDefaultDanceClip(baseActor);
 

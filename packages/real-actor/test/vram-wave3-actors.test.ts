@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -486,15 +486,12 @@ describe("Wave-3 actor fixes: eyes WeakMap, VBO UAF, ImageBitmap leaks, releaseP
     expect(sculptRig.hairMesh.geometry.getAttribute("position")).toBe(hairOrigPos);
     expect(sculptRig.hairMesh.geometry.morphAttributes.position![0]).toBe(hairOrigMorph);
 
-    const glbPath = resolve(import.meta.dir, "../../../templates/real-film/assets/public/cast/man_young.glb");
-    if (existsSync(glbPath)) {
-      const buf = readFileSync(glbPath);
-      const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(ab, "");
-      dressPerson(gltf.scene);
-      const cloned = cloneSkeleton(gltf.scene);
-      expect(JSON.stringify(cloned.userData)).not.toContain("data:image");
-      expect(getRealisticEyesHandle(cloned)).toBeDefined();
-    }
+    const buf = readFileSync(resolve(import.meta.dir, "fixtures/cast/man_young.glb"));
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(ab, "");
+    dressPerson(gltf.scene);
+    const cloned = cloneSkeleton(gltf.scene);
+    expect(JSON.stringify(cloned.userData)).not.toContain("data:image");
+    expect(getRealisticEyesHandle(cloned)).toBeDefined();
   });
 });

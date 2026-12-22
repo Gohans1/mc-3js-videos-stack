@@ -66,7 +66,7 @@ Two kinds, both on the Mixamo skeleton and meshopt-compressed, every face carryi
   rocketbox:<Name> one of Microsoft Rocketbox's 115 ready people (MIT): 38 adults, 2 party outfits, 4 children and 71 in work clothes
                   (police, medical, fire, military, pilot, chef, construction, business...), 2 to 5 MB. The raw files
                   download once to <externalRoot>/real/rocketbox and the MIT notice is copied next to the GLB.
-Run inside a film, or pass --film. Each person takes 10 to 30 s; a film from templates/real-film already has 10 recipe people and 6 Rocketbox people.
+Run inside a film, or pass --film. Each person takes 10 to 30 s; a film from templates/real-film starts with rocketbox:Male_Adult_08 only.
 
   bun run real-cast --list
   bun run real-cast --list construction --look
