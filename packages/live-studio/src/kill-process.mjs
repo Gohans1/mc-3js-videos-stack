@@ -218,7 +218,7 @@ export function matchBunScriptCmdline(cmdline, scriptName, { expectedPort, defau
   return true;
 }
 
-export function readProcessCmdline(pid) {
+export function readProcessCmdline(pid, { timeoutMs = 12_000 } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return { ok: true, cmdline: null };
   if (process.platform === "win32") {
     const r = spawnSync(
@@ -229,7 +229,7 @@ export function readProcessCmdline(pid) {
         "-Command",
         `(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue).CommandLine`,
       ],
-      { encoding: "utf8", timeout: 12_000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+      { encoding: "utf8", timeout: timeoutMs, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
     );
     if (r.error || r.status !== 0) return { ok: false, cmdline: null };
     const line = (r.stdout ?? "").trim();

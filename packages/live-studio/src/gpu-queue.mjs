@@ -71,7 +71,10 @@ export function cancelGpuJob(lockPath, pid, { force = false } = {}) {
       code: 2,
       message: `ERROR not cancelled, ${name} is not known to be this session's render: leave it running. --force stops it anyway, only when the creator asks for that`,
     };
-  if (!/render\.mjs/.test(readProcessCmdline(pid).cmdline ?? ""))
+  const found = readProcessCmdline(pid, { timeoutMs: 60_000 });
+  if (!found.ok)
+    return { code: 1, message: `ERROR not cancelled, the machine did not answer what pid ${pid} is: run the same command again` };
+  if (!/render\.mjs/.test(found.cmdline ?? ""))
     return { code: 1, message: `ERROR not cancelled, ${name} is not a render process` };
   killProcessTree(pid, () => process.kill(pid, "SIGKILL"));
   return { code: 0, message: `cancelled ${name}; finished chunks and stills are kept` };
