@@ -66,6 +66,25 @@ describe("followSunShadow", () => {
     rig.dispose();
   });
 
+  test("keeps one window size through a shot, the widest the lens needs in it", () => {
+    const rig = createLightingRig(new THREE.Scene(), { shadowMapSize: MAP });
+    const path = [8, 20, 40].map((z) => ({
+      p: new THREE.Vector3(0, 1.6, z),
+      l: new THREE.Vector3(0, 1.2, 0),
+      fov: 45,
+    }));
+    const size = (z: number, lens?: typeof path) => {
+      applySetLight(rig, { key: SUN });
+      const { camera, look } = shot([0, 1.6, z], [0, 1.2, 0]);
+      followSunShadow(rig, camera, look, lens);
+      return rig.key.shadow.camera.right;
+    };
+    const widest = size(40);
+    for (const z of [8, 12.29, 12.32, 29.27, 40]) expect(size(z, path)).toBe(widest);
+    expect(size(12.29)).toBeLessThan(size(12.32));
+    rig.dispose();
+  });
+
   test("leaves a window the film chose, and follows again once a light key drops it", () => {
     const { camera, look } = shot([0, 3, 60], [0, 0, 40]);
     const followed = (rig: LightingRig) => {

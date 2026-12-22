@@ -431,6 +431,14 @@ export async function buildScene(
       animate(cam, camera, SHOTS_OUT, DURATION, anims);
       return { p: cam.p, l: cam.l, fov: cam.fov, base: cam.base };
     });
+  const lensThrough = (shot: number) => {
+    const from = SHOTS_OUT[shot]?.t ?? 0;
+    const to = (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3;
+    const spread = Array.from({ length: 25 }, (_, i) => from + ((to - from) * i) / 24);
+    const keyed = (EDIT.cam ?? []).map((key: { t: number }) => key.t);
+    const within = keyed.filter((t: number) => t > from && t < to);
+    return sampleCameraPath([...spread, ...within].map((t) => ({ world: t, camera: t })));
+  };
   const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);
@@ -490,7 +498,7 @@ export async function buildScene(
     lookdev.updateLighting(EDIT.lights, lightTime, EDIT.light, clocks?.sample);
     world.light?.(lookdev, scene, camera, lightTime, shot);
     if (world.lighting?.shadowExtent === undefined) {
-      followSunShadow(lookdev.lightingRig, camera, lookAt);
+      followSunShadow(lookdev.lightingRig, camera, lookAt, lensThrough(shot));
     }
     const adjAt = clocks?.adjustments ?? clocks?.layers ?? t;
     const adjVisible = clocks?.adjustmentsVisible ?? clocks?.layersVisible ?? true;

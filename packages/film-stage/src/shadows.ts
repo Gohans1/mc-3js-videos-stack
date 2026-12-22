@@ -143,6 +143,7 @@ const SIZE_STEPS_PER_DOUBLING = 4;
 const CASTER_ROOM = 150;
 
 const _eye = new THREE.Vector3();
+const _lens = new THREE.PerspectiveCamera();
 const _sun = new THREE.Vector3();
 const _centre = new THREE.Vector3();
 const _corners = Array.from({ length: 8 }, () => new THREE.Vector3());
@@ -167,22 +168,46 @@ function viewSliceSphere(camera: THREE.PerspectiveCamera, reach: number): number
   return Math.max(..._corners.map((c) => c.distanceTo(_centre)));
 }
 
+export interface LensPose {
+  p: ShadowVec3Like;
+  l: ShadowVec3Like;
+  fov: number;
+}
+
+const reachFor = (look: number, far: number) =>
+  Math.min(far, THREE.MathUtils.clamp(look * REACH_PER_LOOK, MIN_REACH, MAX_REACH));
+
+function widestSlice(camera: THREE.PerspectiveCamera, shot: readonly LensPose[]): number {
+  let radius = 0;
+  _lens.aspect = camera.aspect;
+  _lens.near = camera.near;
+  _lens.far = camera.far;
+  for (const pose of shot) {
+    _lens.fov = pose.fov;
+    _lens.updateProjectionMatrix();
+    const look = readVec3(_eye, pose.p).distanceTo(readVec3(_centre, pose.l));
+    const reach = reachFor(look, camera.far);
+    if (reach > camera.near) radius = Math.max(radius, viewSliceSphere(_lens, reach));
+  }
+  return radius;
+}
+
 export function followSunShadow(
   rig: LightingRig,
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
   lookAt: ShadowVec3Like,
+  shot: readonly LensPose[] = [],
 ): void {
   const key = rig.key;
   _sun.subVectors(key.position, key.target.position);
   if (!(key.shadow.intensity > 0) || _sun.lengthSq() < 1e-12) return;
   camera.updateMatrixWorld();
+  const perspective = camera as THREE.PerspectiveCamera;
+  const widest = perspective.isPerspectiveCamera ? widestSlice(perspective, shot) : 0;
   const look = camera.getWorldPosition(_eye).distanceTo(readVec3(_centre, lookAt));
-  const reach = Math.min(
-    camera.far,
-    THREE.MathUtils.clamp(look * REACH_PER_LOOK, MIN_REACH, MAX_REACH),
-  );
+  const reach = reachFor(look, camera.far);
   if (!(reach > camera.near)) return;
-  const radius = viewSliceSphere(camera as THREE.PerspectiveCamera, reach);
+  const radius = Math.max(widest, viewSliceSphere(perspective, reach));
   const extent =
     2 ** (Math.ceil(Math.log2(radius) * SIZE_STEPS_PER_DOUBLING) / SIZE_STEPS_PER_DOUBLING);
   if (!resizeShadowWindow(rig, extent, 2 * extent + CASTER_ROOM)) return;
