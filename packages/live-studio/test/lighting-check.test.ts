@@ -146,10 +146,14 @@ describe("lightingWarnings", () => {
         const door = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.35 });
         const doors = new THREE.InstancedMesh(new THREE.BoxGeometry(), door, 2);
         doors.setColorAt(0, new THREE.Color("#203b2c"));
+        const pots = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: "#ffffff" }), 2);
+        pots.setColorAt(0, new THREE.Color("#7a3b2c"));
+        const wall = new THREE.MeshStandardMaterial({ color: "#ffffff" });
       `,
     });
     try {
-      expect(lightingWarnings(dir).join("\n")).not.toContain("pure-white");
+      const white = lightingWarnings(dir).filter((w) => w.includes("pure-white"));
+      expect(white.map((w) => /set\.ts:(\d+)/.exec(w)?.[1])).toEqual(["8"]);
     } finally {
       cleanup();
     }
