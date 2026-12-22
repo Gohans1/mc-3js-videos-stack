@@ -380,3 +380,21 @@ test("words the take adds after the picture's end are counted, and the end it na
   expect(beats(["fit", "new.json"], film)).not.toContain("WARN");
   expect(compileTiming(timing(), end).duration).toBeGreaterThanOrEqual(19.3);
 });
+
+test("a phrase no speed can bring to its word is named with how far off it is, and the hold it suggests lands it", () => {
+  for (const [file, first] of [
+    ["src/built.words.json", ["So,", 0.04, 0.3]],
+    ["new.json", ["So,", 0.54, 0.8]],
+  ] as const) {
+    const rows = JSON.parse(readFileSync(join(film, file), "utf8"));
+    writeJson(file, [...words([first as unknown as [string, number, number]]), ...rows.slice(1)]);
+  }
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).toMatch(/WARN .*"So,".*0\.50 s early/);
+  const hold = JSON.parse(/\{"at": [^}]*\}/.exec(said)![0]);
+  writeJson("src/timeline/timing.json", { ...timing(), freezes: [hold] });
+  expect(beats(["fit", "new.json"], film)).not.toContain("WARN");
+  expect(compileTiming(timing(), 20).outputAt(0.04)).toBeCloseTo(0.54, 1);
+});

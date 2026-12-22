@@ -44,7 +44,8 @@ names a cue follows it, so the picture is locked to the words before a voice exi
                                    Picture cuts stay. Use it instead of beats voice on a film with no src/beats.json
                                    It ends with a WARN naming the take's words the film will not play (cut from the
                                    narration clips, muted, or after the picture's end, with the "end" that keeps them);
-                                   a cut word is not an anchor
+                                   a cut word is not an anchor. Where no speed can bring a phrase to its word, a WARN names
+                                   it, how early or late the picture is, and the hold or clip move that fixes it
   bun run beats retime [--from-dt] re-apply the current times (after adding rows that name a cue or changing a dt;
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)
   bun run beats show               every time, in order

@@ -17,7 +17,7 @@ import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { unheardWarnings } from "./voice/heard.ts";
 
 type Word = [string, number, number, number];
-type Anchor = { scene: number; heard: number; pinned?: boolean };
+type Anchor = { scene: number; heard: number; pinned?: boolean; label?: string };
 type Bed = { from: number; to: number; gainKeys?: { t: number }[]; beats?: number[] };
 type Sound = {
   narration?: string;
@@ -26,6 +26,7 @@ type Sound = {
 };
 
 const MIN_WINDOW = 0.8;
+const LANDED = 0.1;
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const SPEED = { min: 0.25, max: 4, ramp: 0.15 };
 
@@ -36,21 +37,32 @@ const easedCurve = (p: number): [number, number][] => [
   [1, 1],
 ];
 
+const endsPhrase = (word: string) => /[.,;:!?…—]["”']?$/.test(word);
+const named = (built: Word[], i: number) => {
+  const first = built.slice(i, i + 4);
+  const end = first.findIndex((w) => endsPhrase(w[0]));
+  return `"${first
+    .slice(0, end < 0 ? first.length : end + 1)
+    .map((w) => w[0])
+    .join(" ")}"`;
+};
+
 const phraseStarts = (built: Word[], heard: (Word | null)[]): Anchor[] => {
   let opening = false;
   const starts = built.flatMap((w, i) => {
     const prev = built[i - 1];
-    opening ||= !prev || /[.,;:!?…—]["”']?$/.test(prev[0]) || w[1] - prev[2] >= 0.25;
+    opening ||= !prev || endsPhrase(prev[0]) || w[1] - prev[2] >= 0.25;
     if (!opening || !heard[i]) return [];
     opening = false;
-    return [{ scene: w[1], heard: heard[i]![1] }];
+    return [{ scene: w[1], heard: heard[i]![1], label: named(built, i) }];
   });
   const last = heard.findLastIndex(Boolean);
   if (last < 0)
     throw new Error(
       "none of the words the picture was timed to is heard on the film's narration clips: bun run voice:assemble --clips lays the take again",
     );
-  return [...starts, { scene: built[last]![2], heard: heard[last]![2] }];
+  const tail = { scene: built[last]![2], heard: heard[last]![2] };
+  return [...starts, { ...tail, label: `the end of "${built[last]![0]}"` }];
 };
 
 const anchorsOf = (built: Word[], heard: (Word | null)[], pins: Anchor[]): Anchor[] => {
@@ -69,6 +81,34 @@ const anchorsOf = (built: Word[], heard: (Word | null)[], pins: Anchor[]): Ancho
       throw new Error(`--pin ${a.scene}=${a.heard} is out of order with the pin before it`);
   }
   return kept;
+};
+
+const missedPhrases = (
+  outputAt: (scene: number) => number,
+  anchors: Anchor[],
+  starts: Anchor[],
+  pins: Anchor[],
+  file: string,
+) => {
+  const unpinned = starts.filter((a) => !pins.some((p) => Math.abs(p.scene - a.scene) < LANDED));
+  return [...unpinned, ...pins]
+    .toSorted((a, b) => a.scene - b.scene)
+    .flatMap((a) => {
+      const off = outputAt(a.scene) - a.heard;
+      const before = anchors.findLast((k) => k.scene < a.scene)!;
+      const speed = (a.scene - before.scene) / (a.heard - before.heard);
+      const inReach = speed >= SPEED.min && speed <= SPEED.max;
+      if (Math.abs(off) <= LANDED || (inReach && !anchors.some((k) => k.scene === a.scene)))
+        return [];
+      const by = Math.abs(off).toFixed(2);
+      const fix =
+        off < 0
+          ? `hold {"at": ${a.scene}, "duration": ${by}} in "freezes" of ${file}, or move its narration clip earlier`
+          : "cut there, or move its narration clip later";
+      return [
+        `${a.label ?? "--pin"} at scene ${a.scene} is ${by} s ${off < 0 ? "early" : "late"}: ${fix}`,
+      ];
+    });
 };
 
 export function parsePins(pins: string[]): Anchor[] {
@@ -162,10 +202,7 @@ export function fitTiming(
     : undefined;
   writeAtomicSync(join(film, file), `${compactJson(next)}\n`);
 
-  const missed = anchors
-    .slice(1)
-    .filter((a) => Math.abs(picture.outputAt(a.scene) - a.heard) > 0.05)
-    .map((a) => `scene ${a.scene} lands at ${picture.outputAt(a.scene).toFixed(2)}, not ${a.heard}`);
+  const missed = missedPhrases(picture.outputAt, anchors, phraseStarts(built, heard), pins, file);
   const late = LINKAGE_KINDS.filter(
     (kind) => compileLayerTiming(next, source, kind).duration > picture.duration + 0.05,
   );
@@ -197,7 +234,7 @@ export function fitTiming(
         `  scene ${s.from}-${s.to}: x${s.curve[1]![1]} -> heard ${anchors[i + 1]!.heard}`,
     ),
     ...(missed.length
-      ? [`out of reach at x${SPEED.min}-x${SPEED.max}, --pin or cut there: ${missed.join("; ")}`]
+      ? [`WARN off their word (speeds go x${SPEED.min}-x${SPEED.max}): ${missed.join("; ")}`]
       : []),
     ...unheard.lines,
     "voice: its own clock, so the new take plays unstretched",
