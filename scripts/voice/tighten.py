@@ -208,7 +208,7 @@ def join_ranges(specs, out):
     joined = out.with_name(f"{out.stem}.joined.wav")
     pieces, words, t0 = [], [], 0.0
     ramp = _fade_ramp(int(XFADE * SR))
-    for spec in specs:
+    for index, spec in enumerate(specs):
         ranged = RANGE.match(spec)
         src = Path(ranged[1] if ranged else spec)
         if not src.is_file():
@@ -230,7 +230,7 @@ def join_ranges(specs, out):
         n = min(len(ramp), len(piece))
         if pieces:
             piece[:n] *= ramp[:n]
-        if spec != specs[-1]:
+        if index < len(specs) - 1:
             piece[len(piece) - n :] *= ramp[:n][::-1]
         words += [{**w, "s": round(w["s"] - start + t0, 3), "e": round(w["e"] - start + t0, 3)} for w in take[i : j + 1]]
         pieces.append(piece)
