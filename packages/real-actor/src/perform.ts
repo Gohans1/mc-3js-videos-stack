@@ -613,8 +613,6 @@ const FOOTFALL_LIFT = 0.06;
 const FOOTFALL_DOWN = 0.03;
 const SWITCH_DT = 1 / 60;
 
-const rests = new WeakMap<THREE.Object3D, Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>>();
-
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
@@ -661,12 +659,12 @@ export function perform(
     }
   }
 
-  const rest = rests.get(person) ?? new Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>();
-  rests.set(person, rest);
-  for (const [node, [position, quaternion]] of rest) {
-    node.position.copy(position);
-    node.quaternion.copy(quaternion);
-  }
+  person.traverse((node) => {
+    const rest = node.userData.performRest as number[] | undefined;
+    if (!rest) return;
+    node.position.fromArray(rest, 0);
+    node.quaternion.fromArray(rest, 3);
+  });
   person.updateMatrixWorld(true);
   const hips = person.getObjectByName(HIPS);
   if (!hips?.parent) throw new Error(`perform needs a person with a ${HIPS} bone`);
@@ -800,7 +798,7 @@ export function perform(
   }
   const restPose = capturePose(animatedBones);
   for (const node of animatedBones)
-    if (!rest.has(node)) rest.set(node, [node.position.clone(), node.quaternion.clone()]);
+    node.userData.performRest ??= [...node.position.toArray(), ...node.quaternion.toArray()];
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
   let disposed = false;

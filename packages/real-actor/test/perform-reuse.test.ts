@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 
 import { perform } from "../src/perform";
 
@@ -51,6 +52,20 @@ describe("perform on a person who has already performed", () => {
     perform(person, { wave: { motion: wave() } }, [{ t: 0, at: [0, 0], act: "wave" }]).at(0.5);
 
     person.updateMatrixWorld(true);
+    expect(hips.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(1, 5);
+  });
+
+  test("a clone of a person who performed starts from the original rest too", () => {
+    const { person } = rocketboxLike();
+    perform(person, { sit: { motion: seated(), once: true } }, [
+      { t: 0, at: [0, 0], act: "sit" },
+    ]).at(0.5);
+    const copy = clone(person);
+
+    perform(copy, { wave: { motion: wave() } }, [{ t: 0, at: [0, 0], act: "wave" }]).at(0.5);
+
+    copy.updateMatrixWorld(true);
+    const hips = copy.getObjectByName("mixamorigHips")!;
     expect(hips.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(1, 5);
   });
 
