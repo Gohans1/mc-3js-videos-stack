@@ -149,7 +149,7 @@ import {
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
 import {
-  assetLoads,
+  assetUse,
   buildsAssetPaths,
   filmCode,
   mentionsPath,
@@ -298,11 +298,13 @@ unused              List assets/public entries no string in the film names: its 
                     workspace modules they import are read; a file stem or folder name counts, and so does a
                     \${x} path whose file name starts with its own text (cast/runner_\${x}.glb).
 prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
-                    builds asset paths at run time it deletes nothing without --force.
+                    builds asset paths at run time it deletes nothing without --force (exit 2). A file that is not
+                    named but that such a path reaches is listed apart as "cannot tell" and never deleted.
 credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
                     title, author, source and license link, plus "changes" when an entry records edits. The ones
                     whose licence demands attribution (CC BY) come first under their own heading.
-                    --used keeps only what the film's code names, by the same rule as unused (the template
+                    --used keeps only what the film's code names, by the same rule as unused, then lists under
+                    "may be used" the CC BY ones a run-time path reaches (the template
                     copies every cast person and sky, most of them never on screen).
 
 --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
@@ -2049,7 +2051,7 @@ export function collectUsedCredits(
     ? ["the film's code builds some asset paths at run time; check those loads by hand"]
     : [];
   const code = `${own}\n${imported}`;
-  const loads = assetLoads(own, code);
+  const { loads, builtBy } = assetUse(own, code);
   if (used) {
     const assets = join(film, "assets/public");
     const missing = unsourcedModels(
@@ -2080,7 +2082,14 @@ export function collectUsedCredits(
     : all;
   const must = rows.filter((r) => ATTRIBUTION.test(r.license ?? ""));
   const rest = rows.filter((r) => !must.includes(r));
-  return { rows, must, rest, warnings, allCount: all.length };
+  const maybe: any[] = used
+    ? assetEntries.flatMap((r) => {
+        if (rows.includes(r) || !ATTRIBUTION.test(r.license ?? "")) return [];
+        const by = builtBy(join(film, r.file));
+        return by ? [{ ...r, builtBy: by }] : [];
+      })
+    : [];
+  return { rows, must, rest, maybe, warnings, allCount: all.length };
 }
 
 export type UnusedFilmAsset = {
@@ -2092,6 +2101,7 @@ export type UnusedFilmAsset = {
 
 export function findUnusedFilmAssets(film: string): {
   unused: UnusedFilmAsset[];
+  unsure: (UnusedFilmAsset & { builtBy: string })[];
   warnings: string[];
 } {
   const { own, imported } = filmCode(film);
@@ -2104,9 +2114,10 @@ export function findUnusedFilmAssets(film: string): {
     ? ["the film's code builds some asset paths at run time, so a listed file may be in use"]
     : [];
   const code = `${own}\n${imported}\n${choicesText}`;
-  const loads = assetLoads(own, code);
+  const { loads, builtBy } = assetUse(own, code);
   const usedAudioNames = collectUsedAudioNames(film);
   const unused: UnusedFilmAsset[] = [];
+  const unsure: (UnusedFilmAsset & { builtBy: string })[] = [];
   for (const [rootDir, kind] of [
     [join(film, "assets/public"), "assets"],
     [join(film, "sound"), "sound"],
@@ -2117,25 +2128,29 @@ export function findUnusedFilmAssets(film: string): {
       for (const [key] of Object.entries(ledger)) {
         const abs = join(dir, key);
         const relFile = relative(film, abs).replaceAll("\\", "/");
+        let by: string | undefined;
         if (kind === "assets") {
           if (!existsSync(abs)) continue;
           if (loads(abs)) continue;
+          by = builtBy(abs);
         } else {
           const stem = key.replace(/\.(wav|mp3|ogg|flac|m4a|webm)$/i, "");
           if (usedAudioNames.has(key) || usedAudioNames.has(stem) || mentionsPath(code, relFile)) {
             continue;
           }
         }
-        unused.push({
+        const item = {
           file: relFile,
           ledgerPath,
           key,
           title: typeof ledger[key]?.title === "string" ? ledger[key].title : undefined,
-        });
+        };
+        if (by) unsure.push({ ...item, builtBy: by });
+        else unused.push(item);
       }
     }
   }
-  return { unused, warnings };
+  return { unused, unsure, warnings };
 }
 
 function findExistingFilmAsset(
@@ -2917,19 +2932,22 @@ try {
     }
   } else if (command === "credits") {
     const film = filmDir();
-    const { rows, must, rest: restRows, warnings, allCount } = collectUsedCredits(film, {
+    const { rows, must, rest: restRows, maybe, warnings, allCount } = collectUsedCredits(film, {
       used: Boolean(values.used),
     });
     for (const w of warnings) console.error(`warn: ${w}`);
     if (json)
       console.log(
         JSON.stringify(
-          rows.map((r) => ({ ...r, mustCredit: must.includes(r) })),
+          [
+            ...rows.map((r) => ({ ...r, mustCredit: must.includes(r) })),
+            ...maybe.map((r) => ({ ...r, mustCredit: true })),
+          ],
           null,
           2,
         ),
       );
-    else if (!rows.length)
+    else if (!rows.length && !maybe.length)
       console.log(
         allCount
           ? "the film's code names none of the assets in SOURCES.json"
@@ -2946,11 +2964,18 @@ try {
           `no attribution clause recorded (${restRows.length}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):`,
         );
       for (const line of new Set(restRows.map(creditLine))) console.log(line);
+      for (const by of new Set(maybe.map((r) => r.builtBy))) {
+        const lines = new Set(maybe.filter((r) => r.builtBy === by).map(creditLine));
+        console.log(
+          `may be used: ${by} is built at run time, check (${lines.size}, the licence demands attribution):`,
+        );
+        for (const line of lines) console.log(line);
+      }
     }
   } else if (command === "unused" || command === "prune") {
     const film = filmDir();
     const dryRun = command === "unused" || Boolean(values["dry-run"] || values.dry);
-    const { unused, warnings } = findUnusedFilmAssets(film);
+    const { unused, unsure, warnings } = findUnusedFilmAssets(film);
     for (const w of warnings) console.error(`warn: ${w}`);
     const refused = !dryRun && !values.force && warnings.length > 0 && unused.length > 0;
     const removed: string[] = [];
@@ -2973,22 +2998,29 @@ try {
       dryRun,
       refused,
       unused: unused.map((u) => ({ file: u.file, title: u.title })),
+      unsure: unsure.map((u) => ({ file: u.file, title: u.title, builtBy: u.builtBy })),
       removed,
       warnings,
     };
+    if (!json && unsure.length) {
+      console.log(
+        `cannot tell (${unsure.length}; a path built at run time reaches them, so prune never deletes them: check by hand):`,
+      );
+      for (const u of unsure) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""} <- ${u.builtBy}`);
+    }
     if (json) console.log(JSON.stringify(report, null, 2));
     else if (!unused.length) console.log("no unused ledger assets found");
     else if (dryRun || refused) {
       const next = refused
         ? "all kept"
-        : `delete them with prune${warnings.length ? " --force" : ""}`;
+        : `check them against the code, then delete them with prune${warnings.length ? " --force" : ""}`;
       console.log(`unused assets (${unused.length}; ${next}):`);
       for (const u of unused) console.log(`  ${u.file}${u.title ? ` (${u.title})` : ""}`);
     } else {
       console.log(`pruned ${removed.length} unused assets:`);
       for (const f of removed) console.log(`  ${f}`);
     }
-    if (refused) fail("nothing deleted: check the list against the code, then pass --force");
+    if (refused) usageFail("nothing deleted: check the list against the code, then pass --force");
   } else if (command === "facts") {
     if (rest.length) usageFail(`facts takes no words, got ${rest.join(" ")}`);
     const facts = readFacts();

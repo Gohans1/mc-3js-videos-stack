@@ -37,8 +37,9 @@ const makeFilm = (code: Record<string, string>, assets: string[]) => {
   return film;
 };
 
-const unusedIn = (film: string) =>
-  findUnusedFilmAssets(film).unused.map((u) => u.file.replace("assets/public/", ""));
+const short = (rows: { file: string }[]) => rows.map((r) => r.file.replace("assets/public/", ""));
+const unusedIn = (film: string) => short(findUnusedFilmAssets(film).unused);
+const unsureIn = (film: string) => short(findUnusedFilmAssets(film).unsure);
 
 describe("real-asset unused/prune/credits keep what a film loads", () => {
   it("keeps an asset the code names without its folder or extension", () => {
@@ -60,7 +61,8 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
         "models/greatcoat.glb",
       ],
     );
-    expect(unusedIn(film)).toEqual(["cast/Male_Adult_12.glb"]);
+    expect(unusedIn(film)).toEqual([]);
+    expect(unsureIn(film)).toEqual(["cast/Male_Adult_12.glb"]);
   });
 
   it("keeps and credits an asset that only an imported package set loads", () => {
@@ -89,6 +91,36 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     ]);
   });
 
+  it("keeps a name built on a short prefix or after a folder held in a constant", () => {
+    const film = makeFilm(
+      {
+        "src/cast.ts": `export const as = (who: string) => \`bj_\${who}\`;
+          const F = "models/food/";
+          export const sushi = \`\${F}sushi-platter.glb\`;`,
+      },
+      ["cast/bj_vendor.glb", "models/food/sushi-platter.glb"],
+    );
+    expect(short(collectUsedCredits(film, { used: true }).rows)).toEqual([
+      "cast/bj_vendor.glb",
+      "models/food/sushi-platter.glb",
+    ]);
+  });
+
+  it("cannot tell about a file a built path could reach, so asks for its credit", () => {
+    const film = makeFilm(
+      {
+        "src/world.ts": `export const load = (who: string) => castPerson(\`cast/\${who}.glb\`);
+          export const CLIPS = "motion/mixamo/";`,
+      },
+      ["cast/someone.glb", "motion/mixamo/Walk.fbx", "models/nobody.glb"],
+    );
+    expect(unusedIn(film)).toEqual(["models/nobody.glb"]);
+    expect(unsureIn(film).sort()).toEqual(["cast/someone.glb", "motion/mixamo/Walk.fbx"]);
+    const credits = collectUsedCredits(film, { used: true });
+    expect(credits.rows).toEqual([]);
+    expect(short(credits.maybe).sort()).toEqual(["cast/someone.glb", "motion/mixamo/Walk.fbx"]);
+  });
+
   it("says which loaded models the credits cannot list for want of a source row", () => {
     const film = makeFilm(
       { "src/world.ts": `loadModel("models/tank.glb"); loadModel("models/t62a.glb");` },
@@ -100,10 +132,10 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(warnings).not.toContain("t62a");
   });
 
-  it("deletes nothing while paths are built at run time, until --force", () => {
+  it("deletes nothing while paths are built at run time, until --force, and never what it cannot tell", () => {
     const film = makeFilm(
       { "src/kit.ts": "export const clip = (n: string) => `motion/mixamo/${n}.fbx`;" },
-      ["models/nobody.glb"],
+      ["models/nobody.glb", "motion/mixamo/Walk.fbx"],
     );
     const prune = (...flags: string[]) =>
       spawnSync("bun", ["scripts/real-asset.ts", "prune", "--film", film, ...flags], {
@@ -115,12 +147,13 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     const file = join(film, "assets/public/models/nobody.glb");
 
     const refused = prune("--json");
-    expect(refused.status).toBe(1);
+    expect(refused.status).toBe(2);
     expect(JSON.parse(refused.stdout)).toMatchObject({ dryRun: false, refused: true, removed: [] });
     expect(existsSync(file)).toBe(true);
 
     const forced = prune("--force");
     expect(forced.status, forced.stderr).toBe(0);
     expect(existsSync(file)).toBe(false);
+    expect(existsSync(join(film, "assets/public/motion/mixamo/Walk.fbx"))).toBe(true);
   });
 });

@@ -62,11 +62,15 @@ const namesAsset = (code: string, absPath: string): boolean => {
     existsSync(absPath) && statSync(absPath).isDirectory()
       ? file
       : basename(file, extname(file));
-  return new RegExp(`(?<=["'\`/])${escapeRegex(name)}(?=["'\`/]|\\.[A-Za-z0-9])`).test(code);
+  return new RegExp(`(?<=["'\`/}])${escapeRegex(name)}(?=["'\`/]|\\.[A-Za-z0-9])`).test(code);
 };
 
-const TEMPLATE = /`((?:[^`\\\n]|\\.)*)`/g;
-const PLACEHOLDER = /\$\{(?:[^{}]|\{[^{}]*\})*\}/;
+const TEMPLATE =
+  /((?:loadModel|loadSky|loadSurface|castPerson|motionLibrary|fetch)\s*\(\s*)?`((?:[^`\\\n]|\\.)*)`/g;
+const PLACEHOLDER = /\$\{(?:[^{}]|\{[^{}]*\})*\}/g;
+const ASSET_FOLDER =
+  /["'`](?:assets\/public\/)?((?:cast|demo|hdri|models|motion|textures|vfx)\/(?:[^"'`$\n]*\/)?)["'`]/g;
+const ASSET_PATH = /^(?:cast|demo|hdri|models|motion|textures|vfx)\/|\.(?:glb|gltf|fbx|hdr|exr|ktx2)$/i;
 const MODEL = /\.(glb|gltf|fbx|hdr|exr)$/i;
 
 const stemOf = (file: string) => basename(file, extname(file));
@@ -74,25 +78,50 @@ const stemOf = (file: string) => basename(file, extname(file));
 const filesIn = (dir: string) =>
   readdirSync(dir, { recursive: true, encoding: "utf8" }).map((f) => join(dir, f));
 
-const builtNames = (own: string): RegExp[] =>
-  [...own.matchAll(TEMPLATE)].flatMap(([, text]) => {
-    const parts = text!.replace(/^(?:\.?\/|assets\/public\/)/, "").split(PLACEHOLDER);
-    const name = parts.join("\0").split("/").at(-1)!.replace(/\.[A-Za-z0-9]+$/, "");
-    const lead = name.split("\0")[0]!;
-    if (parts.length < 2 || lead.replace(/[^A-Za-z0-9]/g, "").length < 3) return [];
-    return [new RegExp(`(?<![^/])${parts.map(escapeRegex).join("[^/]*")}$`)];
+const builtPaths = (own: string) => {
+  const templates = [...own.matchAll(TEMPLATE)].flatMap(([, loader, text]) => {
+    const path = text!.replace(/^(?:\.?\/|assets\/public\/)/, "");
+    const parts = path.split(PLACEHOLDER).map(escapeRegex);
+    return parts.length < 2 ? [] : [{ loader, path, parts }];
   });
+  const names = templates.flatMap(({ path, parts }) => {
+    const name = path.replace(PLACEHOLDER, "\0").split("/").at(-1)!.replace(/\.[A-Za-z0-9]+$/, "");
+    return name.split("\0")[0]!.length < 3
+      ? []
+      : [new RegExp(`(?<![^/])${parts.join("[^/]*")}$`)];
+  });
+  const reaches = [
+    ...templates
+      .filter(({ loader, path }) => loader || ASSET_PATH.test(path))
+      .map(({ path, parts }) => ({
+        by: path,
+        at: new RegExp(`^${parts.join(".*")}${/\.[A-Za-z0-9]+$/.test(path) ? "$" : ""}`),
+      })),
+    ...[...own.matchAll(ASSET_FOLDER)].map(([, folder]) => ({
+      by: folder!,
+      at: new RegExp(`^${escapeRegex(folder!)}`),
+    })),
+  ];
+  return { names, reaches };
+};
 
-export const assetLoads = (own: string, code: string) => {
-  const built = builtNames(own);
-  return (absPath: string): boolean => {
-    if (namesAsset(code, absPath)) return true;
-    const inside = statSync(absPath).isDirectory() ? filesIn(absPath) : [];
-    return [absPath, ...inside].some((file) => {
-      const path = file.replaceAll("\\", "/");
-      const bare = path.slice(0, path.length - extname(path).length);
-      return built.some((name) => name.test(path) || name.test(bare));
-    });
+export const assetUse = (own: string, code: string) => {
+  const { names, reaches } = builtPaths(own);
+  const pathsOf = (absPath: string) =>
+    [absPath, ...(statSync(absPath).isDirectory() ? filesIn(absPath) : [])].map((f) =>
+      f.replaceAll("\\", "/"),
+    );
+  return {
+    loads: (absPath: string): boolean =>
+      namesAsset(code, absPath) ||
+      pathsOf(absPath).some((path) => {
+        const bare = path.slice(0, path.length - extname(path).length);
+        return names.some((name) => name.test(path) || name.test(bare));
+      }),
+    builtBy: (absPath: string): string | undefined => {
+      const inPublic = pathsOf(absPath).map((path) => path.split("/assets/public/").at(-1)!);
+      return reaches.find(({ at }) => inPublic.some((path) => at.test(path)))?.by;
+    },
   };
 };
 
