@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { createForest } from "film-stage/grass";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { createVatCrowd } from "../../real-actor/src/crowd";
 import { type LensOptions, lensFaults } from "../checks/lens";
@@ -57,9 +58,18 @@ const person = (geometry: THREE.BufferGeometry, ...bones: THREE.Bone[]) => {
   const mesh = new THREE.SkinnedMesh(geometry, solid());
   mesh.name = "guard";
   mesh.add(bones[0]!);
+  mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
   return mesh;
 };
+const eyesOn = (head: THREE.Bone, y: number, z: number) =>
+  (["Left", "Right"] as const).map((side) => {
+    const eye = new THREE.Bone();
+    eye.name = `mixamorig${side}Eye`;
+    eye.position.set(side === "Left" ? 0.03 : -0.03, y, z);
+    head.add(eye);
+    return eye;
+  });
 
 test("a still lens inside a one-sided closed solid is named, however far its faces are", () => {
   assert.deepEqual(faults([block(3, 3, 0.5)]), ["inside block"]);
@@ -85,10 +95,11 @@ test("a lens in a person's body is named, one at the eyes of its own head is not
     head.name = "Bip01_Head";
     head.position.y = 0.75;
     hips.add(head);
-    const upper = person(new THREE.BoxGeometry(0.4, 1.8, 0.4), hips, head);
+    const eyes = eyesOn(head, 0, 0);
+    const upper = person(new THREE.BoxGeometry(0.4, 1.8, 0.4), hips, head, ...eyes);
     upper.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     const lower = new THREE.SkinnedMesh(upper.geometry.clone(), upper.material);
-    lower.bind(new THREE.Skeleton([hips, head]), upper.bindMatrix);
+    lower.bind(new THREE.Skeleton([hips, head, ...eyes]), upper.bindMatrix);
     const index = [...upper.geometry.index!.array];
     upper.geometry.setIndex(index.slice(0, 18));
     lower.geometry.setIndex(index.slice(18));
@@ -207,19 +218,54 @@ test("an object that sweeps through a still lens has crossed it", () => {
   assert.deepEqual(frame(), ["crossed boom"]);
 });
 
-test("a walking first person does not cross their own head", () => {
-  const hips = new THREE.Bone();
+const guard = () => {
   const head = new THREE.Bone();
   head.name = "Bip01_Head";
-  hips.add(head);
-  const own = person(new THREE.PlaneGeometry(0.3, 0.3).translate(0, 0, -0.02), hips, head);
-  const { camera, frame } = rig(own);
-  frame();
-  camera.position.z = -0.05;
-  assert.deepEqual(
-    frame().filter((fault) => fault.startsWith("crossed")),
-    [],
-  );
+  head.position.y = 0.7;
+  const eyes = eyesOn(head, 0.05, 0.08);
+  const skull = new THREE.SphereGeometry(0.11, 24, 16).translate(0, 0.7, 0);
+  const nose = new THREE.BoxGeometry(0.02, 0.02, 0.02).translate(0, 0.73, 0.12);
+  return { head, mesh: person(mergeGeometries([skull, nose]), head, ...eyes) };
+};
+
+test("a lens in the head of somebody it is not the eyes of is named, parked there or passing", () => {
+  const { head, mesh } = guard();
+  const { camera, frame } = rig(mesh);
+  camera.position.set(0, 0.7, 0);
+  assert.ok(frame().includes("inside guard"));
+  head.position.x = 0.002;
+  assert.ok(frame().includes("inside guard"));
+
+  const passing = rig(guard().mesh);
+  const seen = Array.from({ length: 13 }, (_, i) => {
+    passing.camera.position.set(0, 0.7, 0.6 - i * 0.1);
+    return passing.frame();
+  }).flat();
+  assert.ok(seen.includes("inside guard") && seen.includes("crossed guard"));
+});
+
+test("a camera that rides a head, at its eyes or off them, is not reported by that head", () => {
+  const outOfTheFace = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  for (const offset of [new THREE.Vector3(0, 0.05, 0.08), new THREE.Vector3(0, 0, 0)]) {
+    const { head, mesh } = guard();
+    const { camera, frame } = rig(mesh);
+    const ride = () => {
+      head.updateMatrixWorld(true);
+      camera.position.copy(head.localToWorld(offset.clone()));
+      camera.quaternion.copy(head.quaternion).multiply(outOfTheFace);
+      return frame();
+    };
+    ride();
+    for (let i = 1; i <= 3; i++) {
+      head.position.set(0.05 * i, 0.7, -0.08 * i);
+      head.rotation.y = 0.3 * i;
+      assert.deepEqual(ride(), []);
+    }
+  }
+  const still = rig(guard().mesh);
+  still.camera.position.set(0, 0.75, 0.08);
+  still.camera.rotation.y = Math.PI;
+  assert.deepEqual(still.frame(), []);
 });
 
 const vat = (body: THREE.BufferGeometry, ...agents: { x: number; z: number; yaw: number }[]) => {
@@ -303,4 +349,17 @@ test("vertices moved on the CPU since the last frame are judged where they are n
   for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) + 0.92);
   at.needsUpdate = true;
   assert.deepEqual(faults([sheet], undefined, options), ["near sheet"]);
+});
+
+test("an unnamed mesh keeps one name while it moves", () => {
+  const stray = wall(-0.08, solid(), "");
+  const labels = new Map<THREE.Object3D, string>();
+  const first = faults([stray], undefined, { labels });
+  stray.position.x = 0.3;
+  assert.deepEqual(faults([stray], undefined, { labels }), first);
+});
+
+test("a cut-out surface is named as one, since it counts as solid", () => {
+  const fence = wall(-0.08, new THREE.MeshStandardMaterial({ alphaTest: 0.5 }), "fence");
+  assert.deepEqual(faults([fence]), ["near fence (cut-out, counted as solid)"]);
 });

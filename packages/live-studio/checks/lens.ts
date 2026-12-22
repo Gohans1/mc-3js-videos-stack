@@ -4,6 +4,7 @@ import { MeshBVH } from "three-mesh-bvh";
 export const LENS_MARGIN = 0.05;
 const SKIN_REACH = 0.5;
 const OWN_HEAD_METRES = 0.25;
+const EYE_REACH = 0.07;
 const SIX_WAYS = [0, 1, 2].flatMap((axis) =>
   [1, -1].map((sign) => new THREE.Vector3(0.013, 0.027, 0.019).setComponent(axis, sign).normalize()),
 );
@@ -135,7 +136,9 @@ const labelOf = (mesh: THREE.Mesh, labels?: Map<THREE.Object3D, string>) => {
   }
   if (named) return named;
   const at = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3());
-  return `an unnamed mesh at (${at.toArray().map((v) => v.toFixed(2)).join(", ")})`;
+  const unnamed = `an unnamed mesh at (${at.toArray().map((v) => v.toFixed(2)).join(", ")})`;
+  labels?.set(mesh, unnamed);
+  return unnamed;
 };
 
 const instanceBoxes = (
@@ -230,7 +233,8 @@ export function lensFaults(
 
   const found = new Map<string, LensFault>();
   const add = (kind: LensFault["kind"], mesh: THREE.Mesh) => {
-    const name = labelOf(mesh, labels);
+    const cutOut = [mesh.material].flat().every((m) => m.alphaTest > 0);
+    const name = labelOf(mesh, labels) + (cutOut ? " (cut-out, counted as solid)" : "");
     found.set(`${kind} ${name}`, { kind, name });
   };
   const skip = (why: Unjudged, mesh: THREE.Mesh) => {
@@ -254,6 +258,7 @@ export function lensFaults(
     cuts: Cuts,
     start: THREE.Vector3 | null,
     exits: Exits | null,
+    skull?: THREE.Vector3,
   ) => {
     if (world.determinant() === 0) return;
     const { index, attributes } = mesh.geometry;
@@ -275,6 +280,8 @@ export function lensFaults(
         points[index ? index.getX(i + 1) : i + 1]!,
         points[index ? index.getX(i + 2) : i + 2]!,
       );
+      const own = skull && [tri.a, tri.b, tri.c].every((p) => hit.copy(p).applyMatrix4(world).distanceTo(skull) < OWN_HEAD_METRES);
+      if (own) continue;
       touched ||= touches(tri, side, flip, cuts);
       if (path && !crossed && path.ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit)) {
         crossed = hit.distanceTo(path.ray.origin) <= path.length && solid(hit.applyMatrix4(world), cuts);
@@ -291,10 +298,21 @@ export function lensFaults(
     if (crossed) add("crossed", mesh);
   };
 
+  const looksOutOf = (head: THREE.Bone, eyes: THREE.Vector3[]) => {
+    const was = before.get(head);
+    worlds.set(head, head.matrixWorld.clone());
+    const between = eyes.reduce((sum, at) => sum.addScaledVector(at, 1 / eyes.length), new THREE.Vector3());
+    const atEyes = eyes.length > 0 && between.distanceTo(eye) < EYE_REACH;
+    if (!from || !was || !was.determinant()) return atEyes;
+    const ridden = from.clone().applyMatrix4(was.clone().invert()).applyMatrix4(head.matrixWorld);
+    const drift = ridden.distanceTo(eye);
+    return (ridden.distanceTo(from) > 0.001 && drift < ridden.distanceTo(from) / 2) || (atEyes && drift < 0.015);
+  };
+
   interface Person {
     mesh: THREE.Mesh;
     bones: THREE.Box3;
-    ownHead: boolean;
+    skull?: THREE.Vector3;
     exits: Exits;
   }
   const people = new Map<THREE.Bone, Person>();
@@ -304,12 +322,15 @@ export function lensFaults(
     if (person) return person;
     const at = new THREE.Vector3();
     const bones = new THREE.Box3();
-    let ownHead = false;
+    const eyes: THREE.Vector3[] = [];
+    let head: THREE.Bone | undefined;
     for (const bone of mesh.skeleton.bones) {
       bones.expandByPoint(at.setFromMatrixPosition(bone.matrixWorld));
-      ownHead ||= /head/i.test(bone.name) && at.distanceTo(eye) < OWN_HEAD_METRES;
+      if (/(left|right|[_ ][lr])eye$/i.test(bone.name)) eyes.push(at.clone());
+      else if (/head/i.test(bone.name) && at.distanceTo(eye) < OWN_HEAD_METRES) head ??= bone;
     }
-    person = { mesh, bones: bones.expandByScalar(SKIN_REACH), ownHead, exits: [] };
+    const skull = head && looksOutOf(head, eyes) ? new THREE.Vector3().setFromMatrixPosition(head.matrixWorld) : undefined;
+    person = { mesh, bones: bones.expandByScalar(SKIN_REACH), skull, exits: [] };
     people.set(root, person);
     return person;
   };
@@ -322,8 +343,9 @@ export function lensFaults(
       mesh.matrixWorld,
       side,
       cuts,
-      person.ownHead ? null : start,
-      !person.ownHead && person.bones.containsPoint(eye) ? person.exits : null,
+      person.skull ? null : start,
+      !person.skull && person.bones.containsPoint(eye) ? person.exits : null,
+      person.skull,
     );
   };
 

@@ -208,8 +208,10 @@ Nothing is written outside the film. Options come after the target:
                              it since the frame before, as the lens or the mesh moved (not across cuts; instances and
                              limbs moving by themselves are not followed). createVatCrowd people and every instance of
                              createForest count. Glass, see-through and depthWrite-less materials, rooms drawn BackSide,
-                             the eyes of a person's own head, clipped holes, hidden parts and mesh.userData.skipClearance
-                             are left out. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
+                             clipped holes, hidden parts and mesh.userData.skipClearance are left out, and so is a
+                             person's head for the camera that is their eyes (at their eye bones, or riding the head);
+                             any other camera in or through a head is reported. alphaTest cut-outs (fences, leaf cards)
+                             count as solid and are marked so. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
                              moves (checked where they were built), inside a two-sided closed mesh, and inside a prop
                              built from open meshes. Writes renders/lens.json and fails the run on findings
                              (checks/lens.ts).
