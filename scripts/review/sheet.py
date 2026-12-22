@@ -559,7 +559,7 @@ def cuts_of(context):
     cuts = context["cuts"] or {}
     if "times" not in cuts:
         usage(cuts.get("reason", "cut metadata unavailable"), 1 if cuts.get("status") == "invalid" else 2)
-    return sorted(set(cuts["times"]))
+    return sorted(set(cuts["times"]) - set(cuts.get("runsOn", [])))
 
 
 USE = "bun run sheet [vs] [--ref <video>], bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
