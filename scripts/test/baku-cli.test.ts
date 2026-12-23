@@ -272,6 +272,13 @@ describe("baku status, shutdown & setup probes", () => {
     );
     expect(foundFallback?.path).toBe(localBa);
 
+    const shim = join(dir, "AppData", "Local", "baku", "bin", "ba.cmd");
+    const foundBehindShim = findBaku(
+      { LOCALAPPDATA: join(dir, "AppData", "Local") },
+      { platform: "win32", homeDir: dir, probeTool: () => ({ path: shim, version: "ba 0.7.5" }) },
+    );
+    expect(foundBehindShim).toEqual({ path: localBa, version: "ba 0.7.5" });
+
     const badCfgPath = join(dir, "bad-baku-config.json");
     writeFileSync(
       badCfgPath,

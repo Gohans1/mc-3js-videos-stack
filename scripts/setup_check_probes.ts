@@ -241,18 +241,15 @@ export const findBaku = (
   if (fromEnv && existsSync(fromEnv)) {
     return { path: fromEnv, version: probeBinaryVersion(fromEnv) };
   }
+  const lad = env.LOCALAPPDATA?.trim() || join(homeDir, "AppData", "Local");
+  const candidate = join(lad, "baku", "current", "bin", "ba.exe");
+  const exe = platform === "win32" && existsSync(candidate) ? candidate : null;
   const onPath = probeTool("ba");
   if (onPath?.path) {
-    return { path: onPath.path, version: onPath.version ?? null };
+    const path = exe && /\.cmd$/i.test(onPath.path) ? exe : onPath.path;
+    return { path, version: onPath.version ?? null };
   }
-  if (platform === "win32") {
-    const lad = env.LOCALAPPDATA?.trim() || join(homeDir, "AppData", "Local");
-    const candidate = join(lad, "baku", "current", "bin", "ba.exe");
-    if (existsSync(candidate)) {
-      return { path: candidate, version: probeBinaryVersion(candidate) };
-    }
-  }
-  return null;
+  return exe ? { path: exe, version: probeBinaryVersion(exe) } : null;
 };
 
 export const resolveBakuConfigPath = (
