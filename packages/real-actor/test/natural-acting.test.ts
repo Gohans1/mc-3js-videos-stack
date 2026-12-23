@@ -1,0 +1,146 @@
+import { describe, expect, test } from "bun:test";
+
+import * as THREE from "three";
+
+import { ARKIT_EXPRESSIONS } from "../src/expressions";
+import { setFace } from "../src/face";
+import { type Cue, perform, type PerformOptions } from "../src/perform";
+import { bone, clip, fists, rig } from "./natural-rig";
+
+const SHAPES = [
+  ...new Set([
+    ...Object.values(ARKIT_EXPRESSIONS).flatMap((weights) => Object.keys(weights)),
+    ...["Left", "Right"].flatMap((side) =>
+      ["eyeBlink", "eyeLookIn", "eyeLookOut", "eyeLookUp", "eyeLookDown"].map((k) => k + side),
+    ),
+  ]),
+];
+
+const acting = (cues: Cue[], options: PerformOptions = {}) => {
+  const { person, face } = rig();
+  person.remove(face);
+  const geometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+  const zero = new Float32Array(geometry.getAttribute("position").count * 3);
+  geometry.morphAttributes.position = SHAPES.map(() => new THREE.BufferAttribute(zero, 3));
+  const mesh = new THREE.Mesh(geometry);
+  mesh.morphTargetDictionary = Object.fromEntries(SHAPES.map((name, i) => [name, i]));
+  mesh.morphTargetInfluences = SHAPES.map(() => 0);
+  person.add(mesh);
+  const chest = bone("mixamorigSpine2", [0, 0.3, 0], person.getObjectByName("mixamorigHips")!);
+  const head = bone("mixamorigHead", [0, 0.1, 0], bone("mixamorigNeck", [0, 0.2, 0], chest));
+  person.updateMatrixWorld(true);
+  const idle = clip("Idle_Loop", fists);
+  const show = perform(person, { idle, cheer: clip("Cheering_Loop", fists) }, cues, options);
+  const at = (t: number) => {
+    show.at(t);
+    const weight = (name: string) => mesh.morphTargetInfluences![SHAPES.indexOf(name)]!;
+    person.updateMatrixWorld(true);
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(
+      head.getWorldQuaternion(new THREE.Quaternion()),
+    );
+    return {
+      weight,
+      all: () => [...mesh.morphTargetInfluences!],
+      headYaw: THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)),
+      bodyYaw: THREE.MathUtils.radToDeg(person.rotation.y),
+    };
+  };
+  return { person, at };
+};
+
+const frames = (from: number, to: number) =>
+  Array.from({ length: Math.round((to - from) * 30) }, (_, i) => from + i / 30);
+const stand = { t: 0, at: [0, 0] as [number, number], act: "idle", yaw: 0 };
+
+describe("a living face", () => {
+  test("a mood holds until a later cue changes it, and changes without passing through neutral", () => {
+    const { at } = acting([stand, { ...stand, t: 0.5, face: "smile" }, { ...stand, t: 8, face: "fear" }]);
+    for (const t of frames(2, 8)) expect(at(t).weight("mouthSmileLeft")).toBeGreaterThan(0.35);
+    for (const t of frames(8, 11)) {
+      const { weight } = at(t);
+      expect(Math.max(weight("mouthSmileLeft") / 0.52, weight("browInnerUp") / 0.85)).toBeGreaterThan(0.3);
+    }
+    expect(at(11).weight("browInnerUp")).toBeGreaterThan(0.6);
+    expect(at(11).weight("mouthSmileLeft")).toBeLessThan(0.15);
+  });
+
+  test("an act's name brings its face, and a mood on the cue wins over it", () => {
+    const cheer = { ...stand, act: "cheer" };
+    expect(acting([cheer]).at(2).weight("mouthSmileLeft")).toBeGreaterThan(0.4);
+    const sad = acting([{ ...cheer, face: "sad" }]).at(2);
+    expect(sad.weight("mouthSmileLeft")).toBeLessThan(0.15);
+    expect(sad.weight("mouthFrownLeft")).toBeGreaterThan(0.3);
+    expect(acting([cheer], { natural: false }).at(2).all().every((w) => w === 0)).toBe(true);
+  });
+
+  test("setFace after at(t) wins for the keys it is given", () => {
+    const { person, at } = acting([{ ...stand, face: "smile", look: [2, 1.55, 1] }]);
+    const { weight } = at(3);
+    const performed = weight("mouthSmileRight");
+    expect(performed).toBeGreaterThan(0.3);
+    expect(weight("eyeLookOutLeft")).toBeGreaterThan(0.1);
+    setFace(person, { mouthSmileLeft: 0, eyeLookUpLeft: 0.5 });
+    expect(weight("mouthSmileLeft")).toBe(0);
+    expect(weight("mouthSmileRight")).toBe(performed);
+    expect(weight("eyeLookOutLeft")).toBe(0);
+  });
+});
+
+describe("looking", () => {
+  const target: [number, number, number] = [2, 1.55, 1];
+
+  test("the eyes reach the target first and the head follows", () => {
+    const { at } = acting([stand, { ...stand, t: 1, look: target }]);
+    const early = at(1.3);
+    const eyesEarly = early.weight("eyeLookOutLeft");
+    expect(eyesEarly).toBeGreaterThan(0.6);
+    expect(early.headYaw).toBeLessThan(15);
+    const settled = at(3);
+    expect(settled.headYaw).toBeGreaterThan(30);
+    expect(settled.weight("eyeLookOutLeft")).toBeLessThan(eyesEarly);
+  });
+
+  test("a target passing behind never snaps or breaks the neck", () => {
+    const circling = (t: number) =>
+      new THREE.Vector3(1.5 * Math.sin(t), 1.55, 1.5 * Math.cos(t));
+    const { at } = acting([{ ...stand, look: circling }]);
+    let last = at(0).headYaw;
+    let widest = 0;
+    for (const t of frames(0, 7)) {
+      const { headYaw } = at(t);
+      expect(Math.abs(headYaw)).toBeLessThan(80);
+      expect(Math.abs(headYaw - last)).toBeLessThan(6);
+      last = headYaw;
+      widest = Math.max(widest, Math.abs(headYaw));
+    }
+    expect(widest).toBeGreaterThan(40);
+  });
+
+  test("with no yaw of its own, a standing cue turns the body toward the target", () => {
+    const { at } = acting([
+      { t: 0, at: [0, 0], act: "idle" },
+      { t: 1, at: [0, 0], act: "idle", look: [2, 1.55, -0.5] },
+    ]);
+    expect(at(4).bodyYaw).toBeGreaterThan(70);
+    expect(at(4).bodyYaw).toBeLessThan(105);
+  });
+});
+
+test("any order of seeking draws the same face and head", () => {
+  const cues = [
+    { ...stand, look: "around" as const },
+    { ...stand, t: 2, face: "angry" as const, look: [1, 1.2, 1] as [number, number, number] },
+  ];
+  const forward = acting(cues);
+  const times = [0.3, 2.1, 2.4, 5, 9.7];
+  const seen = times.map((t) => {
+    const frame = forward.at(t);
+    return [...frame.all(), frame.headYaw];
+  });
+  expect(seen[2]).not.toEqual(seen[3]);
+  const backward = acting(cues);
+  for (const [i, t] of [...times.entries()].reverse()) {
+    const frame = backward.at(t);
+    [...frame.all(), frame.headYaw].forEach((v, k) => expect(v).toBeCloseTo(seen[i]![k]!, 6));
+  }
+});

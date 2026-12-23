@@ -12,10 +12,12 @@ const EYES_STILL = /death|dying|unconscious|sleep|dead(?!lift|pan|line)/i;
 export const soundsStill = (...names: (string | undefined)[]) =>
   names.some((name) => name && EYES_STILL.test(name));
 
-const shown = new WeakMap<THREE.Object3D, Lids>();
+const shown = new WeakMap<THREE.Object3D, Readonly<Record<string, number>>>();
 
-export const naturalLids = (person: THREE.Object3D) => shown.get(person);
-export const forgetNaturalLids = (person: THREE.Object3D) => shown.delete(person);
+export const performedFace = (person: THREE.Object3D) => shown.get(person);
+export const showFace = (person: THREE.Object3D, weights: Readonly<Record<string, number>>) =>
+  shown.set(person, weights);
+export const forgetFace = (person: THREE.Object3D) => shown.delete(person);
 
 export function clipLids(person: THREE.Object3D, clip: THREE.AnimationClip): ClipLids | null {
   const sides: ((time: number) => number)[] = [];
@@ -75,7 +77,7 @@ export function naturalBlink(person: THREE.Object3D, phase: number, hydrate: boo
     if (!slots.length) findSlots();
     if (!slots.length) return;
     for (const slot of slots) slot.weights[slot.index] = now[slot.side]!;
-    shown.set(person, lids);
+    showFace(person, lids);
     eyes?.setBlinkOcclusion(now[0], now[1]);
   };
 }

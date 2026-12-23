@@ -17,7 +17,8 @@ import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
-import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
+import { type Beat, createActing } from "./natural-acting";
+import { clipLids, forgetFace, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
 import { SQUARE_STANCE_CLIPS, standSquarely } from "./natural-stance";
@@ -45,6 +46,9 @@ import {
 } from "./person";
 
 export type { BlendMode } from "./blend";
+export type { Beat } from "./natural-acting";
+export type { LookAt } from "./natural-gaze";
+export type { Mood } from "./natural-mood";
 export { releaseGltfAssets } from "./noise";
 
 const HIPS = "mixamorigHips";
@@ -75,8 +79,7 @@ export type Feet = "plant" | "clip";
 
 export type Place = [number, number] | [number, number, number];
 
-export interface Cue {
-  t: number;
+export interface Cue extends Beat {
   at: Place;
   act: string;
   yaw?: number;
@@ -633,7 +636,7 @@ const SWITCH_DT = 1 / 60;
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
-  cues: Cue[],
+  timeline: (Cue | (Beat & { act?: undefined }))[],
   options: PerformOptions = {},
 ) {
   const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0, quiet = false } = options;
@@ -646,9 +649,11 @@ export function perform(
   const onCue = new Set<string>();
   const inStep = new Set<string>();
   const still = new Set<string>();
+  const drivesFace = new Set<string>();
   const drawnLids = new Map<string, NonNullable<ReturnType<typeof clipLids>>>();
   if (!Number.isFinite(fade) || fade < 0)
     throw new Error(`perform: fade must be a non-negative finite number, got ${fade}`);
+  const cues = timeline.filter((c): c is Cue => c.act !== undefined);
   if (!cues.length) throw new Error("perform needs at least one cue");
   for (const cue of cues) {
     if (!acts[cue.act])
@@ -837,6 +842,7 @@ export function perform(
       }
     }
     actSamplers.set(name, samplers);
+    if (extraTracks.some((tr) => tr.name.includes("morphTargetInfluences"))) drivesFace.add(name);
     if (extraTracks.length > 0) {
       const extra = new THREE.AnimationClip(clip.name, clip.duration, extraTracks);
       extraClips.set(name, extra);
@@ -844,21 +850,56 @@ export function perform(
       if (lids) drawnLids.set(name, lids);
     }
   }
+  const actingFor = () =>
+    createActing({
+      person,
+      cues: [...timeline].sort((a, b) => a.t - b.t),
+      acts: new Map(
+        [...actSamplers.keys()].map((name) => {
+          const spec = acts[name]!;
+          const file = spec.motion instanceof THREE.AnimationClip ? spec.motion.name : spec.motion.file;
+          return [
+            name,
+            {
+              names: [name, spec.clip, file?.split("/").at(-1)],
+              asDrawn: asDrawn(name),
+              drivesFace: drivesFace.has(name),
+            },
+          ];
+        }),
+      ),
+      pose: (name) => {
+        applyPose(animatedBones, restPose);
+        for (const sampler of actSamplers.get(name) ?? []) {
+          const v = sampler.interpolant.evaluate(0);
+          const bone = animatedBones[sampler.boneIndex]!;
+          if (sampler.kind === "pos") bone.position.fromArray(v);
+          else bone.quaternion.fromArray(v);
+        }
+      },
+      still: (name) => still.has(name),
+      seed: options.seed === undefined ? own : phase,
+      groundAt,
+    });
   const legBones = [...actSamplers.keys()].some(plants) ? findLegs(person) : null;
   const start = sorted[0]!.at;
   const own = natural ? personPhase(person, start[0], start.at(-1)!) : 0;
+  const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const hands = relaxed.size ? relaxedHands(person, own) : null;
   const legChain = legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [];
-  for (const bone of [...legChain, ...(hands?.bones ?? [])])
+  const acting = natural ? actingFor() : null;
+  for (const bone of [...legChain, ...(hands?.bones ?? []), ...(acting?.bones ?? [])])
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const restPose = capturePose(animatedBones);
+  acting?.measure();
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    forgetNaturalLids(person);
+    acting?.dispose();
+    forgetFace(person);
     extraMixer?.stopAllAction();
     extraMixer?.uncacheRoot(person);
     extraActions.clear();
@@ -886,8 +927,8 @@ export function perform(
     fade: number;
     blend: BlendMode;
     stride: Stride;
+    turning: number;
   };
-  const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const legs: Leg[] = [];
   let walked = 0;
   let yaw = sorted[0]!.yaw ?? 0;
@@ -902,6 +943,9 @@ export function perform(
     else if (!cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01)
       yaw = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading;
     const prev = legs.at(-1);
+    const turned = acting && !cue.hide && cue.yaw === undefined && length < 0.01 && !fact.once;
+    const aimed = turned ? acting.bodyYaw(cue, from, yaw, Boolean(prev && prev.length > 0.01)) : { yaw, turning: 0 };
+    yaw = aimed.yaw;
     const loopOrigin =
       !cue.hide &&
       prev &&
@@ -925,6 +969,7 @@ export function perform(
       fade: cue.fade ?? fade,
       blend: cue.blend ?? blend,
       stride: { from: 0, offset: asDrawn(cue.act) ? 0 : phase },
+      turning: aimed.turning,
     });
     if (!cue.hide) {
       walked += length;
@@ -943,7 +988,7 @@ export function perform(
     const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
     const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
     const spinWarning =
-      yawDelta > SPIN
+      yawDelta > SPIN && !leg.turning
         ? [
             `cue at ${cue.t} s: ${cue.act} turns ${THREE.MathUtils.radToDeg(yawDelta).toFixed(0)}° on the spot in ${turn} s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than ${THREE.MathUtils.radToDeg(SPIN).toFixed(0)}°`,
           ]
@@ -1152,8 +1197,10 @@ export function perform(
     const revealed = Boolean(before?.cue.hide);
     const u = progress(leg, t);
     const into = Math.max(0, t - leg.cue.t);
-    const facing =
-      before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
+    const eased = leg.turning
+      ? THREE.MathUtils.smootherstep(into, 0, leg.turning)
+      : smooth(turn, into);
+    const facing = before && !revealed ? turnTo(endYaw(before), leg.yaw, eased) : leg.yaw;
 
     const clampedT = Math.max(t, leg.cue.t);
     const time = clipTime(leg, clampedT, u);
@@ -1228,6 +1275,8 @@ export function perform(
       groundAt,
     });
 
+  acting?.start(specAt, cuts);
+
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
   const at = (t: number) => {
@@ -1274,6 +1323,7 @@ export function perform(
     blink?.(t, !still.has(leg.cue.act), drawnLids.get(leg.cue.act)?.(nowTime));
     person.updateMatrixWorld(true);
     if (spec.shown) plant?.apply(t);
+    acting?.apply(t, spec);
   };
 
   const toes = Object.fromEntries(
@@ -1337,6 +1387,7 @@ export function perform(
     return {
       person,
       facts,
+      gaze: (t: number) => acting?.gaze(t) ?? null,
       warnings: quiet ? [] : [...actWarnings, ...warnings, ...seamWarnings],
       at,
       footfalls,

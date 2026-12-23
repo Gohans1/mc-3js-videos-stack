@@ -110,6 +110,8 @@ export async function buildWorld(renderer: THREE.WebGLRenderer) {
     person.name = "Person";
     acting = perform(person, { talk: { motion: moves, clip: "Idle_Talking_Loop" } }, [
       { t: 0, at: [0.55, 0.1], act: "talk", yaw: -0.5 },
+      { t: 1.5, look: barrel },
+      { t: 3, face: "smile", look: "ahead" },
     ]);
     const activeActing = acting;
     const update = (t: number) => {

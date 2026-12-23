@@ -1,8 +1,39 @@
 import type * as THREE from "three";
 
 import { getRealisticEyesHandle } from "./eyes";
-import { LIDS, naturalLids } from "./natural-blink";
+import { performedFace } from "./natural-blink";
 import { ensureFaceMorphs, getLazyMorphRecord } from "./person";
+
+const SIDE = ["Left", "Right"] as const;
+
+function overPerformed(
+  performed: Readonly<Record<string, number>>,
+  given: Record<string, number>,
+  known: ReadonlySet<string>,
+) {
+  let speech = given.jawOpen ?? 0;
+  let gazes = false;
+  for (const [name, value] of Object.entries(given)) {
+    if (name.startsWith("viseme_") && name !== "viseme_sil") speech += value;
+    if (name.startsWith("eyeLook")) gazes = true;
+  }
+  speech = Math.min(1, Math.max(0, speech));
+  const out: Record<string, number> = {};
+  for (const [name, value] of Object.entries(performed)) {
+    if (!known.has(name) || (gazes && name.startsWith("eyeLook"))) continue;
+    if (name.startsWith("mouth"))
+      out[name] = value * (1 - speech * (/Smile|Frown|Dimple/.test(name) ? 0.4 : 0.85));
+    else out[name] = name === "jawOpen" ? value * (1 - speech) : value;
+  }
+  for (const side of SIDE) {
+    const shut = given[`eyeBlink${side}`];
+    if (!shut) continue;
+    const open = 1 - Math.min(1, Math.max(0, shut));
+    if (out[`eyeWide${side}`]) out[`eyeWide${side}`]! *= open;
+    if (out[`eyeSquint${side}`]) out[`eyeSquint${side}`]! *= 0.4 + 0.6 * open;
+  }
+  return Object.assign(out, given);
+}
 
 export function setFace(person: THREE.Object3D, weights: Record<string, number>) {
   const known = new Set<string>();
@@ -27,11 +58,8 @@ export function setFace(person: THREE.Object3D, weights: Record<string, number>)
   if (unknown.length)
     throw new Error(`no face shape ${unknown.join(", ")}; there are ${[...known].join(", ")}`);
 
-  const blinking = naturalLids(person);
-  if (blinking) {
-    weights = { ...weights };
-    for (const lid of LIDS) if (known.has(lid)) weights[lid] ??= blinking[lid];
-  }
+  const performed = performedFace(person);
+  if (performed) weights = overPerformed(performed, weights, known);
 
   const hasNonZero = Object.values(weights).some((v) => Math.abs(v) > 1e-6);
   if (hasNonZero && hasDormant) {
