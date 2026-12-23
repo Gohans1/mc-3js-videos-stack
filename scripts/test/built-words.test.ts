@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,6 +17,7 @@ import { join } from "node:path";
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
 import { openFilm } from "../../packages/live-studio/src/film.mjs";
 import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
+import { openVoicePlayground } from "../../packages/live-studio/src/voice-playground.mjs";
 import { openVoice } from "../../packages/live-studio/src/voice.mjs";
 import { beats } from "../beats.ts";
 import { writeVoiceMap } from "../built-words.ts";
@@ -218,4 +220,61 @@ test("switching to a take that runs past the picture says so and how to follow i
   const said = await openVoice(film, conf).useTry({ takeId: "01", tryFile: "01_slow.wav" });
 
   expect(said.warnings.join("\n")).toMatch(/WARN .*after the picture's end.*beats fit/);
+}, 60_000);
+
+const fadeTheClip = () => {
+  const audio = read("src/timeline/audio.json");
+  write("src/timeline/audio.json", { ...audio, sfx: [{ ...audio.sfx[0], fadeIn: 0.2 }] });
+};
+
+test("'use this take' says which words the saved clips lose until the resize is confirmed", async () => {
+  fadeTheClip();
+  record("voice/try/01_slow.wav", 7);
+
+  const swapped = await openVoice(film, read("package.json")["live-studio"]).useTry({
+    takeId: "01",
+    tryFile: "01_slow.wav",
+  });
+
+  expect(swapped.warnings.join("\n")).toMatch(
+    /Saved now: WARN 2 of 3 words.*not heard.*After Confirm: (?!.*not heard)/s,
+  );
+}, 60_000);
+
+test("a recording applied from the playground saves its resize as a tool's, with no Confirm to ask for", async () => {
+  const conf = { soundTimeline: "src/timeline/audio.json", ...read("package.json")["live-studio"] };
+  write("package.json", { "live-studio": conf });
+  fadeTheClip();
+  mkdirSync(join(film, "voice/playground/audio"), { recursive: true });
+  record("voice/playground/audio/slow.wav", 7);
+  const playground = openVoicePlayground({
+    dir: join(film, "voice/playground"),
+    project: film,
+    env: {},
+    voice: openVoice(film, conf),
+  });
+  try {
+    const library = playground.forScope("project");
+    const item = await library.acceptCopy(
+      {
+        id: "slow",
+        kind: "tts",
+        title: "slow",
+        text: "one. two three.",
+        voiceId: "v",
+        voiceName: "v",
+        durationSeconds: 9,
+        createdAt: new Date().toISOString(),
+      },
+      [["audioFile", "audio", readFileSync(join(film, "voice/playground/audio/slow.wav")), "slow.wav"]],
+    );
+
+    const applied = await library.applyToFilm({ itemId: item.id, takeId: "01" });
+
+    const sound = openTimelineFile(film, "src/timeline/audio.json", SoundTimeline);
+    expect(sound.collaboration().protected).toEqual([]);
+    expect((applied.warnings ?? []).join("\n")).not.toMatch(/Confirm/);
+  } finally {
+    playground.close?.();
+  }
 }, 60_000);

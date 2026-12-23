@@ -85,7 +85,9 @@ export const unheardWarnings = (
     laid = true,
     end,
     audio,
+    cutFix = "bun run voice:assemble --clips lays the whole take again (replaces every change made by hand to the narration clips)",
   }: {
+    cutFix?: string;
     laid?: boolean;
     end?: { at: number; fix: (lastWordEnd: number) => string };
     audio?: NarrationAudio;
@@ -102,7 +104,7 @@ export const unheardWarnings = (
   const lines = [
     ...(cut.length
       ? [
-          `${count(cut)} are not heard (${named(take, cut)}): no narration clip in ${soundOf(film).file} plays them. Not cut on purpose? bun run voice:assemble --clips lays the whole take again (replaces every change made by hand to the narration clips)`,
+          `${count(cut)} are not heard (${named(take, cut)}): no narration clip in ${soundOf(film).file} plays them. Not cut on purpose? ${cutFix}`,
         ]
       : []),
     ...(muted.length

@@ -624,19 +624,32 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
     voice: (last) => `raise "end" in src/edit.json to ${Math.ceil(last * 10) / 10}`,
   };
 
-  const switchWarnings = (placements, spans, priorBase) => {
-    const audio = readJson(join(ROOT, soundRel));
-    if (!audio) return [];
-    if (spans.length) resizeNarrationBrickForSwap(audio, spans, priorBase);
+  const switchWarnings = (placements, spans, priorBase, saves) => {
+    const saved = readJson(join(ROOT, soundRel));
+    if (!saved) return [];
     const at = pictureEnd();
     const words = placements.flatMap((p) => p.words);
     const end = at === undefined ? undefined : { at, fix: followWith[pictureFollows(ROOT)] };
-    return unheardWarnings(ROOT, words, { audio, end }).lines;
+    const lost = (audio, cutFix) =>
+      unheardWarnings(ROOT, words, { audio, end, cutFix }).lines;
+    const resized = structuredClone(saved);
+    if (!spans.length || !resizeNarrationBrickForSwap(resized, spans, priorBase))
+      return lost(saved);
+    const after = lost(resized);
+    if (saves) return after;
+    const now = lost(saved, "Confirm saves the resized clips").filter(
+      (line) => !after.includes(line),
+    );
+    if (!now.length) return after;
+    return [
+      `The narration clips resized for this take are a draft until Studio saves them (Confirm). Saved now: ${now.join(" ")}`,
+      `After Confirm: ${after.join(" ") || "every word of the take is heard"}`,
+    ];
   };
 
   let swapChain = Promise.resolve();
 
-  const runUseTry = async ({ takeId, tryFile }) => {
+  const runUseTry = async ({ takeId, tryFile, saves }) => {
     if (!TAKE_ID.test(takeId) || !AUDIO_FILE.test(tryFile) || !tryFile.startsWith(`${takeId}_`)) {
       return { error: "Try file does not belong to the requested take", status: 400 };
     }
@@ -792,7 +805,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
       }
       const swapped = swappedSpans.find((s) => s.takeId === takeId);
       const warnings = hasFullVoice
-        ? [...soundNotes, ...switchWarnings(nextPlacements, swappedSpans, priorBase)]
+        ? [...soundNotes, ...switchWarnings(nextPlacements, swappedSpans, priorBase, saves)]
         : [];
       return {
         ...read(),
