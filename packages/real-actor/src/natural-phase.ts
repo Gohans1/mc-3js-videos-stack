@@ -1,12 +1,14 @@
 import type * as THREE from "three";
 
 const AMBIENT = /idle|breath|clap|applau|cheer|phone|texting|typing|talk|chat|wait|watch|look|sit|lean/i;
+const DANCE = /danc/i;
 const DRILL = /drill|march|parade|danc/i;
 
 const says = (words: RegExp) => (...names: (string | undefined)[]) =>
   names.some((name) => name && words.test(name));
 
 export const isAmbient = says(AMBIENT);
+export const isDance = says(DANCE);
 export const isDrill = says(DRILL);
 
 export function personPhase(person: THREE.Object3D, x: number, z: number) {

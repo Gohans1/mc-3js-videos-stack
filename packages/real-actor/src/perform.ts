@@ -19,7 +19,7 @@ import { findLegs } from "./foot-leg";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
-import { isAmbient, isDrill, personPhase } from "./natural-phase";
+import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
 import { SQUARE_STANCE_CLIPS, standSquarely } from "./natural-stance";
 import { setOff, type Stride } from "./natural-walk";
 import { evictGltfAsset, releaseGltfAssets } from "./noise";
@@ -640,7 +640,8 @@ export function perform(
   const natural = options.natural !== false;
   const asDrawn = (name: string) => !natural || acts[name]!.natural === false;
   const plants = (name: string) =>
-    natural && options.feet !== "clip" && acts[name]!.feet !== "clip";
+    natural && options.feet !== "clip" && acts[name]!.feet !== "clip" && !dancing.has(name);
+  const dancing = new Set<string>();
   const relaxed = new Set<string>();
   const onCue = new Set<string>();
   const inStep = new Set<string>();
@@ -724,6 +725,7 @@ export function perform(
     const names = [name, spec.clip, clip.name, source?.split("/").at(-1)];
     if (asDrawn(name) || (spec.sync ?? !isAmbient(...names))) onCue.add(name);
     if (asDrawn(name) || (spec.sync ?? isDrill(...names))) inStep.add(name);
+    if (isDance(...names)) dancing.add(name);
     if (!(spec.blink ?? !soundsStill(...names))) still.add(name);
     const gap = loopGap(clip, toPerson);
     if (

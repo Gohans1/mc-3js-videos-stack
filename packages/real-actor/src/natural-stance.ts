@@ -6,6 +6,11 @@ import { bindPose } from "./natural-bind";
 export const SQUARE_STANCE_CLIPS: ReadonlySet<string> = new Set([
   "Idle_Loop",
   "Idle_Talking_Loop",
+  "Idle_FoldArms_Loop",
+  "Idle_TalkingPhone_Loop",
+  "Idle_Torch_Loop",
+  "Idle_No_Loop",
+  "Yes",
 ]);
 
 const FPS = 30;
@@ -16,12 +21,18 @@ const BOB = 0.5;
 const POLE_OUT = 0.12;
 const UP = new THREE.Vector3(0, 1, 0);
 const AT_EASE = "Idle_Loop";
-const NECK_BACK = new THREE.Quaternion().setFromAxisAngle(
-  new THREE.Vector3(1, 0, 0),
-  THREE.MathUtils.degToRad(-6),
-);
+const leanBack = (degrees: number) =>
+  new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -THREE.MathUtils.degToRad(degrees),
+  );
+const UPRIGHT = [
+  ["Spine1", leanBack(5)],
+  ["Spine2", leanBack(5)],
+  ["Neck", leanBack(4)],
+] as const;
 const LEFT_UPPER_ARM = new THREE.Vector3(0.303, -0.95, 0.08).normalize();
-const LEFT_FOREARM = new THREE.Vector3(0.079, -0.857, 0.509).normalize();
+const LEFT_FOREARM = new THREE.Vector3(0.079, -0.95, 0.29).normalize();
 
 export function standSquarely(
   person: THREE.Object3D,
@@ -182,8 +193,10 @@ export function standSquarely(
   };
   if (clip.name.split("+")[0] === AT_EASE) {
     const find = (name: string) => person.getObjectByName(`mixamorig${name}`);
-    const neckBone = find("Neck");
-    if (neckBone) swingBone(neckBone, NECK_BACK);
+    for (const [name, back] of UPRIGHT) {
+      const bone = find(name);
+      if (bone) swingBone(bone, back);
+    }
     for (const [side, mirror] of [
       ["Left", 1],
       ["Right", -1],

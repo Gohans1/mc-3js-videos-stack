@@ -70,9 +70,12 @@ describe("the UAL idle stands at ease, not ready to fight", () => {
           const fore = at(`${side}Hand`).sub(at(`${side}ForeArm`));
           expect(degrees(upper, new THREE.Vector3(0, -1, 0))).toBeLessThan(21);
           expect(degrees(upper, fore)).toBeLessThan(32);
+          expect(degrees(fore, new THREE.Vector3(0, -1, 0))).toBeLessThan(21);
           expect(upper.z).toBeGreaterThan(0);
           if (side === "Left") arms.push(degrees(upper, new THREE.Vector3(0, -1, 0)));
         }
+        const back = at("Neck").sub(at("Spine1"));
+        expect(THREE.MathUtils.radToDeg(Math.atan2(back.z, back.y))).toBeLessThan(9);
         const neck = at("Head").sub(at("Neck"));
         expect(THREE.MathUtils.radToDeg(Math.atan2(neck.z, neck.y))).toBeLessThan(19);
       }

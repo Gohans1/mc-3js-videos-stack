@@ -2,83 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
 
-import { measureInPlaceLocomotionPace } from "../src/clips";
-import {
-  type ActSpec,
-  type Cue,
-  perform,
-  type Performer,
-  type PerformOptions,
-} from "../src/perform";
-
-const bone = (name: string, at: [number, number, number], parent: THREE.Object3D) => {
-  const b = new THREE.Bone();
-  b.name = name;
-  b.position.set(...at);
-  parent.add(b);
-  return b;
-};
-
-const leggedRig = (scale = 1) => {
-  const person = new THREE.Group() as Performer;
-  const hips = bone("mixamorigHips", [0, 0.95, 0], person);
-  for (const [side, x] of [
-    ["Left", 0.1],
-    ["Right", -0.1],
-  ] as const) {
-    const upper = bone(`mixamorig${side}UpLeg`, [x, -0.05, 0], hips);
-    const lower = bone(`mixamorig${side}Leg`, [0, -0.43, 0], upper);
-    const foot = bone(`mixamorig${side}Foot`, [0, -0.43, 0], lower);
-    bone(`mixamorig${side}ToeBase`, [0, -0.06, 0.13], foot);
-  }
-  person.scale.setScalar(scale);
-  person.updateMatrixWorld(true);
-  return person;
-};
-
-interface LegPose {
-  hip: number;
-  knee: number;
-  roll?: number;
-}
-
-const legClip = (
-  name: string,
-  duration: number,
-  pose: (u: number, side: "Left" | "Right") => LegPose,
-  hipsAt?: (u: number) => [number, number, number],
-) => {
-  const times = Array.from({ length: 41 }, (_, i) => (i / 40) * duration);
-  const turn = (bend: number, roll: number) =>
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(bend, 0, roll)).toArray();
-  const tracks: THREE.KeyframeTrack[] = (["Left", "Right"] as const).flatMap((side) => {
-    const out = side === "Left" ? 1 : -1;
-    const poses = times.map((t) => pose(t / duration, side));
-    return (
-      [
-        ["UpLeg", poses.map((p) => turn(p.hip, out * (p.roll ?? 0)))],
-        ["Leg", poses.map((p) => turn(p.knee, 0))],
-        ["Foot", poses.map((p) => turn(-p.hip - p.knee, -out * (p.roll ?? 0)))],
-      ] as const
-    ).map(
-      ([part, turns]) =>
-        new THREE.QuaternionKeyframeTrack(
-          `mixamorig${side}${part}.quaternion`,
-          times,
-          turns.flat(),
-        ),
-    );
-  });
-  if (hipsAt)
-    tracks.push(
-      new THREE.VectorKeyframeTrack(
-        "mixamorigHips.position",
-        times,
-        times.flatMap((t) => hipsAt(t / duration)),
-      ),
-    );
-  return new THREE.AnimationClip(name, duration, tracks);
-};
+import { type ActSpec, type Cue, perform, type PerformOptions } from "../src/perform";
+import { legClip, type LegPose, leggedRig, stand } from "./leg-rig";
 
 const reachFor = (ahead: number, height: number): LegPose => {
   const down = 0.9 - height;
@@ -121,6 +46,7 @@ const acts = (): Record<string, ActSpec> => ({
   narrow: { motion: stance(0) },
   wide: { motion: stance(0.15) },
   loose: { motion: stance(0), feet: "clip" },
+  dance: { motion: stance(0) },
   walk: { motion: gait(1, 0.6, 0.6) },
   run: { motion: gait(2.2, 0.5, 0.36) },
   stroll: { motion: gait(1, 1.1, 0.62) },
@@ -227,13 +153,6 @@ const addedJump = (planted: Drawn[], clip: Drawn[]) => {
       );
   return worst;
 };
-
-const stand = (t: number, act: string, z = 0, more: Partial<Cue> = {}): Cue => ({
-  t,
-  at: [0, z],
-  act,
-  ...more,
-});
 
 const turning = [stand(0, "narrow", 0, { yaw: 0 }), stand(0.5, "narrow", 0, { yaw: 0.8 })];
 const widening = [stand(0, "narrow"), stand(0.5, "wide")];
@@ -427,6 +346,7 @@ describe("perform keeps standing feet on their spots", () => {
   test.each([
     ["an act that asks for its clip's feet", [stand(0, "loose", 0, { yaw: 0 }), stand(0.5, "loose", 0, { yaw: 0.8 })]],
     ["a seated person who turns", [stand(0, "sit", 0, { yaw: 0 }), stand(0.5, "sit", 0, { yaw: 0.8 })]],
+    ["a dancer whose toes hardly move", [stand(0, "dance", 0, { yaw: 0 }), stand(0.5, "dance", 0, { yaw: 0.8 })]],
     ["a clip that hops on the spot", [stand(0, "hop"), stand(2, "hop")]],
     ["a person hanging in the air who turns", [stand(0, "float", 0, { yaw: 0 }), stand(0.5, "float", 0, { yaw: 0.8 })]],
     ["a standing person the cues carry along", [stand(0, "narrow"), stand(2, "narrow", 3)]],
@@ -434,65 +354,5 @@ describe("perform keeps standing feet on their spots", () => {
   ])("%s is drawn as the clip has it", (_, cues) => {
     const { planted, clip } = both(cues, 2);
     expect(apart(planted, clip)).toBeLessThan(1e-6);
-  });
-});
-
-const skimmingWalk = () => {
-  const keys = [0, 0.25, 0.5, 0.65, 0.675, 0.825, 0.85, 1];
-  const track = (side: string, x: number, offset: number) => {
-    const at = Array.from({ length: 81 }, (_, i) => i / 80);
-    const values = at.flatMap((t) => {
-      const u = (t + offset) % 1;
-      if (u <= keys[2]!) return [x, 0.01, 0.4 - 1.6 * u];
-      const swing = (u - 0.5) / 0.5;
-      const skims = swing > 0.3 && swing < 0.65;
-      return [x, skims ? 0 : 0.08, -0.4 + 0.8 * swing];
-    });
-    return new THREE.VectorKeyframeTrack(`mixamorig${side}ToeBase.position`, at, values);
-  };
-  return new THREE.AnimationClip("walk", 1, [track("Left", 0.1, 0), track("Right", -0.1, 0.5)]);
-};
-
-const toeRig = (scale = 1) => {
-  const person = new THREE.Group();
-  bone("mixamorigHips", [0, 0, 0], person);
-  bone("mixamorigLeftToeBase", [0.1, 0, 0], person);
-  bone("mixamorigRightToeBase", [-0.1, 0, 0], person);
-  person.scale.setScalar(scale);
-  person.updateMatrixWorld(true);
-  return person;
-};
-
-const walkAt = (spec: Partial<ActSpec>, distance: number, scale = 1) =>
-  perform(toeRig(scale), { walk: { motion: skimmingWalk(), ...spec } }, [
-    { t: 0, at: [0, 0], act: "walk" },
-    { t: 2, at: [0, distance], act: "walk" },
-  ]);
-
-describe("perform walking speed", () => {
-  test("a swing toe skimming under the standing one does not hide the walk's pace", () => {
-    expect(measureInPlaceLocomotionPace(toeRig(), skimmingWalk())).toBeCloseTo(1.6, 1);
-  });
-
-  test("a bigger person walks as much faster", () => {
-    expect(walkAt({}, 4.8, 1.5).facts.walk!.speed).toBeCloseTo(2.4, 1);
-  });
-
-  test("a bigger person also goes as much further on a clip that travels", () => {
-    const striding = legClip("march", 1, () => ({ hip: -0.25, knee: 0.5 }), (u) => [0, 0.95, 1.2 * u]);
-    const show = perform(leggedRig(1.5), { march: { motion: striding } }, [stand(0, "march")], {
-      quiet: true,
-    });
-    expect(show.facts.march!.speed).toBeCloseTo(1.8, 1);
-  });
-
-  test.each([
-    [{ speed: 2.4 }, ["act walk: speed 2.4 slides the feet"]],
-    [{ speed: 1.6 }, []],
-    [{ speed: 1.2, rate: 2 }, ["act walk: speed 1.2 slides the feet"]],
-    [{ speed: 1.6, rate: 2 }, []],
-  ])("a hand-set %o is checked against the clip's feet", (spec, warnings) => {
-    const named = walkAt(spec, 3.2).warnings.filter((w) => w.includes("slides the feet"));
-    expect(named.map((w) => w.split(", this")[0])).toEqual(warnings);
   });
 });

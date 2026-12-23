@@ -88,10 +88,10 @@ describe("natural acting by default", () => {
     expect(jump).toBeLessThan(2);
   });
 
-  test("an idle that stands like a boxer stands squarely on the floor instead", () => {
+  test.each(["Idle_Loop", "Idle_FoldArms_Loop"])("%s stands squarely on the floor, not like a boxer", (name) => {
     const feet = (options: PerformOptions) => {
       const { person } = rig();
-      const act = clip("Idle_Loop", hangLegsOffASidewaysSpine(person, boxer));
+      const act = clip(name, hangLegsOffASidewaysSpine(person, boxer));
       const show = perform(person, { a: act }, [{ t: 0, at: [0, 0], act: "a", yaw: 0 }], {
         feet: "clip",
         ...options,
