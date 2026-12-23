@@ -9,6 +9,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
 import { getCachedGoboTexture } from "./gobo";
+import "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import {
   DEFAULT_LIGHTS,
