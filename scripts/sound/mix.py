@@ -188,6 +188,7 @@ def _cache_folder():
 
 CACHE = mix_cache.MixCache(_cache_folder())
 PROCESS_CODE = Path(__file__).resolve().with_name("process.py")
+CLIPS_AT_ONCE = 2
 
 
 def _is_num(v) -> bool:
@@ -1586,6 +1587,9 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
                                    codec, graph, [key_names.get(arg, arg) for arg in inputs]) + out.suffix
     if CACHE.take(built, out):
         return True
+    one_of_each = {entry: path for path, (entry, *_) in unmade.items()}
+    with ThreadPoolExecutor(max_workers=CLIPS_AT_ONCE) as pool:
+        list(pool.map(ready, one_of_each.values()))
     for path in list(unmade):
         ready(path)
     script = out.with_name(out.name + ".graph.txt")

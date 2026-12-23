@@ -169,7 +169,9 @@ mix.prepare_timing()
 mix.build(mix.ROOT / "out.wav", mix.A["beds"], mix.A["sfx"])
 print(len(made))`,
     );
-  assert.equal(processed(), 3);
+  f.audio.beds.push({ ...f.audio.beds[0] });
+  f.save();
+  assert.equal(processed(), 3, "two beds that sound alike are one clip");
   f.audio.sfx[2].at = 1.7;
   f.save();
   assert.equal(processed(), 0);
