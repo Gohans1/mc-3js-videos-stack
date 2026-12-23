@@ -116,6 +116,8 @@ function addFeather(
   return mesh;
 }
 
+export const ANIMALS = { createProceduralBird: "Procedural bird" };
+
 export function createProceduralBird(opts: ProceduralBirdOptions = {}): ProceduralBirdHandle {
   const scale = opts.scale ?? 1;
   const bird = new THREE.Group();

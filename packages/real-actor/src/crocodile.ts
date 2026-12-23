@@ -22,6 +22,9 @@ export const CROCODILE_CRATER_BONES = ["ManusL", "ManusR", "PesL", "PesR"] as co
 export const CROCODILE_ASSETS = [
   {
     id: "nile-crocodile-model",
+    kind: "animal",
+    origin: "edited",
+    title: "Nile crocodile",
     path: "/models/nile-crocodile-4k.glb",
     license: "CC BY 4.0",
     author: "Animal Animator",

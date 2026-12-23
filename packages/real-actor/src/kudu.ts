@@ -26,6 +26,9 @@ export const KUDU_SPRINT = { metres: 5.6, seconds: 1 / 3 } as const;
 export const KUDU_ASSETS = [
   {
     id: "elk-kudu-model",
+    kind: "animal",
+    origin: "edited",
+    title: "Kudu",
     path: "/models/elk.glb",
     license: "CC BY 4.0",
     author: "WildMesh 3D",

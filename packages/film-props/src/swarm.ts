@@ -48,6 +48,8 @@ function applyStreakShader(material: THREE.MeshStandardMaterial, floorAlpha = 0.
   material.alphaHash = true;
 }
 
+export const ANIMALS = { createInsectSwarm: "Insect swarm", createFishSchool: "Fish school" };
+
 export function createInsectSwarm(opts: InsectSwarmOptions = {}): InsectSwarmHandle {
   const count = Math.max(1, Math.round(opts.count ?? 400));
   const baseRadius = opts.radius ?? 1.4;

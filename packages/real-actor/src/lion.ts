@@ -58,6 +58,9 @@ export const LION_MANE_DARK: ManeTone = {
 export const LION_ASSETS = [
   {
     id: "lion-model",
+    kind: "animal",
+    origin: "edited",
+    title: "Lion",
     path: "/models/lion.glb",
     license: "CC BY 4.0",
     author: "Animal Animator",

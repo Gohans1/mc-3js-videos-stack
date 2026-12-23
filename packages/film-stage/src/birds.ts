@@ -8,6 +8,7 @@ import { mulberry32 } from "./random";
 
 export const BIRD_ASSETS = {
   crow: {
+    kind: "animal",
     path: "models/crow.glb",
     title: "Crow",
     author: "zixisun02",
@@ -16,6 +17,7 @@ export const BIRD_ASSETS = {
     licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
   },
   flyingCrow: {
+    kind: "animal",
     path: "models/bird-crow.glb",
     title: "Bird CROW",
     author: "MAXDESIGN-3D",
@@ -24,6 +26,7 @@ export const BIRD_ASSETS = {
     licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
   },
   greatEgret: {
+    kind: "animal",
     path: "models/great-egret.glb",
     title: "Great egret",
     author: "Fayer Wildlife 3D",
@@ -443,6 +446,8 @@ export interface DistantBirdFlockHandle {
   fly: (t: number) => void;
   dispose: () => void;
 }
+
+export const ANIMALS = { createDistantBirdFlock: "Distant bird flock" };
 
 export function createDistantBirdFlock(
   opts: DistantBirdFlockOptions = {},

@@ -175,6 +175,8 @@ function hookMotion(material: THREE.Material, uniforms: Record<string, THREE.IUn
   });
 }
 
+export const ANIMALS = { createSheepFlock: "Sheep flock" };
+
 export function createSheepFlock(opts: SheepFlockOptions): SheepFlockHandle {
   const height = opts.height ?? 1.0;
   const ground = opts.heightAt ?? (() => 0);
