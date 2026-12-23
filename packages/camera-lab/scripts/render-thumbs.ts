@@ -12,6 +12,7 @@ import { basename, extname, join, resolve, sep } from "node:path";
 
 import sharp from "sharp";
 
+import { resolveChrome } from "../../live-studio/src/chrome-path.mjs";
 import * as killProcessRaw from "../../live-studio/src/kill-process.mjs";
 import {
   CHROME_HYGIENE_ARGV,
@@ -50,7 +51,6 @@ const { attachChildToKillOnExit, killProcessTree } = killProcessRaw as unknown a
 };
 
 const CAMERA_LAB_ROOT = resolve(import.meta.dir, "..");
-const REPO_ROOT = resolve(CAMERA_LAB_ROOT, "../..");
 const DIST_DIR = resolve(CAMERA_LAB_ROOT, "dist");
 const THUMBS_DIR = resolve(CAMERA_LAB_ROOT, "public/thumbs");
 const VIEWPORT_WIDTH = 960;
@@ -144,32 +144,10 @@ function parseArgs(argv: string[]): CliOptions {
 }
 
 function resolveChromeBinary(): string {
-  const envChrome = process.env.CHROME?.trim() ? resolve(process.env.CHROME.trim()) : undefined;
-  const shellName =
-    process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-  const vaultShell = join(REPO_ROOT, "vault/tools/chrome-headless-shell", shellName);
-  const candidates =
-    process.platform === "win32"
-      ? [
-          envChrome,
-          vaultShell,
-          "C:/Program Files/Google/Chrome/Application/chrome.exe",
-          "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-          process.env.LOCALAPPDATA
-            ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
-            : undefined,
-        ]
-      : [
-          envChrome,
-          vaultShell,
-          Bun.which("chromium") ?? undefined,
-          Bun.which("google-chrome") ?? undefined,
-        ];
-
-  const found = candidates.find((p): p is string => Boolean(p && existsSync(p)));
-  if (!found) {
+  const found = resolveChrome(process.cwd(), undefined);
+  if (!existsSync(found)) {
     throw new Error(
-      `No headless Chrome found (checked ${vaultShell}). Run "bun run setup:chrome" or set CHROME.`,
+      `No headless Chrome found (checked ${found}). Run "bun run setup:chrome" or set CHROME.`,
     );
   }
   return found;

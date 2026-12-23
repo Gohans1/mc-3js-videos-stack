@@ -259,6 +259,32 @@ describe("fresh-machine onboarding & setup_check", () => {
     expect(desktopItem?.humanAction).toContain("Install Google Chrome");
   });
 
+  test("a git worktree reports the main checkout's headless shell, which the render takes", () => {
+    const root = mkTemp("chrome-worktree-");
+    const main = join(root, "main");
+    const tree = join(root, "tree");
+    const shell = join(main, "vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
+    put(shell, "stub");
+    put(join(tree, ".git"), `gitdir: ${join(main, ".git/worktrees/tree")}\n`);
+
+    const report = runMachineCheck({
+      repoRoot: tree,
+      vaultRoot: join(tree, "vault"),
+      externalRoot: join(tree, "vault"),
+      homeDir: join(root, "home"),
+      platform: "win32",
+      programFiles: join(root, "ProgramFiles"),
+      localAppData: join(root, "home", "AppData", "Local"),
+      env: {},
+      probeTool: () => null,
+      probePythonModules: () => ({}),
+    });
+
+    const item = report.sections.core.find((i) => i.id === "chrome-headless-shell");
+    expect(item?.status).toBe("ok");
+    expect(resolve(item?.path ?? "")).toBe(resolve(shell));
+  });
+
   test("python check rejects 3.10.12 and forward-slash WindowsApps stubs", () => {
     const root = mkTemp("python-ver-stub-");
     const stubPath = "C:/Users/x/AppData/Local/Microsoft/WindowsApps/python.exe";

@@ -15,6 +15,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { resolveChrome } from "../src/chrome-path.mjs";
+
 const PERF_DIR = dirname(fileURLToPath(import.meta.url));
 export const STUDIO_ROOT = resolve(PERF_DIR, "..");
 export const WORKTREE_ROOT = resolve(STUDIO_ROOT, "..", "..");
@@ -40,7 +42,7 @@ export function resolveChromePath() {
   const candidates = [
     process.env.LIVE_PERF_CHROME,
     join(VAULT_ROOT, "tools/chrome-headless-shell/chrome-headless-shell.exe"),
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    resolveChrome(WORKTREE_ROOT, undefined),
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   ].filter(Boolean);
   for (const c of candidates) {

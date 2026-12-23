@@ -1,9 +1,9 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { LOCAL } from "../../vault.mjs";
+import { resolveChrome } from "../../../packages/live-studio/src/chrome-path.mjs";
 import { removeProfileDir } from "../../webview-profile.ts";
 import {
   createCdpClient,
@@ -87,38 +87,7 @@ if (ONLY && ONLY !== "desk" && ONLY !== "phone") {
 const PORT = 4391,
   URL_ = `http://localhost:${PORT}/`;
 const pkg = JSON.parse(readFileSync(join(FILM_DIR, "package.json"), "utf8"));
-const configuredChrome =
-  typeof pkg["live-studio"]?.chrome === "string" ? pkg["live-studio"].chrome.trim() : "";
-const configuredChromePath = configuredChrome ? resolve(FILM_DIR, configuredChrome) : undefined;
-const shellName =
-  process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-const vaultShell = join(LOCAL, "tools/chrome-headless-shell", shellName);
-const baseChrome = configuredChrome ? basename(configuredChrome).toLowerCase() : "";
-const isDefaultChrome =
-  !configuredChrome ||
-  baseChrome === "chrome-headless-shell.exe" ||
-  baseChrome === "chrome-headless-shell";
-const envChrome = process.env.CHROME?.trim()
-  ? resolve(FILM_DIR, process.env.CHROME.trim())
-  : undefined;
-const winChrome =
-  process.platform === "win32"
-    ? [
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-        process.env.LOCALAPPDATA
-          ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
-          : undefined,
-      ]
-    : [Bun.which("chromium") ?? undefined, Bun.which("google-chrome") ?? undefined];
-const CHROME = !isDefaultChrome
-  ? configuredChromePath!
-  : ([envChrome, configuredChromePath, vaultShell, ...winChrome].find(
-      (file): file is string => !!file && existsSync(file),
-    ) ??
-    envChrome ??
-    configuredChromePath ??
-    vaultShell);
+const CHROME = resolveChrome(FILM_DIR, pkg["live-studio"]?.chrome);
 if (!existsSync(CHROME)) {
   console.error(
     `no headless Chrome at ${CHROME}: run bun run setup:chrome, or set CHROME / package.json "live-studio": { "chrome": "..." }`,

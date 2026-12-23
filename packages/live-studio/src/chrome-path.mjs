@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const SHELL = process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
 
-const mainCheckout = (repoRoot) => {
+export const mainCheckout = (repoRoot) => {
   try {
     const gitDir = /^gitdir:\s*(.+)$/m.exec(readFileSync(join(repoRoot, ".git"), "utf8"))?.[1];
     const common = gitDir && dirname(dirname(resolve(repoRoot, gitDir.trim())));

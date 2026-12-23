@@ -2,11 +2,11 @@ import { build, spawn, type Subprocess, which, write } from "bun";
 import { existsSync, mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { resolveChrome } from "../../packages/live-studio/src/chrome-path.mjs";
 import { loadKillProcess } from "../kill-process";
-import { LOCAL } from "../vault.mjs";
 import type { FaceResult } from "./faces";
 
 const entry = fileURLToPath(new URL("./face-preview-page.ts", import.meta.url));
@@ -25,34 +25,12 @@ export async function facePreview(
   filmChrome?: string,
   opts?: FacePreviewOptions,
 ): Promise<string> {
-  const rawChrome = typeof filmChrome === "string" ? filmChrome.trim() : "";
-  const configured = rawChrome ? resolve(rawChrome) : undefined;
-  const baseChrome = rawChrome ? basename(rawChrome).toLowerCase() : "";
-  const isDefaultChrome =
-    !rawChrome ||
-    baseChrome === "chrome-headless-shell.exe" ||
-    baseChrome === "chrome-headless-shell";
-  const envChrome = process.env.CHROME?.trim() ? resolve(process.env.CHROME.trim()) : undefined;
-  const shell = join(
-    LOCAL,
-    "tools/chrome-headless-shell",
-    process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell",
-  );
-  const winChrome =
-    process.platform === "win32"
-      ? [
-          "C:/Program Files/Google/Chrome/Application/chrome.exe",
-          "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-          process.env.LOCALAPPDATA
-            ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
-            : undefined,
-        ]
-      : [];
-  const chrome = (
-    isDefaultChrome
-      ? [envChrome, configured, shell, ...winChrome, which("chromium"), which("google-chrome")]
-      : [configured, envChrome, shell, ...winChrome, which("chromium"), which("google-chrome")]
-  ).find((file): file is string => !!file && existsSync(file));
+  const preferred = resolveChrome(process.cwd(), filmChrome);
+  const chrome = existsSync(preferred)
+    ? preferred
+    : [resolveChrome(process.cwd(), undefined), which("chromium"), which("google-chrome")].find(
+        (file): file is string => !!file && existsSync(file),
+      );
   if (!chrome)
     return "preview unavailable: run bun run setup:chrome, or set CHROME / live-studio.chrome in this film";
   const samples: FaceSample[] = recipes.flatMap((recipe) =>
