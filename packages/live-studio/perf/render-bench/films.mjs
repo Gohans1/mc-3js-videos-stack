@@ -99,8 +99,7 @@ export const freezeFilm = ({ home, name, spec, from }) => {
     return saved;
   }
   if (!existsSync(source)) throw new Error(`no film to freeze at ${source} (--films-from names the checkout)`);
-  const template = spec.template || name === "tiny";
-  const files = template ? walk(source) : loadedFiles(source);
+  const files = spec.template ? walk(source) : loadedFiles(source);
   rmSync(frozen, { recursive: true, force: true });
   const manifest = { film: name, from: source, at: new Date().toISOString(), bytes: 0, files: {} };
   for (const rel of files) {
@@ -166,13 +165,16 @@ export const resetWork = ({ home, name, work }) => {
 export const editWork = ({ work }) =>
   appendFileSync(join(work, "src/scene.ts"), "\n;(globalThis as any).__renderBenchEdit = 1;\n");
 
+const unlinkJunctions = (dir) => {
+  if (!existsSync(dir)) return;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink()) rmdirSync(join(dir, e.name));
+    else if (e.isDirectory()) unlinkJunctions(join(dir, e.name));
+  }
+};
+
 export const removeWork = (work) => {
-  const modules = join(work, "node_modules");
-  if (existsSync(modules))
-    for (const name of readdirSync(modules)) {
-      const link = join(modules, name);
-      if (lstatSync(link).isSymbolicLink()) rmdirSync(link);
-    }
+  unlinkJunctions(join(work, "node_modules"));
   rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   return relative(dirname(dirname(work)), work);
 };

@@ -60,6 +60,34 @@ class ProcessIds(ctypes.Structure):
     _fields_ = [("Assigned", wintypes.DWORD), ("Listed", wintypes.DWORD), ("Ids", ctypes.c_size_t * 512)]
 
 
+class ProcessEntry(ctypes.Structure):
+    _fields_ = [
+        ("Size", wintypes.DWORD), ("Usage", wintypes.DWORD), ("Pid", wintypes.DWORD),
+        ("HeapId", ctypes.c_size_t), ("ModuleId", wintypes.DWORD), ("Threads", wintypes.DWORD),
+        ("Parent", wintypes.DWORD), ("Priority", ctypes.c_long), ("Flags", wintypes.DWORD),
+        ("Name", wintypes.WCHAR * 260)]
+
+
+kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+
+def process_names():
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)
+    entry = ProcessEntry()
+    entry.Size = ctypes.sizeof(entry)
+    names = {}
+    more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        names[entry.Pid] = entry.Name.lower()
+        more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel32.CloseHandle(snapshot)
+    return names
+
+
 def checked(ok):
     if not ok:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -109,8 +137,8 @@ class Gpu:
 class Load:
     def __init__(self, gpu):
         self.gpu = gpu
-        self.defender = next(
-            (p for p in psutil.process_iter(["name"]) if p.info["name"] == "MsMpEng.exe"), None)
+        defender = next((pid for pid, name in process_names().items() if name == "msmpeng.exe"), None)
+        self.defender = None if defender is None else psutil.Process(defender)
         self.ncpu = psutil.cpu_count()
         self.at = time.time()
         self.defender_s = self.defender_seconds()
@@ -131,8 +159,8 @@ class Load:
         ours = 100 * (ours_s - self.ours_s) / (dt * self.ncpu)
         defender_s = self.defender_seconds()
         chromes = sum(
-            1 for p in psutil.process_iter(["name"])
-            if p.info["name"] in ("chrome.exe", "chrome-headless-shell.exe") and p.pid not in own_pids)
+            1 for pid, name in process_names().items()
+            if name in ("chrome.exe", "chrome-headless-shell.exe") and pid not in own_pids)
         sample = {
             "t": round(now * 1000),
             "cpu": busy,
@@ -237,7 +265,16 @@ def main():
             creationflags=CREATE_SUSPENDED | CREATE_NO_WINDOW)
         checked(kernel32.AssignProcessToJobObject(job, int(child._handle)))
         psutil.Process(child.pid).resume()
-        sampled = last = start
+        stop = threading.Event()
+
+        def keep_sampling():
+            while not stop.wait(SAMPLE_S):
+                seen_pids.update(job_pids())
+                samples.append(load.sample(cpu_seconds(query(job, ACCOUNTING, Accounting())), set(seen_pids)))
+
+        sampler = threading.Thread(target=keep_sampling, daemon=True)
+        sampler.start()
+        last = start
         while child.poll() is None:
             time.sleep(TICK_S)
             now = time.time()
@@ -245,16 +282,14 @@ def main():
             if watch.waiting():
                 waited += now - last
             last = now
-            if now - sampled >= SAMPLE_S:
-                seen_pids.update(job_pids())
-                samples.append(load.sample(cpu_seconds(query(job, ACCOUNTING, Accounting())), seen_pids))
-                sampled = now
             if now - start - waited > spec["ownLimitS"] or now - start > spec["totalLimitS"]:
                 timed_out = True
                 kernel32.TerminateJobObject(job, 1)
                 child.wait(30)
         end = time.time()
     watch.close()
+    stop.set()
+    sampler.join(5)
 
     deadline = time.time() + 10
     while query(job, ACCOUNTING, Accounting()).Active and time.time() < deadline:

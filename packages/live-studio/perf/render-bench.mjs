@@ -22,6 +22,7 @@ const HELP = `What one render costs from command to file, one checkout (a, the b
   ... report --run <name>      the tables again from the saved runs, no render
   ... row --run <name>         add side b of a run to perf/render-scores.jsonl (one line per accepted commit)
   ... clean [--all]            remove the work copies in the run's checkouts; --all also frozen films, caches and runs
+                               (checkouts stay: git worktree remove <path>)
 A checkout is a worktree at one commit with bun install done and no films of its own: the bench writes
 films/_rb-* into it. Never the main checkout.
   --n 5              pairs of each case; under 5 nothing can be called faster or slower
@@ -78,7 +79,11 @@ const runsDir = join(home, "runs");
 const sideOf = (dir) => {
   const checkout = resolve(dir);
   if (!existsSync(join(checkout, "packages/live-studio/render.mjs"))) fail(`${checkout} is not a checkout of this repo`);
-  assertCleanCheckout(checkout);
+  try {
+    assertCleanCheckout(checkout);
+  } catch (error) {
+    fail(error.message);
+  }
   const measured = ["--", "packages", "scripts", "package.json", "templates"];
   const status = git(checkout, "status", "--porcelain", ...measured);
   const edits = status && createHash("sha256").update(status + git(checkout, "diff", "HEAD", ...measured)).digest("hex");
@@ -129,10 +134,12 @@ if (command === "clean") {
   const names = existsSync(runsDir) ? readdirSync(runsDir) : [];
   for (const name of names)
     for (const work of workCopies(readConfig(name))) console.log(`removed ${removeWork(work)}`);
-  if (opt.all) {
-    console.log(`removing ${home} (${gb(size(home))})`);
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  }
+  if (opt.all)
+    for (const sub of ["films", "runs", "cache", "tmp"]) {
+      const dir = join(home, sub);
+      console.log(`removed ${dir} (${gb(size(dir))})`);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
   process.exit(0);
 }
 
@@ -193,7 +200,7 @@ const from = resolve(opt["films-from"] ?? mainCheckout());
 const manifests = {};
 for (const film of films) {
   const spec = catalog[film];
-  manifests[film] = freezeFilm({ home, name: film, spec, from: film === "tiny" ? ROOT : from });
+  manifests[film] = freezeFilm({ home, name: film, spec, from: quick ? ROOT : from });
 }
 const bytes = Object.values(manifests).reduce((sum, m) => sum + m.bytes, 0);
 console.log(

@@ -6,7 +6,7 @@ export const FILMS = {
 };
 
 export const QUICK_FILMS = {
-  tiny: { from: "packages/live-studio/perf/render-bench/tiny", still: 1, six: [0.2, 0.8, 1.4, 2, 2.6, 3.2], clip: [1, 1.5] },
+  tiny: { from: "packages/live-studio/perf/render-bench/tiny", template: true, still: 1, six: [0.2, 0.8, 1.4, 2, 2.6, 3.2], clip: [1, 1.5] },
 };
 
 const still = (film) => ["run", "render", "stills", "--at", String(film.still)];
