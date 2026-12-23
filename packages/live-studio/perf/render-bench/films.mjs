@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-  appendFileSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -153,9 +152,8 @@ const linkDependencies = (checkout, work) => {
 
 export const prepareWork = ({ home, checkout, side, name, manifest, as = name }) => {
   const work = workDir(checkout, side, as);
-  for (const [rel, [size]] of Object.entries(manifest.files))
-    if (statSync(join(work, rel), { throwIfNoEntry: false })?.size !== size)
-      copyInto(frozenDir(home, name), work, rel);
+  for (const [rel, [, hash]] of Object.entries(manifest.files))
+    if (!existsSync(join(work, rel)) || sha256(join(work, rel)) !== hash) copyInto(frozenDir(home, name), work, rel);
   linkDependencies(checkout, work);
   return work;
 };
@@ -166,8 +164,19 @@ export const resetWork = ({ home, name, work }) => {
   copyInto(frozenDir(home, name), work, "src/scene.ts");
 };
 
-export const editWork = ({ work }) =>
-  appendFileSync(join(work, "src/scene.ts"), "\n;(globalThis as any).__renderBenchEdit = 1;\n");
+const MARK_PICTURE =
+  '  scene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.ShaderMaterial({ vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }", depthTest: false })), { frustumCulled: false, renderOrder: 1e9 }));';
+
+export const editWork = ({ work, anchor }) => {
+  const file = join(work, "src/scene.ts");
+  const code = readFileSync(file, "utf8");
+  const at = code.indexOf(anchor);
+  if (at < 0) throw new Error(`${file} has no "${anchor}" to put the visible edit after`);
+  const end = code.indexOf("\n", at + anchor.length) + 1;
+  writeFileSync(file, `${code.slice(0, end)}${MARK_PICTURE}\n${code.slice(end)}`);
+};
+
+export const isEdited = ({ work, manifest }) => sha256(join(work, "src/scene.ts")) !== manifest.files["src/scene.ts"][1];
 
 const unlinkJunctions = (dir) => {
   if (!existsSync(dir)) return;

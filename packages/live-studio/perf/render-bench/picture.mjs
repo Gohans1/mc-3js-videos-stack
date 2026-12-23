@@ -2,20 +2,28 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const MIN_REFERENCE_RUNS = 3;
-const COUNT_SLACK = 1.5;
+const TILE = 32;
+const SLACK = 1.5;
+const ROUNDING = 0.5;
+const NOISE_CEILING = 4;
+const VISIBLE = 20;
 
-const DIFFERENT = { max: 255, count: Number.MAX_SAFE_INTEGER };
+const worst = (tiles) => (tiles ? tiles.reduce((max, v) => Math.max(max, v), 0) : Infinity);
 
-export const judgePicture = ({ noise, candidates }) => {
-  const limit = {
-    max: Math.max(0, ...noise.map((d) => d.max)),
-    count: Math.max(0, ...noise.map((d) => d.count)),
-  };
-  const within = (d) => d.max <= limit.max && d.count <= Math.ceil(limit.count * COUNT_SLACK);
-  if (!candidates.length || candidates.some((refs) => refs.length < MIN_REFERENCE_RUNS))
-    return { state: "unchecked", noise: limit, outside: [] };
-  const outside = candidates.flatMap((refs, i) => (refs.some(within) ? [] : [i]));
-  return { state: outside.length ? "changed" : "same", noise: limit, outside };
+export const differsVisibly = (tiles) => worst(tiles) > VISIBLE;
+
+export const judgePicture = ({ refs, noise, candidates }) => {
+  const nearest = (i) =>
+    Math.min(...noise.filter((pair) => pair.i === i || pair.j === i).map((pair) => worst(pair.tiles)));
+  const kept = Array.from({ length: refs }, (_, i) => i).filter((i) => nearest(i) <= NOISE_CEILING);
+  const pairs = noise.filter((pair) => kept.includes(pair.i) && kept.includes(pair.j));
+  const loudest = Math.max(0, ...pairs.map((pair) => worst(pair.tiles)));
+  if (!candidates.length || kept.length < MIN_REFERENCE_RUNS || loudest > NOISE_CEILING)
+    return { state: "unchecked", noise: { max: loudest }, outside: [] };
+  const limit = (tile) => Math.max(0, ...pairs.map((pair) => pair.tiles[tile] ?? 0)) * SLACK + ROUNDING;
+  const within = (tiles) => Boolean(tiles) && tiles.every((v, tile) => v <= limit(tile));
+  const outside = candidates.flatMap((diffs, i) => (kept.some((ref) => within(diffs[ref])) ? [] : [i]));
+  return { state: outside.length ? "changed" : "same", noise: { max: loudest }, outside };
 };
 
 const probe = (file) => {
@@ -54,36 +62,42 @@ async function* frames(file, size) {
   }
 }
 
+const tileMeans = (one, two, width, height) => {
+  const columns = Math.ceil(width / TILE);
+  const sums = new Float64Array(columns * Math.ceil(height / TILE));
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 3;
+      const d = Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]);
+      if (d) sums[Math.floor(y / TILE) * columns + Math.floor(x / TILE)] += d;
+    }
+  return sums.map((sum, tile) => {
+    const across = Math.min(TILE, width - (tile % columns) * TILE);
+    const down = Math.min(TILE, height - Math.floor(tile / columns) * TILE);
+    return sum / (across * down * 3);
+  });
+};
+
 export const comparePictures = async (fileA, fileB) => {
   const bytesA = readFileSync(fileA);
-  if (bytesA.equals(readFileSync(fileB))) return { max: 0, count: 0 };
-  if (fileA.endsWith(".txt")) return DIFFERENT;
+  if (bytesA.equals(readFileSync(fileB))) return { tiles: [] };
+  if (fileA.endsWith(".txt")) return { tiles: [255] };
   const dims = probe(fileA);
-  if (dims !== probe(fileB)) return DIFFERENT;
+  if (dims !== probe(fileB)) return { tiles: null };
   const [width, height] = dims.split(",").map(Number);
   const a = frames(fileA, width * height * 3),
     b = frames(fileB, width * height * 3);
-  let max = 0,
-    count = 0,
-    total = 0;
+  let tiles = null;
   try {
     for (;;) {
       const [x, y] = await Promise.all([a.next(), b.next()]);
-      if (x.done !== y.done) return DIFFERENT;
+      if (x.done !== y.done) return { tiles: null };
       if (x.done) break;
-      total++;
-      if (x.value.equals(y.value)) continue;
-      let differing = 0;
-      for (let i = 0; i < x.value.length; i++) {
-        const d = x.value[i] - y.value[i];
-        if (!d) continue;
-        differing++;
-        if (d > max || -d > max) max = Math.abs(d);
-      }
-      count = Math.max(count, differing);
+      const found = tileMeans(x.value, y.value, width, height);
+      tiles = tiles ? tiles.map((v, t) => Math.max(v, found[t])) : found;
     }
   } finally {
     await Promise.all([a.return(), b.return()]);
   }
-  return total ? { max, count } : DIFFERENT;
+  return { tiles: tiles && Array.from(tiles, (v) => Math.round(v * 100) / 100) };
 };

@@ -23,38 +23,22 @@ export const benchEnv = (base, { lockPath, tmp, cache, chrome, swiftshader = fal
 };
 
 export const accountRun = ({ startMs, endMs, fileMs, tickets, holds }) => {
-  const doneMs = fileMs ?? endMs;
-  let waitMs = 0,
-    waitBeforeDone = 0,
-    heldMs = 0,
-    freeFrom = startMs;
-  const waited = (from, to) => {
-    waitMs += Math.max(0, to - from);
-    waitBeforeDone += Math.max(0, Math.min(to, doneMs) - from);
+  const askedBefore = (hold) =>
+    hold.askedAt ?? tickets.find((t) => t.pid === hold.pid && t.askedAt <= hold.startedAt)?.askedAt ?? hold.startedAt;
+  return {
+    wallMs: (fileMs ?? endMs) - startMs,
+    waitMs: holds.reduce((sum, hold) => sum + Math.max(0, hold.startedAt - askedBefore(hold)), 0),
+    heldMs: holds.reduce((sum, hold) => sum + hold.goneAt - hold.startedAt, 0),
   };
-  const asked = new Set();
-  for (const hold of holds.toSorted((x, y) => x.startedAt - y.startedAt)) {
-    const ticket = tickets.find((t) => t.pid === hold.pid && !asked.has(t) && t.askedAt <= hold.startedAt);
-    if (ticket) asked.add(ticket);
-    const askedAt = hold.askedAt ?? ticket?.askedAt ?? hold.startedAt;
-    waited(Math.max(askedAt, freeFrom), hold.startedAt);
-    heldMs += hold.goneAt - hold.startedAt;
-    freeFrom = hold.goneAt;
-  }
-  const lastAsk = tickets.findLast((t) => !asked.has(t) && !holds.some((h) => h.pid === t.pid));
-  if (lastAsk) waited(Math.max(lastAsk.askedAt, freeFrom), endMs);
-  const wallMs = doneMs - startMs;
-  return { wallMs, waitMs, heldMs, ownMs: wallMs - waitBeforeDone };
 };
 
-export const measure = ({ env, signal, ...job }) =>
+export const measure = ({ env, ...job }) =>
   new Promise((resolve, reject) => {
     const { argv, out } = job;
     const spec = `${out}.spec.json`;
     writeFileSync(spec, JSON.stringify({ ...job, ownerPid: process.pid }));
     rmSync(out, { force: true });
     const child = spawn("python", [JOB, spec], { env, stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
-    signal?.addEventListener("abort", () => child.kill());
     child.once("error", reject);
     child.once("close", (code) => {
       try {

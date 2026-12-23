@@ -3,12 +3,10 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 export const MAX_ATTEMPTS = 2;
 export const TURN_CAP_MS = 3 * 60_000;
 
-export const planUnits = ({ films, cases, n, blocking = false }) => {
-  const jobs = films.flatMap((film) => cases.map((step) => ({ film, step })));
-  if (blocking) jobs.push({ film: "blocking", step: "blocking" });
+export const planUnits = ({ cases, n, from = 0 }) => {
   const units = [];
-  for (let rep = 0; rep < n; rep++)
-    for (const job of jobs) units.push({ ...job, rep, order: rep % 2 ? ["b", "a"] : ["a", "b"] });
+  for (let rep = from; rep < from + n; rep++)
+    for (const job of cases) units.push({ ...job, rep, order: rep % 2 ? ["b", "a"] : ["a", "b"] });
   return units;
 };
 
@@ -44,9 +42,11 @@ const completePairs = (rows) => {
 
 export const pendingUnits = (units, rows) =>
   units.filter((unit) => {
-    const mine = rows.filter((row) => row.film === unit.film && row.step === unit.step && row.rep === unit.rep);
-    if (completePairs(mine).length) return false;
-    return new Set(mine.filter((row) => !row.ok).map((row) => row.pair)).size < MAX_ATTEMPTS;
+    const mine = rows.filter((row) => row.film === unit.film && row.step === unit.step);
+    if (mine.some((row) => !row.ok && row.side === "b")) return false;
+    const rep = mine.filter((row) => row.rep === unit.rep);
+    if (completePairs(rep).length) return false;
+    return new Set(rep.filter((row) => !row.ok).map((row) => row.pair)).size < MAX_ATTEMPTS;
   });
 
 export const samplesOf = (rows, { film, step, side }) => {

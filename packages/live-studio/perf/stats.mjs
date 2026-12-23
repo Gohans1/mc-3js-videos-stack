@@ -24,8 +24,9 @@ export function summarize(values) {
 
 export const median = (values) => summarize(values).p50;
 
-export const MIN_PAIRS = 5;
+export const MIN_PAIRS = 6;
 export const MIN_EFFECT = 0.05;
+const TAIL = 0.025;
 
 const seeded = (seed) => {
   let s = seed >>> 0;
@@ -40,84 +41,111 @@ const seeded = (seed) => {
 export const bootstrap = (draw, { resamples = 4000, seed = 1 } = {}) => {
   const random = seeded(seed);
   const found = Array.from({ length: resamples }, () => draw(random)).toSorted((x, y) => x - y);
-  return [found[Math.floor(resamples * 0.025)], found[Math.ceil(resamples * 0.975) - 1]];
+  return [found[Math.floor(resamples * TAIL)], found[Math.ceil(resamples * (1 - TAIL)) - 1]];
 };
 
+const ascending = (values) => values.toSorted((x, y) => (x === y ? 0 : x - y));
+
 const middle = (values) => {
-  const sorted = values.toSorted((x, y) => (x === y ? 0 : x - y));
+  const sorted = ascending(values);
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
 
-const resample = (values, random) => values.map(() => values[Math.floor(random() * values.length)]);
-
-export const medianCi = (values) =>
-  values.length ? bootstrap((random) => median(resample(values, random))) : [null, null];
+export const medianInterval = (values) => {
+  const n = values.length;
+  let rank = 0,
+    below = 0,
+    term = 0.5 ** n;
+  for (let i = 0; i < n; i++) {
+    below += term;
+    if (below > TAIL) break;
+    rank = i + 1;
+    term = (term * (n - i)) / (i + 1);
+  }
+  if (!rank) return null;
+  const sorted = ascending(values);
+  return [sorted[rank - 1], sorted[n - rank]];
+};
 
 const WALL_WORDS = ["faster", "slower"];
 
-const verdictOf = (n, lo, hi, [better, worse] = WALL_WORDS) => {
-  if (n < MIN_PAIRS) return "not shown";
-  if (hi < 1 - MIN_EFFECT) return better;
-  if (lo > 1 + MIN_EFFECT) return worse;
-  return "not shown";
-};
-
-export const compareTimes = (a, b, words) => {
+export const compareTimes = (a, b, words = WALL_WORDS) => {
   const ratios = [];
   for (let i = 0; i < Math.min(a.length, b.length); i++)
     if (typeof a[i] === "number" && typeof b[i] === "number" && (a[i] > 0 || b[i] > 0)) ratios.push(b[i] / a[i]);
   const n = ratios.length;
   if (!n) return { n, ratio: null, lo: null, hi: null, verdict: "not shown" };
-  const [lo, hi] = bootstrap((random) => middle(resample(ratios, random)));
-  return { n, ratio: middle(ratios), lo, hi, verdict: verdictOf(n, lo, hi, words) };
+  const [lo, hi] = medianInterval(ratios) ?? [null, null];
+  const [better, worse] = words;
+  let verdict = "not shown";
+  if (n >= MIN_PAIRS && hi < 1 - MIN_EFFECT) verdict = better;
+  if (n >= MIN_PAIRS && lo > 1 + MIN_EFFECT) verdict = worse;
+  return { n, ratio: middle(ratios), lo, hi, verdict };
 };
 
 const MEASURES = {
-  wall: { key: "ownMs", words: WALL_WORDS },
+  wall: { key: "wallMs", words: WALL_WORDS },
   cpu: { key: "cpuS", words: ["less CPU", "more CPU"] },
   lock: { key: "heldMs", words: ["less lock time", "more lock time"] },
 };
 
-export const judgeCase = (a, b, picture) =>
-  Object.fromEntries(
-    Object.entries(MEASURES).map(([name, { key, words }]) => {
-      const pick = (rows) => rows.map((row) => row?.[key] ?? null);
-      const found = compareTimes(pick(a), pick(b), words);
-      const withheld = picture !== "same" && found.verdict === words[0];
-      return [name, withheld ? { ...found, verdict: "not shown" } : found];
-    }),
-  );
+export const judgeCase = ({ first, second, planned, picture }) => {
+  let needsConfirm = false;
+  const judged = Object.entries(MEASURES).map(([name, { key, words }]) => {
+    const [better, worse] = words;
+    const of = (set) => compareTimes(...set.map((rows) => rows.map((row) => row?.[key] ?? null)), words);
+    const one = of(first);
+    const two = second && of(second);
+    const confirmed = Boolean(two) && two.n >= planned;
+    const seen = one.n >= planned ? one.verdict : "not shown";
+    let verdict = seen;
+    if (seen === better) {
+      if (picture !== "same") verdict = "not shown";
+      else if (!confirmed) {
+        verdict = "not shown";
+        needsConfirm = true;
+      } else if (two.verdict !== better) verdict = "not shown";
+    }
+    if (confirmed && two.verdict === worse) verdict = worse;
+    return [name, { ...one, seen, verdict, confirm: two ?? null }];
+  });
+  return { ...Object.fromEntries(judged), needsConfirm };
+};
 
 export const weeklyHours = (cases, weights) => {
-  const present = (c) => c.a.some((v) => v > 0) && c.b.some((v) => v > 0);
+  const pairsOf = (c) => c.a.flatMap((a, i) => (a > 0 && c.b[i] > 0 ? [[a, c.b[i]]] : []));
   const weighted = cases.filter((c) => weights[c.id] > 0);
-  const counted = weighted.filter(present);
-  const values = (list) => list.filter((v) => v > 0);
-  const hours = (pick) => counted.reduce((sum, c) => sum + (weights[c.id] * pick(c)) / 3600, 0);
-  const credited = (c, b) => (c.picture === "same" ? b : Math.max(b, median(values(c.a))));
-  const a = hours((c) => median(values(c.a)));
-  const b = hours((c) => credited(c, median(values(c.b))));
+  const counted = weighted.filter((c) => pairsOf(c).length);
+  const hoursOf = (sample) => {
+    const sums = [0, 0];
+    for (const c of counted) {
+      const pairs = sample(pairsOf(c));
+      const before = middle(pairs.map((pair) => pair[0]));
+      const after = middle(pairs.map((pair) => pair[1]));
+      sums[0] += (weights[c.id] * before) / 3600;
+      sums[1] += (weights[c.id] * (c.picture === "same" ? after : Math.max(after, before))) / 3600;
+    }
+    return sums;
+  };
+  const [a, b] = hoursOf((pairs) => pairs);
   const [lo, hi] = counted.length
     ? bootstrap(
         (random) => {
-          const before = hours((c) => median(resample(values(c.a), random)));
-          return hours((c) => credited(c, median(resample(values(c.b), random)))) / before;
+          const [before, after] = hoursOf((pairs) => pairs.map(() => pairs[Math.floor(random() * pairs.length)]));
+          return after / before;
         },
         { resamples: 1000 },
       )
     : [null, null];
-  const n = Math.min(...counted.map((c) => Math.min(values(c.a).length, values(c.b).length)));
   return {
     a: +a.toFixed(3),
     b: +b.toFixed(3),
     ratio: a ? b / a : null,
     lo,
     hi,
-    n,
-    verdict: a ? verdictOf(n, lo, hi) : "not shown",
     counted: counted.map((c) => c.id),
-    missing: weighted.filter((c) => !present(c)).map((c) => c.id),
+    missing: weighted.filter((c) => !pairsOf(c).length).map((c) => c.id),
   };
 };
 

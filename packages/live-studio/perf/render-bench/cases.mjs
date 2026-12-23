@@ -1,12 +1,14 @@
+const LIT_SCENE = "scene.add(perspective, parallel);";
+
 export const FILMS = {
-  light: { from: "templates/real-film", template: true, still: 2, six: [0.5, 2, 3.5, 5, 7.5, 9], clip: [3, 5], final: [7, 8] },
-  "white-death": { from: "films/white-death", still: 44, six: [5, 18, 31, 43, 60, 78], clip: [31.5, 33.5], final: [44, 45] },
-  "outsmart-boss": { from: "films/outsmart-boss", still: 10, six: [2, 8, 14, 20, 29, 32], clip: [22, 24], final: [10, 11] },
-  "wildlife-crossing": { from: "films/wildlife-crossing", still: 16, six: [4, 10, 18, 26, 34, 43], clip: [16, 18], final: [30, 31] },
+  light: { from: "templates/real-film", anchor: LIT_SCENE, template: true, still: 2, six: [0.5, 2, 3.5, 5, 7.5, 9], clip: [3, 5], final: [7, 8] },
+  "white-death": { from: "films/white-death", anchor: LIT_SCENE, still: 44, six: [5, 18, 31, 43, 60, 78], clip: [31.5, 33.5], final: [44, 45] },
+  "outsmart-boss": { from: "films/outsmart-boss", anchor: LIT_SCENE, still: 10, six: [2, 8, 14, 20, 29, 32], clip: [22, 24], final: [10, 11] },
+  "wildlife-crossing": { from: "films/wildlife-crossing", anchor: LIT_SCENE, still: 16, six: [4, 10, 18, 26, 34, 43], clip: [16, 18], final: [30, 31] },
 };
 
 export const QUICK_FILMS = {
-  tiny: { from: "packages/live-studio/perf/render-bench/tiny", template: true, still: 1, six: [0.2, 0.8, 1.4, 2, 2.6, 3.2], clip: [1, 1.5] },
+  tiny: { from: "packages/live-studio/perf/render-bench/tiny", anchor: "scene.add(lamp);", template: true, still: 1, six: [0.2, 0.8, 1.4, 2, 2.6, 3.2], clip: [1, 1.5] },
 };
 
 const still = (film) => ["run", "render", "stills", "--at", String(film.still)];
