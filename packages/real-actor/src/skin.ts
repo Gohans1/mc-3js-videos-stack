@@ -225,11 +225,23 @@ export function bakePreIntegratedSkinLUT(width = 256, height = 64): THREE.DataTe
   const steps = 96;
   const stepAngle = (2 * Math.PI) / steps;
   const sampleRgb: [number, number, number] = [0, 0, 0];
+  const ring = new Float64Array(steps * 3);
 
   for (let y = 0; y < h; y++) {
     const v = (y + 0.5) / h;
     const invRadius = Math.max(v, 1e-4);
     const radiusMm = 1 / invRadius;
+    let denR = 0;
+    let denG = 0;
+    let denB = 0;
+    for (let s = 0; s < steps; s++) {
+      const delta = -Math.PI + (s + 0.5) * stepAngle;
+      evaluateSkinDiffusion(2 * radiusMm * Math.sin(Math.abs(delta) * 0.5), sampleRgb);
+      ring.set(sampleRgb, s * 3);
+      denR += sampleRgb[0];
+      denG += sampleRgb[1];
+      denB += sampleRgb[2];
+    }
 
     for (let x = 0; x < w; x++) {
       const u = (x + 0.5) / w;
@@ -239,21 +251,13 @@ export function bakePreIntegratedSkinLUT(width = 256, height = 64): THREE.DataTe
       let numR = 0;
       let numG = 0;
       let numB = 0;
-      let denR = 0;
-      let denG = 0;
-      let denB = 0;
 
       for (let s = 0; s < steps; s++) {
         const delta = -Math.PI + (s + 0.5) * stepAngle;
-        const dist = 2 * radiusMm * Math.sin(Math.abs(delta) * 0.5);
-        evaluateSkinDiffusion(dist, sampleRgb);
         const diffuse = Math.max(0, Math.cos(theta + delta));
-        numR += diffuse * sampleRgb[0];
-        numG += diffuse * sampleRgb[1];
-        numB += diffuse * sampleRgb[2];
-        denR += sampleRgb[0];
-        denG += sampleRgb[1];
-        denB += sampleRgb[2];
+        numR += diffuse * ring[s * 3]!;
+        numG += diffuse * ring[s * 3 + 1]!;
+        numB += diffuse * ring[s * 3 + 2]!;
       }
 
       const fallback = Math.max(0, ndl);

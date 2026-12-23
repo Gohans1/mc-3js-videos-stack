@@ -2,6 +2,7 @@ import { metreUv } from "film-stage/assets";
 import { createParticleEmitter, type ParticleEmitterHandle } from "film-stage/particles";
 import { createCanvas } from "film-stage/canvas";
 import { addMaterialHook } from "film-stage/material-hooks";
+import { fbm } from "film-stage/nature";
 import { GLSL_CHUNKS } from "film-stage/shaders";
 import { clearGlass } from "film-stage/surfaces";
 import * as THREE from "three";
@@ -497,35 +498,6 @@ function createLcgRng(seed: number): () => number {
   };
 }
 
-const fractJs = (v: number): number => v - Math.floor(v);
-const hash2dJs = (ix: number, iy: number): number => fractJs(Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453);
-
-function noise2dJs(x: number, y: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const a = hash2dJs(ix, iy) * (1 - u) + hash2dJs(ix + 1, iy) * u;
-  const b = hash2dJs(ix, iy + 1) * (1 - u) + hash2dJs(ix + 1, iy + 1) * u;
-  return (a * (1 - v) + b * v) * 2 - 1;
-}
-
-function fbmJs(x: number, y: number, octaves = 4): number {
-  let sum = 0;
-  let amp = 0.5;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * noise2dJs(x, y);
-    const nx = x * 1.62 + y * 1.18 + 17.3;
-    const ny = -x * 1.18 + y * 1.62 - 9.1;
-    x = nx;
-    y = ny;
-    amp *= 0.5;
-  }
-  return sum;
-}
-
 function createBentLogGeometry(
   path: THREE.Vector3[],
   r: number,
@@ -560,7 +532,7 @@ function createBentLogGeometry(
         open *
         THREE.MathUtils.lerp(r, end, u) *
         (1 +
-          rough * fbmJs(u * long * 4 + seed * 7, Math.cos(a) * 1.3 + seed, 2) +
+          rough * fbm(u * long * 4 + seed * 7, Math.cos(a) * 1.3 + seed, 2) +
           rough * 0.6 * Math.sin(a * 2 + seed + u * 3));
       p.setXYZ(
         k,
@@ -886,7 +858,7 @@ function createCoalBedMesh(time: { value: number }, layered: boolean) {
     p.setY(
       i,
       0.055 * Math.max(0, 1 - (r / 0.43) ** 2) +
-        0.026 * fbmJs(x * 24, z * 24, 3) * Math.max(0, 1 - r / 0.45) -
+        0.026 * fbm(x * 24, z * 24, 3) * Math.max(0, 1 - r / 0.45) -
         0.012 * (r > 0.42 ? 1 : 0),
     );
   }
@@ -942,7 +914,7 @@ function createProceduralStone(seed: number, stoneMaterial?: THREE.Material): TH
     const x = p.getX(i);
     const y = p.getY(i);
     const z = p.getZ(i);
-    const k = 1 + 0.22 * fbmJs(x * 16 + seed * 3.1, z * 16 + y * 9, 2);
+    const k = 1 + 0.22 * fbm(x * 16 + seed * 3.1, z * 16 + y * 9, 2);
     p.setXYZ(i, x * k * 1.15, y * k * 0.68, z * k);
   }
   g.computeVertexNormals();
@@ -1375,7 +1347,7 @@ export function createCampTent(opts: CampTentOptions = {}): CampTentHandle {
 
   const smoothRange = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
   const wrinkle = (a: number, c: number, s: number) =>
-    fbmJs(a * 1.1 + s, c * 0.8, 4) * 0.07 + Math.abs(fbmJs(a * 3.2 + c * 1.3 + s, c * 0.5, 2)) * 0.035;
+    fbm(a * 1.1 + s, c * 0.8, 4) * 0.07 + Math.abs(fbm(a * 3.2 + c * 1.3 + s, c * 0.5, 2)) * 0.035;
 
   const addGeo = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
     const m = new THREE.Mesh(geo, mat);
@@ -2284,8 +2256,8 @@ diffuseColor.rgb *= 1.0 - 0.45 * crack;`,
     const side = Math.cos((h * Math.PI) / 2) ** 0.88;
     const sag = 0.06 * (1 - rib ** 3) * THREE.MathUtils.smoothstep(h, 0, 0.3) * (1 - THREE.MathUtils.smoothstep(h, 0.75, 1));
     const wrinkle =
-      0.05 * fbmJs(Math.sin(a) * 3, h * 2.4 + Math.cos(a) * 3, 4) +
-      0.018 * fbmJs(Math.sin(a) * 14, h * 5 + Math.cos(a) * 14, 3);
+      0.05 * fbm(Math.sin(a) * 3, h * 2.4 + Math.cos(a) * 3, 4) +
+      0.018 * fbm(Math.sin(a) * 14, h * 5 + Math.cos(a) * 14, 3);
     const r = hutWide * side - sag + wrinkle * Math.min(1, side * 2);
     dp.setXYZ(
       i,
@@ -2970,12 +2942,12 @@ export function createDryingRack(opts: DryingRackOptions = {}): DryingRackHandle
     const x = p.getX(i);
     const y = p.getY(i);
     const low = THREE.MathUtils.smoothstep(-y, -0.1, 0.62);
-    const ragged = low * (0.22 * fbmJs(x * 5, 3, 2) + 0.16 * Math.cos(x * 5.2));
+    const ragged = low * (0.22 * fbm(x * 5, 3, 2) + 0.16 * Math.cos(x * 5.2));
     p.setXYZ(
       i,
       x * (1 - 0.12 * low + 0.05 * Math.sin(y * 6)),
       y + ragged + 1.25,
-      0.05 + 0.07 * Math.sin(x * 8 + y * 1.6) * (0.35 + low) + 0.02 * fbmJs(x * 9, y * 9, 2),
+      0.05 + 0.07 * Math.sin(x * 8 + y * 1.6) * (0.35 + low) + 0.02 * fbm(x * 9, y * 9, 2),
     );
   }
   g.computeVertexNormals();
@@ -3032,7 +3004,7 @@ function createEndGrainMaterial(resolution = 512, seed = 31): THREE.MeshStandard
       const angScaleLut = new Float32Array(ANG_N);
       for (let i = 0; i < ANG_N; i++) {
         const a = (i / ANG_N) * TAU - Math.PI;
-        angScaleLut[i] = 1 + 0.05 * fbmJs(Math.cos(a) * 2 + 4, Math.sin(a) * 2, 3);
+        angScaleLut[i] = 1 + 0.05 * fbm(Math.cos(a) * 2 + 4, Math.sin(a) * 2, 3);
       }
 
       const RAD_MAX = 1.8;
@@ -3041,7 +3013,7 @@ function createEndGrainMaterial(resolution = 512, seed = 31): THREE.MeshStandard
       const ringWobbleLut = new Float32Array(RAD_N);
       for (let i = 0; i < RAD_N; i++) {
         const r = (i / (RAD_N - 1)) * RAD_MAX;
-        ringWobbleLut[i] = 3 * fbmJs(r * 5, 2, 2);
+        ringWobbleLut[i] = 3 * fbm(r * 5, 2, 2);
       }
 
       const SPLIT_RAD_MAX = 1.1;
@@ -3053,7 +3025,7 @@ function createEndGrainMaterial(resolution = 512, seed = 31): THREE.MeshStandard
         const ty = splitTurn[s]! * 5;
         for (let i = 0; i < SPLIT_N; i++) {
           const r = (i / (SPLIT_N - 1)) * SPLIT_RAD_MAX;
-          splitWobbleLut[base + i] = 0.1 * fbmJs(r * 9, ty, 2);
+          splitWobbleLut[base + i] = 0.1 * fbm(r * 9, ty, 2);
         }
       }
 
@@ -3087,8 +3059,8 @@ function createEndGrainMaterial(resolution = 512, seed = 31): THREE.MeshStandard
           let k =
             0.62 +
             0.2 * ring * ring +
-            0.3 * fbmJs(u * 5 + 9, v * 5, 4) +
-            0.1 * fbmJs(u * 60, v * 60, 2);
+            0.3 * fbm(u * 5 + 9, v * 5, 4) +
+            0.1 * fbm(u * 60, v * 60, 2);
 
           if (r < maxSplitLong) {
             const sf = r * splitInvStep;

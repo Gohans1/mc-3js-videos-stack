@@ -55,6 +55,7 @@ import {
   SkinSSSPass,
   VolumetricFogPass,
 } from "./post-optics";
+import { programLinker } from "./programs";
 import { consumeFreshShadowPass, withSharedShadows } from "./shadow-frame";
 import { toneMappingMode } from "./tone";
 
@@ -1534,29 +1535,6 @@ export interface PostPipeline {
   dispose: () => void;
 }
 
-class CompileList extends THREE.Object3D {
-  objects: THREE.Mesh[] = [];
-  override traverse(callback: (object: THREE.Object3D) => unknown): void {
-    this.objects.forEach(callback);
-  }
-}
-
-function drawnBy(scene: THREE.Scene, camera: THREE.Camera): { key: string; meshes: THREE.Mesh[] } {
-  const lights: string[] = [];
-  const meshes: THREE.Mesh[] = [];
-  scene.traverseVisible((object) => {
-    if (!object.layers.test(camera.layers)) return;
-    const light = object as THREE.SpotLight;
-    const mesh = object as THREE.Mesh;
-    if (light.isLight) lights.push(`${light.type} ${light.castShadow} ${Boolean(light.map)}`);
-    else {
-      const materials = Array.from(Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
-      if (materials.every(Boolean) && materials.some((m) => m.visible)) meshes.push(mesh);
-    }
-  });
-  return { key: `${lights.sort().join()} ${scene.fog?.constructor.name}`, meshes };
-}
-
 export function createPostPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
@@ -2369,19 +2347,12 @@ export function createPostPipeline(
     };
   };
 
-  const linked = new Map<string, WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>>();
-  const compileList = new CompileList();
-  const linkAllBeforeFirstWait = (cam: THREE.Camera) => {
+  const link = programLinker(renderer, scene);
+  const linkFrame = (cam: THREE.Camera) => {
     if (!renderer.compile) return;
-    const { key, meshes } = drawnBy(scene, cam);
-    const known = linked.get(key) ?? new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
-    linked.set(key, known);
-    compileList.objects = meshes.filter((mesh) => known.get(mesh) !== mesh.material);
-    if (!compileList.objects.length) return;
-    for (const mesh of compileList.objects) known.set(mesh, mesh.material);
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(composer.inputBuffer);
-    renderer.compile(compileList, cam, scene);
+    link(cam);
     renderer.setRenderTarget(target);
   };
 
@@ -2404,7 +2375,7 @@ export function createPostPipeline(
         scene.matrixWorldAutoUpdate = false;
       }
       try {
-        linkAllBeforeFirstWait(activeCam);
+        linkFrame(activeCam);
         composer.render(renderOpts?.deltaTime ?? 0);
       } finally {
         scene.matrixWorldAutoUpdate = prevAutoUpdate;

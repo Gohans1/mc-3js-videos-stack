@@ -51,9 +51,13 @@ export function splitSun({ data, width, height }: Equirect, opts?: SplitSunOptio
   const inSun = new Uint8Array(lum.length);
   const d = new THREE.Vector3();
   let cap = 0;
-  for (let i = 0; i < lum.length; i++) {
-    if (dirOf(i, d).dot(peak) >= nearPeak) inSun[i] = 1;
-    else cap = Math.max(cap, lum[i]!);
+  for (let row = 0, i = 0; row < height; row++) {
+    const c = rowCos[row]!;
+    const up = rowSin[row]! * peak.y;
+    for (let col = 0; col < width; col++, i++) {
+      if (c * colCos[col]! * peak.x + up + c * colSin[col]! * peak.z >= nearPeak) inSun[i] = 1;
+      else cap = Math.max(cap, lum[i]!);
+    }
   }
 
   const taken = new THREE.Vector3();
@@ -62,22 +66,23 @@ export function splitSun({ data, width, height }: Equirect, opts?: SplitSunOptio
   let totalOnGround = 0;
   let sunFlux = 0;
   let sunOnGround = 0;
-  for (let i = 0; i < lum.length; i++) {
-    const row = Math.floor(i / width);
+  for (let row = 0, i = 0; row < height; row++) {
     const up = Math.max(0, rowSin[row]!);
     const dOmega = pixelSolidAngle * rowCos[row]!;
-    total += lum[i]! * dOmega;
-    totalOnGround += lum[i]! * dOmega * up;
-    if (!inSun[i] || !(lum[i]! > cap)) continue;
-    const keep = cap / lum[i]!;
-    for (let c = 0; c < 3; c++) {
-      const v = data[i * channels + c]!;
-      rgb[c] += v * (1 - keep) * dOmega;
+    for (let col = 0; col < width; col++, i++) {
+      total += lum[i]! * dOmega;
+      totalOnGround += lum[i]! * dOmega * up;
+      if (!inSun[i] || !(lum[i]! > cap)) continue;
+      const keep = cap / lum[i]!;
+      for (let c = 0; c < 3; c++) {
+        const v = data[i * channels + c]!;
+        rgb[c] += v * (1 - keep) * dOmega;
+      }
+      const flux = (lum[i]! - cap) * dOmega;
+      sunFlux += flux;
+      sunOnGround += flux * up;
+      taken.addScaledVector(dirOf(i, d), flux);
     }
-    const flux = (lum[i]! - cap) * dOmega;
-    sunFlux += flux;
-    sunOnGround += flux * up;
-    taken.addScaledVector(dirOf(i, d), flux);
   }
 
   const direction = sunFlux ? taken.normalize() : peak;
@@ -120,10 +125,19 @@ export const hdrSun = (hdr: ArrayBuffer) => hdriSun(unclippedHdr().parse(hdr) as
 
 const HALF_FLOAT_MAX = 65504;
 
+const floatBits = (v: number) => new Uint32Array(Float32Array.of(v).buffer)[0]!;
+const HALF_FLOAT_MAX_BITS = floatBits(HALF_FLOAT_MAX);
+const SMALLEST_NORMAL_HALF_BITS = floatBits(2 ** -14);
+
 export function halfFloats(data: Float32Array) {
   const half = new Uint16Array(data.length);
-  for (let i = 0; i < data.length; i++)
-    half[i] = THREE.DataUtils.toHalfFloat(Math.min(data[i]!, HALF_FLOAT_MAX));
+  const floats = data instanceof Float32Array ? data : Float32Array.from(data);
+  const bits = new Uint32Array(floats.buffer, floats.byteOffset, floats.length);
+  for (let i = 0; i < data.length; i++) {
+    const b = bits[i]!;
+    if (b >= SMALLEST_NORMAL_HALF_BITS && b <= HALF_FLOAT_MAX_BITS) half[i] = (b >>> 13) - 0x1c000;
+    else if (b !== 0) half[i] = THREE.DataUtils.toHalfFloat(Math.min(data[i]!, HALF_FLOAT_MAX));
+  }
   return half;
 }
 

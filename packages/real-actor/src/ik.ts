@@ -102,6 +102,14 @@ function writePropWorldMatrix(prop: THREE.Object3D, worldMatrix: THREE.Matrix4, 
   prop.updateMatrixWorld(true);
 }
 
+const _partAt = new THREE.Vector3();
+const _partScale = new THREE.Vector3();
+
+export function matrixWorldTurn(o: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion {
+  o.matrixWorld.decompose(_partAt, out, _partScale);
+  return out;
+}
+
 const _turnFull = new THREE.Quaternion();
 const _turnSwing = new THREE.Quaternion();
 const _turnParentQ = new THREE.Quaternion();
@@ -115,13 +123,10 @@ function turnBone(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, 
   _turnTo.copy(to).normalize();
   _turnFull.setFromUnitVectors(_turnFrom, _turnTo);
   _turnSwing.identity().slerp(_turnFull, weight);
-  if (bone.parent) {
-    bone.parent.updateWorldMatrix(true, false);
-    bone.parent.getWorldQuaternion(_turnParentQ);
-  } else {
-    _turnParentQ.identity();
-  }
-  bone.getWorldQuaternion(_turnWorldQ);
+  bone.updateWorldMatrix(true, false);
+  if (bone.parent) matrixWorldTurn(bone.parent, _turnParentQ);
+  else _turnParentQ.identity();
+  matrixWorldTurn(bone, _turnWorldQ);
   bone.quaternion.copy(_turnParentQ.invert().multiply(_turnSwing.multiply(_turnWorldQ))).normalize();
   bone.updateMatrixWorld(true);
 }
@@ -568,12 +573,9 @@ export function bendBone(
     if (angleRad === 0 || axis.lengthSq() < EPS_SQ) return;
     normAxis.copy(axis).normalize();
     bone.updateWorldMatrix(true, false);
-    if (bone.parent) {
-      bone.parent.getWorldQuaternion(parent);
-    } else {
-      parent.identity();
-    }
-    bone.getWorldQuaternion(world);
+    if (bone.parent) matrixWorldTurn(bone.parent, parent);
+    else parent.identity();
+    matrixWorldTurn(bone, world);
     turn.setFromAxisAngle(normAxis, angleRad);
     bone.quaternion.copy(parent.invert().multiply(turn.multiply(world))).normalize();
     bone.updateMatrixWorld(true);

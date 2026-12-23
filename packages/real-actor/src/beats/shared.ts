@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { bendBone, boneBasis } from "../ik";
+import { bendBone, boneBasis, matrixWorldTurn } from "../ik";
 import { motionFor, type MotionLibrary } from "../person";
 import type { ActSpec } from "../perform";
 import type {
@@ -66,12 +66,10 @@ function turnBone(
   const w = Math.min(1, weight);
   scratchFull.setFromUnitVectors(from.normalize(), to.normalize());
   scratchSwing.identity().slerp(scratchFull, w);
-  if (bone.parent) {
-    bone.parent.getWorldQuaternion(scratchParentQ);
-  } else {
-    scratchParentQ.identity();
-  }
-  bone.getWorldQuaternion(scratchWorldQ);
+  bone.updateWorldMatrix(true, false);
+  if (bone.parent) matrixWorldTurn(bone.parent, scratchParentQ);
+  else scratchParentQ.identity();
+  matrixWorldTurn(bone, scratchWorldQ);
   bone.quaternion.copy(scratchParentQ.invert().multiply(scratchSwing.multiply(scratchWorldQ)));
   bone.updateMatrixWorld(true);
 }

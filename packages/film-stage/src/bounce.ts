@@ -8,6 +8,7 @@ import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
 import { bakeDigest, readAtlas } from "./bake-digest";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
+import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import type { Vec3 } from "./lights-meta";
 import {
@@ -300,13 +301,15 @@ export function bakeBounceLight(
         writeAtlas(renderer, grid, kept);
         bounceBake.onReused?.(label);
       } else {
-        for (let pass = 0; pass < passes; pass++)
-          for (let start = 0; start < total; start += PROBES_PER_SLICE) {
-            const count = Math.min(PROBES_PER_SLICE, total - start);
-            grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
-            gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
-            bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
-          }
+        linkedTogether(renderer, scene, () => {
+          for (let pass = 0; pass < passes; pass++)
+            for (let start = 0; start < total; start += PROBES_PER_SLICE) {
+              const count = Math.min(PROBES_PER_SLICE, total - start);
+              grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
+              gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
+              bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
+            }
+        });
         bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
         if (id) keepAtlas(renderer, grid, id, label);
       }
