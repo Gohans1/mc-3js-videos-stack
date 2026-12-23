@@ -4,7 +4,6 @@ import { test } from "node:test";
 
 import { film, json, makeWav, mix, python, reused } from "./mix-film.mjs";
 
-// Other bytes under the same size and mtime, as a copy between two vault sounds leaves them.
 const SWAP = `import struct
 def swap(path, at, new):
     was = os.stat(path)
@@ -49,7 +48,6 @@ print(json.dumps([round(mix.seconds("hit"), 3), len(probes)]))`,
     );
   assert.deepEqual(length(), [0.4, 1]);
   assert.deepEqual(length(), [0.4, 0]);
-  // The header's rate halved: the same samples now last twice as long.
   python(dir, `${SWAP}swap("sound/sfx/hit.wav", 24, struct.pack("<II", 24000, 96000))\nprint("null")`);
   assert.deepEqual(length(), [0.8, 1]);
   assert.deepEqual(length(`mix_cache.ffmpeg_version = lambda: "ffmpeg 99"`), [0.8, 1]);
@@ -101,7 +99,6 @@ test("listen rebuilds stems that follow positions sampled from the scene", { tim
   const f = film(t);
   f.audio.sfx[1].spatial = { target: "bird" };
   f.save();
-  // Scene code is not among the files the kept stems are judged by, so positions from it can have moved.
   const kept = (x) =>
     python(
       f.dir,

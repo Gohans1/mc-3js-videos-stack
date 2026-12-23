@@ -1,12 +1,11 @@
 """Ears for an AI that cannot hear: the film's mix measured (EBU R128 / ITU-R BS.1770 through ffmpeg's ebur128), from two
 stems the film's own mix graph renders (scripts/sound/mix.py, before the master limiter): the narration alone, and every
-bed and sound effect without it. Run inside the film.
+bed and sound effect without it. Run inside the film. Spatial cues that follow the scene render the stems every run.
   bun run listen               where the voice is buried, sounds louder than the narration, a sound effect lands far
                                under the narration, level jumps at cuts, dead
                                air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
                                every fault also lands in renders/listen.json; the first run renders the stems (about a
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
-                               (spatial cues that follow the scene render them every run)
   bun run listen --fresh       force a new render of the stems
   bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
   bun run listen --allow-abrupt-end  suppress the abrupt-end warning for intentional hard endings
@@ -785,14 +784,14 @@ def kept_stems(root, *, fresh=False):
     """stems(), kept in renders/listen_stems/ while what they are made of is unchanged: the film's src/**/*.json,
     choices, timelines, its own sound/voice files, mix code and the actual used source bindings (including the vault)."""
     here = Path(__file__).resolve().parent
-    h = hashlib.sha256(b"listen-stems-v4\0")
-    # rate and loop together name every tool a clip can need.
-    h.update(json.dumps([mix_cache.ffmpeg_version(), made_with({"rate": 2, "loop": True})]).encode() + b"\0")
+    h = hashlib.sha256(b"listen-stems-v3\0")
     try:
         cfg, _, sound_path, timing_path = _film_config(root)
     except ValueError:
         cfg, sound_path, timing_path = {}, None, None
     h.update(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode() + b"\0")
+    every_tool = made_with({"rate": 2, "loop": True})
+    h.update(json.dumps([mix_cache.ffmpeg_version(), every_tool]).encode() + b"\0")
     studio_src = here.parents[1] / "packages/live-studio/src"
     code_files = [*(here / name for name in ("mix.py", "process.py", "ir.py", "spatial.py")), Path(__file__).resolve()]
     if studio_src.is_dir():
