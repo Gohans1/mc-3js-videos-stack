@@ -323,6 +323,36 @@ describe("perform keeps standing feet on their spots", () => {
     expect(apart(forward, backward)).toBeLessThan(1e-6);
   });
 
+  test("a swinging foot whose toe skims the ground is not a footfall", () => {
+    const skimming = legClip("skim", 1, (u, side) => {
+      const at = (u + (side === "Left" ? 0 : 0.5)) % 1;
+      if (at < 0.6) return reachFor(0.3 - at, 0);
+      const swing = (at - 0.6) / 0.4;
+      return { ...reachFor(-0.3 + 0.6 * swing, 0.12 * Math.sin(Math.PI * swing)), toe: 0.8 * Math.sin(Math.PI * swing) };
+    });
+    const steps = perform(
+      leggedRig(),
+      { ...acts(), skim: { motion: skimming } },
+      [stand(0, "skim"), stand(5, "narrow", 5)],
+      { quiet: true },
+    ).footfalls(1, 4);
+    expect(steps.length).toBe(6);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!.foot).not.toBe(steps[i - 1]!.foot);
+  });
+
+  test("footfalls land when the foot meets a slope, as they do on the flat", () => {
+    const landings = (slope: number) =>
+      perform(leggedRig(), acts(), [stand(0, "walk"), stand(5, "narrow", 5)], {
+        groundAt: (_, z) => slope * z,
+        quiet: true,
+      }).footfalls(0.5, 4.5);
+    const flat = landings(0);
+    expect(flat.length).toBeGreaterThan(5);
+    const uphill = landings(0.18);
+    expect(uphill.map((step) => step.foot)).toEqual(flat.map((step) => step.foot));
+    uphill.forEach((step, i) => expect(Math.abs(step.t - flat[i]!.t)).toBeLessThan(0.07));
+  });
+
   test("nothing steps or blends across a cut", () => {
     const cues = [stand(0, "narrow"), stand(0.5, "wide", 0, { fade: 0 })];
     const { planted, clip } = both(cues, 1.5);
