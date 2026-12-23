@@ -137,6 +137,14 @@ const unedited = (history) =>
   !history?.changes.length &&
   Object.values(history?.base ?? {}).every((edits) => !edits || edits.length === 0);
 
+const onlyCutsTheTail = () =>
+  !timing.main &&
+  !timing.speeds?.length &&
+  !timing.freezes?.length &&
+  !timing.gaps?.length &&
+  timing.cuts?.length === 1 &&
+  timing.cuts[0].to >= timingClock.sourceDuration - 1e-3;
+
 export const tailWarning = (project, conf, fps) => {
   const ends = heardLength(project, conf);
   const slack = 2 / fps + 1e-6;
@@ -144,12 +152,18 @@ export const tailWarning = (project, conf, fps) => {
   const longer = LINKAGE_KINDS.filter(
     (kind) => clockForTimeline(kind).duration > ends.film + slack,
   );
-  const cut = JSON.stringify({ cuts: [{ from: +ends.film.toFixed(3), to: +ends.layers.toFixed(3) }] });
-  const others = longer.slice(1).map((kind) => `kind=${kind}`);
-  const fix = longer.every((kind) => unedited(timing.layerKinds?.[kind] ?? timing.layers))
-    ? `bun run film timing.layer.set kind=${longer[0]} 'base=${cut}'${others.length ? `, then the same with ${others.join(", ")}` : ""}`
-    : "bun run film timing.inspect shows each layer's edits; cut the tail from those layers with timing.layer.set";
-  return `WARN the picture ends at ${ends.film.toFixed(2)} s but the film runs to ${ends.layers.toFixed(2)} s: ${(ends.layers - ends.film).toFixed(2)} s with no picture, because the ${longer.join(", ")} ${longer.length > 1 ? "layers run" : "layer runs"} longer. To end them together: ${fix}`;
+  const [first, ...others] = longer.map((kind) => `kind=${kind}`);
+  const follow = `bun run film timing.layer.set ${first}${others.length ? `, then the same with ${others.join(", ")}` : ""}`;
+  const tail = +(ends.layers - ends.film).toFixed(3);
+  const lastShown = timingClock.segments.findLast((s) => s.kind === "play" && !s.blank)?.sourceTo;
+  const keep = timing.main
+    ? "lengthen the main track (bun run film timing.inspect)"
+    : `hold the picture's last frame ${tail} s longer: bun run film timing.freeze.add at=${+(lastShown - 1 / fps).toFixed(3)} duration=${tail} linkLayers=false`;
+  const fix =
+    onlyCutsTheTail() && longer.every((kind) => unedited(timing.layerKinds?.[kind] ?? timing.layers))
+      ? `To end them together: ${follow} (each takes the picture's cut, so what it holds past ${ends.film.toFixed(2)} s is dropped)`
+      : `Either make them follow the picture (their sound and text are then cut, sped up and held where the picture is, replacing any edits of their own): ${follow}. Or keep everything at its heard time and ${keep}`;
+  return `WARN the picture ends at ${ends.film.toFixed(2)} s but the film runs to ${ends.layers.toFixed(2)} s: ${(ends.layers - ends.film).toFixed(2)} s with no picture, because the ${longer.join(", ")} ${longer.length > 1 ? "layers run" : "layer runs"} longer. ${fix}`;
 };
 
 export const transitionCutSeconds = (project, conf = null) => {
