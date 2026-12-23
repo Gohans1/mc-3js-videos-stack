@@ -353,7 +353,7 @@ def _wait_or_kill(proc):
         return proc.wait(timeout=5)
 
 
-def decoded_picture_stamps(video, stream):
+def decoded_picture_stamps(video, stream, may_retry=True):
     proc = subprocess.Popen(
         ["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-v", "info",
          "-copyts", "-i", video, "-map", f"0:{stream}", "-vf", "showinfo=checksum=0",
@@ -399,7 +399,11 @@ def decoded_picture_stamps(video, stream):
         if timed_out.is_set():
             raise subprocess.TimeoutExpired("ffmpeg showinfo", 600)
     if rc:
-        raise ValueError(f"FFmpeg could not decode picture timestamps: {''.join(tail).strip()[-500:]}")
+        said = "".join(tail).strip()
+        if may_retry and not stamps and spawn.shim_failed(rc, said):
+            time.sleep(spawn.RETRY_WAIT_S)
+            return decoded_picture_stamps(video, stream, may_retry=False)
+        raise ValueError(f"FFmpeg could not decode picture timestamps: {said[-500:]}")
     if time_base is None:
         raise ValueError("FFmpeg did not report the picture time base")
     return time_base, stamps

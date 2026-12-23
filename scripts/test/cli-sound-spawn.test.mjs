@@ -44,7 +44,7 @@ print(json.dumps([starts("Shim: Could not create process with command", "a"), st
   ]);
 });
 
-const FLAKY = `import os, runpy, subprocess, sys
+const SHIM_FAILS_FIRST = `import os, runpy, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
@@ -61,7 +61,9 @@ class FirstStartFails(real):
 
 
 subprocess.Popen = FirstStartFails
-mix = os.path.join(sys.argv[1], "mix.py")
+`;
+
+const FLAKY = `${SHIM_FAILS_FIRST}mix = os.path.join(sys.argv[1], "mix.py")
 sys.argv = [mix, "renders/draft_video.mp4"]
 try:
     runpy.run_path(mix, run_name="__main__")
@@ -99,4 +101,31 @@ test("a mix onto a video gets through every command's first start failing", { ti
   assert.equal(run.status, 0, run.stderr);
   assert.ok(existsSync(join(dir, "renders/draft.mp4")), run.stderr);
   assert.match(run.stderr, /^failed [1-9]/m, "the picture check's packet listing failed once too");
+});
+
+test("the timestamp decode is tried once more when the shim could not start it", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sound-spawn-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const made = spawnSync(
+    "ffmpeg",
+    ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x64:r=24:d=0.25", join(dir, "picture.ts")],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  assert.equal(made.status, 0, made.stderr);
+  const run = spawnSync(
+    "python",
+    [
+      "-c",
+      `import json
+${SHIM_FAILS_FIRST}
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from review.sheet_view import decoded_picture_stamps
+_, stamps = decoded_picture_stamps("picture.ts", "v:0")
+print(json.dumps([len(failed), len(stamps)]))`,
+      SOUND,
+    ],
+    { cwd: dir, encoding: "utf8", timeout: 90_000 },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), [1, 6]);
 });
