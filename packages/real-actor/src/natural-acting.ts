@@ -9,6 +9,7 @@ import { forgetFace, LIDS, performedFace, showFace } from "./natural-blink";
 import { type Gaze, type LookAt, type LookKey, lookTrack, EYE_STYLE, restlessEyes } from "./natural-gaze";
 import { actingBodies, type Body } from "./natural-body";
 import { type Family, type Mood, moodFromNames, type MoodKey, moodTrack } from "./natural-mood";
+import { shapeMakeHumanFace } from "./natural-shapes";
 import { wrap } from "./natural-turn";
 import { ensureFaceMorphs, getLazyMorphRecord } from "./person";
 
@@ -82,7 +83,6 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
   const bone = (name: string) => person.getObjectByName(`mixamorig${name}`);
   const head = bone("Head");
   const neck = bone("Neck");
-  const hips = bone("Hips")!;
   const spine = ["Spine1", "Spine2"].flatMap((name) => bone(name) ?? []);
   const shoulders = [bone("LeftShoulder"), bone("RightShoulder")];
   const arms = ["LeftArm", "RightArm"].flatMap((name) => bone(name) ?? []);
@@ -95,7 +95,6 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
 
   const bodies = actingBodies({ person, pose });
   const tall = person.getWorldScale(new THREE.Vector3()).y;
-  const headAt = new THREE.Vector3();
 
   const middles = new WeakMap<THREE.Object3D, THREE.Vector3>();
   const middleOf = (object: THREE.Object3D) => {
@@ -157,6 +156,7 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
   let mood: ReturnType<typeof moodTrack> | null = null;
   const asked: Asked[] = [];
   let shows = false;
+  let unshape = () => {};
 
   const here = new THREE.Vector3();
   const placeAt = (t: number, out: THREE.Vector3) => {
@@ -267,7 +267,9 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     askMoods();
     const alive = [...acts.keys()].some((name) => !still(name));
     shows = morphs && Boolean(alive || asked.length || lookKeys.length);
-    if (shows) ensureFaceMorphs(person);
+    if (!shows) return;
+    ensureFaceMorphs(person);
+    if (family === "makehuman") unshape = shapeMakeHumanFace(person, rest);
   };
 
   const ready = () => {
@@ -418,6 +420,7 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     },
     dispose() {
       performers.delete(person);
+      unshape();
       forgetFace(person);
     },
   };
