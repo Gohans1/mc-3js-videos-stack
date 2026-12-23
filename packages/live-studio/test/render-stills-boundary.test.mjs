@@ -15,15 +15,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { STUDIO } from "../src/film.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
-const VAULT_CHROME = resolve(
-  STUDIO,
-  "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const makeFilm = (t, end) => {
-  if (!existsSync(VAULT_CHROME)) return null;
+  if (NO_CHROME) return null;
   const dir = mkdtempSync(join(tmpdir(), "render-boundary-"));
   t.after(() => {
     try {
@@ -51,7 +48,7 @@ export function buildScene(canvas, W, H) {
   );
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ "live-studio": { chrome: relative(dir, VAULT_CHROME) } }),
+    JSON.stringify({ "live-studio": { chrome: relative(dir, CHROME) } }),
   );
   const render = (what, flags = []) =>
     spawnSync("bun", [RENDER, what, ...flags], {
@@ -68,7 +65,7 @@ test(
   { timeout: 60_000 },
   (t) => {
     const film = makeFilm(t, 1.395);
-    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+    if (!film) return t.skip(NO_CHROME);
 
     const ok = film.render("stills", ["--at", "1.39"]);
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);

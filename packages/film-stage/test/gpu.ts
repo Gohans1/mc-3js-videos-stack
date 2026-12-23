@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
+import { resolveChrome } from "../../live-studio/src/chrome-path.mjs";
 import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../../../scripts/webview-profile.ts";
 
 const CHROME_ARGV = [
@@ -13,9 +14,7 @@ let sharedProfileDir: string | null = null;
 let exitHooksRegistered = false;
 
 function resolveChromePath(): string | undefined {
-  const repoRoot = resolve(import.meta.dir, "../../..");
-  const exe = process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-  const candidate = join(repoRoot, "vault/tools/chrome-headless-shell", exe);
+  const candidate = resolveChrome(resolve(import.meta.dir, ".."), undefined);
   return existsSync(candidate) ? candidate : undefined;
 }
 

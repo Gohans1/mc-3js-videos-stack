@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { STUDIO } from "../src/film.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
 
@@ -38,19 +39,6 @@ const cleanDir = (dir) => {
   }
 };
 
-const findBrowser = () =>
-  [
-    process.env.CHROME,
-    resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe"),
-    String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`,
-    String.raw`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
-  ]
-    .filter(Boolean)
-    .find((p) => existsSync(p)) ?? null;
-
-const vaultChrome = () =>
-  resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
-
 const demoFilm = (
   t,
   {
@@ -62,7 +50,7 @@ const demoFilm = (
     prefix = "render-cli-",
   } = {},
 ) => {
-  const chromeBin = browser ?? (chrome ? vaultChrome() : null);
+  const chromeBin = browser ?? (chrome ? CHROME : null);
   if (chrome && (!chromeBin || !existsSync(chromeBin))) return null;
   const dir = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => cleanDir(dir));
@@ -264,7 +252,7 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
 
 test("build error is named by file and line without colour codes, leaving existing renders intact", (t) => {
   const film = demoFilm(t, { chrome: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   const scene = join(film.dir, "src/scene.ts");
   writeFileSync(scene, `${readFileSync(scene, "utf8")}\nconst twice = 1;\nconst twice = 2;\n`);
   mkdirSync(join(film.dir, "renders"), { recursive: true });
@@ -286,7 +274,7 @@ test("build error is named by file and line without colour codes, leaving existi
 
 test("render clip reports the chunk and frame range when encoding fails", (t) => {
   const film = demoFilm(t, { chrome: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   writeFileSync(
     join(film.dir, "src/scene.ts"),
     `export const DURATION = 1, SHOTS_OUT = [{ t: 0 }];
@@ -303,7 +291,7 @@ export function buildScene(canvas, width, height) { const ctx = canvas.getContex
 
 test("stills check finding keeps failure exit and deadline stops unresponsive scenes cleanly", (t) => {
   const film = demoFilm(t, { chrome: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   writeFileSync(join(film.dir, "src/edit.json"), '{"end":3}');
   writeFileSync(
     join(film.dir, "src/scene.ts"),
@@ -348,7 +336,7 @@ test(
   { timeout: 340_000 },
   (t) => {
     const film = demoFilm(t, { chrome: true });
-    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+    if (!film) return t.skip(NO_CHROME);
     writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
     const sceneFile = join(film.dir, "src/scene.ts");
     const sceneSource = `import * as THREE from "three";
@@ -408,7 +396,7 @@ export function buildScene(canvas, width, height, draft) {
 
 test("render poster draws PNG at requested size, keeps draft stills, and render final names captions for upload", (t) => {
   const film = demoFilm(t, { chrome: true, end: 1, replaceSceneEnd: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   mkdirSync(join(film.dir, "renders"));
   writeFileSync(join(film.dir, "renders/still_4s.jpg"), "");
   const poster = film.render("poster", ["--at", "1", "--res", "1080", "--samples", "2"]);
@@ -438,7 +426,7 @@ test("render poster draws PNG at requested size, keeps draft stills, and render 
 
 test("a clip caches chunks only while used public assets and OpenFilm resources stay unchanged", async (t) => {
   const film = demoFilm(t, { chrome: true, end: 0.1, replaceSceneEnd: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   const assets = join(film.dir, "assets/public");
   mkdirSync(assets, { recursive: true });
   writeFileSync(join(assets, "picked.zip"), "#ff0000");
@@ -505,7 +493,7 @@ test(
       replaceSceneEnd: true,
       conf: { soundTimeline: "src/timeline/audio.json" },
     });
-    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+    if (!film) return t.skip(NO_CHROME);
     writeFileSync(
       join(film.dir, "src/scene.ts"),
       `import * as THREE from "three";
@@ -553,7 +541,7 @@ export const buildScene = (canvas: HTMLCanvasElement, W: number, H: number) => {
 
 test("--check motion:cam, seen/touch hooks, and Freeze FOV snap attribution", (t) => {
   const film = demoFilm(t, { chrome: true, end: 1, replaceSceneEnd: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   const scene = join(film.dir, "src/scene.ts");
   writeFileSync(
     scene,
@@ -598,7 +586,7 @@ test("--check motion:cam attributes the active camera FOV snap during Freeze to 
     replaceSceneEnd: true,
     conf: { camTimeline: "src/cam.json", timingTimeline: "src/timing.json" },
   });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   writeFileSync(
     join(film.dir, "src/timing.json"),
     JSON.stringify({ freezes: [{ at: 0.5, duration: 2 }] }),
@@ -669,7 +657,7 @@ export function buildScene(canvas, W, H) {
 
 test("--samples shutter motion blur vs instant still, and native async renderFrame clocks through Speed/Freeze", (t) => {
   const film = demoFilm(t, { chrome: true, end: 2, replaceSceneEnd: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   writeFileSync(
     join(film.dir, "src/scene.ts"),
     `export const DURATION=2, SHOTS_OUT=[];
@@ -710,9 +698,8 @@ export function buildScene(canvas,W,H){canvas.width=W;canvas.height=H;const g=ca
 }, 60000);
 
 test("render --crop zooms quadrants/posters and --compare emits diff sheet and corrupt .prev error", (t) => {
-  const chrome = findBrowser();
-  if (!chrome) return t.skip("no Chrome binary available for live --crop/--compare verification");
-  const film = demoFilm(t, { browser: chrome, end: 2, prefix: "render-crop-" });
+  if (NO_CHROME) return t.skip(NO_CHROME);
+  const film = demoFilm(t, { browser: CHROME, end: 2, prefix: "render-crop-" });
   const sceneFile = join(film.dir, "src/scene.ts");
   const cameraModule = JSON.stringify(
     resolve(STUDIO, "../film-stage/src/camera.ts").replaceAll("\\", "/"),

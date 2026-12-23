@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -14,18 +13,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
+
 const render = fileURLToPath(new URL("../render.mjs", import.meta.url));
-const chrome = fileURLToPath(
-  new URL("../../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe", import.meta.url),
-);
 
 test("render reports a refused still upload as a failure in headless Chrome", (t) => {
-  if (!existsSync(chrome)) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (NO_CHROME) return t.skip(NO_CHROME);
   const dir = mkdtempSync(join(tmpdir(), "render-ack-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   mkdirSync(join(dir, "src"));
   mkdirSync(join(dir, "renders/blocked.jpg"), { recursive: true });
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: CHROME } }));
   writeFileSync(join(dir, "src/edit.json"), '{"end":1}');
   writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";');
   writeFileSync(
@@ -54,7 +52,7 @@ export function buildScene() {
 });
 
 test("a partial chunk write leaves the previous render intact", (t) => {
-  if (!existsSync(chrome)) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (NO_CHROME) return t.skip(NO_CHROME);
   const dir = mkdtempSync(join(tmpdir(), "render-chunk-ack-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const chunkDir = join(dir, "renders/chunks");
@@ -62,7 +60,7 @@ test("a partial chunk write leaves the previous render intact", (t) => {
   mkdirSync(chunkDir, { recursive: true });
   mkdirSync(join(dir, "src"));
   mkdirSync(join(dir, "lab"));
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: CHROME } }));
   writeFileSync(join(dir, "src/edit.json"), '{"end":1}');
   writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";');
   writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 1;");

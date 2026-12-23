@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { createCdpTransport } from "../perf/cdp.mjs";
 import { STUDIO } from "../src/film.mjs";
@@ -14,12 +14,9 @@ import {
 } from "../src/render-health.mjs";
 import { runWithGpuRetries } from "../src/render-retry.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
-const VAULT_CHROME = resolve(
-  STUDIO,
-  "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const safeRm = (dir: string) => {
   try {
@@ -154,8 +151,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
     expect(res.fatal).toBe(true);
   });
 
-  test("render.mjs --minutes deadline firing while closing fails non-zero and skips partial ffmpeg concat", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("render.mjs --minutes deadline firing while closing fails non-zero and skips partial ffmpeg concat", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave4-deadline-closing-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -178,7 +174,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(

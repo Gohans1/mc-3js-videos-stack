@@ -31,6 +31,7 @@ import { findTarget } from "../render/target.ts";
 import { acquireChromeProfile, inspectLock, isPidAlive } from "../src/chrome-profile.mjs";
 import { STUDIO } from "../src/film.mjs";
 import { setTiming } from "../src/timing-state.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
 const FRAMECHECK = fileURLToPath(new URL("../framecheck.mjs", import.meta.url));
@@ -40,22 +41,6 @@ const copyDemo = (dir) => {
   mkdirSync(join(dir, "node_modules"));
   const linkType = process.platform === "win32" ? "junction" : "dir";
   symlinkSync(resolve(STUDIO, "../film-stage"), join(dir, "node_modules/film-stage"), linkType);
-};
-
-const findBrowser = () => {
-  const vault = process.env.MC_VAULT_ROOT;
-  const relShell = "tools/chrome-headless-shell/chrome-headless-shell.exe";
-  return (
-    [
-      process.env.CHROME,
-      vault && join(vault, relShell),
-      resolve(STUDIO, "../../vault", relShell),
-      String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`,
-      String.raw`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
-    ]
-      .filter(Boolean)
-      .find((p) => existsSync(p)) ?? null
-  );
 };
 
 const cleanDir = (dir) => {
@@ -640,9 +625,8 @@ test("render CLI validates pre-Chrome flags and skips dot-dirs", { timeout: 3000
 });
 
 test("--check probe live Chrome, --inspect, cache, and warnings", { timeout: 180000 }, (t) => {
-  const chrome = findBrowser();
-  if (!chrome) return t.skip("no Chrome binary available for live --check probe verification");
-  const { dir, sharedChromeCache, run } = mkProbeFilm(t, "render-probe-gl-", 5, chrome);
+  if (NO_CHROME) return t.skip(NO_CHROME);
+  const { dir, sharedChromeCache, run } = mkProbeFilm(t, "render-probe-gl-", 5, CHROME);
   writeFileSync(
     join(dir, "src/scene.ts"),
     `import * as THREE from "three";

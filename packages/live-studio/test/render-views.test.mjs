@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { STUDIO } from "../src/film.mjs";
 import { parseViews } from "../src/views.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
 
@@ -28,18 +29,6 @@ const copyDemo = (dir) => {
     join(dir, "node_modules/film-stage"),
     process.platform === "win32" ? "junction" : "dir",
   );
-};
-
-const findBrowser = () => {
-  const candidates = [
-    process.env.CHROME,
-    process.env.MC_VAULT_ROOT &&
-      join(process.env.MC_VAULT_ROOT, "tools/chrome-headless-shell/chrome-headless-shell.exe"),
-    resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe"),
-    String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`,
-    String.raw`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
-  ].filter(Boolean);
-  return candidates.find((p) => existsSync(p)) ?? null;
 };
 
 const sampleRgb = (imagePath, nx = 0.5, ny = 0.45) => {
@@ -319,9 +308,8 @@ test(
   "--views renders multiple distinct camera angles in one boot without wiping existing stills or unrelated views",
   { timeout: 180000 },
   (t) => {
-    const chrome = findBrowser();
-    if (!chrome) return t.skip("no Chrome binary available for live --views verification");
-    const { dir, sceneFile, makeScene, render } = setupRoomFilm(t, chrome);
+    if (NO_CHROME) return t.skip(NO_CHROME);
+    const { dir, sceneFile, makeScene, render } = setupRoomFilm(t, CHROME);
 
     mkdirSync(join(dir, "renders"), { recursive: true });
     writeFileSync(join(dir, "renders/still_1s.jpg"), "keep-still");
@@ -417,9 +405,8 @@ test(
 );
 
 test("--views fails cleanly when the film exposes no draw.tools.free", { timeout: 60000 }, (t) => {
-  const chrome = findBrowser();
-  if (!chrome) return t.skip("no Chrome binary available for live --views verification");
-  const { render } = setupRoomFilm(t, chrome, { withFree: false });
+  if (NO_CHROME) return t.skip(NO_CHROME);
+  const { render } = setupRoomFilm(t, CHROME, { withFree: false });
 
   const out = render(["stills"], ["--at", "1", "--views", "corner:0,0,5,0,0,0,50"]);
   assert.equal(out.status, 1, out.stdout + out.stderr);
