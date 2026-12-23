@@ -22,6 +22,79 @@ export function summarize(values) {
   };
 }
 
+export const median = (values) => summarize(values).p50;
+
+export const MIN_PAIRS = 5;
+export const MIN_EFFECT = 0.05;
+
+const seeded = (seed) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+export const bootstrap = (draw, { resamples = 4000, seed = 1 } = {}) => {
+  const random = seeded(seed);
+  const found = Array.from({ length: resamples }, () => draw(random)).toSorted((x, y) => x - y);
+  return [found[Math.floor(resamples * 0.025)], found[Math.ceil(resamples * 0.975) - 1]];
+};
+
+const resample = (values, random) => values.map(() => values[Math.floor(random() * values.length)]);
+
+export const medianCi = (values) =>
+  values.length ? bootstrap((random) => median(resample(values, random))) : [null, null];
+
+const verdictOf = (n, lo, hi) => {
+  if (n < MIN_PAIRS) return "not shown";
+  if (hi < 1 - MIN_EFFECT) return "faster";
+  if (lo > 1 + MIN_EFFECT) return "slower";
+  return "not shown";
+};
+
+export const compareTimes = (a, b) => {
+  const ratios = [];
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] > 0 && b[i] > 0) ratios.push(b[i] / a[i]);
+  const n = ratios.length;
+  if (!n) return { n, ratio: null, lo: null, hi: null, verdict: "not shown" };
+  const [lo, hi] = bootstrap((random) => median(resample(ratios, random)));
+  return { n, ratio: median(ratios), lo, hi, verdict: verdictOf(n, lo, hi) };
+};
+
+export const weeklyHours = (cases, weights) => {
+  const present = (c) => c.a.some((v) => v > 0) && c.b.some((v) => v > 0);
+  const weighted = cases.filter((c) => weights[c.id] > 0);
+  const counted = weighted.filter(present);
+  const values = (list) => list.filter((v) => v > 0);
+  const hours = (pick) => counted.reduce((sum, c) => sum + (weights[c.id] * pick(c)) / 3600, 0);
+  const credited = (c, b) => (c.picture === "same" ? b : Math.max(b, median(values(c.a))));
+  const a = hours((c) => median(values(c.a)));
+  const b = hours((c) => credited(c, median(values(c.b))));
+  const [lo, hi] = counted.length
+    ? bootstrap(
+        (random) => {
+          const before = hours((c) => median(resample(values(c.a), random)));
+          return hours((c) => credited(c, median(resample(values(c.b), random)))) / before;
+        },
+        { resamples: 1000 },
+      )
+    : [null, null];
+  const n = Math.min(...counted.map((c) => Math.min(values(c.a).length, values(c.b).length)));
+  return {
+    a: +a.toFixed(3),
+    b: +b.toFixed(3),
+    ratio: a ? b / a : null,
+    lo,
+    hi,
+    verdict: a ? verdictOf(n, lo, hi) : "not shown",
+    counted: counted.map((c) => c.id),
+    missing: weighted.filter((c) => !present(c)).map((c) => c.id),
+  };
+};
+
 export function pctImprovement(baseVal, curVal, direction = "lower") {
   if (
     typeof baseVal !== "number" ||

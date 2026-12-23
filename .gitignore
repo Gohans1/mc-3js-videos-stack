@@ -20,3 +20,6 @@ __pycache__/
 /films/
 /logs/
 *.bun-build
+
+# render-bench home (frozen films, checkouts, runs)
+/.render-bench/

@@ -16,6 +16,18 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 - The machine is a shared 6-thread Windows box with other AI sessions on it. Wall times swing 2-10x. A/B with a second worktree at the base commit, interleave ABAB/ABBA, compare medians, and prefer CPU-bound metrics (TBT, max long task, bytes, chunk counts, call counts) for decisions.
 - Chrome in the harness starts from a fresh profile (no GPU shader cache, HTTP cache or V8 code cache), so first-load numbers are worst case. `edit-loop.mjs` keeps one warm browser.
 
+## One render, from command to file: render-bench
+
+Every render speed change is judged by it: `bun packages/live-studio/perf/render-bench.mjs --a <base checkout> --b <new checkout>` (`--help` lists the flags).
+
+- Checkouts are worktrees at one commit each, `bun install` done, with no films of their own: the bench writes `films/_rb-*` into them. Never the main checkout.
+- Films are frozen once into the bench home (`--home`, else `RENDER_BENCH_HOME`, else `<repo>/.render-bench`), with a sha256 manifest, holding only the files their renders served. A film edited later does not move the numbers. Keep the home, the checkouts and their output in a folder Windows Defender does not scan; `%TEMP%` is scanned.
+- Real films take the shared GPU lock, one command at a time, sides interleaved ABBA. The wait in the queue is taken out of the time and printed apart. A stopped run goes on with the same command; `--until` and `--hours` bound it.
+- Read the word, not the ratio: `faster` or `slower` needs 5 pairs and a 95% interval of the paired ratios wholly beyond 5% from 1. `CHANGED PICTURE` means an output differs from every base output by more than the base's own run-to-run noise: it earns no speed-up until someone looks at the files the report names.
+- The order inside a repetition matters: `still-cold` empties the film's Chrome shader cache and the later cases fill it, so both sides meet the same cache. The NVIDIA driver's own cache is never cleared, so "cold" is only Chrome's.
+- `--quick` is a tiny page on SwiftShader, one Chrome at a time: build, launch and CPU overhead only.
+- After a commit is accepted: `... row --run <name>` adds one line to `perf/render-scores.jsonl`.
+
 ## Results so far (branch perf/live-studio-10x, base 5f844968, 2026-12-08)
 
 | Metric                                                                                                         | Before                                  | After                                                                        | Change                                                                                                                                                                                                 |

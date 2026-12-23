@@ -1,0 +1,15 @@
+{
+  "name": "tiny",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "bun node_modules/live-studio/render.mjs",
+    "check": "bun node_modules/live-studio/check.mjs"
+  },
+  "dependencies": {
+    "film-stage": "workspace:*",
+    "live-studio": "workspace:*",
+    "three": "catalog:"
+  },
+  "live-studio": {}
+}
