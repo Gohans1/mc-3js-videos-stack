@@ -288,6 +288,9 @@ export function createFootPlant(source: FootPlantSource) {
   const after: FootState = { dx: 0, dy: 0, dz: 0, yaw: 0 };
 
   return {
+    replan() {
+      plans.length = 0;
+    },
     apply(t: number) {
       measure();
       const segment = source.cuts.findLastIndex((cut) => cut <= t) + 1;

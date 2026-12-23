@@ -21,10 +21,12 @@ import { flight, type Flight, hipsSinker, leavesGround } from "./flight";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
 import { createJumpReader } from "./jump";
 import { createGroundRest, surfaceUnder } from "./ground-rest";
-import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
+import { type Beat, createActing } from "./natural-acting";
+import { clipLids, forgetFace, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isDance, isDrill, personPhase } from "./natural-phase";
 import { SQUARE_STANCE_CLIPS, standSquarely } from "./natural-stance";
+import { type Swing, swingFacing, swingTo, wrap } from "./natural-turn";
 import { setOff, type Stride } from "./natural-walk";
 import { evictGltfAsset, releaseGltfAssets } from "./noise";
 import {
@@ -49,6 +51,9 @@ import {
 } from "./person";
 
 export type { BlendMode } from "./blend";
+export type { Beat } from "./natural-acting";
+export type { LookAt } from "./natural-gaze";
+export type { Mood } from "./natural-mood";
 export { releaseGltfAssets } from "./noise";
 
 const HIPS = "mixamorigHips";
@@ -79,8 +84,7 @@ export type Feet = "plant" | "clip";
 
 export type Place = [number, number] | [number, number, number];
 
-export interface Cue {
-  t: number;
+export interface Cue extends Beat {
   at: Place;
   act: string;
   yaw?: number;
@@ -423,6 +427,7 @@ export function releaseMotionLibraries(): void {
 const smooth = (edge: number, x: number) =>
   edge <= 0 ? 1 : THREE.MathUtils.smoothstep(x, 0, edge);
 const SPIN = Math.PI / 4;
+const ON_THE_SPOT = 0.01;
 const turnTo = (a: number, b: number, u: number) =>
   a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
 
@@ -639,7 +644,7 @@ const SWITCH_DT = 1 / 60;
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
-  cues: Cue[],
+  timeline: (Cue | (Beat & { act?: undefined }))[],
   options: PerformOptions = {},
 ) {
   const { groundAt, fade = 0.25, blend = "dead", turn = 0.35, seed = 0, quiet = false } = options;
@@ -651,9 +656,11 @@ export function perform(
   const relaxed = new Set<string>();
   const onCue = new Set<string>();
   const still = new Set<string>();
+  const drivenFace = new Map<string, Set<string> | null>();
   const drawnLids = new Map<string, NonNullable<ReturnType<typeof clipLids>>>();
   if (!Number.isFinite(fade) || fade < 0)
     throw new Error(`perform: fade must be a non-negative finite number, got ${fade}`);
+  const cues = timeline.filter((c): c is Cue => c.act !== undefined);
   if (!cues.length) throw new Error("perform needs at least one cue");
   for (const cue of cues) {
     if (!acts[cue.act])
@@ -847,6 +854,12 @@ export function perform(
       }
     }
     actSamplers.set(name, samplers);
+    const shapes = extraTracks
+      .map((tr) => THREE.PropertyBinding.parseTrackName(tr.name))
+      .filter((tr) => tr.propertyName === "morphTargetInfluences")
+      .map((tr) => tr.propertyIndex);
+    if (shapes.length)
+      drivenFace.set(name, shapes.every((s) => s && !/^\d+$/.test(s)) ? new Set(shapes) : null);
     if (extraTracks.length > 0) {
       const extra = new THREE.AnimationClip(clip.name, clip.duration, extraTracks);
       extraClips.set(name, extra);
@@ -854,23 +867,66 @@ export function perform(
       if (lids) drawnLids.set(name, lids);
     }
   }
+  const actingFor = () =>
+    createActing({
+      person,
+      quiet,
+      cues: [...timeline].sort((a, b) => a.t - b.t),
+      acts: new Map(
+        [...actSamplers.keys()].map((name) => {
+          const spec = acts[name]!;
+          const file = spec.motion instanceof THREE.AnimationClip ? spec.motion.name : spec.motion.file;
+          return [
+            name,
+            {
+              names: [name, spec.clip, file?.split("/").at(-1)],
+              asDrawn: asDrawn(name),
+              driven: drivenFace.get(name),
+              duration: facts[name]!.duration,
+            },
+          ];
+        }),
+      ),
+      pose: (name, time) => {
+        applyPose(animatedBones, restPose);
+        for (const sampler of actSamplers.get(name) ?? []) {
+          const v = sampler.interpolant.evaluate(time);
+          const bone = animatedBones[sampler.boneIndex]!;
+          if (sampler.kind === "pos") bone.position.fromArray(v);
+          else bone.quaternion.fromArray(v);
+        }
+      },
+      still: (name) => still.has(name),
+      seed: options.seed === undefined ? own : phase,
+      groundAt,
+    });
   const legBones = [...actSamplers.keys()].some(plants) ? findLegs(person) : null;
   const start = sorted[0]!.at;
   const own = natural ? personPhase(person, start[0], start.at(-1)!) : 0;
+  const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const hands = relaxed.size ? relaxedHands(person, own) : null;
   const legChain = legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [];
   const ground = [...actSamplers.keys()].some((name) => !asDrawn(name)) ? createGroundRest(person) : null;
-  for (const bone of [hips, ...legChain, ...(hands?.bones ?? []), ...(ground?.bones ?? [])])
+  const acting = natural ? actingFor() : null;
+  for (const bone of [
+    hips,
+    ...legChain,
+    ...(hands?.bones ?? []),
+    ...(ground?.bones ?? []),
+    ...(acting?.bones ?? []),
+  ])
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const sinkHips = hipsSinker(person, toPerson);
   const restPose = capturePose(animatedBones);
+  acting?.measure();
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    forgetNaturalLids(person);
+    acting?.dispose();
+    forgetFace(person);
     extraMixer?.stopAllAction();
     extraMixer?.uncacheRoot(person);
     extraActions.clear();
@@ -900,8 +956,10 @@ export function perform(
     stride: Stride;
     climb: ClimbStep | null;
     flight: Flight | null;
+    own: number | null;
+    baseYaw: number;
+    swing: Swing | null;
   };
-  const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const legs: Leg[] = [];
   let walked = 0;
   let yaw = sorted[0]!.yaw ?? 0;
@@ -912,11 +970,12 @@ export function perform(
     const length = from.distanceTo(to);
     const fact = facts[cue.act]!;
     const played = next ? Math.min(Math.max(0, next.t - cue.t), fact.duration) : fact.duration;
-    if (cue.yaw !== undefined) yaw = cue.yaw;
-    else if (!cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01) {
+    let own: number | null = cue.yaw ?? null;
+    if (own === null && !cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01) {
       const back = fact.rise && isSheer(from, to) && (to.y - from.y) * fact.rise < 0;
-      yaw = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading + (back ? Math.PI : 0);
+      own = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading + (back ? Math.PI : 0);
     }
+    yaw = own ?? yaw;
     const prev = legs.at(-1);
     const loopOrigin =
       !cue.hide &&
@@ -943,6 +1002,9 @@ export function perform(
       stride: { from: 0, offset: asDrawn(cue.act) ? 0 : phase },
       climb: null,
       flight: null,
+      own,
+      baseYaw: yaw,
+      swing: null,
     });
     if (!cue.hide) {
       walked += length;
@@ -960,7 +1022,62 @@ export function perform(
     const jump = jumpOf(cue.act, actSamplers.get(cue.act)!, facts[cue.act]!.duration, from.y - to.y);
     if (jump) leg.flight = flight(jump.air, jump.hips, from.y, to.y);
   });
-  const endYaw = (leg: Leg) => leg.yaw + twistAt(twists[leg.cue.act]!, leg.played);
+  const twisted = (leg: Leg) => twistAt(twists[leg.cue.act]!, leg.played);
+  const endYaw = (leg: Leg) => leg.yaw + twisted(leg);
+  const legAt = (t: number) =>
+    Math.max(
+      0,
+      legs.findLastIndex((l) => l.cue.t <= t),
+    );
+  const facingAt = (i: number, t: number) => {
+    const leg = legs[i]!;
+    if (leg.swing) return swingFacing(leg.swing, t);
+    const before = legs[i - 1];
+    if (!before || before.cue.hide || (acting && leg.fade === 0)) return leg.yaw;
+    return turnTo(endYaw(before), leg.yaw, smooth(turn, Math.max(0, t - leg.cue.t)));
+  };
+  const turning = (t: number) => {
+    const { swing } = legs[legAt(t)]!;
+    return swing && { left: swing.to - swingFacing(swing, t), cue: swing.cue, looked: swing.looked };
+  };
+  const swingInto = (i: number, looked: boolean): Swing | null => {
+    const leg = legs[i]!;
+    const before = legs[i - 1];
+    if (!before || before.cue.hide || leg.cue.hide || leg.fade === 0) return null;
+    const heading = twisted(before);
+    const reached = facingAt(i - 1, leg.cue.t) + heading;
+    const cut = Math.abs(wrap(reached - endYaw(before))) > 1e-3;
+    const steered = [before, leg].some((l) => Math.abs(wrap(l.yaw - l.baseYaw)) > 1e-3);
+    if (!cut && !steered) return null;
+    if (cut && !heading && before.swing && Math.abs(wrap(leg.yaw - before.yaw)) < 1e-3)
+      return before.swing;
+    return swingTo({
+      facing: (t) => facingAt(i - 1, t),
+      heading,
+      target: leg.yaw,
+      cue: leg.cue.t,
+      looked,
+      onSpot: leg.length < ON_THE_SPOT,
+      least: turn,
+    });
+  };
+  const walkingAt = (t: number) => legs[legAt(t)]!.length >= ON_THE_SPOT;
+  const settle = () => {
+    if (!acting?.outdated()) return;
+    let yaw = sorted[0]!.yaw ?? 0;
+    legs.forEach((leg, i) => {
+      const { cue } = leg;
+      const fact = facts[cue.act]!;
+      yaw = leg.own ?? yaw;
+      const free = !cue.hide && cue.yaw === undefined && leg.length < ON_THE_SPOT && !fact.once;
+      const aimed = free ? acting.bodyYaw(cue, leg.from, yaw, walkingAt) : null;
+      leg.yaw = yaw = aimed ?? yaw;
+      leg.swing = swingInto(i, aimed !== null && acting.looksAnew(cue.t));
+      if (!cue.hide) yaw += twisted(leg);
+    });
+    plant?.replan();
+    acting.settle();
+  };
   const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
   const fix = (n: number) => n.toFixed(2);
@@ -1233,17 +1350,11 @@ export function perform(
   }
 
   const specAt = (t: number, here: THREE.Vector3): DrawSpec => {
-    const i = Math.max(
-      0,
-      legs.findLastIndex((l) => l.cue.t <= t),
-    );
+    const i = legAt(t);
     const leg = legs[i]!;
-    const before = legs[i - 1];
-    const revealed = Boolean(before?.cue.hide);
     const u = progress(leg, t);
     const into = Math.max(0, t - leg.cue.t);
-    const facing =
-      before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
+    const facing = facingAt(i, t);
 
     const clampedT = Math.max(t, leg.cue.t);
     const time = clipTime(leg, clampedT, u);
@@ -1326,9 +1437,11 @@ export function perform(
     if (into >= flight.landsAt) return to;
     return from.y < to.y ? from : to;
   };
+  acting?.start(specAt, turning, cuts);
+
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
-  const at = (t: number) => {
+  const draw = (t: number) => {
     lastT = t;
     const spec = specAt(t, here);
     const i = spec.leg;
@@ -1371,10 +1484,17 @@ export function perform(
     hands?.apply(handWeight(i, t));
     blink?.(t, !still.has(leg.cue.act), drawnLids.get(leg.cue.act)?.(nowTime));
     person.updateMatrixWorld(true);
-    if (!spec.shown) return;
-    plant?.apply(t);
-    const share = ground ? restWeight(i, t) : 0;
-    if (share > 0) ground!.apply(surfaceUnder(floorUnder(leg, into), groundAt), share);
+    if (spec.shown) {
+      plant?.apply(t);
+      const share = ground ? restWeight(i, t) : 0;
+      if (share > 0) ground!.apply(surfaceUnder(floorUnder(leg, into), groundAt), share);
+    }
+    return spec;
+  };
+  const at = (t: number) => {
+    settle();
+    const spec = draw(t);
+    acting?.apply(t, spec);
   };
 
   const toes = Object.fromEntries(
@@ -1449,10 +1569,14 @@ export function perform(
       .sort((a, b) => a.t - b.t);
   };
 
-    at(sorted[0]!.t);
+    draw(sorted[0]!.t);
     return {
       person,
       facts,
+      gaze: (t: number) => {
+        settle();
+        return acting?.gaze(t) ?? null;
+      },
       warnings: quiet ? [] : [...actWarnings, ...warnings, ...diveWarnings, ...seamWarnings],
       at,
       footfalls,
