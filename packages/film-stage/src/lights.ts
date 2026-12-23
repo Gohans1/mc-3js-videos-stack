@@ -9,6 +9,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
 import { getCachedGoboTexture } from "./gobo";
+import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import {
   DEFAULT_LIGHTS,
@@ -1702,7 +1703,7 @@ export function bakeSceneProbe(
   let target: THREE.WebGLRenderTarget | null = null;
   try {
     target = withSharedShadows(renderer, () =>
-      pmrem.fromScene(scene, sigma, near, far, { size, position }),
+      linkedTogether(renderer, scene, () => pmrem.fromScene(scene, sigma, near, far, { size, position })),
     );
   } finally {
     pmrem.dispose();
@@ -1779,7 +1780,9 @@ export function bakeBoxProbe(
   try {
     for (const o of hidden) o.visible = false;
     target = withSharedShadows(renderer, () =>
-      pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos }),
+      linkedTogether(renderer, scene, () =>
+        pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos }),
+      ),
     );
   } finally {
     for (const o of hidden) o.visible = true;

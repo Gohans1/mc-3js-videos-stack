@@ -65,7 +65,7 @@ export async function runWithGpuRetries({
     if (!isStopped() && minFreeVramMb > 0 && typeof getFreeVramMb === "function") {
       const settleDeadline = Date.now() + vramSettleTimeoutMs;
       while (!isStopped() && Date.now() < settleDeadline) {
-        const freeMb = getFreeVramMb();
+        const freeMb = await getFreeVramMb();
         if (freeMb === null || freeMb >= minFreeVramMb) break;
         await sleep(250);
       }

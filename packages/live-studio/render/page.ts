@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { shaderLinks } from "film-stage/programs";
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";
@@ -53,6 +54,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
   setConsoleForwardMode({ log: false, warn: true, error: true });
+  const linking = createProgressHeartbeat({ minIntervalMs: 10_000, send: (text) => log(text) });
+  shaderLinks.onWait = (linked, total, seconds) => {
+    if (seconds > 5) linking(`compiling shaders: ${linked}/${total}`);
+  };
   const cfg = await config();
   const FPS = cfg.fps ?? 30;
   const past = (cfg.stills ?? []).filter((s) => s.frame / FPS > DURATION);

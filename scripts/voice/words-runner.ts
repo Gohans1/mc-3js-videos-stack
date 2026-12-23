@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { basename } from "node:path";
 
 type GpuLockHandle = { release: () => void; lockPath: string | null; bypassed: boolean };
@@ -17,11 +17,15 @@ const loadGpuLock = () =>
     new URL("../../packages/live-studio/src/gpu-lock.mjs", import.meta.url).href
   ) as Promise<{ acquireGpuRenderLock: AcquireGpuRenderLock }>);
 
-let killProcModPromise: Promise<{ attachChildToKillOnExit: (pid: number) => boolean }> | undefined;
+type KillProcessMod = {
+  attachChildToKillOnExit: (pid: number) => boolean;
+  killProcessTreeAsync: (pid: number, fallbackKill: () => void) => Promise<void>;
+};
+let killProcModPromise: Promise<KillProcessMod> | undefined;
 const loadKillProcess = () =>
   (killProcModPromise ??= import(
     new URL("../../packages/live-studio/src/kill-process.mjs", import.meta.url).href
-  ) as Promise<{ attachChildToKillOnExit: (pid: number) => boolean }>);
+  ) as Promise<KillProcessMod>);
 
 export interface RunAsrWordsOptions {
   python: string;
@@ -38,23 +42,6 @@ export interface RunAsrWordsResult {
   error?: Error;
 }
 
-const killTree = (pid: number | undefined): void => {
-  if (!pid || pid <= 0) return;
-  if (process.platform === "win32") {
-    try {
-      spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
-        stdio: "ignore",
-        windowsHide: true,
-        timeout: 5000,
-      });
-      return;
-    } catch {}
-  }
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {}
-};
-
 export async function runAsrWords({
   python,
   args,
@@ -64,10 +51,8 @@ export async function runAsrWords({
   minFreeVramMb = 2000,
 }: RunAsrWordsOptions): Promise<RunAsrWordsResult> {
   const bypass = (env.ASR_DEVICE ?? "").trim().toLowerCase() === "cpu";
-  const [{ acquireGpuRenderLock }, { attachChildToKillOnExit }] = await Promise.all([
-    loadGpuLock(),
-    loadKillProcess(),
-  ]);
+  const [{ acquireGpuRenderLock }, { attachChildToKillOnExit, killProcessTreeAsync }] =
+    await Promise.all([loadGpuLock(), loadKillProcess()]);
   const gpuLock = await acquireGpuRenderLock({
     film: basename(film),
     what: "voice:align",
@@ -79,11 +64,17 @@ export async function runAsrWords({
 
   let child: ReturnType<typeof spawn> | null = null;
   let timedOut = false;
+  let interrupted = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const cleanupAndExit = (code: number) => {
+  const killChild = async (): Promise<void> => {
+    const proc = child;
+    if (proc?.pid) await killProcessTreeAsync(proc.pid, () => proc.kill("SIGKILL"));
+  };
+  const cleanupAndExit = async (code: number) => {
+    interrupted = true;
     if (timer) clearTimeout(timer);
-    killTree(child?.pid);
+    await killChild();
     gpuLock.release();
     process.exit(code);
   };
@@ -97,7 +88,7 @@ export async function runAsrWords({
       let stderr = "";
       let settled = false;
       const done = (result: RunAsrWordsResult) => {
-        if (settled) return;
+        if (settled || interrupted) return;
         settled = true;
         if (timer) clearTimeout(timer);
         resolve(result);
@@ -115,7 +106,7 @@ export async function runAsrWords({
       }
       timer = setTimeout(() => {
         timedOut = true;
-        killTree(child?.pid);
+        void killChild();
       }, timeoutMs);
       child.stderr?.setEncoding("utf8");
       child.stderr?.on("data", (chunk: string) => {

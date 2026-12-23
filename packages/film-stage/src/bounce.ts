@@ -7,6 +7,7 @@ import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.j
 import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
+import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import type { Vec3 } from "./lights-meta";
 import {
@@ -224,12 +225,14 @@ export function bakeBounceLight(
     scene.environment = null;
     for (const o of hidden) o.visible = false;
     if (opts.plainSurfaces) restorePlain = applyPlainSurfaces(scene, opts.lampsInBounce ?? 1);
-    grid.bake(renderer, scene, {
-      cubemapSize,
-      near: 0.05,
-      far: opts.far ?? 60,
-      bounces: opts.bounces ?? 2,
-    });
+    linkedTogether(renderer, scene, () =>
+      grid.bake(renderer, scene, {
+        cubemapSize,
+        near: 0.05,
+        far: opts.far ?? 60,
+        bounces: opts.bounces ?? 2,
+      }),
+    );
     baked = true;
   } finally {
     restorePlain();
