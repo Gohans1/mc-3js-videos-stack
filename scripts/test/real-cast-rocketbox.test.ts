@@ -81,6 +81,7 @@ bpy.ops = types.SimpleNamespace(
     wm=types.SimpleNamespace(read_factory_settings=lambda **_kw: None),
     import_scene=types.SimpleNamespace(fbx=import_fbx),
     object=types.SimpleNamespace(select_all=lambda **_kw: None),
+    outliner=types.SimpleNamespace(orphans_purge=lambda **_kw: None),
     export_scene=types.SimpleNamespace(gltf=export_gltf),
 )
 sys.modules["bpy"] = bpy

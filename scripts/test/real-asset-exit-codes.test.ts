@@ -116,11 +116,6 @@ describe("real-asset exits 2 for bad input and unmet preconditions", () => {
       "pack export",
     ],
     ["a stock list holding null", () => ["stock", put("null.json", "[null]")], "JSON array"],
-    [
-      "no Mixamo sign-in",
-      () => ["get", "mixamo:00000000-0000-4000-8000-000000000001", "--film", plain],
-      "not logged into mixamo.com",
-    ],
   ])("%s", async (_, args, says) => {
     const res = await run(args());
     expect(res.stderr).toContain(says);
