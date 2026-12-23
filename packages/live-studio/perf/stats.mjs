@@ -89,6 +89,7 @@ export const weeklyHours = (cases, weights) => {
     ratio: a ? b / a : null,
     lo,
     hi,
+    n,
     verdict: a ? verdictOf(n, lo, hi) : "not shown",
     counted: counted.map((c) => c.id),
     missing: weighted.filter((c) => !present(c)).map((c) => c.id),

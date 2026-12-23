@@ -171,7 +171,10 @@ export const report = async ({ runDir, config }) => {
 
 const secs = (v) => (v === null || v === undefined ? "-" : v >= 100 ? v.toFixed(0) : v.toFixed(1));
 const times = (s) => (s ? `${secs(s.median)} [${secs(s.min)}-${secs(s.max)}]` : "-");
-const ratio = (r) => (r.ratio === null ? "-" : `${r.ratio.toFixed(2)} [${r.lo.toFixed(2)}-${r.hi.toFixed(2)}]`);
+const ratio = (r) => {
+  if (r.ratio === null) return "-";
+  return r.n === 1 ? r.ratio.toFixed(2) : `${r.ratio.toFixed(2)} [${r.lo.toFixed(2)}-${r.hi.toFixed(2)}]`;
+};
 const word = (c) => (c.picture === "changed" ? `CHANGED PICTURE, ${c.verdict}` : c.picture === "unchecked" ? `${c.verdict} (picture unchecked)` : c.verdict);
 
 const table = (rows) => {
@@ -194,9 +197,10 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
     out.push("", "four sessions ask for a still of four films at once (s from the common start)");
     out.push(
       table([
-        ["until", "a s [min-max]", "b s [min-max]", "b/a", "word"],
+        ["until", "pairs", "a s [min-max]", "b s [min-max]", "b/a", "word"],
         ...["first", "last"].map((k) => [
           `${k} file`,
+          blocking[k].n,
           times(blocking[k].before),
           times(blocking[k].after),
           ratio(blocking[k]),
@@ -213,7 +217,9 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
   }
   out.push(
     "",
-    `score, hours a week of single renders: a ${score.a}, b ${score.b}, b/a ${ratio(score)} ${score.verdict}`,
+    score.counted.length
+      ? `score, hours a week of single renders: a ${score.a}, b ${score.b}, b/a ${ratio(score)} ${score.verdict}`
+      : "score, hours a week of single renders: no pair of single renders yet",
     `  over ${score.counted.length} weighted cases${score.missing.length ? `; no data yet, left out of both: ${score.missing.join(", ")}` : ""}`,
     `  weights: ${WEEKLY.source}`,
     "",
