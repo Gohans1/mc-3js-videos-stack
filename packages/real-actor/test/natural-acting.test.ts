@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import * as THREE from "three";
 
@@ -206,28 +206,68 @@ describe("cues that overlap", () => {
     expect(Math.abs(turned(at(7).headYaw, 0))).toBeLessThan(40);
   });
 
-  test("a hard cut shows the new facing and gaze at once", () => {
+  const glancedBack = [stand, { ...free, t: 1, look: [0.3, 1.55, -5] }] as Cue[];
+  const walkedOff = [
+    { ...free, look: [0, 1.55, 2.5] },
+    { ...free, t: 2.5, act: "walk" },
+    { ...free, t: 4.5, at: [0, -2.8] },
+  ] as Cue[];
+  test.each([
+    ["walking to it", glancedBack, [{ t: 1.7, at: [0, 0], act: "walk" }, { t: 4.3, at: [0.2, -3.3], act: "idle" }]],
+    ["turning to it by hand", glancedBack, [{ t: 1.7, at: [0, 0], act: "talk", yaw: 3 }]],
+    ["stopping and walking back", walkedOff, [{ t: 5, at: [0, -2.8], act: "walk" }, { t: 7, at: [0, 0], act: "idle" }]],
+    ["stopping and turning to someone else", walkedOff, [{ t: 4.9, at: [0, -2.8], act: "talk", look: [3, 1.55, -2.8] }]],
+  ] as [string, Cue[], Cue[]][])("the head never jumps when a person looking behind goes on by %s", (_, before, next) => {
+    const { at } = acting([...before, ...next]);
+    const start = next[0]!.t - 0.1;
+    let last = at(start).headYaw;
+    for (const t of frames(start, start + 1.5)) {
+      const { headYaw } = at(t);
+      expect(Math.abs(turned(headYaw, last))).toBeLessThan(16);
+      last = headYaw;
+    }
+  });
+
+  test("a hard cut shows the new facing, gaze and face at once", () => {
     const { at } = acting([
-      free,
+      { ...free, face: "sad" },
       { ...free, t: 1, look: [0.3, 1.55, -2] },
-      { ...free, t: 5, yaw: 0, fade: 0, look: "ahead" },
+      { ...free, t: 5, yaw: 0, fade: 0, look: "ahead", face: "smile" },
     ]);
+    expect(at(4.9).weight("mouthFrownLeft")).toBeGreaterThan(0.2);
+    expect(at(5).weight("mouthFrownLeft")).toBeLessThan(0.01);
+    expect(at(5).weight("mouthSmileLeft")).toBeGreaterThan(0.25);
     expect(Math.abs(at(4.9).bodyYaw)).toBeGreaterThan(100);
     const { bodyYaw, headYaw } = at(5);
     expect(Math.abs(bodyYaw)).toBeLessThan(1);
     expect(Math.abs(headYaw)).toBeLessThan(3);
   });
 
-  test("a watcher of a moving object faces the same way, whichever frame is drawn first", () => {
+  test("a prop put in place after perform() is what the person turns to", () => {
+    const prop = new THREE.Object3D();
+    const { at } = acting([stand, { ...free, t: 1, look: prop }]);
+    prop.position.set(3, 1, 0);
+    expect(Math.abs(at(4).bodyYaw - 75)).toBeLessThan(1);
+  });
+
+  test("a watched prop that moves is warned about once, and one that stays is not", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const ball = new THREE.Object3D();
+    ball.position.set(3, 1, 0);
+    const { at } = acting([stand, { ...free, t: 1, look: ball }]);
+    [0, 2, 4].forEach(at);
+    expect(warn).not.toHaveBeenCalled();
+    ball.position.set(-3, 1, 0);
+    [4, 5].forEach(at);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain("(t) =>");
+    warn.mockRestore();
+  });
+
+  test("a watcher of something that moves by film time faces the same way, whichever frame is drawn first", () => {
     const facing = (times: number[]) => {
-      const car = new THREE.Object3D();
-      const drive = (t: number) => car.position.set(2 * t - 6, 1, 1);
-      drive(0);
-      const { at } = acting([stand, { ...free, t: 1, look: car }]);
-      return times.map((t) => {
-        drive(t);
-        return at(t).bodyYaw;
-      }).at(-1)!;
+      const { at } = acting([stand, { ...free, t: 1, look: (t) => [2 * t - 6, 1, 1] }]);
+      return times.map((t) => at(t).bodyYaw).at(-1)!;
     };
     const played = facing([0, 1, 2, 3, 4, 5, 6]);
     expect(Math.abs(played)).toBeGreaterThan(40);

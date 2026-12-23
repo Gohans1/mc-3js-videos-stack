@@ -112,6 +112,7 @@ export interface MoodKey {
   t: number;
   mood: Mood;
   posture: boolean;
+  cut?: boolean;
 }
 
 const KIND_OF_FEELING = {
@@ -165,10 +166,10 @@ export function moodTrack(input: readonly MoodKey[], seed: number, family: Famil
 
   const rise: number[] = [];
   const fall: number[] = [];
-  keys.forEach((_, i) => {
+  keys.forEach((key, i) => {
     const from = feelings[i - 1] ?? "calm";
     const to = feelings[i]!;
-    const onset = changeTime(from, to, KIND_OF_FEELING);
+    const onset = key.cut ? 0 : changeTime(from, to, KIND_OF_FEELING);
     rise.push(onset);
     fall.push(Math.min(changeTime(from, "calm", KIND_OF_FEELING), onset * 1.5));
   });
@@ -182,13 +183,13 @@ export function moodTrack(input: readonly MoodKey[], seed: number, family: Famil
     if (!i) return goal * settle;
     const was = from[i]![k]!;
     const duration = goal >= was ? rise[i]! : fall[i]!;
-    return was + (goal * settle - was) * ss(since - lead[k]!, 0, duration);
+    return was + (goal * settle - was) * ss(since - (keys[i]!.cut ? 0 : lead[k]!), 0, duration);
   };
   const postureValue = (i: number, c: number, t: number): number => {
     const goal = postures[i]![c]!;
     if (!i) return goal;
     const was = postureFrom[i]![c]!;
-    return was + (goal - was) * ss(t - keys[i]!.t - 0.1, 0, rise[i]! * 1.5);
+    return was + (goal - was) * ss(t - keys[i]!.t - (keys[i]!.cut ? 0 : 0.1), 0, rise[i]! * 1.5);
   };
   keys.forEach((key, i) => {
     from.push(i ? names.map((_, k) => valueAt(i - 1, k, key.t)) : goals[0]!);

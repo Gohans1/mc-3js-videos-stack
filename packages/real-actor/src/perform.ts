@@ -860,6 +860,7 @@ export function perform(
   const actingFor = () =>
     createActing({
       person,
+      quiet,
       cues: [...timeline].sort((a, b) => a.t - b.t),
       acts: new Map(
         [...actSamplers.keys()].map((name) => {
@@ -1002,7 +1003,7 @@ export function perform(
   };
   const turning = (t: number) => {
     const { swing } = legs[legAt(t)]!;
-    return swing && { left: swing.to - swingFacing(swing, t), since: t - swing.cue, looked: swing.looked };
+    return swing && { left: swing.to - swingFacing(swing, t), cue: swing.cue, looked: swing.looked };
   };
   const swingInto = (i: number, looked: boolean): Swing | null => {
     const leg = legs[i]!;
@@ -1333,7 +1334,6 @@ export function perform(
     });
 
   acting?.start(specAt, turning, cuts);
-  settle();
 
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;

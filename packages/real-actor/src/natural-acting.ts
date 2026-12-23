@@ -21,7 +21,7 @@ export interface Beat {
 
 export interface Turning {
   left: number;
-  since: number;
+  cue: number;
   looked: boolean;
 }
 
@@ -41,6 +41,7 @@ interface Stage {
   pose: (act: string, time: number) => void;
   still: Still;
   seed: number;
+  quiet?: boolean;
   groundAt?: (x: number, z: number) => number;
 }
 
@@ -63,6 +64,8 @@ const ABOVE = { from: rad(30), gone: rad(70) };
 const TURNS_BODY = rad(50);
 const LEAD_SECONDS = 0.45;
 const TURN_FELT = 0.6;
+const JUST_BEFORE = 1e-3;
+const MOVED = rad(20);
 const SEEN = 0.2;
 
 const EYE_KEYS = ["Left", "Right"].flatMap((side) =>
@@ -86,7 +89,7 @@ const share = (angle: number, { free, share: k, most }: typeof HEAD | typeof CHE
 const isTarget = (look: LookAt | undefined): look is Exclude<LookAt, string> =>
   look !== undefined && typeof look !== "string";
 
-export function createActing({ person, cues, acts, pose, still, seed, groundAt }: Stage) {
+export function createActing({ person, cues, acts, pose, still, seed, quiet, groundAt }: Stage) {
   const bone = (name: string) => person.getObjectByName(`mixamorig${name}`);
   const head = bone("Head");
   const neck = bone("Neck");
@@ -135,6 +138,7 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
   const lookKeys: LookKey[] = cues.flatMap((c) => (c.look === undefined ? [] : { t: c.t, look: c.look }));
   if (lookKeys[0] && lookKeys[0].t > moves[0]!.t) lookKeys.unshift({ t: moves[0]!.t, look: "ahead" });
 
+  const turnedTo: (() => number)[] = [];
   const bodyYaw = (
     cue: Beat & { act: string },
     from: THREE.Vector3,
@@ -144,13 +148,18 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     const key = lookKeys.findLast((k) => k.t <= cue.t);
     if (!key || !isTarget(key.look) || acts.get(cue.act)!.asDrawn) return null;
     if (!bodies.standsThroughout(cue.act) || (key.t < cue.t && walkingAt(key.t))) return null;
-    resolve(key.look, cue.t + 0.3, bodies.sample(cue.act, 0).eyes, parentPoint);
-    if (person.parent) person.parent.worldToLocal(parentPoint);
-    const x = parentPoint.x - from.x;
-    const z = parentPoint.z - from.z;
-    const toward = Math.atan2(x, z);
+    const { look } = key;
+    const seen = () => {
+      resolve(look, cue.t + 0.3, bodies.sample(cue.act, 0).eyes, parentPoint);
+      if (person.parent) person.parent.worldToLocal(parentPoint);
+      const x = parentPoint.x - from.x;
+      const z = parentPoint.z - from.z;
+      return { toward: Math.atan2(x, z), far: Math.hypot(x, z) };
+    };
+    const { toward, far } = seen();
     const off = wrap(toward - yaw);
-    if (Math.hypot(x, z) < 0.3 || Math.abs(off) < TURNS_BODY) return null;
+    if (far < 0.3 || Math.abs(off) < TURNS_BODY) return null;
+    turnedTo.push(() => Math.abs(wrap(seen().toward - toward)));
     return toward - Math.sign(off) * rad(15);
   };
   const looksAnew = (t: number) => lookKeys.some((k) => k.t === t);
@@ -175,7 +184,8 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
   const eye = new THREE.Vector3();
   const target = new THREE.Vector3();
   const frame = new THREE.Quaternion();
-  const seeing = (look: Exclude<LookAt, string>, t: number): Gaze => {
+  const inFront = (angle: number) => 1 - ss(Math.abs(angle), BEHIND.from, BEHIND.gone);
+  const aim = (look: Exclude<LookAt, string>, t: number) => {
     const spec = specAt(t, here);
     const { eyes } = bodyAt(t);
     resolve(look, t, eyes, target);
@@ -191,14 +201,25 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     const turn = turning(t);
     const left = turn?.left ?? 0;
     const intended = wrap(raw - left);
+    const front = Math.max(inFront(raw), inFront(intended));
+    return { turn, left, raw, intended, front, rise: Math.atan2(target.y, Math.hypot(target.x, target.z)), far: target.length() };
+  };
+  const attention = (look: Exclude<LookAt, string>, t: number, { turn, front }: ReturnType<typeof aim>): number => {
+    if (!turn || t - turn.cue >= TURN_FELT) return front;
+    const { cue, looked } = turn;
+    if (looked && lookKeys.some((key) => key.t === cue && key.look === look)) return front;
+    const before = cue - JUST_BEFORE;
+    const held = attention(look, before, aim(look, before)) - aim(look, cue).front;
+    return clamp(front + held * (1 - ss(t - cue, 0, TURN_FELT)), 0, 1);
+  };
+  const seeing = (look: Exclude<LookAt, string>, t: number): Gaze => {
+    const aimed = aim(look, t);
+    const { left, raw, intended, rise, far } = aimed;
     const meant = 1 - ss(Math.abs(intended), INTENDED.sure, INTENDED.not);
     const yaw = raw + (intended + left - raw) * meant;
-    const rise = Math.atan2(target.y, Math.hypot(target.x, target.z));
     const level = 1 - ss(Math.abs(rise), ABOVE.from, ABOVE.gone);
-    const soon = !turn || turn.looked ? 1 : ss(turn.since, 0, TURN_FELT);
-    const inFront = (angle: number) => 1 - ss(Math.abs(angle), BEHIND.from, BEHIND.gone);
-    const front = inFront(raw) + Math.max(0, inFront(intended) - inFront(raw)) * soon;
-    const clear = ss(target.length(), 0.15, 0.45);
+    const front = attention(look, t, aimed);
+    const clear = ss(far, 0.15, 0.45);
     return {
       yaw: yaw * level * front ** (1 - level),
       pitch: clamp(rise, -rad(50), rad(50)) * clear,
@@ -282,11 +303,12 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     if (family === "makehuman") unshape = shapeMakeHumanFace(person, rest);
   };
 
-  let performed = -1;
+  let settledOn: unknown[] | null = null;
   const outdated = () => {
-    const now = lookKeys.filter(({ look }) => look instanceof THREE.Object3D && performers.has(look)).length;
-    if (now <= performed) return false;
-    performed = now;
+    const now = lookKeys.map(({ look }) => (look instanceof THREE.Object3D && performers.get(look)) || null);
+    if (settledOn && now.every((path, i) => !path || path === settledOn![i])) return false;
+    settledOn = now;
+    turnedTo.length = 0;
     return true;
   };
   const settle = () => {
@@ -298,7 +320,7 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     if (shows) {
       const keys: MoodKey[] = asked.map(({ cue, mood: told, posture, seen }, i) => {
         const landed = seen && !cuts.includes(cue) ? cue + looks!.lands(cue) + SEEN : cue;
-        return { t: Math.min(landed, asked[i + 1]?.cue ?? Infinity), mood: told, posture };
+        return { t: Math.min(landed, asked[i + 1]?.cue ?? Infinity), mood: told, posture, cut: cuts.includes(cue) };
       });
       mood = moodTrack(keys, seed, family);
       written = [...new Set([...mood.names, ...Object.keys(resting), ...EYE_KEYS, ...LIDS, ...WIDE, ...SQUINT])];
@@ -342,8 +364,17 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
     });
   };
 
+  const warnWhenMoved = () => {
+    if (quiet || !turnedTo.some((off) => off() > MOVED)) return;
+    turnedTo.length = 0;
+    console.warn(
+      `perform: ${person.name || "a person"} turned to face something that moves, so the body faces another way when another frame is drawn first; give that look as a function of film time, (t) => [x, y, z]`,
+    );
+  };
+
   const face: FaceWeights = {};
   const apply = (t: number, spec: DrawSpec) => {
+    warnWhenMoved();
     const track = looks!;
     const act = acts.get(spec.act)!;
     const body = bodyAt(t);
@@ -440,7 +471,7 @@ export function createActing({ person, cues, acts, pose, still, seed, groundAt }
       return { ...gaze, weight: gaze.weight * bodyAt(t).alive };
     },
     dispose() {
-      performers.delete(person);
+      if (performers.get(person) === placeAt) performers.delete(person);
       unshape();
       forgetFace(person);
     },
