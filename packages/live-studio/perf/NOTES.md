@@ -16,6 +16,37 @@ Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It
 - The machine is a shared 6-thread Windows box with other AI sessions on it. Wall times swing 2-10x. A/B with a second worktree at the base commit, interleave ABAB/ABBA, compare medians, and prefer CPU-bound metrics (TBT, max long task, bytes, chunk counts, call counts) for decisions.
 - Chrome in the harness starts from a fresh profile (no GPU shader cache, HTTP cache or V8 code cache), so first-load numbers are worst case. `edit-loop.mjs` keeps one warm browser.
 
+## One render, from command to file: render-bench
+
+Every render speed change is judged by it: `bun packages/live-studio/perf/render-bench.mjs --a <base checkout> --b <new checkout>` (`--help` lists the flags).
+
+- Checkouts are worktrees at one commit each, `bun install` done, with no films of their own: the bench writes `films/_rb-*` into them. Never the main checkout.
+- Films are frozen once into the bench home (`--home`, else `RENDER_BENCH_HOME`, else `~/.render-bench`), with a sha256 manifest, holding only the files their renders served. The bench deletes files in its home, so it takes only an empty folder or an earlier home outside every git checkout; real films are gitignored and cannot be recovered. One bench per home and per checkout. Keep home and checkouts in a folder Windows Defender does not scan; `%TEMP%` is scanned.
+- A turn is the shared GPU lock taken before a side starts: both sides of a pair run whole under it, on a free lock of the bench's own, so nothing a command does is left out of its time or CPU. A pair over 3 minutes takes two turns (`split`). A stopped run goes on with the same command; `--until` and `--hours` bound it.
+- A run keeps one fingerprint (bench source, Chrome, both sides with untracked files, frozen films) and its pair count, and stops if any of them changes.
+- Three words per case: wall time (the goal; `faster`/`slower`), CPU seconds of the process tree (`less CPU`), seconds the GPU lock was held (`less lock time`). Each is the exact 95% interval of the median paired ratio, wholly beyond 5% from 1, so 5 pairs can say nothing. A loss is said at once; a gain only after a second set of pairs, run by itself, shows it again.
+- `BROKEN` means a command failed on side b: it wrote no fresh picture, drew without the lock, or an edit did not change the picture. No word, exit 1, no row.
+- Pictures are compared per 32 px area against the base's own noise there; a base run unlike all the others is thrown out, and a base that is noisy everywhere gives `picture unchecked`, which earns no gain. The sound of clips is not compared.
+- The `still-edit` and `clip-edit` cases add one line to `src/scene.ts` that paints a magenta square, after the line named by the film's `anchor` in `render-bench/cases.mjs`.
+- The order inside a repetition matters: `cold` empties the film's Chrome shader cache and the later cases fill it, so both sides meet the same cache; a warm case that finds no cache primes it unmeasured. The NVIDIA driver's own cache is never cleared, so "cold" is only Chrome's.
+- A case that needs an earlier render (same still again, after an edit) renders it first, unmeasured, in a turn of its own.
+- The `blocking` case is four tiny test-page films asked at the same moment; the bench holds the shared lock while they queue among themselves on its own lock.
+- `--quick` is a tiny page on SwiftShader, one Chrome at a time: build, launch and CPU overhead only.
+- After a commit is accepted: `... row --run <name>` adds one line to `perf/render-scores.jsonl`, once every case has all its pairs and no gain is waiting.
+
+What is proven (2026-12-23):
+
+- No case has an A/A on the current bench. The noise below comes from an earlier version's GPU A/A (`light` still-first, 5 pairs, machine load 40-100%): spread of log ratio 0.19 wall, 0.04 CPU, 0.08 lock.
+- Chance that a real gain gets its word under that noise, two sets (the only case measured):
+
+| smaller by | wall, `--n 6` | wall, `--n 9` | CPU, `--n 6` | CPU, `--n 9` | lock, `--n 6` | lock, `--n 9` |
+| ---------- | ------------- | ------------- | ------------ | ------------ | ------------- | ------------- |
+| 10%        | 0%            | 1%            | 26%          | 57%          | 4%            | 11%           |
+| 20%        | 8%            | 23%           | 100%         | 100%         | 87%           | 99%           |
+| 30%        | 50%           | 83%           | 100%         | 100%         | 100%          | 100%          |
+
+- So wall time shows only large steps; judge a small one by CPU, with `--n 9`. A GPU turn waited up to 55 min in the queue that day, `check` needs no GPU, and checkouts have no vault, so `check` reports a film's sounds as missing on both sides.
+
 ## Results so far (branch perf/live-studio-10x, base 5f844968, 2026-12-08)
 
 | Metric                                                                                                         | Before                                  | After                                                                        | Change                                                                                                                                                                                                 |
