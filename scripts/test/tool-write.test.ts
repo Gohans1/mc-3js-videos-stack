@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
+import { CamTimeline, SoundTimeline } from "../../packages/live-studio/src/contract.ts";
 import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
 import { openToolEdit } from "../../packages/live-studio/src/tool-write.ts";
 
@@ -111,4 +112,24 @@ test("nothing is written until the edit is committed", () => {
   openToolEdit(film, REL);
 
   expect(readFileSync(file(), "utf8")).toBe(typed);
+});
+
+test("cam keys timeline-kit.py emits are not undone by a value saved in Studio", () => {
+  writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": {} }));
+  const cam = join(film, "src/timeline/cam.json");
+  writeFileSync(cam, JSON.stringify([{ t: 0, p: [0, 1, 2], l: [0, 0, 0] }]));
+  const saved = openTimelineFile(film, "src/timeline/cam.json", CamTimeline);
+  const current = saved.read()!;
+  const [key] = current.data as object[];
+  saved.write(current.version, [{ ...key, p: [9, 9, 9] }]);
+
+  const made = spawnSync(
+    "python",
+    ["scripts/tools/timeline-kit.py", "emit", "--out", join(film, "src/timeline"), "--subject", "0,1,0"],
+    { cwd: join(import.meta.dir, "../.."), encoding: "utf8" },
+  );
+  expect(made.status).toBe(0);
+  openTimelineFile(film, "src/timeline/cam.json", CamTimeline).read();
+
+  expect((JSON.parse(readFileSync(cam, "utf8")) as { p: number[] }[])[0]!.p).toEqual([0, 1.8, 5]);
 });

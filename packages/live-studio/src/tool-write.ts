@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { parseFileJson } from "./file-json.ts";
 import { equalJson, holds, rowTitle } from "./merge-edits.mjs";
@@ -149,3 +149,38 @@ export const commitToolEdits = (...edits: (ReturnType<typeof openToolEdit> | und
   for (const edit of open) edit.check();
   for (const edit of open) edit.commit();
 };
+
+const filmOf = (file: string) => {
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    const pack = join(dir, "package.json");
+    if (!existsSync(pack)) continue;
+    return (parseFileJson(readFileSync(pack, "utf8")) as Record<string, unknown>)["live-studio"]
+      ? dir
+      : undefined;
+  }
+  return undefined;
+};
+
+export const writeTimelineText = (target: string, text: string): string[] => {
+  const file = resolve(target);
+  const film = filmOf(file);
+  const rel = film && relative(film, file).replaceAll("\\", "/");
+  const listed =
+    film &&
+    openTimelineClientSync(film)
+      .listDocs()
+      .some((doc) => doc.rel.replaceAll("\\", "/") === rel);
+  if (!listed) {
+    writeAtomicSync(file, text);
+    return [];
+  }
+  const edit = openToolEdit(film, rel!);
+  const atOpen = edit.notes.length;
+  edit.write(() => parseFileJson(text));
+  return edit.notes.slice(atOpen);
+};
+
+if (import.meta.main) {
+  for (const note of writeTimelineText(process.argv[2]!, await Bun.stdin.text()))
+    console.error(note);
+}

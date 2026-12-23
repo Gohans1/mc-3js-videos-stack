@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import errno
 import os
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -54,3 +56,14 @@ def write_text_atomic(
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def write_timeline(path, text):
+    writer = Path(__file__).resolve().parents[2] / "packages/live-studio/src/tool-write.ts"
+    subprocess.run(
+        [shutil.which("bun") or "bun", str(writer), str(Path(path).resolve())],
+        input=text,
+        encoding="utf-8",
+        check=True,
+        timeout=120,
+    )
