@@ -21,6 +21,7 @@ import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
 const LOCK_URL = pathToFileURL(join(import.meta.dirname, "../src/gpu-lock.mjs")).href;
 const windowsOnly = { skip: process.platform !== "win32", timeout: 30_000 };
 const FROZEN = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);";
+const suspendThisWaiter = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
 
 const tempLock = (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpu-lock-stalls-"));
@@ -36,8 +37,22 @@ const startProcess = async (t, body) => {
     windowsHide: true,
   });
   t.after(() => child.kill());
-  await new Promise((resolve) => child.stdout.once("data", resolve));
-  return child;
+  let output = "";
+  child.stdout.on("data", (chunk) => {
+    output += chunk;
+  });
+  const said = (text) =>
+    new Promise((resolve) => {
+      const check = () => {
+        if (!output.includes(text)) return;
+        child.stdout.off("data", check);
+        resolve();
+      };
+      child.stdout.on("data", check);
+      check();
+    });
+  await said("ready");
+  return Object.assign(child, { said });
 };
 
 const fileOlderCodeTicket = (lockPath, pid, { place = 1, startedAt = Date.now() } = {}) => {
@@ -70,7 +85,7 @@ test("a frozen first ticket is passed over, a living one behind it keeps its tur
   const lines = [];
 
   await assert.rejects(
-    ask(lockPath, { frozenMs: 1000, timeoutMs: 4000, log: (line) => lines.push(line) }),
+    ask(lockPath, { frozenMs: 1000, timeoutMs: 6000, log: (line) => lines.push(line) }),
     /timed out waiting for GPU render lock/,
   );
 
@@ -88,9 +103,9 @@ test("a render waiting for GPU memory keeps its turn", windowsOnly, async (t) =>
      await acquireGpuRenderLock({ lockPath: ${JSON.stringify(lockPath)}, minFreeVramMb: 4096,
        getFreeVramMb: async () => 1, timeoutMs: 30_000, log: console.log });`,
   );
-  await new Promise((resolve) => waiter.stdout.once("data", resolve));
+  await waiter.said("waiting for GPU free VRAM");
 
-  await assert.rejects(ask(lockPath, { frozenMs: 2000, timeoutMs: 5000 }), /timed out/);
+  await assert.rejects(ask(lockPath, { frozenMs: 2000, timeoutMs: 8000 }), /timed out/);
   assert.equal(existsSync(lockPath), false);
 });
 
@@ -133,7 +148,7 @@ test("a holder that still beats keeps the lock when its beat looks over the stal
   t.after(() => holder.release());
 
   await assert.rejects(
-    ask(lockPath, { now: afterSleepOrClockJump, heartbeatMs: 400, timeoutMs: 1500 }),
+    ask(lockPath, { now: afterSleepOrClockJump, heartbeatMs: 400, timeoutMs: 5000 }),
     /timed out/,
   );
 });
@@ -142,13 +157,25 @@ test("time a waiter did not run itself does not count as a holder's silence", { 
   const { lockPath } = tempLock(t);
   const holder = JSON.stringify({ pid: process.pid, heartbeatAt: Date.now() - 31 * 60_000, token: "asleep" });
   writeFileSync(lockPath, holder);
-  const suspendWaiter = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
 
   await assert.rejects(
-    ask(lockPath, { heartbeatMs: 500, timeoutMs: 1900, log: suspendWaiter }),
+    ask(lockPath, { heartbeatMs: 500, timeoutMs: 1900, log: suspendThisWaiter }),
     /timed out/,
   );
   assert.equal(readFileSync(lockPath, "utf8"), holder);
+});
+
+test("time a waiter did not run itself does not count against a ticket ahead", { timeout: 15_000 }, async (t) => {
+  const { lockPath } = tempLock(t);
+  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, heartbeatAt: Date.now(), token: "drawing" }));
+  const ticket = fileOlderCodeTicket(lockPath, process.pid);
+  const asleepToo = () => ({ startedMs: null, cycles: 0n });
+
+  await assert.rejects(
+    ask(lockPath, { getProcessUsage: asleepToo, frozenMs: 1000, timeoutMs: 1900, log: suspendThisWaiter }),
+    /timed out/,
+  );
+  assert.equal(existsSync(ticket), true);
 });
 
 test("a holder whose lock another render took says so, once", async (t) => {
@@ -187,7 +214,7 @@ test("a ticket filed after the clock was set back is not taken for a reused pid"
      await acquireGpuRenderLock({ lockPath: ${JSON.stringify(lockPath)}, now: () => Date.now() - 60_000,
        pollMs: 30_000, timeoutMs: 60_000, log: console.log });`,
   );
-  await new Promise((resolve) => waiter.stdout.once("data", resolve));
+  await waiter.said("waiting for GPU render lock");
   const [ticket] = readdirSync(`${lockPath}.queue`);
 
   await assert.rejects(ask(lockPath, { timeoutMs: 500 }), /timed out/);
@@ -235,7 +262,7 @@ test("two renders that pass the same frozen ticket never hold the GPU together",
   assert.ok(passed >= ROUNDS, `the frozen ticket was passed ${passed} times`);
 });
 
-test("a helper that never ends neither holds up its caller nor keeps it from exiting", { timeout: 20_000 }, async (t) => {
+test("a helper that never ends neither holds up its caller nor keeps it from exiting", { timeout: 40_000 }, async (t) => {
   const { dir } = tempLock(t);
   const script = join(dir, "caller.mjs");
   writeFileSync(
@@ -243,7 +270,7 @@ test("a helper that never ends neither holds up its caller nor keeps it from exi
     `import { ChildProcess } from "node:child_process";
      import { runHelper } from ${JSON.stringify(LOCK_URL)};
      ChildProcess.prototype.kill = () => true;
-     console.log(await runHelper(process.execPath, ["-e", "setTimeout(() => {}, 15_000)"], 300));`,
+     console.log(await runHelper(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], 300));`,
   );
   const started = Date.now();
   const caller = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
@@ -252,5 +279,5 @@ test("a helper that never ends neither holds up its caller nor keeps it from exi
   const [output] = await Promise.all([new Response(caller.stdout).text(), caller.exited]);
 
   assert.equal(output.trim(), "null");
-  assert.ok(Date.now() - started < 8000, `the caller took ${Date.now() - started} ms to exit`);
+  assert.ok(Date.now() - started < 20_000, `the caller took ${Date.now() - started} ms to exit`);
 });

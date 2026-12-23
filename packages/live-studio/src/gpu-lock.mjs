@@ -341,32 +341,37 @@ const inspectGpuLock = (
   }
 };
 
-const createFreezeWatch = (frozenMs) => {
+const createStillWatch = (neededMs, maxStepMs, hasMoved) => {
   const marks = new Map();
+  return {
+    isStill(key, value) {
+      const at = performance.now();
+      let mark = marks.get(key);
+      if (mark === undefined || hasMoved(mark.value, value)) {
+        mark = { value, at, watchedMs: 0 };
+        marks.set(key, mark);
+      }
+      mark.watchedMs += Math.min(at - mark.at, maxStepMs);
+      mark.at = at;
+      return mark.watchedMs >= neededMs;
+    },
+    forget: (key) => marks.delete(key),
+  };
+};
+
+const createFreezeWatch = (frozenMs, maxStepMs) => {
   const running = BigInt(Math.round(frozenMs * LIVE_WAITER_MIN_CYCLES_PER_MS));
+  const watch = createStillWatch(frozenMs, maxStepMs, (marked, cycles) => cycles - marked >= running);
   return (ticketPath, cycles) => {
-    const mark = marks.get(ticketPath);
-    if (mark === undefined || cycles - mark.cycles >= running) {
-      marks.set(ticketPath, { at: performance.now(), cycles });
-      return false;
-    }
-    if (performance.now() - mark.at < frozenMs) return false;
-    marks.delete(ticketPath);
+    if (!watch.isStill(ticketPath, cycles)) return false;
+    watch.forget(ticketPath);
     return true;
   };
 };
 
 const createSilenceWatch = (neededMs, maxStepMs) => {
-  let mark = null;
-  return ({ token, heartbeatAt }) => {
-    const at = performance.now();
-    if (mark === null || mark.token !== token || mark.heartbeatAt !== heartbeatAt) {
-      mark = { token, heartbeatAt, at, silentMs: 0 };
-    }
-    mark.silentMs += Math.min(at - mark.at, maxStepMs);
-    mark.at = at;
-    return mark.silentMs >= neededMs;
-  };
+  const watch = createStillWatch(neededMs, maxStepMs, (marked, beat) => marked !== beat);
+  return ({ token, heartbeatAt }) => watch.isStill(token, heartbeatAt);
 };
 
 const inspectTicket = (
@@ -515,7 +520,7 @@ export async function acquireGpuRenderLock({
     staleMs,
     getProcessUsage: usageProbe,
     isSilent: createSilenceWatch(heartbeatMs * 2, pollMs * 2),
-    isFrozen: createFreezeWatch(frozenMs),
+    isFrozen: createFreezeWatch(frozenMs, pollMs * 2),
     onFrozen: ({ pid, film, what }) =>
       log(
         `GPU queue: pid ${pid} (film ${film || "unknown"} ${what ?? ""}) has not run for ${Math.round(frozenMs / 1000)}s, so its place is skipped until it wakes; end that process if it is yours`,
