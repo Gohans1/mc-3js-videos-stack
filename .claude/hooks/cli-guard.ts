@@ -1,3 +1,7 @@
+import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
 const NAMES =
   "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues";
 const FILES =
@@ -17,22 +21,61 @@ const ASSIGN = /^\$[\w:]+\s*=\s*/;
 const REASON =
   "Nothing in this command ran, not even the parts before or after the film command: run them again once it is fixed. Read the repo's film commands whole (find, render, check, framecheck, listen...): never pipe them (head, tail, grep, Select-Object...), send them or their errors to a file, or catch them in a variable. Faults, written files and next: lines sit anywhere; a cut loses them. Narrow with the command's own options (-n, --kind, --at, --check, --quiet, --no-warn), or --json (check, at, find, voice:cues) for a script.";
 
+const STASH_REASON =
+  "Nothing in this command ran: this is the shared checkout, and git stash hides other sessions' uncommitted work. To compare with the committed file use git show HEAD:<file>; to try something on a clean tree use a worktree of your own (git worktree add <dir>), where stash is allowed.";
+const STASH = new RegExp(
+  String.raw`${LEAD}(?:\S*[/\\])?git(?:\.exe)?(?:\s+(?:-[Cc]\s+\S+|-\S+))*\s+stash(?=[\s)}]|$)(?!\s+(?:list|show|-h|--help)(?=[\s)}]|$))`,
+);
+const CHANGE_DIR = /^[({]?\s*(?:cd|pushd|Set-Location|sl)(?=\s)/i;
+
 const isPowerShellTool = (toolName?: string) =>
   typeof toolName === "string" && /^(?:powershell|pwsh)$/i.test(toolName.trim());
 
 const blankQuotes = (q: string) => `${q[0]}${"_".repeat(Math.max(0, q.length - 2))}${q[q.length - 1]}`;
 
-const blank = (cmd: string, isPowerShell: boolean) => {
-  if (isPowerShell) {
-    return cmd.replace(/'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g, blankQuotes);
-  }
-  return cmd
-    .replace(
-      /<<-?\s*(['"]?)(\w+)\1([^\r\n]*)\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g,
-      "<<$2$3",
-    )
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
+const dropHeredocs = (cmd: string, isPowerShell: boolean) =>
+  isPowerShell
+    ? cmd
+    : cmd.replace(
+        /<<-?\s*(['"]?)(\w+)\1([^\r\n]*)\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|$)/g,
+        "<<$2$3",
+      );
+
+const blank = (cmd: string, isPowerShell: boolean) =>
+  cmd.replace(isPowerShell ? /'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g : /'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
+
+const move = (from: string, to: string) =>
+  resolve(from, to.replace(/^\/([a-z])(?=\/|$)/i, "$1:/").replace(/^~(?=[/\\]|$)/, homedir()));
+
+const sharedCheckout = (dir: string): boolean => {
+  const git = join(dir, ".git");
+  if (existsSync(git)) return statSync(git).isDirectory();
+  return dirname(dir) !== dir && sharedCheckout(dirname(dir));
 };
+
+function stashesShared(plain: string, masked: string, cwd: string) {
+  let dir = resolve(cwd);
+  let start = 0;
+  for (const cut of [...masked.matchAll(/\|\||&&|\|&?|;|&|\r?\n|$/g)]) {
+    const stage = masked.slice(start, cut.index).trimStart();
+    const offset = cut.index - stage.length;
+    start = cut.index + cut[0].length;
+    const words = [...stage.matchAll(/\S+/g)].map((word) =>
+      plain
+        .slice(offset + word.index, offset + word.index + word[0].length)
+        .replace(/\)+$/, "")
+        .replace(/^(['"])(.*)\1$/, "$2"),
+    );
+    if (CHANGE_DIR.test(stage)) {
+      const to = words.slice(1).find((word) => !word.startsWith("-"));
+      if (to) dir = move(dir, to);
+    } else if (STASH.test(stage)) {
+      const at = words.reduce((from, word, i) => (words[i - 1] === "-C" ? move(from, word) : from), dir);
+      if (sharedCheckout(at)) return true;
+    }
+  }
+  return false;
+}
 
 const maskBashParamExpansions = (text: string) => {
   let out = text;
@@ -46,9 +89,11 @@ const maskBashParamExpansions = (text: string) => {
 
 const guided = (s: string) => GUIDED.test(s) && !JSON_OUT.test(s) && !HELP_FLAG.test(s);
 
-export function verdict(cmd: string, toolName?: string): string | undefined {
+export function verdict(cmd: string, toolName?: string, cwd = process.cwd()): string | undefined {
   const isPowerShell = isPowerShellTool(toolName);
-  const text = blank(cmd, isPowerShell);
+  const plain = dropHeredocs(cmd, isPowerShell);
+  const text = blank(plain, isPowerShell);
+  if (stashesShared(plain, text, cwd)) return STASH_REASON;
   const substRe = isPowerShell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
   for (const m of text.matchAll(substRe)) {
     const inner = m[1] ?? m[2] ?? "";
@@ -73,6 +118,7 @@ if (import.meta.main) {
     const why = verdict(
       String(event?.tool_input?.command ?? ""),
       typeof event?.tool_name === "string" ? event.tool_name : undefined,
+      typeof event?.cwd === "string" ? event.cwd : undefined,
     );
     if (why)
       console.log(

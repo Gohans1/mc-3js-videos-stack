@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { verdict } from "../../.claude/hooks/cli-guard.ts";
 
@@ -63,5 +66,45 @@ describe("cli-guard hook", () => {
     expect(verdict("bun run new-film my-short | tee setup.log")).toBeUndefined();
     expect(verdict("bun run new-film my-short > scaffold.log")).toBeUndefined();
     expect(verdict("bun scripts/new_film.ts my-short | head")).toBeUndefined();
+  });
+});
+
+describe("cli-guard refuses git stash in the shared checkout", () => {
+  const root = mkdtempSync(join(tmpdir(), "guard-stash-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const main = join(root, "main checkout").replaceAll("\\", "/");
+  const tree = join(root, "tree").replaceAll("\\", "/");
+  mkdirSync(join(main, ".git"), { recursive: true });
+  mkdirSync(join(main, "films"), { recursive: true });
+  mkdirSync(tree, { recursive: true });
+  writeFileSync(join(tree, ".git"), "gitdir: elsewhere\n");
+  const bash = (cmd: string, cwd: string) => verdict(cmd, "Bash", cwd);
+
+  it("refuses the forms that hide work, and says what to do instead", () => {
+    for (const cmd of [
+      "git stash",
+      "git stash push scripts/a.ts && bun test x; git stash pop",
+      "git --no-pager stash apply",
+      "git -c core.autocrlf=false stash -u",
+    ])
+      expect(bash(cmd, `${main}/films`), cmd).toContain("git show HEAD:<file>");
+    expect(verdict("git stash; bun run check", "PowerShell", main)).toContain("worktree");
+  });
+
+  it("follows cd and -C to the checkout the stash would touch", () => {
+    expect(bash(`cd "${main}" && git stash`, tree)).toBeDefined();
+    expect(bash(`git -C "${main}/films" stash`, tree)).toBeDefined();
+    expect(bash(`cd "${tree}" && git stash`, main)).toBeUndefined();
+    expect(bash(`git -C "${tree}" stash pop`, main)).toBeUndefined();
+  });
+
+  it("allows list, show, a worktree of its own and mere mentions of the words", () => {
+    expect(bash("git stash list", main)).toBeUndefined();
+    expect(bash("git stash show -p stash@{0}", main)).toBeUndefined();
+    expect(bash("git stash", tree)).toBeUndefined();
+    expect(bash('git commit -m "never git stash here"', main)).toBeUndefined();
+    expect(bash("git commit -F - <<'EOF'\ngit stash is refused\nEOF", main)).toBeUndefined();
+    expect(bash("echo git stash", main)).toBeUndefined();
+    expect(bash("git log --grep=stash", main)).toBeUndefined();
   });
 });
