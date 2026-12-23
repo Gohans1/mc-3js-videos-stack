@@ -44,8 +44,17 @@ test("search hands back the same command with --look only when a row has a pictu
   const search = (...rest: string[]) => run(["search", ...rest, "--source", "polyhaven"], env);
   try {
     expect(await search("mossy rock", "-n", "3")).toContain(
-      'bun run real-asset search "mossy rock" -n 3 --source polyhaven --look\n',
+      "bun run real-asset search 'mossy rock' -n 3 --source polyhaven --look\n",
     );
+    expect(await search("$mossy rock")).toContain(
+      "bun run real-asset search '$mossy rock' --source polyhaven --look\n",
+    );
+    expect(await search("@mossy's rock")).toContain(
+      `bun run real-asset search "@mossy's rock" --source polyhaven --look\n`,
+    );
+    const unquotable = await search('mossy "rock"');
+    expect(unquotable).toContain("add --look to the same command");
+    expect(unquotable).not.toContain("bun run real-asset search");
     expect(await search("stump")).not.toContain("--look");
     expect(await search("mossy rock", "--json")).not.toContain("--look");
   } finally {

@@ -1908,10 +1908,16 @@ const stockItems = (path: string): StockItem[] => {
   );
 };
 
-const shellWord = (word: string) =>
-  /^[\w.,:=/@+-]+$/.test(word) ? word : `"${word.replace(/(["$`])/g, "\\$1")}"`;
-const lookHint = () =>
-  `or see the pictures numbered on a contact sheet: bun run real-asset ${[...rawCliArgs, "--look"].map(shellWord).join(" ")}`;
+const shellWord = (word: string) => {
+  if (/^(?!-[^-]*\.)[\w.,:=/+-]+$/.test(word)) return word;
+  if (!word || word.includes('"') || (/\s/.test(word) && word.endsWith("\\"))) return undefined;
+  if (!/['‘’‚‛]/.test(word)) return `'${word}'`;
+  return /[“”„$`]|\\\\|\\$/.test(word) ? undefined : `"${word}"`;
+};
+const lookHint = () => {
+  const words = [...rawCliArgs, "--look"].map(shellWord);
+  return `or see the pictures numbered on a contact sheet: ${words.includes(undefined) ? "add --look to the same command" : `bun run real-asset ${words.join(" ")}`}`;
+};
 const LOOK_MAX = 36;
 const SHELF_PICTURES = join(SHELF, "_pictures");
 async function motionPicture(file: string) {
@@ -2928,8 +2934,7 @@ try {
         "next: bun run real-asset get <first column> copies it into the film from the shelf",
       );
       if (seen) console.log(lookNote(seen));
-      else if (rows.some((e) => e.type === "motion" || /^(polyhaven|ambientcg|sketchfab|fab):/.test(e.id)))
-        console.log(lookHint());
+      else console.log(lookHint());
     }
   } else if (command === "credits") {
     const film = filmDir();
