@@ -37,7 +37,7 @@ Use `bun run render stills --check pops:20,45` to debug a range, or `--check pop
 
 Every render ends with a `time:` line: queued for the GPU apart from the work (build, open page, scene, first frame, more frames of a still run or frames + encode of a clip, checks, close browser, join, and other for what no part claims). Speed up what it names.
 
-A `--entry` page that posts no picture and only logs numbers (bone positions, sizes) needs no GPU: run it with the environment variable `LIVE_CHROME_SWIFTSHADER=1` and it skips the GPU queue. Keep anything that draws a picture or reads pixels on the GPU.
+A `--entry` page that posts no picture and only logs numbers (bone positions, sizes) needs no GPU: run it with the environment variable `LIVE_CHROME_SWIFTSHADER=1` and it skips the GPU queue. Keep anything that draws a picture or reads pixels on the GPU, and the film's own checks (pops, lens, motion) too: a real film on the CPU takes every core and most of the RAM, and stalls every other session.
 
 ## Fast, never from scratch
 
