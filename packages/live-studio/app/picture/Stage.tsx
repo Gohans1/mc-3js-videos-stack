@@ -109,7 +109,7 @@ function Badges() {
       )}
       <span
         role="status"
-        className="bg-scrim-strong max-w-full truncate rounded-md px-2 py-px text-xs empty:hidden"
+        className="bg-scrim-strong max-w-full whitespace-pre-line rounded-md px-2 py-px text-xs empty:hidden"
       >
         {status}
       </span>

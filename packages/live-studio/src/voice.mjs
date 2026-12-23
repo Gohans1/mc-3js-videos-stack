@@ -18,17 +18,20 @@ import {
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { pictureFollows, writeVoiceMap } from "../../../scripts/built-words.ts";
+import { unheardWarnings } from "../../../scripts/voice/heard.ts";
 import { parseFileJson } from "./file-json.ts";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { isPristineNarrationClips, narrationBricks } from "./narration-bricks.ts";
 import { wavInfo } from "./sound.mjs";
-import { openSoundEdit } from "./sound-write.ts";
+import { projectClock } from "./project-clock.mjs";
+import { openToolEdit } from "./tool-write.ts";
 import {
   planVoicePlacements,
   TAKE_ID,
   voiceFileOf,
   voiceFilterGraph,
 } from "./voice-map.mjs";
+import { resizeNarrationBrickForSwap } from "./voice-swap.ts";
 
 const AUDIO_FILE = /^[A-Za-z0-9_-]{1,120}\.(mp3|wav)$/;
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -578,11 +581,12 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
     return { ok: replaced, placements, end };
   };
 
+  const soundRel = conf?.soundTimeline ?? "src/timeline/audio.json";
   const relayNarration = (laid, placements, end) => {
-    const rel = conf?.soundTimeline ?? "src/timeline/audio.json";
     try {
-      if (!existsSync(join(ROOT, rel))) return false;
-      const written = openSoundEdit(ROOT, rel).write((audio) => {
+      if (!existsSync(join(ROOT, soundRel))) return { relaid: false, notes: [] };
+      const sound = openToolEdit(ROOT, soundRel);
+      const relaid = sound.write((audio) => {
         const own = (clip) => Boolean(audio.narration) && clip.name === audio.narration;
         const clips = (audio.sfx ?? []).filter(own);
         if (!clips.length || !isPristineNarrationClips(clips, laid, true)) return null;
@@ -591,12 +595,43 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
         sfx.splice(audio.sfx.findIndex(own), 0, ...bricks);
         return { ...audio, sfx };
       });
-      if (written?.direct) console.warn(`[voice] ${written.direct}`);
-      return Boolean(written);
+      return { relaid, notes: sound.notes };
     } catch (err) {
-      console.warn(`[voice] narration clips in ${rel} left as they were: ${err.message}`);
-      return false;
+      const note = `narration clips in ${soundRel} left as they were: ${err.message}`;
+      return { relaid: false, notes: [note] };
     }
+  };
+
+  const readJson = (file) => {
+    try {
+      return parseFileJson(readFileSync(file, "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+
+  const pictureEnd = () => {
+    try {
+      return projectClock(ROOT, conf, "picture", undefined).clock.duration;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const followWith = {
+    cues: () => "bun run beats voice renders/live/voice_map.json moves the cues to this take",
+    built: () => "bun run beats fit renders/live/voice_map.json retimes the picture to this take",
+    voice: (last) => `raise "end" in src/edit.json to ${Math.ceil(last * 10) / 10}`,
+  };
+
+  const switchWarnings = (placements, spans, priorBase) => {
+    const audio = readJson(join(ROOT, soundRel));
+    if (!audio) return [];
+    if (spans.length) resizeNarrationBrickForSwap(audio, spans, priorBase);
+    const at = pictureEnd();
+    const words = placements.flatMap((p) => p.words);
+    const end = at === undefined ? undefined : { at, fix: followWith[pictureFollows(ROOT)] };
+    return unheardWarnings(ROOT, words, { audio, end }).lines;
   };
 
   let swapChain = Promise.resolve();
@@ -708,6 +743,8 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
 
       let nextPlacements = [];
       let relaid = false;
+      let soundNotes = [];
+      const priorBase = (readJson(EDIT)?.voice?.lines ?? []).map(([s, e]) => ({ s, e }));
       if (hasFullVoice) {
         const assembled = await reassembleFullVoice(fullVoice);
         if (!assembled.ok) {
@@ -727,7 +764,7 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
         const laid = mapPlacements() ?? prevPlacements;
         syncEditVoiceLines(assembled.placements, assembled.end);
         writeVoiceMap(ROOT, VOICE_MAP, assembled.placements);
-        relaid = relayNarration(laid, assembled.placements, assembled.end);
+        ({ relaid, notes: soundNotes } = relayNarration(laid, assembled.placements, assembled.end));
         await hooks.onAssemble?.();
       } else {
         nextPlacements = planVoicePlacements(ROOT, { fallbackSecondsOf });
@@ -754,8 +791,12 @@ export const openVoice = (project, conf = {}, hooks = {}) => {
         }
       }
       const swapped = swappedSpans.find((s) => s.takeId === takeId);
+      const warnings = hasFullVoice
+        ? [...soundNotes, ...switchWarnings(nextPlacements, swappedSpans, priorBase)]
+        : [];
       return {
         ...read(),
+        ...(warnings.length ? { warnings } : {}),
         ...(swapped ? { swapped } : {}),
         ...(swappedSpans.length ? { swappedSpans } : {}),
       };

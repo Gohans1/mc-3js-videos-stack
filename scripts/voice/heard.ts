@@ -28,8 +28,11 @@ const switchedOff = (film: string, narration: string) =>
     (f) => json<Record<string, { set?: string }>>(join(film, f))?.[narration]?.set === "off",
   );
 
-export const laneWords = (film: string, words: readonly Word[]): LaneWord[] => {
-  const { audio } = soundOf(film);
+export const laneWords = (
+  film: string,
+  words: readonly Word[],
+  audio: NarrationAudio | undefined = soundOf(film).audio,
+): LaneWord[] => {
   const narration = audio?.narration;
   if (!narration) return words.map(({ s, e }) => ({ s, e, muted: false }));
   const voice = voiceFileOf(film);
@@ -53,19 +56,43 @@ export const laneWords = (film: string, words: readonly Word[]): LaneWord[] => {
   });
 };
 
-const named = (words: readonly Word[]) =>
-  `"${words
-    .slice(0, 5)
-    .map((w) => w.w)
-    .join(" ")}${words.length > 5 ? " …" : ""}" at ${words[0]!.s.toFixed(2)} s of the take`;
+const STRETCHES = 4;
+const named = (take: readonly Word[], picked: readonly Word[]) => {
+  const chosen = new Set(picked);
+  const stretches: Word[][] = [];
+  take.forEach((word, i) => {
+    if (!chosen.has(word)) return;
+    if (i && chosen.has(take[i - 1]!)) stretches.at(-1)!.push(word);
+    else stretches.push([word]);
+  });
+  const shown = stretches
+    .slice(0, STRETCHES)
+    .map(
+      (words) =>
+        `"${words
+          .slice(0, 5)
+          .map((w) => w.w)
+          .join(" ")}${words.length > 5 ? " …" : ""}" at ${words[0]!.s.toFixed(2)} s of the take`,
+    );
+  if (stretches.length > STRETCHES) shown.push(`${stretches.length - STRETCHES} more stretches`);
+  return shown.join("; ");
+};
 
 export const unheardWarnings = (
   film: string,
   take: readonly Word[],
-  { laid = true, end }: { laid?: boolean; end?: { at: number; raise: (to: number) => number } },
+  {
+    laid = true,
+    end,
+    audio,
+  }: {
+    laid?: boolean;
+    end?: { at: number; fix: (lastWordEnd: number) => string };
+    audio?: NarrationAudio;
+  },
 ) => {
   const lane = laid
-    ? laneWords(film, take)
+    ? laneWords(film, take, audio)
     : take.map(({ s, e }) => ({ s, e, muted: false }) as LaneWord);
   const count = (words: readonly Word[]) => `WARN ${words.length} of ${take.length} words of the take`;
   const cut = take.filter((_, i) => !lane[i]);
@@ -75,15 +102,15 @@ export const unheardWarnings = (
   const lines = [
     ...(cut.length
       ? [
-          `${count(cut)} are not heard (${named(cut)}): no narration clip in ${soundOf(film).file} plays them. Not cut on purpose? bun run voice:assemble --clips lays the whole take again (replaces hand cuts)`,
+          `${count(cut)} are not heard (${named(take, cut)}): no narration clip in ${soundOf(film).file} plays them. Not cut on purpose? bun run voice:assemble --clips lays the whole take again (replaces hand cuts)`,
         ]
       : []),
     ...(muted.length
-      ? [`${count(muted)} are muted (${named(muted)}): the narration is switched off or muted`]
+      ? [`${count(muted)} are muted (${named(take, muted)}): the narration is switched off or muted`]
       : []),
     ...(late.length
       ? [
-          `${count(late)} play after the picture's end at ${end!.at.toFixed(2)} s (${named(late)}); the last word ends at ${last.toFixed(2)} s: raise "end" in src/edit.json to ${end!.raise(last)}, then run this beats fit again`,
+          `${count(late)} play after the picture's end at ${end!.at.toFixed(2)} s (${named(take, late)}); the last word ends at ${last.toFixed(2)} s: ${end!.fix(last)}`,
         ]
       : []),
   ];

@@ -35,7 +35,7 @@ import type {
 import { S } from "../core/state";
 import { say, set } from "../core/store";
 import { auditionTarget, listening, listenUrl, stopAudition } from "./sound";
-import { loadVoiceTakes, promoteVoiceTry } from "./voice-client";
+import { loadVoiceTakes, promoteVoiceTry, sayTakeSwitched } from "./voice-client";
 import {
   acceptDubbingJob,
   dubbingSnapshot,
@@ -2860,7 +2860,8 @@ export const usePlaygroundTakeInFilm = async (entry: UnifiedPlaygroundEntry, tak
         body: JSON.stringify({ itemId: entry.id, takeId }),
       },
     );
-    if (!(await promoteVoiceTry(takeId, result.tryFile, { showNotice: false }))) return false;
+    const warnings = await promoteVoiceTry(takeId, result.tryFile, { showNotice: false });
+    if (!warnings) return false;
     const selected = await fetchJson<{ usage: PlaygroundUsage[] }>(
       `/api/voice/playground/usage?scope=${scope}`,
       {
@@ -2871,7 +2872,10 @@ export const usePlaygroundTakeInFilm = async (entry: UnifiedPlaygroundEntry, tak
     );
     patchState({ usage: selected.usage, targetTakeId: takeId });
     await loadVoiceTakes();
-    say(`Now using ${entry.voiceName} for Take ${takeId}. Previous audio kept in alternatives.`);
+    sayTakeSwitched(
+      `Now using ${entry.voiceName} for Take ${takeId}. Previous audio kept in alternatives.`,
+      warnings,
+    );
     return true;
   } catch (error) {
     say(error instanceof Error ? error.message : "Unable to switch take; try again");

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { compactJson } from "../packages/live-studio/src/timeline_file.mjs";
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { compileLayerTiming } from "../packages/live-studio/src/layer-timing.mjs";
 import {
@@ -11,9 +10,8 @@ import {
   timingPlan,
 } from "../packages/live-studio/src/linkage.mjs";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
-import { openSoundEdit } from "../packages/live-studio/src/sound-write.ts";
+import { openToolEdit } from "../packages/live-studio/src/tool-write.ts";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
-import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { unheardWarnings } from "./voice/heard.ts";
 
 type Word = [string, number, number, number];
@@ -145,6 +143,7 @@ export function fitTiming(
     throw new Error(
       `--pin ${past.scene}=${past.heard} is past the picture's end (edit.json "end": ${source} s of scene)`,
     );
+  const timingEdit = openToolEdit(film, file);
   const timing = json(file) as Timing;
   const anchors = anchorsOf(built, heard, pins);
   const speeds = anchors
@@ -172,7 +171,7 @@ export function fitTiming(
 
   const soundFile = conf.soundTimeline ?? "src/timeline/audio.json";
   const soundEdit = existsSync(join(film, soundFile))
-    ? openSoundEdit(film, soundFile)
+    ? openToolEdit(film, soundFile)
     : undefined;
   const sound = soundEdit && (json(soundFile) as Sound);
   const was = compileTiming(timing, source);
@@ -197,10 +196,8 @@ export function fitTiming(
   });
   const moved = beds.filter((bed, i) => JSON.stringify(bed) !== JSON.stringify(sound!.beds![i]));
 
-  const written = moved.length
-    ? soundEdit!.write((doc: Sound) => ({ ...doc, beds }))
-    : undefined;
-  writeAtomicSync(join(film, file), `${compactJson(next)}\n`);
+  if (moved.length) soundEdit!.write((doc: Sound) => ({ ...doc, beds }));
+  timingEdit.write(() => next);
 
   const missed = missedPhrases(picture.outputAt, anchors, phraseStarts(built, heard), pins, file);
   const late = LINKAGE_KINDS.filter(
@@ -225,7 +222,10 @@ export function fitTiming(
   };
   const unheard = unheardWarnings(film, take.words, {
     laid: take.onFilm,
-    end: { at: picture.duration, raise: endFor },
+    end: {
+      at: picture.duration,
+      fix: (last) => `raise "end" in src/edit.json to ${endFor(last)}, then run this beats fit again`,
+    },
   });
   return [
     `${file}: ${speeds.length} speed windows (the old speeds are replaced), film now ${picture.duration.toFixed(2)} s heard`,
@@ -241,7 +241,8 @@ export function fitTiming(
     beds.length
       ? `beds: not stretched; from/to of ${moved.length} of ${beds.length} moved with the picture (${soundFile})`
       : "beds: none",
-    ...(written?.direct ? [written.direct] : []),
+    ...timingEdit.notes,
+    ...(soundEdit?.notes ?? []),
     "sfx, captions, overlays, grades: follow the picture, each row stays on its picture moment (a sound there is stretched with it)",
     ...(late.length ? [`still running past the picture's end, shorten those rows: ${late.join(", ")}`] : []),
     ...(kept.length ? [`picture edits kept (scene seconds): ${kept.join(", ")}`] : []),

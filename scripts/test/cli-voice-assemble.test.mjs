@@ -362,6 +362,7 @@ test("what a person saved in Studio does not come back over the clips --clips wr
       studio.write(version, data);
     };
     save(0.3, -6);
+    assert.doesNotMatch(runCli([], dir).stdout, /saved in Studio/);
 
     const res = runCli(["--clips"], dir);
 
@@ -376,4 +377,4 @@ test("what a person saved in Studio does not come back over the clips --clips wr
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}, 60_000);
+}, 120_000);

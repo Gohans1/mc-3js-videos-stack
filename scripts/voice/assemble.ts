@@ -18,7 +18,7 @@ import {
   isPristineNarrationClips,
   narrationBricks,
 } from "../../packages/live-studio/src/narration-bricks.ts";
-import { openSoundEdit } from "../../packages/live-studio/src/sound-write.ts";
+import { openToolEdit } from "../../packages/live-studio/src/tool-write.ts";
 import {
   assertInsideDir,
   planVoicePlacements,
@@ -253,7 +253,7 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   const audioPath = join(root, audioRel);
   assertInsideFilm(root, audioPath, "Audio timeline path");
   let audio: AudioDoc | null = null;
-  const sound = existsSync(audioPath) ? openSoundEdit(root, audioRel) : null;
+  const sound = existsSync(audioPath) ? openToolEdit(root, audioRel) : null;
   if (existsSync(audioPath)) {
     const rawAudio = jsonFile(audioPath, root);
     if (!isPlainObject(rawAudio)) throw new Error(`${audioRel} must be a JSON object`);
@@ -514,7 +514,6 @@ export const runAssemble = async (
 
   let bricksWritten = 0;
   let recut = false;
-  let handMade = false;
   let dropped: AudioClip[] = [];
   let narrationName = audio?.narration;
   const lay = (audio: AudioDoc): AudioDoc | null => {
@@ -526,7 +525,6 @@ export const runAssemble = async (
     if (!narrationName) return null;
     const existing = (audio.sfx ?? []).filter((c) => c.name === narrationName);
     const refresh = forceClips || untouched(existing);
-    handMade = !untouched(existing);
     let repairedTracks = false;
     if (
       audio.tracks &&
@@ -576,13 +574,10 @@ export const runAssemble = async (
     bricksWritten = added.length;
     return audio;
   };
-  const written = sound?.write(lay);
+  sound?.write(lay);
   const notes = [
     ...(sound || !placed.length ? [] : [`no ${audioRel}: no narration clips were laid`]),
-    ...(handMade && written?.replaced.some((path) => path.startsWith("/sfx"))
-      ? ["narration clips had edits saved in Studio: --clips replaced them"]
-      : []),
-    ...(written?.direct ? [written.direct] : []),
+    ...(sound?.notes ?? []),
   ];
 
   const unheard = unheardWarnings(
@@ -611,9 +606,10 @@ const HELP = `Lays the narration takes (voice/takes/<id>.mp3|wav with <file>.wor
 lines in src/edit.json voice.lines, renders/live/voice_map.json and one draggable Phrase Brick per take in
 src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
-  A take under a new id gets a brick of its own at the old gain; hand-moved bricks of the other takes stay.
+  A take under a new id gets a brick of its own at the old gain; bricks of the other takes that were changed by hand
+  (moved, cut, muted, faded, filtered, any other field) stay.
   Ends with a WARN naming any word of the takes that no brick plays, or that is muted.
-  --clips       rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
+  --clips       rewrite the Phrase Bricks even where they were changed by hand; also needed when changed takes belong to an older assembly with no saved layout
   --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
   --pad <sec>   trailing silence padded after the last take (default 0.5)
 Next: bun run voice:cues for the heard second of every line, word and gap.`;

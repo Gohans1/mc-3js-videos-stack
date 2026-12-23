@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { compileLayerTiming } from "../../packages/live-studio/src/layer-timing.mjs";
+import { TimingTimeline } from "../../packages/live-studio/src/contract.ts";
+import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
 import { compileTiming } from "../../packages/live-studio/src/timing.mjs";
 import { beats } from "../beats";
 
@@ -397,4 +399,29 @@ test("a phrase no speed can bring to its word is named with how far off it is, a
   writeJson("src/timeline/timing.json", { ...timing(), freezes: [hold] });
   expect(beats(["fit", "new.json"], film)).not.toContain("WARN");
   expect(compileTiming(timing(), 20).outputAt(0.04)).toBeCloseTo(0.54, 1);
+});
+
+test("a speed window saved in Studio does not come back over the fit, and the fit names it", () => {
+  const studio = () => openTimelineFile(film, "src/timeline/timing.json", TimingTimeline);
+  const saved = studio();
+  const current = saved.read()!;
+  saved.write(current.version, { ...(current.data as object), speeds: [{ from: 0, to: 5, rate: 3 }] });
+
+  const said = beats(["fit", "new.json"], film);
+  studio().read();
+
+  expect(compileTiming(timing(), 20).outputAt(7)).toBeCloseTo(5.6, 2);
+  expect(said).toMatch(/timing\.json: .*saved in Studio under \/speeds/);
+});
+
+test("two stretches of lost words are each named with their own time", () => {
+  layOnFilm([
+    [0, 0, 2],
+    [3, 3, 2],
+    [8, 8, 22],
+  ]);
+
+  const said = beats(["fit", "new.json"], film);
+
+  expect(said).toMatch(/WARN 4 of 8 words .*not heard \("when boss" at 2\.20 s[^;]*; "He hid\." at 5\.60 s/);
 });

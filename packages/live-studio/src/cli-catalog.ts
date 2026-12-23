@@ -2940,7 +2940,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         requiresConfirmIfSet: true,
         tier: "common",
-        hint: "Rewrites Phrase Bricks in src/timeline/audio.json even if moved by hand",
+        hint: "Rewrites Phrase Bricks in src/timeline/audio.json even if changed by hand",
       },
       {
         key: "--gap",

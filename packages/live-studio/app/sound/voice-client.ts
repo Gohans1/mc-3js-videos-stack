@@ -100,11 +100,14 @@ export const listenVoiceFile = (kind: "takes" | "try", file: string) => {
 };
 export { voiceAuditionId };
 
+export const sayTakeSwitched = (message: string, warnings: readonly string[]) =>
+  say([message, ...warnings].join("\n"), warnings.length ? 0 : 3000);
+
 export const promoteVoiceTry = async (
   takeId: string,
   tryFile: string,
   { showNotice = true } = {},
-): Promise<boolean> => {
+): Promise<string[] | null> => {
   const priorVoiceBase = S.voiceBase;
   try {
     const r = await fetch("/api/voice/use-try", {
@@ -115,12 +118,13 @@ export const promoteVoiceTry = async (
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))) as { error?: string };
       say(err.error ?? "Could not switch voice take");
-      return false;
+      return null;
     }
     const body = (await r.json()) as {
       takes?: VoiceTakeItem[];
       swapped?: SwappedVoiceSpan;
       swappedSpans?: SwappedVoiceSpan[];
+      warnings?: string[];
     };
     takesState = Array.isArray(body.takes) ? body.takes : takesState;
     const spans = body.swappedSpans?.length
@@ -136,11 +140,12 @@ export const promoteVoiceTry = async (
     invalidateSoundCaches();
     void loadVoice();
     notifyTakes();
-    if (showNotice) say(`Take ${takeId} switched to ${tryFile}`);
-    return true;
+    const warnings = body.warnings ?? [];
+    if (showNotice) sayTakeSwitched(`Take ${takeId} switched to ${tryFile}`, warnings);
+    return warnings;
   } catch {
     say("Could not switch voice take");
-    return false;
+    return null;
   }
 };
 

@@ -21,6 +21,10 @@ import {
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 
 const MAX_ANCESTOR_VERSIONS = 128;
+const stillHolds = (saved, value) =>
+  Array.isArray(saved) && Array.isArray(value) && saved.every((row) => typeof row === "object")
+    ? saved.every((row) => value.some((other) => equalJson(other, row)))
+    : equalJson(saved, value);
 const MAX_JOURNAL_EVENTS = 500;
 
 const noticeKey = (notice) => (notice ? (notice.id ?? notice.at ?? "__legacy__") : null);
@@ -228,8 +232,13 @@ export const openEditProtection = (
         if (!related.length) return [g];
         if (actor === "tool") {
           const value = valueAt(data, g.path);
-          replaced.push(pointer(g.path));
-          return value === undefined ? [] : [{ ...g, value: structuredClone(value), remove: false }];
+          if (value === undefined) {
+            if (g.remove) return [g];
+            replaced.push(pointer(g.path));
+            return [];
+          }
+          if (g.remove || (!g.ensure && !stillHolds(g.value, value))) replaced.push(pointer(g.path));
+          return [{ ...g, value: structuredClone(value), remove: false }];
         }
         if (g.ensure) return related.some((e) => prefix(e.path, g.path)) ? [] : [g];
         if (actor !== "person" || related.some((e) => prefix(e.path, g.path))) return [];
