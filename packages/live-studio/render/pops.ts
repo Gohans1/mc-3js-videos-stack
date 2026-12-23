@@ -3,6 +3,7 @@ import * as THREE from "three";
 
 import {
   armEvents,
+  findingName,
   findPops,
   findSlides,
   isDistalBone,
@@ -357,12 +358,13 @@ export const popsCheck =
       cuts,
       windows,
     );
+    const jumps = rawPops.filter(
+      (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
+    );
     const rawSlides = findSlides(
       all.filter((x) => x.kind === "sole"),
       cuts,
-    );
-    const jumps = rawPops.filter(
-      (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
+      jumps,
     );
     const events = popEvents(jumps);
     const look = events.filter((event) => event.look);
@@ -428,9 +430,9 @@ export const popsCheck =
           fps,
           cuts,
           transitions: windows,
-          pops,
+          pops: pops.map((event) => ({ name: findingName(event), ...event })),
           look,
-          slides,
+          slides: slides.map((slide) => ({ name: findingName(slide), ...slide })),
           arms,
           unseen,
           feet,

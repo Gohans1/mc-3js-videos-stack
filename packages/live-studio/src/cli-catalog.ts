@@ -5724,12 +5724,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--accept-pops",
         flag: "--accept-pops",
-        label: "Approved pop seconds",
+        label: "Approved pop findings",
         type: "csv",
         visibleWhen: { field: "target", in: ["final"] },
         tier: "advanced",
-        placeholder: "29.03,41.2",
-        hint: "Let through the final's pops findings that start at these seconds. Only the creator may approve them, after watching.",
+        placeholder: "0.50:3fa9c1,41.20:08be2d",
+        hint: "Let through the final's pops findings with these names, printed in [..] after each. Only the creator may approve them, after watching.",
       },
       {
         key: "--samples",

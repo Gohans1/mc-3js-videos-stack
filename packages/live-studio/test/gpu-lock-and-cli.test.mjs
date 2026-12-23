@@ -297,7 +297,7 @@ test("render CLI validates --pops-out confinement, pops flag target compatibilit
   for (const flag of ["--ignore-bones", "--ignore-actors"]) {
     const bad = runCli(RENDER_CLI, dir, ["final", flag, "hero"]);
     assert.equal(bad.status, 2, bad.stdout + bad.stderr);
-    assert.match(bad.stderr, new RegExp(`${flag} is for render stills; final takes --accept-pops <seconds>`));
+    assert.match(bad.stderr, new RegExp(`${flag} is for render stills; final takes --accept-pops <names>`));
   }
 
   const pipeViews = runCli(RENDER_CLI, dir, ["stills", "--views", "a:1,2,3,4,5,6,50|b:1,2,3,4,5,6,50"]);

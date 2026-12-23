@@ -207,7 +207,7 @@ test("popsCheck finds slides on a floor made of instanced tiles", async () => {
   assert.match(gliding, /SLIDE .* Waiter: /);
 });
 
-test("popsCheck reports one character's close jumps as one event and lets through only the seconds approved", async () => {
+test("popsCheck reports one character's close jumps as one event and lets through only the findings approved", async () => {
   const scene = floorScene();
   const waiter = person();
   const cook = person("Cook");
@@ -223,16 +223,19 @@ test("popsCheck reports one character's close jumps as one event and lets throug
   assert.match(found, /POP 0\.30-0\.50 Waiter: 2 jumps, worst mixamorigLeftLeg 92°/);
   assert.match(found, /ERROR pops: 2 pops, 0 slides/);
 
-  const one = await checkFeet(scene, draw, { acceptPops: [0.3] });
+  const [waiterName, cookName] = found.match(/\d+\.\d\d:[0-9a-f]{6}/g);
+  const one = await checkFeet(scene, draw, { acceptPops: [waiterName] });
   assert.match(one, /ACCEPTED POP 0\.30-0\.50 Waiter/);
   assert.match(one, /ERROR pops: 1 pop, 0 slides/);
 
   const bare = await checkFeet(scene, draw, { acceptPops: [] });
-  assert.match(bare, /only the creator may approve.*--accept-pops 0\.30,0\.80\n/);
+  assert.ok(bare.includes(`--accept-pops ${waiterName},${cookName}\n`), bare);
   assert.match(bare, /ERROR pops: 2 pops/);
 
-  const both = await checkFeet(scene, draw, { acceptPops: [0.3, 0.8, 12] });
-  assert.match(both, /--accept-pops 12\.00 matches no finding/);
+  const both = await checkFeet(scene, draw, {
+    acceptPops: [waiterName, cookName, "12.00:000000"],
+  });
+  assert.match(both, /--accept-pops 12\.00:000000 matches no finding/);
   assert.match(both, /ACCEPTED pops \(--accept-pops\)/);
   assert.doesNotMatch(both, /ERROR/);
 });
@@ -374,4 +377,18 @@ test("supportSampler stands a sole on a morphed ground where the morph puts it",
   assert.equal(stands(2.5, 0, 0, 1), true);
   assert.equal(stands(-0.5, 0, 0, 1), false);
   assert.equal(stands(-0.5, 0, 0, 0, 0.5), false);
+});
+
+test("popsCheck reports a teleport once, not again as a slide, also out of or into the frame", async () => {
+  const scene = floorScene();
+  const { root } = person();
+  scene.add(root);
+  const teleport = (a, b) => (t) => (root.position.x = t < 0.5 ? a : b);
+
+  const within = await checkFeet(scene, teleport(-0.5, 0.5));
+  assert.match(within, /POP 0\.50 Waiter: /);
+  assert.match(within, /ERROR pops: 1 pop, 0 slides/);
+  assert.match(await checkFeet(scene, teleport(0, 20)), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(await checkFeet(scene, teleport(20, 0)), /ERROR pops: 1 pop, 0 slides/);
+  assert.doesNotMatch(await checkFeet(scene, teleport(20, 40)), /POP /);
 });

@@ -306,3 +306,31 @@ test("popsCheck detects root turns and floor slides in pose-only mode while skip
     else globalThis.window = windowBefore;
   }
 });
+
+test("an accepted name covers only what was printed: anything changed, grown or someone else's stops again", () => {
+  const snap = (t, owner, part, step = 90) => ({ t, owner, part, kind: "turn", step, frames: 1 });
+  const check = (jumps, slides, accept) =>
+    report({
+      from: 0,
+      to: 2,
+      fps: FPS,
+      tracks: 1,
+      owners: 1,
+      pops: popEvents(jumps),
+      slides,
+      accept,
+    }).join("\n");
+  const namesIn = (text) => [...new Set(text.match(/\d+\.\d\d:[0-9a-f]{6}/g))];
+  const knee = snap(0.5, "Waiter", "leftKnee");
+  const skid = { owner: "Waiter", parts: ["L"], from: 1.2, to: 1.5, worst: 0.2, runs: 1 };
+
+  const seen = namesIn(check([knee], [skid], []));
+  assert.equal(seen.length, 2);
+  assert.doesNotMatch(check([knee], [skid], seen), /ERROR/);
+
+  const grown = [knee, snap(0.9, "Waiter", "rightKnee"), snap(1.3, "Waiter", "rightKnee")];
+  assert.match(check(grown, [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([knee, snap(0.5, "Cook", "leftKnee")], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([snap(0.5, "Waiter", "leftKnee", 140)], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([knee], [{ ...skid, to: 1.8 }], seen), /ERROR pops: 0 pops, 1 slide/);
+});

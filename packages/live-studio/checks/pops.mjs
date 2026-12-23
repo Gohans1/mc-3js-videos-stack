@@ -69,9 +69,11 @@ export function findPops(tracks, cuts, windows = []) {
     const rule = POP[track.kind];
     if (!rule) continue;
     const motion = motionOf(track, cuts, windows);
-    const steps = motion.map((x, i) =>
-      x != null && track.seen[i] && track.seen[i - 1] ? x : null,
-    );
+    const oneEndShows = track.kind === "move";
+    const steps = motion.map((x, i) => {
+      const [before, after] = [track.seen[i - 1], track.seen[i]];
+      return x != null && (oneEndShows ? before || after : before && after) ? x : null;
+    });
     const measure = measureOf(track.kind);
     const popped = new Set();
     const found = [];
@@ -89,7 +91,10 @@ export function findPops(tracks, cuts, windows = []) {
             (inner, k) => inner > rule.ratio * Math.max(flanks[k], rule.floor),
           );
         if (!outgrows && !(frames === 1 && rule.jump && step >= rule.jump)) continue;
-        const swing = track.swing?.(i + frames - 1, step);
+        const ends = oneEndShows
+          ? Array.from({ length: frames + 1 }, (_, k) => i - 1 + k).filter((k) => track.seen[k])
+          : [i + frames - 1];
+        const swing = track.swing && Math.max(...ends.map((k) => track.swing(k, step)));
         if (swing < SEEN_SHARE_OF_FRAME_HEIGHT) continue;
         for (let k = i; k < i + frames; k++) popped.add(k);
         found.push({
@@ -239,11 +244,17 @@ export function plantedRuns({ t, seen, support }, cuts) {
   return runs;
 }
 
-export function findSlides(soles, cuts) {
+const jumpInstants = (jumps, owner, dt) =>
+  jumps
+    .filter((jump) => jump.owner === owner && !jump.look)
+    .flatMap(({ t, frames }) => Array.from({ length: frames }, (_, k) => t - k * dt - 1e-6));
+
+export function findSlides(soles, cuts, jumps = []) {
   const runs = [];
   for (const sole of soles) {
-    const { t, support } = sole;
-    for (const [start, end] of plantedRuns(sole, cuts)) {
+    const { t, support, owner } = sole;
+    const dt = t.length > 1 ? t[1] - t[0] : 1;
+    for (const [start, end] of plantedRuns(sole, [...cuts, ...jumpInstants(jumps, owner, dt)])) {
       const resting = [support[start], ...(support[start].under ?? [])];
       const far = Math.min(...resting.map(({ id }) => driftOn(support, id, start, end)));
       if (far > SLIDE.far)
@@ -285,6 +296,21 @@ export function findSlides(soles, cuts) {
 }
 
 const fmt = (x) => x.toFixed(2);
+
+const digest = (text) => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++)
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, "0").slice(0, 6);
+};
+const inOrder = (a, b) => a.localeCompare(b, "en");
+export const FINDING_NAME = /^\d+\.\d\d:[0-9a-f]{6}$/;
+export const findingName = (event) => {
+  const seen = event.jumps
+    ? event.jumps.map((jump) => `${fmt(jump.t)} ${jump.part} ${jump.kind} ${amount(jump)}`).sort(inOrder)
+    : [fmt(event.to), [...event.parts].sort(inOrder), Math.round(event.worst * 100), event.runs];
+  return `${fmt(event.from)}:${digest(JSON.stringify([event.owner, seen]))}`;
+};
 const amount = (p) =>
   `${p.kind === "turn" ? Math.round(p.step) : p.step.toFixed(2)}${POP[p.kind].unit}${p.frames > 1 ? ` over ${p.frames} frames` : ""}`;
 
@@ -382,27 +408,27 @@ export function report({
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
   ];
-  const approved = new Set((accept ?? []).map(fmt));
-  const isApproved = (event) => approved.has(fmt(event.from));
-  for (const event of pops)
-    lines.push(`  ${isApproved(event) ? "ACCEPTED " : ""}${popLine(event)}`);
-  for (const slide of slides)
-    lines.push(`  ${isApproved(slide) ? "ACCEPTED " : ""}${slideLine(slide)}`);
+  const approved = new Set(accept ?? []);
+  const isApproved = (event) => approved.has(findingName(event));
+  const listed = (event, line) =>
+    `  ${isApproved(event) ? "ACCEPTED " : ""}${line} [${findingName(event)}]`;
+  for (const event of pops) lines.push(listed(event, popLine(event)));
+  for (const slide of slides) lines.push(listed(slide, slideLine(slide)));
   lines.push(...arms.map((arm) => `  ${armLine(arm)}`), ...lookLines(look), ...footNotes(feet));
   if (unseen.length)
     lines.push(
       `  not in the picture, not counted: ${names(unseen.map((event) => `${event.owner} ${fmt(event.from)}`))}`,
     );
   const events = [...pops, ...slides];
-  for (const second of approved)
-    if (!events.some((event) => fmt(event.from) === second))
-      lines.push(`  --accept-pops ${second} matches no finding`);
+  for (const name of approved)
+    if (!events.some((event) => findingName(event) === name))
+      lines.push(`  --accept-pops ${name} matches no finding: it changed or is gone`);
   if (!events.length) return [...lines, cleanLine(feet, look.length + arms.length)];
   if (events.every(isApproved))
     return [...lines, "ACCEPTED pops (--accept-pops): every finding is approved"];
   if (accept && !accept.length)
     lines.push(
-      `  --accept-pops needs the seconds it approves, and only the creator may approve, after watching them. For these findings: --accept-pops ${[...new Set(events.map((event) => fmt(event.from)))].join(",")}`,
+      `  --accept-pops needs the names it approves, and only the creator may approve, after watching them. For these findings: --accept-pops ${events.map(findingName).join(",")}`,
     );
   const open = (list) => list.filter((event) => !isApproved(event)).length;
   lines.push(

@@ -21,6 +21,7 @@ import { stripVTControlCharacters } from "node:util";
 import { resolveTextItem } from "film-stage/titles-catalog";
 
 import { compareRenderToReference, resolveSafeRefPath } from "./checks/photometric-diff.ts";
+import { FINDING_NAME } from "./checks/pops.mjs";
 import { BASIS_URL_PREFIX, basisAssetFile } from "./src/basis-assets.mjs";
 import { cues, srt } from "./src/captions.mjs";
 import {
@@ -113,9 +114,10 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               SLIDE stops it with nothing encoded. Drafts, clips and stills do not run it.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
-  --accept-pops 29.03,41.2  with final, let through the pops check's findings that start at those seconds, as its report
-                            prints them; any other finding still stops it. Only the creator may approve; bare, the flag
-                            prints the line for the current findings. --check-pops is still accepted and changes nothing.
+  --accept-pops 0.50:3fa9c1,41.20:08be2d
+                            with final, let through the pops check's findings of those names, printed in [..] after each
+                            one; a new, changed or grown finding has another name and still stops it. Only the creator
+                            may approve; bare, the flag prints the line for the current findings. --check-pops is still accepted and changes nothing.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
@@ -475,9 +477,9 @@ const misplaced =
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
                                                 : what !== "stills" && opt.ignoreBones !== undefined
-                                                  ? "--ignore-bones is for render stills; final takes --accept-pops <seconds>"
+                                                  ? "--ignore-bones is for render stills; final takes --accept-pops <names>"
                                                   : what !== "stills" && opt.ignoreActors !== undefined
-                                                    ? "--ignore-actors is for render stills; final takes --accept-pops <seconds>"
+                                                    ? "--ignore-actors is for render stills; final takes --accept-pops <names>"
                                                     : !video && opt.encoder !== undefined
                                                       ? "--encoder is for render clip, all or final"
                                                       : !video && opt.freshChromePerChunk
@@ -1202,7 +1204,14 @@ const acceptPops = !opt.acceptPops
   ? null
   : opt.acceptPops === true
     ? []
-    : opt.acceptPops.split(",").map((x, i) => secondArg(`--accept-pops item ${i + 1}`, x));
+    : opt.acceptPops.split(",");
+const badName = acceptPops?.find((name) => !FINDING_NAME.test(name));
+if (badName !== undefined) {
+  console.error(
+    `--accept-pops takes the names the pops check prints in [..], such as 0.50:3fa9c1, not "${badName}"`,
+  );
+  process.exit(2);
+}
 const span = opt.span
   ? opt.span.split(",").map((x, i) => secondArg(`--span item ${i + 1}`, x))
   : null;

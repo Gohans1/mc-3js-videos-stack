@@ -371,7 +371,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       lines.splice(
         errorAt,
         0,
-        "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops <seconds> lets through only the findings that start at those seconds: only the creator may approve them, never add it on your own.",
+        "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops <names printed in [..]> lets through only those findings: only the creator may approve them, never add it on your own.",
       );
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     for (const line of lines) await log(line);
