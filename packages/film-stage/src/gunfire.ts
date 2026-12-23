@@ -43,7 +43,13 @@ const SPEED = 105;
 const STREAK = 2.4;
 const HDR_TRACER = new THREE.Color(7, 5, 2.5);
 
-export function createTracers(shots: readonly Tracer[]): TracersHandle {
+export function createTracers(listed: readonly Tracer[]): TracersHandle {
+  const shots = listed.map((shot) => ({
+    ...shot,
+    from: shot.from.clone(),
+    to: shot.to.clone(),
+    skip: shot.skip?.clone(),
+  }));
   const room = Math.max(1, shots.length * 2);
   const geometry = new THREE.PlaneGeometry(1, 1);
   const tint = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
@@ -211,9 +217,14 @@ const GRAVITY = 9.81;
 const BOUNCES = 3;
 
 export function createCasings(
-  cases: readonly SpentCase[],
+  listed: readonly SpentCase[],
   options: CasingsOptions = {},
 ): CasingsHandle {
+  const cases = listed.map((spent) => ({
+    ...spent,
+    port: spent.port.clone(),
+    way: spent.way.clone(),
+  }));
   const { caliber = "pistol", size = 1, linger = Number.POSITIVE_INFINITY } = options;
   const geometry = caseGeometry(caliber);
   const material = new THREE.MeshStandardMaterial({

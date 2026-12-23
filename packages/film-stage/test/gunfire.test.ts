@@ -50,6 +50,26 @@ describe("tracers", () => {
   });
 });
 
+test("a gun that moves after the shot takes neither its bullet nor its case along", () => {
+  const gun = new THREE.Vector3(0, 1.4, 0);
+  const aim = new THREE.Vector3(1, 0, 0);
+  const target = new THREE.Vector3(20, 1, 0);
+  const shot = { at: 0, from: gun, to: target, skip: new THREE.Vector3(30, 4, 0) };
+  const tracers = createTracers([shot]);
+  const casings = createCasings([{ at: 0, port: gun, way: aim, floor: 0 }]);
+  const draw = (t: number) => {
+    tracers.set(t);
+    casings.set(t);
+    return [picture(tracers.mesh), picture(casings.mesh)];
+  };
+  const before = [draw(0.1), draw(0.25), draw(5)];
+  gun.x += 3;
+  aim.set(0, 0, 1);
+  target.z += 3;
+  shot.skip.z += 3;
+  expect([draw(0.1), draw(0.25), draw(5)]).toEqual(before);
+});
+
 describe("casings", () => {
   const spent = {
     at: 1,
