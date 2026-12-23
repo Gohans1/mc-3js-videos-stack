@@ -147,8 +147,8 @@ const linkDependencies = (checkout, work) => {
   }
 };
 
-export const prepareWork = ({ home, checkout, side, name, manifest }) => {
-  const work = workDir(checkout, side, name);
+export const prepareWork = ({ home, checkout, side, name, manifest, as = name }) => {
+  const work = workDir(checkout, side, as);
   for (const [rel, [size]] of Object.entries(manifest.files))
     if (statSync(join(work, rel), { throwIfNoEntry: false })?.size !== size)
       copyInto(frozenDir(home, name), work, rel);

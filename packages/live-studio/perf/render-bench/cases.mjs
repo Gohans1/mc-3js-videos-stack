@@ -17,8 +17,8 @@ const SPAN = /^span_.*\.mp4$/;
 export const STEPS = {
   "still-cold": { label: "first still, cold shader cache", before: "wipeAll", argv: still, output: STILLS },
   "still-first": { label: "first still, warm shader cache", before: "wipeOutputs", argv: still, output: STILLS },
-  "still-repeat": { label: "same still again, nothing changed", before: "keepState", argv: still, output: STILLS },
-  "still-edit": { label: "still after a one-line edit", before: "editCode", argv: still, output: STILLS },
+  "still-repeat": { label: "same still again, nothing changed", before: "keepState", needs: "still-first", argv: still, output: STILLS },
+  "still-edit": { label: "still after a one-line edit", before: "editCode", needs: "still-first", argv: still, output: STILLS },
   "six-stills": {
     label: "six stills in one command",
     before: "wipeOutputs",
@@ -26,7 +26,7 @@ export const STEPS = {
     output: STILLS,
   },
   "clip-first": { label: "2 s draft clip", before: "wipeOutputs", argv: clip, output: SPAN },
-  "clip-edit": { label: "same clip after a one-line edit", before: "editCode", argv: clip, output: SPAN },
+  "clip-edit": { label: "same clip after a one-line edit", before: "editCode", needs: "clip-first", argv: clip, output: SPAN },
   "final-span": {
     label: "1 s final span",
     before: "wipeOutputs",
@@ -36,15 +36,18 @@ export const STEPS = {
   check: { label: "bun run check", before: "wipeOutputs", argv: () => ["run", "check"], output: null },
 };
 
-export const SEQUENCES = {
-  stills: ["still-cold", "still-first", "still-repeat", "still-edit"],
+export const GROUPS = {
+  cold: ["still-cold"],
+  stills: ["still-first", "still-repeat", "still-edit"],
   six: ["six-stills"],
   clip: ["clip-first", "clip-edit"],
   final: ["final-span"],
   check: ["check"],
 };
 
-export const QUICK_SEQUENCES = ["stills", "clip", "check"];
+export const BLOCKING = { film: "tiny", sessions: 4, step: "still-first" };
+
+export const QUICK_GROUPS = ["cold", "stills", "check"];
 
 export const WEEKLY = {
   source:

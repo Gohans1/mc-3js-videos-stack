@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareTimes, median, medianCi, weeklyHours } from "../stats.mjs";
-import { SEQUENCES, WEEKLY, weightsFor } from "./cases.mjs";
+import { STEPS, WEEKLY, weightsFor } from "./cases.mjs";
 import { comparePictures, judgePicture } from "./picture.mjs";
 import { readRows, samplesOf } from "./plan.mjs";
 
@@ -160,7 +160,7 @@ export const report = async ({ runDir, config }) => {
   const compare = comparer(runDir);
   const cases = [];
   for (const film of config.films)
-    for (const step of config.sequences.flatMap((s) => SEQUENCES[s])) {
+    for (const step of Object.keys(STEPS).filter((id) => config.cases.includes(id))) {
       const found = await caseOf(compare, rows, film, step);
       if (found) cases.push(found);
     }

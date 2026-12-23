@@ -73,11 +73,10 @@ test("a case missing on one side is named and kept out of both sides of the scor
   assert.deepEqual([score.a, score.b, score.missing], [1, 0.5, ["y"]]);
 });
 
-const STEPS = { stills: ["first", "again"], check: ["check"] };
-const plan = () => planUnits({ films: ["f"], sequences: ["stills", "check"], n: 2 });
+const plan = () => planUnits({ films: ["f"], cases: ["still", "check"], n: 2 });
 
 test("the two sides run interleaved ABBA, the blocking case too", () => {
-  const units = planUnits({ films: ["f", "g"], sequences: ["check"], n: 2, blocking: true });
+  const units = planUnits({ films: ["f", "g"], cases: ["check"], n: 2, blocking: true });
   for (const film of ["f", "blocking"])
     assert.deepEqual(
       units.filter((u) => u.film === film).map((u) => u.side),
@@ -85,31 +84,29 @@ test("the two sides run interleaved ABBA, the blocking case too", () => {
     );
 });
 
-test("a stopped session goes on at the first unit that is not whole, and a torn last line is ignored", (t) => {
+const row = (side, ok = true, ownMs = 5) => ({ film: "f", step: "still", side, rep: 0, ok, ownMs });
+
+test("a stopped session goes on at the first unit without a result, and a torn last line is ignored", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "render-bench-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "runs.jsonl");
-  const row = (side, step, ok = true) => ({ film: "f", sequence: "stills", side, rep: 0, step, ok, ownMs: 5 });
-  appendRow(file, row("a", "first"));
-  appendRow(file, row("a", "again"));
-  appendRow(file, row("b", "first"));
-  writeFileSync(file, '{"film":"f","sequ', { flag: "a" });
-  const next = pendingUnits(plan(), readRows(file), STEPS)[0];
-  assert.deepEqual([next.side, next.rep, next.sequence], ["b", 0, "stills"]);
-  appendRow(file, row("b", "again"));
-  assert.equal(readRows(file).length, 4, "a row written after the torn line is read");
+  appendRow(file, row("a"));
+  writeFileSync(file, '{"film":"f","st', { flag: "a" });
+  const next = pendingUnits(plan(), readRows(file))[0];
+  assert.deepEqual([next.side, next.rep, next.step], ["b", 0, "still"]);
+  appendRow(file, row("b"));
+  assert.equal(readRows(file).length, 2, "a row written after the torn line is read");
 });
 
 test("a unit that failed twice is given up, not retried for ever", () => {
-  const failed = { film: "f", sequence: "stills", side: "a", rep: 0, step: "first", ok: false };
   const units = plan();
-  assert.equal(pendingUnits(units, [failed], STEPS)[0], units[0]);
-  assert.notEqual(pendingUnits(units, [failed, failed], STEPS)[0], units[0]);
+  assert.equal(pendingUnits(units, [row("a", false)])[0], units[0]);
+  assert.notEqual(pendingUnits(units, [row("a", false), row("a", false)])[0], units[0]);
 });
 
-test("a rerun unit replaces its earlier samples", () => {
-  const row = (ownMs) => ({ film: "f", sequence: "stills", side: "a", rep: 1, step: "first", ok: true, ownMs });
-  assert.deepEqual(samplesOf([row(9), row(5)], { film: "f", step: "first", side: "a" }).map((r) => r.ownMs), [5]);
+test("a rerun unit replaces its earlier sample", () => {
+  const found = samplesOf([row("a", true, 9), row("a", true, 5)], { film: "f", step: "still", side: "a" });
+  assert.deepEqual(found.map((r) => r.ownMs), [5]);
 });
 
 test("the wait in the GPU queue is not counted as our time, and is reported", () => {

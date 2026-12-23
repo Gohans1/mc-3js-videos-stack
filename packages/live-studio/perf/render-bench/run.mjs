@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { acquireGpuRenderLock } from "../../src/gpu-lock.mjs";
-import { SEQUENCES, STEPS } from "./cases.mjs";
+import { BLOCKING, QUICK_FILMS, STEPS } from "./cases.mjs";
 import { editWork, prepareWork, resetWork } from "./films.mjs";
 import { accountRun, benchEnv, measure } from "./measure.mjs";
 import { appendRow } from "./plan.mjs";
@@ -124,19 +125,20 @@ const argvOf = (step, film) => [process.execPath, ...step.argv(film)];
 
 const cold = (dir) => !existsSync(dir) || !readdirSync(dir).length;
 
-const work = (ctx, side, film) =>
+const work = (ctx, side, film, as = film) =>
   prepareWork({
     home: ctx.home,
     checkout: ctx.sides[side].checkout,
     side,
     name: film,
+    as,
     manifest: ctx.manifests[film],
   });
 
-const run = async (ctx, { side, film, id, dir, label, lockPath, startAt }) => {
+const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, spec = ctx.films[film] }) => {
   const step = STEPS[id];
   return measure({
-    argv: argvOf(step, ctx.films[film]),
+    argv: argvOf(step, spec),
     cwd: dir,
     env: envFor(ctx, side, film, lockPath),
     lockPath,
@@ -148,63 +150,78 @@ const run = async (ctx, { side, film, id, dir, label, lockPath, startAt }) => {
   });
 };
 
-const prime = async (ctx, unit, id, dir) => {
-  if (!cold(sideDirs(ctx, unit.side, unit.film).cache)) return;
-  ctx.say(`  priming the shader cache of ${unit.film} (${unit.side}), not measured`);
-  const label = join(ctx.runDir, "prime");
-  await run(ctx, { side: unit.side, film: unit.film, id, dir, label, lockPath: ctx.lockPath });
-  resetWork({ home: ctx.home, name: unit.film, work: dir });
+const madeFile = (dir) => join(dir, "renders", "bench-made.json");
+const codeOf = (dir) => createHash("sha1").update(readFileSync(join(dir, "src/scene.ts"))).digest("hex");
+const markMade = (dir, id) => {
+  mkdirSync(join(dir, "renders"), { recursive: true });
+  writeFileSync(madeFile(dir), JSON.stringify({ like: STEPS[id].needs ?? id, code: codeOf(dir) }));
+};
+const holds = (dir, id) => {
+  if (!existsSync(madeFile(dir))) return false;
+  const made = JSON.parse(readFileSync(madeFile(dir), "utf8"));
+  return made.like === id && made.code === codeOf(dir);
 };
 
-const arrange = async (ctx, unit, id, dir) => {
-  const { before } = STEPS[id];
+const prime = async (ctx, unit, id, dir, what) => {
+  ctx.say(`  priming ${what} of ${unit.film} (${unit.side}), not measured`);
+  const label = join(ctx.runDir, "prime");
+  const result = await run(ctx, { side: unit.side, film: unit.film, id, dir, label, lockPath: ctx.lockPath });
+  const ok = result.exit === 0 && !result.timedOut;
+  if (ok) markMade(dir, id);
+  return ok;
+};
+
+const arrange = async (ctx, unit, dir) => {
+  const { before, needs } = STEPS[unit.step];
+  if (needs && !holds(dir, needs) && !(await prime(ctx, unit, needs, dir, "the earlier render"))) return false;
   if (before === "editCode") editWork({ work: dir });
-  if (before !== "wipeAll" && before !== "wipeOutputs") return;
+  if (before !== "wipeAll" && before !== "wipeOutputs") return true;
   resetWork({ home: ctx.home, name: unit.film, work: dir });
+  const dirs = sideDirs(ctx, unit.side, unit.film);
   if (before === "wipeAll")
-    for (const folder of Object.values(sideDirs(ctx, unit.side, unit.film)))
-      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  else if (!ctx.quick) await prime(ctx, unit, id, dir);
+    for (const folder of Object.values(dirs)) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  else if (!ctx.quick && STEPS[unit.step].output && cold(dirs.cache)) {
+    if (!(await prime(ctx, unit, unit.step, dir, "the shader cache"))) return false;
+    resetWork({ home: ctx.home, name: unit.film, work: dir });
+  }
+  return true;
 };
 
 export const runUnit = async (ctx, unit) => {
   const dir = work(ctx, unit.side, unit.film);
-  for (const id of SEQUENCES[unit.sequence]) {
-    await arrange(ctx, unit, id, dir);
-    const base = join(ctx.runDir, "out", unit.film, id);
-    const into = join(base, `${unit.side}-${unit.rep}`);
-    mkdirSync(base, { recursive: true });
-    const result = await run(ctx, {
-      side: unit.side,
-      film: unit.film,
-      id,
-      dir,
-      label: into,
-      lockPath: ctx.lockPath,
-    });
-    if (result.timedOut && ctx.until && Date.now() > ctx.until) return false;
-    const row = rowOf({ ctx, unit, id, result, work: dir, into });
-    appendRow(ctx.rowsFile, row);
-    ctx.say(
-      `  ${unit.film}/${id} ${unit.side}#${unit.rep}: ${row.ok ? "" : "FAILED "}${(row.ownMs / 1000).toFixed(1)} s` +
-        `${row.waitMs > 500 ? `, ${(row.waitMs / 1000).toFixed(0)} s more in the GPU queue` : ""}` +
-        `${row.leftovers ? `, ${row.leftovers} processes left behind (killed)` : ""}`,
-    );
-    if (!row.ok) return false;
+  const id = unit.step;
+  const pastStop = () => ctx.until && Date.now() > ctx.until;
+  if (!(await arrange(ctx, unit, dir))) {
+    if (!pastStop()) appendRow(ctx.rowsFile, { ...unit, ok: false, tail: "the priming render failed: see prime.log" });
+    return false;
   }
-  return true;
+  const base = join(ctx.runDir, "out", unit.film, id);
+  const into = join(base, `${unit.side}-${unit.rep}`);
+  mkdirSync(base, { recursive: true });
+  const result = await run(ctx, { side: unit.side, film: unit.film, id, dir, label: into, lockPath: ctx.lockPath });
+  if (result.timedOut && pastStop()) return false;
+  const row = rowOf({ ctx, unit, id, result, work: dir, into });
+  appendRow(ctx.rowsFile, row);
+  if (row.ok) markMade(dir, id);
+  ctx.say(
+    `  ${unit.film}/${id} ${unit.side}#${unit.rep}: ${row.ok ? "" : "FAILED "}${(row.ownMs / 1000).toFixed(1)} s` +
+      `${row.waitMs > 500 ? `, ${(row.waitMs / 1000).toFixed(0)} s more in the GPU queue` : ""}` +
+      `${row.leftovers ? `, ${row.leftovers} processes left behind (killed)` : ""}`,
+  );
+  return row.ok;
 };
 
 const PRIVATE_LOCK_STARTS_IN_S = 10;
 
 export const runBlocking = async (ctx, unit) => {
-  const sessions = [];
-  for (const film of Object.keys(ctx.films)) {
-    const dir = work(ctx, unit.side, film);
-    resetWork({ home: ctx.home, name: film, work: dir });
-    await prime(ctx, { ...unit, film }, "still-first", dir);
-    sessions.push({ film, dir });
-  }
+  const step = STEPS[BLOCKING.step];
+  const spec = QUICK_FILMS[BLOCKING.film];
+  const sessions = Array.from({ length: BLOCKING.sessions }, (_, i) => {
+    const film = `${BLOCKING.film}-${i + 1}`;
+    const dir = work(ctx, unit.side, BLOCKING.film, film);
+    resetWork({ home: ctx.home, name: BLOCKING.film, work: dir });
+    return { film, dir };
+  });
   const askedAt = Date.now();
   const gate = await acquireGpuRenderLock({
     film: "render-bench",
@@ -220,7 +237,7 @@ export const runBlocking = async (ctx, unit) => {
   try {
     results = await Promise.all(
       sessions.map(({ film, dir }) =>
-        run(ctx, { side: unit.side, film, id: "still-first", dir, label: join(base, `${unit.side}-${unit.rep}-${film}`), lockPath, startAt }),
+        run(ctx, { side: unit.side, film, spec, id: BLOCKING.step, dir, label: join(base, `${unit.side}-${unit.rep}-${film}`), lockPath, startAt }),
       ),
     );
   } finally {
@@ -230,7 +247,6 @@ export const runBlocking = async (ctx, unit) => {
     const { film, dir } = sessions[i];
     const into = join(base, film, `${unit.side}-${unit.rep}`);
     const log = readFileSync(join(base, `${unit.side}-${unit.rep}-${film}.log`), "utf8");
-    const step = STEPS["still-first"];
     const { files, fileMs } = keepOutputs({ step, result, log, work: dir, checkout: ctx.sides[unit.side].checkout, into });
     const times = accountRun({ ...result, fileMs });
     return {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { defaultGpuLockPath } from "../src/gpu-lock.mjs";
-import { FILMS, QUICK_FILMS, QUICK_SEQUENCES, SEQUENCES } from "./render-bench/cases.mjs";
+import { BLOCKING, FILMS, GROUPS, QUICK_FILMS, QUICK_GROUPS } from "./render-bench/cases.mjs";
 import { assertCleanCheckout, freezeFilm, removeWork, WORK_PREFIX } from "./render-bench/films.mjs";
 import { pendingUnits, planUnits, readRows } from "./render-bench/plan.mjs";
 import { report, reportText, scoreRow } from "./render-bench/report.mjs";
@@ -27,7 +27,8 @@ A checkout is a worktree at one commit with bun install done and no films of its
 films/_rb-* into it. Never the main checkout.
   --n 5              pairs of each case; under 5 nothing can be called faster or slower
   --films a,b        ${Object.keys(FILMS).join(", ")} (default all)
-  --cases a,b        ${Object.keys(SEQUENCES).join(", ")}, blocking (default all)
+  --cases a,b        ${Object.keys(GROUPS).join(", ")}, blocking (default all). blocking = four tiny
+                     test-page films asked for a still at the same moment, on the GPU
   --until 18:30      start no unit after this local time (--hours 3 likewise); the same command later goes on
   --run <name>       the folder of the saved runs (default <sha a>-<sha b>); runs are appended one by one
   --home <dir>       frozen films, caches, runs (default RENDER_BENCH_HOME, else <repo>/.render-bench).
@@ -37,8 +38,8 @@ films/_rb-* into it. Never the main checkout.
   --quick            a tiny test page on SwiftShader, one Chrome at a time, a few minutes, no GPU lock.
                      Shows changes in build, launch, upload of nothing and CPU overhead. Cannot show GPU draw
                      time, shader link, real assets, memory or the queue.
-Real films render through the shared GPU lock one run at a time; a wait in its queue is taken out of the time
-and printed apart. Exit 1 when a picture changed or a case got slower.`;
+Real films render through the shared GPU lock: one command, one place in its queue, given back after each, so
+other renders go in between. A wait there is taken out of the time and printed apart. Exit 1 when a picture changed or a case got slower.`;
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -159,11 +160,11 @@ const quick = Boolean(opt.quick);
 const catalog = quick ? QUICK_FILMS : FILMS;
 const films = opt.films?.split(",") ?? Object.keys(catalog);
 for (const film of films) if (!catalog[film]) fail(`no film ${film}: ${Object.keys(catalog).join(", ")}`);
-const asked = opt.cases?.split(",") ?? [...(quick ? QUICK_SEQUENCES : [...Object.keys(SEQUENCES), "blocking"])];
-for (const c of asked) if (!SEQUENCES[c] && c !== "blocking") fail(`no case ${c}: ${Object.keys(SEQUENCES).join(", ")}, blocking`);
+const asked = opt.cases?.split(",") ?? (quick ? QUICK_GROUPS : [...Object.keys(GROUPS), "blocking"]);
+for (const c of asked) if (!GROUPS[c] && c !== "blocking") fail(`no case ${c}: ${Object.keys(GROUPS).join(", ")}, blocking`);
 if (quick && asked.includes("blocking")) fail("--quick runs one software Chrome at a time: no blocking case");
-const sequences = asked.filter((c) => SEQUENCES[c]);
-const blocking = asked.includes("blocking") && films.length > 1;
+const cases = asked.flatMap((c) => GROUPS[c] ?? []);
+const blocking = asked.includes("blocking");
 const n = Number(opt.n ?? 5);
 if (!Number.isInteger(n) || n < 1) fail(`--n takes a whole number, got ${opt.n}`);
 
@@ -183,14 +184,14 @@ const name = opt.run ?? `${quick ? "quick-" : ""}${short(sides.a)}-${short(sides
 const runDir = join(runsDir, name);
 mkdirSync(runDir, { recursive: true });
 const configFile = join(runDir, "bench.json");
-const config = { sides, films, sequences, blocking, n, quick };
+const config = { sides, films, cases, blocking, n, quick };
 if (existsSync(configFile)) {
   const before = JSON.parse(readFileSync(configFile, "utf8"));
   for (const side of ["a", "b"])
     if (before.sides[side].sha !== sides[side].sha)
       fail(`run ${name} measured ${side} at ${before.sides[side].sha}, now ${sides[side].sha}: pass another --run`);
   config.films = [...new Set([...before.films, ...films])];
-  config.sequences = [...new Set([...before.sequences, ...sequences])];
+  config.cases = [...new Set([...before.cases, ...cases])];
   config.blocking ||= before.blocking;
   config.n = Math.max(before.n, n);
 }
@@ -202,6 +203,8 @@ for (const film of films) {
   const spec = catalog[film];
   manifests[film] = freezeFilm({ home, name: film, spec, from: quick ? ROOT : from });
 }
+if (blocking)
+  manifests[BLOCKING.film] = freezeFilm({ home, name: BLOCKING.film, spec: QUICK_FILMS[BLOCKING.film], from: ROOT });
 const bytes = Object.values(manifests).reduce((sum, m) => sum + m.bytes, 0);
 console.log(
   `frozen films in ${join(home, "films")}: ${gb(bytes)}, copied once more into each checkout (${gb(bytes * 2)}); remove with: bun packages/live-studio/perf/render-bench.mjs clean --all --home ${home}`,
@@ -225,9 +228,8 @@ const ctx = {
   say: (line) => console.log(`${new Date().toTimeString().slice(0, 8)} ${line}`),
 };
 
-const units = planUnits({ films, sequences, n, blocking });
-const stepsOf = { ...SEQUENCES, blocking: ["blocking"] };
-const left = pendingUnits(units, readRows(ctx.rowsFile), stepsOf);
+const units = planUnits({ films, cases, n, blocking });
+const left = pendingUnits(units, readRows(ctx.rowsFile));
 ctx.say(`run ${name}: ${left.length} of ${units.length} units to do${until ? `, none starts after ${new Date(until).toTimeString().slice(0, 5)}` : ""}`);
 let done = 0;
 for (const unit of left) {
@@ -235,8 +237,8 @@ for (const unit of left) {
     ctx.say("stop time reached: the same command goes on from here");
     break;
   }
-  ctx.say(`unit ${++done}/${left.length}: ${unit.film} ${unit.sequence} ${unit.side}#${unit.rep}`);
-  if (unit.sequence === "blocking") await runBlocking(ctx, unit);
+  ctx.say(`unit ${++done}/${left.length}: ${unit.film} ${unit.step} ${unit.side}#${unit.rep}`);
+  if (unit.step === "blocking") await runBlocking(ctx, unit);
   else await runUnit(ctx, unit);
 }
 const found = await print(name);

@@ -2,9 +2,9 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 export const MAX_ATTEMPTS = 2;
 
-export const planUnits = ({ films, sequences, n, blocking = false }) => {
-  const jobs = films.flatMap((film) => sequences.map((sequence) => ({ film, sequence })));
-  if (blocking) jobs.push({ film: "blocking", sequence: "blocking" });
+export const planUnits = ({ films, cases, n, blocking = false }) => {
+  const jobs = films.flatMap((film) => cases.map((step) => ({ film, step })));
+  if (blocking) jobs.push({ film: "blocking", step: "blocking" });
   const units = [];
   for (let rep = 0; rep < n; rep++)
     for (const job of jobs) for (const side of rep % 2 ? ["b", "a"] : ["a", "b"]) units.push({ ...job, side, rep });
@@ -30,13 +30,12 @@ export const readRows = (file) => {
 };
 
 const inUnit = (row, unit) =>
-  row.film === unit.film && row.sequence === unit.sequence && row.side === unit.side && row.rep === unit.rep;
+  row.film === unit.film && row.step === unit.step && row.side === unit.side && row.rep === unit.rep;
 
-export const pendingUnits = (units, rows, stepsOf) =>
+export const pendingUnits = (units, rows) =>
   units.filter((unit) => {
     const mine = rows.filter((row) => inUnit(row, unit));
-    if (mine.filter((row) => !row.ok).length >= MAX_ATTEMPTS) return false;
-    return !stepsOf[unit.sequence].every((step) => mine.some((row) => row.ok && row.step === step));
+    return !mine.some((row) => row.ok) && mine.length < MAX_ATTEMPTS;
   });
 
 export const samplesOf = (rows, { film, step, side }) => {
