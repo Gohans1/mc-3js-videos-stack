@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -88,6 +88,7 @@ test("done refuses to take a picture that may not show the fix, and names the re
     { id: "a", t: 1.5 },
     { id: "late", t: 9 },
     { id: "cam", t: 1, freeCam: true },
+    { id: "open", t: 1, state: "open", claimedAt: undefined },
   ]);
   const refused = (args, why) => {
     const run = done(dir, ...args);
@@ -95,6 +96,7 @@ test("done refuses to take a picture that may not show the fix, and names the re
     assert.match(run.stderr, why);
   };
 
+  refused(["open"], /^claim this note first/);
   refused(["a"], /no renders\/draft_video\.mp4.*bun run render clip --span 0,4,/);
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 10 }));
   drawDraft(dir);
@@ -127,4 +129,22 @@ test("done takes the frame from the newest current span when the draft is out of
   assert.match(run.stdout, /from renders\/span_1-2\.5\.mp4/);
   const [red, green, blue] = colourOf(join(dir, saved(dir)[0].fixes[0].after));
   assert.ok(blue > 200 && red < 60 && green < 60, `${[red, green, blue]}`);
+});
+
+test("done asks for --no-after when only sound changed since the claim", (t) => {
+  const claimedAt = Date.now() + 5000;
+  const dir = film(t, [{ id: "a", t: 1.5, claimedAt: new Date(claimedAt).toISOString() }]);
+  const after = new Date(claimedAt + 5000);
+  const touch = (rel, body) => {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), body);
+    utimesSync(join(dir, rel), after, after);
+  };
+  touch("assets/public/sfx/door.wav", "");
+  touch("src/timeline/audio.json", JSON.stringify({ sfx: [] }));
+  const refused = done(dir, "a");
+  assert.equal(refused.status, 2, refused.stdout);
+  assert.match(refused.stderr, /door\.wav.*--no-after/);
+  touch("src/scene.ts", "");
+  assert.doesNotMatch(done(dir, "a").stderr, /door\.wav/);
 });

@@ -5,11 +5,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
-import { draftFrame } from "./src/draft-after.mjs";
+import { draftFrame, soundOnlyChange } from "./src/draft-after.mjs";
 import { markDone, resolveNote, sendChange } from "./src/note-cli.mjs";
 import { formattedNoteWork, noteFeedbackTags } from "./src/note-feedback-format.mjs";
 import { REVIEW_PASS_SCORE } from "./src/note-review.ts";
-import { noteState } from "./src/note-state.mjs";
+import { fixIssue, noteState } from "./src/note-state.mjs";
 import { createNotes, noteNumbers, readDeletedNotes, readNoteRows } from "./src/notes.mjs";
 import { tell } from "./src/tell.mjs";
 
@@ -24,7 +24,8 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
                                             or of the newest current renders/span_*.mp4 when the draft cannot give it,
                                             at the note's heard second (bun run at '#N'): open the printed file to check
                                             the fix. Refused, with the span to render, when neither shows your latest
-                                            edits. Supports multiple IDs (space- or comma-separated).
+                                            edits, and when only sound changed since the claim (pass --no-after).
+                                            Supports multiple IDs (space- or comma-separated).
   bun run note done ID [ID ...] --rating <0–10> --after <image>
                                             your own After picture (.png, .jpg, .webp): for a free-camera note or when
                                             the target moved. If the note's original angle no longer shows it,
@@ -213,6 +214,12 @@ async function takeAfter(id, out) {
     throw new Error(
       `written through the free camera, which the draft does not show: take that view (bun run notes ${id}, bun run render stills --inspect ...) and pass --after <image> --cam ... --t ...`,
     );
+  const claimed = note?.claimedAt ?? note?.fixes?.findLast((fix) => fix.work)?.work.startedAt;
+  const sounds = claimed && soundOnlyChange(project, claimed);
+  if (sounds)
+    throw new Error(
+      `only sound changed since the claim (${sounds}), which a picture cannot show: pass --no-after "<reason>", or --after <image>`,
+    );
   const { noteMoment } = await import("../../scripts/at.ts");
   const second = noteMoment(project, id)?.heard;
   if (!Number.isFinite(second) || second < 0)
@@ -228,13 +235,13 @@ if (cmd === "done" || cmd === "edit") {
   const { keys, text } = parseDoneTargets();
   if (!keys.length) {
     console.error(
-      `which note? its id or number: bun run note ${cmd} ID ${isAmend ? "[--rating <0–10>]" : '--rating <0–10> (--after <image> | --no-after "<reason>")'} (--help for all)`,
+      `which note? its id or number: bun run note ${cmd} ID ${isAmend ? "[--rating <0–10>]" : '--rating <0–10> [--after <image> | --no-after "<reason>"]'} (--help for all)`,
     );
     process.exit(2);
   }
   if (!isAmend && rating === undefined) {
     console.error(
-      'enter an AI self-score from 0 to 10 with --rating: bun run note done ID --rating <0–10> (--after <image> | --no-after "<reason>") (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)',
+      'enter an AI self-score from 0 to 10 with --rating: bun run note done ID --rating <0–10> [--after <image> | --no-after "<reason>"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)',
     );
     process.exit(2);
   }
@@ -257,9 +264,11 @@ if (cmd === "done" || cmd === "edit") {
       continue;
     }
     const { num, label } = formatLabel(id);
-    const replaces =
-      !isAmend && noteState(readNoteRows(project).find((note) => note?.id === id)) === "check";
+    const row = readNoteRows(project).find((note) => note?.id === id);
+    const replaces = !isAmend && noteState(row) === "check";
     try {
+      const refusal = !isAmend && fixIssue(row, { rating });
+      if (refusal) throw new Error(refusal);
       const taken = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : null;
       const after = taken ? taken.out : opts["--after"];
       const via = await markDone(project, id, text, {
@@ -355,7 +364,7 @@ if (DO[cmd] && key && what) {
     : !key
       ? "which note? its id or number"
       : `${ARG[cmd]}? a few words after the id, not empty`;
-  const answer = !DO[cmd] ? '--rating <0–10> (--after <image> | --no-after "<reason>")' : `"${ARG[cmd]}"`;
+  const answer = !DO[cmd] ? '--rating <0–10> [--after <image> | --no-after "<reason>"]' : `"${ARG[cmd]}"`;
   console.error(
     `${why}: bun run note ${DO[cmd] ? cmd : "done"} ID ${answer} (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)`,
   );

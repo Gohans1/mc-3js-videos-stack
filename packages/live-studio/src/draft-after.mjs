@@ -1,16 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseFileJson } from "./file-json.ts";
 import { heardLength } from "./film.mjs";
+import { seenSound } from "./narration.ts";
 import { computeRenderBuildInputs } from "./render-cache.mjs";
 import { staleVideo } from "./stale.mjs";
 import { filmPicture, filmVideo, probeVideo, readRenderEvidence } from "./video.mjs";
 import { workspacePackageSources } from "./workspace.mjs";
 
 const DRAFT = "renders/draft_video.mp4";
+const SOUND_FILE = /\.(?:wav|mp3|ogg|m4a|aac|flac|opus)$/i;
+const NOT_INPUTS = new Set(["node_modules", "renders", "notes", "references"]);
 const SPAN = /^span_\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:_\d+)?\.mp4$/;
 const STUDIO = fileURLToPath(new URL("..", import.meta.url));
 const PATCHES = resolve(STUDIO, "../../patches");
@@ -65,13 +68,39 @@ const spansNewestFirst = (project) => {
     .map(({ rel }) => rel);
 };
 
-const spanAround = (project, second) => {
-  let conf = {};
+const readJson = (file) => {
   try {
-    const pkg = parseFileJson(readFileSync(resolve(project, "package.json"), "utf8"));
-    conf = pkg["live-studio"] ?? {};
-  } catch {}
-  const length = heardLength(project, conf)?.layers ?? Infinity;
+    return parseFileJson(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+};
+
+const filmConfig = (project) => readJson(resolve(project, "package.json"))?.["live-studio"] ?? {};
+
+const inputsOf = (dir, skip) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith(".") || skip?.has(entry.name)) return [];
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? inputsOf(path) : [path];
+  });
+
+export const soundOnlyChange = (project, since) => {
+  const from = Date.parse(since);
+  if (!from) return null;
+  const changed = [...inputsOf(project, NOT_INPUTS), ...sharedCode()].filter(
+    (file) => statSync(file).mtimeMs > from,
+  );
+  const timeline = resolve(project, filmConfig(project).soundTimeline ?? "src/timeline/audio.json");
+  const mouthsFollowIt = Boolean(seenSound(readJson(timeline)).narration);
+  const isSound = (file) =>
+    SOUND_FILE.test(file) || (!mouthsFollowIt && resolve(file) === timeline);
+  if (!changed.length || !changed.every(isSound)) return null;
+  return changed.map((file) => relative(project, file).replaceAll("\\", "/")).join(", ");
+};
+
+const spanAround = (project, second) => {
+  const length = heardLength(project, filmConfig(project))?.layers ?? Infinity;
   const to = Math.min(Math.ceil(second + 2), Math.floor(length * 100) / 100);
   if (second >= to) return null;
   return `${Math.max(0, Math.floor(second - 2))},${to}`;
