@@ -1,6 +1,6 @@
 """Ears for an AI that cannot hear: the film's mix measured (EBU R128 / ITU-R BS.1770 through ffmpeg's ebur128), from two
 stems the film's own mix graph renders (scripts/sound/mix.py, before the master limiter): the narration alone, and every
-bed and sound effect without it. Run inside the film.
+bed and sound effect without it. Run inside the film. Spatial cues that follow the scene render the stems every run.
   bun run listen               where the voice is buried, sounds louder than the narration, a sound effect lands far
                                under the narration, level jumps at cuts, dead
                                air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
@@ -39,6 +39,9 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mix_cache  # noqa: E402
+import spawn  # noqa: E402
+from process import made_with  # noqa: E402
 from seconds import heard_second, meant  # noqa: E402
 from studio_tell import job  # noqa: E402
 from review.stale import render_context  # noqa: E402
@@ -83,9 +86,9 @@ def _write_atomic_bytes(dest: Path, data: bytes):
 def momentary(wav, duration=None):
     """400 ms momentary LUFS, timed at the end of each 100 ms reporting block."""
     window = f"atrim=duration={duration:.9f},apad=whole_dur={math.ceil(duration * 10 - 1e-9) / 10:g}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
-                        window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
+                   window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
+                  stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg ebur128 failed on {wav}: {r.stderr.strip()[-300:] or f'exit {r.returncode}'}")
     pairs = re.findall(r"pts_time:(\S+)\s+lavfi\.r128\.M=(\S+)", r.stdout)
@@ -112,8 +115,8 @@ YOUTUBE = -14.0
 def loudness(media, audio="0:a:0", *, duration=None):
     """Integrated loudness (LUFS), loudness range (LU) and true peak (dBTP, 4x oversampled) of a file's sound: ffmpeg ebur128"""
     window = f"atrim=duration={duration:.9f}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
+                  stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         details = r.stderr.rsplit("Summary:", 1)[0].strip()[-500:]
         raise RuntimeError(f"ffmpeg ebur128 failed on {media}: {details or f'exit {r.returncode}'}")
@@ -150,8 +153,8 @@ def level(raw, out, target, ceiling=CEILING):
     i, _, tp = loudness(raw)
     want = target - i if i is not None else 0.0
     gain = min(want, ceiling - tp) if math.isfinite(tp) else want
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
-                    "-c:a", "pcm_s16le", str(out)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+    spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
+               "-c:a", "pcm_s16le", str(out)], stdin=subprocess.DEVNULL, check=True, timeout=300)
     return round(max(0.0, want - gain), 1)
 
 
@@ -365,8 +368,8 @@ def mono(voice_wav, rest_wav, duration=None):
     with tempfile.TemporaryDirectory(prefix="mono-") as tmp:
         for stem, wav in (("voice", voice_wav), ("rest", rest_wav)):
             folded = Path(tmp) / f"{stem}.wav"
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
-                            str(folded)], stdin=subprocess.DEVNULL, check=True, timeout=600)
+            spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
+                       str(folded)], stdin=subprocess.DEVNULL, check=True, timeout=600)
             wide, one = momentary(wav, duration), dict(momentary(folded, duration))
             heard = [(t, m, one.get(t, FLOOR)) for t, m in wide if m > -50]
             out[stem] = round(power_mean([m for _, m, _ in heard]) - power_mean([f for _, _, f in heard]), 1) if heard else 0.0
@@ -386,7 +389,7 @@ PHONE_SUBBASS_MAX_DB = 6.0
 
 def _band_rms_db(wav, filter_chain, duration=None):
     window = f"atrim=duration={duration:.9f}," if duration is not None else ""
-    r = subprocess.run(
+    r = spawn.run(
         ["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-v", "info", "-i", str(wav),
          "-af", window + filter_chain + ",astats=measure_perchannel=0:measure_overall=RMS_level", "-f", "null", "-"],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
@@ -490,8 +493,8 @@ def landing(mix, cue, decoded):
 
     path = str(mix.present(cue["name"]))
     if path not in decoded:
-        pcm = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
-                             stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=120).stdout
+        pcm = spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+                       stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=120).stdout
         decoded[path] = np.frombuffer(pcm, np.float32)
     rate, start, timing = float(cue.get("rate") or 1), float(cue.get("start") or 0), cue.get("__timing")
     length = timing["duration"] if timing else cue.get("length")
@@ -582,8 +585,7 @@ def _hash_asset_tree(h, root, base, skip_rel=()):
         rel = p.relative_to(root).as_posix() if p.is_relative_to(root) else p.as_posix()
         if any(rel == s or rel.startswith(s + "/") for s in skip_set):
             continue
-        st = p.stat()
-        h.update(f"{rel} {st.st_size} {st.st_mtime_ns}\0".encode())
+        h.update(f"{rel} {mix_cache.content(p)}\0".encode())
 
 
 def kept_stems(root, *, fresh=False):
@@ -596,11 +598,14 @@ def kept_stems(root, *, fresh=False):
     except ValueError:
         cfg, sound_path, timing_path = {}, None, None
     h.update(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode() + b"\0")
+    every_tool = made_with({"rate": 2, "loop": True})
+    h.update(json.dumps([mix_cache.ffmpeg_version(), every_tool]).encode() + b"\0")
     studio_src = here.parents[1] / "packages/live-studio/src"
-    code_files = [here / "mix.py", here / "process.py", Path(__file__).resolve()]
+    code_files = [*(here / name for name in ("mix.py", "process.py", "ir.py", "spatial.py")), Path(__file__).resolve()]
     if studio_src.is_dir():
         for name in ("timing-audio-cli.mjs", "timing-data.mjs", "timing-state.mjs", "timing.mjs", "timing-effects.mjs",
-                     "layer-timing.mjs", "main-track.mjs", "speed-curve.mjs", "linkage.mjs", "velocity.mjs", "bisect.mjs"):
+                     "layer-timing.mjs", "main-track.mjs", "speed-curve.mjs", "linkage.mjs", "velocity.mjs", "bisect.mjs",
+                     "camera-clock.mjs", "merge-edits.mjs"):
             code_files.append(studio_src / name)
     json_cands = [
         *root.glob("src/**/*.json"),
@@ -629,20 +634,21 @@ def kept_stems(root, *, fresh=False):
                 try:
                     sp = _inside_root(root, raw, "soundSource")
                     if sp.is_file() and not _is_reparse(sp):
-                        st = sp.stat()
-                        h.update(f"{sp.relative_to(root.resolve()).as_posix()} {st.st_size} {st.st_mtime_ns}\0".encode())
+                        h.update(f"{sp.relative_to(root.resolve()).as_posix()} {mix_cache.content(sp)}\0".encode())
                 except ValueError:
                     pass
     keep, stamp = root / "renders/listen_stems", h.hexdigest()
     voice, rest, meta = keep / "voice.wav", keep / "rest.wav", keep / "stamp.json"
     import mix
+    mix.CACHE.fresh = fresh
     if not fresh and meta.exists() and voice.exists() and rest.exists():
         try:
             was = json.loads(meta.read_text(encoding="utf8"))
             if (isinstance(was, dict) and was.get("stamp") == stamp and isinstance(was.get("hits"), list)
                     and all(isinstance(x, list) and len(x) == 4 for x in was["hits"])):
                 bindings = was["bindings"]
-                if (all(mix.media_identity(root / p) == identity for p, identity in bindings["files"].items())
+                if (not bindings.get("sampled_scene")
+                        and all(mix_cache.content(root / p) == digest for p, digest in bindings["sha256"].items())
                         and mix.resolve_audio_sources(bindings["names"]) == bindings["names"]):
                     return voice, rest, [tuple(x) for x in was["hits"]], True
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -718,9 +724,9 @@ def encoded_audio_duration(video, context=None):
     context = render_context(video) if context is None else context
     if context.get("error") or not context["render"] or context["stale"]:
         return None, context.get("error") or (context["stale"] or {}).get("message") or f"{video.as_posix()} is outside the film render paths"
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
-                        "-show_entries", "stream=duration", "-of", "json", str(video)],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    r = spawn.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                   "-show_entries", "stream=duration", "-of", "json", str(video)],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     try:
         duration = float(json.loads(r.stdout)["streams"][0]["duration"])
         if r.returncode or not math.isfinite(duration) or duration <= 0:
@@ -928,8 +934,8 @@ def main(args):
                 else:
                     full = Path(tmp) / "full.wav"
                     limit = ["-t", f"{encoded_duration:.9f}"] if final else []
-                    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
-                                    "amix=inputs=2:normalize=0", *limit, str(full)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+                    spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
+                               "amix=inputs=2:normalize=0", *limit, str(full)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     sheet_video = root / picture if cut_basis else None
                     sheet = Path(tmp) / "listen_sheet.png"
                     window = ["--from", f"{max(0, at - 2):g}", "--to", f"{min(got['length'], at + 2):g}"] if at is not None else []

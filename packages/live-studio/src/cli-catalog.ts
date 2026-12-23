@@ -3313,6 +3313,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         tier: "advanced",
         placeholder: "40",
       },
+      {
+        key: "--fresh",
+        flag: "--fresh",
+        label: "Build All Sound Again",
+        type: "boolean",
+        tier: "advanced",
+        hint: "Without it, unchanged sound, unchanged processed clips and an unchanged picture's decode check are reused",
+      },
     ],
     meta: {
       effect: "write",
@@ -6058,6 +6066,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--all",
         label: "Clean All Render Artifacts",
         type: "boolean",
+        hint: "Also drops renders/mix_cache, the processed clips and built sounds mix reuses; the next mix builds them again.",
         visibleWhen: { field: "target", in: ["clean"] },
         tier: "common",
       },
@@ -7530,6 +7539,23 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       speed: "long",
       cancellable: true,
       helpMode: "none",
+    },
+  },
+  {
+    id: "render:bench",
+    label: "render:bench",
+    category: "dev",
+    summary:
+      "Compare the render speed and pictures of two checkouts on real films, from command to finished file (packages/live-studio/perf/render-bench.mjs --help).",
+    runner: "bun-file",
+    target: "packages/live-studio/perf/render-bench.mjs",
+    cwdModes: ["root"],
+    meta: {
+      effect: "write",
+      cost: "free",
+      speed: "long",
+      cancellable: true,
+      helpMode: "flag",
     },
   },
   {

@@ -9,9 +9,13 @@ ffmpeg's ebur128 measures the result. -14 LUFS is what YouTube plays at.
   bun run mix renders/final_video.mp4  the same for bun run render final -> renders/final.mp4, the file to upload
   bun run mix renders/span_40-44.mp4 -> a separate MP4 under renders/mixed_*/, with sound from film second 40
   bun run mix other.mp4 --start 40  the same with an explicit film offset (default 0 for external files)
+While nothing the sound is made of has changed, the samples built last time are reused and only the level and the mux run again;
+processed clips are reused one by one, and a picture that decoded whole is not decoded again until its file changes
+(renders/mix_cache/, bounded). --fresh, with any of the above, does all of it again.
   bun run mix match-ref plan.json  rank local SFX for confirmed reference cues and suggest placement and gain (--help)
 Mux outputs carry the video tracks and new AAC. Other tracks remain in the source file.
 Use bun run listen for pre-master measurements, then inspect the encoded audio with earshot."""
+import hashlib
 import json
 import math
 import os
@@ -21,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 if hasattr(sys.stdout, "reconfigure"):
@@ -29,9 +34,11 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from process import render as process_audio  # noqa: E402
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mix_cache  # noqa: E402
+import spawn  # noqa: E402
+from process import made_with, render as process_audio, shaping  # noqa: E402
 from studio_tell import job  # noqa: E402
 from review.stale import render_context  # noqa: E402
 from seconds import heard_second  # noqa: E402
@@ -98,6 +105,18 @@ def _assert_in_root(target: Path, label: str = "Path") -> Path:
     return norm_target
 
 
+def _cache_folder():
+    try:
+        return _assert_in_root(ROOT / "renders/mix_cache", "Mix cache")
+    except ValueError:
+        return None
+
+
+CACHE = mix_cache.MixCache(_cache_folder())
+PROCESS_CODE = Path(__file__).resolve().with_name("process.py")
+CLIPS_AT_ONCE = 2
+
+
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -154,6 +173,8 @@ if _IS_MAIN:
     if _argv[:1] == ["help"] or "-h" in _argv or "--help" in _argv:
         print(__doc__.strip())
         raise SystemExit(0)
+    CACHE.fresh = "--fresh" in _argv
+    _argv = [a for a in _argv if a != "--fresh"]
     if _argv == ["--resolve-audio"]:
         _MODE = "resolve_audio"
     elif _argv[:1] == ["--raw"]:
@@ -190,8 +211,8 @@ if _IS_MAIN:
         if not _video_path.is_file():
             print(f"no {_VIDEO_ARG} (the pictures here: {', '.join(videos) or 'none yet'}); bun run render clip makes renders/draft_video.mp4", file=sys.stderr)
             raise SystemExit(2)
-        _probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(_video_path)],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        _probe = spawn.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(_video_path)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         try:
             _streams = {stream.get("codec_type") for stream in json.loads(_probe.stdout).get("streams", [])}
             _streams.discard(None)
@@ -461,7 +482,7 @@ def _decode_ir_stereo_f32(path: Path):
     import numpy as np
     from ir import normalize_stereo_ir
 
-    r = subprocess.run(
+    r = spawn.run(
         ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-i", str(path), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"],
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -598,6 +619,7 @@ VAULT = VAULTS[-1] if VAULTS else None
 
 @cache
 def _sound_index():
+    """Every stem's files, a later one winning. _indexed resolves one only when a film names it: the vault holds some 20,000."""
     out = {}
     for base in (*VAULTS, SFX):
         if base and base.exists():
@@ -607,13 +629,16 @@ def _sound_index():
                 continue
             for ext in ("*.ogg", "*.wav"):
                 for f in sorted(base.rglob(ext)):
-                    if f.name.startswith(".") or not SAFE_NAME.match(f.stem):
-                        continue
-                    if is_local and f.is_symlink():
-                        continue
-                    if _inside(real_base, f.resolve()):
-                        out[f.stem] = f
+                    if not f.name.startswith(".") and SAFE_NAME.match(f.stem):
+                        out.setdefault(f.stem, []).append((f, real_base, is_local))
     return out
+
+
+def _indexed(name):
+    for f, real_base, is_local in reversed(_sound_index().get(name, ())):
+        if not (is_local and f.is_symlink()) and _inside(real_base, f.resolve()):
+            return f
+    return None
 
 
 def audio_file(name):
@@ -632,7 +657,7 @@ def audio_file(name):
             direct = SFX / f"{name}{ext}"
             if direct.exists():
                 return _assert_in_root(direct, "Audio file")
-    hit = _sound_index().get(name)
+    hit = _indexed(name)
     if hit is not None:
         return hit
     if name == "narration":
@@ -668,7 +693,7 @@ def present(name):
 def loudness(name):
     """Mean level in dB, so an option comes in at the level of the sound it stands in for (the room hum is 28 dB up)."""
     src = present(name)
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffmpeg failed"
         raise SystemExit(f"{src}: could not read loudness ({err})")
@@ -679,7 +704,11 @@ def loudness(name):
 @cache
 def seconds(name):
     src = present(name)
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    return CACHE.length(src, lambda: _probed_seconds(src), mix_cache.code_stamp(__file__), mix_cache.ffmpeg_version())
+
+
+def _probed_seconds(src):
+    r = spawn.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffprobe failed"
         raise SystemExit(f"{src}: could not probe duration ({err})")
@@ -962,6 +991,7 @@ _edit_end = E.get("end") if isinstance(E, dict) else None
 SOURCE_END = END = warped(_edit_end) if isinstance(_edit_end, (int, float)) and not isinstance(_edit_end, bool) else 0.0
 
 
+@cache
 def _is_imported_voice_file(name):
     try:
         path = audio_file(name)
@@ -1174,10 +1204,10 @@ def gain_filter(keys, base):
 
 
 def picture_properties(path, *, decode=False):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
-                        *(["-count_frames"] if decode else []),
-                        "-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name",
-                        "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600 if decode else 120)
+    r = spawn.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
+                   *(["-count_frames"] if decode else []),
+                   "-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name",
+                   "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600 if decode else 120)
     if r.returncode or r.stderr.strip():
         raise ValueError(f"{path}: picture check failed; previous output kept. {r.stderr.strip()[-500:]}")
     data = json.loads(r.stdout)
@@ -1197,6 +1227,21 @@ def picture_properties(path, *, decode=False):
     if not picture_end:
         raise ValueError(f"{path}: no timed picture track; previous output kept")
     return streams, picture_end
+
+
+def checked_picture(path, replacing):
+    """picture_properties(path, decode=True), kept while the file and the code that judges it are the same."""
+    was = mix_cache.identity(path)
+    judged_by = [__file__, *(Path(__file__).resolve().parents[1] / name for name in ("review/sheet_view.py", "seconds.py"))]
+    entry = "picture-" + mix_cache.key(was, [mix_cache.code_stamp(code) for code in judged_by], mix_cache.ffmpeg_version())
+    kept = CACHE.get(entry)
+    if kept is not None:
+        return json.loads(kept)
+    print(f"Checking picture before replacing {replacing} (full decode; it may take several minutes) ...", file=sys.stderr)
+    found = picture_properties(path, decode=True)
+    if mix_cache.unchanged(path, was):
+        CACHE.put(entry, json.dumps(found).encode())
+    return found
 
 
 def _replace_with_retry(src, dst, attempts=25, delay=0.15):
@@ -1250,8 +1295,11 @@ def publish(outputs, scratch):
 
 
 def build(out, beds, sfx, voice=True, span=None, master=True, float_output=False, end=None, source_bindings=None, scene_samples=None):
+    """True when out is the kept samples of an earlier build from the same graph and inputs."""
     with tempfile.TemporaryDirectory(prefix="studio-mix-clips-") as folder:
-        _build(out, beds, sfx, voice, span, master, float_output, end, Path(folder), source_bindings, scene_samples)
+        reused = _build(out, beds, sfx, voice, span, master, float_output, end, Path(folder), source_bindings, scene_samples)
+    CACHE.prune()
+    return reused
 
 
 def _share_inputs(inputs, chains):
@@ -1283,8 +1331,29 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     from spatial import is_spatial_active
 
     inputs, chains = [], []
+    read_as, key_names, unmade, changed_while_read = {}, {}, {}, []
     end = END if end is None else end
     scene_positions, scene_cameras = scene_samples if scene_samples is not None else _runtime_spatial_samples(beds, sfx, end)
+    if source_bindings is not None and (scene_positions or scene_cameras):
+        source_bindings["sampled_scene"] = True
+
+    def ready(path):
+        """A processed clip is made only when something reads it: a reused mix reads none."""
+        if str(path) not in unmade:
+            return
+        entry, source, was, settings, label = unmade.pop(str(path))
+        if CACHE.take(entry, path):
+            return
+        intact = mix_cache.sound_unchanged(source, was)
+        try:
+            process_audio(source, path, settings)
+        except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
+            raise SystemExit(f"audio processing failed for {label}: {msg}")
+        if intact and mix_cache.sound_unchanged(source, was):
+            CACHE.keep(entry, path)
+        else:
+            changed_while_read.append(source)
 
     def add(path, at, gain, start=0.0, length=None, fade_in=0.0, fade_out=0.0, loop=False, extra=(), gain_keys=None, processing=None, reverb_spec=None, spatial_spec=None):
         if length is not None and length <= 0:
@@ -1295,6 +1364,11 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             if processing and processing.get("name"):
                 source_bindings["names"][processing["name"]] = stored
         i = len(chains)
+        was = key_names[str(path)] = mix_cache.sound_identity(path)
+        if read_as.setdefault(str(path), was) != was:
+            changed_while_read.append(path)
+        if source_bindings is not None:
+            source_bindings.setdefault("sha256", {}).setdefault(stored, was[1])
         timing = (processing or {}).get("__timing")
         rate = float((processing or {}).get("rate") or 1)
         file = seconds(processing["name"]) if loop and processing else 0
@@ -1307,11 +1381,9 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             settings = {**processing, "start": start, "duration": timing["duration"] if timing else length, "loop": loop}
             if timing:
                 settings["timeline"] = timing["timeline"]
-            try:
-                process_audio(path, processed, settings)
-            except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-                msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
-                raise SystemExit(f"audio processing failed for {processing.get('name', path)}: {msg}")
+            key_names[str(processed)] = entry = "clip-" + mix_cache.key(
+                was, shaping(settings), made_with(settings), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version()) + ".wav"
+            unmade[str(processed)] = (entry, path, was, settings, processing.get("name", path))
             path, start = processed, 0
         f = [f"atrim=start={start}" + (f":duration={length}" if length else ""), "asetpts=PTS-STARTPTS",
              "aformat=sample_rates=48000:channel_layouts=stereo", f"volume={gain}dB", *extra]
@@ -1325,6 +1397,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         samples = max(0, math.floor(at * 48000 + 0.5))
         spatial_on = is_spatial_active(spatial_spec)
         if spatial_on or reverb_spec is not None:
+            ready(path)
             pre_wav = folder / f"{i}_pre.wav"
             pre_graph = f"[0:a]{','.join(f)}[p]"
             pre_graph_file = None
@@ -1335,7 +1408,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             else:
                 fc_args = ["-filter_complex", pre_graph]
             try:
-                subprocess.run(
+                spawn.run(
                     ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(path), *fc_args, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", str(pre_wav)],
                     stdin=subprocess.DEVNULL,
                     check=True,
@@ -1393,9 +1466,11 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
                 ir_l, ir_r, ir_path = _resolve_ir_buffers(reverb_spec["space"])
                 if source_bindings is not None and ir_path is not None:
                     source_bindings["files"][stored_path(ir_path)] = media_identity(ir_path)
+                    source_bindings.setdefault("sha256", {})[stored_path(ir_path)] = mix_cache.sound_identity(ir_path)[1]
                 buf = apply_convolution_reverb(buf, ir_l, ir_r, reverb_spec["wet"], reverb_spec["preDelayMs"], 48000)
             fx_wav = folder / f"{i}_fx.wav"
             wavfile.write(str(fx_wav), 48000, np.asarray(buf, dtype=np.float32))
+            key_names[str(fx_wav)] = hashlib.sha256(fx_wav.read_bytes()).hexdigest()
             inputs.extend(["-i", str(fx_wav)])
             chains.append(f"[{i}:a]adelay={samples}S|{samples}S[a{i}]")
             return
@@ -1439,12 +1514,21 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         + (f",atrim={span[0]}:{span[1]},asetpts=PTS-STARTPTS" if span else "") + "[out]",
     ]
     out.parent.mkdir(parents=True, exist_ok=True)
+    codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
+    built = "mix-" + mix_cache.key(mix_cache.code_stamp(__file__), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version(),
+                                   codec, graph, [key_names.get(arg, arg) for arg in inputs]) + out.suffix
+    if CACHE.take(built, out):
+        return True
+    one_of_each = {entry: path for path, (entry, *_) in unmade.items()}
+    with ThreadPoolExecutor(max_workers=CLIPS_AT_ONCE) as pool:
+        list(pool.map(ready, one_of_each.values()))
+    for path in list(unmade):
+        ready(path)
     script = out.with_name(out.name + ".graph.txt")
     script.write_text(";\r\n".join(graph), encoding="utf8")
-    codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
     try:
-        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
-                       stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
+        spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
+                  stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
     except subprocess.CalledProcessError as e:
         source = re.search(r"\bin#(\d+)[/ ]", e.stderr)
         paths = [inputs[i + 1] for i, arg in enumerate(inputs) if arg == "-i"]
@@ -1455,6 +1539,9 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         raise SystemExit("ffmpeg mix timed out")
     finally:
         script.unlink(missing_ok=True)
+    if not changed_while_read and all(mix_cache.sound_unchanged(path, was) for path, was in read_as.items()):
+        CACHE.keep(built, out)
+    return False
 
 
 def measure_clip(kind, index):
@@ -1481,7 +1568,7 @@ def measure_clip(kind, index):
     with tempfile.TemporaryDirectory(prefix="studio-loudness-") as folder:
         out = Path(folder) / "clip.wav"
         build(out, [c] if kind == "beds" else [], [c] if kind == "sfx" else [], voice=False, span=(start, start + length), master=False, float_output=True, end=start + length)
-        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120)
+        r = spawn.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120)
         stats, _ = json.JSONDecoder().raw_decode(r.stderr[r.stderr.rfind("{"):])
         finite = lambda key: float(stats[key]) if math.isfinite(float(stats[key])) else None
         return {"loudness": finite("input_i"), "peak": finite("input_tp")}
@@ -1608,16 +1695,20 @@ if _IS_MAIN:
                 output = created_run / "preview.mp4"
             muxed = _assert_in_root(output, "Muxed mp4 output")
         if _VIDEO_ARG:
-            print(f"Checking picture before replacing {output.relative_to(ROOT).as_posix()} (full decode; it may take several minutes) ...", file=sys.stderr)
             picture_input = media_identity(_video_path)
-            before, picture_end = picture_properties(_video_path, decode=True)
+            beside = ThreadPoolExecutor(max_workers=1)
+            picture_check = beside.submit(checked_picture, _video_path, output.relative_to(ROOT).as_posix())
+            beside.shutdown(wait=False)
         with tempfile.TemporaryDirectory(prefix="mix-", dir=ROOT) as tmp:
             scratch = Path(tmp)
             raw, out = scratch / "raw.wav", scratch / "mix.wav"
             outputs = []
             used = {"files": {}, "names": {}} if _VIDEO_ARG else None
-            build(raw, [c for b in A["beds"] if (c := chosen(b))], [c for s in A["sfx"] if (c := chosen(s))],
-                  source_bindings=used)
+            if build(raw, [c for b in A["beds"] if (c := chosen(b))], [c for s in A["sfx"] if (c := chosen(s))],
+                     source_bindings=used):
+                print("sound unchanged since it was last built: reused those samples (bun run mix --fresh builds them again)")
+            if _VIDEO_ARG:
+                before, picture_end = picture_check.result()
             from listen import fit_encoded, level, loudness_report, measured_loudness
             target_lufs = float(A["lufs"]) if A.get("lufs") is not None else -14.0
             if _VIDEO_ARG:
@@ -1626,11 +1717,11 @@ if _IS_MAIN:
                 def mux(wav):
                     """Mux wav onto video with -aac_pns disable to prevent FFmpeg AAC PNS peak spikes."""
                     try:
-                        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
-                                        "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                                        "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
-                                        "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
-                                        "-movflags", "+faststart", str(staged)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+                        spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
+                                   "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                                   "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+                                   "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
+                                   "-movflags", "+faststart", str(staged)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     except subprocess.CalledProcessError as e:
                         raise SystemExit(f"ffmpeg mux failed (exit {e.returncode})")
                     except subprocess.TimeoutExpired:

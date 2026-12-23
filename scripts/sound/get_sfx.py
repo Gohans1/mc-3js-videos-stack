@@ -30,6 +30,9 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import spawn  # noqa: E402
+
 ROOT = Path.cwd() / "sound"
 OUT = ROOT / "sfx"
 RAW = OUT / "raw"
@@ -487,7 +490,7 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
         for idx, lead in enumerate(leads):
             af = f"{lead}{trim}{fade}"
             try:
-                proc = subprocess.run(
+                proc = spawn.run(
                     ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-ac", channels, "-ar", "48000", "-af", af, str(tmp_wav)],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,

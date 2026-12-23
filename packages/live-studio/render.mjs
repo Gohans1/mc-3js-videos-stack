@@ -241,6 +241,7 @@ Nothing is written outside the film. Options come after the target:
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
   --quiet                    suppress non-error progress and hint lines
   --no-warn                  suppress non-fatal warning lines
+  --all                      clean only: also chunks, videos and renders/mix_cache (what mix reuses; the next mix builds it again)
   --inspect px,py,pz,lx,ly,lz,fov[,roll]  every still from this one fixed camera (the studio's free camera; optional 8th roll in radians) instead of the film's
   --views "a:px,py,pz,lx,ly,lz,fov[,roll];b:..."  stills/poster only: batch multiple named cameras in one Chrome boot (repeatable) to
                              renders/view_<name>_<s>s.jpg (.png for poster), keeping existing still_*.jpg and other
@@ -899,7 +900,7 @@ if (what === "clean") {
         }
       }
       if (wantAll) {
-        if (e.isDirectory() && (name === "chunks" || name === "final_chunks")) {
+        if (e.isDirectory() && ["chunks", "final_chunks", "mix_cache"].includes(name)) {
           removeInsideRenders(p);
           continue;
         }

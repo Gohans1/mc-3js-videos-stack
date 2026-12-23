@@ -240,6 +240,7 @@ test("render CLI supports clean, status, --timeout hint, --res on stills, --out 
     mkdirSync(join(dir, "renders/framecheck_01"), { recursive: true });
     mkdirSync(join(dir, "renders/final_spans"), { recursive: true });
     mkdirSync(join(dir, "renders/chunks"), { recursive: true });
+    mkdirSync(join(dir, "renders/mix_cache"), { recursive: true });
     writeFileSync(join(dir, "renders/still_1s.jpg"), "fake");
     writeFileSync(join(dir, "renders/.prev/still_1s.jpg"), "prev");
     writeFileSync(join(dir, "renders/pops.json"), "{}");
@@ -292,6 +293,7 @@ test("render CLI supports clean, status, --timeout hint, --res on stills, --out 
   assert.equal(existsSync(join(dir, "renders/pops.json")), false);
   assert.equal(existsSync(join(dir, "renders/span_1-2.mp4")), true);
   assert.equal(existsSync(join(dir, "renders/draft_video.mp4")), true);
+  assert.equal(existsSync(join(dir, "renders/mix_cache")), true);
 
   seedCleanFixture();
   assert.equal(runClean("--all").ok, true);
@@ -306,6 +308,7 @@ test("render CLI supports clean, status, --timeout hint, --res on stills, --out 
     "renders/draft_video.mp4",
     "renders/draft_video.srt",
     "renders/cuts.json",
+    "renders/mix_cache",
   ]) {
     assert.equal(existsSync(join(dir, rel)), false, `${rel} should be removed by --all`);
   }

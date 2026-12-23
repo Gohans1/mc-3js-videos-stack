@@ -1,5 +1,6 @@
 import argparse
 import bisect
+from importlib.metadata import version
 import json
 import math
 import os
@@ -9,6 +10,31 @@ import subprocess
 import sys
 import tempfile
 import time
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import spawn  # noqa: E402
+
+SETTINGS = ("dialogue", "duration", "start", "rate", "pitch", "changePitch", "voiceFilter", "voiceStrength", "reverse", "loop", "timeline")
+
+
+def shaping(settings):
+    """render() sees these settings and no other, so they and made_with() name a processed clip in full."""
+    return {k: settings[k] for k in SETTINGS if k in settings}
+
+
+def made_with(settings):
+    """The tools besides this code and ffmpeg whose version changes what these settings make."""
+    tools = {}
+    if settings.get("rate") not in (None, 1) or settings.get("pitch") or settings.get("timeline"):
+        try:
+            found = Path(rubberband())
+            tools["rubberband"] = [str(found), found.stat().st_size, found.stat().st_mtime_ns]
+        except (RuntimeError, OSError):
+            tools["rubberband"] = None
+    if settings.get("loop"):
+        tools["numpy"] = version("numpy")
+    return tools
 
 
 def _replace_with_retry(src: Path, dst: Path, attempts: int = 25, delay: float = 0.15):
@@ -50,22 +76,22 @@ def loop_xfade(source, output, seconds):
     alone covers it: a bed that ends inside its file never loops."""
     import numpy as np
 
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate",
-                            "-of", "json", str(source)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    probe = spawn.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate",
+                       "-of", "json", str(source)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     streams = json.loads(probe.stdout).get("streams") or []
     if not streams:
         raise RuntimeError(f"No audio stream found in {source}")
     stream = streams[0]
     ch, sr = int(stream["channels"]), int(stream["sample_rate"])
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-i", str(source), "-f", "f32le", "-acodec", "pcm_f32le", "-"],
-                         stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=120).stdout
+    raw = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-i", str(source), "-f", "f32le", "-acodec", "pcm_f32le", "-"],
+                    stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=120).stdout
     x = np.frombuffer(raw, dtype=np.float32).reshape(-1, ch)
     d, need = len(x), math.ceil(seconds * sr)
     if need <= d:
         return False
     if d == 0:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", f"anullsrc=r={sr}:cl={'mono' if ch == 1 else 'stereo'}",
-                        "-af", f"atrim=end_sample={need}", "-c:a", "pcm_f32le", str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+        spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", f"anullsrc=r={sr}:cl={'mono' if ch == 1 else 'stereo'}",
+                   "-af", f"atrim=end_sample={need}", "-c:a", "pcm_f32le", str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         return True
     xf = min(round(1.5 * sr), d // 4)
     p = d - xf
@@ -82,8 +108,8 @@ def loop_xfade(source, output, seconds):
         n = min(d, need - at)
         if n > 0:
             out[at:at + n] += x[:n] * w[:n, None]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", str(ch), "-i", "-", "-c:a", "pcm_f32le",
-                    str(output)], input=out.astype(np.float32).tobytes(), check=True, timeout=120)
+    spawn.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", str(ch), "-i", "-", "-c:a", "pcm_f32le",
+               str(output)], input=out.astype(np.float32).tobytes(), check=True, timeout=120)
     return True
 
 
@@ -114,7 +140,7 @@ def rubberband():
 
 
 def stretch_with(executable, *args):
-    done = subprocess.run([executable, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    done = spawn.run([executable, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if done.returncode:
         raise RuntimeError(f"rubberband failed: {(done.stderr or done.stdout).strip()}")
 
@@ -136,7 +162,7 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
     plays = [s for s in timeline if s["kind"] == "play" and not s.get("blank") and s["sourceTo"] > s["sourceFrom"] and s["to"] > s["from"]]
     total = round(timeline[-1]["to"] * rate) if timeline else 0
     if not plays or total <= 0:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={max(0, total)}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+        spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={max(0, total)}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         return
     cut, stretched, mapping = (Path(folder) / n for n in ("sequence-cut.wav", "sequence-timed.wav", "sequence-map.txt"))
     ranges = []
@@ -149,7 +175,7 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
         else:
             ranges.append([a, b])
     if not ranges:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+        spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         return
     graph = [f"[0:a]apad=whole_len={max(b for _, b in ranges)},asplit={len(ranges)}" + "".join(f"[in{i}]" for i in range(len(ranges)))]
     for i, (a, b) in enumerate(ranges):
@@ -173,7 +199,7 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
         input_at += b - a
         output_at += length
     graph.append("".join(f"[part{i}]" for i in range(len(ranges))) + f"concat=n={len(ranges)}:v=0:a=1[cut]")
-    subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(source), "-filter_complex", ";".join(graph), "-map", "[cut]", "-c:a", "pcm_f32le", str(cut)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+    spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(source), "-filter_complex", ";".join(graph), "-map", "[cut]", "-c:a", "pcm_f32le", str(cut)], stdin=subprocess.DEVNULL, check=True, timeout=120)
     if output_at > 0 and input_at > 0 and any(a != b for a, b in points.items()):
         # R3 4.0.0 divides by zero for a 0 -> 0 entry (upstream issue #124); endpoints are defined by -D.
         # Its updateRatioFromMap advances one pending key per process block; sub-block keys accumulate audible timing drift.
@@ -204,7 +230,7 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
             runs.append([kind, length])
     play_count = sum(kind == "play" for kind, _ in runs)
     if not runs or play_count == 0:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+        spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", f"atrim=end_sample={total}", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         return
     graph = [f"[0:a]apad=whole_len={output_at},asplit={play_count}" + "".join(f"[in{i}]" for i in range(play_count))]
     cursor, play_i = 0, 0
@@ -216,10 +242,11 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
             cursor += length
             play_i += 1
     graph.append("".join(f"[out{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=0:a=1,atrim=end_sample={total}[out]")
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(stretched), "-filter_complex", ";".join(graph), "-map", "[out]", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+    spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(stretched), "-filter_complex", ";".join(graph), "-map", "[out]", "-c:a", final_codec, str(output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
 
 
 def render(source, output, settings, bits=32):
+    settings = shaping(settings)
     if bits not in (16, 32):
         raise ValueError(f"Unsupported output bit depth: {bits!r}")
     final_codec = "pcm_s16le" if bits == 16 else "pcm_f32le"
@@ -253,15 +280,15 @@ def render(source, output, settings, bits=32):
         timed = Path(folder) / "timed.wav" if (effect or needs_post_quantize) else stage_target
         stage1_is_final = (not has_timeline) and (not effect) and (not stretch)
         stage1_codec = final_codec if stage1_is_final else "pcm_f32le"
-        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(source), "-af", ",".join(chain), "-c:a", stage1_codec, str(trimmed if stretch else timed)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+        spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(source), "-af", ",".join(chain), "-c:a", stage1_codec, str(trimmed if stretch else timed)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         if stretch:
             stretch_with(executable, "-q", "-3", "--centre-focus", "-T", str(rate), "-f", str(shift), str(trimmed), str(timed))
         if needs_post_quantize:
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(timed), "-c:a", final_codec, str(staged_output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+            spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(timed), "-c:a", final_codec, str(staged_output)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         if effect:
             effect_codec = "pcm_f32le" if has_timeline else final_codec
             graph = f"[0:a]asplit[dry][wet];[wet]{voice}[fx];[dry][fx]amix=inputs=2:weights='{1-strength} {strength}':normalize=0[out]"
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(timed), "-filter_complex", graph, "-map", "[out]", "-c:a", effect_codec, str(stage_target)], stdin=subprocess.DEVNULL, check=True, timeout=120)
+            spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(timed), "-filter_complex", graph, "-map", "[out]", "-c:a", effect_codec, str(stage_target)], stdin=subprocess.DEVNULL, check=True, timeout=120)
         if has_timeline:
             retime_timeline(stage_target, staged_output, settings["timeline"], folder, final_codec=final_codec)
         tmp_dest = destination.with_name(f".{destination.name}.{os.getpid()}.tmp")
