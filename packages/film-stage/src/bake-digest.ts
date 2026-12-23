@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { copyOntoShadowMaterial, uniformsThreeCopiesFromMaterial } from "./three-draw-writes";
+
 export class BakeUnreadable extends Error {}
 
 const unreadable = (what: string): never => {
@@ -421,10 +423,14 @@ export function bakeDigest(
       value(o.skeleton.boneInverses);
       culledBounds(o, o.frustumCulled);
     }
-    for (const m of [o.material].flat()) if (m) material(m, o);
-    for (const own of [o.customDepthMaterial, o.customDistanceMaterial])
+    const drawn = [o.material].flat().filter(Boolean);
+    for (const m of drawn) material(m, o);
+    for (const own of [o.customDepthMaterial, o.customDistanceMaterial]) {
+      if (own && drawn.length && o.castShadow)
+        copyOntoShadowMaterial(own, drawn.at(-1), renderer.shadowMap.type);
       if (own) material(own, o);
       else h.str("-");
+    }
   };
 
   const light = (l: any) => {
@@ -487,6 +493,8 @@ export function bakeDigest(
   };
 
   if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld(true);
+  if (renderer.shadowMap.type === THREE.PCFSoftShadowMap)
+    renderer.shadowMap.type = THREE.PCFShadowMap;
   const gl = renderer.getContext();
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const capabilities = renderer.capabilities as any;
@@ -555,7 +563,10 @@ export function bakeDigest(
           sourceDigests.set(program, source);
         }
         h.str(source);
-        if (!m.isShaderMaterial) uniforms(compiled.uniforms, byRenderer, describe(m));
+        if (!m.isShaderMaterial) {
+          const copied = uniformsThreeCopiesFromMaterial(m);
+          uniforms(compiled.uniforms, new Set([...byRenderer, ...copied]), describe(m));
+        }
       }
     } finally {
       renderer.setRenderTarget(previous);

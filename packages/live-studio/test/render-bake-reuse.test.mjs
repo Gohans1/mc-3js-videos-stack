@@ -88,6 +88,22 @@ const LOSES_ONCE = room(`const lose = (await (await fetch(words.ask)).text()) ==
   bake();
   return show;`);
 
+const TWO_ROOMS = room(`const tint = { value: new THREE.Color("#80c080") };
+  const paint = new THREE.MeshStandardMaterial({ color: "#c03020" });
+  paint.onBeforeCompile = (shader) => {
+    shader.uniforms.tint = tint;
+    shader.uniforms.scale = { value: words.scale };
+    shader.fragmentShader = "uniform vec3 tint; uniform float scale;\\n" +
+      shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= tint * scale;");
+  };
+  wall.material = paint;
+  wall.customDistanceMaterial = new THREE.MeshDistanceMaterial();
+  wall.castShadow = lamp.castShadow = true;
+  lamp.shadow.mapSize.set(16, 16);
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.add(bake().grid, bake().grid);
+  return show;`);
+
 function makeFilm(t, scene, words) {
   const dir = mkdtempSync(join(tmpdir(), "render-bake-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }));
@@ -144,6 +160,19 @@ test("a bake is reused only where the scene it sees is the same", { timeout: 900
   file("src/timeline/text.json", JSON.stringify({ title: "after the edit" }));
   assert.match(await render("stills", "--at", "0.9", "--keep"), /bounce light reused/);
   assert.notDeepEqual(still(0.9), still(0.5));
+});
+
+test("every bake of a film with two rooms is reused, until a hook's own uniform changes", { timeout: 900_000 }, async (t) => {
+  const { file, render } = makeFilm(t, TWO_ROOMS, { scale: 1 });
+  const baked = /of it bounce light \(/;
+
+  assert.match(await render("stills", "--at", "1"), baked);
+  for (const at of ["2", "3"]) assert.doesNotMatch(await render("stills", "--at", at), baked);
+
+  file("src/timeline/text.json", JSON.stringify({ scale: 0.5 }));
+  const changed = await render("stills", "--at", "4");
+  assert.match(changed, baked);
+  assert.doesNotMatch(changed, /reused/);
 });
 
 test("a bake made while the GPU context was lost is not kept", { timeout: 600_000 }, async (t) => {
