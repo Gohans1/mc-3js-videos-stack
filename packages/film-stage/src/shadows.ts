@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { CSM, type CSMMode } from "three/addons/csm/CSM.js";
 
-import { type CameraPoint, type ResolveCameraAnchor, resolveCameraPoint } from "./camera-path";
 import {
   type LightingRig,
   reapplyShareSkyLightShaderPatchIfActive,
@@ -173,31 +172,29 @@ export interface LensPose {
   p: ShadowVec3Like;
   l: ShadowVec3Like;
   fov: number;
+  shift?: readonly [number, number];
 }
 
 const reachFor = (look: number, far: number) =>
   Math.min(far, THREE.MathUtils.clamp(look * REACH_PER_LOOK, MIN_REACH, MAX_REACH));
 
-export function holdShotLenses(anchor: ResolveCameraAnchor) {
-  const held = new Map<number, { inputs: unknown[]; poses: readonly LensPose[] }>();
-  let track: unknown;
-  let anchored: CameraPoint[] = [];
+export const LENS_CAP = 64;
+const LENS_SPREAD = 25;
+
+export function shotLensTimes(from: number, to: number, keys: readonly number[]): number[] {
+  const spread = (count: number) =>
+    Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
+  const within = keys.filter((t) => t > from && t < to);
+  return within.length > LENS_CAP ? spread(LENS_CAP) : [...spread(LENS_SPREAD), ...within];
+}
+
+export function holdShotLenses() {
+  const held = new Map<number, { inputs: readonly unknown[]; poses: readonly LensPose[] }>();
   return (
     shot: number,
-    keys: readonly { p: CameraPoint; l: CameraPoint }[],
-    shots: readonly unknown[],
+    inputs: readonly unknown[],
     sample: () => readonly LensPose[],
   ): readonly LensPose[] => {
-    if (track !== keys) {
-      track = keys;
-      const points = keys.flatMap((key) => [key.p, key.l]).filter((point) => !Array.isArray(point));
-      anchored = [...new Map(points.map((point) => [JSON.stringify(point), point])).values()];
-    }
-    const inputs = [
-      keys,
-      ...shots,
-      ...anchored.map((point) => resolveCameraPoint(point, anchor).toArray().join()),
-    ];
     const last = held.get(shot);
     if (last && inputs.every((input, i) => input === last.inputs[i])) return last.poses;
     const poses = sample();
@@ -214,6 +211,10 @@ function widestSlice(camera: THREE.PerspectiveCamera, shot: readonly LensPose[])
   for (const pose of shot) {
     _lens.fov = pose.fov;
     _lens.updateProjectionMatrix();
+    const [x, y] = pose.shift ?? [0, 0];
+    _lens.projectionMatrix.elements[8] = x;
+    _lens.projectionMatrix.elements[9] = y;
+    _lens.projectionMatrixInverse.copy(_lens.projectionMatrix).invert();
     const look = readVec3(_eye, pose.p).distanceTo(readVec3(_centre, pose.l));
     const reach = reachFor(look, camera.far);
     if (reach > camera.near) radius = Math.max(radius, viewSliceSphere(_lens, reach));
@@ -236,7 +237,8 @@ export function followSunShadow(
   const look = camera.getWorldPosition(_eye).distanceTo(readVec3(_centre, lookAt));
   const reach = reachFor(look, camera.far);
   if (!(reach > camera.near)) return;
-  const radius = Math.max(widest, viewSliceSphere(perspective, reach));
+  const live = viewSliceSphere(perspective, reach);
+  const radius = widest || live;
   const extent =
     2 ** (Math.ceil(Math.log2(radius) * SIZE_STEPS_PER_DOUBLING) / SIZE_STEPS_PER_DOUBLING);
   if (!resizeShadowWindow(rig, extent, 2 * extent + CASTER_ROOM)) return;

@@ -9,7 +9,7 @@ import {
   DEFAULT_LIGHTS,
   type LightingRig,
 } from "../src/lights";
-import { followSunShadow, holdShotLenses } from "../src/shadows";
+import { followSunShadow, holdShotLenses, LENS_CAP, shotLensTimes } from "../src/shadows";
 
 const MAP = 4096;
 const SUN = { azimuth: 40, elevation: 35 };
@@ -80,8 +80,24 @@ describe("followSunShadow", () => {
       return rig.key.shadow.camera.right;
     };
     const widest = size(40);
-    for (const z of [8, 12.29, 12.32, 29.27, 40]) expect(size(z, path)).toBe(widest);
+    for (const z of [8, 12.29, 12.32, 29.27, 40, 80]) expect(size(z, path)).toBe(widest);
+    expect(size(80)).toBeGreaterThan(widest);
     expect(size(12.29)).toBeLessThan(size(12.32));
+    rig.dispose();
+  });
+
+  test("sizes a shifted lens's path as wide as the lens it draws with", () => {
+    const rig = createLightingRig(new THREE.Scene(), { shadowMapSize: MAP });
+    const { camera, look } = shot([0, 3, 20], [0, 0, 0]);
+    camera.setViewOffset(900, 1600, 450, 0, 900, 1600);
+    const size = (path?: Parameters<typeof followSunShadow>[3]) => {
+      applySetLight(rig, { key: SUN });
+      followSunShadow(rig, camera, look, path);
+      return rig.key.shadow.camera.right;
+    };
+    const lens = { p: camera.position, l: new THREE.Vector3(...look), fov: camera.fov };
+    expect(size([{ ...lens, shift: [1, 0] }])).toBe(size());
+    expect(size([lens])).toBeLessThan(size());
     rig.dispose();
   });
 
@@ -116,14 +132,13 @@ describe("followSunShadow", () => {
 });
 
 describe("holdShotLenses", () => {
-  test("samples a shot again only when its keys, its shots or an anchored point change", () => {
-    const walker = new THREE.Vector3();
-    const lenses = holdShotLenses(() => walker);
-    const keys = [{ p: [0, 1, 5] as THREE.Vector3Tuple, l: { target: "walker" } }];
+  test("samples a shot again only when what the shot was sampled from changes", () => {
+    const lenses = holdShotLenses();
+    const keys: unknown[] = [];
     const entry = { t: 0 };
     let sampled = 0;
-    const read = (shot: number, track = keys, shots: unknown[] = [entry]) => {
-      lenses(shot, track, shots, () => {
+    const read = (shot: number, inputs: unknown[] = [keys, entry]) => {
+      lenses(shot, inputs, () => {
         sampled++;
         return [];
       });
@@ -132,10 +147,20 @@ describe("holdShotLenses", () => {
     expect(read(0)).toBe(1);
     expect(read(1)).toBe(2);
     expect(read(0)).toBe(2);
-    walker.x = 1;
-    expect(read(0)).toBe(3);
-    const edited = [...keys];
-    expect(read(0, edited)).toBe(4);
-    expect(read(0, edited, [{ t: 0 }])).toBe(5);
+    expect(read(0, [[...keys], entry])).toBe(3);
+    expect(read(0, [keys, { t: 0 }])).toBe(4);
+  });
+});
+
+describe("shotLensTimes", () => {
+  test("takes every key of a short list, and caps a baked one without losing the shot's ends", () => {
+    const few = [0.5, 1.01, 1.02, 2.5];
+    const times = shotLensTimes(1, 2, few);
+    for (const t of [1, 1.01, 1.02, 2]) expect(times).toContain(t);
+    expect(times).not.toContain(2.5);
+    const baked = Array.from({ length: 2000 }, (_, i) => i / 50);
+    const capped = shotLensTimes(5, 30, baked);
+    expect(capped.length).toBe(LENS_CAP);
+    expect([capped[0], capped.at(-1)]).toEqual([5, 30]);
   });
 });
