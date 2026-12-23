@@ -282,7 +282,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
       "packages/mc-assets/vendor.mjs",
       "packages/clip-catalog/jev.py",
-      ...pList("scripts/", "studio_tell seconds"),
+      ...pList("scripts/", "studio_tell seconds spawn"),
       ...pList(
         "scripts/",
         "evals/load/compare evals/load/frame review/reference_video media/ffmpeg",
@@ -300,7 +300,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         "scripts/media/",
         "ocr qc native install sdk audio_sdk timeline tracking camera camera_solve shot_look library llama fs_utils",
       ),
-      ...pList("scripts/sound/", "beats match_ref ir process spatial"),
+      ...pList("scripts/sound/", "beats match_ref ir process spatial mix_cache"),
       ...pList("scripts/real-cast/", "build rocketbox"),
       ...pList(
         "packages/real-actor/scripts/",
