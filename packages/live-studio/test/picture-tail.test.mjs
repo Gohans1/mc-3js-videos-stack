@@ -34,7 +34,7 @@ const follow = (said, kinds) => {
   return kinds.map((kind) => `timing.layer.set kind=${kind}`);
 };
 const hold = (said) => {
-  const command = /bun run film (timing\.freeze\.add at=\S+ duration=\S+ linkLayers=false)/.exec(said);
+  const command = /bun run film (timing\.freeze\.add .*? linkLayers=false)/.exec(said);
   assert.ok(command, said);
   return command[1];
 };
@@ -83,4 +83,26 @@ test("two frames of tail are quiet, and a layer with its own edits keeps the cho
   const said = tailWarning(edited, conf, 30);
   follow(said, ["audio"]);
   hold(said);
+});
+
+test("a layer with no history of its own is heard in full before the hold", (t) => {
+  const dir = film(t, { speeds: [{ from: 0, to: 5, rate: 2 }], layerKinds: { audio: identity() } });
+  run(dir, hold(tailWarning(dir, conf, 30)));
+  assert.equal(tailWarning(dir, conf, 30), null);
+  assert.equal(clockForTimeline("voice").outputAt(10, "before"), 7.5);
+});
+
+test("the hold clears the warning when a cut stops just short of the end", (t) => {
+  const dir = film(t, layered({ cuts: [{ from: 2, to: 9.99 }] }));
+  run(dir, hold(tailWarning(dir, conf, 30)));
+  assert.equal(tailWarning(dir, conf, 30), null);
+  assert.deepEqual(heardLength(dir, conf), { film: 10, layers: 10 });
+});
+
+test("a picture that ends in a gap gets no hold, only a way that ends it together", (t) => {
+  const dir = film(t, layered({ gaps: [{ from: 7, to: 8 }], cuts: [{ from: 8, to: 10 }] }));
+  const said = tailWarning(dir, conf, 30);
+  assert.doesNotMatch(said, /freeze/);
+  for (const command of follow(said, ["audio", "voice"])) run(dir, command);
+  assert.equal(tailWarning(dir, conf, 30), null);
 });
