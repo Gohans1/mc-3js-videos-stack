@@ -11,12 +11,16 @@ import {
   createRigPose,
   type RigPose,
 } from "./blend";
+import { type ClimbStep, climbSteps, isSheer } from "./climb";
 import { measureClassicPace } from "./classic-pace";
 import { rigPosture } from "./clip-facts";
 import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
+import { flight, type Flight } from "./flight";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
+import { createJumpReader } from "./jump";
+import { createGroundRest, surfaceUnder } from "./ground-rest";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
@@ -103,6 +107,7 @@ export interface ActFacts {
   once: boolean;
   turned: number;
   carried: number;
+  rise: number;
 }
 
 type Twist = { times: ArrayLike<number>; yaws: Float32Array };
@@ -475,7 +480,7 @@ function wholeClipOf(person: THREE.Object3D, spec: ActSpec, name: string) {
   return motionFor(person, source, lib.source, lib.rig);
 }
 
-function takeOutTravel(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
+function takeOutTravel(clip: THREE.AnimationClip, toPerson: THREE.Matrix3, climbs: boolean) {
   const track = clip.tracks.find((t) => t.name === `${HIPS}.position`);
   if (!track || track.values.length < 6) return new THREE.Vector3();
   const v = track.values;
@@ -486,12 +491,12 @@ function takeOutTravel(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
     v[(n - 1) * 3 + 2]! - v[2]!,
   );
   const travel = drift.clone().applyMatrix3(toPerson);
-  if (Math.hypot(travel.x, travel.z) < 0.05) return new THREE.Vector3();
-  const horizontal = new THREE.Vector3(travel.x, 0, travel.z);
-  const strip = horizontal.clone().applyMatrix3(toPerson.clone().invert());
+  if (!climbs && Math.hypot(travel.x, travel.z) < 0.05) return new THREE.Vector3();
+  const taken = new THREE.Vector3(travel.x, climbs ? travel.y : 0, travel.z);
+  const strip = taken.clone().applyMatrix3(toPerson.clone().invert());
   for (let f = 1; f < n; f++)
     for (let c = 0; c < 3; c++) v[f * 3 + c]! -= (strip.getComponent(c) * f) / (n - 1);
-  return horizontal;
+  return taken;
 }
 
 function measureTurn(clip: THREE.AnimationClip, toPerson: THREE.Matrix3) {
@@ -728,23 +733,26 @@ export function perform(
     if (isDance(...names)) dancing.add(name);
     if (!(spec.blink ?? !soundsStill(...names))) still.add(name);
     const gap = loopGap(clip, toPerson);
+    const climbs =
+      !spec.once && !asDrawn(name) && gap.degrees < LOOP_TURN && Math.abs(gap.rise) >= LOOP_RISE;
     if (
       !quiet &&
       !spec.quiet &&
       !spec.once &&
       clip.duration >= 0.1 &&
-      (gap.degrees >= LOOP_TURN || Math.abs(gap.rise) >= LOOP_RISE)
+      (gap.degrees >= LOOP_TURN || (Math.abs(gap.rise) >= LOOP_RISE && asDrawn(name)))
     )
       actWarnings.push(
         `act ${name}: its clip ends ${gap.degrees.toFixed(0)}° turned and ${Math.abs(gap.rise).toFixed(2)} m ${gap.rise < 0 ? "lower" : "higher"} than it starts, so every loop snaps back: give it once: true`,
       );
-    const travel = spec.once ? new THREE.Vector3() : takeOutTravel(clip, toPerson);
+    const travel = spec.once ? new THREE.Vector3() : takeOutTravel(clip, toPerson, climbs);
     twists[name] = turns ? takeOutTurn(clip, toPerson, personOrigin) : NO_TWIST;
     carries[name] = spec.once ? takeOutCarry(clip, toPerson) : NO_CARRY;
     const horiz = Math.hypot(travel.x, travel.z);
     const size = natural ? person.scale.x : 1;
     const paceOf = natural ? measureInPlaceLocomotionPace : measureClassicPace;
-    const measuredSpeed = clip.duration > 0 ? (horiz / clip.duration) * size : 0;
+    const measuredSpeed =
+      clip.duration > 0 ? ((climbs ? travel.length() : horiz) / clip.duration) * size : 0;
     const loco = !spec.once && clip.duration > 0 && movingActs.has(name);
     const footSpeed =
       loco && measuredSpeed < TRAVELS && (spec.speed === undefined || !(quiet || spec.quiet))
@@ -771,10 +779,12 @@ export function perform(
           : footSpeed > 0
             ? footSpeed
             : measuredSpeed,
-      heading: measuredSpeed >= TRAVELS ? Math.atan2(travel.x, travel.z) : 0,
+      heading:
+        clip.duration > 0 && (horiz / clip.duration) * size >= TRAVELS ? Math.atan2(travel.x, travel.z) : 0,
       once: Boolean(spec.once),
       turned: twists[name].yaws.at(-1)!,
       carried: carryAt(carries[name], clip.duration, new THREE.Vector3()).length(),
+      rise: climbs ? travel.y * size : 0,
     };
     const samplers: TrackSampler[] = [];
     const extraTracks: THREE.KeyframeTrack[] = [];
@@ -849,7 +859,8 @@ export function perform(
   const own = natural ? personPhase(person, start[0], start.at(-1)!) : 0;
   const hands = relaxed.size ? relaxedHands(person, own) : null;
   const legChain = legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [];
-  for (const bone of [...legChain, ...(hands?.bones ?? [])])
+  const ground = [...actSamplers.keys()].some((name) => !asDrawn(name)) ? createGroundRest(person) : null;
+  for (const bone of [...legChain, ...(hands?.bones ?? []), ...(ground?.bones ?? [])])
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const restPose = capturePose(animatedBones);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
@@ -886,6 +897,8 @@ export function perform(
     fade: number;
     blend: BlendMode;
     stride: Stride;
+    climb: ClimbStep | null;
+    flight: Flight | null;
   };
   const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const legs: Leg[] = [];
@@ -899,8 +912,10 @@ export function perform(
     const fact = facts[cue.act]!;
     const played = next ? Math.min(Math.max(0, next.t - cue.t), fact.duration) : fact.duration;
     if (cue.yaw !== undefined) yaw = cue.yaw;
-    else if (!cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01)
-      yaw = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading;
+    else if (!cue.hide && !fact.once && Math.hypot(to.x - from.x, to.z - from.z) > 0.01) {
+      const back = fact.rise && isSheer(from, to) && (to.y - from.y) * fact.rise < 0;
+      yaw = Math.atan2(to.x - from.x, to.z - from.z) - fact.heading + (back ? Math.PI : 0);
+    }
     const prev = legs.at(-1);
     const loopOrigin =
       !cue.hide &&
@@ -925,20 +940,37 @@ export function perform(
       fade: cue.fade ?? fade,
       blend: cue.blend ?? blend,
       stride: { from: 0, offset: asDrawn(cue.act) ? 0 : phase },
+      climb: null,
+      flight: null,
     });
     if (!cue.hide) {
       walked += length;
       yaw += twistAt(twists[cue.act]!, played);
     }
   });
+  climbSteps(
+    legs.map(({ cue, from, to }) => ({ act: cue.act, from, to })),
+    (act) => (facts[act]!.rise ? facts[act]! : null),
+  ).forEach((step, i) => (legs[i]!.climb = step));
+  const jumpOf = createJumpReader(person, boneIndexMap, animatedBones);
+  legs.forEach((leg) => {
+    const { cue, from, to } = leg;
+    if (cue.hide || !facts[cue.act]!.once || asDrawn(cue.act) || Math.abs(to.y - from.y) <= 0.05) return;
+    const jump = jumpOf(cue.act, actSamplers.get(cue.act)!, facts[cue.act]!.duration, to.y < from.y);
+    if (jump) leg.flight = flight(jump.air, jump.hips, from.y, to.y);
+  });
   const endYaw = (leg: Leg) => leg.yaw + twistAt(twists[leg.cue.act]!, leg.played);
   const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
   const fix = (n: number) => n.toFixed(2);
   const warnings = legs.flatMap((leg, i) => {
+    if (leg.flight && leg.end > leg.cue.t && leg.cue.t + leg.flight.landsAt > leg.end + 0.05)
+      return [
+        `cue at ${leg.cue.t} s: ${leg.cue.act} lands ${fix(leg.flight.landsAt)} s after it starts and the next cue comes ${fix(leg.end - leg.cue.t)} s after: give the fall its time`,
+      ];
     const { cue, length, end, played, yaw: facing } = leg;
     if (cue.hide || quiet || acts[cue.act]?.quiet) return [];
-    const { speed: pace, once, carried, turned: clipTurn } = facts[cue.act]!;
+    const { speed: pace, once, carried, turned: clipTurn, rise } = facts[cue.act]!;
     const prev = i ? legs[i - 1] : undefined;
     const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
     const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
@@ -970,6 +1002,15 @@ export function perform(
     }
     const travels = pace >= TRAVELS;
     const spins = !travels ? spinWarning : [];
+    if (rise) {
+      if (length < 0.01)
+        return legs.some((l) => l.cue.act === cue.act && l.climb)
+          ? []
+          : [`cue at ${cue.t} s: ${cue.act} climbs ${fix(Math.abs(rise))} m a loop but no cue of it gives a height, so it climbs on the spot: give its cues [x, y, z]`];
+      const down = (leg.to.y - leg.from.y) * rise < 0;
+      if (down && !isSheer(leg.from, leg.to))
+        return [`cue at ${cue.t} s: ${cue.act} climbs ${rise > 0 ? "up" : "down"} and this cue goes the other way: give it a clip that goes that way`];
+    }
     if (travels && length < 0.01)
       return [
         `cue at ${cue.t} s: ${cue.act} travels ${fix(pace)} m/s but this cue stays at one place, so it walks on the spot: end on an act that stays put (an idle) or give the cue somewhere to go`,
@@ -991,7 +1032,15 @@ export function perform(
   const clipTime = (leg: Leg, t: number, u: number) => {
     const fact = facts[leg.cue.act]!;
     if (fact.duration <= 0) return 0;
-    if (fact.once) return THREE.MathUtils.clamp(t - leg.cue.t, 0, Math.max(0, fact.duration - 1e-4));
+    if (fact.once) {
+      const elapsed = leg.flight ? leg.flight.time(t - leg.cue.t) : t - leg.cue.t;
+      return THREE.MathUtils.clamp(elapsed, 0, Math.max(0, fact.duration - 1e-4));
+    }
+    if (leg.climb)
+      return THREE.MathUtils.euclideanModulo(
+        leg.climb.from + leg.length * u * leg.climb.perMetre,
+        fact.duration,
+      );
     if (leg.length > 0 && fact.speed > 0)
       return THREE.MathUtils.euclideanModulo(
         (leg.walked - leg.stride.from + leg.length * u) / fact.speed +
@@ -1010,6 +1059,7 @@ export function perform(
       !cue.hide &&
       length > 0 &&
       !facts[cue.act]!.once &&
+      !facts[cue.act]!.rise &&
       facts[cue.act]!.speed > 0 &&
       !inStep.has(cue.act),
     ({ cue, length }) => !cue.hide && length < 0.01 && !facts[cue.act]!.once,
@@ -1159,9 +1209,11 @@ export function perform(
     const time = clipTime(leg, clampedT, u);
     const yaw = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, time));
     if (!leg.cue.hide && facts[leg.cue.act]!.carried) carriedTo(leg, time, yaw, here);
-    else here.lerpVectors(leg.from, leg.to, u);
+    else here.lerpVectors(leg.from, leg.to, leg.flight ? leg.flight.across(into) : u);
+    if (leg.flight) here.y = leg.flight.height(into);
     const terrain = Boolean(
       groundAt &&
+        !leg.flight &&
         leg.cue.at.length === 2 &&
         (leg.cue.hide || sorted[i + 1]?.hide || sorted[i + 1]?.at.length !== 3),
     );
@@ -1273,7 +1325,9 @@ export function perform(
     hands?.apply(handWeight(i, t));
     blink?.(t, !still.has(leg.cue.act), drawnLids.get(leg.cue.act)?.(nowTime));
     person.updateMatrixWorld(true);
-    if (spec.shown) plant?.apply(t);
+    if (!spec.shown) return;
+    plant?.apply(t);
+    if (!asDrawn(leg.cue.act)) ground?.apply(surfaceUnder(here, groundAt));
   };
 
   const toes = Object.fromEntries(
