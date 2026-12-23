@@ -10,6 +10,7 @@ import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 import { faceEntries } from "../search/faces.ts";
 import { particleEntries } from "../search/vanilla-effects.ts";
+import { EMITTER_PRESETS, PARTICLE_PRESETS } from "../../packages/film-stage/src/particles.ts";
 import { LOCAL } from "../vault.mjs";
 import {
   actingBeatEntries,
@@ -432,6 +433,14 @@ test("find advises a film by its template marker, not by the files in it", async
       expect(out, kind).not.toMatch(/mc-assets|mc-actor|mc:mobs/);
     }
     for (const x of [particle, biome]) expect(await show(x), x.kind).not.toContain("mc-assets/");
+    const offered = await nothing("particle");
+    for (const [builder, presets] of [
+      ["createParticleEmitter", EMITTER_PRESETS],
+      ["createParticleField", PARTICLE_PRESETS],
+    ] as const) {
+      const named = new RegExp(`${builder} \\(([^)]+)\\)`).exec(offered)![1]!.split(", ");
+      for (const name of named) expect(Object.keys(presets), builder).toContain(name);
+    }
 
     mark({});
     writeFileSync(join(film, "src/timeline/placed.json"), "[]");

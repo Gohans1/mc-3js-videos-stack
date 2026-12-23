@@ -179,7 +179,7 @@ const REAL_INSTEAD: Record<string, string> = {
   mob: "a real animal: real-actor/{lion,canine,kudu,crocodile} (core --ref film) or bun run real-asset shelf <words> --type model; a person: bun run real-cast",
   item: "a real prop: film-props/<theme>, or bun run real-asset shelf <words> --type model",
   particle:
-    "real particles: createParticleEmitter (sparks, smoke, dust) or createParticleField (rain, snow, motes) from src/lookdev.ts",
+    "real particles: createParticleEmitter (sparks, dust-puff, debris, splash, steam-jet) or createParticleField (rain, snow, dust-motes, embers, smoke-steam) from src/lookdev.ts",
   biome:
     'a real place: createSkyDome, createCloudLayer, createHazeLayer, createWetGround, createWaterSurface and createParticleField({ preset: "rain" }) from src/lookdev.ts',
 };
