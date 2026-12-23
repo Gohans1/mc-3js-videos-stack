@@ -35,11 +35,41 @@ function loadKernel32() {
       OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },
       AssignProcessToJobObject: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
       CloseHandle: { args: [FFIType.ptr], returns: FFIType.i32 },
+      GetProcessTimes: {
+        args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
+        returns: FFIType.i32,
+      },
+      QueryProcessCycleTime: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
     });
     kernel32Cache = { symbols: lib.symbols, ptr };
     return kernel32Cache;
   } catch {
     kernel32Cache = null;
+    return null;
+  }
+}
+
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+const FILETIME_UNIX_EPOCH_MS = 11_644_473_600_000;
+const ANOTHER_USERS_PROCESS = Object.freeze({ startedMs: null, cycles: 0n });
+
+export function readProcessUsage(pid) {
+  const k32 = loadKernel32();
+  if (!k32 || !Number.isInteger(pid) || pid <= 0) return null;
+  const { symbols, ptr } = k32;
+  try {
+    const handle = symbols.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    if (!handle) return ANOTHER_USERS_PROCESS;
+    try {
+      const out = new BigUint64Array(5);
+      const times = [0, 8, 16, 24].map((offset) => ptr(out, offset));
+      if (!symbols.GetProcessTimes(handle, ...times)) return null;
+      if (!symbols.QueryProcessCycleTime(handle, ptr(out, 32))) return null;
+      return { startedMs: Number(out[0] / 10_000n) - FILETIME_UNIX_EPOCH_MS, cycles: out[4] };
+    } finally {
+      symbols.CloseHandle(handle);
+    }
+  } catch {
     return null;
   }
 }
@@ -261,7 +291,7 @@ export function killProcessTree(pid, fallbackKill) {
   }, 1500).unref?.();
 }
 
-export function killProcessTreeAsync(pid, fallbackKill, { timeoutMs = 5000 } = {}) {
+export function killProcessTreeAsync(pid, fallbackKill, { timeoutMs = 5000, force = true } = {}) {
   if (process.platform === "win32") {
     return new Promise((done) => {
       let settled = false;
@@ -276,7 +306,7 @@ export function killProcessTreeAsync(pid, fallbackKill, { timeoutMs = 5000 } = {
       };
       let child;
       try {
-        child = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        child = spawn("taskkill", ["/PID", String(pid), "/T", ...(force ? ["/F"] : [])], {
           windowsHide: true,
           stdio: "ignore",
         });
@@ -287,10 +317,10 @@ export function killProcessTreeAsync(pid, fallbackKill, { timeoutMs = 5000 } = {
       const timer = setTimeout(() => {
         try {
           child.kill();
+          child.unref();
         } catch {}
         finish();
       }, timeoutMs);
-      timer.unref?.();
       child.once("exit", finish);
       child.once("error", finish);
     });

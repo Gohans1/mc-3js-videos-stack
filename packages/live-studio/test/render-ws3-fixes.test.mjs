@@ -79,7 +79,7 @@ test("renameWithRetrySync retries transient EPERM and chunk-stream preserves tmp
   store.abortAll();
 });
 
-test("gpu-lock recovers stale heartbeatAt and detects PID reuse via getProcessStart", async (t) => {
+test("gpu-lock recovers stale heartbeatAt and detects PID reuse via getProcessUsage", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ws3-gpulock-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const lockPath = join(dir, "gpu.lock");
@@ -126,7 +126,7 @@ test("gpu-lock recovers stale heartbeatAt and detects PID reuse via getProcessSt
     timeoutMs: 2000,
     pollMs: 20,
     handleSignals: false,
-    getProcessStart: () => Date.now(),
+    getProcessUsage: () => ({ startedMs: Date.now(), cycles: 0n }),
     log: () => {},
   });
   assert.equal(lock2.bypassed, false);

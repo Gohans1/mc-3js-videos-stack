@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -14,11 +14,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { readProcessUsage } from "./kill-process.mjs";
 import { renameWithRetrySync } from "./safe-fs.mjs";
 
 export const DEFAULT_STALE_MS = 30 * 60_000;
 export const DEFAULT_TIMEOUT_MS = 90 * 60_000;
 export const DEFAULT_POLL_MS = 500;
+export const DEFAULT_FROZEN_MS = 60_000;
+const DEFAULT_HEARTBEAT_MS = 60_000;
+const LIVE_WAITER_MIN_CYCLES_PER_MS = 170;
 const DEFAULT_PARSE_GRACE_MS = 200;
 const DEFAULT_REAP_STALE_MS = 15_000;
 let nextTicketSeq = 0;
@@ -46,40 +50,58 @@ export const isPidAlive = (pid) => {
 };
 
 const PID_REUSE_DRIFT_MS = 5_000;
-const PROCESS_START_CACHE = new Map();
 
 export const currentProcessStartMs = (nowMs = Date.now()) =>
   Math.round(nowMs - process.uptime() * 1000);
 
-export const queryProcessStartMs = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return null;
-  if (pid === process.pid) return currentProcessStartMs();
-  if (process.platform === "win32") {
-    const res = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$p=Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if($p){[math]::Round(($p.StartTime.ToUniversalTime()-[datetime]'1970-01-01').TotalMilliseconds)}`,
-      ],
-      { encoding: "utf8", windowsHide: true, timeout: 4000 },
-    );
-    if (res.error || res.status !== 0 || !res.stdout) return null;
-    const ms = Number(res.stdout.trim());
-    return Number.isFinite(ms) && ms > 0 ? ms : null;
-  }
-  return null;
-};
+const isReusedPid = (usage, writtenMs) =>
+  Number.isFinite(writtenMs) &&
+  Number.isFinite(usage?.startedMs) &&
+  usage.startedMs - writtenMs > PID_REUSE_DRIFT_MS;
 
-export const queryFreeVramMb = () => {
-  const res = spawnSync(
-    "nvidia-smi",
-    ["--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-    { encoding: "utf8", windowsHide: true, timeout: 5000 },
-  );
-  if (res.error || res.status !== 0 || !res.stdout) return null;
-  const values = res.stdout
+export const runHelper = (cmd, args, timeoutMs = 5000) =>
+  new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let out = "";
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+        child.stdout?.destroy();
+        child.unref();
+      } catch {}
+      finish(null);
+    }, timeoutMs);
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.once("error", () => finish(null));
+    child.once("close", (code) => finish(code === 0 ? out : null));
+  });
+
+export const queryFreeVramMb = async () => {
+  const out = await runHelper("nvidia-smi", [
+    "--query-gpu=memory.free",
+    "--format=csv,noheader,nounits",
+  ]);
+  if (!out) return null;
+  const values = out
     .trim()
     .split(/\r?\n/)
     .map((line) => Number(line.trim()))
@@ -127,67 +149,8 @@ const parseGpuMemoryCsv = (raw) => {
   return best;
 };
 
-const spawnTextAsync = (cmd, args, timeoutMs = 5000) =>
-  new Promise((resolve) => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(value);
-    };
-    let child;
-    try {
-      child = spawn(cmd, args, {
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      child.unref?.();
-    } catch {
-      resolve(null);
-      return;
-    }
-    let out = "";
-    const timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {}
-      finish(null);
-    }, timeoutMs);
-    timer.unref?.();
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk) => {
-      out += chunk;
-    });
-    child.once("error", () => finish(null));
-    child.once("close", (code) => finish(code === 0 ? out : null));
-  });
-
-export const queryGpuTelemetry = ({ includeProcesses = false } = {}) => {
-  const mem = spawnSync(
-    "nvidia-smi",
-    ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
-    { encoding: "utf8", windowsHide: true, timeout: 5000 },
-  );
-  if (mem.error || mem.status !== 0 || !mem.stdout) return null;
-  const best = parseGpuMemoryCsv(mem.stdout);
-  if (!best) return null;
-  let topProcs = [];
-  if (includeProcesses) {
-    const procs = spawnSync(
-      "nvidia-smi",
-      ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
-      { encoding: "utf8", windowsHide: true, timeout: 5000 },
-    );
-    if (!procs.error && procs.status === 0 && procs.stdout) {
-      topProcs = parseNvidiaSmiProcesses(procs.stdout);
-    }
-  }
-  return { ...best, topProcs };
-};
-
 export const queryGpuTelemetryAsync = async ({ includeProcesses = false, timeoutMs = 5000 } = {}) => {
-  const memOut = await spawnTextAsync(
+  const memOut = await runHelper(
     "nvidia-smi",
     ["--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
     timeoutMs,
@@ -196,7 +159,7 @@ export const queryGpuTelemetryAsync = async ({ includeProcesses = false, timeout
   if (!best) return null;
   let topProcs = [];
   if (includeProcesses) {
-    const procsOut = await spawnTextAsync(
+    const procsOut = await runHelper(
       "nvidia-smi",
       ["--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
       timeoutMs,
@@ -312,6 +275,9 @@ export const formatVramSummary = ({
   return { line, warning };
 };
 
+const topGpuProcs = async () =>
+  formatTopGpuProcs((await queryGpuTelemetryAsync({ includeProcesses: true }))?.topProcs);
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tryCreateLock = (lockPath, payload) => {
@@ -338,7 +304,7 @@ const tryCreateLock = (lockPath, payload) => {
 
 const inspectGpuLock = (
   lockPath,
-  { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS, getProcessStart = null },
+  { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS, getProcessUsage = null },
 ) => {
   let raw;
   try {
@@ -350,28 +316,8 @@ const inspectGpuLock = (
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
       if (!isAlive(parsed.pid)) return { state: "stale", info: parsed };
-      if (
-        typeof parsed.pidStartedAt === "number" &&
-        Number.isFinite(parsed.pidStartedAt) &&
-        typeof getProcessStart === "function"
-      ) {
-        const cacheKey = `${parsed.pid}:${parsed.token ?? ""}`;
-        let actualStart = PROCESS_START_CACHE.get(cacheKey);
-        if (actualStart === undefined) {
-          actualStart = getProcessStart(parsed.pid);
-          PROCESS_START_CACHE.set(cacheKey, actualStart);
-          if (PROCESS_START_CACHE.size > 64) {
-            const oldest = PROCESS_START_CACHE.keys().next().value;
-            if (oldest !== undefined) PROCESS_START_CACHE.delete(oldest);
-          }
-        }
-        if (
-          typeof actualStart === "number" &&
-          Number.isFinite(actualStart) &&
-          Math.abs(actualStart - parsed.pidStartedAt) > PID_REUSE_DRIFT_MS
-        ) {
-          return { state: "stale", info: parsed };
-        }
+      if (isReusedPid(getProcessUsage?.(parsed.pid), parsed.pidStartedAt)) {
+        return { state: "stale", info: parsed };
       }
       if (
         typeof parsed.heartbeatAt === "number" &&
@@ -394,7 +340,25 @@ const inspectGpuLock = (
   }
 };
 
-const inspectTicket = (ticketPath, { isAlive, now, parseGraceMs }) => {
+const createFreezeWatch = (frozenMs) => {
+  const marks = new Map();
+  const running = BigInt(Math.round(frozenMs * LIVE_WAITER_MIN_CYCLES_PER_MS));
+  return (ticketPath, cycles) => {
+    const mark = marks.get(ticketPath);
+    if (mark === undefined || cycles - mark.cycles >= running) {
+      marks.set(ticketPath, { at: performance.now(), cycles });
+      return false;
+    }
+    if (performance.now() - mark.at < frozenMs) return false;
+    marks.delete(ticketPath);
+    return true;
+  };
+};
+
+const inspectTicket = (
+  ticketPath,
+  { isAlive, now, parseGraceMs, getProcessUsage, isFrozen, onFrozen },
+) => {
   let raw;
   try {
     raw = readFileSync(ticketPath, "utf8");
@@ -404,7 +368,13 @@ const inspectTicket = (ticketPath, { isAlive, now, parseGraceMs }) => {
   try {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
-      return isAlive(parsed.pid) ? "live" : "stale";
+      if (!isAlive(parsed.pid)) return "stale";
+      const usage = getProcessUsage?.(parsed.pid);
+      if (!usage) return "live";
+      if (isReusedPid(usage, parsed.startedAt)) return "stale";
+      if (!isFrozen(ticketPath, usage.cycles)) return "live";
+      onFrozen(parsed);
+      return "stale";
     }
   } catch {}
   try {
@@ -497,7 +467,9 @@ export async function acquireGpuRenderLock({
   parseGraceMs = DEFAULT_PARSE_GRACE_MS,
   minFreeVramMb = Number(process.env.LIVE_GPU_MIN_FREE_VRAM_MB) || 0,
   getFreeVramMb = queryFreeVramMb,
-  getProcessStart,
+  getProcessUsage,
+  frozenMs = DEFAULT_FROZEN_MS,
+  heartbeatMs = DEFAULT_HEARTBEAT_MS,
   bypass = false,
   handleSignals = true,
   log = console.error,
@@ -520,9 +492,20 @@ export async function acquireGpuRenderLock({
     mkdirSync(queueDir, { recursive: true });
   } catch {}
   const token = randomUUID();
-  const processStartProbe =
-    getProcessStart !== undefined ? getProcessStart : isAlive === isPidAlive ? queryProcessStartMs : null;
-  const inspectOpts = { isAlive, now, parseGraceMs, staleMs, getProcessStart: processStartProbe };
+  const usageProbe =
+    getProcessUsage !== undefined ? getProcessUsage : isAlive === isPidAlive ? readProcessUsage : null;
+  const inspectOpts = {
+    isAlive,
+    now,
+    parseGraceMs,
+    staleMs,
+    getProcessUsage: usageProbe,
+    isFrozen: createFreezeWatch(frozenMs),
+    onFrozen: ({ pid, film, what }) =>
+      log(
+        `GPU queue: pid ${pid} (film ${film || "unknown"} ${what ?? ""}) has not run for ${Math.round(frozenMs / 1000)}s, so its place is skipped until it wakes; end that process if it is yours`,
+      ),
+  };
   const minVram = Number.isFinite(minFreeVramMb) && minFreeVramMb > 0 ? minFreeVramMb : 0;
   const deadline = now() + timeoutMs;
   const seq = ++nextTicketSeq;
@@ -618,14 +601,14 @@ export async function acquireGpuRenderLock({
         }
         if (inspected.state !== "live") {
           if (minVram > 0) {
-            const freeMb = getFreeVramMb();
+            const freeMb = await getFreeVramMb();
+            if (isStopped()) {
+              throw new Error("GPU render lock wait aborted");
+            }
             if (typeof freeMb === "number" && Number.isFinite(freeMb) && freeMb < minVram) {
               if (!announcedVram) {
                 announcedVram = true;
-                const procSummary =
-                  getFreeVramMb === queryFreeVramMb
-                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
-                    : "";
+                const procSummary = getFreeVramMb === queryFreeVramMb ? await topGpuProcs() : "";
                 const holderNote = procSummary ? ` — GPU apps: ${procSummary}` : "";
                 log(
                   `waiting for GPU free VRAM (${freeMb} MB free < ${minVram} MB required${holderNote})`,
@@ -636,10 +619,7 @@ export async function acquireGpuRenderLock({
                 throw new Error("GPU render lock wait aborted");
               }
               if (vramRemaining <= 0) {
-                const procSummary =
-                  getFreeVramMb === queryFreeVramMb
-                    ? formatTopGpuProcs(queryGpuTelemetry({ includeProcesses: true })?.topProcs)
-                    : "";
+                const procSummary = getFreeVramMb === queryFreeVramMb ? await topGpuProcs() : "";
                 const holderNote = procSummary ? `; GPU apps: ${procSummary}` : "";
                 throw new Error(
                   `timed out waiting for GPU free VRAM after ${Math.round(timeoutMs / 1000)}s (${freeMb} MB free < ${minVram} MB required${holderNote}); pass --no-gpu-lock or LIVE_NO_GPU_LOCK=1 to bypass`,
@@ -652,7 +632,8 @@ export async function acquireGpuRenderLock({
           const lockNow = now();
           const payload = JSON.stringify({
             pid: process.pid,
-            pidStartedAt: currentProcessStartMs(lockNow),
+            pidStartedAt:
+              usageProbe?.(process.pid)?.startedMs ?? currentProcessStartMs(lockNow),
             film,
             what,
             startedAt: lockNow,
@@ -691,6 +672,7 @@ export async function acquireGpuRenderLock({
   }
 
   let released = false;
+  let beat = null;
   const touch = (at = now()) => {
     if (released) return false;
     let current;
@@ -715,6 +697,7 @@ export async function acquireGpuRenderLock({
   const release = () => {
     if (released) return;
     released = true;
+    clearInterval(beat);
     process.off("exit", release);
     process.off("SIGINT", onSigInt);
     process.off("SIGTERM", onSigTerm);
@@ -741,6 +724,9 @@ export async function acquireGpuRenderLock({
     process.on("SIGINT", onSigInt);
     process.on("SIGTERM", onSigTerm);
   }
+
+  beat = setInterval(() => touch(), heartbeatMs);
+  beat.unref?.();
 
   return { release, touch, lockPath: path, bypassed: false };
 }

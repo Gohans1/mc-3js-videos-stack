@@ -137,7 +137,7 @@ test("acquireGpuRenderLock supports optional minFreeVramMb via DI hook and no-op
   });
   noopHandle.release();
 
-  const probed = queryFreeVramMb();
+  const probed = await queryFreeVramMb();
   assert.ok(probed === null || (typeof probed === "number" && Number.isFinite(probed)));
 });
 

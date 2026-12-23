@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
-import { attachChildToKillOnExit, killProcessTree } from "../src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  killProcessTree,
+  killProcessTreeAsync,
+} from "../src/kill-process.mjs";
 
 const OBSERVER_INIT_SCRIPT = `
 (() => {
@@ -199,7 +203,7 @@ export async function launchBrowser(
       ws?.close();
     } catch {}
     if (proc) {
-      if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+      if (proc.pid) await killProcessTreeAsync(proc.pid, () => proc.kill());
       else {
         try {
           proc.kill();

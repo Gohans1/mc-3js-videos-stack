@@ -68,7 +68,11 @@ import {
 } from "./src/render-health.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
-import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  killProcessTree,
+  killProcessTreeAsync,
+} from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
 import { narrationLines, seenSound } from "./src/narration.ts";
 import { openFilmResource } from "./src/openfilm.mjs";
@@ -2164,11 +2168,11 @@ const heldAttemptProfiles = [];
 const chromeProcs = [];
 const stopping = new WeakSet();
 const isHeadlessShell = /chrome-headless-shell/i.test(basename(CHROME));
-const hardStopChrome = (proc) => {
+const hardStopChrome = async (proc) => {
   if (!proc) return;
   stopping.add(proc);
   if (proc.exitCode !== null || proc.signalCode !== null) return;
-  if (proc.pid) killProcessTree(proc.pid, () => proc.kill());
+  if (proc.pid) await killProcessTreeAsync(proc.pid, () => proc.kill());
   else {
     try {
       proc.kill();
@@ -2204,13 +2208,7 @@ const stopChrome = async (proc, { graceful = false } = {}) => {
     if (proc.pid) {
       if (process.platform === "win32") {
         if (!isHeadlessShell) {
-          try {
-            spawnSync("taskkill", ["/PID", String(proc.pid), "/T"], {
-              windowsHide: true,
-              stdio: "ignore",
-              timeout: 2000,
-            });
-          } catch {}
+          await killProcessTreeAsync(proc.pid, undefined, { force: false, timeoutMs: 2000 });
           await waitForChromeExit(proc, 1200);
           if (proc.exitCode !== null || proc.signalCode !== null) return;
         }
@@ -2223,7 +2221,7 @@ const stopChrome = async (proc, { graceful = false } = {}) => {
       }
     }
   }
-  hardStopChrome(proc);
+  await hardStopChrome(proc);
   await waitForChromeExit(proc, 2000);
 };
 const releaseProfiles = (list = activeProfiles) => {
@@ -2357,15 +2355,15 @@ const renderDeadline =
     : setTimeout(() => {
         markDeadlineHit();
       }, Math.max(0, deadlineAt - Date.now()));
-const onSignal = (sig) => {
+const onSignal = async (sig) => {
   sigStopped = true;
   closing = true;
   if (renderDeadline !== null) clearTimeout(renderDeadline);
-  for (const proc of chromeProcs) hardStopChrome(proc);
   chunkStreams.abortAll();
   try {
     server.stop(true);
   } catch {}
+  await Promise.all(chromeProcs.map(hardStopChrome));
   releaseAllProfiles();
   gpuLock?.release();
   try {
