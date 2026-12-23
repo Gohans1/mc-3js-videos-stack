@@ -31,6 +31,7 @@ export interface LegPose {
   hip: number;
   knee: number;
   roll?: number;
+  toe?: number;
 }
 
 export const legClip = (
@@ -49,7 +50,7 @@ export const legClip = (
       [
         ["UpLeg", poses.map((p) => turn(p.hip, out * (p.roll ?? 0)))],
         ["Leg", poses.map((p) => turn(p.knee, 0))],
-        ["Foot", poses.map((p) => turn(-p.hip - p.knee, -out * (p.roll ?? 0)))],
+        ["Foot", poses.map((p) => turn(-p.hip - p.knee + (p.toe ?? 0), -out * (p.roll ?? 0)))],
       ] as const
     ).map(
       ([part, turns]) =>

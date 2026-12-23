@@ -262,7 +262,7 @@ export interface KuduPose {
   yaw: number;
   pitch?: number;
   roll?: number;
-  clip?: "Stand_Breathing_01" | "Stand_Eating_01" | "Sprint" | "Death_Stand_R01_DeathPose";
+  clip?: "Stand_Breathing_01" | "Stand_Eating_01" | "Walk" | "WalkSlow" | "Trot" | "Run" | "Sneak" | "Sprint" | "Death_Stand_R01_DeathPose";
   clips?: QuadrupedClipMix;
   time?: number;
   metres?: number;
@@ -272,20 +272,34 @@ export interface KuduPose {
   neck?: readonly [up?: number, side?: number];
 }
 
+const GAIT = /^(?:Walk|WalkSlow|Trot|Run|Sneak)[LR]?$/;
+const alongThePath = (clip: string, bone: THREE.Object3D) => bone.name.startsWith("RigRoot") && GAIT.test(clip);
+
 export function poseKudu(kudu: QuadrupedRig, p: KuduPose, index = 0): void {
   kudu.root.position.set(p.at[0], p.at[1], p.at[2]);
   kudu.root.rotation.set(p.pitch ?? 0, p.yaw, p.roll ?? 0, "YXZ");
   if (p.clips) {
-    kudu.play(p.clips);
+    kudu.play(p.clips, alongThePath);
   } else if (p.clip) {
-    const phase =
-      p.clip === "Sprint" && p.metres !== undefined
-        ? 0.07 * index + (p.metres / (KUDU_SPRINT.metres * Math.max(1e-4, kudu.root.scale.x))) * KUDU_SPRINT.seconds
-        : (p.time ?? 0);
-    kudu.play([[p.clip, phase, 1]]);
+    let phase = p.time ?? 0;
+    if (p.metres !== undefined) {
+      const stride =
+        p.clip === "Sprint"
+          ? { metres: KUDU_SPRINT.metres * kudu.root.scale.x, seconds: KUDU_SPRINT.seconds }
+          : GAIT.test(p.clip) && kudu.bones.has("RigRoot_01")
+            ? kudu.travel(p.clip, "RigRoot_01")
+            : null;
+      if (stride && stride.metres > 1e-4) phase = 0.07 * index + (p.metres / stride.metres) * stride.seconds;
+    }
+    kudu.play([[p.clip, phase, 1]], alongThePath);
   } else {
     kudu.play([]);
   }
+  dressKudu(kudu, p);
+  kudu.root.updateMatrixWorld(true);
+}
+
+export function dressKudu(kudu: QuadrupedRig, p: Pick<KuduPose, "earScale" | "earFlick" | "tail" | "neck">): void {
   const earScale = p.earScale ?? (kuduCoatModes.get(kudu) === "elk" ? 1 : 1.5);
   const [left, right] =
     p.earFlick === undefined
@@ -307,7 +321,6 @@ export function poseKudu(kudu: QuadrupedRig, p: KuduPose, index = 0): void {
   if (p.neck && kudu.bones.has("RigNeck3_021")) {
     kudu.turn("RigNeck3_021", p.neck[0] ?? 0, p.neck[1] ?? 0);
   }
-  kudu.root.updateMatrixWorld(true);
 }
 
 export function poseHerd(

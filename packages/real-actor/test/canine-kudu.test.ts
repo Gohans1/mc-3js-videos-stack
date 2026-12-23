@@ -332,3 +332,31 @@ describe("quadruped, canine, and kudu behavior", () => {
     }
   });
 });
+
+test("poseKudu walks a gait in place and at the pace of its own travel; rig.play keeps the travel", async () => {
+  const mockDoe = () => {
+    const root = new THREE.Group();
+    const rig = new THREE.Group();
+    rig.scale.setScalar(0.01);
+    root.add(rig);
+    makeBone("RigRoot_01", [0, 110, 0], rig);
+    root.animations = [
+      new THREE.AnimationClip("Walk", 1, [
+        new THREE.VectorKeyframeTrack("RigRoot_01.position", [0, 0.5, 1], [0, 110, 0, 0, 116, 84, 0, 110, 168]),
+      ]),
+    ];
+    return root;
+  };
+  const [doe] = await castHerd(1, [], { coat: "elk", loadModel: async () => mockDoe() });
+  const hips = () => doe!.bone("RigRoot_01").position.toArray();
+
+  poseKudu(doe!, { at: [3, 0, 0], yaw: 0, clips: [["Walk", 0.5, 1]] });
+  expect(hips()).toEqual([0, 116, 0]);
+  doe!.play([["Walk", 0.5, 1]]);
+  expect(hips()).toEqual([0, 116, 84]);
+
+  const stride = 1.68 * doe!.root.scale.x;
+  poseKudu(doe!, { at: [3, 0, 0], yaw: 1, clip: "Walk", metres: stride * 2.5 });
+  expect(hips()[1]).toBeCloseTo(116, 3);
+  doe!.dispose();
+});

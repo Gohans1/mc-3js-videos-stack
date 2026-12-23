@@ -17,7 +17,10 @@ interface ClipPart {
   slot: number;
   kind: TrackKind;
   at: { evaluate(t: number): ArrayLike<number> };
+  keys: ArrayLike<number>;
 }
+
+export type QuadrupedStays = (clip: string, bone: THREE.Object3D) => boolean;
 
 interface ClipSlot {
   bone: THREE.Object3D;
@@ -75,6 +78,7 @@ export class QuadrupedClipPlayer {
         slot: first + (kind === "position" ? 0 : kind === "quaternion" ? 1 : 2),
         kind,
         at,
+        keys: track.values,
       });
     }
     if (!parts.length) {
@@ -84,7 +88,17 @@ export class QuadrupedClipPlayer {
     this.lengths.set(name, clip.duration);
   }
 
-  play(mix: QuadrupedClipMix): void {
+  travel(name: string, bone: THREE.Object3D): { metres: number; seconds: number } {
+    const part = this.clips.get(name)?.find((p) => p.kind === "position" && this.slots[p.slot]!.bone === bone);
+    const seconds = this.lengths.get(name) ?? 0;
+    if (!part || !bone.parent) return { metres: 0, seconds };
+    const last = part.keys.length - 3;
+    bone.parent.updateWorldMatrix(true, false);
+    const gone = new THREE.Vector3(part.keys[last]! - part.keys[0]!, 0, part.keys[last + 2]! - part.keys[2]!);
+    return { metres: gone.applyMatrix3(new THREE.Matrix3().setFromMatrix4(bone.parent.matrixWorld)).length(), seconds };
+  }
+
+  play(mix: QuadrupedClipMix, stays?: QuadrupedStays): void {
     for (const s of this.slots) s.weight = 0;
     for (const entry of mix) {
       const [name, time, weight = 1] = entry;
@@ -103,7 +117,13 @@ export class QuadrupedClipPlayer {
             : time
           : 0;
       for (const part of parts) {
-        this.blend(this.slots[part.slot]!, part.at.evaluate(t), weight);
+        const slot = this.slots[part.slot]!;
+        const value = part.at.evaluate(t);
+        if (part.kind === "position" && stays?.(name, slot.bone)) {
+          (value as Float32Array)[0] = part.keys[0]!;
+          (value as Float32Array)[2] = part.keys[2]!;
+        }
+        this.blend(slot, value, weight);
       }
     }
     for (const s of this.slots) {
@@ -172,8 +192,12 @@ export class QuadrupedRig {
     this.player.add(name, clip);
   }
 
-  play(mix: QuadrupedClipMix): void {
-    this.player.play(mix);
+  play(mix: QuadrupedClipMix, stays?: QuadrupedStays): void {
+    this.player.play(mix, stays);
+  }
+
+  travel(clip: string, bone: string): { metres: number; seconds: number } {
+    return this.player.travel(clip, this.bone(bone));
   }
 
   private frame(b: THREE.Object3D): THREE.Quaternion {

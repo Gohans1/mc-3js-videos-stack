@@ -301,7 +301,7 @@ describe("natural acting by default", () => {
     return person.getObjectByName("mixamorigLeftUpLeg")!.rotation.x.toFixed(4);
   };
 
-  test("crowds idle and cheer out of step, other loops start on their cue", () => {
+  test("crowds loop out of step, dances and drills start on their cue", () => {
     const fromFile = () => {
       const source = rig().person;
       return {
@@ -316,7 +316,7 @@ describe("natural acting by default", () => {
     const together = (act: () => ActSpec, name?: string) =>
       new Set([0, 1, 2].map((x) => firstFrame(act(), x, name))).size === 1;
     expect(together(() => clip("Clapping", swing))).toBe(false);
-    expect(together(() => clip("Cheering_Loop", swing))).toBe(false);
+    expect(together(() => clip("Digging", swing))).toBe(false);
     expect(together(() => clip("Dance_Loop", swing))).toBe(true);
     expect(together(() => clip("Salute", swing))).toBe(true);
     expect(together(() => clip("Loop", swing), "clapping")).toBe(false);
