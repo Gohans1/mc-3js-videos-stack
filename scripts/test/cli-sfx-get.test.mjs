@@ -266,6 +266,13 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   assert.equal(broken.status, 1, broken.stdout);
   assert.equal(fs.existsSync(last[0]), false);
   assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
+  const noSamples = Buffer.from("RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0D\xac\0\0\x88X\x01\0\x02\0\x10\0data\0\0\0\0", "latin1");
+  fs.writeFileSync(last[0], noSamples);
+  const empty = await sfx([], [tools]);
+  assert.equal(empty.status, 1, empty.stdout);
+  assert.match(empty.stderr, /decoded 0 audio frames/);
+  assert.equal(fs.existsSync(last[0]), false);
+  assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
   const pinned = await sfx([], [tools]);
   assert.equal(pinned.status, 0, pinned.stderr);
   assert.ok(readWavInfo(path.join(dir, "sound/sfx/meow.wav")).frames > 1000);
