@@ -99,6 +99,7 @@ test("gpu-lock recovers stale heartbeatAt and detects PID reuse via getProcessUs
     film: "new",
     what: "stills",
     staleMs: 500,
+    heartbeatMs: 100,
     timeoutMs: 2000,
     pollMs: 20,
     handleSignals: false,

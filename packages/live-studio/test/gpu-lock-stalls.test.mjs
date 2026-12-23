@@ -4,7 +4,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
+  unlinkSync,
   watch,
   writeFileSync,
 } from "node:fs";
@@ -122,12 +125,74 @@ test("a holder that started slowly is not mistaken for a reused pid", windowsOnl
   await assert.rejects(ask(lockPath, { timeoutMs: 4000 }), /held by pid/);
 });
 
-test("a holder busy for longer than the stale limit keeps the lock", { timeout: 15_000 }, async (t) => {
+const afterSleepOrClockJump = () => Date.now() + 31 * 60_000;
+
+test("a holder that still beats keeps the lock when its beat looks over the stale limit", { timeout: 15_000 }, async (t) => {
   const { lockPath } = tempLock(t);
   const holder = await ask(lockPath, { heartbeatMs: 50 });
   t.after(() => holder.release());
 
-  await assert.rejects(ask(lockPath, { staleMs: 400, timeoutMs: 1500 }), /timed out/);
+  await assert.rejects(
+    ask(lockPath, { now: afterSleepOrClockJump, heartbeatMs: 400, timeoutMs: 1500 }),
+    /timed out/,
+  );
+});
+
+test("time a waiter did not run itself does not count as a holder's silence", { timeout: 15_000 }, async (t) => {
+  const { lockPath } = tempLock(t);
+  const holder = JSON.stringify({ pid: process.pid, heartbeatAt: Date.now() - 31 * 60_000, token: "asleep" });
+  writeFileSync(lockPath, holder);
+  const suspendWaiter = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+
+  await assert.rejects(
+    ask(lockPath, { heartbeatMs: 500, timeoutMs: 1900, log: suspendWaiter }),
+    /timed out/,
+  );
+  assert.equal(readFileSync(lockPath, "utf8"), holder);
+});
+
+test("a holder whose lock another render took says so, once", async (t) => {
+  const { lockPath } = tempLock(t);
+  const lines = [];
+  const lock = await ask(lockPath, { log: (line) => lines.push(line) });
+  t.after(() => lock.release());
+  writeFileSync(lockPath, JSON.stringify({ pid: 4242, film: "taker", token: "taken" }));
+
+  lock.touch();
+  lock.touch();
+
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /lock lost.*pid 4242 film taker/);
+});
+
+test("a holder whose lock file was removed says so", async (t) => {
+  const { lockPath } = tempLock(t);
+  const lines = [];
+  const lock = await ask(lockPath, { log: (line) => lines.push(line) });
+  t.after(() => lock.release());
+  unlinkSync(lockPath);
+
+  lock.touch();
+
+  assert.match(lines.join("\n"), /lock lost.*removed/);
+});
+
+test("a ticket filed after the clock was set back is not taken for a reused pid", windowsOnly, async (t) => {
+  const { lockPath } = tempLock(t);
+  const holder = await ask(lockPath);
+  t.after(() => holder.release());
+  const waiter = await startProcess(
+    t,
+    `const { acquireGpuRenderLock } = await import(${JSON.stringify(LOCK_URL)});
+     await acquireGpuRenderLock({ lockPath: ${JSON.stringify(lockPath)}, now: () => Date.now() - 60_000,
+       pollMs: 30_000, timeoutMs: 60_000, log: console.log });`,
+  );
+  await new Promise((resolve) => waiter.stdout.once("data", resolve));
+  const [ticket] = readdirSync(`${lockPath}.queue`);
+
+  await assert.rejects(ask(lockPath, { timeoutMs: 500 }), /timed out/);
+
+  assert.equal(existsSync(join(`${lockPath}.queue`, ticket)), true);
 });
 
 test("two renders that pass the same frozen ticket never hold the GPU together", windowsOnly, async (t) => {

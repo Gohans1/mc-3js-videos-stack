@@ -304,7 +304,7 @@ const tryCreateLock = (lockPath, payload) => {
 
 const inspectGpuLock = (
   lockPath,
-  { isAlive, now, parseGraceMs, staleMs = DEFAULT_STALE_MS, getProcessUsage = null },
+  { isAlive, now, parseGraceMs, isSilent, staleMs = DEFAULT_STALE_MS, getProcessUsage = null },
 ) => {
   let raw;
   try {
@@ -325,7 +325,8 @@ const inspectGpuLock = (
         typeof staleMs === "number" &&
         Number.isFinite(staleMs) &&
         staleMs > 0 &&
-        now() - parsed.heartbeatAt > staleMs
+        now() - parsed.heartbeatAt > staleMs &&
+        isSilent(parsed)
       ) {
         return { state: "stale", info: parsed };
       }
@@ -355,6 +356,19 @@ const createFreezeWatch = (frozenMs) => {
   };
 };
 
+const createSilenceWatch = (neededMs, maxStepMs) => {
+  let mark = null;
+  return ({ token, heartbeatAt }) => {
+    const at = performance.now();
+    if (mark === null || mark.token !== token || mark.heartbeatAt !== heartbeatAt) {
+      mark = { token, heartbeatAt, at, silentMs: 0 };
+    }
+    mark.silentMs += Math.min(at - mark.at, maxStepMs);
+    mark.at = at;
+    return mark.silentMs >= neededMs;
+  };
+};
+
 const inspectTicket = (
   ticketPath,
   { isAlive, now, parseGraceMs, getProcessUsage, isFrozen, onFrozen },
@@ -371,7 +385,7 @@ const inspectTicket = (
       if (!isAlive(parsed.pid)) return "stale";
       const usage = getProcessUsage?.(parsed.pid);
       if (!usage) return "live";
-      if (isReusedPid(usage, parsed.startedAt)) return "stale";
+      if (isReusedPid(usage, parsed.pidStartedAt ?? parsed.startedAt)) return "stale";
       if (!isFrozen(ticketPath, usage.cycles)) return "live";
       onFrozen(parsed);
       return "stale";
@@ -500,6 +514,7 @@ export async function acquireGpuRenderLock({
     parseGraceMs,
     staleMs,
     getProcessUsage: usageProbe,
+    isSilent: createSilenceWatch(heartbeatMs * 2, pollMs * 2),
     isFrozen: createFreezeWatch(frozenMs),
     onFrozen: ({ pid, film, what }) =>
       log(
@@ -514,6 +529,7 @@ export async function acquireGpuRenderLock({
   const ticketName = `${epochPart}-${seqPart}-${process.pid}-${token}.ticket`;
   const ticketPayload = JSON.stringify({
     pid: process.pid,
+    pidStartedAt: usageProbe?.(process.pid)?.startedMs,
     film,
     what,
     startedAt: now(),
@@ -673,13 +689,23 @@ export async function acquireGpuRenderLock({
 
   let released = false;
   let beat = null;
+  let toldLost = false;
   const touch = (at = now()) => {
     if (released) return false;
-    let current;
+    let current = null;
     try {
       current = JSON.parse(readFileSync(path, "utf8"));
-      if (current?.token !== token) return false;
-    } catch {
+    } catch (err) {
+      if (err?.code !== "ENOENT") return false;
+    }
+    if (current?.token !== token) {
+      if (!toldLost) {
+        toldLost = true;
+        const owner = current
+          ? `pid ${current.pid} film ${current.film || "unknown"} holds it now`
+          : "its file was removed";
+        log(`GPU render lock lost: ${owner}, so another render may be drawing beside this one`);
+      }
       return false;
     }
     const hbTmp = `${path}.${token}.hb`;

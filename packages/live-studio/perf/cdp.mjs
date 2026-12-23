@@ -313,11 +313,7 @@ export async function launchBrowser(
 
     return await setupCdpSession(ws, closeBrowser, { width, height });
   } catch (err) {
-    if (!closed) {
-      closed = true;
-      detachHandlers();
-      terminateBrowserSync();
-    }
+    await closeBrowser();
     throw err;
   }
 }
