@@ -35,7 +35,7 @@ import { createChunkStreamStore, removeDeadStreams } from "./src/chunk-stream.mj
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { filmConsole } from "./src/film-console.mjs";
-import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
+import { heardLength, STUDIO, tailWarning, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
   frameCountOf,
@@ -212,7 +212,8 @@ Nothing is written outside the film. Options come after the target:
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
                              For --span, writes {path, span} (--patch: path is the draft); for probe, writes the probe report object (or {probes}).
   --minutes 8                stop the headless render and its retries after this many minutes on the GPU (0.01-1440, no
-                             deadline by default); the wait in the GPU queue does not count. Already written pictures and
+                             deadline by default); the wait in the GPU queue does not count. The clock runs while the render queues for the GPU lock, so leave room for another
+                             film's render. Already written pictures and
                              chunks are kept. Build and post-processing are separate.
                              The queue itself gives up after 6 h (LIVE_GPU_LOCK_TIMEOUT_MS), or after 30 min without enough free
                              GPU memory. A queued job can wait hours: run it with the tool's own background option (run_in_background) and a long timeout.
@@ -304,6 +305,9 @@ Nothing is written outside the film. Options come after the target:
                              (with grain and motion blur disabled), writing renders/threshold-seam.json (render/threshold-seam.ts).
   --check clearance, --check clearance:4,16  check static opaque meshes for near-gaps (0.5–5 mm) and clipping (>0.5 mm),
                              writing renders/clearance.json (render/clearance.ts).
+  --check pick:540,1500,12.3 what is drawn at that pixel of the frame (x right, y down, as this run's stills count them;
+                             or shares 0..1) at heard second 12.3: each thing on the ray down to the first solid one, with
+                             its parents, material, instance and where it is; marks the pixel in renders/pick_*.jpg (render/pick.ts)
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -520,6 +524,10 @@ if (!TARGETS.includes(what)) {
   process.exit(2);
 }
 const video = what === "clip" || what === "all" || what === "final";
+const ownPicture = !(
+  opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect || opt.entry ||
+  Object.keys(opt.lab).length
+);
 const final = what === "final";
 const full = final || what === "poster";
 const allowRes = full || what === "stills";
@@ -820,7 +828,7 @@ if (what === "clean") {
       if (wantStills) {
         if (
           e.isFile() &&
-          /^(?:still_|view_|vs_|compare_|text_|poster_|threshold_seam_).*\.(?:jpg|jpeg|png)$/i.test(name)
+          /^(?:still_|view_|vs_|compare_|text_|poster_|pick_|threshold_seam_).*\.(?:jpg|jpeg|png)$/i.test(name)
         ) {
           removeInsideRenders(p);
           continue;
@@ -1202,6 +1210,7 @@ const BUILT_IN = [
   "text",
   "order",
   "probe",
+  "pick",
   "pops",
   "lighting",
   "threshold-seam",
@@ -1232,6 +1241,14 @@ const CHECKS = (opt.check ?? "")
       }
       const span = args.map((v, k) => secondArg(`--check ${c}: ${k ? "to" : "from"}`, v));
       return { c, name, args: ["", ...(span.length ? span : [0, Infinity])] };
+    }
+    if (name === "pick") {
+      if (args.length !== 3) {
+        console.error(`--check ${c}: pick takes <x>,<y>,<t> (a pixel of the frame, then the heard second)`);
+        process.exit(2);
+      }
+      const pixel = args.slice(0, 2).map((v, k) => numberArg(`--check ${c}: ${"xy"[k]}`, v, { min: 0 }));
+      return { c, name, args: [pixel.join(","), secondArg(`--check ${c}: time`, args[2])] };
     }
     if (name === "probe") {
       if (args.length < 1) {
@@ -1435,7 +1452,7 @@ const SPAN_FILE =
   spanFrames &&
   (opt.patch ? `.patch-${process.pid}.mp4` : `${final ? "final_spans/" : ""}${spanFrames.file}`);
 for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name))) {
-  if (name === "probe") {
+  if (name === "probe" || name === "pick") {
     const [, t] = args;
     if (ends && t > ends.layers + 0.05) {
       console.error(
@@ -1484,6 +1501,8 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     }
   }
 }
+const tail = video && tailWarning(PROJECT, pkg["live-studio"] ?? {}, FPS);
+if (tail) log(tail);
 if (!existsSync(CHROME)) {
   console.error(
     `no headless Chrome at ${CHROME}: run bun run setup:chrome, or set CHROME / package.json "live-studio": { "chrome": "..." }`,
@@ -1500,9 +1519,10 @@ if (inspect || views) {
     );
   }
 }
-if (views && CHECKS.some((x) => x.name === "probe")) {
+const framedCheck = CHECKS.find((x) => x.name === "probe" || x.name === "pick");
+if (views && framedCheck) {
   warnLog(
-    "warning: --check probe uses the film's own camera under --views (it honors --inspect only)",
+    `warning: --check ${framedCheck.name} uses the film's own camera under --views (it honors --inspect only)`,
   );
 }
 const stillsWritten = [];
@@ -1839,6 +1859,7 @@ const filmSources = () =>
     statFiles: computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] }),
     skipPaths: soundFile ? [soundFile] : null,
   });
+const codeReadAt = Date.now();
 const builtFrom = { at: new Date().toTimeString().slice(0, 5), files: filmSources() };
 const buildSig = sourceSig(
   { seenJson, list: Boolean(cfg.list) },
@@ -2210,6 +2231,8 @@ const commitSpanDone = () => {
     assetInputs: Object.fromEntries(assetInputs),
     start: spanFrames.first / FPS,
     samples,
+    codeReadAt: t0,
+    ...(!ownPicture && { otherPicture: { hide: opt.hide, isolate: opt.isolate } }),
     liveStudioConfig: pkg["live-studio"] ?? {},
     drawnWith: [
       hideList.length && `--hide ${[...hideList].sort()}`,
@@ -3053,6 +3076,10 @@ const nextHint =
     : seenPictures().filter((f) => f.includes("/still_")).length > 1
       ? "; many stills at once: bun run sheet (6 to a picture; --per-sheet 10 --width 360 for smaller tiles); a video's own frames: bun run sheet <video> frames <times>"
       : "";
+const pickHint =
+  what === "stills" && stillsWritten.some((f) => f.includes("/still_")) && !CHECKS.some((x) => x.name === "pick")
+    ? "\nan object you cannot name: bun run render stills --check pick:<x>,<y>,<s> says what is drawn at that pixel"
+    : "";
 const sampleNote =
   what === "poster"
     ? ` (${posterView.outWidth}x${posterView.outHeight}, ${samples} sub-frames)`
@@ -3064,7 +3091,7 @@ if (keptStills.size)
     `kept ${keptStills.size} still${keptStills.size > 1 ? "s" : ""} already current (same code, settings and served assets), ${[...keptStills].map((n) => `renders/${n}`).join(" ")}; their film warnings are not checked again, --redraw draws ${keptStills.size > 1 ? "them" : "it"} again`,
   );
 const pictures = [...new Set([...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)])];
-const openNext = failed || chunks || span || vsVideo ? "" : `next: open ${pictures.length > 1 ? "them" : "it"} to look${nextHint}`;
+const openNext = failed || chunks || span || vsVideo ? "" : `next: open ${pictures.length > 1 ? "them" : "it"} to look${nextHint}${pickHint}`;
 if (stillsWritten.length)
   log(`wrote ${stillsWritten.join(" ")}${sampleNote}${openNext && `\n${openNext}`}`);
 else if (pictures.length && openNext) log(openNext);
@@ -3419,6 +3446,7 @@ if (!failed && chunks) {
         pictureChoices,
         assetInputs: Object.assign({}, ...evidence.map((item) => item.assetInputs)),
         liveStudioConfig: pkg["live-studio"] ?? {},
+        codeReadAt,
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...record,
       });

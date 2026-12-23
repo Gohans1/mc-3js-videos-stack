@@ -144,7 +144,7 @@ const makeRegistry = () => {
   return reg;
 };
 
-test("voice.inspect and voice.search report words, speakers, pauses, fillers, and warped clocks", async () => {
+test("voice.inspect and voice.search report words, speakers, pauses, fillers, and clocks", async () => {
   const dir = setupVoiceFilm("inspect-search", {
     edit: {
       end: 10,
@@ -171,8 +171,8 @@ test("voice.inspect and voice.search report words, speakers, pauses, fillers, an
   assert.equal(insp.result.editVoice.warpCount, 2);
   const w0 = insp.result.words[0];
   assert.equal(w0.voice.s, 0.2);
-  assert.equal(w0.scene.s, 0.4);
-  assert.equal(w0.heard.s, 0.4);
+  assert.equal(w0.scene.s, 0.2);
+  assert.equal(w0.heard.s, 0.2);
   assert.ok(insp.result.pauses.length >= 2);
 
   const searchWord = await reg.execute("voice.search", { query: "world", kind: "word" }, ctx);
@@ -189,7 +189,7 @@ test("voice.inspect and voice.search report words, speakers, pauses, fillers, an
   assert.equal(searchFiller.ok, true);
   assert.equal(searchFiller.result.count, 2);
 
-  const searchPause = await reg.execute("voice.search", { kind: "pause", minPause: 1.5, speaker: "Host" }, ctx);
+  const searchPause = await reg.execute("voice.search", { kind: "pause", minPause: 0.6, speaker: "Host" }, ctx);
   assert.equal(searchPause.ok, true);
   assert.equal(searchPause.result.count, 1);
 

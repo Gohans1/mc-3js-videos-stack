@@ -7,7 +7,7 @@ Verified recipes built from the repo's 7 `photoreal-*` presets, `computeUpstageR
 - **`films/speed-cushions-real` (630K+ views — Daytime Outdoor Gold Standard)**:
   - Single dominant sun key (`intensity: 3.2`, `#fff1dc`, `4:1` ratio vs `environmentIntensity: 1.0`), zero synthetic fill/rim.
   - Opening hero framing sits at `deltaAz = -77°..-92°` (**upstage cross-side key**).
-  - `shadowMapSize: 4096`, `shadowExtent: 36` tracking `lookAt` (`lookdev.trackShadowTarget`), subtle `exp2` fog (`0.0018`), and post-tonemap display punch (`adjust.json` `contrast: 24, blacks: -24, highlight: -14, saturation: 16, clarity: 18, vignette: 12` or `agxLook: "punchy"`).
+  - `shadowMapSize: 4096`, sun shadow window kept on `lookAt` (that film pinned `shadowExtent: 36`; `templates/real-film` now fits it itself), subtle `exp2` fog (`0.0018`), and post-tonemap display punch (`adjust.json` `contrast: 24, blacks: -24, highlight: -14, saturation: 16, clarity: 18, vignette: 12` or `agxLook: "punchy"`).
 - **`films/escape-thief` (Night Street Pool-Hopping Benchmark)**:
   - Silvery-cool low raking moon (`#f0f5ff`, `elevation: 17°`, `intensity: 1.42`, `environmentIntensity: 0.5`), zero fake cyan wash (`p05 = 2.75, p10 = 3.92`).
   - Downward sodium streetlamp `SpotLight` pools (`#ffb468`, `angle ~1.15 rad`, `penumbra: 0.7`) alternating with dark troughs against cool `#eef7ff` store windows (**Salt & Pepper** + **Pool Hopping**).
@@ -17,7 +17,7 @@ Verified recipes built from the repo's 7 `photoreal-*` presets, `computeUpstageR
 
 - **Presets**: `photoreal-sunlit` (`5400K` crisp day, `4:1`), `photoreal-golden-hour` (`3400K`, `el: 14°`, `env: 0.75`), `photoreal-overcast` (`6400K`, `shadowRadius: 3.5`, `env: 1.05`).
 - **Sky rule**: Always load HDRI via `loadSky(renderer, url, { backdrop: "grounded" })` (`sun: "auto"` default strips hard sun spike so `lights.json` key is the only sun). Use `backdrop: "sphere"` on `_puresky` HDRIs under custom ground.
-- **Shadow tracking**: Keep `shadowExtent` tight (`8–36 m`, `shadowMapSize: 4096`) and call `lookdev.trackShadowTarget(camTarget)` on wide moving shots so texel density stays sharp.
+- **Shadow window**: `templates/real-film` follows the view by itself (`followSunShadow`, one size per shot), so set no `shadowExtent` and use `shadowMapSize: 4096`; a film that pins one (macro close-ups) keeps it `<= 36 m` and calls `lookdev.trackShadowTarget(camTarget)` itself.
 - **CLI quick setup**:
 ```bash
 bun run film lights preset preset=photoreal-sunlit applyState=true at=0

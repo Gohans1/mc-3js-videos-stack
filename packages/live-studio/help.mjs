@@ -29,7 +29,7 @@ const GROUPS = [
         "build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
-      film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts (--help)",
+      film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
       collab:
         "read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
       history:

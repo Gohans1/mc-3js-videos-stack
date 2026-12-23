@@ -18,8 +18,6 @@ import { isPlainObject, OpError, stripBom, UsageError } from "./args.mjs";
 import { sampleCamPoseHelper } from "./cam-shots.mjs";
 import { resolveDocName } from "./registry.mjs";
 import { atomicWriteSync } from "../safe-fs.mjs";
-import { assertInsideDir } from "../voice-map.mjs";
-import { warp } from "../warp.mjs";
 
 const round6 = (n) => Math.round(n * 1_000_000) / 1_000_000;
 
@@ -149,113 +147,6 @@ const parseSrt = (srtText) => {
     if (to > from && text) out.push({ from, to, text });
   }
   return out;
-};
-
-const wrapWordsToLines = (wordList, maxCharsPerLine) => {
-  if (!maxCharsPerLine || maxCharsPerLine <= 0) return [wordList.map((x) => x.w).join(" ")];
-  const linesOut = [];
-  let line = "";
-  for (const w of wordList) {
-    const token = String(w.w ?? "");
-    if (!line) {
-      line = token;
-    } else if (line.length + 1 + token.length <= maxCharsPerLine) {
-      line += ` ${token}`;
-    } else {
-      linesOut.push(line);
-      line = token;
-    }
-  }
-  if (line) linesOut.push(line);
-  return linesOut;
-};
-
-const buildVoiceCaptions = (
-  words,
-  {
-    maxWords = 6,
-    maxChars = 36,
-    minDur = 0.4,
-    maxDur = 4.0,
-    gapThreshold = 0.35,
-    maxLines = 2,
-    maxCharsPerLine,
-    breakOnSpeaker = true,
-    breakAtSentence = true,
-    gapFrames = 0,
-    fps = 30,
-  },
-) => {
-  if (!words.length) return [];
-  const groups = [];
-  let cur = [];
-  const hasPerLine = typeof maxCharsPerLine === "number" && maxCharsPerLine > 0;
-  const lineLimit = Math.max(1, Math.floor(maxLines || 1));
-  const effMaxChars = hasPerLine ? Math.max(maxChars, lineLimit * maxCharsPerLine) : maxChars;
-
-  const flush = () => {
-    if (cur.length) {
-      groups.push(cur);
-      cur = [];
-    }
-  };
-
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i];
-    const prev = cur.at(-1);
-    const candidate = [...cur, w];
-    const candidateText = candidate.map((x) => x.w).join(" ");
-    const span = cur.length ? w.e - cur[0].s : w.e - w.s;
-    const gap = prev ? w.s - prev.e : 0;
-    const speakerChanged =
-      breakOnSpeaker &&
-      prev &&
-      (prev.speaker !== undefined || w.speaker !== undefined) &&
-      prev.speaker !== w.speaker;
-    const lineOverflow =
-      hasPerLine && wrapWordsToLines(candidate, maxCharsPerLine).length > lineLimit;
-
-    if (
-      cur.length > 0 &&
-      (speakerChanged ||
-        lineOverflow ||
-        cur.length >= maxWords ||
-        candidateText.length > effMaxChars ||
-        span > maxDur ||
-        gap > gapThreshold)
-    ) {
-      flush();
-    }
-    cur.push(w);
-    if (breakAtSentence && /[.!?…]["')\]]*$/.test(w.w)) flush();
-  }
-  flush();
-
-  const captions = groups.map((ws) => {
-    const from = round6(ws[0].s);
-    const to = round6(Math.max(from + minDur, ws.at(-1).e));
-    const text = hasPerLine
-      ? wrapWordsToLines(ws, maxCharsPerLine).join("\n")
-      : ws.map((x) => x.w).join(" ");
-    const speaker = ws.find((x) => x.speaker !== undefined)?.speaker;
-    return { from, to, text, ...(speaker !== undefined ? { speaker } : {}) };
-  });
-
-  const gapSec = gapFrames > 0 && fps > 0 ? gapFrames / fps : 0;
-  for (let i = 0; i < captions.length - 1; i++) {
-    const curCap = captions[i];
-    const nextCap = captions[i + 1];
-    if (nextCap.from <= curCap.from + 0.05) {
-      nextCap.from = round6(curCap.from + Math.max(0.05, minDur));
-      if (nextCap.to <= nextCap.from) nextCap.to = round6(nextCap.from + minDur);
-    }
-    curCap.to =
-      gapSec > 0
-        ? round6(Math.max(curCap.from + 0.01, nextCap.from - gapSec))
-        : nextCap.from;
-  }
-
-  return captions;
 };
 
 const MARKER_KINDS = ["comment", "chapter", "segmentation", "webLink", "flashCue"];
@@ -706,83 +597,48 @@ export const registerSceneLanesCommands = (registry) => {
   registry.register({
     id: "text.fromVoice",
     namespace: "text",
-    summary: "Generate contiguous half-open [from, to) captions from voice_map.json with line wrapping and speaker styling",
+    summary:
+      "Write captions of the assembled narration as heard (Phrase Bricks, Speed, Freeze, Cuts) into text.json, replacing that track",
     effect: "write",
     params: {
-      voiceMapPath: { type: "string" },
       track: { type: "number", default: 0 },
       kind: { type: "string" },
       preset: { type: ["string", "null"] },
-      maxWords: { type: "number", default: 6 },
-      maxChars: { type: "number", default: 36 },
-      maxLines: { type: "number", default: 2 },
+      maxWords: { type: "number" },
       maxCharsPerLine: { type: "number" },
-      breakOnSpeaker: { type: "boolean", default: true },
-      breakAtSentence: { type: "boolean", default: true },
+      minDur: { type: "number" },
+      maxDur: { type: "number" },
+      gapThreshold: { type: "number" },
       gapFrames: { type: "number", default: 0 },
       fps: { type: "number", default: 30 },
-      minDur: { type: "number", default: 0.4 },
-      maxDur: { type: "number", default: 4.0 },
-      gapThreshold: { type: "number", default: 0.35 },
+      highlight: { type: "boolean", default: true },
       replace: { type: "boolean", default: true },
       style: { type: "object" },
       speakerStyles: { type: "object" },
     },
     async run(params, ctx) {
-      const vmPath = params.voiceMapPath
-        ? assertInsideDir(ctx.projectDir, params.voiceMapPath, "voiceMapPath")
-        : join(ctx.projectDir, "renders/live/voice_map.json");
-      if (!existsSync(vmPath)) {
-        throw new OpError(`voice_map.json not found at "${vmPath}"`, "NOT_FOUND");
-      }
-      const vm = JSON.parse(stripBom(readFileSync(vmPath, "utf8")));
-      const bundle = await ctx.loadTimingBundle();
-      const voiceWarp = bundle.edit.voice?.warp ?? [];
-      const rawWords = Array.isArray(vm.lines)
-        ? vm.lines.flatMap((l) =>
-            Array.isArray(l.words)
-              ? l.words.map((w) => ({
-                  ...w,
-                  speaker: w?.speaker ?? l?.speaker,
-                }))
-              : [],
-          )
-        : Array.isArray(vm.words)
-          ? vm.words
-          : [];
-      const words = rawWords
-        .filter((w) => w && typeof w.w === "string" && Number.isFinite(w.s) && Number.isFinite(w.e))
-        .map((w) => ({
-          w: w.w,
-          s: warp(voiceWarp, w.s, 0, 1),
-          e: warp(voiceWarp, w.e, 0, 1),
-          ...(w.speaker !== undefined ? { speaker: w.speaker } : {}),
-        }));
-      if (!words.length) {
-        throw new OpError("No aligned words found in voice_map.json", "EMPTY");
-      }
-
-      const captions = buildVoiceCaptions(words, {
-        maxWords: params.maxWords,
-        maxChars: params.maxChars,
-        maxLines: params.maxLines,
-        maxCharsPerLine: params.maxCharsPerLine,
-        breakOnSpeaker: params.breakOnSpeaker,
-        breakAtSentence: params.breakAtSentence,
-        gapFrames: params.gapFrames,
-        fps: params.fps,
-        minDur: params.minDur,
-        maxDur: params.maxDur,
-        gapThreshold: params.gapThreshold,
-      });
+      const { textFromAssembled } = await import("../../../../scripts/voice/cues.ts");
+      const captions = textFromAssembled(
+        ctx.projectDir,
+        {
+          highlight: params.highlight,
+          maxWords: params.maxWords,
+          chars: params.maxCharsPerLine,
+          min: params.minDur,
+          max: params.maxDur,
+          maxPause: params.gapThreshold,
+          gap: params.fps > 0 ? params.gapFrames / params.fps : 0,
+        },
+        { audio: (await ctx.read("sound")).data, timing: (await ctx.read("timing")).data },
+      ).items;
 
       const got = await ctx.readOrDefault("text");
       const doc = structuredClone(got.data);
       const hasInherited = Boolean(doc.preset || doc.defaults?.kind || params.preset || params.kind);
-      const created = captions.flatMap((c) => {
+      const created = captions.map(({ kind: _kind, preset: _preset, speaker, ...c }) => {
         const spStyle =
-          c.speaker !== undefined && isPlainObject(params.speakerStyles?.[c.speaker])
-            ? structuredClone(params.speakerStyles[c.speaker])
+          speaker !== undefined && isPlainObject(params.speakerStyles?.[speaker])
+            ? structuredClone(params.speakerStyles[speaker])
             : null;
         const entry = {
           ...(params.style ? structuredClone(params.style) : {}),
@@ -790,10 +646,11 @@ export const registerSceneLanesCommands = (registry) => {
           ...(params.kind ? { kind: params.kind } : !hasInherited && !spStyle?.kind ? { kind: "text" } : {}),
           ...(params.preset !== undefined ? { preset: params.preset } : {}),
           track: params.track,
-          from: c.from,
-          to: c.to,
-          text: c.text,
-          ...(c.speaker !== undefined ? { speaker: c.speaker } : {}),
+          ...c,
+          from: round6(c.from),
+          to: round6(c.to),
+          ...(c.highlight ? { highlight: c.highlight.map(([at, word]) => [round6(at), word]) } : {}),
+          ...(speaker !== undefined ? { speaker } : {}),
         };
         const effKind = entry.kind ?? (entry.preset || doc.preset ? "text" : doc.defaults?.kind);
         if (effKind === "text" && entry.preset === undefined && !doc.preset && entry.read !== false && !entry.at) {
@@ -802,11 +659,7 @@ export const registerSceneLanesCommands = (registry) => {
           );
           entry.preset = hasLocked ? null : DEFAULT_TEXT_PRESET;
         }
-        if (resolveTextItem(entry, doc).stripPunctuation === true) {
-          entry.text = stripSubtitlePunctuation(entry.text);
-          if (!entry.text) return [];
-        }
-        return [entry];
+        return entry;
       });
       const baseItems = params.replace
         ? (doc.items ?? []).filter((it) => (it.track ?? 0) !== params.track)

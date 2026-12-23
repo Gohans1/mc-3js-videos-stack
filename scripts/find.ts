@@ -156,7 +156,7 @@ const USE: Record<string, string> = {
   "anim-curve": "shots.json shot.anim.<in|out|combo>.curve",
   text: 'text.json items[] kind "text": .in|.out {"fx","len"}',
   "text-preset":
-    'text.json top-level {"preset": "default", "items": [...]} (or generate via bun run voice:cues --text / bun run beats)',
+    'text.json top-level {"preset": "default", "items": [...]} (or generate via bun run film text fromVoice / bun run beats)',
   shape: "text.json items[] kind arrow|circle|box|bracket|underline: .in|.out",
   font: "text.json items[].font",
   adjust: "adjust.json items[].grade.basic.<id> or shots.json shot.adjust.basic.<id>",
@@ -2375,7 +2375,7 @@ function details(x: Entry): string[] {
   } else if (x.kind === "text-preset") {
     use("text.json", `top-level: {"preset": "${x.id}", "items": [...]}`);
     out.push(
-      `generate: bun run voice:cues --text  (or bun run beats; punctuation stripped automatically, active word highlight #ffe475)`,
+      `generate: bun run film text fromVoice  (or bun run beats; punctuation stripped automatically, active word highlight #ffe475)`,
     );
   } else if (x.kind.startsWith("text-") || x.kind.startsWith("shape-")) {
     const knobs = [

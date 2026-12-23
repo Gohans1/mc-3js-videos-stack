@@ -149,7 +149,7 @@ test("titles.ts renders per-character runs[] style overrides without breaking pl
   }
 });
 
-test("text.fromVoice supports maxLines, maxCharsPerLine, breakOnSpeaker, gapFrames, and speakerStyles", async () => {
+test("text.fromVoice supports maxCharsPerLine, speaker breaks, gapFrames, and speakerStyles", async () => {
   const dir = makeTempFilm();
   try {
     writeFileSync(
@@ -157,24 +157,16 @@ test("text.fromVoice supports maxLines, maxCharsPerLine, breakOnSpeaker, gapFram
       JSON.stringify({
         lines: [
           {
-            speaker: "alice",
             s: 0.0,
-            e: 2.0,
+            e: 2.5,
             words: [
-              { w: "First", s: 0.0, e: 0.3 },
-              { w: "speaker", s: 0.3, e: 0.6 },
-              { w: "talks", s: 0.6, e: 0.9 },
-              { w: "very", s: 0.9, e: 1.2 },
-              { w: "clearly", s: 1.2, e: 1.6 },
-            ],
-          },
-          {
-            speaker: "bob",
-            s: 1.6,
-            e: 2.8,
-            words: [
-              { w: "Second", s: 1.6, e: 2.0 },
-              { w: "voice.", s: 2.0, e: 2.5 },
+              { w: "First", s: 0.0, e: 0.3, speaker: "alice" },
+              { w: "speaker", s: 0.3, e: 0.6, speaker: "alice" },
+              { w: "talks", s: 0.6, e: 0.9, speaker: "alice" },
+              { w: "very", s: 0.9, e: 1.2, speaker: "alice" },
+              { w: "clearly", s: 1.2, e: 1.6, speaker: "alice" },
+              { w: "Second", s: 1.6, e: 2.0, speaker: "bob" },
+              { w: "voice.", s: 2.0, e: 2.5, speaker: "bob" },
             ],
           },
         ],
@@ -186,9 +178,7 @@ test("text.fromVoice supports maxLines, maxCharsPerLine, breakOnSpeaker, gapFram
       registry.execute(id, params, await createEngineContext({ projectDir: dir, offline: true }));
 
     const res = await run("text.fromVoice", {
-      maxLines: 2,
       maxCharsPerLine: 14,
-      breakOnSpeaker: true,
       gapFrames: 3,
       fps: 30,
       speakerStyles: {
@@ -205,6 +195,82 @@ test("text.fromVoice supports maxLines, maxCharsPerLine, breakOnSpeaker, gapFram
     expect(bobItem).toBeDefined();
     expect(bobItem.color).toBe("#ffcc00");
     expect(res.result.items[1].from - res.result.items[0].to).toBeCloseTo(0.1, 4);
+    for (const { from, to } of res.result.items) {
+      expect([from, to]).toEqual([from, to].map((t) => Math.round(t * 1e6) / 1e6));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("text.fromVoice captions what is heard: trimmed Phrase Bricks and cuts move the words", async () => {
+  const dir = makeTempFilm();
+  try {
+    writeFileSync(
+      join(dir, "renders/live/voice_map.json"),
+      JSON.stringify({
+        lines: [
+          {
+            s: 0.2,
+            e: 2.6,
+            words: [
+              { w: "keep", s: 0.2, e: 0.6 },
+              { w: "dropped", s: 1.2, e: 1.6 },
+              { w: "after.", s: 2.2, e: 2.6 },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(dir, "src/timeline/audio.json"),
+      JSON.stringify({
+        narration: "vo",
+        beds: [],
+        sfx: [
+          { name: "vo", at: 0, length: 1, gain: 0 },
+          { name: "vo", at: 1, start: 2, length: 1, gain: 0 },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(dir, "src/timeline/timing.json"),
+      JSON.stringify({ layerKinds: { voice: { base: { speeds: [{ from: 0, to: 2, rate: 2 }] }, changes: [] } } }),
+    );
+    const registry = await makeTestRegistry();
+    const res = await registry.execute(
+      "text.fromVoice",
+      { maxWords: 1 },
+      await createEngineContext({ projectDir: dir, offline: true }),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result.items.map((it) => [it.text, it.from])).toEqual([
+      ["keep", 0.1],
+      ["after", 0.6],
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("text.fromVoice reports EMPTY only when there is nothing to caption", async () => {
+  const dir = makeTempFilm();
+  try {
+    const registry = await makeTestRegistry();
+    const run = async () =>
+      registry.execute("text.fromVoice", {}, await createEngineContext({ projectDir: dir, offline: true }));
+
+    expect((await run()).code).toBe("EMPTY");
+    writeFileSync(join(dir, "src/scene.ts"), "");
+    writeFileSync(join(dir, "src/edit.json"), "{}");
+    writeFileSync(
+      join(dir, "renders/live/voice_map.json"),
+      JSON.stringify({ lines: [{ words: [{ w: "hello", s: 0.2, e: 0.6 }] }] }),
+    );
+    const unbounded = await run();
+    expect(unbounded.ok).toBe(false);
+    expect(unbounded.error).toMatch(/edit\.json/);
+    expect(unbounded.code).not.toBe("EMPTY");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -47,13 +47,20 @@ import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
 import { openFilmHistory } from "./history.mjs";
+import { LINKAGE_KINDS } from "./linkage.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 import { createNotes, watchNotesFile } from "./notes.mjs";
 import { OPENFILM_FILE, openOpenFilm } from "./openfilm.mjs";
 import { openSound } from "./sound.mjs";
 import { openTimelineFile } from "./timeline_file.mjs";
 import { writeVoiceMap } from "../../../scripts/built-words.ts";
-import { layerDuration, setTiming, timingClock } from "./timing-state.mjs";
+import {
+  clockForTimeline,
+  layerDuration,
+  setTiming,
+  timing,
+  timingClock,
+} from "./timing-state.mjs";
 import { voiceFileOf, voiceMapOf } from "./voice-map.mjs";
 import { openVoice } from "./voice.mjs";
 import { warp } from "./warp.mjs";
@@ -124,6 +131,49 @@ export const heardLength = (project, conf) => {
     film: timingClock.duration,
     layers: Math.max(timingClock.duration, layerDuration()),
   };
+};
+
+const unedited = (history) =>
+  !history?.changes.length &&
+  Object.values(history?.base ?? {}).every((edits) => !edits || edits.length === 0);
+
+const onlyCutsTheTail = () =>
+  !timing.main &&
+  !timing.speeds?.length &&
+  !timing.freezes?.length &&
+  !timing.gaps?.length &&
+  timing.cuts?.length === 1 &&
+  timing.cuts[0].to >= timingClock.sourceDuration - 1e-3;
+
+const floor6 = (x) => Math.floor(x * 1e6) / 1e6;
+
+const holdAtEnd = (seconds, fps) => {
+  if (timing.main) return "lengthen the main track (bun run film timing.inspect)";
+  if (timingClock.segments.at(-1).blank)
+    return "give the picture new seconds where it ends in black: it ends in a gap, so a held frame would not show (src/timeline/timing.json, bun run film timing.inspect)";
+  const last = timingClock.segments.findLast((s) => s.kind === "play");
+  const before = (step) => floor6(Math.max(last.sourceFrom, last.sourceTo - step));
+  const where =
+    last.sourceTo >= timingClock.sourceDuration - 1e-6
+      ? `at=${floor6(timingClock.sourceDuration)} frame=${before(1 / fps)}`
+      : `at=${before(0.001)}`;
+  return `hold the picture's last frame ${seconds} s longer: bun run film timing.freeze.add ${where} duration=${seconds} linkLayers=false`;
+};
+
+export const tailWarning = (project, conf, fps) => {
+  const ends = heardLength(project, conf);
+  const slack = 2 / fps + 1e-6;
+  if (!ends || ends.layers - ends.film <= slack) return null;
+  const longer = LINKAGE_KINDS.filter(
+    (kind) => clockForTimeline(kind).duration > ends.film + slack,
+  );
+  const [first, ...others] = longer.map((kind) => `kind=${kind}`);
+  const follow = `bun run film timing.layer.set ${first}${others.length ? `, then the same with ${others.join(", ")}` : ""}`;
+  const fix =
+    onlyCutsTheTail() && longer.every((kind) => unedited(timing.layerKinds?.[kind] ?? timing.layers))
+      ? `To end them together: ${follow} (each takes the picture's cut, so what it holds past ${ends.film.toFixed(2)} s is dropped)`
+      : `Either make them follow the picture (their sound and text are then cut, sped up and held where the picture is, replacing any edits of their own): ${follow}. Or keep everything at its heard time and ${holdAtEnd(+(ends.layers - ends.film).toFixed(3), fps)}`;
+  return `WARN the picture ends at ${ends.film.toFixed(2)} s but the film runs to ${ends.layers.toFixed(2)} s: ${(ends.layers - ends.film).toFixed(2)} s with no picture, because the ${longer.join(", ")} ${longer.length > 1 ? "layers run" : "layer runs"} longer. ${fix}`;
 };
 
 export const transitionCutSeconds = (project, conf = null) => {

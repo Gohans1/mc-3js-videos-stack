@@ -583,7 +583,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "film",
     category: "daily",
     summary:
-      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts.",
+      "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, and domain shortcuts. Narration: voice cut/removePauses drop a phrase or pauses with its picture; captions: text fromVoice.",
     runner: "bun-file",
     target: "packages/live-studio/film.mjs",
     cwdModes: ["root", "film"],
@@ -2053,7 +2053,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "secondOrNote",
         label: "Playback time or note",
         type: "string",
-        required: true,
+        required: false,
         choiceSource: "notes",
         placeholder: "35.6 or 00:35.633 or #52",
         hint: "Enter playback seconds, a timecode, or a note number or ID.",
@@ -2066,6 +2066,22 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "JSON Output",
         type: "boolean",
         tier: "common",
+      },
+      {
+        key: "--point",
+        flag: "--point",
+        label: "World point x,y,z on screen then",
+        type: "string",
+        placeholder: "-3,1.2,0",
+        tier: "advanced",
+      },
+      {
+        key: "--scene",
+        flag: "--scene",
+        label: "Heard seconds that show this scene second",
+        type: "string",
+        placeholder: "7.2",
+        tier: "advanced",
       },
     ],
     meta: {
@@ -2420,7 +2436,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "After Image",
             type: "string",
             placeholder: "renders/still_12s.jpg",
-            hint: "Proof frame after fixing (PNG/JPG/WebP). Capture a custom --inspect angle if the target moved.",
+            hint: "Leave empty to take the frame of renders/draft_video.mp4 (or a current span) at the note's second. Give your own (PNG/JPG/WebP) for a free-camera note or a moved target.",
           },
           {
             key: "--no-after",
@@ -2428,7 +2444,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "No-After Reason",
             type: "string",
             placeholder: "Audio-only mix tweak; no visual change",
-            hint: "Required if --after is omitted; pass either --after or --no-after.",
+            hint: "For a non-visual fix: why there is no After picture. Never with --after.",
           },
           {
             key: "--amend",
@@ -5736,7 +5752,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--check",
         flag: "--check",
-        label: "Check (pops/lighting/motion/seen/touch/text/order/probe)",
+        label: "Check (pops/lighting/motion/seen/touch/text/order/probe/pick)",
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
@@ -8060,7 +8076,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "compress",
         label: "compress",
         summary:
-          "Compress a .glb or .gltf model with dedup, prune, WebP texture capping (or --ktx2 UASTC KTX2), and meshopt encoding",
+          "Compress a .glb or .gltf model with dedup, prune, WebP texture capping (or --ktx2 UASTC KTX2), and meshopt encoding; --triangles cuts it to a budget",
         inheritFlags: true,
         args: [
           {
@@ -8072,12 +8088,19 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
           {
             key: "output",
-            label: "Output .glb (optional; overwrites in place when omitted)",
+            label: "Output .glb (required with --triangles; else overwrites in place)",
             type: "string",
             placeholder: "assets/public/models/prop.glb",
           },
         ],
         flags: [
+          {
+            key: "--triangles",
+            flag: "--triangles",
+            label: "Triangle budget (models only)",
+            type: "number",
+            tier: "common",
+          },
           {
             key: "--max-size",
             flag: "--max-size",

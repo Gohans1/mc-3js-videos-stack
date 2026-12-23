@@ -9,6 +9,7 @@ import {
   type CameraRig,
   cameraTrackOptions,
   pixelOnPlane,
+  pointOnScreen,
   rigTurnsCamera,
   screenAxes,
 } from "../packages/film-stage/src/camera";
@@ -40,6 +41,7 @@ import {
   freezesOf,
   playRanges,
   segmentAt,
+  visibleOutputsAt,
 } from "../packages/live-studio/src/timing.mjs";
 import { velocityAt } from "../packages/live-studio/src/velocity.mjs";
 import { renderCuts } from "../packages/live-studio/src/video.mjs";
@@ -710,6 +712,25 @@ export const whatsAt = (dir: string, t: number) => {
   };
 };
 
+export const heardAtScene = (dir: string, scene: number) => {
+  filmOf(dir);
+  const spans: { from: number; to: number }[] = [];
+  for (const segment of timingClock.segments) {
+    const held = segment.kind === "freeze";
+    const frame = held ? (segment.frame ?? segment.sourceFrom) : Number.NaN;
+    const [from] = visibleOutputsAt(
+      { ...timingClock, segments: [segment] },
+      Math.abs(frame - scene) < 0.0005 ? frame : scene,
+    );
+    if (from === undefined) continue;
+    const to = held ? segment.to : from;
+    const last = spans.at(-1);
+    if (last && from - last.to < 0.005) last.to = to;
+    else spans.push({ from, to });
+  }
+  return spans.map(({ from, to }) => ({ from: +from.toFixed(3), to: +to.toFixed(3) }));
+};
+
 const HELP = `What the film has at one heard second (as notes, voice:cues and framecheck print them), each with the file
 and row that holds it: the shot (its anim, look, hits), the camera keys and optics (mm, f/stop, focus, handheld), the narration word, the sounds playing, the text and looks on screen,
 the key rows moving, the notes not done near it. Run inside the film.
@@ -722,18 +743,23 @@ the key rows moving, the notes not done near it. Run inside the film.
                          where that pixel of the frame (x right, y down, in the film's 1920 frame: a 1080x1920
                          reference's own pixels) meets the plane y = 0.92 (or x=, z=) through the camera then:
                          a reference's landmark or prop placed in our world
+  bun run at 7.2 --point -3,1.2,0 [--point ...]
+                         where each world point lands in that frame (the same camera): its pixel, in the frame or not,
+                         metres from the lens. Framing only: nothing in the way of the point is counted
+  bun run at --scene 7.2 the other way round: every heard second that shows scene second 7.2 (cam.json's and the set
+                         code's clock), a Freeze as one range. --json too
 Rows are named as their files keep them (scene or narration seconds); the seconds after them are heard.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const argv = cliArgs(HELP, ["--json", "--pixel x,y", "--plane axis=value"], 1);
+  const argv = cliArgs(HELP, ["--json", "--pixel x,y", "--plane axis=value", "--point x,y,z", "--scene s"], 1);
   const valueOf = (flag: string) => {
     const i = argv.indexOf(flag);
     return i < 0 ? undefined : argv[i + 1];
   };
   const arg = argv.find(
-    (a, i) => !a.startsWith("--") && !["--pixel", "--plane"].includes(argv[i - 1]!),
+    (a, i) => !a.startsWith("--") && !["--pixel", "--plane", "--point", "--scene"].includes(argv[i - 1]!),
   );
   const pixelArg = valueOf("--pixel"),
     planeArg = valueOf("--plane");
@@ -753,7 +779,19 @@ if (isMain) {
     );
     process.exit(2);
   }
-  if (!arg) {
+  const pointsAt = argv
+    .flatMap((a, i) => (a === "--point" ? [argv[i + 1]!] : []))
+    .map((text) => text.split(",").map((n) => (n.trim() ? Number(n) : NaN)));
+  if (pointsAt.some((p) => p.length !== 3 || !p.every(Number.isFinite))) {
+    console.error("--point takes a world point x,y,z: bun run at 7.2 --point -3,1.2,0");
+    process.exit(2);
+  }
+  const sceneAsked = argv.includes("--scene");
+  if (sceneAsked && (arg || pixelArg || planeArg || pointsAt.length)) {
+    console.error("--scene goes alone (--json too): bun run at --scene 7.2");
+    process.exit(2);
+  }
+  if (!arg && !sceneAsked) {
     console.error(
       "which second? bun run at 35.6 (a note's, a line's or a fault's: bun run notes, voice:cues). A note by its number: bun run at '#52', quoted, since a bare # starts a shell comment and reaches no command",
     );
@@ -776,34 +814,60 @@ if (isMain) {
     );
     process.exit(2);
   };
+  if (sceneAsked) {
+    const scene = secondArg("bun run at --scene", valueOf("--scene"), { clock: "scene" });
+    let heard: ReturnType<typeof heardAtScene>;
+    try {
+      heard = heardAtScene(film, scene);
+    } catch (e) {
+      crashed(e);
+    }
+    if (process.argv.includes("--json")) console.log(JSON.stringify({ scene, heard }, null, 2));
+    else if (!heard.length)
+      console.log(
+        `scene second ${scene} is never on screen: a Speed, Freeze or cut in the timing file leaves it out, or the picture ends before it`,
+      );
+    else
+      console.log(
+        `${heard
+          .map((h) =>
+            h.to > h.from
+              ? `scene second ${scene} is heard from ${mmss(h.from)} to ${mmss(h.to)} (${h.from}-${h.to} s), held by a Freeze`
+              : `scene second ${scene} is heard at ${mmss(h.from)} (${h.from} s)`,
+          )
+          .join("\n")}\nnext: bun run at ${heard[0]!.from} says what is there`,
+      );
+    process.exit(0);
+  }
+  const asked = arg!;
   let t: number;
   let note: ReturnType<typeof noteMoment> = null;
   const noteSays = () =>
     note
       ? `note #${note.n} (${note.id}, ${note.state}) "${note.text.length > 80 ? `${note.text.slice(0, 79)}…` : note.text}"`
       : "";
-  if (/^-\.?\d/.test(arg)) {
-    console.error(`${arg}: the film starts at 0; give a second from 0 on (bun run at 35.6)`);
+  if (/^-\.?\d/.test(asked)) {
+    console.error(`${asked}: the film starts at 0; give a second from 0 on (bun run at 35.6)`);
     process.exit(2);
-  } else if (/^\d+,\d+$/.test(arg)) {
-    console.error(`${arg}: seconds take a dot; did you mean bun run at ${arg.replace(",", ".")}?`);
+  } else if (/^\d+,\d+$/.test(asked)) {
+    console.error(`${asked}: seconds take a dot; did you mean bun run at ${asked.replace(",", ".")}?`);
     process.exit(2);
-  } else if (/^[\d.:]+s?$/.test(arg)) t = secondArg("bun run at", arg);
+  } else if (/^[\d.:]+s?$/.test(asked)) t = secondArg("bun run at", asked);
   else {
     let n: ReturnType<typeof noteMoment> = null;
     try {
-      n = noteMoment(film, arg);
+      n = noteMoment(film, asked);
     } catch (e) {
       crashed(e);
     }
-    const gone = n ? null : findNote(film, arg);
+    const gone = n ? null : findNote(film, asked);
     if (gone?.gone) {
       console.error(deletedSaid(gone));
       process.exit(2);
     }
     if (!n) {
       console.error(
-        `no note ${arg} in notes/notes.jsonl: bun run notes lists them (#N or the id), or give a second (bun run at 35.6)`,
+        `no note ${asked} in notes/notes.jsonl: bun run notes lists them (#N or the id), or give a second (bun run at 35.6)`,
       );
       process.exit(2);
     }
@@ -817,8 +881,8 @@ if (isMain) {
     note = n;
   }
   if (note && "reference" in note) {
-    if (pixelAt) {
-      console.error("--pixel and --plane require a film frame. Use a film second.");
+    if (pixelAt || pointsAt.length) {
+      console.error("--pixel, --plane and --point require a film frame. Use a film second.");
       process.exit(2);
     }
     if (process.argv.includes("--json")) console.log(JSON.stringify({ note }, null, 2));
@@ -901,7 +965,7 @@ if (isMain) {
     opened && opened.index !== whatsAt(film, Math.max(0, cut!.at - 0.004)).shot?.index
       ? opened.index
       : null;
-  if (pixelAt && !got.cam) {
+  if ((pixelAt || pointsAt.length) && !got.cam) {
     console.error(
       `no camera at ${t}: the picture is black or the film has no camera keys, so no pixel reaches the world`,
     );
@@ -928,10 +992,29 @@ if (isMain) {
       process.exit(1);
     }
   }
+  let points = null;
+  if (pointsAt.length && got.cam) {
+    const { pose, frame } = got.cam;
+    try {
+      points = pointsAt.map((at) => {
+        const seen = pointOnScreen(pose, got.shot?.camera, at as [number, number, number], frame);
+        return {
+          at,
+          pixel: seen.pixel?.map((v) => +v.toFixed(1)) ?? null,
+          inFrame: seen.inFrame,
+          distance: +seen.distance.toFixed(3),
+        };
+      });
+    } catch (e) {
+      console.error(`--point at ${t}: ${(e as Error).message}; see it with --check probe instead`);
+      process.exit(1);
+    }
+  }
   const data = {
     ...all,
     cut: cut && { ...cut, opensShot },
     ...(pixel && { pixel }),
+    ...(points && { points }),
     notes: all.notes.filter((n) => n.id !== note?.id),
   };
   if (process.argv.includes("--json")) {
@@ -958,9 +1041,9 @@ if (isMain) {
         }: no picture, so no shot or camera`
       : `${mmss(t)} heard (${+t.toFixed(3)} s); the picture shows scene second ${fmt(got.scene)}${
           got.held
-            ? ` (a Freeze holds it, heard ${fmt(got.held.range[0])}-${fmt(got.held.range[1])}: ${c.timingTimeline ?? "timing.json"} ${got.held.row})`
+            ? ` (a Freeze holds it, heard ${fmt(got.held.range[0])}-${fmt(got.held.range[1])}: ${c.timingTimeline ?? "timing.json"} ${got.held.row}; bun run at --scene <s> goes the other way)`
             : Math.abs(got.scene - t) > 0.005
-              ? ` (Speed/Freeze in ${c.timingTimeline ?? "timing.json"})`
+              ? ` (Speed/Freeze in ${c.timingTimeline ?? "timing.json"}; bun run at --scene <s> goes the other way)`
               : ""
         }`,
   );
@@ -1129,6 +1212,14 @@ if (isMain) {
       pixel.point
         ? `pixel ${pixel.at.join(",")} of the ${got.cam!.frame.join("x")} frame meets ${pixel.plane} at [${pixel.point.join(", ")}] (the authored camera, before handheld shake${pixel.anim ? ` and the shot's anim ${JSON.stringify(pixel.anim)}, which moves it on top` : ""})`
         : `pixel ${pixel.at.join(",")} never meets ${pixel.plane}: its ray runs parallel to it or away from it`,
+    );
+  for (const point of points ?? [])
+    out.push(
+      `point [${point.at.join(", ")}]: ${
+        point.pixel
+          ? `pixel ${point.pixel.join(",")} of the ${got.cam!.frame.join("x")} frame, ${point.inFrame ? "in" : "outside"} the frame`
+          : "behind the camera"
+      }, ${point.distance} m from the lens (the authored camera, before handheld shake${got.shot?.anim ? " and the shot's anim" : ""})`,
     );
   out.push(
     `next: look at it with the film's own list over it (bun run render stills --at ${t} --list), change the rows named, then bun run check`,

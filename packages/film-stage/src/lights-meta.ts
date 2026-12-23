@@ -69,6 +69,8 @@ export interface FogState {
   density: number;
 }
 
+export type DegreesFromAxis = number;
+
 export interface PracticalState {
   id: string;
   name: string;
@@ -79,7 +81,7 @@ export interface PracticalState {
   intensity: number;
   distance: number;
   decay: number;
-  angle?: number;
+  angle?: DegreesFromAxis;
   penumbra?: number;
   width?: number;
   height?: number;

@@ -64,4 +64,63 @@ describe("cli-guard hook", () => {
     expect(verdict("bun run new-film my-short > scaffold.log")).toBeUndefined();
     expect(verdict("bun scripts/new_film.ts my-short | head")).toBeUndefined();
   });
+
+  it("blocks a loop, block or subshell whose output is piped or redirected", () => {
+    const cut = [
+      'for n in 195 196; do bun run note claim $n; done 2>&1 | grep -v "^$" | head -30',
+      "for s in 1 10; do bun run at $s 2>&1 | grep -m1 heard; done",
+      "while read n; do bun run notes $n; done < ids.txt > all.txt",
+      "{ bun run check; echo; } | tail -3",
+      "(bun run check; echo) | tail -3",
+      "if true; then bun run check; fi | tail -3",
+      "case $m in a) bun run check ;; esac | head",
+    ];
+    for (const cmd of cut) expect(verdict(cmd, "Bash")).toContain("Nothing in this command ran");
+    expect(verdict("x=$(for n in 1; do bun run at $n; done)", "Bash")).toContain(
+      "Nothing in this command ran",
+    );
+    expect(verdict("& { bun run check; 'done' } | Select-Object -Last 3", "PowerShell")).toContain(
+      "Refused stage: `bun run check`",
+    );
+    expect(
+      verdict("ForEach-Object -Process { bun run check } -End { ls } | Select-Object -Last 3", "PowerShell"),
+    ).toContain("Nothing in this command ran");
+  });
+
+  it("allows groups that keep the output whole, and group words that are only text", () => {
+    const whole = [
+      "for n in 195 196; do bun run note claim $n; done",
+      "for n in 195 196; do bun run note claim $n; done 2>&1 | tee claims.log",
+      "for f in *.ts; do wc -l $f; done | sort; bun run check",
+      "{ bun run check --json; } | head -5",
+      "bun run check; { ls; echo; } | tail -3",
+      "bun run check # then (see notes) | head",
+      "echo done | cat; bun run check",
+      "case $m in a) bun run check ;; esac",
+    ];
+    for (const cmd of whole) expect(verdict(cmd, "Bash")).toBeUndefined();
+    const branches = [
+      "if ($x) { bun run check } else { git log | Select-Object -First 3 }",
+      "try { bun run check } catch { git log | Select-Object -First 3 }",
+      "try { bun run check } finally { ls > seen.txt }",
+      "switch ($x) { 1 { bun run check } 2 { ls | sort } }",
+      "switch ($x) { 1 { bun run check }\n  2 { git log; ls | sort }\n}",
+    ];
+    for (const cmd of branches) expect(verdict(cmd, "PowerShell")).toBeUndefined();
+  });
+
+  it("names the refused stage as it was typed", () => {
+    expect(verdict("cd films/a && bun run find 'snow steps' -n 5 | head -3; ls")).toContain(
+      "Refused stage: `bun run find 'snow steps' -n 5 | head -3`.",
+    );
+    expect(verdict("bun run find $'snow' | head")).toContain(
+      "Refused stage: `bun run find $'snow' | head`.",
+    );
+    expect(verdict("python - <<'PY'\nprint(1)\nPY\nbun run check 2>/dev/null")).toContain(
+      "Refused stage: `bun run check 2>/dev/null`.",
+    );
+    expect(verdict('for q in a b; do bun run find "$q"; done | head')).toContain(
+      'Refused stage: `do bun run find "$q"`, whose output goes through `done | head`.',
+    );
+  });
 });

@@ -97,6 +97,8 @@ interface InternalLightingRig extends LightingRig {
   ) => void;
   _syncFog?: (fog: InternalFogInput) => void;
   _syncShadow?: (extent: number, near?: number, far?: number, keyDistance?: number) => void;
+  _keyWindowGiven?: boolean;
+  _ownsShadowWindow?: () => boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -110,6 +112,15 @@ const _focus = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _away = new THREE.Vector3();
+const radianSpots = new Set<string>();
+
+function warnRadianSpot(id: string, angle: number | undefined): void {
+  if (angle === undefined || !(angle > 0 && angle < 3) || radianSpots.has(id)) return;
+  radianSpots.add(id);
+  console.warn(
+    `practical "${id}": angle is in degrees from the cone's axis, so ${angle} is a pinprick of light. If you meant ${angle} radians, write ${Math.round(THREE.MathUtils.radToDeg(angle))}`,
+  );
+}
 
 function writeVec3(out: THREE.Vector3, v: Vec3Like): THREE.Vector3 {
   if (v instanceof THREE.Vector3) {
@@ -376,6 +387,10 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         scene.fog = ownedFog;
       }
     },
+    _ownsShadowWindow: () =>
+      opts.shadowExtent === undefined &&
+      !rig._keyWindowGiven &&
+      key.shadow.camera.right === activeExtent,
     _syncShadow(extent: number, near?: number, far?: number, keyDistance?: number) {
       const safeExtent = Number.isFinite(extent) ? extent : shadowExtent;
       const nextExtent = Math.max(0.25, safeExtent);
@@ -669,6 +684,7 @@ function syncPracticals(
 
     if (handle.kind === "spot") {
       const spot = shadowLight as THREE.SpotLight;
+      warnRadianSpot(p.id, p.angle);
       spot.angle = pAngle;
       spot.penumbra = pPenumbra;
       spot.map = p.gobo ? getCachedGoboTexture(p.gobo) : null;
@@ -705,6 +721,7 @@ export function applyLightingRig(
   rig.key.shadow.needsUpdate = keyShadow;
   rig.key.shadow.radius = nonNegFinite(sample.key.shadowRadius, DEFAULT_LIGHTS.key.shadowRadius);
   placeDirectional(rig.key, target, sample.key.azimuth, sample.key.elevation, rig.distance);
+  internal._keyWindowGiven = sample.key.shadowExtent !== undefined;
   internal._syncShadow?.(sample.key.shadowExtent ?? rig.shadowExtent);
 
   const negScale = sample.fill.negativeFill ? 0.15 : 1;
@@ -735,6 +752,13 @@ export function applyLightingRig(
   if (opts.setExposure || opts.renderer) {
     internal._syncExposure?.(sample.exposure, opts);
   }
+}
+
+export function resizeShadowWindow(rig: LightingRig, extent: number, far: number): boolean {
+  const internal = rig as InternalLightingRig;
+  if (!internal._ownsShadowWindow?.()) return false;
+  internal._syncShadow?.(extent, undefined, far);
+  return true;
 }
 
 export interface SetKeySpec {
@@ -849,6 +873,11 @@ export function applySetLight(
     rig.distance,
   );
   const keyDist = rig.key.position.distanceTo(rig.key.target.position);
+  internal._keyWindowGiven = [
+    spec.key?.shadowExtent,
+    spec.key?.shadowNear,
+    spec.key?.shadowFar,
+  ].some((v) => v !== undefined);
   internal._syncShadow?.(
     spec.key?.shadowExtent ?? rig.shadowExtent,
     spec.key?.shadowNear,

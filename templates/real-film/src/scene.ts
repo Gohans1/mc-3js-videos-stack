@@ -33,12 +33,15 @@ import * as THREE from "three";
 
 import { EDIT, fromSource } from "./edit";
 import {
+  followSunShadow,
+  holdShotLenses,
   installStablePCF,
   type LookdevHandle,
   prewarmShaders,
   releaseModelCache,
   type SetupLookdevOptions,
   setupLookdev,
+  shotLensTimes,
 } from "./lookdev";
 import { buildWorld, SET_TARGET } from "./world";
 
@@ -232,7 +235,7 @@ export async function buildScene(
     scene,
     camera: perspective,
     draft,
-    lighting: { target: SET_TARGET, distance: 18, shadowExtent: 8, shadowMapSize: 4096 },
+    lighting: { target: SET_TARGET, distance: 18, shadowMapSize: 4096 },
     profile: "photoreal",
     toneMapping: EDIT.look?.toneMapping,
     agxLook: EDIT.look?.agxLook,
@@ -430,10 +433,39 @@ export async function buildScene(
       animate(cam, camera, SHOTS_OUT, DURATION, anims);
       return { p: cam.p, l: cam.l, fov: cam.fov, base: cam.base };
     });
+  const heldLenses = holdShotLenses();
+  const lensThrough = (shot: number) => {
+    const entry = SHOTS_OUT[shot];
+    const next = SHOTS_OUT[shot + 1];
+    const sample = () => {
+      const anchored = EDIT.cam.some(
+        (key: { p: unknown; l: unknown }) => !Array.isArray(key.p) || !Array.isArray(key.l),
+      );
+      const keyed = EDIT.cam.map((key: { t: number }) => key.t);
+      const times = shotLensTimes(entry?.t ?? 0, (next?.t ?? DURATION) - 1e-3, keyed);
+      return times.map((t) => {
+        if (anchored) {
+          world.update(t, shot);
+          scene.updateMatrixWorld();
+        }
+        const pose = sampleCameraPath([{ world: t, camera: t }])[0]!;
+        return { ...pose, shift: entry?.camera?.lensShift };
+      });
+    };
+    return heldLenses(shot, [EDIT.cam, entry, next, DURATION], sample, EDIT.camPreview);
+  };
   const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);
     const shot = Math.max(0, view ?? shotAt(t));
+    const freeActive = free.on && activeView;
+    const shotStart = SHOTS_OUT[shot]?.t ?? 0;
+    const shotEnd = Math.max(shotStart, (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3);
+    const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
+    const followsSun =
+      world.lighting?.shadowExtent === undefined &&
+      lightsAt(EDIT.lights, lightTime).key.shadowExtent === undefined;
+    const lenses = followsSun && !freeActive ? lensThrough(shot) : [];
     worldTime = t;
     lookdev.syncLook(EDIT.look);
     world.update(t, shot);
@@ -447,7 +479,6 @@ export async function buildScene(
     for (const [name, group] of Object.entries(cameraGroups))
       group.visible = !rig?.hideGroups?.includes(name);
     const animBlack = animate(cam, cameraTime, SHOTS_OUT, DURATION, anims);
-    const freeActive = free.on && activeView;
     camera = !freeActive && rig?.projection === "orthographic" ? parallel : perspective;
     camera.position.copy(cam.p);
     lookAt.copy(cam.l);
@@ -483,11 +514,9 @@ export async function buildScene(
     head.copy(camera.position);
     Object.assign(now, { cam });
 
-    const shotStart = SHOTS_OUT[shot]?.t ?? 0;
-    const shotEnd = Math.max(shotStart, (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3);
-    const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
     lookdev.updateLighting(EDIT.lights, lightTime, EDIT.light, clocks?.sample);
     world.light?.(lookdev, scene, camera, lightTime, shot);
+    if (followsSun) followSunShadow(lookdev.lightingRig, camera, lookAt, lenses);
     const adjAt = clocks?.adjustments ?? clocks?.layers ?? t;
     const adjVisible = clocks?.adjustmentsVisible ?? clocks?.layersVisible ?? true;
     const activeLayerLook = adjVisible

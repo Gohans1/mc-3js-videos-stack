@@ -139,7 +139,7 @@ bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav   # cut interior pause
 bun run voice:lips                           # lip sync for takes a character says on screen ("by": "steve"); voice:gen runs it itself
 bun run voice:assemble [--gap 0.05]       # full_voice.wav, voice.lines, Phrase Bricks in audio.json (auto-enables audio.voice: true)
 bun run voice:cues                           # the heard second of every line, word and gap, and the pace
-bun run voice:cues --text                    # editable "default" subtitle preset captions (no punctuation, active-word highlight #ffe475), mapped to text.json (--no-highlight to omit)
+bun run film text fromVoice maxWords=3       # captions of the heard words into text.json ("default" preset, no punctuation, active-word highlight)
 ```
 
 Never generate voice (any provider, free ones included) until the creator explicitly allows it for this film; until then only write takes and run previews. Without `--yes` every run is a preview, and its `next:` line is the command that spends. Takes of one voice are generated in story order so neighbours share prosody. Which voice suits which film: the `gohans-3js-videos-skills` skill.
@@ -150,7 +150,21 @@ To split an already aligned narration, run `voice:assemble --clips` once. Use `b
 
 To align audio that is not a take of `edit.json` (audition WAVs, a file the creator handed over), run `bun run voice:align <path> [more paths] [--lang en]` in the film. Each finished candidate has a `.words.json` sidecar and can be scored before promoting a take.
 
-For assembled narration, run `bun run voice:cues --text` from the film to print editable `"default"` subtitle preset caption items (punctuation stripped automatically) with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; pass `--no-highlight` to omit), already mapped to the text layer. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
+For assembled narration, `bun run film text fromVoice` writes `"default"` subtitle preset caption items (punctuation stripped) with per-word `highlight` (`[[sec, wordIndex], ...]`, default active color `#ffe475`, customizable via `highlightColor`; `highlight=false` omits it) on the text layer's clock, after Phrase Bricks, Speed, Freeze and Cuts. It replaces that track (`track=1` keeps titles on track 0); `maxWords` (4), `maxCharsPerLine`, `gapThreshold`, `minDur`, `maxDur` and `gapFrames` set the rows. `bun run voice:cues --text` prints the same rows without writing. For imported voice clips, align a voice-only mix from heard second 0 with the same worker (`mix.wav.words.json` with `words[].{w,s,e}`), then run `bun run voice:cues --text-from-heard <mix.wav.words.json>` for the same highlighted caption output. Merge the desired items with `bun run collab read text` and `bun run collab write text <file>`, then run `bun run render stills --check text`.
+
+## Removing a phrase or its pauses
+
+Use the film engine, not a hand splice of `audio.json`:
+
+```bash
+bun run film voice search query="by a car" kind=phrase   # its word indices (voice inspect lists every word)
+bun run film voice cut fromWord=10 toWord=12 --dry-run   # the phrase and its picture go: a timing.json cut that text, beds, sfx and voice follow
+bun run film voice removePauses minPause=0.45 --dry-run  # the same for every long pause
+```
+
+The words are the ones heard on the film, after the narration bricks and `layerKinds.voice`; `--dry-run` prints the ones that would go (`removedText`). Word picks (`wordIndices`, `fromWord` `toWord`) that a timing cut or a brick trim cannot remove exactly write nothing; `from` `to` removes that time, whatever is said there. A brick placed twice takes both copies of a word: cut one with `from` `to` set to that search match's `scene` seconds.
+
+`voice lift` leaves the picture running: it trims the narration bricks to silence that span and deletes the keys, captions, beds and sounds in it. Where the voice is not on narration bricks, lift and lane cuts leave it playing and `warnings` says so. A speech cut takes the beds with it and lists each join in `joins` (bed, heard second): listen there, a music bed jumps. Caption rows keep their old text, so after a cut run `bun run film text fromVoice` (it replaces that caption track; `track=` picks it). None of these moves seconds written as constants in `src/*.ts`, so then run `bun run voice:cues` and `bun run check`.
 
 ## Reading pace
 
@@ -158,7 +172,7 @@ For assembled narration, run `bun run voice:cues --text` from the film to print 
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `pace` about 120-160 wpm  | A narrated documentary's pace                                                                                            |
 | An `x` after a line's wpm | The narration follows the picture's Speed or Freeze there (`timing.json` `layerKinds.voice`); over about 1.1x words blur |
-| A word's seconds          | Heard seconds: where to put a cut, a sound or a title on that word; `bun run at` converts to scene seconds               |
+| A word's seconds          | Heard seconds: where to put a cut, a sound or a title on that word; `bun run at` converts to scene seconds (`--scene` back)               |
 
 ## Production and sync notes
 

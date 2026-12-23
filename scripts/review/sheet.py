@@ -170,6 +170,14 @@ def _display_out(target, cwd_root):
     return target.as_posix()
 
 
+def _typed_bases(raw):
+    here = Path.cwd()
+    bun_run_from = Path(os.environ.get("INIT_CWD") or os.environ.get("npm_config_local_prefix") or here)
+    if Path(raw).is_absolute() or bun_run_from == here or not bun_run_from.is_relative_to(here):
+        return [here]
+    return [bun_run_from, here]
+
+
 def _expand_image_paths(paths):
     def sort_key(p):
         m = re.search(r"_(-?\d+(?:\.\d+)?)s$", p.stem)
@@ -178,22 +186,30 @@ def _expand_image_paths(paths):
     img_paths = []
     for raw in paths:
         if any(ch in raw for ch in "*?["):
-            matched = [Path(x) for x in glob.glob(raw)]
-            matched = [p for p in matched if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
-            if not matched:
-                usage(f"no image files match {raw}")
+            for base in _typed_bases(raw):
+                matched = [Path(x) for x in glob.glob(str(base / raw))]
+                matched = [p for p in matched if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
+                if matched:
+                    break
+            else:
+                tried = " or ".join(str(base / raw) for base in _typed_bases(raw))
+                usage(f"no image files match {tried}")
             matched.sort(key=sort_key)
             img_paths.extend(matched)
             continue
-        p = Path(raw)
+        candidates = [base / raw for base in _typed_bases(raw)]
+        p = next((c for c in candidates if c.exists()), candidates[-1])
         if p.suffix.lower() not in IMAGE_EXTS:
             usage(f"unsupported image {raw}: expected .jpg, .jpeg, .png, or .webp")
         if p.is_dir():
             usage(f"{raw} is a folder, not an image")
         if not p.is_file():
-            usage(f"no image file {raw}")
+            usage(f"no image file {' or '.join(map(str, candidates))}")
         img_paths.append(p)
     return img_paths
+
+
+ZOOM = "; --crop x0,y0,x1,y1 zooms one area"
 
 
 def _parse_crop(crop_arg):
@@ -361,11 +377,11 @@ def _render_sheet_pages(items, out_arg, *, per_sheet=None, tile_w=640, default_o
     if len(written) == 1:
         tell(Path.cwd(), f"Laid out {total} image{'s' if total != 1 else ''} to {written[0]}")
         print(f"{total} {'picture' if total == 1 else 'pictures'} -> {written[0]}")
-        print("next: open it to look")
+        print(f"next: open it to look{ZOOM if crop is None else ''}")
     else:
         tell(Path.cwd(), f"Laid out {total} images across {len(written)} sheets")
         print(f"{total} pictures -> {len(written)} sheets")
-        print("next: open them to look")
+        print(f"next: open them to look{ZOOM if crop is None else ''}")
 
 
 def build_image_sheet(paths, out_arg, per_sheet=None, tile_w=640, default_out="renders/sheet_custom.jpg", labels_override=None, crop=None):
@@ -1154,4 +1170,5 @@ else:
     files = _layout_sheet(src, name, vs_stills=vs_stills, parsed_crop=parsed_crop, pairs_mode=pairs_mode, out_arg=out_arg)
 sheets = (len(files) + 5) // 6
 print(len(files), "pictures ->", sheets, "sheet" if sheets == 1 else "sheets")
-print(f"next: open {'it' if sheets == 1 else 'them'} to look{after}")
+zoom = ZOOM if parsed_crop is None and not vs_stills and mode != "overview" else ""
+print(f"next: open {'it' if sheets == 1 else 'them'} to look{after}{zoom}")

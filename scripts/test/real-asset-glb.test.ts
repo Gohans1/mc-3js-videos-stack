@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -65,13 +66,13 @@ describe("toMetalRough rewrites spec/gloss materials three.js no longer draws", 
   });
 });
 
-async function flatGrid(cells: number) {
+async function flatGrid(cells: number, bump = 0) {
   const doc = new Document();
   doc.createBuffer();
   const xyz: number[] = [];
   const tris: number[] = [];
   for (let z = 0; z <= cells; z++)
-    for (let x = 0; x <= cells; x++) xyz.push(x / cells, 0, z / cells);
+    for (let x = 0; x <= cells; x++) xyz.push(x / cells, bump * Math.sin(x / 3) * Math.sin(z / 3), z / cells);
   for (let z = 0; z < cells; z++)
     for (let x = 0; x < cells; x++) {
       const a = z * (cells + 1) + x;
@@ -98,6 +99,38 @@ describe("slimModel makes a heavy download light enough to render", () => {
   });
 });
 
+const compress = (...args: string[]) =>
+  spawnSync("bun", [join(import.meta.dir, "../real-asset.ts"), "compress", ...args, "--json"], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+
+describe("compress --triangles cuts a model to a budget", () => {
+  test("refuses to cut triangles over the only copy of a model", async () => {
+    const source = await flatGrid(10);
+    const before = readFileSync(source);
+    const outputs = [[], [source]];
+    if (process.platform === "win32") outputs.push([source.replace(/grid\.glb$/, "GRID.glb")]);
+    for (const output of outputs) {
+      expect(compress(source, ...output, "--triangles", "50").status).not.toBe(0);
+      expect(readFileSync(source).equals(before)).toBe(true);
+    }
+  }, 60_000);
+
+  test("a model already meshopt-quantized still reaches the asked triangle count", async () => {
+    const source = await flatGrid(100, 0.05);
+    const packed = source.replace("grid.glb", "packed.glb");
+    const lod = source.replace("grid.glb", "lod.glb");
+    expect(compress(source, packed).status).toBe(0);
+    const cut = compress(packed, lod, "--triangles", "500");
+    expect(cut.status).toBe(0);
+    const report = JSON.parse(cut.stdout);
+    expect(report.facesBefore).toBe(20_000);
+    expect(report.facesAfter).toBeLessThanOrEqual(600);
+    expect(report.facesAfter).toBeGreaterThan(250);
+  }, 120_000);
+});
+
 async function texturedGltf(folder: string, name: string) {
   const doc = new Document();
   doc.createBuffer();
@@ -121,6 +154,18 @@ async function texturedGltf(folder: string, name: string) {
   await io.write(path, doc);
   return path;
 }
+
+describe("compress reports the size of the whole model", () => {
+  test("a .gltf counts its buffer and textures, not only the json", async () => {
+    const folder = makeTempDir("gltf-size-");
+    const source = await texturedGltf(folder, "scan.gltf");
+    const whole = readdirSync(folder).reduce((sum, f) => sum + statSync(join(folder, f)).size, 0);
+    const run = compress(source);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout).bytesBefore).toBe(whole);
+    expect(existsSync(join(folder, "scan.glb"))).toBe(true);
+  }, 60_000);
+});
 
 describe("slimModel on a glTF with its textures beside it", () => {
   test("the replaced originals are removed, so the film does not serve both", async () => {

@@ -46,7 +46,7 @@ Breakage in PBR materials reads instantly as plastic, chalk, or glowing cardboar
   - `texel = (2 * shadowExtent) / mapSize`
   - `normalBias = clamp(1.25 * texel, 0.001, 0.08)` for `extent > 2` (or macro floor `0.0002` when `extent <= 2`)
   - `bias = -clamp(0.025 / (far - near), 0.00008, 0.0012)` for `extent > 2` (or macro floor `-0.000005` when `extent <= 2`; avoid `< -0.002` peter-panning)
-- **Tight Frustum**: Keep `shadowExtent <= 36 m` (`<= 12–18 m` for tight character/room scenes) and track the active camera `lookAt` on large outdoor sets (as in `speed-cushions-real`).
+- **Tight Frustum**: `templates/real-film` follows the view by itself (`followSunShadow`), so set no `shadowExtent` there; a film that pins one keeps it `<= 36 m` (`<= 12–18 m` for tight character/room scenes) tracking the camera `lookAt`.
 - **Soft Sun (`0.53°`)**: Multi-sample renders pass `SubFrameSample` to `softenSunShadow` automatically inside `lookdev.updateLighting`.
 - **RectAreaLight casts ZERO shadows**: Every room lit by `area` ceiling panels MUST include 1 shadow-casting directional `key` or `spot` + N8AO so props and feet stay grounded.
 

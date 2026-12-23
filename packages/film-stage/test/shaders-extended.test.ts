@@ -102,7 +102,7 @@ describe("HEX_TILING and applyPatchyAntiTiling PCG upgrade", () => {
     expect(priorCalls).toBe(1);
     expect(shader.uniforms.uPrior.value).toBe(42);
     expect(mat.customProgramCacheKey()).toBe(
-      "surface-base:hex-tiling:surface-weathering:height-fog",
+      "surface-base:surface-weathering:height-fog:hex-tiling",
     );
     expect(shader.fragmentShader).toContain("hexPcg2d");
     expect(shader.fragmentShader).toContain("uvec2(ivec2(floor(p)))");

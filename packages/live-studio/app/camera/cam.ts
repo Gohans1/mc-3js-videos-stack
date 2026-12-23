@@ -191,6 +191,7 @@ let previewBatchPrevious: TimedProjection<CamKey[]> | undefined;
 const publishCamChange = (previous?: TimedProjection<CamKey[]>, isPreview = false) => {
   const source = doc.source ?? [];
   (EDIT as Record<string, unknown>).cam = isPreview ? source.slice() : structuredClone(source);
+  (EDIT as Record<string, unknown>).camPreview = isPreview;
   S.dirty = true;
   S.finalAt = -1;
   const { camKey, camPicks, camRev } = get();

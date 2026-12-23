@@ -47,8 +47,11 @@ export const fixIssue = (n, fix) => {
   }
   if (state === "done")
     return "this note is done, closed by the creator: it is yours again only when they reopen it";
-  if (state === "check") return "this note waits for the creator's check or answer";
-  if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
+  if (state === "check") {
+    if (lastFix(n)?.ask)
+      return "this note waits for the creator's answer to your question: it is yours again when they answer";
+    if (fix?.ask) return "this note's fix waits for the creator's check: ask if they reopen it";
+  } else if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
     return "claim this note first (bun run note claim ID)";
   if (fix?.claimedAt !== undefined && fix.claimedAt !== n.claimedAt)
     return "this note's claim changed; read it again";
@@ -103,23 +106,24 @@ const appendFix = (n, fix, at) => {
 const amendLastFix = (n, fix, at) => {
   const prev = lastFix(n);
   if (!prev) return;
-  if (typeof fix.what === "string" && fix.what.length > 0) prev.what = fix.what;
-  if (fix.rating !== undefined) prev.rating = fix.rating;
-  if (fix.checkpoint !== undefined) prev.checkpoint = fix.checkpoint;
-  if (typeof fix.after === "string" && fix.after.trim()) {
-    prev.after = fix.after.trim();
-    delete prev.noAfterReason;
-  }
-  if (typeof fix.noAfterReason === "string" && fix.noAfterReason.trim()) {
-    prev.noAfterReason = fix.noAfterReason.trim();
-    delete prev.after;
-  }
-  if (typeof fix.t === "number" && Number.isFinite(fix.t) && fix.t >= 0) {
-    prev.t = +fix.t.toFixed(3);
-  }
-  const cam = cleanFixCam(fix.cam);
-  if (cam) prev.cam = cam;
-  prev.amendedAt = at;
+  const after = fix.after?.trim();
+  const reason = fix.noAfterReason?.trim();
+  appendFix(
+    n,
+    {
+      what: fix.what || prev.what,
+      rating: fix.rating ?? prev.rating,
+      checkpoint: fix.checkpoint ?? prev.checkpoint,
+      after: after || (reason ? undefined : prev.after),
+      noAfterReason: reason || (after ? undefined : prev.noAfterReason),
+      t: Number.isFinite(fix.t) && fix.t >= 0 ? fix.t : prev.t,
+      cam: cleanFixCam(fix.cam) ?? prev.cam,
+    },
+    at,
+  );
+  if (!prev.work) return;
+  n.fixes.at(-1).work = prev.work;
+  delete prev.work;
 };
 
 const STEPS = {

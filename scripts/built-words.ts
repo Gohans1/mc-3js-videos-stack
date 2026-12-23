@@ -66,7 +66,7 @@ export const sceneWords = (
   film: string,
   mapLines?: VoiceMap["lines"],
 ): { scene: TimedWord[]; heard: TimedWord[] } => {
-  const cues = buildVoiceCues(film, undefined, mapLines, true);
+  const cues = buildVoiceCues(film, undefined, { lines: mapLines, evenMuted: true });
   if (!mapLines && cues.stale)
     throw new Error(
       `the takes in voice/takes changed after the film's voice was assembled and ${voiceMapOf(film)} is gone`,

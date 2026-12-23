@@ -35,6 +35,39 @@ import { warp } from "../../packages/live-studio/src/warp.mjs";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const MIN_NARRATION_GAP = 0.4;
+const MIN_HEARD_WORD = 1 / 30;
+const TOUCH = 1e-3;
+
+type HeardPiece = {
+  word: object;
+  uid: number;
+  brick: number;
+  from: number;
+  to: number;
+  s: number;
+  e: number;
+  layerFrom: number;
+  layerTo: number;
+  left: number;
+  own: number;
+};
+
+const occurrencesOf = (pieces: HeardPiece[]) => {
+  const byWord = new Map<number, HeardPiece[][]>();
+  const continues = (a: HeardPiece, b: HeardPiece) =>
+    b.s <= a.e + TOUCH && (Math.abs(b.from - a.to) < TOUCH || Math.abs(a.from - b.to) < TOUCH);
+  for (const p of [...pieces].sort((a, b) => a.s - b.s)) {
+    const takes = byWord.get(p.uid) ?? [];
+    const take = takes.find((t) => {
+      const last = t.at(-1)!;
+      return last.brick === p.brick ? p.layerFrom >= last.layerTo - TOUCH : continues(last, p);
+    });
+    if (take) take.push(p);
+    else takes.push([p]);
+    byWord.set(p.uid, takes);
+  }
+  return [...byWord.values()].flat();
+};
 const DEFAULT_PRESET_PX =
   typeof textPresetOf(DEFAULT_TEXT_PRESET)?.style?.size === "number"
     ? (textPresetOf(DEFAULT_TEXT_PRESET)!.style.size as number)
@@ -53,12 +86,20 @@ export interface VoiceGap {
 
 type AudioTimeline = NarrationAudio & { voice?: boolean };
 
+export interface StagedDocs {
+  audio?: AudioTimeline | null;
+  timing?: Record<string, any> | null;
+  lines?: NarrationLine[];
+  keepSlivers?: boolean;
+  evenMuted?: boolean;
+}
+
 export const buildVoiceCues = (
   projectDir = process.cwd(),
   minGap = MIN_NARRATION_GAP,
-  mapLines?: NarrationLine[],
-  evenMuted = false,
+  staged: StagedDocs = {},
 ) => {
+  const { evenMuted = false } = staged;
   const root = resolve(projectDir);
   const voiceWav = assertInsideDir(root, voiceFileOf(root), "Voice audio");
   const mapPath = assertInsideDir(root, voiceMapOf(root), "Voice map");
@@ -75,15 +116,37 @@ export const buildVoiceCues = (
     existsSync(mapPath) &&
     assembled &&
     statSync(mapPath).mtimeMs + 50 >= statSync(voiceWav).mtimeMs;
-  const baseLines: NarrationLine[] = mapLines
-    ? mapLines
+  const mapLines = () => {
+    const map = jsonFile(mapPath, root);
+    const rows = (map.lines?.length ? map.lines : map.words?.length ? [{ words: map.words }] : []) as
+      (Partial<NarrationLine> & { speaker?: string })[];
+    return rows.map((l) => {
+      const words = (l.words ?? []).map((v) =>
+        l.speaker === undefined ? v : { speaker: l.speaker, ...v },
+      );
+      return {
+        ...l,
+        text: l.text ?? words.map((v) => v.w).join(" "),
+        s: l.s ?? words[0]?.s ?? 0,
+        e: l.e ?? words.at(-1)?.e ?? 0,
+        words,
+      };
+    });
+  };
+  const baseLines: NarrationLine[] = staged.lines
+    ? staged.lines
     : currentMap
-    ? ((jsonFile(mapPath, root).lines ?? []) as NarrationLine[])
-    : freshLines.length > 0
-      ? freshLines
-      : existsSync(mapPath) && !assembled
-        ? ((jsonFile(mapPath, root).lines ?? []) as NarrationLine[])
-        : [];
+      ? mapLines()
+      : freshLines.length > 0
+        ? freshLines
+        : existsSync(mapPath) && !assembled
+          ? mapLines()
+          : [];
+  let wordCount = 0;
+  const tagged = baseLines.map((l) => ({
+    ...l,
+    words: l.words?.map((v) => ({ ...v, uid: wordCount++, ownS: v.s, own: v.e - v.s })),
+  })) as NarrationLine[];
 
   const editPath = assertInsideDir(root, "src/edit.json", "src/edit.json");
   const edit = existsSync(editPath) ? jsonFile(editPath, root) : {};
@@ -97,7 +160,8 @@ export const buildVoiceCues = (
     conf.soundTimeline ?? "src/timeline/audio.json",
     "Audio timeline",
   );
-  const rawAudio: AudioTimeline | null = existsSync(audioPath) ? jsonFile(audioPath, root) : null;
+  const rawAudio: AudioTimeline | null =
+    staged.audio ?? (existsSync(audioPath) ? jsonFile(audioPath, root) : null);
   const choicesName = ["choices.json", "sound_choices.json"].find((f) => existsSync(join(root, f)));
   const choicesFile = choicesName ? assertInsideDir(root, choicesName, choicesName) : undefined;
   const choices = (choicesFile ? jsonFile(choicesFile, root) : {}) as Record<
@@ -118,7 +182,7 @@ export const buildVoiceCues = (
   const pickOf = (c: NarrationAudio["sfx"][number] & { try?: string[] }) =>
     pickSoundClip(c, evenMuted ? undefined : choices?.[c.name]);
   const durOf = (file: string) => (existsSync(file) ? (probeAudio(file)?.seconds ?? 0) : 0);
-  const laidTo = mapLines?.at(-1)?.e ?? 0;
+  const laidTo = (evenMuted && staged.lines?.at(-1)?.e) || 0;
   const wavDur = Math.max(durOf(voiceWav), laidTo);
   const durByName = new Map<string, number>();
   const durFor = (name: string) => {
@@ -145,20 +209,21 @@ export const buildVoiceCues = (
   }
   const projectClip = (c: NarrationAudio["sfx"][number]) =>
     narrationLines(
-      baseLines,
+      tagged,
       { ...rawAudio, narration: c.name, sfx: [c] },
       durFor(c.name),
       !evenMuted,
     );
   const projected = !rawAudio?.narration
-    ? narrationLines(baseLines, rawAudio, wavDur, true)
+    ? narrationLines(tagged, rawAudio, wavDur, true)
     : narrClips.flatMap(projectClip).sort((a, b) => a.s - b.s);
   const maxNarrDur = narrClips.length ? Math.max(...narrClips.map((c) => durFor(c.name))) : wavDur;
 
   const timingPath = conf.timingTimeline
     ? assertInsideDir(root, conf.timingTimeline, "Timing timeline")
     : null;
-  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, root) : {};
+  const timing =
+    staged.timing ?? (timingPath && existsSync(timingPath) ? jsonFile(timingPath, root) : {});
   const hasEnd = typeof edit.end === "number";
   const camEnd = (() => {
     if (hasEnd) return 0;
@@ -199,42 +264,107 @@ export const buildVoiceCues = (
   );
   const heardLines = !rawAudio?.narration
     ? mapVoice(projected, clock)
-    : narrClips.flatMap((c) => {
+    : narrClips.flatMap((c, brick) => {
         const lines = projectClip(c);
         const length = c.length ?? narrationClipLength(c, durFor(c.name));
+        const start = c.start ?? 0;
+        const rate = c.rate ?? 1;
+        const placed = { brick, rate, window: [start, start + length * rate] };
         if (!isTornByReorder(clock, c.at, c.at + length)) {
           const from = clock.outputAt(c.at),
             to = clock.outputAt(c.at + length, "before");
-          return mapVoice(lines, clock).filter((l) => l.s >= from - 1e-9 && l.e <= to + 1e-9);
+          return mapVoice(lines, clock)
+            .filter((l) => l.s >= from - 1e-9 && l.e <= to + 1e-9)
+            .map((l) => ({ ...l, ...placed }));
         }
         const shift = clock.outputAt(c.at) - c.at;
         return lines.map((l) => ({
           ...l,
+          ...placed,
+          torn: true,
           s: l.s + shift,
           e: l.e + shift,
           speed: 1,
           words: l.words.map((v) => ({ ...v, s: v.s + shift, e: v.e + shift })),
         }));
       });
-  const mappedLines: (NarrationLine & { speed: number })[] = heardLines
-    .flatMap((l: NarrationLine & { speed?: number }) => {
-      const end = hasEnd ? Math.min(l.e, filmDuration) : l.e;
-      if (hasEnd && (l.s >= filmDuration - 1e-3 || end - l.s < 1e-3)) return [];
-      const words = l.words.flatMap((v) => {
-        const vEnd = hasEnd ? Math.min(v.e, filmDuration) : v.e;
-        if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
-        return [{ w: v.w, s: r3(v.s), e: r3(vEnd) }];
-      });
-      if (hasEnd && l.words.length > 0 && words.length === 0) return [];
-      const span = end - l.s;
+  const heardEnd = (e: number) => (hasEnd ? Math.min(e, filmDuration) : e);
+  const pieces: HeardPiece[] = heardLines.flatMap((l: any) =>
+    l.words.flatMap((v: any) => {
+      const vEnd = heardEnd(v.e);
+      if (hasEnd && (v.s >= filmDuration - 1e-3 || vEnd - v.s < 1e-3)) return [];
+      const [open, close] = l.window ?? [-Infinity, Infinity];
+      const layerFrom = l.torn ? v.s : clock.sourceAt(v.s);
+      const layerTo = l.torn ? vEnd : clock.sourceAt(vEnd, "before");
       return [
         {
-          text: l.text,
-          s: r3(l.s),
-          e: r3(end),
+          word: v,
+          uid: v.uid,
+          brick: l.brick ?? 0,
+          from: Math.max(v.ownS, open),
+          to: Math.min(v.ownS + v.own, close),
+          s: v.s,
+          e: vEnd,
+          layerFrom,
+          layerTo,
+          left: (layerTo - layerFrom) * (l.rate ?? 1),
+          own: v.own,
+        },
+      ];
+    }),
+  );
+  const heardAs = new Map<
+    object,
+    { s: number; e: number; sounding: number; native: number; sliver: boolean }
+  >();
+  for (const occurrence of occurrencesOf(pieces)) {
+    const left = occurrence.reduce((sum, p) => sum + p.left, 0);
+    const { word, own, s } = occurrence[0]!;
+    heardAs.set(word, {
+      s,
+      e: Math.max(...occurrence.map((p) => p.e)),
+      sounding: occurrence.reduce((sum, p) => sum + p.e - p.s, 0),
+      native: left,
+      sliver: own - left > TOUCH && left < MIN_HEARD_WORD - 1e-9 && left < own / 2,
+    });
+  }
+  const mappedLines: (NarrationLine & { speed: number })[] = heardLines
+    .flatMap((l: NarrationLine & { speed?: number }) => {
+      const end = heardEnd(l.e);
+      if (hasEnd && (l.s >= filmDuration - 1e-3 || end - l.s < 1e-3)) return [];
+      const words = l.words.flatMap((v) => {
+        const whole = heardAs.get(v);
+        if (!whole || (whole.sliver && !staged.keepSlivers)) return [];
+        const { uid: _uid, ownS: _ownS, own: _own, ...word } = v as NarrationWord & Record<string, unknown>;
+        return [
+          {
+            ...word,
+            s: r3(whole.s),
+            e: r3(whole.e),
+            ...(Math.abs(pictureClock.sourceAt(whole.s) - whole.s) > 0.005 && {
+              scene: r3(pictureClock.sourceAt(whole.s)),
+            }),
+            ...(staged.keepSlivers && {
+              sliver: whole.sliver,
+              sounding: whole.sounding,
+              native: whole.native,
+            }),
+          },
+        ];
+      });
+      if (l.words.length > 0 && words.length === 0) return [];
+      const carried = words.length > 0 && !heardAs.has(l.words[0]!);
+      const from = carried ? words[0]!.s : l.s;
+      const to = Math.max(end, words.at(-1)?.e ?? end);
+      const span = to - from;
+      return [
+        {
+          text: words.length < l.words.length ? words.map((w) => w.w).join(" ") : l.text,
+          s: r3(from),
+          e: r3(to),
           speed:
             l.speed ??
-            (span > 1e-6 ? r3((clock.sourceAt(end, "before") - clock.sourceAt(l.s)) / span) : 1),
+            (span > 1e-6 ? r3((clock.sourceAt(to, "before") - clock.sourceAt(from)) / span) : 1),
           words,
         },
       ];
@@ -352,7 +482,7 @@ const buildWordHighlight = (words: readonly NarrationWord[]): [number, number][]
   return out;
 };
 
-function textClockFor(film: string) {
+function textClockFor(film: string, staged: StagedDocs = {}) {
   const edit = jsonFile(join(film, "src/edit.json"), film);
   if (!Number.isFinite(edit?.end) || edit.end <= 0)
     throw new Error("Set the film end in src/edit.json before exporting caption items.");
@@ -360,23 +490,37 @@ function textClockFor(film: string) {
   const timingPath = conf.timingTimeline
     ? assertInsideDir(film, conf.timingTimeline, "Timing timeline")
     : null;
-  const timing = timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {};
+  const timing =
+    staged.timing ?? (timingPath && existsSync(timingPath) ? jsonFile(timingPath, film) : {});
   const sourceEnd = warp(edit.voice?.warp ?? [], edit.end, 0, 1);
   return compileLayerTiming(timing, sourceEnd, "text");
+}
+
+export interface CaptionOptions {
+  highlight?: boolean;
+  maxWords?: number;
+  chars?: number;
+  maxPause?: number;
+  min?: number;
+  max?: number;
+  gap?: number;
 }
 
 function captionsToTextTimeline(
   lines: readonly { words: readonly NarrationWord[]; until?: number }[],
   clock: ReturnType<typeof compileLayerTiming>,
-  highlight: boolean,
+  {
+    highlight = true,
+    maxWords = 4,
+    chars = CAPTION_MAX_LINE_CHARS,
+    maxPause = MIN_NARRATION_GAP,
+    min = 0.12,
+    max,
+    gap = 0,
+  }: CaptionOptions,
 ) {
-  const items = subtitleCues(lines, undefined, {
-    chars: CAPTION_MAX_LINE_CHARS,
-    maxWords: 4,
-    maxPause: MIN_NARRATION_GAP,
-    min: 0.12,
-    gap: 0,
-  }).flatMap(({ s, e, text: rawText, words }) => {
+  const layout = { chars, maxWords, maxPause, min, max, gap };
+  const items = subtitleCues(lines, undefined, layout).flatMap(({ s, e, text: rawText, words, speaker }) => {
     const text = stripSubtitlePunctuation(rawText);
     if (!text) return [];
     const item: Record<string, unknown> = {
@@ -386,6 +530,7 @@ function captionsToTextTimeline(
       from: s,
       to: e,
       text,
+      ...(speaker !== undefined && { speaker }),
     };
     if (highlight) {
       const cues = buildWordHighlight(words);
@@ -422,37 +567,47 @@ function textFromHeard(film: string, path: string, highlight = true) {
       `Heard words end at ${latestWordEnd}s, beyond the text timeline's ${r3(clock.duration)}s. Check the source mix and text linkage.`,
     );
   }
-  return captionsToTextTimeline([{ words, until: clock.duration }], clock, highlight);
+  return captionsToTextTimeline([{ words, until: clock.duration }], clock, { highlight });
 }
 
-function textFromAssembled(film: string, highlight = true) {
-  const cues = buildVoiceCues(film);
+export function textFromAssembled(
+  film: string,
+  options: CaptionOptions = {},
+  staged: StagedDocs = {},
+) {
+  const cues = buildVoiceCues(film, MIN_NARRATION_GAP, staged);
   const wordLines = cues.lines.filter((l) => l.words.length > 0);
   if (!wordLines.length) {
-    throw new Error(
-      cues.audioFault ??
+    if (cues.audioFault) throw new Error(cues.audioFault);
+    throw Object.assign(
+      new Error(
         "no timed assembled narration words. Run voice:align and voice:assemble, or use --text-from-heard <mix.wav.words.json>.",
+      ),
+      { code: "EMPTY" },
     );
   }
-  const clock = textClockFor(film);
+  const clock = textClockFor(film, staged);
   return captionsToTextTimeline(
     wordLines.map((l) => ({ words: l.words, until: clock.duration })),
     clock,
-    highlight,
+    options,
   );
 }
 
 const HELP = `The heard second of every narration line, word and silent gap, after the Phrase Bricks in src/timeline/audio.json
 and the Speed, Freeze and Cuts in src/timeline/timing.json: where to put a cut, a sound or a title on a word. Run inside
 the film.
-  bun run voice:cues          [NN] start -> end | text, then GAP lines
+  bun run voice:cues          [NN] start -> end | text, its words as "heard word" (heard/scene word where a
+                              Speed, Freeze or Cut sets the two seconds apart), then GAP lines
   bun run voice:cues --json   the same with every word's seconds
   bun run voice:cues --text [--no-highlight]
       Print editable caption items from assembled narration with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
   bun run voice:cues --text-from-heard <mix.wav.words.json> [--no-highlight]
       Print editable caption items with the "default" subtitle preset (punctuation stripped, active-word highlight #ffe475), mapped to the text timeline.
       Use words[].{w,s,e} from an aligned voice-only mix starting at film second 0.
-      Both caption flags print JSON. Merge the items into the current text document with collab read/write text.`;
+      Both caption flags only print JSON. To write the captions of the assembled narration into the film, run
+      bun run film text fromVoice (replaces that caption track; track= picks it). Merge --text-from-heard items
+      into the current text document with collab read/write text.`;
 
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
@@ -482,7 +637,7 @@ if (isMain) {
   }
   if (textMode) {
     try {
-      console.log(JSON.stringify(textFromAssembled(film, highlight), null, 2));
+      console.log(JSON.stringify(textFromAssembled(film, { highlight }), null, 2));
     } catch (e) {
       console.error((e as Error).message);
       process.exit(1);
@@ -524,11 +679,17 @@ if (isMain) {
     console.log(JSON.stringify(cues, null, 2));
   } else {
     const wpm = (words: number, secs: number) => Math.round((words * 60) / Math.max(secs, 0.01));
-    cues.lines.forEach((l, i) =>
+    cues.lines.forEach((l, i) => {
       console.log(
         `[${String(i + 1).padStart(2, "0")}] ${l.s.toFixed(3)}s -> ${l.e.toFixed(3)}s ${String(wpm(l.words.length, l.e - l.s)).padStart(3)} wpm${Math.abs(l.speed - 1) > 0.03 ? ` x${l.speed}` : ""} | ${l.text}`,
-      ),
-    );
+      );
+      const words = l.words.map(
+        (w: NarrationWord & { scene?: number }) =>
+          `${[...new Set([w.s, w.scene ?? w.s].map((at) => at.toFixed(2)))].join("/")} ${w.w}`,
+      );
+      for (let at = 0; at < words.length; at += 8)
+        console.log(`       ${words.slice(at, at + 8).join("   ")}`);
+    });
     const sped = cues.lines.flatMap((l, i) => (Math.abs(l.speed - 1) > 0.03 ? [i + 1] : []));
     if (sped.length)
       console.error(

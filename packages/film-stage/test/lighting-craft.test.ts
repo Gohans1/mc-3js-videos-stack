@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import * as THREE from "three";
 
@@ -313,5 +313,24 @@ describe("Phase 2 DP & CG lighting craft primitives", () => {
     fc.enabled = true;
     expect(fc.enabled).toBe(true);
     fc.dispose();
+  });
+
+  test("a spot angle written in radians is reported once, with the degrees it meant", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    cleanups.push(() => warn.mockRestore());
+    const rig = createLightingRig(new THREE.Scene());
+    cleanups.push(() => rig.dispose());
+    const lamp = { name: "Lamp", kind: "spot" as const, at: [0, 3, 0] as [number, number, number], color: "#fff", intensity: 5 };
+    const practicals = [
+      { ...lamp, id: "culvert-lamp", angle: 1.1 },
+      { ...lamp, id: "street-lamp", angle: 58 },
+    ];
+
+    applySetLight(rig, { practicals });
+    applySetLight(rig, { practicals });
+
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      expect.stringMatching(/culvert-lamp.*degrees.*63/),
+    ]);
   });
 });

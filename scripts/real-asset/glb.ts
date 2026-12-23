@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 
-import { type Document, Logger, type Node, NodeIO, Primitive } from "@gltf-transform/core";
+import { type Accessor, type Document, Logger, type Node, NodeIO, Primitive } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import {
   compactPrimitive,
   dedup,
+  dequantize,
   meshopt,
   metalRough,
   prune,
@@ -178,6 +179,22 @@ export function computeRigSignature(doc: Document): string {
   return createHash("sha256").update(JSON.stringify(skins)).digest("hex");
 }
 
+const PROTECT_SEAM = 2;
+
+const protectUvSeams = (position: Accessor, uv: Accessor, locks: Uint8Array) => {
+  const at = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join());
+  const uvAt = new Map<string, string>();
+  const seams = new Set<string>();
+  at.forEach((key, i) => {
+    const here = uv.getElement(i, []).join();
+    if ((uvAt.get(key) ?? here) !== here) seams.add(key);
+    uvAt.set(key, here);
+  });
+  at.forEach((key, i) => {
+    if (seams.has(key)) locks[i]! |= PROTECT_SEAM;
+  });
+};
+
 export async function simplifyWithAttributes(
   doc: Document,
   opts: {
@@ -185,14 +202,19 @@ export async function simplifyWithAttributes(
     targetTriangles?: number;
     detailMultiplier?: number;
     error?: number;
+    acrossSeams?: boolean;
   } = {},
 ): Promise<{ usedAttributeSimplifier: boolean; facesBefore: number; facesAfter: number }> {
   await MeshoptSimplifier.ready;
   const facesBefore = facesOf(doc);
   const error = opts.error ?? SLIM_ERROR;
-  if (typeof MeshoptSimplifier.simplifyWithAttributes !== "function" || facesBefore === 0) {
-    await doc.transform(simplify({ simplifier: MeshoptSimplifier, error }));
+  const plain = async () => {
+    const ratio = opts.targetTriangles === undefined ? 0 : opts.targetTriangles / facesBefore;
+    await doc.transform(simplify({ simplifier: MeshoptSimplifier, error, ratio }));
     return { usedAttributeSimplifier: false, facesBefore, facesAfter: facesOf(doc) };
+  };
+  if (typeof MeshoptSimplifier.simplifyWithAttributes !== "function" || facesBefore === 0) {
+    return plain();
   }
 
   const root = doc.getRoot();
@@ -217,13 +239,11 @@ export async function simplifyWithAttributes(
     for (const primitive of mesh.listPrimitives()) {
       const pos = primitive.getAttribute("POSITION");
       if (primitive.getMode() !== Primitive.Mode.TRIANGLES || !pos) {
-        await doc.transform(simplify({ simplifier: MeshoptSimplifier, error }));
-        return { usedAttributeSimplifier: false, facesBefore, facesAfter: facesOf(doc) };
+        return plain();
       }
       const posArr = pos.getArray();
       if (!(posArr instanceof Float32Array)) {
-        await doc.transform(simplify({ simplifier: MeshoptSimplifier, error }));
-        return { usedAttributeSimplifier: false, facesBefore, facesAfter: facesOf(doc) };
+        return plain();
       }
       const rawIdx = primitive.getIndices()?.getArray();
       const indices =
@@ -311,6 +331,7 @@ export async function simplifyWithAttributes(
       const normal = primitive.getAttribute("NORMAL");
       const uv = primitive.getAttribute("TEXCOORD_0");
       const n = pos.getCount();
+      if (opts.acrossSeams && uv) protectUvSeams(pos, uv, locks);
       const channels = [...(normal ? [normal] : []), ...(uv ? [uv] : [])];
       const importance = [...(normal ? [0.2, 0.2, 0.2] : []), ...(uv ? [0.55, 0.55] : [])];
       if (!importance.length) importance.push(0);
@@ -353,7 +374,7 @@ export async function simplifyWithAttributes(
           locks,
           budget,
           error,
-          ["PreserveFolds"],
+          opts.acrossSeams ? ["PreserveFolds", "Permissive"] : ["PreserveFolds"],
         )[0];
       });
 
@@ -370,9 +391,14 @@ export async function simplifyWithAttributes(
     }
     return { usedAttributeSimplifier: true, facesBefore, facesAfter: facesOf(doc) };
   } catch {
-    await doc.transform(simplify({ simplifier: MeshoptSimplifier, error }));
-    return { usedAttributeSimplifier: false, facesBefore, facesAfter: facesOf(doc) };
+    return plain();
   }
+}
+
+export async function reduceToTriangles(doc: Document, triangles: number) {
+  stripLowerLods(doc);
+  await doc.transform(dequantize(), weld());
+  return simplifyWithAttributes(doc, { targetTriangles: triangles, error: 1, acrossSeams: true });
 }
 
 export async function slimModel(

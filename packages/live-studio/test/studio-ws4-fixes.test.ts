@@ -282,10 +282,10 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l));
-    expect(afterAmend[0].fixes.length).toBe(1);
-    expect(afterAmend[0].fixes[0].rating).toBe(9);
-    expect(afterAmend[0].fixes[0].what).toBe("Clarified fix");
-    expect(afterAmend[0].fixes[0].work).toEqual(origWork);
+    const [before, latest] = afterAmend[0].fixes;
+    expect([before.what, before.rating, before.work]).toEqual(["Fixed both", 8, undefined]);
+    expect([latest.what, latest.rating, latest.work]).toEqual(["Clarified fix", 9, origWork]);
+    expect(latest.noAfterReason).toBe("Audio tweak");
   });
 
   test("STEPS.done blocks duplicate unrated entries in check state while studioPort checks studio-lite.json and PID/project", () => {

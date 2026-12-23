@@ -2,6 +2,7 @@ export interface NarrationWord {
   w: string;
   s: number;
   e: number;
+  speaker?: string;
 }
 
 export interface NarrationLine {

@@ -28,7 +28,6 @@ test("claim starts one clock, and a submitted fix keeps only that attempt's elap
   assert.equal(n.claimedAt, undefined);
   assert.deepEqual(n.fixes[0].work, { startedAt, elapsedMs: 7250 });
   assert.deepEqual(noteThread(n).at(-1).work, n.fixes[0].work);
-  assert.match(applyChange(n, { fix }, submittedAt).why, /waits for the creator/);
   assert.deepEqual(
     applyChange(n, { review: { fixAt: submittedAt, rating: 5 } }, "2026-11-29T01:01:00.000Z"),
     { ok: true },
@@ -190,6 +189,37 @@ test("a question from the AI waits for the creator's answer, which cannot be an 
   assert.equal(applyChange(n, { approve: true }, "t2").ok, false);
   applyChange(n, { again: "the iron one" }, "t3");
   assert.equal(noteState(n), "open");
+});
+
+test("done again replaces a pending fix, but never an unanswered question", () => {
+  const n = note();
+  submitFix(n, { what: "first try", rating: 6 }, "t1");
+  assert.deepEqual(applyChange(n, { fix: { what: "second try", rating: 9 } }, "t2"), { ok: true });
+  assert.equal(noteState(n), "check");
+  assert.deepEqual(
+    n.fixes.map((fix) => [fix.what, fix.at]),
+    [
+      ["first try", "t1"],
+      ["second try", "t2"],
+    ],
+  );
+  assert.deepEqual(applyChange(n, { fix: { amend: true, what: "as it is now" } }, "t2b"), {
+    ok: true,
+  });
+  assert.deepEqual([n.fixes.at(-1).what, n.fixes.at(-1).rating], ["as it is now", 9]);
+  assert.match(
+    applyChange(n, { review: { fixAt: "t2", rating: 10 } }, "t3").why,
+    /this fix changed/,
+  );
+  const stale = applyChange(n, { review: { fixAt: "t1", rating: 10 } }, "t3");
+  assert.match(stale.why, /this fix changed/);
+  assert.match(applyChange(n, { fix: { what: "which door?", ask: true } }, "t4").why, /waits for/);
+
+  const asked = note();
+  applyChange(asked, { claim: true }, "2026-11-29T01:00:00.000Z");
+  applyChange(asked, { fix: { what: "which door?", ask: true } }, "t1");
+  assert.match(applyChange(asked, { fix: { rating: 9 } }, "t2").why, /your question/);
+  assert.equal(asked.fixes.length, 1);
 });
 
 test("a note the creator closed takes no answer from the AI until they reopen it", () => {

@@ -89,6 +89,7 @@ import {
   METAL_ROUGH_CHANGE,
   slimChange,
   SLIMMED,
+  reduceToTriangles,
   slimModel,
   SPEC_GLOSS,
   toMetalRough,
@@ -295,7 +296,8 @@ pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, 
                     for UASTC KTX2 output without unused Displacement).
 compress <in> [out] Compress a .glb/.gltf model or surface.json texture folder with dedup, prune, alpha-bleed,
                     texture capping (--max-size, --max-data-size), and meshopt (or --ktx2 UASTC KTX2 via toktx or
-                    ktx2-encoder WASM). Overwrites in place if [out] omitted.
+                    ktx2-encoder WASM). --triangles <n> also cuts a model to about n triangles (LODs, instanced
+                    crowds, far copies). Overwrites in place if [out] omitted, so --triangles needs an [out] other than <in>.
 metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .glb to metal/rough in place.
 pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
 pack export <pack> --from <film>
@@ -344,6 +346,10 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 --no-render         Skip headless WebGL rendering in check (structural and texture diagnostics only).
 --max-size <px>     Max color texture resolution for compress (default 1024).
 --max-data-size <px> Max data map (normal/roughness/AO/metalness) resolution for compress (default 512).
+--triangles <n>     Triangle budget for compress, over all meshes (a mesh drawn by many nodes counts once;
+                    lower LODs are dropped). Hard normal edges are smoothed over, UV seams are kept, so a
+                    mesh with many UV islands stops above n (the report gives the count). No error
+                    limit: look at the result with check.
 --ktx2              Encode textures as UASTC KTX2 in compress (uses toktx on PATH or ktx2-encoder WASM fallback).
 --keep-raw-manifest Export raw PNG copies + <out>.raw-manifest.json for CPU readback and skip KTX2 on flagged textures.
 --keep-raw <list>   Comma-separated texture names/URIs/slots to keep raw (non-KTX2) in compress.
@@ -414,6 +420,7 @@ const argv = import.meta.main
         "--no-render",
         "--max-size PX",
         "--max-data-size PX",
+        "--triangles N",
         "--ktx2",
         "--keep-raw-manifest",
         "--keep-raw PATTERNS",
@@ -450,6 +457,7 @@ let values: {
   "no-render"?: boolean;
   "max-size"?: string;
   "max-data-size"?: string;
+  triangles?: string;
   ktx2?: boolean;
   "keep-raw-manifest"?: boolean;
   "keep-raw"?: string;
@@ -488,6 +496,7 @@ if (import.meta.main) {
         "no-render": { type: "boolean" },
         "max-size": { type: "string" },
         "max-data-size": { type: "string" },
+        triangles: { type: "string" },
         ktx2: { type: "boolean" },
         "keep-raw-manifest": { type: "boolean" },
         "keep-raw": { type: "string" },
@@ -656,11 +665,12 @@ const clipNotes = (f?: ClipFacts) =>
       ]
     : [];
 
-const gltfImagePaths = (gltfPath: string) =>
-  ((parseJsonSafe(readFileSync(gltfPath, "utf8")).images ?? []) as { uri?: string }[])
+const gltfUriPaths = (gltfPath: string, list: "images" | "buffers") =>
+  ((parseJsonSafe(readFileSync(gltfPath, "utf8"))[list] ?? []) as { uri?: string }[])
     .map((i) => i.uri)
     .filter((u): u is string => Boolean(u && !u.startsWith("data:")))
     .map((u) => resolve(dirname(gltfPath), decodeURIComponent(u)));
+const gltfImagePaths = (gltfPath: string) => gltfUriPaths(gltfPath, "images");
 
 const typeOf = (phType: number): AssetType =>
   (["hdri", "texture", "model"] as const)[phType] ?? "model";
@@ -3356,6 +3366,7 @@ try {
           : "pack-surface takes one texture folder: bun run real-asset pack-surface assets/public/textures/<dir> [--ktx2]",
       );
     }
+    if (values.triangles !== undefined) usageFail("--triangles is for .glb/.gltf models, not texture folders");
     const resolvedTarget = resolveAssetFile(target);
     const srcDir = statSync(resolvedTarget).isDirectory() ? resolvedTarget : dirname(resolvedTarget);
     const outDir = isCompressSurface && rest[1] ? resolveAssetFile(rest[1]) : srcDir;
@@ -3677,6 +3688,16 @@ try {
       values["max-data-size"] === undefined
         ? 512
         : usageNumberArg("--max-data-size", values["max-data-size"], { min: 16, max: 8192, int: true });
+    const triangles =
+      values.triangles === undefined
+        ? undefined
+        : usageNumberArg("--triangles", values.triangles, { min: 1, max: 10_000_000, int: true });
+    const fileId = (file: string) => {
+      const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+      return stat && `${stat.dev}:${stat.ino}`;
+    };
+    if (triangles !== undefined && (!rest[1] || fileId(output) === fileId(input)))
+      usageFail("--triangles is lossy, so name an output other than the input: compress <in.glb> <out.glb> --triangles <n>");
     const useKtx2 = Boolean(values.ktx2);
     const keepRawManifest = Boolean(values["keep-raw-manifest"]);
     const keepRawPatterns = (values["keep-raw"] ?? "")
@@ -3699,13 +3720,17 @@ try {
         "meshopt.encoder": MeshoptEncoder,
       });
 
-    const bytesBefore = statSync(input).size;
+    const sidecars = /\.gltf$/i.test(input)
+      ? [...gltfUriPaths(input, "buffers"), ...gltfUriPaths(input, "images")]
+      : [];
     const doc = await io.read(input);
+    const bytesBefore = [...new Set([input, ...sidecars])].reduce((sum, f) => sum + statSync(f).size, 0);
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === SPEC_GLOSS)) {
       await doc.transform(metalRough());
     }
     await doc.transform(dedup(), prune({ keepLeaves: true }));
+    const faces = triangles === undefined ? undefined : await reduceToTriangles(doc, triangles);
 
     const colorSlots = new Set([
       "baseColorTexture",
@@ -3894,6 +3919,7 @@ try {
       ktx2: useKtx2,
       maxSize,
       maxDataSize,
+      ...(faces ? { facesBefore: faces.facesBefore, facesAfter: faces.facesAfter } : {}),
       ...(keepRawManifest
         ? {
             rawManifest: relative(process.cwd(), rawManifestPath).replaceAll("\\", "/") || basename(rawManifestPath),
@@ -3903,7 +3929,7 @@ try {
     console.log(
       json
         ? JSON.stringify(report, null, 2)
-        : `compressed ${report.input} -> ${report.output}: ${(bytesBefore / 1e6).toFixed(2)} -> ${(bytesAfter / 1e6).toFixed(2)} MB (${textureCount} textures, ${useKtx2 ? "ktx2" : "webp"}+meshopt)`,
+        : `compressed ${report.input} -> ${report.output}: ${(bytesBefore / 1e6).toFixed(2)} -> ${(bytesAfter / 1e6).toFixed(2)} MB (${textureCount} textures, ${useKtx2 ? "ktx2" : "webp"}+meshopt)${faces ? `, ${faces.facesBefore} -> ${faces.facesAfter} triangles` : ""}`,
     );
   } else if (command === "login") {
     if (rest.length !== 1 || (target !== "fab" && target !== "mixamo"))

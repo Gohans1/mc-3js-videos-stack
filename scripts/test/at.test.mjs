@@ -149,6 +149,18 @@ test("at formats point focus, Auto rack, pixel-plane intersection, and bad CLI f
   assert.equal(runAt(dir, ["4.1", "--pixel", "960,540", "--plane", "z=-5", "--plane", "z=-6"]).status, 2);
 });
 
+test("at --point says where each world point lands in the frame", (t) => {
+  const dir = film(t);
+  const res = runAt(dir, ["1", "--point", "0,0,-5", "--point", "-30,0,-5", "--point", "0,0,5", "--json"]);
+  assert.equal(res.status, 0, res.stderr);
+  const [ahead, left, behind] = JSON.parse(res.stdout).points;
+  assert.deepEqual(ahead, { at: [0, 0, -5], pixel: [960, 540], inFrame: true, distance: 5 });
+  assert.equal(left.inFrame, false);
+  assert.ok(left.pixel[0] < 0);
+  assert.deepEqual(behind, { at: [0, 0, 5], pixel: null, inFrame: false, distance: 5 });
+  assert.equal(runAt(dir, ["1", "--point", "1,2"]).status, 2);
+});
+
 test("at reflects muted tracks, per-clip mute, choices.json swaps, and repeated SFX EOF under speeds", (t) => {
   const dir = film(t);
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
@@ -266,4 +278,22 @@ test("at resolves standalone reference notes on recorded video clock and scopes 
   const readable = runAt(dir, ["self"]);
   assert.match(readable.stdout, /notes heard within 3 s: other \(open\) at/);
   assert.doesNotMatch(readable.stdout, /self \(open\) at/);
+});
+
+test("at --scene lists every heard second that shows a scene second, a Freeze as one range", (t) => {
+  const dir = film(t);
+  writeFileSync(
+    join(dir, "src/timeline/timing.json"),
+    JSON.stringify({ freezes: [{ at: 2, duration: 1 }], speeds: [{ from: 4, to: 8, rate: 2 }] }),
+  );
+  const heard = (scene) => {
+    const res = runAt(dir, ["--scene", scene, "--json"]);
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).heard;
+  };
+  assert.deepEqual(heard("2"), [{ from: 2, to: 3 }]);
+  assert.deepEqual(heard("0:02"), [{ from: 2, to: 3 }]);
+  assert.deepEqual(heard("6"), [{ from: 6, to: 6 }]);
+  assert.deepEqual(heard("11"), []);
+  assert.equal(runAt(dir, ["3", "--scene", "2"]).status, 2);
 });

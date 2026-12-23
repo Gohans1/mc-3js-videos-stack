@@ -4482,6 +4482,25 @@ function makeVegCanvasTexture(
   return tex;
 }
 
+function makeLeafAtlasTexture(
+  size: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): THREE.Texture {
+  const canvas = makeVegCanvasTexture(size, size, draw);
+  const pixels = extractRgbaPixels(canvas, 0, 1);
+  if (!pixels) return canvas;
+  const atlas = new THREE.DataTexture(new Uint8Array(pixels.data.buffer), size, size);
+  copyTextureSamplingMetadata(canvas, atlas);
+  atlas.colorSpace = THREE.SRGBColorSpace;
+  atlas.flipY = true;
+  atlas.magFilter = THREE.LinearFilter;
+  atlas.minFilter = THREE.LinearMipmapLinearFilter;
+  atlas.generateMipmaps = true;
+  atlas.needsUpdate = true;
+  canvas.dispose();
+  return atlas;
+}
+
 interface VegTextureLease {
   texture: THREE.Texture;
   release: () => void;
@@ -4543,8 +4562,7 @@ function buildDefaultBarkTexture(seed = 11): VegTextureLease {
 
 function buildAcaciaFrondTexture(crown: "umbrella" | "dome"): VegTextureLease {
   return acquireVegTexture(`acacia:${crown}`, () =>
-    makeVegCanvasTexture(
-      512,
+    makeLeafAtlasTexture(
       512,
       (pen, size) => {
         pen.clearRect(0, 0, size, size);
@@ -4605,15 +4623,13 @@ function buildAcaciaFrondTexture(crown: "umbrella" | "dome"): VegTextureLease {
           pen.restore();
         }
       },
-      true,
     ),
   );
 }
 
 function buildSpruceNeedleTexture(): VegTextureLease {
   return acquireVegTexture("spruce:needle", () =>
-    makeVegCanvasTexture(
-      512,
+    makeLeafAtlasTexture(
       512,
       (pen, size) => {
         pen.clearRect(0, 0, size, size);
@@ -4656,7 +4672,6 @@ function buildSpruceNeedleTexture(): VegTextureLease {
           }
         }
       },
-      true,
     ),
   );
 }
@@ -5047,6 +5062,7 @@ export interface AcaciaSpeciesOptions {
 }
 
 export interface GardenTreeSpeciesOptions {
+  leafGain?: number;
   height?: number;
   reach?: number;
   trunk?: number;
@@ -5078,8 +5094,7 @@ function resolveBarkMaps(
 
 function buildAcaciaFrondTexture1024(crown: "umbrella" | "dome"): VegTextureLease {
   return acquireVegTexture(`acacia1024:${crown}`, () =>
-    makeVegCanvasTexture(
-      1024,
+    makeLeafAtlasTexture(
       1024,
       (pen, size) => {
         pen.clearRect(0, 0, size, size);
@@ -5155,7 +5170,6 @@ function buildAcaciaFrondTexture1024(crown: "umbrella" | "dome"): VegTextureLeas
           pen.restore();
         }
       },
-      true,
     ),
   );
 }
@@ -5667,7 +5681,7 @@ export function growGardenTreeSpecies(opts: GardenTreeSpeciesOptions = {}): Spec
       sharedUniforms: opts.sharedUniforms,
       leaf: {
         tint: "#93a083",
-        gain: 0.72,
+        gain: opts.leafGain ?? 0.72,
         through: "#8c9a72",
         throughGain: 1,
         roughness: 0.5,
