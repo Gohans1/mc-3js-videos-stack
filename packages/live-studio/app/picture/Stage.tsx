@@ -63,6 +63,7 @@ function Badges() {
     compareVideoMode = useStudio((s) => s.compareVideoMode);
   const contract = useStudio((s) => s.contract.length),
     status = useStudio((s) => s.status),
+    takeWarnings = useStudio((s) => s.takeWarnings),
     newBuild = useStudio((s) => s.newBuild);
   return (
     <div className="upright:mr-25 upright:min-h-5.5 sideways:mr-25 sideways:min-h-5.5 mr-45 flex min-h-8.5 flex-wrap items-start gap-1.5 self-stretch">
@@ -109,10 +110,21 @@ function Badges() {
       )}
       <span
         role="status"
-        className="bg-scrim-strong max-w-full whitespace-pre-line rounded-md px-2 py-px text-xs empty:hidden"
+        className="bg-scrim-strong max-w-full truncate rounded-md px-2 py-px text-xs empty:hidden"
       >
         {status}
       </span>
+      {takeWarnings.length > 0 && (
+        <Tip label="Dismiss">
+          <Button
+            size="wrapping"
+            className="pointer-events-auto max-w-full whitespace-pre-line text-left"
+            onClick={() => set({ takeWarnings: [] })}
+          >
+            {takeWarnings.join("\n")}
+          </Button>
+        </Tip>
+      )}
     </div>
   );
 }

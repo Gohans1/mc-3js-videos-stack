@@ -48,6 +48,7 @@ interface PageSlice {
   loading: string;
   error: string | null;
   status: string;
+  takeWarnings: string[];
   settingsOpen: boolean;
   cliPanelMode: "embedded" | "expanded";
   modal: ModalKind;
@@ -121,6 +122,7 @@ export const studio = createStore<StudioState>(() => ({
   loading: "Loading 3D engine…",
   error: null,
   status: "",
+  takeWarnings: [],
   settingsOpen: false,
   cliPanelMode: "embedded",
   modal: null,
@@ -181,6 +183,11 @@ export const say = (words: string, hold = 3000) => {
   set({ status: words });
   clearTimeout(statusTimer);
   if (hold) statusTimer = window.setTimeout(() => set({ status: "" }), hold);
+};
+
+export const sayTakeSwitched = (message: string, takeWarnings: string[]) => {
+  set({ takeWarnings });
+  say(message);
 };
 
 export const invalidatePictures = () => set((s) => ({ pictureRev: s.pictureRev + 1 }));

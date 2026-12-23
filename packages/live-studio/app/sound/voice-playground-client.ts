@@ -33,9 +33,9 @@ import type {
   VoicePlaygroundItem,
 } from "../../src/voice-playground.mjs";
 import { S } from "../core/state";
-import { say, set } from "../core/store";
+import { say, sayTakeSwitched, set } from "../core/store";
 import { auditionTarget, listening, listenUrl, stopAudition } from "./sound";
-import { loadVoiceTakes, promoteVoiceTry, sayTakeSwitched } from "./voice-client";
+import { loadVoiceTakes, promoteVoiceTry } from "./voice-client";
 import {
   acceptDubbingJob,
   dubbingSnapshot,

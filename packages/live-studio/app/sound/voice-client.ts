@@ -4,7 +4,7 @@ import { equalJson } from "../../src/merge-edits.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { getFile } from "../core/net";
 import { S } from "../core/state";
-import { get, say } from "../core/store";
+import { get, say, sayTakeSwitched } from "../core/store";
 import { seek } from "../playback/transport";
 import { loadVoice, marks, scheduleTimelineDraw } from "../timeline/timeline";
 import type { ClipRef } from "./slice";
@@ -99,9 +99,6 @@ export const listenVoiceFile = (kind: "takes" | "try", file: string) => {
   listenUrl(voiceAuditionId(kind, file), `/api/voice/audio/${kind}/${encodeURIComponent(file)}`);
 };
 export { voiceAuditionId };
-
-export const sayTakeSwitched = (message: string, warnings: readonly string[]) =>
-  say([message, ...warnings].join("\n"), warnings.length ? 0 : 3000);
 
 export const promoteVoiceTry = async (
   takeId: string,
