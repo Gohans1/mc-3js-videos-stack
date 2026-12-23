@@ -1,5 +1,6 @@
 import argparse
 import bisect
+from importlib.metadata import version
 import json
 import math
 import os
@@ -13,6 +14,27 @@ import time
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import spawn  # noqa: E402
+
+SETTINGS = ("dialogue", "duration", "start", "rate", "pitch", "changePitch", "voiceFilter", "voiceStrength", "reverse", "loop", "timeline")
+
+
+def shaping(settings):
+    """render() sees these settings and no other, so they and made_with() name a processed clip in full."""
+    return {k: settings[k] for k in SETTINGS if k in settings}
+
+
+def made_with(settings):
+    """The tools besides this code and ffmpeg whose version changes what these settings make."""
+    tools = {}
+    if settings.get("rate") not in (None, 1) or settings.get("pitch") or settings.get("timeline"):
+        try:
+            found = Path(rubberband())
+            tools["rubberband"] = [str(found), found.stat().st_size, found.stat().st_mtime_ns]
+        except (RuntimeError, OSError):
+            tools["rubberband"] = None
+    if settings.get("loop"):
+        tools["numpy"] = version("numpy")
+    return tools
 
 
 def _replace_with_retry(src: Path, dst: Path, attempts: int = 25, delay: float = 0.15):
@@ -224,6 +246,7 @@ def retime_timeline(source, output, timeline, folder, final_codec="pcm_f32le"):
 
 
 def render(source, output, settings, bits=32):
+    settings = shaping(settings)
     if bits not in (16, 32):
         raise ValueError(f"Unsupported output bit depth: {bits!r}")
     final_codec = "pcm_s16le" if bits == 16 else "pcm_f32le"

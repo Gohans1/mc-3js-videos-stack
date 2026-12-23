@@ -830,6 +830,7 @@ def kept_stems(root, *, fresh=False):
     keep, stamp = root / "renders/listen_stems", h.hexdigest()
     voice, rest, meta = keep / "voice.wav", keep / "rest.wav", keep / "stamp.json"
     import mix
+    mix.CACHE.fresh = fresh
     if not fresh and meta.exists() and voice.exists() and rest.exists():
         try:
             was = json.loads(meta.read_text(encoding="utf8"))

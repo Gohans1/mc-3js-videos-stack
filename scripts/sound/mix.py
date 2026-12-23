@@ -9,9 +9,12 @@ ffmpeg's ebur128 measures the result. -14 LUFS is what YouTube plays at.
   bun run mix renders/final_video.mp4  the same for bun run render final -> renders/final.mp4, the file to upload
   bun run mix renders/span_40-44.mp4 -> a separate MP4 under renders/mixed_*/, with sound from film second 40
   bun run mix other.mp4 --start 40  the same with an explicit film offset (default 0 for external files)
+While nothing the sound is made of has changed, the samples built last time are reused and only the level and the mux run again;
+processed clips are reused one by one (renders/mix_cache/, bounded). --fresh, with any of the above, builds it all again.
   bun run mix match-ref plan.json  rank local SFX for confirmed reference cues and suggest placement and gain (--help)
 Mux outputs carry the video tracks and new AAC. Other tracks remain in the source file.
 Use bun run listen for pre-master measurements, then inspect the encoded audio with earshot."""
+import hashlib
 import json
 import math
 import os
@@ -21,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 if hasattr(sys.stdout, "reconfigure"):
@@ -29,8 +33,9 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mix_cache  # noqa: E402
 import spawn  # noqa: E402
-from process import render as process_audio  # noqa: E402
+from process import made_with, render as process_audio, shaping  # noqa: E402
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from studio_tell import job  # noqa: E402
@@ -173,6 +178,17 @@ def _assert_in_root(target: Path, label: str = "Path") -> Path:
     return norm_target
 
 
+def _cache_folder():
+    try:
+        return _assert_in_root(ROOT / "renders/mix_cache", "Mix cache")
+    except ValueError:
+        return None
+
+
+CACHE = mix_cache.MixCache(_cache_folder())
+PROCESS_CODE = Path(__file__).resolve().with_name("process.py")
+
+
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -229,6 +245,8 @@ if _IS_MAIN:
     if _argv[:1] == ["help"] or "-h" in _argv or "--help" in _argv:
         print(__doc__.strip())
         raise SystemExit(0)
+    CACHE.fresh = "--fresh" in _argv
+    _argv = [a for a in _argv if a != "--fresh"]
     if _argv == ["--resolve-audio"]:
         _MODE = "resolve_audio"
     elif _argv[:1] == ["--raw"]:
@@ -758,6 +776,10 @@ def loudness(name):
 @cache
 def seconds(name):
     src = present(name)
+    return CACHE.length(src, lambda: _probed_seconds(src))
+
+
+def _probed_seconds(src):
     r = spawn.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffprobe failed"
@@ -1330,8 +1352,11 @@ def publish(outputs, scratch):
 
 
 def build(out, beds, sfx, voice=True, span=None, master=True, float_output=False, end=None, source_bindings=None, scene_samples=None):
+    """True when out is the kept samples of an earlier build from the same graph and inputs."""
     with tempfile.TemporaryDirectory(prefix="studio-mix-clips-") as folder:
-        _build(out, beds, sfx, voice, span, master, float_output, end, Path(folder), source_bindings, scene_samples)
+        reused = _build(out, beds, sfx, voice, span, master, float_output, end, Path(folder), source_bindings, scene_samples)
+    CACHE.prune()
+    return reused
 
 
 def _share_inputs(inputs, chains):
@@ -1363,8 +1388,23 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     from spatial import is_spatial_active
 
     inputs, chains = [], []
+    read_as, key_names, unmade = {}, {}, {}
     end = END if end is None else end
     scene_positions, scene_cameras = scene_samples if scene_samples is not None else _runtime_spatial_samples(beds, sfx, end)
+
+    def ready(path):
+        """A processed clip is made only when something reads it: a reused mix reads none."""
+        if str(path) not in unmade:
+            return
+        entry, source, settings, label = unmade.pop(str(path))
+        if CACHE.take(entry, path):
+            return
+        try:
+            process_audio(source, path, settings)
+        except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
+            raise SystemExit(f"audio processing failed for {label}: {msg}")
+        CACHE.keep(entry, path)
 
     def add(path, at, gain, start=0.0, length=None, fade_in=0.0, fade_out=0.0, loop=False, extra=(), gain_keys=None, processing=None, reverb_spec=None, spatial_spec=None):
         if length is not None and length <= 0:
@@ -1375,6 +1415,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             if processing and processing.get("name"):
                 source_bindings["names"][processing["name"]] = stored
         i = len(chains)
+        read_as[str(path)] = key_names[str(path)] = mix_cache.identity(path)
         timing = (processing or {}).get("__timing")
         rate = float((processing or {}).get("rate") or 1)
         file = seconds(processing["name"]) if loop and processing else 0
@@ -1387,11 +1428,9 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             settings = {**processing, "start": start, "duration": timing["duration"] if timing else length, "loop": loop}
             if timing:
                 settings["timeline"] = timing["timeline"]
-            try:
-                process_audio(path, processed, settings)
-            except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-                msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
-                raise SystemExit(f"audio processing failed for {processing.get('name', path)}: {msg}")
+            key_names[str(processed)] = entry = "clip-" + mix_cache.key(
+                key_names[str(path)], shaping(settings), made_with(settings), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version()) + ".wav"
+            unmade[str(processed)] = (entry, path, settings, processing.get("name", path))
             path, start = processed, 0
         f = [f"atrim=start={start}" + (f":duration={length}" if length else ""), "asetpts=PTS-STARTPTS",
              "aformat=sample_rates=48000:channel_layouts=stereo", f"volume={gain}dB", *extra]
@@ -1405,6 +1444,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         samples = max(0, math.floor(at * 48000 + 0.5))
         spatial_on = is_spatial_active(spatial_spec)
         if spatial_on or reverb_spec is not None:
+            ready(path)
             pre_wav = folder / f"{i}_pre.wav"
             pre_graph = f"[0:a]{','.join(f)}[p]"
             pre_graph_file = None
@@ -1476,6 +1516,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
                 buf = apply_convolution_reverb(buf, ir_l, ir_r, reverb_spec["wet"], reverb_spec["preDelayMs"], 48000)
             fx_wav = folder / f"{i}_fx.wav"
             wavfile.write(str(fx_wav), 48000, np.asarray(buf, dtype=np.float32))
+            key_names[str(fx_wav)] = hashlib.sha256(fx_wav.read_bytes()).hexdigest()
             inputs.extend(["-i", str(fx_wav)])
             chains.append(f"[{i}:a]adelay={samples}S|{samples}S[a{i}]")
             return
@@ -1519,9 +1560,15 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         + (f",atrim={span[0]}:{span[1]},asetpts=PTS-STARTPTS" if span else "") + "[out]",
     ]
     out.parent.mkdir(parents=True, exist_ok=True)
+    codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
+    built = "mix-" + mix_cache.key(mix_cache.code_stamp(__file__), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version(),
+                                   codec, graph, [key_names.get(arg, arg) for arg in inputs]) + out.suffix
+    if CACHE.take(built, out):
+        return True
+    for path in list(unmade):
+        ready(path)
     script = out.with_name(out.name + ".graph.txt")
     script.write_text(";\r\n".join(graph), encoding="utf8")
-    codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
     try:
         spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
                   stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
@@ -1535,6 +1582,10 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         raise SystemExit("ffmpeg mix timed out")
     finally:
         script.unlink(missing_ok=True)
+    none_rewritten_meanwhile = all(os.path.exists(path) and mix_cache.identity(path) == was for path, was in read_as.items())
+    if none_rewritten_meanwhile:
+        CACHE.keep(built, out)
+    return False
 
 
 def measure_clip(kind, index):
@@ -1690,14 +1741,19 @@ if _IS_MAIN:
         if _VIDEO_ARG:
             print(f"Checking picture before replacing {output.relative_to(ROOT).as_posix()} (full decode; it may take several minutes) ...", file=sys.stderr)
             picture_input = media_identity(_video_path)
-            before, picture_end = picture_properties(_video_path, decode=True)
+            beside = ThreadPoolExecutor(max_workers=1)
+            picture_check = beside.submit(picture_properties, _video_path, decode=True)
+            beside.shutdown(wait=False)
         with tempfile.TemporaryDirectory(prefix="mix-", dir=ROOT) as tmp:
             scratch = Path(tmp)
             raw, out = scratch / "raw.wav", scratch / "mix.wav"
             outputs = []
             used = {"files": {}, "names": {}} if _VIDEO_ARG else None
-            build(raw, [c for b in A["beds"] if (c := chosen(b))], [c for s in A["sfx"] if (c := chosen(s))],
-                  source_bindings=used)
+            if build(raw, [c for b in A["beds"] if (c := chosen(b))], [c for s in A["sfx"] if (c := chosen(s))],
+                     source_bindings=used):
+                print("sound unchanged since it was last built: reused those samples (bun run mix --fresh builds them again)")
+            if _VIDEO_ARG:
+                before, picture_end = picture_check.result()
             from listen import fit_encoded, level, loudness_report, measured_loudness
             target_lufs = float(A["lufs"]) if A.get("lufs") is not None else -14.0
             if _VIDEO_ARG:

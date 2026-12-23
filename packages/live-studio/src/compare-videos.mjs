@@ -24,6 +24,7 @@ const SKIP_RENDER_DIRS = new Set([
   "refsheet",
   "scenes",
   "listen_stems",
+  "mix_cache",
 ]);
 const SKIP_RENDER_PREFIXES = [".", "framecheck_", "review_", "mixed_", "run-"];
 const CATEGORY_RANK = { compare: 0, render: 1, reference: 2 };

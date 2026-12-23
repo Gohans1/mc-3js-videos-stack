@@ -3276,6 +3276,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         tier: "advanced",
         placeholder: "40",
       },
+      {
+        key: "--fresh",
+        flag: "--fresh",
+        label: "Build All Sound Again",
+        type: "boolean",
+        tier: "advanced",
+        hint: "Without it, unchanged sound and unchanged processed clips are reused",
+      },
     ],
     meta: {
       effect: "write",
