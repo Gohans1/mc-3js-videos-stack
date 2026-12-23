@@ -137,8 +137,9 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
-Every render ends with a time: line (the wait in the GPU queue apart from build, open, scene, first frame, drawing,
-checks, encode and join): read it before deciding what to make faster.
+Every render ends with a time: line (the wait in the GPU queue apart from build, open page, scene, first frame, more
+frames of a still run or frames + encode of a clip, checks, close browser, join, and other for what no part claims):
+read it before deciding what to make faster.
 Every render first names, in a WARN line, the shared packages/ and patches/ files changed since this film's last
 render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
