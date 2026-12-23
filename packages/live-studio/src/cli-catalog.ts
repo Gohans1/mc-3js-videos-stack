@@ -3282,7 +3282,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "Build All Sound Again",
         type: "boolean",
         tier: "advanced",
-        hint: "Without it, unchanged sound and unchanged processed clips are reused",
+        hint: "Without it, unchanged sound, unchanged processed clips and an unchanged picture's decode check are reused",
       },
     ],
     meta: {

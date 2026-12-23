@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -291,6 +292,18 @@ print(json.dumps(got))`,
   });
 });
 
+const picture = (dir, size) => {
+  const video = join(dir, "renders/draft_video.mp4");
+  mkdirSync(dirname(video), { recursive: true });
+  const made = spawnSync(
+    "ffmpeg",
+    ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=s=${size}:r=24:d=3`, "-c:v", "libx264", video],
+    { encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(made.status, 0, made.stderr);
+  return video;
+};
+
 const BUILD = `import hashlib, mix, mix_cache, spawn, wave
 from pathlib import Path
 out, store = mix.ROOT / "out.wav", Path("renders/mix_cache")
@@ -382,16 +395,43 @@ print(json.dumps(got))`,
   });
 });
 
+test("a picture that decoded whole is not decoded again until it changes", { timeout: 600_000 }, (t) => {
+  const f = film(t);
+  const draw = (size) => picture(f.dir, size);
+  const decodes = (...args) =>
+    python(
+      f.dir,
+      `import runpy, subprocess
+starts, real = [], subprocess.Popen
+class Logged(real):
+    def __init__(self, args, *rest, **options):
+        starts.append(list(args))
+        super().__init__(args, *rest, **options)
+subprocess.Popen = Logged
+mix = os.path.join(sys.argv[1], "mix.py")
+sys.argv = [mix, "renders/draft_video.mp4", *${JSON.stringify(args)}]
+try:
+    runpy.run_path(mix, run_name="__main__")
+finally:
+    print(sum("-count_frames" in args for args in starts))`,
+    );
+  draw("64x64");
+  assert.equal(decodes(), 1);
+  f.audio.sfx[1].gain = -12;
+  f.save();
+  assert.equal(decodes(), 0, "a sound edit leaves the picture as it was");
+  assert.equal(decodes("--fresh"), 1);
+  const kept = join(f.dir, "renders/mix_cache");
+  for (const name of readdirSync(kept).filter((n) => n.startsWith("picture-")))
+    writeFileSync(join(kept, name), readFileSync(join(kept, name)).subarray(0, 20));
+  assert.equal(decodes(), 1, "a damaged verdict is not trusted");
+  draw("96x64");
+  assert.equal(decodes(), 1, "another picture");
+});
+
 test("a picture that does not decode stops the mix before anything is replaced", (t) => {
   const f = film(t);
-  const video = join(f.dir, "renders/draft_video.mp4");
-  mkdirSync(dirname(video), { recursive: true });
-  const made = spawnSync(
-    "ffmpeg",
-    ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=24:d=3", "-c:v", "libx264", video],
-    { encoding: "utf8", timeout: 30_000 },
-  );
-  assert.equal(made.status, 0, made.stderr);
+  const video = picture(f.dir, "64x64");
   mix(f.dir, "renders/draft_video.mp4");
   const kept = [f.bytes("renders/draft.mp4"), f.bytes("sound/mix.wav"), f.bytes("sound/mix_raw.wav")];
   const broken = readFileSync(video);

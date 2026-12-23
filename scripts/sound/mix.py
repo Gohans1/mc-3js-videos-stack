@@ -10,7 +10,8 @@ ffmpeg's ebur128 measures the result. -14 LUFS is what YouTube plays at.
   bun run mix renders/span_40-44.mp4 -> a separate MP4 under renders/mixed_*/, with sound from film second 40
   bun run mix other.mp4 --start 40  the same with an explicit film offset (default 0 for external files)
 While nothing the sound is made of has changed, the samples built last time are reused and only the level and the mux run again;
-processed clips are reused one by one (renders/mix_cache/, bounded). --fresh, with any of the above, builds it all again.
+processed clips are reused one by one, and a picture that decoded whole is not decoded again until its file changes
+(renders/mix_cache/, bounded). --fresh, with any of the above, does all of it again.
   bun run mix match-ref plan.json  rank local SFX for confirmed reference cues and suggest placement and gain (--help)
 Mux outputs carry the video tracks and new AAC. Other tracks remain in the source file.
 Use bun run listen for pre-master measurements, then inspect the encoded audio with earshot."""
@@ -1301,6 +1302,21 @@ def picture_properties(path, *, decode=False):
     return streams, picture_end
 
 
+def checked_picture(path, replacing):
+    """picture_properties(path, decode=True), kept while the file and the code that judges it are the same."""
+    was = mix_cache.identity(path)
+    judged_by = [__file__, *(Path(__file__).resolve().parents[1] / name for name in ("review/sheet_view.py", "seconds.py"))]
+    entry = "picture-" + mix_cache.key(was, [mix_cache.code_stamp(code) for code in judged_by], mix_cache.ffmpeg_version())
+    kept = CACHE.get(entry)
+    if kept is not None:
+        return json.loads(kept)
+    print(f"Checking picture before replacing {replacing} (full decode; it may take several minutes) ...", file=sys.stderr)
+    found = picture_properties(path, decode=True)
+    if mix_cache.unchanged(path, was):
+        CACHE.put(entry, json.dumps(found).encode())
+    return found
+
+
 def _replace_with_retry(src, dst, attempts=25, delay=0.15):
     for attempt in range(attempts):
         try:
@@ -1743,10 +1759,9 @@ if _IS_MAIN:
                 output = created_run / "preview.mp4"
             muxed = _assert_in_root(output, "Muxed mp4 output")
         if _VIDEO_ARG:
-            print(f"Checking picture before replacing {output.relative_to(ROOT).as_posix()} (full decode; it may take several minutes) ...", file=sys.stderr)
             picture_input = media_identity(_video_path)
             beside = ThreadPoolExecutor(max_workers=1)
-            picture_check = beside.submit(picture_properties, _video_path, decode=True)
+            picture_check = beside.submit(checked_picture, _video_path, output.relative_to(ROOT).as_posix())
             beside.shutdown(wait=False)
         with tempfile.TemporaryDirectory(prefix="mix-", dir=ROOT) as tmp:
             scratch = Path(tmp)
