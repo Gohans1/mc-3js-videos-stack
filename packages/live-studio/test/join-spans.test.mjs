@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { STUDIO } from "../src/film.mjs";
-import { concatSpans, spanCover } from "../src/join-spans.mjs";
+import { concatSpans, redrawsFor, spanCover } from "../src/join-spans.mjs";
 import { countFrames } from "../src/patch-draft.mjs";
 import { staleVideo } from "../src/stale.mjs";
 import { readRenderEvidence, writeRenderEvidence } from "../src/video.mjs";
@@ -66,25 +66,41 @@ const commandsIn = (text) => text.split("\n").filter((line) => line.startsWith("
 const spanRender = (flags, span, what = "final") => `bun run render ${what}${flags} --span ${span}`;
 const rejoin = (flags, what = "final") => `bun run render ${what}${flags} --join-spans`;
 
+const span = (name, made) => {
+  const [start, end] = name.split("-").map(Number);
+  return { name, start, end, made };
+};
+
 test("newer spans replace an older one only when no second is lost", () => {
-  const span = (name, made) => {
-    const [start, end] = name.split("-").map(Number);
-    return { name, start, end, made };
-  };
   const cases = [
     { spans: ["0-3", "0-2", "2-3"], used: ["0-2 60", "2-3 30"], leftOut: ["0-3 replaced"] },
     { spans: ["0-3", "1-2"], used: ["0-3 90"], leftOut: ["1-2 inside"] },
     { spans: ["0-3", "0-1"], used: ["0-3 90"], leftOut: ["0-1 inside"] },
     { spans: ["0-3", "2-3"], used: ["0-3 60", "2-3 30"], leftOut: [] },
     { spans: ["0-2", "1-3"], used: ["0-2 30", "1-3 60"], leftOut: [] },
-    { spans: ["1-3", "0-2"], used: ["0-2 30", "1-3 60"], leftOut: [] },
+    { spans: ["1-3", "0-2"], used: ["0-2 30", "1-3 60"], leftOut: [], overruled: ["1-3 by 0-2"] },
     { spans: ["1-2", "0-3"], used: ["0-3 90"], leftOut: ["1-2 replaced"] },
   ];
-  for (const { spans, used, leftOut } of cases) {
+  for (const { spans, used, leftOut, overruled = [] } of cases) {
     const cover = spanCover(spans.map(span), 30, 90);
+    assert.deepEqual(cover.overruled.map((s) => `${s.name} by ${s.by.name}`), overruled, `${spans}`);
     assert.deepEqual(cover.used.map((s) => `${s.name} ${s.frames}`), used, `${spans}`);
     assert.deepEqual(cover.leftOut.map((s) => `${s.name} ${s.why}`), leftOut, `${spans}`);
     assert.deepEqual(cover.missing, [], `${spans}`);
+  }
+});
+
+test("a span that would be cut by an older one names the redraws that make the newest drawing win", () => {
+  const cases = [
+    { spans: ["0-2", "2-4", "1-3"], overruled: ["2-4 by 1-3"], first: [], redraw: [[3, 4]] },
+    { spans: ["2-5", "1-4", "0-3"], overruled: ["1-4 by 0-3", "2-5 by 1-4"], first: [], redraw: [[3, 4], [4, 5]] },
+    { spans: ["0-2", "1-3"], overruled: [], first: [[0, 2]], redraw: [[0, 2], [2, 3]] },
+    { spans: ["0-4", "1-2"], overruled: [], first: [], redraw: [[0, 4]] },
+  ];
+  for (const { spans, overruled, first, redraw } of cases) {
+    const cover = spanCover(spans.map(span), 30, 150);
+    assert.deepEqual(cover.overruled.map((s) => `${s.name} by ${s.by.name}`), overruled, `${spans}`);
+    assert.deepEqual(redrawsFor(spans.map(span), 30, 150, first), redraw, `${spans}`);
   }
 });
 
@@ -118,19 +134,37 @@ test("a final joined from spans redraws what is off or missing, at the same flag
   }
 });
 
-test("a short span inside a long one is left out, not joined in its place", (t) => {
+test("a newer span inside a longer one keeps the join from ready until the long one is drawn again", (t) => {
   for (const what of ["clip", "final"]) {
     const film = spanFilm(t, [["0-3"], ["1-2"]], { what });
 
     const report = film.report();
 
     assert.equal(countFrames(film.video), 90);
-    assert.equal(report.ready, true, report.said);
+    assert.equal(report.ready, false, report.said);
     assert.deepEqual(report.leftOut.map((s) => s.file.split("/").at(-1)), ["span_1-2.mp4"]);
-    const put =
-      what === "clip" ? ["bun run render clip --span 1,2 --patch"] : [spanRender("", "0,3"), rejoin("")];
-    assert.deepEqual(commandsIn(report.said), put);
+    assert.equal(report.next, [spanRender("", "0,3", what), rejoin("", what)].join("\n"));
   }
+});
+
+test("a join never shows older frames over a newer drawing", (t) => {
+  const film = spanFilm(t, [["1-3", big, 8, { color: "lime" }], ["0-2"]]);
+  writeFileSync(film.video, "kept");
+
+  const report = film.report();
+
+  assert.equal(readFileSync(film.video, "utf8"), "kept");
+  assert.deepEqual([report.ready, report.output], [false, null]);
+  assert.equal(report.next, [spanRender("", "2,3"), rejoin("")].join("\n"));
+  assert.match(report.said, /span_0-2\.mp4 is newer than span_1-3\.mp4/);
+
+  const redrawn = join(film.dir, "renders/final_spans/span_2-3.mp4");
+  colorClip(redrawn, 1, { size: big, color: "lime" });
+  writeRenderEvidence(redrawn, { samples: 8 });
+  const done = film.report();
+
+  assert.equal(done.ready, true, done.said);
+  assert.deepEqual([colorAt(film.video, 1.5), colorAt(film.video, 2.5)], ["red", "green"]);
 });
 
 test("a span that runs into the next is cut on the frame the next starts", (t) => {

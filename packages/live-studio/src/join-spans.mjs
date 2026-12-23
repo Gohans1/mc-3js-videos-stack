@@ -34,13 +34,35 @@ export const spanCover = (spans, fps, total = 0) => {
       .filter((s) => !used.some((u) => u.name === s.name))
       .map((s) => ({ ...s, why: "inside", host: used.find((u) => u.from <= s.from && s.to < u.to) })),
   ];
+  const overruled = used.flatMap((s, i) => {
+    const newer = used.slice(0, i).filter((o) => o.made > s.made && o.to > s.from);
+    return newer.length ? [{ ...s, by: newer.reduce((a, b) => (b.to > a.to ? b : a)) }] : [];
+  });
   const missing = [];
   let at = 0;
   for (const { from, to } of [...used, { from: total, to: 0 }]) {
     if (from > at) missing.push([seconds(at), seconds(from)]);
     at = to;
   }
-  return { used, leftOut, missing };
+  return { used, leftOut, overruled, missing };
+};
+
+export const redrawsFor = (spans, fps, total, first) => {
+  const newest = Math.max(0, ...spans.map((s) => s.made));
+  const wanted = new Map(first.map((span) => [String(span), span]));
+  for (;;) {
+    const drawn = [...wanted.values()]
+      .toSorted((a, b) => a[0] - b[0] || a[1] - b[1])
+      .map(([start, end], i) => ({ name: `redraw_${start}-${end}`, start, end, made: newest + 1 + i }));
+    const kept = spans.filter((s) => !drawn.some((d) => d.start === s.start && d.end === s.end));
+    const { overruled, leftOut } = spanCover([...kept, ...drawn], fps, total);
+    const more = [
+      ...overruled.map((s) => [s.by.end, s.end]),
+      ...leftOut.filter((s) => s.why === "inside").map((s) => [s.host.start, s.host.end]),
+    ].filter((span) => !wanted.has(String(span)));
+    if (!more.length) return drawn.map((d) => [d.start, d.end]);
+    for (const span of more) wanted.set(String(span), span);
+  }
 };
 
 const ffmpeg = (args, failure) => {

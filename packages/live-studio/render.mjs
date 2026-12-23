@@ -100,7 +100,7 @@ import {
   widenToDraft,
 } from "./src/patch-draft.mjs";
 import { finalReady, flagsFor, joinWarnings } from "./src/final-ready.mjs";
-import { concatSpans, spanCover } from "./src/join-spans.mjs";
+import { concatSpans, redrawsFor, spanCover } from "./src/join-spans.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
@@ -176,7 +176,7 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join span_*.mp4 files into draft_video.mp4 / final_video.mp4 (newer spans replace older ones only where no second is lost)
+  --join-spans               clip/final: join span_*.mp4 files into draft_video.mp4 / final_video.mp4 (newer spans replace older ones only where no second is lost; older frames over newer ones: not ready)
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -920,16 +920,15 @@ if (opt.joinSpans) {
         .filter(Boolean)
     : [];
   const otherPicture = found.filter((s) => readRenderEvidence(s.path)?.otherPicture);
-  const cover = spanCover(
-    found.filter((s) => !otherPicture.includes(s)),
-    FPS,
-    ends ? lastFrame + 1 : 0,
-  );
-  const { used: spanFiles, missing } = cover;
+  const joinable = found.filter((s) => !otherPicture.includes(s));
+  const total = ends ? lastFrame + 1 : 0;
+  const cover = spanCover(joinable, FPS, total);
+  const { used: spanFiles, missing, overruled } = cover;
+  const inside = cover.leftOut.filter((s) => s.why === "inside");
   const whyLeftOut = {
     past: () => `runs past the film's end (${ends.layers.toFixed(2)} s)`,
     replaced: () => "newer spans draw all its seconds",
-    inside: (s) => `lies inside ${s.host.name}, and a join cannot cut a file's start`,
+    inside: (s) => `is newer than ${s.host.name} and lies inside it, and a join cannot cut a file's start`,
     picture: () => "was drawn with --hide, --isolate, --list, --inspect, --entry or --lab",
   };
   const leftOut = [...cover.leftOut, ...otherPicture.map((s) => ({ ...s, why: "picture" }))].map(
@@ -964,16 +963,16 @@ if (opt.joinSpans) {
   const redo = ready?.redo ?? stale;
   const names = (list) => list.map((i) => spanFiles[i].name);
   const flags = drawnAs(ready ?? thisRun);
-  const chainOf = (spans) =>
+  const commands = (list) =>
     [
-      ...spans
-        .toSorted((a, b) => a[0] - b[0])
-        .map((span) => `bun run render ${what}${flags} --span ${span.join(",")}`),
+      ...redrawsFor(joinable, FPS, total, [
+        ...list.map((i) => [spanFiles[i].start, spanFiles[i].end]),
+        ...missing,
+      ]).map((span) => `bun run render ${what}${flags} --span ${span.join(",")}`),
       `bun run render ${what}${flags} --join-spans`,
     ].join("\n");
-  const commands = (list) =>
-    chainOf([...list.map((i) => [spanFiles[i].start, spanFiles[i].end]), ...missing]);
-  const notReady = redo.length || missing.length
+  const newerDropped = overruled.length + inside.length > 0;
+  const notReady = redo.length || missing.length || newerDropped
     ? {
         redraw: commands(redo),
         ...(missing.length && { missing: heardOf(missing) }),
@@ -981,7 +980,7 @@ if (opt.joinSpans) {
         otherSpans: names(redo.filter((i) => !stale.includes(i))),
       }
     : null;
-  const keepOld = missing.length > 0 && existsSync(joinedPath);
+  const keepOld = (missing.length > 0 || newerDropped) && existsSync(joinedPath);
   if (!keepOld) {
     try {
       concatSpans(spanFiles, joinedPath);
@@ -1023,18 +1022,14 @@ if (opt.joinSpans) {
       runSamples: samples,
     },
   ).forEach((line) => log(line));
-  const putIn = {
-    inside: (s) =>
-      final ? chainOf([[s.host.start, s.host.end]]) : `bun run render clip${flags} --span ${s.start},${s.end} --patch`,
-  };
-  for (const s of leftOut)
+  for (const s of leftOut) log(`${s.why === "replaced" ? "" : "⚠ "}${s.name} is left out: it ${s.reason}`);
+  for (const s of overruled)
     log(
-      `${s.why === "replaced" ? "" : "⚠ "}${s.name} is left out: it ${s.reason}${putIn[s.why] ? `. To put it in:\n${putIn[s.why](s)}` : ""}`,
+      `⚠ ${s.by.name} is newer than ${s.name}, but a join can only cut a file's end, so it would show heard ${s.start}-${s.by.end} s from the older ${s.name}`,
     );
-  if (missing.length)
-    log(
-      `⚠ no span draws heard ${heardOf(missing)} s, so renders/${JOINED} ${keepOld ? "is left as it was" : "skips it"}`,
-    );
+  if (missing.length) log(`⚠ no span draws heard ${heardOf(missing)} s`);
+  if (notReady && (missing.length || newerDropped))
+    log(`⚠ renders/${JOINED} ${keepOld ? "is left as it was" : "is written as it stands, not ready to use"}`);
   if (!ends)
     log(
       `⚠ src/edit.json has no "end", so this join cannot tell whether seconds are missing after the last span: check the film's end yourself`,
