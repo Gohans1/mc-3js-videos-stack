@@ -1549,7 +1549,10 @@ function drawnBy(scene: THREE.Scene, camera: THREE.Camera): { key: string; meshe
     const light = object as THREE.SpotLight;
     const mesh = object as THREE.Mesh;
     if (light.isLight) lights.push(`${light.type} ${light.castShadow} ${Boolean(light.map)}`);
-    else if (mesh.material && [mesh.material].flat().some((m) => m.visible)) meshes.push(mesh);
+    else {
+      const materials = Array.from(Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+      if (materials.every(Boolean) && materials.some((m) => m.visible)) meshes.push(mesh);
+    }
   });
   return { key: `${lights.sort().join()} ${scene.fog?.constructor.name}`, meshes };
 }
