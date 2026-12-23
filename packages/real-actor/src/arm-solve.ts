@@ -11,6 +11,7 @@ const LOCKED_REACH = 0.99;
 const LEAVES_CLIP_BY = 0.5;
 const STEADY_ROLL = 0.3;
 const SEAM = -0.75 * Math.PI;
+const ARRIVING = 0.85;
 const UP = new THREE.Vector3(0, 1, 0);
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -54,6 +55,15 @@ const turnOf = (bone: THREE.Object3D) => bone.getWorldQuaternion(new THREE.Quate
 
 const swung = (world: THREE.Quaternion, from: THREE.Vector3, to: THREE.Vector3) =>
   new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize()).multiply(world);
+
+const rolled = (world: THREE.Quaternion, along: THREE.Vector3, roll: number) =>
+  new THREE.Quaternion().setFromAxisAngle(along.clone().normalize(), roll).multiply(world);
+
+function rollBetween(from: THREE.Quaternion, to: THREE.Quaternion, along: THREE.Vector3) {
+  const by = to.clone().multiply(from.clone().invert());
+  const angle = 2 * Math.atan2(new THREE.Vector3(by.x, by.y, by.z).dot(along.clone().normalize()), by.w);
+  return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+}
 
 function marchOut(solid: Obstacle, p: THREE.Vector3, from: THREE.Vector3, radius: number) {
   const way = from.clone().sub(p).normalize();
@@ -164,7 +174,7 @@ export function armSolve({ person, side, prefix, chest, left, ahead, reach }: Ar
       return { angle: angle < SEAM ? angle + 2 * Math.PI : angle, far: Math.hypot(x, z), up: rel.dot(UP), z };
     };
     const behind = (z: number) => smoothstep(-z, -0.02 * size, 0.07 * size);
-    const roundTrunk = (to: THREE.Vector3) => {
+    const roundTrunk = (to: THREE.Vector3, weight: number) => {
       const a = polar(W0);
       const b = polar(to);
       const firm = (c: typeof a) =>
@@ -274,81 +284,98 @@ export function armSolve({ person, side, prefix, chest, left, ahead, reach }: Ar
     };
 
     const full = reachable(goal.wrist.clone());
-    let at = within(roundTrunk(full));
-    const leaving = smoothstep(weight, 0, LEAVES_CLIP_BY);
-    const hold = [
-      { at, radius: thick * 0.5, share: 1, hand: true },
-      { at: at.clone().addScaledVector(along, knuckles), radius: 0.01 * size, share: 1, hand: true },
-      { at: at.clone().addScaledVector(along, fingers), radius: 0.006 * size, share: 1, hand: true },
-    ];
-    const push = press(hold).multiplyScalar(leaving);
-    at = within(at.clone().add(push));
     const pref = preferred(full);
-    let elbow = elbowFor(at, pref);
-    const stuck = press(
-      [0.5, 0.75].map((t) => ({
-        at: elbow.clone().lerp(at, t),
-        radius: thick * (t > 0.6 ? 0.65 : 0.75),
-        share: t,
-        hand: false,
-      })),
-    );
-    const free = spot
-      ? 1 -
-        Math.max(0, ...touched.map((t) => t.counts * (1 - smoothstep(t.skin, 0.01 * size, 0.05 * size)))) *
-          (1 - smoothstep(at.distanceTo(spot), 0.1 * size, 0.4 * size))
-      : 1;
-    stuck.multiplyScalar(leaving * free);
-    if (stuck.lengthSq() > 0) {
-      stuck.setLength(soft(stuck.length(), 0.25 * size, 0));
-      at = within(at.clone().add(stuck));
-      elbow = elbowFor(at, pref);
-    }
-
-    const drawn = bones.map(turnOf);
+    const [turnedUpper] = bones.map(turnOf) as [THREE.Quaternion];
     const restore = () => {
       bones.forEach((o, i) => o.quaternion.copy(clip[i]!));
       upper.updateMatrixWorld(true);
     };
-    const pose = () => {
-      const span = at.clone().sub(S).normalize();
-      const hub = S.clone().addScaledVector(span, elbow.clone().sub(S).dot(span));
-      const radius = elbow.distanceTo(hub);
-      const bend = E0.clone().lerp(elbow, leaving).sub(hub).projectOnPlane(span);
-      if (bend.lengthSq() > 1e-10) elbow.copy(hub).addScaledVector(bend.normalize(), radius);
-      reach(at, elbow, 1);
-      goal.turnHand();
-    };
-    pose();
-    const fingersIn = press(
-      [knuckle, tip].map((o, i) => ({
-        at: o.getWorldPosition(new THREE.Vector3()),
-        radius: (i ? 0.012 : 0.016) * size,
-        share: 1,
-        hand: true,
-      })),
-    ).multiplyScalar(leaving * free);
-    if (fingersIn.lengthSq() > 0) {
+    const aim = (at: THREE.Vector3, elbow: THREE.Vector3) => {
       restore();
-      at = within(at.clone().add(fingersIn));
-      elbow = elbowFor(at, pref);
-      pose();
-      push.add(fingersIn);
-    }
-    fore.getWorldPosition(elbow);
-    const solved = [turnOf(upper), turnOf(fore)] as const;
-    const hand = wrist.quaternion.clone();
+      setTurn(upper, swung(turnedUpper, E0.clone().sub(S), elbow.clone().sub(S)));
+      const joint = fore.getWorldPosition(new THREE.Vector3());
+      const end = wrist.getWorldPosition(new THREE.Vector3());
+      setTurn(fore, swung(turnOf(fore), end.sub(joint), at.clone().sub(joint)));
+    };
+    const solveAt = (weight: number) => {
+      restore();
+      const leaving = smoothstep(weight, 0, LEAVES_CLIP_BY);
+      const arrived = smoothstep(weight, ARRIVING, 1);
+      let at = within(roundTrunk(full, weight));
+      const hold = [
+        { at, radius: thick * 0.5, share: 1, hand: true },
+        { at: at.clone().addScaledVector(along, knuckles), radius: 0.01 * size, share: 1, hand: true },
+        { at: at.clone().addScaledVector(along, fingers), radius: 0.006 * size, share: 1, hand: true },
+      ];
+      const push = press(arrived > 0 ? hold : hold.slice(0, 1)).multiplyScalar(leaving);
+      if (arrived > 0 && arrived < 1) push.lerp(press(hold.slice(0, 1)).multiplyScalar(leaving), 1 - arrived);
+      at = within(at.clone().add(push));
+      let elbow = elbowFor(at, pref);
+      const stuck = press(
+        [0.5, 0.75].map((t) => ({
+          at: elbow.clone().lerp(at, t),
+          radius: thick * (t > 0.6 ? 0.65 : 0.75),
+          share: t,
+          hand: false,
+        })),
+      );
+      const free = spot
+        ? 1 -
+          Math.max(0, ...touched.map((t) => t.counts * (1 - smoothstep(t.skin, 0.01 * size, 0.05 * size)))) *
+            (1 - smoothstep(at.distanceTo(spot), 0.1 * size, 0.4 * size))
+        : 1;
+      stuck.multiplyScalar(leaving * free);
+      if (stuck.lengthSq() > 0) {
+        stuck.setLength(soft(stuck.length(), 0.25 * size, 0));
+        at = within(at.clone().add(stuck));
+        elbow = elbowFor(at, pref);
+      }
 
-    restore();
-    const swungUpper = swung(drawn[0]!, E0.clone().sub(S), elbow.clone().sub(S));
-    setTurn(upper, swungUpper.clone());
-    const joint = fore.getWorldPosition(new THREE.Vector3());
-    const end = wrist.getWorldPosition(new THREE.Vector3());
-    const swungFore = swung(turnOf(fore), end.sub(joint), at.clone().sub(joint));
-    setTurn(upper, swungUpper.slerp(solved[0], weight));
-    setTurn(fore, swungFore.slerp(solved[1], weight));
-    wrist.quaternion.slerpQuaternions(clip[2]!, hand, weight);
+      const pose = () => {
+        const span = at.clone().sub(S).normalize();
+        const hub = S.clone().addScaledVector(span, elbow.clone().sub(S).dot(span));
+        const radius = elbow.distanceTo(hub);
+        const bend = E0.clone().lerp(elbow, leaving).sub(hub).projectOnPlane(span);
+        if (bend.lengthSq() > 1e-10) elbow.copy(hub).addScaledVector(bend.normalize(), radius);
+        reach(at, elbow, 1);
+        goal.turnHand();
+      };
+      pose();
+      const fingersIn = press(
+        [knuckle, tip].map((o, i) => ({
+          at: o.getWorldPosition(new THREE.Vector3()),
+          radius: (i ? 0.012 : 0.016) * size,
+          share: 1,
+          hand: true,
+        })),
+      ).multiplyScalar(leaving * free * arrived);
+      if (fingersIn.lengthSq() > 0) {
+        restore();
+        at = within(at.clone().add(fingersIn));
+        elbow = elbowFor(at, pref);
+        pose();
+        push.add(fingersIn);
+      }
+      fore.getWorldPosition(elbow);
+      wrist.getWorldPosition(at);
+      const solved = [turnOf(upper), turnOf(fore)] as const;
+      const hand = wrist.quaternion.clone();
+      aim(at, elbow);
+      const rolls = [
+        rollBetween(turnOf(upper), solved[0], elbow.clone().sub(S)),
+        rollBetween(turnOf(fore), solved[1], at.clone().sub(elbow)),
+      ] as const;
+      return { at, elbow, rolls, hand, blocked: push.add(stuck).length() };
+    };
+
+    const now = solveAt(weight);
+    const there = weight < 1 ? solveAt(1) : now;
+    aim(now.at, now.elbow);
+    const swungTurns = [turnOf(upper), turnOf(fore)] as const;
+    setTurn(upper, rolled(swungTurns[0], now.elbow.clone().sub(S), there.rolls[0] * weight));
+    setTurn(fore, rolled(swungTurns[1], now.at.clone().sub(now.elbow), there.rolls[1] * weight));
+    wrist.quaternion.slerpQuaternions(clip[2]!, there.hand, weight);
     upper.updateMatrixWorld(true);
-    return { beyond: S.distanceTo(goal.wrist) - length, blocked: push.add(stuck).length() };
+    return { beyond: S.distanceTo(goal.wrist) - length, blocked: now.blocked };
   };
 }

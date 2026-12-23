@@ -8,6 +8,7 @@ export type Obstacle = ((p: THREE.Vector3) => number) & {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const RAMP = 1.2;
+const PER_DEPTH = 3;
 const PARTS = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] as const;
 
 function skinnedMeshes(person: THREE.Object3D) {
@@ -203,7 +204,8 @@ export function bodySolid(person: THREE.Object3D, prefix = "mixamorig", other = 
     held.exit = (p, from, radius) => {
       const way = p.clone().sub(low);
       way.addScaledVector(axis, -way.dot(axis));
-      if (measure(p, k) >= radius) return way.set(0, 0, 0);
+      const deep = radius - measure(p, k);
+      if (deep <= 0) return way.set(0, 0, 0);
       const near = 1 - THREE.MathUtils.smoothstep(way.length(), 0, 0.05 * s);
       const mine = from.clone().sub(low);
       mine.addScaledVector(axis, -mine.dot(axis)).normalize();
@@ -218,7 +220,7 @@ export function bodySolid(person: THREE.Object3D, prefix = "mixamorig", other = 
         if (measure(q.copy(p).addScaledVector(way, middle), k) < radius) inside = middle;
         else out = middle;
       }
-      return way.multiplyScalar(out);
+      return way.multiplyScalar(Math.min(out, PER_DEPTH * deep));
     };
     return held;
   };
