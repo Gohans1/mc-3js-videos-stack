@@ -1023,12 +1023,56 @@ export function lookAt(
   }
 }
 
+const HUNG = {
+  thighs: { limbs: ["LeftUpLeg", "RightUpLeg"], under: /Spine\d*$/ },
+  shoulders: { limbs: ["LeftShoulder", "RightShoulder"], under: /Neck$/ },
+} as const;
+
+const placed = new WeakMap<
+  THREE.Object3D,
+  { was: THREE.Vector3; wrote: THREE.Vector3; turn: THREE.Quaternion }
+>();
+
+export function keepHung(
+  person: THREE.Object3D,
+  which: keyof typeof HUNG,
+  move: () => void,
+  opts?: BoneLookupOptions,
+): void {
+  const { limbs, under } = HUNG[which];
+  const kept = limbs.flatMap((name) => {
+    const bone = findBone(person, name, opts?.bonePrefix);
+    const parent = bone?.parent;
+    if (!bone || !parent || !under.test(parent.name)) return [];
+    const last = placed.get(bone);
+    const ours = last && bone.position.equals(last.wrote);
+    if (ours && !parent.quaternion.equals(last.turn)) bone.position.copy(last.was);
+    const was = ours ? last.was : bone.position.clone();
+    bone.updateWorldMatrix(true, false);
+    return [{ bone, parent, was, world: bone.matrixWorld.clone() }];
+  });
+  move();
+  const local = new THREE.Matrix4();
+  const size = new THREE.Vector3();
+  for (const { bone, parent, was, world } of kept) {
+    parent.updateWorldMatrix(true, false);
+    local.copy(parent.matrixWorld).invert().multiply(world);
+    local.decompose(bone.position, bone.quaternion, size);
+    bone.updateMatrixWorld(true);
+    placed.set(bone, { was, wrote: bone.position.clone(), turn: parent.quaternion.clone() });
+  }
+}
+
+export interface BendOptions extends BoneLookupOptions {
+  legsFollow?: boolean;
+}
+
 export function bend(
   person: THREE.Object3D,
   forward: number,
   left = 0,
   twist = 0,
-  opts?: BoneLookupOptions,
+  opts?: BendOptions,
 ): void {
   person.updateWorldMatrix(true, false);
   const q = person.getWorldQuaternion(new THREE.Quaternion());
@@ -1043,13 +1087,17 @@ export function bend(
     ["Spine1", 0.33],
     ["Spine2", 0.27],
   ];
-  for (const [name, k] of weights) {
-    if (!findBone(person, name, opts?.bonePrefix)) continue;
-    const bender = bendBone(person, name, opts);
-    if (forward !== 0) bender(across, forward * k);
-    if (left !== 0) bender(ahead, -left * k);
-    if (twist !== 0) bender(WORLD_UP, twist * k);
-  }
+  const turn = () => {
+    for (const [name, k] of weights) {
+      if (!findBone(person, name, opts?.bonePrefix)) continue;
+      const bender = bendBone(person, name, opts);
+      if (forward !== 0) bender(across, forward * k);
+      if (left !== 0) bender(ahead, -left * k);
+      if (twist !== 0) bender(WORLD_UP, twist * k);
+    }
+  };
+  if (opts?.legsFollow) turn();
+  else keepHung(person, "thighs", turn, opts);
 }
 
 export function keepFeet(
