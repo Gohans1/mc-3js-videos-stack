@@ -175,7 +175,7 @@ const runOxlintExtract = (targets, mode, workRoot, { applyIgnores = true } = {})
 };
 
 const walkFilesWithExt = (targets, exts, workRoot) => {
-  const realRoot = realpathSync(workRoot);
+  const realRoot = realpathSync.native(workRoot);
   const seenFiles = new Set();
   const seenDirs = new Set();
   const found = [];
@@ -185,7 +185,7 @@ const walkFilesWithExt = (targets, exts, workRoot) => {
     if (rel && isIgnoredRelPath(rel)) return;
     let realPath;
     try {
-      realPath = realpathSync(absPath);
+      realPath = realpathSync.native(absPath);
     } catch {
       return;
     }
@@ -210,6 +210,7 @@ const walkFilesWithExt = (targets, exts, workRoot) => {
     if (seenDirs.has(realPath)) return;
     seenDirs.add(realPath);
     for (const entry of readdirSync(absPath, { withFileTypes: true })) {
+      if (entry.isFile() && !exts.has(extname(entry.name).toLowerCase())) continue;
       visit(join(absPath, entry.name));
     }
   };

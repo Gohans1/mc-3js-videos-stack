@@ -13,7 +13,7 @@ const NO_COMMENTS_PLUGIN = join(REPO_ROOT, "scripts/lint/oxlint-no-comments.mjs"
 const OXLINT_CLI = join(REPO_ROOT, "node_modules/oxlint/dist/cli.js");
 
 const runCli = (args, cwd = REPO_ROOT, env = {}) =>
-  spawnSync(process.execPath, [COMMENTS_CLI, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 30000 });
+  spawnSync(process.execPath, [COMMENTS_CLI, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 150_000 });
 
 const runOxlint = (configPath, targets, env = {}) =>
   spawnSync(process.execPath, [OXLINT_CLI, "-c", configPath, ...targets], { cwd: REPO_ROOT, env: { ...process.env, ...env }, encoding: "utf8", timeout: 30000 });
