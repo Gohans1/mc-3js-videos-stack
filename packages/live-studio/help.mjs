@@ -94,7 +94,7 @@ const GROUPS = [
     "Look and review",
     {
       render:
-        "draft stills, clips, captions and posters; render final always checks pops and foot slides before encoding, render stills --check pops:20,45 checks a range (--no-gpu-lock bypasses the GPU mutex); prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
+        "draft stills, clips, captions and posters; render final always checks pops and foot slides before encoding, render stills --check pops:20,45 checks a range (render status lists the GPU queue, render cancel <pid> stops a render of yours; --no-gpu-lock bypasses the GPU mutex); prefer targeted 30 fps --check touch:<part>,20,45 over slow 10 fps whole-film --check touch; see --help for more checks and render options",
       sheet:
         "contact sheets; bare stills, vs (all renders/vs_still_*.jpg), overview [A-B[/N]] for a bounded picture map, frames TIMES for native evidence (--vs references/ref.mp4), <video> TIMES --compare <ref.mp4>, --crop, or explicit image/glob grids; each new run has index.json",
       scenes:

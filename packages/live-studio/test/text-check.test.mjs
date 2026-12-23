@@ -75,11 +75,38 @@ test("text past the 5% graphics-safe margin is OUTSIDE, naming the edge; text th
   assert.match(verdict({ i: 3, text: "GONE", at: 5, px: 56 }, none).lines[0], /drew nothing/);
 });
 
+test("pixels that change between two draws without the text are not taken for letters", () => {
+  const [withText, without] = line([0, 0, 0], 60);
+  const before = without.slice();
+  paint(before, 0, 0, 4, 4, [200, 200, 200]);
+  paint(withText, 0, 0, 4, 4, [90, 90, 90]);
+  const m = measure(withText, without, W, H, WHITE, 20, 0, before);
+  assert.deepEqual(
+    m.box.map((v) => +v.toFixed(2)),
+    [0.3, 0.4, 0.67, 0.6],
+  );
+
+  const restless = without.slice();
+  paint(restless, 0, 0, W, 30, [200, 200, 200]);
+  const v = verdict(
+    { i: 0, text: "A LINE", at: 12, px: 56 },
+    measure(withText, without, W, H, WHITE, 20, 0, restless),
+  );
+  assert.deepEqual(v.faults, ["UNSTABLE"]);
+});
+
 test("the summary counts the faults and, when there are some, names the way out for decor", () => {
   assert.match(summary(4, 0).join("\n"), /4 lines read over the picture, 0 at fault/);
   const faulty = summary(4, 2).join("\n");
   assert.match(faulty, /2 at fault/);
   assert.match(faulty, /"read": false/);
+});
+
+test("an unjudged line is not reported as a text.json fault to fix", () => {
+  const out = summary(3, 0, 1).join("\n");
+  assert.match(out, /0 at fault, 1 not judged/);
+  assert.doesNotMatch(out, /text\.json/);
+  assert.doesNotMatch(out, /yellow/);
 });
 
 test("thin dark strokes stay readable over white sky when strokePx tightens halo sampling, and safeArea overrides Shorts margins", () => {

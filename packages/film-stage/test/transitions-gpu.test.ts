@@ -21,3 +21,19 @@ test("every built-in transition compiles in WebGL and hands the red shot over to
     expect(redder(early), id).toBeGreaterThan(redder(late));
   }
 });
+
+test("dissolveByCut shows nothing of the outgoing shot from the cut on, where its camera stops", async () => {
+  const red = async (t: number) =>
+    (await page.run<{ r: number }>(`frameAt("dissolveByCut", ${t})`)).r;
+  const incomingOnly = await red(1.24);
+  expect(await red(1.01)).toBeCloseTo(incomingOnly, -0.5);
+  expect(await red(0.85)).toBeGreaterThan(incomingOnly + 40);
+});
+
+test("zoom transitions mirror past the picture's edge instead of stretching the edge pixels", async () => {
+  for (const id of ["zoomCross", "zoomBlur"]) {
+    expect(await page.run<number>(`greenAtLeftEdge(${JSON.stringify(id)}, 1.05)`), id).toBeLessThan(
+      120,
+    );
+  }
+});

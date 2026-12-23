@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { bounceBake } from "film-stage/bounce";
 import { shaderLinks } from "film-stage/programs";
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
@@ -9,7 +10,7 @@ import { installVisibleSceneMatrixGuard } from "../app/picture/live-gpu-draft";
 import { type OffsettableCamera, withCropViewOffset } from "../src/crop.mjs";
 import { chunksOf } from "../src/frame";
 import { renderCost } from "../src/render-cost.mjs";
-import { createProgressHeartbeat } from "../src/render-health.mjs";
+import { createProgressHeartbeat, reportLoads } from "../src/render-health.mjs";
 import { checkWorkKey } from "../src/render-state.mjs";
 import {
   apertureSamples,
@@ -103,10 +104,69 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     }),
   );
   lostWhileBuilding.catch(() => {});
+  const send = (url) => (text) => void post(url, text).catch((error) => console.warn(error));
+  const tell = send("/phase");
+  const bakes = [],
+    reused = [],
+    unkept = [],
+    unsaved = [];
+  let reading = 0;
+  const grid = (label) => label.replace("bounce light ", "");
+  bounceBake.skip = Boolean(cfg.noBake);
+  bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
+  bounceBake.onBaked = (label, seconds) => bakes.push({ label, seconds });
+  bounceBake.onReused = (label) => reused.push(grid(label));
+  bounceBake.onKeyed = (_, seconds) => (reading += seconds);
+  bounceBake.onUnkept = (label, reason) => unkept.push(`${grid(label)}: ${reason}`);
+  const kept = await (await fetch("/bakes")).json();
+  if (kept)
+    bounceBake.store = {
+      load: (id) =>
+        kept[id] && new Float32Array(Uint8Array.from(atob(kept[id]), (c) => c.charCodeAt(0)).buffer),
+      save: (id, atlas) => unsaved.push([id, atlas]),
+    };
+  const keepBakes = () =>
+    Promise.all(
+      unsaved
+        .splice(0)
+        .map(([id, atlas]) =>
+          post(`/bake?id=${encodeURIComponent(id)}`, atlas).catch((error) => console.warn(error)),
+        ),
+    );
+  const bakeNews = (atBuild) => {
+    const news = [];
+    if (bakes.length) {
+      const seconds = bakes.reduce((sum, b) => sum + b.seconds, 0);
+      const each = bakes.map((b) => `${grid(b.label)} ${b.seconds.toFixed(1)}s`).join(", ");
+      const total = `${seconds.toFixed(1)}s`;
+      news.push(
+        atBuild
+          ? `${total} of it bounce light (${each}; stills --no-bake skips it)`
+          : `bounce light baked in ${total} (${each})`,
+      );
+    }
+    if (reused.length)
+      news.push(
+        `bounce light reused from an earlier render that saw the same scene (${reused.join(", ")}; --redraw bakes again)`,
+      );
+    if (unkept.length) news.push(`bounce light not kept for later renders (${unkept.join("; ")})`);
+    if (reading) news.push(`${reading.toFixed(1)}s reading the scene to match bakes`);
+    bakes.length = reused.length = unkept.length = reading = 0;
+    return news;
+  };
+  const stopReportingLoads = reportLoads(tell);
   const render = await Promise.race([
     buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
     lostWhileBuilding,
   ]);
+  stopReportingLoads();
+  const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, stream: 0, checks: 0 };
+  const reportSpent = () => {
+    const body = JSON.stringify(spent);
+    for (const key in spent) spent[key] = 0;
+    return post("/spent", body).catch(() => {});
+  };
+  await reportSpent();
   const gl = render.tools?.renderer?.getContext?.() ?? canvas.getContext("webgl2");
   if (gl?.canvas && gl.canvas !== canvas) {
     gl.canvas.addEventListener("webglcontextlost", () => {
@@ -151,6 +211,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     markContextLost(buildGlErr);
     throw new NonEncoderRenderError(buildGlErr, "webgl-error");
   }
+  checkGpuHealth({ finish: true });
+  await keepBakes();
   if (render.tools?.renderer?.debug) {
     render.tools.renderer.debug.checkShaderErrors = true;
     const prevOnShaderError = render.tools.renderer.debug.onShaderError;
@@ -254,7 +316,19 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   };
   applyVisibilityFilters();
   installVisibleSceneMatrixGuard(render.tools?.scene);
-  log(`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  log(
+    [`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`, ...bakeNews(true)].join(", "),
+  );
+  const settleBakes = async (during) => {
+    const news = bakeNews(false);
+    if (!news.length && !unsaved.length) return;
+    checkGpuHealth({ finish: true });
+    await keepBakes();
+    if (news.length) await log(`while ${during}: ${news.join(", ")}`);
+  };
+  if (cfg.noBake)
+    log("WARN --no-bake: no bounce light was baked, so judge light and colour only on a baked still");
+  tell("scene built, drawing");
   for (const v of render.variants ?? []) if (cfg.choices?.[v.id]?.set) v.set(cfg.choices[v.id].set);
   if (render.transitions) {
     const ids = render.transitions.map((x) => x.id);
@@ -315,6 +389,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         ? [given[0], given[1], DURATION]
         : given;
     const t1 = performance.now();
+    tell(`running --check ${name}`);
     if (
       builtin[name] &&
       !render.checks?.[name] &&
@@ -341,6 +416,9 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       }
     }
     failOnLostContext();
+    spent.checks += performance.now() - t1;
+    await reportSpent();
+    await settleBakes(`running --check ${name}`);
     await log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
     if (!(cfg.clip && checkErrored)) {
       await post(
@@ -378,6 +456,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         0,
         "final: nothing is encoded. Fix what the ERROR says (look at each POP and SLIDE: bun run render stills --at <s>), then run the same final again. --accept-pops <names printed in [..]> lets through only those findings: only the creator may approve them, never add it on your own.",
       );
+    spent.checks += performance.now() - tPops;
+    await reportSpent();
     await log(`final: pops check done in ${((performance.now() - tPops) / 1000).toFixed(1)}s`);
     for (const line of lines) await log(line);
     if (errorAt >= 0) return;
@@ -465,17 +545,18 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
   const alive = createProgressHeartbeat({
     minIntervalMs: 5000,
-    send: (tag) => {
-      void post("/alive", tag).catch((error) => console.warn(error));
-    },
+    send: send("/alive"),
   });
   let acc = null;
   const whips = { frames: 0, most: 0 };
   const cost = cfg.clip ? renderCost(cuts) : null;
   let drawn = 0;
+  let drewOnce = false;
   const draw = async (frame, samples, viewName = null) => {
     const picture = await drawFrame(frame, samples, viewName);
+    drewOnce = true;
     failOnLostContext();
+    await settleBakes(`drawing heard ${(frame / FPS).toFixed(2)} s`);
     return picture;
   };
   const drawFrame = async (frame, samples, viewName = null) => {
@@ -718,10 +799,15 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         free.p.set(px, py, pz);
         free.l.set(lx, ly, lz);
       }
+      const first = !drewOnce,
+        started = performance.now();
       try {
         await renderStill(s);
       } finally {
         if (s.cam) restoreFree();
+        spent[first ? "firstFrame" : "draw"] += performance.now() - started;
+        if (!first) spent.frames++;
+        await reportSpent();
       }
     }
   } finally {
@@ -730,6 +816,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
   const sendTelemetry = async () => {
     const mem = render.tools?.renderer?.info?.memory;
+    await reportSpent();
     await post(
       "/telemetry",
       JSON.stringify({
@@ -768,7 +855,10 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         keyFrameInterval: cfg.clip.keyFrameInterval,
         encoderMode: cfg.encoder ?? "auto",
         draw: async (f) => {
+          const first = !drewOnce,
+            started = performance.now();
           const pic = await draw(f, cfg.clip.samples);
+          if (first) spent.firstFrame += performance.now() - started;
           if (f === first || f === last || (f - first) % 15 === 0) {
             checkGpuHealth({ finish: true });
           }
@@ -821,10 +911,18 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       return result;
     };
     const encodeTo = async (targetMeta, name, first, last) => {
+      const started = performance.now(),
+        firstBefore = spent.firstFrame;
+      const report = () => {
+        spent.stream += performance.now() - started - (spent.firstFrame - firstBefore);
+        return reportSpent();
+      };
       try {
         const result = await encodeStream(targetMeta, first, last, cfg.clip.bitrate);
+        await report();
         return { ok: true, recycle: Boolean(result?.recycle) };
       } catch (error) {
+        await report();
         const range = `${(first / FPS).toFixed(2)}s-${(last / FPS).toFixed(2)}s`;
         const detail =
           error instanceof Error

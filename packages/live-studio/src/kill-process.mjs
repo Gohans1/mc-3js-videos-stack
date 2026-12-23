@@ -2,6 +2,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
+const JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1;
+const BASIC_ACCOUNTING_BYTES = 48;
 const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9;
 const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
 const EXTENDED_LIMIT_INFO_BYTES = 144;
@@ -35,6 +37,10 @@ function loadKernel32() {
       OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },
       AssignProcessToJobObject: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
       CloseHandle: { args: [FFIType.ptr], returns: FFIType.i32 },
+      QueryInformationJobObject: {
+        args: [FFIType.ptr, FFIType.i32, FFIType.ptr, FFIType.u32, FFIType.ptr],
+        returns: FFIType.i32,
+      },
       GetProcessTimes: {
         args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
         returns: FFIType.i32,
@@ -125,6 +131,24 @@ export function createKillOnCloseJob() {
         }
       }
     },
+    cpuMs() {
+      if (closed) return null;
+      try {
+        const info = new Uint8Array(BASIC_ACCOUNTING_BYTES);
+        const read = symbols.QueryInformationJobObject(
+          job,
+          JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
+          ptr(info),
+          BASIC_ACCOUNTING_BYTES,
+          null,
+        );
+        if (!read) return null;
+        const view = new DataView(info.buffer);
+        return Number(view.getBigInt64(0, true) + view.getBigInt64(8, true)) / 10_000;
+      } catch {
+        return null;
+      }
+    },
     close() {
       if (closed) return;
       closed = true;
@@ -141,6 +165,8 @@ export function attachChildToKillOnExit(pid) {
   if (!sharedKillJob) return false;
   return sharedKillJob.assign(pid);
 }
+
+export const attachedChildrenCpuMs = () => sharedKillJob?.cpuMs() ?? null;
 
 const BUN_VALUE_FLAGS = new Set([
   "-c",
@@ -222,7 +248,7 @@ export function matchBunScriptCmdline(cmdline, scriptName, { expectedPort, defau
   return true;
 }
 
-export function readProcessCmdline(pid) {
+export function readProcessCmdline(pid, { timeoutMs = 12_000 } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return { ok: true, cmdline: null };
   if (process.platform === "win32") {
     const r = spawnSync(
@@ -233,7 +259,7 @@ export function readProcessCmdline(pid) {
         "-Command",
         `(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue).CommandLine`,
       ],
-      { encoding: "utf8", timeout: 12_000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+      { encoding: "utf8", timeout: timeoutMs, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
     );
     if (r.error || r.status !== 0) return { ok: false, cmdline: null };
     const line = (r.stdout ?? "").trim();

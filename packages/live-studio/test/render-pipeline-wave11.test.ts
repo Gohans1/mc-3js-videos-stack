@@ -189,10 +189,12 @@ describe("Wave-11 render pipeline fixes (#434)", () => {
       composerAfterPhaseB: number;
       secondRenderTargetNull: boolean;
       finalTargetNull: boolean;
+      compiled: string[][];
     }>("testPrecompileFirstFrameSerializedWithRender()");
 
     expect(result.eventsBeforeGate1).toEqual(["frame-start:0"]);
     expect(result.composerBeforeGate1).toBe(0);
+    expect(result.compiled).toEqual([["shown"], ["shown"], ["shown"]]);
     expect(result.composerAfterPhaseA).toBe(1);
     expect(result.firstCompileTargetMatched).toBe(true);
     expect(result.eventsDuringCompile2).toEqual([

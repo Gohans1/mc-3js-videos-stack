@@ -55,7 +55,7 @@ export function polyhavenModelAlphaFiles(
   const fitRes = MODEL_RES_ORDER.slice(0, idx < 0 ? MODEL_RES_ORDER.length : idx + 1).reverse();
   const out: PolyhavenModelAlphaFile[] = [];
   for (const [key, byRes] of Object.entries(files)) {
-    if (!/(?:^|_)alpha$/i.test(key)) continue;
+    if (!/(?:^|_)(?:alpha|opacity)$/i.test(key)) continue;
     if (!byRes || typeof byRes !== "object") continue;
     const resMap = byRes as Record<string, Record<string, { url?: string; size?: number }>>;
     const pickedRes =

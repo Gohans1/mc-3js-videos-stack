@@ -19,17 +19,10 @@ export async function runWithGpuRetries({
 }) {
   let retryCount = 0;
   let lastTransientReason = null;
-  while (true) {
-    if (isStopped()) {
-      return {
-        transientError: lastTransientReason,
-        fatal: true,
-        retriesUsed: retryCount,
-      };
-    }
-    const lock = await acquireLock();
-    let result;
-    try {
+  const queuedAt = Date.now();
+  let lock = null;
+  try {
+    while (true) {
       if (isStopped()) {
         return {
           transientError: lastTransientReason,
@@ -37,44 +30,54 @@ export async function runWithGpuRetries({
           retriesUsed: retryCount,
         };
       }
-      result = await runAttempt(lock, retryCount, lastTransientReason);
-    } finally {
+      const nextTurn = acquireLock({ queuedAt });
       lock?.release?.();
-    }
-    if (
-      !result?.transientError ||
-      result.fatal ||
-      isStopped() ||
-      retryCount >= maxRetries
-    ) {
-      return {
-        ...result,
-        retriesUsed: retryCount,
-      };
-    }
-    lastTransientReason = result.transientError;
-    retryCount++;
-    onRetry({
-      attempt: retryCount,
-      maxRetries,
-      reason: result.transientError,
-    });
-    if (retryDelayMs > 0) {
-      await sleep(retryDelayMs);
-    }
-    if (!isStopped() && minFreeVramMb > 0 && typeof getFreeVramMb === "function") {
-      const settleDeadline = Date.now() + vramSettleTimeoutMs;
-      while (!isStopped() && Date.now() < settleDeadline) {
-        const freeMb = await getFreeVramMb();
-        if (freeMb === null || freeMb >= minFreeVramMb) break;
-        await sleep(250);
+      lock = await nextTurn;
+      if (isStopped()) {
+        return {
+          transientError: lastTransientReason,
+          fatal: true,
+          retriesUsed: retryCount,
+        };
+      }
+      const result = await runAttempt(lock, retryCount, lastTransientReason);
+      if (
+        !result?.transientError ||
+        result.fatal ||
+        isStopped() ||
+        retryCount >= maxRetries
+      ) {
+        return {
+          ...result,
+          retriesUsed: retryCount,
+        };
+      }
+      lastTransientReason = result.transientError;
+      retryCount++;
+      onRetry({
+        attempt: retryCount,
+        maxRetries,
+        reason: result.transientError,
+      });
+      if (retryDelayMs > 0) {
+        await sleep(retryDelayMs);
+      }
+      if (!isStopped() && minFreeVramMb > 0 && typeof getFreeVramMb === "function") {
+        const settleDeadline = Date.now() + vramSettleTimeoutMs;
+        while (!isStopped() && Date.now() < settleDeadline) {
+          const freeMb = await getFreeVramMb();
+          if (freeMb === null || freeMb >= minFreeVramMb) break;
+          await sleep(250);
+        }
+      }
+      if (isStopped()) {
+        return {
+          ...result,
+          retriesUsed: retryCount,
+        };
       }
     }
-    if (isStopped()) {
-      return {
-        ...result,
-        retriesUsed: retryCount,
-      };
-    }
+  } finally {
+    lock?.release?.();
   }
 }

@@ -149,6 +149,7 @@ if (out) writeFileSync(out, "joined-tmp-payload");
 process.exit(${mode === "ffmpeg-fail" ? 1 : 0});
 `,
     );
+    writeBinShim(binDir, "ffprobe", "console.log(30);\n");
     if (mode === "rename-fail") {
       const blockingDir = join(rendersDir, "draft_video.mp4");
       mkdirSync(blockingDir, { recursive: true });
@@ -178,6 +179,7 @@ process.exit(${mode === "ffmpeg-fail" ? 1 : 0});
       env: {
         ...process.env,
         WAVE16_STUB_MODE: "clip",
+        LIVE_CHROME_CACHE_DIR: join(root, "chrome-cache"),
         PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
         TEMP: isolatedTmp,
         TMP: isolatedTmp,

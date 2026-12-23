@@ -1,5 +1,6 @@
 import { EDIT } from "film/edit";
 import type { Draw } from "film/scene";
+import * as THREE from "three";
 
 import { makeAccumulator } from "../../render/accum";
 import { equalJson } from "../../src/merge-edits.mjs";
@@ -161,6 +162,27 @@ export const attachRendererDiagnostics = (
   return detach;
 };
 
+class ShownObjects extends THREE.Object3D {
+  scene: THREE.Object3D;
+  constructor(scene: THREE.Object3D) {
+    super();
+    this.scene = scene;
+  }
+  override traverse(callback: (object: THREE.Object3D) => unknown): void {
+    this.scene.traverseVisible(callback);
+  }
+}
+
+type Compiler = {
+  isWebGLRenderer?: boolean;
+  compileAsync?: (scene: unknown, camera: unknown, targetScene?: unknown) => Promise<unknown>;
+};
+
+const compileShown = (renderer: Compiler, scene: unknown, camera: unknown) =>
+  renderer.isWebGLRenderer
+    ? renderer.compileAsync!(new ShownObjects(scene as THREE.Object3D), camera, scene)
+    : renderer.compileAsync!(scene, camera);
+
 export const prewarmShotShader = (
   shotTime: number,
   shouldAbort: () => boolean = () => false,
@@ -179,8 +201,7 @@ export const prewarmShotShader = (
     ) {
       return;
     }
-    const renderer = tools.renderer as {
-      compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
+    const renderer = tools.renderer as Compiler & {
       getRenderTarget?: () => unknown;
       setRenderTarget?: (target: unknown) => void;
       render?: (...args: unknown[]) => unknown;
@@ -210,7 +231,7 @@ export const prewarmShotShader = (
           if (composer?.inputBuffer && renderer.setRenderTarget) {
             renderer.setRenderTarget(composer.inputBuffer);
           }
-          await renderer.compileAsync(tools.scene, tools.camera).catch((err) => {
+          await compileShown(renderer, tools.scene, tools.camera).catch((err) => {
             console.error("[live-studio] prewarm compileAsync failed:", err);
           });
         }
@@ -258,11 +279,10 @@ export const precompileFirstFrame = (t: number, budgetMs = 5000) =>
     const tools = S.tools;
     const drawFn = S.render;
     const renderer = tools?.renderer as
-      | {
-          compileAsync?: (scene: unknown, camera: unknown) => Promise<unknown>;
+      | (Compiler & {
           getRenderTarget?: () => unknown;
           setRenderTarget?: (target: unknown) => void;
-        }
+        })
       | undefined;
     if (
       PHONE ||
@@ -289,7 +309,11 @@ export const precompileFirstFrame = (t: number, budgetMs = 5000) =>
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       if (composer?.inputBuffer) renderer.setRenderTarget?.(composer.inputBuffer);
-      const compiled = renderer.compileAsync(tools.scene, tools.camera).catch(() => {});
+      const compiled = (
+        composer && drawFn
+          ? compileShown(renderer, tools.scene, tools.camera)
+          : renderer.compileAsync(tools.scene, tools.camera)
+      ).catch(() => {});
       await Promise.race([compiled, new Promise((done) => (timer = setTimeout(done, budgetMs)))]);
     } catch {
       return;

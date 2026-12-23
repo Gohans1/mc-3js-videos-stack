@@ -16,6 +16,11 @@ export const during = (t: number, a: number, b: number, rise = 0.25, fall = rise
 
 export function held(keys: readonly Key<number>[], t: number, blend = 0.35): number {
   if (!keys.length) return 0;
+  for (let i = 1; i < keys.length; i++)
+    if (keys[i]![0] < keys[i - 1]![0])
+      throw new Error(
+        `held: keys must be in time order: key ${i} at ${keys[i]![0]} s comes before key ${i - 1} at ${keys[i - 1]![0]} s`,
+      );
   let v = keys[0]![1];
   for (const [at, value] of keys) {
     if (t < at) break;

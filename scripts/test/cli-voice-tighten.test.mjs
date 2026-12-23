@@ -223,3 +223,57 @@ test("trims leading and trailing dead air to --lead and --tail while leaving sho
     rmSync(dir, { recursive: true });
   }
 });
+
+const timedTake = (dir, name, words, seconds) => {
+  speechWithPause(join(dir, name), words.map(([, s, e]) => [s, e]), seconds);
+  writeFileSync(
+    join(dir, `${name}.words.json`),
+    JSON.stringify({ words: words.map(([w, s, e]) => ({ w, s, e })) }),
+  );
+};
+
+test("word ranges of several takes are joined in order, each cut inside the pause beside it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-join-"));
+  try {
+    timedTake(dir, "a.wav", [["first", 0, 0.5], ["wrong", 1, 2.2]], 2.2);
+    timedTake(dir, "b.wav", [["bad", 0, 0.7], ["second", 1.2, 1.5]], 1.5);
+
+    const done = run(["a.wav:0-0", "--keep", "1", "b.wav:1-1", "out.wav", "--lead", "0"], dir);
+
+    assert.equal(done.status, 0, done.stderr);
+    const [first, second] = JSON.parse(readFileSync(join(dir, "out.wav.words.json"), "utf8")).words;
+    assert.deepEqual([first.w, second.w], ["first", "second"]);
+    const pause = second.s - first.e;
+    assert.ok(pause > 0 && pause < 1, `pause at the joint ${pause}`);
+    assert.ok(Math.abs(second.e - second.s - 0.3) < 0.002);
+    assert.ok(Math.abs(wavSeconds(join(dir, "out.wav")) - second.e) < 0.03);
+    const pcm = readFileSync(join(dir, "out.wav"));
+    const loudest = (from, to) => {
+      let top = 0;
+      for (let i = Math.ceil(from * RATE); i < Math.floor(to * RATE); i++)
+        top = Math.max(top, Math.abs(pcm.readInt16LE(44 + i * 2)));
+      return top;
+    };
+    assert.equal(loudest(first.e + 0.02, second.s - 0.02), 0);
+    assert.ok(loudest(second.s + 0.05, second.e - 0.05) > 10000);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("a word range the take does not have, or an output that is one of the takes, is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-join-"));
+  try {
+    timedTake(dir, "a.wav", [["one", 0, 0.5], ["two", 1, 1.5]], 1.5);
+
+    const range = run(["a.wav:0-5", "out.wav"], dir);
+    assert.equal(range.status, 2);
+    assert.match(range.stderr, /words 0-1/);
+
+    const over = run(["a.wav:0-0", "a.wav:1-1", "a.wav"], dir);
+    assert.equal(over.status, 2);
+    assert.match(over.stderr, /original/);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});

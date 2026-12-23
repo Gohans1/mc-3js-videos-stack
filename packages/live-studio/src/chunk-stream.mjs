@@ -1,10 +1,30 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { renameWithRetrySync } from "./safe-fs.mjs";
 
 const TRANSIENT_LOCK_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const STREAM_TMP = /\.mp4\.(\d+)\.[0-9a-f-]{36}\.tmp$/;
+
+export const removeDeadStreams = (dir, isAlive) => {
+  let names = [];
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  return names.filter((name) => {
+    const pid = STREAM_TMP.exec(name)?.[1];
+    if (!pid || isAlive(Number(pid))) return false;
+    try {
+      rmSync(join(dir, name), { force: true });
+    } catch {
+      return false;
+    }
+    return true;
+  });
+};
 
 export const createChunkStreamStore = ({ _rename } = {}) => {
   const streams = new Map();

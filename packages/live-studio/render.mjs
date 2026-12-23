@@ -10,6 +10,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { SourceMap } from "node:module";
@@ -29,7 +30,7 @@ import {
   DEFAULT_GPU_DISK_CACHE_SIZE_KB,
   defaultChromeCacheRoot,
 } from "./src/chrome-profile.mjs";
-import { createChunkStreamStore } from "./src/chunk-stream.mjs";
+import { createChunkStreamStore, removeDeadStreams } from "./src/chunk-stream.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
@@ -51,26 +52,39 @@ import {
   formatVramSummary,
   isPidAlive,
   queryFreeVramMb,
-  resolveGpuLockTimeoutMs,
+  formatWait,
 } from "./src/gpu-lock.mjs";
-import { atomicWriteSync, renameWithRetrySync } from "./src/safe-fs.mjs";
+import { openFilmHistory } from "./src/history.mjs";
+import { atomicWriteSync, renameWithRetrySync, withFileLockSync } from "./src/safe-fs.mjs";
 import {
+  changedSources,
   computeRenderBuildInputs,
   DEFAULT_RENDER_CACHE_KEEP,
   hashDirectoryTree,
+  sourceStamps,
+  holdRenderCacheEntry,
   pruneRenderCache,
   touchRenderCacheEntry,
 } from "./src/render-cache.mjs";
 import {
+  createQuietClock,
   createChromeStderrMonitor,
   decidePostAttemptAction,
+  createCpuActivity,
   evaluateWatchdogTick,
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
+import { cancelGpuJob, cancelNote, jobDetail, readGpuJobs } from "./src/gpu-queue.mjs";
+import { watchOwner } from "./src/owner-watch.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
+import { createBakeStore } from "./src/bake-store.mjs";
+import { createSpent } from "./src/render-spent.mjs";
+import { renderStamp } from "./src/render-stamp.mjs";
+import { createStillStore, STILL_RECORDS } from "./src/still-store.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
 import {
   attachChildToKillOnExit,
+  attachedChildrenCpuMs,
   killProcessTree,
   killProcessTreeAsync,
 } from "./src/kill-process.mjs";
@@ -93,10 +107,27 @@ import { audioInfo } from "./src/sound.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
-import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
+import {
+  addPiece,
+  chunkPieces,
+  countFrames,
+  draftRecord,
+  patchDraft,
+  splicedCuts,
+  widenToDraft,
+} from "./src/patch-draft.mjs";
+import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
+import {
+  joinedCuts,
+  readRenderEvidence,
+  renderIdentity,
+  reviewFile,
+  writeRenderEvidence,
+} from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
+import { isWarnLine, warningCollapser } from "./src/repeated-warnings.mjs";
 import { workspacePackageSources } from "./src/workspace.mjs";
 
 const HELP = `Renders of the film, run inside it: draft stills, the film as video, its captions, the final for upload.
@@ -116,21 +147,44 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               Before encoding it always runs --check pops over the whole film (--chunks too; a --span
                               final: that span and 0.5 s either side), minutes on a long or crowded one; any POP or
                               SLIDE stops it with nothing encoded. Drafts, clips and stills do not run it.
-  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
-  bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
+  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all);
+                              --spans also takes what a killed --patch left
+  bun run render status       who holds the GPU and who waits, in turn order (pid, film, command, how long, whose),
+                              and this film's chunks and videos (--json)
+  bun run render cancel <pid> stop a render of this session that holds or waits for the GPU; finished chunks and
+                              stills are kept (--force for one of another session, only when the creator asks)
   --accept-pops 0.50:3fa9c1,41.20:08be2d
                             with final, let through the pops check's findings of those names, printed in [..] after each
                             one; a new, changed or grown finding has another name and still stops it. Only the creator
                             may approve; bare, the flag prints the line for the current findings. --check-pops is still accepted and changes nothing.
+Every render ends with a time: line (the wait in the GPU queue apart from build, open page, scene, first frame, more
+frames of a still run or frames + encode of a clip, checks, close browser, join, and other for what no part claims):
+read it before deciding what to make faster.
+Every render first names, in a WARN line, the shared packages/ and patches/ files changed since this film's last
+render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
---retries <n>) on transient WebGL context loss, crash or a 4-minute stall, keeping any chunks already written. A clip or final run ends with its cost: wall ms a camera sample per
+--retries <n>) on transient WebGL context loss, crash or a short stall (4 minutes without a word while Chrome is idle, 5
+before the page's first word), keeping any chunks and stills already written. A stall that would only repeat is not
+retried: 30 minutes without a word while Chrome computes, 8 minutes of log lines with nothing saved and Chrome idle, or
+a parts-sheet part that freezes the page. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
+  --redraw                   stills, clip or all: draw everything asked again and bake the bounce light again. By default
+                             a still or chunk already drawn from the same code, settings and served assets is kept and
+                             named, so the same command after a crash draws only what is missing; when all asked stills
+                             are current nothing opens or queues (not with --entry, --compare or --lab ref=).
+                             Bounce light: stills and draft clips reuse a finished bakeBounceLight when the scene it
+                             would see is the same (lights, objects, geometry, materials, textures, renderer) and the
+                             code outside src/edit.json and src/timeline/ is unchanged; a scene that cannot be read
+                             that way (a render callback, a video) bakes every time and the output says why
+  --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
+                             scene build, for a test still of a pose, framing or text. There is no indirect bounce in
+                             that picture: judge light and colour on a baked one (not with --check lighting or text)
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
                              A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
                              picture is the frame's top at the film's ratio (720x1280 of a 9:16 draft's 720x1352):
@@ -139,12 +193,24 @@ Nothing is written outside the film. Options come after the target:
                              An encode error names the failing chunk and frame range. Keep the same render flags when retrying.
   --span 40,44               clip or final: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
                              try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are.
+  --patch                    clip --span: put the redrawn stretch into renders/draft_video.mp4 (what studio:lite plays after
+                             bun run mix), widened to the draft's keyframes (every 2 s). The film's length must not have
+                             changed. The chunks stay as they are: the draft records what each stretch of it shows and
+                             names the chunks it holds an older picture of. A later --chunks run that does not redraw the
+                             patched chunk takes the patch out again. Not with --list, --hide, --isolate, --inspect,
+                             --lab or --entry. span_*.mp4 files are left alone.
                              With final, to renders/final_spans/span_40-44.mp4 in a Chrome of its own: for a film whose sets
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
-                             For --span, writes {path, span}; for probe, writes the probe report object (or {probes}).
-  --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
-                             default). Already written pictures and chunks are kept. Build and post-processing are separate.
+                             For --span, writes {path, span} (--patch: path is the draft); for probe, writes the probe report object (or {probes}).
+  --minutes 8                stop the headless render and its retries after this many minutes on the GPU (0.01-1440, no
+                             deadline by default); the wait in the GPU queue does not count. Already written pictures and
+                             chunks are kept. Build and post-processing are separate.
+                             The queue itself gives up after 6 h (LIVE_GPU_LOCK_TIMEOUT_MS), or after 30 min without enough free
+                             GPU memory. A queued job can wait hours: run it with the tool's own background option (run_in_background) and a long timeout.
+                             Under Git Bash a render, queued or running, stops itself once the shell that started it is
+                             gone, so never start it with & or nohup (LIVE_RENDER_OUTLIVE=1 for one meant to outlive it);
+                             under PowerShell nothing watches: find it with render status, stop it with render cancel.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
@@ -236,7 +302,7 @@ Nothing is written outside the film. Options come after the target:
   --pops-out <path>          with --check pops or final: write pops JSON to this path instead of renders/pops.json
   --ignore-bones <csv>       stills with --check pops only: ignore bone/part names matching any comma-separated substring (case-insensitive)
   --ignore-actors <csv>      stills with --check pops only: ignore actor/owner names in this comma-separated list (case-insensitive)
-  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
+  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in ~/.cache/mc-films/live-studio-chrome-cache/
   --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
@@ -245,6 +311,7 @@ Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
   bun run render clip --span 40,44
+  bun run render clip --span 40,44 --patch   then bun run mix renders/draft_video.mp4
   bun run render final        then bun run mix renders/final_video.mp4 puts the soundtrack on it
 package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...);
 { "ratio": "9:16" } makes a Shorts film, drafts at 720x1280 (src/frame.ts). Next: bun run framecheck on the clip.
@@ -278,14 +345,18 @@ const SWITCHES = {
   "--list": "list",
   "--compare": "compare",
   "--fresh-cache": "freshCache",
+  "--force": "force",
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
+  "--redraw": "redraw",
   "--json": "json",
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
   "--with-film": "withFilm",
+  "--no-bake": "noBake",
   "--join-spans": "joinSpans",
+  "--patch": "patch",
   "--quiet": "quiet",
   "--no-warn": "noWarn",
   "--stills": "cleanStills",
@@ -295,7 +366,7 @@ const SWITCHES = {
 };
 const OPTIONAL_VALUE_FLAGS = { "--accept-pops": "acceptPops" };
 const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
-const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
+const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status", "cancel"];
 const POSITIONAL_TIME_RE =
   /^(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?)(?:,(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?))*$/;
 if (process.argv.slice(2).some((a) => a === "--timeout" || a.startsWith("--timeout="))) {
@@ -354,7 +425,13 @@ for (let i = 0; i < rawArgs.length; i++) {
 }
 const what = positional[0];
 const extraWords = positional.slice(1);
-if (extraWords.length) {
+const cancelPid = what === "cancel" && extraWords.length === 1 ? Number(extraWords[0]) : null;
+if (what === "cancel") {
+  if (!Number.isInteger(cancelPid) || cancelPid <= 0) {
+    console.error("render cancel takes one pid: bun run render cancel <pid> (bun run render status lists them)");
+    process.exit(2);
+  }
+} else if (extraWords.length) {
   if (
     what === "stills" &&
     opt.at === undefined &&
@@ -381,7 +458,6 @@ if (extraWords.length) {
   }
 }
 const rawLog = opt.json ? console.error : console.log;
-const isWarnLine = (m) => /^(?:WARN\b|warning:|⚠|\[VRAM WARNING\])/i.test(String(m).trim());
 const log = (m) => {
   if (opt.quiet) return;
   if (opt.noWarn && isWarnLine(m)) return;
@@ -391,9 +467,10 @@ const warnLog = (m) => {
   if (opt.quiet || opt.noWarn) return;
   console.error(m);
 };
-const hasProbeCheckArg = (opt.check ?? "")
-  .split(";")
-  .some((c) => c.trim().split(":")[0].trim() === "probe");
+const fromPage = warningCollapser(log);
+process.on("exit", () => fromPage.flush());
+const checkNames = (opt.check ?? "").split(";").map((c) => c.trim().split(":")[0].trim());
+const hasProbeCheckArg = checkNames.includes("probe");
 if (
   opt.json &&
   !(
@@ -417,6 +494,7 @@ envTypos([
   "LIVE_NO_GPU_LOCK",
   "LIVE_GPU_MIN_FREE_VRAM_MB",
   "LIVE_GPU_LOCK_TIMEOUT_MS",
+  "LIVE_RENDER_OUTLIVE",
   "LIVE_CHROME_SWIFTSHADER",
   "LIVE_CHROME_CACHE_DIR",
 ]);
@@ -435,7 +513,9 @@ const cleanFlags = Boolean(opt.cleanStills || opt.cleanReviews || opt.cleanSpans
 const popFlag = opt.checkPops ? "--check-pops" : opt.acceptPops ? "--accept-pops" : null;
 const popFlagError = what !== "final" && popFlag ? `${popFlag} is for render final` : null;
 const misplaced =
-  what !== "clean" && cleanFlags
+  what !== "cancel" && opt.force
+    ? "--force is for render cancel"
+    : what !== "clean" && cleanFlags
     ? "--stills/--reviews/--spans/--all are for render clean"
     : !video && opt.chunks
       ? "--chunks is for render clip or final"
@@ -449,6 +529,12 @@ const misplaced =
               ? "--join-spans cannot be combined with --span or --chunks"
               : opt.span && opt.chunks
                 ? "--span and --chunks each pick what to draw: one at a time"
+                : opt.patch && !(what === "clip" && opt.span)
+                  ? "--patch goes with render clip --span"
+                : opt.patch &&
+                    (opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect ||
+                      opt.entry || Object.keys(opt.lab).length)
+                  ? "--patch puts the film's own picture into the draft: not with --list, --hide, --isolate, --inspect, --lab or --entry"
                 : (what === "clip" || what === "final") && opt.at
                   ? "--at is for render stills or poster"
                   : !allowRes && opt.res
@@ -479,8 +565,14 @@ const misplaced =
                                           ? "--compare is for render stills or poster"
                                           : (video || what === "captions") && opt.falseColor
                                             ? "--false-color is for render stills or poster"
+                                            : opt.noBake && (what !== "stills" || opt.entry)
+                                              ? "--no-bake is for render stills of the film's own scene"
+                                            : opt.noBake && checkNames.some((c) => c === "lighting" || c === "text")
+                                              ? `--no-bake leaves out the bounce light, which --check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under: drop one of the two`
                                             : what !== "stills" && opt.keep
                                               ? "--keep is for render stills"
+                                            : opt.redraw && !["stills", "clip", "all"].includes(what)
+                                              ? "--redraw is for render stills, clip or all; a final always bakes and draws what changed"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
                                                 : what !== "stills" && opt.ignoreBones !== undefined
@@ -702,7 +794,7 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        if (e.isDirectory() && name === ".prev") {
+        if (e.isDirectory() && (name === ".prev" || name === STILL_RECORDS)) {
           removeInsideRenders(p);
           continue;
         }
@@ -728,11 +820,11 @@ if (what === "clean") {
         }
       }
       if (wantSpans) {
-        if (e.isFile() && /^span_.*\.(?:mp4|review\.json)$/i.test(name)) {
+        if (e.isFile() && /^span_.*\.(?:mp4|review\.json|tmp)$/i.test(name)) {
           removeInsideRenders(p);
           continue;
         }
-        if (e.isDirectory() && name === "final_spans") {
+        if (name.startsWith(".patch-") || (e.isDirectory() && name === "final_spans")) {
           removeInsideRenders(p);
           continue;
         }
@@ -776,6 +868,11 @@ if (what === "clean") {
   }
   process.exit(0);
 }
+if (what === "cancel") {
+  const { code, message } = cancelGpuJob(defaultGpuLockPath(), cancelPid, { force: Boolean(opt.force) });
+  (code ? console.error : console.log)(message);
+  process.exit(code);
+}
 if (what === "status") {
   const lockPath = defaultGpuLockPath();
   let lock = null;
@@ -794,19 +891,9 @@ if (what === "status") {
       lock = { malformed: true };
     }
   }
-  const queueDir = `${lockPath}.queue`;
-  let queued = 0;
-  if (existsSync(queueDir)) {
-    try {
-      for (const f of readdirSync(queueDir)) {
-        if (!f.endsWith(".ticket")) continue;
-        try {
-          const parsed = JSON.parse(readFileSync(join(queueDir, f), "utf8"));
-          if (Number.isInteger(parsed?.pid) && isPidAlive(parsed.pid)) queued += 1;
-        } catch {}
-      }
-    } catch {}
-  }
+  const jobs = readGpuJobs(lockPath);
+  const waiting = jobs.filter((job) => job.state === "waiting");
+  const queued = waiting.length;
   const inspectChunks = (sub) => {
     const dir = join(RENDERS, sub);
     if (!existsSync(dir)) return { chunks: 0, stamped: 0 };
@@ -832,6 +919,7 @@ if (what === "status") {
     film: basename(PROJECT),
     gpuLock: lock,
     gpuQueue: queued,
+    jobs,
     draftChunks,
     finalChunks,
     videos,
@@ -839,12 +927,18 @@ if (what === "status") {
   if (opt.json) {
     console.log(JSON.stringify(statusData, null, 2));
   } else {
+    const holding = jobs.find((job) => job.state === "holding");
     const lockLine = !lock
       ? "gpu lock: free"
       : lock.malformed
         ? "gpu lock: malformed"
-        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})`;
+        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})${holding ? jobDetail(holding) : ""}`;
     log(queued > 0 ? `${lockLine} (${queued} queued)` : lockLine);
+    for (const [index, job] of waiting.entries())
+      log(`  ${index + 1}. pid ${job.pid} (${job.film ?? "?"} ${job.what ?? "?"})${jobDetail(job)}`);
+    const mine = jobs.filter((job) => job.owner === "this session").map((job) => job.pid);
+    if (mine.length)
+      log(`only to drop a render you no longer need: bun run render cancel ${mine[0]}${mine.length > 1 ? ` (yours: ${mine.join(", ")})` : ""}`);
     log(
       `chunks: draft ${draftChunks.chunks} (${draftChunks.stamped} stamped), final ${finalChunks.chunks} (${finalChunks.stamped} stamped)`,
     );
@@ -979,6 +1073,8 @@ if (opt.joinSpans) {
   }
   if (!joinOk) process.exit(1);
   const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
+  const drawnAt = Math.min(...spanFiles.map((s) => statSync(s.path).mtimeMs)) / 1000;
+  utimesSync(joinedPath, drawnAt, drawnAt);
   const combinedCuts = [
     ...new Set(
       spanEvidence
@@ -1240,8 +1336,7 @@ if ((full || opt.res !== undefined) && !isRenderRes(res)) {
 }
 const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
 const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
-const spanFrames = span && spanOf(span, FPS, lastFrame),
-  SPAN_FILE = spanFrames && `${final ? "final_spans/" : ""}${spanFrames.file}`;
+let spanFrames = span && spanOf(span, FPS, lastFrame);
 if (ends) {
   const past = at.filter((s) => s > ends.layers + 0.05);
   if (past.length) {
@@ -1274,6 +1369,19 @@ if (ends) {
     process.exit(2);
   }
 }
+if (opt.patch) {
+  try {
+    if (!ends) throw new Error("the film has no length: give src/edit.json an end");
+    const wide = widenToDraft(join(RENDERS, JOINED), spanFrames, lastFrame + 1);
+    spanFrames = spanOf([wide.first / FPS, (wide.last + 1) / FPS], FPS, lastFrame);
+  } catch (error) {
+    console.error(`ERROR --patch: ${error.message}`);
+    process.exit(1);
+  }
+}
+const SPAN_FILE =
+  spanFrames &&
+  (opt.patch ? `.patch-${process.pid}.mp4` : `${final ? "final_spans/" : ""}${spanFrames.file}`);
 for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name))) {
   if (name === "probe") {
     const [, t] = args;
@@ -1347,8 +1455,7 @@ if (views && CHECKS.some((x) => x.name === "probe")) {
 }
 const stillsWritten = [];
 const preservedThisRun = new Set();
-const preservePrev = (fileName) => {
-  const src = join(RENDERS, fileName);
+const preservePrev = (fileName, src = join(RENDERS, fileName)) => {
   if (!existsSync(src)) return;
   try {
     if (statSync(src).size <= 0) return;
@@ -1360,30 +1467,52 @@ const preservePrev = (fileName) => {
   copyFileSync(src, join(prevDir, fileName));
 };
 const clearPreviousStills = () => {
-  if (
-    !(
-      at.length &&
-      what !== "poster" &&
-      (!views || opt.withFilm) &&
-      !opt.entry &&
-      existsSync(RENDERS)
-    )
-  )
+  const poster = what === "poster";
+  const replacesAll = !poster && at.length && (!views || opt.withFilm);
+  if (opt.entry || !(poster || replacesAll)) return;
+  if (posterOutPath) {
+    if (!existsSync(posterOutPath)) return;
+    const shown = relative(PROJECT, posterOutPath).replaceAll("\\", "/");
+    if (stillStore.usedSince(relative(RENDERS, posterOutPath), performance.timeOrigin)) {
+      log(`left ${shown}, which another run wrote since this one started`);
+      return;
+    }
+    preservePrev(basename(posterOutPath), posterOutPath);
+    rmSync(posterOutPath, { force: true });
+    log(`moved the old ${shown} to renders/.prev/: a failed run leaves no old one under the same name`);
     return;
+  }
+  if (!existsSync(RENDERS)) return;
+  const asked = new Set(cfg.stills.map((s) => s.name.replace(/\.\w+$/, "")));
+  const left = [];
   for (const f of readdirSync(RENDERS)) {
-    if (/^still_.*\.jpg$/.test(f)) {
+    if (keptStills.has(f)) continue;
+    const [, vs, base] = /^(vs_)?(.+)\.(?:jpg|png)$/.exec(f) ?? [];
+    if (!base || !(poster ? asked.has(base) : base.startsWith("still_") && f.endsWith(".jpg")))
+      continue;
+    if (stillStore.usedSince(f, performance.timeOrigin)) {
+      left.push(f);
+      continue;
+    }
+    if (!vs) {
       preservePrev(f);
       preservedThisRun.add(f);
-      rmSync(join(RENDERS, f), { force: true });
-    } else if (/^vs_still_.*\.jpg$/.test(f)) {
-      rmSync(join(RENDERS, f), { force: true });
     }
+    rmSync(join(RENDERS, f), { force: true });
   }
   const moved = [...preservedThisRun];
-  if (moved.length)
-    log(
-      `moved the last run's ${moved.length === 1 ? "still" : `${moved.length} stills`} to renders/.prev/ (${moved.slice(0, 8).join(", ")}${moved.length > 8 ? `, ${moved.length - 8} more` : ""}): renders/ keeps only this run's`,
-    );
+  const named = (files) => `${files.slice(0, 8).join(", ")}${files.length > 8 ? `, ${files.length - 8} more` : ""}`;
+  const spared = left.length
+    ? `left ${left.length} that another run wrote or kept since this one started (${named(left)})`
+    : "";
+  if (!moved.length) {
+    if (spared) log(spared);
+    return;
+  }
+  const noun = poster ? "poster" : "still";
+  log(
+    `moved the last run's ${moved.length === 1 ? noun : `${moved.length} ${noun}s`} to renders/.prev/ (${named(moved)}): ${poster ? "a failed run leaves no old one under the same name" : "renders/ keeps only this run's"}${spared && `; ${spared}`}`,
+  );
 };
 const choicesFile = ["choices.json", "sound_choices.json"]
   .map((f) => join(PROJECT, f))
@@ -1487,6 +1616,7 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
+  noBake: Boolean(opt.noBake),
   finalPops: final,
   acceptPops,
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
@@ -1528,7 +1658,47 @@ const labRefPath = (() => {
 })();
 
 const entry = opt.entry ? resolve(PROJECT, opt.entry) : join(STUDIO, "render/page.ts");
+try {
+  const history = openFilmHistory(PROJECT);
+  try {
+    history.capture(`Before render ${what}`);
+  } finally {
+    history.close();
+  }
+} catch (error) {
+  console.error(`warning: no history version kept: ${error.message}`);
+}
 const t0 = Date.now();
+const spent = createSpent();
+const built = spent.start("build");
+let timeTold = false;
+const tellTime = () => {
+  if (timeTold) return;
+  timeTold = true;
+  log(
+    spent.line({
+      total: performance.now(),
+      loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length,
+    }),
+  );
+};
+process.on("exit", tellTime);
+let launchedAt = 0;
+let stopSelf = () => process.exit(143);
+const cancelled = cancelNote(defaultGpuLockPath(), process.pid);
+rmSync(cancelled, { force: true });
+setInterval(() => {
+  if (!existsSync(cancelled)) return;
+  console.error(`ERROR ${readFileSync(cancelled, "utf8")}`);
+  rmSync(cancelled, { force: true });
+  stopSelf();
+}, 1000).unref();
+watchOwner(() => {
+  console.error(
+    "ERROR the shell that started this render is gone (its task was stopped, or it returned after & or nohup): leaving the GPU; finished chunks and stills are kept\nnext: the same command with the tool's own background option (run_in_background), never & or nohup; LIVE_RENDER_OUTLIVE=1 for a render meant to outlive its shell",
+  );
+  stopSelf();
+});
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
   ...(span ? { at: span[0], to: span[1] } : at.length ? { at: at[0] } : {}),
@@ -1563,20 +1733,24 @@ const notBuilt = async (e) => {
   await ended({ say: `Render ${what}: the film's code does not build`, level: "fail" });
   process.exit(1);
 };
+const sharedNote = sharedChangeWarning({
+  repo: resolve(STUDIO, "../.."),
+  dirs: [...workspacePackageSources(), resolve(STUDIO, "../../patches")],
+  files: computeRenderBuildInputs(STUDIO),
+  renders: RENDERS,
+});
+if (sharedNote) log(sharedNote);
 const CACHE_ROOT = join(PROJECT, "node_modules/.vite/live-studio-render-cache");
 let outIsCached = false;
 
-const computeBuildSig = () => {
+const sourceSig = (header, skipPaths) => {
   const h = createHash("sha256");
   const threeFrom = threeFromOf(PROJECT);
-  h.update(JSON.stringify({ entry, threeFrom, seenJson, list: Boolean(cfg.list) }));
+  h.update(JSON.stringify({ entry, threeFrom, ...header }));
   const pkgFile = join(PROJECT, "package.json");
   if (existsSync(pkgFile)) h.update(readFileSync(pkgFile));
-  hashDirectoryTree(h, join(PROJECT, "src"), {
-    hashContents: true,
-    skipPaths: soundFile ? [soundFile] : null,
-  });
-  if (opt.entry) hashDirectoryTree(h, dirname(entry), { hashContents: true });
+  hashDirectoryTree(h, join(PROJECT, "src"), { hashContents: true, skipPaths });
+  if (opt.entry) hashDirectoryTree(h, dirname(entry), { hashContents: true, skipPaths });
   for (const p of computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] })) {
     const st = statSync(p, { throwIfNoEntry: false });
     if (st) h.update(`${p}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
@@ -1588,7 +1762,31 @@ const computeBuildSig = () => {
   return h.digest("hex").slice(0, 24);
 };
 
-const buildSig = computeBuildSig();
+const timelineData = () => {
+  const folder = join(PROJECT, "src", "timeline");
+  const declared = [pkg["live-studio"]?.soundTimeline, pkg["live-studio"]?.timingTimeline];
+  return [
+    join(PROJECT, "src", "edit.json"),
+    ...declared.filter(Boolean).map((file) => resolve(PROJECT, file)),
+    ...(existsSync(folder) ? readdirSync(folder) : [])
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => join(folder, name)),
+  ];
+};
+
+const filmSources = () =>
+  sourceStamps({
+    contentDirs: [join(PROJECT, "src"), ...(opt.entry ? [dirname(entry)] : [])],
+    statDirs: [...workspacePackageSources(), resolve(STUDIO, "../../patches")],
+    statFiles: computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] }),
+    skipPaths: soundFile ? [soundFile] : null,
+  });
+const builtFrom = { at: new Date().toTimeString().slice(0, 5), files: filmSources() };
+const buildSig = sourceSig(
+  { seenJson, list: Boolean(cfg.list) },
+  soundFile ? [soundFile] : null,
+);
+const bakeSig = sourceSig({ bake: true }, timelineData());
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
 OUT = join(CACHE_ROOT, `.tmp-${buildSig}-${process.pid}`);
@@ -1644,6 +1842,7 @@ if (!outIsCached) {
     .map((f) => `<link rel="stylesheet" href="/${f.fileName}">`)
     .join("");
 }
+built();
 const sourceMaps = new Map();
 const sourceStack = (message) =>
   message.replace(
@@ -1680,7 +1879,7 @@ const filesHash =
         .toSorted((a, b) => a.name.localeCompare(b.name))
         .forEach((e) => {
           if (e.isDirectory()) walk(join(dir, e.name));
-          else if (!e.name.endsWith(".map") && e.name !== ".render-meta.json")
+          else if (!e.name.endsWith(".map") && !/^\.(render-meta|in-use-)/.test(e.name))
             h.update(readFileSync(join(dir, e.name)));
         });
     walk(OUT);
@@ -1713,29 +1912,36 @@ if (!outIsCached) {
     pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
-const stamp = (() => {
-  const h = createHash("sha256");
-  h.update(filesHash);
-  const { W, H, draft, clip, list, choices, inspect, lab, hide, isolate } = cfg;
-  h.update(
-    JSON.stringify({
-      W,
-      H,
-      fps: FPS,
-      draft,
-      list,
-      choices,
-      inspect,
-      lab,
-      entry: opt.entry ?? null,
-      hide,
-      isolate,
-      ...clip,
-      only: null,
-    }),
-  );
-  return h.digest("hex").slice(0, 16);
-})();
+if (outIsCached) holdRenderCacheEntry(OUT);
+const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
+const stampOf = (clip) =>
+  renderStamp(filesHash, cfg, { fps: FPS, entry: opt.entry ?? null, swiftshader: useSwiftShader }, clip);
+const stamp = stampOf(cfg.clip);
+const filmStamp = stampOf({});
+const stillStore = createStillStore(PROJECT, RENDERS);
+const bakeStore = createBakeStore(PROJECT);
+const stillKeys = new Map(
+  what === "stills" && !opt.entry
+    ? cfg.stills.map((s) => [
+        s.name,
+        stampOf({
+          still: [s.frame, s.cam ?? null],
+          samples: cfg.stillSamples,
+          crop: cfg.crop,
+          falseColor: cfg.falseColor,
+          noBake: cfg.noBake,
+          quality: cfg.quality,
+        }),
+      ])
+    : [],
+);
+const tracksAssets = () => cfg.clip || stillKeys.size;
+const resumable = stillKeys.size > 0 && !opt.redraw && !compare && !labRefPath;
+const keptStills = new Set();
+const currentStills = () => {
+  const seen = new Map();
+  return cfg.stills.filter((s) => stillStore.isCurrent(s.name, stillKeys.get(s.name), seen)).map((s) => s.name);
+};
 if (!final && !cfg.checks.length && what !== "poster")
   log(
     "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
@@ -1780,7 +1986,35 @@ const observeAsset = (path, file) => {
 const currentChunk = (i, current, evidence) => {
   if (stamps[i] !== stamp) return false;
   const saved = evidence === undefined ? readRenderEvidence(chunkFile(i)) : evidence;
+  if (saved?.frames && saved.frames[0] !== i * CHUNK * FPS) return false;
   return Boolean(saved?.assetInputs && !changedRenderAsset(PROJECT, saved.assetInputs, current));
+};
+const isOldPiece = (current) => (piece) =>
+  piece.stamp !== filmStamp ||
+  !piece.assetInputs ||
+  Boolean(changedRenderAsset(PROJECT, piece.assetInputs, current));
+const sized = opt.chunkSeconds === undefined ? "" : ` --chunk-seconds ${CHUNK}`;
+const redraw = (chunks) =>
+  `bun run render ${what}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
+const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
+const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
+const piecesBeforeRecords = (draftRecorded) => {
+  if (!draftRecorded?.chunkStamps || draftRecorded.patches) return [];
+  const items = [];
+  for (const [i, joinedStamp] of Object.entries(draftRecorded.chunkStamps)) {
+    const file = chunkFile(Number(i));
+    const item = readRenderEvidence(file);
+    if (item?.chunkStamp !== joinedStamp || statSync(file).mtimeMs > draftRecorded.mtimeMs) break;
+    const from = Number(i) * CHUNK * FPS;
+    const drawnNow = stampOf({ ...cfg.clip, span: null, samples: item.samples });
+    items.push({
+      frames: [from, from + countFrames(file)],
+      stamp: joinedStamp === drawnNow ? filmStamp : null,
+      assetInputs: item.assetInputs,
+      samples: item.samples,
+    });
+  }
+  return chunkPieces(items, CHUNK * FPS);
 };
 const unchangedChunks = () => {
   const current = new Map();
@@ -1788,7 +2022,6 @@ const unchangedChunks = () => {
     .map(Number)
     .filter((i) => currentChunk(i, current));
 };
-const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
 const isRealChrome = resolve(CHROME) !== resolve(process.execPath);
 const minFreeVramMb =
   process.env.LIVE_GPU_MIN_FREE_VRAM_MB !== undefined
@@ -1814,7 +2047,7 @@ const pageConfig = () =>
   buildPageConfig(cfg, {
     encoder: activeEncoder,
     renderedNow,
-    unchanged: unchangedChunks(),
+    unchanged: opt.redraw ? [] : unchangedChunks(),
     finalPopsDone,
     checksDone,
     stillsDone,
@@ -1833,7 +2066,8 @@ let finish = () => {},
   sigStopped = false,
   currentRetryIndex = 0,
   chunks = null,
-  lastAlive = null;
+  quiet = createQuietClock(),
+  pagePhase = "building the scene";
 let deadlineAt = null;
 let deadlineLogged = false;
 const isDeadlineExpired = () =>
@@ -1852,9 +2086,17 @@ const close = () => {
 };
 const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
+let lastOutput = null,
+  lastPageLine = "",
+  pageStep = null,
+  chromeCpuKnown = false;
 const noteAlive = () => {
-  lastAlive = Date.now();
-  gpuLock?.touch?.(lastAlive);
+  quiet.frame();
+  gpuLock?.touch?.(quiet.since);
+};
+const noteOutput = () => {
+  noteAlive();
+  lastOutput = quiet.since;
 };
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
@@ -1865,11 +2107,13 @@ const commitChunkDone = async (i) => {
     samples,
     liveStudioConfig: pkg["live-studio"] ?? {},
     chunkStamp: stamp,
+    filmStamp,
+    frames: [i * CHUNK * FPS, i * CHUNK * FPS + countFrames(chunkFile(i))],
   });
   stamps[i] = stamp;
   atomicWriteSync(stampsFile, JSON.stringify(stamps));
   renderedNow.add(i);
-  noteAlive();
+  noteOutput();
   const freeMb = await vramSampler.sampleNow();
   const lowVramRecycle =
     final &&
@@ -1890,7 +2134,7 @@ const commitSpanDone = () => {
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
   spanWritten = true;
-  noteAlive();
+  noteOutput();
   vramSampler.trigger(true);
 };
 const server = Bun.serve({
@@ -1902,7 +2146,7 @@ const server = Bun.serve({
     Math.ceil(((cfg.clip?.bitrate ?? 0) * CHUNK * 1.5) / 8),
   ),
   async fetch(req) {
-    const openfilm = openFilmResource(req, cfg.clip ? observeAsset : undefined);
+    const openfilm = openFilmResource(req, tracksAssets() ? observeAsset : undefined);
     if (openfilm) return openfilm;
     const parsedUrl = new URL(req.url);
     const url = decodeURIComponent(parsedUrl.pathname);
@@ -1919,12 +2163,14 @@ const server = Bun.serve({
             close();
           } else {
             console.error(sourceStack(m));
+            ownNext ||= m.includes("\nnext: ");
             failed = true;
             close();
           }
         } else {
           noteAlive();
-          log(m);
+          lastPageLine = m.slice(0, 160);
+          fromPage.say(m);
         }
       } else if (url === "/telemetry") {
         try {
@@ -1934,6 +2180,10 @@ const server = Bun.serve({
           }
         } catch {}
         vramSampler.trigger(true);
+      } else if (url === "/spent") {
+        try {
+          spent.add(JSON.parse(b.toString("utf8")));
+        } catch {}
       } else if (url === "/cuts") {
         const { times, variants } = JSON.parse(b.toString());
         encodedCuts = times;
@@ -1946,8 +2196,25 @@ const server = Bun.serve({
         }
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
-      } else if (url === "/alive") {
+      } else if (url === "/bake") {
+        try {
+          const id = parsedUrl.searchParams.get("id");
+          bakeStore.save(bakeSig, id, Object.fromEntries(assetInputs), b);
+        } catch (error) {
+          log(`WARN this bounce bake was not kept: ${error.message}`);
+        }
+      } else if (url === "/phase") {
+        pagePhase = b.toString();
+        quiet.phase();
+        lastOutput = quiet.since;
+        gpuLock?.touch?.(quiet.since);
+      } else if (url === "/step") {
         noteAlive();
+        pageStep = JSON.parse(b.toString());
+      } else if (url === "/alive") {
+        const tag = b.toString();
+        if (tag) pagePhase = /^\d+$/.test(tag) ? `drawing, last frame ${tag}` : tag;
+        noteOutput();
         vramSampler.trigger(false);
       } else if (
         url.startsWith("/still/") ||
@@ -2036,6 +2303,7 @@ const server = Bun.serve({
             if (url === "/still/order.json") orderPending = false;
             if (url === "/still/pops.json") finalPopsPending = false;
             if (requestedStills.has(name)) stillsDone.add(name);
+            if (stillKeys.has(name)) stillStore.record(name, stillKeys.get(name), Object.fromEntries(assetInputs));
           }
           if (name.startsWith("probe_") && name.endsWith(".json")) {
             try {
@@ -2076,7 +2344,7 @@ const server = Bun.serve({
               }
             }
           }
-          noteAlive();
+          noteOutput();
           vramSampler.trigger(false);
         } else if (url === "/stream-start") {
           const meta = JSON.parse(b.toString("utf8"));
@@ -2090,7 +2358,7 @@ const server = Bun.serve({
             return new Response("invalid stream target", { status: 400 });
           }
           const started = chunkStreams.start(dest, meta);
-          noteAlive();
+          noteOutput();
           return new Response(JSON.stringify({ id: started.id }), {
             headers: { "content-type": "application/json" },
           });
@@ -2098,7 +2366,7 @@ const server = Bun.serve({
           const id = url.slice(14);
           const pos = Number(parsedUrl.searchParams.get("pos"));
           chunkStreams.write(id, pos, b);
-          noteAlive();
+          noteOutput();
         } else if (url.startsWith("/stream-finish/")) {
           const id = url.slice(15);
           const doneStream = chunkStreams.finish(id);
@@ -2135,7 +2403,7 @@ const server = Bun.serve({
               if (attemptCheckFailed) completedCheckFailed = true;
             }
           } catch {}
-          noteAlive();
+          noteOutput();
         } else if (url === "/recycle") {
           if (b.length) chunks = +b.toString();
           recycleRequested = true;
@@ -2157,6 +2425,14 @@ const server = Bun.serve({
           '<canvas id="gl"></canvas><script>onerror = (m, s, l, c, e) => { fetch("/log", { method: "POST", body: "ERROR " + (e && e.stack || m) }); }; onunhandledrejection = (e) => { fetch("/log", { method: "POST", body: "ERROR " + (e.reason && e.reason.stack || e.reason) }); };</script><script type="module" src="/page.js"></script>',
         { headers: { "content-type": "text/html", "cache-control": "no-store" } },
       );
+    if (url === "/config" && launchedAt) {
+      spent.add({ open: Date.now() - launchedAt });
+      launchedAt = 0;
+    }
+    if (url === "/bakes") {
+      const reusable = !final && tracksAssets();
+      return Response.json(reusable ? (opt.redraw ? {} : bakeStore.load(bakeSig)) : null);
+    }
     if (url === "/config")
       return new Response(JSON.stringify(pageConfig()), {
         headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -2179,10 +2455,20 @@ const server = Bun.serve({
     }
     const builtFile = url === "/page.js" || url.startsWith("/_render/");
     if (builtFile && url.endsWith(".map")) return new Response(null, { status: 404 });
+    if (builtFile && !existsSync(join(OUT, "page.js"))) {
+      if (!closing) {
+        console.error(
+          `ERROR the built page of this render was deleted (${relative(PROJECT, OUT).replaceAll("\\", "/")}): run the same command again`,
+        );
+        failed = true;
+        close();
+      }
+      return new Response(null, { status: 404 });
+    }
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
-    if (cfg.clip && !builtFile && !assetInputs.has(url)) {
+    if (tracksAssets() && !builtFile && !assetInputs.has(url)) {
       observeAsset(url, file);
       if (!assetInputs.get(url)) return new Response(null, { status: 404 });
     } else if (!(await f.exists())) return new Response(null, { status: 404 });
@@ -2296,7 +2582,8 @@ const launch = () => {
     // its helper processes outlive kill() for a moment: run from tmpdir, never holding the film's folder open
     { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir(), windowsHide: true },
   );
-  if (proc.pid) attachChildToKillOnExit(proc.pid);
+  chromeCpuKnown = Boolean(proc.pid) && attachChildToKillOnExit(proc.pid);
+  launchedAt = Date.now();
   chromeProcs.push(proc);
   const stderrMonitor = createChromeStderrMonitor((reason) => {
     if (closing || stopping.has(proc) || attemptGpuCrash) return;
@@ -2317,55 +2604,89 @@ const launch = () => {
   });
   return proc;
 };
-const stuck = (why) => {
-  if (canRetryNow()) {
+const stuck = (
+  why,
+  advice = "a GPU that hangs again: close what else uses it",
+  { retry = true, next } = {},
+) => {
+  if (retry && canRetryNow()) {
     transientError = why;
     close();
   } else {
-    const retryNote =
-      maxRetries > 0 ? ` (after ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"})` : "";
+    const retries = currentRetryIndex;
+    const retryNote = retries > 0 ? ` (after ${retries} ${retries === 1 ? "retry" : "retries"})` : "";
     console.error(
-      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}a GPU that hangs again: close what else uses it`,
+      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}${advice}${next ? `\nnext: ${next}` : ""}`,
     );
+    ownNext ||= Boolean(next);
     failed = true;
     close();
   }
 };
-let gpuLock = null;
-deadlineAt = deadlineMinutes === null ? null : Date.now() + deadlineMinutes * 60_000;
+let gpuLock = null,
+  ownNext = false;
+let toldChanged = "";
+let renderMs = 0,
+  waitedMs = 0,
+  renderDeadline = null;
+const gpuMsLeft = () => (deadlineMinutes === null ? Infinity : deadlineMinutes * 60_000 - renderMs);
+let noPictureHint = opt.entry
+  ? "a --entry page that posts no picture (it only logs numbers) needs no GPU and no queue: stop this run and start it again with the environment variable LIVE_CHROME_SWIFTSHADER=1"
+  : "";
 const markDeadlineHit = () => {
   if (doneReceived) return;
   deadlineHit = true;
   failed = true;
   if (!deadlineLogged) {
     deadlineLogged = true;
+    const queued = waitedMs > 1000 ? ` (the ${formatWait(waitedMs)} in the GPU queue did not count)` : "";
     console.error(
-      `ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`,
+      `ERROR render reached the --minutes ${deadlineMinutes} deadline${queued}. Completed outputs are kept.`,
     );
   }
   if (!closing) close();
 };
-const acquireLockOrExit = async () => {
-  const baseTimeoutMs = resolveGpuLockTimeoutMs({ minutes: deadlineMinutes });
-  const timeoutMs =
-    deadlineAt === null ? baseTimeoutMs : Math.min(baseTimeoutMs, Math.max(0, deadlineAt - Date.now()));
+const acquireLockOrExit = async ({ queuedAt }) => {
+  if (gpuMsLeft() <= 0) markDeadlineHit();
   try {
-    return await acquireGpuRenderLock({
+    const lock = await acquireGpuRenderLock({
       film: basename(PROJECT),
       what,
-      timeoutMs,
+      command: rawArgs.join(" "),
+      queuedAt,
       bypass: Boolean(opt.noGpuLock) || useSwiftShader,
       minFreeVramMb,
       handleSignals: false,
       isStopped: isRenderStopped,
-      log,
+      log: (line) => {
+        const [said, ...next] = line.split("\nnext: ");
+        log([said, noPictureHint].filter(Boolean).join("\n") + next.map((step) => `\nnext: ${step}`).join(""));
+        noPictureHint = "";
+      },
     });
-  } catch (err) {
-    if (isDeadlineExpired()) {
-      markDeadlineHit();
-    } else {
-      console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
+    waitedMs += lock.waitedMs;
+    let changed = [];
+    try {
+      changed = changedSources(builtFrom.files, filmSources()).map((file) =>
+        relative(PROJECT, file).replaceAll("\\", "/"),
+      );
+    } catch (err) {
+      log(`WARN what changed while queued is unknown: ${err.message}`);
     }
+    const news = changed.length > 0 && changed.join() !== toldChanged;
+    if (lock.waitedMs > 2000 || news) {
+      log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now, drawing the code as of ${builtFrom.at}`);
+      if (news) {
+        toldChanged = changed.join();
+        log(
+          `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, ${process.env.CLAUDE_CODE_SESSION_ID ? `bun run render cancel ${process.pid}` : "stop this task"}, then the same command again (it queues from the back)`,
+        );
+      }
+    }
+    return lock;
+  } catch (err) {
+    if (!isDeadlineExpired())
+      console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
     if (renderDeadline !== null) clearTimeout(renderDeadline);
     try {
       server.stop(true);
@@ -2381,12 +2702,20 @@ const acquireLockOrExit = async () => {
     process.exit(1);
   }
 };
-const renderDeadline =
-  deadlineAt === null
-    ? null
-    : setTimeout(() => {
-        markDeadlineHit();
-      }, Math.max(0, deadlineAt - Date.now()));
+const onTheClock = async (attempt) => {
+  const startedAt = Date.now();
+  if (deadlineMinutes !== null) {
+    deadlineAt = startedAt + gpuMsLeft();
+    renderDeadline = setTimeout(markDeadlineHit, Math.max(0, gpuMsLeft()));
+  }
+  try {
+    return await attempt();
+  } finally {
+    clearTimeout(renderDeadline);
+    deadlineAt = null;
+    renderMs += Date.now() - startedAt;
+  }
+};
 const onSignal = async (sig) => {
   sigStopped = true;
   closing = true;
@@ -2406,30 +2735,54 @@ const onSignal = async (sig) => {
 process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
+stopSelf = () => onSignal("SIGTERM");
 vramSampler.trigger(true);
+const keepCurrentStills = () => {
+  if (!resumable) return;
+  for (const name of currentStills()) {
+    stillStore.claim(name);
+    keptStills.add(name);
+    stillsDone.add(name);
+  }
+};
 let clearedOutputsAfterLock = false;
 const clearOutputsAfterLock = () => {
   if (clearedOutputsAfterLock) return;
   clearedOutputsAfterLock = true;
+  keepCurrentStills();
   if (!opt.keep) clearPreviousStills();
+  if (video) {
+    const dead = ["chunks", "final_chunks"].flatMap((folder) =>
+      removeDeadStreams(join(RENDERS, folder), isPidAlive),
+    );
+    if (dead.length) log(`removed ${dead.length} temp file${dead.length === 1 ? "" : "s"} that killed renders left in renders/`);
+  }
   if (textCheck && existsSync(RENDERS)) {
     for (const f of readdirSync(RENDERS)) {
       if (/^text_\d+\.jpg$/.test(f)) rmSync(join(RENDERS, f), { force: true });
     }
   }
 };
+const allKept =
+  resumable && !cfg.checks.length && currentStills().length === cfg.stills.length;
+if (allKept) keepCurrentStills();
 try {
-  const retryRes = await runWithGpuRetries({
+  const retryRes = allKept ? null : await runWithGpuRetries({
     maxRetries,
-    acquireLock: acquireLockOrExit,
+    acquireLock: async (turn) => {
+      const waited = spent.start("queued");
+      const lock = await acquireLockOrExit(turn);
+      waited();
+      return lock;
+    },
     isStopped: isRenderStopped,
     minFreeVramMb,
     getFreeVramMb: minFreeVramMb > 0 ? queryFreeVramMb : null,
     onRetry: ({ attempt, maxRetries: limit, reason }) => {
       const cleanReason = reason.replace(/^ERROR\s*/, "").split("\n")[0];
-      log(`⚠ ${cleanReason}: released GPU lock; retrying (${attempt}/${limit})...`);
+      log(`⚠ ${cleanReason}: retrying (${attempt}/${limit}) before any job that asked later...`);
     },
-    runAttempt: async (lock, retryIndex, lastTransientReason) => {
+    runAttempt: (lock, retryIndex, lastTransientReason) => onTheClock(async () => {
       currentRetryIndex = retryIndex;
       gpuLock = lock;
       clearOutputsAfterLock();
@@ -2455,21 +2808,25 @@ try {
         attemptGpuCrash = null;
         recycleRequested = false;
         doneReceived = false;
-        lastAlive = null;
+        quiet = createQuietClock();
+        pagePhase = "building the scene";
+        lastOutput = Date.now();
+        lastPageLine = "";
+        pageStep = null;
+        let cpuActivity = () => null;
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
-        let quietSince = Date.now();
         const finalPopsBudgetMs = Math.max(600_000, Math.ceil((ends?.picture ?? 0) * 6_000));
-        const finalPopsDeadline = quietSince + finalPopsBudgetMs;
-        const orderDeadline = quietSince + ORDER_CHECK_TIMEOUT_MS;
+        const finalPopsDeadline = quiet.since + finalPopsBudgetMs;
+        const orderDeadline = quiet.since + ORDER_CHECK_TIMEOUT_MS;
         finished = new Promise((done) => {
           finish = done;
         });
         const watchdog = setInterval(() => {
           if (closing) return;
           const nowMs = Date.now();
-          if (lastAlive !== null) quietSince = lastAlive;
+          const busyAt = cpuActivity();
           const action = evaluateWatchdogTick({
             nowMs,
             finalPopsPending,
@@ -2477,8 +2834,11 @@ try {
             finalPopsBudgetMs,
             orderPending,
             orderDeadline,
-            lastAlive,
-            quietSince,
+            lastAlive: quiet.lastAlive,
+            quietSince: quiet.since,
+            lastOutput,
+            busyAt,
+            stepMs: pageStep ? pageStep.seconds * 1000 : null,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2487,15 +2847,35 @@ try {
             close();
             return;
           }
-          quietSince = nowMs;
-          stuck(
-            `no frame from the page for ${action.label} (chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
-          );
+          quiet.since = nowMs;
+          const done = `${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"}`;
+          const last = `its last line: ${JSON.stringify(lastPageLine)}`;
+          if (action.kind === "idle")
+            stuck(
+              `nothing saved for ${action.label} while Chrome sat idle: the page waits for something that never arrives (${done}; stills saved: ${stillsWritten.length}; ${last})`,
+              "Not retried, it would wait the same way: the last line names what it stopped at; finished stills and chunks are kept",
+              action,
+            );
+          else if (pageStep)
+            stuck(
+              `no report from the page for ${action.label}: ${pageStep.hung} (${done})`,
+              "Not retried, it would hang the same way",
+              { retry: action.retry, next: pageStep.next },
+            );
+          else if (action.retry) stuck(`no frame from the page for ${action.label} (${done})`);
+          else
+            stuck(
+              `no frame from the page for ${action.label} while Chrome kept computing (${done}; ${last})`,
+              "Not retried, it would hang the same way: a loop in the film's code never ends, or one step is far too heavy; the last line shows how far it got",
+              action,
+            );
         }, 10e3);
         try {
           launch();
+          if (chromeCpuKnown) cpuActivity = createCpuActivity({ read: attachedChildrenCpuMs });
           await finished;
         } finally {
+          const closingAt = Date.now();
           clearInterval(watchdog);
           const graceful =
             !failed && !transientError && !attemptGpuCrash && !deadlineHit && !sigStopped;
@@ -2503,6 +2883,7 @@ try {
           chromeProcs.length = 0;
           chunkStreams.abortAll();
           heldAttemptProfiles.push(...activeProfiles.splice(0));
+          spent.add({ close: Date.now() - closingAt });
         }
         const postAction = decidePostAttemptAction({
           recycleRequested,
@@ -2533,7 +2914,7 @@ try {
           fatal: failed || deadlineHit || sigStopped,
         };
       }
-    },
+    }),
   });
   if (
     !sigStopped &&
@@ -2555,7 +2936,8 @@ try {
   if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
 }
 await vramSampler.sampleNow();
-log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+const queued = waitedMs > 1000 ? ` (plus ${formatWait(waitedMs)} in the GPU queue)` : "";
+log(`render ${what}: ${((Date.now() - t0 - waitedMs) / 1000).toFixed(1)}s${queued}`);
 const vramSnap = vramSampler.snapshot();
 const vramSummary = formatVramSummary({
   totalMb: vramSnap.totalMb,
@@ -2569,10 +2951,11 @@ const vramSummary = formatVramSummary({
 if (vramSummary.line) log(vramSummary.line);
 if (vramSummary.warning) log(vramSummary.warning);
 const posterView = crop ? computeCropView(W, H, crop) : { outWidth: W, outHeight: H };
+const seenPictures = () => [...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)];
 const nextHint =
-  views && stillsWritten.length > 1
-    ? `; contact sheet: bun run sheet ${stillsWritten.join(" ")}`
-    : stillsWritten.filter((f) => f.includes("/still_")).length > 1
+  views && seenPictures().length > 1
+    ? `; contact sheet: bun run sheet ${seenPictures().join(" ")}`
+    : seenPictures().filter((f) => f.includes("/still_")).length > 1
       ? "; many stills at once: bun run sheet (6 to a picture)"
       : "";
 const sampleNote =
@@ -2581,10 +2964,15 @@ const sampleNote =
     : samples > 1 && cfg.stills.length
       ? ` (stills: ${samples} sub-frames)`
       : "";
-if (stillsWritten.length)
+if (keptStills.size)
   log(
-    `wrote ${stillsWritten.join(" ")}${sampleNote}${failed || chunks || span || vsVideo ? "" : `\nnext: open ${stillsWritten.length > 1 ? "them" : "it"} to look${nextHint}`}`,
+    `kept ${keptStills.size} still${keptStills.size > 1 ? "s" : ""} already current (same code, settings and served assets), ${[...keptStills].map((n) => `renders/${n}`).join(" ")}; their film warnings are not checked again, --redraw draws ${keptStills.size > 1 ? "them" : "it"} again`,
   );
+const pictures = [...new Set([...stillsWritten, ...[...keptStills].map((n) => `renders/${n}`)])];
+const openNext = failed || chunks || span || vsVideo ? "" : `next: open ${pictures.length > 1 ? "them" : "it"} to look${nextHint}`;
+if (stillsWritten.length)
+  log(`wrote ${stillsWritten.join(" ")}${sampleNote}${openNext && `\n${openNext}`}`);
+else if (pictures.length && openNext) log(openNext);
 if (!failed && compare && stillsWritten.length) {
   const qcCli = resolve(STUDIO, "../../scripts/review/qc.ts");
   if (!existsSync(qcCli)) {
@@ -2625,9 +3013,9 @@ if (!failed && compare && stillsWritten.length) {
   }
 }
 
-if (!failed && vsVideo && stillsWritten.length) {
+if (!failed && vsVideo && pictures.length) {
   const qcCli = resolve(STUDIO, "../../scripts/review/qc.ts");
-  const jobs = stillsWritten
+  const jobs = pictures
     .map((rel) => {
       const second = /_(\d+(?:\.\d+)?)s\.(?:jpg|png)$/.exec(rel)?.[1];
       return second ? { rel, second, out: `renders/vs_${basename(rel, extname(rel))}.jpg` } : null;
@@ -2749,7 +3137,7 @@ if (!failed && vsVideo && stillsWritten.length) {
         : "";
   if (!failed && !chunks && !span)
     log(
-      `next: open ${stillsWritten.length > 1 ? "the renders/vs_*.jpg pictures" : `renders/vs_${basename(stillsWritten[0], extname(stillsWritten[0]))}.jpg`} to look (reference | ours | diff)${vsHint}`,
+      `next: open ${pictures.length > 1 ? "the renders/vs_*.jpg pictures" : `renders/vs_${basename(pictures[0], extname(pictures[0]))}.jpg`} to look (reference | ours | diff)${vsHint}`,
     );
 }
 
@@ -2757,7 +3145,62 @@ if (span && !failed && !spanWritten) {
   console.error("ERROR render finished before writing the requested span");
   failed = true;
 }
-if (spanWritten && !failed) {
+if (spanWritten && !failed && opt.patch) {
+  const draft = join(RENDERS, JOINED);
+  const stretch = join(RENDERS, SPAN_FILE);
+  const [a, b] = cfg.clip.span;
+  const heard = `${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s`;
+  withFileLockSync(
+    draft,
+    () => {
+      const before = readRenderEvidence(draft);
+      const { start: _start, ...drawn } = readRenderEvidence(stretch) ?? {};
+      try {
+        patchDraft(draft, stretch, a);
+      } catch (error) {
+        console.error(
+          `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
+        );
+        failed = true;
+        return;
+      }
+      const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
+        from: a,
+        to: b + 1,
+        stamp: filmStamp,
+        assetInputs: drawn.assetInputs,
+        samples: drawn.samples,
+        patched: true,
+      });
+      const record = draftRecord(
+        chunksOf(ends.layers, CHUNK, FPS),
+        pieces,
+        isOldPiece(new Map()),
+      );
+      writeRenderEvidence(draft, {
+        ...before,
+        ...drawn,
+        cuts: record.oldChunks
+          ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
+          : (drawn.cuts ?? before?.cuts),
+        seenSound: record.oldChunks ? null : seenJson,
+        pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
+        assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
+        ...record,
+      });
+      log(
+        `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
+next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
+      );
+      if (record.oldChunks)
+        log(
+          `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+        );
+      writeCaptions(JOINED);
+    },
+    DRAFT_LOCK,
+  );
+} else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
   log(
     `wrote renders/${SPAN_FILE}, heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s, whole frames
@@ -2780,8 +3223,10 @@ if (!failed && chunks) {
     );
     const joinedPath = join(RENDERS, JOINED);
     const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
+    const held = all.map(readRenderEvidence);
     let joinedOk = false;
     let joinErr = "";
+    const joining = Date.now();
     try {
       const j = spawnSync(
         "ffmpeg",
@@ -2805,44 +3250,92 @@ if (!failed && chunks) {
         ],
         { stdio: "inherit", windowsHide: true },
       );
-      if (j.status === 0) {
-        renameWithRetrySync(joinedTmp, joinedPath);
-        joinedOk = true;
-      } else {
+      if (j.status === 0) joinedOk = true;
+      else {
         joinErr = j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : "";
         failed = true;
       }
     } catch (err) {
       joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
       failed = true;
-    } finally {
-      if (!joinedOk) {
-        try {
-          rmSync(joinedTmp, { force: true });
-        } catch {}
-      }
     }
-    const evidence = joinedOk ? all.map(readRenderEvidence) : [];
-    const current = new Map();
-    const old = evidence.flatMap((item, i) => (currentChunk(i, current, item) ? [] : [i]));
-    if (old.length)
-      log(
-        `⚠ ${old.length === 1 ? `chunk ${old[0]} was` : `chunks ${old.join(", ")} were`} drawn before the film's last change and joined as ${old.length === 1 ? "it was" : "they were"}: bun run render ${what} --chunks ${old.join(",")} redraws ${old.length === 1 ? "it" : "them"} (bun run render ${what} redraws every chunk not current)`,
+    spent.add({ join: Date.now() - joining });
+    const putInPlace = () => {
+      const before = readRenderEvidence(joinedPath)?.pieces ?? [];
+      try {
+        renameWithRetrySync(joinedTmp, joinedPath);
+      } catch (err) {
+        joinedOk = false;
+        joinErr = ` (${err instanceof Error ? err.message : String(err)})`;
+        failed = true;
+        return;
+      }
+      const evidence = all.map((file, i) => {
+        const now = renderIdentity(file);
+        return held[i]?.mtimeMs === now.mtimeMs && held[i].size === now.size ? held[i] : {};
+      });
+      const current = new Map();
+      const isOld = isOldPiece(current);
+      const per = CHUNK * FPS;
+      const pieces = chunkPieces(
+        evidence.map((item, i) => ({
+          frames: item.frames ?? [i * per, i * per + countFrames(all[i])],
+          stamp: item.filmStamp ?? (currentChunk(i, current, item) ? filmStamp : null),
+          assetInputs: item.assetInputs,
+          samples: item.samples,
+        })),
+        per,
       );
-    if (joinedOk) {
-      writeRenderEvidence(join(RENDERS, JOINED), {
-        cuts: old.length ? joinedCuts(all, CHUNK) : encodedCuts,
+      const record = draftRecord(
+        pieces.map((p) => [p.from, p.to - 1]),
+        pieces,
+        isOld,
+      );
+      const old = record.oldChunks ?? [];
+      const misplaced = old.filter((i) => pieces[i].misplaced);
+      const stale = old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
+      if (stale.length)
+        log(
+          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${sized} redraws every chunk not current)`,
+        );
+      if (misplaced.length)
+        log(
+          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced)}`,
+        );
+      const differs = (patch, chunk) =>
+        patch.stamp !== chunk.stamp ||
+        Object.entries(patch.assetInputs ?? {}).some(
+          ([path, seen]) =>
+            chunk.assetInputs?.[path] &&
+            JSON.stringify(seen) !== JSON.stringify(chunk.assetInputs[path]),
+        );
+      const dropped = before.filter(
+        (p) =>
+          p.patched &&
+          old.some((i) => p.from < pieces[i].to && p.to > pieces[i].from && differs(p, pieces[i])),
+      );
+      if (dropped.length)
+        log(
+          `⚠ this join also drops what render clip --patch put in at heard ${dropped.map((p) => `${(p.from / FPS).toFixed(2)}-${(p.to / FPS).toFixed(2)} s`).join(", ")}, drawn from another version of the film than the chunk under it: redraw that chunk to keep the change`,
+        );
+      writeRenderEvidence(joinedPath, {
+        cuts: misplaced.length ? null : old.length ? joinedCuts(all, CHUNK) : encodedCuts,
         seenSound: old.length ? null : seenJson,
         pictureChoices,
-        assetInputs: Object.assign({}, ...evidence.map((item) => item?.assetInputs)),
+        assetInputs: Object.assign({}, ...evidence.map((item) => item.assetInputs)),
         liveStudioConfig: pkg["live-studio"] ?? {},
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
-        ...(old.length ? { oldChunks: old } : { samples }),
+        ...record,
       });
       if (encodedCuts && !old.length)
         writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(encodedCuts));
       if (seenJson && !old.length) writeFileSync(join(CHUNKS, "seen-sound.json"), seenJson);
       writeCaptions(JOINED);
+    };
+    try {
+      if (joinedOk) withFileLockSync(joinedPath, putInPlace, DRAFT_LOCK);
+    } finally {
+      rmSync(joinedTmp, { force: true });
     }
     log(
       !joinedOk
@@ -2853,27 +3346,37 @@ if (!failed && chunks) {
     );
   }
 }
+tellTime();
 checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(
     "next: inspect the written evidence, fix the reported findings, then rerun the failed checks",
   );
-else if (failed)
+else if (failed && !ownNext)
   log(
     "next: fix what the ERROR above says, then run the same render again",
   );
+if (opt.patch && SPAN_FILE) {
+  const stretch = join(RENDERS, SPAN_FILE);
+  rmSync(stretch, { force: true });
+  rmSync(reviewFile(stretch), { force: true });
+}
+if (!failed) writeFileSync(join(RENDERS, CODE_READ), String(t0));
 failed ||= checkFailed;
 await ended({
   say: failed
     ? `Render ${what} failed`
-    : `Rendered ${what} in ${((Date.now() - t0) / 1000).toFixed(0)} s${stillsWritten.length ? `: ${stillsWritten.length} picture${stillsWritten.length > 1 ? "s" : ""}` : ""}`,
+    : `Rendered ${what} in ${((Date.now() - t0) / 1000).toFixed(0)} s${pictures.length ? `: ${pictures.length} picture${pictures.length > 1 ? "s" : ""}` : ""}`,
   level: failed ? "fail" : "ok",
 });
 if (opt.json && !failed) {
   if (cfg.clip?.span) {
     const [first, last] = cfg.clip.span;
     console.log(
-      JSON.stringify({ path: `renders/${SPAN_FILE}`, span: [first / FPS, (last + 1) / FPS] }),
+      JSON.stringify({
+        path: `renders/${opt.patch ? JOINED : SPAN_FILE}`,
+        span: [first / FPS, (last + 1) / FPS],
+      }),
     );
   } else {
     const probes = [...probeReports.values()];

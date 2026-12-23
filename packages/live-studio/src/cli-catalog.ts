@@ -412,6 +412,7 @@ const renderTargetValues = [
   "final",
   "clean",
   "status",
+  "cancel",
 ] as const;
 const assetManifestFlag: CliFlagDef = {
   key: "--manifest",
@@ -2784,8 +2785,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "take",
         label: "Take Audio (needs <take>.words.json)",
         type: "string",
+        multi: true,
         required: true,
         placeholder: "voice/raw/vo.mp3",
+        hint: "Several <take>:<first word>-<last word> ranges are stitched in order, then tightened.",
       },
       {
         key: "out",
@@ -2850,18 +2853,35 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     args: [
       {
         key: "action",
-        label: "init | estimate | voice | retime | show | script | help",
+        label: "init | estimate | voice | fit | retime | show | script | help",
         type: "string",
         placeholder: "show",
       },
       {
         key: "file",
-        label: "Script Text (init) or Words JSON (voice)",
+        label: "Script Text (init), Words JSON (voice) or Built Words (fit)",
         type: "string",
         placeholder: "voice/takes/vo.wav.words.json",
       },
+      {
+        key: "newWords",
+        label: "New Take Words JSON (fit)",
+        type: "string",
+        placeholder: "voice/takes/vo2.wav.words.json",
+      },
     ],
     flags: [
+      {
+        key: "--pin",
+        flag: "--pin",
+        label: "Pin Scene=Heard (fit)",
+        type: "string",
+        multi: true,
+        multiStyle: "repeat",
+        placeholder: "10.05=9.85",
+        tier: "advanced",
+        hint: "With fit: this scene second is heard at this second",
+      },
       {
         key: "--from-dt",
         flag: "--from-dt",
@@ -2878,7 +2898,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end",
+        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds and layer clocks and moves audio.json beds",
     },
   },
   {
@@ -5587,6 +5607,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         options: renderTargetValues,
         default: "stills",
       },
+      {
+        key: "pid",
+        label: "PID to cancel",
+        type: "string",
+        requiredWhen: { field: "target", in: ["cancel"] },
+        visibleWhen: { field: "target", in: ["cancel"] },
+        hint: "As render status lists it.",
+      },
     ],
     flags: [
       {
@@ -5619,6 +5647,24 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Keep existing renders/still_*.jpg from previous runs instead of clearing them first",
       },
       {
+        key: "--redraw",
+        flag: "--redraw",
+        label: "Draw Again",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["stills", "clip", "all"] },
+        tier: "common",
+        hint: "Draw everything asked again and bake bounce light again; by default current stills and chunks are kept, and a bake of the same scene is reused",
+      },
+      {
+        key: "--no-bake",
+        flag: "--no-bake",
+        label: "Skip Bounce Light Bakes",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["stills"] },
+        tier: "common",
+        hint: "Test stills of pose, framing or text in a fraction of the build time; light and colour are wrong without the bounce",
+      },
+      {
         key: "--span",
         flag: "--span",
         label: "Span (from,to sec)",
@@ -5627,6 +5673,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "target", in: ["clip", "final"] },
         tier: "common",
         placeholder: "40,44",
+      },
+      {
+        key: "--patch",
+        flag: "--patch",
+        label: "Patch Span Into Draft",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["clip"] },
+        tier: "common",
+        hint: "With --span: put the redrawn stretch into renders/draft_video.mp4, widened to its keyframes.",
       },
       {
         key: "--chunks",
@@ -5706,7 +5761,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           in: ["stills", "clip", "poster", "all", "final"],
         },
         tier: "advanced",
-        hint: "Bypass <tmpdir>/live-studio-chrome-cache/ (LIVE_CHROME_CACHE_DIR) and launch headless Chrome with an ephemeral temp profile.",
+        hint: "Bypass ~/.cache/mc-films/live-studio-chrome-cache/ (LIVE_CHROME_CACHE_DIR) and launch headless Chrome with an ephemeral temp profile.",
       },
       {
         key: "--minutes",
@@ -5719,7 +5774,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
         tier: "advanced",
         placeholder: "8",
-        hint: "Limit the headless render, checks, and retries. Completed files are kept. Build and post-processing are separate.",
+        hint: "Limit the time on the GPU for rendering, checks, and retries; the wait in the GPU queue does not count. Completed files are kept. Build and post-processing are separate.",
       },
       {
         key: "--accept-pops",
@@ -5946,6 +6001,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
         tier: "advanced",
         hint: "For clip --span, stills --check probe:..., render status, or render clean.",
+      },
+      {
+        key: "--force",
+        flag: "--force",
+        label: "Cancel Another Session's Render",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["cancel"] },
+        tier: "advanced",
+        requiresConfirmIfSet: true,
+        hint: "Only when the creator asks to stop a render this session did not start.",
       },
       {
         key: "--stills",

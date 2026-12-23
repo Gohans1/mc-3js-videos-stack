@@ -11,6 +11,7 @@ import {
   buildFinal,
   disposeFinal,
   precompileFirstFrame,
+  prewarmShotShader,
   render,
 } from "../../app/picture/render";
 import { exportStill } from "../../app/picture/still";
@@ -165,9 +166,17 @@ Object.assign(window, {
     let renderGate: ReturnType<typeof deferred> | null = null;
     let compileGate: ReturnType<typeof deferred> | null = null;
     let compileCalls = 0;
+    const compiled: string[][] = [];
+    const shown = Object.assign(new THREE.Mesh(), { name: "shown" });
+    const elsewhere = new THREE.Group().add(Object.assign(new THREE.Mesh(), { name: "hidden set" }));
+    elsewhere.visible = false;
+    scene.add(shown, elsewhere);
 
-    (renderer as unknown as { compileAsync: (s: unknown, c: unknown) => Promise<void> }).compileAsync =
-      async () => {
+    (renderer as unknown as { compileAsync: (s: THREE.Object3D) => Promise<void> }).compileAsync =
+      async (objects) => {
+        const names: string[] = [];
+        objects.traverse((object) => void ((object as THREE.Mesh).isMesh && names.push(object.name)));
+        compiled.push(names);
         compileCalls++;
         const n = compileCalls;
         events.push(`compile-start:${n}`);
@@ -228,7 +237,8 @@ Object.assign(window, {
       compileGate = null;
       await Promise.all([precompile2, visibleRender2]);
 
-      return {
+      const result = {
+        compiled,
         eventsBeforeGate1,
         composerBeforeGate1,
         composerAfterPhaseA,
@@ -239,6 +249,8 @@ Object.assign(window, {
         secondRenderTargetNull,
         finalTargetNull: renderer.getRenderTarget() === null,
       };
+      await prewarmShotShader(1);
+      return result;
     } finally {
       inputBuffer.dispose();
       releaseSceneDraw(drawFn, canvas);

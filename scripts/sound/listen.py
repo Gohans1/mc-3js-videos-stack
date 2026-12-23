@@ -224,6 +224,19 @@ def spoken(voice, ref):
     return [(max(0.0, a - 0.4), b) for a, b in out if b - a >= 0.3]
 
 
+def phrases(voice, stretches, longest=3.0):
+    """Cuts a long stretch at its quietest voice reading: with pauses under 0.6 s a whole film is one stretch, and its average hides a buried phrase."""
+    for a, b in stretches:
+        while b - a > longest:
+            window = [(m, t) for t, m in voice if a + longest / 2 <= t <= min(a + longest, b - 1.0)]
+            if not window:
+                break
+            cut = min(window)[1]
+            yield a, cut
+            a = cut
+        yield a, b
+
+
 BURIED = 6.0
 QUIET = 14.0
 
@@ -260,7 +273,7 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
     talk = [m for _, m in voice if m > -70]
     ref = power_mean(talk) if talk else FLOOR
     lines = []
-    for a, b in spoken(voice, ref) if talk else []:
+    for a, b in phrases(voice, spoken(voice, ref)) if talk else []:
         v = power_mean([m for t, m in voice if a <= t <= b])
         r = power_mean([level[t] for t, _ in voice if a <= t <= b])
         margin = v - r
@@ -1181,7 +1194,7 @@ def main(args):
         if not lines:
             print("voice: no narration heard in the mix (bun run voice:cues says whether it is laid on the film)")
         else:
-            print(f"voice over the rest, {len(lines)} spoken stretches: {len(lines) - len(bad)} above target (15 LU or more), "
+            print(f"voice over the rest, {len(lines)} phrases: {len(lines) - len(bad)} above target (15 LU or more), "
                   f"{sum(x['verdict'] == 'thin' for x in lines)} thin (8-15), {sum(x['verdict'] == 'lost' for x in lines)} high masking risk (under 8)")
         for x in bad[:8]:
             rows = at_rows((x["from"] + x["to"]) / 2, row_cache)

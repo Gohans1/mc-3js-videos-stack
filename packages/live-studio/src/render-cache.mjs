@@ -1,4 +1,13 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { isPidAlive } from "./gpu-lock.mjs";
@@ -34,6 +43,7 @@ const FALLBACK_IMPORT_RE =
   /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 const ORPHAN_RENDER_DIR_RE = /^live-studio-render-(\d+)$/;
 const TMP_PID_RE = /^\.tmp-.+-(\d+)$/;
+const IN_USE_RE = /^\.in-use-(\d+)$/;
 
 const normalizePathKey = (p) => {
   const abs = resolve(p);
@@ -144,7 +154,7 @@ export const computeRenderBuildInputs = (studioDir, { extraEntries = [] } = {}) 
   return walkTransitiveStudioImports(studioRoot, seeds);
 };
 
-export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths = null } = {}) => {
+const walkSourceTree = (dir, skipPaths, visit) => {
   if (!existsSync(dir)) return;
   const skipSet = skipPaths ? new Set([...skipPaths].map(normalizePathKey)) : null;
   const walk = (currentDir) => {
@@ -157,21 +167,47 @@ export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths
       }
       const full = join(currentDir, entry.name);
       if (skipSet?.has(normalizePathKey(full))) continue;
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile()) {
-        if (hashContents) {
-          hasher.update(`${full}\0`);
-          hasher.update(readFileSync(full));
-        } else {
-          const st = statSync(full, { throwIfNoEntry: false });
-          if (st) hasher.update(`${full}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
-        }
-      }
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) visit(full);
     }
   };
   walk(dir);
 };
+
+const statStamp = (file) => {
+  const st = statSync(file, { throwIfNoEntry: false });
+  return st ? `${st.size}|${Math.trunc(st.mtimeMs)}` : null;
+};
+
+export const hashDirectoryTree = (hasher, dir, { hashContents = false, skipPaths = null } = {}) => {
+  walkSourceTree(dir, skipPaths, (full) => {
+    if (hashContents) {
+      hasher.update(`${full}\0`);
+      hasher.update(readFileSync(full));
+    } else {
+      const stamp = statStamp(full);
+      if (stamp) hasher.update(`${full}|${stamp}\n`);
+    }
+  });
+};
+
+export const sourceStamps = ({ contentDirs = [], statDirs = [], statFiles = [], skipPaths = null }) => {
+  const stamps = new Map();
+  for (const dir of statDirs) walkSourceTree(dir, skipPaths, (file) => stamps.set(file, statStamp(file)));
+  for (const file of statFiles) stamps.set(file, statStamp(file));
+  for (const dir of contentDirs)
+    walkSourceTree(dir, skipPaths, (file) => {
+      try {
+        stamps.set(file, createHash("sha1").update(readFileSync(file)).digest("hex"));
+      } catch {}
+    });
+  return stamps;
+};
+
+export const changedSources = (before, after) =>
+  [...new Set([...before.keys(), ...after.keys()])]
+    .filter((file) => before.get(file) !== after.get(file))
+    .sort((a, b) => a.localeCompare(b));
 
 export const touchRenderCacheEntry = (entryDir, when = new Date()) => {
   try {
@@ -188,6 +224,30 @@ const entryMtimeMs = (entryDir) => {
   const st =
     statSync(meta, { throwIfNoEntry: false }) ?? statSync(entryDir, { throwIfNoEntry: false });
   return st?.mtimeMs ?? 0;
+};
+
+export const holdRenderCacheEntry = (entryDir, pid = process.pid) => {
+  try {
+    writeFileSync(join(entryDir, `.in-use-${pid}`), "");
+  } catch {}
+};
+
+const heldByLiveJob = (entryDir, isAlive) => {
+  let held = false;
+  let names = [];
+  try {
+    names = readdirSync(entryDir);
+  } catch {}
+  for (const name of names) {
+    const match = IN_USE_RE.exec(name);
+    if (!match) continue;
+    if (isAlive(Number(match[1]))) held = true;
+    else
+      try {
+        rmSync(join(entryDir, name), { force: true });
+      } catch {}
+  }
+  return held;
 };
 
 const sweepOrphanViteRenderDirs = (viteDir, isAlive, removed) => {
@@ -232,9 +292,8 @@ export const pruneRenderCache = (
     const full = join(cacheRoot, item.name);
     if (item.name.startsWith(".tmp-")) {
       const pidMatch = TMP_PID_RE.exec(item.name);
-      const deadPid = pidMatch ? !isAlive(Number(pidMatch[1])) : false;
       const st = statSync(full, { throwIfNoEntry: false });
-      if (deadPid || (st && now - st.mtimeMs > staleTmpMs)) {
+      if (pidMatch ? !isAlive(Number(pidMatch[1])) : st && now - st.mtimeMs > staleTmpMs) {
         try {
           rmSync(full, { recursive: true, force: true });
           removed.push(item.name);
@@ -248,7 +307,7 @@ export const pruneRenderCache = (
   const limit = Math.max(1, keep);
   const kept = new Set();
   for (const entry of entries) {
-    if (protectedSet.has(entry.name)) kept.add(entry.name);
+    if (protectedSet.has(entry.name) || heldByLiveJob(entry.full, isAlive)) kept.add(entry.name);
   }
   for (const entry of entries) {
     if (kept.size >= limit) break;

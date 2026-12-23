@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -57,6 +57,36 @@ test("acquireGpuRenderLock never steals a live PID lock older than 30 minutes", 
   assert.equal(current.token, "live-old");
   assert.equal(current.pid, 424242);
 });
+
+test(
+  "a lock whose pid now belongs to a process that started later is reclaimed",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "gpu-lock-probe-"));
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+    t.after(() => {
+      other.kill();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const lockPath = join(dir, "gpu.lock");
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: other.pid, pidStartedAt: 1, film: "reused", what: "clip", token: "probe-old" }),
+    );
+
+    const lock = await acquireGpuRenderLock({
+      lockPath,
+      film: "next",
+      what: "stills",
+      pollMs: 20,
+      timeoutMs: 15000,
+      handleSignals: false,
+      log: () => {},
+    });
+    assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "next");
+    lock.release();
+  },
+);
 
 test("acquireGpuRenderLock enforces strict FIFO order across 3 concurrent waiters and evicts dead waiter tickets", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpu-lock-fifo-"));
@@ -118,7 +148,7 @@ test("acquireGpuRenderLock supports optional minFreeVramMb via DI hook and no-op
     pollMs: 10,
     timeoutMs: 1000,
     minFreeVramMb: 2048,
-    getFreeVramMb: () => {
+    getFreeVramMb: async () => {
       checks++;
       return checks < 3 ? 512 : 4096;
     },
@@ -137,8 +167,10 @@ test("acquireGpuRenderLock supports optional minFreeVramMb via DI hook and no-op
   });
   noopHandle.release();
 
-  const probed = await queryFreeVramMb();
-  assert.ok(probed === null || (typeof probed === "number" && Number.isFinite(probed)));
+  const probing = queryFreeVramMb();
+  assert.equal(await Promise.race([probing, "still running"]), "still running");
+  const probed = await probing;
+  assert.ok(probed === null || Number.isFinite(probed));
 });
 
 test("runWithGpuRetries releases and re-acquires GPU lock on transient failures and stops on fatal errors", async () => {
@@ -149,9 +181,12 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
   const events = [];
   let lockSeq = 0;
   let attemptIdx = 0;
+  let settles = 0;
   const retried = await runWithGpuRetries({
     maxRetries: 2,
     retryDelayMs: 0,
+    minFreeVramMb: 1000,
+    getFreeVramMb: async () => (++settles < 3 ? 512 : 4096),
     acquireLock: async () => {
       const id = ++lockSeq;
       events.push(`acquire:${id}`);
@@ -173,12 +208,13 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
     },
   });
   assert.equal(retried.retriesUsed, 1);
+  assert.equal(settles, 3);
   assert.deepEqual(events, [
     "acquire:1",
     "run:1:lock1",
-    "release:1",
     "retry:1/2:CONTEXT_LOST",
     "acquire:2",
+    "release:1",
     "run:2:lock2",
     "release:2",
   ]);
@@ -195,6 +231,30 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
   });
   assert.equal(fatalRuns, 1);
   assert.equal(fatalResult.retriesUsed, 0);
+});
+
+test("a render that retries takes its turn before a job that asked after it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpu-retry-turn-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const options = { lockPath: join(dir, "gpu.lock"), pollMs: 5, handleSignals: false, getProcessUsage: null, log() {} };
+  const order = [];
+  let later;
+  await runWithGpuRetries({
+    maxRetries: 1,
+    retryDelayMs: 40,
+    acquireLock: ({ queuedAt } = {}) => acquireGpuRenderLock({ ...options, queuedAt }),
+    runAttempt: async (lock, retryIndex) => {
+      order.push(`retrying job, attempt ${retryIndex + 1}`);
+      if (retryIndex > 0) return { transientError: null };
+      later = acquireGpuRenderLock({ ...options, now: () => Date.now() + 5 }).then((next) => {
+        order.push("later job");
+        next.release();
+      });
+      return { transientError: "CONTEXT_LOST" };
+    },
+  });
+  await later;
+  assert.deepEqual(order, ["retrying job, attempt 1", "retrying job, attempt 2", "later job"]);
 });
 
 test("render CLI validates --retries and retries once by default on Chrome exit", (t) => {

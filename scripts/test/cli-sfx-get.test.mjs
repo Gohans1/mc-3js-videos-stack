@@ -161,12 +161,15 @@ test("sfx:get caches raw mp3 across re-trims, enforces CC0, handles quiet fallba
       good_hit: { id: 101, keep: 0.4, for: "hit" },
       quiet_tap: { id: 301, for: "quiet" },
       theme_bgm: { id: 101, music: true, for: "score" },
+      room_tone: { id: 101, bed: true, for: "ambience" },
     }),
   });
   assert.equal((await runCliAsync([], { cwd: dir, env: { FREESOUND_BASE: baseUrl } })).status, 0);
   assert.ok(Math.abs(readWavInfo(path.join(dir, "sound/sfx/good_hit.wav")).frames / 48000 - 0.4) < 0.01);
   assert.ok(readWavInfo(path.join(dir, "sound/sfx/quiet_tap.wav")).frames > 1000);
   assert.equal(readWavInfo(path.join(dir, "sound/sfx/theme_bgm.wav")).channels, 2);
+  assert.equal(readWavInfo(path.join(dir, "sound/sfx/room_tone.wav")).channels, 2);
+  assert.equal(readWavInfo(path.join(dir, "sound/sfx/good_hit.wav")).channels, 1);
 
   fs.writeFileSync(path.join(dir, "sound/sfx_list.json"), JSON.stringify({ good_hit: { id: 101, keep: 0.6, for: "hit" } }));
   const prevDownloads = downloads;

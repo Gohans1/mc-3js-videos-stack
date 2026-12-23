@@ -6,7 +6,7 @@ replaces SFX); title, author and link are kept in sound/sfx/SOURCES.json.
   bun run sfx:get find "cat meow" [max seconds]   search Freesound: id | title | seconds | downloads, to pin one
   bun run sfx:get sweeteners             fetch the cut sweeteners every film shares (SWEETENERS)
 To pin one: add "name": {"id": <id from find>, "for": "what it is for"} to sound/sfx_list.json, then bun run sfx:get.
-A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
+Beds and music stay stereo, other sounds are folded to mono. A sound is used only if its own page still says Creative Commons 0. Cached sounds with matching processing are skipped. Run inside the
 film. The vault may have it already: bun run find <words>."""
 import html
 import json
@@ -419,7 +419,7 @@ def fetch(name, sid, keep, *, out_dir=OUT, raw_dir=RAW, raw_path=None, is_bed=No
     dest_wav = out_dir / f"{name}.wav"
     _ensure_file_slot(dest_wav, f"{name}.wav")
     tmp_wav = out_dir / f".{name}.{os.getpid()}.tmp.wav"
-    channels = "2" if music else "1"
+    channels = "2" if music or bed else "1"
     try:
         frames = 0
         for idx, lead in enumerate(leads):

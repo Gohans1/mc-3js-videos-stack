@@ -245,6 +245,7 @@ test("render CLI supports clean, status, --timeout hint, --res on stills, --out 
     writeFileSync(join(dir, "renders/pops.json"), "{}");
     writeFileSync(join(dir, "renders/framecheck_01/index.json"), "{}");
     writeFileSync(join(dir, "renders/span_1-2.mp4"), "span");
+    writeFileSync(join(dir, "renders/span_5-6.mp4.999.1.tmp"), "half");
     writeFileSync(join(dir, "renders/final_spans/span_3-4.mp4"), "fspan");
     writeFileSync(join(dir, "renders/chunks/c00.mp4"), "chunk");
     writeFileSync(join(dir, "renders/draft_video.mp4"), "vid");
@@ -263,6 +264,7 @@ test("render CLI supports clean, status, --timeout hint, --res on stills, --out 
   seedCleanFixture();
   assert.equal(runClean("--spans").ok, true);
   assert.equal(existsSync(join(dir, "renders/span_1-2.mp4")), false);
+  assert.equal(existsSync(join(dir, "renders/span_5-6.mp4.999.1.tmp")), false);
   assert.equal(existsSync(join(dir, "renders/final_spans")), false);
   assert.equal(existsSync(join(dir, "renders/still_1s.jpg")), true);
   assert.equal(existsSync(join(dir, "renders/.prev")), true);

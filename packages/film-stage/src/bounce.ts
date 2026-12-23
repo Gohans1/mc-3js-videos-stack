@@ -6,6 +6,7 @@ import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.j
 
 import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
+import { bakeDigest, readAtlas } from "./bake-digest";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
 import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
@@ -51,6 +52,17 @@ export interface BounceLight {
 }
 
 const MAX_PROBES = 4096;
+const PROBES_PER_SLICE = 128;
+
+export const bounceBake: {
+  skip?: boolean;
+  onSlice?: (label: string) => void;
+  onBaked?: (label: string, seconds: number) => void;
+  onReused?: (label: string) => void;
+  onKeyed?: (label: string, seconds: number) => void;
+  onUnkept?: (label: string, reason: string) => void;
+  store?: { load(id: string): Float32Array | undefined; save(id: string, atlas: Float32Array): void };
+} = {};
 const SKY_SUN_QUANTILE = 0.999;
 
 export function capSkySun(sky: THREE.DataTexture, quantile = SKY_SUN_QUANTILE): () => void {
@@ -186,6 +198,54 @@ function applyPlainSurfaces(
   };
 }
 
+function allocateGridTexture(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL) {
+  grid.bake(renderer, new THREE.Scene(), { cubemapSize: 4, count: 1 });
+}
+
+function bakeId(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  grid: LightProbeGridWebGL,
+  options: unknown,
+  label: string,
+): string | null {
+  const started = performance.now();
+  try {
+    return bakeDigest(renderer, scene, grid, options);
+  } catch (error) {
+    bounceBake.onUnkept?.(label, error instanceof Error ? error.message : String(error));
+    return null;
+  } finally {
+    bounceBake.onKeyed?.(label, (performance.now() - started) / 1000);
+  }
+}
+
+function keepAtlas(
+  renderer: THREE.WebGLRenderer,
+  grid: LightProbeGridWebGL,
+  id: string,
+  label: string,
+) {
+  const atlas = readAtlas(renderer, grid.texture!);
+  const gl = renderer.getContext();
+  if (gl.isContextLost()) return;
+  const error = gl.getError();
+  if (error === gl.OUT_OF_MEMORY) throw new Error("bakeBounceLight: WebGL OUT_OF_MEMORY");
+  if (error !== gl.NO_ERROR)
+    return bounceBake.onUnkept?.(label, `WebGL error 0x${error.toString(16)} while baking`);
+  bounceBake.store?.save(id, atlas);
+}
+
+function writeAtlas(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL, atlas: Float32Array) {
+  allocateGridTexture(renderer, grid);
+  const { width, height, depth } = grid.texture!.image as { width: number; height: number; depth: number };
+  const source = new THREE.Data3DTexture(atlas, width, height, depth);
+  source.type = THREE.FloatType;
+  source.needsUpdate = true;
+  renderer.copyTextureToTexture(source, grid.texture!);
+  source.dispose();
+}
+
 export function bakeBounceLight(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
@@ -225,14 +285,35 @@ export function bakeBounceLight(
     scene.environment = null;
     for (const o of hidden) o.visible = false;
     if (opts.plainSurfaces) restorePlain = applyPlainSurfaces(scene, opts.lampsInBounce ?? 1);
-    linkedTogether(renderer, scene, () =>
-      grid.bake(renderer, scene, {
-        cubemapSize,
-        near: 0.05,
-        far: opts.far ?? 60,
-        bounces: opts.bounces ?? 2,
-      }),
-    );
+    if (!bounceBake.skip) {
+      const label = `bounce light ${counts.join("x")}`;
+      const passes = (opts.bounces ?? 2) + 1;
+      const started = performance.now();
+      const gl = renderer.getContext?.();
+      const texel = new Uint8Array(4);
+      const far = opts.far ?? 60;
+      const near = 0.05;
+      const id = bounceBake.store
+        ? bakeId(renderer, scene, grid, [counts, opts.center, effectiveSize, passes, cubemapSize, near, far], label)
+        : null;
+      const kept = id ? bounceBake.store?.load(id) : undefined;
+      if (kept) {
+        writeAtlas(renderer, grid, kept);
+        bounceBake.onReused?.(label);
+      } else {
+        linkedTogether(renderer, scene, () => {
+          for (let pass = 0; pass < passes; pass++)
+            for (let start = 0; start < total; start += PROBES_PER_SLICE) {
+              const count = Math.min(PROBES_PER_SLICE, total - start);
+              grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
+              gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
+              bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
+            }
+        });
+        bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
+        if (id) keepAtlas(renderer, grid, id, label);
+      }
+    }
     baked = true;
   } finally {
     restorePlain();

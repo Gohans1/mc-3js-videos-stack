@@ -151,6 +151,8 @@ test("render CLI validates --at, --check, --span, --crop, --compare, --entry, --
     ["clip", ["--keep"], /--keep is for render stills/],
     ["stills", ["--inspect", "0,1,2,0,0,0,50,0.1,99"], /--inspect takes 7 or 8 numbers/],
     ["stills", ["--check", "probe:a,,2"], /probe filter cannot be empty/],
+    ["stills", ["--no-bake", "--check", "text; lighting:0,1"], /--no-bake .*--check lighting/],
+    ["stills", ["--no-bake", "--check", "text"], /--no-bake .*--check text/],
   ]) {
     refused(what, flags, pat, Boolean(noBuild));
   }
@@ -206,6 +208,7 @@ test("build error is named by file and line without colour codes, leaving existi
   assert.equal(out.status, 1, said);
   assert.match(out.stderr, /src\/scene\.ts:\d+:\d+: Identifier `twice` has already been declared/);
   assert.match(out.stderr, /the film's code does not build: fix it, then bun run render again/);
+  assert.match(out.stdout, /^time: work: build \d/m);
   assert.equal(stripVTControlCharacters(said), said);
   assert.doesNotMatch(said, /node_modules|rolldown/);
   assert.equal(readFileSync(join(film.dir, "renders/still_1s.jpg"), "utf8"), "previous-still");

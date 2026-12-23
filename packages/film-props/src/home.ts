@@ -2222,6 +2222,7 @@ export interface HingedDoorHandle {
   group: THREE.Group;
   frame: THREE.Group;
   leafPivot: THREE.Group;
+  outer: { width: number; height: number };
   setOpen: (rad: number) => void;
   dispose: () => void;
 }
@@ -2320,6 +2321,7 @@ export function createHingedDoor(opts: HingedDoorOptions = {}): HingedDoorHandle
     group,
     frame,
     leafPivot,
+    outer: { width: width + trimW * 2, height: height + trimW },
     setOpen,
     dispose: () => disposeObject3D(group),
   };

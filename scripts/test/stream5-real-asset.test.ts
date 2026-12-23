@@ -124,6 +124,61 @@ describe("Stream 5A real-asset upgrades", () => {
     expect(meta.hasAlpha).toBe(true);
   });
 
+  test("polyhavenModelAlphaFiles takes the opacity maps of every texture set", () => {
+    const map = (name: string) => ({ "1k": { png: { url: `https://example.test/${name}` } } });
+    const found = polyhavenModelAlphaFiles(
+      { opacity: map("lamp_opacity_1k.png"), glass_opacity: map("lamp_glass_opacity_1k.png") },
+      "1k",
+    );
+    expect(found.map((f) => f.rel)).toEqual([
+      "textures/lamp_opacity_1k.png",
+      "textures/lamp_glass_opacity_1k.png",
+    ]);
+  });
+
+  test("wireModelAlphaFiles gives a blended pane its own set's 16-bit map and keeps its colour", async () => {
+    const dir = makeTempDir("s5-glass-");
+    mkdirSync(join(dir, "textures"), { recursive: true });
+    const flat = (r: number, g: number, b: number) =>
+      sharp({ create: { width: 8, height: 8, channels: 3, background: { r, g, b } } });
+    const map16 = (value: number) => flat(value, value, value).toColourspace("grey16").png().toBuffer();
+    const colour = await flat(200, 40, 40)
+      .composite([{ input: await flat(40, 200, 40).extract({ left: 0, top: 0, width: 4, height: 8 }).png().toBuffer(), left: 0, top: 0 }])
+      .png()
+      .toBuffer();
+    writeFileSync(join(dir, "textures/lamp_opacity_1k.png"), await map16(255));
+    writeFileSync(
+      join(dir, "textures/lamp_glass_opacity_1k.png"),
+      await flat(255, 255, 255)
+        .composite([{ input: await flat(60, 60, 60).extract({ left: 0, top: 0, width: 4, height: 8 }).png().toBuffer(), left: 0, top: 0 }])
+        .toColourspace("grey16")
+        .png()
+        .toBuffer(),
+    );
+
+    const doc = new Document();
+    const tex = doc.createTexture("c").setImage(colour).setMimeType("image/png").setURI("textures/lamp_glass_diff_1k.png");
+    const mat = doc.createMaterial("lamp_glass").setBaseColorTexture(tex).setAlphaMode("BLEND");
+    const buf = doc.createBuffer();
+    const pos = doc.createAccessor("pos").setType("VEC3").setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])).setBuffer(buf);
+    const mesh = doc.createMesh("pane").addPrimitive(doc.createPrimitive().setAttribute("POSITION", pos).setMaterial(mat));
+    doc.createScene("Scene").addChild(doc.createNode("pane").setMesh(mesh));
+    const gltf = join(dir, "lamp.gltf");
+    await new NodeIO().write(gltf, doc);
+
+    const wired = await wireModelAlphaFiles(gltf, dir, [
+      "textures/lamp_opacity_1k.png",
+      "textures/lamp_glass_opacity_1k.png",
+    ]);
+
+    expect(wired).toEqual(["lamp_glass_opacity_1k.png"]);
+    const out = (await new NodeIO().read(gltf)).getRoot().listMaterials()[0]!;
+    expect(out.getAlphaMode()).toBe("BLEND");
+    const { data } = await sharp(out.getBaseColorTexture()!.getImage()!).raw().toBuffer({ resolveWithObject: true });
+    expect([...data.subarray(0, 4)]).toEqual([40, 200, 40, 60]);
+    expect([...data.subarray(7 * 4, 8 * 4)]).toEqual([200, 40, 40, 255]);
+  });
+
   test("analyzeArmRoughness warns on near-zero green roughness and accepts rough ARM", async () => {
     const flatZeroArm = await sharp({
       create: { width: 16, height: 16, channels: 3, background: { r: 220, g: 0, b: 0 } },
