@@ -288,7 +288,7 @@ priv fn scan(root: str, published: Published) -> server.Scan
 }
 
 priv fn renders(mut warnings: Vec<str>) -> Vec<server.Job> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    let lock = std.sys.Env.var("LIVE_GPU_LOCK") ?? "${std.sys.Env.var("TEMP") ?? ""}/gohans-gpu-render.lock"
+    let lock = std.sys.Env.var("LIVE_GPU_LOCK") ?? "${std.sys.Env.var("USERPROFILE") ?? ""}/.cache/mc-films/gohans-gpu-render.lock"
     let tickets: Vec<str> = []
     try {
         let queue = "$lock.queue"

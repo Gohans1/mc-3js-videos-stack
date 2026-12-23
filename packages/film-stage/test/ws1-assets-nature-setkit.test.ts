@@ -271,6 +271,7 @@ describe("WS-1 FIX-21 & FIX-22 material sanitization, cloning & buffer retry", (
       await withMockImageDom(async () => {
         const mat = await loadSurface(`${server.url}ground/`, { roughnessFloor: 0.6 });
         const shader = {
+          vertexShader: "",
           fragmentShader: "#include <common>\n#include <roughnessmap_fragment>",
           uniforms: {},
         } as unknown as THREE.WebGLProgramParametersWithUniforms;

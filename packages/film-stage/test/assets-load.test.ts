@@ -283,6 +283,7 @@ describe("loadSurface configures texture repeat and wrapping for surfaces vs dec
       async (url) => {
         const mat = await loadSurface(url, { breakTiling: true });
         const shader = {
+          vertexShader: THREE.ShaderLib.standard.vertexShader,
           fragmentShader: THREE.ShaderLib.standard.fragmentShader,
         } as THREE.WebGLProgramParametersWithUniforms;
         mat.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
