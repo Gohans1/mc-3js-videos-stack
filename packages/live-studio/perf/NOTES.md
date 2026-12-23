@@ -64,6 +64,20 @@ Film: a copy of white-death (345 MB of assets fetched per launch), box shared wi
 
 Where a launch goes (temporary in-page probe plus CDP CPU profile, `clip --span 2.5,4.5` draft): 121 files are fetched by ~8 s, overlapping the scene build; the scene build is 27 s, 10 s of it the film's own procedural ground noise; texture upload is ~8 s of main thread (1.2 GB, bitmaps already decoded off thread); FBX parse 0.7 s; HDR parse and sun split ~2 s; after the first frame a draft frame is ~50 ms and encode 2 s per 60 frames.
 
+### Bounce bake reuse (copy of outsmart-boss, three bakes, stills at 720x1352)
+
+One run each on a box at 99-100% CPU; queue time (29-49 min a turn) is left out.
+
+| Metric | Fresh bake | Same five stills, bakes reused | One still after a caption edit |
+| --- | --- | --- | --- |
+| Scene build | 484.8 s | 276.9 s | 234.5 s |
+| Three bounce bakes | 462.5 s | 0 s | 0 s |
+| Two 256 probes after the office and prison bakes | 0.4 s | 233.2 s | 196.7 s |
+| Reading the scene to match bakes | 9.3 s | 11.9 s | 9.5 s |
+| `render stills` | 735.9 s | 505.2 s | 287.0 s |
+
+The reused stills are byte-identical to the fresh ones. The probes turn slow only after a reused bake: they are then the first draw of their room, so they pay the shader link and texture upload the bake paid before (not split apart).
+
 ## Changes and why (code is the source of truth)
 
 - `src/note-thumb.mjs`: `Bun.Image` instead of an ffmpeg process per thumbnail. Slow thumbnails were also starving Chrome's 6 connections per host, which looked like a zip stall.
@@ -146,6 +160,7 @@ Where a launch goes (temporary in-page probe plus CDP CPU profile, `clip --span 
 
 ## Rejected or parked, with the reason
 
+- Storing `bakeSceneProbe` results with the bounce bakes: on outsmart-boss a probe costs 0.1-0.3 s once its room has been drawn; the 75-150 s seen after a reused bake is that first draw, which a stored probe would only move to the frames (how much of it they would pay is not measured). No finished film calls the two-bounce or light-field bakes.
 - A time budget around all of `precompileFirstFrame` (review R4-2): a timed-out `renderFrame` would leave `compileWarmPoseOnly` set while later frames render. Only the `compileAsync` part has the 5 s budget.
 
 - Full Rust or Go rewrite, WebGPU, OffscreenCanvas, HTTP/2 in Bun, Bun.build instead of Vite: no measured bottleneck they remove; high risk.

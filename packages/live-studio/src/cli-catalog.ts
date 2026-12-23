@@ -5649,11 +5649,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--redraw",
         flag: "--redraw",
-        label: "Draw Stills Again",
+        label: "Draw Again",
         type: "boolean",
-        visibleWhen: { field: "target", in: ["stills"] },
+        visibleWhen: { field: "target", in: ["stills", "clip", "all"] },
         tier: "common",
-        hint: "Draw every asked still again and bake bounce light again; by default stills and bakes made from the same code, settings and served assets are reused",
+        hint: "Draw everything asked again and bake bounce light again; by default current stills and chunks are kept, and a bake of the same scene is reused",
       },
       {
         key: "--no-bake",

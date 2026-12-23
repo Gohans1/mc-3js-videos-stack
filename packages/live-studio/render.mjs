@@ -168,11 +168,14 @@ Builds the film with the studio's own bundler, opens it in headless Chrome on th
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
-  --redraw                   stills only: draw every asked still again. By default one already drawn from the same code,
-                             settings and served assets (the rule that keeps a chunk) is kept and named, so the same command
-                             after a crash draws only what is missing; when all are current nothing opens or queues.
-                             Not kept with --entry, --compare or --lab ref=. It also bakes the bounce light again:
-                             stills and draft clips otherwise reuse a bake made by the same code, settings and assets
+  --redraw                   stills, clip or all: draw everything asked again and bake the bounce light again. By default
+                             a still or chunk already drawn from the same code, settings and served assets is kept and
+                             named, so the same command after a crash draws only what is missing; when all asked stills
+                             are current nothing opens or queues (not with --entry, --compare or --lab ref=).
+                             Bounce light: stills and draft clips reuse a finished bakeBounceLight when the scene it
+                             would see is the same (lights, objects, geometry, materials, textures, renderer) and the
+                             code outside src/edit.json and src/timeline/ is unchanged; a scene that cannot be read
+                             that way (a render callback, a video) bakes every time and the output says why
   --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
                              that picture: judge light and colour on a baked one (not with --check lighting or text)
@@ -545,8 +548,10 @@ const misplaced =
                                               ? "--no-bake is for render stills of the film's own scene"
                                             : opt.noBake && checkNames.some((c) => c === "lighting" || c === "text")
                                               ? `--no-bake leaves out the bounce light, which --check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under: drop one of the two`
-                                            : what !== "stills" && (opt.keep || opt.redraw)
-                                              ? `${opt.keep ? "--keep" : "--redraw"} is for render stills`
+                                            : what !== "stills" && opt.keep
+                                              ? "--keep is for render stills"
+                                            : opt.redraw && !["stills", "clip", "all"].includes(what)
+                                              ? "--redraw is for render stills, clip or all; a final always bakes and draws what changed"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
                                                 : what !== "stills" && what !== "final" && opt.ignoreBones !== undefined
@@ -1705,17 +1710,14 @@ if (sharedNote) log(sharedNote);
 const CACHE_ROOT = join(PROJECT, "node_modules/.vite/live-studio-render-cache");
 let outIsCached = false;
 
-const computeBuildSig = () => {
+const sourceSig = (header, skipPaths) => {
   const h = createHash("sha256");
   const threeFrom = threeFromOf(PROJECT);
-  h.update(JSON.stringify({ entry, threeFrom, seenJson, list: Boolean(cfg.list) }));
+  h.update(JSON.stringify({ entry, threeFrom, ...header }));
   const pkgFile = join(PROJECT, "package.json");
   if (existsSync(pkgFile)) h.update(readFileSync(pkgFile));
-  hashDirectoryTree(h, join(PROJECT, "src"), {
-    hashContents: true,
-    skipPaths: soundFile ? [soundFile] : null,
-  });
-  if (opt.entry) hashDirectoryTree(h, dirname(entry), { hashContents: true });
+  hashDirectoryTree(h, join(PROJECT, "src"), { hashContents: true, skipPaths });
+  if (opt.entry) hashDirectoryTree(h, dirname(entry), { hashContents: true, skipPaths });
   for (const p of computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] })) {
     const st = statSync(p, { throwIfNoEntry: false });
     if (st) h.update(`${p}|${st.size}|${Math.trunc(st.mtimeMs)}\n`);
@@ -1727,6 +1729,18 @@ const computeBuildSig = () => {
   return h.digest("hex").slice(0, 24);
 };
 
+const timelineData = () => {
+  const folder = join(PROJECT, "src", "timeline");
+  const declared = [pkg["live-studio"]?.soundTimeline, pkg["live-studio"]?.timingTimeline];
+  return [
+    join(PROJECT, "src", "edit.json"),
+    ...declared.filter(Boolean).map((file) => resolve(PROJECT, file)),
+    ...(existsSync(folder) ? readdirSync(folder) : [])
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => join(folder, name)),
+  ];
+};
+
 const filmSources = () =>
   sourceStamps({
     contentDirs: [join(PROJECT, "src"), ...(opt.entry ? [dirname(entry)] : [])],
@@ -1735,7 +1749,11 @@ const filmSources = () =>
     skipPaths: soundFile ? [soundFile] : null,
   });
 const builtFrom = { at: new Date().toTimeString().slice(0, 5), files: filmSources() };
-const buildSig = computeBuildSig();
+const buildSig = sourceSig(
+  { seenJson, list: Boolean(cfg.list) },
+  soundFile ? [soundFile] : null,
+);
+const bakeSig = sourceSig({ bake: true }, timelineData());
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
 OUT = join(CACHE_ROOT, `.tmp-${buildSig}-${process.pid}`);
@@ -1996,7 +2014,7 @@ const pageConfig = () =>
   buildPageConfig(cfg, {
     encoder: activeEncoder,
     renderedNow,
-    unchanged: unchangedChunks(),
+    unchanged: opt.redraw ? [] : unchangedChunks(),
     finalPopsDone,
     checksDone,
     stillsDone,
@@ -2148,7 +2166,7 @@ const server = Bun.serve({
       } else if (url === "/bake") {
         try {
           const id = parsedUrl.searchParams.get("id");
-          bakeStore.save(filmStamp, id, Object.fromEntries(assetInputs), b);
+          bakeStore.save(bakeSig, id, Object.fromEntries(assetInputs), b);
         } catch (error) {
           log(`WARN this bounce bake was not kept: ${error.message}`);
         }
@@ -2380,7 +2398,7 @@ const server = Bun.serve({
     }
     if (url === "/bakes") {
       const reusable = !final && tracksAssets();
-      return Response.json(reusable ? (opt.redraw ? {} : bakeStore.load(filmStamp)) : null);
+      return Response.json(reusable ? (opt.redraw ? {} : bakeStore.load(bakeSig)) : null);
     }
     if (url === "/config")
       return new Response(JSON.stringify(pageConfig()), {

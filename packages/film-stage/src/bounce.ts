@@ -6,6 +6,7 @@ import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.j
 
 import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
+import { bakeDigest, readAtlas } from "./bake-digest";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
 import { withSharedShadows } from "./shadow-frame";
 import type { Vec3 } from "./lights-meta";
@@ -57,9 +58,10 @@ export const bounceBake: {
   onSlice?: (label: string) => void;
   onBaked?: (label: string, seconds: number) => void;
   onReused?: (label: string) => void;
+  onKeyed?: (label: string, seconds: number) => void;
+  onUnkept?: (label: string, reason: string) => void;
   store?: { load(id: string): Float32Array | undefined; save(id: string, atlas: Float32Array): void };
 } = {};
-let storedBakes = 0;
 const SKY_SUN_QUANTILE = 0.999;
 
 export function capSkySun(sky: THREE.DataTexture, quantile = SKY_SUN_QUANTILE): () => void {
@@ -195,51 +197,42 @@ function applyPlainSurfaces(
   };
 }
 
-const gpuName = (gl: WebGLRenderingContext | WebGL2RenderingContext | undefined): string => {
-  const info = gl?.getExtension("WEBGL_debug_renderer_info");
-  return info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-};
-
-const showsVideo = (scene: THREE.Scene): boolean => {
-  let found = false;
-  scene.traverseVisible((o) => {
-    for (const m of [(o as THREE.Mesh).material].flat()) {
-      if (!m) continue;
-      const uniforms = Object.values((m as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u.value);
-      if ([...Object.values(m), ...uniforms].some((v) => (v as THREE.VideoTexture)?.isVideoTexture))
-        found = true;
-    }
-  });
-  return found;
-};
-
-function readAtlas(renderer: THREE.WebGLRenderer, texture: THREE.Texture): Float32Array {
-  const { width, height, depth } = texture.image as { width: number; height: number; depth: number };
-  const copy = new THREE.WebGL3DRenderTarget(width, height, depth, {
-    type: THREE.FloatType,
-    depthBuffer: false,
-  });
-  const previous = renderer.getRenderTarget();
-  const atlas = new Float32Array(width * height * depth * 4);
-  const layer = width * height * 4;
-  try {
-    renderer.initRenderTarget(copy);
-    const whole = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(width, height, depth));
-    renderer.copyTextureToTexture(texture, copy.texture, whole);
-    for (let z = 0; z < depth; z++) {
-      renderer.setRenderTarget(copy, z);
-      const into = atlas.subarray(z * layer, (z + 1) * layer);
-      renderer.readRenderTargetPixels(copy, 0, 0, width, height, into);
-    }
-  } finally {
-    renderer.setRenderTarget(previous);
-    copy.dispose();
-  }
-  return atlas;
-}
-
 function allocateGridTexture(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL) {
   grid.bake(renderer, new THREE.Scene(), { cubemapSize: 4, count: 1 });
+}
+
+function bakeId(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  grid: LightProbeGridWebGL,
+  options: unknown,
+  label: string,
+): string | null {
+  const started = performance.now();
+  try {
+    return bakeDigest(renderer, scene, grid, options);
+  } catch (error) {
+    bounceBake.onUnkept?.(label, error instanceof Error ? error.message : String(error));
+    return null;
+  } finally {
+    bounceBake.onKeyed?.(label, (performance.now() - started) / 1000);
+  }
+}
+
+function keepAtlas(
+  renderer: THREE.WebGLRenderer,
+  grid: LightProbeGridWebGL,
+  id: string,
+  label: string,
+) {
+  const atlas = readAtlas(renderer, grid.texture!);
+  const gl = renderer.getContext();
+  if (gl.isContextLost()) return;
+  const error = gl.getError();
+  if (error === gl.OUT_OF_MEMORY) throw new Error("bakeBounceLight: WebGL ran out of memory");
+  if (error !== gl.NO_ERROR)
+    return bounceBake.onUnkept?.(label, `WebGL error 0x${error.toString(16)} while baking`);
+  bounceBake.store?.save(id, atlas);
 }
 
 function writeAtlas(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL, atlas: Float32Array) {
@@ -298,11 +291,11 @@ export function bakeBounceLight(
       const gl = renderer.getContext?.();
       const texel = new Uint8Array(4);
       const far = opts.far ?? 60;
-      const store = bounceBake.store && !showsVideo(scene) ? bounceBake.store : undefined;
-      const id = store
-        ? JSON.stringify([++storedBakes, counts, opts.center, effectiveSize, passes, cubemapSize, far, gpuName(gl)])
-        : "";
-      const kept = store?.load(id);
+      const near = 0.05;
+      const id = bounceBake.store
+        ? bakeId(renderer, scene, grid, [counts, opts.center, effectiveSize, passes, cubemapSize, near, far], label)
+        : null;
+      const kept = id ? bounceBake.store?.load(id) : undefined;
       if (kept) {
         writeAtlas(renderer, grid, kept);
         bounceBake.onReused?.(label);
@@ -310,12 +303,12 @@ export function bakeBounceLight(
         for (let pass = 0; pass < passes; pass++)
           for (let start = 0; start < total; start += PROBES_PER_SLICE) {
             const count = Math.min(PROBES_PER_SLICE, total - start);
-            grid.bake(renderer, scene, { cubemapSize, near: 0.05, far, pass, start, count });
+            grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
             gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
             bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
           }
         bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
-        store?.save(id, readAtlas(renderer, grid.texture!));
+        if (id) keepAtlas(renderer, grid, id, label);
       }
     }
     baked = true;

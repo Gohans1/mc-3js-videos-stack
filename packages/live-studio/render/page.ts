@@ -101,28 +101,60 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   lostWhileBuilding.catch(() => {});
   const send = (url) => (text) => void post(url, text).catch((error) => console.warn(error));
   const tell = send("/phase");
-  const bakes = [];
+  const bakes = [],
+    reused = [],
+    unkept = [],
+    unsaved = [];
+  let reading = 0;
+  const grid = (label) => label.replace("bounce light ", "");
   bounceBake.skip = Boolean(cfg.noBake);
   bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
   bounceBake.onBaked = (label, seconds) => bakes.push({ label, seconds });
-  const reused = [];
-  bounceBake.onReused = (label) => reused.push(label.replace("bounce light ", ""));
+  bounceBake.onReused = (label) => reused.push(grid(label));
+  bounceBake.onKeyed = (_, seconds) => (reading += seconds);
+  bounceBake.onUnkept = (label, reason) => unkept.push(`${grid(label)}: ${reason}`);
   const kept = await (await fetch("/bakes")).json();
-  const saving = [];
   if (kept)
     bounceBake.store = {
       load: (id) =>
         kept[id] && new Float32Array(Uint8Array.from(atob(kept[id]), (c) => c.charCodeAt(0)).buffer),
-      save: (id, atlas) =>
-        saving.push(post(`/bake?id=${encodeURIComponent(id)}`, atlas).catch((error) => console.warn(error))),
+      save: (id, atlas) => unsaved.push([id, atlas]),
     };
+  const keepBakes = () =>
+    Promise.all(
+      unsaved
+        .splice(0)
+        .map(([id, atlas]) =>
+          post(`/bake?id=${encodeURIComponent(id)}`, atlas).catch((error) => console.warn(error)),
+        ),
+    );
+  const bakeNews = (atBuild) => {
+    const news = [];
+    if (bakes.length) {
+      const seconds = bakes.reduce((sum, b) => sum + b.seconds, 0);
+      const each = bakes.map((b) => `${grid(b.label)} ${b.seconds.toFixed(1)}s`).join(", ");
+      const total = `${seconds.toFixed(1)}s`;
+      news.push(
+        atBuild
+          ? `${total} of it bounce light (${each}; stills --no-bake skips it)`
+          : `bounce light baked in ${total} (${each})`,
+      );
+    }
+    if (reused.length)
+      news.push(
+        `bounce light reused from an earlier render that saw the same scene (${reused.join(", ")}; --redraw bakes again)`,
+      );
+    if (unkept.length) news.push(`bounce light not kept for later renders (${unkept.join("; ")})`);
+    if (reading) news.push(`${reading.toFixed(1)}s reading the scene to match bakes`);
+    bakes.length = reused.length = unkept.length = reading = 0;
+    return news;
+  };
   const stopReportingLoads = reportLoads(tell);
   const render = await Promise.race([
     buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
     lostWhileBuilding,
   ]);
   stopReportingLoads();
-  await Promise.all(saving);
   const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, stream: 0, checks: 0 };
   const reportSpent = () => {
     const body = JSON.stringify(spent);
@@ -174,6 +206,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     markContextLost(buildGlErr);
     throw new NonEncoderRenderError(buildGlErr, "webgl-error");
   }
+  checkGpuHealth({ finish: true });
+  await keepBakes();
   if (render.tools?.renderer?.debug) {
     render.tools.renderer.debug.checkShaderErrors = true;
     const prevOnShaderError = render.tools.renderer.debug.onShaderError;
@@ -277,10 +311,16 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   };
   applyVisibilityFilters();
   installVisibleSceneMatrixGuard(render.tools?.scene);
-  const baking = bakes.reduce((sum, b) => sum + b.seconds, 0);
   log(
-    `scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s${bakes.length ? `, ${baking.toFixed(1)}s of it bounce light (${bakes.map((b) => `${b.label.replace("bounce light ", "")} ${b.seconds.toFixed(1)}s`).join(", ")}; stills --no-bake skips it)` : ""}${reused.length ? `, bounce light reused from an earlier render of this code (${reused.join(", ")}; --redraw bakes again)` : ""}`,
+    [`scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s`, ...bakeNews(true)].join(", "),
   );
+  const settleBakes = async (during) => {
+    const news = bakeNews(false);
+    if (!news.length && !unsaved.length) return;
+    checkGpuHealth({ finish: true });
+    await keepBakes();
+    if (news.length) await log(`while ${during}: ${news.join(", ")}`);
+  };
   if (cfg.noBake)
     log("WARN --no-bake: no bounce light was baked, so judge light and colour only on a baked still");
   tell("scene built, drawing");
@@ -373,6 +413,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     failOnLostContext();
     spent.checks += performance.now() - t1;
     await reportSpent();
+    await settleBakes(`running --check ${name}`);
     await log(`${name} done in ${((performance.now() - t1) / 1000).toFixed(1)}s`);
     if (!(cfg.clip && checkErrored)) {
       await post(
@@ -499,6 +540,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     const picture = await drawFrame(frame, samples, viewName);
     drewOnce = true;
     failOnLostContext();
+    await settleBakes(`drawing heard ${(frame / FPS).toFixed(2)} s`);
     return picture;
   };
   const drawFrame = async (frame, samples, viewName = null) => {
