@@ -68,7 +68,7 @@ const aligned = (a, b, pick) => {
 };
 
 const spread = (values) => {
-  const real = values.filter((v) => typeof v === "number");
+  const real = values.filter(Number.isFinite);
   if (!real.length) return null;
   const [lo, hi] = medianCi(real);
   return { n: real.length, median: median(real), min: Math.min(...real), max: Math.max(...real), lo, hi };
@@ -218,7 +218,8 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
   const [a, b] = SIDES.map((side) => config.sides[side].sha.slice(0, 9));
   const out = [`render bench: a ${a} against b ${b}, ${config.n} pairs asked, ratio is b/a with its 95% interval`];
   if (quickNote) out.push(quickNote);
-  out.push(
+  const single = cases.length > 0;
+  if (single) out.push(
     "",
     table([
       ["case", "pairs", "a s [min-max]", "b s [min-max]", "b/a", "word"],
@@ -265,6 +266,8 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
       : "score, hours a week of single renders: no pair of single renders yet",
     `  over ${score.counted.length} weighted cases${score.missing.length ? `; no data yet, left out of both: ${score.missing.join(", ")}` : ""}`,
     `  weights: ${WEEKLY.source}`,
+  );
+  if (single) out.push(
     "",
     "what a run cost (medians; the times above end at the file, returns is when the command ends; neither counts the queue; other = not this run)",
     table([

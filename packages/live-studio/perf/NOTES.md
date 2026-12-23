@@ -30,6 +30,7 @@ Every render speed change is judged by it: `bun packages/live-studio/perf/render
 - The `blocking` case is four tiny test-page films asked at the same moment; the bench holds the shared lock while they queue among themselves on a private one, so no other render gets between them.
 - A pair waits in the shared queue once, so a busy box still makes a full run take many hours. Start with `--films white-death --cases stills,six,check`; the same `--run` name adds cases later.
 - `--quick` is a tiny page on SwiftShader, one Chrome at a time: build, launch and CPU overhead only.
+- A/A on the GPU, 2026-12-23 (`light` still-first, 5 pairs, one commit against itself, machine load 40-100%): wall 0.94 [0.85-1.38], CPU 1.00 [0.93-1.04], lock 1.01 [0.98-1.17]. So a change shows from about 9% less CPU (13% more), 19% less lock time (7% more), 31% less wall time (24% more). Judge a small step by CPU.
 - After a commit is accepted: `... row --run <name>` adds one line to `perf/render-scores.jsonl`. It refuses until every case in the run has 5 pairs.
 - Measured 2026-12-23: a GPU turn waited 20-35 min in the queue, so a full 5-pair sweep (about 165 turns) takes days; `check` needs no GPU. Checkouts have no vault, so `check` reports a film's sounds as missing on both sides, and clip or final audio is not what the main checkout would mux.
 
