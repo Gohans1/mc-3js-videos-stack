@@ -53,7 +53,7 @@ const MAX_LAG = 0.7;
 const OWN_SIDE = 0.075;
 const TURNS_SLOWLY = 0.5;
 const STORED = 4;
-const SUNK = 0.005;
+const FOOTFALL_RISE = 0.005;
 const STEP_AFTER = 1;
 const FIRST_STEP_FRAMES = 30;
 const LIFTS = 0.08;
@@ -387,7 +387,7 @@ export function footPlan(
     const closing = !pin && swing.to !== null && i < swing.start + swing.frames;
     if (!planned && !frame.ok && !closing) {
       const soon = read(i + SOON).feet[side]!.lift;
-      const footfall = soon < Math.min(TOUCH * scale, frame.feet[side]!.lift + SUNK * scale);
+      const footfall = soon < Math.min(TOUCH * scale, frame.feet[side]!.lift + FOOTFALL_RISE * scale);
       if (frame.ramping && !pin && footfall) pinWhereDown(i, side);
       const onFloor = frame.travels && frame.feet[side]!.lift < TOUCH * scale;
       if (!(pin && onFloor && !overReach(frame, side, pin)) && (pin || !swing.released) && (pin || swing.from || swing.landing || swing.arc)) {
@@ -481,21 +481,18 @@ export function footPlan(
       (frame.ok || planned) && frame.terrain && groundAt
         ? groundAt(toe.x + dx, toe.z + dz) - frame.ground
         : 0;
+    const height = ground + sunk + raise;
+    const falls = i ? Math.max(0, read(i - 1).feet[side]!.above - frame.feet[side]!.above) : 0;
     const rate = RISE_PER_FRAME * scale;
-    const gap = ground + raise - (foot.rise ?? ground + raise);
-    foot.rise =
-      foot.rise === null
-        ? ground + raise
-        : foot.rise + THREE.MathUtils.clamp(gap < 0 ? gap * LANDING_EASE : gap, -rate, rate);
+    const gap = height - (foot.rise ?? height);
+    foot.rise = (foot.rise ?? height) + THREE.MathUtils.clamp(gap < 0 ? gap * LANDING_EASE : gap, -rate, rate + falls);
 
     if ((i + 1) * STORED > foot.track.length) {
       const grown = new Float32Array(foot.track.length * 2);
       grown.set(foot.track);
       foot.track = grown;
     }
-    const floored = ground + sunk + (foot.swing.to ? raise : 0);
-    const dy = sunk > SUNK * scale ? Math.max(foot.rise, floored) : foot.rise;
-    foot.track.set([dx, dy, dz, yaw], i * STORED);
+    foot.track.set([dx, foot.rise, dz, yaw], i * STORED);
   };
 
   return (i: number, side: number, out: FootState) => {
