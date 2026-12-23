@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { defaultGpuLockPath } from "../src/gpu-lock.mjs";
-import { BLOCKING, FILMS, GROUPS, QUICK_FILMS, QUICK_GROUPS } from "./render-bench/cases.mjs";
+import { BLOCKING, FILMS, GROUPS, QUICK_FILMS, QUICK_GROUPS, STEPS } from "./render-bench/cases.mjs";
 import { assertCleanCheckout, freezeFilm, removeWork, WORK_PREFIX } from "./render-bench/films.mjs";
 import { pendingUnits, planUnits, readRows, TURN_CAP_MS } from "./render-bench/plan.mjs";
 import { report, reportText, scoreRow } from "./render-bench/report.mjs";
@@ -28,8 +28,8 @@ A checkout is a worktree at one commit with bun install done and no films of its
 films/_rb-* into it. Never the main checkout.
   --n 5              pairs of each case; under 5 nothing can be called faster or slower
   --films a,b        ${Object.keys(FILMS).join(", ")} (default all)
-  --cases a,b        ${Object.keys(GROUPS).join(", ")}, blocking (default all). blocking = four tiny
-                     test-page films asked for a still at the same moment, on the GPU
+  --cases a,b        ${Object.keys(GROUPS).join(", ")}, blocking (default all). one case by its name
+                     (still-first) works too. blocking = four tiny test-page films asked for a still at the same moment, on the GPU
   --until 18:30      start no unit after this local time (--hours 3 likewise); the same command later goes on
   --run <name>       the folder of the saved runs (default <sha a>-<sha b>); runs are appended one by one
   --home <dir>       frozen films, caches, runs (default RENDER_BENCH_HOME, else <repo>/.render-bench).
@@ -168,9 +168,9 @@ const catalog = quick ? QUICK_FILMS : FILMS;
 const films = opt.films?.split(",") ?? Object.keys(catalog);
 for (const film of films) if (!catalog[film]) fail(`no film ${film}: ${Object.keys(catalog).join(", ")}`);
 const asked = opt.cases?.split(",") ?? (quick ? QUICK_GROUPS : [...Object.keys(GROUPS), "blocking"]);
-for (const c of asked) if (!GROUPS[c] && c !== "blocking") fail(`no case ${c}: ${Object.keys(GROUPS).join(", ")}, blocking`);
+for (const c of asked) if (!GROUPS[c] && !STEPS[c] && c !== "blocking") fail(`no case ${c}: ${Object.keys(GROUPS).join(", ")}, blocking`);
 if (quick && asked.includes("blocking")) fail("--quick runs one software Chrome at a time: no blocking case");
-const cases = asked.flatMap((c) => GROUPS[c] ?? []);
+const cases = [...new Set(asked.flatMap((c) => GROUPS[c] ?? (STEPS[c] ? [c] : [])))];
 const blocking = asked.includes("blocking");
 const n = Number(opt.n ?? 5);
 if (!Number.isInteger(n) || n < 1) fail(`--n takes a whole number, got ${opt.n}`);
