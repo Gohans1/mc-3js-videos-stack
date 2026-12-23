@@ -964,7 +964,7 @@ export function perform(
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
   const fix = (n: number) => n.toFixed(2);
   const lateLanding = ({ cue, end, flight }: Leg) =>
-    flight && end > cue.t && cue.t + flight.landsAt > end + 0.05
+    flight && !acts[cue.act]?.quiet && end > cue.t && cue.t + flight.landsAt > end + 0.05
       ? [
           `cue at ${cue.t} s: ${cue.act} lands ${fix(flight.landsAt)} s after it starts and the next cue comes ${fix(end - cue.t)} s after: give the fall its time`,
         ]
@@ -987,7 +987,7 @@ export function perform(
       const next = legs[i + 1];
       if (!next || next.cue.hide) return spins;
       if (!carried)
-        return length < 0.01
+        return length < 0.01 || leg.flight
           ? spins
           : [
               ...spins,
@@ -1150,11 +1150,11 @@ export function perform(
     }
   }
 
-  const fadedAcross = (on: (act: string) => boolean) => {
+  const fadedAcross = (on: (leg: Leg) => boolean) => {
     const from: number[] = [];
     const weight = (i: number, t: number): number => {
       const leg = legs[i]!;
-      const to = Number(on(leg.cue.act));
+      const to = Number(on(leg));
       return from[i]! + (to - from[i]!) * smooth(leg.fade, Math.max(0, t - leg.cue.t));
     };
     legs.forEach((leg, i) => {
@@ -1162,23 +1162,40 @@ export function perform(
       from.push(
         before && !before.cue.hide && !leg.cue.hide && leg.fade > 0
           ? weight(i - 1, leg.cue.t)
-          : Number(on(leg.cue.act)),
+          : Number(on(leg)),
       );
     });
     return weight;
   };
-  const handWeight = fadedAcross((act) => relaxed.has(act));
-  const rests = new Set(
-    [...actSamplers.keys()].filter(
-      (name) =>
-        !asDrawn(name) &&
-        ground?.getsLow((time) => {
-          samplePose(name, time, targetNowPose);
-          applyPose(animatedBones, targetNowPose);
-        }, facts[name]!.duration),
-    ),
+  const handWeight = fadedAcross((leg) => relaxed.has(leg.cue.act));
+  const surveys = new Map(
+    [...actSamplers.keys()].flatMap((name) => {
+      if (!ground || asDrawn(name)) return [];
+      const found = ground.survey((time) => {
+        samplePose(name, time, targetNowPose);
+        applyPose(animatedBones, targetNowPose);
+      }, facts[name]!.duration);
+      return found.low ? [[name, found.deepest] as const] : [];
+    }),
   );
-  const restWeight = fadedAcross((act) => rests.has(act));
+  const divers = new Set<Leg>();
+  const diveWarnings = legs.flatMap((leg) => {
+    const { cue, from } = leg;
+    const deepest = surveys.get(cue.act);
+    if (!deepest || cue.hide || leg.flight) return [];
+    const yaw = leg.yaw + twistAt(twists[cue.act]!, deepest.time);
+    const spot = deepest.offset.clone().applyAxisAngle(UP, yaw);
+    spot.add(facts[cue.act]!.carried ? carriedTo(leg, deepest.time, yaw, new THREE.Vector3()) : from);
+    const under = ground!.divesBelow(deepest.drop, from.y, surfaceUnder(from, groundAt).height(spot.x, spot.z));
+    if (!under) return [];
+    divers.add(leg);
+    return quiet || acts[cue.act]?.quiet
+      ? []
+      : [
+          `cue at ${cue.t} s: ${cue.act} goes ${fix(under)} m below the ground (a dive or a drop), so the body is left as drawn there: give groundAt the lower floor where it goes, or cues with [x, y, z] heights`,
+        ];
+  });
+  const restWeight = fadedAcross((leg) => surveys.has(leg.cue.act) && !divers.has(leg));
 
   const head = person.getObjectByName("mixamorigHead") ?? null;
   const seamWarnings: string[] = [];
@@ -1434,7 +1451,7 @@ export function perform(
     return {
       person,
       facts,
-      warnings: quiet ? [] : [...actWarnings, ...warnings, ...seamWarnings],
+      warnings: quiet ? [] : [...actWarnings, ...warnings, ...diveWarnings, ...seamWarnings],
       at,
       footfalls,
       dispose,

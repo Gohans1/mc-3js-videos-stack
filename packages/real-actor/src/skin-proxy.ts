@@ -16,6 +16,7 @@ interface Flesh {
   part: number;
   soft: number;
   firm: number;
+  trunk?: boolean;
 }
 
 const flesh = (to: string, radius: number, part = CORE, more: Partial<Flesh> = {}): Flesh => ({
@@ -28,7 +29,7 @@ const flesh = (to: string, radius: number, part = CORE, more: Partial<Flesh> = {
   ...more,
 });
 const trunk = (to: string): Flesh =>
-  flesh(to, 0, CORE, { side: 0.2, front: 0.15, soft: 0.01, firm: 0.75 });
+  flesh(to, 0, CORE, { side: 0.2, front: 0.15, soft: 0.01, firm: 0.75, trunk: true });
 
 const FLESH: Record<string, Flesh> = {
   Hips: trunk("Spine"),
@@ -63,6 +64,7 @@ export interface SkinProxy {
   weight: Float32Array;
   part: Uint8Array;
   soft: Float32Array;
+  trunk: Uint8Array;
   size: number;
 }
 
@@ -204,12 +206,14 @@ function build(person: THREE.Object3D, meshes: THREE.SkinnedMesh[]): Shape | nul
     weight: new Float32Array(count * 4),
     part: new Uint8Array(count),
     soft: new Float32Array(count),
+    trunk: new Uint8Array(count),
     size,
   };
   points.forEach(({ at, mesh, vertex, flesh: own }, n) => {
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
     proxy.part[n] = own.part;
     proxy.soft[n] = own.soft * size;
+    proxy.trunk[n] = Number(own.trunk ?? false);
     let total = 0;
     for (let k = 0; k < 4; k++) total += skinWeight!.getComponent(vertex, k);
     for (let k = 0; k < 4; k++) {

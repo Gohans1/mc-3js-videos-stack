@@ -163,6 +163,7 @@ describe("climbing and falling between heights", () => {
       { groundAt: box },
     );
     const height = (t: number) => (show.at(t), hipsOf(hips).y);
+    expect(show.warnings).toEqual([]);
     expect(height(0)).toBeCloseTo(start, 2);
     expect(height(1.9)).toBeCloseTo(end, 2);
     const step = 0.05;
@@ -227,5 +228,172 @@ describe("climbing and falling between heights", () => {
     for (const t of [0.6, 0.8, 1])
       expect((height(t + step) - 2 * height(t) + height(t - step)) / step ** 2).toBeCloseTo(-9.81, 0);
     expect(height(2.5)).toBeCloseTo(0.15, 1);
+  });
+});
+
+const boneAt = (person: THREE.Object3D, name: string) =>
+  person.getObjectByName(`mixamorig${name}`)!.getWorldPosition(new THREE.Vector3());
+
+const furthestPerFrame = (
+  person: THREE.Object3D,
+  show: { at: (t: number) => void },
+  names: string[],
+  seconds: number,
+) => {
+  const furthest = names.map(() => 0);
+  let before: THREE.Vector3[] = [];
+  for (let frame = 0; frame <= seconds * 30; frame++) {
+    show.at(frame / 30);
+    person.updateMatrixWorld(true);
+    const now = names.map((name) => boneAt(person, name));
+    before.forEach((at, i) => (furthest[i] = Math.max(furthest[i]!, at.distanceTo(now[i]!))));
+    before = now;
+  }
+  return furthest;
+};
+
+describe("beside a step or a drop", () => {
+  const reachingOut = () =>
+    clipOf("reach", 2, [[0, 0.1, 0]], { Hips: [FACE_UP], LeftArm: [quat(0), quat(0, Math.PI / 2)] });
+  const arm = ["LeftForeArm", "LeftHand"];
+
+  test.each([0.2, 0.8, -0.2, -0.8])("an arm swung over a %d m edge moves as smoothly as it was drawn", (rise) => {
+    const groundAt = (x: number) => (x > 0.35 ? rise : 0);
+    const [drawn, rested] = [false, undefined].map((natural) => {
+      const { person } = skinnedRig();
+      const show = perform(person, { a: { motion: reachingOut(), once: true, natural } }, still(), { groundAt });
+      return furthestPerFrame(person, show, arm, 2);
+    });
+    rested!.forEach((moved, i) => expect(moved - drawn![i]!).toBeLessThan(0.02));
+  });
+
+  test.each([0.45, -0.45])("a body dragged over a %d m edge changes height a little at a time", (rise) => {
+    const { person } = skinnedRig();
+    const show = perform(
+      person,
+      { a: { motion: lying() } },
+      [
+        { t: 0, at: [0, 0], act: "a", yaw: 0 },
+        { t: 3, at: [0, 2], act: "a" },
+      ],
+      { groundAt: (_, z) => (z > 1 ? rise : 0) },
+    );
+    for (const moved of furthestPerFrame(person, show, ["Hips", "LeftHand", "LeftFoot"], 3))
+      expect(moved).toBeLessThan(0.15);
+  });
+});
+
+describe("a clip that goes through its floor", () => {
+  const dive = () =>
+    clipOf(
+      "dive",
+      1,
+      [
+        [0, 0.95, 0],
+        [0, 0.5, 0.5],
+        [0, -1.2, 1],
+      ],
+      { Hips: [quat(0), quat(Math.PI / 2), quat(Math.PI * 0.75)] },
+    );
+  const bones = ["Hips", "Head", "LeftFoot", "RightFoot"];
+  const shape = (natural: boolean | undefined, groundAt?: (x: number, z: number) => number) => {
+    const { person } = skinnedRig();
+    const show = perform(person, { a: { motion: dive(), once: true, natural } }, still(), { groundAt });
+    const at = [0.3, 0.6, 0.9].map((t) => {
+      show.at(t);
+      person.updateMatrixWorld(true);
+      return bones.map((name) => boneAt(person, name).toArray());
+    });
+    return { at, warnings: show.warnings.join() };
+  };
+
+  test("a dive with no lower floor is left as drawn, and says what to give it", () => {
+    const rested = shape(undefined);
+    expect(rested.at).toEqual(shape(false).at);
+    expect(rested.warnings).toContain("goes 1.62 m below the ground");
+  });
+
+  test("a dive into a floor that groundAt gives is not warned", () => {
+    expect(shape(undefined, (_, z) => (z > 0.4 ? -2 : 0)).warnings).toBe("");
+  });
+
+  test("a clip that ends a little under the floor is still lifted onto it", () => {
+    const { person, lowest } = skinnedRig();
+    const slump = clipOf(
+      "slump",
+      1,
+      [
+        [0, 0.95, 0],
+        [0, -0.05, 0],
+      ],
+      { Hips: [quat(0), FACE_UP] },
+    );
+    const show = perform(person, { a: { motion: slump, once: true } }, still());
+    show.at(0.999);
+    expect(lowest()).toBeGreaterThan(-0.015);
+    expect(show.warnings).toEqual([]);
+  });
+});
+
+test("in a low crawl the elbow goes out to the side and stays above the floor", () => {
+  const crawling = () =>
+    clipOf("crawl", 1, [[0, 0.15, 0]], {
+      Hips: [quat(Math.PI / 2)],
+      LeftArm: [quat(-Math.PI / 2)],
+      RightArm: [quat(-Math.PI / 2)],
+      LeftForeArm: [quat(-Math.PI / 2)],
+      RightForeArm: [quat(-Math.PI / 2)],
+    });
+  const posed = (natural: boolean | undefined) => {
+    const { person, lowest } = skinnedRig();
+    perform(person, { a: { motion: crawling(), natural } }, still()).at(0);
+    person.updateMatrixWorld(true);
+    return { elbow: boneAt(person, "LeftForeArm"), lowest: lowest() };
+  };
+  const drawn = posed(false);
+  const rested = posed(undefined);
+  expect(drawn.lowest).toBeLessThan(-0.12);
+  expect(rested.lowest).toBeGreaterThan(-0.04);
+  expect(Math.abs(rested.elbow.x)).toBeGreaterThan(Math.abs(drawn.elbow.x) + 0.1);
+});
+
+describe("warnings about height and time", () => {
+  const climb = () =>
+    clipOf("climb", 1, [
+      [0, 1, 0],
+      [0, 1.4, 0],
+    ]);
+
+  test("a climbing loop that no cue gives a height says it climbs on the spot", () => {
+    const { person } = skinnedRig();
+    const show = perform(person, { a: { motion: climb() } }, still());
+    expect(show.warnings.join()).toContain("so it climbs on the spot");
+  });
+
+  const collapse = () =>
+    clipOf(
+      "collapse",
+      1,
+      [
+        [0, 0.95, 0],
+        [0, 0.15, 0],
+      ],
+      { Hips: [quat(0), FACE_UP] },
+    );
+  const cutShort: Cue[] = [
+    { t: 0, at: [0, 3, 0], act: "a", yaw: 0 },
+    { t: 0.3, at: [0, 0, 0], act: "a" },
+  ];
+
+  test("a fall whose next cue comes before it lands is named", () => {
+    const { person } = skinnedRig();
+    const show = perform(person, { a: { motion: collapse(), once: true } }, cutShort);
+    expect(show.warnings.join()).toContain("give the fall its time");
+  });
+
+  test("a quiet act that lands late says nothing", () => {
+    const { person } = skinnedRig();
+    const show = perform(person, { a: { motion: collapse(), once: true, quiet: true } }, cutShort);
+    expect(show.warnings.join()).not.toContain("give the fall its time");
   });
 });

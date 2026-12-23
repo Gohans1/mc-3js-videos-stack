@@ -16,12 +16,14 @@ const AIRBORNE = [0.03, 0.5] as const;
 const NEARLY_ALONG = 0.01;
 const NATURAL_BEND = 0.15;
 const REACHES = 0.999;
-const POLE_OUT = 0.4;
-const UNSURE = [0.1, 0.8] as const;
+const BENDS_BACK = 0.5;
+const SIDED = [-0.3, 0.3] as const;
+const INWARD_END = [0, 0.6] as const;
+const ARM_SOFT = 0.05;
 const SWINGS = 4;
 
-const soft = (depth: number) =>
-  depth <= -SOFT ? 0 : depth >= SOFT ? depth : (depth + SOFT) ** 2 / (4 * SOFT);
+const soft = (depth: number, over = SOFT) =>
+  depth <= -over ? 0 : depth >= over ? depth : (depth + over) ** 2 / (4 * over);
 
 export interface RestFrame {
   toSpace: THREE.Matrix4;
@@ -29,30 +31,40 @@ export interface RestFrame {
   up: THREE.Vector3;
   size: number;
   height: (x: number, z: number) => number;
+  forward: THREE.Vector3;
+  headUp: number;
 }
 
-const bendAxis = (
-  person: THREE.Object3D,
-  upper: THREE.Object3D,
-  lower: THREE.Object3D,
-  flexes: number,
-) => {
-  const forward = new THREE.Vector3(0, 0, flexes).applyQuaternion(person.getWorldQuaternion(new THREE.Quaternion()));
-  return lower
-    .getWorldPosition(new THREE.Vector3())
-    .sub(upper.getWorldPosition(new THREE.Vector3()))
-    .cross(forward)
+const boundAt = (person: THREE.Object3D, bone: THREE.Object3D) => {
+  let found: THREE.Matrix4 | null = null;
+  person.traverse((o) => {
+    if (found || !(o instanceof THREE.SkinnedMesh)) return;
+    const i = o.skeleton.bones.indexOf(bone as THREE.Bone);
+    if (i >= 0) found = o.skeleton.boneInverses[i]!.clone().invert();
+  });
+  return found as THREE.Matrix4 | null;
+};
+
+const bindPoseHinge = (person: THREE.Object3D, upper: THREE.Object3D, lower: THREE.Object3D, flexes: number) => {
+  const from = boundAt(person, upper);
+  const to = boundAt(person, lower);
+  if (!from || !to) return null;
+  return new THREE.Vector3()
+    .setFromMatrixPosition(to)
+    .sub(new THREE.Vector3().setFromMatrixPosition(from))
+    .cross(new THREE.Vector3(0, 0, flexes))
     .normalize()
-    .applyQuaternion(upper.getWorldQuaternion(new THREE.Quaternion()).invert());
+    .applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(from)).invert());
 };
 
 export function createRestLimbs(person: THREE.Object3D) {
-  person.updateMatrixWorld(true);
   const limbs = CHAINS.flatMap((names, i) => {
     const [upper, lower, end] = names.map((n) => person.getObjectByName(`mixamorig${n}`));
     if (!upper || !lower || !end) return [];
-    const bends = bendAxis(person, upper, lower, i < 2 ? 1 : -1);
-    return [{ upper, lower, end, bends, part: i + 1, side: i % 2 ? -1 : 1 }];
+    const bends = bindPoseHinge(person, upper, lower, i < 2 ? 1 : -1);
+    if (!bends) return [];
+    const trunk = person.getObjectByName(i < 2 ? "mixamorigSpine2" : "mixamorigHips") ?? upper.parent!;
+    return [{ upper, lower, end, bends, part: i + 1, trunk, back: i < 2 ? -BENDS_BACK : BENDS_BACK }];
   });
   if (limbs.length < CHAINS.length) return null;
   type Limb = (typeof limbs)[number];
@@ -67,7 +79,7 @@ export function createRestLimbs(person: THREE.Object3D) {
   const axis = new THREE.Vector3();
   const elbow = new THREE.Vector3();
   const rise = new THREE.Vector3();
-  const pole = new THREE.Vector3();
+  const lateral = new THREE.Vector3();
   const side = new THREE.Vector3();
   const hinge = new THREE.Vector3();
   const spare = new THREE.Vector3();
@@ -129,8 +141,9 @@ export function createRestLimbs(person: THREE.Object3D) {
       if (far > AT_END) before = Math.min(before, gaps[i]! - lift);
     }
     const resting = 1 - THREE.MathUtils.smoothstep(before, AIRBORNE[0] * frame.size, AIRBORNE[1] * frame.size);
-    const lower = lift > 0 ? Math.min(lift * resting, Math.max(0, -deepest - SOFT)) : 0;
-    const delta = (soft(depth) - lower) * weight;
+    const over = limb.part < 3 ? ARM_SOFT : SOFT;
+    const lower = lift > 0 ? Math.min(lift * resting, Math.max(0, -deepest - over)) : 0;
+    const delta = (soft(depth, over) - lower) * weight;
     if (Math.abs(delta) < 1e-4) return;
     where(limb.upper, frame, root);
     where(limb.lower, frame, mid);
@@ -194,7 +207,7 @@ export function createRestLimbs(person: THREE.Object3D) {
       if (far < MID_SPAN[0] || far > MID_SPAN[1]) continue;
       depth = Math.max(depth, -gaps[i]!);
     }
-    const need = soft(depth) * weight;
+    const need = soft(depth, limb.part < 3 ? ARM_SOFT : SOFT) * weight;
     if (need <= 1e-4) return;
     axis.subVectors(end, root).normalize();
     elbow.subVectors(mid, root);
@@ -205,21 +218,22 @@ export function createRestLimbs(person: THREE.Object3D) {
     if (radius < NEARLY_ALONG || steep < 0.1) return;
     elbow.divideScalar(radius);
     rise.divideScalar(steep);
-    pole.crossVectors(axis, rise).multiplyScalar(-limb.side * POLE_OUT).add(rise).normalize();
-    side.copy(pole).addScaledVector(elbow, -pole.dot(elbow));
-    if (side.lengthSq() < 1e-6) return;
+    lateral.subVectors(root, where(limb.trunk, frame, spare)).setY(0).normalize().addScaledVector(frame.forward, limb.back);
+    side.crossVectors(axis, rise).normalize();
+    side.multiplyScalar(2 * THREE.MathUtils.smoothstep(side.dot(lateral.normalize()), ...SIDED) - 1);
+    let outwardFromUp = Math.atan2(elbow.dot(side) / Math.max(side.length(), 1e-6), elbow.dot(rise));
+    if (outwardFromUp < -Math.PI / 2) outwardFromUp += 2 * Math.PI;
+    const wanted = elbow.dot(rise) + need / (radius * steep);
+    const enough = Math.acos(THREE.MathUtils.clamp(wanted, -1, 1));
+    const goal = THREE.MathUtils.clamp(outwardFromUp, -enough, enough);
+    const clear = THREE.MathUtils.smoothstep(Math.min(outwardFromUp + Math.PI / 2, 1.5 * Math.PI - outwardFromUp), ...INWARD_END);
+    const most = (SWINGS * need) / radius;
+    const by = THREE.MathUtils.clamp(goal - outwardFromUp, -most, most) * clear * Math.min(side.length(), 1);
+    if (Math.abs(by) <= 1e-4) return;
     side.normalize();
-    const flat = elbow.dot(rise);
-    const tall = side.dot(rise);
-    const most = Math.hypot(flat, tall);
-    const turned = Math.atan2(tall, flat);
-    const peak = turned < -Math.PI / 2 ? turned + 2 * Math.PI : turned;
-    const wanted = flat + need / (radius * steep);
-    const rising = peak - Math.acos(THREE.MathUtils.clamp(wanted / Math.max(most, 1e-6), -1, 1));
-    const clear = THREE.MathUtils.smoothstep(Math.PI - elbow.angleTo(pole), ...UNSURE);
-    const by = THREE.MathUtils.clamp(rising, 0, Math.min(Math.max(peak, 0), (SWINGS * need) / radius)) * clear;
-    if (by <= 1e-4) return;
-    axis.crossVectors(elbow, side);
+    elbow.copy(rise).multiplyScalar(Math.cos(outwardFromUp)).addScaledVector(side, Math.sin(outwardFromUp));
+    spare.copy(rise).multiplyScalar(-Math.sin(outwardFromUp)).addScaledVector(side, Math.cos(outwardFromUp));
+    axis.crossVectors(elbow, spare);
     axis.transformDirection(frame.fromSpace);
     turn.setFromAxisAngle(axis, by);
     limb.end.getWorldQuaternion(endTurn);
@@ -236,7 +250,7 @@ export function createRestLimbs(person: THREE.Object3D) {
       for (const limb of limbs) reach(limb, proxy, points, lift, weight, frame);
       posedSkin(proxy, frame.toSpace, points);
       measure(proxy, points, frame);
-      for (const limb of limbs) swivel(limb, proxy, points, weight, frame);
+      for (const limb of limbs) swivel(limb, proxy, points, limb.part < 3 ? weight * frame.headUp : weight, frame);
     },
   };
 }
