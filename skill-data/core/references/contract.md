@@ -107,7 +107,7 @@ The built-ins are a starting kit, not the limit: anything Three.js can draw belo
 
 The creator sees all of the above in the studio's Film tab, view only, under CapCut's kinds (Audio, Text, Stickers, Effects, Transitions, Animation), then 3D, Custom fields, A/B choices, Checks, your own kinds and Other. A `title` and a one-line `tip` on each is what they read there; nothing you hand over is refused or dropped.
 
-`templates/real-film/src/scene.ts` uses strict TypeScript checked by `bun run typecheck` (legacy `templates/film/src/scene.ts` uses JS under `// @ts-nocheck`). `bun run check` validates saved film data offline. Inspect a still after scene edits. The optional pops scan in `render final --check-pops` requires `draw.tools.scene` and `draw.tools.camera` on the film's draw function. Use `render stills --check pops` to inspect it during drafting.
+`templates/real-film/src/scene.ts` uses strict TypeScript checked by `bun run typecheck` (legacy `templates/film/src/scene.ts` uses JS under `// @ts-nocheck`). `bun run check` validates saved film data offline. Inspect a still after scene edits. The pops check that `render final` runs before encoding requires `draw.tools.scene` and `draw.tools.camera` on the film's draw function. Use `render stills --check pops` to inspect it during drafting.
 
 ## Objects, placed items, and custom props
 

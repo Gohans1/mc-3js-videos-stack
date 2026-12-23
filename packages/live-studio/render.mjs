@@ -21,6 +21,7 @@ import { stripVTControlCharacters } from "node:util";
 import { resolveTextItem } from "film-stage/titles-catalog";
 
 import { compareRenderToReference, resolveSafeRefPath } from "./checks/photometric-diff.ts";
+import { FINDING_NAME } from "./checks/pops.mjs";
 import { BASIS_URL_PREFIX, basisAssetFile } from "./src/basis-assets.mjs";
 import { cues, srt } from "./src/captions.mjs";
 import {
@@ -108,11 +109,15 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               8 sub-frames a frame (180-degree shutter motion blur averaged as light), YouTube's H.264
                               (GOP half a second; 16/32/60 Mbps at 30 fps, 24/48/90 Mbps at 60 fps for 1080/1440/2160),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
+                              Before encoding it always runs --check pops over the whole film (--chunks too; a --span
+                              final: that span and 0.5 s either side), minutes on a long or crowded one; any POP or
+                              SLIDE stops it with nothing encoded. Drafts, clips and stills do not run it.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
-  --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
-                            (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
-  --accept-pops             with final, run the check and encode with reported findings the creator has approved.
+  --accept-pops 0.50:3fa9c1,41.20:08be2d
+                            with final, let through the pops check's findings of those names, printed in [..] after each
+                            one; a new, changed or grown finding has another name and still stops it. Only the creator
+                            may approve; bare, the flag prints the line for the current findings. --check-pops is still accepted and changes nothing.
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
@@ -193,8 +198,20 @@ Nothing is written outside the film. Options come after the target:
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
                              jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
                              between eligible frames counts) and planted soles sliding relative to the surface underfoot
-                             (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
+                             (SLIDE). A jump of a skinned joint or a position counts only when the part moves 2% of the
+                             picture's height or more (a far body, an eyelid or an empty marker is not listed). Feet: perform() actors and visible skinned people with Mixamo foot bones, and animals
+                             whose four paws are named RigLFLegAnkle, hand.L/foot.L or Manus.L/Pes.L; a paw slide is a LOOK line, never a failure.
+                             Other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
+                             Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
+                             A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
+                             line to judge by eye, never a failure; its position jumps still are. A finding whose owner
+                             shows no pixel in any sampled frame of it (behind a wall, out of shot) is not counted.
+                             Also a LOOK line, never a failure: a person with Mixamo arm bones holding a broken pose for
+                             5 frames or more (forearm twisted past 150°, wrist folded past 110°, elbow bent past 160°:
+                             real-actor/ik auditArmAnatomy) or a wrist, fingertips or elbow held deep inside a head or chest,
+                             their own or another's, with the arm at least 6% of the picture's height; and an upper arm raised
+                             past 95° with the arm at least 15% (cheers and waves cross it too).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
@@ -212,9 +229,9 @@ Nothing is written outside the film. Options come after the target:
                              the lens's own, as a final with shutter.apertureSamples shows it; the DOF post pass (drafts, and finals without it) tops out short of strong blur
   --entry lab/prop.ts        run a page of the film's own instead (it imports "live-studio/lab"); unavailable for final
   --lab view=desk            reaches an --entry page as cfg.lab.view; one --lab per key
-  --pops-out <path>          with --check pops or final --check-pops: write pops JSON to this path instead of renders/pops.json
-  --ignore-bones <csv>       with --check pops: ignore bone/part names matching any comma-separated substring (case-insensitive)
-  --ignore-actors <csv>      with --check pops: ignore actor/owner names in this comma-separated list (case-insensitive)
+  --pops-out <path>          with --check pops or final: write pops JSON to this path instead of renders/pops.json
+  --ignore-bones <csv>       stills with --check pops only: ignore bone/part names matching any comma-separated substring (case-insensitive)
+  --ignore-actors <csv>      stills with --check pops only: ignore actor/owner names in this comma-separated list (case-insensitive)
   --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
   --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
@@ -260,7 +277,6 @@ const SWITCHES = {
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
   "--json": "json",
-  "--accept-pops": "acceptPops",
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
@@ -273,6 +289,7 @@ const SWITCHES = {
   "--spans": "cleanSpans",
   "--all": "cleanAll",
 };
+const OPTIONAL_VALUE_FLAGS = { "--accept-pops": "acceptPops" };
 const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
 const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
 const POSITIONAL_TIME_RE =
@@ -286,6 +303,7 @@ const rawArgs = cliArgs(
   [
     ...Object.keys(SWITCHES),
     ...Object.keys(VALUE_FLAGS).map((f) => `${f} <value>`),
+    ...Object.keys(OPTIONAL_VALUE_FLAGS).map((f) => `${f} [value]`),
     "--lab <key=value>",
   ],
   Infinity,
@@ -296,6 +314,8 @@ for (let i = 0; i < rawArgs.length; i++) {
   const a = rawArgs[i];
   if (!a.startsWith("-")) positional.push(a);
   else if (SWITCHES[a]) opt[SWITCHES[a]] = true;
+  else if (OPTIONAL_VALUE_FLAGS[a])
+    opt[OPTIONAL_VALUE_FLAGS[a]] = /^\d/.test(rawArgs[i + 1] ?? "") ? rawArgs[++i] : true;
   else if (a === "--lab") {
     const [key, ...rest] = rawArgs[++i].split("=");
     if (!/^[a-z][a-z0-9_]*$/i.test(key) || !rest.length) {
@@ -459,10 +479,10 @@ const misplaced =
                                               ? "--keep is for render stills"
                                               : what !== "stills" && what !== "final" && opt.popsOut !== undefined
                                                 ? "--pops-out is for render stills or final"
-                                                : what !== "stills" && what !== "final" && opt.ignoreBones !== undefined
-                                                  ? "--ignore-bones is for render stills or final"
-                                                  : what !== "stills" && what !== "final" && opt.ignoreActors !== undefined
-                                                    ? "--ignore-actors is for render stills or final"
+                                                : what !== "stills" && opt.ignoreBones !== undefined
+                                                  ? "--ignore-bones is for render stills; final takes --accept-pops <names>"
+                                                  : what !== "stills" && opt.ignoreActors !== undefined
+                                                    ? "--ignore-actors is for render stills; final takes --accept-pops <names>"
                                                     : !video && opt.encoder !== undefined
                                                       ? "--encoder is for render clip, all or final"
                                                       : !video && opt.freshChromePerChunk
@@ -1183,6 +1203,18 @@ if (what === "stills" && opt.samples && (opt.entry || !at.length)) {
   process.exit(2);
 }
 const only = opt.chunks ? numbers("--chunks", opt.chunks, { min: 0, int: true }) : null;
+const acceptPops = !opt.acceptPops
+  ? null
+  : opt.acceptPops === true
+    ? []
+    : opt.acceptPops.split(",");
+const badName = acceptPops?.find((name) => !FINDING_NAME.test(name));
+if (badName !== undefined) {
+  console.error(
+    `--accept-pops takes the names the pops check prints in [..], such as 0.50:3fa9c1, not "${badName}"`,
+  );
+  process.exit(2);
+}
 const span = opt.span
   ? opt.span.split(",").map((x, i) => secondArg(`--span item ${i + 1}`, x))
   : null;
@@ -1451,8 +1483,8 @@ const cfg = {
       )
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
-  finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
-  acceptPops: Boolean(opt.acceptPops),
+  finalPops: final,
+  acceptPops,
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},
@@ -2830,7 +2862,7 @@ if (checkFailed && !failed)
   );
 else if (failed)
   log(
-    `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
+    "next: fix what the ERROR above says, then run the same render again",
   );
 failed ||= checkFailed;
 await ended({

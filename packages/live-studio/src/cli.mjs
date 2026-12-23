@@ -138,7 +138,11 @@ export const cliArgs = (
       out.push(flag, inlineVal);
       continue;
     }
-    if (expectsValue) {
+    if (options[at].endsWith("]")) {
+      out.push(flag);
+      if (i + 1 < argv.length && argv[i + 1] !== "--" && !/^--?[a-z]/i.test(argv[i + 1]))
+        out.push(argv[++i]);
+    } else if (expectsValue) {
       if (
         i + 1 >= argv.length ||
         argv[i + 1] === "--" ||

@@ -8,7 +8,7 @@ Use timecoded image batches for every AI-assisted visual comparison, from scene 
 
 Run external AI review when delegated. Review each scene as soon as its render is ready.
 
-In `mc-films`, `bun run reference compare <ref> <draft>` adds local `Look per shot` estimates after `bun run media setup camera`. Use them to locate frames for verification. Use `bun run render stills --check pops:<from>,<to>` to inspect scene movement. Use `bun run render final --check-pops` to opt in to a whole-film scan before encoding.
+In `mc-films`, `bun run reference compare <ref> <draft>` adds local `Look per shot` estimates after `bun run media setup camera`. Use them to locate frames for verification. Use `bun run render stills --check pops:<from>,<to>` to inspect scene movement. `bun run render final` runs that check over the whole film before encoding.
 
 | Step | Action | Evidence |
 | --- | --- | --- |

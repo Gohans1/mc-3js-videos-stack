@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as THREE from "three";
 
-import { findPops, findSlides, report } from "../checks/pops.mjs";
+import { findPops, findSlides, popEvents, report } from "../checks/pops.mjs";
 
 const FPS = 30;
 const times = (from, to) => {
@@ -82,6 +82,9 @@ test("rotation pops distinguish smooth/whip moves, cuts, hidden joints, transiti
   assert.ok(Math.abs(flip[0].step - 124) < 0.5);
 
   assert.deepEqual(findPops([turnTrack("d", "uaR", t, fromSteps([3, 2, 3, 7, 11, 1, 1]))], []), []);
+  const danceArm = (...swing) => fromSteps([2, 2.5, 1.2, ...swing, 1, 9.8]);
+  assert.deepEqual(findPops([turnTrack("d", "haR", t, danceArm(7.1, 8.1))], []), []);
+  assert.equal(findPops([turnTrack("d", "haR", t, danceArm(30))], []).length, 1);
   assert.deepEqual(findPops([turnTrack("w", "laR", t, (s) => (s < 1 ? 0 : 60))], [1]), []);
   assert.deepEqual(
     findPops([turnTrack("w", "laR", t, (s) => (s < 1 ? 0 : 60))], [], [[0.9, 1.2]]),
@@ -145,7 +148,7 @@ test("root movement, face/brow landmarks, and report ERROR formatting", () => {
   };
   assert.ok(Math.abs(findPops([snapFace], [])[0].step - 0.8) < 1e-9);
 
-  const pops = findPops([turnTrack("waiter", "laR", t, (s) => (s < 1 ? 0 : 60))], []);
+  const pops = popEvents(findPops([turnTrack("waiter", "laR", t, (s) => (s < 1 ? 0 : 60))], []));
   const errLines = report({ from: 0, to: 2, fps: FPS, tracks: 1, owners: 1, pops, slides: [] });
   assert.match(errLines.at(-1), /^ERROR pops: 1 pop/);
   assert.ok(
@@ -153,6 +156,21 @@ test("root movement, face/brow landmarks, and report ERROR formatting", () => {
       (l) => !l.startsWith("ERROR"),
     ),
   );
+});
+
+test("a planted foot that creeps too slowly to see is not a slide, one that visibly drifts is", () => {
+  const drifting = (speed) => soleTrack("w", "L", times(0, 10), (s) => [speed * s, 0, 0]);
+  assert.deepEqual(findSlides([drifting(0.005)], []), []);
+  assert.equal(findSlides([drifting(0.03)], []).length, 1);
+});
+
+test("report shows at most three LOOK spans a character, worst first kept, and points to the rest", () => {
+  const jumps = [1, 2, 3, 4, 5].map((t) => ({ t, owner: "Deer", part: "shin", kind: "turn", step: 20 * t, look: true }));
+  const look = popEvents(jumps);
+  const lines = report({ from: 0, to: 6, fps: FPS, tracks: 1, owners: 1, pops: [], slides: [], look }).join("\n");
+  assert.deepEqual(lines.match(/LOOK [\d.]+ Deer/g), ["LOOK 3.00 Deer", "LOOK 4.00 Deer", "LOOK 5.00 Deer"]);
+  assert.match(lines, /LOOK Deer: 2 more spans in renders\/pops\.json/);
+  assert.doesNotMatch(lines, /ERROR/);
 });
 
 test("sole slide detection handles planted, air, moving cart, rotated floor, cuts, hidden soles, and 2-frame grazes", () => {
@@ -296,4 +314,32 @@ test("popsCheck detects root turns and floor slides in pose-only mode while skip
     if (windowBefore === undefined) delete globalThis.window;
     else globalThis.window = windowBefore;
   }
+});
+
+test("an accepted name covers only what was printed: anything changed, grown or someone else's stops again", () => {
+  const snap = (t, owner, part, step = 90) => ({ t, owner, part, kind: "turn", step, frames: 1 });
+  const check = (jumps, slides, accept) =>
+    report({
+      from: 0,
+      to: 2,
+      fps: FPS,
+      tracks: 1,
+      owners: 1,
+      pops: popEvents(jumps),
+      slides,
+      accept,
+    }).join("\n");
+  const namesIn = (text) => [...new Set(text.match(/\d+\.\d\d:[0-9a-f]{6}/g))];
+  const knee = snap(0.5, "Waiter", "leftKnee");
+  const skid = { owner: "Waiter", parts: ["L"], from: 1.2, to: 1.5, worst: 0.2, runs: 1 };
+
+  const seen = namesIn(check([knee], [skid], []));
+  assert.equal(seen.length, 2);
+  assert.doesNotMatch(check([knee], [skid], seen), /ERROR/);
+
+  const grown = [knee, snap(0.9, "Waiter", "rightKnee"), snap(1.3, "Waiter", "rightKnee")];
+  assert.match(check(grown, [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([knee, snap(0.5, "Cook", "leftKnee")], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([snap(0.5, "Waiter", "leftKnee", 140)], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
+  assert.match(check([knee], [{ ...skid, to: 1.8 }], seen), /ERROR pops: 0 pops, 1 slide/);
 });
