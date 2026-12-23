@@ -502,9 +502,8 @@ def landing(mix, cue, decoded):
     if peak <= 0:
         return None
     into = mix.trim_acoustic_onset(part, 48000, 0.5)[1]
-    lead = np.abs(part[:round(into * 48000)])
-    levels = [float(lead[i:i + 480].max()) for i in range(0, lead.size, 480)]
-    quiet_until_then = bool(levels) and np.median(levels) <= peak * 10 ** (HIT_QUIET_DB / 20)
+    trimmed = np.abs(part[:max(0, round((into - HIT_LEAD * rate) * 48000))])
+    quiet_until_then = bool(trimmed.size) and float(trimmed.max()) <= peak * 10 ** (HIT_QUIET_DB / 20)
     off = into / rate
     if timing:
         off = next((s["from"] + (s["to"] - s["from"]) * (off - s["sourceFrom"]) / (s["sourceTo"] - s["sourceFrom"])

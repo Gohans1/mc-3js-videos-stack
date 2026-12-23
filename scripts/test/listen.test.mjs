@@ -349,8 +349,9 @@ test("listen says where each effect's hit lands, and warns about a late one", (t
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   makeWav(join(dir, "sound/sfx/fall.wav"), "if(lt(t\\,0.3)\\,0.02\\,0.6)*sin(2*PI*300*t)", 0.6);
   makeWav(join(dir, "sound/sfx/whoosh.wav"), "0.6*(t/0.6)*sin(2*PI*900*t)", 0.6);
+  makeWav(join(dir, "sound/sfx/pant.wav"), "if(between(t\\,0.1\\,0.14)\\,0.12\\,if(gt(t\\,0.5)\\,0.6\\,0.001))*sin(2*PI*300*t)", 0.8);
   writeFilm(dir, {
-    end: 8,
+    end: 9,
     audio: {
       lufs: -14,
       drive: 0,
@@ -361,15 +362,16 @@ test("listen says where each effect's hit lands, and warns about a late one", (t
         { name: "fall", at: 3, gain: 0, start: 0.24 },
         { name: "whoosh", at: 5, gain: 0 },
         { name: "fall", at: 6, gain: 0, rate: 2 },
+        { name: "pant", at: 7, gain: 0 },
       ],
     },
   });
   const run = runListen(dir);
   assert.equal(run.status, 0, run.stdout + run.stderr);
   const { hits } = JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8"));
-  assert.deepEqual(hits.map((h) => [h.at, h.lands, !!h.late]), [[1, 1.3, true], [3, 3.06, false], [5, 5.3, false], [6, 6.15, true]]);
+  assert.deepEqual(hits.map((h) => [h.at, h.lands, !!h.late]), [[1, 1.3, true], [3, 3.06, false], [5, 5.3, false], [6, 6.15, true], [7, 7.5, false]]);
   assert.match(run.stdout, /LATE HIT fall at 1\.00: .*1\.30 \(\+0\.30 s\).*`start` by 0\.24/);
-  assert.doesNotMatch(run.stdout, /LATE HIT (whoosh|fall at 3)/);
+  assert.doesNotMatch(run.stdout, /LATE HIT (whoosh|fall at 3|pant)/);
 
   const near = runListen(dir, ["--at", "1.2"]);
   assert.equal(near.status, 0, near.stdout + near.stderr);
