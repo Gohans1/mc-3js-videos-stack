@@ -494,3 +494,32 @@ test("FIX-45: check --quiet, own-tools filter, lookdev-guard, frames pan/shimmer
     ["references/sound.md"],
   );
 });
+
+test("a clip run that takes the lock deletes the chunk temp files of killed renders, never a living one's", (t) => {
+  const dir = makeTempFilm(t, "ws3-dead-tmp-", { chrome: process.execPath });
+  writeFileSync(
+    join(dir, "src/scene.ts"),
+    "export const DURATION = 10; export const SHOTS_OUT = [{ t: 0 }]; export function buildScene() { return () => {}; }\n",
+  );
+  writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";\n');
+  const stream = (folder, pid) => {
+    mkdirSync(join(dir, "renders", folder), { recursive: true });
+    const file = join(dir, "renders", folder, `c01.mp4.${pid}.00000000-0000-4000-8000-000000000000.tmp`);
+    writeFileSync(file, "half a chunk");
+    return file;
+  };
+  const gone = spawnSync("bun", ["-e", ""]).pid;
+  const killed = [stream("chunks", gone), stream("final_chunks", gone)];
+  const living = stream("chunks", process.pid);
+
+  const run = spawnSync("bun", [RENDER, "clip", "--retries", "0"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, LIVE_GPU_LOCK: join(dir, "gpu.lock") },
+  });
+
+  assert.match(run.stderr, /Chrome exited/, run.stdout + run.stderr);
+  assert.deepEqual(killed.filter(existsSync), []);
+  assert.equal(existsSync(living), true);
+});

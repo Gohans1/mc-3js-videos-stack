@@ -29,7 +29,7 @@ import {
   DEFAULT_GPU_DISK_CACHE_SIZE_KB,
   defaultChromeCacheRoot,
 } from "./src/chrome-profile.mjs";
-import { createChunkStreamStore } from "./src/chunk-stream.mjs";
+import { createChunkStreamStore, removeDeadStreams } from "./src/chunk-stream.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
@@ -2566,6 +2566,12 @@ const clearOutputsAfterLock = () => {
   clearedOutputsAfterLock = true;
   keepCurrentStills();
   if (!opt.keep) clearPreviousStills();
+  if (video) {
+    const dead = ["chunks", "final_chunks"].flatMap((folder) =>
+      removeDeadStreams(join(RENDERS, folder), isPidAlive),
+    );
+    if (dead.length) log(`removed ${dead.length} temp file${dead.length === 1 ? "" : "s"} that killed renders left in renders/`);
+  }
   if (textCheck && existsSync(RENDERS)) {
     for (const f of readdirSync(RENDERS)) {
       if (/^text_\d+\.jpg$/.test(f)) rmSync(join(RENDERS, f), { force: true });
