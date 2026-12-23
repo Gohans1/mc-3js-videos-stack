@@ -5,7 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { planUnits, readRows } from "../perf/render-bench/plan.mjs";
 import { failures, FORMAT, report, reportText, rowProblems } from "../perf/render-bench/report.mjs";
