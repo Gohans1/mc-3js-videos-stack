@@ -232,6 +232,7 @@ export function createFootPlant(source: FootPlantSource) {
         ok: false,
         terrain: false,
         travels: false,
+        act: "",
       } as Frame,
     }));
     const root = new THREE.Vector3();
@@ -267,6 +268,7 @@ export function createFootPlant(source: FootPlantSource) {
       frame.facing = spec.facing;
       frame.terrain = spec.terrain;
       frame.travels = spec.travels;
+      frame.act = spec.act;
       frame.ok = spec.shown && spec.level && clip.plants(spec.travels) && standing(out, root.y);
       return frame;
     };

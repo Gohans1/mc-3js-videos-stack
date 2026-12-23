@@ -288,6 +288,15 @@ describe("perform keeps standing feet on their spots", () => {
     },
   );
 
+  test.each([3, 7])(
+    "a walk changing its gait does not hold a foot a stride behind (walk phase %d)",
+    (seed) => {
+      const cues = [stand(0, "walk"), stand(1.4, "stroll", 1.4), stand(2.9, "stroll", 2.9)];
+      const { planted, clip } = both(cues, 2.3, { seed });
+      expect(apart(planted.slice(84), clip.slice(84))).toBeLessThan(0.12);
+    },
+  );
+
   test("a steady walk with uneven legs never hops a foot the clip has down", () => {
     const { planted, clip } = both([stand(0, "limp"), stand(4, "limp", 4)], 4);
     const floor = floorOf(clip);

@@ -15,6 +15,7 @@ export interface Frame {
   ok: boolean;
   terrain: boolean;
   travels: boolean;
+  act: string;
 }
 
 export interface FootState {
@@ -321,7 +322,9 @@ export function footPlan(
 
   return (i: number, side: number, out: FootState) => {
     for (; next <= i; next++) {
+      const switched = next > 0 && read(next - 1).act !== read(next).act;
       if (!read(next).travels) walkingSince = next + 1;
+      else if (switched) walkingSince = next;
       step(next, 0);
       step(next, 1);
     }
