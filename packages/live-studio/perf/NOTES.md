@@ -22,15 +22,16 @@ Every render speed change is judged by it: `bun packages/live-studio/perf/render
 
 - Checkouts are worktrees at one commit each, `bun install` done, with no films of their own: the bench writes `films/_rb-*` into them. Never the main checkout.
 - Films are frozen once into the bench home (`--home`, else `RENDER_BENCH_HOME`, else `<repo>/.render-bench`), with a sha256 manifest, holding only the files their renders served. A film edited later does not move the numbers. Keep the home, the checkouts and their output in a folder Windows Defender does not scan; `%TEMP%` is scanned.
-- Real films take the shared GPU lock, one command at a time (one place in the queue, given back after each render), sides interleaved ABBA. The wait in the queue is taken out of the time and printed apart. A stopped run goes on with the same command; `--until` and `--hours` bound it.
+- A unit is a pair. Both sides build first, waiting on a lock of the bench's own, then take one turn on the shared GPU lock and run back to back; which side goes first alternates. A pair over 3 minutes takes two turns and is counted as `split`. Half a pair is never counted. A stopped run goes on with the same command; `--until` and `--hours` bound it.
+- Three words per case: wall time (the goal; `faster`/`slower`), CPU seconds of the process tree (`less CPU`), seconds the GPU lock was held (`less lock time`). Queue waits, and the CPU spent polling in them, are left out.
 - Read the word, not the ratio: `faster` or `slower` needs 5 pairs and a 95% interval of the paired ratios wholly beyond 5% from 1. `CHANGED PICTURE` means an output differs from every base output by more than the base's own run-to-run noise: it earns no speed-up until someone looks at the files the report names.
 - The order inside a repetition matters: `cold` empties the film's Chrome shader cache and the later cases fill it, so both sides meet the same cache; a warm case that finds no cache primes it unmeasured. The NVIDIA driver's own cache is never cleared, so "cold" is only Chrome's.
-- A turn on the GPU is one case on one side. A case that needs an earlier render (same still again, after an edit) renders it first, unmeasured, when the work copy no longer holds it.
+- A case that needs an earlier render (same still again, after an edit) renders it first, unmeasured, in a turn of its own, when the work copy no longer holds it.
 - The `blocking` case is four tiny test-page films asked at the same moment; the bench holds the shared lock while they queue among themselves on a private one, so no other render gets between them.
-- A render waits its turn in the queue once per command, so a busy box makes a full run take many hours. Start with `--films white-death --cases stills,six,check`; the same `--run` name adds cases later.
+- A pair waits in the shared queue once, so a busy box still makes a full run take many hours. Start with `--films white-death --cases stills,six,check`; the same `--run` name adds cases later.
 - `--quick` is a tiny page on SwiftShader, one Chrome at a time: build, launch and CPU overhead only.
 - After a commit is accepted: `... row --run <name>` adds one line to `perf/render-scores.jsonl`. It refuses until every case in the run has 5 pairs.
-- Measured 2026-12-23: a GPU turn waited 20-35 min in the queue, so a full 5-pair sweep (330 GPU renders) takes days; `check` needs no GPU. Checkouts have no vault, so `check` reports a film's sounds as missing on both sides, and clip or final audio is not what the main checkout would mux.
+- Measured 2026-12-23: a GPU turn waited 20-35 min in the queue, so a full 5-pair sweep (about 165 turns) takes days; `check` needs no GPU. Checkouts have no vault, so `check` reports a film's sounds as missing on both sides, and clip or final audio is not what the main checkout would mux.
 
 ## Results so far (branch perf/live-studio-10x, base 5f844968, 2026-12-08)
 

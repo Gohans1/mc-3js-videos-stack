@@ -43,26 +43,51 @@ export const bootstrap = (draw, { resamples = 4000, seed = 1 } = {}) => {
   return [found[Math.floor(resamples * 0.025)], found[Math.ceil(resamples * 0.975) - 1]];
 };
 
+const middle = (values) => {
+  const sorted = values.toSorted((x, y) => (x === y ? 0 : x - y));
+  const half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+};
+
 const resample = (values, random) => values.map(() => values[Math.floor(random() * values.length)]);
 
 export const medianCi = (values) =>
   values.length ? bootstrap((random) => median(resample(values, random))) : [null, null];
 
-const verdictOf = (n, lo, hi) => {
+const WALL_WORDS = ["faster", "slower"];
+
+const verdictOf = (n, lo, hi, [better, worse] = WALL_WORDS) => {
   if (n < MIN_PAIRS) return "not shown";
-  if (hi < 1 - MIN_EFFECT) return "faster";
-  if (lo > 1 + MIN_EFFECT) return "slower";
+  if (hi < 1 - MIN_EFFECT) return better;
+  if (lo > 1 + MIN_EFFECT) return worse;
   return "not shown";
 };
 
-export const compareTimes = (a, b) => {
+export const compareTimes = (a, b, words) => {
   const ratios = [];
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] > 0 && b[i] > 0) ratios.push(b[i] / a[i]);
+  for (let i = 0; i < Math.min(a.length, b.length); i++)
+    if (typeof a[i] === "number" && typeof b[i] === "number" && (a[i] > 0 || b[i] > 0)) ratios.push(b[i] / a[i]);
   const n = ratios.length;
   if (!n) return { n, ratio: null, lo: null, hi: null, verdict: "not shown" };
-  const [lo, hi] = bootstrap((random) => median(resample(ratios, random)));
-  return { n, ratio: median(ratios), lo, hi, verdict: verdictOf(n, lo, hi) };
+  const [lo, hi] = bootstrap((random) => middle(resample(ratios, random)));
+  return { n, ratio: middle(ratios), lo, hi, verdict: verdictOf(n, lo, hi, words) };
 };
+
+const MEASURES = {
+  wall: { key: "ownMs", words: WALL_WORDS },
+  cpu: { key: "cpuS", words: ["less CPU", "more CPU"] },
+  lock: { key: "heldMs", words: ["less lock time", "more lock time"] },
+};
+
+export const judgeCase = (a, b, picture) =>
+  Object.fromEntries(
+    Object.entries(MEASURES).map(([name, { key, words }]) => {
+      const pick = (rows) => rows.map((row) => row?.[key] ?? null);
+      const found = compareTimes(pick(a), pick(b), words);
+      const withheld = picture !== "same" && found.verdict === words[0];
+      return [name, withheld ? { ...found, verdict: "not shown" } : found];
+    }),
+  );
 
 export const weeklyHours = (cases, weights) => {
   const present = (c) => c.a.some((v) => v > 0) && c.b.some((v) => v > 0);

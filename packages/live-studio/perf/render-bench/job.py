@@ -121,6 +121,7 @@ class Gpu:
         except OSError:
             self.child = None
             return
+        checked(kernel32.AssignProcessToJobObject(create_job(), int(self.child._handle)))
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -257,7 +258,13 @@ def main():
         time.sleep(0.01)
 
     watch = LockWatch(spec["lockPath"], own)
-    samples, timed_out, waited = [], False, 0.0
+    owner = psutil.Process(spec["ownerPid"])
+    hold_limit_ms = spec.get("holdLimitS", float("inf")) * 1000
+
+    def job_cpu():
+        return cpu_seconds(query(job, ACCOUNTING, Accounting()))
+
+    samples, timed_out, waited, waited_cpu, waiting_from = [], False, 0.0, 0.0, None
     with open(spec["log"], "wb") as log:
         start = time.time()
         child = subprocess.Popen(
@@ -269,8 +276,15 @@ def main():
 
         def keep_sampling():
             while not stop.wait(SAMPLE_S):
-                seen_pids.update(job_pids())
-                samples.append(load.sample(cpu_seconds(query(job, ACCOUNTING, Accounting())), set(seen_pids)))
+                alive = job_pids()
+                seen_pids.update(alive)
+                accounting = query(job, ACCOUNTING, Accounting())
+                sample = load.sample(cpu_seconds(accounting), set(seen_pids))
+                names = process_names()
+                sample["tree"] = {
+                    "cpuS": round(cpu_seconds(accounting), 2), "readMb": round(accounting.Io.ReadBytes / 1e6, 1),
+                    "alive": sorted(names.get(pid, "?") for pid in alive)}
+                samples.append(sample)
 
         sampler = threading.Thread(target=keep_sampling, daemon=True)
         sampler.start()
@@ -279,14 +293,24 @@ def main():
             time.sleep(TICK_S)
             now = time.time()
             watch.tick()
-            if watch.waiting():
+            waiting = watch.waiting()
+            if waiting:
                 waited += now - last
             last = now
-            if now - start - waited > spec["ownLimitS"] or now - start > spec["totalLimitS"]:
+            if waiting and waiting_from is None:
+                waiting_from = job_cpu()
+            elif not waiting and waiting_from is not None:
+                waited_cpu += job_cpu() - waiting_from
+                waiting_from = None
+            held_ms = now * 1000 - watch.holds[watch.holding]["startedAt"] if watch.holding else 0
+            over = now - start - waited > spec["ownLimitS"] or now - start > spec["totalLimitS"]
+            if over or held_ms > hold_limit_ms or not owner.is_running():
                 timed_out = True
                 kernel32.TerminateJobObject(job, 1)
                 child.wait(30)
         end = time.time()
+    if waiting_from is not None:
+        waited_cpu += job_cpu() - waiting_from
     watch.close()
     stop.set()
     sampler.join(5)
@@ -303,7 +327,8 @@ def main():
     result = {
         "startMs": round(start * 1000), "endMs": round(end * 1000), "exit": child.returncode,
         "timedOut": timed_out, "leftovers": leftovers, "processes": accounting.Processes,
-        "cpuS": round(cpu_seconds(accounting), 2), "readMb": round(accounting.Io.ReadBytes / 1e6, 1),
+        "cpuS": round(cpu_seconds(accounting), 2), "waitCpuS": round(waited_cpu, 2),
+        "readMb": round(accounting.Io.ReadBytes / 1e6, 1),
         "writeMb": round(accounting.Io.WriteBytes / 1e6, 1), "peakMb": round(peak / 1e6),
         "tickets": [{"pid": t["pid"], "askedAt": t["askedAt"]} for t in watch.tickets.values()],
         "holds": list(watch.holds.values()), "before": before, "samples": samples,

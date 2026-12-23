@@ -1,15 +1,18 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 export const MAX_ATTEMPTS = 2;
+export const TURN_CAP_MS = 3 * 60_000;
 
 export const planUnits = ({ films, cases, n, blocking = false }) => {
   const jobs = films.flatMap((film) => cases.map((step) => ({ film, step })));
   if (blocking) jobs.push({ film: "blocking", step: "blocking" });
   const units = [];
   for (let rep = 0; rep < n; rep++)
-    for (const job of jobs) for (const side of rep % 2 ? ["b", "a"] : ["a", "b"]) units.push({ ...job, side, rep });
+    for (const job of jobs) units.push({ ...job, rep, order: rep % 2 ? ["b", "a"] : ["a", "b"] });
   return units;
 };
+
+export const turnFits = (firstMs, capMs = TURN_CAP_MS) => firstMs * 2 <= capMs;
 
 export const appendRow = (file, row) => {
   const torn = existsSync(file) && !readFileSync(file, "utf8").match(/(^|\n)$/);
@@ -29,18 +32,26 @@ export const readRows = (file) => {
     });
 };
 
-const inUnit = (row, unit) =>
-  row.film === unit.film && row.step === unit.step && row.side === unit.side && row.rep === unit.rep;
+const completePairs = (rows) => {
+  const pairs = new Map();
+  for (const row of rows) {
+    if (!row.ok) continue;
+    const key = JSON.stringify([row.film, row.step, row.rep, row.pair ?? null]);
+    pairs.set(key, { ...pairs.get(key), [row.side]: row });
+  }
+  return [...pairs.values()].filter((pair) => pair.a && pair.b);
+};
 
 export const pendingUnits = (units, rows) =>
   units.filter((unit) => {
-    const mine = rows.filter((row) => inUnit(row, unit));
-    return !mine.some((row) => row.ok) && mine.length < MAX_ATTEMPTS;
+    const mine = rows.filter((row) => row.film === unit.film && row.step === unit.step && row.rep === unit.rep);
+    if (completePairs(mine).length) return false;
+    return new Set(mine.filter((row) => !row.ok).map((row) => row.pair)).size < MAX_ATTEMPTS;
   });
 
 export const samplesOf = (rows, { film, step, side }) => {
   const byRep = new Map();
-  for (const row of rows)
-    if (row.ok && row.film === film && row.step === step && row.side === side) byRep.set(row.rep, row);
+  for (const pair of completePairs(rows.filter((row) => row.film === film && row.step === step)))
+    byRep.set(pair.a.rep, pair[side]);
   return [...byRep.values()].toSorted((x, y) => x.rep - y.rep);
 };

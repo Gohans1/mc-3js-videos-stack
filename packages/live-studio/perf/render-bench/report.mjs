@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { compareTimes, median, medianCi, weeklyHours } from "../stats.mjs";
+import { compareTimes, judgeCase, median, medianCi, weeklyHours } from "../stats.mjs";
 import { STEPS, WEEKLY, weightsFor } from "./cases.mjs";
 import { comparePictures, judgePicture } from "./picture.mjs";
 import { readRows, samplesOf } from "./plan.mjs";
@@ -105,21 +105,43 @@ const phasesMedian = (rows) => {
   );
 };
 
-const caseOf = async (compare, rows, film, step) => {
+const splitPairs = (a, b) => b.filter((row, i) => row.split || a[i].split).length;
+
+const lineDiff = (one, two) => {
+  const [a, b] = [one, two].map((file) => readFileSync(file, "utf8").split("\n"));
+  const only = (list, other, sign) =>
+    list
+      .filter((line) => !other.includes(line))
+      .slice(0, 6)
+      .map((line) => `    ${sign} ${line}`);
+  return [...only(a, b, "-"), ...only(b, a, "+")];
+};
+
+const caseOf = async (compare, runDir, rows, film, step) => {
   const [a, b] = SIDES.map((side) => samplesOf(rows, { film, step, side }));
   if (!a.length && !b.length) return null;
   const [before, after] = aligned(a, b, (row) => row.ownMs / 1000);
-  const times = compareTimes(before, after);
   const picture = await pictureOf(compare, a, b, (row) => `out/${film}/${step}/${row.side}-${row.rep}`);
-  const held = picture.state !== "same" && times.verdict === "faster";
+  const judged = judgeCase(...aligned(a, b, (row) => row), picture.state);
+  const measure = (name, key, scale) => ({
+    ...judged[name],
+    before: spread(a.map((row) => row[key] / scale)),
+    after: spread(b.map((row) => row[key] / scale)),
+  });
+  const changedText = picture.outside[0]?.endsWith(".txt");
   return {
     id: `${film}/${step}`,
     a: before,
     b: after,
     before: spread(before),
     after: spread(after),
-    ...times,
-    verdict: held ? "not shown" : times.verdict,
+    ...judged.wall,
+    cpu: measure("cpu", "cpuS", 1),
+    lock: measure("lock", "heldMs", 1000),
+    split: splitPairs(a, b),
+    lines: changedText
+      ? lineDiff(join(runDir, `out/${film}/${step}/a-${a[0].rep}/check.txt`), join(runDir, picture.outside[0]))
+      : [],
     picture: picture.state,
     noise: picture.noise,
     outside: picture.outside,
@@ -132,9 +154,9 @@ const caseOf = async (compare, rows, film, step) => {
 const blockingOf = async (compare, rows) => {
   const [a, b] = SIDES.map((side) => samplesOf(rows, { film: "blocking", step: "blocking", side }));
   if (!a.length && !b.length) return null;
-  const line = (key) => {
-    const [before, after] = aligned(a, b, (row) => row[key] / 1000);
-    return { before: spread(before), after: spread(after), ...compareTimes(before, after) };
+  const line = (key, scale, words) => {
+    const [before, after] = aligned(a, b, (row) => row[key] / scale);
+    return { before: spread(before), after: spread(after), ...compareTimes(before, after, words) };
   };
   const films = [...new Set([...a, ...b].flatMap((row) => row.sessions.map((s) => s.film)))];
   const sessions = [];
@@ -151,8 +173,16 @@ const blockingOf = async (compare, rows) => {
     });
   }
   const changed = sessions.some((s) => s.picture !== "same");
-  const hold = (result) => (changed && result.verdict === "faster" ? { ...result, verdict: "not shown" } : result);
-  return { first: hold(line("firstMs")), last: hold(line("lastMs")), sessions };
+  const hold = (result, better = "faster") =>
+    changed && result.verdict === better ? { ...result, verdict: "not shown" } : result;
+  return {
+    first: hold(line("firstMs", 1000)),
+    last: hold(line("lastMs", 1000)),
+    cpu: hold(line("cpuS", 1, ["less CPU", "more CPU"]), "less CPU"),
+    lock: hold(line("heldMs", 1000, ["less lock time", "more lock time"]), "less lock time"),
+    split: splitPairs(a, b),
+    sessions,
+  };
 };
 
 export const report = async ({ runDir, config }) => {
@@ -161,7 +191,7 @@ export const report = async ({ runDir, config }) => {
   const cases = [];
   for (const film of config.films)
     for (const step of Object.keys(STEPS).filter((id) => config.cases.includes(id))) {
-      const found = await caseOf(compare, rows, film, step);
+      const found = await caseOf(compare, runDir, rows, film, step);
       if (found) cases.push(found);
     }
   const score = weeklyHours(cases, weightsFor(config.films));
@@ -177,6 +207,8 @@ const ratio = (r) => {
 };
 const word = (c) => (c.picture === "changed" ? `CHANGED PICTURE, ${c.verdict}` : c.picture === "unchecked" ? `${c.verdict} (picture unchecked)` : c.verdict);
 
+const pairs = (n, split) => (split ? `${n} (${split} split)` : n);
+
 const table = (rows) => {
   const widths = rows[0].map((_, i) => Math.max(...rows.map((row) => String(row[i]).length)));
   return rows.map((row) => row.map((cell, i) => String(cell).padEnd(widths[i])).join("  ").trimEnd()).join("\n");
@@ -190,17 +222,28 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
     "",
     table([
       ["case", "pairs", "a s [min-max]", "b s [min-max]", "b/a", "word"],
-      ...cases.map((c) => [c.id, c.n, times(c.before), times(c.after), ratio(c), word(c) + (c.failed ? `, ${c.failed} failed runs` : "")]),
+      ...cases.map((c) => [c.id, pairs(c.n, c.split), times(c.before), times(c.after), ratio(c), word(c) + (c.failed ? `, ${c.failed} failed runs` : "")]),
+    ]),
+    "",
+    "CPU seconds of the whole process tree (without what it used while queued) and seconds the GPU lock was held",
+    table([
+      ["case", "cpu a", "cpu b", "b/a", "word", "lock a", "lock b", "b/a", "word"],
+      ...cases.map((c) => [
+        c.id,
+        ...[c.cpu, c.lock].flatMap((m) => [secs(m.before?.median), secs(m.after?.median), ratio(m), m.verdict]),
+      ]),
     ]),
   );
+  if (cases.some((c) => c.split) || blocking?.split)
+    out.push("split: that many pairs did not fit one turn, so their two sides ran in separate turns, not back to back");
   if (blocking) {
     out.push("", "four sessions ask for a still of four films at once (s from the common start)");
     out.push(
       table([
         ["until", "pairs", "a s [min-max]", "b s [min-max]", "b/a", "word"],
-        ...["first", "last"].map((k) => [
-          `${k} file`,
-          blocking[k].n,
+        ...["first", "last", "cpu", "lock"].map((k) => [
+          { first: "first file", last: "last file", cpu: "CPU s, all four", lock: "lock s, all four" }[k],
+          pairs(blocking[k].n, blocking.split),
           times(blocking[k].before),
           times(blocking[k].after),
           ratio(blocking[k]),
@@ -243,12 +286,23 @@ export const reportText = ({ config, cases, score, blocking }, quickNote) => {
   );
   const changed = cases.filter((c) => c.outside?.length);
   if (changed.length)
-    out.push("", "look at these before believing the case:", ...changed.map((c) => `  ${c.id}: ${c.outside.slice(0, 3).join(", ")}`));
+    out.push(
+      "",
+      "look at these before believing the case:",
+      ...changed.flatMap((c) => [`  ${c.id}: ${c.outside.slice(0, 3).join(", ")}`, ...c.lines]),
+    );
   return out.join("\n");
 };
 
 const round = (v) => (typeof v === "number" ? +v.toFixed(3) : v);
 const point = (s) => (s ? { n: s.n, median: round(s.median), lo: round(s.lo), hi: round(s.hi) } : null);
+
+const measured = (m) => ({
+  median: round(m.after?.median ?? null),
+  base: round(m.before?.median ?? null),
+  ratio: [m.ratio, m.lo, m.hi].map(round),
+  word: m.verdict,
+});
 
 export const scoreRow = ({ config, cases, score, blocking }) => ({
   sha: config.sides.b.sha,
@@ -262,13 +316,25 @@ export const scoreRow = ({ config, cases, score, blocking }) => ({
   cases: Object.fromEntries(
     cases.map((c) => [
       c.id,
-      { ...point(c.after), base: round(c.before?.median ?? null), ratio: [c.ratio, c.lo, c.hi].map(round), word: c.verdict, picture: c.picture },
+      {
+        ...point(c.after),
+        base: round(c.before?.median ?? null),
+        ratio: [c.ratio, c.lo, c.hi].map(round),
+        word: c.verdict,
+        picture: c.picture,
+        split: c.split,
+        cpu: measured(c.cpu),
+        lock: measured(c.lock),
+      },
     ]),
   ),
   score: { hoursPerWeek: score.b, base: score.a, ratio: [score.ratio, score.lo, score.hi].map(round), word: score.verdict, cases: score.counted.length },
   blocking: blocking && {
     first: point(blocking.first.after),
     last: point(blocking.last.after),
+    cpu: measured(blocking.cpu),
+    lock: measured(blocking.lock),
+    split: blocking.split,
     base: [round(blocking.first.before?.median ?? null), round(blocking.last.before?.median ?? null)],
   },
 });

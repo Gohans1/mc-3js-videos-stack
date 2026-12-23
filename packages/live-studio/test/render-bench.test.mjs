@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { accountRun, benchEnv } from "../perf/render-bench/measure.mjs";
 import { judgePicture } from "../perf/render-bench/picture.mjs";
-import { appendRow, pendingUnits, planUnits, readRows, samplesOf } from "../perf/render-bench/plan.mjs";
-import { compareTimes, weeklyHours } from "../perf/stats.mjs";
+import { appendRow, pendingUnits, planUnits, readRows, samplesOf, turnFits } from "../perf/render-bench/plan.mjs";
+import { compareTimes, judgeCase, weeklyHours } from "../perf/stats.mjs";
 
 test("a speed-up beyond the spread of five pairs is shown, with its ratio inside the interval", () => {
   const result = compareTimes([100, 110, 95, 120, 105], [50, 57, 49, 58, 54]);
@@ -75,38 +75,78 @@ test("a case missing on one side is named and kept out of both sides of the scor
 
 const plan = () => planUnits({ films: ["f"], cases: ["still", "check"], n: 2 });
 
-test("the two sides run interleaved ABBA, the blocking case too", () => {
+test("a unit is a pair, and which side goes first alternates by repetition, the blocking case too", () => {
   const units = planUnits({ films: ["f", "g"], cases: ["check"], n: 2, blocking: true });
   for (const film of ["f", "blocking"])
     assert.deepEqual(
-      units.filter((u) => u.film === film).map((u) => u.side),
-      ["a", "b", "b", "a"],
+      units.filter((u) => u.film === film).map((u) => u.order.join("")),
+      ["ab", "ba"],
     );
 });
 
-const row = (side, ok = true, ownMs = 5) => ({ film: "f", step: "still", side, rep: 0, ok, ownMs });
+const row = (side, { ok = true, ownMs = 5, pair = 1 } = {}) => ({ film: "f", step: "still", side, rep: 0, ok, ownMs, pair });
 
-test("a stopped session goes on at the first unit without a result, and a torn last line is ignored", (t) => {
+test("a stopped session redoes the pair it had only half of, and a torn last line is ignored", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "render-bench-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "runs.jsonl");
   appendRow(file, row("a"));
   writeFileSync(file, '{"film":"f","st', { flag: "a" });
-  const next = pendingUnits(plan(), readRows(file))[0];
-  assert.deepEqual([next.side, next.rep, next.step], ["b", 0, "still"]);
+  assert.equal(pendingUnits(plan(), readRows(file))[0].step, "still");
   appendRow(file, row("b"));
   assert.equal(readRows(file).length, 2, "a row written after the torn line is read");
+  assert.equal(pendingUnits(plan(), readRows(file))[0].step, "check");
 });
 
-test("a unit that failed twice is given up, not retried for ever", () => {
+test("half a pair is never counted: the partner failed, is missing, or ran in another turn", () => {
+  const counted = (rows) => samplesOf(rows, { film: "f", step: "still", side: "a" }).map((r) => r.ownMs);
+  assert.deepEqual(counted([row("a"), row("b", { ok: false })]), []);
+  assert.deepEqual(counted([row("a")]), []);
+  assert.deepEqual(counted([row("a", { pair: 1 }), row("b", { pair: 2 })]), []);
+  const redone = [row("a", { ownMs: 9 }), row("b"), row("a", { pair: 2 })];
+  assert.deepEqual(counted(redone), [9]);
+});
+
+test("a pair that failed in two turns is given up, not retried for ever", () => {
   const units = plan();
-  assert.equal(pendingUnits(units, [row("a", false)])[0], units[0]);
-  assert.notEqual(pendingUnits(units, [row("a", false), row("a", false)])[0], units[0]);
+  const once = [row("a", { ok: false }), row("b", { ok: false })];
+  assert.equal(pendingUnits(units, once)[0], units[0]);
+  assert.notEqual(pendingUnits(units, [...once, row("b", { ok: false, pair: 2 })])[0], units[0]);
 });
 
-test("a rerun unit replaces its earlier sample", () => {
-  const found = samplesOf([row("a", true, 9), row("a", true, 5)], { film: "f", step: "still", side: "a" });
-  assert.deepEqual(found.map((r) => r.ownMs), [5]);
+test("the second side takes its own turn when two like the first cannot fit under the cap", () => {
+  assert.equal(turnFits(80_000, 180_000), true);
+  assert.equal(turnFits(100_000, 180_000), false);
+});
+
+const runs = (wall, cpu, lock) => wall.map((ownMs, i) => ({ ownMs, cpuS: cpu[i], heldMs: lock[i] }));
+const noisyWall = [100, 300, 100, 300, 100];
+const otherNoise = [300, 100, 300, 100, 300];
+const steady = [10, 11, 10, 12, 10];
+const halved = [5, 5.5, 5, 6, 5];
+
+test("a CPU gain under noisy wall time is called less CPU, never faster", () => {
+  const found = judgeCase(runs(noisyWall, steady, steady), runs(otherNoise, halved, steady), "same");
+  assert.deepEqual(
+    [found.wall.verdict, found.cpu.verdict, found.lock.verdict],
+    ["not shown", "less CPU", "not shown"],
+  );
+});
+
+test("a render that no longer takes the lock counts as less lock time", () => {
+  const none = [0, 0, 0, 0, 0];
+  const found = judgeCase(runs(steady, steady, steady), runs(steady, steady, none), "same");
+  assert.equal(found.lock.verdict, "less lock time");
+  assert.equal(found.lock.ratio, 0);
+  const taken = judgeCase(runs(steady, steady, none), runs(steady, steady, steady), "same");
+  assert.equal(taken.lock.verdict, "more lock time");
+});
+
+test("a changed picture withholds every gain but still reports a loss", () => {
+  const gain = judgeCase(runs(steady, steady, steady), runs(halved, halved, halved), "changed");
+  assert.deepEqual([gain.wall.verdict, gain.cpu.verdict, gain.lock.verdict], ["not shown", "not shown", "not shown"]);
+  const loss = judgeCase(runs(halved, halved, halved), runs(steady, steady, steady), "changed");
+  assert.deepEqual([loss.wall.verdict, loss.cpu.verdict, loss.lock.verdict], ["slower", "more CPU", "more lock time"]);
 });
 
 test("the wait in the GPU queue is not counted as our time, and is reported", () => {

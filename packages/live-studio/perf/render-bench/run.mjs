@@ -6,11 +6,14 @@ import { acquireGpuRenderLock } from "../../src/gpu-lock.mjs";
 import { BLOCKING, QUICK_FILMS, STEPS } from "./cases.mjs";
 import { editWork, prepareWork, resetWork } from "./films.mjs";
 import { accountRun, benchEnv, measure } from "./measure.mjs";
-import { appendRow } from "./plan.mjs";
+import { appendRow, turnFits } from "./plan.mjs";
 
 const OWN_LIMIT_S = 20 * 60;
 const TOTAL_LIMIT_S = 7 * 60 * 60;
 const BLOCKING_LIMIT_S = 5 * 60;
+const HOLD_LIMIT_S = 10 * 60;
+const QUEUE_LOOK_MS = 200;
+const PRIVATE_LOCK_STARTS_IN_S = 10;
 const PAST_STOP_S = 10 * 60;
 
 const average = (list, key) => {
@@ -76,9 +79,11 @@ const keepOutputs = ({ step, result, log, work, checkout, into }) => {
 const passed = (step, result, files) =>
   !result.timedOut && (step.output ? result.exit === 0 && files.length > 0 : result.exit === 0 || result.exit === 1);
 
+const ownCpuS = (result) => +(result.cpuS - result.waitCpuS).toFixed(2);
+
 const rowOf = ({ ctx, unit, id, result, work, into }) => {
   const step = STEPS[id];
-  const log = readFileSync(join(into, "..", `${unit.side}-${unit.rep}.log`), "utf8");
+  const log = readFileSync(`${into}.log`, "utf8");
   const { files, fileMs } = keepOutputs({
     step,
     result,
@@ -91,14 +96,14 @@ const rowOf = ({ ctx, unit, id, result, work, into }) => {
   const times = accountRun({ ...result, fileMs });
   return {
     ...unit,
-    step: id,
     ok,
     at: new Date(result.startMs).toISOString(),
     sha: ctx.sides[unit.side].sha,
     ...times,
     exitMs: result.endMs - result.startMs,
     exit: result.exit,
-    cpuS: result.cpuS,
+    cpuS: ownCpuS(result),
+    queueCpuS: result.waitCpuS,
     peakMb: result.peakMb,
     readMb: result.readMb,
     processes: result.processes,
@@ -136,7 +141,7 @@ const work = (ctx, side, film, as = film) =>
     manifest: ctx.manifests[film],
   });
 
-const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, limitS = TOTAL_LIMIT_S, spec = ctx.films[film] }) => {
+const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, signal, limitS = TOTAL_LIMIT_S, spec = ctx.films[film] }) => {
   const step = STEPS[id];
   return measure({
     argv: argvOf(step, spec),
@@ -146,6 +151,8 @@ const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, limitS 
     out: `${label}.result.json`,
     log: `${label}.log`,
     ownLimitS: OWN_LIMIT_S,
+    holdLimitS: HOLD_LIMIT_S,
+    signal,
     totalLimitS: ctx.until ? Math.min(limitS, Math.max(0, ctx.until - Date.now()) / 1000 + PAST_STOP_S) : limitS,
     startAt,
   });
@@ -163,92 +170,183 @@ const holds = (dir, id) => {
   return made.like === id && made.code === codeOf(dir);
 };
 
-const prime = async (ctx, unit, id, dir, what) => {
-  ctx.say(`  priming ${what} of ${unit.film} (${unit.side}), not measured`);
-  const label = join(ctx.runDir, "prime");
-  const result = await run(ctx, { side: unit.side, film: unit.film, id, dir, label, lockPath: ctx.lockPath });
-  const ok = result.exit === 0 && !result.timedOut;
-  if (ok) markMade(dir, id);
-  return ok;
+const sharedTurn = (ctx, what) =>
+  acquireGpuRenderLock({
+    film: "render-bench",
+    what,
+    lockPath: ctx.lockPath,
+    isStopped: () => Boolean(ctx.until) && Date.now() > ctx.until + PAST_STOP_S * 1000,
+    log: (line) => ctx.say(`  ${line.split("\nnext: ")[0]}`),
+  });
+
+const asksForGpu = (lockPath) => {
+  const queue = `${lockPath}.queue`;
+  return existsSync(queue) && readdirSync(queue).some((name) => name.endsWith(".ticket"));
 };
 
-const arrange = async (ctx, unit, dir) => {
-  const { before, needs } = STEPS[unit.step];
-  if (needs && !holds(dir, needs) && !(await prime(ctx, unit, needs, dir, "the earlier render"))) return false;
-  if (before === "editCode") editWork({ work: dir });
-  if (before !== "wipeAll" && before !== "wipeOutputs") return true;
-  resetWork({ home: ctx.home, name: unit.film, work: dir });
-  const dirs = sideDirs(ctx, unit.side, unit.film);
-  if (before === "wipeAll")
-    for (const folder of Object.values(dirs)) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  else if (!ctx.quick && STEPS[unit.step].output && cold(dirs.cache)) {
-    if (!(await prime(ctx, unit, unit.step, dir, "the shader cache"))) return false;
-    resetWork({ home: ctx.home, name: unit.film, work: dir });
+const reachesQueue = async (lockPath, done) => {
+  let ended = false;
+  const end = () => (ended = true);
+  done.then(end, end);
+  while (!ended && !asksForGpu(lockPath)) await new Promise((look) => setTimeout(look, QUEUE_LOOK_MS));
+  return !ended;
+};
+
+const runTurn = async (ctx, jobs, what, onResult) => {
+  const gates = [];
+  const running = [];
+  const abort = new AbortController();
+  let shared = null,
+    split = false;
+  try {
+    for (const job of jobs) {
+      const lockPath = join(ctx.home, "tmp", `turn-${job.side}.lock`);
+      rmSync(`${lockPath}.queue`, { recursive: true, force: true });
+      const gate = await acquireGpuRenderLock({ film: "render-bench", what: "own turn", lockPath, log: () => {} });
+      gates.push(gate);
+      const done = run(ctx, { ...job, lockPath, signal: abort.signal });
+      done.catch(() => {});
+      running.push({ done, gate, queued: await reachesQueue(lockPath, done) });
+    }
+    let firstMs = null;
+    const results = [];
+    for (const [i, job] of running.entries()) {
+      if (job.queued) {
+        if (shared && !turnFits(firstMs)) {
+          shared.release();
+          shared = null;
+          split = true;
+        }
+        shared ??= await sharedTurn(ctx, what);
+      }
+      const from = Date.now();
+      job.gate.release();
+      results.push(await job.done);
+      firstMs ??= Date.now() - from;
+      onResult?.(results[i], i, split);
+    }
+    return results;
+  } finally {
+    abort.abort();
+    await Promise.allSettled(running.map((job) => job.done));
+    shared?.release();
+    for (const gate of gates) gate.release();
   }
+};
+
+const prime = async (ctx, unit, dirs, sides, id, what) => {
+  if (!sides.length) return true;
+  ctx.say(`  priming ${what} of ${unit.film} (${sides.join(" and ")}), not measured`);
+  const jobs = sides.map((side) => ({
+    side,
+    film: unit.film,
+    id,
+    dir: dirs[side],
+    label: join(ctx.runDir, `prime-${side}`),
+  }));
+  const results = await runTurn(ctx, jobs, `${unit.film} priming`);
+  return results.every((result, i) => {
+    const ok = result.exit === 0 && !result.timedOut;
+    if (ok) markMade(dirs[sides[i]], id);
+    return ok;
+  });
+};
+
+const arrange = async (ctx, unit, dirs) => {
+  const { before, needs, output } = STEPS[unit.step];
+  const reset = (side) => resetWork({ home: ctx.home, name: unit.film, work: dirs[side] });
+  const lacking = needs ? unit.order.filter((side) => !holds(dirs[side], needs)) : [];
+  if (!(await prime(ctx, unit, dirs, lacking, needs, "the earlier render"))) return false;
+  if (before === "editCode") for (const side of unit.order) editWork({ work: dirs[side] });
+  if (before !== "wipeAll" && before !== "wipeOutputs") return true;
+  for (const side of unit.order) reset(side);
+  if (before === "wipeAll") {
+    for (const folder of unit.order.flatMap((side) => Object.values(sideDirs(ctx, side, unit.film))))
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    return true;
+  }
+  const unwarmed = ctx.quick || !output ? [] : unit.order.filter((side) => cold(sideDirs(ctx, side, unit.film).cache));
+  if (!(await prime(ctx, unit, dirs, unwarmed, unit.step, "the shader cache"))) return false;
+  for (const side of unwarmed) reset(side);
   return true;
 };
 
-export const runUnit = async (ctx, unit) => {
-  const dir = work(ctx, unit.side, unit.film);
-  const id = unit.step;
-  const pastStop = () => ctx.until && Date.now() > ctx.until;
-  if (!(await arrange(ctx, unit, dir))) {
-    if (!pastStop()) appendRow(ctx.rowsFile, { ...unit, ok: false, tail: "the priming render failed: see prime.log" });
+const unlessStopped = (run) => async (ctx, unit) => {
+  try {
+    return await run(ctx, unit);
+  } catch (error) {
+    if (!ctx.until || Date.now() < ctx.until) throw error;
+    ctx.say(`  stopped while waiting for a turn: ${error.message}`);
     return false;
   }
-  const base = join(ctx.runDir, "out", unit.film, id);
-  const into = join(base, `${unit.side}-${unit.rep}`);
-  mkdirSync(base, { recursive: true });
-  const result = await run(ctx, { side: unit.side, film: unit.film, id, dir, label: into, lockPath: ctx.lockPath });
-  if (result.timedOut && pastStop()) return false;
-  const row = rowOf({ ctx, unit, id, result, work: dir, into });
-  appendRow(ctx.rowsFile, row);
-  if (row.ok) markMade(dir, id);
-  ctx.say(
-    `  ${unit.film}/${id} ${unit.side}#${unit.rep}: ${row.ok ? "" : "FAILED "}${(row.ownMs / 1000).toFixed(1)} s` +
-      `${row.waitMs > 500 ? `, ${(row.waitMs / 1000).toFixed(0)} s more in the GPU queue` : ""}` +
-      `${row.leftovers ? `, ${row.leftovers} processes left behind (killed)` : ""}`,
-  );
-  return row.ok;
 };
 
-const PRIVATE_LOCK_STARTS_IN_S = 10;
+export const runUnit = unlessStopped(async (ctx, unit) => {
+  const { film, step: id, rep, order } = unit;
+  const pair = `${rep}-${Date.now()}`;
+  const pastStop = () => ctx.until && Date.now() > ctx.until;
+  const dirs = Object.fromEntries(order.map((side) => [side, work(ctx, side, film)]));
+  if (!(await arrange(ctx, unit, dirs))) {
+    if (!pastStop())
+      appendRow(ctx.rowsFile, { film, step: id, rep, side: order[0], pair, ok: false, tail: "the priming render failed" });
+    return false;
+  }
+  const base = join(ctx.runDir, "out", film, id);
+  mkdirSync(base, { recursive: true });
+  const jobs = order.map((side) => ({ side, film, id, dir: dirs[side], label: join(base, `${side}-${rep}`) }));
+  let ok = true;
+  await runTurn(ctx, jobs, `${film} ${id}`, (result, i, split) => {
+    const side = order[i];
+    if (result.timedOut && pastStop()) return;
+    const of = { film, step: id, rep, side, pair, split };
+    const row = rowOf({ ctx, unit: of, id, result, work: dirs[side], into: jobs[i].label });
+    appendRow(ctx.rowsFile, row);
+    if (row.ok) markMade(dirs[side], id);
+    ok &&= row.ok;
+    ctx.say(
+      `  ${film}/${id} ${side}#${rep}: ${row.ok ? "" : "FAILED "}${(row.ownMs / 1000).toFixed(1)} s, ` +
+        `${row.cpuS} CPU s, lock ${(row.heldMs / 1000).toFixed(1)} s` +
+        `${split ? ", in its own turn" : ""}` +
+        `${row.waitMs > 500 ? `, ${(row.waitMs / 1000).toFixed(0)} s waiting` : ""}` +
+        `${row.leftovers ? `, ${row.leftovers} processes left behind (killed)` : ""}`,
+    );
+  });
+  return ok;
+});
 
-export const runBlocking = async (ctx, unit) => {
+const blockingSide = async (ctx, unit, { side, pair, split }) => {
   const step = STEPS[BLOCKING.step];
   const spec = QUICK_FILMS[BLOCKING.film];
   const sessions = Array.from({ length: BLOCKING.sessions }, (_, i) => {
     const film = `${BLOCKING.film}-${i + 1}`;
-    const dir = work(ctx, unit.side, BLOCKING.film, film);
+    const dir = work(ctx, side, BLOCKING.film, film);
     resetWork({ home: ctx.home, name: BLOCKING.film, work: dir });
     return { film, dir };
-  });
-  const askedAt = Date.now();
-  const gate = await acquireGpuRenderLock({
-    film: "render-bench",
-    what: "blocking case",
-    lockPath: ctx.lockPath,
-    log: (line) => ctx.say(`  ${line.split("\nnext: ")[0]}`),
   });
   const base = join(ctx.runDir, "out", "blocking");
   mkdirSync(base, { recursive: true });
   const lockPath = join(ctx.home, "tmp", "blocking.lock");
   const startAt = Date.now() / 1000 + PRIVATE_LOCK_STARTS_IN_S;
-  let results;
-  try {
-    results = await Promise.all(
-      sessions.map(({ film, dir }) =>
-        run(ctx, { side: unit.side, film, spec, id: BLOCKING.step, dir, label: join(base, `${unit.side}-${unit.rep}-${film}`), lockPath, startAt, limitS: BLOCKING_LIMIT_S }),
-      ),
-    );
-  } finally {
-    gate.release();
-  }
+  const results = await Promise.all(
+    sessions.map(({ film, dir }) =>
+      run(ctx, {
+        side,
+        film,
+        spec,
+        id: BLOCKING.step,
+        dir,
+        label: join(base, `${side}-${unit.rep}-${film}`),
+        lockPath,
+        startAt,
+        limitS: BLOCKING_LIMIT_S,
+      }),
+    ),
+  );
   const each = results.map((result, i) => {
     const { film, dir } = sessions[i];
-    const into = join(base, film, `${unit.side}-${unit.rep}`);
-    const log = readFileSync(join(base, `${unit.side}-${unit.rep}-${film}.log`), "utf8");
-    const { files, fileMs } = keepOutputs({ step, result, log, work: dir, checkout: ctx.sides[unit.side].checkout, into });
+    const into = join(base, film, `${side}-${unit.rep}`);
+    const log = readFileSync(join(base, `${side}-${unit.rep}-${film}.log`), "utf8");
+    const { files, fileMs } = keepOutputs({ step, result, log, work: dir, checkout: ctx.sides[side].checkout, into });
     const times = accountRun({ ...result, fileMs });
     return {
       film,
@@ -257,31 +355,59 @@ export const runBlocking = async (ctx, unit) => {
       fileMs: (fileMs ?? result.endMs) - startAt * 1000,
       waitMs: times.waitMs,
       heldMs: times.heldMs,
-      cpuS: result.cpuS,
+      cpuS: ownCpuS(result),
       peakMb: result.peakMb,
       files,
       load: loadOf(result),
     };
   });
-  const ok = each.every((s) => s.ok);
   const done = each.map((s) => s.fileMs);
+  const total = (key) => +each.reduce((sum, s) => sum + s[key], 0).toFixed(2);
   const row = {
-    ...unit,
-    step: "blocking",
-    ok,
+    film: unit.film,
+    step: unit.step,
+    rep: unit.rep,
+    side,
+    pair,
+    split,
+    ok: each.every((s) => s.ok),
     at: new Date(startAt * 1000).toISOString(),
-    sha: ctx.sides[unit.side].sha,
+    sha: ctx.sides[side].sha,
     firstMs: Math.min(...done),
     lastMs: Math.max(...done),
     lateStartMs: Math.max(0, ...each.map((s) => s.startMs - startAt * 1000)),
-    gateWaitMs: gate.waitedMs ?? Date.now() - askedAt,
-    cpuS: +each.reduce((sum, s) => sum + s.cpuS, 0).toFixed(2),
+    cpuS: total("cpuS"),
+    heldMs: total("heldMs"),
     sessions: each,
   };
   appendRow(ctx.rowsFile, row);
   ctx.say(
-    `  blocking ${unit.side}#${unit.rep}: ${ok ? "" : "FAILED "}first file ${(row.firstMs / 1000).toFixed(1)} s, last ${(row.lastMs / 1000).toFixed(1)} s` +
+    `  blocking ${side}#${unit.rep}: ${row.ok ? "" : "FAILED "}first file ${(row.firstMs / 1000).toFixed(1)} s, last ${(row.lastMs / 1000).toFixed(1)} s` +
       `; waits ${each.map((s) => `${s.film} ${(s.waitMs / 1000).toFixed(0)} s`).join(", ")}`,
   );
-  return ok;
+  return row.ok;
 };
+
+export const runBlocking = unlessStopped(async (ctx, unit) => {
+  const pair = `${unit.rep}-${Date.now()}`;
+  let shared = null,
+    firstMs = null,
+    split = false,
+    ok = true;
+  try {
+    for (const side of unit.order) {
+      if (shared && !turnFits(firstMs)) {
+        shared.release();
+        shared = null;
+        split = true;
+      }
+      shared ??= await sharedTurn(ctx, "blocking case");
+      const from = Date.now();
+      ok = (await blockingSide(ctx, unit, { side, pair, split })) && ok;
+      firstMs ??= Date.now() - from;
+    }
+  } finally {
+    shared?.release();
+  }
+  return ok;
+});

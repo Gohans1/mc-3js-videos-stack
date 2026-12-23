@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { defaultGpuLockPath } from "../src/gpu-lock.mjs";
 import { BLOCKING, FILMS, GROUPS, QUICK_FILMS, QUICK_GROUPS } from "./render-bench/cases.mjs";
 import { assertCleanCheckout, freezeFilm, removeWork, WORK_PREFIX } from "./render-bench/films.mjs";
-import { pendingUnits, planUnits, readRows } from "./render-bench/plan.mjs";
+import { pendingUnits, planUnits, readRows, TURN_CAP_MS } from "./render-bench/plan.mjs";
 import { report, reportText, scoreRow } from "./render-bench/report.mjs";
 import { runBlocking, runUnit } from "./render-bench/run.mjs";
 import { MIN_PAIRS } from "./stats.mjs";
@@ -39,8 +39,10 @@ films/_rb-* into it. Never the main checkout.
   --quick            a tiny test page on SwiftShader, one Chrome at a time, a few minutes, no GPU lock.
                      Shows changes in build, launch, upload of nothing and CPU overhead. Cannot show GPU draw
                      time, shader link, real assets, memory or the queue.
-Real films render through the shared GPU lock: one command, one place in its queue, given back after each, so
-other renders go in between. A wait there is taken out of the time and printed apart. Exit 1 when a picture changed or a case got slower.`;
+Real films render through the shared GPU lock: both sides of a pair build first, then run back to back in one
+turn, one place in the queue. A pair that cannot fit ${TURN_CAP_MS / 60_000} minutes takes two turns and is marked split. Priming takes its
+own turn. A wait in a queue is taken out of the wall and CPU time. Wall time is the goal; CPU seconds and lock
+seconds get their own word. Exit 1 when a picture changed or a case got slower, used more CPU or held the lock longer.`;
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -242,10 +244,12 @@ for (const unit of left) {
     ctx.say("stop time reached: the same command goes on from here");
     break;
   }
-  ctx.say(`unit ${++done}/${left.length}: ${unit.film} ${unit.step} ${unit.side}#${unit.rep}`);
+  ctx.say(`unit ${++done}/${left.length}: ${unit.film} ${unit.step} pair ${unit.rep}, ${unit.order.join(" then ")}`);
   if (unit.step === "blocking") await runBlocking(ctx, unit);
   else await runUnit(ctx, unit);
 }
 const found = await print(name);
-const bad = found.cases.some((c) => c.picture === "changed" || c.verdict === "slower");
+const bad = found.cases.some(
+  (c) => c.picture === "changed" || c.verdict === "slower" || c.cpu.verdict === "more CPU" || c.lock.verdict === "more lock time",
+);
 process.exit(bad ? 1 : 0);

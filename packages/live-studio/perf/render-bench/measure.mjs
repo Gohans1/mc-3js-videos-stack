@@ -47,12 +47,14 @@ export const accountRun = ({ startMs, endMs, fileMs, tickets, holds }) => {
   return { wallMs, waitMs, heldMs, ownMs: wallMs - waitBeforeDone };
 };
 
-export const measure = ({ argv, cwd, env, lockPath, out, log, ownLimitS, totalLimitS, startAt }) =>
+export const measure = ({ env, signal, ...job }) =>
   new Promise((resolve, reject) => {
+    const { argv, out } = job;
     const spec = `${out}.spec.json`;
-    writeFileSync(spec, JSON.stringify({ argv, cwd, lockPath, out, log, ownLimitS, totalLimitS, startAt }));
+    writeFileSync(spec, JSON.stringify({ ...job, ownerPid: process.pid }));
     rmSync(out, { force: true });
     const child = spawn("python", [JOB, spec], { env, stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
+    signal?.addEventListener("abort", () => child.kill());
     child.once("error", reject);
     child.once("close", (code) => {
       try {
