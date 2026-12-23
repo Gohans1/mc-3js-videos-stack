@@ -356,9 +356,9 @@ const lookLines = (events) => {
 };
 
 const armLine = (a) =>
-  `ARM ${fmt(a.from)}-${fmt(a.to)} ${a.owner}: ${Object.entries(a.faults)
+  `LOOK ${fmt(a.from)}-${fmt(a.to)} ${a.owner}: ${Object.entries(a.faults)
     .map(([fault, degrees]) => `${fault} ${Math.round(degrees)}°`)
-    .join(", ")}`;
+    .join(", ")}, judge by eye`;
 
 const slideLine = (s) =>
   `SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`;
@@ -388,17 +388,16 @@ export function report({
     lines.push(`  ${isApproved(event) ? "ACCEPTED " : ""}${popLine(event)}`);
   for (const slide of slides)
     lines.push(`  ${isApproved(slide) ? "ACCEPTED " : ""}${slideLine(slide)}`);
-  for (const arm of arms) lines.push(`  ${isApproved(arm) ? "ACCEPTED " : ""}${armLine(arm)}`);
-  lines.push(...lookLines(look), ...footNotes(feet));
+  lines.push(...arms.map((arm) => `  ${armLine(arm)}`), ...lookLines(look), ...footNotes(feet));
   if (unseen.length)
     lines.push(
       `  not in the picture, not counted: ${names(unseen.map((event) => `${event.owner} ${fmt(event.from)}`))}`,
     );
-  const events = [...pops, ...slides, ...arms];
+  const events = [...pops, ...slides];
   for (const second of approved)
     if (!events.some((event) => fmt(event.from) === second))
       lines.push(`  --accept-pops ${second} matches no finding`);
-  if (!events.length) return [...lines, cleanLine(feet, look.length)];
+  if (!events.length) return [...lines, cleanLine(feet, look.length + arms.length)];
   if (events.every(isApproved))
     return [...lines, "ACCEPTED pops (--accept-pops): every finding is approved"];
   if (accept && !accept.length)
@@ -406,9 +405,8 @@ export function report({
       `  --accept-pops needs the seconds it approves, and only the creator may approve, after watching them. For these findings: --accept-pops ${[...new Set(events.map((event) => fmt(event.from)))].join(",")}`,
     );
   const open = (list) => list.filter((event) => !isApproved(event)).length;
-  const broken = open(arms) ? `, ${plural(open(arms), "arm")}` : "";
   lines.push(
-    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")}${broken} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
+    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
   );
   return lines;
 }

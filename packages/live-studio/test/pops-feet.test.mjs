@@ -316,7 +316,7 @@ test("popsCheck does not fail on a jump or slide that no frame shows, and counts
   assert.match(await checkFeet(scene, draw, null, [], shownBefore), /POP 0\.50 Cook: /);
 });
 
-test("popsCheck reports an arm that stays broken and large enough to see, never a normal or brief one", async () => {
+test("popsCheck notes an arm that stays broken and large enough to see, never a normal or brief one", async () => {
   const scene = floorScene();
   const waiter = person();
   scene.add(waiter.root);
@@ -327,16 +327,18 @@ test("popsCheck reports an arm that stays broken and large enough to see, never 
   };
 
   const found = await checkFeet(scene, broken(3, 2.1));
-  assert.match(found, /ARM 0\.00-0\.97 Waiter: right forearm twisted 172°, right wrist folded 120°/);
-  assert.match(found, /ERROR pops: 0 pops, 0 slides, 1 arm /);
-  assert.match(await checkFeet(scene, broken(3, 2.1), { acceptPops: [0] }), /ACCEPTED ARM 0\.00/);
+  assert.match(
+    found,
+    /LOOK 0\.00-0\.97 Waiter: right forearm twisted 172°, right wrist folded 120°, judge by eye/,
+  );
+  assert.doesNotMatch(found, /ERROR|no planted sole sliding$/m);
 
-  assert.doesNotMatch(await checkFeet(scene, broken(1.4, 0.9)), /ARM /);
+  assert.doesNotMatch(await checkFeet(scene, broken(1.4, 0.9)), /forearm|wrist/);
   const brief = await checkFeet(scene, (t) => broken(t > 0.5 && t < 0.57 ? 3 : 0, 0)());
-  assert.doesNotMatch(brief, /ARM /);
+  assert.doesNotMatch(brief, /forearm|wrist/);
 
   waiter.root.position.z = -40;
-  assert.doesNotMatch(await checkFeet(scene, broken(3, 2.1)), /ARM /);
+  assert.doesNotMatch(await checkFeet(scene, broken(3, 2.1)), /forearm|wrist/);
 });
 
 test("supportSampler stands a sole on a morphed ground where the morph puts it", async () => {

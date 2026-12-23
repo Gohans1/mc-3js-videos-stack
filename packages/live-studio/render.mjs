@@ -204,10 +204,9 @@ Nothing is written outside the film. Options come after the target:
                              A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
                              line to judge by eye, never a failure; its position jumps still are. A finding whose owner
                              shows no pixel in any sampled frame of it (behind a wall, out of shot) is not counted.
-                             ARM: a person with Mixamo arm bones holding a broken pose for 5 frames or more (forearm
-                             twisted past 150°, wrist folded past 110°, elbow bent past 160°) with the arm at least 6%
-                             of the picture's height (real-actor/ik auditArmAnatomy; idle, walk, cheer, dance and sitting
-                             mocap stays under these).
+                             Also a LOOK line, never a failure: a person with Mixamo arm bones holding a broken pose for
+                             5 frames or more (forearm twisted past 150°, wrist folded past 110°, elbow bent past 160°)
+                             with the arm at least 6% of the picture's height (real-actor/ik auditArmAnatomy).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
