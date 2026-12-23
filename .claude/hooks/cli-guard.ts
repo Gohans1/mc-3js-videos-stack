@@ -1,6 +1,6 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const NAMES =
   "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues";
@@ -42,19 +42,29 @@ const dropHeredocs = (cmd: string, isPowerShell: boolean) =>
       );
 
 const blank = (cmd: string, isPowerShell: boolean) =>
-  cmd.replace(isPowerShell ? /'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g : /'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
+  cmd.replace(isPowerShell ? /@'[\s\S]*?\n'@|@"[\s\S]*?\n"@|'(?:''|[^'])*'|"(?:`.|""|[^"`])*"/g : /'[^']*'|"(?:\\.|[^"\\])*"/g, blankQuotes);
 
-const move = (from: string, to: string) =>
-  resolve(from, to.replace(/^\/([a-z])(?=\/|$)/i, "$1:/").replace(/^~(?=[/\\]|$)/, homedir()));
-
-const sharedCheckout = (dir: string): boolean => {
-  const git = join(dir, ".git");
-  if (existsSync(git)) return statSync(git).isDirectory();
-  return dirname(dir) !== dir && sharedCheckout(dirname(dir));
+const move = (from: string | null, to: string) => {
+  if (/[$`%]/.test(to)) return null;
+  const path = to.replace(/^\/([a-z])(?=\/|$)/i, "$1:/").replace(/^~(?=[/\\]|$)/, homedir());
+  return from === null && !isAbsolute(path) ? null : resolve(from ?? "", path);
 };
 
-function stashesShared(plain: string, masked: string, cwd: string) {
-  let dir = resolve(cwd);
+const repoOf = (dir: string): string | undefined => {
+  if (existsSync(join(dir, ".git"))) return dir;
+  return dirname(dir) === dir ? undefined : repoOf(dirname(dir));
+};
+
+const mainCheckout = () => {
+  const root = resolve(import.meta.dir, "../..");
+  const git = join(root, ".git");
+  if (!existsSync(git) || statSync(git).isDirectory()) return root;
+  const linked = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(git, "utf8"))?.[1];
+  return linked ? resolve(root, linked, "../../..") : root;
+};
+
+function stashesShared(plain: string, masked: string, cwd: string, shared: string) {
+  let dir: string | null = resolve(cwd);
   let start = 0;
   for (const cut of masked.matchAll(/\|\||&&|\|&?|;|&|\r?\n|$/g)) {
     const stage = masked.slice(start, cut.index).trimStart();
@@ -71,7 +81,8 @@ function stashesShared(plain: string, masked: string, cwd: string) {
       if (to) dir = move(dir, to);
     } else if (STASH.test(stage)) {
       const at = words.reduce((from, word, i) => (words[i - 1] === "-C" ? move(from, word) : from), dir);
-      if (sharedCheckout(at)) return true;
+      const repo = at && repoOf(at);
+      if (repo && relative(repo, shared) === "") return true;
     }
   }
   return false;
@@ -89,11 +100,11 @@ const maskBashParamExpansions = (text: string) => {
 
 const guided = (s: string) => GUIDED.test(s) && !JSON_OUT.test(s) && !HELP_FLAG.test(s);
 
-export function verdict(cmd: string, toolName?: string, cwd = process.cwd()): string | undefined {
+export function verdict(cmd: string, toolName?: string, cwd = process.cwd(), shared = mainCheckout()): string | undefined {
   const isPowerShell = isPowerShellTool(toolName);
   const plain = dropHeredocs(cmd, isPowerShell);
   const text = blank(plain, isPowerShell);
-  if (stashesShared(plain, text, cwd)) return STASH_REASON;
+  if (stashesShared(plain, text, cwd, shared)) return STASH_REASON;
   const substRe = isPowerShell ? /\$\(([^()]*)\)/g : /\$\(([^()]*)\)|`([^`]*)`/g;
   for (const m of text.matchAll(substRe)) {
     const inner = m[1] ?? m[2] ?? "";
