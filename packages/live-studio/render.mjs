@@ -108,8 +108,7 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               8 sub-frames a frame (180-degree shutter motion blur averaged as light), YouTube's H.264
                               (GOP half a second; 16/32/60 Mbps at 30 fps, 24/48/90 Mbps at 60 fps for 1080/1440/2160),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
-  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all;
-                              --all also drops chunks, videos and renders/mix_cache, the sounds mix reuses)
+  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
@@ -152,6 +151,7 @@ Nothing is written outside the film. Options come after the target:
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
   --quiet                    suppress non-error progress and hint lines
   --no-warn                  suppress non-fatal warning lines
+  --all                      clean only: also chunks, videos and renders/mix_cache (what mix reuses; the next mix builds it again)
   --inspect px,py,pz,lx,ly,lz,fov[,roll]  every still from this one fixed camera (the studio's free camera; optional 8th roll in radians) instead of the film's
   --views "a:px,py,pz,lx,ly,lz,fov[,roll];b:..."  stills/poster only: batch multiple named cameras in one Chrome boot (repeatable) to
                              renders/view_<name>_<s>s.jpg (.png for poster), keeping existing still_*.jpg and other
