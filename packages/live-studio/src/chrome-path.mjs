@@ -25,6 +25,7 @@ export const resolveChrome = (projectDir, configuredChrome, repoRoot = REPO) => 
   const envChrome = process.env.CHROME?.trim()
     ? resolve(projectDir, process.env.CHROME.trim())
     : null;
+  if (envChrome && !existsSync(envChrome)) console.error(`CHROME names no file: ${envChrome}`);
   const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
     ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
     : join(repoRoot, "vault");
