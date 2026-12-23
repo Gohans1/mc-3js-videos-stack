@@ -37,6 +37,7 @@ const body = () => {
     idle,
     cheer: clip("Cheering_Loop", fists),
     talk: clip("Idle_Talking_Loop", fists),
+    walk: clip("Walk_Loop", fists),
     sit: clip("Sitting_Idle_Loop", [...fists, sitting]),
     sleep: clip("Sleeping_Loop", fists),
   };
@@ -67,6 +68,7 @@ const acting = (cues: Cue[], options: PerformOptions = {}) => body().direct(cues
 
 const frames = (from: number, to: number) =>
   Array.from({ length: Math.round((to - from) * 30) }, (_, i) => from + i / 30);
+const turned = (to: number, from: number) => THREE.MathUtils.euclideanModulo(to - from + 180, 360) - 180;
 const stand = { t: 0, at: [0, 0] as [number, number], act: "idle", yaw: 0 };
 
 describe("a living face", () => {
@@ -187,6 +189,50 @@ describe("cues that overlap", () => {
     ]);
     expect(at(6).weight("mouthSmileLeft")).toBeGreaterThan(0.25);
     expect(at(6).weight("browInnerUp")).toBeLessThan(0.4);
+  });
+
+  test("stopping with an old target behind brings the head round gently, not in one frame", () => {
+    const { at } = acting([
+      { ...free, look: [0, 1.55, 2.5] },
+      { ...free, t: 2.5, act: "walk" },
+      { ...free, t: 4.5, at: [0, -2.8] },
+    ]);
+    let last = at(4).headYaw;
+    for (const t of frames(4, 7)) {
+      const { headYaw } = at(t);
+      expect(Math.abs(turned(headYaw, last))).toBeLessThan(12);
+      last = headYaw;
+    }
+    expect(Math.abs(turned(at(7).headYaw, 0))).toBeLessThan(40);
+  });
+
+  test("a hard cut shows the new facing and gaze at once", () => {
+    const { at } = acting([
+      free,
+      { ...free, t: 1, look: [0.3, 1.55, -2] },
+      { ...free, t: 5, yaw: 0, fade: 0, look: "ahead" },
+    ]);
+    expect(Math.abs(at(4.9).bodyYaw)).toBeGreaterThan(100);
+    const { bodyYaw, headYaw } = at(5);
+    expect(Math.abs(bodyYaw)).toBeLessThan(1);
+    expect(Math.abs(headYaw)).toBeLessThan(3);
+  });
+
+  test("a watcher of a moving object faces the same way, whichever frame is drawn first", () => {
+    const facing = (times: number[]) => {
+      const car = new THREE.Object3D();
+      const drive = (t: number) => car.position.set(2 * t - 6, 1, 1);
+      drive(0);
+      const { at } = acting([stand, { ...free, t: 1, look: car }]);
+      return times.map((t) => {
+        drive(t);
+        return at(t).bodyYaw;
+      }).at(-1)!;
+    };
+    const played = facing([0, 1, 2, 3, 4, 5, 6]);
+    expect(Math.abs(played)).toBeGreaterThan(40);
+    expect(facing([6])).toBeCloseTo(played, 6);
+    expect(facing([3, 6])).toBeCloseTo(played, 6);
   });
 
   test("two people who look at each other both turn, whichever is performed first", () => {

@@ -5,6 +5,7 @@ export const turnSeconds = (angle: number, tempo: number) =>
 
 const HURRIED = 0.6;
 const CARRIES = 0.4;
+const TURN_AFTER_EYES = 0.3;
 const RATE_STEP = 1e-3;
 
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -16,6 +17,7 @@ export interface Swing {
   at: number;
   seconds: number;
   carry: number;
+  looked: boolean;
 }
 
 export function swingFacing({ from, to, cue, at, seconds, carry }: Swing, t: number) {
@@ -29,12 +31,12 @@ interface SwingStart {
   heading: number;
   target: number;
   cue: number;
-  delay: number;
+  looked: boolean;
   onSpot: boolean;
   least: number;
 }
 
-export function swingTo({ facing, heading, target, cue, delay, onSpot, least }: SwingStart): Swing {
+export function swingTo({ facing, heading, target, cue, looked, onSpot, least }: SwingStart): Swing {
   const from = facing(cue) + heading;
   const angle = wrap(target - from);
   const brisk = turnSeconds(Math.abs(angle), 1);
@@ -42,8 +44,9 @@ export function swingTo({ facing, heading, target, cue, delay, onSpot, least }: 
     from,
     to: from + angle,
     cue,
-    at: cue + delay,
+    at: cue + (looked ? TURN_AFTER_EYES : 0),
     seconds: onSpot ? brisk : Math.max(least, HURRIED * brisk),
     carry: (facing(cue) - facing(cue - RATE_STEP)) / RATE_STEP,
+    looked,
   };
 }

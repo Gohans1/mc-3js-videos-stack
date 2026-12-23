@@ -18,6 +18,7 @@ export interface Gaze {
 export interface LookKey {
   t: number;
   look: LookAt;
+  cut?: boolean;
 }
 
 const rad = THREE.MathUtils.degToRad;
@@ -85,7 +86,7 @@ export function lookTrack(
   const salt = 1 + Math.floor(seed * 1e5);
   const late = APART * hash(3, salt);
   const [first = { look: "ahead" as LookAt }, ...later] = input;
-  const keys = [{ ...first, t: -Infinity }, ...later.map((key) => ({ ...key, t: key.t + late }))];
+  const keys = [{ ...first, t: -Infinity }, ...later.map((key) => ({ ...key, t: key.t + (key.cut ? 0 : late) }))];
   const around = keys.map((key, i) =>
     key.look === "around" ? glances(Math.max(key.t, input[0]?.t ?? 0), salt + i) : null,
   );
@@ -100,7 +101,7 @@ export function lookTrack(
     i ? apart(goal(i - 1, key.t, "head"), goal(i, key.t + 1e-3 + (around[i] ? 2 : 0), "head")) : 0,
   );
   const value = (i: number, t: number, part: "eyes" | "head"): Gaze => {
-    if (!i) return goal(0, t, part);
+    if (!i || keys[i]!.cut) return goal(i, t, part);
     const eyes = part === "eyes";
     const k = ss(
       t - keys[i]!.t - (eyes ? 0 : HEAD_LATE),
@@ -121,7 +122,7 @@ export function lookTrack(
   return {
     lands(at: number) {
       const i = input.findIndex((key) => key.t === at);
-      if (i <= 0) return 0;
+      if (i <= 0 || input[i]!.cut) return 0;
       return late + (swings[i]! > 20 ? HEAD_LATE + 0.7 * headTurn(swings[i]!) : saccade(swings[i]!));
     },
     eyes: (t: number) => value(indexAt(t), t, "eyes"),
@@ -133,7 +134,7 @@ export function lookTrack(
         if (t >= start && t < start + 0.4 && hash(n, salt + 41) < blinkOdds(swing))
           shut = Math.max(shut, lidShut(t - start));
       };
-      if (i) shift(keys[i]!.t, swings[i]!, i);
+      if (i && !keys[i]!.cut) shift(keys[i]!.t, swings[i]!, i);
       if (around[i]) {
         const now = around[i]!(t);
         shift(now.start, now.swing, Math.round(now.start * 10));

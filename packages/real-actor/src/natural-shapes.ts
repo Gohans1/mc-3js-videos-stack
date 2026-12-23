@@ -3,11 +3,12 @@ import * as THREE from "three";
 import { isSharedGeometry, makeShallowGeometry, markSharedGeometry, registerDerivedGeometry } from "./person";
 
 const shaped = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const worn = new WeakMap<THREE.Mesh, { source: THREE.BufferGeometry; users: number }>();
 
 const ss = THREE.MathUtils.smoothstep;
 const RELAXED_TO = 0.75;
 const INNER_UP = { inner: 0.24, to: 0.75, outer: -0.04 };
-const OUTER_UP = { outer: 0.4, from: 0.2, to: 0.8 };
+const OUTER_UP = { outer: 0.36, from: 0, to: 0.7 };
 const DOWN = { inner: 0.17, all: 0.02, knit: 0.05 };
 const LOWER_TEETH_DROP = 0.5;
 
@@ -165,7 +166,7 @@ export function shapeMakeHumanFace(person: THREE.Object3D, rest: THREE.Quaternio
     .sort((a, b) => b.geometry.getAttribute("position").count - a.geometry.getAttribute("position").count)[0];
   const undo: (() => void)[] = [];
   for (const mesh of meshes) {
-    const source = mesh.geometry;
+    const source = worn.get(mesh)?.source ?? mesh.geometry;
     const brow = /eyebrow/i.test(mesh.name) && skin;
     if (source.userData.shaped || !(brow || /teeth|tongue/i.test(mesh.name))) continue;
     let geometry = shaped.get(source);
@@ -181,7 +182,12 @@ export function shapeMakeHumanFace(person: THREE.Object3D, rest: THREE.Quaternio
       shaped.set(source, geometry);
     }
     mesh.geometry = geometry;
+    const use = worn.get(mesh) ?? { source, users: 0 };
+    use.users++;
+    worn.set(mesh, use);
     undo.push(() => {
+      if (--use.users) return;
+      worn.delete(mesh);
       mesh.geometry = source;
     });
   }

@@ -423,7 +423,6 @@ const smooth = (edge: number, x: number) =>
   edge <= 0 ? 1 : THREE.MathUtils.smoothstep(x, 0, edge);
 const SPIN = Math.PI / 4;
 const ON_THE_SPOT = 0.01;
-const TURN_AFTER_EYES = 0.3;
 const turnTo = (a: number, b: number, u: number) =>
   a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
 
@@ -998,18 +997,17 @@ export function perform(
     const leg = legs[i]!;
     if (leg.swing) return swingFacing(leg.swing, t);
     const before = legs[i - 1];
-    if (!before || before.cue.hide) return leg.yaw;
+    if (!before || before.cue.hide || (acting && leg.fade === 0)) return leg.yaw;
     return turnTo(endYaw(before), leg.yaw, smooth(turn, Math.max(0, t - leg.cue.t)));
   };
-  const turnLeft = (t: number) => {
-    const i = legAt(t);
-    const { swing } = legs[i]!;
-    return swing ? swing.to - swingFacing(swing, t) : 0;
+  const turning = (t: number) => {
+    const { swing } = legs[legAt(t)]!;
+    return swing && { left: swing.to - swingFacing(swing, t), since: t - swing.cue, looked: swing.looked };
   };
   const swingInto = (i: number, looked: boolean): Swing | null => {
     const leg = legs[i]!;
     const before = legs[i - 1];
-    if (!before || before.cue.hide || leg.cue.hide) return null;
+    if (!before || before.cue.hide || leg.cue.hide || leg.fade === 0) return null;
     const heading = twisted(before);
     const reached = facingAt(i - 1, leg.cue.t) + heading;
     const cut = Math.abs(wrap(reached - endYaw(before))) > 1e-3;
@@ -1022,28 +1020,27 @@ export function perform(
       heading,
       target: leg.yaw,
       cue: leg.cue.t,
-      delay: looked ? TURN_AFTER_EYES : 0,
+      looked,
       onSpot: leg.length < ON_THE_SPOT,
       least: turn,
     });
   };
   const walkingAt = (t: number) => legs[legAt(t)]!.length >= ON_THE_SPOT;
-  let settled = !acting;
   const settle = () => {
-    if (settled) return;
-    settled = true;
+    if (!acting?.outdated()) return;
     let yaw = sorted[0]!.yaw ?? 0;
     legs.forEach((leg, i) => {
       const { cue } = leg;
       const fact = facts[cue.act]!;
       yaw = leg.own ?? yaw;
       const free = !cue.hide && cue.yaw === undefined && leg.length < ON_THE_SPOT && !fact.once;
-      const aimed = free ? acting!.bodyYaw(cue, leg.from, yaw, walkingAt) : null;
+      const aimed = free ? acting.bodyYaw(cue, leg.from, yaw, walkingAt) : null;
       leg.yaw = yaw = aimed ?? yaw;
-      leg.swing = swingInto(i, aimed !== null && acting!.looksAnew(cue.t));
+      leg.swing = swingInto(i, aimed !== null && acting.looksAnew(cue.t));
       if (!cue.hide) yaw += twisted(leg);
     });
     plant?.replan();
+    acting.settle();
   };
   const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
@@ -1335,7 +1332,8 @@ export function perform(
       groundAt,
     });
 
-  acting?.start(specAt, turnLeft, cuts);
+  acting?.start(specAt, turning, cuts);
+  settle();
 
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
