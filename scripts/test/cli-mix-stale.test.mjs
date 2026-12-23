@@ -68,3 +68,31 @@ print(json.dumps("pruned"))`,
   );
   assert.equal(got, "pruned");
 });
+
+test("listen's kept stems are made again when a sound or ffmpeg is another one", { timeout: 600_000 }, (t) => {
+  const f = film(t);
+  json(join(f.dir, "vault.json"), { root: "./vault" });
+  makeWav(join(f.dir, "vault/sound/b/door.wav"), { dur: 0.3, freq: 300 });
+  f.audio.sfx.push({ name: "door", at: 2.5, gain: -6 });
+  f.save();
+  const stems = (setup = "") =>
+    python(
+      f.dir,
+      `import hashlib, listen, mix_cache
+from pathlib import Path
+${setup}
+_, rest, _, kept = listen.kept_stems(Path.cwd())
+print(json.dumps([kept, hashlib.sha256(rest.read_bytes()).hexdigest()]))`,
+    );
+  const [, first] = stems();
+  assert.deepEqual(stems(), [true, first]);
+  silence(f.dir, "vault/sound/b/door.wav");
+  const [keptWithVaultSwap, second] = stems();
+  assert.equal(keptWithVaultSwap, false, "a vault sound");
+  assert.notEqual(second, first);
+  silence(f.dir, "sound/sfx/hit.wav");
+  const [keptWithFilmSwap, third] = stems();
+  assert.equal(keptWithFilmSwap, false, "a film sound");
+  assert.notEqual(third, second);
+  assert.equal(stems(`mix_cache.ffmpeg_version = lambda: "ffmpeg 99"`)[0], false, "another ffmpeg");
+});

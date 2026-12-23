@@ -37,7 +37,9 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mix_cache  # noqa: E402
 import spawn  # noqa: E402
+from process import made_with  # noqa: E402
 from seconds import heard_second, meant  # noqa: E402
 from studio_tell import job  # noqa: E402
 from review.stale import render_context  # noqa: E402
@@ -775,22 +777,23 @@ def _hash_asset_tree(h, root, base, skip_rel=()):
         rel = p.relative_to(root).as_posix() if p.is_relative_to(root) else p.as_posix()
         if any(rel == s or rel.startswith(s + "/") for s in skip_set):
             continue
-        st = p.stat()
-        h.update(f"{rel} {st.st_size} {st.st_mtime_ns}\0".encode())
+        h.update(f"{rel} {mix_cache.content(p)}\0".encode())
 
 
 def kept_stems(root, *, fresh=False):
     """stems(), kept in renders/listen_stems/ while what they are made of is unchanged: the film's src/**/*.json,
     choices, timelines, its own sound/voice files, mix code and the actual used source bindings (including the vault)."""
     here = Path(__file__).resolve().parent
-    h = hashlib.sha256(b"listen-stems-v3\0")
+    h = hashlib.sha256(b"listen-stems-v4\0")
+    # rate and loop together name every tool a clip can need.
+    h.update(json.dumps([mix_cache.ffmpeg_version(), made_with({"rate": 2, "loop": True})]).encode() + b"\0")
     try:
         cfg, _, sound_path, timing_path = _film_config(root)
     except ValueError:
         cfg, sound_path, timing_path = {}, None, None
     h.update(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode() + b"\0")
     studio_src = here.parents[1] / "packages/live-studio/src"
-    code_files = [here / "mix.py", here / "process.py", Path(__file__).resolve()]
+    code_files = [*(here / name for name in ("mix.py", "process.py", "ir.py", "spatial.py")), Path(__file__).resolve()]
     if studio_src.is_dir():
         for name in ("timing-audio-cli.mjs", "timing-data.mjs", "timing-state.mjs", "timing.mjs", "timing-effects.mjs",
                      "layer-timing.mjs", "main-track.mjs", "speed-curve.mjs", "linkage.mjs", "velocity.mjs", "bisect.mjs"):
@@ -822,8 +825,7 @@ def kept_stems(root, *, fresh=False):
                 try:
                     sp = _inside_root(root, raw, "soundSource")
                     if sp.is_file() and not _is_reparse(sp):
-                        st = sp.stat()
-                        h.update(f"{sp.relative_to(root.resolve()).as_posix()} {st.st_size} {st.st_mtime_ns}\0".encode())
+                        h.update(f"{sp.relative_to(root.resolve()).as_posix()} {mix_cache.content(sp)}\0".encode())
                 except ValueError:
                     pass
     keep, stamp = root / "renders/listen_stems", h.hexdigest()
@@ -836,7 +838,7 @@ def kept_stems(root, *, fresh=False):
             if (isinstance(was, dict) and was.get("stamp") == stamp and isinstance(was.get("hits"), list)
                     and all(isinstance(x, list) and len(x) == 3 for x in was["hits"])):
                 bindings = was["bindings"]
-                if (all(mix.media_identity(root / p) == identity for p, identity in bindings["files"].items())
+                if (all(mix_cache.content(root / p) == digest for p, digest in bindings["sha256"].items())
                         and mix.resolve_audio_sources(bindings["names"]) == bindings["names"]):
                     return voice, rest, [tuple(x) for x in was["hits"]], True
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
