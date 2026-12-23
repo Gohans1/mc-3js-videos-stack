@@ -35,9 +35,34 @@ def unchanged(path, was):
         return False
 
 
+def content(path):
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+@cache
+def _content_once(path, size, mtime_ns):
+    return content(path)
+
+
+def sound_identity(path):
+    """A sound by its bytes, because a copy keeps size and mtime and the vault was written in batches: two different sounds
+    can share both. Read once per path, size and mtime in a run."""
+    stat = os.stat(path)
+    return [str(Path(path).resolve()), _content_once(str(path), stat.st_size, stat.st_mtime_ns)]
+
+
+def sound_unchanged(path, was):
+    """Reads the file again: one swapped during a build can keep its size and mtime."""
+    try:
+        return [str(Path(path).resolve()), content(path)] == was
+    except OSError:
+        return False
+
+
 @cache
 def code_stamp(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return content(path)
 
 
 @cache
@@ -114,16 +139,16 @@ class MixCache:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def length(self, path, measure):
-        """A sound file's seconds, measured once per path, size and mtime."""
-        was = identity(path)
-        entry = key(was)
+    def length(self, path, measure, *measured_by):
+        """A sound file's seconds, measured once per path, content and measured_by."""
+        was = sound_identity(path)
+        entry = key(was, measured_by)
         if self._lengths is None:
             self._lengths = self._read_lengths()
         if not self.fresh and isinstance(self._lengths.get(entry), float):
             return self._lengths[entry]
         value = measure()
-        if unchanged(path, was):
+        if sound_unchanged(path, was):
             self._lengths = {**self._read_lengths(), **self._lengths, entry: value}
             self.put("lengths", json.dumps(self._lengths).encode())
         return value

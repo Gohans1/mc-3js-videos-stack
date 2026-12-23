@@ -778,7 +778,7 @@ def loudness(name):
 @cache
 def seconds(name):
     src = present(name)
-    return CACHE.length(src, lambda: _probed_seconds(src))
+    return CACHE.length(src, lambda: _probed_seconds(src), mix_cache.code_stamp(__file__), mix_cache.ffmpeg_version())
 
 
 def _probed_seconds(src):
@@ -1413,17 +1413,16 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         """A processed clip is made only when something reads it: a reused mix reads none."""
         if str(path) not in unmade:
             return
-        entry, source, settings, label = unmade.pop(str(path))
+        entry, source, was, settings, label = unmade.pop(str(path))
         if CACHE.take(entry, path):
             return
-        was = read_as[str(source)]
-        intact = mix_cache.unchanged(source, was)
+        intact = mix_cache.sound_unchanged(source, was)
         try:
             process_audio(source, path, settings)
         except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
             raise SystemExit(f"audio processing failed for {label}: {msg}")
-        if intact and mix_cache.unchanged(source, was):
+        if intact and mix_cache.sound_unchanged(source, was):
             CACHE.keep(entry, path)
         else:
             changed_while_read.append(source)
@@ -1437,7 +1436,11 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             if processing and processing.get("name"):
                 source_bindings["names"][processing["name"]] = stored
         i = len(chains)
-        read_as[str(path)] = key_names[str(path)] = mix_cache.identity(path)
+        was = key_names[str(path)] = mix_cache.sound_identity(path)
+        if read_as.setdefault(str(path), was) != was:
+            changed_while_read.append(path)
+        if source_bindings is not None:
+            source_bindings.setdefault("sha256", {}).setdefault(stored, was[1])
         timing = (processing or {}).get("__timing")
         rate = float((processing or {}).get("rate") or 1)
         file = seconds(processing["name"]) if loop and processing else 0
@@ -1451,8 +1454,8 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             if timing:
                 settings["timeline"] = timing["timeline"]
             key_names[str(processed)] = entry = "clip-" + mix_cache.key(
-                key_names[str(path)], shaping(settings), made_with(settings), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version()) + ".wav"
-            unmade[str(processed)] = (entry, path, settings, processing.get("name", path))
+                was, shaping(settings), made_with(settings), mix_cache.code_stamp(PROCESS_CODE), mix_cache.ffmpeg_version()) + ".wav"
+            unmade[str(processed)] = (entry, path, was, settings, processing.get("name", path))
             path, start = processed, 0
         f = [f"atrim=start={start}" + (f":duration={length}" if length else ""), "asetpts=PTS-STARTPTS",
              "aformat=sample_rates=48000:channel_layouts=stereo", f"volume={gain}dB", *extra]
@@ -1535,6 +1538,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
                 ir_l, ir_r, ir_path = _resolve_ir_buffers(reverb_spec["space"])
                 if source_bindings is not None and ir_path is not None:
                     source_bindings["files"][stored_path(ir_path)] = media_identity(ir_path)
+                    source_bindings.setdefault("sha256", {})[stored_path(ir_path)] = mix_cache.sound_identity(ir_path)[1]
                 buf = apply_convolution_reverb(buf, ir_l, ir_r, reverb_spec["wet"], reverb_spec["preDelayMs"], 48000)
             fx_wav = folder / f"{i}_fx.wav"
             wavfile.write(str(fx_wav), 48000, np.asarray(buf, dtype=np.float32))
@@ -1607,7 +1611,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         raise SystemExit("ffmpeg mix timed out")
     finally:
         script.unlink(missing_ok=True)
-    if not changed_while_read and all(mix_cache.unchanged(path, was) for path, was in read_as.items()):
+    if not changed_while_read and all(mix_cache.sound_unchanged(path, was) for path, was in read_as.items()):
         CACHE.keep(built, out)
     return False
 

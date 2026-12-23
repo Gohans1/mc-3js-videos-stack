@@ -253,14 +253,15 @@ test("nothing made from a sound that changed during the build is kept", { timeou
     `${BUILD}
 hit = Path("sound/sfx/hit.wav")
 original, when = hit.read_bytes(), hit.stat().st_mtime_ns
-def replace():
+def replace(mtime=when):
     with wave.open(str(hit), "wb") as other:
         other.setparams((2, 2, 48000, 0, "NONE", ""))
         other.writeframes(bytes(len(original) - 44))
+    os.utime(hit, ns=(mtime, mtime))
 def restore():
     hit.write_bytes(original)
     os.utime(hit, ns=(when, when))
-def after_a_swap(owner, name, hits, cues):
+def after_a_swap(owner, name, hits, cues, mtime=when):
     mix.CACHE.fresh = True
     truth = build(cues)[1]
     mix.CACHE.fresh = False
@@ -269,7 +270,7 @@ def after_a_swap(owner, name, hits, cues):
     real = getattr(owner, name)
     def swapping(*args, **kwargs):
         if hits(args):
-            replace()
+            replace(mtime)
         return real(*args, **kwargs)
     setattr(owner, name, swapping)
     build(cues)
@@ -281,6 +282,10 @@ got = {
     "while its clip is made": after_a_swap(mix, "process_audio", lambda args: True, [mix.A["sfx"][2]]),
     "while the graph runs": after_a_swap(spawn, "run", lambda args: "-/filter_complex" in args[0], [mix.A["sfx"][1]]),
 }
+stretched = mix.A["sfx"][2]
+wet = {**mix.A["sfx"][1], "name": "hum", "reverb": {"space": "small-room", "wet": 0.3}}
+got["between two cues of it"] = after_a_swap(spawn, "run", lambda args: any("_pre.wav" in str(a) for a in args[0]),
+                                             [stretched, wet, {**stretched, "at": 2}], mtime=when + 10**9)
 lengths = mix_cache.MixCache(Path("lengths-store"))
 def measured_while_replaced():
     replace()
@@ -293,6 +298,7 @@ print(json.dumps(got))`,
   assert.deepEqual(got, {
     "while its clip is made": [false, true],
     "while the graph runs": [false, true],
+    "between two cues of it": [false, true],
     "while its length is probed": 0.4,
   });
 });
