@@ -21,13 +21,35 @@ const versionOf = (attribute) =>
 const trees = new WeakMap();
 const treeOf = (geometry) => {
   const position = geometry.attributes.position;
-  if (!position || geometry.morphAttributes.position) return null;
+  if (!position) return null;
   const stamp = `${versionOf(position)}|${versionOf(geometry.index)}|${geometry.drawRange.start}|${geometry.drawRange.count}`;
   const known = trees.get(geometry);
   if (known) return known.stamp === stamp ? known.tree : null;
   const tree = new MeshBVH(geometry, { indirect: true });
   trees.set(geometry, { stamp, tree });
   return tree;
+};
+
+const targetReaches = new WeakMap();
+const reachesOf = (geometry) => {
+  const targets = geometry.morphAttributes.position;
+  const stamp = targets.map(versionOf).join();
+  const known = targetReaches.get(geometry);
+  if (known?.stamp === stamp) return known.reaches;
+  const base = new THREE.Vector3();
+  const moved = new THREE.Vector3();
+  const reaches = targets.map((target) => {
+    const reach = new THREE.Vector3();
+    for (let i = 0; i < target.count; i++) {
+      moved.fromBufferAttribute(target, i);
+      if (!geometry.morphTargetsRelative)
+        moved.sub(base.fromBufferAttribute(geometry.attributes.position, i));
+      reach.max(moved.set(Math.abs(moved.x), Math.abs(moved.y), Math.abs(moved.z)));
+    }
+    return reach;
+  });
+  targetReaches.set(geometry, { stamp, reaches });
+  return reaches;
 };
 
 const boxes = new WeakMap();
@@ -59,11 +81,56 @@ export const supportSampler = (scene) => {
   const normal = new THREE.Vector3();
   const segment = new THREE.Box3();
   const end = new THREE.Vector3();
+  const morphReach = new THREE.Vector3();
+  const swept = new THREE.Box3();
+  const triangle = new THREE.Triangle();
   let meshes;
+
+  const hitsWhereMorphed = (object, tree) => {
+    const { geometry, material, morphTargetInfluences } = object;
+    morphReach.setScalar(AABB_PAD);
+    reachesOf(geometry).forEach((most, k) =>
+      morphReach.addScaledVector(most, Math.abs(morphTargetInfluences?.[k] ?? 0)),
+    );
+    swept.makeEmpty();
+    swept.expandByPoint(local.origin);
+    swept.expandByPoint(ray.ray.at(ray.far, end).applyMatrix4(inverse));
+    swept.expandByVector(morphReach);
+    const found = [];
+    tree.shapecast({
+      intersectsBounds: (box) => box.intersectsBox(swept),
+      intersectsTriangle: (_, face) => {
+        const materialIndex = Array.isArray(material)
+          ? geometry.groups.find((g) => face * 3 >= g.start && face * 3 < g.start + g.count)
+              ?.materialIndex
+          : 0;
+        const side = (Array.isArray(material) ? material[materialIndex] : material)?.side;
+        if (side === undefined) return;
+        const [a, b, c] = [0, 1, 2].map((k) => geometry.index?.getX(face * 3 + k) ?? face * 3 + k);
+        object.getVertexPosition(a, triangle.a);
+        object.getVertexPosition(b, triangle.b);
+        object.getVertexPosition(c, triangle.c);
+        const back = side === THREE.BackSide;
+        const point = local.intersectTriangle(
+          back ? triangle.c : triangle.a,
+          triangle.b,
+          back ? triangle.a : triangle.c,
+          side !== THREE.DoubleSide,
+          new THREE.Vector3(),
+        );
+        if (point)
+          found.push({ point, face: { materialIndex, normal: triangle.getNormal(new THREE.Vector3()) } });
+      },
+    });
+    return found;
+  };
 
   const castAt = (object, tree, matrix, instanceId, out) => {
     local.copy(ray.ray).applyMatrix4(inverse.copy(matrix).invert());
-    for (const hit of tree.raycast(local, object.material)) {
+    const hits = object.geometry.morphAttributes.position
+      ? hitsWhereMorphed(object, tree)
+      : tree.raycast(local, object.material);
+    for (const hit of hits) {
       const point = hit.point.clone().applyMatrix4(matrix);
       const distance = point.distanceTo(ray.ray.origin);
       if (distance <= ray.far) out.push({ object, face: hit.face, instanceId, point, distance });

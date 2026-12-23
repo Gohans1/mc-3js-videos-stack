@@ -338,3 +338,38 @@ test("popsCheck reports an arm that stays broken and large enough to see, never 
   waiter.root.position.z = -40;
   assert.doesNotMatch(await checkFeet(scene, broken(3, 2.1)), /ARM /);
 });
+
+test("supportSampler stands a sole on a morphed ground where the morph puts it", async () => {
+  const { supportSampler } = await import("../render/pops-support.ts");
+  const ground = new THREE.PlaneGeometry(2, 2, 16, 16).rotateX(-Math.PI / 2);
+  const movedBy = (dx, dy) => {
+    const moved = ground.attributes.position.clone();
+    for (let i = 0; i < moved.count; i++) moved.setXYZ(i, dx, dy, 0);
+    return moved;
+  };
+  ground.morphAttributes.position = [movedBy(0, 0.5), movedBy(3, 0)];
+  ground.morphTargetsRelative = true;
+  const half = ground.index.count / 2;
+  ground.addGroup(0, half, 0);
+  ground.addGroup(half, half, 1);
+  const hidden = new THREE.MeshBasicMaterial({ visible: false });
+  const mesh = new THREE.Mesh(ground, [new THREE.MeshBasicMaterial(), hidden]);
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  scene.updateMatrixWorld(true);
+  const sampler = supportSampler(scene);
+  const stands = (x, y, raised, shifted, z = -0.5) => {
+    mesh.morphTargetInfluences[0] = raised;
+    mesh.morphTargetInfluences[1] = shifted;
+    sampler.nextFrame();
+    return sampler.at(new THREE.Vector3(x, y, z), new THREE.Group()) !== null;
+  };
+
+  assert.equal(stands(-0.5, 0, 0, 0), true);
+  assert.equal(stands(-0.5, 0.5, 0, 0), false);
+  assert.equal(stands(-0.5, 0.5, 1, 0), true);
+  assert.equal(stands(-0.5, 0, 1, 0), false);
+  assert.equal(stands(2.5, 0, 0, 1), true);
+  assert.equal(stands(-0.5, 0, 0, 1), false);
+  assert.equal(stands(-0.5, 0, 0, 0, 0.5), false);
+});
