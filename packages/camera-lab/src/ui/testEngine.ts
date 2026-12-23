@@ -97,6 +97,7 @@ export const createTestEngine = (): TestEngine => {
     resetStageView: () => {
       resetCalls += 1;
     },
+    warmUp: async () => {},
     flightPress: (code, atSec) => state.domain !== "camera" && flight.press(code, atSec),
     flightRelease: (code) => flight.release(code),
     setFlySpeed: (mps) => {

@@ -457,6 +457,20 @@ export class PostFxPipeline {
     this.disposeTargets();
   }
 
+  passes(): { mesh: THREE.Mesh; onscreen: boolean }[] {
+    const pass = (material: THREE.Material, onscreen: boolean) => ({
+      mesh: new THREE.Mesh(this.fsGeo, material),
+      onscreen,
+    });
+    return [
+      pass(this.prepareMat, false),
+      pass(this.gatherMat, false),
+      pass(this.compositeMat, true),
+      pass(this.whipMat, true),
+      pass(this.flashMat, true),
+    ];
+  }
+
   renderViewport(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,

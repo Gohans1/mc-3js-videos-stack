@@ -315,6 +315,7 @@ export interface CameraLabEngineApi {
   setAssetAngle: (angle: AssetAnglePreset) => void;
   setAssetCutaway: (cutaway: boolean) => void;
   resetStageView: () => void;
+  warmUp: () => Promise<void>;
   flightPress: (code: string, atSec: number) => boolean;
   flightRelease: (code: string) => void;
   setFlySpeed: (mps: number) => void;

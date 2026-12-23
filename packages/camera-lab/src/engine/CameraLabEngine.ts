@@ -148,6 +148,7 @@ export class CameraLabEngine implements CameraLabEngineApi {
   private shadowDirty = true;
   private disposed = false;
   private contextLost = false;
+  private warming = false;
   private lastTickMs = 0;
   private fpsEstimate = 60;
   private lastDrawCalls = 0;
@@ -525,7 +526,7 @@ export class CameraLabEngine implements CameraLabEngineApi {
   }
 
   private scheduleTick(): void {
-    if (this.rafId !== 0 || this.disposed || this.contextLost) return;
+    if (this.rafId !== 0 || this.disposed || this.contextLost || this.warming) return;
     this.rafId = requestAnimationFrame(this.onTick);
   }
 
@@ -667,6 +668,34 @@ export class CameraLabEngine implements CameraLabEngineApi {
 
   private isWebGLContextLost(): boolean {
     return this.contextLost || Boolean(this.renderer.getContext()?.isContextLost?.());
+  }
+
+  async warmUp(): Promise<void> {
+    if (this.warming) return;
+    this.warming = true;
+    this.stopTick();
+    const offscreen = new THREE.WebGLRenderTarget(1, 1);
+    const passes = [
+      [this.scene, this.shotCameraA, null],
+      [this.scene, this.shotCameraA, offscreen],
+      [this.scene, this.director.camera, null],
+      ...this.postfx
+        .passes()
+        .map(({ mesh, onscreen }) => [mesh, this.shotCameraA, onscreen ? null : offscreen] as const),
+    ] as const;
+    try {
+      for (const [scene, camera, target] of passes) {
+        if (this.disposed || this.isWebGLContextLost()) return;
+        this.renderer.setRenderTarget(target);
+        const compiled = this.renderer.compileAsync(scene, camera);
+        this.renderer.setRenderTarget(null);
+        await compiled;
+      }
+    } finally {
+      offscreen.dispose();
+      this.warming = false;
+      this.markDirty();
+    }
   }
 
   renderFrameNow(): void {
