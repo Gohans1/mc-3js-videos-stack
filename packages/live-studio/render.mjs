@@ -221,9 +221,9 @@ Nothing is written outside the film. Options come after the target:
                              or an actor goes between not drawn and solid in view from one frame to the next: not on a cut
                              or in a transition, not for a fade, a thing mostly hidden behind another, one stand-in taking
                              another's place, particles, or single instances of a crowd or forest. Writes renders/lens.json and
-                             fails the run on findings (checks/lens.ts). A draft clip runs it by itself over the frames it
-                             draws, for at most 60 s (it names the seconds it did not reach), and only warns (WARN lens,
-                             --no-lens skips it).
+                             fails the run on findings (checks/lens.ts). A draft clip runs it by itself on every frame it
+                             draws, after each chunk, and only warns (WARN lens, --no-lens skips it; chunks kept from
+                             an earlier run are not checked again).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -1332,6 +1332,9 @@ if (inspect || views) {
     );
   }
 }
+if (inspect && video && !full && !opt.noLens) {
+  warnLog("warning: no --check lens on this draft: --inspect draws the free camera, not the film's");
+}
 if (views && CHECKS.some((x) => x.name === "probe")) {
   warnLog(
     "warning: --check probe uses the film's own camera under --views (it honors --inspect only)",
@@ -1480,7 +1483,7 @@ const cfg = {
     : null,
   checks: CHECKS.map(({ name, args }) => [name, args]),
   finalPops: final && Boolean(opt.checkPops || opt.acceptPops),
-  draftLens: video && !full && !opt.noLens && !CHECKS.some((c) => c.name === "lens"),
+  draftLens: video && !full && !opt.noLens && !inspect && !CHECKS.some((c) => c.name === "lens"),
   acceptPops: Boolean(opt.acceptPops),
   ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
   text: textLines,
@@ -1800,8 +1803,7 @@ const vramSampler = createAsyncVramSampler({
 
 let activeEncoder = requestedEncoder;
 let finalPopsDone = false;
-let draftLensDone = false;
-let draftLensEnded = false;
+let lensSoFar;
 const checksDone = new Set();
 const stillsDone = new Set();
 const requestedStills = new Set((cfg.stills ?? []).map((s) => s.name));
@@ -1811,8 +1813,7 @@ const pageConfig = () =>
     renderedNow,
     unchanged: unchangedChunks(),
     finalPopsDone,
-    draftLensDone,
-    draftLensEnded,
+    lensSoFar,
     checksDone,
     stillsDone,
   });
@@ -2038,6 +2039,7 @@ const server = Bun.serve({
             if (url === "/still/pops.json") finalPopsPending = false;
             if (requestedStills.has(name)) stillsDone.add(name);
           }
+          if (name === "lens.json" && cfg.draftLens) lensSoFar = JSON.parse(b.toString("utf8"));
           if (name.startsWith("probe_") && name.endsWith(".json")) {
             try {
               probeReports.set(name, JSON.parse(b.toString("utf8")));
@@ -2130,10 +2132,6 @@ const server = Bun.serve({
             if (info?.kind === "finalPops") {
               finalPopsDone = true;
               finalPopsPending = false;
-            } else if (info?.kind === "draftLens") {
-              draftLensDone = true;
-            } else if (info?.kind === "draftLensEnd") {
-              draftLensEnded = true;
             } else if (info?.kind === "check" && typeof info.key === "string") {
               checksDone.add(info.key);
               if (info.name === "order") orderPending = false;

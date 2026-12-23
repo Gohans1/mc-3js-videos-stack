@@ -132,18 +132,10 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
     expect(pendingWorkFlags(afterChunk0)).toEqual({ orderPending: false, finalPopsPending: false });
   });
 
-  test("a draft's own lens pass runs once across recycles", () => {
-    const cfg = { draftLens: true };
-    expect(buildPageConfig(cfg, { encoder: "auto" }).draftLens).toBe(true);
-    expect(buildPageConfig(cfg, { encoder: "auto", draftLensDone: true }).draftLens).toBe(false);
-  });
-
-  test("a retry is told a draft's lens pass started and never ended, until that has been said", () => {
-    const after = (state: { draftLensDone?: boolean; draftLensEnded?: boolean }) =>
-      buildPageConfig({ draftLens: true }, { encoder: "auto", ...state }).draftLensCut;
-    expect(after({})).toBe(false);
-    expect(after({ draftLensDone: true })).toBe(true);
-    expect(after({ draftLensDone: true, draftLensEnded: true })).toBe(false);
+  test("a recycled page is handed what the draft's lens already found", () => {
+    const lensSoFar = { from: 0, to: 30, findings: [], switched: [], notJudged: {} };
+    const next = buildPageConfig({ draftLens: true }, { encoder: "auto", lensSoFar });
+    expect([next.draftLens, next.lensSoFar]).toEqual([true, lensSoFar]);
   });
 
   test("inter-chunk Chrome recycle omits completed checks and stills on recycled launch in SwiftShader Chrome", () => {

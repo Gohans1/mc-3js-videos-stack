@@ -70,56 +70,85 @@ describe("--check lens over a film", () => {
   });
 });
 
-describe("the lens pass a draft clip runs by itself", () => {
-  const ranges: [number, number][] = [
-    [0, 29],
-    [30, 59],
-    [60, 89],
-  ];
-  const asked = async (clip) => {
-    const spans: number[][] = [];
-    await draftLens(async (_target, from, to) => (spans.push([from, to]), []), clip, ranges, 30);
-    return spans;
-  };
-  const whole = { only: null, unchanged: [] };
-
-  test("looks at the frames this draft draws", async () => {
-    expect(await asked({ span: [30, 45] })).toEqual([[1, 46 / 30]]);
-    expect(await asked({ only: null, unchanged: [0, 2] })).toEqual([[1, 2]]);
-    expect(await asked({ only: [2], unchanged: [] })).toEqual([[2, 3]]);
-    expect(await asked({ only: null, unchanged: [0, 1, 2] })).toEqual([]);
-  });
-
-  test("reaches the last frame the draft draws", async () => {
-    const render = film(0, (t, camera) => void camera.position.set(0, 0, t > 88.5 / 30 ? 0 : 1));
-    const found = await draftLens(lensCheck(render, [89 / 30], 89, () => {}, async () => {}), whole, ranges, 30);
-    expect(found.join("\n")).toContain("2.97 s the lens is inside wall");
-  });
-
-  test("is marked done before it starts, so a crash inside it is not met again", async () => {
-    const order: string[] = [];
-    const run = async () => (order.push("ran"), []);
-    await draftLens(run, whole, ranges, 30, async () => void order.push("marked"));
-    expect(order).toEqual(["marked", "ran"]);
-  });
-
-  test("stops at its time budget and says which seconds it did not look at", async () => {
-    let clock = 0;
-    const now = spyOn(performance, "now").mockImplementation(() => clock);
-    const slow = film(-5, () => void (clock += 10_000));
-    try {
-      const found = await draftLens(lensCheck(slow, [], 89, () => {}, async () => {}), whole, ranges, 30);
-      expect(found.join("\n")).toContain("0.00-0.17 s");
-      expect(found.join("\n")).toContain("0.20-3.00 s not checked");
-    } finally {
-      now.mockRestore();
+describe("the lens pass inside a draft clip's frame loop", () => {
+  const chunk = async (lens, render, first: number, last: number) => {
+    await lens.begin(first);
+    for (let f = first; f <= last; f++) {
+      await render(f / 30);
+      await lens.frame(f);
     }
+  };
+  const quiet = async () => {};
+  const throughWall = () => film(0.5, (t, camera) => void camera.position.set(0, 0, t < 29.5 / 30 ? 1 : 0));
+
+  test("poses no frame the clip poses anyway, only the one before a chunk that does not follow", async () => {
+    const posed: number[] = [];
+    const render = film(-5, (t) => void posed.push(Math.round(t * 30)));
+    const lens = draftLens(render, [], [], quiet);
+    await chunk(lens, render, 30, 32);
+    await lens.end();
+    await chunk(lens, render, 33, 34);
+    expect(posed).toEqual([29, 30, 31, 32, 33, 34]);
   });
 
-  test("warns and never fails the draft, on a finding or when the pass itself breaks", async () => {
-    const found = await draftLens(async () => ["ERROR lens: 2 finding(s)"], whole, ranges, 30);
-    expect(found).toEqual(["WARN lens: 2 finding(s)"]);
-    const broken = await draftLens(async () => Promise.reject(new Error("no bounds")), whole, ranges, 30);
-    expect(broken).toEqual(["WARN lens skipped: no bounds"]);
+  test("sees what happens on a chunk's first frame, and only warns", async () => {
+    const render = film(-5, () => {});
+    const wall = render.tools.scene.children[0]!;
+    wall.scale.setScalar(0.25);
+    const lensed = Object.assign(async (t: number) => void (wall.visible = t > 29.5 / 30), {
+      tools: Object.assign(render.tools, { objects: [[wall, "Wall"]] }),
+    });
+    const lens = draftLens(lensed, [], [], quiet);
+    await chunk(lens, lensed, 30, 31);
+    expect((await lens.end()).join("\n")).toContain('WARN appears off a cut: "Wall" at 1.00 s');
+    const flown = throughWall();
+    const other = draftLens(flown, [], [], quiet);
+    await chunk(other, flown, 30, 31);
+    const lines = (await other.end()).join("\n");
+    expect(lines).toContain("1.00 s the lens passes through wall");
+    expect(lines).toContain("WARN lens: ");
+    expect(lines).not.toContain("ERROR");
+  });
+
+  test("a chunk drawn again from its start is reported once", async () => {
+    const render = throughWall();
+    const lens = draftLens(render, [], [], quiet);
+    await chunk(lens, render, 30, 31);
+    await chunk(lens, render, 30, 31);
+    const lines = await lens.end();
+    expect(lines.filter((line) => line.includes("passes through"))).toHaveLength(1);
+    expect(lines.join("\n")).toContain("lens 1.00-1.03 s");
+  });
+
+  test("lens.json keeps every chunk, also those a recycled page is handed", async () => {
+    const posted: string[] = [];
+    const send = async (url: string, body: string) => void (url === "/still/lens.json" && posted.push(body));
+    const render = throughWall();
+    const lens = draftLens(render, [], [], send);
+    await chunk(lens, render, 30, 31);
+    await lens.end();
+    await chunk(lens, render, 32, 33);
+    await lens.end();
+    const whole = JSON.parse(posted[1]!);
+    expect([whole.status, whole.from, whole.findings.length]).toEqual(["fail", 1, 1]);
+    const next = draftLens(render, [], [], send, whole);
+    await chunk(next, render, 60, 61);
+    await next.end();
+    const after = JSON.parse(posted[2]!);
+    expect([after.from, after.to, after.findings.length]).toEqual([1, 61 / 30, 1]);
+  });
+
+  test("a check that breaks warns and never fails the draft", async () => {
+    const broken = Object.assign(async () => {}, {
+      tools: {
+        scene: new THREE.Scene(),
+        get camera(): THREE.Camera {
+          throw new Error("no bounds");
+        },
+      },
+    });
+    const lens = draftLens(broken, [], [], quiet);
+    await chunk(lens, broken, 0, 1);
+    expect(await lens.end()).toEqual(["WARN lens skipped: no bounds"]);
   });
 });

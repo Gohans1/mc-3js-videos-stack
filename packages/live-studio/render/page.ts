@@ -330,6 +330,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     "threshold-seam": thresholdSeamCheck(render, cfg, failOnLostContext),
   };
   const logCheckResult = cfg.clip ? log : checkLog;
+  const lens =
+    cfg.draftLens && render.tools?.scene && render.tools?.camera
+      ? draftLens(render, pictureCuts, transitionWindows, post, cfg.lensSoFar)
+      : null;
+  const lensSays = async () => {
+    for (const line of (await lens?.end()) ?? []) await log(line);
+  };
   for (const [name, given] of cfg.checks ?? []) {
     const fn = render.checks?.[name] ?? builtin[name];
     if (!fn) {
@@ -376,22 +383,6 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         JSON.stringify({ kind: "check", key: checkWorkKey(name, given), name }),
       );
     }
-  }
-  const lensEnded = () => post("/work-done", JSON.stringify({ kind: "draftLensEnd" }));
-  if (cfg.draftLensCut) {
-    await log("WARN lens did not finish (the render restarted during it), so this draft was not checked: bun run render stills --check lens");
-    await lensEnded();
-  }
-  if (cfg.draftLens && render.tools?.scene && render.tools?.camera) {
-    const tLens = performance.now();
-    const ranges = chunksOf(DURATION, cfg.clip.chunk ?? 30, FPS);
-    const found = await draftLens(builtin.lens, cfg.clip, ranges, FPS, () =>
-      post("/work-done", JSON.stringify({ kind: "draftLens" })),
-    );
-    failOnLostContext();
-    for (const line of found) await log(line);
-    if (found.length) await log(`lens done in ${((performance.now() - tLens) / 1000).toFixed(1)}s (--no-lens skips it)`);
-    await lensEnded();
   }
   if (cfg.inspect) {
     if (!render.tools?.free) {
@@ -506,12 +497,12 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   const whips = { frames: 0, most: 0 };
   const cost = cfg.clip ? renderCost(cuts) : null;
   let drawn = 0;
-  const draw = async (frame, samples, viewName = null) => {
-    const picture = await drawFrame(frame, samples, viewName);
+  const draw = async (frame, samples, viewName = null, posed = null) => {
+    const picture = await drawFrame(frame, samples, viewName, posed);
     failOnLostContext();
     return picture;
   };
-  const drawFrame = async (frame, samples, viewName = null) => {
+  const drawFrame = async (frame, samples, viewName, posed) => {
     failOnLostContext();
     const t = frame / FPS;
     drawn = 0;
@@ -533,6 +524,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       alive(frame);
       if (!cfg.draft) return canvas;
       ctx.drawImage(canvas, 0, 0);
+      await posed?.();
     } else {
       const three = render.tools?.renderer;
       if (!acc) {
@@ -550,6 +542,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       const camera = render.tools?.camera;
       let prevPose = null;
       let whipped = false;
+      let judged = false;
       let subSamplesSinceYield = 0;
       let lastYieldAt = performance.now();
       for (let k = 0; k < times.length; k++) {
@@ -579,18 +572,25 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
           }
         }
         const e = camera?.matrixWorld?.elements;
-        if (!e || !bounds || times.length < 2 || times.length >= MAX_SHUTTER_SAMPLES) continue;
+        const moving = e && bounds && times.length >= 2 && times.length < MAX_SHUTTER_SAMPLES;
         const look = render.tools?.look;
         const focusDist =
-          render.tools?.optics?.focusM ??
-          (look ? Math.hypot(e[12] - look.x, e[13] - look.y, e[14] - look.z) : undefined);
-        const now = {
+          moving &&
+          (render.tools?.optics?.focusM ??
+            (look ? Math.hypot(e[12] - look.x, e[13] - look.y, e[14] - look.z) : undefined));
+        const now = moving && {
           facing: [-e[8], -e[9], -e[10]],
           pos: [e[12], e[13], e[14]],
           focusDist,
         };
+        const fov = camera?.fov;
+        if (posed && !judged && (times[k] > t - 1e-6 || k === times.length - 1)) {
+          judged = true;
+          await posed();
+        }
+        if (!now) continue;
         if (prevPose) {
-          const more = samplesForMotion(times.length, prevPose, now, camera.fov, cfg.H);
+          const more = samplesForMotion(times.length, prevPose, now, fov, cfg.H);
           if (more > times.length) {
             times = shutterTimes(t, FPS, more, ...bounds, shutter);
             if (!whipped) {
@@ -801,7 +801,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         keyFrameInterval: cfg.clip.keyFrameInterval,
         encoderMode: cfg.encoder ?? "auto",
         draw: async (f) => {
-          const pic = await draw(f, cfg.clip.samples);
+          if (f === first) await lens?.begin(first);
+          const pic = await draw(f, cfg.clip.samples, null, lens && (() => lens.frame(f)));
           if (f === first || f === last || (f - first) % 15 === 0) {
             checkGpuHealth({ finish: true });
           }
@@ -845,7 +846,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
           };
         },
         onFrameDone: (f, elapsedMs) => {
-          cost.add(f / FPS, elapsedMs, drawn);
+          cost.add(f / FPS, elapsedMs - (lens?.took() ?? 0), drawn);
           alive(f);
         },
         onWarn: (message) => log(message),
@@ -889,6 +890,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       log(
         `span: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
       );
+      await lensSays();
       const said = cost.line();
       if (said) log(said);
       await finishCleanly(undefined);
@@ -897,9 +899,14 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     if (cfg.clip) {
       const todo = cfg.clip.only ?? Array.from({ length: chunks }, (_, i) => i);
       const kept = todo.filter((i) => cfg.clip.unchanged?.includes(i));
-      if (kept.length)
+      const earlier = kept.filter((i) => !cfg.clip.drawnNow?.includes(i));
+      if (earlier.length)
         log(
-          `${kept.length > 1 ? "chunks" : "chunk"} ${kept.join(", ")}: unchanged since rendered, kept (--chunks ${kept[0]} renders one again anyway)`,
+          `${earlier.length > 1 ? "chunks" : "chunk"} ${earlier.join(", ")}: unchanged since rendered, kept (--chunks ${earlier[0]} renders one again anyway)`,
+        );
+      if (earlier.length && lens)
+        log(
+          `lens: the kept frames are not checked again, this does: bun run render stills --check lens:${+(ranges[earlier[0]][0] / FPS).toFixed(2)},${+((ranges[earlier.at(-1)][1] + 1) / FPS).toFixed(2)}`,
         );
       const pending = todo.filter((i) => !kept.includes(i));
       for (let pos = 0; pos < pending.length; pos++) {
@@ -915,6 +922,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         log(
           `chunk ${index}: ${last - first + 1} frames x${cfg.clip.samples}${whipped()} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
         );
+        await lensSays();
         const moreRemaining = pending.slice(pos + 1).some((idx) => idx < chunks);
         if (res.recycle && moreRemaining) {
           await sendTelemetry();
