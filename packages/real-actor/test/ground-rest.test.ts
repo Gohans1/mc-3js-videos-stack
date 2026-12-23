@@ -7,8 +7,8 @@ import { clipOf, quat, skinnedRig } from "./body-rig";
 
 const FACE_UP = quat(-Math.PI / 2);
 const lying = () => clipOf("lie", 1, [[0, 0.07, 0]], { Hips: [FACE_UP] });
-const sitting = () =>
-  clipOf("sit", 1, [[0, 0.55, 0]], {
+const sitting = (height = 0.55) =>
+  clipOf("sit", 1, [[0, height, 0]], {
     LeftUpLeg: [quat(-Math.PI / 2)],
     RightUpLeg: [quat(-Math.PI / 2)],
     LeftLeg: [quat(Math.PI / 2)],
@@ -17,6 +17,8 @@ const sitting = () =>
 
 const still = (at: Cue["at"] = [0, 0]): Cue[] => [{ t: 0, at, act: "a", yaw: 0 }];
 const hipsOf = (hips: THREE.Object3D) => hips.getWorldPosition(new THREE.Vector3());
+const boneAt = (person: THREE.Object3D, name: string) =>
+  person.getObjectByName(`mixamorig${name}`)!.getWorldPosition(new THREE.Vector3());
 
 describe("a body rests on the ground", () => {
   test("a lying body is lifted until nothing of it is under the floor, and still touches it", () => {
@@ -92,15 +94,53 @@ describe("a body rests on the ground", () => {
     perform(person, { a: { motion: lying() } }, still([0, 0.6, 0])).at(0);
     expect(lowest(() => 0.6)).toBeGreaterThan(-0.015);
   });
+
+  test("a sitter on a ledge whose height the cue set keeps its legs hanging", () => {
+    const { person, hips } = skinnedRig();
+    perform(person, { a: { motion: sitting(0.1) } }, still([0, 1, 0])).at(0);
+    expect(hipsOf(hips).y).toBeCloseTo(1.1, 5);
+  });
+
+  test("getting up from a lie does not drop the body into the floor at the cue", () => {
+    const { person, lowest } = skinnedRig();
+    const sunk = clipOf("sunk", 1, [[0, -0.05, 0]], { Hips: [FACE_UP] });
+    const idle = clipOf("idle", 1, [[0, 0.95, 0]]);
+    const show = perform(person, { a: { motion: sunk }, b: { motion: idle } }, [
+      { t: 0, at: [0, 0], act: "a", yaw: 0 },
+      { t: 2, at: [0, 0], act: "b" },
+    ]);
+    for (const t of [2, 2.03]) {
+      show.at(t);
+      expect(lowest()).toBeGreaterThan(-0.03);
+    }
+  });
 });
 
 describe("climbing and falling between heights", () => {
   const climb = () =>
-    clipOf("climb", 1, [
-      [0, 1, 0],
-      [0, 1.2, 0],
-      [0, 1.4, 0],
-    ]);
+    clipOf(
+      "climb",
+      1,
+      [
+        [0, 1, 0],
+        [0, 1.2, 0],
+        [0, 1.4, 0],
+      ],
+      { LeftArm: [quat(0), quat(-1.8), quat(-1.2), quat(-0.6), quat(0)] },
+    );
+  const climbed = (cues: Cue[]) => {
+    const { person, hips } = skinnedRig();
+    const show = perform(person, { a: { motion: climb() } }, cues);
+    return (t: number) => {
+      show.at(t);
+      person.updateMatrixWorld(true);
+      return {
+        height: hipsOf(hips).y,
+        hand: boneAt(person, "LeftHand").sub(hipsOf(hips)),
+        facing: person.getWorldDirection(new THREE.Vector3()),
+      };
+    };
+  };
 
   test("a rising loop is carried up by the cue heights without snapping back", () => {
     const { person, hips } = skinnedRig();
@@ -116,15 +156,35 @@ describe("climbing and falling between heights", () => {
     expect(height(6)).toBeCloseTo(height(5), 3);
   });
 
-  test("a ladder climbed down plays backwards all the way without snapping back", () => {
-    const { person, hips } = skinnedRig();
-    const show = perform(person, { a: { motion: climb() } }, [
-      { t: 0, at: [0, 2, 0], act: "a", yaw: 0 },
-      { t: 5, at: [0, 0, 0], act: "a" },
+  test("a ladder climbed down is the climb up in reverse, still facing the ladder", () => {
+    const foot: Cue["at"] = [0, 0, 0];
+    const top: Cue["at"] = [0, 1.92, 0.56];
+    const up = climbed([
+      { t: 0, at: foot, act: "a" },
+      { t: 5, at: top, act: "a" },
     ]);
-    expect(show.warnings).toEqual([]);
-    const height = (t: number) => (show.at(t), hipsOf(hips).y);
-    for (let t = 0.1; t < 5; t += 0.1) expect(height(t) - height(t - 0.1)).toBeCloseTo(-0.04, 3);
+    const down = climbed([
+      { t: 0, at: top, act: "a" },
+      { t: 5, at: foot, act: "a" },
+    ]);
+    for (let t = 0.1; t < 5; t += 0.1) expect(down(t).height - down(t - 0.1).height).toBeCloseTo(-0.0384, 3);
+    for (const t of [1.25, 3.25]) {
+      expect(down(t).hand.distanceTo(up(5 - t).hand)).toBeLessThan(0.01);
+      expect(down(t).facing.z).toBeCloseTo(1, 5);
+    }
+  });
+
+  test("a climb told in two cues looks like the one climb", () => {
+    const whole = climbed([
+      { t: 0, at: [0, 0, 0], act: "a", yaw: 0 },
+      { t: 5, at: [0, 2, 0], act: "a" },
+    ]);
+    const split = climbed([
+      { t: 0, at: [0, 0, 0], act: "a", yaw: 0 },
+      { t: 1.25, at: [0, 0.5, 0], act: "a" },
+      { t: 5, at: [0, 2, 0], act: "a" },
+    ]);
+    for (const t of [2.5, 3.25]) expect(split(t).hand.distanceTo(whole(t).hand)).toBeLessThan(0.01);
   });
 
   test("a rising loop on level cues says it needs a height", () => {
@@ -258,9 +318,6 @@ describe("climbing and falling between heights", () => {
   });
 });
 
-const boneAt = (person: THREE.Object3D, name: string) =>
-  person.getObjectByName(`mixamorig${name}`)!.getWorldPosition(new THREE.Vector3());
-
 const furthestPerFrame = (
   person: THREE.Object3D,
   show: { at: (t: number) => void },
@@ -382,6 +439,22 @@ test("in a low crawl the elbow goes out to the side and stays above the floor", 
   expect(drawn.lowest).toBeLessThan(-0.12);
   expect(rested.lowest).toBeGreaterThan(-0.04);
   expect(Math.abs(rested.elbow.x)).toBeGreaterThan(Math.abs(drawn.elbow.x) + 0.1);
+});
+
+test("an elbow caught under an arm that lies on the floor is not swung down through it", () => {
+  const trapped = () =>
+    clipOf("trapped", 1, [[0, 0.1, 0]], {
+      Hips: [quat(Math.PI / 2)],
+      LeftArm: [quat(-0.6, -0.4)],
+      LeftForeArm: [quat(-2.4)],
+    });
+  const elbow = (natural: boolean | undefined) => {
+    const { person } = skinnedRig();
+    perform(person, { a: { motion: trapped(), natural } }, still()).at(0);
+    person.updateMatrixWorld(true);
+    return boneAt(person, "LeftForeArm").y;
+  };
+  expect(elbow(undefined)).toBeGreaterThan(elbow(false) - 0.02);
 });
 
 describe("warnings about height and time", () => {

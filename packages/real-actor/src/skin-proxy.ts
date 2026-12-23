@@ -1,6 +1,5 @@
 import * as THREE from "three";
 
-export const LIMBS = ["armL", "armR", "legL", "legR"] as const;
 export const CORE = 0;
 
 const PREFIX = "mixamorig";
@@ -92,7 +91,7 @@ type Buffer = THREE.BufferGeometry["attributes"][string];
 type Shape = Omit<SkinProxy, "bones"> & { joints: [mesh: number, joint: number][] };
 
 const serial = new WeakMap<Buffer, number>();
-const shapes = new Map<string, Shape | null>();
+const shapes = new WeakMap<Buffer, Map<string, Shape | null>>();
 const built = new WeakMap<THREE.Object3D, { key: string; proxy: SkinProxy | null }>();
 let nextSerial = 0;
 
@@ -107,11 +106,15 @@ export function skinProxy(person: THREE.Object3D): SkinProxy | null {
   person.traverse((o) => {
     if (o instanceof THREE.SkinnedMesh && o.visible && o.geometry.attributes.position) meshes.push(o);
   });
+  const anchor = meshes[0]?.geometry.attributes.position;
+  if (!anchor) return null;
   const key = meshes.map((m) => stamp(m.geometry.attributes.position!)).join();
   const found = built.get(person);
   if (found?.key === key) return found.proxy;
-  let shape = shapes.get(key);
-  if (shape === undefined) shapes.set(key, (shape = build(person, meshes)));
+  let cut = shapes.get(anchor);
+  if (!cut) shapes.set(anchor, (cut = new Map()));
+  let shape = cut.get(key);
+  if (shape === undefined) cut.set(key, (shape = build(person, meshes)));
   const proxy = shape && {
     ...shape,
     bones: shape.joints.map(([mesh, joint]) => meshes[mesh]!.skeleton.bones[joint]!),

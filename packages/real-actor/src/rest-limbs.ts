@@ -19,6 +19,7 @@ const REACHES = 0.999;
 const BENDS_BACK = 0.5;
 const SIDED = [-0.3, 0.3] as const;
 const INWARD_END = [0, 0.6] as const;
+const PAST_UNDER = 1.25 * Math.PI;
 const ARM_SOFT = 0.05;
 const SWINGS = 4;
 
@@ -226,7 +227,7 @@ export function createRestLimbs(person: THREE.Object3D) {
     const wanted = elbow.dot(rise) + need / (radius * steep);
     const enough = Math.acos(THREE.MathUtils.clamp(wanted, -1, 1));
     const goal = THREE.MathUtils.clamp(outwardFromUp, -enough, enough);
-    const clear = THREE.MathUtils.smoothstep(Math.min(outwardFromUp + Math.PI / 2, 1.5 * Math.PI - outwardFromUp), ...INWARD_END);
+    const clear = THREE.MathUtils.smoothstep(Math.min(outwardFromUp + Math.PI / 2, PAST_UNDER - outwardFromUp), ...INWARD_END);
     const most = (SWINGS * need) / radius;
     const by = THREE.MathUtils.clamp(goal - outwardFromUp, -most, most) * clear * Math.min(side.length(), 1);
     if (Math.abs(by) <= 1e-4) return;
