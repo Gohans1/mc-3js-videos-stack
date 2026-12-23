@@ -16,7 +16,7 @@ import { STUDIO } from "../src/film.mjs";
 import { concatSpans, spanCover } from "../src/join-spans.mjs";
 import { countFrames } from "../src/patch-draft.mjs";
 import { staleVideo } from "../src/stale.mjs";
-import { writeRenderEvidence } from "../src/video.mjs";
+import { readRenderEvidence, writeRenderEvidence } from "../src/video.mjs";
 import { chrome, colorAt, COLOR_SCENE, filmDir, renderIn } from "./helpers/render-film.mjs";
 
 const small = "1920x1080";
@@ -224,6 +224,14 @@ test("spans older than the film are named at the join, and later by the stale ch
   assert.deepEqual(commandsIn(out), all);
 });
 
+test("a joined video records the oldest time its parts read the code", (t) => {
+  const film = spanFilm(t, [["0-1", big, 8, { codeReadAt: 2000 }], ["1-2", big, 8, { codeReadAt: 1000 }]]);
+
+  film.joinSpans();
+
+  assert.equal(readRenderEvidence(film.video).codeReadAt, 1000);
+});
+
 test("a draft joined from spans is reported older than an edit made after they were drawn", (t) => {
   const film = spanFilm(t, [["0-1"], ["1-2"]], { what: "clip" });
   const hoursAgo = (file, hours) => {
@@ -269,4 +277,5 @@ test("running the commands a span join prints ends in a final that is ready", { 
   const last = commands.map(render).at(-1);
   assert.match(last, /^next: bun run mix renders\/final_video\.mp4/m);
   assert.equal(staleVideo(dir, video), null);
+  assert.ok(readRenderEvidence(video).codeReadAt > 0);
 });

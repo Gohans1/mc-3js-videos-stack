@@ -999,12 +999,14 @@ if (opt.joinSpans) {
       ),
     ].sort((a, b) => a - b);
     const firstEv = spanEvidence.find(Boolean) ?? {};
+    const codeReads = spanEvidence.map((item) => item?.codeReadAt);
     writeRenderEvidence(joinedPath, {
       cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
       seenSound: firstEv.seenSound ?? null,
       pictureChoices: firstEv.pictureChoices,
       assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
       samples: firstEv.samples,
+      ...(codeReads.every(Boolean) && { codeReadAt: Math.min(...codeReads) }),
       ...(notReady && { ...notReady, samples: undefined }),
       again: commands(spanFiles.map((_, i) => i)),
     });
@@ -1970,6 +1972,7 @@ const commitSpanDone = () => {
     assetInputs: Object.fromEntries(assetInputs),
     start: spanFrames.first / FPS,
     samples,
+    codeReadAt: t0,
     ...(!ownPicture && { otherPicture: { hide: opt.hide, isolate: opt.isolate } }),
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
@@ -2889,6 +2892,7 @@ if (spanWritten && !failed && opt.patch) {
           ...kept,
           ...(kept.chunkStamps && { again }),
           ...drawn,
+          codeReadAt: before?.codeReadAt && Math.min(before.codeReadAt, t0),
           cuts: record.oldChunks
             ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
             : (drawn.cuts ?? before?.cuts),

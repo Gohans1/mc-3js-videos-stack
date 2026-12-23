@@ -73,12 +73,14 @@ test("a patched draft's record says what the draft shows, whatever the chunk fil
   assert.ok(existsSync(`${spare}.review.json`));
   configure();
 
+  writeFileSync(`${draft}.review.json`, JSON.stringify({ ...record(), codeReadAt: 5 }));
   paint("#ff0000");
   copy(chunk("c00"), kept);
   for (const file of chunk("c00")) rmSync(file);
   clip("--chunks", "1");
   const patched = clip("--span", "0,1", "--patch");
   assert.equal(colorAt(draft, 5.5), "green");
+  assert.equal(record().codeReadAt, 5);
   assert.deepEqual(record().oldChunks, [0, 1]);
   assert.match(patched, /outside heard 0\.00-2\.00 s.*chunks 0, 1.*before judging the whole film/);
 
