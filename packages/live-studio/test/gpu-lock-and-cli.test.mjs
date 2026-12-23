@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import * as THREE from "three";
 
 import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
 import { readFaults, sizeFaults } from "../src/readable.mjs";
+import { runWithGpuRetries } from "../src/render-retry.mjs";
 
 const STUDIO_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NOTES_CLI = join(STUDIO_DIR, "notes.mjs");
@@ -98,7 +100,9 @@ test("acquireGpuRenderLock writes metadata, supports bypass and LIVE_NO_GPU_LOCK
   assert.equal(recoveredPayload.film, "recovered");
   recovered.release();
 
-  const holder = await acquireGpuRenderLock({ lockPath, film: "first", what: "clip" });
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  t.after(() => other.kill());
+  writeFileSync(lockPath, JSON.stringify({ pid: other.pid, film: "first", what: "clip" }));
   const logs = [];
   let secondReady = false;
   const waiter = acquireGpuRenderLock({
@@ -117,7 +121,7 @@ test("acquireGpuRenderLock writes metadata, supports bypass and LIVE_NO_GPU_LOCK
   assert.equal(secondReady, false);
   assert.match(logs[0] ?? "", /waiting for GPU render lock \(held by pid \d+ film first clip\)/);
 
-  holder.release();
+  unlinkSync(lockPath);
   const second = await waiter;
   assert.equal(secondReady, true);
   assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "second");
@@ -397,4 +401,19 @@ console.log(JSON.stringify([lock.defaultGpuLockPath(), chrome.defaultChromeCache
     return JSON.parse(res.stdout);
   };
   assert.deepEqual(pathsWithTemp(join(STUDIO_DIR, "temp-a")), pathsWithTemp(join(STUDIO_DIR, "temp-b")));
+});
+
+test("a retry does not report its own lock as the holder it waits for", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpu-lock-retry-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lockPath = join(dir, "gpu.lock");
+  const said = [];
+  const result = await runWithGpuRetries({
+    retryDelayMs: 0,
+    acquireLock: ({ queuedAt }) =>
+      acquireGpuRenderLock({ lockPath, queuedAt, pollMs: 10, log: (line) => said.push(line) }),
+    runAttempt: (_, attempt) => (attempt ? {} : { transientError: "CONTEXT_LOST" }),
+  });
+  assert.equal(result.retriesUsed, 1);
+  assert.deepEqual(said, []);
 });

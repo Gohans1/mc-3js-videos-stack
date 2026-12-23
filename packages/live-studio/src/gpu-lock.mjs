@@ -617,7 +617,7 @@ export async function acquireGpuRenderLock({
 
       const inspected = inspectGpuLock(path, inspectOpts);
       if (liveAhead) waitedFor = `behind ${liveAhead} queued render${liveAhead === 1 ? "" : "s"}`;
-      if (inspected.state === "live") {
+      if (inspected.state === "live" && inspected.info?.pid !== process.pid) {
         const holderPid = inspected.info?.pid ?? "?";
         const holderFilm = inspected.info?.film || "unknown";
         const holderWhat = inspected.info?.what ? ` ${inspected.info.what}` : "";
