@@ -220,11 +220,11 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
 };
 
 if (process.argv[2] === "inspect") {
-  const args = process.argv.slice(3);
+  let args = process.argv.slice(3);
   const help = args.includes("--help") || args.includes("-h") || args[0] === "help";
   if (args[0] === "help") args[0] = "--help";
   if (!help)
-    cliArgs(
+    args = cliArgs(
       "",
       [
         "--transcript file",

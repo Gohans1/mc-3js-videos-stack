@@ -54,7 +54,7 @@ test("reference inspect preserves overlapping captions, pinned colors, SHA-256 t
 
 test("delayed picture bounds, audio-tail bounds, MPEG-TS/MKV packet end, and invalid flag rejection", (t) => {
   const f = fixture(t);
-  for (const args of [["--at", "0.1,0.2,0.3", "--frames", "2"], ["--start", "3", "--end", "2"], ["--transcript", "missing.vtt"], ["--minutes=1"]]) {
+  for (const args of [["--at", "0.1,0.2,0.3", "--frames", "2"], ["--start", "3", "--end", "2"], ["--transcript", "missing.vtt"], ["--minutes=0"]]) {
     assert.equal(f.run(...args).status, 2);
   }
   assert.deepEqual(readdirSync(f.dir), ["reference with spaces.mkv"]);
@@ -87,7 +87,7 @@ test("scenes detect cuts, transcript-only runs offline, failed decoder retains s
   assert.equal(idx.visual.status, "failed");
   assert.equal(idx.transcript.status, "available");
 
-  const capCheck = spawnSync("python", ["-c", `import json,sys; sys.path.insert(0,sys.argv[1]); from reference_source import caption_track; tr=[{"ext":"vtt"}]; print(json.dumps([caption_track({"language":"en","automatic_captions":{"ar-orig":tr,"en-orig":tr}}), caption_track({"automatic_captions":{"ar-orig":tr,"en-orig":tr}})]))`, resolve(import.meta.dirname, "../review")], { encoding: "utf8" });
+  const capCheck = spawnSync("python", ["-c", `import json,sys; sys.path[:0]=sys.argv[1:]; from reference_source import caption_track; tr=[{"ext":"vtt"}]; print(json.dumps([caption_track({"language":"en","automatic_captions":{"ar-orig":tr,"en-orig":tr}}), caption_track({"automatic_captions":{"ar-orig":tr,"en-orig":tr}})]))`, resolve(import.meta.dirname, "../review"), resolve(import.meta.dirname, "..")], { encoding: "utf8" });
   const tracks = JSON.parse(capCheck.stdout);
   assert.equal(tracks[0][0], "en-orig");
   assert.equal(tracks[1][0], null);
