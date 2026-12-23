@@ -22,6 +22,8 @@ const RAMP_SHARE = 0.46;
 const DELAY_SHARE = 0.1;
 const FIRST_SHARE = 0.25;
 const CRAMPED = 0.3;
+const OVER_PACE = 1.35;
+const OVER_MEAN = 1.1;
 const KNOT_OVER = 1.25;
 const CORNER_SLOWS = 0.35;
 const CORNER = 0.7;
@@ -29,6 +31,7 @@ const CORNER_SHARE = 0.45;
 export const REVERSAL = THREE.MathUtils.degToRad(120);
 const STEP_POWER = 0.58;
 const BRAKE_STEP_POWER = 0.45;
+const SETTLE = 0.15;
 const PHASE_HZ = 120;
 const HEADING_HZ = 60;
 const HEADING_WINDOW = 6;
@@ -158,12 +161,18 @@ export function walkThrough(
       const from = k ? knotSpeed(mean, k) : rest.start ? 0 : null;
       const to = k < stretches.length - 1 ? knotSpeed(mean, k + 1) : rest.end ? 0 : null;
       let cruise = mean[k]!;
+      const most = Math.max(stretch.pace * OVER_PACE, cruise * OVER_MEAN);
       let up = 0;
       let down = 0;
       for (let i = 0; i < 4; i++) {
         up = from === null ? 0 : ramp(stretch.pace, cruise - from, cruise > from);
         down = to === null ? 0 : ramp(stretch.pace, to - cruise, to > cruise);
-        const fit = Math.min(1, (RAMP_SHARE * span) / Math.max(up + down, 1e-6));
+        const owed = (most - (from ?? 0)) * up + (most - (to ?? 0)) * down;
+        const fit = Math.min(
+          1,
+          (RAMP_SHARE * span) / Math.max(up + down, 1e-6),
+          (2 * (most * span - length)) / Math.max(owed, 1e-6),
+        );
         up *= fit;
         down *= fit;
         cruise = (length - ((from ?? 0) * up) / 2 - ((to ?? 0) * down) / 2) / (span - up / 2 - down / 2);
@@ -258,7 +267,14 @@ export function walkThrough(
     point: (t: number, out: THREE.Vector3) => path.at(along(t), out),
     heading: (t: number) => read(yaws, headings.dt, t + TRUNK_LEADS),
     cycles: (t: number) => read(cycles, phases.dt, t),
-    gait: (t: number) => (short ? gait(t) : 1),
+    gait: (t: number) =>
+      short
+        ? Math.min(
+            gait(t),
+            rest.start ? smooth(THREE.MathUtils.clamp((t - spans[0]!.t) / SETTLE, 0, 1)) : 1,
+            rest.end ? smooth(THREE.MathUtils.clamp((ends - t) / SETTLE, 0, 1)) : 1,
+          )
+        : 1,
   };
 }
 
@@ -269,6 +285,7 @@ export interface Step {
   cut: boolean;
   hidden: boolean;
   moving: boolean;
+  replaced: boolean;
 }
 
 export interface Chain {
@@ -281,6 +298,22 @@ export interface Chain {
 }
 
 export function planWalks(steps: Step[], body: Body): (Chain | null)[] {
+  const kept = steps.flatMap((step, i) => (step.replaced ? [] : [i]));
+  const chains = link(
+    kept.map((i) => steps[i]!),
+    body,
+  );
+  for (const chain of new Set(chains))
+    if (chain)
+      for (const end of ["first", "last", "before", "after"] as const)
+        if (chain[end] !== null) chain[end] = kept[chain[end]]!;
+  const out: (Chain | null)[] = steps.map(() => null);
+  kept.forEach((i, k) => (out[i] = chains[k]!));
+  steps.forEach((step, i) => step.replaced && (out[i] = out[i - 1] ?? null));
+  return out;
+}
+
+function link(steps: Step[], body: Body): (Chain | null)[] {
   const out: (Chain | null)[] = steps.map(() => null);
   const turnsBack = (a: Stretch, b: Stretch) => flat(a.from, a.to).angleTo(flat(b.from, b.to)) > REVERSAL;
   const standing = (i: number, by: 1 | -1) => {

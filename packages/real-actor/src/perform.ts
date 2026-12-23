@@ -1079,6 +1079,39 @@ export function perform(
   const shank = legBones ? legBones[0].lower.position.length() + legBones[0].foot.position.length() : 0;
   const unit = legBones?.[0].lower.getWorldScale(new THREE.Vector3()).y ?? 0;
   const tempo = 1 + 0.15 * (((step * 13) % 1) * 2 - 1);
+  const cuts = legs.flatMap((leg, i) => {
+    const prev = legs[i - 1];
+    return prev && (leg.fade <= 0 || leg.cue.hide || prev.cue.hide) ? [leg.cue.t] : [];
+  });
+  const plant =
+    legBones &&
+    createFootPlant({
+      person,
+      legs: legBones,
+      indexOf: (node) => boneIndexMap.get(node) ?? -1,
+      restPose,
+      acts: new Map(
+        [...actSamplers].map(([name, samplers]) => [
+          name,
+          {
+            samplers,
+            duration: facts[name]!.duration,
+            once: facts[name]!.once,
+            feet: plants(name),
+          },
+        ]),
+      ),
+      carried: (act, time, out) => {
+        const yaw = twistAt(twists[act]!, time);
+        carryAt(carries[act]!, time, out).applyAxisAngle(UP, yaw);
+        return yaw;
+      },
+      spec: (t, here) => specAt(t, here),
+      boundary: (leg) => boundaries[leg]!,
+      cuts,
+      start: sorted[0]!.t,
+      groundAt,
+    });
   const walksTo = (leg: Leg) => {
     const { speed: pace, once, duration } = facts[leg.cue.act]!;
     const run = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
@@ -1088,6 +1121,7 @@ export function perform(
       !asDrawn(leg.cue.act) &&
       !once &&
       !dancing.has(leg.cue.act) &&
+      !plant?.skids(leg.cue.act) &&
       pace >= TRAVELS &&
       duration > 0 &&
       run >= 0.01 &&
@@ -1100,8 +1134,9 @@ export function perform(
   if (natural) {
     const drilled = legs.some((leg) => walksTo(leg) && onCue.has(leg.cue.act));
     const chains = planWalks(
-      legs.map((leg) => {
+      legs.map((leg, i) => {
         const stretch = walksTo(leg);
+        const next = legs[i + 1];
         const { once, carried, speed: pace } = facts[leg.cue.act]!;
         const shoved =
           !stretch &&
@@ -1111,6 +1146,12 @@ export function perform(
           cut: leg.fade <= 0,
           hidden: Boolean(leg.cue.hide),
           moving: shoved || (once ? carried >= CARRIES : pace >= TRAVELS),
+          replaced:
+            !leg.cue.hide &&
+            leg.fade > 0 &&
+            next !== undefined &&
+            next.cue.t - leg.cue.t <= 1e-3 &&
+            Math.hypot(next.from.x - leg.from.x, next.from.z - leg.from.z) < 0.01,
         };
       }),
       {
@@ -1317,6 +1358,7 @@ export function perform(
     const before = legs[i - 1];
     if (!natural || !before || options.turn !== undefined || leg.fade <= 0) return;
     if ([before, leg].some((l) => l.cue.hide || asDrawn(l.cue.act) || !upright(l))) return;
+    if (!leg.chain && leg.length > 0.05) return;
     const from = endYaw(before);
     const to = freeHeading(leg) ? headingOf(leg, (leg.cue.t + leg.end) / 2) : leg.yaw;
     const angle = Math.abs(turnTo(from, to, 1) - from);
@@ -1330,39 +1372,6 @@ export function perform(
     ? naturalBlink(person, own, [...actSamplers.keys()].some((name) => !still.has(name)))
     : null;
 
-  const cuts = legs.flatMap((leg, i) => {
-    const prev = legs[i - 1];
-    return prev && (leg.fade <= 0 || leg.cue.hide || prev.cue.hide) ? [leg.cue.t] : [];
-  });
-  const plant =
-    legBones &&
-    createFootPlant({
-      person,
-      legs: legBones,
-      indexOf: (node) => boneIndexMap.get(node) ?? -1,
-      restPose,
-      acts: new Map(
-        [...actSamplers].map(([name, samplers]) => [
-          name,
-          {
-            samplers,
-            duration: facts[name]!.duration,
-            once: facts[name]!.once,
-            feet: plants(name),
-          },
-        ]),
-      ),
-      carried: (act, time, out) => {
-        const yaw = twistAt(twists[act]!, time);
-        carryAt(carries[act]!, time, out).applyAxisAngle(UP, yaw);
-        return yaw;
-      },
-      spec: specAt,
-      boundary: (leg) => boundaries[leg]!,
-      cuts,
-      start: sorted[0]!.t,
-      groundAt,
-    });
 
   const setOffs: SetOff[] = [...new Set(legs.flatMap((leg) => (leg.chain ? [leg.chain] : [])))].map((chain) => {
     const { walk, first } = chain;

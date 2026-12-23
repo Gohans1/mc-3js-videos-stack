@@ -24,7 +24,7 @@ const show = (cues: Cue[], options: PerformOptions = {}) => {
       run: { ...clip("Run_Loop", swing), speed: 4 },
     },
     cues,
-    options,
+    { feet: "clip", ...options },
   );
   const at = (t: number) => {
     played.at(t);
@@ -50,6 +50,24 @@ describe("a body with weight", () => {
     expect(speed(4.9)).toBeLessThan(0.4);
     expect(place(1).z).toBeCloseTo(0, 3);
     expect(place(5).z).toBeCloseTo(5, 3);
+  });
+
+  test("a gait whose feet cannot be held is not sped up or braked, which would only slide them", () => {
+    const { speed } = show(goThere("run", 19, 5), { feet: "plant" });
+    expect(speed(1.05)).toBeCloseTo(3.8, 1);
+    expect(speed(5.95)).toBeCloseTo(3.8, 1);
+  });
+
+  test("a runner is round a corner in the usual turn time, not running sideways through a long one", () => {
+    const { at } = show(
+      [
+        { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+        { t: 1, at: [0, 0], act: "run" },
+        { t: 6, at: [19, 0], act: "idle" },
+      ],
+      { feet: "plant" },
+    );
+    expect(at(1.36).rotation.y).toBeCloseTo(Math.PI / 2, 2);
   });
 
   test("a run takes longer to stop than a walk", () => {
@@ -94,6 +112,21 @@ describe("a body with weight", () => {
       yaw = next;
     }
     expect(THREE.MathUtils.radToDeg(most)).toBeLessThan(12);
+  });
+
+  test("a cue written twice does not restart the walk's stride", () => {
+    const way: Cue[] = [
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "walk" },
+      { t: 3, at: [0, 2.5], act: "walk" },
+      { t: 5, at: [0, 5], act: "idle" },
+    ];
+    const once = show(way);
+    const twice = show([...way.slice(0, 3), way[2]!, { t: 5, at: [0, 5], act: "walk" }, way[3]!]);
+    for (const t of [2.4, 3.1, 3.5, 5.02, 5.1]) {
+      const thigh = (walk: typeof once) => walk.at(t).getObjectByName("mixamorigLeftUpLeg")!.quaternion;
+      expect(thigh(twice).angleTo(thigh(once))).toBeLessThan(0.01);
+    }
   });
 
   test("a stop the cue times leave no room for is walked through, not braked in a frame", () => {

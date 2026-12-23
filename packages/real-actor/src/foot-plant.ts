@@ -171,6 +171,7 @@ export function createFootPlant(source: FootPlantSource) {
       });
     return {
       plants: (travels: boolean) => upright && (travels ? gait : stays),
+      skids: grounded && Boolean(mx || mz) && held < PLANTABLE * low.length,
       floor,
       still: (side: number, time: number) => {
         const track = still[side]!;
@@ -291,6 +292,10 @@ export function createFootPlant(source: FootPlantSource) {
   const after: FootState = { dx: 0, dy: 0, dz: 0, yaw: 0 };
 
   return {
+    skids(act: string) {
+      measure();
+      return clipOf(act).skids;
+    },
     apply(t: number) {
       measure();
       const segment = source.cuts.findLastIndex((cut) => cut <= t) + 1;

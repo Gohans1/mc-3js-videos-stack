@@ -23,6 +23,6 @@ export function turnLead(facingAt: (t: number) => number, t: number, until: numb
     return sum / moments.length;
   };
   out.head = ahead(HEAD_AHEAD, HEAD_MOST);
-  out.chest = ahead(CHEST_AHEAD, CHEST_MOST);
+  out.chest = (ahead(CHEST_AHEAD, HEAD_MOST) * CHEST_MOST) / HEAD_MOST;
   return out;
 }
