@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { Tip } from "../components/Tip";
 import { type Bind, S } from "../core/state";
-import { get, set, showError, useStudio } from "../core/store";
+import { get, set, showError, showTakeWarnings, useStudio } from "../core/store";
 import { StageNoteComposer } from "../notes/Compose";
 import { InkBar } from "../notes/InkBar";
 import { PinDrawToolbar } from "../notes/PinTools";
@@ -114,17 +114,23 @@ function Badges() {
       >
         {status}
       </span>
-      {takeWarnings.length > 0 && (
-        <Tip label="Dismiss">
-          <Button
-            size="wrapping"
-            className="pointer-events-auto max-w-full whitespace-pre-line text-left"
-            onClick={() => set({ takeWarnings: [] })}
-          >
-            {takeWarnings.join("\n")}
-          </Button>
-        </Tip>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        className={takeWarnings.length ? "max-w-full" : "sr-only"}
+      >
+        {takeWarnings.length > 0 && (
+          <Tip label="Dismiss">
+            <Button
+              size="wrapping"
+              className="pointer-events-auto max-w-full whitespace-pre-line text-left"
+              onClick={() => showTakeWarnings([])}
+            >
+              {takeWarnings.join("\n")}
+            </Button>
+          </Tip>
+        )}
+      </div>
     </div>
   );
 }

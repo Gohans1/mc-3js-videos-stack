@@ -18,6 +18,7 @@ import type { EaseTemplate } from "./ease";
 import type { Favorites } from "./favorites";
 import { type Prefs, readPrefs, savePref } from "./prefs";
 import { S } from "./state";
+import { stored } from "./storage";
 
 export type ModalKind =
   | "paste"
@@ -113,6 +114,10 @@ export type StudioState = PageSlice &
   TextSlice &
   TimelineSlice;
 
+export function keptTakeWarnings(): string[] {
+  return JSON.parse(stored.get("takeWarnings", sessionStorage) ?? "[]");
+}
+
 export const studio = createStore<StudioState>(() => ({
   ready: false,
   metaRev: 0,
@@ -122,7 +127,7 @@ export const studio = createStore<StudioState>(() => ({
   loading: "Loading 3D engine…",
   error: null,
   status: "",
-  takeWarnings: [],
+  takeWarnings: keptTakeWarnings(),
   settingsOpen: false,
   cliPanelMode: "embedded",
   modal: null,
@@ -185,9 +190,9 @@ export const say = (words: string, hold = 3000) => {
   if (hold) statusTimer = window.setTimeout(() => set({ status: "" }), hold);
 };
 
-export const sayTakeSwitched = (message: string, takeWarnings: string[]) => {
+export const showTakeWarnings = (takeWarnings: string[]) => {
+  stored.set("takeWarnings", JSON.stringify(takeWarnings), sessionStorage);
   set({ takeWarnings });
-  say(message);
 };
 
 export const invalidatePictures = () => set((s) => ({ pictureRev: s.pictureRev + 1 }));

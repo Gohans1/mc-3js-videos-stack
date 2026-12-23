@@ -33,7 +33,7 @@ import type {
   VoicePlaygroundItem,
 } from "../../src/voice-playground.mjs";
 import { S } from "../core/state";
-import { say, sayTakeSwitched, set } from "../core/store";
+import { say, set } from "../core/store";
 import { auditionTarget, listening, listenUrl, stopAudition } from "./sound";
 import { loadVoiceTakes, promoteVoiceTry } from "./voice-client";
 import {
@@ -2872,10 +2872,7 @@ export const usePlaygroundTakeInFilm = async (entry: UnifiedPlaygroundEntry, tak
     );
     patchState({ usage: selected.usage, targetTakeId: takeId });
     await loadVoiceTakes();
-    sayTakeSwitched(
-      `Now using ${entry.voiceName} for Take ${takeId}. Previous audio kept in alternatives.`,
-      warnings,
-    );
+    say(`Now using ${entry.voiceName} for Take ${takeId}. Previous audio kept in alternatives.`);
     return true;
   } catch (error) {
     say(error instanceof Error ? error.message : "Unable to switch take; try again");

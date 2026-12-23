@@ -4,7 +4,7 @@ import { equalJson } from "../../src/merge-edits.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { getFile } from "../core/net";
 import { S } from "../core/state";
-import { get, say, sayTakeSwitched } from "../core/store";
+import { get, say, showTakeWarnings } from "../core/store";
 import { seek } from "../playback/transport";
 import { loadVoice, marks, scheduleTimelineDraw } from "../timeline/timeline";
 import type { ClipRef } from "./slice";
@@ -138,7 +138,8 @@ export const promoteVoiceTry = async (
     void loadVoice();
     notifyTakes();
     const warnings = body.warnings ?? [];
-    if (showNotice) sayTakeSwitched(`Take ${takeId} switched to ${tryFile}`, warnings);
+    showTakeWarnings(warnings);
+    if (showNotice) say(`Take ${takeId} switched to ${tryFile}`);
     return warnings;
   } catch {
     say("Could not switch voice take");
