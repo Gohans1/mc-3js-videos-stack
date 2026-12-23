@@ -646,6 +646,7 @@ void main() {
 }
 
 const dissolveBaseline = new WeakMap<THREE.Material, { opacity: number; transparent: boolean }>();
+const dissolveShadow = new WeakMap<THREE.Mesh, boolean>();
 
 export function setObjectDissolve(root: THREE.Object3D, k: number): void {
   const clamped = Number.isFinite(k) ? Math.min(1, Math.max(0, k)) : 0;
@@ -653,6 +654,9 @@ export function setObjectDissolve(root: THREE.Object3D, k: number): void {
   const fading = clamped < 0.998;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || !o.material) return;
+    const casts = dissolveShadow.get(o) ?? o.castShadow;
+    dissolveShadow.set(o, casts);
+    o.castShadow = casts && clamped > 0.5;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       let base = dissolveBaseline.get(m);

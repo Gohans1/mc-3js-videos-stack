@@ -314,8 +314,13 @@ describe("tropical & coastal parity in film-stage", () => {
     const logMesh = new THREE.Mesh(logGeo, logMat);
     const soaked = applySoakedBark(logMesh, { waterLevel: 0.2 });
     soaked.setWaterLevel(0.4);
+    logMesh.castShadow = true;
     setObjectDissolve(logMesh, 0.4);
     expect(logMesh.visible).toBe(true);
+    expect(logMesh.castShadow).toBe(false);
+    setObjectDissolve(logMesh, 0.6);
+    expect(logMesh.castShadow).toBe(true);
+    setObjectDissolve(logMesh, 0.4);
     expect((logMesh.material as THREE.MeshStandardMaterial).transparent).toBe(true);
     expect((logMesh.material as THREE.MeshStandardMaterial).opacity).toBeCloseTo(0.4, 5);
     setObjectDissolve(logMesh, 1);
