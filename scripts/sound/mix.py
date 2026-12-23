@@ -29,6 +29,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import spawn  # noqa: E402
 from process import render as process_audio  # noqa: E402
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -264,8 +265,8 @@ if _IS_MAIN:
         if not _video_path.is_file():
             print(f"no {_VIDEO_ARG} (the pictures here: {', '.join(videos) or 'none yet'}); bun run render clip makes renders/draft_video.mp4", file=sys.stderr)
             raise SystemExit(2)
-        _probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(_video_path)],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        _probe = spawn.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(_video_path)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         try:
             _streams = {stream.get("codec_type") for stream in json.loads(_probe.stdout).get("streams", [])}
             _streams.discard(None)
@@ -535,7 +536,7 @@ def _decode_ir_stereo_f32(path: Path):
     import numpy as np
     from ir import normalize_stereo_ir
 
-    r = subprocess.run(
+    r = spawn.run(
         ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-i", str(path), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"],
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -742,7 +743,7 @@ def present(name):
 def loudness(name):
     """Mean level in dB, so an option comes in at the level of the sound it stands in for (the room hum is 28 dB up)."""
     src = present(name)
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "info", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffmpeg failed"
         raise SystemExit(f"{src}: could not read loudness ({err})")
@@ -753,7 +754,7 @@ def loudness(name):
 @cache
 def seconds(name):
     src = present(name)
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    r = spawn.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if r.returncode != 0:
         err = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "ffprobe failed"
         raise SystemExit(f"{src}: could not probe duration ({err})")
@@ -1248,10 +1249,10 @@ def gain_filter(keys, base):
 
 
 def picture_properties(path, *, decode=False):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
-                        *(["-count_frames"] if decode else []),
-                        "-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name",
-                        "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600 if decode else 120)
+    r = spawn.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
+                   *(["-count_frames"] if decode else []),
+                   "-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name",
+                   "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600 if decode else 120)
     if r.returncode or r.stderr.strip():
         raise ValueError(f"{path}: picture check failed; previous output kept. {r.stderr.strip()[-500:]}")
     data = json.loads(r.stdout)
@@ -1409,7 +1410,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
             else:
                 fc_args = ["-filter_complex", pre_graph]
             try:
-                subprocess.run(
+                spawn.run(
                     ["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(path), *fc_args, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", str(pre_wav)],
                     stdin=subprocess.DEVNULL,
                     check=True,
@@ -1517,8 +1518,8 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     script.write_text(";\r\n".join(graph), encoding="utf8")
     codec = ["-c:a", "libopus", "-b:a", "96k"] if out.suffix == ".webm" else ["-c:a", "pcm_f32le" if float_output else "pcm_s16le"]
     try:
-        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
-                       stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
+        spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", *inputs, "-/filter_complex", str(script), "-map", "[out]", "-ar", "48000", *codec, str(out)],
+                  stdin=subprocess.DEVNULL, check=True, stderr=subprocess.PIPE, text=True, errors="replace", timeout=120 if float_output else 300)
     except subprocess.CalledProcessError as e:
         source = re.search(r"\bin#(\d+)[/ ]", e.stderr)
         paths = [inputs[i + 1] for i, arg in enumerate(inputs) if arg == "-i"]
@@ -1555,7 +1556,7 @@ def measure_clip(kind, index):
     with tempfile.TemporaryDirectory(prefix="studio-loudness-") as folder:
         out = Path(folder) / "clip.wav"
         build(out, [c] if kind == "beds" else [], [c] if kind == "sfx" else [], voice=False, span=(start, start + length), master=False, float_output=True, end=start + length)
-        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120)
+        r = spawn.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(out), "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120)
         stats, _ = json.JSONDecoder().raw_decode(r.stderr[r.stderr.rfind("{"):])
         finite = lambda key: float(stats[key]) if math.isfinite(float(stats[key])) else None
         return {"loudness": finite("input_i"), "peak": finite("input_tp")}
@@ -1700,11 +1701,11 @@ if _IS_MAIN:
                 def mux(wav):
                     """Mux wav onto video with -aac_pns disable to prevent FFmpeg AAC PNS peak spikes."""
                     try:
-                        subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
-                                        "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                                        "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
-                                        "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
-                                        "-movflags", "+faststart", str(staged)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+                        spawn.run(["ffmpeg", "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(_video_path), "-ss", f"{start:.9f}",
+                                   "-i", str(wav), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                                   "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+                                   "-aac_pns", "disable", "-b:a", "384k" if final else "192k", "-af", f"apad,atrim=duration={picture_end:.9f}",
+                                   "-movflags", "+faststart", str(staged)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     except subprocess.CalledProcessError as e:
                         raise SystemExit(f"ffmpeg mux failed (exit {e.returncode})")
                     except subprocess.TimeoutExpired:

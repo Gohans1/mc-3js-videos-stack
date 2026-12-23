@@ -37,6 +37,8 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import spawn  # noqa: E402
 from seconds import heard_second, meant  # noqa: E402
 from studio_tell import job  # noqa: E402
 from review.stale import render_context  # noqa: E402
@@ -81,9 +83,9 @@ def _write_atomic_bytes(dest: Path, data: bytes):
 def momentary(wav, duration=None):
     """400 ms momentary LUFS, timed at the end of each 100 ms reporting block."""
     window = f"atrim=duration={duration:.9f},apad=whole_dur={math.ceil(duration * 10 - 1e-9) / 10:g}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
-                        window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(wav), "-af",
+                   window + "ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"],
+                  stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg ebur128 failed on {wav}: {r.stderr.strip()[-300:] or f'exit {r.returncode}'}")
     pairs = re.findall(r"pts_time:(\S+)\s+lavfi\.r128\.M=(\S+)", r.stdout)
@@ -110,8 +112,8 @@ YOUTUBE = -14.0
 def loudness(media, audio="0:a:0", *, duration=None):
     """Integrated loudness (LUFS), loudness range (LU) and true peak (dBTP, 4x oversampled) of a file's sound: ffmpeg ebur128"""
     window = f"atrim=duration={duration:.9f}," if duration is not None else ""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    r = spawn.run(["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-nostats", "-i", str(media), "-map", audio, "-af", window + "ebur128=peak=true", "-f", "null", "-"],
+                  stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         details = r.stderr.rsplit("Summary:", 1)[0].strip()[-500:]
         raise RuntimeError(f"ffmpeg ebur128 failed on {media}: {details or f'exit {r.returncode}'}")
@@ -148,8 +150,8 @@ def level(raw, out, target, ceiling=CEILING):
     i, _, tp = loudness(raw)
     want = target - i if i is not None else 0.0
     gain = min(want, ceiling - tp) if math.isfinite(tp) else want
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
-                    "-c:a", "pcm_s16le", str(out)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+    spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", f"volume={gain:.3f}dB", "-ar", "48000",
+               "-c:a", "pcm_s16le", str(out)], stdin=subprocess.DEVNULL, check=True, timeout=300)
     return round(max(0.0, want - gain), 1)
 
 
@@ -338,8 +340,8 @@ def mono(voice_wav, rest_wav, duration=None):
     with tempfile.TemporaryDirectory(prefix="mono-") as tmp:
         for stem, wav in (("voice", voice_wav), ("rest", rest_wav)):
             folded = Path(tmp) / f"{stem}.wav"
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
-                            str(folded)], stdin=subprocess.DEVNULL, check=True, timeout=600)
+            spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
+                       str(folded)], stdin=subprocess.DEVNULL, check=True, timeout=600)
             wide, one = momentary(wav, duration), dict(momentary(folded, duration))
             heard = [(t, m, one.get(t, FLOOR)) for t, m in wide if m > -50]
             out[stem] = round(power_mean([m for _, m, _ in heard]) - power_mean([f for _, _, f in heard]), 1) if heard else 0.0
@@ -359,7 +361,7 @@ PHONE_SUBBASS_MAX_DB = 6.0
 
 def _band_rms_db(wav, filter_chain, duration=None):
     window = f"atrim=duration={duration:.9f}," if duration is not None else ""
-    r = subprocess.run(
+    r = spawn.run(
         ["ffmpeg", "-nostdin", "-xerror", "-hide_banner", "-v", "info", "-i", str(wav),
          "-af", window + filter_chain + ",astats=measure_perchannel=0:measure_overall=RMS_level", "-f", "null", "-"],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
@@ -910,9 +912,9 @@ def encoded_audio_duration(video, context=None):
     context = render_context(video) if context is None else context
     if context.get("error") or not context["render"] or context["stale"]:
         return None, context.get("error") or (context["stale"] or {}).get("message") or f"{video.as_posix()} is outside the film render paths"
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
-                        "-show_entries", "stream=duration", "-of", "json", str(video)],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    r = spawn.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                   "-show_entries", "stream=duration", "-of", "json", str(video)],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     try:
         duration = float(json.loads(r.stdout)["streams"][0]["duration"])
         if r.returncode or not math.isfinite(duration) or duration <= 0:
@@ -1114,8 +1116,8 @@ def main(args):
                 else:
                     full = Path(tmp) / "full.wav"
                     limit = ["-t", f"{encoded_duration:.9f}"] if final else []
-                    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
-                                    "amix=inputs=2:normalize=0", *limit, str(full)], stdin=subprocess.DEVNULL, check=True, timeout=300)
+                    spawn.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(voice), "-i", str(rest), "-filter_complex",
+                               "amix=inputs=2:normalize=0", *limit, str(full)], stdin=subprocess.DEVNULL, check=True, timeout=300)
                     sheet_video = root / picture if cut_basis else None
                     sheet = Path(tmp) / "listen_sheet.png"
                     window = ["--from", f"{max(0, at - 2):g}", "--to", f"{min(got['length'], at + 2):g}"] if at is not None else []
