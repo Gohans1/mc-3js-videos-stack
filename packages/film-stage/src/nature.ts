@@ -978,13 +978,45 @@ export function noise2(x: number, y: number): number {
   return (a * (1 - v) + b * v) * 2 - 1;
 }
 
+const FBM_TILE = new Float64Array(16 * 16 * 8).fill(Number.NaN);
+
+function noise2ForFbm(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const at = ((ix & 15) | ((iy & 15) << 4)) << 3;
+  let c00: number;
+  let c10: number;
+  let c01: number;
+  let c11: number;
+  if (FBM_TILE[at] === ix && FBM_TILE[at + 1] === iy) {
+    c00 = FBM_TILE[at + 2]!;
+    c10 = FBM_TILE[at + 3]!;
+    c01 = FBM_TILE[at + 4]!;
+    c11 = FBM_TILE[at + 5]!;
+  } else {
+    FBM_TILE[at] = ix;
+    FBM_TILE[at + 1] = iy;
+    FBM_TILE[at + 2] = c00 = hash2d(ix, iy);
+    FBM_TILE[at + 3] = c10 = hash2d(ix + 1, iy);
+    FBM_TILE[at + 4] = c01 = hash2d(ix, iy + 1);
+    FBM_TILE[at + 5] = c11 = hash2d(ix + 1, iy + 1);
+  }
+  const fx = x - ix;
+  const fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = c00 * (1 - u) + c10 * u;
+  const b = c01 * (1 - u) + c11 * u;
+  return (a * (1 - v) + b * v) * 2 - 1;
+}
+
 export function fbm(x: number, y: number, octaves = 4): number {
   let sum = 0;
   let amp = 0.5;
   let px = x;
   let py = y;
   for (let i = 0; i < octaves; i++) {
-    sum += amp * noise2(px, py);
+    sum += amp * noise2ForFbm(px, py);
     const nx = px * 1.62 + py * 1.18 + 17.3;
     const ny = -px * 1.18 + py * 1.62 - 9.1;
     px = nx;
