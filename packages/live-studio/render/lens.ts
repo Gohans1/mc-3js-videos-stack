@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import { type Switched, switchWatch } from "../checks/appear";
 import { LENS_MARGIN, type LensFault, lensFaults, type Unjudged } from "../checks/lens";
 import { spanOf } from "../src/frame";
 import { createProgressHeartbeat } from "../src/render-health.mjs";
@@ -20,6 +21,8 @@ const SAYS = {
   inside: "the lens is inside",
   crossed: "the lens passes through",
 };
+const where = ({ x, y }: Switched) =>
+  `${["top", "middle", "bottom"][Math.min(2, Math.floor(y * 3))]} ${["left", "centre", "right"][Math.min(2, Math.floor(x * 3))]} of the frame (${x.toFixed(2)}, ${y.toFixed(2)})`;
 const listed = (names: string[]) =>
   names
     .slice(0, NAMED)
@@ -27,7 +30,7 @@ const listed = (names: string[]) =>
     .join(", ") + (names.length > NAMED ? ` +${names.length - NAMED} more` : "");
 
 export const lensCheck =
-  (render, cuts: number[], lastFrame: number, checkHealth = () => {}, send = post) =>
+  (render, cuts: number[], lastFrame: number, checkHealth = () => {}, send = post, windows: [number, number][] = []) =>
   async (_target: string, from: number, to: number, budgetMs = Infinity) => {
     const draw = render.renderFrame?.bind(render) ?? render;
     const { scene, objects = [] } = render.tools ?? {};
@@ -43,6 +46,11 @@ export const lensCheck =
       shaders: new WeakMap(),
       unjudged,
     };
+    const watch = switchWatch(scene, options.labels, () => render.tools.camera, (t) => draw(t, POSE_ONLY), {
+      cuts,
+      windows,
+      fps: FPS,
+    });
     const { first, last } = spanOf([from, to], FPS, lastFrame);
     const started = performance.now();
     let seen = first;
@@ -65,6 +73,7 @@ export const lensCheck =
       const cut = cuts.some((c) => c > (f - 1) / FPS + 1e-6 && c <= t + 1e-6);
       const faults = lensFaults(scene, camera, cut ? undefined : before, options);
       before = camera.getWorldPosition(before ?? new THREE.Vector3());
+      await watch.frame(f);
       for (const fault of faults) {
         const key = `${fault.kind} ${fault.name}`;
         const span = open.get(key);
@@ -87,6 +96,7 @@ export const lensCheck =
           from: first / FPS,
           to: seen / FPS,
           findings: spans,
+          switched: watch.found,
           notJudged,
         },
         null,
@@ -106,10 +116,17 @@ export const lensCheck =
         ? [`WARN lens stopped at its ${budgetMs / 1000} s budget, ${rest.join("-")} s not checked: bun run render stills --check lens:${rest.join(",")}`]
         : []),
     ];
-    if (!spans.length) return [`${head}: PASS`, ...limits];
+    const switched = [
+      ...watch.found
+        .slice(0, SHOWN)
+        .map((s) => `WARN ${s.kind} off a cut: "${s.name}" at ${s.at.toFixed(2)} s, ${where(s)}`),
+      ...(watch.found.length > SHOWN ? [`WARN ${watch.found.length - SHOWN} more switched in view in renders/lens.json`] : []),
+    ];
+    if (!spans.length) return [`${head}: PASS`, ...limits, ...switched];
     return [
       `${head}:`,
       ...limits,
+      ...switched,
       ...spans.slice(0, SHOWN).map((s) => {
         const at = s.to > s.from ? `${s.from.toFixed(2)}-${s.to.toFixed(2)}` : s.from.toFixed(2);
         return `  ${at} s ${SAYS[s.kind]} ${s.name}`;

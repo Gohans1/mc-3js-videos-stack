@@ -134,7 +134,7 @@ const labelOf = (mesh: THREE.Mesh, labels?: Map<THREE.Object3D, string>) => {
   return unnamed;
 };
 
-const instanceBoxes = (
+export const instanceBoxes = (
   mesh: THREE.InstancedMesh,
   bounds: THREE.Box3,
   cache: WeakMap<THREE.InstancedMesh, InstanceBoxes>,

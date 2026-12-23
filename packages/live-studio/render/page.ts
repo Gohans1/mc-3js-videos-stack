@@ -324,6 +324,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
       pictureCuts,
       chunksOf(DURATION, cfg.clip?.chunk ?? 30, FPS).at(-1)?.[1],
       failOnLostContext,
+      post,
+      transitionWindows,
     ),
     "threshold-seam": thresholdSeamCheck(render, cfg, failOnLostContext),
   };

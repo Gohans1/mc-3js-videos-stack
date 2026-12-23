@@ -193,8 +193,9 @@ Nothing is written outside the film. Options come after the target:
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
                              jumps a viewer reads as a teleport (POP; camera cuts and transitions excepted, not a shot
                              row the lens runs straight through; a joint turning 90° between eligible frames counts) and planted soles sliding relative to the surface underfoot
-                             (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
-                             pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
+                             (SLIDE). Requires draw.tools.scene and draw.tools.camera. Does not catch 3+ frame snaps,
+                             unregistered prop moves or prop rotation/scale pops (pair with framecheck), or things switching
+                             on or off (--check lens names those).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
@@ -216,7 +217,10 @@ Nothing is written outside the film. Options come after the target:
                              addMaterialHook hook that wrote the position when compiled and an onBeforeCompile whose
                              source writes it are named; a hooked material never compiled is named as such; no patch is
                              run and a write a raw patch keeps elsewhere is not seen), inside a two-sided closed mesh, and inside a prop built
-                             from open meshes. Writes renders/lens.json and
+                             from open meshes. Also warns (WARN appears|vanishes off a cut) when a draw.tools.objects label
+                             or an actor goes between not drawn and solid in view from one frame to the next: not on a cut
+                             or in a transition, not for a fade, a thing mostly hidden behind another, one stand-in taking
+                             another's place, particles, or single instances of a crowd or forest. Writes renders/lens.json and
                              fails the run on findings (checks/lens.ts). A draft clip runs it by itself over the frames it
                              draws, for at most 60 s (it names the seconds it did not reach), and only warns (WARN lens,
                              --no-lens skips it).
