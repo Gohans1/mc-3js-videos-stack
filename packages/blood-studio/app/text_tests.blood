@@ -1,0 +1,17 @@
+namespace app
+
+test "a long title ends in an ellipsis and a short one is left alone" {
+    assert app.fitted("Crow", 150.0) == "Crow"
+    let cut = app.fitted("Did That Thing Get Bigger Ost Version", 150.0)
+    assert cut.ends_with("…") && cut.starts_with("Did That Thing")
+    let accents = app.fitted("ééééééééééééééééééééééééééééé", 60.0)
+    assert accents.ends_with("…")
+}
+
+test "long text breaks into lines and loses no word" {
+    let lines = app.wrapped("packages/film-stage/src/lights.ts and packages/film-stage/src/sky.ts", 160.0)
+    assert lines.len() > 1
+    assert std.text.join(lines, "").replace(" ", "") == "packages/film-stage/src/lights.tsandpackages/film-stage/src/sky.ts"
+    assert app.wrapped("one\ntwo", 160.0) == ["one", "two"]
+    assert app.wrapped("0123456789abcdef0123456789abcdef", 100.0).len() > 1
+}

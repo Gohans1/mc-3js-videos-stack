@@ -5,6 +5,8 @@ namespace app
 struct State {
     model: app.Model
     surface: ui.web.Surface<app.Msg>
+    width: f32
+    height: f32
 }
 
 @export("open_surface")
@@ -12,6 +14,8 @@ pub fn open_surface(width: f32, height: f32, reduced: bool) -> u64 {
     std.hot.box_new<State>(State {
         model: app.Model {}
         surface: ui.web.Surface.open<app.Msg>(width, height, reduced)
+        width
+        height
     })
 }
 
@@ -54,7 +58,14 @@ pub fn step_surface(
 ) -> u32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
     defer { std.hot.box_put<State>(handle, move s) }
+    if kind == ui.engine.EV_RESIZE {
+        s.width = a.to_f32() / 16.0
+        s.height = b.to_f32() / 16.0
+    }
+    // Before the step too, so a resize or new rows settle in the frame about to be drawn.
+    app.plan(mut s.model, s.width, s.height)
     let h = s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, app.draw, app.on)
+    app.plan(mut s.model, s.width, s.height)
     ui.web.write_header(h, mut header)
 }
 

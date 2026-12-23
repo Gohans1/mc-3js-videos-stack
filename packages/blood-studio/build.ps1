@@ -59,16 +59,6 @@ Copy-Item (Join-Path $root 'web\*') $dist -Exclude 'host.patch' -Force
 bun (Join-Path $root 'viewer\build.ts') $dist
 if ($LASTEXITCODE -ne 0) { throw 'the viewer build failed' }
 
-# Placeholder thumbnails for the generated demo catalog.
-$thumbs = Join-Path $dist 'thumbs'
-if (-not (Test-Path (Join-Path $thumbs '63.jpg'))) {
-    New-Item -ItemType Directory -Force $thumbs | Out-Null
-    foreach ($i in 0..63) {
-        ffmpeg -v error -y -f lavfi -i "testsrc2=size=360x225:rate=1:duration=1,hue=h=$($i * 37)" -frames:v 1 (Join-Path $thumbs "$i.jpg")
-        if ($LASTEXITCODE -ne 0) { throw 'ffmpeg failed' }
-    }
-}
-
 if ($Serve) {
     & (Join-Path $dist 'server.exe') --port $Port --dir $dist
 }

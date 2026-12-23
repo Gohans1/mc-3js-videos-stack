@@ -21,15 +21,6 @@ pub struct Visit {
     pub content_type: Option<str>
 }
 
-/// Which request bodies a state change may carry.
-@derive(Copy, std.Eq, std.Show)
-pub enum BodyRule {
-    Json
-    /// `web/boot.js` posts its JSON with no `content-type`, which `fetch` sends as `text/plain`.
-    /// Only the two spike routes it calls use this, and only from a page of our own origin.
-    JsonOrSameOriginText
-}
-
 @derive(Copy, std.Eq, std.Show)
 pub enum Refusal {
     UnknownHost
@@ -38,7 +29,7 @@ pub enum Refusal {
 }
 
 /// `None` when the request may be answered.
-pub fn Gate.judge(gate: server.Gate, visit: server.Visit, rule: server.BodyRule) -> Option<server.Refusal> {
+pub fn Gate.judge(gate: server.Gate, visit: server.Visit) -> Option<server.Refusal> {
     let .Some(raw_host) = visit.host else { return .Some(.UnknownHost) }
     let host = std.text.lower(raw_host)
     if !known_host(gate, host) { return .Some(.UnknownHost) }
@@ -54,7 +45,6 @@ pub fn Gate.judge(gate: server.Gate, visit: server.Visit, rule: server.BodyRule)
     }
     let kind = media_type(visit.content_type ?? "")
     if kind == "application/json" { return .None }
-    if rule == .JsonOrSameOriginText && kind == "text/plain" && visit.origin.is_some() { return .None }
     .Some(.NotJson)
 }
 

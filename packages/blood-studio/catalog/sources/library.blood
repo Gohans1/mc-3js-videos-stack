@@ -16,9 +16,21 @@ impl catalog.Source for catalog.OpenFilm {
                 let id = catalog.text(a, "id")
                 let license = ""
                 let url = ""
+                let preview = protocol.Preview { loader: "openfilm" }
                 if a.get_view("data") is .Some(data) {
                     license = catalog.text(data, "license")
                     url = catalog.text(data, "url")
+                    let library = "${files.roots.local}/openfilm/library"
+                    let home = "$library/${catalog.text(data, "upstreamId")}"
+                    let sample = if data.get_view("definition") is .Some(d) { catalog.text(d, "sample") } else { "" }
+                    if !sample.is_empty() {
+                        preview.thumb = "$library/$sample"
+                    } else if home.contains("/stickers/emoji/") {
+                        preview.thumb = "$home/files/emoji.png"
+                    } else {
+                        preview.thumb = "$home/poster.jpg"
+                        preview.video = "$home/preview.mp4"
+                    }
                 }
                 out.add(protocol.Record {
                     uid: "asset:$id"
@@ -31,7 +43,7 @@ impl catalog.Source for catalog.OpenFilm {
                     url: move url
                     license: move license
                     cli: "bun run find --show $id"
-                    preview: protocol.Preview { loader: "openfilm" }
+                    preview: move preview
                 })
             }
         }

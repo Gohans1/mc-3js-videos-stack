@@ -72,6 +72,11 @@ pub struct Mine {
 pub struct Detail {
     pub record: protocol.Record
     pub mine: protocol.Mine = protocol.Mine {}
+    pub picture: str = ""
+    /// The picture also exists at twice the size, as `/pic/<name>-2x.webp`.
+    pub large: bool = false
+    /// What a person pastes into a chat with an AI.
+    pub copy: str = ""
 }
 
 /// A list row: only what a card shows.
@@ -84,7 +89,8 @@ pub struct Row {
     pub about: str = ""
     pub origin: str = ""
     pub license: str = ""
-    pub thumb: bool = false
+    /// Its picture is `/pic/<name>`; empty until one is drawn.
+    pub picture: str = ""
     pub audio: bool = false
     pub video: bool = false
     pub favorite: bool = false

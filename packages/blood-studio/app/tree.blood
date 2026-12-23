@@ -1,0 +1,56 @@
+/// The sidebar's folders, flat and in order, so drawing it is one pass.
+namespace app
+
+pub struct Folder {
+    pub path: str
+    pub title: str
+    pub count: u64
+    pub depth: u64
+    pub parent: bool
+}
+
+priv fn flatten(nodes: Vec<protocol.Node>, depth: u64, mut out: Vec<app.Folder>) {
+    for i in 0..nodes.len() {
+        out.push(app.Folder {
+            path: nodes[i].path.clone()
+            title: nodes[i].title.clone()
+            count: nodes[i].count
+            depth
+            parent: !nodes[i].children.is_empty()
+        })
+        flatten(nodes[i].children, depth + 1, mut out)
+    }
+}
+
+pub fn folders_of(tree: Vec<protocol.Node>) -> Vec<app.Folder> {
+    let out: Vec<app.Folder> = []
+    flatten(tree, 0, mut out)
+    out
+}
+
+/// Indices of the folders whose every ancestor is open.
+pub fn unfolded(folders: Vec<app.Folder>, open: Set<str>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let hidden_below: Option<u64> = .None
+    for i in 0..folders.len() {
+        if hidden_below is .Some(depth) {
+            if folders[i].depth > depth { continue }
+            hidden_below = .None
+        }
+        out.push(i)
+        if folders[i].parent && !open.contains(folders[i].path) { hidden_below = .Some(folders[i].depth) }
+    }
+    out
+}
+
+/// `path` and every folder above it.
+pub fn ancestry(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = ""
+    for segment in path.split("/") {
+        if !at.is_empty() { at.push("/") }
+        at.push(segment)
+        out.push(at.clone())
+    }
+    out
+}

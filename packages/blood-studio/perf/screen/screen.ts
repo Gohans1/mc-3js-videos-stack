@@ -194,7 +194,7 @@ async function run(names: string[], options: Record<string, any>) {
             what: label,
             timeoutMs: deadline - Date.now(),
             log: () => {},
-          }).catch((err) => void console.log(`${label}: ${err.message.split(";")[0]}`));
+          }).catch((err) => console.log(`${label}: ${err.message.split(";")[0]}`));
           lockedAt = Date.now();
           continue;
         }

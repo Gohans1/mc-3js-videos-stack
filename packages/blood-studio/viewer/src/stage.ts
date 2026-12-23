@@ -130,6 +130,10 @@ export class Stage {
     this.invalidate();
   }
 
+  async compile() {
+    if (!this.lost) await this.renderer.compileAsync(this.scene, this.camera);
+  }
+
   setTheme(theme: Theme) {
     this.theme = theme;
     this.contact.setTheme(theme);

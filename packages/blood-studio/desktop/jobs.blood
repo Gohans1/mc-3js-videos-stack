@@ -3,29 +3,36 @@
 namespace desktop
 
 pub enum Job {
-    Catalog
-    /// Fetch, decode and scale the thumbnail of `items[index]` to `w` by `h` pixels.
-    Thumb { index: u64, id: u64, w: u32, h: u32 }
-    Favorite { id: u64, favorite: bool }
-    Note { id: u64, note: str }
-    /// Build the viewer's `show` command for a catalog record; `motion` may be empty.
-    Show { uid: str, motion: str }
-}
-
-/// The body of `POST /api/note`.
-@derive(std.Json)
-priv struct NoteBody {
-    id: u64
-    note: str
+    /// Read the sidebar again, then every row on screen.
+    Index
+    Load { generation: u64, path: str, q: str, fav: bool, noted: bool, offset: u64, limit: u64 }
+    Open { uid: str }
+    Mark { change: protocol.MarkChange }
+    /// Fetch, decode and scale a card's picture to `w` by `h` pixels.
+    Picture { name: str, w: u32, h: u32 }
 }
 
 pub enum Reply {
-    Catalog { items: Vec<protocol.Item> }
-    Thumb { index: u64, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
-    ThumbFailed { index: u64 }
-    Favorite { id: u64, favorite: bool }
-    Status { text: str }
-    Show { command: str }
+    Inbound { data: app.Inbound }
+    Picture { name: str, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
+    PictureFailed { name: str }
+    /// A `viewer/src/messages.ts` command that shows `uid`.
+    Show { uid: str, command: str }
+}
+
+const RETRY_S: i64 = 2
+
+/// The data of the `mark` event.
+@derive(std.Json)
+priv struct Marked {
+    uid: str
+    mine: protocol.Mine
+}
+
+/// The data of the `hello` and `catalog` events.
+@derive(std.Json)
+priv struct Version {
+    version: u64
 }
 
 priv fn post(replies: std.sync.Channel<desktop.Reply>, move reply: desktop.Reply) needs { desktop.Waker } {
@@ -33,46 +40,43 @@ priv fn post(replies: std.sync.Channel<desktop.Reply>, move reply: desktop.Reply
     desktop.Waker.wake()
 }
 
+priv fn tell(replies: std.sync.Channel<desktop.Reply>, move data: app.Inbound) needs { desktop.Waker } {
+    post(replies, .Inbound { data })
+}
+
 priv fn scaled(bytes: [u8], w: u32, h: u32) -> image.Image fails { image.Error } {
     let source = image.decode(bytes, image.Caps.default())?
     image.resample(source, w, h, .Box)?
 }
 
-priv fn thumb(base: str, index: u64, id: u64, w: u32, h: u32) -> desktop.Reply
+priv fn picture(base: str, name: str, w: u32, h: u32) -> desktop.Reply
     needs { http.Client, std.sys.Clock }
 {
     try {
-        let response = http.Client.execute(http.ClientRequest.get("$base/thumb/$id"))?.filter_status_ok()?
+        let response = http.Client.execute(http.ClientRequest.get("$base/pic/$name.webp"))?.filter_status_ok()?
         let start = std.sys.Clock.now()
         let out = scaled(response.body.view_of(), w, h)?
         let decode_us = (std.sys.Clock.now() - start) / 1000
-        .Thumb { index, w: out.w, h: out.h, rgba: out.pixels.clone(), decode_us }
+        .Picture { name: name.clone(), w: out.w, h: out.h, rgba: out.pixels.clone(), decode_us }
     } catch {
-        _ => .ThumbFailed { index }
+        _ => .PictureFailed { name: name.clone() }
     }
 }
 
-priv fn record(base: str, uid: str) -> Option<protocol.Record> needs { http.Client } {
-    try {
-        let url = "$base/api/item?uid="
-        std.enc.push_percent(mut url, uid, .Component)
-        let response = http.Client.execute(http.ClientRequest.get(url))?.filter_status_ok()?
-        let detail = response.json<protocol.Detail>()?
-        .Some(detail.record.clone())
-    } catch {
-        _ => .None
-    }
+priv fn items_url(base: str, path: str, q: str, fav: bool, noted: bool, offset: u64, limit: u64) -> str {
+    let url = "$base/api/items?offset=$offset&limit=$limit&path="
+    std.enc.push_percent(mut url, path, .Component)
+    url.push("&q=")
+    std.enc.push_percent(mut url, q, .Component)
+    if fav { url.push("&fav=1") }
+    if noted { url.push("&noted=1") }
+    url
 }
 
-/// `viewer/src/messages.ts` `{type: "show"}`; `.None` when the server has no such record.
-priv fn show_command(base: str, uid: str, motion: str) -> Option<str> needs { http.Client } {
-    let .Some(shown) = record(base, uid) else { return .None }
-    let options = ""
-    if !motion.is_empty() {
-        let .Some(performed) = record(base, motion) else { return .None }
-        options = ",\"options\":{\"motion\":${std.json.encode(performed)}}"
-    }
-    .Some("{\"type\":\"show\",\"record\":${std.json.encode(shown)}$options}")
+priv fn show_command(detail: protocol.Detail) -> str {
+    let large = if detail.large { ",\"large\":\"pic/${detail.picture}-2x.webp\"" } else { "" }
+    let options = if detail.picture.is_empty() { "" } else { ",\"options\":{\"poster\":\"pic/${detail.picture}.webp\"$large}" }
+    "{\"type\":\"show\",\"record\":${std.json.encode(detail.record)}$options}"
 }
 
 pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
@@ -81,41 +85,58 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
         match move job {
-            .Catalog => {
+            .Index => {
                 try {
-                    let response = http.Client.execute(http.ClientRequest.get("$base/api/items"))?
-                    let catalog: protocol.Catalog = response.json<protocol.Catalog>()?
-                    post(replies, .Catalog { items: catalog.items.clone() })
+                    let response = http.Client.execute(http.ClientRequest.get("$base/api/index"))?.filter_status_ok()?
+                    let index = response.json<protocol.Index>()?
+                    tell(replies, .Folders { tree: index.tree.clone() })
+                    tell(replies, .Changed)
                 } catch {
-                    _ => post(replies, .Status { text: "catalog failed" })
+                    _ => tell(replies, .Status { text: "the sidebar did not load" })
                 }
             }
-            .Thumb { index, id, w, h } => post(replies, thumb(base, index, id, w, h))
-            .Favorite { id, favorite } => {
-                let change = protocol.Favorite { id, favorite }
+            .Load { generation, path, q, fav, noted, offset, limit } => {
                 try {
-                    let _ = http.Client.execute(http.ClientRequest.post("$base/api/favorite").with_json(change))?
+                    let url = items_url(base, path, q, fav, noted, offset, limit)
+                    let response = http.Client.execute(http.ClientRequest.get(url))?.filter_status_ok()?
+                    let page = response.json<protocol.Page>()?
+                    tell(replies, .Rows { generation, offset, total: page.total, items: page.items.clone() })
                 } catch {
-                    _ => post(replies, .Status { text: "save failed" })
+                    _ => {
+                        std.sys.Clock.sleep(std.time.seconds(RETRY_S))
+                        tell(replies, .RowsFailed { generation, offset })
+                    }
                 }
             }
-            .Note { id, note } => {
+            .Open { uid } => {
                 try {
-                    let body = NoteBody { id, note: move note }
-                    let _ = http.Client.execute(http.ClientRequest.post("$base/api/note").with_json(body))?
+                    let url = "$base/api/item?uid="
+                    std.enc.push_percent(mut url, uid, .Component)
+                    let response = http.Client.execute(http.ClientRequest.get(url))?.filter_status_ok()?
+                    let detail = response.json<protocol.Detail>()?
+                    let command = show_command(detail)
+                    tell(replies, .Item { detail })
+                    post(replies, .Show { uid: uid.clone(), command })
                 } catch {
-                    _ => post(replies, .Status { text: "save failed" })
+                    _ => tell(replies, .Status { text: "no such item" })
                 }
             }
-            .Show { uid, motion } => match show_command(base, uid, motion) {
-                .Some(command) => post(replies, .Show { command: command.clone() })
-                .None => post(replies, .Status { text: "no such record" })
+            .Mark { change } => {
+                try {
+                    let request = http.ClientRequest.post("$base/api/mark").with_json(change)
+                    let response = http.Client.execute(request)?.filter_status_ok()?
+                    let detail = response.json<protocol.Detail>()?
+                    tell(replies, .Item { detail })
+                } catch {
+                    _ => tell(replies, .Status { text: "not saved" })
+                }
             }
+            .Picture { name, w, h } => post(replies, picture(base, name, w, h))
         }
     }
 }
 
-priv fn read_events(base: str, replies: std.sync.Channel<desktop.Reply>)
+priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>, mut version: u64)
     needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, desktop.Waker }
     fails { http.ClientError }
 {
@@ -123,27 +144,38 @@ priv fn read_events(base: str, replies: std.sync.Channel<desktop.Reply>)
     let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
     let stream = http.HttpStream.open(request, config)?
     defer http.HttpStream.close(move stream)
-    post(replies, .Status { text: "live" })
+    tell(replies, .Status { text: "live" })
     let parser = http.SseParser.new()
     loop {
         let .Some(event) = stream.next_sse(mut parser)? else { break }
-        if event.event == "favorite" {
-            try {
-                let change = std.json.decode<protocol.Favorite>(event.data)?
-                post(replies, .Favorite { id: change.id, favorite: change.favorite })
-            } catch {
-                std.json.Bad { .. } => post(replies, .Status { text: "bad event" })
+        try {
+            match event.event {
+                "mark" => {
+                    let marked = std.json.decode<Marked>(event.data)?
+                    tell(replies, .Marked { uid: marked.uid.clone(), mine: marked.mine.clone() })
+                }
+                "hello" | "catalog" => {
+                    let now = std.json.decode<Version>(event.data)?
+                    if now.version != version {
+                        version = now.version
+                        let _ = jobs.try_send(.Index)
+                    }
+                }
+                _ => {}
             }
+        } catch {
+            std.json.Bad { .. } => tell(replies, .Status { text: "bad event" })
         }
     }
 }
 
 /// Holds the server's event stream open, reconnecting until the scope is cancelled.
-pub fn listen(base: str, replies: std.sync.Channel<desktop.Reply>)
+pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
     needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, std.tasks.Tasks, desktop.Waker }
 {
+    let version = 0u64
     while !std.tasks.scope_cancelled() {
-        try { read_events(base, replies)? } catch { _ => post(replies, .Status { text: "offline" }) }
+        try { read_events(base, jobs, replies, mut version)? } catch { _ => tell(replies, .Status { text: "offline" }) }
         std.sys.Clock.sleep(std.time.seconds(1))
     }
 }

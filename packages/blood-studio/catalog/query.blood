@@ -93,7 +93,7 @@ pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
                 about: catalog.shortened(r.about, 160)
                 origin: r.origin.clone()
                 license: r.license.clone()
-                thumb: !r.preview.thumb.is_empty()
+                picture: c.pictures.lookup(r.uid.clone()) ?? ""
                 audio: !r.preview.audio.is_empty()
                 video: !r.preview.video.is_empty()
                 favorite
@@ -120,8 +120,20 @@ pub fn Catalog.get(c: catalog.Catalog, uid: str) -> Option<protocol.Detail> {
             if !record.films.contains(films[i]) { record.films.push(films[i].clone()) }
         }
     }
+    // A second view of a sound plays the recording it stars.
+    if record.preview.audio.is_empty() && !record.star.is_empty() && c.by_uid.lookup(record.star.clone()) is .Some(other) {
+        let played: view protocol.Record = record_of(c, other)
+        record.preview.audio = played.preview.audio.clone()
+    }
+    .Some(catalog.detail_of(c, move record))
+}
+
+priv fn detail_of(c: catalog.Catalog, move record: protocol.Record) -> protocol.Detail {
     let mine = catalog.mine_of(c, record)
-    .Some(protocol.Detail { record: move record, mine })
+    let picture = c.pictures.lookup(record.uid.clone()) ?? ""
+    let detail = protocol.Detail { record: move record, mine, picture }
+    detail.copy = catalog.copy_text(detail)
+    detail
 }
 
 priv struct Branch {
@@ -191,8 +203,7 @@ pub fn Catalog.mark(mut c: catalog.Catalog, change: protocol.MarkChange) -> prot
     }
     c.marks = catalog.load_marks(c.config.repo)
     c.revision += 1
-    let mine = catalog.mine_of(c, record)
-    protocol.Detail { record: move record, mine }
+    catalog.detail_of(c, move record)
 }
 
 /// What the user pastes into a chat with an AI: enough to find and use the item without the

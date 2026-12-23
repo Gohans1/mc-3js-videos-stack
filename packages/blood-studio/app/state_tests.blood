@@ -1,66 +1,204 @@
 namespace app
 
-priv fn loaded() -> app.Model {
+const WIDTH: f32 = 1600.0
+const HEIGHT: f32 = 900.0
+
+priv fn row(i: u64) -> protocol.Row {
+    protocol.Row { uid: "item-$i", kind: "prop", path: "Assets/Props", title: "Item $i", picture: "$i.webp" }
+}
+
+priv fn loads(model: app.Model) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for effect in model.outbox {
+        if effect is .Load { offset, .. } { out.push(offset) }
+    }
+    out
+}
+
+/// Answers every waiting `Load` the way the server does for a result of `total` items.
+priv fn serve(mut model: app.Model, total: u64) {
+    let asked = std.mem.take(mut model.outbox)
+    for effect in asked {
+        if effect is .Load { generation, offset, limit, .. } {
+            let items: Vec<protocol.Row> = []
+            for i in offset..std.num.min(offset + limit, total) { items.push(row(i)) }
+            app.receive(mut model, .Rows { generation, offset, total, items })
+        }
+    }
+}
+
+priv fn loaded(total: u64) -> app.Model {
     let model = app.Model {}
-    app.receive(mut model, .Catalog { items: protocol.demo_catalog(40).items })
+    app.plan(mut model, WIDTH, HEIGHT)
+    serve(mut model, total)
     model
 }
 
-test "favoriting marks the card and asks the host to save it" {
-    let model = loaded()
-    app.update(mut model, .ToggleFavorite(3))
-    assert model.items[3].favorite
-    assert model.outbox == [.SetFavorite { id: 3, favorite: true }]
-}
-
-test "a favorite pushed by the server lands without echoing back" {
-    let model = loaded()
-    app.receive(mut model, .Favorite { id: 5, favorite: true })
-    assert model.items[5].favorite
-    assert model.outbox.is_empty()
-}
-
-test "picking a category filters, rewinds and updates the address" {
-    let model = loaded()
-    app.update(mut model, .Scrolled(500.0, 800.0, 400.0))
-    app.update(mut model, .Pick(.Some(.Dance)))
-    assert model.shown.len() == 10
-    assert model.scroll == 0.0
-    assert model.outbox == [.Address { path: "dance" }]
-}
-
-test "an address opens the matching category or item" {
-    let model = loaded()
-    app.receive(mut model, .Route { path: "camera" })
-    assert model.category == .Some(.Camera)
-    app.receive(mut model, .Route { path: "item/7" })
-    assert model.selected == .Some(7)
-    app.receive(mut model, .Route { path: "nonsense" })
-    assert model.category == .None && model.selected == .None
-}
-
-test "data from the page decodes from the shape boot.js sends" {
+test "only the rows near the viewport are asked for, once" {
     let model = app.Model {}
+    app.plan(mut model, WIDTH, HEIGHT)
+    assert loads(model) == [0]
+    serve(mut model, 50_000)
+    app.plan(mut model, WIDTH, HEIGHT)
+    assert loads(model) == [96]
+    app.plan(mut model, WIDTH, HEIGHT)
+    assert loads(model) == [96]
+}
+
+test "a jump far down loads what is there and forgets what was left behind" {
+    let model = loaded(50_000)
+    for step in 0..40u64 {
+        app.update(mut model, .ScrollTo(step.to_f32() / 40.0))
+        app.plan(mut model, WIDTH, HEIGHT)
+        serve(mut model, 50_000)
+    }
+    let grid = app.grid_in(model, WIDTH, HEIGHT)
+    assert model.rows.at(grid.first * grid.cols) is .Some(first) && first.uid == "item-${grid.first * grid.cols}"
+    assert model.rows.at(0).is_none()
+}
+
+test "an answer to an older search is dropped" {
+    let model = app.Model {}
+    app.plan(mut model, WIDTH, HEIGHT)
+    let late = std.mem.take(mut model.outbox)
+    app.update(mut model, .Query("door"))
+    for effect in late {
+        if effect is .Load { generation, offset, .. } {
+            app.receive(mut model, .Rows { generation, offset, total: 1, items: [row(7)] })
+        }
+    }
+    assert !model.rows.known && model.rows.at(0).is_none()
+}
+
+test "a changed catalog is read again while the old rows stay on screen" {
+    let model = loaded(300)
+    app.receive(mut model, .Changed)
+    assert model.rows.at(0).is_some()
+    app.plan(mut model, WIDTH, HEIGHT)
+    assert loads(model).contains(0)
+}
+
+test "clicking a card opens that card's item" {
+    let model = loaded(300)
+    app.update(mut model, .Open(3))
+    assert model.outbox == [.Open { uid: "item-3" }, .Address { path: "item/item-3" }]
+    assert model.selected is .Some(open) && open.row.title == "Item 3"
+    model.outbox.clear()
+    app.update(mut model, .Neighbor(true))
+    assert model.outbox == [.Open { uid: "item-4" }, .Address { path: "item/item-4" }]
+}
+
+test "the opened card stays where it was when the panel takes columns away" {
+    let model = loaded(5000)
+    app.update(mut model, .Scrolled(900.0))
+    app.plan(mut model, WIDTH, HEIGHT)
+    serve(mut model, 5000)
+    let before = app.grid_in(model, WIDTH, HEIGHT)
+    let at = (before.anchor + 1) * before.cols + 2
+    let y = (at / before.cols).to_f32() * before.row_h - before.scroll
+    app.update(mut model, .Open(at))
+    let after = app.grid_in(model, WIDTH, HEIGHT)
+    assert after.cols < before.cols
+    assert std.f32.abs((at / after.cols).to_f32() * after.row_h - after.scroll - y) < 1.0
+}
+
+test "details of an item that is no longer open are ignored" {
+    let model = loaded(300)
+    app.update(mut model, .Open(3))
+    let late = protocol.Record { uid: "item-9", kind: "prop", path: "Assets/Props", title: "Item 9" }
+    app.receive(mut model, .Item { detail: protocol.Detail { record: late } })
+    assert model.selected is .Some(open) && open.row.uid == "item-3" && open.detail.is_none()
+}
+
+test "a favourite shows on the card at once and is sent to the server" {
+    let model = loaded(300)
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    app.update(mut model, .ToggleFavorite)
+    assert model.rows.at(3) is .Some(card) && card.favorite
+    assert model.outbox == [.SetFavorite { uid: "item-3", favorite: true }]
+}
+
+test "a note is saved once after typing stops, or when the item closes" {
+    let model = loaded(300)
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    app.update(mut model, .Note("wide"))
+    let first = model.edits
+    app.update(mut model, .Note("wide shot"))
+    app.update(mut model, .SaveNote(first))
+    assert model.outbox.is_empty()
+    app.update(mut model, .SaveNote(model.edits))
+    assert model.outbox == [.SetNote { uid: "item-3", note: "wide shot" }]
+    app.update(mut model, .Note("closer"))
+    model.outbox.clear()
+    app.update(mut model, .CloseDetail)
+    assert model.outbox == [.SetNote { uid: "item-3", note: "closer" }, .Closed, .Address { path: "all" }]
+}
+
+test "someone else's note does not overwrite the one being typed" {
+    let model = loaded(300)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("mine"))
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { lists: ["default"], note: "theirs" } })
+    assert model.selected is .Some(open) && open.draft == "mine" && open.row.favorite
+    assert model.rows.at(3) is .Some(card) && card.note == "theirs"
+}
+
+test "an address opens its folder or its item" {
+    let model = app.Model {}
+    app.receive(mut model, .Route { path: "in/Sound/SFX" })
+    assert model.scope == .Folder { path: "Sound/SFX" } && model.open.contains("Sound")
+    app.receive(mut model, .Route { path: "item/animal:a#b" })
+    assert model.selected is .Some(open) && open.row.uid == "animal:a#b"
+    app.receive(mut model, .Route { path: "" })
+    assert model.scope == .All && model.selected.is_none()
+}
+
+test "messages have the shapes boot.js sends and reads" {
+    let model = app.Model {}
+    app.plan(mut model, WIDTH, HEIGHT)
     try {
-        let catalog = "{\"Catalog\":{\"items\":[{\"id\":9,\"title\":\"a\",\"category\":\"Dance\",\"favorite\":false,\"note\":\"\"}]}}"
-        app.receive(mut model, std.json.decode<app.Inbound>(catalog)?)
-        app.receive(mut model, std.json.decode<app.Inbound>("{\"Favorite\":{\"id\":9,\"favorite\":true}}")?)
-        app.receive(mut model, std.json.decode<app.Inbound>("{\"Status\":{\"text\":\"live\"}}")?)
+        let page = "{\"Rows\":{\"generation\":0,\"offset\":0,\"total\":1,\"items\":[{\"uid\":\"a\",\"kind\":\"sfx\",\"path\":\"Sound\",\"title\":\"A\"}]}}"
+        app.receive(mut model, std.json.decode<app.Inbound>(page)?)
+        app.receive(mut model, std.json.decode<app.Inbound>("\"Changed\"")?)
     } catch {
         std.json.Bad { .. } => assert false,
     }
-    assert model.items.len() == 1 && model.items[0].favorite && model.status == "live"
+    assert model.rows.at(0) is .Some(only) && only.uid == "a"
+    let effects: Vec<app.Effect> = [.Closed, .Open { uid: "a" }]
+    assert std.json.encode(effects) == "[\"Closed\",{\"Open\":{\"uid\":\"a\"}}]"
 }
 
-test "effects encode as the shape boot.js reads" {
-    let effects: Vec<app.Effect> = [.SetFavorite { id: 3, favorite: true }, .Address { path: "all" }]
-    assert std.json.encode(effects) == "[{\"SetFavorite\":{\"id\":3,\"favorite\":true}},{\"Address\":{\"path\":\"all\"}}]"
+test "a new scope starts without the old search, and Escape clears a search" {
+    let model = loaded(500)
+    app.update(mut model, .Query("hdri sky"))
+    app.update(mut model, .Pick(.Favorites))
+    assert model.query.is_empty()
+    app.update(mut model, .Query("lion"))
+    app.update(mut model, .Dismiss)
+    assert model.query.is_empty()
 }
 
-test "stepping to a neighbor keeps the address on the shown item" {
-    let model = loaded()
-    app.update(mut model, .Open(3))
-    model.outbox.clear()
-    app.update(mut model, .Neighbor(true))
-    assert model.outbox == [.Address { path: "item/4" }]
+test "down and up open the card in the next and the previous row" {
+    let model = loaded(500)
+    app.update(mut model, .Open(1))
+    let cols = app.grid_in(model, WIDTH, HEIGHT).cols
+    app.update(mut model, .Row(true))
+    assert model.selected is .Some(below) && below.at == .Some(1 + cols)
+    app.update(mut model, .Row(false))
+    app.update(mut model, .Row(false))
+    assert model.selected is .Some(first) && first.at == .Some(1)
+}
+
+test "the copy button confirms a copy until the newest one has been shown long enough" {
+    let model = app.Model {}
+    app.update(mut model, .Copy("first"))
+    assert !model.copied
+    app.receive(mut model, .Copied)
+    app.update(mut model, .Copy("second"))
+    app.update(mut model, .CopyShown(1))
+    assert model.copied
+    app.update(mut model, .CopyShown(2))
+    assert !model.copied
 }

@@ -1,0 +1,16 @@
+namespace app
+
+test "a folder shows only once every folder above it is open" {
+    let leaf = protocol.Node { path: "Sound/SFX/Doors", title: "Doors", count: 2 }
+    let middle = protocol.Node { path: "Sound/SFX", title: "SFX", count: 5, children: [move leaf] }
+    let tree: Vec<protocol.Node> = [
+        protocol.Node { path: "Sound", title: "Sound", count: 9, children: [move middle] },
+        protocol.Node { path: "Films", title: "Films", count: 1 },
+    ]
+    let folders = app.folders_of(tree)
+    let open: Set<str> = Set.new()
+    let _ = open.insert("Sound/SFX")
+    assert app.unfolded(folders, open) == [0, 3]
+    let _ = open.insert("Sound")
+    assert app.unfolded(folders, open) == [0, 1, 2, 3]
+}

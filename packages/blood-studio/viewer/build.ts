@@ -1,7 +1,9 @@
 
 import { cpSync, mkdirSync, readFileSync, rmSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+
+import { copyDecoders } from "./decoders";
 
 const out = resolve(process.argv[2] ?? join(import.meta.dir, "../dist"));
 mkdirSync(out, { recursive: true });
@@ -25,9 +27,7 @@ if (!result.success) {
 }
 
 cpSync(join(import.meta.dir, "viewer.html"), join(out, "viewer.html"));
-const three = dirname(Bun.resolveSync("three/package.json", import.meta.dir));
-for (const file of ["basis/basis_transcoder.js", "basis/basis_transcoder.wasm", "draco/gltf/draco_decoder.wasm", "draco/gltf/draco_wasm_wrapper.js", "draco/gltf/draco_decoder.js"])
-  cpSync(join(three, "examples/jsm/libs", file), join(out, file.slice(file.lastIndexOf("/") + 1)));
+copyDecoders(out);
 
 const outputs = result.metafile!.outputs;
 const byName = new Map(Object.keys(outputs).map((path) => [path.slice(path.lastIndexOf("/") + 1), path]));

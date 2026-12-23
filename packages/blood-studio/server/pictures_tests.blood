@@ -1,0 +1,15 @@
+namespace server
+
+test "a picture name that is not a drawn picture's never becomes a path" {
+    assert picture_file("C:/pictures", "0123456789abcdef0123.webp") is .Ok(path) && path == "C:/pictures/0123456789abcdef0123.webp"
+    assert picture_file("C:/pictures", "0123456789abcdef0123-2x.webp") is .Ok(path) && path == "C:/pictures/0123456789abcdef0123-2x.webp"
+    for name in ["../index.tsv", "0123456789abcdef0123", "0123456789abcdef012.webp", "..\\456789abcdef012.webp", "0123456789ABCDEF0123.webp", ""] {
+        assert picture_file("C:/pictures", name) is .Err(_)
+    }
+}
+
+test "a world part's file is asked for by name and never climbs out of the assets" {
+    assert is_world_path("worlds/grand-buffet/models/chair.glb")
+    assert is_world_path("motion/mixamo/Walking_1ead39af.fbx")
+    for path in ["surface.wasm", "worlds/../../.env", "worlds\\x", "motion/C:/x", "favicon.ico"] { assert !is_world_path(path) }
+}

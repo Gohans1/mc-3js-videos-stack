@@ -63,7 +63,7 @@ export function bindTouchScroll(surface, send) {
   addEventListener('pointercancel', () => { touch = null }, { capture: true })
 }
 
-const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233 }
+const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, PageUp: 63276, PageDown: 63277, Home: 63273, End: 63275 }
 const MOD_CMD = 1
 
 export function bindShortcuts(send) {
@@ -71,12 +71,13 @@ export function bindShortcuts(send) {
     if (event.isComposing) return
     const typing = event.target.matches?.('input, textarea')
     const command = event.ctrlKey || event.metaKey
-    const code = command && event.key.toLowerCase() === 'k' ? event.key.toLowerCase().codePointAt(0)
+    const searching = command ? event.key.toLowerCase() === 'k' : event.key === '/' && !typing
+    const code = searching ? 'k'.codePointAt(0)
       : !command && !event.altKey && !typing ? KEY_CODES[event.key]
       : undefined
     if (code === undefined) return
     event.preventDefault()
     event.stopPropagation()
-    send(EV.key, command ? MOD_CMD : 0, code)
+    send(EV.key, searching ? MOD_CMD : 0, code)
   }, { capture: true })
 }

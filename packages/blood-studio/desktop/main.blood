@@ -1,37 +1,40 @@
 /// The native host of `app`: `ui.app.Runner` draws `app.draw` and applies `app.update`; after each
-/// turn this performs the outbox, feeds `app.receive`, fills the thumbnail images and places the
+/// turn this performs the outbox, feeds `app.receive`, uploads the pictures of the cards on screen and places the
 /// web view on the viewer slot of the committed frame.
 namespace desktop
 
 const TITLE: str = "Blood Studio"
-/// Below the host's 256 image slots; the thumbnail unseen for longest is released.
-const THUMB_SLOTS: u64 = 200
+/// Below the host's 256 image slots; the picture unseen for longest is released.
+const PICTURE_SLOTS: u64 = 200
 /// Requests in flight stay few, so a fast scroll does not queue rows already left behind.
-const THUMB_INFLIGHT: u64 = 8
+const PICTURES_IN_FLIGHT: u64 = 8
 
 @derive(cli.Command)
 priv struct Args {
     @cli.Command(default: "8787", help: "port of the server on 127.0.0.1") port: u16,
-    @cli.Command(default: "", value_name: "UID", help: "catalog record the viewer shows (items of the demo list have none)") show: str,
-    @cli.Command(default: "", value_name: "UID", help: "motion the person given to --show performs") motion: str,
+    @cli.Command(default: "", value_name: "UID", help: "item to open") show: str,
     @cli.Command(help: "print timings to stderr") timing: bool,
 }
 
 /// Events are `viewer/src/messages.ts`; a `captured` or `state` line longer than this is dropped.
 const PAGE_LINE: u64 = 65536
+const CLEAR: str = "{\"type\":\"clear\"}"
 
 priv struct Viewer {
     line: std.bytes.Bytes
-    /// The `show` command for `--show`, once the server answered.
+    /// The page has a place to be and is kept, hidden, while no item is open.
+    made: bool = false
+    /// The page answered and takes commands.
+    ready: bool = false
+    /// The newest command the page was not sent yet.
     command: str = ""
-    /// The page is running and has not been sent `command`.
-    waiting: bool = false
 }
 
 priv struct Gallery {
-    pending: Set<u64> = Set.new()
-    /// Item index to the last turn its card was declared.
-    seen: Map<u64, u64> = Map.new()
+    pending: Set<str> = Set.new()
+    broken: Set<str> = Set.new()
+    /// Picture name to the last turn a card showed it.
+    seen: Map<str, u64> = Map.new()
     turn: u64 = 0
     decodes: u64 = 0
     decode_us: u64 = 0
@@ -55,7 +58,7 @@ priv fn report(mut bench: Bench, gallery: Gallery) needs { std.sys.Stdio } {
         std.sys.Stdio.eprintln("scroll turns $n: p50 ${bench.frames[n / 2]} us, p95 ${bench.frames[n * 95 / 100]} us, p99 ${bench.frames[n * 99 / 100]} us, max ${bench.frames[n - 1]} us")
     }
     let d = std.num.max(gallery.decodes, 1)
-    std.sys.Stdio.eprintln("thumbs ${gallery.decodes} (${gallery.failed} failed): decode+scale avg ${gallery.decode_us / d} us, upload avg ${gallery.upload_us / d} us max ${gallery.upload_max_us} us, live ${gallery.seen.len()}")
+    std.sys.Stdio.eprintln("pictures ${gallery.decodes} (${gallery.failed} failed): decode+scale avg ${gallery.decode_us / d} us, upload avg ${gallery.upload_us / d} us max ${gallery.upload_max_us} us, live ${gallery.seen.len()}")
 }
 
 /// Applies page messages (`page\t<event>` or `failed\t<reason>`); true when the model changed.
@@ -79,7 +82,7 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bo
         let kind = try { event.opt_str("type")? ?? "" } catch { std.json.Bad { .. } => "" }
         if kind == "ready" {
             let _ = model.live.insert(app.VIEWER_SLOT)
-            viewer.waiting = true
+            viewer.ready = true
             changed = true
             if timing { std.sys.Stdio.eprintln("viewer ready at ${desktop.Glue.uptime_us() / 1000} ms") }
         } else if kind == "error" || kind == "warning" {
@@ -92,40 +95,46 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bo
     changed
 }
 
-/// Places the web view on the viewer slot of the committed frame, or closes it.
-priv fn sync_web(mut model: app.Model, mut viewer: Viewer, url: str, surfaces: [ui.engine.SurfacePlacement])
+/// Places the web view on the viewer slot of the committed frame, or hides it.
+priv fn sync_web(model: app.Model, mut viewer: Viewer, url: str, surfaces: [ui.engine.SurfacePlacement])
     needs { desktop.Glue }
 {
-    let input = if model.menu || model.drawer { 0u32 } else { desktop.WEB_INPUT }
+    let address = std.bytes.of_str(url)
+    let input = if model.drawer { 0u32 } else { desktop.WEB_INPUT }
     for p in surfaces {
         if p.slot_id != app.VIEWER_SLOT { continue }
-        let address = std.bytes.of_str(url)
         let flags = if p.visible { desktop.WEB_VISIBLE | input } else { 0u32 }
         desktop.Glue.web_sync(
             address.view_of(), p.rect.x, p.rect.y, p.rect.w, p.rect.h,
             p.clip.x, p.clip.y, p.clip.w, p.clip.h, flags,
         )
+        viewer.made = true
         return
     }
-    desktop.Glue.web_release()
-    let _ = model.live.remove(app.VIEWER_SLOT)
-    viewer.waiting = false
+    if viewer.made { desktop.Glue.web_sync(address.view_of(), 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0u32) }
 }
 
-/// Stores a decoded thumbnail, releasing the longest unseen one once `THUMB_SLOTS` are taken.
-priv fn upload(mut model: app.Model, mut gallery: Gallery, mut window: ui.Window, index: u64, w: u32, h: u32, rgba: [u8])
+/// Sends the newest command once the page takes it.
+priv fn command_page(mut viewer: Viewer) needs { desktop.Glue } {
+    if !viewer.ready || viewer.command.is_empty() { return }
+    let command = std.bytes.of_str(viewer.command)
+    if desktop.Glue.web_post(command.view_of()) != 0 { viewer.command = "" }
+}
+
+/// Stores a decoded picture, releasing the longest unseen one once `PICTURE_SLOTS` are taken.
+priv fn upload(mut model: app.Model, mut gallery: Gallery, mut window: ui.Window, name: str, w: u32, h: u32, rgba: [u8])
     needs { ui.WindowHost, std.sys.Clock }
 {
-    let _ = gallery.pending.remove(index)
+    let _ = gallery.pending.remove(name)
     let start = std.sys.Clock.now()
-    if gallery.seen.len() >= THUMB_SLOTS {
-        let victim = index
+    if gallery.seen.len() >= PICTURE_SLOTS {
+        let victim = ""
         let oldest = gallery.turn + 1
         for key in gallery.seen.keys_view() {
             let at = gallery.seen.lookup(key) ?? 0
             if at < oldest {
                 oldest = at
-                victim = key
+                victim = key.clone()
             }
         }
         let _ = gallery.seen.remove(victim)
@@ -138,37 +147,57 @@ priv fn upload(mut model: app.Model, mut gallery: Gallery, mut window: ui.Window
     if id.is_none() {
         gallery.failed += 1
     } else {
-        model.images.insert(index, id)
-        gallery.seen.insert(index, gallery.turn)
+        model.images.insert(name.clone(), id)
+        gallery.seen.insert(name.clone(), gallery.turn)
     }
 }
 
-/// Every index changes with a new catalog, so nothing uploaded stays valid.
-priv fn forget_images(mut model: app.Model, mut gallery: Gallery, mut window: ui.Window) needs { ui.WindowHost } {
-    for key in gallery.seen.keys_view() {
-        if model.images.lookup(key) is .Some(id) { window.release_image(id) }
-    }
-    model.images.clear()
-    gallery.seen.clear()
-    gallery.pending.clear()
-}
-
-priv fn request_thumbs(
+/// Marks the pictures on screen as seen and asks for the missing ones.
+priv fn request_pictures(
     model: app.Model, mut gallery: Gallery, info: ui.WindowInfo, jobs: std.sync.Channel<desktop.Job>,
 ) {
     let grid = app.grid_in(model, info.w, info.h)
     let w = std.f32.round(grid.card_w * info.scale).to_u64().to_u32()
-    let h = std.f32.round(grid.thumb_h * info.scale).to_u64().to_u32()
-    let end = std.num.min(grid.end * grid.cols, model.shown.len())
-    for at in grid.first * grid.cols..end {
-        let index = model.shown[at]
-        if model.images.contains(index) {
-            gallery.seen.insert(index, gallery.turn)
-        } else if gallery.pending.len() < THUMB_INFLIGHT && !gallery.pending.contains(index) {
-            let _ = gallery.pending.insert(index)
-            let _ = jobs.try_send(.Thumb { index, id: model.items[index].id, w, h })
+    let h = std.f32.round(grid.picture_h * info.scale).to_u64().to_u32()
+    for at in grid.first * grid.cols..std.num.min(grid.end * grid.cols, model.rows.total) {
+        let .Some(row) = model.rows.at(at) else { continue }
+        let name = row.picture.clone()
+        if name.is_empty() || gallery.broken.contains(name) { continue }
+        if model.images.contains(name) {
+            gallery.seen.insert(name, gallery.turn)
+        } else if gallery.pending.len() < PICTURES_IN_FLIGHT && !gallery.pending.contains(name) {
+            let _ = gallery.pending.insert(name.clone())
+            let _ = jobs.try_send(.Picture { name, w, h })
         }
     }
+}
+
+/// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
+priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>) -> Option<str> {
+    let copied: Option<str> = .None
+    for effect in model.outbox {
+        match effect {
+            .Load { generation, path, q, fav, noted, offset, limit } => {
+                let _ = jobs.try_send(.Load { generation, path: path.clone(), q: q.clone(), fav, noted, offset, limit })
+            }
+            .Open { uid } => {
+                viewer.command = CLEAR
+                let _ = jobs.try_send(.Open { uid: uid.clone() })
+            }
+            .Closed => { viewer.command = CLEAR }
+            .SetFavorite { uid, favorite } => {
+                let _ = jobs.try_send(.Mark { change: protocol.MarkChange { uid: uid.clone(), favorite: .Some(favorite) } })
+            }
+            .SetNote { uid, note } => {
+                let _ = jobs.try_send(.Mark { change: protocol.MarkChange { uid: uid.clone(), note: .Some(note.clone()) } })
+            }
+            .Copy { text } => { copied = .Some(text.clone()) }
+            // There is no address bar to keep in step.
+            .Address { .. } => {}
+        }
+    }
+    model.outbox.clear()
+    copied
 }
 
 priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>) -> u8
@@ -176,7 +205,7 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: st
 {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
-    let model = app.Model {}
+    let model = app.Model.native()
     let gallery = Gallery {}
     let bench = Bench { on: args.timing }
     let viewer = Viewer { line: std.bytes.Bytes.with_capacity(PAGE_LINE) }
@@ -189,7 +218,7 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: st
             mut model,
             |_, mut shell| shell.window(ui.app.MAIN, TITLE, 1600.0, 900.0),
             |_, st, mut v| app.draw(st, mut v),
-            |mut st, move msg, mut _cmds| app.update(mut st, move msg),
+            |mut st, move msg, mut cmds| app.step(mut st, move msg, mut cmds),
         )
         if !alive { break }
         gallery.turn += 1
@@ -200,9 +229,9 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: st
             if args.timing { std.sys.Stdio.eprintln("first turn done at ${desktop.Glue.uptime_us() / 1000} ms") }
             let data = std.bytes.of_str(std.path.join(std.sys.Env.var("LOCALAPPDATA") ?? ".", "blood-studio-desktop/webview2"))
             if desktop.Glue.attach(handle, data.view_of()) == 0 { return 2 }
-            let _ = jobs.try_send(.Catalog)
             if !args.show.is_empty() {
-                let _ = jobs.try_send(.Show { uid: args.show.clone(), motion: args.motion.clone() })
+                app.receive(mut model, .Route { path: "item/${args.show}" })
+                changed = true
             }
             attached = true
         }
@@ -213,50 +242,41 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: st
             bench.last_scroll = model.scroll
         }
         if drain_page(mut model, mut viewer, args.timing) { changed = true }
-        let copied: Option<str> = .None
-        for effect in model.outbox {
-            match effect {
-                .SetFavorite { id, favorite } => { let _ = jobs.try_send(.Favorite { id, favorite }) }
-                .SetNote { id, note } => { let _ = jobs.try_send(.Note { id, note: note.clone() }) }
-                .Copy { text } => { copied = .Some(text.clone()) }
-                // There is no address bar to keep in step.
-                .Address { .. } => {}
-            }
-        }
-        model.outbox.clear()
+        if r.window(ui.app.MAIN) is .Some(info) { app.plan(mut model, info.w, info.h) }
+        let copied = perform(mut model, mut viewer, jobs)
         if r.find_slot(ui.app.MAIN) is .Some(ix) {
             let leased = r.take_slot(ix)
             if move leased is .Some(lw) {
                 defer r.restore_slot(ix, move lw)
-                if copied is .Some(text) { let _ = lw.sh.clipboard_write(text.clone()) }
+                if copied is .Some(text) && lw.sh.clipboard_write(text.clone()) {
+                    app.receive(mut model, .Copied)
+                    changed = true
+                }
                 loop {
                     let reply = try { replies.try_recv()? } catch { _ => break }
                     changed = true
                     match move reply {
-                        .Catalog { items } => {
-                            forget_images(mut model, mut gallery, mut lw.sh)
-                            app.receive(mut model, .Catalog { items: move items })
-                        }
-                        .Thumb { index, w, h, rgba, decode_us } => {
+                        .Inbound { data } => app.receive(mut model, move data)
+                        .Picture { name, w, h, rgba, decode_us } => {
                             gallery.decodes += 1
                             gallery.decode_us += decode_us
-                            upload(mut model, mut gallery, mut lw.sh, index, w, h, rgba.view_of())
+                            upload(mut model, mut gallery, mut lw.sh, name, w, h, rgba.view_of())
                         }
-                        // Stays pending so a broken image is not requested again.
-                        .ThumbFailed { .. } => { gallery.failed += 1 }
-                        .Favorite { id, favorite } => app.receive(mut model, .Favorite { id, favorite })
-                        .Status { text } => app.receive(mut model, .Status { text: move text })
-                        .Show { command } => { viewer.command = move command }
+                        .PictureFailed { name } => {
+                            gallery.failed += 1
+                            let _ = gallery.pending.remove(name)
+                            let _ = gallery.broken.insert(name)
+                        }
+                        .Show { uid, command } => {
+                            if model.selected is .Some(open) && open.row.uid == uid { viewer.command = move command }
+                        }
                     }
                 }
-                sync_web(mut model, mut viewer, page, lw.session.scene.surfaces())
-                if viewer.waiting && !viewer.command.is_empty() {
-                    let command = std.bytes.of_str(viewer.command)
-                    viewer.waiting = desktop.Glue.web_post(command.view_of()) == 0
-                }
+                sync_web(model, mut viewer, page, lw.session.scene.surfaces())
+                command_page(mut viewer)
             }
         }
-        if r.window(ui.app.MAIN) is .Some(info) { request_thumbs(model, mut gallery, info, jobs) }
+        if r.window(ui.app.MAIN) is .Some(info) { request_pictures(model, mut gallery, info, jobs) }
         if changed {
             r.invalidate(ui.app.MAIN)
             r.wake_now()
@@ -280,12 +300,14 @@ pub fn main() -> u8 needs { std.sys.Host } {
             scope {
                 let first = fork { desktop.work(base, jobs, replies) }
                 let second = fork { desktop.work(base, jobs, replies) }
-                let events = fork { desktop.listen(base, replies) }
+                let third = fork { desktop.work(base, jobs, replies) }
+                let events = fork { desktop.listen(base, jobs, replies) }
                 code = window_loop(args, jobs, replies)
                 std.sync.Channel.close(jobs)
                 std.tasks.Task.cancel(move events)
                 let _ = std.tasks.Task.join(move first)
                 let _ = std.tasks.Task.join(move second)
+                let _ = std.tasks.Task.join(move third)
             }
             std.sync.Channel.release(move jobs)
             std.sync.Channel.release(move replies)

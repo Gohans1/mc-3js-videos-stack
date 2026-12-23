@@ -292,6 +292,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "packages/live-studio/perf/render-bench/job.py",
       "packages/live-studio/src/tool-write.ts",
       "packages/blood-studio/tools/export.ts",
+      "packages/blood-studio/tools/pictures/run.ts",
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       ...pList("scripts/voice/", "words fs_utils"),
       "scripts/tools/bake-spruce.py",
@@ -313,7 +314,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
     ]);
     const ignoredDirs = new Set(
-      "node_modules demo .vite test renders runs .git dist".split(" "),
+      "node_modules .blood demo .vite test renders runs .git dist".split(" "),
     );
     const discoveredEntrypoints = [];
     const walkEntrypoints = (dirRel) => {

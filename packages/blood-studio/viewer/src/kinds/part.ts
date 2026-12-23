@@ -1,0 +1,123 @@
+import * as THREE from "three";
+
+import { disposeTree } from "../dispose";
+import type { ViewerRecord } from "../messages";
+import { type Opener, type ViewCommand, ViewerError } from "../session";
+import { angleDirection } from "../stage";
+import { PART_SAMPLES } from "./part-samples";
+import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, range, requireStage, sizeFact, still, unknownControl } from "./common";
+
+type Module = Record<string, unknown>;
+type LoadPart = (renderer: THREE.WebGLRenderer, id: string) => Promise<THREE.Object3D>;
+
+const MODULES: Record<string, () => Promise<Module>> = {
+  "film-worlds/grand-buffet": () => import("../../../../film-worlds/src/grand-buffet"),
+  "film-worlds/office-tower": () => import("../../../../film-worlds/src/office-tower"),
+  "film-worlds/savanna-highway": () => import("../../../../film-worlds/src/savanna-highway"),
+  "film-props/cloth": () => import("film-props/cloth"),
+  "film-props/coastal-kit": () => import("film-props/coastal-kit"),
+  "film-props/construction": () => import("film-props/construction"),
+  "film-props/documents": () => import("film-props/documents"),
+  "film-props/electronics": () => import("film-props/electronics"),
+  "film-props/farm": () => import("film-props/farm"),
+  "film-props/food": () => import("film-props/food"),
+  "film-props/hardware": () => import("film-props/hardware"),
+  "film-props/home": () => import("film-props/home"),
+  "film-props/lab-glassware": () => import("film-props/lab-glassware"),
+  "film-props/office": () => import("film-props/office"),
+  "film-props/outdoor-kit": () => import("film-props/outdoor-kit"),
+  "film-props/street": () => import("film-props/street"),
+  "film-props/swarm": () => import("film-props/swarm"),
+  "film-props/urban": () => import("film-props/urban"),
+  "film-props/wildlife": () => import("film-props/wildlife"),
+};
+
+function onSample(material: THREE.Material): THREE.Object3D {
+  const sample = new THREE.Mesh(new THREE.SphereGeometry(0.5, 64, 48), material);
+  sample.position.y = 0.5;
+  return sample;
+}
+
+function objectsIn(value: unknown, depth = 0): THREE.Object3D[] {
+  if (value instanceof THREE.Object3D) return [value];
+  if (value instanceof THREE.BufferGeometry)
+    return [new THREE.Mesh(value, new THREE.MeshStandardMaterial({ color: 0x8fa35c, roughness: 0.8, side: THREE.DoubleSide, vertexColors: "color" in value.attributes }))];
+  if (value instanceof THREE.Material) return [onSample(value)];
+  if (typeof value !== "object" || value === null) return [];
+  const { group, root, object, geometry, material } = value as Module;
+  if (geometry instanceof THREE.BufferGeometry && material instanceof THREE.Material) return [new THREE.Mesh(geometry, material)];
+  if (depth > 1) return [];
+  for (const whole of [group, root, object]) if (whole instanceof THREE.Object3D) return [whole];
+  return Object.values(value).flatMap((inner) => objectsIn(inner, depth + 1));
+}
+
+function whole(value: unknown, title: string): THREE.Object3D {
+  const surroundings = (value as Module | null)?.texture;
+  if (surroundings instanceof THREE.Texture && surroundings.isRenderTargetTexture)
+    return onSample(new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.12, envMap: surroundings }));
+  const roots = [...new Set(objectsIn(value))].filter((object) => object.parent === null);
+  if (roots.length === 0) throw new ViewerError(`"${title}" builds nothing that can be seen on its own`);
+  if (roots.length === 1) return roots[0]!;
+  return new THREE.Group().add(...roots);
+}
+
+async function build(record: ViewerRecord, renderer: THREE.WebGLRenderer): Promise<THREE.Object3D> {
+  const [path = "", call = ""] = (record.import_path ?? "").split(" ");
+  const load = MODULES[path] ?? MODULES[path.split("/").slice(0, 2).join("/")];
+  if (!load) throw new ViewerError(`the viewer does not know the package "${path}" of "${record.title}"`);
+  const module = await load();
+  if (record.preview?.loader === "world-part") {
+    const id = record.uid.slice(record.uid.lastIndexOf(":") + 1);
+    return (module.loadPart as LoadPart)(renderer, id);
+  }
+  const create = module[call] as ((...sample: unknown[]) => unknown) | undefined;
+  if (typeof create !== "function") throw new ViewerError(`${path} exports no ${call}`);
+  return whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
+}
+
+export const open: Opener = async (context) => {
+  const stage = requireStage(context);
+  context.progress("prepare", 0, 0);
+  const made = await build(context.record, stage.renderer);
+  if (context.signal.aborted) {
+    disposeTree(made);
+    context.signal.throwIfAborted();
+  }
+  castShadows(made);
+  const box = preciseBox(made);
+  made.position.sub(new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2));
+  const placed = preciseBox(made);
+  let angle = context.options.angle ?? "three-quarter";
+  stage.content.add(made);
+  stage.frameBox(placed, angleDirection(angle));
+  stage.setView({});
+  const facts = [sizeFact(placed), ...meshFacts(made)];
+
+  return {
+    snapshot: () => ({
+      ...still,
+      angle,
+      angles: angleChoices(),
+      controls: [range("exposure", "Exposure", stage.renderer.toneMappingExposure, 0.3, 2.5, 0.05)],
+      facts,
+    }),
+    command(command: ViewCommand) {
+      const applied = applyAngle(command, stage, placed);
+      if (applied) angle = applied;
+      else if (command.type === "reset") stage.frameBox(placed, angleDirection(angle));
+      else if (command.type === "set") {
+        if (command.id !== "exposure") unknownControl(command.id);
+        stage.renderer.toneMappingExposure = Number(command.value);
+      }
+      stage.invalidate();
+    },
+    setTheme: () => {},
+    setActive: (active) => active && stage.invalidate(),
+    capture: () => stage.capture(),
+    dispose() {
+      stage.setView({});
+      stage.renderer.localClippingEnabled = false;
+      made.removeFromParent();
+    },
+  };
+};

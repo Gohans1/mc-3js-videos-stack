@@ -106,9 +106,16 @@ pub fn items_response(library: catalog.Catalog, req: http.Request) -> http.Respo
 }
 
 /// `GET /api/item?uid=`.
-pub fn item_response(library: catalog.Catalog, req: http.Request) -> http.Response {
+pub fn item_response(library: catalog.Catalog, pictures: str, req: http.Request) -> http.Response needs { std.sys.Fs } {
     let .Some(pairs) = query_pairs_of(req) else { return error_response(400, "the query string is not valid") }
     let .Some(detail) = library.get(param_of(pairs, "uid")) else { return error_response(404, "no such item") }
+    if !detail.picture.is_empty() {
+        detail.large = try {
+            std.sys.Fs.lstat("$pictures/${detail.picture}-2x.webp")?.kind == .File
+        } catch {
+            std.sys.IoError { .. } => false
+        }
+    }
     json_response(req, std.json.encode(detail)).with_header("cache-control", "private, no-cache")
 }
 

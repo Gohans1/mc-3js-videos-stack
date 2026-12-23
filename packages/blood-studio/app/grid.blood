@@ -2,8 +2,8 @@ namespace app
 
 pub const GRID_PAD: f32 = 16.0
 pub const GRID_GAP: f32 = 12.0
-pub const CARD_MIN_W: f32 = 180.0
-pub const CARD_LABEL_H: f32 = 36.0
+pub const CARD_MIN_W: f32 = 176.0
+pub const CARD_LABEL_H: f32 = 50.0
 const OVERSCAN_ROWS: u64 = 1
 
 /// Uniform-row virtualization for the card grid: a pure function of the viewport and the scroll
@@ -13,7 +13,7 @@ pub struct Grid {
     pub cols: u64
     pub rows: u64
     pub card_w: f32
-    pub thumb_h: f32
+    pub picture_h: f32
     pub row_h: f32
     /// Rows `first..end` are declared.
     pub first: u64
@@ -29,8 +29,8 @@ pub fn Grid.of(count: u64, width: f32, height: f32, scroll: f32) -> app.Grid {
     let inner = std.num.max(width - GRID_PAD * 2.0, 1.0)
     let cols = std.num.max(std.f32.floor((inner + GRID_GAP) / (CARD_MIN_W + GRID_GAP)).to_u64(), 1)
     let card_w = std.num.max((inner - GRID_GAP * (cols - 1).to_f32()) / cols.to_f32(), 1.0)
-    let thumb_h = std.f32.round(card_w * 0.625)
-    let row_h = thumb_h + CARD_LABEL_H + GRID_GAP
+    let picture_h = std.f32.round(card_w * 0.625)
+    let row_h = picture_h + CARD_LABEL_H + GRID_GAP
     let rows = (count + cols - 1) / cols
     let max_scroll = std.num.max(rows.to_f32() * row_h - height, 0.0)
     let at = std.num.clamp(scroll, 0.0, max_scroll)
@@ -39,7 +39,7 @@ pub fn Grid.of(count: u64, width: f32, height: f32, scroll: f32) -> app.Grid {
     let first = if anchor > OVERSCAN_ROWS { anchor - OVERSCAN_ROWS } else { 0 }
     let end = std.num.min(visible + OVERSCAN_ROWS, rows)
     app.Grid {
-        cols, rows, card_w, thumb_h, row_h, first, end
+        cols, rows, card_w, picture_h, row_h, first, end
         anchor: std.num.min(anchor, rows)
         top: anchor.to_f32() * row_h - at
         scroll: at

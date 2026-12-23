@@ -97,7 +97,7 @@ function bindPose(root: THREE.Object3D): () => void {
   };
 }
 
-function relaxArms(root: THREE.Object3D) {
+export function relaxArms(root: THREE.Object3D) {
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
   const turn = new THREE.Quaternion();
@@ -183,6 +183,12 @@ async function openBody(context: OpenContext, stage: Stage, body: Body, firstMot
   };
 
   const facing = () => {
+    const hand = angle === "hand" ? root.getObjectByName("mixamorigRightHandMiddle1") : undefined;
+    if (hand) {
+      root.updateMatrixWorld(true);
+      const palm = new THREE.Box3().setFromCenterAndSize(hand.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0.2, 0.26, 0.2));
+      return { box: palm, direction: new THREE.Vector3(-0.8, 0.12, 0.7).normalize() };
+    }
     if (angle !== "face" || !head) return { box: follower.box, direction: angleDirection(angle) };
     root.updateMatrixWorld(true);
     const center = head.getWorldPosition(new THREE.Vector3());
@@ -194,7 +200,7 @@ async function openBody(context: OpenContext, stage: Stage, body: Body, firstMot
   const frame = () => {
     const view = facing();
     stage.frameBox(view.box, view.direction);
-    if (angle === "face") {
+    if (angle === "face" || angle === "hand") {
       stage.fitLights(follower.box);
       follower.framedHere();
     } else follower.framedAtStart();

@@ -16,7 +16,7 @@ priv fn present(value: str) -> Option<str> { if value == "" { .None } else { .So
 
 priv fn judge(request: server.Visit) -> Option<server.Refusal> {
     let gate = server.Gate { port: 8787, tailnet_name: "pc.tail1.ts.net" }
-    server.Gate.judge(gate, request, .Json)
+    server.Gate.judge(gate, request)
 }
 
 test "a page that resolved its own name to us is refused" {
@@ -56,14 +56,6 @@ test "a state change that a plain form could send is refused" {
     assert judge(visit(.Post, "127.0.0.1:8787", "", "", "text/plain")) == .Some(.NotJson)
     assert judge(visit(.Post, "127.0.0.1:8787", "", "", "application/x-www-form-urlencoded")) == .Some(.NotJson)
     assert judge(visit(.Post, "127.0.0.1:8787", "http://127.0.0.1:8787", "same-origin", "")) == .Some(.NotJson)
-}
-
-test "the spike routes take text only from a page that proves it is ours" {
-    let gate = server.Gate { port: 8787, tailnet_name: "" }
-    let ours = visit(.Post, "127.0.0.1:8787", "http://127.0.0.1:8787", "same-origin", "text/plain;charset=UTF-8")
-    assert server.Gate.judge(gate, ours, .JsonOrSameOriginText) == .None
-    let unproven = visit(.Post, "127.0.0.1:8787", "", "", "text/plain")
-    assert server.Gate.judge(gate, unproven, .JsonOrSameOriginText) == .Some(.NotJson)
 }
 
 test "another site may link to the dashboard but not load from it" {

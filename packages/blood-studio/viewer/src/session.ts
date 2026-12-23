@@ -24,6 +24,7 @@ export interface Surfaces {
   setTheme(theme: Theme): void;
   setVisible(visible: boolean): void;
   notice(text: string | null): void;
+  poster(url: string | null): void;
   stats(): ViewerStats;
   dispose(): void;
 }
@@ -122,6 +123,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
       closing.view.dispose();
     }
     surfaces.notice(null);
+    surfaces.poster(null);
   };
 
   const fail = (uid: string, reason: string) => {
@@ -144,12 +146,18 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
     const abort = new AbortController();
     const queued: ViewCommand[] = [];
     slot = { at: "loading", uid, abort, queued };
+    surfaces.poster(options.poster ?? null);
     const { signal } = abort;
     let progressAt = 0;
     let tickedAt = 0;
     try {
       const kind = kinds.find((k) => k.matches(record));
-      if (!kind) throw new ViewerError(noViewerReason(record));
+      if (!kind) {
+        if (!options.poster) throw new ViewerError(noViewerReason(record));
+        if (options.large) surfaces.poster(options.large);
+        slot = { at: "empty" };
+        return;
+      }
       surfaces.notice("Loading…");
       const open = await kind.load();
       signal.throwIfAborted();
@@ -186,12 +194,14 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
           if (!signal.aborted) fail(uid, reason);
         },
       });
+      if (!signal.aborted) await surface.stage?.compile();
       if (signal.aborted) {
         view.dispose();
         return;
       }
       slot = { at: "shown", uid, view, abort };
       surfaces.notice(null);
+      surfaces.poster(null);
       view.setTheme(theme);
       view.setActive(active);
       for (const command of queued) {

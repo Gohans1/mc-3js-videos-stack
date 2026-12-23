@@ -157,7 +157,10 @@ export async function launchChrome(opts: {
       proc.stderr!.on("data", (chunk) => {
         log = (log + chunk).slice(-4000);
         const match = /DevTools listening on (ws:\/\/\S+)/.exec(log);
-        if (match) (clearTimeout(timer), done(match[1]));
+        if (match) {
+          clearTimeout(timer);
+          done(match[1]);
+        }
       });
     });
     cdp = await connectCdp(wsUrl);

@@ -12,8 +12,7 @@ const kindOf = (kind: string, loader: string, extra: Partial<ViewerRecord["previ
 
 describe("which viewer shows a catalog record", () => {
   test.each([
-    ["avatar", "avatar", {}, "", "character"],
-    ["avatar", "recipe", {}, "", "character"],
+    ["avatar", "avatar", { thumb: "a.png" }, "", "media"],
     ["avatar", "gltf", { model: "a.glb" }, "", "character"],
     ["mocap", "fbx-clip", { model: "a.fbx" }, "", "character"],
     ["mocap", "ual-clip", {}, "", "character"],
@@ -28,13 +27,16 @@ describe("which viewer shows a catalog record", () => {
     ["sfx", "sound", { audio: "a.ogg" }, "", "media"],
     ["voice", "remote-audio", { audio: "https://x/y.mp3" }, "", "media"],
     ["film-asset", "", { thumb: "a.png" }, "a.png", "media"],
+    ["prop", "world-part", {}, "", "part"],
+    ["shader", "shader", { model: "a.glsl" }, "", "shader"],
   ] as const)("%s/%s goes to %#", (kind, loader, preview, file, expected) => {
     expect(kindOf(kind, loader, preview, file)).toBe(expected);
   });
 
   test("code with nothing to show has no viewer", () => {
     expect(kindOf("acting", "code", {}, "gaze.ts")).toBeUndefined();
-    expect(kindOf("prop", "world-part")).toBeUndefined();
+    expect(kindOf("item", "minecraft")).toBeUndefined();
+    expect(kindOf("avatar", "recipe")).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { cpus, freemem, totalmem } from "node:os";
+import { cpus, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -310,7 +310,7 @@ async function run(values: Record<string, any>) {
             what: label,
             timeoutMs: deadline - Date.now(),
             log: () => {},
-          }).catch((err) => void console.log(`${label}: ${err.message.split(";")[0]}`));
+          }).catch((err) => console.log(`${label}: ${err.message.split(";")[0]}`));
           lockedAt = Date.now();
         }
         if (!lock || Date.now() >= deadline) {

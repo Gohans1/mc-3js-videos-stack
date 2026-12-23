@@ -65,6 +65,7 @@ pub fn watch_task(
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
     reload(config, library, [], handle)
+    draw_pictures(config)
     while !stopped(stopping) {
         try {
             watch_once(config, library, stopping, handle)?
@@ -86,6 +87,7 @@ priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex
     let watches = std.sync.Shared.with_mutex(library, { mut c => c.watches() })
     for i in 0..watches.len() { wanted.push(watches[i].path.clone()) }
     wanted.push("${config.repo}/favorites")
+    wanted.push("${config.pictures}-index")
     try {
         let films = std.sys.Fs.list("${config.repo}/films")?
         for i in 0..films.len() {
@@ -178,7 +180,10 @@ priv fn take_in(
         }
         paths.push(move path)
     }
-    if looked_at(library, paths) { reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle) }
+    let sources = looked_at(library, paths)
+    if !sources && !paths.contains(config.picture_index()) { return }
+    reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle)
+    if sources { draw_pictures(config) }
 }
 
 /// Builds the catalog again beside the one being served, reading only the sources that changed,

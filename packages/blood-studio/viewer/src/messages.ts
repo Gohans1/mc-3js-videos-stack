@@ -22,6 +22,8 @@ export interface ShowOptions {
   actor?: ViewerRecord;
   motion?: ViewerRecord;
   autoplay?: boolean;
+  poster?: string;
+  large?: string;
   angle?: string;
 }
 

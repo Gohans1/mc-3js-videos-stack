@@ -1,4 +1,4 @@
 {
   "extends": "../../../tsconfig.json",
-  "include": ["src", "test", "build.ts", "fixture", "assets.d.ts"]
+  "include": ["src", "test", "build.ts", "fixture", "decoders.ts", "assets.d.ts", "../../film-stage/src/*.d.ts"]
 }

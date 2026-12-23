@@ -1,0 +1,113 @@
+/// The rows of the current query, held page by page: only what is near the viewport is in memory,
+/// and what is missing is asked of the server.
+namespace app
+
+pub const PAGE: u64 = 96
+/// Kept around the viewport; more would only cost memory, the server answers a page in a millisecond.
+const PAGES_KEPT: u64 = 24
+const PAGES_IN_FLIGHT: u64 = 3
+
+pub struct Rows {
+    pub total: u64 = 0
+    /// False until the first page of this query arrived.
+    pub known: bool = false
+    /// Goes up with every new query; an answer to an older one is dropped.
+    pub generation: u64 = 0
+    priv pages: Map<u64, Vec<protocol.Row>> = Map.new()
+    priv asked: Set<u64> = Set.new()
+    /// Pages still shown but read before the catalog last changed.
+    priv stale: Set<u64> = Set.new()
+}
+
+pub fn Rows.at(r: app.Rows, index: u64) -> Option<view protocol.Row> from { r } {
+    if r.pages.get_view(index / PAGE) is .Some(page) && index % PAGE < page.len() { return .Some(page[index % PAGE]) }
+    .None
+}
+
+/// Forgets everything: the query changed.
+pub fn Rows.restart(mut r: app.Rows) {
+    r.generation += 1
+    r.pages.clear()
+    r.asked.clear()
+    r.stale.clear()
+    r.known = false
+    r.total = 0
+}
+
+/// Keeps showing what is there and reads it again: the same query, a newer catalog.
+pub fn Rows.expire(mut r: app.Rows) {
+    r.generation += 1
+    r.asked.clear()
+    for page in r.pages.keys_view() { let _ = r.stale.insert(page) }
+}
+
+/// Takes one answer; false when it belongs to an older query.
+pub fn Rows.take(mut r: app.Rows, generation: u64, offset: u64, total: u64, move items: Vec<protocol.Row>) -> bool {
+    if generation != r.generation { return false }
+    let page = offset / PAGE
+    let _ = r.asked.remove(page)
+    let _ = r.stale.remove(page)
+    r.known = true
+    r.total = total
+    r.pages.insert(page, move items)
+    true
+}
+
+/// Which pages to ask for so that rows `first..end` can be drawn, nearest first.
+pub fn Rows.wanted(mut r: app.Rows, first: u64, end: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let from = first / PAGE
+    let last = if end > first { (end - 1) / PAGE } else { from }
+    let near: Vec<u64> = []
+    for page in from..=last { near.push(page) }
+    if r.known {
+        near.push(last + 1)
+        if from > 0 { near.push(from - 1) }
+    }
+    for page in near {
+        if r.asked.len() >= PAGES_IN_FLIGHT { break }
+        if r.known && page * PAGE >= std.num.max(r.total, 1) { continue }
+        if r.asked.contains(page) || r.pages.contains(page) && !r.stale.contains(page) { continue }
+        let _ = r.asked.insert(page)
+        out.push(page)
+    }
+    r.forget_far(from)
+    out
+}
+
+/// An answer that will not come: the page may be asked for again.
+pub fn Rows.failed(mut r: app.Rows, generation: u64, offset: u64) {
+    if generation == r.generation { let _ = r.asked.remove(offset / PAGE) }
+}
+
+priv fn Rows.forget_far(mut r: app.Rows, around: u64) {
+    while r.pages.len() > PAGES_KEPT {
+        let far = around
+        let distance: u64 = 0
+        for page in r.pages.keys_view() {
+            let d = if page > around { page - around } else { around - page }
+            if d >= distance {
+                distance = d
+                far = page
+            }
+        }
+        let _ = r.pages.remove(far)
+        let _ = r.stale.remove(far)
+    }
+}
+
+/// Applies what someone marked on an item to every place it is shown.
+pub fn Rows.mark(mut r: app.Rows, uid: str, favorite: bool, note: str) {
+    let pages: Vec<u64> = []
+    for page in r.pages.keys_view() { pages.push(page) }
+    for page in pages {
+        let .Some(items) = r.pages.remove(page) else { continue }
+        for row in mut items {
+            if row.uid == uid {
+                row.favorite = favorite
+                row.note = note.clone()
+            }
+        }
+        r.pages.insert(page, move items)
+    }
+}

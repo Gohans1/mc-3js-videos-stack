@@ -1,0 +1,55 @@
+/// The card pictures. `tools/pictures/run.ts` draws them; it is started whenever the catalog's
+/// sources changed, so a new item gets its picture without anyone asking.
+namespace server
+
+const WORLD_DEMOS: [str; 3] = ["grand-buffet-demo", "office-tower-demo", "savanna-highway-demo"]
+
+/// `GET /pic/<name>`: the name is a hash of the bytes, so a page keeps the picture for good.
+pub fn picture_file(pictures: str, name: str) -> std.Result<str, http.Response> {
+    let hash = if name.ends_with("-2x.webp") {
+        name[0..name.len() - 8].clone()
+    } else if name.ends_with(".webp") {
+        name[0..name.len() - 5].clone()
+    } else {
+        ""
+    }
+    let good = hash.len() == 20
+    for i in 0..hash.len() {
+        let c = hash.byte(i)
+        if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { good = false }
+    }
+    if good { .Ok("$pictures/$name") } else { .Err(error_response(404, "no such picture")) }
+}
+
+/// A file the `film-worlds` parts load by a path relative to the page, such as
+/// `worlds/grand-buffet/chair.glb`. It lies in the assets of the film that shows that world.
+pub fn world_file(repo: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    if !is_world_path(path) { return .None }
+    for demo in WORLD_DEMOS {
+        let file = "$repo/films/$demo/assets/public/$path"
+        let kind = try { std.sys.Fs.lstat(file)?.kind } catch { std.sys.IoError { .. } => continue }
+        if kind == .File { return .Some(file) }
+    }
+    .None
+}
+
+pub fn is_world_path(path: str) -> bool {
+    let known = path.starts_with("worlds/") || path.starts_with("motion/") || path.starts_with("cast/")
+    known && !path.contains("..") && !path.contains("\\") && !path.contains(":")
+}
+
+/// Starts the picture tool, which detaches itself: it does nothing when every item has its picture,
+/// and a second one ends at once while the first still draws.
+pub fn draw_pictures(config: catalog.Config) needs { std.sys.Process, std.sys.Stdio } {
+    let command = std.sys.command("bun")
+    std.sys.arg(mut command, "${config.repo}/packages/blood-studio/tools/pictures/run.ts")
+    std.sys.arg(mut command, "--detach")
+    std.sys.in_dir(mut command, config.repo)
+    std.sys.timeout(mut command, 60_000_000_000)
+    try {
+        let done = std.sys.Process.run_status(command)?
+        if !succeeded(done.status) { std.sys.Stdio.eprintln("blood-studio: the picture tool ended with ${done.status}: ${done.stderr}") }
+    } catch {
+        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("blood-studio: cannot start the picture tool: $kind"),
+    }
+}

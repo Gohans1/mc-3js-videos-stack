@@ -9,7 +9,7 @@ export const KINDS: readonly Kind[] = [
   {
     id: "character",
     surface: "stage",
-    matches: (r) => r.kind === "avatar" || ["fbx-clip", "ual-clip", "dance"].includes(loader(r)),
+    matches: (r) => (r.kind === "avatar" && Boolean(r.preview?.model)) || ["fbx-clip", "ual-clip", "dance", "character"].includes(loader(r)),
     load: async () => (await import("./kinds/character")).open,
   },
   {
@@ -35,6 +35,18 @@ export const KINDS: readonly Kind[] = [
     surface: "stage",
     matches: (r) => loader(r) === "gltf",
     load: async () => (await import("./kinds/model")).open,
+  },
+  {
+    id: "part",
+    surface: "stage",
+    matches: (r) => ["prop", "world-part"].includes(loader(r)),
+    load: async () => (await import("./kinds/part")).open,
+  },
+  {
+    id: "shader",
+    surface: "own",
+    matches: (r) => loader(r) === "shader",
+    load: async () => (await import("./kinds/shader")).open,
   },
   {
     id: "texture",

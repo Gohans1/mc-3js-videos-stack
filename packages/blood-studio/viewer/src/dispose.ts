@@ -20,8 +20,8 @@ export function disposeTree(root: THREE.Object3D) {
     for (const material of [mesh.material, mesh.customDepthMaterial, mesh.customDistanceMaterial].flat())
       if (material) materials.add(material);
     (object as THREE.SkinnedMesh).skeleton?.dispose();
-    (object as THREE.BatchedMesh).isBatchedMesh && (object as THREE.BatchedMesh).dispose();
-    (object as THREE.InstancedMesh).isInstancedMesh && (object as THREE.InstancedMesh).dispose();
+    if ((object as THREE.BatchedMesh).isBatchedMesh) (object as THREE.BatchedMesh).dispose();
+    if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose();
   });
   for (const material of materials) {
     for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);

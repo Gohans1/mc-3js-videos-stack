@@ -3,11 +3,13 @@ import { parseCommand, type ViewerCommand, type Theme, type ViewerEvent, type Vi
 import { KINDS } from "./registry";
 import { createSession, type Surfaces, ViewerError } from "./session";
 import type { Stage } from "./stage";
+import { createTransport } from "./transport";
 
 export type * from "./messages";
 
 export interface ViewerOptions {
   apiBase?: string;
+  transport?: boolean;
   onEvent(event: ViewerEvent): void;
 }
 
@@ -32,7 +34,11 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
   notice.setAttribute("role", "status");
   notice.style.cssText =
     "position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:14px/1.5 system-ui,sans-serif;pointer-events:none;overflow:auto";
-  root.append(host, notice);
+  const poster = document.createElement("img");
+  poster.alt = "";
+  poster.decoding = "async";
+  poster.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none";
+  root.append(host, poster, notice);
   let stage: Stage | null = null;
   let own = false;
   let visible = true;
@@ -96,10 +102,18 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
       notice.style.display = text ? "grid" : "none";
       host.style.visibility = text ? "hidden" : "visible";
     },
+    poster(url) {
+      if (url) poster.src = url;
+      else poster.removeAttribute("src");
+      poster.style.display = url ? "block" : "none";
+      notice.style.placeItems = url ? "end center" : "center";
+      notice.style.textShadow = url ? "0 1px 3px #000,0 0 8px #000" : "none";
+    },
     stats: () => (stage ? stage.stats() : { ...NO_STATS, contexts: own && host.childElementCount > 0 ? 1 : 0 }),
     dispose() {
       releaseStage();
       host.remove();
+      poster.remove();
       notice.remove();
     },
   };
@@ -110,12 +124,12 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
 export function createViewer(element: HTMLElement, options: ViewerOptions): Viewer {
   if (getComputedStyle(element).position === "static") element.style.position = "relative";
   element.style.overflow = "hidden";
-  const session = createSession({
-    kinds: KINDS,
-    surfaces: surfacesIn(element, options.onEvent),
-    apiBase: options.apiBase ?? "",
-    emit: options.onEvent,
-  });
+  const emit = (event: ViewerEvent) => {
+    transport?.hear(event);
+    options.onEvent(event);
+  };
+  const session = createSession({ kinds: KINDS, surfaces: surfacesIn(element, emit), apiBase: options.apiBase ?? "", emit });
+  const transport = options.transport === false ? null : createTransport(element, (command) => session.send(command));
 
   const keep = (event: Event) => event.stopPropagation();
   const owned = ["pointerdown", "wheel"];
@@ -144,12 +158,16 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
       if (command.type === "visible") {
         wanted = command.visible;
         update();
-      } else session.send(command);
+        return;
+      }
+      if (command.type === "show") transport?.hide();
+      session.send(command);
     },
     dispose() {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
       for (const type of owned) element.removeEventListener(type, keep);
+      transport?.dispose();
       session.dispose();
     },
   };

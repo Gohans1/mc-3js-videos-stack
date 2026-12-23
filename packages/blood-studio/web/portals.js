@@ -1,33 +1,186 @@
 import { createViewer } from './blood-viewer.js'
 
 const VIEWER_SLOT = 0x40000000
-const THUMB_CACHE = 240
+const SPARE_IMAGES = 160
+const LOADS_AT_ONCE = 12
+const FLIGHT_MS = 260
+const FADE_MS = 160
+const TRAVEL = 'cubic-bezier(0.32, 0.72, 0, 1)'
+const stillness = matchMedia('(prefers-reduced-motion: reduce)')
 
-export function createPortals(layer, { thumbUrl, show, onViewerEvent }) {
-  const thumbs = new Map()
+function createPictures(layer) {
+  const bySlot = new Map()
+  const spare = new Map()
+  const waiting = []
+  let loading = 0
+  let renewed = 0
+
+  function next() {
+    while (loading < LOADS_AT_ONCE && waiting.length) {
+      const image = waiting.pop()
+      if (image.state !== 'waiting') continue
+      image.state = 'loading'
+      loading += 1
+      image.src = `pic/${image.dataset.name}.webp`
+    }
+  }
+
+  function settled(event) {
+    const image = event.target
+    if (image.state !== 'loading') return
+    image.state = event.type === 'load' ? 'shown' : 'broken'
+    image.style.opacity = image.state === 'shown' ? '1' : '0'
+    loading -= 1
+    next()
+  }
+
+  function create() {
+    const image = new Image()
+    image.decoding = 'async'
+    image.alt = ''
+    image.draggable = false
+    image.addEventListener('load', settled)
+    image.addEventListener('error', settled)
+    layer.append(image)
+    return image
+  }
+
+  function assign(image, name) {
+    image.dataset.name = name
+    image.state = 'waiting'
+    image.style.opacity = '0'
+    waiting.push(image)
+  }
+
+  function take(name) {
+    const kept = spare.get(name)
+    if (kept) {
+      spare.delete(name)
+      if (performance.now() - renewed < 400) kept.animate({ opacity: [0, 1] }, { duration: FADE_MS, easing: 'ease' })
+      return kept
+    }
+    let image = null
+    if (spare.size >= SPARE_IMAGES) {
+      const [oldest, reused] = spare.entries().next().value
+      spare.delete(oldest)
+      image = reused
+    }
+    image ??= create()
+    assign(image, name)
+    return image
+  }
+
+  function release(image) {
+    image.style.display = 'none'
+    if (image.state === 'loading') {
+      loading -= 1
+      image.state = 'idle'
+      image.removeAttribute('src')
+    }
+    const { name } = image.dataset
+    if (image.state === 'shown' && !spare.has(name)) spare.set(name, image)
+    else image.remove()
+  }
+
+  return {
+    renew() { renewed = performance.now() },
+    at(slot, name) {
+      const held = bySlot.get(slot)
+      if (held?.dataset.name === name) return held
+      if (held) release(held)
+      const image = take(name)
+      bySlot.set(slot, image)
+      return image
+    },
+    keepOnly(slots) {
+      for (const [slot, image] of bySlot) {
+        if (slots.has(slot)) continue
+        bySlot.delete(slot)
+        release(image)
+      }
+      next()
+    },
+  }
+}
+
+function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
+  const { style, dataset } = element
+  const size = `${w}x${h}`
+  if (dataset.size !== size) {
+    dataset.size = size
+    style.width = `${w}px`
+    style.height = `${h}px`
+  }
+  if (style.display !== 'block') style.display = 'block'
+  style.transform = `translate(${x}px, ${y}px)`
+  const inset = [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x].map(side => `${Math.max(side, 0)}px`)
+  const clip = `inset(${inset.join(' ')} round ${radii.map(radius => `${radius}px`).join(' ')})`
+  if (dataset.clip !== clip) {
+    dataset.clip = clip
+    style.clipPath = clip
+  }
+}
+
+export function createPortals(layer, { pictureAt, onViewerEvent }) {
+  const pictures = createPictures(layer)
   let viewer = null
   let box = null
   let visible = false
-  let shown = new Set()
+  let expected = ''
+  let shown = null
+  let earlier = []
+  let latest = []
+  let flight = null
+  let airborne = false
 
-  function thumb(index) {
-    let image = thumbs.get(index)
-    if (image) {
-      thumbs.delete(index)
-    } else {
-      image = new Image()
-      image.decoding = 'async'
-      image.alt = ''
-      image.src = thumbUrl(index)
-      layer.append(image)
-      if (thumbs.size >= THUMB_CACHE) {
-        const [oldest, stale] = thumbs.entries().next().value
-        thumbs.delete(oldest)
-        stale.remove()
-      }
+  function land() {
+    flight?.remove()
+    flight = null
+    airborne = false
+  }
+
+  function touchDown(picture) {
+    if (flight !== picture) return
+    airborne = false
+    present()
+  }
+
+  function fly(slot) {
+    land()
+    const from = earlier.find(surface => surface.slotId === slot && surface.visible)
+    const to = latest.find(surface => surface.slotId === VIEWER_SLOT)
+    if (!from || !to || !pictureAt(slot)) return
+    embed()
+    if (stillness.matches) {
+      box.animate({ opacity: [0, 1] }, { duration: FADE_MS, easing: 'ease' })
+      return
     }
-    thumbs.set(index, image)
-    return image
+    const [x, y, w, h] = from.rect
+    const [left, top, width, height] = to.rect
+    const scale = Math.min(width / w, height / h)
+    const picture = new Image(w, h)
+    picture.alt = ''
+    picture.src = `pic/${pictureAt(slot)}.webp`
+    picture.style.transformOrigin = '0 0'
+    picture.style.borderRadius = from.radii.map(radius => `${radius}px`).join(' ')
+    layer.append(picture)
+    flight = picture
+    airborne = true
+    const landing = `translate(${left + (width - w * scale) / 2}px, ${top + (height - h * scale) / 2}px) scale(${scale})`
+    const timing = { duration: FLIGHT_MS, easing: TRAVEL, fill: 'both' }
+    picture.animate({ transform: [`translate(${x}px, ${y}px) scale(1)`, landing] }, timing)
+      .finished.then(() => touchDown(picture), () => {})
+    box.animate({ opacity: [0, 1] }, { duration: FLIGHT_MS / 2, delay: FLIGHT_MS / 2, easing: 'ease', fill: 'backwards' })
+    picture.animate({ opacity: [1, 0] }, { duration: FADE_MS, delay: FLIGHT_MS, easing: 'ease', fill: 'forwards' })
+      .finished.then(() => flight === picture && land(), () => {})
+  }
+
+  function present() {
+    if (!viewer || !shown || airborne) return
+    const { record, picture, large } = shown
+    const options = picture ? { poster: `pic/${picture}.webp`, large: large ? `pic/${picture}-2x.webp` : undefined } : {}
+    viewer.send({ type: 'show', record, options })
+    shown = null
   }
 
   function embed() {
@@ -35,40 +188,54 @@ export function createPortals(layer, { thumbUrl, show, onViewerEvent }) {
       box = document.createElement('div')
       layer.append(box)
       viewer = createViewer(box, { onEvent: onViewerEvent })
-      show.then(command => command && viewer.send(command))
+      present()
     }
     return box
   }
 
-  function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
-    const size = `${w}x${h}`
-    if (element.dataset.size !== size) {
-      element.dataset.size = size
-      element.style.width = `${w}px`
-      element.style.height = `${h}px`
-    }
-    element.style.display = 'block'
-    element.style.transform = `translate(${x}px, ${y}px)`
-    const inset = [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x].map(side => `${Math.max(side, 0)}px`)
-    element.style.clipPath = `inset(${inset.join(' ')} round ${radii.map(radius => `${radius}px`).join(' ')})`
-  }
-
   return {
+    renew: pictures.renew,
+    expect(uid, slot) {
+      expected = uid
+      shown = null
+      viewer?.send({ type: 'clear' })
+      if (slot < 0) land()
+      else fly(slot)
+    },
+    show(detail) {
+      if (detail.record.uid !== expected) return
+      shown = detail
+      present()
+    },
+    clear() {
+      expected = ''
+      shown = null
+      land()
+      viewer?.send({ type: 'clear' })
+    },
     sync(frame) {
+      earlier = latest
+      latest = frame.surfaces
       const blocked = frame.modal || frame.controls.some(control => control.overlay)
-      const next = new Set()
+      const slots = new Set()
+      let viewed = false
       for (const surface of frame.surfaces) {
         if (!surface.visible) continue
-        const interactive = surface.slotId === VIEWER_SLOT
-        const element = interactive ? embed() : thumb(surface.slotId)
-        place(element, surface)
-        if (interactive) element.style.pointerEvents = blocked ? 'none' : 'auto'
-        next.add(element)
+        if (surface.slotId === VIEWER_SLOT) {
+          viewed = true
+          place(embed(), surface)
+          box.style.pointerEvents = blocked ? 'none' : 'auto'
+          continue
+        }
+        const name = pictureAt(surface.slotId)
+        if (!name) continue
+        slots.add(surface.slotId)
+        place(pictures.at(surface.slotId, name), surface)
       }
-      for (const element of shown) if (!next.has(element)) element.style.display = 'none'
-      shown = next
-      if (viewer && next.has(box) !== visible) {
-        visible = next.has(box)
+      pictures.keepOnly(slots)
+      if (viewer && viewed !== visible) {
+        visible = viewed
+        if (!viewed) box.style.display = 'none'
         viewer.send({ type: 'visible', visible })
       }
     },

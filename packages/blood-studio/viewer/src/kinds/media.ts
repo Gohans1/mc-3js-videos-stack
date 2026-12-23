@@ -4,7 +4,7 @@ import type { Control, Fact } from "../messages";
 import { type OpenContext, type Opener, type View, type ViewCommand, ViewerError } from "../session";
 import { still, unknownControl } from "./common";
 
-const WAVEFORM_BYTES = 24 * 1024 * 1024;
+const WAVEFORM_BYTES = 2 * 1024 * 1024;
 
 const ELEMENT_STYLE = "display:block;width:100%;height:100%;object-fit:contain";
 
@@ -59,10 +59,11 @@ function grab(element: CanvasImageSource, width: number, height: number) {
   return { dataUrl: canvas.toDataURL("image/png"), width, height };
 }
 
-function waveform(host: HTMLElement, seek: (fraction: number) => void) {
+function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction: number) => void) {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:pointer";
   let peaks: Float32Array | null = null;
+  let picture: HTMLImageElement | null = null;
   let position = 0;
   let color = "#b9bcc6";
   const draw = () => {
@@ -84,10 +85,15 @@ function waveform(host: HTMLElement, seek: (fraction: number) => void) {
         g.fillRect(i * 3, (height - tall) / 2, 2, tall);
       }
     } else {
-      g.fillStyle = color;
-      g.fillRect(0, height / 2 - 1, width, 2);
+      if (picture) {
+        const tall = (width * picture.naturalHeight) / picture.naturalWidth;
+        g.drawImage(picture, 0, (height - tall) / 2, width, tall);
+      } else {
+        g.fillStyle = color;
+        g.fillRect(0, height / 2 - 1, width, 2);
+      }
       g.fillStyle = "#5b9dff";
-      g.fillRect(0, height / 2 - 1, width * position, 2);
+      g.fillRect(width * position - ratio, 0, 2 * ratio, height);
     }
   };
   canvas.addEventListener("pointerdown", (event) => {
@@ -96,6 +102,14 @@ function waveform(host: HTMLElement, seek: (fraction: number) => void) {
   });
   const observer = new ResizeObserver(draw);
   observer.observe(host);
+  if (poster) {
+    const image = new Image();
+    image.src = poster;
+    void image.decode().then(() => {
+      picture = image;
+      draw();
+    }, () => {});
+  }
   return {
     canvas,
     draw,
@@ -126,10 +140,7 @@ async function decodeInto(context: OpenContext, url: string, fill: (samples: Flo
   const head = await fetch(url, { headers: { range: "bytes=0-0" }, signal: context.signal });
   void head.body?.cancel();
   const size = Number(head.headers.get("content-range")?.split("/")[1] ?? head.headers.get("content-length"));
-  if (size > WAVEFORM_BYTES) {
-    context.warn("the file is too long for a waveform; it still plays");
-    return;
-  }
+  if (!(size <= WAVEFORM_BYTES)) return;
   const bytes = await fetchBytes(url, context.signal, () => {});
   const audio = new OfflineAudioContext(1, 1, 22050);
   const buffer = await audio.decodeAudioData(bytes);
@@ -139,7 +150,7 @@ async function decodeInto(context: OpenContext, url: string, fill: (samples: Flo
 async function openPlayer(context: OpenContext, part: "audio" | "video"): Promise<View> {
   const url = source(context, part);
   const media = document.createElement(part);
-  media.preload = "auto";
+  media.preload = "metadata";
   media.loop = true;
   (media as HTMLVideoElement).playsInline = true;
   const play = () =>
@@ -153,7 +164,7 @@ async function openPlayer(context: OpenContext, part: "audio" | "video"): Promis
     });
   const wave =
     part === "audio"
-      ? waveform(context.surface.host, (fraction) => {
+      ? waveform(context.surface.host, context.options.poster, (fraction) => {
           media.currentTime = fraction * media.duration;
           if (media.paused) void play();
         })

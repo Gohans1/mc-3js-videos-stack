@@ -8,8 +8,13 @@ pub struct Config {
     pub repo: str
     /// Outside git. One file per source.
     pub cache: str
+    /// The folder `tools/pictures` draws into; `<pictures>-index/index.tsv` lists what is there.
+    pub pictures: str = ""
     pub bun: str = "bun"
 }
+
+/// Watch its folder, not the pictures': a picture run writes thousands of files there.
+pub fn Config.picture_index(c: catalog.Config) -> str { "${c.pictures}-index/index.tsv" }
 
 /// Which sources `load_sources` reads again.
 @derive(Copy, Eq)
@@ -50,6 +55,8 @@ pub struct Catalog {
     pub sets: Vec<catalog.Snapshot> = []
     pub marks: catalog.Marks = catalog.Marks {}
     pub revision: u64 = 0
+    /// The picture file of each uid that has one.
+    pub pictures: Map<str, str> = Map.new()
     /// Sources the opening pass read from their files, not the cache.
     pub reread: Vec<str> = []
     priv items: Vec<catalog.Item> = []
@@ -87,15 +94,17 @@ pub fn Config.discover() -> catalog.Config needs { std.sys.Fs, std.sys.Env, std.
     if repo.is_empty() {
         fail catalog.Failed { message: "cannot find the repository: run from inside it, or set BLOOD_STUDIO_ROOT" }
     }
+    let local = catalog.slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
+    let pictures = catalog.slashes(std.sys.Env.var("BLOOD_STUDIO_PICTURES") ?? "")
+    if pictures.is_empty() { pictures = "$local/blood-studio/pictures" }
     let cache = catalog.slashes(std.sys.Env.var("BLOOD_STUDIO_CACHE") ?? "")
     if cache.is_empty() {
-        let local = catalog.slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
         if local.is_empty() {
             fail catalog.Failed { message: "no LOCALAPPDATA: set BLOOD_STUDIO_CACHE to a folder for the catalog cache" }
         }
         cache = "$local/blood-studio/catalog-${catalog.hex8(std.text.lower(repo))}"
     }
-    catalog.Config { repo, cache }
+    catalog.Config { repo, cache, pictures }
 }
 
 /// Loads every source, reading again only those whose files changed since they were cached.
@@ -139,8 +148,20 @@ pub fn open_with(move config: catalog.Config, mode: catalog.Mode) -> catalog.Cat
         }
     }
     c.marks = catalog.load_marks(c.config.repo)
+    c.pictures = catalog.load_pictures(c.config.picture_index())
     catalog.reindex(mut c)
     c
+}
+
+/// Lines of `uid<tab>file`. No index yet means no pictures yet.
+priv fn load_pictures(file: str) -> Map<str, str> needs { std.sys.Fs } {
+    let found: Map<str, str> = Map.new()
+    let text = try { std.sys.Fs.read_text(file)? } catch { _ => return found }
+    for line in text.split("\n") {
+        let tab = line.find("\t") catch { std.NotFound {} => continue }
+        found.insert(line[0..tab].clone(), line[tab + 1..].clone())
+    }
+    found
 }
 
 /// The vault folders, asked of the repo's own resolver (`scripts/vault.mjs`).

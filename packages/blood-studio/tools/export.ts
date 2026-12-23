@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
 import { collectAnimals } from "./animals.ts";
 import { presetTables } from "./presets.ts";
@@ -300,7 +300,7 @@ async function looks(out: Out) {
       about: entry.about,
       tags: entry.cat ? [entry.cat] : [],
       origin: "home-made",
-      cli: `bun run find --show ${entry.kind}/${entry.id.replace(/^face\//, "")}`,
+      cli: `bun run find --show ${entry.id} --kind ${entry.kind}`,
       import_path: entry.src,
       preview: { loader: isFace ? "toon-face" : "preset" },
     });

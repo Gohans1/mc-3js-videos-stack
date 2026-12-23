@@ -39,6 +39,7 @@ const surfaces: Surfaces = {
   setTheme: () => {},
   setVisible: () => {},
   notice: () => {},
+  poster: () => {},
   stats: () => ({ geometries: 0, textures: 0, programs: 0, contexts: 0, frames: 0, pixelRatio: 1 }),
   dispose: () => {},
 };

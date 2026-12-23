@@ -15,9 +15,7 @@ const STUDIO_STOP: u32 = 9
 const EVENTS: u32 = 10
 const FILM_READ: u32 = 11
 const FILM_WRITE: u32 = 12
-const LEGACY_FAVORITE: u32 = 13
-const LEGACY_NOTE: u32 = 14
-const LEGACY_THUMB: u32 = 15
+const PICTURE: u32 = 13
 
 /// Lite takes uploads of up to 24 MB.
 pub const MAX_UPLOAD: u64 = 25_165_824
@@ -38,9 +36,7 @@ pub struct App {
     pub gate: server.Gate
     pub repo: str
     pub assets: Map<str, server.Asset>
-    pub legacy: server.Store
-    pub legacy_thumbs: str
-    pub legacy_thumb_count: u64
+    pub pictures: str
     /// The compressed `/api/index` of catalog version `index_version`.
     pub index: Option<server.Asset> = .None
     pub index_version: u64 = 0
@@ -91,9 +87,7 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add(.Get, "/api/events", EVENTS)?
     b.add(.Get, "/film/{film}/*path", FILM_READ)?
     b.add_with_plan(.Post, "/film/{film}/*path", FILM_WRITE, upload)?
-    b.add_with_plan(.Post, "/api/favorite", LEGACY_FAVORITE, json)?
-    b.add_with_plan(.Post, "/api/note", LEGACY_NOTE, json)?
-    b.add(.Get, "/thumb/{id}", LEGACY_THUMB)?
+    b.add(.Get, "/pic/{name}", PICTURE)?
 }
 
 pub layer Dashboard(
@@ -107,13 +101,8 @@ pub layer Dashboard(
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { add_routes(mut b)? }
 
     /// Refuses a stranger before its body is read.
-    fn check_head(meta: http.RequestMeta, req: http.Request) -> http.ExchangeHeadVerdict {
-        let rule: server.BodyRule = if meta.route_id == LEGACY_FAVORITE || meta.route_id == LEGACY_NOTE {
-            .JsonOrSameOriginText
-        } else {
-            .Json
-        }
-        let refused = std.sync.Shared.with_mutex(app_state, { mut app => server.Gate.judge(app.gate, visit_of(req), rule) })
+    fn check_head(_meta: http.RequestMeta, req: http.Request) -> http.ExchangeHeadVerdict {
+        let refused = std.sync.Shared.with_mutex(app_state, { mut app => server.Gate.judge(app.gate, visit_of(req)) })
         match refused {
             .Some(refusal) => http.ExchangeHeadVerdict.Reply(refusal_response(refusal))
             .None => http.ExchangeHeadVerdict.Proceed
@@ -133,18 +122,15 @@ pub layer Dashboard(
                 STATIC => {
                     let path = req.param(0) ?? ""
                     let name = if path.is_empty() { "index.html" } else { path }
-                    match app.assets.get_view(name) {
-                        .Some(asset) => reply(server.Asset.respond(asset, req))
-                        .None => reply(http.Response.status(404))
-                    }
+                    // The world parts ask for their texture decoders where a film keeps them.
+                    let own = if name.starts_with("__basis/") { name["__basis/".len()..].clone() } else { name }
+                    if app.assets.get_view(own) is .Some(asset) { return reply(server.Asset.respond(asset, req)) }
+                    let .Some(file) = world_file(app.repo, own) else { return reply(http.Response.status(404)) }
+                    answer_file(mut app.sending, meta, req, .Ok(file), "private, no-cache")
                 }
                 INDEX => std.sync.Shared.with_mutex(library_state, { mut library => reply(index_response(mut app, library, req)) })
-                ITEMS => if req.query().len() == 0 {
-                    reply(http.Response.json(200, app.legacy.catalog))
-                } else {
-                    std.sync.Shared.with_mutex(library_state, { mut library => reply(items_response(library, req)) })
-                }
-                ITEM => std.sync.Shared.with_mutex(library_state, { mut library => reply(item_response(library, req)) })
+                ITEMS => std.sync.Shared.with_mutex(library_state, { mut library => reply(items_response(library, req)) })
+                ITEM => std.sync.Shared.with_mutex(library_state, { mut library => reply(item_response(library, app.pictures, req)) })
                 MARK => std.sync.Shared.with_mutex(library_state, { mut library => reply(mark_response(mut library, req)) })
                 THUMB => {
                     let found = std.sync.Shared.with_mutex(library_state, { mut library => record_file(library, req, "thumb") })
@@ -162,9 +148,10 @@ pub layer Dashboard(
                     reply(studio_action_response(mut board, asks, req, false))
                 })
                 FILM_READ | FILM_WRITE => std.sync.Shared.with_mutex(board_state, { mut board => proxy_film(mut board, app.repo, asks, req) })
-                LEGACY_FAVORITE => reply(legacy_favorite(mut app, req))
-                LEGACY_NOTE => reply(legacy_note(mut app, req))
-                LEGACY_THUMB => reply(legacy_thumbnail(app, req))
+                PICTURE => {
+                    let found = picture_file(app.pictures, req.param(0) ?? "")
+                    answer_file(mut app.sending, meta, req, found, "private, max-age=31536000, immutable")
+                }
                 _ => reply(http.Response.status(404))
             }
         })
@@ -183,7 +170,7 @@ pub layer Dashboard(
 
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) {
         if meta.route_id == EVENTS { http.SseHub.unsubscribe_all(meta.conn_id) }
-        if meta.route_id == THUMB || meta.route_id == FILE {
+        if meta.route_id != EVENTS {
             std.sync.Shared.with_mutex(app_state, { mut app =>
                 let _ = app.sending.remove(meta.conn_id.raw())
             })

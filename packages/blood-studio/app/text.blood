@@ -1,0 +1,57 @@
+/// Text that fits: the browser's renderer draws one line per text and squeezes what is too wide,
+/// so lines are cut here. Widths are of the 13 pt interface font, rounded up.
+namespace app
+
+priv fn advance(b: u8) -> f32 {
+    if b >= 0x80 && b < 0xC0 { return 0.0 }
+    if b >= 0xC0 { return 9.5 }
+    match b {
+        'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '\'' | '|' | '!' | 'I' => 3.6
+        'f' | 't' | 'r' | ' ' | '/' | '(' | ')' | '-' => 4.9
+        'm' | 'w' | 'M' | 'W' | '@' | '%' => 11.6
+        _ => if b >= 'A' && b <= 'Z' { 8.6 } else { 7.4 }
+    }
+}
+
+/// `text` on one line of `width` points, ending in an ellipsis when it was longer.
+pub fn fitted(text: str, width: f32) -> str {
+    let used: f32 = 0.0
+    let cut: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if used <= width - 10.0 && (b < 0x80 || b >= 0xC0) { cut = i }
+        used += app.advance(b)
+        if used > width { return "${text[0..cut].trim()}…" }
+    }
+    text.clone()
+}
+
+/// `text` as lines of at most `width` points, broken at a space or a slash where there is one.
+pub fn wrapped(text: str, width: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    let used: f32 = 0.0
+    let good: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == '\n' {
+            out.push(text[start..i].trim().clone())
+            start = i + 1
+            good = start
+            used = 0.0
+            continue
+        }
+        used += app.advance(b)
+        if used > width && i > start {
+            let end = if good > start { good } else { text.floor_char_boundary(i) }
+            out.push(text[start..end].trim().clone())
+            start = end
+            good = end
+            used = 0.0
+            for k in start..i + 1 { used += app.advance(text.byte(k)) }
+        }
+        if b == ' ' || b == '/' || b == '-' { good = i + 1 }
+    }
+    if start < text.len() { out.push(text[start..].trim().clone()) }
+    out
+}

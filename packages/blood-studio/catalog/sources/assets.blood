@@ -22,6 +22,14 @@ impl catalog.Source for catalog.Shelf {
     }
 }
 
+priv fn is_loadable(file: str) -> bool { file.ends_with(".glb") || file.ends_with(".gltf") || file.ends_with(".hdr") }
+
+/// A Megascans download lists its `.json` sheet before the model.
+priv fn main_file(files: Vec<str>) -> str {
+    for i in 0..files.len() { if is_loadable(files[i]) { return files[i].clone() } }
+    if files.is_empty() { "" } else { files[0].clone() }
+}
+
 priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, str>, mut out: catalog.Out) {
     let type_name = catalog.text(v, "type")
     let categories = catalog.strings(v, "categories")
@@ -33,14 +41,13 @@ priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, 
     let folder = if type_name == "model" { "Models" } else if type_name == "hdri" { "HDRI" } else if type_name == "texture" { "Textures" } else { type_name.clone() }
     let tags = catalog.strings(v, "tags")
     for i in 0..categories.len() { tags.push(categories[i].clone()) }
-    let file = ""
     let files = catalog.strings(v, "files")
-    if !files.is_empty() { file = "$shelf/${files[0]}" }
+    let file = if files.is_empty() { "" } else { "$shelf/${main_file(files)}" }
     let several: Vec<str> = []
     if file.ends_with(".gltf") {
         for i in 0..files.len() { several.push("$shelf/${files[i]}") }
     }
-    let loadable = file.ends_with(".glb") || file.ends_with(".gltf") || file.ends_with(".hdr")
+    let loadable = is_loadable(file)
     let picture = id.replace(":", " ")
     out.add(protocol.Record {
         uid: id.clone()
@@ -186,9 +193,9 @@ priv fn ledger_record(name: str, row: std.json.Value, key: str, file: str) -> pr
     let preview = protocol.Preview {}
     if file.is_empty() {
         // no preview: there is no file
-    } else if folder == "Models" && !lower.ends_with(".fbx") {
+    } else if folder == "Models" || folder == "HDRI" {
         preview.model = file.clone()
-        preview.loader = "gltf"
+        preview.loader = if folder == "HDRI" { "hdri" } else if lower.ends_with(".fbx") { "fbx-clip" } else { "gltf" }
     } else if folder == "Textures" {
         preview.thumb = file.clone()
     } else if folder == "Audio" {

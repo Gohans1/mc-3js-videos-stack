@@ -2,7 +2,7 @@
 import { createCameraLabEngine } from "../../../../camera-lab/src/engine/CameraLabEngine";
 import { SKY_PRESET_LIST } from "../../../../camera-lab/src/engine/skyRig";
 import { PARAM_DEFS, PRESETS } from "../../../../camera-lab/src/presets";
-import type { ParamKey, SkyPresetId, ViewMode } from "../../../../camera-lab/src/types";
+import type { ParamKey, PresetId, SkyPresetId, ViewMode } from "../../../../camera-lab/src/types";
 
 import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
@@ -14,24 +14,82 @@ const VIEWS: readonly { id: ViewMode; label: string }[] = [
   { id: "director", label: "Director" },
 ];
 
+type Engine = ReturnType<typeof createCameraLabEngine>;
+
+interface Bench {
+  canvas: HTMLCanvasElement;
+  engine: Engine;
+  fresh: ReturnType<Engine["getState"]>;
+}
+
+const PARKED_MS = 30_000;
+let parked: { bench: Bench; timer: number } | null = null;
+
+const contextOf = (bench: Bench) => bench.canvas.getContext("webgl2");
+
+function retire(bench: Bench) {
+  bench.engine.dispose();
+  contextOf(bench)?.getExtension("WEBGL_lose_context")?.loseContext();
+}
+
+function build(presetId: PresetId, playing: boolean): Bench {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
+  const engine = createCameraLabEngine(canvas, { presetId, playing });
+  return { canvas, engine, fresh: engine.getState() };
+}
+
+function takeBench(presetId: PresetId, playing: boolean): Bench {
+  if (!parked) return build(presetId, playing);
+  const { bench, timer } = parked;
+  parked = null;
+  clearTimeout(timer);
+  if (contextOf(bench)?.isContextLost()) {
+    retire(bench);
+    return build(presetId, playing);
+  }
+  const { engine, fresh } = bench;
+  engine.setCompare(false, null);
+  engine.resetSky();
+  engine.setViewMode(fresh.viewMode);
+  engine.setLoop(fresh.loop);
+  engine.setPlaybackRate(fresh.playbackRate);
+  engine.selectPreset(presetId);
+  engine.setPlaying(playing);
+  return bench;
+}
+
+function park(bench: Bench) {
+  bench.engine.setPlaying(false);
+  bench.canvas.remove();
+  if (parked) {
+    retire(bench);
+    return;
+  }
+  const timer = window.setTimeout(() => {
+    parked = null;
+    retire(bench);
+  }, PARKED_MS);
+  parked = { bench, timer };
+}
+
 export const open: Opener = async (context) => {
   const id = context.record.uid.slice(context.record.uid.indexOf(":") + 1);
   const preset = PRESETS.find((p) => p.id === id);
   if (!preset) throw new ViewerError(`Camera Lab has no preset called ${id}`);
 
-  const canvas = document.createElement("canvas");
-  canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
-  context.surface.host.append(canvas);
   const onLost = () => context.fail("the graphics context was lost; show the item again");
-  let engine: ReturnType<typeof createCameraLabEngine>;
+  let bench: Bench;
   try {
-    engine = createCameraLabEngine(canvas, { presetId: preset.id, playing: context.options.autoplay !== false });
+    bench = takeBench(preset.id, context.options.autoplay !== false);
   } catch (error) {
-    canvas.remove();
     throw new ViewerError(`this device cannot open WebGL: ${(error as Error).message}`);
   }
+  const { canvas, engine } = bench;
+  context.surface.host.append(canvas);
   canvas.addEventListener("webglcontextlost", onLost);
   engine.setTheme(context.theme);
+  await engine.warmUp();
 
   let duration = preset.durationSec;
   let wasPlaying = engine.getState().playing;
@@ -134,9 +192,7 @@ export const open: Opener = async (context) => {
       unsubscribeFrame();
       unsubscribeState();
       canvas.removeEventListener("webglcontextlost", onLost);
-      engine.dispose();
-      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
-      canvas.remove();
+      park(bench);
     },
   };
 };

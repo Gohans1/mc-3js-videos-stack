@@ -2,34 +2,26 @@
 /// `tailscale serve`, the phone. It listens on loopback only.
 namespace server
 
-const LEGACY_ITEMS: u64 = 2000
-
 @derive(cli.Command)
 priv struct Args {
     @cli.Command(default: "8787", help: "port on 127.0.0.1") port: u16,
-    @cli.Command(default: "dist", value_name: "DIR", help: "built app, thumbnails and saved state") dir: str,
+    @cli.Command(default: "dist", value_name: "DIR", help: "the built app") dir: str,
 }
 
 priv struct Stop {
     message: str
 }
 
-priv fn open_app(args: Args, repo: str) -> server.App needs { std.sys.Fs } fails { Stop } {
+priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.sys.Fs } fails { Stop } {
     try {
-        let thumbs = std.path.join(args.dir, "thumbs")
-        let listed = std.sys.Fs.list(thumbs)?
         server.App {
             gate: server.Gate { port: args.port, tailnet_name: "" }
-            repo: repo.clone()
+            repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
-            legacy: server.Store.open(std.path.join(args.dir, "state.json"), LEGACY_ITEMS)?
-            legacy_thumbs: move thumbs
-            legacy_thumb_count: std.num.max(listed.len(), 1)
+            pictures: config.pictures.clone()
         }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },
-        std.Malformed { .. } => fail Stop { message: "saved state is not UTF-8" },
-        std.json.Bad { .. } => fail Stop { message: "saved state is not valid JSON" },
     }
 }
 
@@ -40,7 +32,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
     try { std.sys.Fs.make_dir_all(logs)? } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
     }
-    let app = open_app(args, config.repo)?
+    let app = open_app(args, config)?
     // The cache as it is, so the server answers at once; the watcher reads what changed since.
     let library = catalog.open_with(config.clone(), .Cached) catch {
         catalog.Failed { message } => fail Stop { message: message.clone() }
