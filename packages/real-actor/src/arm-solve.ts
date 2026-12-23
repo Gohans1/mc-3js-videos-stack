@@ -118,7 +118,7 @@ export function armSolve({ person, side, prefix, chest, left, ahead, reach }: Ar
     const touched = spot
       ? solids.map((solid) => ({
           skin: solid(spot),
-          counts: 1 - smoothstep(wayOut(solid, spot, 0).length() - (solid.flesh ?? 0.06 * size), 0, 0.05 * size),
+          counts: 1 - smoothstep(wayOut(solid, spot, 0).length() - (solid.flesh ?? 0.01 * size), 0, 0.05 * size),
         }))
       : [];
 
