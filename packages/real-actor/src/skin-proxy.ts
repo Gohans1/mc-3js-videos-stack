@@ -5,6 +5,7 @@ export const CORE = 0;
 
 const PREFIX = "mixamorig";
 const ADULT_LEG = 0.86;
+const ADULT_HIPS = 0.95;
 const DIRECTIONS = 48;
 
 interface Flesh {
@@ -27,7 +28,7 @@ const flesh = (to: string, radius: number, part = CORE, more: Partial<Flesh> = {
   ...more,
 });
 const trunk = (to: string): Flesh =>
-  flesh(to, 0, CORE, { side: 0.2, front: 0.15, soft: 0.01, firm: 0.5 });
+  flesh(to, 0, CORE, { side: 0.2, front: 0.15, soft: 0.01, firm: 0.75 });
 
 const FLESH: Record<string, Flesh> = {
   Hips: trunk("Spine"),
@@ -70,6 +71,14 @@ const legLength = (at: (name: string) => THREE.Vector3 | undefined) => {
   return hip && knee && ankle ? hip.distanceTo(knee) + knee.distanceTo(ankle) : 0;
 };
 
+const drawnLeg = (person: THREE.Object3D) =>
+  legLength((name) => {
+    const node = person.getObjectByName(`${PREFIX}${name}`);
+    return node && new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
+  });
+
+export const standingHips = (person: THREE.Object3D) => (drawnLeg(person) * ADULT_HIPS) / ADULT_LEG;
+
 const directions = Array.from({ length: DIRECTIONS }, (_, i) => {
   const y = 1 - (2 * (i + 0.5)) / DIRECTIONS;
   const r = Math.sqrt(1 - y * y);
@@ -77,12 +86,36 @@ const directions = Array.from({ length: DIRECTIONS }, (_, i) => {
   return new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a));
 });
 
-const built = new WeakMap<THREE.Object3D, SkinProxy | null>();
+type Buffer = THREE.BufferGeometry["attributes"][string];
+type Shape = Omit<SkinProxy, "bones"> & { joints: [mesh: number, joint: number][] };
+
+const serial = new WeakMap<Buffer, number>();
+const shapes = new Map<string, Shape | null>();
+const built = new WeakMap<THREE.Object3D, { key: string; proxy: SkinProxy | null }>();
+let nextSerial = 0;
+
+const stamp = (buffer: Buffer) => {
+  let id = serial.get(buffer);
+  if (id === undefined) serial.set(buffer, (id = nextSerial++));
+  return `${id}.${"version" in buffer ? buffer.version : buffer.data.version}`;
+};
 
 export function skinProxy(person: THREE.Object3D): SkinProxy | null {
-  let found = built.get(person);
-  if (found === undefined) built.set(person, (found = build(person)));
-  return found;
+  const meshes: THREE.SkinnedMesh[] = [];
+  person.traverse((o) => {
+    if (o instanceof THREE.SkinnedMesh && o.visible && o.geometry.attributes.position) meshes.push(o);
+  });
+  const key = meshes.map((m) => stamp(m.geometry.attributes.position!)).join();
+  const found = built.get(person);
+  if (found?.key === key) return found.proxy;
+  let shape = shapes.get(key);
+  if (shape === undefined) shapes.set(key, (shape = build(person, meshes)));
+  const proxy = shape && {
+    ...shape,
+    bones: shape.joints.map(([mesh, joint]) => meshes[mesh]!.skeleton.bones[joint]!),
+  };
+  built.set(person, { key, proxy });
+  return proxy;
 }
 
 function fleshBone(bone: THREE.Object3D): string | null {
@@ -93,16 +126,9 @@ function fleshBone(bone: THREE.Object3D): string | null {
   return null;
 }
 
-function build(person: THREE.Object3D): SkinProxy | null {
-  const meshes: THREE.SkinnedMesh[] = [];
-  person.traverse((o) => {
-    if (o instanceof THREE.SkinnedMesh && o.visible) meshes.push(o);
-  });
+function build(person: THREE.Object3D, meshes: THREE.SkinnedMesh[]): Shape | null {
   person.updateMatrixWorld(true);
-  const drawn = legLength((name) => {
-    const node = person.getObjectByName(`${PREFIX}${name}`);
-    return node && new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
-  });
+  const drawn = drawnLeg(person);
   const size = drawn > 0 ? drawn / person.scale.y / ADULT_LEG : 1;
   const bindOf = ({ skeleton }: THREE.SkinnedMesh) => {
     const joints = new Map(
@@ -116,7 +142,7 @@ function build(person: THREE.Object3D): SkinProxy | null {
     return { joints, bind: drawn > 0 && bound > 0 ? (bound * person.scale.y * size) / drawn : size };
   };
 
-  const bones: THREE.Object3D[] = [];
+  const used: Shape["joints"] = [];
   const boneAt = new Map<THREE.Object3D, number>();
   const kept = new Map<string, { best: number; point: Point }[]>();
   type Point = { at: THREE.Vector3; mesh: THREE.SkinnedMesh; vertex: number; flesh: Flesh };
@@ -170,9 +196,9 @@ function build(person: THREE.Object3D): SkinProxy | null {
   const points = [...new Set([...kept.values()].flatMap((slots) => slots.map((s) => s.point)))];
   if (!points.length) return null;
   const count = points.length;
-  const proxy: SkinProxy = {
+  const proxy: Shape = {
     count,
-    bones,
+    joints: used,
     local: new Float32Array(count * 12),
     index: new Uint16Array(count * 4),
     weight: new Float32Array(count * 4),
@@ -192,7 +218,7 @@ function build(person: THREE.Object3D): SkinProxy | null {
       const j = skinIndex!.getComponent(vertex, k);
       const bone = mesh.skeleton.bones[j]!;
       let slot = boneAt.get(bone);
-      if (slot === undefined) boneAt.set(bone, (slot = bones.push(bone) - 1));
+      if (slot === undefined) boneAt.set(bone, (slot = used.push([meshes.indexOf(mesh), j]) - 1));
       v.copy(at)
         .applyMatrix4(mesh.skeleton.boneInverses[j]!)
         .toArray(proxy.local, n * 12 + k * 3);

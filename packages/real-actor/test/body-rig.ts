@@ -28,6 +28,7 @@ export const skinnedRig = () => {
     const arm = bone(`mixamorig${side}Arm`, [0.2 * x, 0.15, 0], chest);
     const fore = bone(`mixamorig${side}ForeArm`, [0, -0.28, 0], arm);
     const hand = bone(`mixamorig${side}Hand`, [0, -0.26, 0], fore);
+    const tip = bone(`mixamorig${side}HandMiddle3`, [0, -0.09, 0], hand);
     flesh.push(
       [upper, [0, -0.43, 0], 0.08],
       [lower, [0, -0.43, 0], 0.06],
@@ -36,6 +37,7 @@ export const skinnedRig = () => {
       [arm, [0, -0.28, 0], 0.05],
       [fore, [0, -0.26, 0], 0.04],
       [hand, [0, -0.09, 0], 0.03],
+      [tip, [0, 0, 0], 0.001],
     );
   }
   person.updateMatrixWorld(true);

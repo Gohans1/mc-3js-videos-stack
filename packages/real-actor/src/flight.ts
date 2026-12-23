@@ -9,6 +9,23 @@ const CLEARS = 0.15;
 const SHORTEST = 0.1;
 
 const GIVES_WAY = 0.08;
+const RISE = 0.05;
+const STEP = 0.25;
+const EVERY = 0.05;
+
+export function leavesGround(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  groundAt?: (x: number, z: number) => number,
+) {
+  if (Math.abs(to.y - from.y) <= RISE) return false;
+  const floor = groundAt ?? (() => 0);
+  if ([from, to].some((p) => Math.abs(p.y - floor(p.x, p.z)) > RISE)) return true;
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / EVERY);
+  const along = (k: number) =>
+    floor(THREE.MathUtils.lerp(from.x, to.x, k / steps), THREE.MathUtils.lerp(from.z, to.z, k / steps));
+  return Array.from({ length: steps }, (_, k) => Math.abs(along(k + 1) - along(k))).some((d) => d > STEP);
+}
 
 export interface Airborne {
   off: number;
@@ -53,6 +70,7 @@ export interface Flight {
   time: (elapsed: number) => number;
   height: (elapsed: number) => number;
   across: (elapsed: number) => number;
+  leavesAt: number;
   landsAt: number;
 }
 
@@ -83,6 +101,7 @@ export function flight(
   return {
     time,
     across,
+    leavesAt: off,
     landsAt: off + lasts,
     height: (elapsed) => {
       if (elapsed <= off) return fromY - floor[0];

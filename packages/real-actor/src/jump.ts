@@ -5,6 +5,10 @@ import { type Airborne, airborneIn, givesWayIn } from "./flight";
 import { findLegs, legPoints, legSampler } from "./foot-leg";
 import type { Sampler } from "./foot-plant";
 
+const COLLAPSES = 0.3;
+const LYING = 0.4;
+const NOT_STANDING = 0.6;
+
 type Jump = { air: Airborne; hips: (time: number) => number };
 
 export function createJumpReader(
@@ -14,8 +18,8 @@ export function createJumpReader(
 ) {
   const legs = findLegs(person);
   const found = new Map<string, Jump | null>();
-  return (act: string, samplers: Sampler[], duration: number, drops: boolean): Jump | null => {
-    const key = `${drops} ${act}`;
+  return (act: string, samplers: Sampler[], duration: number, drop: number): Jump | null => {
+    const key = `${drop >= COLLAPSES} ${act}`;
     const known = found.get(key);
     if (known !== undefined || !legs) return known ?? null;
     const sample = legSampler(person, legs, (node) => boneIndex.get(node) ?? -1);
@@ -37,7 +41,10 @@ export function createJumpReader(
     };
     const feet = (time: number) =>
       Math.min(...at(time).map(({ toe, ankle }, side) => Math.min(toe.y - stood[side]![0]!, ankle.y - stood[side]![1]!)));
-    const air = airborneIn(feet, duration) ?? (drops ? givesWayIn(hips, duration) : null);
+    const ends = hips(Math.max(0, duration - 1e-4)) / Math.max(hips(0), 1e-6);
+    let air = airborneIn(feet, duration);
+    if (!air && drop >= COLLAPSES && ends < LYING) air = givesWayIn(hips, duration);
+    if (air && ends < NOT_STANDING) air = { ...air, floor: [air.floor[0], 0] };
     const jump = air && { air, hips };
     found.set(key, jump);
     return jump;

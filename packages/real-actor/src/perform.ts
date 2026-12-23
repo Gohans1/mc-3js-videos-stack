@@ -17,7 +17,7 @@ import { rigPosture } from "./clip-facts";
 import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
-import { flight, type Flight } from "./flight";
+import { flight, type Flight, leavesGround } from "./flight";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
 import { createJumpReader } from "./jump";
 import { createGroundRest, surfaceUnder } from "./ground-rest";
@@ -955,19 +955,21 @@ export function perform(
   const jumpOf = createJumpReader(person, boneIndexMap, animatedBones);
   legs.forEach((leg) => {
     const { cue, from, to } = leg;
-    if (cue.hide || !facts[cue.act]!.once || asDrawn(cue.act) || Math.abs(to.y - from.y) <= 0.05) return;
-    const jump = jumpOf(cue.act, actSamplers.get(cue.act)!, facts[cue.act]!.duration, to.y < from.y);
+    if (cue.hide || !facts[cue.act]!.once || asDrawn(cue.act) || !leavesGround(from, to, groundAt)) return;
+    const jump = jumpOf(cue.act, actSamplers.get(cue.act)!, facts[cue.act]!.duration, from.y - to.y);
     if (jump) leg.flight = flight(jump.air, jump.hips, from.y, to.y);
   });
   const endYaw = (leg: Leg) => leg.yaw + twistAt(twists[leg.cue.act]!, leg.played);
   const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
   const fix = (n: number) => n.toFixed(2);
-  const warnings = legs.flatMap((leg, i) => {
-    if (leg.flight && leg.end > leg.cue.t && leg.cue.t + leg.flight.landsAt > leg.end + 0.05)
-      return [
-        `cue at ${leg.cue.t} s: ${leg.cue.act} lands ${fix(leg.flight.landsAt)} s after it starts and the next cue comes ${fix(leg.end - leg.cue.t)} s after: give the fall its time`,
-      ];
+  const lateLanding = ({ cue, end, flight }: Leg) =>
+    flight && end > cue.t && cue.t + flight.landsAt > end + 0.05
+      ? [
+          `cue at ${cue.t} s: ${cue.act} lands ${fix(flight.landsAt)} s after it starts and the next cue comes ${fix(end - cue.t)} s after: give the fall its time`,
+        ]
+      : [];
+  const paceWarnings = (leg: Leg, i: number) => {
     const { cue, length, end, played, yaw: facing } = leg;
     if (cue.hide || quiet || acts[cue.act]?.quiet) return [];
     const { speed: pace, once, carried, turned: clipTurn, rise } = facts[cue.act]!;
@@ -1007,6 +1009,8 @@ export function perform(
         return legs.some((l) => l.cue.act === cue.act && l.climb)
           ? []
           : [`cue at ${cue.t} s: ${cue.act} climbs ${fix(Math.abs(rise))} m a loop but no cue of it gives a height, so it climbs on the spot: give its cues [x, y, z]`];
+      if (Math.abs(leg.to.y - leg.from.y) < 0.1 * length)
+        return [`cue at ${cue.t} s: ${cue.act} climbs ${fix(Math.abs(rise))} m a loop but this cue stays level: give it [x, y, z] ends at the height it climbs to`];
       const down = (leg.to.y - leg.from.y) * rise < 0;
       if (down && !isSheer(leg.from, leg.to))
         return [`cue at ${cue.t} s: ${cue.act} climbs ${rise > 0 ? "up" : "down"} and this cue goes the other way: give it a clip that goes that way`];
@@ -1026,7 +1030,8 @@ export function perform(
     return [
       `cue at ${cue.t} s: ${cue.act} covers ${fix(length)} m in ${fix(end - cue.t)} s (${fix(speed)} m/s), its own pace is ${fix(pace)} m/s: give it ${fix(length / pace)} s`,
     ];
-  });
+  };
+  const warnings = legs.flatMap((leg, i) => [...lateLanding(leg), ...paceWarnings(leg, i)]);
 
   const step = options.seed === undefined ? own : phase;
   const clipTime = (leg: Leg, t: number, u: number) => {
@@ -1068,11 +1073,13 @@ export function perform(
     leg.end > leg.cue.t ? THREE.MathUtils.clamp((t - leg.cue.t) / (leg.end - leg.cue.t), 0, 1) : 1;
 
   const sampleRawLegPose = (leg: Leg, t: number, out: RigPose) => {
+    const clampedT = Math.max(t, leg.cue.t);
+    samplePose(leg.cue.act, clipTime(leg, clampedT, progress(leg, clampedT)), out);
+  };
+  const samplePose = (act: string, time: number, out: RigPose) => {
     out.pos.set(restPose.pos);
     out.quat.set(restPose.quat);
-    const clampedT = Math.max(t, leg.cue.t);
-    const time = clipTime(leg, clampedT, progress(leg, clampedT));
-    const samplers = actSamplers.get(leg.cue.act)!;
+    const samplers = actSamplers.get(act)!;
     for (let s = 0; s < samplers.length; s++) {
       const sampler = samplers[s]!;
       const v = sampler.interpolant.evaluate(time);
@@ -1143,21 +1150,35 @@ export function perform(
     }
   }
 
-  const handFrom: number[] = [];
-  const handWeight = (i: number, t: number): number => {
-    const leg = legs[i]!;
-    const to = Number(relaxed.has(leg.cue.act));
-    const from = handFrom[i]!;
-    return from + (to - from) * smooth(leg.fade, Math.max(0, t - leg.cue.t));
+  const fadedAcross = (on: (act: string) => boolean) => {
+    const from: number[] = [];
+    const weight = (i: number, t: number): number => {
+      const leg = legs[i]!;
+      const to = Number(on(leg.cue.act));
+      return from[i]! + (to - from[i]!) * smooth(leg.fade, Math.max(0, t - leg.cue.t));
+    };
+    legs.forEach((leg, i) => {
+      const before = legs[i - 1];
+      from.push(
+        before && !before.cue.hide && !leg.cue.hide && leg.fade > 0
+          ? weight(i - 1, leg.cue.t)
+          : Number(on(leg.cue.act)),
+      );
+    });
+    return weight;
   };
-  legs.forEach((leg, i) => {
-    const before = legs[i - 1];
-    handFrom.push(
-      before && !before.cue.hide && !leg.cue.hide && leg.fade > 0
-        ? handWeight(i - 1, leg.cue.t)
-        : Number(relaxed.has(leg.cue.act)),
-    );
-  });
+  const handWeight = fadedAcross((act) => relaxed.has(act));
+  const rests = new Set(
+    [...actSamplers.keys()].filter(
+      (name) =>
+        !asDrawn(name) &&
+        ground?.getsLow((time) => {
+          samplePose(name, time, targetNowPose);
+          applyPose(animatedBones, targetNowPose);
+        }, facts[name]!.duration),
+    ),
+  );
+  const restWeight = fadedAcross((act) => rests.has(act));
 
   const head = person.getObjectByName("mixamorigHead") ?? null;
   const seamWarnings: string[] = [];
@@ -1280,6 +1301,12 @@ export function perform(
       groundAt,
     });
 
+  const floorUnder = ({ flight, from, to }: Leg, into: number) => {
+    if (!flight) return here;
+    if (into < flight.leavesAt) return from;
+    if (into >= flight.landsAt) return to;
+    return from.y < to.y ? from : to;
+  };
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
   const at = (t: number) => {
@@ -1327,7 +1354,8 @@ export function perform(
     person.updateMatrixWorld(true);
     if (!spec.shown) return;
     plant?.apply(t);
-    if (!asDrawn(leg.cue.act)) ground?.apply(surfaceUnder(here, groundAt));
+    const share = ground ? restWeight(i, t) : 0;
+    if (share > 0) ground!.apply(surfaceUnder(floorUnder(leg, into), groundAt), share);
   };
 
   const toes = Object.fromEntries(
