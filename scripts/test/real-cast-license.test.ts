@@ -33,6 +33,7 @@ import os, runpy, sys, types
 asset_root, script_path, spec_json, out_path = sys.argv[1:5]
 
 class FakeObj(dict):
+    type = "EMPTY"
     def __init__(self):
         super().__init__()
         self.data = types.SimpleNamespace(vertices=[], materials=[])
