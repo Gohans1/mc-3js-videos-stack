@@ -166,6 +166,51 @@ describe("a hand never whips round from one frame to the next", () => {
   });
 });
 
+describe("a hand eased in or carried along moves no faster than a plain blend", () => {
+  type Hands = ReturnType<typeof puppet>["hands"];
+  const heavy = { half: 0.24, deep: 0.18 };
+  const inward = v(0, 0, -1);
+  const eased = (u: number) => THREE.MathUtils.smootherstep(u, 0, 1);
+  const worst = (natural: boolean, steps: number, move: (hands: Hands, u: number) => void) => {
+    const { person } = body(heavy);
+    const { hands } = puppet(person, { natural });
+    return worstStep(person, [...RIGHT, "LeftArm", "LeftForeArm"], steps, (u) => move(hands, eased(u)));
+  };
+
+  test("both hands to the belt of a heavy body, up to the last frame of the blend", () => {
+    const belt = (hands: Hands, u: number) => {
+      hands.Left.to(v(0.05, 1.01, 0.18), v(-1, -0.45, 0), inward, u);
+      hands.Right.to(v(-0.05, 1.01, 0.21), v(1, -0.45, 0), inward, u);
+    };
+
+    expect(worst(true, 15, belt)).toBeLessThan(worst(false, 15, belt) + 5);
+  });
+
+  test("a sweep just in front of the belly", () => {
+    const sweep = (hands: Hands, u: number) =>
+      hands.Right.to(v(-0.42 + 0.6 * u, 1.1, 0.19), v(1, 0, 0.2), inward);
+
+    expect(worst(true, 30, sweep)).toBeLessThan(worst(false, 30, sweep) + 2.5);
+  });
+});
+
+describe("a hand laid on its own body", () => {
+  test("rests on the cheek with the fingers along the face, not inside the head", () => {
+    const { person } = body();
+    const hand = puppet(person).hands.Right;
+
+    expect(hand.touch(v(-0.1, 1.7, 0), { along: v(0.6, 1, 0), palm: v(1, 0, 0) })).toBeLessThan(0.02);
+    expect(at(person, "RightHandMiddle3").distanceTo(v(0, 1.72, 0))).toBeGreaterThan(0.106);
+  });
+
+  test("finds the back of the neck without being told where the elbow goes", () => {
+    const { person } = body();
+    const hand = puppet(person).hands.Right;
+
+    expect(hand.touch(v(-0.01, 1.6, -0.08), { along: v(0.9, 0.1, -0.4), palm: v(0.2, 0, 1) })).toBeLessThan(0.02);
+  });
+});
+
 test("a box solid is measured from the object it wraps", () => {
   const solid = boxSolid(slab(v(1, 0.06, 0.5), v(0, 1, 0)));
 

@@ -1,11 +1,13 @@
 import * as THREE from "three";
 
 export type Obstacle = ((p: THREE.Vector3) => number) & {
-  away?: (p: THREE.Vector3, side: 1 | -1) => THREE.Vector3;
-  shift?: (p: THREE.Vector3, from: THREE.Vector3, radius: number) => THREE.Vector3;
+  exit?: (p: THREE.Vector3, from: THREE.Vector3, radius: number) => THREE.Vector3;
   snapshot?: () => Obstacle;
+  flesh?: number;
 };
 
+const UP = new THREE.Vector3(0, 1, 0);
+const RAMP = 1.2;
 const PARTS = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] as const;
 
 function skinnedMeshes(person: THREE.Object3D) {
@@ -113,7 +115,7 @@ export type BodySolid = Obstacle & {
   };
 };
 
-export function bodySolid(person: THREE.Object3D, prefix = "mixamorig"): BodySolid {
+export function bodySolid(person: THREE.Object3D, prefix = "mixamorig", other = false): BodySolid {
   const frame = bindFrame(person, prefix);
   const plain = (bone: THREE.Object3D) =>
     bone.name.startsWith(prefix) ? bone.name.slice(prefix.length) : bone.name;
@@ -150,71 +152,74 @@ export function bodySolid(person: THREE.Object3D, prefix = "mixamorig"): BodySol
       poses[i]!.inverse.copy(shape.bone.matrixWorld).invert();
       poses[i]!.size = shape.bone.getWorldScale(scale).x;
     });
-  const coords = (i: number, p: THREE.Vector3) => {
-    const shape = shapes[i]!;
-    local.copy(p).applyMatrix4(poses[i]!.inverse);
-    return shape.axes.map((axis, k) => local.dot(axis) - shape.mid[k]!) as [number, number, number];
-  };
   const distance = (i: number, p: THREE.Vector3) => {
-    const shape = shapes[i]!;
-    const [x, y, z] = coords(i, p);
-    const [a, b, c] = shape.half as [number, number, number];
-    const reach = shape.round ? Math.hypot(x, y, z) : Math.hypot(x, z);
-    const out = shape.round ? Math.hypot(x / a, y / b, z / c) : Math.hypot(x / a, z / c);
+    const { axes, mid, half, round } = shapes[i]!;
+    local.copy(p).applyMatrix4(poses[i]!.inverse);
+    const x = local.dot(axes[0]!) - mid[0]!;
+    const y = local.dot(axes[1]!) - mid[1]!;
+    const z = local.dot(axes[2]!) - mid[2]!;
+    const a = half[0]!;
+    const b = half[1]!;
+    const c = half[2]!;
+    const reach = round ? Math.sqrt(x * x + y * y + z * z) : Math.sqrt(x * x + z * z);
+    const flat = (x / a) ** 2 + (z / c) ** 2;
+    const out = Math.sqrt(round ? flat + (y / b) ** 2 : flat);
     const around = (out > 1e-6 ? reach - reach / out : -Math.min(a, c)) * poses[i]!.size;
-    if (shape.round) return around;
+    if (round) return around;
     const past = (Math.abs(y) - b) * poses[i]!.size;
-    return around > 0 && past > 0 ? Math.hypot(around, past) : Math.max(around, past);
+    return around > 0 && past > 0 ? Math.sqrt(around * around + past * past) : Math.max(around, past);
   };
-  const blend = () => 0.02 * person.getWorldScale(scale).x;
+  const size = () => person.getWorldScale(scale).x;
 
-  const measure = (p: THREE.Vector3) => {
-    if (!shapes.length) return Infinity;
-    const all = shapes.map((_, i) => distance(i, p));
-    const least = Math.min(...all);
-    const k = blend();
-    return least - k * Math.log(all.reduce((sum, d) => sum + Math.exp((least - d) / k), 0)) * 0.5;
-  };
-  const away = (p: THREE.Vector3, side: 1 | -1) => {
-    const out = new THREE.Vector3();
-    const all = shapes.map((_, i) => distance(i, p));
-    const least = Math.min(...all);
-    const k = blend();
-    shapes.forEach((shape, i) => {
-      const weight = Math.exp((least - all[i]!) / k);
-      if (weight < 1e-4) return;
-      const [x, y, z] = coords(i, p);
-      const [a, b, c] = shape.half as [number, number, number];
-      const deep = 1 - THREE.MathUtils.smoothstep(Math.hypot(x / a, shape.round ? y / b : 0, z / c), 0.4, 0.9);
-      const front = shape.round
-        ? 0
-        : (1 - THREE.MathUtils.smoothstep((side * x) / a, 0.5, 1)) * (1 - THREE.MathUtils.smoothstep(-z / c, 0.5, 0.9));
-      const way = shape.axes[0]!
-        .clone()
-        .multiplyScalar(
-          ((x + side * 0.5 * a * deep) / (a * a)) *
-            (shape.round ? 1 : 1 - 0.7 * THREE.MathUtils.smoothstep(z / c, -0.5, 0.3)),
-        )
-        .addScaledVector(shape.axes[1]!, shape.round ? y / (b * b) : 0)
-        .addScaledVector(shape.axes[2]!, (z + 0.6 * c * front) / (c * c))
-        .transformDirection(shape.bone.matrixWorld);
-      out.addScaledVector(way, weight);
-    });
-    return out.normalize();
+  const all = new Float64Array(shapes.length);
+  const measure = (p: THREE.Vector3, k: number) => {
+    let least = Infinity;
+    for (let i = 0; i < shapes.length; i++) {
+      const d = distance(i, p);
+      all[i] = d;
+      if (d < least) least = d;
+    }
+    if (least === Infinity) return least;
+    let sum = 0;
+    for (let i = 0; i < shapes.length; i++) sum += Math.exp((least - all[i]!) / k);
+    return least - k * Math.log(sum) * 0.5;
   };
 
   const solid: BodySolid = (p) => {
     refresh();
-    return measure(p);
+    return measure(p, 0.02 * size());
   };
-  solid.away = (p, side) => {
-    refresh();
-    return away(p, side);
-  };
+  const spot = (name: string, fallback: THREE.Vector3) =>
+    frame.find(name)?.getWorldPosition(new THREE.Vector3()) ?? fallback;
   solid.snapshot = () => {
     refresh();
-    const held: Obstacle = (p) => measure(p);
-    held.away = away;
+    const s = size();
+    const k = 0.02 * s;
+    const low = spot("Hips", person.getWorldPosition(new THREE.Vector3()));
+    const axis = spot("Neck", low.clone().add(UP)).sub(low).normalize();
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(person.getWorldQuaternion(new THREE.Quaternion()));
+    const held: Obstacle = (p) => measure(p, k);
+    held.flesh = (other ? 0.06 : 0.13) * s;
+    held.exit = (p, from, radius) => {
+      const way = p.clone().sub(low);
+      way.addScaledVector(axis, -way.dot(axis));
+      if (measure(p, k) >= radius) return way.set(0, 0, 0);
+      const near = 1 - THREE.MathUtils.smoothstep(way.length(), 0, 0.05 * s);
+      const mine = from.clone().sub(low);
+      mine.addScaledVector(axis, -mine.dot(axis)).normalize();
+      if (!other) way.addScaledVector(forward, 0.005 * s);
+      way.normalize().addScaledVector(mine, other ? 2 : near);
+      way.normalize();
+      const q = new THREE.Vector3();
+      let inside = 0;
+      let out = s;
+      for (let i = 0; i < 14; i++) {
+        const middle = (inside + out) / 2;
+        if (measure(q.copy(p).addScaledVector(way, middle), k) < radius) inside = middle;
+        else out = middle;
+      }
+      return way.multiplyScalar(out);
+    };
     return held;
   };
   const middleOf = (shape: (typeof shapes)[number]) => {
@@ -250,6 +255,24 @@ export function bodySolid(person: THREE.Object3D, prefix = "mixamorig"): BodySol
   return solid;
 }
 
+function sweptOut(p: THREE.Vector3, way: THREE.Vector3, half: THREE.Vector3) {
+  const low = half.clone().negate();
+  const q = p.clone().addScaledVector(way, 1).clamp(low, half);
+  const across = new THREE.Vector3();
+  const off = () => {
+    across.copy(q).sub(p);
+    const along = across.dot(way);
+    across.addScaledVector(way, -along);
+    return along;
+  };
+  for (let i = 0, step = 0.2; i < 40; i++, step *= 0.9) {
+    off();
+    const lean = RAMP / Math.sqrt(across.lengthSq() + 1e-6);
+    q.addScaledVector(way, step).addScaledVector(across, -lean * step).clamp(low, half);
+  }
+  return Math.max(off() - RAMP * across.length(), 0);
+}
+
 export function boxSolid(object: THREE.Object3D): Obstacle {
   object.updateWorldMatrix(true, true);
   const inverse = object.matrixWorld.clone().invert();
@@ -262,65 +285,39 @@ export function boxSolid(object: THREE.Object3D): Obstacle {
   if (box.isEmpty()) throw new Error(`boxSolid: ${object.name || "object"} has no mesh`);
   const mid = box.getCenter(new THREE.Vector3());
   const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-  const scale = new THREE.Vector3();
-  const to = new THREE.Matrix4();
-  const metres = (p: THREE.Vector3) => {
-    object.updateWorldMatrix(true, false);
-    object.getWorldScale(scale);
-    return p.clone().applyMatrix4(to.copy(object.matrixWorld).invert()).sub(mid).multiply(scale);
-  };
-  const reach = () => [half.x * Math.abs(scale.x), half.y * Math.abs(scale.y), half.z * Math.abs(scale.z)];
 
-  const solid: Obstacle = (p) => {
-    const local = metres(p).toArray();
-    const past = reach().map((h, i) => Math.abs(local[i]!) - h);
-    const outside = Math.hypot(...past.map((d) => Math.max(d, 0)));
-    return outside + Math.min(Math.max(...past), 0);
-  };
-  solid.shift = (p, from, radius) => {
-    const target = metres(p).toArray();
-    const eye = metres(from).toArray();
-    const size = reach();
-    const grown = size.map((h) => h + radius);
-    const way = eye.map((e, i) => Math.sign(e) * Math.max(Math.abs(e) - size[i]!, 0) ** 2);
-    let length = Math.hypot(...way);
-    if (length === 0) {
-      const face = grown.map((h, i) => h - Math.abs(target[i]!));
-      const near = face.indexOf(Math.min(...face));
-      way[near] = Math.sign(target[near]!) || 1;
-      length = 1;
-    }
-    for (let i = 0; i < 3; i++) {
-      way[i] = way[i]! / length;
-      if (Math.abs(way[i]!) > 0.5) eye[i] = Math.sign(way[i]!) * Math.max(Math.abs(eye[i]!), grown[i]! + 1e-3);
-    }
-    const blocked = (slid: number) => {
-      let enter = 0;
-      let leave = 1;
-      for (let i = 0; i < 3; i++) {
-        const span = target[i]! + way[i]! * slid - eye[i]!;
-        if (Math.abs(span) < 1e-9) {
-          if (Math.abs(eye[i]!) >= grown[i]!) return false;
-          continue;
-        }
-        const [a, b] = [(-grown[i]! - eye[i]!) / span, (grown[i]! - eye[i]!) / span];
-        enter = Math.max(enter, Math.min(a, b));
-        leave = Math.min(leave, Math.max(a, b));
-      }
-      return enter < leave;
+  const held = () => {
+    object.updateWorldMatrix(true, false);
+    const scale = object.getWorldScale(new THREE.Vector3());
+    const turn = object.getWorldQuaternion(new THREE.Quaternion());
+    const into = object.matrixWorld.clone().invert();
+    const metres = (p: THREE.Vector3) => p.clone().applyMatrix4(into).sub(mid).multiply(scale);
+    const reach = new THREE.Vector3(half.x * Math.abs(scale.x), half.y * Math.abs(scale.y), half.z * Math.abs(scale.z));
+    const solid: Obstacle = (p) => {
+      const local = metres(p).toArray();
+      const past = reach.toArray().map((h, i) => Math.abs(local[i]!) - h);
+      const outside = Math.hypot(...past.map((d) => Math.max(d, 0)));
+      return outside + Math.min(Math.max(...past), 0);
     };
-    if (!blocked(0)) return new THREE.Vector3();
-    let low = 0;
-    let high = Math.hypot(...target.map((t, i) => t - eye[i]!)) + 2 * Math.hypot(...grown);
-    for (let i = 0; i < 24; i++) {
-      const middle = (low + high) / 2;
-      if (blocked(middle)) low = middle;
-      else high = middle;
-    }
-    return new THREE.Vector3(way[0], way[1], way[2])
-      .multiplyScalar(high)
-      .applyQuaternion(object.getWorldQuaternion(new THREE.Quaternion()));
+    solid.exit = (p, from, radius) => {
+      const eye = metres(from).toArray();
+      const way = new THREE.Vector3(
+        ...(reach.toArray().map((h, i) => Math.sign(eye[i]!) * Math.max(Math.abs(eye[i]!) - h, 0) ** 2) as [
+          number,
+          number,
+          number,
+        ]),
+      );
+      if (way.lengthSq() < 1e-12) way.copy(UP).applyQuaternion(turn.clone().invert());
+      way.normalize();
+      const far = sweptOut(metres(p), way, reach.clone().addScalar(radius));
+      return way.applyQuaternion(turn).multiplyScalar(far);
+    };
+    return solid;
   };
+
+  const solid: Obstacle = (p) => held()(p);
+  solid.snapshot = held;
   return solid;
 }
 
@@ -328,21 +325,12 @@ export function wallSolid(point: THREE.Vector3, normal: THREE.Vector3): Obstacle
   const n = normal.clone().normalize();
   const offset = point.dot(n);
   const solid: Obstacle = (p) => p.dot(n) - offset;
-  solid.shift = (p, _from, radius) => n.clone().multiplyScalar(Math.max(radius - solid(p), 0));
+  solid.exit = (p, _from, radius) => n.clone().multiplyScalar(Math.max(radius - solid(p), 0));
   return solid;
 }
 
 export function obstacle(thing: Obstacle | THREE.Object3D, prefix = "mixamorig"): Obstacle {
   if (typeof thing === "function") return thing;
   const person = thing.getObjectByName(`${prefix}Hips`) ?? thing.getObjectByName("Hips");
-  if (!person) return boxSolid(thing);
-  const solid = bodySolid(thing, prefix);
-  const snapshot = solid.snapshot!;
-  delete solid.away;
-  solid.snapshot = () => {
-    const held = snapshot();
-    delete held.away;
-    return held;
-  };
-  return solid;
+  return person ? bodySolid(thing, prefix, true) : boxSolid(thing);
 }
