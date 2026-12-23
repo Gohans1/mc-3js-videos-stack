@@ -47,7 +47,7 @@ import {
   stripSharedUserData,
 } from "./person";
 import { footfallAt, standingUnder } from "./stand-mix";
-import { planTurns, turnLead } from "./turn-lead";
+import { hurries, planTurns, turnLead } from "./turn-lead";
 import { planFootfalls, walkChains } from "./walk-chains";
 
 export type { BlendMode } from "./blend";
@@ -967,9 +967,9 @@ export function perform(
     const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
     const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
     const spinWarning =
-      yawDelta > SPIN
+      yawDelta > SPIN && (!leg.turning || hurries(yawDelta, leg.turning))
         ? [
-            `cue at ${cue.t} s: ${cue.act} turns ${THREE.MathUtils.radToDeg(yawDelta).toFixed(0)}° on the spot in ${turn} s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than ${THREE.MathUtils.radToDeg(SPIN).toFixed(0)}°`,
+            `cue at ${cue.t} s: ${cue.act} turns ${THREE.MathUtils.radToDeg(yawDelta).toFixed(0)}° on the spot in ${fix(leg.turning || turn)} s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than ${THREE.MathUtils.radToDeg(SPIN).toFixed(0)}°`,
           ]
         : [];
     if (once) {
@@ -1349,7 +1349,6 @@ export function perform(
   const blink = natural
     ? naturalBlink(person, own, [...actSamplers.keys()].some((name) => !still.has(name)))
     : null;
-
 
   const setOffs: SetOff[] = [...new Set(legs.flatMap((leg) => (leg.chain ? [leg.chain] : [])))].map((chain) => {
     const { walk, first } = chain;

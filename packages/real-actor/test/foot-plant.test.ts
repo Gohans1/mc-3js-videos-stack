@@ -40,6 +40,8 @@ const floating = () =>
 
 const crouching = () => legClip("crouch", 1, () => ({ hip: -1, knee: 2 }), () => [0, 0.575, 0]);
 
+const squatting = () => legClip("squat", 1, () => ({ hip: -1.1, knee: 2.2 }), () => [0, 0.5, 0]);
+
 const lying = () => legClip("lie", 1, () => ({ hip: 1.45, knee: 0 }), () => [0, 0.2, 0]);
 
 const locked = () => legClip("locked", 1, () => ({ hip: 0.04, knee: -0.08 }));
@@ -61,6 +63,7 @@ const acts = (): Record<string, ActSpec> => ({
   tall: { motion: legClip("tall", 1, () => ({ hip: -0.08, knee: 0.16 })) },
   lie: { motion: lying() },
   crouch: { motion: crouching() },
+  squat: { motion: squatting() },
 });
 
 interface Drawn {
@@ -345,8 +348,16 @@ describe("perform keeps standing feet on their spots", () => {
     },
   );
 
-  test("a walk that ends in a crouch still lands on a planted step", () => {
-    const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, "crouch", 2.5)];
+  test("setting off to a point behind turns the shoes with the body, never round in a frame", () => {
+    const away = { t: 4, at: [0, -3], act: "narrow" } as Cue;
+    const { planted, clip } = both([stand(0, "narrow", 0, { yaw: 0 }), stand(0.5, "stroll"), away], 3);
+    const spin = (frames: Drawn[]) => headingLag(frames.slice(1), frames.slice(0, -1));
+    expect(headingLag(planted, clip)).toBeGreaterThan(0.3);
+    expect(spin(planted)).toBeLessThan(spin(clip) + 0.1);
+  });
+
+  test.each(["crouch", "squat"])("a walk that ends in a %s still lands on a planted step", (low) => {
+    const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, low, 2.5)];
     const { planted, clip } = both(cues, 5.1, { seed: 3 });
     const last = planted.slice(Math.round(2.6 * rate));
     expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.01);

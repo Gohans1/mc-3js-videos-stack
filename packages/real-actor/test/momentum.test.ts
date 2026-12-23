@@ -33,7 +33,7 @@ const show = (cues: Cue[], options: PerformOptions = {}) => {
   };
   const place = (t: number) => at(t).position.clone();
   const speed = (t: number) => place(t + 0.01).distanceTo(place(t - 0.01)) / 0.02;
-  return { at, place, speed };
+  return { at, place, speed, warnings: played.warnings };
 };
 
 const goThere = (act: string, far: number, seconds: number): Cue[] => [
@@ -233,6 +233,25 @@ describe("a body with weight", () => {
     const quarter = turning(Math.PI / 2);
     expect(quarter.lead).toBeGreaterThan(0.2);
     expect(turning(Math.PI * 0.9).done).toBeGreaterThan(quarter.done + 0.3);
+  });
+
+  test("the head stays on the side it leads to when a runner turns back", () => {
+    const { at } = show([
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "run" },
+      { t: 6, at: [0, 20], act: "run" },
+      { t: 11, at: [0, 0], act: "idle" },
+    ]);
+    const neck = (t: number) => at(t).getObjectByName("mixamorigNeck")!.quaternion.clone();
+    let most = 0;
+    for (let t = 5; t < 7; t += 1 / 30) most = Math.max(most, neck(t).angleTo(neck(t + 1 / 30)));
+    expect(THREE.MathUtils.radToDeg(most)).toBeLessThan(8);
+  });
+
+  test("a walk given the seconds its pace warning asks for is not warned about again", () => {
+    const [warning] = show(goThere("walk", 2, 0.9)).warnings;
+    const seconds = Number(warning!.match(/give it ([\d.]+) s/)![1]);
+    expect(show(goThere("walk", 2, seconds)).warnings).toEqual([]);
   });
 
   test("people on one cue set off apart unless they share a seed", () => {

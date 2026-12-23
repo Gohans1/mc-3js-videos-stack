@@ -7,6 +7,8 @@ const CHEST_MOST = 0.3;
 export const turnSeconds = (angle: number, tempo: number) =>
   Math.max(0.35, (0.2 + (1.5 * angle) / Math.PI) * tempo);
 
+export const hurries = (angle: number, seconds: number) => seconds < 0.6 * turnSeconds(angle, 1);
+
 export function planTurns<L extends { turning: number; cue: { t: number }; end: number }>(
   legs: L[],
   turnOf: (leg: L, i: number) => { angle: number; tempo: number; most: number } | null,
@@ -28,9 +30,13 @@ export function turnLead(facingAt: (t: number) => number, t: number, until: numb
   const now = facingAt(t);
   const ahead = (moments: number[], most: number) => {
     let sum = 0;
+    let last = now;
+    let turned = 0;
     for (const seconds of moments) {
-      const turned = facingAt(Math.min(t + seconds, until)) - now;
-      sum += THREE.MathUtils.clamp(Math.atan2(Math.sin(turned), Math.cos(turned)), -most, most);
+      const facing = facingAt(Math.min(t + seconds, until));
+      turned += Math.atan2(Math.sin(facing - last), Math.cos(facing - last));
+      last = facing;
+      sum += THREE.MathUtils.clamp(turned, -most, most);
     }
     return sum / moments.length;
   };

@@ -110,15 +110,16 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
     ]);
   });
 
-  test("a big turn on an act that stays on the spot would spin on planted feet, and is named", () => {
+  test("a big turn on the spot is named only when its cue leaves no time to step round", () => {
     const { person } = rocketboxLike();
     const show = perform(person, { idle: { motion: walk(0) } }, [
       { t: 0, at: [0, 0], act: "idle", yaw: 0 },
-      { t: 2, at: [0, 0], act: "idle", yaw: Math.PI / 6 },
-      { t: 4, at: [0, 0], act: "idle", yaw: Math.PI },
+      { t: 2, at: [0, 0], act: "idle", yaw: Math.PI },
+      { t: 4, at: [0, 0], act: "idle", yaw: Math.PI / 6 },
+      { t: 4.4, at: [0, 0], act: "idle" },
     ]);
     expect(show.warnings).toEqual([
-      "cue at 4 s: idle turns 150° on the spot in 0.35 s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than 45°",
+      "cue at 4 s: idle turns 150° on the spot in 0.40 s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than 45°",
     ]);
   });
 

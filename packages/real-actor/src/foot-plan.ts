@@ -236,9 +236,13 @@ export function footPlan(
     return Math.abs(turnBetween(facing, read(i + MIN_SWING).facing)) < TURNS_SLOWLY;
   };
 
-  const turnWithBody = (frame: Frame, held: Pin) => {
+  const turnWithBody = (i: number, held: Pin) => {
+    const before = read(i - 1).facing;
+    const frame = read(i);
+    const most = Math.max(TURN_PER_FRAME, Math.abs(turnBetween(before, frame.facing)));
     const over = turnBetween(frame.facing, held.yaw);
-    const excess = over - THREE.MathUtils.clamp(over, -MAX_LAG, MAX_LAG);
+    const lag = over - THREE.MathUtils.clamp(over, -MAX_LAG, MAX_LAG);
+    const excess = pivots ? THREE.MathUtils.clamp(lag, -most, most) : lag;
     if (!excess) return;
     held.yaw -= excess;
     if (frame.travels || pivots) return;
@@ -335,6 +339,7 @@ export function footPlan(
     const frame = read(i);
     const { swing } = foot;
     let { pin } = foot;
+    if (planned && pin) turnWithBody(i, pin);
     if (!planned && !frame.ok) {
       const soon = read(i + SOON).feet[side]!.lift;
       const footfall = soon < Math.min(TOUCH * scale, frame.feet[side]!.lift + SUNK * scale);
@@ -347,8 +352,8 @@ export function footPlan(
     } else if (!planned) {
       const lag = pin ? Math.abs(turnBetween(frame.facing, pin.yaw)) : 0;
       const stepsRound = !frame.travels && Boolean(other.pin) && lag > MAX_LAG && slowly(i);
-      if (pin && !stepsRound) turnWithBody(frame, pin);
-      if (swing.from) turnWithBody(frame, swing.from);
+      if (pin && !stepsRound) turnWithBody(i, pin);
+      if (swing.from) turnWithBody(i, swing.from);
       if (
         pin &&
         (stepsRound ||

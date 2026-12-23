@@ -486,7 +486,7 @@ describe("perform once, trimmed, and cut-short carrying/turning clips", () => {
       ],
     );
     expect(show.warnings).toEqual([
-      "cue at 2 s: nod turns 180° on the spot in 0.35 s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than 45°",
+      "cue at 2 s: nod turns 180° on the spot in 0.60 s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than 45°",
     ]);
   });
 });
