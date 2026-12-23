@@ -33,7 +33,9 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
                                             fixed without an After image (e.g. sound-only or non-visual change): must state why.
                                             done stops the timer; never pass both --after and --no-after.
                                             An optional description follows ID.
-  bun run note edit ID [options] [text]     amend a pending fix while waiting for creator check (same as done --amend)
+                                            On a note whose fix still waits for the check, done replaces that fix
+                                            (new score, text and picture); the earlier one stays in the history.
+  bun run note edit ID [options] [text]     amend a pending fix in place, without a history entry (same as done --amend)
   bun run note ask ID "your question"       not sure what they want: the question waits for their answer the same way
   bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                             lasting rule you drew and where you kept it (this film: src or lessons/,
@@ -255,6 +257,8 @@ if (cmd === "done" || cmd === "edit") {
       continue;
     }
     const { num, label } = formatLabel(id);
+    const replaces =
+      !isAmend && noteState(readNoteRows(project).find((note) => note?.id === id)) === "check";
     try {
       const after = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : opts["--after"];
       const via = await markDone(project, id, text, {
@@ -278,7 +282,7 @@ if (cmd === "done" || cmd === "edit") {
         const custom = opts["--cam"] || opts["--t"] ? "; custom after view saved" : "";
         const work = formattedNoteWork(fix?.work);
         console.log(
-          `${label}: self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`,
+          `${label}: ${replaces ? "replaced the pending fix (the earlier one stays in the history); " : ""}self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`,
         );
         if (shots && fix?.after)
           console.log(

@@ -47,8 +47,11 @@ export const fixIssue = (n, fix) => {
   }
   if (state === "done")
     return "this note is done, closed by the creator: it is yours again only when they reopen it";
-  if (state === "check") return "this note waits for the creator's check or answer";
-  if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
+  if (state === "check") {
+    if (lastFix(n)?.ask)
+      return "this note waits for the creator's answer to your question: it is yours again when they answer";
+    if (fix?.ask) return "this note's fix waits for the creator's check: ask if they reopen it";
+  } else if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
     return "claim this note first (bun run note claim ID)";
   if (fix?.claimedAt !== undefined && fix.claimedAt !== n.claimedAt)
     return "this note's claim changed; read it again";

@@ -443,7 +443,7 @@ test("claim/release timing, rating guards, reference refusal, and done/ask focus
   assert.equal(zero.status, 0, zero.stderr);
   assert.equal(readNotes(cDir)[0].fixes[0].rating, 0);
   assert.equal(readNotes(cDir)[0].fixes[0].what, "");
-  assert.equal(answer(cDir, "done", "a", "--rating", "8", "--no-after", "Dup").status, 2);
+  assert.equal(answer(cDir, "done", "a", "--rating", "8", "--no-after", "Redone").status, 0);
   assert.equal(answer(cDir, "done", "ref", "--rating", "9", "--after", pic).status, 2);
 
   const fDir = film([note("a", "fix glow", fixing), note("b", "tune pan"), note("c", "other")]);
