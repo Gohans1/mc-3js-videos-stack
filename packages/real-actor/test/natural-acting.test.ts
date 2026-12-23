@@ -4,6 +4,7 @@ import * as THREE from "three";
 
 import { ARKIT_EXPRESSIONS } from "../src/expressions";
 import { setFace } from "../src/face";
+import { moodFromNames } from "../src/natural-mood";
 import { type Cue, perform, type PerformOptions } from "../src/perform";
 import { bone, clip, fists, rig } from "./natural-rig";
 
@@ -205,6 +206,16 @@ describe("cues that overlap", () => {
       expect(Math.abs(b! + 63)).toBeLessThan(25);
     }
   });
+});
+
+test("an act's name is read by whole words, and a knockout keeps its eyes open", () => {
+  for (const name of ["paintWall", "yellow", "crystal", "sober", "fearless", "notScared", "wakeFromSleep"])
+    expect(moodFromNames(name)).toBeUndefined();
+  expect(moodFromNames("unconscious", "Knocked_Out_Falling_To_Back")).toBeUndefined();
+  expect(moodFromNames("walkAngrily")).toBe("angry");
+  expect(moodFromNames("Sitting_And_Smiling")).toBe("smile");
+  expect(moodFromNames("Woman_Cries")).toBe("grief");
+  expect(moodFromNames("Standing_Screaming")).toBe("fear");
 });
 
 test("any order of seeking draws the same face and head", () => {

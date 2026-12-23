@@ -11,32 +11,51 @@ export type Family = "rocketbox" | "makehuman";
 
 const ASLEEP: FaceWeights = { eyeBlinkLeft: 1, eyeBlinkRight: 1, jawOpen: 0.04 };
 
-const NAMED: [RegExp, Mood][] = [
-  [/^(terrified|terror|scared|fear|fearful|afraid|frightened|panic|panicked|cower|cowering)/, "fear"],
-  [/^(nervous|nervously|anxious|worried)/, { browInnerUp: 0.5, eyeWideLeft: 0.2, eyeWideRight: 0.2, mouthPressLeft: 0.3, mouthPressRight: 0.3 }],
-  [/^(surprise|surprised|shock|shocked|startle|startled|gasp)/, "surprised"],
-  [/^(cry|crying|sob|sobbing|grief|grieving|mourn|mourning|weep|weeping)/, "grief"],
-  [/^(sad|sadness|disappointed|depressed|sorrow|defeat|defeated)$/, "sad"],
-  [/^(angry|anger|rage|furious|yell|yelling|shout|shouting|argue|arguing)/, "angry"],
-  [/^(laugh|laughing)/, "laugh"],
-  [/^(cheer|cheering|celebrate|celebrating|victory|happy|joy|joyful|excited)$/, "grin"],
-  [/^(pain|hurt|injured|wince)/, "wince"],
-  [/^(disgust|disgusted)/, "disgust"],
-  [/^(exhausted|exhaustion)/, "exhausted"],
-  [/^(tired|yawn|yawning)/, "tired"],
-  [/^(relief|relieved)/, "relief"],
-  [/^(sleep|sleeping|asleep|unconscious)/, ASLEEP],
+const NERVOUS: FaceWeights = {
+  browInnerUp: 0.5,
+  eyeWideLeft: 0.2,
+  eyeWideRight: 0.2,
+  mouthPressLeft: 0.3,
+  mouthPressRight: 0.3,
+};
+
+const NAMED: [Mood, string][] = [
+  ["fear", "fear fearful afraid scared frightened terrified terrify terrifying terror panic panicked panicking cower cowering scream screams screaming"],
+  [NERVOUS, "nervous nervously anxious anxiously worried worry worrying"],
+  ["surprised", "surprise surprised surprising shock shocked startle startled gasp gasps gasping"],
+  ["grief", "cry cries cried crying sob sobs sobbing grief grieve grieving mourn mourning weep weeping"],
+  ["sad", "sad sadly sadness disappointed depressed sorrow defeat defeated"],
+  ["angry", "angry angrily anger rage raging furious furiously yell yells yelling shout shouts shouting argue argues arguing"],
+  ["laugh", "laugh laughs laughing laughter"],
+  ["smile", "smile smiles smiling"],
+  ["grin", "cheer cheers cheering celebrate celebrating victory happy happily joy joyful excited excitedly"],
+  ["wince", "pain painful hurt hurting injured wince wincing"],
+  ["disgust", "disgust disgusted"],
+  ["exhausted", "exhausted exhaustion"],
+  ["tired", "tired yawn yawns yawning"],
+  ["relief", "relief relieved"],
+  [ASLEEP, "sleep sleeps sleeping asleep unconscious"],
 ];
+const MOOD_OF = new Map(NAMED.flatMap(([mood, words]) => words.split(" ").map((w) => [w, mood] as const)));
+const DENIED = /^(not|no|never|stop|stops|stopped|stopping|wake|wakes|waking|woke)$/;
+const GOING_UNDER = /^(knocked|knockout|falling|falls|getting|gets|hit|punch|punched)$/;
 
 export function moodFromNames(...names: (string | undefined)[]): Mood | undefined {
-  const words = names.flatMap(
+  const spoken = names.map(
     (name) =>
       name
         ?.replace(/([a-z])([A-Z])/g, "$1 $2")
         .toLowerCase()
         .split(/[^a-z]+/) ?? [],
   );
-  for (const [pattern, mood] of NAMED) if (words.some((w) => pattern.test(w))) return mood;
+  const goingUnder = spoken.flat().some((w) => GOING_UNDER.test(w));
+  for (const words of spoken) {
+    if (words.some((w) => DENIED.test(w))) continue;
+    for (const word of words) {
+      const mood = MOOD_OF.get(word);
+      if (mood && !(mood === ASLEEP && goingUnder)) return mood;
+    }
+  }
   return undefined;
 }
 
