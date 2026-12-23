@@ -1048,6 +1048,7 @@ export function fatten(
       : amountOrOpts;
   const amount = opts.amount ?? 1;
   const face = opts.face ?? amount;
+  person.userData.fattened = amount;
   const prefix = opts.bonePrefix ?? "mixamorig";
 
   person.updateMatrixWorld(true);

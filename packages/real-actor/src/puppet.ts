@@ -2,8 +2,11 @@ import * as THREE from "three";
 
 import { getLazyMorphRecord } from "./person";
 
+import { armClear } from "./arm-clear";
+import { bindFrame, bodySolid, type BodySolid, type Obstacle, obstacle } from "./body-solids";
 import { gazeWeights } from "./expressions";
 import { armReach, bendBone, type HandSide, legReach, openHand } from "./ik";
+import { aheadOnly, limitHand, limitHead, soft } from "./joint-limits";
 import type { Cue } from "./perform";
 
 export type Key<T> = readonly [number, T];
@@ -176,6 +179,8 @@ export function solidRod(from: THREE.Vector3, to: THREE.Vector3, radius: number)
 }
 
 const FLESH = 0.0085;
+const FREE_REACH = 0.96;
+const LOCKED_REACH = 0.997;
 const FOLD = [1.45, 1.75, 1.15] as const;
 const THUMB_FOLD = [0.55, 0.7, 0.8] as const;
 
@@ -221,11 +226,25 @@ const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"] as const;
 export interface PuppetOptions {
   bonePrefix?: string;
   lidDrop?: boolean;
+  natural?: boolean;
+}
+
+export type HandPoint = "wrist" | "grip" | "palm" | "knuckles" | "fingertip";
+
+export interface TouchOptions {
+  with?: HandPoint;
+  along?: THREE.Vector3;
+  palm?: THREE.Vector3;
+  weight?: number;
+  elbow?: THREE.Vector3;
+  solids?: readonly (Obstacle | THREE.Object3D)[];
+  lean?: boolean;
 }
 
 export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
   const prefix = opts.bonePrefix ?? "mixamorig";
   const lidDrop = opts.lidDrop ?? true;
+  const natural = opts.natural !== false;
   const boneOpts = { bonePrefix: prefix };
   const findBone = (name: string) =>
     person.getObjectByName(`${prefix}${name}`) ?? person.getObjectByName(name);
@@ -249,6 +268,34 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
   const turn = new THREE.Quaternion();
   const v = new THREE.Vector3();
 
+  const bound = natural ? bindFrame(person, prefix) : null;
+  const size = person.getWorldScale(new THREE.Vector3()).x;
+  const chest = neck.parent!;
+  const chestRest = inverseBody.clone().multiply(chest.getWorldQuaternion(new THREE.Quaternion()));
+  let own: BodySolid | undefined;
+  const measured = new WeakMap<THREE.Object3D, Obstacle>();
+  const solidOf = (thing: Obstacle | THREE.Object3D) => {
+    if (typeof thing === "function") return thing;
+    let made = measured.get(thing);
+    if (!made) measured.set(thing, (made = obstacle(thing, prefix)));
+    return made;
+  };
+  const inChest = (yaw: number, pitch: number, roll: number) => {
+    const turned = person
+      .getWorldQuaternion(new THREE.Quaternion())
+      .invert()
+      .multiply(chest.getWorldQuaternion(new THREE.Quaternion()))
+      .multiply(chestRest.clone().invert());
+    const asked = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, "YXZ"));
+    const rel = new THREE.Euler().setFromQuaternion(turned.clone().invert().multiply(asked), "YXZ");
+    const can = limitHead(rel.y, rel.x, rel.z);
+    turned.multiply(
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(can.pitch, can.yaw, can.roll, "YXZ")),
+    );
+    const out = new THREE.Euler().setFromQuaternion(turned, "YXZ");
+    return { yaw: out.y, pitch: out.x, roll: out.z };
+  };
+
   const setWorldQuat = (b: THREE.Object3D, world: THREE.Quaternion, weight: number) => {
     b.getWorldQuaternion(q);
     q.slerp(world, weight);
@@ -259,6 +306,33 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       b.quaternion.copy(q).normalize();
     }
     b.updateMatrixWorld(true);
+  };
+
+  const plant = () => {
+    const feet = (["Left", "Right"] as const).map((side) => {
+      const foot = resolveBone(`${side}Foot`);
+      return {
+        foot,
+        knee: resolveBone(`${side}Leg`),
+        reach: legReach(person, side, boneOpts),
+        at: foot.getWorldPosition(new THREE.Vector3()),
+        turned: foot.getWorldQuaternion(new THREE.Quaternion()),
+      };
+    });
+    return () => {
+      for (const f of feet) {
+        f.reach(f.at, f.knee.getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.5));
+        setWorldQuat(f.foot, f.turned, 1);
+      }
+    };
+  };
+  const spine = (forward: number, twist = 0, side = 0) => {
+    const n = Math.max(1, spineBends.length);
+    for (const b of spineBends) {
+      b(left, forward / n);
+      b(UP, twist / n);
+      b(ahead, side / n);
+    }
   };
 
   const makeHand = (side: HandSide) => {
@@ -292,6 +366,17 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
     const now = new THREE.Quaternion();
     const goal = new THREE.Quaternion();
 
+    const upper = resolveBone(`${side}Arm`);
+    const clear = natural ? armClear(person, side, prefix) : null;
+    const hinge = bound?.position(fore).sub(bound.position(upper)).cross(bound.forward).normalize();
+    const hingeLocal = hinge?.clone().applyQuaternion(bound!.turn(upper).invert());
+    const neutralLocal = hinge
+      ?.clone()
+      .multiplyScalar(s)
+      .projectOnPlane(bound!.position(wrist).sub(bound!.position(fore)).normalize())
+      .normalize()
+      .applyQuaternion(bound!.turn(fore).invert());
+
     const basis = () => {
       wrist.getWorldPosition(at);
       L.copy(middle.getWorldPosition(v)).sub(at);
@@ -316,10 +401,30 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       if (pa.lengthSq() < 1e-12) return;
       pa.normalize();
       goal.setFromRotationMatrix(m.makeBasis(al, pa, v.crossVectors(al, pa)));
+      const axis = wrist.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(v));
+      let roll: number | null = null;
+      if (natural && axis.lengthSq() > 1e-12) {
+        axis.normalize();
+        const neutral = hingeLocal!
+          .clone()
+          .applyQuaternion(upper.getWorldQuaternion(new THREE.Quaternion()))
+          .multiplyScalar(s)
+          .projectOnPlane(axis)
+          .normalize();
+        const turn = limitHand(s, axis, neutral, al, pa);
+        goal.setFromRotationMatrix(m.makeBasis(al, pa, v.crossVectors(al, pa)));
+        const held = neutralLocal!
+          .clone()
+          .applyQuaternion(fore.getWorldQuaternion(new THREE.Quaternion()))
+          .projectOnPlane(axis)
+          .normalize();
+        const rolled = s * Math.atan2(v.crossVectors(neutral, held).dot(axis), neutral.dot(held));
+        roll = s * (0.55 * turn - rolled);
+      }
       const delta = goal.multiply(now.invert());
       const target = delta.multiply(wrist.getWorldQuaternion(new THREE.Quaternion()));
-      const axis = wrist.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(v));
-      if (axis.lengthSq() > 1e-12) {
+      if (roll !== null) foreRoll(axis, roll * weight);
+      else if (axis.lengthSq() > 1e-12) {
         axis.normalize();
         const d = target.clone().multiply(wrist.getWorldQuaternion(new THREE.Quaternion()).invert());
         const twist = 2 * Math.atan2(d.x * axis.x + d.y * axis.y + d.z * axis.z, d.w);
@@ -370,54 +475,156 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       wrist.updateMatrixWorld(true);
     };
 
+    const lengths = () => {
+      upper.getWorldPosition(at);
+      const elbow = fore.getWorldPosition(new THREE.Vector3());
+      return at.distanceTo(elbow) + elbow.distanceTo(wrist.getWorldPosition(v));
+    };
+    const points = (() => {
+      const frame = basis();
+      const from = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3()).sub(frame.at);
+      const knuckles = from(middle).length();
+      const chain = [1, 2, 3].map((i) => findBone(`${side}HandIndex${i}`));
+      const tip = from(index);
+      if (chain[1] && chain[2]) {
+        const [a, b, c] = chain.map((o) => from(o!)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+        tip.copy(c).addScaledVector(c.clone().sub(b).normalize(), b.distanceTo(a) * 0.6);
+      }
+      return {
+        wrist: new THREE.Vector3(),
+        grip: new THREE.Vector3(0.72 * knuckles, 0, 0.024 * size),
+        palm: new THREE.Vector3(0.72 * knuckles, 0, 0.014 * size),
+        knuckles: new THREE.Vector3(knuckles, 0, -0.012 * size),
+        fingertip: new THREE.Vector3(tip.length(), from(index).dot(frame.thumb), 0),
+      } satisfies Record<HandPoint, THREE.Vector3>;
+    })();
+    let warned = false;
+    const warn = (miss: number, allowed: number, weight: number) => {
+      if (warned || !natural || weight < 0.999 || miss <= allowed * size) return;
+      warned = true;
+      console.warn(
+        `puppet: ${person.name || "person"} ${side} hand stops ${Math.round(miss * 100)} cm short of where it was sent (out of reach, or something in the way): step closer or move the target`,
+      );
+    };
+
+    const pose = (
+      target: THREE.Vector3,
+      along: THREE.Vector3,
+      palm: THREE.Vector3,
+      weight: number,
+      elbow: THREE.Vector3 | undefined,
+    ) => {
+      const pole =
+        elbow ??
+        person.position
+          .clone()
+          .addScaledVector(left, s * 0.75)
+          .addScaledVector(ahead, -0.1)
+          .addScaledVector(UP, 0.55);
+      let aimAt = target;
+      if (natural) {
+        const length = lengths();
+        const shoulder = upper.getWorldPosition(new THREE.Vector3());
+        const far = shoulder.distanceTo(target);
+        const stop = FREE_REACH * length + soft(Math.max(far - FREE_REACH * length, 0), (LOCKED_REACH - FREE_REACH) * length, 0);
+        if (far > FREE_REACH * length) aimAt = target.clone().sub(shoulder).setLength(stop).add(shoulder);
+      }
+      reach(aimAt, pole, weight);
+      orient(along, palm, weight);
+    };
+    const keepOut = (weight: number, solids: readonly (Obstacle | THREE.Object3D)[]) => {
+      if (!clear) return;
+      own ??= bodySolid(person, prefix);
+      clear([own, ...solids.map(solidOf)], weight);
+    };
+
+    const to = (
+      target: THREE.Vector3,
+      along: THREE.Vector3,
+      palm: THREE.Vector3,
+      weight = 1,
+      elbow?: THREE.Vector3,
+      solids: readonly (Obstacle | THREE.Object3D)[] = [],
+    ) => {
+      if (weight <= 0) return 0;
+      pose(target, along, palm, weight, elbow);
+      keepOut(weight, solids);
+      const miss = wrist.getWorldPosition(new THREE.Vector3()).distanceTo(target);
+      warn(miss, 0.05, weight);
+      return miss;
+    };
+
+    const leanTo = (spot: THREE.Vector3, weight: number) => {
+      const shoulder = upper.getWorldPosition(new THREE.Vector3());
+      const short = shoulder.distanceTo(spot) - 0.95 * lengths();
+      if (short <= 0) return;
+      const hips = person.getObjectByName(`${prefix}Hips`) ?? person.getObjectByName("Hips");
+      const trunk = Math.max(shoulder.y - (hips?.getWorldPosition(v).y ?? shoulder.y - 0.5), 0.2);
+      const angle = soft(Math.asin(Math.min(short / trunk, 1)), 0.55, 0.6) * weight;
+      const way = spot.clone().sub(shoulder);
+      const flat = Math.hypot(way.dot(left), way.dot(ahead));
+      if (flat < 1e-6) return;
+      const settle = plant();
+      spine((angle * way.dot(ahead)) / flat, 0, (-angle * way.dot(left)) / flat);
+      settle();
+    };
+
+    const touch = (spot: THREE.Vector3, options: TouchOptions = {}) => {
+      const weight = options.weight ?? 1;
+      if (weight <= 0) return 0;
+      const part = points[options.with ?? "palm"];
+      const along = (options.along ?? spot.clone().sub(upper.getWorldPosition(v))).clone().normalize();
+      const palm = (options.palm ?? UP.clone().negate()).clone().projectOnPlane(along);
+      if (palm.lengthSq() < 1e-10) palm.copy(ahead).projectOnPlane(along);
+      palm.normalize();
+      const offset = (a: THREE.Vector3, p: THREE.Vector3, thumb: THREE.Vector3) =>
+        a.clone().multiplyScalar(part.x).addScaledVector(thumb, part.y).addScaledVector(p, part.z);
+      const thumb = palm.clone().cross(along).multiplyScalar(s);
+      const goal = spot.clone().sub(offset(along, palm, thumb));
+      if (natural && options.lean !== false) leanTo(goal, weight);
+      const moved = [upper, fore, wrist];
+      const was = moved.map((o) => o.quaternion.clone());
+      const restore = (share: number) => {
+        moved.forEach((o, i) => o.quaternion.slerp(was[i]!, share));
+        upper.updateMatrixWorld(true);
+      };
+      const landed = () => {
+        const f = basis();
+        return offset(f.along, f.palm, f.thumb).add(f.at);
+      };
+      for (let i = 0; i < 4; i++) {
+        if (i > 0) {
+          goal.add(spot).sub(landed());
+          restore(1);
+        }
+        pose(goal, along, palm, 1, options.elbow);
+      }
+      keepOut(1, options.solids ?? []);
+      const miss = landed().distanceTo(spot);
+      if (weight < 1) restore(1 - weight);
+      warn(miss, 0.03, weight);
+      return miss;
+    };
+
     return {
       basis,
       orient: (along: THREE.Vector3, palm: THREE.Vector3, weight = 1) => orient(along, palm, weight),
       close,
-      to: (
-        target: THREE.Vector3,
-        along: THREE.Vector3,
-        palm: THREE.Vector3,
-        weight = 1,
-        elbow?: THREE.Vector3,
-      ) => {
-        if (weight <= 0) return;
-        const pole =
-          elbow ??
-          person.position
-            .clone()
-            .addScaledVector(left, s * 0.75)
-            .addScaledVector(ahead, -0.1)
-            .addScaledVector(UP, 0.55);
-        reach(target, pole, weight);
-        orient(along, palm, weight);
-      },
+      to,
+      touch,
       curl,
+      shoulder: () => upper.getWorldPosition(new THREE.Vector3()),
+      length: lengths,
     };
   };
 
   return {
+    person,
     left,
     ahead,
     head,
-    plant() {
-      const feet = (["Left", "Right"] as const).map((side) => {
-        const foot = resolveBone(`${side}Foot`);
-        return {
-          foot,
-          knee: resolveBone(`${side}Leg`),
-          reach: legReach(person, side, boneOpts),
-          at: foot.getWorldPosition(new THREE.Vector3()),
-          turned: foot.getWorldQuaternion(new THREE.Quaternion()),
-        };
-      });
-      return () => {
-        for (const f of feet) {
-          f.reach(f.at, f.knee.getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.5));
-          setWorldQuat(f.foot, f.turned, 1);
-        }
-      };
-    },
+    body: () => (own ??= bodySolid(person, prefix)),
+    plant,
     hands: { Left: makeHand("Left"), Right: makeHand("Right") },
     begin() {
       person.updateWorldMatrix(true, false);
@@ -431,15 +638,9 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
         .addScaledVector(left, l)
         .addScaledVector(UP, up)
         .addScaledVector(ahead, f),
-    spine(forward: number, twist = 0, side = 0) {
-      const n = Math.max(1, spineBends.length);
-      for (const b of spineBends) {
-        b(left, forward / n);
-        b(UP, twist / n);
-        b(ahead, side / n);
-      }
-    },
+    spine,
     headTo(yaw: number, pitch: number, roll = 0, weight = 1) {
+      if (natural) ({ yaw, pitch, roll } = inChest(yaw, pitch, roll));
       person.getWorldQuaternion(want);
       const body = want.clone();
       const e = new THREE.Quaternion().setFromEuler(
@@ -453,7 +654,9 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       head.getWorldPosition(v);
       const d = target.clone().sub(v).sub(UP.clone().multiplyScalar(0.07));
       const flat = Math.hypot(d.dot(left), d.dot(ahead));
-      return { yaw: Math.atan2(d.dot(left), d.dot(ahead)), pitch: -Math.atan2(d.y, flat) };
+      const yaw = Math.atan2(d.dot(left), d.dot(ahead));
+      const overhead = THREE.MathUtils.smoothstep(flat, 0, 0.15);
+      return { yaw: natural ? aheadOnly(yaw) * overhead : yaw, pitch: -Math.atan2(d.y, flat) };
     },
     eyes(yaw: number, pitch: number): Record<string, number> {
       const gaze = gazeWeights(

@@ -17,6 +17,7 @@ import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
+import { fatArms } from "./arm-clear";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
@@ -1228,6 +1229,7 @@ export function perform(
       groundAt,
     });
 
+  const keptOut = natural ? fatArms(person) : null;
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
   const at = (t: number) => {
@@ -1238,6 +1240,7 @@ export function perform(
     const into = spec.into;
     const clampedT = Math.max(t, leg.cue.t);
     const nowTime = spec.time;
+    keptOut?.undo();
     person.visible = spec.shown;
     person.rotation.y = spec.yaw;
     person.position.copy(here);
@@ -1274,6 +1277,7 @@ export function perform(
     blink?.(t, !still.has(leg.cue.act), drawnLids.get(leg.cue.act)?.(nowTime));
     person.updateMatrixWorld(true);
     if (spec.shown) plant?.apply(t);
+    if (spec.shown) keptOut?.apply();
   };
 
   const toes = Object.fromEntries(
