@@ -1408,6 +1408,8 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     read_as, key_names, unmade, changed_while_read = {}, {}, {}, []
     end = END if end is None else end
     scene_positions, scene_cameras = scene_samples if scene_samples is not None else _runtime_spatial_samples(beds, sfx, end)
+    if source_bindings is not None and (scene_positions or scene_cameras):
+        source_bindings["sampled_scene"] = True
 
     def ready(path):
         """A processed clip is made only when something reads it: a reused mix reads none."""

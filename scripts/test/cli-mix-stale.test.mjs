@@ -96,3 +96,20 @@ print(json.dumps([kept, hashlib.sha256(rest.read_bytes()).hexdigest()]))`,
   assert.notEqual(third, second);
   assert.equal(stems(`mix_cache.ffmpeg_version = lambda: "ffmpeg 99"`)[0], false, "another ffmpeg");
 });
+
+test("listen rebuilds stems that follow positions sampled from the scene", { timeout: 300_000 }, (t) => {
+  const f = film(t);
+  f.audio.sfx[1].spatial = { target: "bird" };
+  f.save();
+  // Scene code is not among the files the kept stems are judged by, so positions from it can have moved.
+  const kept = (x) =>
+    python(
+      f.dir,
+      `import listen, mix
+from pathlib import Path
+mix._runtime_spatial_samples = lambda *a, **k: ({"bird": {str(i): [${x}, 0, 0] for i in range(91)}}, {})
+print(json.dumps(listen.kept_stems(Path.cwd())[3]))`,
+    );
+  assert.equal(kept(2), false);
+  assert.equal(kept(-2), false);
+});

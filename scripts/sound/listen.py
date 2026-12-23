@@ -6,6 +6,7 @@ bed and sound effect without it. Run inside the film.
                                air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
                                every fault also lands in renders/listen.json; the first run renders the stems (about a
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
+                               (spatial cues that follow the scene render them every run)
   bun run listen --fresh       force a new render of the stems
   bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
   bun run listen --allow-abrupt-end  suppress the abrupt-end warning for intentional hard endings
@@ -838,7 +839,8 @@ def kept_stems(root, *, fresh=False):
             if (isinstance(was, dict) and was.get("stamp") == stamp and isinstance(was.get("hits"), list)
                     and all(isinstance(x, list) and len(x) == 3 for x in was["hits"])):
                 bindings = was["bindings"]
-                if (all(mix_cache.content(root / p) == digest for p, digest in bindings["sha256"].items())
+                if (not bindings.get("sampled_scene")
+                        and all(mix_cache.content(root / p) == digest for p, digest in bindings["sha256"].items())
                         and mix.resolve_audio_sources(bindings["names"]) == bindings["names"]):
                     return voice, rest, [tuple(x) for x in was["hits"]], True
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
