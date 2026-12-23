@@ -315,11 +315,32 @@ describe("dyeTop", () => {
     warn.mockRestore();
   });
 
+  test("a person whose clothes texture cannot be read is named, with what to do", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const map = new THREE.CompressedTexture([], SIZE, SIZE);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: "f205_body", map }));
+    expect(dyeTop(new THREE.Group().add(mesh), { top: [200, 20, 20] })).toBe(0);
+    expect(warn.mock.calls.map(String)).toEqual([expect.stringMatching(/f205_body cannot be read.*KTX2/)]);
+    warn.mockRestore();
+  });
+
   test("black gloves are not skin, so a dark sleeve in their colour is dyed, and that is said", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     const at = dress("m041_body", [0.05, 0.9], [[[0.1, 0.7], [34, 33, 33]]], {}, [31, 30, 30], [FOREARM]);
     expect(at([0.1, 0.7])).toBe("top colour");
     expect(warn.mock.calls.map(String)).toEqual([expect.stringContaining("not skin-coloured")]);
+    warn.mockRestore();
+  });
+
+  test("a sleeve of the shirt's colour that reads as skin is said, one that does not is not", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const shirt: Rgb = [180, 130, 70];
+    for (const [body, sleeve] of [
+      ["m071_body", shirt],
+      ["m072_body", [180, 120, 80]],
+    ] as [string, Rgb][])
+      dress(body, [0.05, 0.9], [...block(TORSO[0], shirt), ...block(FOREARM[0], sleeve)], {}, HAND, [FOREARM]);
+    expect(warn.mock.calls.map(String)).toEqual([expect.stringMatching(/m072_body's sleeves.*zone/)]);
     warn.mockRestore();
   });
 

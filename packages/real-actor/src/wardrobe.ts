@@ -1540,6 +1540,33 @@ function handSkinMask(
   return mask;
 }
 
+function sleevesReadAsSkin(pixels: Uint8ClampedArray, part: Uint8Array, skin: Uint8Array): boolean {
+  const tally = [0, 1, 2].map(() => new Uint32Array(256));
+  let samples = 0;
+  for (let i = 0; i < skin.length; i += 61) {
+    if (part[i] !== UPPER || skin[i] || Math.max(pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!) <= 20) continue;
+    samples++;
+    for (let c = 0; c < 3; c++) tally[c]![pixels[i * 4 + c]!]!++;
+  }
+  if (!samples) return false;
+  const [r, g, b] = tally.map((counts) => {
+    let seen = 0;
+    return counts.findIndex((count) => (seen += count) > samples >> 1);
+  });
+  let arm = 0;
+  let worn = 0;
+  let refused = 0;
+  for (let i = 0; i < skin.length; i++) {
+    if (part[i] !== ARM) continue;
+    arm++;
+    const apart = (pixels[i * 4]! - r!) ** 2 + (pixels[i * 4 + 1]! - g!) ** 2 + (pixels[i * 4 + 2]! - b!) ** 2;
+    if (apart > 45 ** 2) continue;
+    worn++;
+    refused += skin[i]!;
+  }
+  return worn > arm * 0.05 && refused > worn / 2;
+}
+
 type DyeTopAtlas = (
   u: number,
   v: number,
@@ -1565,13 +1592,20 @@ const handsOnTopZone: DyeTopAtlas = (u, v, _r, _g, _b, _shortSleeves, skin, part
   return (part === UPPER || part === ARM) && !skin ? "top" : "skip";
 };
 
-function warnNothingToDye(person: THREE.Object3D, materialMatch: RegExp): void {
+function warnNothingToDye(person: THREE.Object3D, materialMatch: RegExp, painted: number): void {
   const names = new Set<string>();
   person.traverse((o) => {
     if (o instanceof THREE.Mesh) for (const material of [o.material].flat()) names.add(material.name);
   });
-  if ([...names].some((name) => name.search(materialMatch) >= 0)) return;
-  warnDyeOnce(`dyeTop: ${person.name || "a person"} has no material matching ${materialMatch}, only ${[...names].join(", ")}, so nothing was dyed; pass materialMatch naming the clothes`);
+  const who = person.name || "a person";
+  const clothes = [...names].filter((name) => name.search(materialMatch) >= 0).join(", ");
+  warnDyeOnce(
+    painted
+      ? `dyeTop: ${who}'s ${clothes} has no skin weights, so torso and sleeves cannot be told and neither is dyed; pass zone`
+      : clothes
+        ? `dyeTop: ${who} was not dyed: the texture of ${clothes} cannot be read (missing, or KTX2-compressed); load this person with WebP textures, as bun run real-cast writes them`
+        : `dyeTop: ${who} has no material matching ${materialMatch}, only ${[...names].join(", ")}, so nothing was dyed; pass materialMatch naming the clothes`,
+  );
 }
 
 export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
@@ -1586,6 +1620,7 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   const { hands, triangles } = bodyUvs(person, materialMatch);
   const onTop = hands.length > 0 && hands.reduce((sum, uv) => sum + uv.y, 0) / hands.length < 0.5;
   const atlasZone = onTop ? handsOnTopZone : handsBelowZone;
+  let skinned = true;
   let skin: Uint8Array | null = null;
   let part: Uint8Array | null = null;
   let columns = 0;
@@ -1622,7 +1657,11 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
         rows = height;
         atlas = material.name;
         part = partTexels(triangles, width, height, onTop);
+        skinned = part.some(Boolean);
         skin = hands.length ? handSkinMask(pixels, width, height, hands, part, onTop) : null;
+        if (skin && !opts.zone && sleevesReadAsSkin(pixels, part, skin)) {
+          warnDyeOnce(`dyeTop: ${atlas}'s sleeves have the colour of the hands, so sleeves and arms may come out patchy; look at them, or pass zone`);
+        }
         if (skin || !hands.length || opts.zone || (!onTop && shortSleeves)) return;
         warnDyeOnce(`dyeTop: ${atlas}'s hands are not skin-coloured, so bare skin cannot be told from cloth; if any shows, pass ${onTop ? "zone" : "shortSleeves or zone"}`);
       },
@@ -1631,7 +1670,7 @@ export function dyeTop(person: THREE.Object3D, opts: DyeTopOptions): number {
   if (!opts.zone && chestBare > 0 && chestDyed < (chestDyed + chestBare) * 0.1) {
     warnDyeOnce(`dyeTop: ${atlas}'s chest has the colour of the hands, so it stays as photographed (bare, or a skin-coloured top); pass zone to dye it`);
   }
-  if (!painted) warnNothingToDye(person, materialMatch);
+  if (!painted || (!skinned && !opts.zone)) warnNothingToDye(person, materialMatch, painted);
   return painted;
 }
 
