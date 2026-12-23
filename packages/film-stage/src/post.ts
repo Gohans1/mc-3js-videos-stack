@@ -55,6 +55,7 @@ import {
   SkinSSSPass,
   VolumetricFogPass,
 } from "./post-optics";
+import { programLinker } from "./programs";
 import { consumeFreshShadowPass, withSharedShadows } from "./shadow-frame";
 import { toneMappingMode } from "./tone";
 
@@ -2346,6 +2347,15 @@ export function createPostPipeline(
     };
   };
 
+  const link = programLinker(renderer, scene);
+  const linkFrame = (cam: THREE.Camera) => {
+    if (!renderer.compile) return;
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.inputBuffer);
+    link(cam);
+    renderer.setRenderTarget(target);
+  };
+
   const render = (cam?: THREE.Camera, renderOpts?: PostRenderOptions) => {
     const activeCam = cam ?? composerCamera;
     if (renderOpts?.time !== undefined) setOpticalTime(renderOpts.time);
@@ -2365,6 +2375,7 @@ export function createPostPipeline(
         scene.matrixWorldAutoUpdate = false;
       }
       try {
+        linkFrame(activeCam);
         composer.render(renderOpts?.deltaTime ?? 0);
       } finally {
         scene.matrixWorldAutoUpdate = prevAutoUpdate;
