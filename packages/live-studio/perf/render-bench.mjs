@@ -12,6 +12,7 @@ import { assertCleanCheckout, freezeFilm, removeWork, WORK_PREFIX } from "./rend
 import { pendingUnits, planUnits, readRows } from "./render-bench/plan.mjs";
 import { report, reportText, scoreRow } from "./render-bench/report.mjs";
 import { runBlocking, runUnit } from "./render-bench/run.mjs";
+import { MIN_PAIRS } from "./stats.mjs";
 
 const PERF = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(PERF, "../../..");
@@ -149,6 +150,10 @@ if (command === "report" || command === "row") {
   const found = await print(opt.run);
   if (command === "row") {
     if (found.config.quick) fail("a quick run is not a scoreboard row");
+    const short = [...found.cases, ...(found.blocking ? [{ id: "blocking", n: found.blocking.first.n }] : [])]
+      .filter((c) => c.n < MIN_PAIRS)
+      .map((c) => `${c.id} (${c.n})`);
+    if (short.length) fail(`a row needs ${MIN_PAIRS} pairs in every case of the run; not there yet: ${short.join(", ")}`);
     appendFileSync(SCORES, `${JSON.stringify(scoreRow(found))}\n`);
     console.log(`added ${found.config.sides.b.sha.slice(0, 9)} to ${SCORES}`);
   }
