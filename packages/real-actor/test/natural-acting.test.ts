@@ -55,7 +55,7 @@ const stand = { t: 0, at: [0, 0] as [number, number], act: "idle", yaw: 0 };
 describe("a living face", () => {
   test("a mood holds until a later cue changes it, and changes without passing through neutral", () => {
     const { at } = acting([stand, { ...stand, t: 0.5, face: "smile" }, { ...stand, t: 8, face: "fear" }]);
-    for (const t of frames(2, 8)) expect(at(t).weight("mouthSmileLeft")).toBeGreaterThan(0.35);
+    for (const t of frames(2, 8)) expect(at(t).weight("mouthSmileLeft")).toBeGreaterThan(0.25);
     for (const t of frames(8, 11)) {
       const { weight } = at(t);
       expect(Math.max(weight("mouthSmileLeft") / 0.52, weight("browInnerUp") / 0.85)).toBeGreaterThan(0.3);
@@ -66,7 +66,7 @@ describe("a living face", () => {
 
   test("an act's name brings its face, and a mood on the cue wins over it", () => {
     const cheer = { ...stand, act: "cheer" };
-    expect(acting([cheer]).at(2).weight("mouthSmileLeft")).toBeGreaterThan(0.4);
+    expect(acting([cheer]).at(2).weight("mouthSmileLeft")).toBeGreaterThan(0.25);
     const sad = acting([{ ...cheer, face: "sad" }]).at(2);
     expect(sad.weight("mouthSmileLeft")).toBeLessThan(0.15);
     expect(sad.weight("mouthFrownLeft")).toBeGreaterThan(0.3);
@@ -77,7 +77,7 @@ describe("a living face", () => {
     const { person, at } = acting([{ ...stand, face: "smile", look: [2, 1.55, 1] }]);
     const { weight } = at(3);
     const performed = weight("mouthSmileRight");
-    expect(performed).toBeGreaterThan(0.3);
+    expect(performed).toBeGreaterThan(0.2);
     expect(weight("eyeLookOutLeft")).toBeGreaterThan(0.1);
     setFace(person, { mouthSmileLeft: 0, eyeLookUpLeft: 0.5 });
     expect(weight("mouthSmileLeft")).toBe(0);

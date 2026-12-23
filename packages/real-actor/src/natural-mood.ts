@@ -222,13 +222,14 @@ const CALIBRATION: Record<Family, Record<string, readonly [number, number]>> = {
   makehuman: {
     browDown: [0.5, 0.3],
     browOuterUp: [0.5, 0.4],
-    mouthSmile: [1, 0.55],
+    mouthSmile: [0.7, 0.42],
     browInnerUp: [1.1, 1.1],
     eyeWide: [0.65, 0.55],
     eyeBlink: [0.6, 1],
     jawOpen: [0.3, 0.12],
     mouthStretch: [0.4, 0.3],
     cheekPuff: [0.4, 0.2],
+    mouthClose: [0, 0],
   },
 };
 
