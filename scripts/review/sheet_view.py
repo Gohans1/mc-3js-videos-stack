@@ -14,6 +14,7 @@ from pathlib import Path
 from fractions import Fraction
 from functools import lru_cache
 
+import spawn
 from seconds import heard_second
 from studio_tell import job
 
@@ -104,7 +105,7 @@ def samples(spec, mode, start, duration, clock):
 
 
 def command(argv, *, cwd=None, timeout=30):
-    return subprocess.run(argv, cwd=cwd, check=True, capture_output=True, timeout=timeout)
+    return spawn.run(argv, cwd=cwd, check=True, capture_output=True, timeout=timeout)
 
 
 def image_dimensions(image):
@@ -173,6 +174,13 @@ def pixel_aspect(value, stream):
 
 
 def stream_ffprobe_csv(argv, *, timeout=600, label="ffprobe"):
+    if (yield from _stream_csv(argv, timeout, label, may_retry=True)):
+        time.sleep(spawn.RETRY_WAIT_S)
+        yield from _stream_csv(argv, timeout, label, may_retry=False)
+
+
+def _stream_csv(argv, timeout, label, may_retry):
+    """Yields the rows; returns True, having yielded none, when the shim could not start the command and may_retry."""
     if timeout <= 0:
         raise subprocess.TimeoutExpired(label, timeout)
     proc = subprocess.Popen(
@@ -200,12 +208,13 @@ def stream_ffprobe_csv(argv, *, timeout=600, label="ffprobe"):
 
     timer = threading.Timer(timeout, _on_timeout)
     timer.start()
-    completed = False
+    completed = yielded = shim = False
     try:
         assert proc.stdout is not None
         for raw in proc.stdout:
             line = raw.rstrip("\r\n").rstrip(",")
             if line:
+                yielded = True
                 yield line.split(",")
         completed = True
     finally:
@@ -222,8 +231,10 @@ def stream_ffprobe_csv(argv, *, timeout=600, label="ffprobe"):
             raise subprocess.TimeoutExpired(argv, timeout)
         if completed:
             err_text = "".join(err_tail).strip()
-            if rc or err_text:
+            shim = may_retry and not yielded and spawn.shim_failed(rc, err_text)
+            if (rc or err_text) and not shim:
                 raise RuntimeError(err_text[-500:] or f"{label} exited with code {rc}")
+    return shim
 
 
 def sample_aspects(video, origin, through, *, deadline=None):

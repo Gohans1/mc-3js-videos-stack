@@ -37,7 +37,6 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import spawn  # noqa: E402
 from seconds import heard_second, meant  # noqa: E402
 from studio_tell import job  # noqa: E402

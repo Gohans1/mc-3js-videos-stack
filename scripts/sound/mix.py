@@ -33,11 +33,11 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mix_cache  # noqa: E402
 import spawn  # noqa: E402
 from process import made_with, render as process_audio, shaping  # noqa: E402
-if str(Path(__file__).resolve().parents[1]) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from studio_tell import job  # noqa: E402
 from review.stale import render_context  # noqa: E402
 from seconds import heard_second  # noqa: E402
