@@ -93,9 +93,9 @@ describe("cli-guard refuses git stash in the shared checkout", () => {
   });
 
   it("follows cd and -C to the checkout the stash would touch", () => {
-    expect(bash(`cd "${main}" && git stash`, tree)).toBeDefined();
-    expect(bash(`git -C "${main}/films" stash`, tree)).toBeDefined();
-    expect(bash(`cd "$X" && cd "${main}" && git stash`, tree)).toBeDefined();
+    expect(bash(`cd "${main}" && git stash`, tree)).toContain("shared checkout");
+    expect(bash(`git -C "${main}/films" stash`, tree)).toContain("shared checkout");
+    expect(bash(`cd "$X" && cd "${main}" && git stash`, tree)).toContain("shared checkout");
     expect(bash(`cd "${tree}" && git stash`, main)).toBeUndefined();
     expect(bash(`git -C "${tree}" stash pop`, main)).toBeUndefined();
   });
@@ -120,6 +120,6 @@ describe("cli-guard refuses git stash in the shared checkout", () => {
 
   it("finds this repository's shared checkout by itself, also from a linked worktree", () => {
     const git = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: import.meta.dir });
-    expect(verdict("git stash", "Bash", dirname(git.stdout.toString().trim()))).toBeDefined();
+    expect(verdict("git stash", "Bash", dirname(git.stdout.toString().trim()))).toContain("shared checkout");
   });
 });
