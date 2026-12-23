@@ -99,11 +99,11 @@ export const soundOnlyChange = (project, since) => {
   return changed.map((file) => relative(project, file).replaceAll("\\", "/")).join(", ");
 };
 
-const spanAround = (project, second) => {
+export const spanAround = (project, second) => {
   const length = heardLength(project, filmConfig(project))?.layers ?? Infinity;
+  if (second > length + 1e-3) return null;
   const to = Math.min(Math.ceil(second + 2), Math.floor(length * 100) / 100);
-  if (second >= to) return null;
-  return `${Math.max(0, Math.floor(second - 2))},${to}`;
+  return `${Math.max(0, Math.floor(Math.min(second, to) - 2))},${to}`;
 };
 
 export const draftFrame = (project, second, out) => {

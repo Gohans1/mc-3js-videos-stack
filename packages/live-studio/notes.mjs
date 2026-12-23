@@ -598,11 +598,31 @@ if (ids.length || shot !== undefined) {
   const todo = shown.find((n) => isToFix(n) || isFixing(n)),
     learn = shown.find(toLearn);
   const hasCheck = shown.some((n) => noteState(n) === "check");
+  const afterTheFix = async (note) => {
+    const done = `bun run note done ${note.id} --rating <0-10>`;
+    const { noteMoment } = await import("../../scripts/at.ts");
+    const { spanAround } = await import("./src/draft-after.mjs");
+    let second, span;
+    try {
+      second = noteMoment(ROOT, note.id)?.heard;
+      span = second >= 0 && !note.freeCam && spanAround(ROOT, second);
+    } catch (error) {
+      return `bun run check, then bun run notes ${note.id} again for the span to render: the film does not read now (${error.message})`;
+    }
+    if (span)
+      return `bun run render clip --span ${span}, then ${done} (the After picture comes from the draft or that span; a sound-only fix needs no render, add --no-after "<reason>")`;
+    const why = note.freeCam
+      ? "it was written through the free camera, which no render shows"
+      : second >= 0
+        ? `its ${second.toFixed(2)} s is past the film's end`
+        : "it has no second";
+    return `${done} --after <a picture you draw> or --no-after "<reason>", since ${why}`;
+  };
   if (shown.length)
     console.log(
       todo
         ? isFixing(todo)
-          ? `\nnext: bun run at ${todo.id} locates the feedback. After the fix, bun run render clip, then bun run note done ${todo.id} --rating <0-10> (the After picture is taken from the draft).`
+          ? `\nnext: bun run at ${todo.id} locates the feedback. After the fix, ${await afterTheFix(todo)}.`
           : `\nnext: bun run note claim ${todo.id} before working. bun run at ${todo.id} locates the feedback.`
         : learn
           ? `\nnext: keep the rule as said above, then bun run note learned ${learn.id} "the rule, where"`

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { writeRenderEvidence } from "../src/video.mjs";
 
 const NOTE = fileURLToPath(new URL("../note.mjs", import.meta.url));
+const NOTES = fileURLToPath(new URL("../notes.mjs", import.meta.url));
 const DRAFT = "renders/draft_video.mp4";
 
 const ffmpeg = (args) => {
@@ -89,6 +90,7 @@ test("done refuses to take a picture that may not show the fix, and names the re
     { id: "late", t: 9 },
     { id: "cam", t: 1, freeCam: true },
     { id: "open", t: 1, state: "open", claimedAt: undefined },
+    { id: "end", t: 10 },
   ]);
   const refused = (args, why) => {
     const run = done(dir, ...args);
@@ -102,6 +104,7 @@ test("done refuses to take a picture that may not show the fix, and names the re
   drawDraft(dir);
   refused(["late"], /ends before 9.*bun run render clip --span 7,10,/);
   refused(["cam"], /free camera.*--after/);
+  refused(["end"], /ends before 10.*bun run render clip --span 8,10,/);
   refused(["a", "--t", "2"], /--after/);
   const later = new Date(Date.now() + 60_000);
   utimesSync(join(dir, "src/scene.ts"), later, later);
@@ -147,4 +150,22 @@ test("done asks for --no-after when only sound changed since the claim", (t) => 
   assert.match(refused.stderr, /door\.wav.*--no-after/);
   touch("src/scene.ts", "");
   assert.doesNotMatch(done(dir, "a").stderr, /door\.wav/);
+});
+
+test("the next line of a claimed note names the span to render, or how to close without one", (t) => {
+  const next = (note, edit = JSON.stringify({ end: 10 })) => {
+    const dir = film(t, [{ id: "a", ...note }]);
+    writeFileSync(join(dir, "src/edit.json"), edit);
+    const run = spawnSync("bun", [NOTES, "a", "--no-lessons"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.slice(run.stdout.indexOf("next:"));
+  };
+  assert.match(next({ t: 5 }), /bun run render clip --span 3,7, then bun run note done a /);
+  assert.match(next({ t: 10 }), /bun run render clip --span 8,10, /);
+  for (const note of [{ t: 12 }, { t: 5, freeCam: true }]) {
+    const said = next(note);
+    assert.match(said, /bun run note done a .*--after .*--no-after/);
+    assert.doesNotMatch(said, /render clip/);
+  }
+  assert.match(next({ t: 5 }, '{"end": '), /bun run check.*src\/edit\.json is not valid JSON/);
 });
